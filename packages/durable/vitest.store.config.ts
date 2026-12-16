@@ -1,6 +1,7 @@
 // The harness test files that take a SQLite storage, run on Durable's storage on Chord's store (`StoreStorage`, slice
-// 6b): `../src/storage/sqlite/node.ts`'s opener is replaced by `test/store-storage-node.ts`; the files are unchanged.
-// Four tests edit or read `SqliteStorage`'s own tables with raw SQL (`tasks`, `durable_metadata`) and are left out.
+// 6b): `../src/storage/sqlite/node.ts`'s opener is replaced by `test/store-storage-node.ts`.
+// The tests that edit or read `SqliteStorage`'s own tables with raw SQL (`tasks`, `durable_metadata`) skip
+// (`ON_STORE_STORAGE` in `test/chat-support.ts`).
 
 import { fileURLToPath } from "node:url";
 import { defineConfig, mergeConfig } from "vitest/config";
@@ -12,8 +13,8 @@ export default mergeConfig(
 	base,
 	defineConfig({
 		test: {
-			testNamePattern:
-				/^(?!.*(resumes a retry backoff after reopen|sleeps again for a retry stored as a running phase|polls a checkpoint stored without a thinking level|refuses to create the root of an empty storage))/,
+			name: "durable-store",
+			env: { PI_DURABLE_TEST_STORAGE: "store" },
 			include: [
 				"test/harness-after-run.test.ts",
 				"test/harness-blocked.test.ts",
@@ -29,6 +30,7 @@ export default mergeConfig(
 				"test/harness-ownership.test.ts",
 				"test/harness-read-only.test.ts",
 				"test/harness-restart-failure.test.ts",
+				"test/harness-run-end.test.ts",
 				"test/harness-scheduler-indexes.test.ts",
 				"test/harness-scheduler-retention.test.ts",
 				"test/harness-sleep.test.ts",

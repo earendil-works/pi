@@ -1,16 +1,14 @@
-// p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): Chord's plugin surface re-exported once, less its
-// definers of names, `plugin()` (the one way a plugin makes a name: target §2, "Names"), pi-ai's types of providers,
-// `defineFacet` typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks`
-// (`with-ticks.ts`), `checkValue` (`check-value.ts`: a value from outside checked against a schema), `described`
-// (`described.ts`: a field's description a model reads), `contribute`, `until` and `reportError`. Plugins import this
-// module, never Chord: their builds leave it out and each process passes its own instance in. Browser-safe: no Node
-// module. The built-in plugins' promised declarations (target-api.md §2): the things layer's shared names and kinds
-// (`Workspace`, the shared types), every built-in kind and interface (`NotesKind`, the environments plugin's
-// `MachineV1`, `ThisDevice` and its picker `Machines`, the secrets plugin's `VaultV1` and `FileVaultKind`, the backup
-// plugin's `BackupKind`, the tools plugin's `CodingToolsKind`, the prompt plugin's `InstructionsKind`), the control
-// plugin's `ControlPlugins` and the files plugin's `Files`; later items add theirs. Their files are base files. Those
-// files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated first) or
-// `plugin()` (declarations only at its module's top level), never another name this module defines itself.
+// p4's API, version 1, for every host kind (`@earendil-works/p4/v1`): the base's own names and the package roots it
+// pins, one instance per process (a plugin's build leaves this module out and each process passes its own in). Chord's
+// root less its definers of names, `plugin()` (the one way a plugin makes a name: target §2, "Names"), pi-schema's root
+// whole, pi-ai's types of providers, `defineFacet` typed with p4's principals, p4's host kinds and ids, the helpers for
+// plugins (`withTicks`, `checkValue`, `described`, `contribute`, `until`, `reportError`, `reportWarning`), the page's
+// sign-in constants and the base's own addresses (`SIGN_OUT_PATH`, `INVITE_PATH`), and the things layer's shared names
+// (target §3-§11: kinds, interfaces, workspaces, roles and ticks, marks, selections, the lists and objects it serves).
+// A built-in plugin's API is its contract files, `@earendil-works/p4/v1/<plugin>` and `/v1/<facet>/<plugin>`
+// (`package.json`'s patterns), never this module. Browser-safe: no Node module. The things layer's modules import this
+// one in turn: what they use of it at their top level is Chord's (a re-export, evaluated first) or `plugin()`, never
+// another name this module defines itself.
 
 import type { TableDefinition } from "@earendil-works/chord";
 import {
@@ -26,12 +24,8 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import type { NativeWatchable } from "@earendil-works/chord/watch";
 import type { P4Principal } from "../../app.ts";
-import { SessionId } from "./ids.ts";
+import { SessionId } from "./shared/ids.ts";
 
-// Chord's root, less its definers of names (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`,
-// `defineJob`, `defineMessages`, `defineColumns`, `hostKind`): a plugin names what it declares through `plugin()`
-// ("Names", target §2); the base declares its own `pi.` names with Chord's definers directly. `defineFacet` is this
-// module's own, `RunState` the sessions plugin's.
 export {
 	type AcceptsTable,
 	type ActivityCounts,
@@ -313,7 +307,6 @@ export {
 	type Outcome,
 	type OwnedDocumentEntry,
 	OwnerTable,
-	obj,
 	oneOf,
 	openStore,
 	opt,
@@ -444,6 +437,7 @@ export {
 	union,
 	unknown,
 	untilAborted,
+	uuidv7,
 	type Watchable,
 	WebScripts,
 	type WebSocketLike,
@@ -474,6 +468,9 @@ export type {
 	AuthContext,
 	AuthEvent,
 	AuthPrompt,
+	AuthRedirect,
+	AuthRedirectAccepts,
+	AuthRedirectRequest,
 	AuthResult,
 	Credential,
 	CredentialStore,
@@ -482,6 +479,18 @@ export type {
 	Provider,
 	ProviderAuth,
 } from "@earendil-works/pi-ai";
+// pi-ai's schemas of a model's configuration (models.json's parts, pi's format), for a plugin's own configuration of
+// models: compat, cost, input limits and modalities, prompt cache lifetimes, thinking levels, and pi-ai's builder of
+// an object open to other fields, as pi's files are (pure schemas: nothing loads).
+export { ProviderCompatSchema } from "@earendil-works/pi-ai/providers/compat-schema";
+export {
+	ModelCostSchema,
+	ModelInputLimitsSchema,
+	ModelInputModalitySchema,
+	ModelPromptCacheSchema,
+	ThinkingLevelMapSchema,
+} from "@earendil-works/pi-ai/providers/model-schema";
+export { openObject } from "@earendil-works/pi-ai/providers/schema-builders";
 // Durable's typed entry kinds, for every host: a plugin declares its own in its contract (`plugin(...).entry<D>(name)`,
 // the transcript draws it with `entryRenderer`), and the built-in kinds are the transcript's own rows.
 export {
@@ -493,122 +502,145 @@ export {
 	ToolResultEntry,
 	UserEntry,
 } from "@earendil-works/pi-durable";
-// The harness's shared names: how a conversation is named outside Durable, where one works and which model it runs;
-// who sent an input (its entry, its author and the sender block the model reads first).
+// Chord's root, less its definers of names (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`,
+// `defineJob`, `defineMessages`, `defineColumns`, `hostKind`): a plugin names what it declares through `plugin()`
+// ("Names", target §2); the base declares its own `pi.` names with Chord's definers directly. `defineFacet` is this
+// module's own.
+// pi-schema's root whole, tied to the version p4 pins (Chord's schema language is built on it; Chord's own names,
+// listed below, win where both have one). Its `obj` is the one: `obj(fields)` is Chord's closed object, and
+// `obj(fields, { open: true })` the one spelling of an open one.
+export * from "@earendil-works/pi-schema";
 export {
-	ConversationKey,
-	conversationId,
-	conversationKey,
-	ExpandedMention,
-	INPUT_ENTRY,
-	InputAuthor,
-	type InputData,
-	inputAuthor,
-	inputDraft,
-	inputMentions,
-	Location,
-	ModelChoice,
-	PlacedMention,
-	SentMention,
-	saidParts,
-	senderText,
-	THINKING_LEVELS,
-	ThinkingLevel,
-	ToolsAllowlist,
-} from "../../../plugins/harness/contract.ts";
-// The mentions plugin's shared names (target §6, §18): a mention type's declaration, where mentions are looked for and
-// shown, a mention as the composer holds it and as a send carries it, the session worker's `Mentions` (its `check`),
-// and people and agents, the plugin's own type. After the harness's names: its contract takes `ConversationKey`.
+	forgetSignIn,
+	INVITE_PATH,
+	LINK_PROTOCOL,
+	P4Principal,
+	PAGE_SIGN_IN_STORAGE,
+	SIGN_IN_STORAGE,
+	SIGN_OUT_PATH,
+	TOKEN_PROTOCOL,
+} from "../../app.ts";
+export { ArchivedPlace } from "../../things/archived-place.ts";
+// Which version of a kind a holder binds (the sessions plugin's holding, the secrets plugin's vault lookup).
 export {
-	defineMentionType,
-	MENTIONS_MAX,
-	MentionAvailability,
-	MentionPart,
-	Mentions,
-	type MentionType,
-	MentionTypeName,
-	type MentionWhere,
-	PartyMention,
-} from "../../../plugins/mentions/contract.ts";
-// How a source ranks a label against a query, one scale on every host (a server's search too, target §18).
-export { rankLabel } from "../../../plugins/mentions/rank.ts";
-// A plugin's versioned personal setting.
-export type { Preference } from "../../../plugins/preferences/contract.ts";
-export { MySignIn, MySignIns, PeopleSignIns, PersonSignIns } from "../../../plugins/sign-in/contract.ts";
+	type Advertised,
+	advertisedKinds,
+	type PageBinding,
+	pageBinding,
+	selectBinding,
+	UNINSTALLED,
+} from "../../things/binding.ts";
+// A registry's contributions composed: collected per facet, keyed, or by plugin.
+export { collect, collectedByKey, collectedByPlugin } from "../../things/collect.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
-// import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last
+// import only this module, the things layer's tests import it first (testing.md). The built-in kinds come last
 // (below).
 export {
 	ATTENTION,
 	type Attention,
 	Caller,
+	callerKeyOf,
 	GroupView,
+	groupRosterPlugin,
+	KeptClaim,
+	KeptFrom,
+	KeptRemoval,
+	ManagedBy,
+	NO_GROUP,
+	NO_KIND,
+	NO_THING,
 	OpensWith,
 	Party,
 	PersonView,
 	partyKey,
+	pluginPathOf,
 	Source,
 	sessionOf,
 	sourceKey,
-} from "../../../plugins/things/contract.ts";
-export { DefaultApp } from "../../../plugins/things/default-app.ts";
-export { Group } from "../../../plugins/things/group.ts";
+} from "../../things/contract.ts";
+export { covers } from "../../things/declaration.ts";
+export { DefaultApp } from "../../things/default-app.ts";
+// Names sorted and matched by words, one rule on every host.
+export {
+	compareNames,
+	foldName,
+	matches,
+	matchesWords,
+	type Named,
+	wordsOf,
+} from "../../things/fold.ts";
+export { Group, GroupMember } from "../../things/group.ts";
+export type { MakeFields } from "../../things/held-make.ts";
 export {
 	evolveInterface,
 	type InterfaceIdentity,
 	type ThingInterface,
-} from "../../../plugins/things/interface.ts";
-export type { InterfaceGranted, InterfaceRef } from "../../../plugins/things/interface-ref.ts";
-export { type IdOf, type IdOfEither, idOf, type ThingKind } from "../../../plugins/things/kind.ts";
-export { KindView, ThingKindsView } from "../../../plugins/things/kinds-view.ts";
+} from "../../things/interface.ts";
+export type { InterfaceGranted, InterfaceRef } from "../../things/interface-ref.ts";
 export {
-	AgentsPage,
-	AgentsPicker,
-	AllGroups,
-	AllInviteLinks,
+	type AnyKind,
+	type IdOf,
+	type IdOfEither,
+	type InputOf,
+	idOf,
+	type KindInfo,
+	type ThingKind,
+} from "../../things/kind.ts";
+export { KindView, ThingKindsView, type WorkspaceKindView } from "../../things/kinds-view.ts";
+export {
+	AgentPickRow,
+	AgentsThing,
 	AllPeople,
 	ArchivedList,
 	ArchivedRow,
-	ArchivedRowOrder,
 	ChildPresence,
 	ChildRow,
-	ChildRowOrder,
-	InviteLinks,
+	InheritedRole,
+	InviteAgents,
+	InvitePreview,
 	InviteUses,
+	LinkPerson,
 	LinkRow,
-	LinkRowOrder,
 	ManagedRow,
-	ManagedRowOrder,
 	ManagedThingsList,
-	PickerList,
+	PartyInherited,
+	PersonRoleRow,
 	PickerRow,
-	PickerRowOrder,
 	PiGroupRow,
-	PiGroupRowOrder,
 	PiLinkRow,
-	PiLinkRowOrder,
 	PiPersonRow,
-	PiPersonRowOrder,
+	PreviewedThing,
+	PrivateLeaving,
 	QUERY_MAX,
 	RolePlaceRow,
-	RolePlaceRowOrder,
 	RolePlaces,
 	SelectionList,
-	ShareBy,
-	ShareList,
 	ShareRow,
-	ShareRowOrder,
 	ShareSetter,
 	ThingListRow,
-	ThingRowOrder,
 	ThingsList,
-} from "../../../plugins/things/lists.ts";
-export { Locate, LocateAnswer, NOT_ASKED, PathRow } from "../../../plugins/things/locate.ts";
-export { type Makes, mayMake } from "../../../plugins/things/makes.ts";
-export { type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../../plugins/things/marks.ts";
-export { ChoiceCount, LostThing, MovedUses, MoveReport } from "../../../plugins/things/moves.ts";
-export { Person, PersonGroup, PersonInfo } from "../../../plugins/things/person.ts";
+} from "../../things/lists.ts";
+export { Locate, LocateAnswer, NOT_ASKED, PathRow } from "../../things/locate.ts";
+export { type Makes, mayMake } from "../../things/makes.ts";
+export { type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../things/marks.ts";
+// The caller as they hold themselves (a page's `useMe`).
+export { Me, type MeValue } from "../../things/me.ts";
+// The things layer's texts (its refusals, its words), for its pages and for translations.
+export { messages as thingsMessages } from "../../things/messages.ts";
+export { MovePreview, MoveReport } from "../../things/moves.ts";
+export { Person, PersonGroup } from "../../things/person.ts";
+// What every signed-in person sees of the plugins: one plugin's manifest by name, the names of those off.
+export {
+	manifestFields,
+	OffPlugins,
+	PluginInfo,
+	PluginInfoRow,
+	PluginManifestFields,
+} from "../../things/plugin-info.ts";
+// The device policy's restrictions as owners read them (target §4, "Policy").
+export { PolicyReport, PolicyReportView } from "../../things/policy-report.ts";
+export type { Audience } from "../../things/rung-table.ts";
 export {
 	admin,
 	editor,
@@ -616,10 +648,12 @@ export {
 	participant,
 	Role,
 	RoleValue,
+	RUNGS,
 	Rung,
 	reaches,
 	viewer,
-} from "../../../plugins/things/rungs.ts";
+} from "../../things/rungs.ts";
+// A plugin's Selections (target §14): their spec and the helpers a spec's conditions are written with.
 export {
 	allOf,
 	anyOf,
@@ -630,41 +664,74 @@ export {
 	type SelectionDefinition,
 	type SelectionKinds,
 	SelectionRow,
-	SelectionRowOrder,
 	SelectionSpec,
 	touchedWithin,
 	unread,
-} from "../../../plugins/things/selection-spec.ts";
+} from "../../things/selection-spec.ts";
 export {
 	type DefinedSummary,
 	defineSummary,
 	type SummaryDeclaration,
 	type SummaryField,
 	type SummaryFieldRef,
-} from "../../../plugins/things/summary.ts";
-export { ThingPlace } from "../../../plugins/things/thing-place.ts";
-export { Pi, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
+} from "../../things/summary.ts";
+export { TARGET_NAMES_CHUNK, TargetNames, TargetThing, TargetWorkspace } from "../../things/target-names.ts";
+// A thing named by key in a config file (`{ "thing": "<kind>:<key>" }`), read once where it is applied.
+export { type NamedThing, namedThing, ThingByKey } from "../../things/thing-by-key.ts";
+export { ThingPlace } from "../../things/thing-place.ts";
+export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
+export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
+export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";
+// What's new in a plugin: its CHANGELOG's entries above a version's heading.
+export { changelogSince } from "./shared/changelog.ts";
+export { checkValue } from "./shared/check-value.ts";
+// Config files' layers, their states' generations, where a layer's values come from and what is wrong with a source,
+// and the reports `p4 config` and the agents' config tool carry (target §28).
 export {
-	LINK_PROTOCOL,
-	P4Principal,
-	SIGN_IN_STORAGE,
-	SIGN_OUT_PATH,
-	TOKEN_PROTOCOL,
-} from "../../app.ts";
-export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./agent-names.ts";
-export { checkValue } from "./check-value.ts";
-export { described } from "./described.ts";
+	CONFIG_LAYERS,
+	type ConfigGeneration,
+	ConfigLayer,
+	ConfigProblem,
+	ConfigSource,
+	configSourceText,
+} from "./shared/config-layer.ts";
+export { ConfigFileReport, configReportLines } from "./shared/config-report.ts";
+export { described } from "./shared/described.ts";
+/** A size in bytes as people read it, in the current language ("1.3 MB"). */
+export { formatBytes } from "./shared/format-bytes.ts";
+// Full paths on a machine by its system's rules (POSIX, Windows): taken apart, joined, shortened alike everywhere.
+export {
+	appendedPath,
+	FULL_PATH_PATTERN,
+	fileUrlPath,
+	fromHome,
+	isFullPath,
+	lastName,
+	lastSeparator,
+	type PathParts,
+	type PathRules,
+	PLACED_PATH_PATTERN,
+	parentPath,
+	pathBelow,
+	pathOf,
+	pathParts,
+	pathSegments,
+	resolvedPath,
+	segmentsPath,
+} from "./shared/full-paths.ts";
 export {
 	CallerKey,
 	EpochMs,
 	epochNow,
 	epochOf,
 	epochPlus,
+	FolderColumn,
 	FolderPath,
 	GroupId,
 	ItemKey,
 	KindName,
 	ManagedByKey,
+	type ModalRouteId,
 	NO_TIME,
 	PartyKey,
 	PersonId,
@@ -677,21 +744,74 @@ export {
 	SourceKey,
 	ThingId,
 	ThingOrWorkspaceId,
+	TypedPath,
 	VIEW_ID_PATTERN,
 	ViewId,
 	WorkspaceId,
 	WorkspacePath,
-} from "./ids.ts";
-// `plugin()`, the one way a plugin makes a name; for the things layer only (base-internal), Chord's `remote` as types,
-// which its kinds and interfaces are typed by.
+} from "./shared/ids.ts";
+// Key names as commands' keys write them (target §21, "Commands and keys"): read, written back, a plain key.
 export {
-	type Plugin,
-	plugin,
-	type Remote,
-	type ThingRemoteContract,
-	type ThingRemoteInput,
-} from "./plugin.ts";
-export { type WithTicks, withTicks } from "./with-ticks.ts";
+	isPlainStep,
+	type KeyCap,
+	type KeyModifiers,
+	type KeyStep,
+	type KeySteps,
+	keyText,
+	type ParsedKey,
+	parseKey,
+	stepText,
+} from "./shared/key-names.ts";
+// What `p4 plugin new` and the agents' tool ask for, and the repository the scaffold made (target §6).
+export { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
+// `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
+export { kindNameOf, type Plugin, type Preference, plugin } from "./shared/plugin.ts";
+// A plugin's manifest (`plugin.json`), its bounds, where a plugin comes from, a plugin's text file as read (target §21).
+export {
+	MANIFEST_BOUNDS,
+	PluginManifest,
+	PluginOrigin,
+	PluginText,
+	UnshownWhy,
+} from "./shared/plugin-manifest.ts";
+// The base's plugin state as data: its apply records, failures, discovery rows and marks, and its plugin sources' data
+// (target §21).
+export {
+	AppliedHost,
+	ApplyRecord,
+	ApplyScope,
+	Artifact,
+	BaseComparison,
+	Blocker,
+	ChangeAnswer,
+	FailedPlugin,
+	HostFailures,
+	PluginMarks,
+	PluginOnOff,
+	PluginRow,
+	PluginSourceKey,
+	PluginSwitch,
+	PluginsPolicy,
+	PluginVerdict,
+	ProblemRow,
+	RequiredWhy,
+	Rollout,
+	RunningHost,
+	ServerBase,
+	ShadowedBy,
+	SOURCE_TEXT_MAX,
+	SourceLayer,
+	SourceOutcome,
+	SourceOutcomeEntry,
+	SwitchLock,
+	SwitchRefusal,
+	SwitchRequest,
+	shownVersion,
+	UpdateCheck,
+} from "./shared/plugin-state.ts";
+// What went wrong, as plugins show it to the person.
+export { Problem } from "./shared/problem.ts";
+export { type WithTicks, withTicks } from "./shared/with-ticks.ts";
 
 /** Defines a facet of p4: its factories get p4's principals. */
 export function defineFacet(setup: (host: FacetHost<P4Principal>, self: FacetSelf) => void) {
@@ -755,13 +875,24 @@ export async function until<T>(source: NativeWatchable<T>, done: (value: T) => b
 
 /**
  * Reports `error` of `what` (who failed doing what: "p4 runner: s1: worker"), a failure nobody awaits (a worker that
- * crashed, a start the sessions plugin could not make), in `context`'s work. For now one line on stderr, which reaches
- * `logs/server.log` for a background server (a worker's stderr is the server's); with the telemetry package
- * (ERNDL-715) it records the failure on `context`'s telemetry instead, and call sites stay as they are. It never
- * throws: any value is a valid `error`, a cyclic object or a BigInt included.
+ * crashed, a start the sessions plugin could not make), in `context`'s work; page code, which has no context of its
+ * own outside an action's call, leaves it out. For now one line on stderr, which reaches `logs/server.log` for a
+ * background server (a worker's stderr is the server's); with the telemetry package (ERNDL-715) it records the failure
+ * on `context`'s telemetry instead, and call sites stay as they are. It never throws: any value is a valid `error`, a
+ * cyclic object or a BigInt included.
  */
-export function reportError(what: string, error: unknown, _context: Context): void {
+export function reportError(what: string, error: unknown, _context?: Context): void {
 	console.error(`${new Date().toISOString()} ${what}: ${errorLine(error)}`);
+}
+
+/**
+ * Reports `what`, a warning about code that works but costs or misleads ("p4: NotesScreen reads \"order\" but never uses
+ * it: …"), in `context`'s work: for now one `console.warn` line, `<time> warning: <what>` (the page's test helpers fail
+ * a test on it); with the telemetry package (ERNDL-715) a warning event on `context`'s telemetry, call sites as they
+ * are. It never throws.
+ */
+export function reportWarning(what: string, _context: Context): void {
+	console.warn(`${new Date().toISOString()} warning: ${what}`);
 }
 
 /**
@@ -804,97 +935,3 @@ function causeOf(error: Error): string {
 	if (error.cause === undefined) return "";
 	return ` (cause: ${error.cause instanceof Error ? error.cause.message : errorLine(error.cause)})`;
 }
-
-// The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported
-// above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
-// The backup plugin's kind: the one backup thing in Pi, whose Settings part any app's settings screen embeds.
-export { BackupKind } from "../../../plugins/backup/contract.ts";
-// The coding app's token (from a module of its own: the coding plugin's contract reads the built-in kinds as it loads).
-export { CodingApp, ProjectView } from "../../../plugins/coding/plugin.ts";
-// The control plugin's contract: the owner's live view of plugins and Apply (target §21).
-export {
-	AppliedHost,
-	ApplyRecord,
-	BaseComparison,
-	ControlPlugins,
-	FailedPlugin,
-	failingPlugins,
-	HostFailures,
-	PluginMarks,
-	PluginRow,
-	type PluginState,
-	ProblemRow,
-	pluginState,
-	RunningHost,
-	ServerBase,
-} from "../../../plugins/control/contract.ts";
-export {
-	type MachineId,
-	MachineRow,
-	MachineStatus,
-	Machines,
-	MachineV1,
-	ThisDevice,
-} from "../../../plugins/environments/contract.ts";
-// The files plugin's object (target §4, "Calls naming another thing"): a machine's files as a person reaches them and
-// what it answers.
-export { FileContent, FileEntry, Files, FilesCursor, FilesPage } from "../../../plugins/files/contract.ts";
-// The home app's token.
-export { HomeApp } from "../../../plugins/home/contract.ts";
-export { type NotebookId, NotesKind, NotesView } from "../../../plugins/notes/contract.ts";
-export { type InstructionsId, InstructionsKind } from "../../../plugins/prompt/contract.ts";
-// The providers plugin's contract (target §7, §14): the model provider interface, its built-in kinds, a model's summary
-// and the model lists.
-export {
-	AttemptId,
-	BUILT_IN_MODEL_PROVIDERS,
-	type BuiltInModelProvider,
-	flowOf,
-	ModelId,
-	ModelInfo,
-	ModelProviderInfo,
-	ModelProviderModels,
-	ModelProviderV1,
-	NewSessionModels,
-	type ProviderId,
-	ProviderRows,
-	ProviderTypeId,
-	SessionModels,
-} from "../../../plugins/providers/contract.ts";
-// The built-in providers' pi-ai ids and names, in `BUILT_IN_MODEL_PROVIDERS`' order, and the one maker of their
-// `ProviderTypeId` (the login import maps a found key's provider to its kind).
-export { BUILT_IN_PROVIDERS, providerTypeOf } from "../../../plugins/providers/kinds.ts";
-
-export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
-// The sessions plugin's shared names (target §9, §20): the agent thing, the session workspace kind, its summary and its
-// readers' read mark, the session defaults, a conversation's run, where a session starts, the nullable choices, who has
-// a session open now (`SessionPresence`: how many and the first few; `SessionHere`: everyone, a page at a time; with
-// `PresentPerson`), and an agent conversation on the session's worker (`AgentConversation`, "Reaching the worker") with
-// what its members take and answer.
-export {
-	AgentConversation,
-	AgentKind,
-	AgentThingId,
-	EntriesPage,
-	EntriesQuery,
-	ImageRef,
-	type ImageReference,
-	LocationOrNull,
-	ModelChoiceOrNull,
-	PresentPerson,
-	ReadAt,
-	RunState,
-	SAID_MAX,
-	Send,
-	SendPart,
-	SessionDefaultsKind,
-	SessionHere,
-	SessionPresence,
-	SessionSummary,
-	SessionWorkspace,
-	StartLocation,
-} from "../../../plugins/sessions/contract.ts";
-export { type SubagentToolsId, SubagentToolsKind } from "../../../plugins/subagents/contract.ts";
-export { type CodingToolsId, CodingToolsKind } from "../../../plugins/tools/contract.ts";
-// The transcript plugin's session view token.
-export { SessionView } from "../../../plugins/transcript/contract.ts";

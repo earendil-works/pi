@@ -20,12 +20,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS, thingsStore } from "@earendil-works/p4/v1/testing";
+import { at, floodHeld, pathTo, recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
-import { ThingsStore } from "../contract.server.ts";
-import { recordFrames, sentHolds } from "./page-world.ts";
-import { at, paging, pathTo, personOf } from "./test-app-page.ts";
+import { paging, personOf } from "../../../test/test-app-page.ts";
 
 /** Waits until the shown app's `data-` attribute `name` is `value`. */
 function app(page: OpenedPage, name: string, value: string): Promise<void> {
@@ -104,6 +104,12 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 			await writes.role(personOf(tree, "kim"), "editor", { workspace: ids.workspace(inner) });
 			await page.open(pathTo([tree.pi, outer]));
 			await notAvailable(page);
+			// The order picks nothing for it: no view or Settings face replaces its address.
+			assert.equal(
+				await page.browser.evaluate("location.pathname + location.search"),
+				pathTo([tree.pi, outer]),
+				"an inert target keeps its address",
+			);
 		});
 	});
 
@@ -119,26 +125,26 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	// ERNDL-1476: a thing's address naming its view holds that view's object while `Locate` loads; `Locate` decides.
 	it("a thing's link naming its view, to a reader not let in: Not available, nothing of the view shown", async () => {
 		await paging("anna", async (page, tree, writes) => {
-			// A Participant of A, with her own None row on the secret notes: neither let in nor managing them.
+			// A Participant of A, with her own None row on the secret plan: neither let in nor managing it.
 			const anna = personOf(tree, "anna");
 			await writes.role(anna, "participant", { workspace: tree.A });
-			const secret = await writes.thing("Secret notes", { workspace: tree.A });
+			const secret = await writes.thing("Secret plan", { kind: DocumentKind.name, workspace: tree.A });
 			await writes.role(anna, "none", { workspace: tree.A, thing: ids.thing(secret) });
-			const mine = await writes.thing("Open notes", { workspace: tree.A });
-			// From the document's start: whether the notes view ever drew anything (its empty state, the thing's name).
+			const mine = await writes.thing("Open plan", { kind: DocumentKind.name, workspace: tree.A });
+			// From the page's start: whether the document view ever drew anything (its empty state, the thing's name).
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: `window.drawn = false;
 					new MutationObserver(() => {
-						if (/No notes yet|Secret notes/.test(document.body?.textContent ?? "")) window.drawn = true;
+						if (/This document is empty|Secret plan/.test(document.body?.textContent ?? "")) window.drawn = true;
 					}).observe(document, { subtree: true, childList: true, characterData: true });`,
 			});
-			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=pi.notes.notes`));
+			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=pi.markdown-documents.document`));
 			await notAvailable(page);
 			assert.equal(await page.browser.evaluate("window.drawn"), false);
-			// The same link to a notebook she is let in on: the view, its address as it was.
-			const open = pathTo([tree.pi, tree.A], `/t/${mine}?view=pi.notes.notes`);
+			// The same link to a document she is let in on: the view, its address as it was.
+			const open = pathTo([tree.pi, tree.A], `/t/${mine}?view=pi.markdown-documents.document`);
 			await page.open(open);
-			await page.browser.wait(`document.body.textContent.includes("No notes yet")`);
+			await page.browser.wait(`document.body.textContent.includes("This document is empty")`);
 			await at(page, open);
 		});
 	});
@@ -148,14 +154,17 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		await paging(
 			"anna",
 			async (page, { pi, A, C }, writes) => {
-				const notes = await writes.thing("Accessible notes", { workspace: ids.workspace(A) });
+				const plan = await writes.thing("Accessible plan", {
+					kind: DocumentKind.name,
+					workspace: ids.workspace(A),
+				});
 				await recordFrames(page);
 				const cases = [
 					{ wrong: pathTo([pi, C]), contract: "pi.things.workspace", id: C },
 					{
-						wrong: pathTo([A], `/t/${notes}?view=pi.notes.notes`),
-						contract: "pi.notes.notes",
-						id: notes,
+						wrong: pathTo([A], `/t/${plan}?view=pi.markdown-documents.document`),
+						contract: "pi.markdown-documents.document",
+						id: plan,
 					},
 				];
 				for (const { wrong, contract, id } of cases) {
@@ -166,7 +175,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 						(frame) => frame.contract === contract && frame.params.includes(id),
 					);
 					assert.ok(hold !== undefined, `${contract} held beside Locate`);
-					await page.browser.evaluate(`void window.dispatchEvent(new Event("held-flood.run"))`);
+					await floodHeld(page);
 					await page.browser.wait(`document.documentElement.dataset.heldFlood === "1"`);
 					// Its release frame: kind 2, then the hold's id (a varint).
 					await page.browser.wait(
@@ -192,7 +201,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 					kind: ids.kind("p4-test-chrome-kinds.card"),
 					workspace: ids.workspace(A),
 				});
-				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=pi.notes.notes`));
+				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=pi.markdown-documents.document`));
 				await page.browser.wait(`document.querySelector('[data-card="front"]') !== null`);
 				await at(page, pathTo([pi, A], `/t/${card}/-/second?view=p4-test-chrome-kinds.front`));
 			},
@@ -300,13 +309,12 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 						const { urls } = await page.browser.history();
 						assert.equal(urls.filter((url) => url.endsWith(`/t/${tag}`)).length, 0, "no entry names no face");
 						await settingsOf(page, "thing");
-						// From its workspace's Settings, its row's sheet's Open, as a person reaches it: exactly one step (the
-						// sheet's entry taken), and one Back returns.
+						// From its workspace's Settings, its row, as a person reaches it: exactly one step, and one Back
+						// returns.
 						await page.open(pathTo([tree.pi, P], "/settings"));
 						await settingsOf(page, "workspace");
 						const before = await page.browser.history();
 						await page.browser.click(`[data-things-row="${tag}"]`);
-						await page.browser.click(`[data-things-thing-sheet] [data-things-row-open]`);
 						await at(page, face);
 						await settingsOf(page, "thing");
 						await page.browser.screenshot(`${SHOTS}/no-view-settings-${width}-${colorScheme}.png`);
@@ -368,7 +376,10 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 					async (page) => {
 						await page.server.host.root(
 							async (ctx) =>
-								(await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("p4-test-home.launcher") }, ctx),
+								(await thingsStore(page.server.host, ctx)).setDefaultApp(
+									{ app: ids.view("p4-test-home.launcher") },
+									ctx,
+								),
 							context,
 						);
 						await page.open("/");
@@ -383,7 +394,8 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 						await app(page, "root", "");
 						// A default no app has is skipped: the first app by plugin name draws.
 						await page.server.host.root(
-							async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("gone.app") }, ctx),
+							async (ctx) =>
+								(await thingsStore(page.server.host, ctx)).setDefaultApp({ app: ids.view("gone.app") }, ctx),
 							context,
 						);
 						await page.open("/");

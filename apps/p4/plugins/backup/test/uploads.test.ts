@@ -11,9 +11,8 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, type SessionId } from "@earendil-works/p4/v1";
 import { FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import {
 	type CopyId,
 	INVALID_TARGET,
@@ -22,7 +21,7 @@ import {
 	SessionBackup,
 	UNREACHABLE,
 	type UploadId,
-} from "../contract.ts";
+} from "../own.ts";
 
 /** A copy's id: the backup's own brand, made here for the test. */
 const COPY = "7f3a2c1e" as CopyId;
@@ -179,7 +178,7 @@ describe("a deleted session's upload", () => {
 		await withBackup(async (world) => {
 			const s1 = await newSession(world, "one");
 			await folderChosen(world);
-			await (await world.t.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: s1 }, context);
+			await (await thingsStore(world.t.host, context)).removeWorkspace({ workspace: s1 }, context);
 			await assert.rejects(
 				world.t.root(async (ctx) => (await ctx.get(SessionBackup, {})).begin({ after: 0, to: 3 }, ctx), context, {
 					principal: { kind: "worker", session: s1 },
@@ -304,7 +303,7 @@ describe("a session deleted while its first upload begins", () => {
 						await entered.promise;
 						const store = await world.t.host.get(BackupStore, {}, context);
 						assert.equal(await store.has({ session: s1 }, context), true);
-						const things = await world.t.host.get(ThingsStore, {}, context);
+						const things = await thingsStore(world.t.host, context);
 						await things.removeWorkspace({ workspace: s1 }, context);
 						// The deletion waits in the lane behind the begin; the worker finishes once the target goes on.
 						release.resolve();

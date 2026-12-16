@@ -3,8 +3,10 @@
 // publication, a worker's skip with nothing failing); a worker's exit removes its entry; a report of a lower worker
 // number than the session's highest is dropped, also when a wrap delivers two workers' reports out of order; the base's
 // hosts and the sessions are apart (a session named `server` is a session); an unchanged list publishes nothing and
-// keeps its entry's object. And the ground of a worker's skip report: `runsAll` is false while a build of the set
-// failed.
+// keeps its entry's object. The page's entry adds the load failures its pages report: once each (answered as new for
+// the log), only of plugins the pages are served, shown behind their plugin's build failure while it stands, kept until
+// an apply's page step publishes another script of the plugin. And the ground of a worker's skip report: `runsAll` is
+// false while a build of the set failed.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -36,6 +38,9 @@ function nameOf(host: RunningHost): string {
 	return host.kind === "session" ? `session ${host.session}` : host.kind;
 }
 
+/** A page step that published nothing anew. */
+const NONE = { added: [], changed: [], removed: [] };
+
 /** The entries as host names and plugin names, in their order. */
 function shown(failures: PluginFailures): [string, string[]][] {
 	return failures.followed.value.map(({ host, failed }) => [nameOf(host), failed.map(({ plugin }) => plugin)]);
@@ -45,15 +50,15 @@ describe("each running host's failures", () => {
 	it("are the base hosts' latest complete reports", () => {
 		const failures = new PluginFailures();
 		failures.serverStarted(failing("a", "b"));
-		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:1: x"] }]);
-		failures.webStarted([]);
+		failures.webStarted([], [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:1: x"] }]);
+		failures.webStarted([], []);
 		assert.deepEqual(shown(failures), [
 			["server", ["a", "b"]],
 			["web", ["c"]],
 		]);
 		// A step's report replaces the entry: `a` repaired, `b` failing again, `d` failing now, `c` removed from the set.
-		failures.baseReported("server", failedPlugins(failing("b", "d").failed));
-		failures.baseReported("web", []);
+		failures.serverReported(failedPlugins(failing("b", "d").failed));
+		failures.webReported([], NONE);
 		assert.deepEqual(shown(failures), [
 			["server", ["b", "d"]],
 			["web", []],
@@ -122,29 +127,101 @@ describe("each running host's failures", () => {
 		const observer = recording<HostFailures[]>();
 		await failures.followed.attach(observer, context);
 		failures.serverStarted(failing("a", "b"));
-		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:1: x"] }]);
+		failures.webStarted([], [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:1: x"] }]);
 		failures.worker(ids.session("s1"), { kind: "ready", incarnation: 1, report: failing("d") });
 		const before = failures.followed.value;
 		const sends = observer.values.length;
 		// The same lists in new arrays, as a clean apply's server, web and workers steps report them.
-		failures.baseReported("server", failedPlugins(failing("a", "b").failed));
-		failures.baseReported("web", [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:1: x"] }]);
+		failures.serverReported(failedPlugins(failing("a", "b").failed));
+		failures.webReported([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:1: x"] }], NONE);
 		failures.worker(ids.session("s1"), { kind: "reloaded", incarnation: 1, report: reload([], ["d"]) });
 		assert.equal(failures.followed.value, before);
 		assert.equal(observer.values.length, sends);
 		// A changed line, a line more, another plugin with the same lines, a changed order, one plugin fewer: each is a
 		// new list.
-		failures.baseReported("web", [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: x"] }]);
-		failures.baseReported("web", [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }]);
-		failures.baseReported("web", [{ plugin: ids.pluginPath("e"), lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }]);
-		failures.baseReported("server", failedPlugins(failing("b", "a").failed));
-		failures.baseReported("server", failedPlugins(failing("b").failed));
+		failures.webReported([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: x"] }], NONE);
+		failures.webReported([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }], NONE);
+		failures.webReported([{ plugin: ids.pluginPath("e"), lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }], NONE);
+		failures.serverReported(failedPlugins(failing("b", "a").failed));
+		failures.serverReported(failedPlugins(failing("b").failed));
 		assert.equal(observer.values.length, sends + 5);
 		assert.deepEqual(shown(failures), [
 			["server", ["b"]],
 			["web", ["e"]],
 			["session s1", ["d"]],
 		]);
+	});
+});
+
+describe("the page's load failures", () => {
+	/** A page's report of `plugin` failing to load with `line`. */
+	const loaded = (plugin: string, line: string) => ({ plugin: ids.pluginPath(plugin), lines: [line] });
+
+	it("follow the page's build failures in its entry, each answered once as new, again only with other lines", async () => {
+		const failures = new PluginFailures();
+		failures.webStarted(["d"], [loaded("c", "c.tsx:1:1: x")]);
+		const observer = recording<HostFailures[]>();
+		await failures.followed.attach(observer, context);
+		assert.deepEqual(failures.pageFailed([loaded("d", "d broken")]), [loaded("d", "d broken")]);
+		assert.deepEqual(shown(failures), [["web", ["c", "d"]]]);
+		const sends = observer.values.length;
+		// A second page, or the same page's next reload, telling the same: nothing new, nothing published.
+		assert.deepEqual(failures.pageFailed([loaded("d", "d broken")]), []);
+		assert.equal(observer.values.length, sends);
+		assert.deepEqual(failures.pageFailed([loaded("d", "d broken otherwise")]), [loaded("d", "d broken otherwise")]);
+		assert.deepEqual(failures.followed.value[0]!.failed[1], loaded("d", "d broken otherwise"));
+	});
+
+	it("keep and log the failure of a script still served while its plugin's build fails, shown again once a build stands", () => {
+		const failures = new PluginFailures();
+		failures.webStarted(["c"], []);
+		// The rebuild failed: the pages keep the last script, which throws there.
+		failures.webReported([loaded("c", "c.tsx:1:1: x")], NONE);
+		assert.deepEqual(failures.pageFailed([loaded("c", "c loads badly")]), [loaded("c", "c loads badly")]);
+		assert.deepEqual(failures.followed.value[0]!.failed, [loaded("c", "c.tsx:1:1: x")]);
+		assert.deepEqual(failures.webLoads(), []);
+		// The file back to the script served: built again, nothing published anew.
+		failures.webReported([], NONE);
+		assert.deepEqual(failures.followed.value[0]!.failed, [loaded("c", "c loads badly")]);
+		assert.deepEqual(failures.webLoads(), [loaded("c", "c loads badly")]);
+	});
+
+	it("stay until an apply's page step publishes another script of their plugin, then go", () => {
+		const failures = new PluginFailures();
+		failures.webStarted(["d", "e", "f"], []);
+		failures.pageFailed([loaded("d", "d broken"), loaded("e", "e broken"), loaded("f", "f broken")]);
+		failures.webReported([], { added: [], changed: ["e"], removed: ["f"] });
+		assert.deepEqual(shown(failures), [["web", ["d"]]]);
+		assert.deepEqual(failures.webLoads(), [loaded("d", "d broken")]);
+	});
+
+	it("are kept only for plugins the pages are served: the first set's built ones, then the steps' added, less their removed", () => {
+		const failures = new PluginFailures();
+		// `c`'s build failed: the pages run no script of it.
+		failures.webStarted(["d"], [loaded("c", "c.tsx:1:1: x")]);
+		assert.deepEqual(failures.pageFailed([loaded("c", "late"), loaded("x", "never served")]), []);
+		failures.webReported([], { added: ["e"], changed: [], removed: ["d"] });
+		// A late report of a removed plugin, and one of an added plugin.
+		assert.deepEqual(failures.pageFailed([loaded("d", "d broken"), loaded("e", "e broken")]), [
+			loaded("e", "e broken"),
+		]);
+		assert.deepEqual(shown(failures), [["web", ["e"]]]);
+	});
+
+	it("take a page step with no first set before it as the first publication: it serves what it added", () => {
+		const failures = new PluginFailures();
+		failures.webReported([], { added: ["d"], changed: [], removed: [] });
+		assert.deepEqual(failures.pageFailed([loaded("d", "d broken"), loaded("x", "never served")]), [
+			loaded("d", "d broken"),
+		]);
+	});
+
+	it("show before the page's first set, which then adds its build failures and drops those of plugins it doesn't serve", () => {
+		const failures = new PluginFailures();
+		failures.pageFailed([loaded("d", "d broken"), loaded("x", "x broken")]);
+		assert.deepEqual(shown(failures), [["web", ["d", "x"]]]);
+		failures.webStarted(["d"], [loaded("c", "c.tsx:1:1: x")]);
+		assert.deepEqual(shown(failures), [["web", ["c", "d"]]]);
 	});
 });
 

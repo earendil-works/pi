@@ -6,9 +6,10 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach } from "vitest";
+import { afterEachFile, afterEachTest, beforeEachFile } from "../../../../../vitest.support-hooks.ts";
 import * as chord from "../../../src/index.ts";
 import type { HostPackages, KindDefinition } from "../../../src/node/plugins/index.ts";
+import { FileEvents } from "../file-events.ts";
 
 /** The fixture plugins' directory. */
 export const FIXTURES = fileURLToPath(new URL("../fixtures/plugins/", import.meta.url));
@@ -31,7 +32,7 @@ export function kindsOf(modules: HostPackages): Readonly<Record<string, KindDefi
 
 const made: string[] = [];
 
-afterEach(async () => {
+afterEachTest(async () => {
 	for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
@@ -43,9 +44,27 @@ export async function tempRoot(fixtures: readonly string[] = []): Promise<string
 	return root;
 }
 
-/** Separates fixture writes and watch registration across macOS FSEvents' buffered batches. */
-export async function settleFileEvents(): Promise<void> {
-	if (process.platform === "darwin") await new Promise((resolve) => setTimeout(resolve, 250));
+/**
+ * The running test file's file events, made before any of its tests watches anything and closed after its tests (the
+ * test files sharing a worker take turns, each with its own, as each had in a process of its own).
+ */
+let fileEvents: FileEvents | undefined;
+
+beforeEachFile(() => {
+	fileEvents = new FileEvents();
+});
+
+afterEachTest(() => fileEvents?.release());
+
+afterEachFile(async () => {
+	await fileEvents?.close();
+	fileEvents = undefined;
+});
+
+/** Waits until the file events of the edits so far were delivered and the watches so far deliver (`FileEvents`). */
+export function settleFileEvents(): Promise<void> {
+	if (fileEvents === undefined) throw new Error("settleFileEvents runs only in a test file's hooks and tests");
+	return fileEvents.settle();
 }
 
 /** Writes `files` (relative path to text) into `dir`, creating directories. */

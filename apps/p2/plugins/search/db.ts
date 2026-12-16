@@ -77,6 +77,12 @@ export class SearchDb {
 		);
 	}
 
+	/** Every indexed conversation's cursor of `session`, by conversation ID: one query, however many there are. */
+	cursors(session: string): Record<string, number> {
+		const rows = this.#db.prepare("SELECT conversationId, through FROM cursors WHERE session=?").all(session);
+		return Object.fromEntries(rows.map((row) => [String(row.conversationId), Number(row.through)]));
+	}
+
 	/** Inserts the messages (an entry already indexed is kept) and advances the cursor, atomically. */
 	index(session: string, conversation: number, messages: readonly IndexedMessage[], through: number): void {
 		this.#transaction(() => {

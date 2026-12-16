@@ -14,6 +14,17 @@ export async function collectGarbage(): Promise<void> {
 }
 
 /**
+ * Collects garbage until no reference's target is left or `rounds` rounds of `collectGarbage` passed. Teardown still
+ * pending when a case ends (a stream closed on a later tick) can keep a target a few rounds longer on a slow machine;
+ * a real retainer keeps it through every round.
+ */
+export async function collectUntilReleased(references: readonly WeakRef<object>[], rounds = 50): Promise<void> {
+	for (let round = 0; round < rounds && references.some((reference) => reference.deref() !== undefined); round++) {
+		await collectGarbage();
+	}
+}
+
+/**
  * Bytes `run` allocates on the JavaScript heap, including garbage collected while it ran: the heap growth plus what
  * every collection during the run freed.
  */

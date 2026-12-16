@@ -91,9 +91,34 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[
 
 /** Encrypts with a fresh nonce. The caller clears the value and key buffers. */
 export function encrypt(binding: ValueBinding, value: Uint8Array, key: Uint8Array) {
+	return encryptBound(associatedData(binding), value, key);
+}
+
+/** Decrypts an authenticated persisted row, clearing provisional plaintext bytes on every path. */
+export function decrypt(row: ValueBinding & Encrypted, key: Uint8Array): Uint8Array {
+	return decryptBound(associatedData(row), row, key);
+}
+
+/** A value sealed for vault `vault` outside the table (`Secrets.seal`): the vault's key opens it wherever it is kept. */
+export type SealedValue = { readonly vault: ThingId } & Encrypted;
+
+/** Seals `value` for `vault` with its key. The caller clears the value and key buffers. */
+export function seal(vault: ThingId, value: Uint8Array, key: Uint8Array): SealedValue {
+	return { vault, ...encryptBound(sealedData(vault), value, key) };
+}
+
+/** Opens a value sealed for its vault with that vault's key, clearing provisional plaintext bytes on every path. */
+export function unseal(sealed: SealedValue, key: Uint8Array): Uint8Array {
+	return decryptBound(sealedData(sealed.vault), sealed, key);
+}
+
+/** The nonce, ciphertext and tag of one encrypted value, base64. */
+type Encrypted = { readonly nonce: string; readonly ciphertext: string; readonly tag: string };
+
+function encryptBound(data: Buffer, value: Uint8Array, key: Uint8Array): Encrypted {
 	const nonce = randomBytes(NONCE_BYTES);
 	const cipher = createCipheriv("aes-256-gcm", key, nonce, { authTagLength: TAG_BYTES });
-	cipher.setAAD(associatedData(binding));
+	cipher.setAAD(data);
 	const ciphertext = Buffer.concat([cipher.update(value), cipher.final()]);
 	return {
 		nonce: nonce.toString("base64"),
@@ -102,9 +127,8 @@ export function encrypt(binding: ValueBinding, value: Uint8Array, key: Uint8Arra
 	};
 }
 
-/** Decrypts an authenticated persisted row, clearing provisional plaintext bytes on every path. */
-export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uint8Array): Uint8Array {
-	// SQLite or restored data may be corrupt. Reject non-canonical encodings and bound decode allocations.
+function decryptBound(data: Buffer, row: Encrypted, key: Uint8Array): Uint8Array {
+	// SQLite, restored data or a sealed file may be corrupt. Reject non-canonical encodings and bound decode allocations.
 	if (
 		row.nonce.length !== 16 ||
 		row.tag.length !== 24 ||
@@ -130,7 +154,7 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 	let tail: Buffer | undefined;
 	try {
 		const decipher = createDecipheriv("aes-256-gcm", key, nonce, { authTagLength: TAG_BYTES });
-		decipher.setAAD(associatedData(row));
+		decipher.setAAD(data);
 		decipher.setAuthTag(tag);
 		plaintext = decipher.update(ciphertext);
 		tail = decipher.final();
@@ -141,6 +165,11 @@ export function decrypt(row: ValueBinding & ReturnType<typeof encrypt>, key: Uin
 		plaintext?.fill(0);
 		tail?.fill(0);
 	}
+}
+
+/** The order and UTF-8 JSON encoding of this tuple are part of the sealed format, distinct from a row's. */
+function sealedData(vault: ThingId): Buffer {
+	return Buffer.from(JSON.stringify(["pi.secrets.sealed.v1", vault]), "utf8");
 }
 
 /** The order and UTF-8 JSON encoding of this tuple are part of the at-rest format. */

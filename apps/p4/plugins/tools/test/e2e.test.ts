@@ -15,27 +15,17 @@ import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { deflateSync } from "node:zlib";
 import {
-	type CodingToolsId,
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
 	type JsonObject,
-	MachineV1,
-	ThisDevice,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	fauxAssistantMessage,
-	fauxText,
-	fauxToolCall,
-	type HeldThing,
-	interfaceSlot,
-	type OpenHarness,
-	ROOT_CONVERSATION_ID,
-} from "@earendil-works/p4/v1/worker";
-import { eventually } from "../../../test/until.ts";
-import environmentsWorker from "../../environments/worker.ts";
+import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
+import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -45,8 +35,9 @@ import {
 	PROVIDER,
 	SENDER,
 	SETTINGS,
-} from "../../harness/test/world.ts";
-import { type CodingTool, CodingToolsKind } from "../contract.ts";
+} from "../../../test/harness-world.ts";
+import { eventually } from "../../../test/until.ts";
+import { type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import toolsWorker from "../worker.ts";
 
 /** This device's thing in the fixture. */
@@ -63,8 +54,8 @@ const DEVICE_HELD = {
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
-/** The machine part's slot: where the sessions plugin's holding lists the machines for the environments plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "pi.environments");
+/** The machine part's slot: the holding's machines for the environments plugin's part, named as a Pi names it. */
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "environments");
 
 /** What the agents' Use grants on a coding tools thing: Use, the Read it gives, and the switches. */
 const USE = new Set(["use", "read", "disabled"]);
@@ -126,7 +117,7 @@ async function codingWorld(): Promise<{ world: HarnessWorld; harness: OpenHarnes
 	world = await harnessWorld(context, {
 		settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 		facets: [
-			{ name: "pi.environments", facet: environmentsWorker },
+			await pluginFacet(builtInPlugin("environments"), "worker", context),
 			{ name: "pi.tools", facet: toolsWorker },
 			{ name: "test.switches", facet: switchesFacet },
 		],
@@ -179,7 +170,7 @@ describe("the coding tools in the harness", () => {
 		assert.equal(await readFile(join(folder, "notes.txt"), "utf8"), "hello world\n");
 		assert.ok(results[2]!.text.includes("hello world"), results[2]!.text);
 		assert.ok(results[3]!.text.includes("12"), results[3]!.text);
-		assert.deepEqual(await offered(harness), ["bash", "codemode", "edit", "read", "write"]);
+		assert.deepEqual(await offered(harness), ["bash", "codemode", "edit", "history_handoff", "read", "write"]);
 		assert.deepEqual(world.errors, []);
 	});
 
@@ -206,7 +197,7 @@ describe("the coding tools in the harness", () => {
 			(names) => !names.includes("bash"),
 		);
 		await turn(harness, [["read", { path: "x" }]], "r-off");
-		assert.deepEqual(await offered(harness), ["codemode", "edit", "read", "write"]);
+		assert.deepEqual(await offered(harness), ["codemode", "edit", "history_handoff", "read", "write"]);
 		switches[0]!.set([]);
 		await eventually(
 			() => offered(harness),
@@ -215,7 +206,7 @@ describe("the coding tools in the harness", () => {
 		await turn(harness, [["bash", { command: "true" }]], "r-on");
 		holdTools(world, []);
 		await turn(harness, [["read", { path: "x" }]], "r-none");
-		assert.deepEqual(await offered(harness), ["codemode"]);
+		assert.deepEqual(await offered(harness), ["codemode", "history_handoff"]);
 		assert.deepEqual(world.errors, []);
 	});
 
@@ -227,11 +218,15 @@ describe("the coding tools in the harness", () => {
 			toolsHeld(ids.thing("coding-tools-session", CodingToolsKind), switches[1]!),
 		]);
 		await turn(harness, [["write", { path: "a.txt", content: "x" }]], "r-own");
-		assert.deepEqual(await offered(harness), ["codemode", "read"], "the nearest thing's tools alone");
+		assert.deepEqual(
+			await offered(harness),
+			["codemode", "history_handoff", "read"],
+			"the nearest thing's tools alone",
+		);
 		await assert.rejects(readFile(join(folder, "a.txt")), { code: "ENOENT" });
 		holdTools(world, [toolsHeld(PI_TOOLS, switches[0]!)]);
 		await turn(harness, [["write", { path: "a.txt", content: "x" }]], "r-coding");
-		assert.deepEqual(await offered(harness), ["bash", "codemode", "edit", "read", "write"]);
+		assert.deepEqual(await offered(harness), ["bash", "codemode", "edit", "history_handoff", "read", "write"]);
 		assert.equal(await readFile(join(folder, "a.txt"), "utf8"), "x");
 		assert.deepEqual(world.errors, []);
 	});

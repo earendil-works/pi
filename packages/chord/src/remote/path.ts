@@ -141,6 +141,14 @@ export class Path {
 		if (this.#link === undefined && this.#withheld?.has(holder) !== true) this.#changed({ kind: "attached", holder });
 	}
 
+	/**
+	 * A placement chose this path and nothing was attached (its reference was released while the placement ran): with
+	 * no holder its route is told as at a last release, so it forgets an address nothing keeps.
+	 */
+	unused(): void {
+		if (this.#holders.size === 0) this.#changed(RELEASED);
+	}
+
 	/** `holder` was released or ended; no later link holds it. */
 	detach(holder: Upstream): void {
 		if (!this.#holders.delete(holder)) return;

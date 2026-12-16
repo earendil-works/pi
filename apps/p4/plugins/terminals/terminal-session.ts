@@ -1,15 +1,14 @@
-// One terminal shown on the page: its attach socket (`attach-socket.ts`), a libghostty-vt terminal on the page fed
-// with what the socket delivers (`output-pump.ts`; each socket starts with a snapshot, which makes the terminal anew),
-// drawn into DOM rows (`screen.ts`), the keyboard (`keyboard-input.ts`), the pointer (`pointer-input.ts`) and the
-// selection (`selection-hold.ts`); its size follows its box in cells, both told to the server; its colours are a
-// palette over the page's (`terminal-palette.ts`, pi's TUI rule), the page's colours told to the server. The page's terminal never answers the program: the server's own terminal does.
+// One terminal shown on the page: its attach socket feeding a libghostty-vt terminal drawn into DOM rows.
+// Each socket starts with a snapshot, which makes the terminal anew. Its size in cells and the page's colours are told
+// to the server. The page's terminal never answers the program: the server's own terminal does.
 
 import type { ConnectionState, Context } from "@earendil-works/p4/v1";
+import type { Action } from "@earendil-works/p4/v1/web";
 import { AttachSocket } from "./attach-socket.ts";
 import type { Colors, Ghostty, KeyInput, VtTerminal } from "./ghostty.ts";
 import { ghosttyOf } from "./ghostty-module.ts";
 import { KeyboardInput } from "./keyboard-input.ts";
-import { type Delivered, OutputPump } from "./output-pump.ts";
+import { type Applied, OutputPump } from "./output-pump.ts";
 import { PointerInput } from "./pointer-input.ts";
 import { Screen } from "./screen.ts";
 import { SelectionHold } from "./selection-hold.ts";
@@ -22,6 +21,8 @@ import type { StickyModifiers } from "./typed-change.ts";
 export type TerminalSessionOptions = {
 	/** A fresh single-use address of the terminal's attach socket (`Terminals.attach`). */
 	readonly attach: (context: Context) => Promise<{ readonly url: string }>;
+	/** The view's latest `useAction` `overlap`, through which each attach is asked. */
+	readonly runOf: () => Action["overlap"];
 	/** The screen with the field: it takes the pointer. */
 	readonly area: HTMLElement;
 	/** Where the rows are drawn, in the terminal's font. */
@@ -29,8 +30,15 @@ export type TerminalSessionOptions = {
 	readonly field: HTMLTextAreaElement;
 	/** The key row's sticky modifiers; asking takes them. */
 	readonly modifiers: () => StickyModifiers;
+	/** Whether a command takes a key pressed in the field (the view's `useCommandTakes`). */
+	readonly takes: (event: KeyboardEvent) => boolean;
 	/** The connection as the view shows it: `connected` once the socket's snapshot is in the terminal. */
 	readonly onState: (state: ConnectionState) => void;
+	/**
+	 * The terminal can't be shown, for good: libghostty-vt didn't load (nothing can draw it), or its attach was refused
+	 * (no Use on its machine, the terminal gone). The session stopped connecting.
+	 */
+	readonly onFailed: (error: unknown) => void;
 };
 
 /** Lines of scrollback the page's terminal keeps. */
@@ -57,6 +65,8 @@ export class TerminalSession {
 	/** The socket's state, and whether its snapshot is in the terminal: only then is the terminal live (keys encode). */
 	#socketState: ConnectionState = "connecting";
 	#snapshotted = false;
+	/** A snapshot's bytes are being parsed (between its reset and its end). */
+	#restoring = false;
 	#frame = 0;
 	/** The next draw draws every row (after a snapshot, a resize, a release). */
 	#full = false;
@@ -73,10 +83,11 @@ export class TerminalSession {
 			apply: (delivered) => this.#apply(delivered),
 			parsed: (bytes) => {
 				if (bytes > 0) this.#socket.acknowledge(bytes);
-				this.#draw();
+				// A snapshot half parsed is no screen to show: drawn once it is whole.
+				if (!this.#restoring) this.#draw();
 			},
 		});
-		this.#socket = new AttachSocket(options.attach, {
+		this.#socket = new AttachSocket(options.attach, options.runOf, {
 			onBytes: (bytes) => this.#bytes(bytes),
 			onMessage: (message) => this.#message(message),
 			// What the last socket delivered is stale: the new one starts with a snapshot, and its counts with 0.
@@ -90,6 +101,7 @@ export class TerminalSession {
 				this.#socketState = state;
 				this.#emitState();
 			},
+			onRefused: options.onFailed,
 		});
 		const send = (bytes: Uint8Array) => this.#send(bytes);
 		this.#keyboard = new KeyboardInput(options.field, {
@@ -97,6 +109,7 @@ export class TerminalSession {
 			encodePaste: (text) => this.#vt?.encodePaste(text),
 			send,
 			modifiers: options.modifiers,
+			takes: options.takes,
 		});
 		this.#pointer = new PointerInput(options.area, {
 			vt: () => this.#vt,
@@ -144,8 +157,12 @@ export class TerminalSession {
 				this.#ghostty = ghostty;
 				this.#pump.resume();
 			},
-			// Without libghostty nothing can be drawn: the view says it can't connect.
-			() => this.#options.onState("waiting"),
+			// Without libghostty nothing can be drawn: the socket stops, the view says why.
+			(error: unknown) => {
+				if (this.#stopped) return;
+				this.#socket.stop();
+				this.#options.onFailed(error);
+			},
 		);
 		this.#socket.start();
 	}
@@ -174,11 +191,6 @@ export class TerminalSession {
 	/** A key from the key row. */
 	key(input: KeyInput): void {
 		this.#keyboard.key(input);
-	}
-
-	/** Text from the key row. */
-	text(text: string): void {
-		this.#keyboard.text(text);
 	}
 
 	/** Pasted text. */
@@ -210,21 +222,24 @@ export class TerminalSession {
 		}
 	}
 
-	/** Puts one delivered thing into the page's terminal. */
-	#apply(delivered: Delivered): void {
+	/** Puts one applied step into the page's terminal (a snapshot's parts in order: reset, its bytes, restored). */
+	#apply(applied: Applied): void {
 		const ghostty = this.#ghostty!;
-		switch (delivered.kind) {
-			case "snapshot":
+		switch (applied.kind) {
+			case "reset":
 				this.#vt?.free();
 				this.#vt = ghostty.terminal({
-					cols: delivered.cols,
-					rows: delivered.rows,
+					cols: applied.cols,
+					rows: applied.rows,
 					scrollback: SCROLLBACK,
 					colors: colorsOf(this.#palette),
 				});
-				this.#vt.write(delivered.bytes);
 				// A selection in the last terminal's rows must not keep this one from being drawn.
 				this.#hold.release();
+				this.#restoring = true;
+				return;
+			case "restored":
+				this.#restoring = false;
 				this.#full = true;
 				this.#snapshotted = true;
 				this.#emitState();
@@ -234,14 +249,14 @@ export class TerminalSession {
 			case "size": {
 				const vt = this.#vt;
 				// This page's own resize coming back changes nothing.
-				if (vt === undefined || (vt.cols === delivered.cols && vt.rows === delivered.rows)) return;
+				if (vt === undefined || (vt.cols === applied.cols && vt.rows === applied.rows)) return;
 				const { cell } = this.#screen;
-				vt.resize(delivered.cols, delivered.rows, cell.width, cell.height);
+				vt.resize(applied.cols, applied.rows, cell.width, cell.height);
 				this.#full = true;
 				return;
 			}
 			case "bytes":
-				this.#vt?.write(delivered.bytes);
+				this.#vt?.write(applied.bytes);
 				return;
 		}
 	}
@@ -265,9 +280,9 @@ export class TerminalSession {
 		this.#schedule(true);
 	}
 
-	/** Tells the server the page's colours (it derives the same palette, answering the program's colour queries). */
+	/** Tells the server the page's colours (it derives the same palette, its scheme too, answering colour queries). */
 	#sendTheme(): void {
-		this.#socket.message({ type: "theme", ...this.#page, scheme: this.#palette.scheme });
+		this.#socket.message({ type: "theme", ...this.#page });
 	}
 
 	/** Tells the view the state: connected once the socket is open and its snapshot is in the terminal. */
@@ -276,9 +291,13 @@ export class TerminalSession {
 		this.#options.onState(ready ? this.#socketState : "connecting");
 	}
 
-	/** Sends input to the program: the screen goes back to the bottom, as a terminal's does, and a fling stops. */
+	/**
+	 * Sends input to the program: the screen goes back to the bottom, as a terminal's does, and a fling stops. Only once
+	 * this socket's snapshot is in: before it, the page's terminal is the last socket's, its modes maybe not the
+	 * program's now.
+	 */
 	#send(bytes: Uint8Array): void {
-		if (!this.#socket.open) return;
+		if (!this.#socket.open || !this.#snapshotted) return;
 		this.#pointer.stopFling();
 		this.#hold.release();
 		this.#vt?.scroll("bottom");

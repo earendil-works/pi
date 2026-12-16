@@ -14,7 +14,7 @@ import { composeActions, composeRows, composeSections } from "../registries.ts";
 const Stub = () => null;
 
 /** A section `id` at `order`. */
-const section = (id: string, order: number): CodingRailSection => ({ id, order, Section: Stub });
+const section = (id: string, order: number): CodingRailSection => ({ id, order, section: Stub });
 
 /** The table of `entries` by plugin, in that (plugin) order. */
 function table<T>(...entries: readonly (readonly [string, readonly T[]])[]) {
@@ -79,8 +79,8 @@ describe("the coding app's registries", () => {
 
 	it("keys row looks by kind, the first in plugin order winning, a second reported", () => {
 		const kind = ids.kind("acme.boards.board");
-		const first: CodingRailRow = { kind, Icon: Stub };
-		const second: CodingRailRow = { kind, Line: Stub };
+		const first: CodingRailRow = { kind, icon: Stub };
+		const second: CodingRailRow = { kind, line: Stub };
 		const { reported, context } = reporting();
 		const composed = composeRows(table(["acme-boards", [first]], ["other", [second]]), context);
 		assert.equal(composed.get(kind), first);

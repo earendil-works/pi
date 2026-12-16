@@ -4,13 +4,13 @@
 // page fits a phone's width.
 
 import type { Party, PersonId, ThingOrWorkspaceId } from "@earendil-works/p4/v1";
-import { partyKey } from "../contract.ts";
-import type { Paged, PageWorld } from "./page-world.ts";
-
+import type { PageWorld } from "@earendil-works/p4/v1/testing";
+import type { Paged } from "../../../test/page-tools.ts";
+import { press } from "../../../test/page-tools.ts";
 /** `party`'s role rows, each as `<where> <role>` (`team`, `pi`, `thing`, else the id). */
 export async function rows(w: PageWorld, party: Party, names: Readonly<Record<string, string>> = {}): Promise<string> {
 	return w.store(async (store, ctx) => {
-		const all = (await store.roles.ofParty.page({ partyKey: partyKey(party) }, 50, ctx)).items;
+		const all = await store.rolesOf(party, ctx);
 		const label = (at: ThingOrWorkspaceId) => (at === w.team ? "team" : at === w.pi ? "pi" : (names[at] ?? at));
 		return all
 			.map((row) => `${label(row.at)} ${row.role}`)
@@ -26,63 +26,19 @@ export const person = (id: PersonId) => ({ kind: "person", person: id }) as cons
 export const rowOf = (target: string, key: string) =>
 	`[data-things-share="${target}"] [data-things-share-row="${key}"]`;
 
-/**
- * Clicks `selector` once it is drawn for good (testing.md rule 2): its box the same over three polls, so a row drawn
- * late above it (a list's late rows, a label's final words) can't move it between the aim and the click.
- */
-export async function press(w: { readonly page: Paged }, selector: string): Promise<void> {
-	const at = JSON.stringify(selector);
-	// A wait like every other (the case timeout bounds it): true once the box read the same three polls running.
-	await w.page.browser.wait(`(() => {
-		const r = document.querySelector(${at})?.getBoundingClientRect();
-		if (r === undefined) return false;
-		const now = r.x + "," + r.y;
-		const last = window.__pressed;
-		window.__pressed = { now, same: last?.now === now ? last.same + 1 : 0 };
-		return window.__pressed.same >= 3;
-	})()`);
-	await w.page.browser.evaluate("delete window.__pressed");
-	await w.page.browser.click(selector);
-}
-
 /** The selector of party `key`'s sheet (`PartySheet`: a small modal on a desktop, a bottom sheet on a phone). */
 export const sheetOf = (key: string) => `[data-things-party-sheet="${key}"]`;
 
-/**
- * Opens party `key`'s sheet from its row and waits until it has finished appearing; past a handful of parties, from
- * their list's sheet ("People and agents N").
- */
+/** Opens party `key`'s sheet from its row (Share's one list, scrolled to it) and waits until it has finished appearing. */
 export async function openParty(w: PageWorld, key: string): Promise<void> {
-	const row = JSON.stringify(`[data-things-share] [data-things-share-row="${key}"]`);
-	// Share's rows drawn: the party's own, or the one row folding them.
-	await w.page.browser.wait(`document.querySelector(${row}) !== null || document.querySelector(${FOLDED}) !== null`);
-	if (await w.page.browser.evaluate<boolean>(`document.querySelector(${row}) === null`)) {
-		await press(w, "[data-things-share-all]");
-		await w.page.browser.settled(LISTED);
-		await press(w, `${LISTED} [data-things-share-row="${key}"]`);
-	} else await press(w, `[data-things-share-row="${key}"]`);
+	await press(w, `[data-things-share] [data-things-share-row="${key}"]`);
 	await w.page.browser.settled(sheetOf(key));
 }
 
-/** Share's one row folding its parties, and their list's sheet. */
-const FOLDED = JSON.stringify("[data-things-share-all]");
-const LISTED = "[data-sheet-frame]:has([data-things-share-search])";
-
-/**
- * Closes party `key`'s sheet (Escape: Back would close a dialog under it too), and the parties' list's sheet it was
- * opened from, and waits until they are gone.
- */
+/** Closes party `key`'s sheet (Escape: Back would close a dialog under it too) and waits until it is gone. */
 export async function closeParty(w: PageWorld, key: string): Promise<void> {
 	await w.page.browser.escape();
 	await w.page.browser.wait(`document.querySelector(${JSON.stringify(sheetOf(key))}) === null`);
-	await closeList(w);
-}
-
-/** Closes the parties' list's sheet, if it is open. */
-async function closeList(w: PageWorld): Promise<void> {
-	if (await w.gone(LISTED)) return;
-	await w.page.browser.escape();
-	await w.page.browser.wait(`document.querySelector(${JSON.stringify(LISTED)}) === null`);
 }
 
 /**
@@ -104,7 +60,7 @@ export async function choose(w: PageWorld, key: string, choice: string): Promise
 	if (choice === "remove") {
 		await press(w, `[data-things-party-remove="${key}"]`);
 		await w.page.browser.wait(`document.querySelector(${JSON.stringify(sheetOf(key))}) === null`);
-		return closeList(w);
+		return;
 	}
 	if (choice.startsWith("extra:"))
 		await press(w, `${sheetOf(key)} [data-things-party-extra="${choice.slice("extra:".length)}"]`);
@@ -128,9 +84,7 @@ export async function openInvite(w: PageWorld): Promise<void> {
 /** Makes the link as the sheet stands and answers its secret (the URL's fragment). */
 export async function makeLink(w: PageWorld): Promise<string> {
 	await press(w, "[data-things-invite-go]");
-	await w.page.browser.wait(
-		`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/sign-in/invite/#")`,
-	);
+	await w.page.browser.wait(`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/invite/#")`);
 	const url = await w.page.browser.evaluate<string>(`document.querySelector("[data-things-invite-url]").value`);
 	return url.slice(url.indexOf("#") + 1);
 }
@@ -182,8 +136,8 @@ export function marksNoAccess(w: PageWorld): Promise<boolean> {
 	return w.page.browser.evaluate<boolean>(`/no access|not let in/i.test(document.body.innerText)`);
 }
 
-/** Waits for Share drawn with a Share holder's controls (Add people and Invite link after its parties' rows). */
+/** Waits for Share drawn with a Share holder's controls (Add people and Invite link above its parties' rows). */
 export async function holder(w: PageWorld): Promise<void> {
-	await w.shows("[data-things-share] [data-things-add-people]");
-	await w.shows("[data-things-share] [data-things-invite-open]");
+	await w.shows("[data-things-share-actions] [data-things-add-people]");
+	await w.shows("[data-things-share-actions] [data-things-invite-open]");
 }

@@ -5,15 +5,16 @@
 // forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it, and
 // running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both also
 // under a nested install, where npm hoists nothing), pi-ai's OAuth flows and Bedrock's request code loaded from the
-// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a
-// launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
-// the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
-// not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
+// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a launched
+// server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and the fonts
+// it links served from the installed packages, an apply that compares no base (a release's shipped files are not
+// scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
 // installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
 // installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on
-// a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; and
-// a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
-// declarations alone, an icon outside the set refused.
+// a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; a
+// third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
+// declarations alone, an icon outside the set refused; and, where the runner may write /etc/pi as root, a start refused
+// by a device policy `pi.json` that doesn't parse, with its path and reason.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -26,7 +27,17 @@ import { promisify } from "node:util";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { askServer } from "../../src/local-socket.ts";
 import { ASKED, PAYLOAD_MADE } from "../plugins/probe/contract.ts";
-import { childrenOf, homeEnv, launch, PROBE } from "../support.ts";
+import {
+	childrenOf,
+	envWithHome,
+	homeEnv,
+	launch,
+	PROBE,
+	piDirsIn,
+	removeShortLink,
+	temporaryHome,
+	withoutXdg,
+} from "../support.ts";
 import { eventually } from "../until.ts";
 
 const run = promisify(execFile);
@@ -47,9 +58,10 @@ const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc",
 /**
  * A temporary directory of the run's, removed afterwards, as a real path: the compiler prints a file through a linked
  * `TMPDIR` (macOS's `/var` is `/private/var`) by a path the web facet's check does not expect (Astra, ERNDL-1391 round
- * 2: a `TMPDIR` through a link failed a good install).
+ * 2: a `TMPDIR` through a link failed a good install), and short enough for the sockets of a Pi in a home there
+ * (`temporaryHome`).
  */
-const root = await realpath(await mkdtemp(join(tmpdir(), "p4-release-test-")));
+const root = await temporaryHome("p4-release-test-");
 after(() => rm(root, { recursive: true, force: true }));
 
 /** Prints this machine's daemon as the installed p4 finds it, then the version it answers with when started. */
@@ -61,6 +73,34 @@ try {
 } finally {
 	connection.close();
 }`;
+
+/** Prints each shipped doc's topic, how the installed reader answers it, and its first line. */
+const SHIPPED_DOCS_PROBE = `import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
+import { readShippedDoc, SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
+for (const { topic } of SHIPPED_DOCS) {
+	const read = await readShippedDoc(topic, BACKGROUND_CONTEXT);
+	console.log(topic + " " + read.kind + " " + (read.kind === "text" ? read.text.split("\\n")[0] : ""));
+}`;
+
+/** The device policy's folder on Linux, which the installed p4 reads at every start. */
+const ETC_PI = "/etc/pi";
+
+/** The mark of a device policy folder this test made (a dot file: no config file the reader looks for). */
+const ETC_PI_MARK = ".p4-release-test";
+
+/** Why the device policy's case is skipped here, if it is: it writes `/etc/pi` as root. */
+const ETC_PI_SKIP =
+	process.platform !== "linux"
+		? "the device policy's case writes /etc/pi, Linux's place"
+		: process.env.P4_RELEASE_ETC_PI !== "1"
+			? "the device policy's case writes /etc/pi as root: set P4_RELEASE_ETC_PI=1 where sudo needs no password (CI)"
+			: false;
+
+/** A bound on each `sudo` step of that case: none prompts (`-n`), so each ends at once or fails. */
+const SUDO_MS = 30_000;
+
+/** A bound on a start that the device policy refuses: before any plugin builds. */
+const START_TIMEOUT_MS = 120_000;
 
 describe("the installed release", () => {
 	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
@@ -95,23 +135,84 @@ describe("the installed release", () => {
 		assert.equal(found.stdout.trim(), "contract.ts server.ts worker.ts");
 	});
 
-	it("starts in the background, says it runs with an owner link, and stops", async () => {
-		const home = join(root, "home");
-		await mkdir(home);
-		const p4 = (...args: string[]) =>
-			run(process.execPath, [...P4, ...args], { env: { ...process.env, HOME: home } });
-		const started = await p4("--port", "0");
-		// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
-		assert.match(started.stdout, /^p4 on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
-		assert.match((await p4("status")).stdout, /running/);
-		assert.equal((await p4("stop")).stdout.trim(), "stopped");
+	it("ships the base's docs agents read, each read through the installed reader, the API reference by section", async () => {
+		const read = await run(process.execPath, ["--input-type=module", "-e", SHIPPED_DOCS_PROBE], {
+			cwd: P4_RELEASE,
+			env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+		});
+		const lines = read.stdout.trim().split("\n");
+		assert.ok(lines.length > 1 && lines.every((line) => / text # /.test(line)), read.stdout);
+		assert.ok(lines.includes("pi-roam text # Pi Roam"), read.stdout);
+		assert.ok((await readdir(join(PACKAGE, "docs", "recipes"))).length > 0, "the recipes ship with the docs");
 	});
 
-	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async () => {
+	it("starts in the background, says it runs with an owner link, and stops, also with socket paths too long", async (t) => {
+		// In the system's temporary folder: on macOS its sockets' paths are too long, and are bound through a short link.
+		const home = await realpath(await mkdtemp(join(tmpdir(), "p4-release-home-")));
+		const dataDir = piDirsIn(home).data;
+		t.after(async () => {
+			await rm(home, { recursive: true, force: true });
+			await removeShortLink(dataDir);
+		});
+		const p4 = (...args: string[]) => run(process.execPath, [...P4, ...args], { env: envWithHome(home) });
+		try {
+			const started = await p4("--port", "0");
+			// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
+			assert.match(
+				started.stdout,
+				/^p4 on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m,
+			);
+			assert.match((await p4("status")).stdout, /running/);
+			assert.equal((await p4("stop")).stdout.trim(), "stopped");
+		} finally {
+			await p4("stop", "--wait", "1").catch(() => undefined);
+		}
+	});
+
+	// The device policy is read from /etc/pi, which no variable moves: only a runner that may write it as root runs
+	// this case (CI's Linux job: passwordless sudo, `P4_RELEASE_ETC_PI=1`); the folder is removed after it.
+	it(
+		"refuses to start with a device policy pi.json that doesn't parse, saying its path and why",
+		{ skip: ETC_PI_SKIP },
+		async (t) => {
+			const sudo = (...args: string[]) => run("sudo", ["-n", ...args], { timeout: SUDO_MS });
+			await assert.rejects(sudo("test", "-e", ETC_PI), "the runner has no /etc/pi of its own to overwrite");
+			await sudo("mkdir", "-m", "755", ETC_PI);
+			// Made here: removed after the case, and by the workflow's fallback, which removes only a folder so marked.
+			t.after(() => sudo("rm", "-rf", ETC_PI));
+			await sudo("touch", `${ETC_PI}/${ETC_PI_MARK}`);
+			await sudo("sh", "-c", `printf '%s' "$1" > ${ETC_PI}/pi.json`, "sh", '{ "kinds": { "x": nope } }');
+			const home = await realpath(await mkdtemp(join(tmpdir(), "p4-release-policy-")));
+			const dataDir = piDirsIn(home).data;
+			t.after(async () => {
+				await rm(home, { recursive: true, force: true });
+				await removeShortLink(dataDir);
+			});
+			const p4 = (...args: string[]) =>
+				run(process.execPath, [...P4, ...args], { env: envWithHome(home), timeout: START_TIMEOUT_MS });
+			try {
+				const refused = await p4("--port", "0").then(
+					() => assert.fail("the start was refused"),
+					(error: { readonly code?: unknown; readonly stderr?: string }) => error,
+				);
+				assert.notEqual(refused.code, 0, "a non-zero exit");
+				assert.match(
+					refused.stderr ?? "",
+					/\/etc\/pi\/pi\.json line 1, column \d+: not valid JSON/,
+					"the path, the place and the reason",
+				);
+				assert.doesNotMatch(refused.stderr ?? "", /nope/, "nothing of the file's text");
+			} finally {
+				await p4("stop", "--wait", "1").catch(() => undefined);
+			}
+		},
+	);
+
+	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async (t) => {
 		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, P4_PI_ENV_DAEMONS: undefined };
 		// The installed daemon runs: it answers `hello` (`Connection.info`) with the pi-env release it was built for. Not
 		// necessarily the installed pi-env's: the macOS app ships a pinned release's daemons with the checkout's pi-env,
-		// whose version every release bumps first (apps/p4-mac/scripts/pi-env-daemons.txt).
+		// whose version every release bumps first (apps/p4-mac/scripts/pins/pi-env-daemons.txt).
 		const found = await run(process.execPath, ["--input-type=module", "-e", DAEMON_PROBE], { cwd: P4_RELEASE, env });
 		const [daemon, version] = found.stdout.trim().split("\n");
 		const system = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
@@ -122,8 +223,10 @@ describe("the installed release", () => {
 		// would fail.
 		const home = join(root, "home-pi-env");
 		await mkdir(home);
+		// Its sockets' paths may be too long on macOS: the short link they were bound through goes with the case.
+		t.after(() => removeShortLink(piDirsIn(home).data));
 		const p4 = (...args: string[]) =>
-			run(process.execPath, [...P4, ...args], { env: { ...env, HOME: home, P4_LOCAL_PI_ENV: "1" } });
+			run(process.execPath, [...P4, ...args], { env: withoutXdg({ ...env, HOME: home, P4_LOCAL_PI_ENV: "1" }) });
 		assert.match((await p4("--port", "0")).stdout, /^p4 on /m);
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});
@@ -223,7 +326,7 @@ describe("the installed release", () => {
 	});
 
 	// Astra M4, ERNDL-1295 review round 1: the case passed with no web step and no page entry.
-	it("builds the page's base bundle from the installed src/web and the compiled web API", async (t) => {
+	it("builds the page's base bundle from the installed, compiled page entry and web API", async (t) => {
 		const dataDir = join(root, "page");
 		const server = await launch(P4, dataDir, await homeEnv(t));
 		// A shipped base file edited after the start, to one that does not parse: a release compares no base (Opus,
@@ -252,11 +355,10 @@ describe("the installed release", () => {
 			assert.equal(base.status, 200);
 			const hash: unknown = await base.json();
 			assert.ok(typeof hash === "string" && hash.length > 0, JSON.stringify(hash));
-			// One history owner and one sheets' coordinator in the installed page (ERNDL-1271 follow-up): the page's
-			// entry, built from source beside the compiled web API, starts them through `/v1/web` (`startPageHistory`) and
-			// imports no copy of their modules by path.
+			// One history owner and one sheets' coordinator in the installed page: the page's entry is compiled with the
+			// API, so its imports of their modules are the compiled ones `/v1/web` imports.
 			const page = await (await fetch(`http://127.0.0.1:${server.port}/`)).text();
-			const scripts = [...page.matchAll(/<script defer src="([^"]+)"/g)].map(([, src]) => src!);
+			const scripts = [...page.matchAll(/<script (?:defer|type="module") src="([^"]+)"/g)].map(([, src]) => src!);
 			const copies = { history: 0, sheets: 0 };
 			for (const src of scripts) {
 				const code = await (await fetch(`http://127.0.0.1:${server.port}${src}`)).text();
@@ -264,12 +366,13 @@ describe("the installed release", () => {
 				copies.sheets += code.match(/["']p4sheet["']/g)?.length ?? 0;
 			}
 			assert.deepEqual(copies, { history: 1, sheets: 1 }, `each module once in ${scripts.join(", ")}`);
-			// The fonts the page links, read from the installed packages at the start (Opus, ERNDL-1271 polish round 2:
-			// Inter's package is a dependency of the release).
+			// The fonts the page links, read from the installed packages at the start (Elanor's fonts package is a
+			// dependency of the release).
 			for (const path of [
-				"/fonts/elanor/mallos-serif.css",
-				"/fonts/inter/index.css",
-				"/fonts/inter/files/inter-latin-wght-normal.woff2",
+				"/fonts/elanor/niphra-sans.css",
+				"/fonts/elanor/niphra-serif.css",
+				"/fonts/elanor/niphra-mono.css",
+				"/fonts/elanor/files/NiphraSans-latin.woff2",
 			]) {
 				const served = await fetch(`http://127.0.0.1:${server.port}${path}`);
 				assert.equal(served.status, 200, path);
@@ -399,7 +502,8 @@ const HELLO = {
 	].join("\n"),
 	"worker.ts": [
 		'import { constant, defineFacet, obj, str } from "@earendil-works/p4/v1";',
-		'import { defineExtension, defineTool, HarnessPlugins, WorkerRuntime } from "@earendil-works/p4/v1/worker";',
+		'import { defineExtension, defineTool, WorkerRuntime } from "@earendil-works/p4/v1/worker";',
+		'import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";',
 		'import { hello, Where } from "./contract.ts";',
 		"",
 		"/** `hello__greet`, in every conversation: the agent greets someone. */",
@@ -453,7 +557,8 @@ const HELLO = {
 		'import assert from "node:assert/strict";',
 		'import { it } from "node:test";',
 		'import { fileURLToPath } from "node:url";',
-		'import { BACKGROUND_CONTEXT as context, SessionWorkspace, sessionOf } from "@earendil-works/p4/v1";',
+		'import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";',
+		'import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";',
 		'import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";',
 		'import { ids, testServer } from "@earendil-works/p4/v1/testing";',
 		'import { Hello, Where } from "../contract.ts";',
@@ -539,7 +644,8 @@ const PAGE = {
 		'import { Collapsible } from "@base-ui/react/collapsible";',
 		'import { Collapsible as ElanorCollapsible } from "@earendil-works/elanor-react";',
 		'import { checkValue, defineFacet, int, obj } from "@earendil-works/p4/v1";',
-		'import { LanIcon, PageRoot } from "@earendil-works/p4/v1/web";',
+		'import { LanIcon } from "@earendil-works/p4/v1/web";',
+		'import { PageRoot } from "@earendil-works/p4/v1/web/kit";',
 		'import { lexer } from "marked";',
 		'import { createPortal } from "react-dom";',
 		"",

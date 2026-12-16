@@ -1,0 +1,287 @@
+/*
+ * The person's own modal route (me-modal-route.tsx). On a desktop a modal of one size whatever its section, so moving
+ * between sections never resizes it: as wide as the navigation and a medium content column beside it (the settings'
+ * four columns, the keys editor's commands and keys), as tall as a long section wants, and never more than the window
+ * less the viewport's margins; the head and the groups of sections in a side navigation at its start, on the surface
+ * and set off by a hairline, Sign out at its foot over a hairline; the chosen section beside it under a one-line head
+ * (its heading, the close button), scrolling within the modal; a sheet opened over it dims it. On a phone a sheet at the
+ * window's height on the page's own colour, in pages, its bar's buttons touch targets. Two kinds of line: the frame's
+ * (the modal's edge, the navigation's, the line over Sign out) run edge to edge; the rows' run between rows only, where
+ * the rows' text does. Elanor's tokens only.
+ */
+.modal.modal {
+	/* The section's inset: its rows' text starts where its heading's does, a row's fill reaching past it. */
+	--me-pane-inset: calc(
+		var(--semantic-dimension-space-padding-xxx-large) -
+		var(--semantic-dimension-space-padding-small)
+	);
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-sidebar) minmax(0, 1fr);
+	gap: 0;
+	inline-size: min(
+		calc(
+			var(--semantic-dimension-size-sidebar) +
+			var(--semantic-dimension-size-max-width-content-medium) +
+			2 *
+			var(--me-pane-inset)
+		),
+		100%
+	);
+	block-size: min(44rem, calc(100dvh - 2 * var(--semantic-dimension-space-padding-medium)));
+	padding: 0;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* A sheet over it (a sign-in's, the rename): the scrim Base UI's nested dialog leaves to its parent. */
+.modal[data-nested-dialog-open]::after {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--semantic-color-background-scrim);
+	content: "";
+}
+
+.nav {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-large);
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-medium);
+	overflow-y: auto;
+	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+}
+
+/*
+ * The head, one line: the person's initial (32 px, its letter sized for the circle) centred on the name beside it
+ * (28 px), its start in the links' icon column.
+ */
+.head {
+	--person-initial-size: var(--semantic-dimension-size-medium);
+	--person-initial-font: var(--semantic-typography-heading-app-6);
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+}
+
+.name.name {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	font: var(--semantic-typography-heading-app-5);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/*
+ * Sign out at the navigation's foot, whatever its height; its failure under it. The line over it is the frame's: it
+ * runs across the navigation, edge to edge, as the line beside it does.
+ */
+.navFoot {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-block-start: auto;
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-medium));
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* Its icon and text where the links above have theirs (Elanor's side navigation link's box). */
+.signOut.signOut {
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	inline-size: 100%;
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+}
+
+.pane {
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+/* One line: the section's heading and the close button, aligned. */
+.paneHead {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+	padding-inline: var(--semantic-dimension-space-padding-xxx-large) var(--semantic-dimension-space-padding-large);
+}
+
+.sectionTitle {
+	flex: 1;
+	min-inline-size: 0;
+	margin: 0;
+}
+
+/* The close button at the head's end also when no section shows. */
+.paneHead > :last-child {
+	margin-inline-start: auto;
+}
+
+/*
+ * The section, scrolling, its rows inset so their text starts where the heading's does. No room at its top: a section
+ * keeps its own, so what it keeps at the top as it scrolls (the keys editor's search) sticks right under the head. Its
+ * foot fades out (Elanor's scroll area's fade, its depth the room the section ends with), so a row the modal's edge
+ * cuts reads as more to scroll to; at the end only that empty room is under the fade.
+ */
+.paneBody {
+	flex: 1;
+	min-block-size: 0;
+	padding-block: 0 var(--semantic-dimension-size-scroll-area-fade);
+	padding-inline: var(--me-pane-inset);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	mask-image: linear-gradient(
+		to bottom,
+		black calc(100% - var(--semantic-dimension-size-scroll-area-fade)),
+		transparent
+	);
+}
+
+/* A group of the phone's list of sections: its small heading close over its rows. */
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/*
+ * The phone's list of sections (the kit's rows, which draw a line over a list and under each row, as on a Settings
+ * face): a grouped list instead, its lines between rows only, none under a heading or after the last row, each where
+ * the rows' text starts and ends (a row's padding in from its box).
+ */
+:is(.group, .groups) > ul {
+	border-block-start: 0;
+}
+
+:is(.group, .groups) > ul > li {
+	border-block-end: 0;
+}
+
+:is(.group, .groups) > ul > li + li::before {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	content: "";
+	pointer-events: none;
+}
+
+/* A row's fill (hovered, focused) takes the place of the lines at its edges. */
+:is(.group, .groups) > ul > li:has(> :is(a, button):is(:hover, :focus-visible))::before,
+:is(.group, .groups) > ul > li:has(> :is(a, button):is(:hover, :focus-visible)) + li::before {
+	visibility: hidden;
+}
+
+/*
+ * The phone's sheet: the window's height below the window's own controls in an app (as the things plugin's sheet
+ * frame's drawer, whose module the chrome can't share), the page's colour (it is the screen while open).
+ */
+.sheet.sheet {
+	--drawer-top: max(
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100%;
+	block-size: calc(100dvh - var(--drawer-top));
+	border: none;
+	border-radius: 0;
+	background: var(--semantic-color-background-canvas);
+	overflow-x: clip;
+}
+
+/* The bar: Back at the start, the page's title in the middle, the close button at the end, each button 48 px. */
+.sheetBar {
+	display: grid;
+	flex: none;
+	grid-template-columns: var(--semantic-dimension-size-x-large) minmax(0, 1fr) var(--semantic-dimension-size-x-large);
+	align-items: center;
+	inline-size: 100%;
+}
+
+.back {
+	grid-column: 1;
+}
+
+.sheetTitle.sheetTitle {
+	grid-column: 2;
+	overflow: hidden;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	text-align: center;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sheetClose {
+	grid-column: 3;
+}
+
+/* The list's page: the head, the groups of sections, then Sign out, the gap between groups of rows. */
+.groups {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
+}
+
+/* The head's initial where the rows' icons start. */
+.groups > .head {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+/*
+ * A page of the sheet, scrolling, its foot fading out as the desktop's section does; it comes in from the end (deeper)
+ * or from under the one going (back).
+ */
+.page {
+	flex: 1;
+	min-block-size: 0;
+	padding-block-end: var(--semantic-dimension-size-scroll-area-fade);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	mask-image: linear-gradient(
+		to bottom,
+		black calc(100% - var(--semantic-dimension-size-scroll-area-fade)),
+		transparent
+	);
+}
+
+.page[data-motion="on"] {
+	animation: page-on var(--semantic-transition-movement-navigation-duration)
+		var(--semantic-transition-movement-navigation-timing-function);
+}
+
+.page[data-motion="back"] {
+	animation: page-back var(--semantic-transition-movement-navigation-duration)
+		var(--semantic-transition-movement-navigation-timing-function);
+}
+
+@keyframes page-on {
+	from {
+		transform: translateX(100%);
+	}
+}
+
+@keyframes page-back {
+	from {
+		transform: translateX(-30%);
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.page.page {
+		animation: none;
+	}
+}

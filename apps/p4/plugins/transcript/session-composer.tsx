@@ -1,47 +1,48 @@
-// The composer wired to a conversation (`SessionComposer`, target §18): the field (`Composer`, whichever implementation
-// the page has) sending through the feed's `submit` with a request id per send, and stopping through `abort` while the
-// agent works for a holder with Stop; in its footer, `ModelPicker` over the session's agent thing (the conversation's
-// choice, set with `setModel` by a holder of Configure, plain text for anyone else; a pick shows at once, a refused one
-// comes back with a notice above the field; a pick or a close puts the focus back in the text, not on a touch screen),
-// and at its end the conversation's figures (`ConversationFigures`: context, cache hit rate, cost), the context's size
-// against the chosen model's window as the providers list it. No model to answer (none offered here, or the choice no
-// longer offered) is said above the field, a state notice; so is an archived subagent's "Sending restores this
-// subagent" for a reader with Archive on the agent thing, whose send restores it first (`archiveAgent`) and then
-// submits; a reader without Archive gets no composer there, nor anyone while it isn't known yet whether the subagent is
-// archived (A's archived list, followed while a subagent's composer shows). A pick and a send go out at once, unordered against each
-// other: the session's settings reach the worker eventually, so a send right after a pick may still go to the previous
-// model. Nothing for a reader without Send (no disabled
-// composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while
-// it shows. It gives the field `check` over the conversation's `Mentions` on the same worker, held only while the feed
-// is held with Send (so asking never starts a worker the feed hadn't).
+// The composer wired to a conversation (`SessionComposer`, target §18), with its model picker, where it works (a computer
+// icon, its tooltip saying where; a press moves it with Configure) and figures.
+// Nothing for a reader without Send (no disabled composer). On an archived subagent, a send by a reader with Archive
+// restores it first; a reader without Archive gets no composer there. Its model choice, the subagent's name and whether
+// it is archived are the conversation's own (`ConversationChoice`), so another conversation's activity renders it not.
+//
+// A pick and a send go out at once, unordered against each other: the session's settings reach the worker eventually,
+// so a send right after a pick may still go to the previous model.
+//
+// `/compact [instructions]` sent by a reader with Configure compacts the conversation's context instead of reaching the
+// agent (pi's built-in command); Compact context… in the command menu does the same. Both run through the composer's
+// action on the feed's Configure, which keeps the feed held while the compaction is out (10-60 s): leaving the session
+// meanwhile lets no linger release the feed, which would cut the call and put the text back though it compacts.
+//
+// It holds the same feed as the transcript. The field's `check` over the conversation's `Mentions` is held only while
+// the feed is held with Send, so asking never starts a worker the feed hadn't.
 
-import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
+import { Composer as ElanorComposer, Notice } from "@earendil-works/elanor-react";
+import { type Context, type SessionId, uuidv7 } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { Mentions, type MentionWhere } from "@earendil-works/p4/v1/mentions";
+import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import {
-	AgentConversation,
+	type AgentConversation,
 	type AgentKind,
-	type Context,
-	type ConversationKey,
-	Mentions,
-	type MentionWhere,
-	type ModelChoice,
-	type ProviderRows,
+	ConversationChoice,
 	type SendPart,
-	type SessionId,
-	type WithTicks,
-	withTicks,
-} from "@earendil-works/p4/v1";
+	type WhenBusy,
+} from "@earendil-works/p4/v1/sessions";
+import { type Access, ErrorLine, type Held, useAction, useHeld, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import {
+	ModelCommands,
 	ModelPicker,
 	type ModelPickerHandle,
-	useHeld,
-	useLive,
-	useMessages,
 	useModelNotice,
-	useSessionAgent,
 	useSessionModels,
-	useWatch,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/providers";
 import {
+	LocationCommand,
+	MakeDefaultCommand,
+	SessionLocation,
+	useSessionAgent,
+} from "@earendil-works/p4/v1/web/sessions";
+import {
+	type ReactNode,
 	type RefObject,
 	useCallback,
 	useImperativeHandle,
@@ -50,6 +51,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { compactAsked } from "./compact-command.ts";
 import {
 	Composer,
 	type ComposerHandle,
@@ -57,50 +59,57 @@ import {
 	type SessionComposerHandle,
 	type SessionComposerProps,
 } from "./contract.web.ts";
-import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
+import { useConversationHold } from "./conversation-hold.ts";
+import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
 import { conversationDraft } from "./draft.ts";
 import { ConversationFigures } from "./figures.tsx";
+import { type Compacting, useCompactContext, useStopRun } from "./menu-commands.tsx";
 import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
+import { useTakenBack } from "./taken-back.ts";
 import { useTouch } from "./touch.ts";
+import { useSliceSubscribe } from "./transcript-context.ts";
+
+/** A hold reading no member: `Mentions` has none. */
+const NO_READ = [] as const;
+
+/** What the composer reads of its conversation's choice: the model shown, the subagent's name, whether archived. */
+const CHOICE_READ = ["model", "name", "archived"] as const;
 
 /** The session's composer (see the file's head). */
 export function SessionComposerView(props: SessionComposerProps & { readonly models: ConversationModels }) {
-	const live = useLive(useHeld(AgentConversation, { session: props.session, conversation: props.conversation }));
-	const sender = withTicks(live, "read", "send");
-	if (sender === undefined) return null;
-	// Read gives the parts of the feed the model uses.
-	return <Wired {...props} model={props.models.of(sender as unknown as FeedRef)} feed={sender} />;
+	const hold = useConversationHold(props.models, props.session, props.conversation);
+	const sender = hold.kind === "ready" ? hold.feed.can.send : undefined;
+	// Loading, a refusal and a failure are the transcript's to say: no composer meanwhile.
+	if (hold.kind !== "ready" || sender === undefined) return null;
+	return <Wired {...props} model={hold.model} feed={hold.feed} sender={sender} />;
 }
 
 /**
- * The field over a feed granted Send (and Read), with the session's agent thing's pickers in its footer. One composer
- * for the field's life: the pickers fill in as the agent thing is found and held (a remount would lose the focus).
+ * The field over a feed granted Send (`sender`; and Read), with the session's agent thing's pickers in its footer,
+ * once the agent thing and the conversation's choice are held: one composer from then on (a remount would lose the
+ * focus).
  */
-function Wired(props: SessionComposerProps & { readonly model: ConversationModel; readonly feed: Sender }) {
-	const { model, feed, session, conversation } = props;
-	useSyncExternalStore(model.subscribe, () => model.state());
-	const busy = useSyncExternalStore(
-		(listener) => model.live.subscribe("busy", listener),
-		() => model.live.get("busy"),
-	);
-	// The session's own agent thing, held once per page with its choices and conversations (`model` is a plain member).
-	const agent = useSessionAgent(session);
-	const read = withTicks(agent, "read");
-	const settings = useWatch(read?.settings);
-	const sessionModel = useWatch(read?.model);
-	const conversations = useWatch(read?.conversations);
-	// The session's main conversation (a switch of the session's tree moves it).
-	const main = useWatch(read?.main) ?? undefined;
-	const configure = withTicks(agent, "configure");
-	// A subagent's composer follows A's archived subagents too: whether a send restores it, and an archived one's model.
-	const subagent = main !== undefined && conversation !== main;
-	const archived = useWatch(subagent ? read?.archivedConversations : undefined);
-	const restore = useRestore(agent, conversation, main, archived?.rows);
-	// This conversation's own choice, else what it follows: the session's model for the main conversation, a
-	// subagent's own reported model for another (archived or not); the agent thing is the one source the session header
-	// reads too.
-	const saved = savedChoice(conversation, main, settings?.rows, sessionModel, conversations?.rows, archived?.rows);
+function Wired(
+	props: SessionComposerProps & {
+		readonly model: ConversationModel;
+		readonly feed: Held<typeof AgentConversation>;
+		readonly sender: Sender;
+	},
+) {
+	const { model, feed, sender, session, conversation } = props;
+	// `busy` as the conversation's live slice tells it (the composer's own hold of the feed keeps the model following).
+	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
+	// The session's own agent thing, held once per page: what the reader may do (Configure, Archive), no member read.
+	const hold = useSessionAgent(session, NO_READ);
+	const agent = hold.kind === "ready" ? hold.held : undefined;
+	const configure = agent?.can.configure;
+	// This conversation's choice (its own, else the session's for the main one, else its reported model), its subagent's
+	// name and whether it is archived: an object of its own, so another conversation's activity renders it not.
+	const own = useHeld(ConversationChoice, { session, conversation }, CHOICE_READ);
+	const known = own.kind === "ready" ? own.held.data : undefined;
+	const restore = useRestore(agent?.can.archive, known?.archived);
+	const saved = known?.model;
 	const setter = useMemo<ModelSetter | undefined>(
 		() =>
 			configure === undefined
@@ -108,34 +117,50 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 				: (choice, ctx) => configure.setModel({ conversation, model: choice }, ctx),
 		[configure, conversation],
 	);
-	const models = useSessionModels(session);
+	const offered = useSessionModels(session, "own");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
+	// The models refused or failed: said above the field, instead of waiting for them for good.
+	const unoffered =
+		offered.kind === "failed" ? offered.error : offered.kind === "unavailable" ? offered.why : undefined;
 	const choice = useModelChoice(saved, setter, models);
 	// The choice loads with the agent thing: until then, as the models loading.
 	const shownModels = saved === undefined ? undefined : models;
-	const noModel = useModelNotice(shownModels, choice.chosen);
+	const { t } = useMessages(messages);
+	// Some model offered here to choose: the providers' rule (`modelOffer(models, null) !== "none"`), which their page
+	// contract doesn't export.
+	const modelsOffered = shownModels?.some((row) => row.models.length !== 0) === true;
+	// No model to answer: none offered or the choice gone (the providers' words), or none chosen while some is offered.
+	const unanswered = useModelNotice(shownModels, choice.chosen);
+	const noModel = unanswered ?? (modelsOffered && choice.chosen === null ? t("noModelChosen") : undefined);
 	// Announced only when it starts while the person watches: one there as the models and the choice arrive is no news.
 	const [answering, setAnswering] = useState(false);
 	if (!answering && models !== undefined && choice.chosen !== undefined && noModel === undefined) setAnswering(true);
-	const { t } = useMessages(messages);
-	// A subagent's composer names it: its registry name on A.
-	const name =
-		conversation === main ? undefined : settings?.rows.find((row) => row.conversation === conversation)?.name;
-	const state = useMemo(
-		() =>
-			// An archived subagent's note first: a send restores it before anything answers.
-			restore?.kind === "archived"
-				? { text: t("restoresSubagent"), live: false }
-				: noModel !== undefined
-					? { text: noModel, live: answering }
-					: undefined,
-		[noModel, answering, restore, t],
-	);
+	// A subagent's composer names it: its registry name.
+	const name = known?.name ?? undefined;
 	const picker = useRef<ModelPickerHandle>(null);
+	// Above the field, one state: an archived subagent's note first (a send restores it before anything answers), then
+	// the models refused or failed, then why no model answers, with Choose model for a reader who can change the choice
+	// while some model is offered (none offered: nothing to choose). Each keyed by its words, so new words are a new
+	// notice, announced when live.
+	const restores = restore?.kind === "archived";
+	const choosable = setter !== undefined && modelsOffered;
+	const header = useMemo(() => {
+		if (restores) return <StateNotice key="archived" live={false} text={t("restoresSubagent")} />;
+		if (unoffered !== undefined) return <StateNotice key={unoffered} live={false} text={unoffered} />;
+		if (noModel === undefined) return undefined;
+		const action = choosable ? <ChooseModel picker={picker} /> : undefined;
+		return <StateNotice action={action} key={noModel} live={answering} text={noModel} />;
+	}, [restores, unoffered, noModel, answering, choosable, t]);
 	const field = useRef<ComposerHandle>(null);
 	useImperativeHandle(
 		props.ref,
 		(): SessionComposerHandle => ({
 			quote: (quote) => field.current?.quote(quote),
+			insert: (value) => field.current?.insert(value),
+			// Read when asked: the field's handle answers it only while files can attach there.
+			get attach() {
+				return field.current?.attach;
+			},
 			pickModel: () => picker.current?.open(),
 		}),
 		[],
@@ -151,41 +176,119 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 					session={session}
 					value={choice.chosen ?? null}
 				/>
+				<SessionLocation conversation={conversation} look="icon" session={session} />
 				<ConversationFigures model={model} size={size} />
 			</>
 		),
-		[shownModels, setter, choice.chosen, choice.choose, session, model, size],
+		[shownModels, setter, choice.chosen, choice.choose, session, conversation, model, size],
+	);
+	// The feed's Configure, whose `compact` runs through an action of its own on it: the feed stays held while a
+	// compaction is out (the composer's own action, which runs `send`, names no object). `overlap`: a second one while
+	// one is out reaches the worker, which refuses it. One function while Configure stays.
+	const compactor = feed.can.configure;
+	const { overlap: compacting } = useAction(compactor);
+	const compact = useMemo<Compacting | undefined>(
+		() => compactor && ((args) => compacting((ctx) => compactor.compact(args, ctx))),
+		[compactor, compacting],
 	);
 	const send = useCallback(
-		async (parts: readonly SendPart[], ctx: Context) => {
+		async (parts: readonly SendPart[], whenBusy: WhenBusy, ctx: Context) => {
+			// Without Configure the text goes to the agent as typed.
+			const asked = compactAsked(parts);
+			if (asked !== undefined && compact !== undefined) {
+				const result = await compact(asked);
+				// Refused: the composer puts the text back with the refusal's words.
+				if (result.kind === "failed") throw new Error(result.error);
+				return;
+			}
 			// An archived subagent is restored before it gets the message (a refused restore sends nothing).
 			if (restore?.kind === "archived") await restore.archive.archiveAgent({ conversation, archived: false }, ctx);
-			return feed.submit({ parts: [...parts], requestId: crypto.randomUUID() }, ctx);
+			// The send's request id (the worker drops a repeat of it), no stored id.
+			return sender.submit({ parts: [...parts], whenBusy, requestId: uuidv7() }, ctx);
 		},
-		[feed, restore, conversation],
+		[sender, restore, conversation, compact],
 	);
-	const mentions = withTicks(useLive(useHeld(Mentions, { session, conversation })), "send");
+	const mentions = useHeld(Mentions, { session, conversation }, NO_READ);
+	// Send's `check`: the reference's own method, one function while Send stays.
+	const checker = mentions.kind === "ready" ? mentions.held.can.send?.check : undefined;
 	const check = useMemo<ComposerProps["check"]>(
-		() => mentions && ((asked, ctx) => mentions.check({ mentions: [...asked] }, ctx)),
-		[mentions],
+		() => checker && ((asked, ctx) => checker({ mentions: [...asked] }, ctx)),
+		[checker],
 	);
 	const where = useMemo<MentionWhere>(() => ({ workspace: session, session, conversation }), [session, conversation]);
-	const stopper = withTicks(feed, "stop");
-	const stop = useMemo(() => stopper && ((ctx: Context) => stopper.abort(ctx)), [stopper]);
-	if (restore === undefined) return null;
+	// Stop's `abort`: the reference's own method, one function while Stop stays.
+	const stop = feed.can.stop?.abort;
+	useStopRun(busy ? stop : undefined);
+	// Compact context…'s refusal ("Nothing to compact yet"), said above the field as a refused pick is.
+	const [refused, setRefused] = useState<string>();
+	const notice = useMemo(
+		() => (refused === undefined ? choice.notice : { text: refused, onClose: () => setRefused(undefined) }),
+		[refused, choice.notice],
+	);
+	useCompactContext(compact, setRefused);
+	const reader = useMe();
+	// The reader's own queued messages a Stop withdrew come back into this draft.
+	const draft = conversationDraft(session, conversation);
+	useTakenBack(session, conversation, sender, reader?.kind === "person" ? reader.person : undefined, draft);
+	// Where the composer goes, a refused or failed agent thing or choice says so (the transcript's hold is ready).
+	const missing = hold.kind === "ready" ? own : hold;
+	if (missing?.kind === "failed") return <ErrorLine text={missing.error} />;
+	if (missing?.kind === "unavailable") return <ErrorLine text={missing.why ?? t("composerUnavailable")} />;
+	// Both held first: the field never shows before what the reader may do there is known (Configure, Archive).
+	if (hold.kind !== "ready" || restore === undefined) return null;
 	return (
-		<Composer
-			draft={conversationDraft(session, conversation)}
-			where={where}
-			send={send}
-			check={check}
-			stop={busy ? stop : undefined}
-			footer={footer}
-			notice={choice.notice}
-			placeholder={name === undefined ? undefined : t("placeholderTo", name)}
-			state={state}
-			ref={field}
-		/>
+		<>
+			{setter === undefined ? null : (
+				<ModelCommands models={shownModels} onChange={choice.choose} value={choice.chosen ?? null} />
+			)}
+			<MakeDefaultCommand models={shownModels} value={choice.chosen} workspace={session} />
+			{configure === undefined ? null : (
+				<LocationCommand conversation={conversation} kind="conversation" session={session} />
+			)}
+			<Composer
+				draft={draft}
+				where={where}
+				send={send}
+				check={check}
+				stop={busy ? stop : undefined}
+				footer={footer}
+				notice={notice}
+				placeholder={name === undefined ? undefined : t("placeholderTo", name)}
+				header={header}
+				ref={field}
+			/>
+		</>
+	);
+}
+
+/** A state above the composer's field: Elanor's warning notice without a ×, announced when `live`, with `action`. */
+function StateNotice(props: { readonly text: string; readonly live: boolean; readonly action?: ReactNode }) {
+	return (
+		<Notice.Root data-composer-state="" live={props.live} semantic="warning">
+			<Notice.Icon />
+			<Notice.Title>{props.text}</Notice.Title>
+			{props.action === undefined ? null : <Notice.Actions>{props.action}</Notice.Actions>}
+		</Notice.Root>
+	);
+}
+
+/**
+ * The no-model notice's action: opens the footer's model picker. On a touch screen the field gives up the focus first:
+ * the press kept it in the text (the composer's `keepFocusOnControls`), and the footer, with the picker, shows only
+ * while the keyboard is down.
+ */
+function ChooseModel({ picker }: { readonly picker: RefObject<ModelPickerHandle | null> }) {
+	const { t } = useMessages(messages);
+	const actions = ElanorComposer.useActions();
+	const touch = useTouch();
+	const choose = () => {
+		if (touch) actions.blur();
+		picker.current?.open();
+	};
+	return (
+		<Notice.Action data-composer-state-action="" onClick={choose}>
+			{t("chooseModel")}
+		</Notice.Action>
 	);
 }
 
@@ -219,29 +322,6 @@ function FooterPicker(props: {
 }
 
 /**
- * A conversation's model choice: its own, else the session's (the main one, `main`) or its reported model (a
- * subagent's, a branch's).
- */
-function savedChoice(
-	conversation: ConversationKey,
-	main: ConversationKey | undefined,
-	settings: readonly { readonly conversation: ConversationKey; readonly model?: ModelChoice | null }[] | undefined,
-	sessionModel: ModelChoice | null | undefined,
-	conversations: readonly ReportedRow[] | undefined,
-	archived: readonly ReportedRow[] | undefined,
-): ModelChoice | null | undefined {
-	if (settings === undefined) return undefined;
-	const own = settings.find((row) => row.conversation === conversation)?.model;
-	if (own !== undefined) return own;
-	if (conversation === main) return sessionModel;
-	const listed = conversations?.find((row) => row.conversation === conversation);
-	return (listed ?? archived?.find((row) => row.conversation === conversation))?.model;
-}
-
-/** A conversation as A's lists report it, as far as the composer reads it. */
-type ReportedRow = { readonly conversation: ConversationKey; readonly model: ModelChoice | null };
-
-/**
  * The context window of the model `choice` names among `models`: `undefined` while either loads, `null` without a
  * model or for one no longer offered.
  */
@@ -256,31 +336,26 @@ function contextWindow(
 }
 
 /**
- * Whether a send to `conversation` restores it first: `live`, it isn't archived (the main conversation never is);
- * `archived` with the agent thing narrowed to Archive, which restores it; `undefined` while that isn't known (A's
- * archived subagents, followed while this composer shows a subagent's) or for a reader without Archive.
+ * Whether a send restores its conversation first (`archived`, its choice's flag: the main conversation never is):
+ * `live`, it isn't archived; `archived` with what Archive gives (`archive`), which restores it; `undefined` while that
+ * isn't known or for a reader without Archive.
  */
 function useRestore(
-	agent: ReturnType<typeof useSessionAgent>,
-	conversation: ConversationKey,
-	main: ConversationKey | undefined,
-	archived: readonly ReportedRow[] | undefined,
+	archive: Archiver | undefined,
+	archived: boolean | undefined,
 ): { readonly kind: "live" } | { readonly kind: "archived"; readonly archive: Archiver } | undefined {
-	const archive = withTicks(agent, "archive");
 	return useMemo(() => {
-		if (main === undefined) return undefined;
-		if (conversation === main) return LIVE;
 		if (archived === undefined) return undefined;
-		if (!archived.some((row) => row.conversation === conversation)) return LIVE;
+		if (!archived) return LIVE;
 		return archive === undefined ? undefined : { kind: "archived", archive };
-	}, [main, archived, conversation, archive]);
+	}, [archived, archive]);
 }
 
 /** A conversation not archived. */
 const LIVE = { kind: "live" } as const;
 
-/** The agent thing narrowed to Archive. */
-type Archiver = WithTicks<typeof AgentKind.contract, ["archive"]>;
+/** What Archive gives of the agent thing. */
+type Archiver = Access<typeof AgentKind.contract, "archive">;
 
-/** A feed granted Read and Send. */
-type Sender = WithTicks<typeof AgentConversation, ["read", "send"]>;
+/** What Send gives of the feed. */
+type Sender = Access<typeof AgentConversation, "send">;

@@ -25,7 +25,7 @@ const SCHTASKS: &str = "schtasks";
 #[cfg(target_os = "android")]
 const TERMUX: &str = "termux";
 
-/// Install and start the service running `<state>/bin/pi-env agent --state <state>`, replacing one of the same name.
+/// Install and start the service running `<data>/bin/pi-env agent` (`agent_args`), replacing one of the same name.
 /// `name` is its label, unit, task or script name (default `dev.pi.env` for launchd, else `pi-env`).
 pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
     platform::install(state, name)
@@ -103,12 +103,27 @@ pub fn skipped_notes(state: &State) -> Vec<String> {
     )]
 }
 
+/// The command line that starts the agent as the service does.
 fn agent_command(state: &State) -> String {
+    let args: Vec<String> = agent_args(state).iter().map(|arg| quote(arg)).collect();
     format!(
-        "{} agent --state {}",
+        "{} {}",
         quote(&state.binary().to_string_lossy()),
-        quote(&state.dir.to_string_lossy())
+        args.join(" ")
     )
+}
+
+/// The arguments the service runs the binary with: `agent`, and `--state DIR` when every file is in one directory.
+fn agent_args(state: &State) -> Vec<String> {
+    if state.one {
+        vec![
+            "agent".into(),
+            "--state".into(),
+            state.dir.to_string_lossy().into_owned(),
+        ]
+    } else {
+        vec!["agent".into()]
+    }
 }
 
 fn quote(text: &str) -> String {
@@ -195,15 +210,9 @@ mod platform {
     pub fn install(state: &State, name: Option<&str>) -> Result<Installed, String> {
         let label = name.unwrap_or(DEFAULT_LABEL).to_string();
         let plist = plist_path(&label);
-        let arguments = [
-            state.binary().to_string_lossy().into_owned(),
-            "agent".into(),
-            "--state".into(),
-            state.dir.to_string_lossy().into_owned(),
-        ];
-        let arguments: String = arguments
-            .iter()
-            .map(|argument| format!("\t\t<string>{}</string>\n", escape(argument)))
+        let arguments: String = std::iter::once(state.binary().to_string_lossy().into_owned())
+            .chain(agent_args(state))
+            .map(|argument| format!("\t\t<string>{}</string>\n", escape(&argument)))
             .collect();
         let text = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
@@ -334,12 +343,15 @@ mod platform {
                 linger: None,
             });
         }
+        let command: Vec<String> = std::iter::once(state.binary().to_string_lossy().into_owned())
+            .chain(agent_args(state))
+            .map(|word| systemd_quote(&word))
+            .collect();
         let text = format!(
             "[Unit]\nDescription=pi-env agent (Radius)\nAfter=network-online.target\nWants=network-online.target\n\n\
-             [Service]\nExecStart={} agent --state {}\nRestart=always\nRestartSec=2\n\n\
+             [Service]\nExecStart={}\nRestart=always\nRestartSec=2\n\n\
              [Install]\nWantedBy=default.target\n",
-            systemd_quote(&state.binary().to_string_lossy()),
-            systemd_quote(&state.dir.to_string_lossy())
+            command.join(" ")
         );
         write(&unit_path(&name), text.as_bytes())?;
         let unit = format!("{name}.service");
@@ -441,8 +453,7 @@ mod platform {
         stop_process(state);
         let mut command = Command::new(state.binary());
         command
-            .args(["agent", "--state"])
-            .arg(&state.dir)
+            .args(agent_args(state))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -525,10 +536,16 @@ mod platform {
              <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\
              <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>\
              <StartWhenAvailable>true</StartWhenAvailable><Hidden>true</Hidden></Settings>\r\n\
-             <Actions Context=\"Author\"><Exec><Command>{}</Command><Arguments>agent --state \"{}\"</Arguments>\
+             <Actions Context=\"Author\"><Exec><Command>{}</Command><Arguments>{}</Arguments>\
              </Exec></Actions>\r\n</Task>\r\n",
             escape(&state.binary().to_string_lossy()),
-            escape(&state.dir.to_string_lossy()),
+            escape(
+                &agent_args(state)
+                    .iter()
+                    .map(|arg| quote(arg))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
             user = escape(&user),
         );
         // schtasks reads task XML as UTF-16 with a byte order mark.

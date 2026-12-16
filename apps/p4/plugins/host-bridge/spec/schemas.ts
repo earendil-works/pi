@@ -1,5 +1,5 @@
-// The wire format's schemas (`README.md`, "Messages" and "Values"), one source for both sides: the page reads the host's
-// messages with `readHostMessage`, and a host follows `readPageMessage` (the reference host runs it).
+// The wire format's schemas (`README.md`, "Messages" and "Values"), one source for both sides: the page reads the
+// host's messages with `readHostMessage`, and a host follows `readPageMessage` (the reference host runs it).
 
 import {
 	arr,
@@ -35,12 +35,15 @@ export type Point = Static<typeof Point>;
 /**
  * What the host gives the page (`README.md`, "Values"), modelled on Apple's safe areas: `insets`, the distance from
  * each edge that full-width content and UI keep out of; `titlebarArea` (Window Controls Overlay), the usable span of
- * the top bar beside the host's controls (height 0: none); `regions`, the unusable areas, each host control's
- * rectangle by id (where, never what); `linkBase` (Radius only), where a link the person opens outside the page goes.
+ * the top bar beside the host's controls (height 0: none); `titlebarAreaInsetRight`, the distance from the titlebar
+ * area's right edge to the viewport's (optional: it stays put while a window resizes, `README.md`, "Values");
+ * `regions`, the unusable areas, each host control's rectangle by id (where, never what); `linkBase` (Radius only),
+ * where a link the person opens outside the page goes.
  */
 export const Values = obj({
 	insets: obj({ top: Length, right: Length, bottom: Length, left: Length }),
 	titlebarArea: Rect,
+	titlebarAreaInsetRight: opt(Length),
 	regions: arr(obj({ id: str({ min: 1, max: 64 }), x: Length, y: Length, width: Length, height: Length }), {
 		max: 16,
 	}),
@@ -50,8 +53,8 @@ export const Values = obj({
 /** What the host gives the page. */
 export type Values = Static<typeof Values>;
 
-/** A number the host gives: a values number (`sequence`) or a pointer's (`ask`), growing, never starting again. */
-const Sequence = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
+/** A number the host gives, a values number (`sequence`) or a pointer's (`ask`): from 1, growing, never restarting. */
+const Sequence = int({ min: 1, max: Number.MAX_SAFE_INTEGER });
 
 /** The most code points a route's key has (a lone surrogate one). */
 const KEY_MAX = 2_048;
@@ -73,6 +76,7 @@ export function isRouteKey(key: string): boolean {
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
 	if (/[\\#\u0000-\u001f\u007f]/u.test(key)) return false;
 	const [path = ""] = key.split("?", 1);
+	// machine-paths: a key's URL path, never a machine's.
 	return path.split("/").every((segment) => {
 		try {
 			const decoded = decodeURIComponent(segment);
@@ -96,13 +100,30 @@ export const RouteEntry = union([lit("push"), lit("replace")]);
 export type RouteEntry = Static<typeof RouteEntry>;
 
 /** The capabilities this page speaks (a host may name others: the page ignores them). */
-export type Capability = "pointer" | "route" | "signIn";
+export type Capability = "pointer" | "route" | "signIn" | "fileDrag";
+
+/** The most files one drag offers the host. */
+export const DRAG_FILES_MAX = 100;
+
+/** A file's id within its drag: the page's, opaque to the host. */
+const FileId = str({ min: 1, max: 64 });
+
+/**
+ * A file's name as the host writes it where the drag is dropped: 1 to 255 code points, no `/` or NUL, never `.` or
+ * `..` (the host still names the file within its destination's folder only).
+ */
+export const FileName = str({ min: 1, max: 255, pattern: "^(?!\\.\\.?$)[^/\\u0000]+$" });
+
+/** The longest download address the page answers. */
+const URL_MAX = 8_192;
 
 /**
  * The host's message to the page: its `hello` (the values numbered `sequence`, the capabilities it speaks; the page
  * owes `ready`), a change of the values (`values`), the pointer in the titlebar area at `at` or gone (`pointer`,
- * numbered `ask`; capability `pointer`), or the route to show, in a new history entry or the current one (`navigate`;
- * capability `route`).
+ * numbered `ask`; capability `pointer`), the route to show, in a new history entry or the current one (`navigate`;
+ * capability `route`), a question for the download address of file `file` of the page's latest drag (`download`,
+ * numbered `ask`; capability `fileDrag`), or where the page's own drag the host carries is over the page (`over`, at
+ * `at`, or `null`: it left) and dropped on it (`drop`, at `at`; capability `fileDrag`).
  */
 export const HostMessage = union([
 	obj({
@@ -115,6 +136,9 @@ export const HostMessage = union([
 	obj({ kind: lit("values"), version: lit(VERSION), sequence: Sequence, values: Values }),
 	obj({ kind: lit("pointer"), version: lit(VERSION), ask: Sequence, at: union([Point, nul()]) }),
 	obj({ kind: lit("navigate"), version: lit(VERSION), key: Key, entry: RouteEntry }),
+	obj({ kind: lit("download"), version: lit(VERSION), ask: Sequence, file: FileId }),
+	obj({ kind: lit("over"), version: lit(VERSION), at: union([Point, nul()]) }),
+	obj({ kind: lit("drop"), version: lit(VERSION), at: Point }),
 ]);
 
 /** The host's message to the page. */
@@ -126,7 +150,9 @@ export type HostMessage = Static<typeof HostMessage>;
  * (the document is hidden, or the plugin stops); `pointer`, the control at the point of the host's pointer numbered
  * `ask` or none (capability `pointer`); `route`, where the page is, its title, and whether its move added a history
  * entry (capability `route`); `signedOut`, the page has no sign-in, numbered as the host `hello` it answers, which a
- * host takes as it takes `ready` (capability `signIn`).
+ * host takes as it takes `ready` (capability `signIn`); `drag`, the drag starting in the document carries `files`, each
+ * by its id and name (capability `fileDrag`); `download`, the answer to the host's `download` numbered `ask`: the
+ * file's single-use download address on the page's origin, or `null` (capability `fileDrag`).
  */
 export const PageMessage = union([
 	obj({ kind: lit("hello"), version: lit(VERSION), appearance: Appearance }),
@@ -142,6 +168,17 @@ export const PageMessage = union([
 	}),
 	obj({ kind: lit("route"), version: lit(VERSION), key: Key, title: str({ max: TITLE_MAX }), entry: RouteEntry }),
 	obj({ kind: lit("signedOut"), version: lit(VERSION), sequence: Sequence }),
+	obj({
+		kind: lit("drag"),
+		version: lit(VERSION),
+		files: arr(obj({ file: FileId, name: FileName }), { min: 1, max: DRAG_FILES_MAX }),
+	}),
+	obj({
+		kind: lit("download"),
+		version: lit(VERSION),
+		ask: Sequence,
+		url: union([str({ min: 1, max: URL_MAX }), nul()]),
+	}),
 ]);
 
 /** The page's message to the host. */
@@ -159,7 +196,15 @@ export type Reading<T> =
 	| { readonly kind: "foreign"; readonly version: number };
 
 /** The kinds of `HostMessage`. */
-const HOST_KINDS: ReadonlySet<string> = new Set<HostMessage["kind"]>(["hello", "values", "pointer", "navigate"]);
+const HOST_KINDS: ReadonlySet<string> = new Set<HostMessage["kind"]>([
+	"hello",
+	"values",
+	"pointer",
+	"navigate",
+	"download",
+	"over",
+	"drop",
+]);
 
 /**
  * How the page takes `value`, whatever its host sent (a trust boundary): its shape, and then the values' region ids,
@@ -193,6 +238,8 @@ const PAGE_KINDS: ReadonlySet<string> = new Set<PageMessage["kind"]>([
 	"pointer",
 	"route",
 	"signedOut",
+	"drag",
+	"download",
 ]);
 
 /** How a host takes `value`, whatever the page sent (a trust boundary; hosts in other languages follow it). */

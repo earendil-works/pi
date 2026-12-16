@@ -13,7 +13,7 @@
 #                               (exit 2 then)
 #   tools/vm build              sync, stop the app, build it (Debug, for the VM's architecture)
 #   tools/vm ui-test [filter]   build, then the UI tests (Pi.UITests) in the desktop session; they take the screen
-#                               (all but the package's: category Package)
+#                               (all but the package's and the updates': categories Package and Update)
 #   tools/vm run                start the app in the desktop session, with WebView2's DevTools on 9222
 #   tools/vm dev                build + run
 #   tools/vm stop               stop the app (the Debug build)
@@ -31,6 +31,11 @@
 #                               stop the Debug build's Pi, package (with an address that never resolves unless --feed
 #                               names one), then the package's tests (Pi.UITests, category Package), which install the
 #                               bundle and remove it at their end
+#   tools/vm update-test [filter]
+#                               two packages of this VM's architecture whose feed is https://localhost:8765/ (N-1,
+#                               and N whose only changed file is Pi.exe), N's channel file and a bundle signed with
+#                               another test certificate, in C:\dev\p4-windows-update; then the update tests
+#                               (Pi.UITests, category Update), which serve them, install N-1 and update it
 #   tools/vm measure [rid] [n]  publish, then size, and on the stand-in's page and on a blank page (tools/blank.html)
 #                               time to the page shown and settled memory of the published app (n launches after a
 #                               first, default 5; tools/measure.ps1); it takes the screen for some minutes
@@ -44,9 +49,9 @@
 #
 # The VM's checkout and published app are shared by every session on this Mac: a command that syncs, stops or traces the
 # Debug build's Pi holds a lock from then to its end, a publish, a package and a measure from before their sync to their
-# last write; the UI tests (`ui-test`, `package-test`) and a package's install take it over while they run, also when
-# the command was cut off (tools/lock.ps1); one that finds it held by another refuses (the error names the lock's file,
-# to remove by hand when its holder was killed outright).
+# last write; the UI tests (`ui-test`, `package-test`, `update-test`) and a package's install take it over while they
+# run, also when the command was cut off (tools/lock.ps1); one that finds it held by another refuses (the error names
+# the lock's file, to remove by hand when its holder was killed outright).
 #
 # Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
 # PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
@@ -331,14 +336,15 @@ Start-Sleep 2; Get-Process Pi | Select-Object Id, SessionId | Format-Table -Auto
 # tests are package-test's.
 ui_test() {
 	build
-	run_ui_tests "TestCategory!=Package${1:+&($1)}" "('PI_APP=' + $EXE)"
+	run_ui_tests "TestCategory!=Package&TestCategory!=Update${1:+&($1)}" "('PI_APP=' + $EXE)"
 }
 
 # Builds the UI tests and runs those the filter $1 selects in the desktop session, with the environment $2 (a
 # comma-separated list of PowerShell expressions, each a NAME=value of desktop-run.ps1's -Env, after $ARCH; one with an
-# operator in parentheses). The filter goes as data (Base64, PI_TEST_FILTER_BASE64), never as PowerShell source. The
-# tests take the lock over from this run when they start and release it when they end (tools/lock.ps1), also when this
-# command was cut off meanwhile; if they never start, this run's exit releases it.
+# operator in parentheses), cut off after $3 seconds (default 900). The filter goes as data (Base64,
+# PI_TEST_FILTER_BASE64), never as PowerShell source. The tests take the lock over from this run when they start and
+# release it when they end (tools/lock.ps1), also when this command was cut off meanwhile; if they never start, this
+# run's exit releases it.
 run_ui_tests() {
 	ps "Set-Location '$REMOTE'; $ARCH
 & '$DOTNET' build Pi.UITests\\Pi.UITests.csproj -c Debug -p:Platform=\$platform -v:minimal -nologo
@@ -346,7 +352,7 @@ if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 	ps "Set-Location '$REMOTE'; $ARCH
 \$run = '-NoProfile -ExecutionPolicy Bypass -File \"$REMOTE\\tools\\ui-test.ps1\" -DotNet \"$DOTNET\" -Platform ' + \$platform + ' -Lock \"$LOCK\" -RunId $LOCK_ID'
 \$environment = @('PI_TEST_FILTER_BASE64=$(printf '%s' "$1" | base64 | tr -d '\n')', $2)
-C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments \$run -WorkingDirectory '$REMOTE' -Env \$environment -Wait -TimeoutSec 900
+C:\\Tools\\desktop-run.ps1 -Exe powershell.exe -Arguments \$run -WorkingDirectory '$REMOTE' -Env \$environment -Wait -TimeoutSec ${3:-900}
 exit \$LASTEXITCODE"
 }
 
@@ -546,6 +552,82 @@ package_test() {
 	run_ui_tests "TestCategory=Package" "'PI_BUNDLE=$BUNDLE', 'PI_FEED=$FEED'"
 }
 
+# The update tests' packages (ERNDL-1388) in $UPDATE, of this VM's architecture: N-1 and N, whose feed is the tests'
+# own host (FeedServer: https://localhost:8765/), N published again with another informational version so that Pi.exe
+# is its only changed file (the 3 MB test); N's channel file; and N packed for and signed with another test certificate
+# ("another signer", trusted as ours is). Their versions are the minutes before now and now (pack.ps1 takes only
+# YYYY.MMDD.HHMM.0). The feed's
+# certificate is the machine's for localhost: made once in the user's store, its public part trusted as a root (Windows'
+# installer downloads N over that HTTPS). Run while this run holds the lock.
+UPDATE='C:\dev\p4-windows-update'
+UPDATE_FEED='https://localhost:8765/'
+
+# The package version of the UTC minute at epoch second $1: YYYY.MMDD.HHMM.0, its parts without leading zeros.
+minute_version() {
+	local year month day hour minute
+	read -r year month day hour minute <<<"$(date -u -r "$1" '+%Y %m %d %H %M')"
+	echo "$year.$((10#$month$day)).$((10#$hour$minute)).0"
+}
+
+update_packages() {
+	local now old new
+	now=$(date -u +%s)
+	old=$(minute_version $((now - 60)))
+	new=$(minute_version "$now")
+	echo "== N-1 $old, N $new"
+	sync
+	ps "Set-Location '$REMOTE'; $ARCH; $TEST_CERTIFICATE
+\$feedSubject = 'CN=localhost, O=Pi update test feed'
+\$feedCert = @(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { \$_.Subject -eq \$feedSubject -and \$_.NotAfter -gt (Get-Date).AddDays(1) })[0]
+if (-not \$feedCert) {
+	\$feedCert = New-SelfSignedCertificate -Subject \$feedSubject -DnsName localhost -FriendlyName 'Pi update test feed' -CertStoreLocation Cert:\\CurrentUser\\My -KeyUsage DigitalSignature, KeyEncipherment -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.1')
+}
+if (-not (Test-Path ('Cert:\\LocalMachine\\Root\\' + \$feedCert.Thumbprint))) {
+	\$cer = Join-Path \$env:TEMP ('pi-feed-' + \$feedCert.Thumbprint + '.cer')
+	Export-Certificate -Cert \$feedCert -FilePath \$cer | Out-Null
+	Import-Certificate -FilePath \$cer -CertStoreLocation Cert:\\LocalMachine\\Root | Out-Null
+	Remove-Item \$cer
+}
+\$otherSubject = 'CN=Pi other signer (test)'
+\$other = @(Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { \$_.Subject -eq \$otherSubject -and \$_.NotAfter -gt (Get-Date).AddDays(1) })[0]
+if (-not \$other) {
+	\$other = New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject \$otherSubject -CertStoreLocation Cert:\\CurrentUser\\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+}
+if (-not (Test-Path ('Cert:\\LocalMachine\\TrustedPeople\\' + \$other.Thumbprint))) {
+	\$cer = Join-Path \$env:TEMP ('pi-other-' + \$other.Thumbprint + '.cer')
+	Export-Certificate -Cert \$other -FilePath \$cer | Out-Null
+	Import-Certificate -FilePath \$cer -CertStoreLocation Cert:\\LocalMachine\\TrustedPeople | Out-Null
+	Remove-Item \$cer
+}
+# Every Earendil.PiDev of the test certificates on this PC, also a version staged by an earlier run and never registered
+# (an administrator's -AllUsers sees it): the 3 MB test measures a download Windows has not made yet. A release-signed
+# one stays.
+Get-AppxPackage -AllUsers -Name Earendil.PiDev | Where-Object { \$_.Publisher -in \$cert.Subject, \$other.Subject } |
+	Remove-AppxPackage -AllUsers
+Remove-Item -Recurse -Force '$UPDATE' -ErrorAction SilentlyContinue
+New-Item -ItemType Directory '$UPDATE' | Out-Null
+# One publish per version: N's Pi.exe differs by its informational version alone.
+function Publish([string]\$Name, [string]\$Informational) {
+	& '$DOTNET' publish Pi\\Pi.csproj -c Release -r \$rid -p:Platform=\$platform -p:InformationalVersion=\$Informational -o ('$UPDATE\\publish-' + \$Name) -v:minimal -nologo
+	if (\$LASTEXITCODE) { exit \$LASTEXITCODE }
+}
+# Packs the publish folder \$Name as \$Version for \$Signer, signed, into $UPDATE\\\$Out.msixbundle.
+function Pack([string]\$Name, [string]\$Version, \$Signer, [string]\$Out) {
+	\$work = '$UPDATE\\pack-' + \$Out
+	& '$REMOTE\\Package\\pack.ps1' -Publish ('$UPDATE\\publish-' + \$Name) -Version \$Version -Publisher \$Signer.Subject -Out \$work -FeedUri '${UPDATE_FEED}Pi.appinstaller' -BundleUri ('${UPDATE_FEED}files/Pi_' + \$Version + '.msixbundle')
+	& '$REMOTE\\Package\\sign.ps1' -Bundle (\$work + '\\Pi_' + \$Version + '.msixbundle') -Thumbprint \$Signer.Thumbprint
+	Move-Item (\$work + '\\Pi_' + \$Version + '.msixbundle') ('$UPDATE\\' + \$Out + '.msixbundle')
+	if (\$Out -eq 'new') { Move-Item (\$work + '\\Pi.appinstaller') '$UPDATE\\Pi.appinstaller' }
+	Remove-Item -Recurse -Force \$work
+}
+Publish old 'update-test-old'
+Publish new 'update-test-new'
+Pack old '$old' \$cert old
+Pack new '$new' \$cert new
+Pack new '$new' \$other other
+Get-ChildItem '$UPDATE' -File | ForEach-Object { '{0} {1:N1} MB' -f \$_.Name, (\$_.Length / 1MB) }"
+}
+
 # Size, start and memory of the published app (Release, Native AOT), on the stand-in's page and on a blank page that
 # speaks the bridge (tools/blank.html, put in place of the stand-in's page in the published folder for its run only,
 # put back also when the run fails: the app's own cost). tools/measure.ps1 launches the app in the desktop session and
@@ -679,6 +761,7 @@ case "$cmd" in
 	publish) check_rid "${1:-}"; lock publish; publish "${1:-}"; unlock ;;
 	package) lock package; package "$@"; install_package; unlock ;;
 	package-test) lock package-test; package_test "$@" ;;
+	update-test) lock update-test; update_packages; run_ui_tests "TestCategory=Update${1:+&($1)}" "'PI_UPDATE=$UPDATE'" 3600 ;;
 	measure) measure "${1:-}" "${2:-}" ;;
 	shot) shot "${1:-}" ;;
 	page-shot) tunnel; node "$HERE/cdp.mjs" "$DEVTOOLS_MAC" screenshot "${1:-/tmp/win11-page.png}" ;;

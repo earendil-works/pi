@@ -1,0 +1,114 @@
+// `p4 plugin new`'s writing (writing-plugins.md, step 1): a plugin repository in a new folder, all of it or nothing.
+// The files are staged in a folder of the parent's own, the target is claimed by `mkdir` and the staging folder renamed
+// onto it, so a target is never replaced, two scaffolds of one target never both succeed, and a failure leaves only
+// what this call made, removed. The caller checks the target against the plugin roots first.
+
+import { lstat, mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { invalid } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import { appendedPath, lastName, type MadePlugin, parentPath } from "@earendil-works/p4/v1";
+import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+import { normalPath } from "../api/v1/shared/full-paths.ts";
+import { placedFolder } from "../placed-folder.ts";
+import { type NewPlugin, newPluginProblems } from "./input.ts";
+import {
+	derivedTitle,
+	type P4Source,
+	RECIPE_FILES,
+	RECIPE_FOLDER,
+	type RecipeFile,
+	repositoryFiles,
+} from "./templates.ts";
+
+/**
+ * Writes a plugin repository for `request` against the p4 in `p4` (its version, its shipped rc-counter), `~/` read in
+ * `home` (This device's home): all of it or nothing. Refuses (`invalid("args", …)`) `newPluginProblems`, a parent that
+ * isn't a folder, and any existing target (a file, a folder, a link, empty or not). Answers the target's real path and
+ * the files written, relative and sorted.
+ */
+export async function scaffoldPlugin(
+	request: NewPlugin,
+	home: string,
+	p4: P4Source,
+	context: Context,
+): Promise<MadePlugin> {
+	const problems = newPluginProblems(request);
+	if (problems.length > 0) throw invalid("args", problems.join("; "));
+	const typed = request.folder.startsWith("~/")
+		? appendedPath(home, request.folder.slice(2))
+		: normalPath(request.folder);
+	// `newPluginProblems` took a full path or `~/…`, and `home` is a full path.
+	const parent = await placedParent(parentPath(typed!)!, context);
+	const target = appendedPath(parent, lastName(typed!))!;
+	if (await exists(target)) throw taken(target);
+	const files = repositoryFiles(
+		{ name: request.name, title: request.title ?? derivedTitle(request.name), description: request.description },
+		p4,
+		await recipeOf(p4.root),
+	);
+	const staging = await mkdtemp(join(parent, ".p4-new-"));
+	let claimed = false;
+	try {
+		for (const [path, text] of files) {
+			await mkdir(dirname(join(staging, path)), { recursive: true });
+			await writeFile(join(staging, path), text);
+		}
+		context.abortSignal?.throwIfAborted();
+		// POSIX's `rename` replaces an empty folder, so `mkdir` claims the name first; Windows' refuses any existing
+		// target, so `rename` alone publishes there.
+		if (process.platform !== "win32") {
+			await mkdir(target).catch((error: NodeJS.ErrnoException) => {
+				throw error.code === "EEXIST" ? taken(target) : error;
+			});
+			claimed = true;
+		}
+		await rename(staging, target).catch((error: NodeJS.ErrnoException) => {
+			// ENOTEMPTY: someone wrote into the claimed folder meanwhile; EEXIST, EPERM: Windows' existing target.
+			throw ["ENOTEMPTY", "EEXIST", "EPERM"].includes(error.code ?? "") ? taken(target) : error;
+		});
+	} catch (error) {
+		await rm(staging, { recursive: true, force: true });
+		// Only a folder this call claimed, and only while still empty: `rmdir` refuses one someone wrote into, kept.
+		if (claimed) await rmdir(target).catch(() => undefined);
+		throw error;
+	}
+	const placed = await placedFolder(new NodeExecutionEnv({ cwd: "/" }), target, context);
+	if (!placed.ok) throw placed.error;
+	return { folder: placed.value, files: [...files.keys()] };
+}
+
+/** The parent folder `path` placed on this machine; refused when it is missing or no folder. */
+async function placedParent(path: string, context: Context): Promise<string> {
+	const placed = await placedFolder(new NodeExecutionEnv({ cwd: "/" }), path, context);
+	if (placed.ok) return placed.value;
+	const why =
+		placed.error.code === "not_directory"
+			? "is no folder"
+			: placed.error.code === "not_found"
+				? "does not exist"
+				: placed.error.message;
+	throw invalid("args", `the parent folder ${path} ${why}: new makes the last folder only`);
+}
+
+/** Whether anything is at `path`: a file, a folder, a link (followed or not). */
+async function exists(path: string): Promise<boolean> {
+	try {
+		await lstat(path);
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+		throw error;
+	}
+}
+
+/** The recipe's files as the p4 at `root` ships them. */
+async function recipeOf(root: string): Promise<Record<RecipeFile, string>> {
+	const texts = await Promise.all(RECIPE_FILES.map((file) => readFile(join(root, RECIPE_FOLDER, file), "utf8")));
+	return Object.fromEntries(RECIPE_FILES.map((file, at) => [file, texts[at]!])) as Record<RecipeFile, string>;
+}
+
+/** The refusal of an existing target. */
+function taken(target: string) {
+	return invalid("args", `${target} already exists: new makes a new folder`);
+}

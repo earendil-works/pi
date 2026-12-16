@@ -23,21 +23,21 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import { createHttp, type HttpError } from "@earendil-works/chord/http";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
-import { type P4Principal, Server, Session } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type P4Principal, Server, Session } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { callerKey } from "@earendil-works/p4/v1/server";
+import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
-import controlServer from "../plugins/control/server.ts";
-import runnerServer from "../plugins/runner/server.ts";
-import runnerWorker from "../plugins/runner/worker.ts";
-import sessionsServer from "../plugins/sessions/server.ts";
-import thingsServer from "../plugins/things/server.ts";
-import { callerKey, SERVER, workerPrincipal } from "../src/app.ts";
+import { SERVER, workerPrincipal } from "../src/app.ts";
+import { openConfig } from "../src/config/config-reader.ts";
+import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
 import { CurrentWorkers } from "../src/current-workers.ts";
+import { inOneDirectory, serverLog } from "../src/files.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
+import thingsServer from "../src/things/server.ts";
 import { workerCoreFacet, workerRuntime } from "../src/worker.ts";
 import agentsProbeServer from "./plugins/agents-probe/server.ts";
 import probeServer from "./plugins/probe/server.ts";
@@ -51,8 +51,8 @@ type Plugin = { readonly name: string; readonly facet: Facet<P4Principal> };
 
 /** The server's plugins, by name: the base's own and the probe. */
 const SERVER_PLUGINS: readonly Plugin[] = [
-	{ name: "pi.control", facet: controlServer },
-	{ name: "pi.runner", facet: runnerServer },
+	await pluginFacet(builtInPlugin("control"), "server", BACKGROUND_CONTEXT),
+	await pluginFacet(builtInPlugin("runner"), "server", BACKGROUND_CONTEXT),
 	{ name: "p4-test-probe", facet: probeServer },
 ];
 
@@ -67,13 +67,13 @@ const AGENTS: Readonly<Record<Agents, readonly Plugin[]>> = {
 	probe: [{ name: "p4-test-agents-probe", facet: agentsProbeServer }],
 	sessions: [
 		{ name: "pi.things", facet: thingsServer },
-		{ name: "pi.sessions", facet: sessionsServer },
+		await pluginFacet(builtInPlugin("sessions"), "server", BACKGROUND_CONTEXT),
 	],
 };
 
 /** A worker's plugins, by name. */
 const WORKER_PLUGINS: readonly Plugin[] = [
-	{ name: "pi.runner", facet: runnerWorker },
+	await pluginFacet(builtInPlugin("runner"), "worker", BACKGROUND_CONTEXT),
 	{ name: "p4-test-probe", facet: probeWorker },
 ];
 
@@ -165,8 +165,14 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const sessions = server.route(Session, { authorize: () => true, admit: admitRoute, resolve: startWorker }, context);
 	const failures = new PluginFailures();
 	const used = usedRunner(server, context);
+	const dirs = inOneDirectory(dataDir);
+	const { reader } = await openConfig(await configPlaces(dirs.config, NO_ADMIN), context);
 	const runtime: ServerRuntime = {
+		config: reader,
 		dataDir,
+		stateDir: dirs.state,
+		cacheDir: dirs.cache,
+		modelCatalogOrigin: null,
 		// No environments plugin here: nothing reads it.
 		home: ids.folder(join(root, "home")),
 		machine: { user: userInfo().username, hostname: hostname() },
@@ -186,6 +192,9 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		supervised: false,
 		stop: () => {},
 		restart: () => {},
+		startCheck: () => Promise.reject(new Error("topology: no restart")),
+		failedStarts: [],
+		log: serverLog(dirs.state),
 		// No listener: no link to close.
 		closeLinks: () => {},
 	};
@@ -239,6 +248,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			}
 			await http.close(context);
 			await server.close(context);
+			reader.close();
 			await store.close(context);
 			await rm(root, { recursive: true, force: true });
 		},

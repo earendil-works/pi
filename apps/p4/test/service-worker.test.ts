@@ -2,9 +2,10 @@
 // (`test/worker-scope.ts`: in-memory caches, a network and a clock the case moves):
 // - an app page comes from the network; the kept page answers when the network fails or is slower than 3 s, and the
 //   network's page is still kept; with none kept a failure stays a network error;
-// - an app page is what route.ts's `routeOf` reads as one (`/`, `/me`, `/-/…`, `/w/<id>/…`), checked side by side for
-//   route.test.ts's addresses and more; sign-in links, plugin routes, the installable files, other paths, non-GET
-//   requests, other origins and frames are the network's, untouched;
+// - an app page is what route.ts's `routeOf` reads as one (`/`, `/-/…`, `/w/<id>/…`, `/at/w/<id>/…`; the old `/me` no
+//   more), checked side by side for route.test.ts's addresses and more, a modal route in the query read by neither;
+//   sign-in links, plugin routes, the installable files, other paths, non-GET   requests, other origins and frames are
+//   the network's, untouched;
 // - only an app page (ok, basic, HTML, naming its base bundle) is kept, each condition on its own;
 // - keeping a page keeps the web surface's files it names in its version's cache, each fetched once;
 // - the web surface's files come from the cache first, a miss kept; the base hash is the network's;
@@ -17,7 +18,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
-import { routeOf } from "../src/api/v1/route.ts";
+import { routeOf } from "../src/api/v1/web/route.ts";
 import {
 	appPage,
 	file,
@@ -37,7 +38,7 @@ beforeEach(() => {
 
 /** The network serves the app page at every app address used here, at base version `version`. */
 function serving(version: string, names: readonly string[] = []): void {
-	for (const path of ["/", "/me", "/w/pi/team"]) sw.answer(path, appPage(version, names));
+	for (const path of ["/", "/w/pi/f", "/w/pi/team"]) sw.answer(path, appPage(version, names));
 	for (const path of [`/_chord/web/base.${version}.js`, `/_chord/web/plugins.p${version}.js`, ...names])
 		sw.answer(path, file(`/* ${path} */`));
 	sw.answer("/tokens.css", file(":root {}", "text/css"));
@@ -87,25 +88,32 @@ describe("app pages", () => {
 
 	it("an app page is what routeOf reads as one, up to a workspace's path", () => {
 		// route.test.ts's addresses, and the edges of the grammar. The worker reads the path only (the query is the
-		// page's); inside a workspace's path (`/w/<id>/…`) the page resolves the rest and draws "Not available" itself.
+		// page's); inside a workspace's path (`/w/<id>/…`, `/at/w/<id>/…`) the page resolves the rest and draws "Not
+		// available" itself.
 		const paths = [
 			...["/", "/?app=pi.admin.app", "/-", "/-/plugins", "/-/w.coding~v.notes.notes/n1?app=pi.admin.app"],
 			...["/me", "/me/", "/me//", "/me/x", "/mex", "/x", "/w", "/w/", "/w//", "/what", "/-x"],
+			...["/?modal=pi.chrome.me/sign-ins", "/w/pi?app=pi.coding.app&modal=pi.chrome.me", "/x?modal=pi.chrome.me"],
 			...["/w/pi", "/w/pi/f?view=v", "/w/pi/f/settings", "/w/pi/f/p/leo", "/w/pi/f/g/kids/settings", "/w/pi/t"],
 			...["/w/pi/t/openai?view=logins.login", "/w/pi/coding/p3/deploy-fix/-/checklist?app=pi.coding.app"],
 			...["/w/t/x", "/w/pi/settings/x", "/w/%E0%A4%A", "/_p4/sign-in/owner/", "/x/acme.polls/export", "/sw.js"],
+			...["/at", "/at/", "/at/w", "/at/w/", "/at/s1", "/at/w/s1?from=pi.coding.app", "/at/w/s1/t/n1/settings"],
+			...["/at/w/s1/-/~space/tasks?app=acme.herd.app", "/at/w/s1/x", "/atw/s1"],
 		];
 		for (const path of paths) {
 			const { pathname } = new URL(`https://pi.test${path}`);
 			const segments = pathname.split("/").filter((segment) => segment !== "");
-			const page = routeOf(pathname).kind !== "unknown" || (segments[0] === "w" && segments.length > 1);
+			const page =
+				routeOf(pathname).kind !== "unknown" ||
+				(segments[0] === "w" && segments.length > 1) ||
+				(segments[0] === "at" && segments[1] === "w" && segments.length > 2);
 			assert.equal(
 				sw.fetch(navigation(path)).answer !== undefined,
 				page,
 				`${path} is ${page ? "" : "not "}an app page`,
 			);
 		}
-		assert.equal(sw.fetch(navigation("/me/")).answer !== undefined, true, "/me/ is the person's own page");
+		assert.equal(sw.fetch(navigation("/me")).answer, undefined, "the old /me is no app page");
 		assert.equal(sw.fetch(navigation("/w")).answer, undefined, "a bare /w names no workspace");
 	});
 
@@ -117,6 +125,7 @@ describe("app pages", () => {
 			"/sw.js",
 			"/manifest.webmanifest",
 			"/icons/icon-192.png",
+			"/me",
 			"/mex",
 			"/what",
 			"/_chord/web/base",
@@ -159,7 +168,7 @@ describe("what is kept", () => {
 	});
 
 	it("keeping a page keeps the files it names in its version's cache, each fetched once", async () => {
-		const names = ["/fonts/inter/index.css", "/_chord/web/base.v1.css"];
+		const names = ["/fonts/elanor/niphra-sans.css", "/_chord/web/base.v1.css"];
 		serving("v1", names);
 		await opened("/");
 		assert.deepEqual(
@@ -168,8 +177,8 @@ describe("what is kept", () => {
 			"the page's files kept in its version's cache",
 		);
 		const before = sw.fetched.length;
-		await opened("/me");
-		assert.deepEqual(sw.fetched.slice(before), ["/me"], "a kept file is not fetched again");
+		await opened("/w/pi/f");
+		assert.deepEqual(sw.fetched.slice(before), ["/w/pi/f"], "a kept file is not fetched again");
 	});
 });
 
@@ -214,7 +223,7 @@ describe("the web surface's files", () => {
 
 describe("the page's own stylesheets and fonts (p4 only)", () => {
 	it("come from the network, the last copy kept; that copy when the network fails", async () => {
-		const font = "/fonts/inter/files/inter-latin-wght-normal.woff2";
+		const font = "/fonts/elanor/files/NiphraSans-latin.woff2";
 		sw.answer(font, file("font v1", "font/woff2"));
 		await sw.fetch(subresource(font, "font")).done;
 		sw.answer(font, file("font v2", "font/woff2"));
@@ -263,18 +272,18 @@ describe("install and activate", () => {
 	});
 
 	it("install keeps the stylesheets the page links, so one visit starts offline with them", async () => {
-		serving("v1", ["/fonts/inter/index.css"]);
-		sw.answer("/fonts/inter/index.css", file("@font-face {}", "text/css"));
+		serving("v1", ["/fonts/elanor/niphra-sans.css"]);
+		sw.answer("/fonts/elanor/niphra-sans.css", file("@font-face {}", "text/css"));
 		await sw.install();
 		sw.fail("/tokens.css");
-		sw.fail("/fonts/inter/index.css");
+		sw.fail("/fonts/elanor/niphra-sans.css");
 		assert.equal(
 			await (await sw.fetch(subresource("/tokens.css", "style")).answer!).text(),
 			":root {}",
 			"the tokens kept at the install",
 		);
 		assert.equal(
-			await (await sw.fetch(subresource("/fonts/inter/index.css", "style")).answer!).text(),
+			await (await sw.fetch(subresource("/fonts/elanor/niphra-sans.css", "style")).answer!).text(),
 			"@font-face {}",
 			"the font stylesheet kept at the install",
 		);
@@ -299,7 +308,7 @@ describe("install and activate", () => {
 	});
 
 	it("install still waits for every stylesheet when another one fails", async () => {
-		const sheet = "/fonts/inter/index.css";
+		const sheet = "/fonts/elanor/niphra-sans.css";
 		sw.answer("/", appPage("a", [sheet]));
 		sw.answer("/_chord/web/base.a.js", file("healthy base"));
 		sw.answer("/_chord/web/plugins.pa.js", file("plugins"));

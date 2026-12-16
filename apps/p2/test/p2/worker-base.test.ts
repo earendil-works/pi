@@ -7,7 +7,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, parse } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildWorkerBase, type WorkerBase } from "../../../../packages/chord/src/node/workers/base.ts";
+import { conditionsOf } from "../../../../packages/chord/src/node/surfaces/bundle.ts";
+import { bundleWorkerBase, type WorkerBase, workerBaseOf } from "../../../../packages/chord/src/node/workers/base.ts";
 
 const WORKER = fileURLToPath(new URL("../../src/hosts/worker.ts", import.meta.url));
 const AI_SOURCE = fileURLToPath(new URL("../../../../packages/ai/src/", import.meta.url));
@@ -20,7 +21,7 @@ const LAZY_PACKAGES = ["@anthropic-ai/sdk", "openai", "@google/genai", "@mistral
 let base: WorkerBase;
 
 before(async () => {
-	base = await buildWorkerBase(WORKER, EXEC_ARGV);
+	base = workerBaseOf(await bundleWorkerBase({ entry: WORKER, conditions: conditionsOf(EXEC_ARGV) }));
 });
 
 after(() => base.remove());

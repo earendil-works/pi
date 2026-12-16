@@ -1,12 +1,12 @@
 // The base files' code comparison (`src/base-code-changes.ts`): a file's code is hashed through Chord's counted
 // `esbuildBuild`, so esbuild's idle stop never lands on a hash under way (a direct `transform` left one pending for good
 // when it did: every later apply with a base file pending waited on it); a comparison never waits for a record still
-// being hashed (its files count as changed until it is, by the real path Chord names them by).
+// being hashed (its files count as changed until it is; a record comes keyed by Chord's names, `BaseRecords`').
 
 import assert from "node:assert/strict";
 import childProcess, { type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Writable } from "node:stream";
@@ -106,10 +106,8 @@ describe("the base files' code", () => {
 		assert.deepEqual(await code.changed([file]), []);
 	});
 
-	it("counts a file as changed while a later record of it is hashed, the record naming it by another path", async () => {
-		// The file at a real path, the record naming it through a link: Chord names it by its real path.
+	it("counts a file as changed while a later record of it is hashed", async () => {
 		await mkdir(join(dir, "real"));
-		await symlink(join(dir, "real"), join(dir, "link"));
 		const real = join(dir, "real", "code.ts");
 		const first = join(dir, "real", "first.ts");
 		await writeFile(real, "export const a = 1;\n");
@@ -133,13 +131,13 @@ describe("the base files' code", () => {
 		// A comment only since: the first record's code is the same.
 		await writeFile(real, "// Only a comment.\nexport const a = 1;\n");
 		assert.deepEqual(await code.changed([real]), []);
-		// A later base read other bytes of it (a code edit, gone again since); its record names the file through the
-		// link, and is held at the file before it: until it is hashed, the file counts as changed.
+		// A later base read other bytes of it (a code edit, gone again since); its record is held at the file before it:
+		// until it is hashed, the file counts as changed.
 		open = false;
 		const recorded = code.record(
 			new Map([
-				[join(dir, "link", "first.ts"), await hashOf(first)],
-				[join(dir, "link", "code.ts"), createHash("sha256").update("export const a = 2;\n").digest("hex")],
+				[first, await hashOf(first)],
+				[real, createHash("sha256").update("export const a = 2;\n").digest("hex")],
 			]),
 			() => {},
 		);

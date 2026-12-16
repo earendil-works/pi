@@ -229,7 +229,7 @@ export class AdaptedMembers {
 		// anything, also one removed since.
 		const at = versionAt(this.#contract, this.version);
 		if (at.grantable.has(member) && !grantedAt(this.#contract, this.version, granted).has(member))
-			throw lacking(instance.label, this.#contract, member, "state member", at);
+			throw lacking(instance.label, at, member, "state member");
 		const mapping = this.#mappings?.state?.[member];
 		if (mapping === undefined) return instance.member(member);
 		if (mapping === "refuse") throw refused(this.#contract, this.version, member);

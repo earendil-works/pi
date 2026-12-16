@@ -1,0 +1,266 @@
+// The coding tools' page side (`switches.tsx`) on page stand-ins, Pi's coding tools (bash off where a case says) and
+// Team below it (the browser's `web.test.ts`, ERNDL-1768). The Settings part: a switch flipped by an Editor of Pi
+// switches its tool alone (`switchTool`), the switch then showing what the thing answers; a flip held back while
+// another person switches another tool shows both once it lands; shown read-only even the owner can't switch. The make
+// form in the add sheet at Team (the kind named in `ThingKindsView`): from the sheet's list it starts from Pi's
+// switches (the one in effect above), and Override here starts from the thing it overrides; write switched off too,
+// Make makes the kind with both off, also once the thing it overrides can't be read any more (the form keeps what it
+// read); all on when it can't be read from the start. At Team, Pi's coding tools' Settings face is read only for the
+// owner, an editor and a guest alike: a thing from above. The browser keeps one run each of the stored switch, the
+// concurrent flip, the makes and the face at Team, on the real server.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandInCall,
+	standIn,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
+import { AddThing, Settings, ThingPart } from "@earendil-works/p4/v1/web";
+import { waitFor } from "@testing-library/dom";
+import { CODING_TOOLS, type CodingTool, CodingToolsKind } from "../contract.ts";
+
+const pi = ids.workspace("pi");
+const team = ids.workspace("team");
+const tools = ids.thing("tools", CodingToolsKind);
+
+/** What a make answers: the thing made. */
+const MADE = ids.thing("made", CodingToolsKind);
+
+let page: PageStandIns | undefined;
+afterEach(() => page?.close(context));
+
+/** Pi's coding tools: what they switch off, a source the case changes as another person would. */
+let disabled: ReturnType<typeof standInValue<CodingTool[]>>;
+
+/**
+ * A page at `viewport` with Pi's coding tools switching off `off`, Anna's ticks on them `ticks` (none: she can't read
+ * them; an owner of the machine when `owner`), Team below Pi where she may make the kind; a make answers the thing
+ * made.
+ */
+async function open(
+	viewport: Viewport,
+	off: CodingTool[],
+	ticks: readonly string[],
+	owner = false,
+): Promise<PageStandIns> {
+	disabled = standInValue<CodingTool[]>(off);
+	page = await pageStandIns(
+		{
+			as: { person: ids.person("anna"), name: "Anna", owner },
+			// The tools plugin's page facet contributes to the transcript's and the preferences' registries too.
+			builtIns: ["things", "preferences", "transcript", "tools"],
+			viewport,
+			kinds: [CodingToolsKind],
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				things: [{ thing: tools, kind: CodingToolsKind.name, name: "Coding tools", ticks }],
+				children: [{ workspace: team, kind: Place.name, name: "Team", makes: [CodingToolsKind.name] }],
+			},
+			serve: [
+				// A flip lands as the store commits it: its tool alone, the others as they stand then.
+				standIn(CodingToolsKind, ({ self }) => ({
+					disabled: () => disabled.watch(self),
+					switchTool: async ({ tool, on }) => {
+						disabled.set(on ? disabled.value.filter((each) => each !== tool) : [...disabled.value, tool]);
+						return disabled.value;
+					},
+				})),
+			],
+			answers: (call: StandInCall) => (call.method === "makeThing" ? { kind: "thing", thing: MADE } : undefined),
+		},
+		context,
+	);
+	return page;
+}
+
+/** Pi's coding tools' Settings part as the things layer's host draws it at Pi (`readOnly`: shown from above). */
+function Part({ readOnly }: { readonly readOnly: boolean }) {
+	return <ThingPart part="Settings" readOnly={readOnly} thing={tools} workspace={pi} />;
+}
+
+/** The switches as shown: each tool, whether it is on, whether it is disabled (read only). */
+const shown = () =>
+	[...document.querySelectorAll<HTMLElement>("[data-tools-switch]")].map((each) => [
+		each.dataset.toolsSwitch,
+		each.hasAttribute("data-checked"),
+		each.hasAttribute("data-disabled"),
+	]);
+
+/** What every switch should show: each on unless in `off`, each switchable or read only as `editable` says. */
+const expected = (editable: boolean, off: readonly CodingTool[]) =>
+	CODING_TOOLS.map((tool) => [tool, !off.includes(tool), !editable]);
+
+/** The words naming what the switches should show. */
+const named = (editable: boolean, off: readonly CodingTool[]) =>
+	`${editable ? "switchable" : "read only"}, off: ${off.join(", ") || "none"}`;
+
+/** Once the switches are drawn (a part's first drawing has its mode), asserts they show as `expected` says. */
+async function switchesShown(editable: boolean, off: readonly CodingTool[] = []): Promise<void> {
+	await waitFor(() =>
+		assert.equal(document.querySelectorAll("[data-tools-switch]").length, CODING_TOOLS.length, "the switches drawn"),
+	);
+	assert.deepEqual(shown(), expected(editable, off), named(editable, off));
+}
+
+/** Waits until the switches show as `expected` says (after a flip or a change of what they show). */
+const switchesBecome = (editable: boolean, off: readonly CodingTool[]) =>
+	waitFor(() => assert.deepEqual(shown(), expected(editable, off), named(editable, off)));
+
+/** Flips the switch of `tool`. */
+const flip = (p: PageStandIns, tool: CodingTool) =>
+	p.user.click(document.querySelector<HTMLElement>(`[data-tools-switch="${tool}"]`)!);
+
+/** The calls of `method` made, each its arguments. */
+const calls = (p: PageStandIns, method: string) =>
+	p.log.calls.filter((call) => call.method === method).map((call) => call.args);
+
+/** The add sheet at Team: its list, or Override here of Pi's coding tools. */
+function Sheet({ override }: { readonly override: boolean }) {
+	return (
+		<AddThing
+			onAdded={() => {}}
+			onClose={() => {}}
+			workspace={team}
+			{...(override ? { start: { kind: CodingToolsKind.name, overrides: tools } } : {})}
+		/>
+	);
+}
+
+/** Makes from the open make form, once its Make is drawn: the `makeThing` call's input. */
+async function make(p: PageStandIns): Promise<unknown> {
+	await waitFor(() => assert.ok(document.querySelector("[data-things-make-go]") !== null, "Make"));
+	await p.user.click(document.querySelector<HTMLElement>("[data-things-make-go]")!);
+	await waitFor(() => assert.equal(calls(p, "makeThing").length, 1, "made"));
+	return (calls(p, "makeThing")[0] as { readonly input: unknown }).input;
+}
+
+describe("the coding tools' page side on stand-ins", () => {
+	// The phone's run stays in the browser: the switch stored on the real server.
+	it("an Editor of Pi switches bash off at once, by its switch alone (desktop)", async () => {
+		const p = await open(DESKTOP, [], ["read", "edit"]);
+		p.render(<Part readOnly={false} />);
+		await switchesShown(true);
+		await flip(p, "bash");
+		await waitFor(() => assert.equal(calls(p, "switchTool").length, 1, "the flip sent"));
+		assert.deepEqual(calls(p, "switchTool"), [{ tool: "bash", on: false }], "bash switched off by its switch alone");
+		await switchesBecome(true, ["bash"]);
+		assert.deepEqual(p.errors, []);
+	});
+
+	// The phone's run stays in the browser: both flips kept by the real store.
+	it("a flip held back while another person switches another tool shows both once it lands (desktop)", async () => {
+		const p = await open(DESKTOP, [], ["read", "edit"]);
+		p.render(<Part readOnly={false} />);
+		await switchesShown(true);
+		p.frames.gate("");
+		await flip(p, "bash");
+		await waitFor(() => assert.ok(p.frames.held().length > 0, "the flip held back"));
+		disabled.set(["write"]);
+		p.frames.release();
+		// Every frame the gate held went out at once, in order: once bash shows off, the server has had them all.
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector('[data-tools-switch="bash"]')?.hasAttribute("data-checked") === false,
+				"bash off",
+			),
+		);
+		assert.deepEqual(
+			calls(p, "switchTool"),
+			[{ tool: "bash", on: false }],
+			"both flips kept: the page flips its own tool only",
+		);
+		await switchesBecome(true, ["write", "bash"]);
+		assert.deepEqual(p.errors, []);
+	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		const look = viewport.phone ? "phone" : "desktop";
+
+		it(`shown read-only, the owner sees the switches and can't switch them (${look})`, async () => {
+			const p = await open(viewport, [], ["read", "edit"]);
+			p.render(<Part readOnly />);
+			await switchesShown(false);
+			assert.deepEqual(p.errors, []);
+		});
+	}
+
+	for (const viewport of [DESKTOP, PHONE])
+		it(`the make form starts all on when the thing it overrides can't be read from the start, and Make works (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const p = await open(viewport, ["bash"], []);
+			p.render(<Sheet override />);
+			await waitFor(() =>
+				assert.ok(
+					document.querySelector('[data-tools-override-source="unavailable"]') !== null,
+					"its source refused",
+				),
+			);
+			await switchesShown(true);
+			assert.deepEqual(await make(p), { disabled: [] }, "made with every tool on");
+			assert.deepEqual(p.errors, []);
+		});
+
+	// The phone's runs of the makes stay in the browser: the thing made stored on the real server.
+	it("the add sheet starts coding tools from Pi's (bash off) and makes them with what its form switched off (desktop)", async () => {
+		const p = await open(DESKTOP, ["bash"], ["read"]);
+		p.render(<Sheet override={false} />);
+		await waitFor(() =>
+			assert.ok(document.querySelector(`[data-things-make="${CodingToolsKind.name}"]`) !== null, "the kind offered"),
+		);
+		await p.user.click(document.querySelector<HTMLElement>(`[data-things-make="${CodingToolsKind.name}"]`)!);
+		await switchesShown(true, ["bash"]);
+		await flip(p, "write");
+		await switchesBecome(true, ["bash", "write"]);
+		assert.deepEqual(await make(p), { disabled: ["bash", "write"] }, "made with Pi's bash off and write off");
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("the make form starts from the switches of the coding tools it overrides, and hands its own on (desktop)", async () => {
+		const p = await open(DESKTOP, ["bash"], ["read"]);
+		p.render(<Sheet override />);
+		await switchesShown(true, ["bash"]);
+		await flip(p, "write");
+		await switchesBecome(true, ["bash", "write"]);
+		assert.deepEqual(await make(p), { disabled: ["bash", "write"] }, "made with Pi's bash off and write off");
+		assert.deepEqual(p.errors, []);
+	});
+
+	// Astra, prefill review: the place going quiet while the sheet is open took the form away.
+	it("the make form keeps what it read once its source can't be read any more (desktop)", async () => {
+		const p = await open(DESKTOP, ["bash"], ["read"]);
+		p.render(<Sheet override />);
+		await switchesShown(true, ["bash"]);
+		await flip(p, "write");
+		await switchesBecome(true, ["bash", "write"]);
+		// Pi's coding tools not let in any more: the page's hold of them is denied.
+		p.behavior.setTicks(tools, []);
+		await waitFor(() =>
+			assert.ok(document.querySelector('[data-tools-override-source="unavailable"]') !== null, "its source denied"),
+		);
+		assert.ok(
+			document.querySelector("[data-tools-switches]") !== null,
+			"the form kept once its source stopped answering",
+		);
+		assert.deepEqual(await make(p), { disabled: ["bash", "write"] }, "made with the switches shown");
+		assert.deepEqual(p.errors, []);
+	});
+
+	// The browser's `web-matrix.test.ts` keeps one run of it, the owner's on a phone.
+	for (const [role, ticks, owner] of [
+		["owner", ["read", "edit"], true],
+		["editor", ["read", "edit"], false],
+		["guest", ["read"], false],
+	] as const)
+		it(`Pi's coding tools' Settings at Team are read only for the ${role}: a thing from above`, async () => {
+			const p = await open(DESKTOP, [], ticks, owner);
+			p.render(<Settings target={{ kind: "thing", workspace: team, thing: tools }} />);
+			await switchesShown(false);
+			assert.deepEqual(p.errors, []);
+		});
+});

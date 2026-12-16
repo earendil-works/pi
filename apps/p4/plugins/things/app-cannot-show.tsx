@@ -1,31 +1,25 @@
-// What an app renders in its main area for a place it can't show (target §21, "An app that can't show a place";
-// `AppCannotShow`, `/v1/web`): "<App> can't show <place>.", then Open with its default (the target's own view by the
-// order, the address naming it with `?view=`, or its Settings face where the order ends there; a replace, so the screen
-// that couldn't show it is no Back step) and the other apps as tiles (`AppTiles`: the path kept with that app, a push).
-// "Its default" is the target's own view, never the address without `?app=`: there the path's Opens with may name the
-// same app again. The place's name is its path rows' (`usePathRows`: the `Locate` the page holds already), under the
-// rule that names a reader's own path. Elanor's `EmptyState`; 48 px targets below 48rem of the viewport.
+// What an app renders in its main area for a place it can't show (`AppCannotShow`, target §21).
+// Open with its default replaces, so the screen that couldn't show the place is no Back step. That default is the
+// target's own view, never the address without `?app=`: there the path's Opens with may name the same app again.
 
 import { Button, EmptyState, Text } from "@earendil-works/elanor-react";
-import type { PathRow, ViewId } from "@earendil-works/p4/v1";
+import type { ViewId } from "@earendil-works/p4/v1";
 import {
 	Apps,
-	AppTiles,
-	redirect,
+	type Destination,
 	type Target,
-	targetPath,
+	useLinks,
+	useLocate,
 	useMessages,
 	useMessageText,
 	useNames,
 	useNarrowViewport,
-	usePageView,
-	usePathRows,
 	useRegistry,
-	useViewOrder,
 } from "@earendil-works/p4/v1/web";
+import { AppTiles } from "@earendil-works/p4/v1/web/chrome";
+import { useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
-import type { ViewPick } from "./use-view-order.ts";
 
 /** "<App> can't show <place>." for `target`, app `app` drawing the page, with the ways on (see the file's head). */
 export function AppCannotShowView({ target, app }: { readonly target: Target; readonly app: ViewId }) {
@@ -33,15 +27,15 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 	const text = useMessageText();
 	const names = useNames();
 	const touch = useNarrowViewport() ? styles.touch : undefined;
-	const rows = usePathRows(target);
+	const located = useLocate(target);
 	const title = useRegistry(Apps)?.byId.get(app)?.value.title;
 	const pick = useViewOrder(target, { where: "page" });
-	const shown = usePageView();
-	if (rows.kind !== "ready") return null;
+	const links = useLinks();
+	if (located.kind !== "ready") return null;
 	// A ready path holds Pi's row at least.
-	const last = rows.rows.at(-1)!;
-	const place = rows.end ?? names.place(last.kind, last.name);
-	const fallback = defaultPath(rows.rows, target, pick);
+	const last = located.path.at(-1)!;
+	const place = located.placement === "workspace" ? names.place(last.kind, last.name) : located.row.name;
+	const fallback = defaultOf(target, pick);
 	return (
 		<EmptyState.Root data-things-app-cannot-show={app}>
 			<EmptyState.Body>
@@ -58,7 +52,7 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 							disabled={fallback === LOADING}
 							hierarchy="primary"
 							onClick={() => {
-								if (fallback !== LOADING) redirect(fallback);
+								if (fallback !== LOADING) links.replace(target, fallback);
 							}}
 						>
 							{t("openDefault")}
@@ -67,7 +61,7 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 				)}
 			</EmptyState.Body>
 			<Text render={<p />}>{t("orOpenIn")}</Text>
-			<AppTiles page={shown} />
+			<AppTiles />
 		</EmptyState.Root>
 	);
 }
@@ -76,22 +70,22 @@ export function AppCannotShowView({ target, app }: { readonly target: Target; re
 const LOADING = Symbol("loading");
 
 /**
- * The address of `target`'s own view by the order at `path` (`?view=`), its Settings face where the order ends there
- * (a workspace or a thing); loading while the order decides; none where it shows nothing (denied, no view).
+ * Where `target`'s own view by the order goes (its view, `?view=`; its Settings face where the order ends there, a
+ * workspace or a thing); loading while the order decides; none where it shows nothing (denied, no view).
  */
-function defaultPath(path: readonly PathRow[], target: Target, pick: ViewPick): string | typeof LOADING | undefined {
-	const ids = path.map(({ workspace }) => workspace);
+function defaultOf(target: Target, pick: ViewPick): Destination | typeof LOADING | undefined {
 	switch (pick.kind) {
 		case "loading":
 			return LOADING;
 		case "view":
-			return targetPath(ids, target, { kind: "view", view: pick.shown.entry.view });
+			return { kind: "view", view: pick.shown.entry.id };
 		case "settings":
-			return target.kind === "workspace" || target.kind === "thing"
-				? targetPath(ids, target, { kind: "settings" })
-				: undefined;
-		case "denied":
+			return target.kind === "workspace" || target.kind === "thing" ? SETTINGS : undefined;
+		case "unavailable":
+		case "failed":
 		case "none":
 			return undefined;
 	}
 }
+
+const SETTINGS = { kind: "settings" } as const;

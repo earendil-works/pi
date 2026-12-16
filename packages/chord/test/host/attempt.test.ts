@@ -1,5 +1,6 @@
 import { createHook } from "node:async_hooks";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel, withTelemetry } from "../../src/context/index.ts";
@@ -1334,7 +1335,11 @@ describe("the turns of an activation", () => {
 	it("reject an activation whose own steps throw at the turn they did: before another rejection made later", () => {
 		const run = spawnSync(
 			process.execPath,
-			["--conditions=source", "--experimental-strip-types", "test/host/fixtures/rejection-order.ts"],
+			[
+				"--conditions=source",
+				"--experimental-strip-types",
+				fileURLToPath(new URL("./fixtures/rejection-order.ts", import.meta.url)),
+			],
 			{ encoding: "utf8" },
 		);
 		const error = "TypeError: Cannot convert object to primitive value";

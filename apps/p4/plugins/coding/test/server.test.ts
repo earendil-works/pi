@@ -3,24 +3,27 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { builtInPlugin, ids, pluginFacet } from "@earendil-works/p4/v1/testing";
+import { type SessionsServer, sessionsServer, withMachines, withModels } from "../../../test/sessions-server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import toolsServer from "../../tools/server.ts";
 import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
 
 /** The coding plugin's server facet beside the sessions plugin's. */
 const CODING = { name: "pi.coding", facet: codingServer };
-/** The tools plugin: Pi's seeded coding tools are its kind. */
-const TOOLS = { name: "pi.tools", facet: toolsServer };
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, CODING]);
+	s = await sessionsServer(context, [
+		...(await withMachines(context)),
+		...(await withModels(context)),
+		await pluginFacet(builtInPlugin("tools"), "server", context),
+		CODING,
+	]);
 });
 
 afterEach(() => s.close());
@@ -38,7 +41,7 @@ describe("the coding plugin's server", () => {
 			);
 		assert.notEqual(refused, "made");
 		for (const kind of [Project.name, SessionWorkspace.name]) {
-			const input = kind === Project.name ? { folder: "/p" } : {};
+			const input = kind === Project.name ? { folder: await s.folder("/p") } : {};
 			await s.n.things.makeWorkspace({ kind, workspace: s.n.pi, name: kind, input, by: BY }, context);
 		}
 		const below = s.n.world.rows("workspaces").filter((row) => row.parent === s.n.pi);

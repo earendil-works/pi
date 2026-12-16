@@ -1,23 +1,19 @@
-// How This device runs, on the server and on a session's worker alike (target §7): on Node by default, for speed, with
-// `listFiles` through pi-env's daemon where one is found (`LocalExecutionEnv`), without it where none is; with
-// `P4_LOCAL_PI_ENV=1`, wholly through the daemon (`RemoteExecutionEnv`), so every test can run the path remote machines
-// take, on any machine, without SSH. Kept terminals need the daemon: in its two modes they go through its connection.
-// Decided once per facet load, in its setup: the flag without a daemon throws there, so the plugin fails to load and the
-// server refuses to start rather than quietly falling back to Node. Both facets make This device's environments here
-// (`thisDeviceEnvs`), from the classes their own API gives: this module is imported by both, so it imports neither
-// API's values, only types (which load nothing). Programs with plain pipes start through the daemon's `process`
-// operation where the mode has a daemon connection, else on Node (`node-process.ts`).
+// How This device runs, on the server and on a session's worker alike (target §7).
+// On Node by default, for speed; with `P4_LOCAL_PI_ENV=1`, wholly through pi-env's daemon, so every test can run the
+// path remote machines take, on any machine, without SSH. Decided once per facet load, in its setup: the flag without a
+// daemon throws there, so the server refuses to start rather than quietly falling back to Node.
+//
+// Both facets import this module, so it imports neither API's values, only types (which load nothing).
 
 import type {
 	Connection,
 	ExecutionEnv,
 	LocalExecutionEnv,
-	MachineProcess,
-	MachineProcessOptions,
 	NodeExecutionEnv,
 	openProcess,
 	RemoteExecutionEnv,
 } from "@earendil-works/p4/v1/worker";
+import type { MachineProcess, MachineProcessOptions } from "./contract.worker.ts";
 import { NodeProcesses } from "./node-process.ts";
 
 /** How This device runs: on Node, Node with the daemon's `listFiles`, or wholly through the daemon. */

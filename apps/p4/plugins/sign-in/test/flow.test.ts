@@ -4,7 +4,8 @@
 // `revokeIdentity` ends every sign-in of that identity and none of the person's others; a person removed while the
 // sign-in is issued gets it revoked, also when the removal's sign-outs ran before the sign-in existed (a journal facet
 // stands in for `SignIns` and holds the issue while the removal finishes); an identity whose person a removal took is
-// unknown again.
+// unknown again. A verified roster does not reuse a historical mapping to the machine's owner, but still honors
+// other previously linked people.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,10 +17,10 @@ import {
 	type Reference,
 	type SignInId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { PersonsRemoved } from "@earendil-works/p4/v1/server";
+import { ids, owner as machineOwner, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
+import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
-import { SignOuts, ThingsStore } from "../../things/contract.server.ts";
-import { world } from "../../things/test/world.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
 import { serveFlow } from "../flow.ts";
 import { SignInsTable } from "../sign-ins.ts";
@@ -28,13 +29,13 @@ import { request, type SignInWorld, signInWorld } from "./support.ts";
 let w: SignInWorld;
 let flow: Reference<typeof SignInFlow>;
 let signIns: Reference<typeof SignIns>;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 
 beforeEach(async () => {
 	w = await signInWorld(context);
 	flow = await w.host.get(SignInFlow, {}, context);
 	signIns = await w.host.get(SignIns, {}, context);
-	store = await w.host.get(ThingsStore, {}, context);
+	store = await thingsStore(w.host, context);
 });
 
 afterEach(() => w.close(context));
@@ -63,7 +64,7 @@ const signedIn = (done: Awaited<ReturnType<typeof complete>>) => {
 describe("a completion", () => {
 	it("makes a person for a new subject, signs the same person in again with a second sign-in", async () => {
 		const first = signedIn(await complete("ada@idp"));
-		const [row] = (await store.persons.one.page({ person: first.person }, 1, context)).items;
+		const row = await store.person(first.person, context);
 		assert.equal(row?.name, "Ada");
 		const second = signedIn(await complete("ada@idp"));
 		assert.equal(second.person, first.person);
@@ -97,9 +98,9 @@ describe("a completion", () => {
 	it("replaces the provider's groups of the person with the ones it names", async () => {
 		const ada = signedIn(await complete("ada@idp", { groups: ["Staff", "Admins"] }));
 		const groupsOf = async () => {
-			const rows = (await store.groupMembers.ofPerson.page({ person: ada.person }, 100, context)).items;
+			const rows = await store.groupsOf(ada.person, context);
 			const names = [];
-			for (const { group } of rows) names.push((await store.groups.one.page({ group }, 1, context)).items[0]?.name);
+			for (const { group } of rows) names.push((await store.group(group, context))?.name);
 			return names.sort();
 		};
 		assert.deepEqual(await groupsOf(), ["Admins", "Staff"]);
@@ -110,7 +111,7 @@ describe("a completion", () => {
 	it("treats an identity whose person a removal took as unknown: a new person", async () => {
 		const ada = signedIn(await complete("ada@idp"));
 		await store.deleteEverythingFrom({ source: { kind: "provider", name: "idp" } }, context);
-		assert.equal((await store.persons.one.page({ person: ada.person }, 1, context)).items.length, 0);
+		assert.equal((await store.person(ada.person, context)) === undefined ? 0 : 1, 0);
 		// The removal's sign-outs run after its commit.
 		await eventually(
 			async () => (await w.fetch(request("/_p4/signed-in", { token: ada.issued.token }))).status,
@@ -118,6 +119,42 @@ describe("a completion", () => {
 		);
 		const again = signedIn(await complete("ada@idp"));
 		assert.notEqual(again.person, ada.person);
+	});
+});
+
+describe("a verified roster", () => {
+	const source = { plugin: ids.plugin("test.roster"), provider: "idp", scope: "org" };
+	const subject = "ada@idp";
+	const members = [{ subject, name: "Ada" }];
+
+	it("repairs an old mapping to the machine's owner without replacing the enrolled person", async () => {
+		await flow.syncPeople({ source, members }, context);
+		const enrolled = signedIn(await complete(subject, { makes: "none" }));
+		const owner = await machineOwner(w, context);
+		// Simulate the old owner sign-in: the mapping was overwritten, but its token has its own principal.
+		await flow.identify({ provider: source.provider, subject, person: owner.person }, context);
+		const old = signedIn(await complete(subject, { makes: "none" }));
+		assert.equal(old.person, owner.person);
+
+		await flow.syncPeople({ source, members }, context);
+		const repaired = signedIn(await complete(subject, { makes: "none" }));
+		assert.equal(repaired.person, enrolled.person, "the historical owner mapping cannot take over an enrollment");
+		assert.equal((await store.person(enrolled.person, context))?.name, "Ada");
+		const kept = await signIns.verify(old.issued.token, context);
+		assert.ok(kept?.kind === "person");
+		assert.equal(kept.person, owner.person, "the historical owner sign-in token still works");
+	});
+
+	it("still uses a previously linked Pi person without renaming them", async () => {
+		const person = await store.createPerson(
+			{ name: "Local name", madeBy: { kind: "plugin", plugin: source.plugin } },
+			context,
+		);
+		await flow.identify({ provider: source.provider, subject, person }, context);
+		await flow.syncPeople({ source, members }, context);
+		assert.equal(signedIn(await complete(subject, { makes: "none" })).person, person);
+		assert.equal((await store.person(person, context))?.name, "Local name");
+		assert.equal((await store.persons(context)).length, 2, "no duplicate roster person is created");
 	});
 });
 
@@ -151,7 +188,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 		const ISSUED = ids.signIn("issued");
 		const journal = defineFacet((host, self) => {
 			serveFlow(host);
-			self.contribute(SignOuts, async (persons) => {
+			self.contribute(PersonsRemoved, async (persons) => {
 				for (const [signIn, person] of recorded) if (persons.includes(person)) recorded.delete(signIn);
 				signOutsFinished.resolve();
 			});
@@ -167,6 +204,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 							ofPersonByLastUse: (_args: { person: PersonId }) => query(SignInsTable),
 						},
 					),
+					people: object.ordered(async () => ({ value: [], detach: () => {} })),
 					issue: async ({ person }) => {
 						issueStarted.resolve();
 						await allowIssue.promise;
@@ -184,7 +222,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 		});
 		const journaled = await world(context, [{ name: "test-journal", facet: journal }]);
 		try {
-			const things = await journaled.host.get(ThingsStore, {}, context);
+			const things = await thingsStore(journaled.host, context);
 			const journalFlow = await journaled.host.get(SignInFlow, {}, context);
 			const source = { kind: "plugin", plugin: ids.plugin("journal") } as const;
 			const person = await things.createPerson({ name: "Jo", madeBy: source }, context);

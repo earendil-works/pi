@@ -1,0 +1,180 @@
+// This Pi's and its administrator's mcp.json kept as MCP server things (`pi-file.ts`), on a test server reading real
+// files (its data directory is the Pi's config folder; a device policy folder of the test's own): an HTTP entry is a
+// kept server in Pi, its document written at the make; a changed address keeps the id and signs out, the same address
+// keeps the sign-in; removed it goes, added again it comes back under the same id; an admin entry wins over the Pi's of
+// the same name and, removed, hands the id to the Pi's; the wire can't change a kept server's address (`keptField`); a
+// relative folder is refused; what `p4 config` shows of a refused entry quotes none of its values.
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	isChordError,
+	type JsonValue,
+	type P4Principal,
+	type ThingId,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { ServerRuntime, Things, thingIdFor } from "@earendil-works/p4/v1/server";
+import { type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { McpServerKind } from "../contract.ts";
+import { mcpPlugin } from "../plugin.ts";
+import { McpStore } from "../store.ts";
+
+let server: TestServer;
+let admin: string;
+let pi: WorkspaceId;
+
+beforeEach(async () => {
+	admin = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-admin-")));
+	server = await testServer({ admin: { folder: admin } }, context);
+	pi = await (await server.host.get(Things, {}, context)).pi({}, context);
+});
+
+afterEach(async () => {
+	try {
+		await server.close(context);
+	} finally {
+		await rm(admin, { recursive: true, force: true });
+	}
+});
+
+/** Writes this Pi's mcp.json (`servers` as its `mcpServers`), or the administrator's with `where`. */
+async function write(servers: Readonly<Record<string, JsonValue>>, where: "pi" | "admin" = "pi"): Promise<void> {
+	const folder = where === "pi" ? server.dataDir : admin;
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, "mcp.json"), JSON.stringify({ mcpServers: servers }));
+}
+
+/** Removes the administrator's mcp.json. */
+const dropAdmin = () => rm(join(admin, "mcp.json"), { force: true });
+
+/** `p4 config check`: waits until the keeper reported the newest state; mcp.json's report. */
+async function checked() {
+	const { config } = (await server.host.registry(ServerRuntime, context)).value;
+	const check = await config.check(within("the keeper's report", context));
+	assert.equal(check.files.find(({ name }) => name === "mcp.json")?.pending.length, 0, "the keeper reported");
+	return check.files.find(({ name }) => name === "mcp.json")!;
+}
+
+/** The record of server `name`. */
+const recordOf = (report: Awaited<ReturnType<typeof checked>>, name: string) =>
+	report.entries.find(({ at }) => at === `/mcpServers/${name}`);
+
+/** The kept server of `name`'s id. */
+const idOf = (name: string) => thingIdFor(pi, McpServerKind, name);
+
+/** Who keeps `thing` from where (`null`: gone, or not kept). */
+const keptOf = async (thing: ThingId) => (await server.host.get(Things, {}, context)).keptOf({ thing }, context);
+
+/** The server's stored document. */
+const stored = async (thing: ThingId) =>
+	(await server.host.get(McpStore, {}, context)).servers.get(thing as never, context);
+
+describe("this Pi's mcp.json", () => {
+	it("keeps an HTTP entry as a server in Pi, its document written at the make", async () => {
+		await write({ linear: { url: "https://mcp.linear.example/mcp" } });
+		const report = await checked();
+		assert.equal(recordOf(report, "linear")?.status, "applied");
+		const thing = idOf("linear");
+		assert.deepEqual(await keptOf(thing), { keeper: mcpPlugin.name, layer: "pi", file: "mcp.json" });
+		assert.deepEqual((await stored(thing))?.transport, { kind: "http", url: "https://mcp.linear.example/mcp" });
+	});
+
+	it("keeps the id: another address signs out, the same address keeps its sign-in", async () => {
+		await write({ linear: { url: "https://a.example/mcp" } });
+		await checked();
+		const thing = idOf("linear");
+		const store = await server.host.get(McpStore, {}, context);
+		await store.setToken({ server: thing as never, token: "t1", url: "https://a.example/mcp" }, context);
+		// An unrelated edit (another server added): the sign-in stays.
+		await write({ linear: { url: "https://a.example/mcp" }, other: { url: "https://o.example/mcp" } });
+		await checked();
+		assert.equal((await stored(thing))?.token, "t1", "the same address keeps the sign-in");
+		await write({ linear: { url: "https://b.example/mcp" }, other: { url: "https://o.example/mcp" } });
+		await checked();
+		const moved = await stored(thing);
+		assert.deepEqual([moved?.transport, moved?.token], [{ kind: "http", url: "https://b.example/mcp" }, ""]);
+		assert.notEqual(await keptOf(thing), null, "the same id");
+	});
+
+	it("removes a server whose entry left the file; added again, it comes back under the same id", async () => {
+		await write({ linear: { url: "https://a.example/mcp" } });
+		await checked();
+		const thing = idOf("linear");
+		await write({});
+		await checked();
+		assert.equal(await keptOf(thing), null);
+		await write({ linear: { url: "https://a.example/mcp" } });
+		await checked();
+		assert.notEqual(await keptOf(thing), null);
+	});
+
+	it("an admin entry wins over the Pi's of the same name; removed, the Pi's takes over the same id", async () => {
+		await write({ linear: { url: "https://pi.example/mcp" } });
+		await write({ linear: { url: "https://admin.example/mcp" } }, "admin");
+		const report = await checked();
+		assert.equal(recordOf(report, "linear")?.layer, "admin");
+		const thing = idOf("linear");
+		assert.equal((await keptOf(thing))?.layer, "admin");
+		assert.deepEqual((await stored(thing))?.transport, { kind: "http", url: "https://admin.example/mcp" });
+		await dropAdmin();
+		await checked();
+		assert.equal((await keptOf(thing))?.layer, "pi");
+		assert.deepEqual((await stored(thing))?.transport, { kind: "http", url: "https://pi.example/mcp" });
+	});
+
+	it("keeps a stdio entry with a full folder, placed on This device", async () => {
+		await write({ tool: { command: process.execPath, args: ["--version"], cwd: server.home } });
+		const report = await checked();
+		assert.equal(recordOf(report, "tool")?.status, "applied");
+		const transport = (await stored(idOf("tool")))?.transport;
+		assert.equal(transport?.kind, "stdio");
+		assert.equal(transport?.kind === "stdio" ? transport.folder : undefined, server.home);
+	});
+
+	it("refuses a stdio entry with a relative folder, and quotes no value of a refused entry", async () => {
+		await write({
+			relative: { command: "/usr/bin/true", cwd: "work/m4rk1" },
+			headers: { url: "https://h.example/mcp?key=m4rk2", headers: { Authorization: "Bearer m4rk3" } },
+			flag: { url: "https://f.example/mcp", enabled: "m4rk4" },
+		});
+		const report = await checked();
+		for (const name of ["relative", "headers", "flag"]) assert.equal(recordOf(report, name)?.status, "not-applied");
+		assert.equal(await keptOf(idOf("relative")), null);
+		const { config } = (await server.host.registry(ServerRuntime, context)).value;
+		assert.doesNotMatch(JSON.stringify(await config.reports(context)), /m4rk/, "no value in what p4 config shows");
+	});
+
+	it("refuses a change of a kept server's address over the wire (`keptField`)", async () => {
+		await write({ linear: { url: "https://a.example/mcp" } });
+		await checked();
+		const thing = idOf("linear");
+		const things = await server.host.get(Things, {}, context);
+		const owner = await things.owner({}, context);
+		const principal: P4Principal = { kind: "person", person: owner, name: "Owner" };
+		const key = await server.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(McpServerKind.contract, { workspace: pi, thing: thing as never });
+				try {
+					await withTicks(ref, "edit")!.setTransport(
+						{ transport: { kind: "http", url: "https://x.example" } },
+						ctx,
+					);
+					return "accepted";
+				} catch (error) {
+					if (!isChordError(error)) throw error;
+					return (error.details as { readonly message?: { readonly key?: string } } | undefined)?.message?.key;
+				}
+			},
+			context,
+			{ principal },
+		);
+		assert.equal(key, "keptField");
+		assert.deepEqual((await stored(thing))?.transport, { kind: "http", url: "https://a.example/mcp" });
+	});
+});

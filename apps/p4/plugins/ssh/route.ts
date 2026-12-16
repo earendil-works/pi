@@ -1,12 +1,11 @@
-// An SSH host's route, for every sign-in but this machine's own SSH setup (an owner's): the server user's ssh
-// configuration may name the host (an alias's host name, port and user), but nothing else of it applies. Its
-// `IdentityFile` and `CertificateFile` lines would offer the server user's own credentials, its jump hosts and proxy
-// commands would send the connection (and a password prompt) through the owner's machines, and its `Include` and
-// `Match` blocks could add either. So the route is read once (`ssh -G`) and written to a configuration file of its
-// own, holding only the host name, port and user, which every connection to the host uses instead (`-F`). A host the
-// configuration reaches only through a jump host or a proxy command is refused: only an owner's own setup may go that
-// way. A password host's file also turns every sign-in method off: its connections run over the server's master
-// connection, and without one they fail rather than try the server user's keys or agent.
+// An SSH host's route, for every sign-in but this machine's own SSH setup (an owner's).
+// Only the host name, port and user of the server user's ssh configuration apply (read once with `ssh -G`, written to
+// a configuration file of the route's own that every connection uses with `-F`): its key and certificate lines would
+// offer the server user's credentials, its jump hosts and proxy commands would send the connection and a password
+// prompt through the owner's machines, and its `Include` and `Match` blocks could add either. A host reached only
+// through a jump host or proxy command is refused: only an owner's own setup may go that way. A password host's file
+// turns every sign-in method off: its connections run over the server's master connection, and without one they fail
+// rather than try the server user's keys or agent.
 
 import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";

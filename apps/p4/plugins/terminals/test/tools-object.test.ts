@@ -5,24 +5,36 @@
 // program's end, or a timeout (no error); tmux keys reach the program in its modes (C-c stops a job); a new terminal
 // opens only on a machine one of the session's conversations works on, with Work there; the agents' running terminals
 // are bounded.
+//
+// One server for the file's cases: each case works in a session, project and folder of its own (its terminals, keys,
+// roles and bound are the session's), and none changes what they share (Pi, This device, the server's plugins).
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MachineV1, withAbortSignal } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { ids, refused, type TestServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
-import { TerminalTools } from "../contract.ts";
-import { asAgents, done, keptOf, type World, world } from "./server-world.ts";
+import { TerminalTools } from "../own.ts";
+import { asAgents, closeServer, keptIn, leave, sessionOn, terminalsServer, type World } from "./server-world.ts";
 
+let server: TestServer;
 let w: World;
 
-beforeEach(async () => {
-	w = await world();
+before(async () => {
+	server = await terminalsServer();
 });
 
-afterEach(() => done(w));
+after(async () => {
+	if (server !== undefined) await closeServer(server);
+});
+
+beforeEach(async () => {
+	w = await sessionOn(server);
+});
+
+afterEach(() => leave(w));
 
 /** Window 1 as the model names it. */
 const W1 = { kind: "window", window: 1 } as const;
@@ -82,7 +94,7 @@ describe("opening", () => {
 		const first = await open("same");
 		const again = await open("same");
 		assert.equal(again.terminal, first.terminal);
-		assert.equal((await keptOf(w.pi)).length, 1);
+		assert.equal((await keptIn(w)).length, 1);
 	});
 
 	it("finishes an open whose caller gave up, and a rerun with its key reads it", async () => {
@@ -99,7 +111,7 @@ describe("opening", () => {
 			),
 		);
 		await eventually(
-			() => keptOf(w.pi),
+			() => keptIn(w),
 			(kept) => kept.length === 1,
 		);
 		gaveUp.abort();
@@ -131,7 +143,7 @@ describe("opening", () => {
 
 	it("refuses a machine the agents may not work on", async () => {
 		await w.server.host.root(async (ctx) => {
-			const things = await ctx.get(ThingsStore, {});
+			const things = await thingsStore(w.server.host, ctx);
 			const party = { kind: "agent", session: w.session } as const;
 			await things.setRole({ workspace: w.session, party, role: "none", source: BY, by: BY }, ctx);
 		}, context);
@@ -277,6 +289,6 @@ describe("closing", () => {
 		const first = await close();
 		assert.equal(first.window, 1);
 		assert.deepEqual(await close(), first);
-		assert.deepEqual(await keptOf(w.pi), []);
+		assert.deepEqual(await keptIn(w), []);
 	});
 });

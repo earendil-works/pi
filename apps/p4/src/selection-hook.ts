@@ -1,0 +1,173 @@
+// Discovery's choice of which plugins load (Chord's `PluginsOptions.select`, target §21 "On and off"): every discovery
+// is judged here, in one order, before Chord installs it; an excluded plugin is listed but never built or loaded, on
+// any host. The order, each step a named place:
+//
+//   1. the manifest's rules (`PluginSelection.judge`, the selection's owner): each folder's verdict;
+//   2. the plugin sources' verdict and reserved names (`sources`): ERNDL-1737's place;
+//   3. the required set (`required`): ERNDL-1842's place;
+//   4. the identity a targeted apply captured: the switch change's place, with the targeted apply;
+//   5. the switches (`selectionOf`): which listed plugins are on.
+//
+// A place nobody filled does nothing, as its doc says. An off name never runs through a second copy: every folder
+// claiming it is excluded (`choicesOf`). The judgement is kept with the choices it answered (Chord pairs them with the
+// discovery it installs, `discovery.choices`), so the rows the base publishes are the ones Chord ran.
+
+import type { Context } from "@earendil-works/chord/context";
+import type { Discovery, PluginChoice } from "@earendil-works/chord/plugins";
+import type { PluginName, PluginOnOff, PluginRow, PluginSwitch, RequiredWhy } from "@earendil-works/p4/v1";
+import { unread } from "./observed-plugins.ts";
+import type { PluginSelection, SelectionSnapshot } from "./plugin-selection.ts";
+import { type ListedPlugin, type SwitchInputs, selected, selectionOf } from "./plugin-switches.ts";
+
+/** What the switches read besides the required set: the device policy's deny, the Pi's file, the app's switches. */
+export type SelectionInputs = Omit<SwitchInputs, "required">;
+
+/** The places other steps fill (the file's head); each one left out does what its doc says. */
+export type SelectionSteps = {
+	/**
+	 * The plugin sources' verdict and reserved names: `snapshot` with the folders it refuses refused. Left out (until
+	 * ERNDL-1737 fills it), no folder is refused for its source.
+	 */
+	readonly sources?: (snapshot: SelectionSnapshot, context: Context) => Promise<SelectionSnapshot>;
+	/**
+	 * The required set of `snapshot`'s listed plugins, each with why; it rejects for what must stop the discovery (a
+	 * required plugin missing, denied or refused). Left out (until ERNDL-1842 fills it), a plugin of a required root (the
+	 * shipped plugins, a test's tested root) is required by the base, and nothing else.
+	 */
+	readonly required?: (snapshot: SelectionSnapshot, context: Context) => Promise<ReadonlyMap<PluginName, RequiredWhy>>;
+};
+
+/** Chord's `select` over the selection, the steps and the switches' inputs. */
+export class SelectionHook {
+	readonly #selection: Pick<PluginSelection, "judge" | "adopt">;
+	readonly #steps: SelectionSteps;
+	/**
+	 * The switches' inputs: the device policy's deny and the Pi's `pi.json` as the start read them, the app's switches
+	 * as the start read them and as each switch since wrote them (`switched`).
+	 */
+	#inputs: SelectionInputs;
+	/** Each judgement, by the choices it answered: what the installed discovery's `choices` finds again. */
+	readonly #judged = new WeakMap<ReadonlyMap<string, PluginChoice>, SelectionSnapshot>();
+
+	constructor(
+		selection: Pick<PluginSelection, "judge" | "adopt">,
+		inputs: SelectionInputs,
+		steps: SelectionSteps = {},
+	) {
+		this.#selection = selection;
+		this.#inputs = inputs;
+		this.#steps = steps;
+	}
+
+	/** The switches' inputs now. */
+	get inputs(): SelectionInputs {
+		return this.#inputs;
+	}
+
+	/** Takes `switches`, written to the selection store, as the app's: the next discovery chooses by them. */
+	switched(switches: readonly PluginOnOff[]): void {
+		const stored = new Map(this.#inputs.switches);
+		for (const { plugin, on } of switches) stored.set(plugin, on);
+		this.#inputs = { ...this.#inputs, switches: stored };
+	}
+
+	/** Which plugins of `found` load (Chord's hook): the file's head, in order. */
+	readonly select = async (found: Discovery, context: Context): Promise<ReadonlyMap<string, PluginChoice>> => {
+		// A discovery that can't be judged is refused: Chord installs nothing, and no host runs what nobody judged.
+		const judged = await this.#selection.judge(found, context).catch((error: unknown) => {
+			throw unread(error);
+		});
+		const sourced = (await this.#steps.sources?.(judged, context)) ?? judged;
+		const required = (await this.#steps.required?.(sourced, context)) ?? requiredByRoot(sourced);
+		// The place of the identity a targeted apply captured: the switch change fills it with the targeted apply.
+		const switches = selectionOf(listedOf(sourced), { ...this.#inputs, required });
+		const snapshot = { ...sourced, rows: sourced.rows.map((row) => withSwitch(row, switches)) };
+		const choices = choicesOf(snapshot.rows, switches);
+		this.#judged.set(choices, snapshot);
+		return choices;
+	};
+
+	/** The judgement that answered `choices` (`ObservedPlugins` takes the installed discovery's), if this hook made it. */
+	of(choices: ReadonlyMap<string, PluginChoice>): SelectionSnapshot | undefined {
+		return this.#judged.get(choices);
+	}
+
+	/** Takes `snapshot`'s claims as the folders' last (`PluginSelection.adopt`): its discovery is the installed one. */
+	adopt(snapshot: SelectionSnapshot): void {
+		this.#selection.adopt(snapshot);
+	}
+}
+
+/**
+ * The plugins the switches decide among, by name: each chosen row's, and each name only refused or shadowed rows claim
+ * (by their manifests: a refused duplicate's) so that turning it off reaches them too. A folder whose manifest can't be
+ * read claims no name here.
+ */
+function listedOf(snapshot: SelectionSnapshot): ListedPlugin[] {
+	const listed = new Map<PluginName, ListedPlugin>();
+	for (const { verdict, manifest } of snapshot.rows) {
+		if (manifest === null || (listed.has(manifest.name) && verdict.kind !== "chosen")) continue;
+		listed.set(manifest.name, { name: manifest.name, manifest });
+	}
+	return [...listed.values()];
+}
+
+/**
+ * The required set while no step gives one: the chosen rows the selection's rule judged required (`PluginSelection`'s
+ * row switch: a plugin of a required root, by the base).
+ */
+function requiredByRoot(snapshot: SelectionSnapshot): ReadonlyMap<PluginName, RequiredWhy> {
+	const required = new Map<PluginName, RequiredWhy>();
+	for (const { verdict, manifest, switch: current } of snapshot.rows) {
+		if (verdict.kind === "chosen" && manifest !== null && current?.kind === "required")
+			required.set(manifest.name, current.why);
+	}
+	return required;
+}
+
+/** `row` with its switch from `switches` (a chosen row's), else as it is (a refused or shadowed row has none). */
+function withSwitch(row: PluginRow, switches: ReadonlyMap<PluginName, PluginSwitch>): PluginRow {
+	const current = row.manifest === null ? undefined : switches.get(row.manifest.name);
+	return row.verdict.kind !== "chosen" || current === undefined ? row : { ...row, switch: current };
+}
+
+/**
+ * Chord's choice for each row, by its Chord name: a chosen row's plugin loads when its switch selects it (required when
+ * its switch is), else it is excluded with why; any other row claiming a name turned off (a shadowed copy, a refused
+ * duplicate) is excluded too, so an off name never runs through a second copy. Any other refused or shadowed row gets
+ * none: it loads as its root says. A chosen row's choice is never replaced by another row's of the same Chord name.
+ */
+function choicesOf(
+	rows: readonly PluginRow[],
+	switches: ReadonlyMap<PluginName, PluginSwitch>,
+): ReadonlyMap<string, PluginChoice> {
+	const choices = new Map<string, PluginChoice>();
+	for (const row of rows) {
+		if (row.verdict.kind !== "chosen" || row.switch === null) continue;
+		choices.set(
+			row.plugin,
+			selected(row.switch)
+				? { kind: "load", required: row.switch.kind === "required" }
+				: { kind: "exclude", reason: offWhy(row.switch) },
+		);
+	}
+	for (const row of rows) {
+		const current = row.manifest === null ? undefined : switches.get(row.manifest.name);
+		if (current === undefined || selected(current) || choices.has(row.plugin)) continue;
+		choices.set(row.plugin, { kind: "exclude", reason: offWhy(current) });
+	}
+	return choices;
+}
+
+/** Why a plugin is off, in words (Chord's `excluded` reason, a log's line). */
+function offWhy(off: PluginSwitch): string {
+	if (off.kind !== "locked") return "turned off";
+	switch (off.by.kind) {
+		case "denied":
+			return "denied by the device policy";
+		case "file":
+			return "turned off in pi.json";
+		case "base":
+			return `off: ${off.by.reason}`;
+	}
+}

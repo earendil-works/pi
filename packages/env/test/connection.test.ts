@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Connection, isConnectionLost, RemoteError, type Transport, type TransportEvents } from "../src/connection.ts";
 import { daemon } from "./daemon.ts";
 
@@ -24,6 +24,16 @@ function connect(script: string | (() => string), onLog?: (text: string) => void
 /** A script that writes `stderr` and exits with `code` once the write is flushed. */
 function failing(stderr: string, code = 1): string {
 	return `process.stderr.write(${JSON.stringify(stderr)}, () => process.exit(${code}));`;
+}
+
+/** Whether a process with this pid exists (signal 0 only checks, on every platform). */
+function isRunning(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 async function startError(connection: Connection): Promise<Error> {
@@ -224,24 +234,127 @@ describe("Connection of a ready daemon", () => {
 	});
 });
 
+describe("Connection timeouts", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	function replyFrame(type: number, id: number, json: Record<string, unknown>): Buffer {
+		const body = Buffer.from(JSON.stringify(json));
+		const header = Buffer.alloc(13);
+		header.writeUInt32BE(9 + body.length, 0);
+		header.writeUInt8(type, 4);
+		header.writeUInt32BE(id, 5);
+		header.writeUInt32BE(body.length, 9);
+		return Buffer.concat([header, body]);
+	}
+
+	/** A transport whose daemon answers `hello` only when `answer` is called. */
+	function slowDaemon(): { connection: Connection; answer: () => void } {
+		let answer = () => {};
+		const connection = new Connection({
+			transport: async (token, events) => {
+				let hello: number | undefined;
+				answer = () => {
+					events.data(Buffer.from(`PI-ENV ${token}\n`));
+					const info = { protocol: 1, version: "test", os: "linux", arch: "x86_64", home: "/", tmpdir: "/tmp" };
+					events.data(replyFrame(2, hello!, info));
+				};
+				return {
+					write: (data) => {
+						const bytes = Buffer.from(data);
+						if (bytes.readUInt8(4) === 1) hello ??= bytes.readUInt32BE(5);
+					},
+					close: () => {},
+				};
+			},
+		});
+		connections.push(connection);
+		return { connection, answer: () => answer() };
+	}
+
+	// #12648: the silence limit (30 s) applied before hello and cut the 60 s start short.
+	it("lets the daemon take longer than the silence limit to answer hello", async () => {
+		const { connection, answer } = slowDaemon();
+		const info = connection.info();
+		await vi.advanceTimersByTimeAsync(40_000);
+		answer();
+		expect((await info).protocol).toBe(1);
+	});
+
+	it("fails the start after 60 s without hello", async () => {
+		const { connection } = slowDaemon();
+		const info = connection.info().catch((error: unknown) => error);
+		await vi.advanceTimersByTimeAsync(60_000);
+		const error = await info;
+		expect(isConnectionLost(error)).toBe(true);
+		expect((error as Error).message).toBe("pi-env did not answer within 60 s");
+	});
+
+	it("counts a ready daemon silent for over 30 s as lost", async () => {
+		const { connection, answer } = slowDaemon();
+		const info = connection.info();
+		await vi.advanceTimersByTimeAsync(40_000);
+		answer();
+		await info;
+		const pending = connection.request("lstat", { path: "/" }).catch((error: unknown) => error);
+		await vi.advanceTimersByTimeAsync(35_000);
+		const error = await pending;
+		expect(isConnectionLost(error)).toBe(true);
+		expect((error as Error).message).toBe("pi-env connection timed out");
+	});
+});
+
 describe("Connection close", () => {
 	it("resolves once the daemon's process exited", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "pi-env-close-"));
 		const started = join(directory, "started");
-		const exited = join(directory, "exited");
 		try {
-			// A daemon that never says hello and takes a moment to exit when stopped.
+			// A daemon that never says hello and takes a moment to exit when stopped. Windows has no SIGTERM handlers
+			// (`kill` terminates at once), so there the delay is not exercised, but the process must still be gone.
 			const connection = connect(`
-const { writeFileSync } = require("node:fs");
-process.on("SIGTERM", () => setTimeout(() => { writeFileSync(${JSON.stringify(exited)}, ""); process.exit(0); }, 300));
-writeFileSync(${JSON.stringify(started)}, "");
+const { renameSync, writeFileSync } = require("node:fs");
+process.on("SIGTERM", () => setTimeout(() => process.exit(0), 300));
+writeFileSync(${JSON.stringify(`${started}.tmp`)}, String(process.pid));
+renameSync(${JSON.stringify(`${started}.tmp`)}, ${JSON.stringify(started)});
 setInterval(() => {}, 1000);
 `);
 			const starting = connection.info().catch((error: unknown) => error);
 			while (!existsSync(started)) await new Promise((resolve) => setTimeout(resolve, 10));
+			const pid = Number(readFileSync(started, "utf8"));
 			await connection.close();
-			expect(existsSync(exited)).toBe(true);
+			expect(isRunning(pid)).toBe(false);
 			expect((await starting) instanceof RemoteError).toBe(true);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("lets the daemon clean up before it exits", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "pi-env-close-"));
+		const cleaned = join(directory, "cleaned");
+		try {
+			// A daemon that cleans up when its input ends or `SIGTERM` arrives, as pi-env's ends what its commands started.
+			// On Windows `kill` terminates at once, so the daemon must get to its input's end first.
+			const connection = connect(`
+const { writeFileSync } = require("node:fs");
+const cleanUp = () => setTimeout(() => {
+	writeFileSync(${JSON.stringify(cleaned)}, "");
+	process.exit(0);
+}, 100);
+process.stdin.on("end", cleanUp).resume();
+process.on("SIGTERM", cleanUp);
+setInterval(() => {}, 1000);
+`);
+			const starting = connection.info().catch((error: unknown) => error);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			await connection.close();
+			expect(existsSync(cleaned)).toBe(true);
+			await starting;
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}

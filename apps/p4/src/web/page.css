@@ -1,25 +1,44 @@
-/*
- * The page's one stylesheet, so the layer order is declared before any layer whatever order the files arrive in, as
- * Inkling does: the reset, then Elanor's component styles. Plugins' CSS modules are unlayered and win over both.
- * The fonts and the brand's tokens are not bundled: the page links them as stable files (`/fonts/elanor/`,
- * `/tokens.css`, served by the server) before this one.
- */
-@layer reset, elanor;
+/* Declare the layer order before imports. Elanor’s Markdown follows its component styles; unlayered plugin
+ * styles can override them all. The page links brand tokens and fonts separately. KaTeX’s bundled fonts load on use. */
+@layer reset, elanor, katex;
 
 @import "./reset.css" layer(reset);
 @import "@earendil-works/elanor-react/elanor.min.css";
+@import "@earendil-works/elanor-markdown/markdown.css";
+@import "katex/dist/katex.min.css" layer(katex);
 
-/* The page signed out (signed-out.tsx) or in a browser too old for it (too-old.tsx): Elanor's empty state kept off the
- * window's edges on a phone. */
+/* The page signed out (signed-out.tsx), in a browser too old for it (too-old.tsx) or with no root (no-root.tsx):
+ * Elanor's empty state kept off the window's edges on a phone. */
 .p4-signed-out,
-.p4-too-old {
+.p4-too-old,
+.p4-no-root {
 	padding-inline: var(--semantic-dimension-space-padding-medium);
 }
 
-/* A deliberate override of the pi brand's UI font token, pending Elanor: the brand sets the UI in its serif (Mallos
- * Serif); p4's UI is in Inter for now, served by the base (`/fonts/inter/`, Fontsource's variable Inter, family
- * "Inter Variable"), then the brand's sans-serif primitive ("Inter", "Helvetica Neue", "Arial", sans-serif) while it
- * loads. Prose keeps --semantic-font-family-prose. Unlayered and after the brand's tokens, so it wins over them. */
+/* A deliberate override of the pi brand's UI font token, pending Elanor: the brand sets the UI in its serif (Niphra
+ * Serif); p4's UI is in the brand's sans-serif primitive ("Niphra Sans", "Helvetica Neue", "Arial", sans-serif), as
+ * Radius sets its UI. Prose keeps --semantic-font-family-prose. Unlayered and after the brand's tokens, so it wins
+ * over them. */
 :root {
-	--semantic-font-family-ui: "Inter Variable", var(--primitive-font-family-sans-serif);
+	--semantic-font-family-ui: var(--primitive-font-family-sans-serif);
+}
+
+/* The hint of a pending two-step key (`KeyHint`, api/v1/web/pending-key.ts): a small note at the window's bottom centre,
+ * above the page, clear of the safe area; nothing while no key is pending. */
+[data-key-pending] {
+	position: fixed;
+	inset-block-end: calc(
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) +
+		var(--semantic-dimension-space-padding-medium)
+	);
+	inset-inline-start: 50%;
+	transform: translateX(-50%);
+	z-index: 1000;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	pointer-events: none;
 }

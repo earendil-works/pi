@@ -5,12 +5,15 @@
 // base, Chord and `ws` inlined where used, so no process loads TypeScript, and a worker or the supervisor none of the
 // server's code), the launcher `p4.js`, and the API modules compiled one by one with their declarations (`api/v1/`,
 // and what they import of the base), which import Chord from the package's dependency: what a plugin's type check and
-// editor resolve. `package.json` names the rest that ships (`files`). Run: npm run build (in apps/p4)
+// editor resolve. The page's entry (`src/web/page.js`) is compiled with them, so an install's page imports the same
+// compiled modules `/v1/web` does: one copy of each in the page. `package.json` names the rest that ships (`files`).
+// Run: npm run build (in apps/p4)
 
 import { execFileSync } from "node:child_process";
-import { chmod, copyFile, mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import type { Dirent } from "node:fs";
+import { chmod, copyFile, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BuildOptions, build, type Metafile } from "esbuild";
 
@@ -76,11 +79,12 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 	checkLean(supervisor, "supervisor.js");
 	await writeFile(join(dist, "p4.js"), LAUNCHER);
 	await chmod(join(dist, "p4.js"), 0o755);
-	// The API modules, compiled against the workspace's sources: their declarations name Chord's types through the
-	// package (`import("@earendil-works/chord")`), as an install resolves them.
+	// The API modules and the page's entry, compiled against the workspace's sources: their declarations name Chord's
+	// types through the package (`import("@earendil-works/chord")`), as an install resolves them.
 	const tsc = join(REPOSITORY, "node_modules", "typescript", "bin", "tsc");
 	execFileSync(process.execPath, [tsc, "-p", join(P4, "tsconfig.build.json"), "--outDir", dist], { stdio: "inherit" });
 	await copyImportedStyles(dist);
+	await checkCompiledImports(dist);
 	const files = await readdir(dist, { recursive: true, withFileTypes: true });
 	return {
 		dist,
@@ -92,30 +96,80 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 	};
 }
 
-/**
- * A compiled module's import of a stylesheet next to it (`import styles from "./x.module.css"`, `import "./x.css"`).
- */
-const STYLE_IMPORT = /(?:from|import)\s*"(\.{1,2}\/[^"]+\.css)"/g;
+/** A compiled module's relative import, re-export or dynamic import (`from "./x.js"`, `import("../y.js")`). */
+const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g;
 
 /**
- * Copies into `dist` the stylesheets the compiled API modules import (a web module's CSS module): TypeScript emits
- * no CSS, and the page's build in an install resolves them next to the module, as in the source. Each from the
- * checkout's file at the same path; a missing one fails the build.
+ * Fails unless every relative import of a compiled module (the API's, the page's entry's, the contracts': not the
+ * bundles) names a file in `dist`, naming those that do not. TypeScript emits no file it reached only through
+ * node_modules; a module of the package importing one would fail where an install loads it (the page's build in a
+ * release answered 503: p4-mac's nightly 48894461203). tsconfig.build.json's `paths` keep p4's own API out of
+ * node_modules; this says so at the build if anything else does.
  */
-export async function copyImportedStyles(dist: string): Promise<void> {
-	const compiled = (await readdir(dist, { recursive: true, withFileTypes: true })).filter(
+export async function checkCompiledImports(dist: string): Promise<void> {
+	const missing: string[] = [];
+	for (const entry of await compiledModules(dist)) {
+		const file = join(entry.parentPath, entry.name);
+		for (const [, path] of (await readFile(file, "utf8")).matchAll(RELATIVE_IMPORT)) {
+			if (!(await exists(join(entry.parentPath, path!)))) missing.push(`${relative(dist, file)} imports ${path}`);
+		}
+	}
+	if (missing.length > 0) {
+		throw new Error(
+			`build-release: compiled modules import files dist lacks:\n  ${missing.slice(0, 20).join("\n  ")}`,
+		);
+	}
+}
+
+/** The compiled modules in `dist`: its `.js` files but the bundles at its top and their chunks. */
+async function compiledModules(dist: string): Promise<Dirent[]> {
+	return (await readdir(dist, { recursive: true, withFileTypes: true })).filter(
 		(entry) =>
 			entry.isFile() &&
 			entry.name.endsWith(".js") &&
 			relative(dist, entry.parentPath).split(sep)[0] !== "chunks" &&
 			entry.parentPath !== dist,
 	);
-	for (const entry of compiled) {
+}
+
+/** Whether a file is at `path`. */
+async function exists(path: string): Promise<boolean> {
+	try {
+		return (await stat(path)).isFile();
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * A compiled module's import of a stylesheet next to it (`import styles from "./x.module.css"`, `import "./x.css"`).
+ */
+const STYLE_IMPORT = /(?:from|import)\s*"(\.{1,2}\/[^"]+\.css)"/g;
+
+/** A stylesheet's `@import` of another next to it (`@import "./reset.css" layer(reset);`). */
+const CSS_IMPORT = /@import\s+"(\.{1,2}\/[^"]+\.css)"/g;
+
+/**
+ * Copies into `dist` the stylesheets the compiled modules import (a web module's CSS module, the page's `page.css`),
+ * and the ones those import by a relative path (`page.css`'s `reset.css`): TypeScript emits no CSS, and the page's
+ * build in an install resolves them next to the module, as in the source. Each from the checkout's file at the same
+ * path; a missing one fails the build.
+ */
+export async function copyImportedStyles(dist: string): Promise<void> {
+	for (const entry of await compiledModules(dist)) {
 		const file = join(entry.parentPath, entry.name);
 		for (const [, path] of (await readFile(file, "utf8")).matchAll(STYLE_IMPORT)) {
-			const target = join(entry.parentPath, path!);
-			await copyFile(join(P4, relative(dist, target)), target);
+			await copyStyle(dist, join(entry.parentPath, path!));
 		}
+	}
+}
+
+/** Copies the stylesheet `target` (in `dist`) from the checkout, then the stylesheets it imports by a relative path. */
+async function copyStyle(dist: string, target: string): Promise<void> {
+	const source = join(P4, relative(dist, target));
+	await copyFile(source, target);
+	for (const [, path] of (await readFile(source, "utf8")).matchAll(CSS_IMPORT)) {
+		await copyStyle(dist, join(dirname(target), path!));
 	}
 }
 

@@ -1,8 +1,7 @@
-// A store's uploads following its backup (`StoreUploads`): one `BackupUploader` for the chosen target while the store
-// is backed up, stopped when it no longer is (`paused`: `off`) or no target is chosen (`paused`: `no_target`), and made
-// anew for another target (its bookmark is its own). While nothing uploads, the outbox's cap (`pause.ts`) counts. The
-// same for a session's store (its worker, `worker.ts`) and the server's own (`server-backup.ts`): they differ only in
-// what "backed up" means, where a status goes and how an uploader reaches the target.
+// A store's uploads following its backup (`StoreUploads`): one `BackupUploader` for the chosen target while backed up.
+// The uploader is made anew for another target (its bookmark is its own). While nothing uploads, the outbox's cap
+// (`pause.ts`) counts. Shared by a session's store and the server's own: they differ only in what "backed up" means,
+// where a status goes and how an uploader reaches the target.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -38,6 +37,11 @@ export class StoreUploads {
 	readonly #options: StoreUploadsOptions;
 	readonly #pause: PausedOutbox;
 	#running: { readonly target: BackupTargetId; readonly uploader: BackupUploader } | undefined;
+	/**
+	 * Whether a status went out (an uploader's, or a pause): turned off, a store that said where it stood says `off`
+	 * (else its last word, "no place chosen", would stand after the owner chose one with backup off).
+	 */
+	#reported = false;
 	/**
 	 * The follows, one at a time: two watches may call back at once, and a pause still being written must not land
 	 * after the resume that followed it (the cap would count while uploads run).
@@ -110,7 +114,7 @@ export class StoreUploads {
 		if (!enabled || target === undefined) {
 			const was = this.#running;
 			await this.#stopRunning();
-			if (!enabled && was !== undefined)
+			if (!enabled && (was !== undefined || this.#reported))
 				this.#report({ state: { kind: "paused", reason: "off" }, reportedAt: epochNow() });
 			if (enabled) this.#report({ state: { kind: "paused", reason: "no_target" }, reportedAt: epochNow() });
 			// Backed up, or was (its outbox is on): paused. A store never backed up has nothing to drop.
@@ -122,6 +126,7 @@ export class StoreUploads {
 		// Uploads run (or retry, offline): nothing pending is dropped.
 		await this.#pause.resumed(BACKGROUND_CONTEXT);
 		const made = uploader(bookmarksOf(dir, target), (status) => {
+			this.#reported = true;
 			this.#paused(status);
 			report(status, target);
 		});
@@ -130,6 +135,7 @@ export class StoreUploads {
 
 	/** A status of no uploader (paused). */
 	#report(status: BackupStatus): void {
+		this.#reported = true;
 		this.#options.report(status, undefined);
 	}
 

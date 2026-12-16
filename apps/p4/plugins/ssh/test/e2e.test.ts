@@ -12,9 +12,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Machines, until } from "@earendil-works/p4/v1";
-import { within } from "../../../test/until.ts";
-import { talked } from "../../environments/test/program.ts";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { Machines } from "@earendil-works/p4/v1/environments";
+import { within } from "@earendil-works/p4/v1/testing";
+import { talked } from "../../../test/program.ts";
 import { SshHost } from "../contract.ts";
 import { type E2eWorld, e2eWorld, output } from "./e2e-world.ts";
 import { SSHD_SKIP, type Sshd, startSshd } from "./sshd.ts";
@@ -73,14 +74,14 @@ describe("an SSH host", { skip: SSHD_SKIP }, () => {
 		const rows = await w.t.host.root(
 			async (ctx) => {
 				const machines = await ctx.get(Machines, { workspace: w.workspace });
-				return until(machines.machines, (now) => now.some((row) => row.machine === box), ctx);
+				return (await until(machines.machines, (now) => now.rows.some((row) => row.machine === box), ctx)).rows;
 			},
 			context,
 			{ principal: w.owner },
 		);
 		assert.deepEqual(
 			rows.find((row) => row.machine === box),
-			{ machine: box, name: "Build box", usable: true, agentsWork: true, status: "ready" },
+			{ machine: box, name: "Build box", sortName: "build box", usable: true, agentsWork: true, status: "ready" },
 			"the picker lists it, usable, the agents working there",
 		);
 

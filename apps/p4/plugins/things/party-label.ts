@@ -1,21 +1,18 @@
-// How the page labels a party a list row names (target §14): the label the server sent, else the page's own words.
-// The server sends none only for an agent the reader may not name (the hidden-names rule: "an agent"), so that label,
-// in the reader's language, is the page's. And its mark on a row (`usePartyMark`): a person's initial in a circle
-// (`PersonInitial`, as who is here shows people), a group's or an agent's icon (`partyIcon`).
+// How the page labels and marks a party a list row names (target §14).
+// The server sends no label only for an agent the reader may not name (the hidden-names rule: "an agent"), so that
+// label, in the reader's language, is the page's.
 
 import type { Party } from "@earendil-works/p4/v1";
-import { GroupIcon, PersonIcon, PersonInitial, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { type ComponentType, createElement, useMemo } from "react";
-import { messages } from "./messages.ts";
+import { thingsMessages as messages } from "@earendil-works/p4/v1";
+import { GroupIcon, PersonIcon, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { PersonInitial } from "@earendil-works/p4/v1/web/chrome";
+import { type ComponentType, createElement, useCallback, useMemo } from "react";
 
 /** The page's label of a party a row names with `label` (see the file's head). */
 export function usePartyLabel(): (party: Party, label: string) => string {
 	const named = useMessages(messages).t;
-	return (_party, label) => {
-		if (label !== "") return label;
-		// Only an agent the reader may not name has no label.
-		return named("anAgent");
-	};
+	// Only an agent the reader may not name has no label. One function while the language stays.
+	return useCallback((_party, label) => (label !== "" ? label : named("anAgent")), [named]);
 }
 
 /** A party's icon: a person's, a group's, an agent's. */

@@ -1,14 +1,8 @@
-// Colour families and contrast levels: which hue a terminal colour has, and how light it must be on the surface below
-// it to reach a level (readable, emphasis, ...), so the terminal's palette (`terminal-palette.ts`) and pi's TUI theme
-// agree in hue and contrast.
+// Colour families and contrast levels, so the terminal's palette (`terminal-palette.ts`) and pi's TUI theme agree.
 //
-// An intentional copy, kept apart on purpose: pi-coding-agent stays the origin. Copied from
-// `packages/coding-agent/src/modes/interactive/theme/system-theme.ts`, the `system` theme: `FAMILIES` (its `Family`),
-// `LEVELS` (its `Curve`), `READABLE_FLOOR`, `TEXT_MINIMUM_WCAG_CONTRAST`, `levelTarget`, `bellWeight`,
-// `saturationCurve`, `relativeLuminance`, `wcagContrast`, and its generator's `target` closure as `relaxedTarget`.
-// Left out: the families and levels the terminal doesn't use (orange and the thinking families; the thinking levels
-// and thumb). pi calls a scheme an appearance. A change there is mirrored here (`test/color-levels.test.ts` pins
-// values computed by the original).
+// An intentional copy of the `system` theme in `packages/coding-agent/src/modes/interactive/theme/system-theme.ts`,
+// which stays the origin, without the families and levels the terminal doesn't use. A change there is mirrored here
+// (`test/color-levels.test.ts` pins values computed by the original).
 
 import type { RgbColor } from "./color-space.ts";
 

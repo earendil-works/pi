@@ -1,29 +1,9 @@
-// The coding rail's headless model (target §20, "The rail"): every rule the rail draws by, as a pure function of what
-// the app's frame holds (`rail-data.tsx`), so a redesign replaces views and CSS only, and each rule is one test over
-// the fixtures (`fixtures/rail.ts`). No React, no markup, no reads: the inputs are plain data and callbacks.
-// - Sections: `CodingRailSections` as composed.
-// - Levels: a held level's sessions (newest activity first; past the first `RECENT`, folded behind "N older" by the
-//   view), then its places (by name); with things on, its things after them (living here, then from above, each by
-//   name; the hidden ones, a Hide holder's only, apart, folded by the view).
-// - Links (`hrefOf`): a row's full path in the app its tap opens (`tapOf`): a place whose own Opens with names a
-//   registered app opens in that app; everything else (a place without its own, a session, a thing) stays in the app
-//   drawing the rail (`choice`), so only tapping the lab opens the lab's app and anything below it stays where the
-//   person is. A place row whose level the frame holds, or is about to hold, with its Opens with not in yet, gives no
-//   link yet (`undefined`), nor does a registry not in yet: a link given before would name the wrong app. A thing the
-//   reader only manages opens its Settings face in the app (`~settings`). `linkOf` is the link's `href`, under the
-//   host's link base (`linkHref`). `opensIn` names the other app a tap opens (the row draws its icon).
-// - One-shot views (`Open in <App>` in the menu, only where it does something the tap doesn't): "Open in Coding" on a
-//   row whose tap leaves the coding app; "Open in <App>" on a row whose tap stays though the app its path picks
-//   through Opens with (`appOfMove`, as a link elsewhere would open it) is another (the lab's robot session: Open in
-//   Game lab). Each names the app with `?app=` once; the next move goes where moves go.
-// - The row menu (`menu`): the base items by the roles rules (a session: Rename, Copy link, Share, Move, Archive; a
-//   place: New, Settings, then the session's; a thing: Open settings, Rename, Move, Hide or Show; an "Open in <App>"
-//   first where one applies), then the row kind's
-//   `CodingRailRows` actions and every `CodingRailActions` item that applies, by `order`, then Delete (target §20's
-//   table); each item with its icon, Delete the one destructive item. Ticks come from the frame's held
-//   `Workspace`s: a level row's own and its level's are held already by the tree; any other the row needs (a session's
-//   own, a level the tree doesn't hold) only while its menu or a dialog it opened is open (`openMenu`), `loading`
-//   until it is in.
+// The coding rail's headless model (target §20, "The rail"): every rule the rail draws by, as pure functions of plain
+// inputs, so a redesign replaces views and CSS only, and each rule is one test over the fixtures (`fixtures/rail.ts`).
+// No React, no markup: the inputs are plain data and callbacks. What the rail shows of each level comes from the
+// model's level source (`LevelSource`): hooks the views call where they draw, each holding what it reads, or a
+// fixture's named state. A row's link names its target by id: the page resolves it on arrival, so a link reads
+// nothing. The row menu is apart from the model, so a memoized row takes it.
 
 import type {
 	ChildRow,
@@ -36,70 +16,160 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Pi, SessionWorkspace } from "@earendil-works/p4/v1";
+import { compareNames, Pi, sessionOf } from "@earendil-works/p4/v1";
+import { type MentionPart, mentionPart, thingMentionType, WorkspaceMention } from "@earendil-works/p4/v1/mentions";
+import { SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
-	type AppChoice,
-	appOfMove,
-	compareNames,
-	type OpensWithRow,
+	type Destination,
+	type GroupedRows,
+	groupRows,
+	type KindGrouping,
+	type Links,
 	type RegisteredApps,
-	targetPath,
+	type Target,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { CodingApp } from "./plugin.ts";
 
 /** The rail's two switches, stored per person on this device (`rail-switches.ts`). */
 export type RailSwitches = { readonly showThings: boolean };
 
-/** The ticks a held `Workspace` gives the reader, as the rail's rules read them. */
+/** A call the rail makes on a level, as a granted tick gives it. */
+type LevelCall<A> = (args: A, context: Context) => Promise<unknown>;
+
+/**
+ * What the reader may do at a level, as the rail's rules read it: each tick's calls the rail makes while it is granted
+ * (`undefined`: not granted), and whether Share is.
+ */
 export type LevelMay = {
-	readonly rename: boolean;
-	readonly move: boolean;
-	readonly hide: boolean;
+	readonly rename:
+		| {
+				readonly setName: LevelCall<{ readonly name: string }>;
+				readonly renameThing: LevelCall<{ readonly thing: ThingId; readonly name: string }>;
+		  }
+		| undefined;
+	readonly move:
+		| {
+				readonly archiveWorkspace: LevelCall<{ readonly workspace: WorkspaceId; readonly archived: boolean }>;
+				readonly removeWorkspace: LevelCall<{ readonly workspace: WorkspaceId }>;
+				readonly removeThing: LevelCall<{ readonly thing: ThingId }>;
+		  }
+		| undefined;
+	readonly hide: { readonly hideThing: LevelCall<{ readonly thing: ThingId; readonly shown: boolean }> } | undefined;
 	readonly share: boolean;
 };
 
-/** A workspace the frame holds: its info's facts, what the reader may make and do there, its rows while open. */
-export type HeldLevel = {
-	/** Pi down to it. */
-	readonly path: readonly WorkspaceId[];
-	readonly kind: KindName | undefined;
-	readonly name: string | undefined;
-	readonly opensWith: OpensWith | undefined;
-	/** Present there (else inert, or not in yet). */
+/** A workspace's own facts as the rail reads them: its info's, what the reader may make and do there. */
+export type LevelFacts = {
+	readonly kind: KindName;
+	readonly name: string;
+	readonly opensWith: OpensWith;
+	/** Present there (else inert). */
 	readonly present: boolean;
-	readonly makes: readonly KindName[] | undefined;
-	readonly may: LevelMay | undefined;
-	/** Its children while it is open (none while folded or loading). */
-	readonly children: readonly ChildRow[] | undefined;
-	/** Its things while it is open and things are on. */
-	readonly things: WholeHold<ManagedRow> | undefined;
+	/** What the reader may make there (none where they aren't present). */
+	readonly makes: readonly KindName[];
+	readonly may: LevelMay;
 };
 
-/** What the rail does that touches a reference or the page: the frame binds them (`rail-data.tsx`). */
+/**
+ * A level the rail draws open: Pi down to it, whether the reader is present there (its things show only then), and its
+ * children (none while they load). Only what an open level draws: a change of the level's other facts (what the reader
+ * may make there) answers the same object, so its rows aren't sorted again.
+ */
+export type HeldLevel = {
+	readonly path: readonly WorkspaceId[];
+	readonly present: boolean;
+	readonly children: readonly ChildRow[] | undefined;
+};
+
+/**
+ * What the source answers for a level or a workspace's facts: its hold's states (on its way, refused with the host's
+ * words if any, failed with its words), or ready with its value.
+ */
+export type LevelAnswer<T> =
+	| { readonly kind: "loading" }
+	| { readonly kind: "unavailable"; readonly why: string | undefined }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly value: T };
+
+/**
+ * Where the rail's levels come from: hooks a view calls where it draws, each holding what it reads for as long as the
+ * caller is mounted (the frame's, `rail-data.tsx`), or answering a fixture's named state.
+ */
+export type LevelSource = {
+	/**
+	 * An open level no row holds (the root, an inert level), or a session's level its open menu reads (its neighbours):
+	 * its children read with it (`undefined`: holds nothing, loading for good).
+	 */
+	useLevel(workspace: WorkspaceId | undefined, path: readonly WorkspaceId[]): LevelAnswer<HeldLevel>;
+	/**
+	 * An open level its own row holds already (a present place) the person opened: its children watched while it is
+	 * open, so a fold stops them.
+	 */
+	useRowLevel(workspace: WorkspaceId, path: readonly WorkspaceId[]): LevelAnswer<HeldLevel>;
+	/**
+	 * An open level its own row holds already that the address's path opened: its children read, so its first answer
+	 * carries them (they stay followed until its row unmounts).
+	 */
+	usePathLevel(workspace: WorkspaceId, path: readonly WorkspaceId[]): LevelAnswer<HeldLevel>;
+	/** A workspace's own facts (`undefined`: holds nothing, loading for good). */
+	useFacts(workspace: WorkspaceId | undefined): LevelAnswer<LevelFacts>;
+	/** A level's management listing, whole and live. */
+	useThings(workspace: WorkspaceId): WholeHold<ManagedRow>;
+	/** How things group by kind; `undefined` while the kinds' data loads. */
+	useGrouping(): KindGrouping | undefined;
+};
+
+/** How a level stands in the rail: folded, opened as the address's path reached it, or opened by the person. */
+export type Opening = "folded" | "path" | "person";
+
+/**
+ * What the main area shows, as the rail matches its rows to it: a workspace, or a thing at the place it is shown in
+ * (the same thing listed at another level, inherited there, is another row: its settings in effect differ).
+ */
+export type RailSelection =
+	| { readonly kind: "workspace"; readonly workspace: WorkspaceId }
+	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
+
+/**
+ * The rail's state each row reads on its own: what the main area shows, how each level stands. Hooks over the frame's
+ * state (`rail-data.tsx`; a fixture's: its named state), so a click or a fold renders again only the rows whose answer
+ * changed, never a new model.
+ */
+export type RailState = {
+	/** Whether `row` is what the main area shows (a thing's row: that thing at its row's level). */
+	useSelected(row: RailRow): boolean;
+	/** How level `workspace` stands. */
+	useOpening(workspace: WorkspaceId): Opening;
+};
+
+/** Whether `row` is `selection`'s row (see `RailSelection`). */
+export function isSelected(row: RailRow, selection: RailSelection | undefined): boolean {
+	if (selection === undefined || selection.kind !== row.kind || selection.workspace !== row.workspace) return false;
+	return selection.kind === "workspace" || (row.kind === "thing" && row.thing === selection.thing);
+}
+
+/** What the rail does on the page: the frame binds them (`rail-data.tsx`). */
 export type RailActs = {
 	readonly setSwitches: (switches: RailSwitches) => void;
 	readonly toggle: (workspace: WorkspaceId, open: boolean) => void;
-	readonly openMenu: (row: RailRow | undefined) => void;
-	readonly navigate: (path: string) => void;
-	readonly copyLink: (path: string) => Promise<void>;
-	/** W's own `setName`, or a thing's `renameThing` at its level. */
-	readonly rename: (row: RailRow, name: string, ctx: Context) => Promise<unknown>;
-	/** `hideThing` at the thing's level. */
-	readonly hide: (row: Extract<RailRow, { readonly kind: "thing" }>, shown: boolean, ctx: Context) => Promise<unknown>;
-	/** `archiveWorkspace` at W's parent. */
-	readonly archive: (row: Extract<RailRow, { readonly kind: "workspace" }>, ctx: Context) => Promise<unknown>;
-	/** `removeWorkspace` at W's parent, or `removeThing` at the thing's level. */
-	readonly remove: (row: RailRow, ctx: Context) => Promise<unknown>;
+	/** Copies a link's `href` as a full address. */
+	readonly copyLink: (href: string) => Promise<void>;
+	/**
+	 * Leaving `session` before it is archived or deleted: where the main area shows it (or a thing in it), opens session
+	 * `next` in its place (no history step, so Back never returns to it); elsewhere nothing.
+	 */
+	readonly leave: (session: WorkspaceId, next: WorkspaceId) => void;
 };
 
-/** What the model is computed from: the frame's holds, the composed registries, the page's lookups, the callbacks. */
+/** What the model is computed from: the composed registries, the page's lookups, the frame's state and calls. */
 export type RailInputs = {
 	readonly root: WorkspaceId;
-	/** How the address names the app drawing the rail (`AppProps.choice`), what links move from. */
-	readonly choice: AppChoice;
+	/** Pi down to the root. */
+	readonly rootPath: readonly WorkspaceId[];
 	readonly sections: readonly CodingRailSection[];
 	readonly rows: ReadonlyMap<KindName, CodingRailRow>;
 	readonly actions: readonly RailAction[];
@@ -107,99 +177,175 @@ export type RailInputs = {
 	readonly iconOf: (kind: KindName) => ComponentType;
 	/** The registered apps (`Apps`); `undefined` while the registry loads. */
 	readonly apps: RegisteredApps | undefined;
+	/** The mention types on the page by name (`MentionTypes`); `undefined` while the registry loads. */
+	readonly mentionTypes: ReadonlyMap<string, unknown> | undefined;
 	/** A thing's name as the reader sees it (a nameless thing: its kind's title). */
 	readonly thingName: (kind: KindName, name: string) => string;
 	/** An app's title in the reader's language (the menu's "Open in <App>"). */
 	readonly appTitle: (title: MessageData) => string;
 	readonly switches: RailSwitches;
-	readonly levels: ReadonlyMap<WorkspaceId, HeldLevel>;
-	readonly expanded: (workspace: WorkspaceId) => boolean;
-	readonly selected: WorkspaceId | ThingId | undefined;
-	/** The levels held for the open menu (or a dialog it opened) that `levels` doesn't have, by workspace. */
-	readonly menuLevels: ReadonlyMap<WorkspaceId, HeldLevel>;
-	/** A link's `href` for an address of the page's own: the rail's one `useLinkHref()`. */
-	readonly linkHref: (path: string) => string;
+	readonly state: RailState;
+	/** Links and moves from the app drawing the rail (`useLinks()`): rows' links, and what plugin actions get. */
+	readonly links: Links;
+	readonly source: LevelSource;
 	readonly act: RailActs;
+	/** The rows' menus over these inputs (`railMenusOf`). */
+	readonly menus: RailMenus;
 };
 
 /** The rail's model (see the file's head). */
 export type RailModel = {
 	readonly root: WorkspaceId;
-	/** The root's name, once in. */
-	readonly rootName: string | undefined;
+	/** Pi down to the root: the root level's path. */
+	readonly rootPath: readonly WorkspaceId[];
 	readonly sections: readonly CodingRailSection[];
 	readonly showThings: boolean;
 	setShowThings(on: boolean): void;
-	/** What the main area shows. */
-	readonly selected: WorkspaceId | ThingId | undefined;
-	/** A held level (the root always; others while expanded). */
-	level(workspace: WorkspaceId): LevelModel | undefined;
-	expanded(workspace: WorkspaceId): boolean;
+	/** What the main area shows and how each level stands, read row by row (see `RailState`). */
+	readonly state: RailState;
+	/** Where the levels come from: the hooks the views call (see `LevelSource`). */
+	readonly source: LevelSource;
+	/** A held level's rows (`source.useLevel`'s answer). */
+	level(held: HeldLevel): LevelModel;
+	/** The things of level `workspace` (Pi down to it: `path`) from its listing and the grouping. */
+	things(
+		workspace: WorkspaceId,
+		path: readonly WorkspaceId[],
+		listed: WholeHold<ManagedRow>,
+		grouping: KindGrouping | undefined,
+	): LevelThings;
 	toggle(workspace: WorkspaceId, open: boolean): void;
 	/** Whether a row has a fold: a present place, or a present session with things on. */
 	folds(row: RailRow): boolean;
+	/** Whether a row's own workspace is held while it shows (a present place: its "+" and its Opens with). */
+	holdsOwn(row: RailRow): boolean;
 	/** The row's icon and end line: its kind's `CodingRailRows` entry, else the kind's own icon. */
 	look(row: RailRow): RowLook;
-	/** The row's link (see the file's head); `undefined` while the app it opens in isn't known yet. */
-	hrefOf(row: RailRow): string | undefined;
-	/** The `href` of the row's link: `hrefOf` under the host's link base, where one is given. */
-	linkOf(row: RailRow): string | undefined;
-	/** The other app the row opens in, if any. */
-	opensIn(row: RailRow): OpensInApp | undefined;
-	/** The row's menu: hold what it needs with `openMenu` while it is open. */
-	menu(row: RailRow): RowMenu;
-	openMenu(row: RailRow | undefined): void;
-	/** "+ New" offered there: a present workspace whose `makes` is known and not empty. */
-	newIn(row: RailRow): boolean;
-	/** Whether the reader may make anything at held level `workspace` (its `makes` offers something). */
-	offersAny(workspace: WorkspaceId): boolean;
-	/** A present place's settings in the coding app (its ⚙: `-/~settings`); none for a session, a thing, an inert row. */
+	/** The row's link's `href` (see the file's head). */
+	linkOf(row: RailRow): string;
+	/**
+	 * The mention a drag of the row carries, labelled by its name: a place's workspace mention, a session's session
+	 * mention, a thing's its kind's; `undefined` where that type is not on the page (a kind no plugin made mentionable)
+	 * or the row has no name. The same object for the same row.
+	 */
+	mentionOf(row: RailRow): MentionPart | undefined;
+	/** The other app a place row opens in, given its own facts (`source.useFacts`), if any. */
+	opensIn(row: RailRow, own: LevelFacts | undefined): OpensInApp | undefined;
+	/** The rows' menus: one object while what they are made of stays, so a memoized row may take it. */
+	readonly menus: RailMenus;
+	/** Whether the reader may make anything at a level, given its facts (its `makes` offers something). */
+	offersAny(facts: LevelFacts | undefined): boolean;
+	/** A present place's settings in the app (its ⚙: its Settings face); none for a session, a thing, an inert row. */
 	settingsOf(row: RailRow): string | undefined;
 };
 
+/** The rows' menus (see the file's head), apart from the model: they change with no fold, switch or focus. */
+export type RailMenus = {
+	/** Where the levels come from (the open menu holds its levels through `useFacts`). */
+	readonly source: LevelSource;
+	/**
+	 * The workspaces whose facts `row`'s open menu reads (`MenuLevels`): a workspace row's own and its parent's (none
+	 * above the root), a thing row's level as `own`; for a session row also its level's path, whose sessions give the
+	 * one opened after it leaves.
+	 */
+	levelsOf(row: RailRow): {
+		readonly own: WorkspaceId;
+		readonly parent: WorkspaceId | undefined;
+		readonly sessions: readonly WorkspaceId[] | undefined;
+	};
+	/** The row's menu over the levels its open menu holds (`levelsOf`). */
+	menu(row: RailRow, levels: MenuLevels): RowMenu;
+};
+
+/** What the menus are computed from: the part of the model's inputs a menu reads. */
+export type MenuInputs = Pick<
+	RailInputs,
+	"root" | "rows" | "actions" | "apps" | "appTitle" | "links" | "source" | "act"
+>;
+
+/** The rows' menus over `inputs` (see `RailMenus`). */
+export function railMenusOf(inputs: MenuInputs): RailMenus {
+	const { root } = inputs;
+	return {
+		source: inputs.source,
+		levelsOf: (row) =>
+			row.kind === "thing" || row.workspace === root
+				? { own: row.workspace, parent: undefined, sessions: undefined }
+				: {
+						own: row.workspace,
+						parent: row.path.at(-2),
+						sessions: row.workspaceKind === SessionWorkspace.name ? row.path.slice(0, -1) : undefined,
+					},
+		menu: (row, levels) => menuOf(row, levels, inputs),
+	};
+}
+
 /**
- * A level's rows: its sessions newest first (the first `RECENT`, the rest `older`), then its places by name; with things
- * on, its things after them.
+ * The levels a row's open menu reads its ticks from: a workspace row's own and its parent's (none above the root: not
+ * read), a thing row's level as `own`; a session row's level with its sessions (`sessions`; any other row's never
+ * read), the menu not waiting for it.
+ */
+export type MenuLevels = {
+	readonly own: LevelAnswer<LevelFacts>;
+	readonly parent: LevelAnswer<LevelFacts>;
+	readonly sessions: LevelAnswer<HeldLevel>;
+};
+
+/**
+ * A level's rows: its sessions newest first, then its places by name; its things are `RailModel.things`'.
  */
 export type LevelModel = {
 	readonly workspace: WorkspaceId;
 	readonly sessions: readonly RailRow[];
-	readonly older: readonly RailRow[];
 	readonly places: readonly RailRow[];
-	readonly things: LevelThings | undefined;
 };
 
-/** How many of a level's sessions show before its "N older" fold. */
-export const RECENT = 5;
-
-/** A level's things: living here, then from above, each by name; the hidden ones a Hide holder sees, apart. */
+/**
+ * A level's things: living here, then from above, each in groups by kind (a group with one row draws the row, one with
+ * more a line folding them like a place's), how many come from above; the hidden ones a Hide holder sees, apart, by
+ * name.
+ */
 export type LevelThings =
 	| { readonly kind: "loading" }
 	| {
 			readonly kind: "ready";
-			readonly here: readonly RailRow[];
-			readonly above: readonly RailRow[];
-			readonly hidden: readonly RailRow[];
+			readonly here: readonly ThingGroup[];
+			readonly above: readonly ThingGroup[];
+			readonly aboveCount: number;
+			readonly hidden: readonly ThingRow[];
 	  }
-	| { readonly kind: "failed"; readonly error: unknown };
+	| { readonly kind: "failed"; readonly error: string };
+
+/** A thing's row. */
+export type ThingRow = Extract<RailRow, { readonly kind: "thing" }>;
+
+/** A group of a level's things: its kind or interface (key, title, icon) and its rows, by name. */
+export type ThingGroup = GroupedRows<ThingRow>;
 
 /** How a row looks: its icon (its kind's `CodingRailRows` one, given the row, else the kind's own) and its line. */
 export type RowLook = {
 	readonly icon:
-		| { readonly kind: "row"; readonly Icon: ComponentType<{ readonly row: RailRow }> }
-		| { readonly kind: "kind"; readonly Icon: ComponentType };
-	readonly Line: ComponentType<{ readonly row: RailRow }> | undefined;
+		| { readonly kind: "row"; readonly component: ComponentType<{ readonly row: RailRow }> }
+		| { readonly kind: "kind"; readonly component: ComponentType };
+	readonly line: ComponentType<{ readonly row: RailRow }> | undefined;
 };
 
 /** The registered app other than the coding app a row's tap opens. */
 export type OpensInApp = {
 	readonly app: ViewId;
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 };
 
-/** A row's menu: loading until the ticks it needs are in, then its items in order. */
-export type RowMenu = { readonly kind: "loading" } | { readonly kind: "ready"; readonly items: readonly MenuItem[] };
+/**
+ * A row's menu: loading until the ticks it needs are in, then its items in order; `unavailable` when the row's own
+ * level went for the reader, `failed` with the words of a level that failed.
+ */
+export type RowMenu =
+	| { readonly kind: "loading" }
+	| { readonly kind: "unavailable" }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly items: readonly MenuItem[] };
 
 /** A base item's icon, by name (the view draws it). */
 export type MenuIconName =
@@ -211,12 +357,14 @@ export type MenuIconName =
 	| "move"
 	| "archive"
 	| "remove"
+	| "restore"
 	| "hide"
 	| "show";
 
 /**
- * A menu item: it runs (navigates, calls) or opens a dialog the view draws; its icon (a base item's by name, a plugin
- * action's own, none if it gave none) and whether it destroys (Delete: last, apart, in the danger colour).
+ * A menu item: a link to a target (Settings, "Open in": its `href`, so it can be copied or opened elsewhere), a call it
+ * runs, or a dialog the view draws; its icon (a base item's by name, a plugin action's own, none if it gave none) and
+ * whether it destroys (Delete: last, apart, in the danger colour).
  */
 export type MenuItem = {
 	readonly id: string;
@@ -224,6 +372,7 @@ export type MenuItem = {
 	readonly icon: MenuIconName | ComponentType | undefined;
 	readonly danger: boolean;
 } & (
+	| { readonly kind: "link"; readonly href: string }
 	| { readonly kind: "run"; run(ctx: Context): Promise<unknown> }
 	| { readonly kind: "dialog"; readonly dialog: RailDialog }
 );
@@ -232,7 +381,12 @@ export type MenuItem = {
 export type RailDialog =
 	| { readonly kind: "new"; readonly workspace: WorkspaceId }
 	| { readonly kind: "rename"; readonly name: string; rename(name: string, ctx: Context): Promise<unknown> }
-	| { readonly kind: "remove"; readonly row: RailRow; remove(ctx: Context): Promise<unknown> }
+	| {
+			readonly kind: "remove";
+			readonly name: string;
+			readonly removing: "workspace" | "thing";
+			remove(ctx: Context): Promise<unknown>;
+	  }
 	| { readonly kind: "share"; readonly workspace: WorkspaceId; readonly thing: ThingId | undefined }
 	| {
 			readonly kind: "move-workspace";
@@ -245,60 +399,87 @@ export type RailDialog =
 
 /** The rail's model over `inputs` (see the file's head). */
 export function railModelOf(inputs: RailInputs): RailModel {
-	const { root, switches, levels, act } = inputs;
+	const { root, switches, act, source } = inputs;
 	const { showThings } = switches;
-	const rootLevel = levels.get(root);
-	const rootIndex = rootLevel === undefined ? 0 : rootLevel.path.length - 1;
-	const heldOf = (workspace: WorkspaceId) => levels.get(workspace) ?? inputs.menuLevels.get(workspace);
-	const hrefOf = (row: RailRow) => {
-		const to = tapOf(row, rootIndex, inputs);
-		return to === UNKNOWN ? undefined : hrefWith(row, to);
-	};
-	const model: RailModel = {
+	return {
 		root,
-		rootName: rootLevel?.name,
+		rootPath: inputs.rootPath,
 		sections: inputs.sections,
 		showThings,
 		setShowThings: (on) => act.setSwitches({ showThings: on }),
-		selected: inputs.selected,
-		level: (workspace) => {
-			const held = levels.get(workspace);
-			return held === undefined ? undefined : levelModel(workspace, held, showThings, inputs);
-		},
-		expanded: inputs.expanded,
+		state: inputs.state,
+		source,
+		level: levelModel,
+		things: (workspace, path, listed, grouping) => thingsOf(workspace, path, listed, grouping, inputs.thingName),
 		toggle: act.toggle,
 		folds: (row) =>
 			row.kind === "workspace" &&
 			row.presence.kind === "present" &&
 			(row.workspaceKind !== SessionWorkspace.name || showThings),
+		holdsOwn,
 		look: (row) => lookOf(row, inputs),
-		hrefOf,
-		linkOf: (row) => {
-			const href = hrefOf(row);
-			return href === undefined ? undefined : inputs.linkHref(href);
+		linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),
+		mentionOf: (row) => {
+			const part = row.name === "" ? undefined : partOf(row);
+			return part !== undefined && inputs.mentionTypes?.has(part.type) ? part : undefined;
 		},
-		opensIn: (row) => opensInOf(row, rootIndex, inputs),
-		menu: (row) => menuOf(row, rootIndex, heldOf, hrefOf, inputs),
-		openMenu: act.openMenu,
-		offersAny: (workspace) => (heldOf(workspace)?.makes?.length ?? 0) > 0,
-		newIn: (row) =>
-			row.kind === "workspace" && row.presence.kind === "present" && (heldOf(row.workspace)?.makes?.length ?? 0) > 0,
+		opensIn: (row, own) => {
+			const app = holdsOwn(row) ? ownApp(own?.opensWith ?? null, inputs) : undefined;
+			return app === undefined ? undefined : appOf(app, inputs);
+		},
+		menus: inputs.menus,
+		offersAny: (facts) => (facts?.makes.length ?? 0) > 0,
 		settingsOf: (row) =>
 			row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name
-				? settingsPath(row, inputs.choice)
+				? inputs.links.href(targetOf(row), SETTINGS_FACE)
 				: undefined,
 	};
-	return model;
 }
 
+/** A Settings face as a link or a move names it: the drawing app's Settings piece (the coding app's `~settings`). */
+const SETTINGS_FACE: Destination = { kind: "settings" };
+
+/** A present place's row (not a session): its own workspace is held while it shows. */
+function holdsOwn(row: RailRow): boolean {
+	return row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name;
+}
+
+/** The target a row names. */
+function targetOf(row: RailRow): Target {
+	return row.kind === "workspace"
+		? { kind: "workspace", workspace: row.workspace }
+		: { kind: "thing", workspace: row.workspace, thing: row.thing };
+}
+
+/** The mention naming `row` (see `RailModel.mentionOf`), kept per row so a memoized line takes it. */
+function partOf(row: RailRow): MentionPart {
+	const known = rowParts.get(row);
+	if (known !== undefined) return known;
+	const part =
+		row.kind === "thing"
+			? mentionPart(
+					thingMentionType({ name: row.thingKind }),
+					{ workspace: row.workspace, thing: row.thing },
+					row.name,
+				)
+			: row.workspaceKind === SessionWorkspace.name
+				? mentionPart(SessionMention, { session: sessionOf(row.workspace) }, row.name)
+				: mentionPart(WorkspaceMention, { workspace: row.workspace }, row.name);
+	rowParts.set(row, part);
+	return part;
+}
+
+/** Each row's mention, while its level keeps the row's object (see `partOf`). */
+const rowParts = new WeakMap<RailRow, MentionPart>();
+
 /**
- * A held level's rows (see `LevelModel`), kept per held level (and per things switch and thing names): a model computed
- * again for another level's change gives this level, and each unchanged row, the same objects, so the views' memoized
- * rows render again only for their own change.
+ * A held level's rows (see `LevelModel`), kept per held level: a level answered again only for another level's change
+ * gives the same object, and each unchanged row the same object, so the views' memoized rows render again only for
+ * their own change.
  */
-function levelModel(workspace: WorkspaceId, held: HeldLevel, showThings: boolean, inputs: RailInputs): LevelModel {
+function levelModel(held: HeldLevel): LevelModel {
 	const kept = levelModels.get(held);
-	if (kept !== undefined && kept.showThings === showThings && kept.thingName === inputs.thingName) return kept.level;
+	if (kept !== undefined) return kept;
 	const children = held.children ?? [];
 	const sessions = children
 		.filter((child) => child.kind === SessionWorkspace.name)
@@ -306,21 +487,16 @@ function levelModel(workspace: WorkspaceId, held: HeldLevel, showThings: boolean
 	const places = children.filter((child) => child.kind !== SessionWorkspace.name).sort(compareNames);
 	const rowOf = (child: ChildRow) => childRowOf(child, held.path);
 	const level: LevelModel = {
-		workspace,
-		sessions: sessions.slice(0, RECENT).map(rowOf),
-		older: sessions.slice(RECENT).map(rowOf),
+		workspace: held.path.at(-1)!,
+		sessions: sessions.map(rowOf),
 		places: places.map(rowOf),
-		things: showThings ? thingsOf(workspace, held, inputs) : undefined,
 	};
-	levelModels.set(held, { showThings, thingName: inputs.thingName, level });
+	levelModels.set(held, level);
 	return level;
 }
 
-/** Each held level's rows, while the frame holds that level's object (see `levelModel`). */
-const levelModels = new WeakMap<
-	HeldLevel,
-	{ readonly showThings: boolean; readonly thingName: RailInputs["thingName"]; readonly level: LevelModel }
->();
+/** Each held level's rows, while its holder keeps that level's object (see `levelModel`). */
+const levelModels = new WeakMap<HeldLevel, LevelModel>();
 
 /** A child's row below the level at `path`, the same object while the list keeps the child's (and the path). */
 function childRowOf(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
@@ -351,41 +527,73 @@ function touchedAt(row: ChildRow): number {
 	return row.presence.kind === "present" ? row.presence.touchedAt : 0;
 }
 
-/** A level's things (see `LevelThings`); loading while its list isn't held yet. */
-function thingsOf(workspace: WorkspaceId, held: HeldLevel, inputs: RailInputs): LevelThings {
-	const listed = held.things;
-	if (listed === undefined || listed.kind === "loading") return LOADING;
+/**
+ * A level's things (see `LevelThings`); loading while its listing isn't in, or the grouping isn't known. Kept per
+ * listing value, grouping and names, so a level answered again gives the same object.
+ */
+function thingsOf(
+	workspace: WorkspaceId,
+	path: readonly WorkspaceId[],
+	listed: WholeHold<ManagedRow>,
+	grouping: KindGrouping | undefined,
+	thingName: RailInputs["thingName"],
+): LevelThings {
+	if (listed.kind === "loading" || grouping === undefined) return LOADING;
 	if (listed.kind === "failed") return { kind: "failed", error: listed.error };
-	// Denied: the level went away for the reader; its rows go with it.
-	const rows = listed.kind === "denied" ? [] : [...listed.rows].sort(compareNames);
-	const rowOf = (row: ManagedRow): RailRow => {
-		const kept = thingRows.get(row);
-		if (kept !== undefined && kept.thingName === inputs.thingName && kept.row.path === held.path) return kept.row;
-		const made: RailRow = {
+	const kept = levelThings.get(listed);
+	if (kept !== undefined && kept.grouping === grouping && kept.thingName === thingName && kept.path === path)
+		return kept.things;
+	// Unavailable: the level went away for the reader; its rows go with it.
+	const rows = listed.kind === "unavailable" ? [] : [...listed.rows].sort(compareNames);
+	const rowOf = (row: ManagedRow): ThingRow => {
+		const known = thingRows.get(row);
+		if (known !== undefined && known.thingName === thingName && known.row.path === path) return known.row;
+		const made: ThingRow = {
 			kind: "thing",
 			workspace,
 			thing: row.thing,
 			thingKind: row.kind,
-			name: inputs.thingName(row.kind, row.name),
+			name: thingName(row.kind, row.name),
 			from: row.from,
 			letIn: row.letIn,
 			fixed: row.fixed,
+			kept: row.kept !== null,
 			hidden: row.hidden,
-			path: held.path,
+			path,
 		};
-		thingRows.set(row, { thingName: inputs.thingName, row: made });
+		thingRows.set(row, { thingName, row: made });
 		return made;
 	};
-	return {
+	const above = rows.filter((row) => row.from !== null && !row.hidden).map(rowOf);
+	const things: LevelThings = {
 		kind: "ready",
-		here: rows.filter((row) => row.from === null).map(rowOf),
-		above: rows.filter((row) => row.from !== null && !row.hidden).map(rowOf),
+		here: groupRows(rows.filter((row) => row.from === null).map(rowOf), thingKindOf, grouping),
+		above: groupRows(above, thingKindOf, grouping),
+		aboveCount: above.length,
 		hidden: rows.filter((row) => row.hidden).map(rowOf),
 	};
+	levelThings.set(listed, { grouping, thingName, path, things });
+	return things;
+}
+
+/** Each listing value's things, while its holder keeps it (and the grouping, names and path it was made for). */
+const levelThings = new WeakMap<
+	WholeHold<ManagedRow>,
+	{
+		readonly grouping: KindGrouping;
+		readonly thingName: RailInputs["thingName"];
+		readonly path: readonly WorkspaceId[];
+		readonly things: LevelThings;
+	}
+>();
+
+/** A thing row's kind. */
+function thingKindOf(row: ThingRow): KindName {
+	return row.thingKind;
 }
 
 /** Each listed thing's row, while its level's listing keeps the row's object (and the names and the path stay). */
-const thingRows = new WeakMap<ManagedRow, { readonly thingName: RailInputs["thingName"]; readonly row: RailRow }>();
+const thingRows = new WeakMap<ManagedRow, { readonly thingName: RailInputs["thingName"]; readonly row: ThingRow }>();
 
 const LOADING = { kind: "loading" } as const;
 
@@ -394,212 +602,182 @@ function lookOf(row: RailRow, inputs: RailInputs): RowLook {
 	const kind = row.kind === "workspace" ? row.workspaceKind : row.thingKind;
 	const entry = inputs.rows.get(kind);
 	return {
-		icon: entry?.Icon === undefined ? { kind: "kind", Icon: inputs.iconOf(kind) } : { kind: "row", Icon: entry.Icon },
-		Line: entry?.Line,
+		icon:
+			entry?.icon === undefined
+				? { kind: "kind", component: inputs.iconOf(kind) }
+				: { kind: "row", component: entry.icon },
+		line: entry?.line,
 	};
 }
 
 /**
- * The app `row`'s tap opens (see the file's head): a place whose own Opens with names a registered app, that app; else
- * the app drawing the rail. `UNKNOWN`: the registry, or the place's own Opens with while the tree holds it, isn't in
- * yet.
+ * The registered app other than the one drawing the rail that a place whose own Opens with is `own` opens in, as an
+ * arrival from the rail resolves its tap (a place's own Opens with naming a registered app wins, anything else stays in
+ * the drawing app); `undefined` while the registry loads.
  */
-function tapOf(row: RailRow, rootIndex: number, inputs: RailInputs): AppChoice | typeof UNKNOWN {
-	if (inputs.apps === undefined) return UNKNOWN;
-	if (row.kind === "thing" || row.workspaceKind === SessionWorkspace.name) return inputs.choice;
-	const held = inputs.levels.get(row.workspace) ?? inputs.menuLevels.get(row.workspace);
-	if (held === undefined) return treeHolds(row.path, row.path.length - 1, rootIndex, inputs) ? UNKNOWN : inputs.choice;
-	// Held, its `info` not in yet: its Opens with may name another app.
-	if (held.opensWith === undefined) return UNKNOWN;
-	const own = held.opensWith?.kind === "app" ? inputs.apps.byId.get(held.opensWith.app)?.value : undefined;
-	return own === undefined ? inputs.choice : { kind: "app", app: own.app };
-}
-
-/**
- * The app a move to `row` would open from anywhere else (`appOfMove`: the app its path picks through Opens with, from
- * the rail's root down to its own place, a session's level for a session or a thing), for its menu's "Open in <App>";
- * `UNKNOWN` while a level on the way the tree holds isn't in yet.
- */
-function pathAppOf(row: RailRow, rootIndex: number, inputs: RailInputs): AppChoice | typeof UNKNOWN {
-	if (inputs.apps === undefined) return UNKNOWN;
-	const own =
-		row.kind === "workspace" && row.workspaceKind === SessionWorkspace.name
-			? row.path.length - 2
-			: row.path.length - 1;
-	const rows: OpensWithRow[] = [];
-	for (let at = rootIndex; at <= own; at++) {
-		const workspace = row.path[at]!;
-		const held = inputs.levels.get(workspace) ?? inputs.menuLevels.get(workspace);
-		if (held === undefined) {
-			// A session the tree lists is passed as a held one is: the tree holds a folded one never.
-			if (at > rootIndex && sessionsOf(inputs.levels.get(row.path[at - 1]!)).has(workspace)) continue;
-			if (treeHolds(row.path, at, rootIndex, inputs)) return UNKNOWN;
-			continue;
-		}
-		if (held.kind === SessionWorkspace.name) continue;
-		if (held.opensWith === undefined) return UNKNOWN;
-		rows.push({ workspace, opensWith: held.opensWith });
-	}
-	return appOfMove(inputs.choice, rows, inputs.apps);
-}
-
-/** A level on a row's path, or the registry, not known yet (see `moveOf`). */
-const UNKNOWN = Symbol("unknown");
-
-/** The sessions among a held level's children (none while it isn't held or its children aren't in). */
-function sessionsOf(held: HeldLevel | undefined): ReadonlySet<WorkspaceId> {
-	const children = held?.children;
-	if (children === undefined) return NO_SESSIONS;
-	let kept = sessionIds.get(children);
-	if (kept === undefined) {
-		kept = new Set(children.filter((child) => child.kind === SessionWorkspace.name).map((child) => child.workspace));
-		sessionIds.set(children, kept);
-	}
-	return kept;
-}
-
-/** Each held level's sessions, while the level keeps its children's list (see `sessionsOf`). */
-const sessionIds = new WeakMap<readonly ChildRow[], ReadonlySet<WorkspaceId>>();
-
-const NO_SESSIONS: ReadonlySet<WorkspaceId> = new Set();
-
-/**
- * Whether the tree holds (or is about to hold) the level at `path[at]`: every level from the rail's root to its parent
- * is held and open (the root and an inert one always are).
- */
-function treeHolds(path: readonly WorkspaceId[], at: number, rootIndex: number, inputs: RailInputs): boolean {
-	for (let above = rootIndex; above < at; above++) {
-		const level = inputs.levels.get(path[above]!);
-		if (level === undefined) return false;
-		if (above > rootIndex && level.present && !inputs.expanded(path[above]!)) return false;
-	}
-	return true;
-}
-
-/** The other registered app `row`'s tap opens, if any (see the file's head). */
-function opensInOf(row: RailRow, rootIndex: number, inputs: RailInputs): OpensInApp | undefined {
-	const to = tapOf(row, rootIndex, inputs);
-	return to === UNKNOWN || to.app === inputs.choice.app ? undefined : appOf(to.app, inputs);
+function ownApp(own: OpensWith, inputs: Pick<RailInputs, "apps">): ViewId | undefined {
+	if (own?.kind !== "app" || inputs.apps?.byId.has(own.app) !== true) return undefined;
+	return own.app === CodingApp ? undefined : own.app;
 }
 
 /** The registered app `app` as a row names it (title and icon), if registered. */
-function appOf(app: ViewId, inputs: RailInputs): OpensInApp | undefined {
+function appOf(app: ViewId, inputs: Pick<RailInputs, "apps">): OpensInApp | undefined {
 	const found = inputs.apps?.byId.get(app)?.value;
-	return found === undefined ? undefined : { app: found.app, title: found.title, Icon: found.Icon };
+	return found === undefined ? undefined : { app: found.id, title: found.title, icon: found.icon };
 }
-
-/** `row`'s link: its full path in the app `to` names; a thing the reader only manages, its Settings face in the app. */
-function hrefWith(row: RailRow, to: AppChoice): string {
-	if (row.kind === "workspace") return targetPath(row.path, { kind: "workspace", workspace: row.workspace }, to);
-	const target = { kind: "thing", workspace: row.workspace, thing: row.thing } as const;
-	return row.letIn ? targetPath(row.path, target, to) : targetPath(row.path, target, to, SETTINGS_PIECE);
-}
-
-/** The coding app's settings piece (`app-route.ts`). */
-export const SETTINGS_PIECE = ["~settings"];
 
 /**
- * A workspace row's settings in the coding app (`-/~settings`), named as the address names it (`choice`, so a pick
- * stays): its level the focus behind the sheet.
+ * `row`'s menu (target §20's table), loading until the levels it reads are in; unavailable or failed as its own level
+ * is, and failed as a parent that failed (a parent refused gives no Move).
  */
-function settingsPath(row: Extract<RailRow, { readonly kind: "workspace" }>, choice: AppChoice): string {
-	return targetPath(row.path, { kind: "workspace", workspace: row.workspace }, choice, SETTINGS_PIECE);
-}
-
-/** `row`'s menu (target §20's table), loading until the ticks it needs are held. */
-function menuOf(
-	row: RailRow,
-	rootIndex: number,
-	heldOf: (workspace: WorkspaceId) => HeldLevel | undefined,
-	hrefOf: (row: RailRow) => string | undefined,
-	inputs: RailInputs,
-): RowMenu {
-	const { act, root } = inputs;
-	const m = messages.message;
+function menuOf(row: RailRow, { own, parent, sessions }: MenuLevels, inputs: MenuInputs): RowMenu {
 	// An inert row is a way through to the reader's places: named, nothing to do on it.
 	if (row.kind === "workspace" && row.presence.kind === "inert") return NO_ITEMS;
-	const href = hrefOf(row);
-	const tap = tapOf(row, rootIndex, inputs);
-	const pathApp = pathAppOf(row, rootIndex, inputs);
-	if (href === undefined || tap === UNKNOWN || pathApp === UNKNOWN) return LOADING;
-	const base: MenuItem[] = [];
-	// The one-shot views, each only where it differs from the tap (see the file's head).
-	const openIn = tap.app !== inputs.choice.app ? inputs.choice : pathApp.app !== tap.app ? pathApp : undefined;
-	const shown = openIn === undefined ? undefined : appOf(openIn.app, inputs);
-	if (openIn !== undefined && shown !== undefined)
-		base.push({
-			id: "pi.coding.open-in",
-			title: m("openIn", inputs.appTitle(shown.title)),
-			icon: shown.Icon,
-			danger: false,
-			kind: "run",
-			run: async () => act.navigate(hrefWith(row, openIn)),
-		});
-	let remove: MenuItem | undefined;
-	const removeItem = (): MenuItem => ({
-		id: "pi.coding.remove",
-		title: m("remove"),
-		icon: "remove",
-		danger: true,
-		kind: "dialog",
-		dialog: { kind: "remove", row, remove: (ctx) => act.remove(row, ctx) },
-	});
-	const renameItem = (): MenuItem => ({
-		id: "pi.coding.rename",
-		title: m("rename"),
-		icon: "rename",
-		danger: false,
-		kind: "dialog",
-		dialog: { kind: "rename", name: row.name, rename: (name, ctx) => act.rename(row, name, ctx) },
-	});
-	if (row.kind === "workspace") {
-		const isRoot = row.workspace === root;
-		const own = heldOf(row.workspace);
-		// The parent's ticks: its level, held while the row shows under it (the root's parent isn't the rail's).
-		const parent = isRoot ? undefined : heldOf(row.path.at(-2)!);
-		if (own?.may === undefined || own.makes === undefined) return LOADING;
-		if (!isRoot && parent?.may === undefined) return LOADING;
-		// A session's own settings are its header's ⚙ once open; what it makes, its own composer's.
-		if (row.workspaceKind !== SessionWorkspace.name) {
-			if (own.makes.length > 0)
-				base.push({
-					id: "pi.coding.new",
-					title: m("newThing"),
-					icon: "new",
-					danger: false,
-					kind: "dialog",
-					dialog: { kind: "new", workspace: row.workspace },
-				});
-			base.push({
-				id: "pi.coding.settings",
-				title: m("settings"),
-				icon: "settings",
+	// The parent counts for a workspace row below the root (its Move); a thing row reads its level alone.
+	const withParent = row.kind === "workspace" && row.workspace !== inputs.root;
+	if (own.kind === "failed") return { kind: "failed", error: own.error };
+	if (withParent && parent.kind === "failed") return { kind: "failed", error: parent.error };
+	if (own.kind === "unavailable") return UNAVAILABLE;
+	if (own.kind === "loading" || (withParent && parent.kind === "loading")) return LOADING_MENU;
+	const base =
+		row.kind === "workspace"
+			? workspaceItems(
+					row,
+					{ own: own.value, parent: withParent && parent.kind === "ready" ? parent.value : undefined },
+					nextOf(row, sessions),
+					inputs,
+				)
+			: thingItems(row, own.value, inputs);
+	const items = [...base.items, ...pluginItems(row, inputs)].sort((a, b) => a.order - b.order).map(({ item }) => item);
+	return { kind: "ready", items: base.remove === undefined ? items : [...items, base.remove] };
+}
+
+const UNAVAILABLE = { kind: "unavailable" } as const;
+
+const LOADING_MENU = { kind: "loading" } as const;
+
+/**
+ * The session opened in `row`'s place when it leaves (archived or deleted): the present session below it in its
+ * level, else the one above; none while the level loads, or with no other.
+ */
+function nextOf(
+	row: RailRow & { readonly kind: "workspace" },
+	sessions: LevelAnswer<HeldLevel>,
+): WorkspaceId | undefined {
+	if (sessions.kind !== "ready") return undefined;
+	const ids: WorkspaceId[] = [];
+	for (const each of levelModel(sessions.value).sessions)
+		if (each.kind === "workspace" && (each.workspace === row.workspace || each.presence.kind === "present"))
+			ids.push(each.workspace);
+	const at = ids.indexOf(row.workspace);
+	return at === -1 ? undefined : (ids[at + 1] ?? ids[at - 1]);
+}
+
+/** A menu item at its slot among the others (`RailAction.order`'s scale, `SLOT`). */
+type Slotted = { readonly order: number; readonly item: MenuItem };
+
+/** A row's base items at their slots, and its Delete… (last, apart, in the danger colour) where offered. */
+type BaseItems = { readonly items: readonly Slotted[]; readonly remove: MenuItem | undefined };
+
+/**
+ * The base items' slots on `RailAction.order`'s scale: a plugin's item sits among them by its `order` (a tie after the
+ * base's); Delete… is always last.
+ */
+const SLOT = {
+	// The most common act on a row: first.
+	archive: 5,
+	openIn: 10,
+	new: 20,
+	rename: 30,
+	move: 40,
+	copyLink: 50,
+	share: 60,
+	hide: 65,
+	settings: 90,
+} as const;
+
+/**
+ * A workspace row's base items over its own level's facts and its parent's (`undefined`: none, or refused: no Move);
+ * `next` the session its Archive and Delete open in its place where the main area shows it.
+ */
+function workspaceItems(
+	row: RailRow & { readonly kind: "workspace" },
+	{ own, parent }: { readonly own: LevelFacts; readonly parent: LevelFacts | undefined },
+	next: WorkspaceId | undefined,
+	inputs: MenuInputs,
+): BaseItems {
+	const { act, root } = inputs;
+	const m = messages.message;
+	const target = targetOf(row);
+	const items: Slotted[] = [];
+	// "Open in Coding": the row in the app drawing the rail, where its tap leaves it (a place's own Opens with).
+	const away = row.workspaceKind === SessionWorkspace.name ? undefined : ownApp(own.opensWith, inputs);
+	const shown = away === undefined ? undefined : appOf(CodingApp, inputs);
+	if (shown !== undefined)
+		items.push({
+			order: SLOT.openIn,
+			item: {
+				id: "pi.coding.open-in",
+				title: m("openIn", inputs.appTitle(shown.title)),
+				icon: shown.icon,
 				danger: false,
-				kind: "run",
-				run: async () => act.navigate(settingsPath(row, inputs.choice)),
-			});
-		}
-		// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
-		if (own.may.rename && row.workspaceKind !== Pi.name) base.push(renameItem());
-		base.push({
+				kind: "link",
+				href: inputs.links.href(target, { kind: "app", app: CodingApp }),
+			},
+		});
+	// What a session makes is its own composer's; its Settings are here, as a place's (its header has no ⚙).
+	if (row.workspaceKind !== SessionWorkspace.name && own.makes.length > 0)
+		items.push({
+			order: SLOT.new,
+			item: {
+				id: "pi.coding.new",
+				title: m("newThing"),
+				icon: "new",
+				danger: false,
+				kind: "dialog",
+				dialog: { kind: "new", workspace: row.workspace },
+			},
+		});
+	items.push(settingsItem(inputs.links.href(target, SETTINGS_FACE), "settings"));
+	const rename = own.may.rename;
+	// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
+	if (rename !== undefined && row.workspaceKind !== Pi.name)
+		items.push(renameItem(row, (name, ctx) => rename.setName({ name }, ctx)));
+	items.push({
+		order: SLOT.copyLink,
+		item: {
 			id: "pi.coding.copy-link",
 			title: m("copyLink"),
 			icon: "link",
 			danger: false,
 			kind: "run",
-			run: () => act.copyLink(href),
-		});
-		if (!isRoot && own.may.share)
-			base.push({
+			run: () => act.copyLink(inputs.links.href(target)),
+		},
+	});
+	const isRoot = row.workspace === root;
+	if (!isRoot && own.may.share)
+		items.push({
+			order: SLOT.share,
+			item: {
 				id: "pi.coding.share",
 				title: m("share"),
 				icon: "share",
 				danger: false,
 				kind: "dialog",
 				dialog: { kind: "share", workspace: row.workspace, thing: undefined },
-			});
-		if (!isRoot && parent!.may!.move) {
-			base.push({
+			},
+		});
+	const move = isRoot ? undefined : parent?.may.move;
+	if (move === undefined) return { items, remove: undefined };
+	// Leaving before the call: the page is on `next` before the session's hold says it went, so it never shows the
+	// place above in between (a refusal says so in the menu, on `next`).
+	const leave = () => {
+		if (next !== undefined) act.leave(row.workspace, next);
+	};
+	items.push(
+		{
+			order: SLOT.move,
+			item: {
 				id: "pi.coding.move",
 				title: m("move"),
 				icon: "move",
@@ -612,77 +790,135 @@ function menuOf(
 					workspaceKind: row.workspaceKind,
 					name: row.name,
 				},
-			});
-			base.push({
+			},
+		},
+		{
+			order: SLOT.archive,
+			item: {
 				id: "pi.coding.archive",
 				title: m("archive"),
 				icon: "archive",
 				danger: false,
 				kind: "run",
-				run: (ctx) => act.archive(row, ctx),
-			});
-			remove = removeItem();
-		}
-	} else {
-		const level = heldOf(row.workspace);
-		if (level?.may === undefined) return LOADING;
-		const may = level.may;
-		const here = row.from === null;
-		base.push({
-			id: "pi.coding.settings",
-			title: m("openSettings"),
-			icon: "settings",
-			danger: false,
-			kind: "run",
-			run: async () =>
-				act.navigate(
-					targetPath(
-						row.path,
-						{ kind: "thing", workspace: row.workspace, thing: row.thing },
-						inputs.choice,
-						SETTINGS_PIECE,
-					),
-				),
-		});
-		if (here && may.rename) base.push(renameItem());
-		// A thing the reader isn't let in on is never moved (it would escape a None row by its destination).
-		if (here && may.move && !row.fixed && row.letIn)
-			base.push({
+				run: (ctx) => {
+					leave();
+					return move.archiveWorkspace({ workspace: row.workspace, archived: true }, ctx);
+				},
+			},
+		},
+	);
+	return {
+		items,
+		remove: removeItem(row, (ctx) => {
+			leave();
+			return move.removeWorkspace({ workspace: row.workspace }, ctx);
+		}),
+	};
+}
+
+/** A thing row's base items over its level's facts. */
+function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseItems {
+	const m = messages.message;
+	const { may } = own;
+	const here = row.from === null;
+	const items: Slotted[] = [settingsItem(inputs.links.href(targetOf(row), SETTINGS_FACE), "openSettings")];
+	const rename = may.rename;
+	if (here && rename !== undefined)
+		items.push(renameItem(row, (name, ctx) => rename.renameThing({ thing: row.thing, name }, ctx)));
+	const move = may.move;
+	// A thing the reader isn't let in on is never moved (it would escape a None row by its destination).
+	if (here && move !== undefined && !row.fixed && !row.kept && row.letIn)
+		items.push({
+			order: SLOT.move,
+			item: {
 				id: "pi.coding.move",
 				title: m("move"),
 				icon: "move",
 				danger: false,
 				kind: "dialog",
 				dialog: { kind: "move-thing", from: row.workspace, thing: row.thing, name: row.name },
-			});
-		// Hide on any thing from above (one of an override kind hides its kind from above here), Show on a hidden one.
-		if (!here && may.hide)
-			base.push({
+			},
+		});
+	const hide = may.hide;
+	// Hide on any thing from above (one of an override kind hides its kind from above here), Show on a hidden one.
+	if (!here && hide !== undefined)
+		items.push({
+			order: SLOT.hide,
+			item: {
 				id: "pi.coding.hide",
 				title: m(row.hidden ? "show" : "hide"),
 				icon: row.hidden ? "show" : "hide",
 				danger: false,
 				kind: "run",
-				run: (ctx) => act.hide(row, row.hidden, ctx),
-			});
-		if (here && may.move && !row.fixed) remove = removeItem();
-	}
+				run: (ctx) => hide.hideThing({ thing: row.thing, shown: row.hidden }, ctx),
+			},
+		});
+	const remove =
+		here && move !== undefined && !row.fixed && !row.kept
+			? removeItem(row, (ctx) => move.removeThing({ thing: row.thing }, ctx))
+			: undefined;
+	return { items, remove };
+}
+
+/** Settings: a link to the row's Settings face in the app, titled `title`. */
+function settingsItem(href: string, title: "settings" | "openSettings"): Slotted {
+	return {
+		order: SLOT.settings,
+		item: {
+			id: "pi.coding.settings",
+			title: messages.message(title),
+			icon: "settings",
+			danger: false,
+			kind: "link",
+			href,
+		},
+	};
+}
+
+/** Rename: in place (a phone's sheet head, a desktop's rename sheet), ending with `rename`. */
+function renameItem(row: RailRow, rename: (name: string, ctx: Context) => Promise<unknown>): Slotted {
+	return {
+		order: SLOT.rename,
+		item: {
+			id: "pi.coding.rename",
+			title: messages.message("rename"),
+			icon: "rename",
+			danger: false,
+			kind: "dialog",
+			dialog: { kind: "rename", name: row.name, rename },
+		},
+	};
+}
+
+/** Delete…: its one question (`ConfirmSheet`), ending with `remove`. */
+function removeItem(row: RailRow, remove: (ctx: Context) => Promise<unknown>): MenuItem {
+	return {
+		id: "pi.coding.remove",
+		title: messages.message("remove"),
+		icon: "remove",
+		danger: true,
+		kind: "dialog",
+		dialog: { kind: "remove", name: row.name, removing: row.kind, remove },
+	};
+}
+
+/** The plugins' items that apply to `row`: the row kind's `CodingRailRows` actions, then the `CodingRailActions`. */
+function pluginItems(row: RailRow, inputs: MenuInputs): Slotted[] {
 	const kind = row.kind === "workspace" ? row.workspaceKind : row.thingKind;
-	// A stable sort: equal orders keep the kind's actions first, then the rest in plugin order.
-	const plugin = [...(inputs.rows.get(kind)?.actions ?? []), ...inputs.actions]
+	// The caller's stable sort keeps the kind's actions first among equal orders, then the rest in plugin order.
+	return [...(inputs.rows.get(kind)?.actions ?? []), ...inputs.actions]
 		.filter((action) => action.appliesTo === undefined || action.appliesTo(row))
-		.sort((a, b) => a.order - b.order)
-		.map(
-			(action): MenuItem => ({
+		.map((action) => ({
+			order: action.order,
+			item: {
 				id: action.id,
 				title: action.title,
-				icon: action.Icon,
+				icon: action.icon,
 				danger: false,
 				kind: "run",
-				run: (ctx) => action.run(row, ctx),
-			}),
-		);
-	return { kind: "ready", items: [...base, ...plugin, ...(remove === undefined ? [] : [remove])] };
+				run: (ctx) => action.run(row, ctx, inputs.links),
+			},
+		}));
 }
 
 const NO_ITEMS = { kind: "ready", items: [] } as const;

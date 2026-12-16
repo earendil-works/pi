@@ -1,0 +1,134 @@
+# p4's release test (apps/p4/test/release): p4 built, packed and installed outside the repository as a user installs
+# it from npm (`npm run release:p4:local`, apps/p4/scripts/release-local.ts), then the test run against the install.
+# On Linux, where every case of it runs: `childrenOf` (apps/p4/test/support.ts) reads /proc.
+#
+# It tests one commit, `sha`: the Mac release workflow calls it with the commit it signs, and signs only when it passed;
+# build-binaries.yml calls it with a release's commit and `keep-tarball`, and publishes the p4 tarball it tested;
+# a dispatch tests its input, or the dispatched ref's commit without one. A caller grants each of its jobs
+# `contents: read` at least: the jobs here ask for no more, and a called workflow can't have more than its caller gave.
+#
+#   daemons  every system's pi-env daemon, built from the commit (env-daemons.yml): what an npm release of it ships in
+#            pi-env's bin/ (build-binaries.yml's publish-npm takes the same artifacts), and what release-local.ts
+#            refuses to build without.
+#   release  the checkout installed with model data, the daemons in packages/env/bin/ with mode 755 again (artifacts
+#            lose it), then release:p4:local, which builds p4 and the workspace packages it ships, installs the tarballs
+#            in a temporary folder and runs the release test against it, its device policy case included
+#            (`P4_RELEASE_ETC_PI=1`: the runner's passwordless sudo writes a bad /etc/pi/pi.json for that case alone and
+#            the case removes it; a step after the test removes it again whatever happened, only if the case marked
+#            it as its own).
+#
+# No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is p4's choice
+# later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
+
+name: p4-release
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Full SHA of the commit to test
+        required: true
+        type: string
+      keep-tarball:
+        description: Upload p4's tarball the run packed and tested (artifact p4.tgz), for build-binaries.yml's publish-p4
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      sha256:
+        description: The sha256 of the kept tarball (empty unless keep-tarball), which the publisher checks
+        value: ${{ jobs.release.outputs.sha256 }}
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full SHA of the commit to test (default: the dispatched ref's commit)"
+        required: false
+        type: string
+
+permissions: {}
+
+env:
+  # A Node p4 supports (apps/p4/package.json's engines: 26.3.1 or newer), pinned so two runs of one commit test alike:
+  # the one the macOS app ships (apps/p4-mac/scripts/pins/pins.env).
+  NODE_VERSION: 26.13.1
+
+jobs:
+  daemons:
+    # Workspace-relative as env.yml and build-binaries.yml call it: actionlint refuses GitHub's `$/` form yet, and a
+    # job's reusable workflow is read from this run's commit, never from a runner's files.
+    uses: ./.github/workflows/env-daemons.yml # zizmor: ignore[self-repository]
+    with:
+      # The commit, never a branch, which could move before a job starts.
+      ref: ${{ inputs.sha || github.sha }}
+    permissions:
+      contents: read
+
+  release:
+    needs: daemons
+    runs-on: ubuntu-latest
+    # The build of p4 and its packages, two installs from the registry and the release test: a few minutes (the test's
+    # cases about 25 seconds on a laptop's Linux container), each case bounded at 15 minutes by test:release.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.keep.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      # pi-ai's generated model data is gitignored; the build of pi-ai (`build:offline`) and the tests need it.
+      - name: Install the checkout
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+
+      - name: Download the pi-env daemons
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: pi-env-*
+          path: packages/env/bin
+
+      - name: Make the daemons executable
+        run: chmod -R 755 packages/env/bin
+
+      # The release goes outside the repository, which release-local.ts requires; it fails when the test does. The
+      # device policy case writes /etc/pi as root (it refuses a runner that has one); bounded inside the job's 30 minutes.
+      - name: Build, install and test the release
+        timeout-minutes: 25
+        env:
+          P4_RELEASE_ETC_PI: "1"
+        run: npm run release:p4:local -- --out "$RUNNER_TEMP/p4-release"
+
+      # The device policy folder that case made (it marks it), gone also when the test failed or timed out mid-case;
+      # a folder the case didn't make is left alone.
+      - name: Remove the test's /etc/pi
+        if: ${{ always() }}
+        timeout-minutes: 1
+        run: if [ -e /etc/pi/.p4-release-test ]; then sudo -n rm -rf /etc/pi; fi
+
+      # The tarball the test installed, as it is: what an npm release of p4 publishes (build-binaries.yml).
+      - name: Keep p4's tarball
+        id: keep
+        if: ${{ inputs.keep-tarball }}
+        run: |
+          mkdir "$RUNNER_TEMP/keep"
+          cp "$RUNNER_TEMP"/p4-release/tarballs/earendil-works-p4-*.tgz "$RUNNER_TEMP/keep/p4.tgz"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/keep/p4.tgz" | cut -c1-64)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload p4's tarball
+        if: ${{ inputs.keep-tarball }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/keep/p4.tgz
+          archive: false
+          if-no-files-found: error

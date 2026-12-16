@@ -1,71 +1,128 @@
-// The chrome's web contract (`/v1/web`, target §18): the components it offers others, as tokens the base bundle
-// carries; their implementations come with the chrome's web facet (`Components`). `AppSwitcher`: the app switcher (π,
-// the way Home, and "<App> ▾"), the one the chrome draws in its bar, for an app that draws its own bar to place in it.
-// `AppTiles`: the same apps as a grid of tiles, for a launcher (the home app) and an app's "can't show" screen
-// (`AppCannotShow`). `TopBarSlot`: where the page's top view puts controls of its own into
-// the top bar (on a phone, the View sheet's "This tab").
-// `ChromeMenu`: the chrome's statuses and the account's way in for an app that draws its own bar (`appView`'s
-// `bar: "own"`).
-// `Account`: the person and their account, for an app that places it itself (`appView`'s `account: "own"`).
-// `PersonInitial`: a person as their initial in a circle, `Account`'s and wherever people show small (who is here).
-// `PluginsPage`: the owner's Plugins page, for an app to host.
+// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, its
+// Plugins app (its id, so another plugin links to it), the person's own modal route (its id and its piece's shape, so another plugin links to one of its sections), and whether
+// the page's host keeps its sign-in (`HostKeepsSignIn`). The components are tokens; their implementations come with
+// the chrome's web facet (`Components`), as the modal route's does (`modalRouteView`).
 
-import { type PageShown, plugin } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+import { plugin, type RouteShape } from "@earendil-works/p4/v1/web";
+import { type ReactNode, useContext, useLayoutEffect } from "react";
+import { ChromeChoice } from "./chrome-choice.ts";
 
-/** The plugin's names on the page: its component tokens. */
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+export { Theme } from "./preferences.ts";
+export { rememberedTheme } from "./remembered-theme.ts";
+
+/** The plugin's names on the page: its component tokens, its modal route. */
 const chromeWeb = plugin("pi.chrome");
 
 /**
- * The app switcher of the page the chrome draws: π, a link Home, and the app drawing the page by its title with ▾
- * ("Coding ▾"; "Home ▾" at home), its menu Home and every listed app, in plugin order, each with its icon, the drawing
- * one ✓; a pick sets the app keeping the path. The chrome draws it in its bar for an app that doesn't draw its own
- * bar; an app that does (`bar: "own"`) places it itself (the coding app: its rail's head, on a phone its drawer's top),
- * where it draws only while the frame draws that bar: nothing while the app hides the chrome, nor outside the frame.
+ * The person's own modal route (target §10, §21 "Modal routes"): their profile, their preferences, their sign-ins and
+ * Sign out, over whatever page shows (`?modal=pi.chrome.me[/<section>]`); the account opens it.
  */
-export const AppSwitcher = chromeWeb.component<Record<string, never>>("app-switcher");
+export const MeModalRoute = chromeWeb.modalRoute("me");
 
 /**
- * The apps of `page`'s switcher as a grid of tiles (the home app's main area, `AppCannotShow`'s ways on): the same apps
- * in the same order, each a link to where its switcher entry goes, but for the app drawing the page.
+ * Whether the page's host keeps its sign-in (the macOS and Windows apps, the Radius shell: the host bridge contributes
+ * `true`): it signs the page in again whenever it shows signed out, so signing out would only sign in anew, and the
+ * chrome offers no Sign out of this page. True once any contribution is; none: a browser tab, Sign out offered.
  */
-export const AppTiles = chromeWeb.component<{ readonly page: PageShown }>("app-tiles");
+export const HostKeepsSignIn = chromeWeb.registry<boolean, boolean>("host-keeps-sign-in", { version: 1 });
 
 /**
- * Controls of the page's top view for the top bar: shown in the phone's View sheet, "This tab", while it is open;
- * nothing on a desktop (a view shows them itself there).
+ * A section of the person's own modal route: their profile (their name, role and groups), their preferences (every
+ * `preferenceView`'s control, by group), their sign-ins, or a section a plugin adds under "Your preferences"
+ * (`preferenceSection`), by its name.
  */
-export const TopBarSlot = chromeWeb.component<{ readonly children: ReactNode }>("top-bar-slot");
+export type MeSection =
+	| { readonly kind: "profile" }
+	| { readonly kind: "preferences" }
+	| { readonly kind: "sign-ins" }
+	| { readonly kind: "section"; readonly name: string };
 
 /**
- * The chrome's statuses and the account's way in for an app's own bar (`bar: "own"`), at both widths: the connection
- * while not connected, the owner's Plugins chip (compact) while it has something to say, and unless the app places
- * `Account` itself the account: on a phone its icon opening the account sheet (a history entry: Back closes it), on a
- * desktop the account menu. Nothing where the chrome draws its bar (an app without `bar: "own"`, a page no app draws,
- * the app's view failed) nor while the app hides the chrome.
+ * Where the person's own modal route is: its start (a phone's list of sections, a desktop's first section) or a
+ * section.
  */
-export const ChromeMenu = chromeWeb.component<Record<string, never>>("chrome-menu");
+export type MeRoute = { readonly kind: "start" } | MeSection;
+
+/** The modal route's own sections by their one segment, in the order it lists them. */
+const OWN: readonly Exclude<MeSection["kind"], "section">[] = ["profile", "preferences", "sign-ins"];
+
+/** A plugin's section's name: kebab case, as every short name. */
+const SECTION_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 /**
- * The person signed in, for an app that places their account itself (`appView`'s `account: "own"`; the coding app at
- * its rail's foot): their initial in a circle and their name, the whole its button. A press opens the account: on a
- * desktop its menu (their own page, Sign out), on a phone its sheet (also the connection and the owner's Plugins chip
- * when there is something to say; a history entry). Nothing while signed out.
+ * The piece of the person's own modal route: none at its start, else its section's segment: one of its own sections'
+ * alone, or a plugin's section's name followed by that section's own segments (`inner`).
  */
-export const Account = chromeWeb.component<Record<string, never>>("account");
+export const meRoute: RouteShape<MeRoute> = {
+	parse: (segments) => {
+		const [segment, ...rest] = segments;
+		if (segment === undefined) return { value: { kind: "start" }, inner: [] };
+		// A segment read back from the address (a trust boundary): one of the own sections', alone, or a section's name.
+		const kind = OWN.find((each) => each === segment);
+		if (kind !== undefined) return rest.length > 0 ? undefined : { value: { kind }, inner: [] };
+		return SECTION_NAME.test(segment) ? { value: { kind: "section", name: segment }, inner: rest } : undefined;
+	},
+	format: (value) => (value.kind === "start" ? [] : value.kind === "section" ? [value.name] : [value.kind]),
+};
 
 /**
- * A person drawn small: the first character of `name`, upper-cased, in a soft circle (`Account`'s; who is in a
- * session). Decorative: it carries no name for assistive technology, so whoever places it names the people.
+ * One control for the window's title bar, rendered where it is declared (it keeps its context), shown at the bar's
+ * start, before the title and the chrome's statuses and account. The bar shows its items in tree order; when they
+ * don't fit, it folds them into ⋯ from the end, the deepest and last declared first, its content shown in ⋯'s popover
+ * (a sheet on a phone). One control per item: the item is what folds; several controls share one only when they must
+ * stay together, and fold as one. Only the page's top view fills the bar: inside a hosted view (a pane's view) it
+ * renders nothing; with no bar (a whole-page view, the chrome hidden) neither.
  */
-export const PersonInitial = chromeWeb.component<{ readonly name: string }>("person-initial");
+export const TitleBarItem = chromeWeb.component<{ readonly children: ReactNode }>("title-bar-item");
 
 /**
- * The owner's Plugins page (target §21, "Plugins"): its status, Apply, Restart needed, one row per plugin by title
- * (its state at the end only when it isn't simply running), each opening its sheet (where it is, what fails of it on
- * each host). Nothing for anyone but an owner. The coding app hosts it under its own header.
+ * What the page shows, named in the title bar after its items: its `icon`, its `title` (a heading) on the bar's text
+ * baseline, centred on the bar as the host's controls are, whatever the subtitle, and a `subtitle` under it in a smaller
+ * type and the secondary colour, within the bar; any content (a link to another place, a control). It takes only the
+ * room the items and the chrome's end items leave, never making an item fold: truncated, without its icon below 8rem of
+ * that room, gone below 4rem.
+ * The latest mounted shows; with none mounted the bar has no title. Not inside a hosted view, as `TitleBarItem`.
  */
-export const PluginsPage = chromeWeb.component<{
-	/** `"host"`: the host's header names the page; it draws only its status line over the rows. */
-	readonly titled?: "host";
-}>("plugins-page");
+export const TitleBarTitle = chromeWeb.component<{
+	readonly title: ReactNode;
+	readonly subtitle?: ReactNode;
+	readonly icon?: ReactNode;
+}>("title-bar-title");
+
+/**
+ * Every listed app of the page the chrome's frame draws, as a list (the home app's main area, `AppCannotShow`'s ways
+ * on): in plugin order, each row a link to the shown place in that app with Launch at its end, but for the app drawing
+ * the page; a search above it past six apps; nothing outside the chrome's frame.
+ */
+export const AppTiles = chromeWeb.component<Record<never, never>>("app-tiles");
+
+/**
+ * A person drawn small: the first character of `name`, upper-cased, in a soft circle (who is in a session);
+ * `size` `"large"` a bigger circle (home's welcome). Decorative: it carries no name for assistive technology, so
+ * whoever places it names the people.
+ */
+export const PersonInitial = chromeWeb.component<{ readonly name: string; readonly size?: "medium" | "large" }>(
+	"person-initial",
+);
+
+/**
+ * The owner's Plugins app (target §21, "Plugins"): the chrome's own, unlisted (no Switch app, tile or Opens with
+ * offers it), reached by the Plugins chip, Pi's Settings, the command menu and the corner button; its page the status,
+ * Apply, Restart needed and one row per plugin. Nothing for anyone but an owner.
+ */
+export const PluginsApp = chromeWeb.app("plugins");
+
+/**
+ * Says whether the chrome shows around the app drawing the page, while the calling component is mounted (an app
+ * registered with `chrome: "app"`; anywhere else it changes nothing). Called again with another value, the chrome
+ * follows at once; unmounted, the frame forgets it (hidden again until the next app with the option says otherwise).
+ */
+export function useChrome(visible: boolean): void {
+	const choose = useContext(ChromeChoice);
+	useLayoutEffect(() => {
+		choose?.(visible);
+	}, [choose, visible]);
+	useLayoutEffect(() => () => choose?.(undefined), [choose]);
+}

@@ -1,6 +1,7 @@
-// The sessions plugin's page side (`web.tsx`, `defaults-form.tsx`) in a browser on the real store, at the phone's and
-// the desktop's widths, light and dark: Pi's session defaults in their Settings part, each row applied at once (a
-// folder picked in the folder picker: Browse… and Use; people from above not seeing new sessions), a change writing only
+// The sessions plugin's page side (`web.tsx`, `defaults-form.tsx`) in a browser on the real store: Pi's session
+// defaults in their Settings part, each row applied at once and stored (a folder picked in the folder picker: Browse…
+// and a subfolder; people from above not seeing new sessions; one run, on the phone, where the form's late model line moves the
+// controls below it), a change writing only
 // its own field (another editor's change to a field left alone stays), and two pages changing different fields at once
 // both keeping theirs (a change carries only its field, merged in the store's commit). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -9,18 +10,30 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type IdOf, SIGN_IN_STORAGE, ThisDevice, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type IdOf, SIGN_IN_STORAGE, until } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, Browser, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
 import {
+	BROWSER_SKIP,
+	Browser,
+	DESKTOP,
+	ids,
+	type PageWorld,
+	PHONE,
+	pageWorld,
+	SHOTS,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import {
+	browseTo,
 	gatedFrames,
 	gateFrames,
 	LOOKS,
-	type PageWorld,
-	pageWorld,
+	pickHome,
 	releaseFrames,
-} from "../../things/test/page-world.ts";
+	THINGS_PROBE,
+} from "../../../test/page-tools.ts";
+import { eventually } from "../../../test/until.ts";
 import { type SessionDefaultsId, SessionDefaultsKind } from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
 
@@ -43,18 +56,6 @@ function formDrawn(browser: Browser): Promise<void> {
 /** The Folder row's picker. */
 const FOLDER = "[data-sessions-defaults] [data-sessions-location]";
 
-/** Picks This device's home in the Folder row's picker, once the home is known. */
-async function pickHome(browser: Browser): Promise<void> {
-	await browser.click(FOLDER);
-	await browser.wait(`document.querySelector("[data-sessions-location-home]:not([disabled])") !== null`);
-	await browser.click("[data-sessions-location-home]");
-}
-
-/** An expression for `Browser.wait`: the folder picker shows the listing of `path`, drawn. */
-function listed(path: string): string {
-	return `document.querySelector('[data-files-picker-at=${JSON.stringify(path)}] [data-files-rows]') !== null`;
-}
-
 /** Pi's defaults in `w`'s store now. */
 async function piDefaults(w: PageWorld, sessionDefaults: SessionDefaultsId) {
 	const store = await w.page.server.host.get(DefaultsStore, {}, context);
@@ -62,58 +63,50 @@ async function piDefaults(w: PageWorld, sessionDefaults: SessionDefaultsId) {
 }
 
 describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
-	for (const { viewport, colorScheme } of LOOKS) {
-		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`Pi's session defaults in their Settings, each row applied at once (${look})`, async () => {
-			const w = await pageWorld({ as: "owner", viewport, colorScheme });
-			try {
-				const { browser } = w.page;
-				const { home } = w.page.server;
-				await mkdir(join(home, "code"), { recursive: true });
-				const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
-				await w.probe("settings-thing", { w: w.pi, t: defaults });
-				await formDrawn(browser);
-				assert.equal(
-					await browser.evaluate(`document.querySelector(${JSON.stringify(FOLDER)}).textContent`),
-					"~ · This device",
-				);
-				await browser.click(FOLDER);
-				await browser.click("[data-sessions-location-browse]");
-				await browser.wait(listed(home));
-				await browser.click('[data-files-entry="code"]');
-				await browser.wait(listed(join(home, "code")));
-				await browser.click("[data-files-use]");
-				await eventually(
-					() => piDefaults(w, defaults),
-					(value) => value?.location?.folder === join(home, "code"),
-				);
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "~/code · This device"`,
-				);
-				await browser.click("[data-sessions-shared]");
-				const saved = await eventually(
-					() => piDefaults(w, defaults),
-					(value) => value?.shared === false,
-				);
-				await browser.screenshot(join(SHOTS, `sessions-defaults-${look.replace(", ", "-")}.png`));
-				assert.deepEqual(saved, {
-					model: null,
-					location: { machine: device, folder: ids.folder(join(home, "code")) },
-					shared: false,
-					opensWith: null,
-				});
-				assert.deepEqual(browser.errors, []);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
+	it("Pi's session defaults in their Settings, each row applied at once and stored (phone)", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport: PHONE, colorScheme: "light" });
+		try {
+			const { browser } = w.page;
+			const { home } = w.page.server;
+			await mkdir(join(home, "code"), { recursive: true });
+			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
+			await w.probe("settings-thing", { w: w.pi, t: defaults });
+			await formDrawn(browser);
+			assert.equal(
+				await browser.evaluate(`document.querySelector(${JSON.stringify(FOLDER)}).textContent`),
+				"~ · This device",
+			);
+			await browseTo(browser, FOLDER, "~/code");
+			await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.location?.folder === join(home, "code"),
+			);
+			await browser.wait(
+				`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "~/code · This device"`,
+			);
+			await browser.click("[data-sessions-shared]");
+			const saved = await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.shared === false,
+			);
+			await browser.screenshot(join(SHOTS, "sessions-defaults-phone-light.png"));
+			assert.deepEqual(saved, {
+				model: null,
+				location: { machine: device, folder: ids.folder(join(home, "code")) },
+				shared: false,
+				opensWith: null,
+			});
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 
 	// Astra, ERNDL-1250 non-core round: a save of the folder alone wrote back the shared switch as the form first read
 	// it, reversing another editor's change.
 	it("applies only the row changed: another editor's change to a field left alone stays", async () => {
-		const w = await pageWorld({ as: "owner", ...LOOKS[0]! });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", ...LOOKS[0]! });
 		try {
 			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
@@ -125,7 +118,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 				{ sessionDefaults: defaults, defaults: { ...before, shared: false, opensWith: ids.view("test.updated") } },
 				context,
 			);
-			await pickHome(w.page.browser);
+			await pickHome(w.page.browser, FOLDER);
 			const saved = await eventually(
 				() => piDefaults(w, defaults),
 				(value) => value?.location !== null,
@@ -141,7 +134,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const look = viewport.phone ? "phone" : "desktop";
 		it(`keeps both of two pages' changes of different fields at once (${look})`, async () => {
-			const w = await pageWorld({ as: "owner", viewport, colorScheme: "light" });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport, colorScheme: "light" });
 			const other = await Browser.start();
 			try {
 				const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
@@ -163,7 +156,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await gatedFrames(w.page);
 				try {
 					// Meanwhile the other page picks This device's home, and it is stored.
-					await pickHome(other);
+					await pickHome(other, FOLDER);
 					await eventually(
 						() => piDefaults(w, defaults),
 						(value) => value?.location !== null,

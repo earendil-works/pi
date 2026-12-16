@@ -16,21 +16,18 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { chord, defineSignal, hook, ToolTask } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
-	chord,
-	defineSignal,
 	defineTool,
 	getThingWith,
-	hook,
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
-	ToolTask,
-	thingMention,
 	thingTools,
 	WORKSPACE_FROM,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
+import { thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -46,7 +43,7 @@ export default defineFacet((_host, self) => {
 	// A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
 	thingMention(self, TallyKind, {
 		expand: async (tally) => {
-			// Read, as it is now: without it the agents may not read the tally (no id, no content).
+			// Read, as it is now: without it the agents may not read the tally (its id, no content).
 			const read = withTicks(tally, "read");
 			if (read === undefined) return { kind: "unavailable" };
 			return {

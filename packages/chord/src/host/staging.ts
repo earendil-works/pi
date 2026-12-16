@@ -9,7 +9,7 @@
 
 import type { Context } from "../context/index.ts";
 import type { Contract, ParamsOf } from "../contracts/index.ts";
-import { contractData, currentVersion, fingerprintOf, ticksNormal } from "../contracts/internal.ts";
+import { contractData, currentVersion, fingerprintOf, type QueriesData, ticksNormal } from "../contracts/internal.ts";
 import type { Principal } from "../data/index.ts";
 import { bindProvider, checkParams } from "../data/internal.ts";
 import type { AnyDefinition } from "../documents/internal.ts";
@@ -290,32 +290,54 @@ function named(error: unknown, what: string): Error {
 }
 
 /**
- * The value of the handles a recording `self` hands out: any property or call gives `inside(handle)` (the handle
- * itself by default), a property `named` has gives its own handle, and it is never a thenable. Typed `never` (a cast: it stands for every handle type, and
+ * The value of the handles a recording `self` hands out: a property `named` gives a handle for is that handle, any
+ * other property or call gives `inside(handle)` (the handle itself by default), and it is never a thenable but where
+ * `named` has a `then` (a named query of that name). Typed `never` (a cast: it stands for every handle type, and
  * nothing reads it as one).
  */
-function inert(inside: (handle: never) => never = (handle) => handle, named?: ReadonlyMap<string, never>): never {
+function inert(
+	inside: (handle: never) => never = (handle) => handle,
+	named?: (property: string) => never | undefined,
+): never {
 	const handle: never = new Proxy(() => {}, {
 		get: (_target, property) => {
-			if (property === "then") return undefined;
-			return (typeof property === "string" ? named?.get(property) : undefined) ?? inside(handle);
+			const found = typeof property === "string" ? named?.(property) : undefined;
+			if (found !== undefined) return found;
+			return property === "then" ? undefined : inside(handle);
 		},
 		apply: () => inside(handle),
 	}) as never;
 	return handle;
 }
 
-/** Any handle whose kind staging does not follow: a reference and everything reached through one, a derive. */
+/**
+ * Any handle whose kind staging does not follow: a reference's members other than its followed and ordered members and
+ * its named queries; everything reached through them; a derive.
+ */
 const INERT = inert();
 
-/** What `self.queries` returns and each named query of it: what readers take, and `self.query` does not. */
-const INERT_NAMED = inert();
+/**
+ * A named query, this object's (`self.queries`) or a reference's (a name its contract's `queries` member declares):
+ * what readers take, and `self.query` does not.
+ */
+const INERT_QUERY = inert(() => INERT);
 
 /** A reference's ordered member: what a list takes (ERNDL-1317). */
 const INERT_ORDERED = inert();
 
 /** A writable's handle: one source `self.follow(over, attach)` takes, as the registry values staging has. */
 const INERT_WRITABLE = inert(() => INERT);
+
+/**
+ * A reference's `queries` member (`queries` its contract declares): each name its `args` declares is a named query,
+ * looked up when read; anything else of it is inert.
+ */
+function queriesMember(queries: QueriesData): never {
+	return inert(
+		() => INERT,
+		(name) => (queries.args.has(name) ? INERT_QUERY : undefined),
+	);
+}
 
 /** A factory's `self` during staging: it records declarations and checks them; it activates nothing. */
 class RecordingSelf {
@@ -421,7 +443,7 @@ class RecordingSelf {
 	query(table: unknown, q: Query, limit: unknown): never {
 		this.#assertDeclaring("query");
 		const label = this.#object.label;
-		if (table === INERT_NAMED) throw tableExpected(label);
+		if (table === INERT_QUERY) throw tableExpected(label);
 		const declared = this.#tableHandles.get(table);
 		if (declared === undefined || declared !== q.table) throw undeclaredTable(label, "query");
 		checkLiveQuery(declared, q, limit, label);
@@ -431,17 +453,16 @@ class RecordingSelf {
 	/**
 	 * Named queries, their readers and lists: the checks an attempt makes on its declarations
 	 * (`read-declarations.ts`), then inert handles. A recorded handle says what it stands for (a table, a named query
-	 * of this object, anything else), so a table given to a reader and a named query given to `self.query` are
-	 * refused here as an attempt refuses them. What a reference's member is, is known only when it is bound: a
-	 * reader given a member that is no named query fails at activation. Staging has no effects: nothing is compiled,
-	 * read or bound, and no list's end is touched.
+	 * of this object or of a reference, anything else), so a table, a reference, a `queries` member or any other of
+	 * its members given to a reader and a named query given to `self.query` are refused here as an attempt refuses
+	 * them. Staging has no effects: nothing is compiled, read or bound, and no list's end is touched.
 	 */
 	queries(table: unknown, _options: unknown, builders: unknown): never {
 		this.#assertDeclaring("queries");
 		const { label } = this.#object;
 		if (!this.#tableHandles.has(table)) throw undeclaredTable(label, "queries");
-		namedBuilders(label, builders);
-		return INERT_NAMED;
+		// The attempt's shape: one named query per builder.
+		return Object.fromEntries(namedBuilders(label, builders).map(({ name }) => [name, INERT_QUERY])) as never;
 	}
 
 	/** A cache of a table this factory declared: its spec checked against the table as an attempt checks it. */
@@ -482,9 +503,9 @@ class RecordingSelf {
 		const { label } = this.#object;
 		const pages = pagesOf(label, options);
 		if (this.#ownOrdered !== undefined && sources === this.#ownOrdered) throw ownOrderedRefused(label);
-		const query = sources === INERT_ORDERED ? undefined : oneSource(label, sources)[0];
+		const source = sources === INERT_ORDERED ? undefined : oneSource(label, sources);
 		const listed = listName(label, name, this.#listed);
-		if (query !== undefined) this.#checkNamed(query, `list "${listed}"`);
+		if (source !== undefined) this.#checkNamed(source[0], `list "${listed}"`);
 		const value = this.#recorded(listNode(listed, NO_ITEMS));
 		// The attempt's handle as it is, a whole list's `{ value }` or a paged one's `{ value, more }`: spread or read,
 		// its `value` stays the recorded list (`more` runs only in a method, never in staging).
@@ -498,9 +519,9 @@ class RecordingSelf {
 		return handle;
 	}
 
-	/** Refuses what a reader was given when it cannot be a named query: a table, or no handle of this `self`. */
+	/** Refuses what a reader was given when it is no named query of this object's or a reference's. */
 	#checkNamed(query: unknown, declaration: string): void {
-		if (query !== INERT_NAMED && query !== INERT) throw namedQueryExpected(this.#object.label, declaration);
+		if (query !== INERT_QUERY) throw namedQueryExpected(this.#object.label, declaration);
 	}
 
 	derive(sources: unknown): never {
@@ -514,13 +535,17 @@ class RecordingSelf {
 		const checked = checkParams(Type, params, this.#context);
 		this.#requests.push({ kind: "type", contract: Type, params: checked.params });
 		const { followed, members: declared } = currentVersion(Type);
-		if (followed.size === 0 && declared.ordered.size === 0) return INERT;
 		// Its followed members are followed members to the list rule (decision 138), its ordered members what a list
-		// takes; anything else of it is inert.
+		// takes, its `queries` members' declared names what a reader takes (ERNDL-1854); anything else of it, the
+		// reference itself among them, is inert.
 		const members = new Map<string, never>();
 		for (const member of followed) members.set(member, this.#recorded(followedMemberNode(member, Type.name)));
 		for (const member of declared.ordered.keys()) members.set(member, INERT_ORDERED);
-		return inert((handle) => handle, members);
+		for (const [member, queries] of declared.queries) members.set(member, queriesMember(queries));
+		return inert(
+			() => INERT,
+			(member) => members.get(member),
+		);
 	}
 
 	registry(R: Registry<unknown, unknown>): RegistryValueSource {

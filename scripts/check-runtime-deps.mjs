@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { SyntaxKind } from "typescript/unstable/ast";
+import { SyntaxKind } from "typescript/ast";
 import {
 	isCallExpression,
 	isExportDeclaration,
@@ -14,8 +14,19 @@ import {
 	isNoSubstitutionTemplateLiteral,
 	isPropertyAccessExpression,
 	isStringLiteral,
-} from "typescript/unstable/ast/is";
-import { API } from "typescript/unstable/sync";
+} from "typescript/ast/is";
+import { serverFS } from "typescript/fs";
+import { API } from "typescript/sync";
+
+// The API takes every file system callback or a sentinel for it; the ones not served from memory read the disk.
+const OS_FILE_SYSTEM = {
+	directoryExists: serverFS.useOS,
+	getAccessibleEntries: serverFS.useOS,
+	realpath: serverFS.useOS,
+	stat: serverFS.useOS,
+	writeFile: serverFS.useOS,
+	removeFile: serverFS.useOS,
+};
 import { getPublicWorkspacePackages } from "./release-packages.mjs";
 
 // Packages without tsconfig.build.json are checked against a synthetic config.
@@ -106,17 +117,18 @@ const fallbackConfigs = new Set(
 const api = new API({
 	cwd: process.cwd(),
 	fs: {
-		fileExists: (fileName) => (fallbackConfigs.has(resolve(fileName)) ? true : undefined),
-		readFile: (fileName) => (fallbackConfigs.has(resolve(fileName)) ? fallbackConfig : undefined),
+		...OS_FILE_SYSTEM,
+		fileExists: (fileName) => (fallbackConfigs.has(resolve(fileName)) ? true : serverFS.useOS),
+		readFile: (fileName) => (fallbackConfigs.has(resolve(fileName)) ? fallbackConfig : serverFS.useOS),
 	},
 });
 try {
-	const snapshot = api.updateSnapshot({ openProjects: packages.map(({ configPath }) => configPath) });
+	const snapshot = api.createSnapshot({ openProjects: packages.map(({ configPath }) => configPath) });
 	for (const { sourceDirectory, manifest, configPath } of packages) {
-		const project = snapshot.getProject(configPath);
+		const project = snapshot.getConfiguredProject(configPath);
 		const diagnostics = project.program.getConfigFileParsingDiagnostics();
 		if (diagnostics.length > 0) throw new Error(diagnostics.map((diagnostic) => diagnostic.text).join("\n"));
-		const roots = new Set(project.rootFiles.map((file) => resolve(file)));
+		const roots = new Set(project.parsedCommandLine.fileNames.map((file) => resolve(file)));
 		for (const fileName of project.program.getSourceFileNames()) {
 			if (fileName.endsWith(".d.ts") || fileName.endsWith(".json")) continue;
 			const path = relative(sourceDirectory, resolve(fileName));

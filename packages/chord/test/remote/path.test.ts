@@ -69,6 +69,17 @@ describe("a path", () => {
 		expect(log).toEqual(["a@1", "b@1"]);
 	});
 
+	it("tells its route of a placement nothing was attached after as a last release, only while it has no holder", () => {
+		const events: string[] = [];
+		const path = new Path((event) => events.push(event.kind));
+		path.unused();
+		const a = holder("a", []);
+		path.attach(a);
+		path.unused();
+		path.detach(a);
+		expect(events).toEqual(["released", "attached", "released"]);
+	});
+
 	it("says what changed: a holder attached without a link, a drop, the last release; fails its holders waiting", () => {
 		const events: string[] = [];
 		const failed: string[] = [];

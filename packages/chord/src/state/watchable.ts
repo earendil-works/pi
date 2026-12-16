@@ -27,6 +27,13 @@ export interface Subscriber {
 	 * ends `ended` once it delivered what it was given, others end now.
 	 */
 	endAfterDelivery(): void;
+	/**
+	 * Check the source again, though this batch gave no call (ERNDL-1797): its subscribers were told a failure with no
+	 * last good value, and in this batch it gained one (a value and a failure in one batch, a derive read mid-batch, a
+	 * reference's move to a member failed after a value) or, for a reference's member, its move made it ended. No
+	 * second failure call is sent; only a subscriber waiting to open a watch (`openWhenValued`) takes it.
+	 */
+	recheck?(): void;
 }
 
 /**
@@ -117,18 +124,28 @@ export abstract class Source implements Watchable<JsonValue> {
 	}
 
 	/**
-	 * A watch of it; a source with no value yet because nothing followed it (a paused reader) is followed until its first
-	 * value or failure (`openWhenValued`), then watched.
+	 * Whether it ended for good (its owner or its reference ended): nothing reaches a watch or a subscriber of it any more,
+	 * so a watch waiting for its first value rejects (`openWhenValued`). A source that can end says so from its own state.
+	 */
+	get ended(): boolean {
+		return false;
+	}
+
+	/**
+	 * A watch of it; a source with nothing to start a watch at (no value yet, or failed before its first value) is
+	 * followed until it has (`openWhenValued`), then watched; rejects only when it ends or `context` aborts first.
 	 */
 	async watch(context: Context): Promise<Watch<JsonValue>> {
-		if (valueless(this)) return openWhenValued(this, () => this.openWatch(context), context);
+		// Checked before the wait too: a reentrant watch never subscribes (`openWatch` checks for its direct callers).
+		this.batch.assertOutside("watch");
+		if (!startable(this)) return openWhenValued(this, () => this.openWatch(context), context);
 		return this.openWatch(context);
 	}
 
 	/**
 	 * `watch` without the Promise, for references, which must register the watch before anything else runs. On a failed
 	 * source it opens at the last good value and its first call is the failure; with no value to start at it throws the
-	 * failure.
+	 * failure (or the `not_ready` of a source with none).
 	 */
 	openWatch(context: Context): Watch<JsonValue> {
 		this.batch.assertOutside("watch");
@@ -209,6 +226,14 @@ export abstract class Source implements Watchable<JsonValue> {
 		// Allocated only for a retirement, which is rare.
 		const visited = new Set<Dependent>();
 		this.dependents.sourceRetired(visited);
+	}
+
+	/**
+	 * Tells its subscribers to check it again though this batch gives them no call (`Subscriber.recheck`): called only
+	 * when a failure they were told with no last good value gained one, so a repeated failure walks no subscriber.
+	 */
+	protected tellRecheck(): void {
+		if (this.#subscribers !== undefined) for (const subscriber of this.#subscribers) subscriber.recheck?.();
 	}
 
 	/** Queues one frame on every watch and feeds it to every subscriber. */
@@ -296,28 +321,45 @@ export function valueless(source: Source): boolean {
 	return source.start().kind === "none";
 }
 
+/** Whether a watch can open at `source` now: it has a value, or a failure with a last good value to open at. */
+export function startable(source: Source): boolean {
+	const start = source.start();
+	return start.kind === "value" || (start.kind === "failed" && start.last !== undefined);
+}
+
 /** Whether `error` is `not_ready`: a value read before it exists. */
 export function notReady(error: unknown): boolean {
 	return error instanceof ChordError && error.code === "not_ready";
 }
 
 /**
- * `open()` once `source`, `valueless` now, has a value or a failure to start a watch at, following it meanwhile
- * (ERNDL-1242: a paused reader runs, a replica's member is asked of its provider) until `open` made what follows it
- * from then on (a watch): its follow is never let go in between, so nothing pauses it. Rejects when `context` aborts. A
- * failure first lets `open` throw it, as for a source that never had a value.
+ * `open()` once `source`, not `startable` now, has something to start a watch at (ERNDL-1797: a value, or a failure
+ * after one), following it meanwhile (ERNDL-1242: a paused reader runs, a replica's member is asked of its provider, a
+ * failed list retries) until `open` made what follows it from then on (a watch): its follow is never let go in between,
+ * so nothing pauses it. A failure before the first value is waited through: the source recovers by itself (a derive
+ * recomputes, a list retries, a later binding brings a member back). Rejects only when the source ends (`open` throws
+ * the end's error) or `context` aborts.
  */
 export async function openWhenValued<W>(source: Source, open: () => W, context: Context): Promise<W> {
-	const first = Promise.withResolvers<void>();
-	const waiting: Subscriber = {
-		advance: () => first.resolve(),
-		end: () => first.resolve(),
-		endAfterDelivery: () => first.resolve(),
+	// An ended source tells a new subscriber nothing: it opens (throwing the end's error) with no waiter registered.
+	if (source.ended) return open();
+	let frame = Promise.withResolvers<void>();
+	let ended = false;
+	const end = () => {
+		ended = true;
+		frame.resolve();
 	};
+	// Woken by every frame, a failure too, and by a recheck with no call (`Subscriber.recheck`).
+	const wake = () => frame.resolve();
+	const waiting: Subscriber = { advance: wake, end, endAfterDelivery: end, recheck: wake };
 	source.subscribe(waiting);
 	try {
-		// Followed now, it may have one at once (a followed member over a document of this host).
-		if (valueless(source)) await awaitWithContext(first.promise, context);
+		// Followed now, it may have one at once (a followed member over a document of this host). Each pass waits for the
+		// source's next frame, recheck or end: nothing polls.
+		while (!ended && !source.ended && !startable(source)) {
+			await awaitWithContext(frame.promise, context);
+			frame = Promise.withResolvers<void>();
+		}
 		return open();
 	} finally {
 		source.unsubscribe(waiting);

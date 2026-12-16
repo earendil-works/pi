@@ -49,7 +49,7 @@ class Port {
 function message(kind: "hello" | "bye" | "route" | "ready"): PageMessage {
 	switch (kind) {
 		case "route":
-			return { kind, version: VERSION, key: "/me", title: "Pi", entry: "replace" };
+			return { kind, version: VERSION, key: "/w/pi/settings", title: "Pi", entry: "replace" };
 		case "hello":
 			return { kind, version: VERSION, appearance: "system" };
 		case "ready":
@@ -321,7 +321,7 @@ describe("the transports in a browser", { skip: BROWSER_SKIP }, () => {
 				};
 				window.webkit = { messageHandlers: { piHost: { postMessage: record } } };`,
 				async () => {
-					await browser.open(`${shell.origin}/?src=${encodeURIComponent(`${pi.origin}/me`)}`);
+					await browser.open(`${shell.origin}/?src=${encodeURIComponent(`${pi.origin}${pi.page}`)}`);
 					await shell.frameWait(`document.documentElement.dataset.sent?.includes("ready")`);
 					assert.deepEqual(await shell.got(), []);
 					assert.equal(await shell.property("--titlebar-area-x"), "180px");
@@ -349,12 +349,12 @@ describe("the transports in a browser", { skip: BROWSER_SKIP }, () => {
 
 		it("gives a parent of the page's own origin nothing", async () => {
 			// p4's page framing p4's page: the parent records what its frame posts.
-			await browser.open(`${pi.origin}/me`);
+			await browser.open(`${pi.origin}${pi.page}`);
 			await browser.evaluate(`(() => {
 				window.__fromFrame = [];
 				const frame = document.createElement("iframe");
 				addEventListener("message", (event) => { if (event.source === frame.contentWindow) window.__fromFrame.push(event.data); });
-				frame.src = "/me";
+				frame.src = "${pi.page}";
 				document.body.append(frame);
 			})()`);
 			await browser.wait(

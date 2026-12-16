@@ -1,4 +1,4 @@
-// The sign-in plugin's texts people see (decision 65): the providers' titles and what a sign-in link's page says.
+// The sign-in plugin's texts people see: the providers' titles, a sign-in link's page and End sign-ins' refusals.
 
 import { signInPlugin } from "./plugin.ts";
 
@@ -21,5 +21,6 @@ export const messages = signInPlugin.messages({
 		refusedInviter: "Whoever made this link can no longer invite people here. Ask someone there for a new link.",
 		refusedGroupGone: "The group this link adds you to is gone. Ask whoever sent it for a new link.",
 		linkFailed: "Something went wrong. Reload the page to try again.",
+		ownerNotSignedOut: "Owners can't be signed out here.",
 	},
 });

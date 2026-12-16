@@ -8,8 +8,12 @@
  */
 const origins = new WeakMap<AbortSignal, AbortSignal>();
 
-/** Aborts `linked` with `source`'s reason, remembering `source` as what aborted it. */
+/**
+ * Aborts `linked` with `source`'s reason, remembering `source` as what aborted it; nothing when `linked` is aborted
+ * already: its first cause stays its cause.
+ */
 export function abortFrom(linked: AbortController, source: AbortSignal): void {
+	if (linked.signal.aborted) return;
 	origins.set(linked.signal, source);
 	linked.abort(source.reason);
 }

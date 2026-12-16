@@ -47,6 +47,12 @@ const listing = await env.listFiles(".", { exclude: ["node_modules"] }, context)
 // { ok: true, value: { entries: [{ path: "src", kind: "directory" }, { path: "src/a.ts", kind: "file" }], truncated } }
 ```
 
+The deployed daemon goes to the remote's Tools folder, where its system keeps such files
+([docs/paths.md](docs/paths.md)): `~/Library/Application Support/Pi/Tools` on macOS, `~/.local/share/pi/tools` on Linux and Android (pi-env
+follows no `XDG_*` variable), `%LOCALAPPDATA%\Pi\Tools` on Windows. `remoteToolsDir(remote)` names
+it for a detected system; `envPathsOn(platform, env, home)` gives pi-env's folders (data, state, Tools) on any
+platform, and `pi-env paths` prints them on a machine.
+
 `nodePlatform(await connection.info())` gives the remote system in Node's names (`win32`, `darwin`, `x64`, `arm64`),
 as `process.platform` and `process.arch` spell them.
 
@@ -59,7 +65,9 @@ With `keep: { scope, tag? }`, the program outlives the connection, as under `dta
 keeps it and the last 4 MiB of its output. `listTerminals(connection, scope)` lists a scope's kept terminals,
 `attachTerminal(connection, { scope, id, from, onData })` reattaches and replays the output from an offset (`onData`
 gets each chunk's offset), `terminal.detach()` ends an attachment and `closeTerminal` (or `terminal.close()`) kills the
-program. A daemon released before it, or on Windows, reports `not_supported` (`hello.features` lacks `keptPty`).
+program. When discarding a scope, stop opening terminals in it, then use `await closeTerminal(connection, scope, id)`
+for each listed terminal, including ended ones. Closing the connection only detaches. A daemon released before kept
+terminals, or on Windows, reports `not_supported` (`hello.features` lacks `keptPty`).
 
 ```ts
 const terminal = await openTerminal(connection, { cwd, cols: 80, rows: 24, keep: { scope: "p4" }, onData });
@@ -85,13 +93,26 @@ const server = await openProcess(connection, {
 server.write(`${JSON.stringify(initialize)}\n`);
 ```
 
+`connectionFetch(connection, options)` returns a standard `fetch` whose requests leave from the connection's machine,
+so servers only it reaches (its `localhost`, a VPN it is in) answer ([docs/http.md](docs/http.md)): the operating
+system's trust store, its proxy variables (loopback always direct), streamed response bodies that wait on the machine
+while unread, `signal` and `redirect` as `fetch` has them. It starts `pi-env http` there at the first request and
+again after the program ended or a request failed as lost; a failed request is never resent. `close()` ends it.
+`openHttp(connection, options)` is the level below: one program, whose requests fail as lost once it ended. A daemon
+released before them fails with `not_supported`.
+
+```ts
+const machine = connectionFetch(connection);
+const response = await machine.fetch("https://mcp.corp.internal/mcp", { method: "POST", headers, body });
+```
+
 A `Connection` starts its daemon with a command (`command`, which gets `serve --token <hex>` appended) or opens a byte
 stream to one some other way (`transport`): a function of the token that resolves to `{ write, close }` and reports the
 daemon's bytes, diagnostic text and the stream's end through the events it is given. The stream is what the daemon's
-stdout is: its sync line `PI-ENV <token>\n`, then frames, chunked anyhow; closing it ends everything the daemon started
-for it, as stdin EOF does; a `close` returning a promise tells when the stream is gone. Both get a signal that aborts
+stdout is: its sync line `PI-ENV <token>\n`, then frames, chunked anyhow; closing it ends the daemon's work except
+kept terminals, as stdin EOF does; a `close` returning a promise tells when the stream is gone. Both get a signal that aborts
 when the connection closes, so a start in flight (a detection, an upload) stops, and `await connection.close()`
-resolves once nothing the connection started is left. Framing, keepalive and lost-connection handling are the same for
+resolves once the start and the connection's transports have stopped. Framing, keepalive and lost-connection handling are the same for
 both. p2 uses it for a
 machine running `pi-env agent`, reached through a relayed channel:
 

@@ -5,8 +5,8 @@ its agent changes the code of the Pi it runs in. You say what you want; the agen
 live in seconds, a restart puts a base change live; you look at the result on the page and ask for the next change.
 
 ```text
-you ──► session (in the dev Pi, working in ~/pi) ──► edits apps/p4/plugins/notes/notes-view.tsx
-                                                 ──► apply: server, workers and pages reload the notes plugin
+you ──► session (in the dev Pi, working in ~/pi) ──► edits apps/p4/plugins/markdown-documents/document-view.tsx
+                                                 ──► apply: server, workers and pages reload the markdown-documents plugin
 you ◄── the page shows the change (tables kept; the session's run goes on)
 ```
 
@@ -21,7 +21,9 @@ npm ci --ignore-scripts && npm run hydrate:model-data && npm run build
 (cd packages/env && npm run build:daemon)     # cargo; or P4_PI_ENV_DAEMONS=<a released pi-env's bin/>
 ```
 
-Start a Pi of its own (`--pi dev`, data in `~/.pi/p4/dev`) from the checkout's source, under its supervisor:
+Start a Pi of its own (`--pi dev`) from the checkout's source, under its supervisor; `p4dev paths --pi dev` says where
+its files are (its config in `~/.config/pi/server/dev`; on macOS its data in `~/Library/Application Support/Pi/Pis/dev`,
+on Linux in `~/.local/share/pi/pis/dev`):
 
 ```sh
 alias p4dev='node --conditions=source --disable-warning=ExperimentalWarning ~/pi/apps/p4/src/bin.ts'
@@ -31,8 +33,25 @@ p4dev start --pi dev        # prints its port and an owner link; plain `p4dev --
 `start` runs the server in the background under p4's supervisor (`src/supervisor.ts`): the Restart button and the
 agent's restart need it. `p4dev server --pi dev` runs it in the foreground instead, where a restart only stops it.
 `p4dev --pi dev` again prints a fresh owner link; `p4dev status --pi dev` says what runs; the log is
-`~/.pi/p4/dev/logs/server.log`. Plugins of your own go in `~/.pi/p4/dev/plugins/` (the Pi's plugin root, one folder
-or repository each, [plugins.md](plugins.md) §1).
+`p4dev paths --pi dev`'s `log` (`~/Library/Logs/Pi/Pis/dev/logs/server.log` on macOS,
+`~/.local/state/pi/pis/dev/logs/server.log` on Linux). Plugins of your own go in `~/.config/pi/server/dev/plugins/`
+(the Pi's plugin root, one folder or repository each, [plugins.md](plugins.md) §1); those in
+`~/.config/pi/plugins/` every Pi loads, the Pi's own winning a name they share.
+
+The config folder is yours: p4 writes no file there and never changes a mode (a folder home-manager made, read-only, is
+fine). The one thing it makes is a missing owner plugin root, 0700, when the folder holding it is yours and writable;
+else that root counts as empty. A folder or file there others (or a group other than your private one) may write to
+is refused with the `chmod` that fixes it. The port a Pi picked is in its data folder (`port.json`); `pi.json`'s `port`
+declares one. A device policy that doesn't read refuses the start, and `p4 start` says the file and why.
+A plugin that gets in the way turns off without a restart: `p4 plugin off <name>` (`p4 plugin on` brings it back,
+`p4 plugin list` shows each one's state); an agent with Work on This device does the same from a script
+(`pi__control__plugins__switch({ plugins: [name], on: false })`, `pi__control__plugins__list({})`). When the server won't start because of one, list it in the Pi's `pi.json`
+(`~/.config/pi/server/<name>/pi.json`): `{ "plugins": { "off": ["acme.broken"] } }`, read at the next start.
+A plugin in a repository of its own, outside the checkout, follows [writing-plugins.md](writing-plugins.md): `p4 plugin
+new` writes it and adds it as a source of the Pi (planned), and against a checkout it depends on a local release
+(`npm run release:p4:local`, then `--p4 <release folder>`), never on the checkout's files. After a version bump, a pin
+change or an edit of `docs/recipes/rc-counter`, `npm run examples:write` regenerates `examples/hello`, the scaffold's
+output (`test/plugin-scaffold.test.ts` fails while it differs).
 
 Open the owner link, then make the place the agent works in: in the coding app, **+ New** → **Project**, its Folder
 **This device** and `~/pi`. Its sessions work in the checkout with the coding tools (read, write, edit, bash), and
@@ -45,6 +64,8 @@ After editing plugin files, apply them from a script: await tools.pi__control__p
   (or in your shell: node --conditions=source --disable-warning=ExperimentalWarning apps/p4/src/bin.ts apply --pi dev).
 If the apply says "restart needed", check (cd apps/p4 && npm run check), then restart from a script:
   await tools.pi__control__plugins__restart({}); your run goes on after it. Never p4 restart from your shell.
+  A restart is refused while the checkout isn't installed or built (after a pull or checkout): run what it says
+  (npm ci --ignore-scripts, npm run build at the repository's root), then restart again.
 Commit small, by explicit paths (docs/process.md).
 ```
 
@@ -68,12 +89,19 @@ Commit small, by explicit paths (docs/process.md).
 
    The server, every running worker and the pages reload the changed plugins; running calls finish on the old code;
    tables stay. A plugin whose new code fails keeps its old code: the failure shows on the Plugins page and in the
-   apply's lines, and nothing else is hurt. Fix and apply again.
-3. **Restart for a base change.** The base is what the server's, the workers' and the page's bases read: `src/`, the
-   `/v1*` modules, every plugin file they re-export (each built-in kind's `contract.ts`, the things layer's shared
-   files) and Chord ([base.md](base.md), "Apply and restart"). An apply changes none of it and says `restart needed`,
-   naming the files; the Plugins page shows Restart needed. First check what a restart will run (`cd apps/p4 && npm
-   run check`, the base's tests the change touches: a type error or a throw at start is a Pi that doesn't come back).
+   apply's lines, and nothing else is hurt. Fix and apply again. The apply only publishes the pages' new scripts: the
+   pages load them after it answered, so a web facet that builds but throws in the page (`failed to load in a page:
+   …`) shows on the Plugins page and in the server's log as soon as the owner's page reports it, and in the next
+   apply's `web` line. While a file of the page's base changed (`/v1`, `src/web/`: restart needed), an apply publishes
+   no page scripts: its `web` line fails with `base code changed: restart first` and those files, the page plugins stay
+   changed, and the first apply after the restart publishes them (scripts built against the new `/v1` would fail on the
+   page's old base).
+3. **Restart for a base change.** The base is what the server's, the workers' and the page's bases read: `src/` (the
+   `/v1*` entry points and the things layer among it) and Chord, never a plugin's file (a built-in's contract is
+   bundled into the plugins that import it) ([base.md](base.md), "Apply and restart"). An apply changes none of it and
+   says `restart needed`, naming the files; the Plugins page shows Restart needed. First check what a restart will
+   run (`cd apps/p4 && npm run check`, the base's tests the change touches: a type error or a throw at start is a Pi
+   that doesn't come back).
    Then:
    - the owner's **Restart** on the Plugins page (shown only on a supervised server), or
    - the agent's tool `pi__control__plugins__restart({})` (Work on This device, as the apply), refused on a server no
@@ -81,6 +109,11 @@ Commit small, by explicit paths (docs/process.md).
      end (the server's close stops it; at most 2 minutes, else it fails saying the server did not restart), runs again
      on the next worker, sees a newer server and answers `{ restarted: true }` without asking again; the run goes on
      from there.
+
+   Both first check that the server would start on the checkout as it is: its packages installed as
+   `package-lock.json` says, no built file its bases load older than its source, its code loading. If not, the
+   restart is refused, the server keeps running, and the answer says each problem and what to run (`npm ci
+   --ignore-scripts`, `npm run build` at the repository's root); `p4 restart` refuses the same way.
 
    The server closes and its supervisor starts it again at once on the new base; open pages come back on it (a page
    whose base changed reloads); the session's worker comes back and the agent's run goes on through Durable (a read
@@ -92,7 +125,8 @@ Commit small, by explicit paths (docs/process.md).
 
 Changing stored data bumps its version ([data.md](data.md)) here too: the dev Pi's data is the old store the next
 apply or restart opens, so it tries the migration on real rows. To start over with no data (its sessions go with it):
-`p4dev stop --pi dev && mv ~/.pi/p4/dev ~/.pi/p4/dev.old && p4dev start --pi dev`.
+`p4dev stop --pi dev`, move its data directory (`p4dev paths --pi dev`'s `data`) aside to `dev.old` beside it, then
+`p4dev start --pi dev`.
 
 ## Two ways to sit
 
@@ -110,8 +144,13 @@ session `p4dev restart --pi dev` is safe: it restarts another Pi.
 
 What the supervisor does (`src/supervisor.ts`) decides what you see:
 
-- **The server fails before it listens** (a syntax error, a throw in a start step): the supervisor gives up and ends.
-  The page says offline (the service worker keeps it) and stays so; `p4dev status --pi dev` says nothing runs.
+- **The server fails before it listens** (a syntax error, a throw in a start step) at the supervisor's first start:
+  the supervisor gives up and ends. The page says offline (the service worker keeps it) and stays so; `p4dev status
+  --pi dev` says nothing runs.
+- **It fails before it listens after a restart** (an earlier start served): the supervisor starts it again after 1,
+  2, 4, 8 and 16 s (`the server died before it served (exit 1); starting it again in 1000 ms (1 of 5)`), then gives
+  up and ends. A start that comes up after such tries says so: `p4dev status --pi dev`'s `failed starts` row, and the
+  agent's restart answer.
 - **It crashes after it listened:** the supervisor starts it again after 1 s, doubling per crash in a row up to 30 s
   (a minute up resets it). The log shows `the server exited with <code>; starting it again in <ms> ms`.
 
@@ -119,7 +158,7 @@ The way out, from a terminal on the machine, or from a session in a stable Pi wo
 
 ```sh
 cd ~/pi
-tail -n 50 ~/.pi/p4/dev/logs/server.log      # the error, the supervisor's lines
+tail -n 50 ~/Library/Logs/Pi/Pis/dev/logs/server.log   # the error, the supervisor's lines (Linux: ~/.local/state/…)
 git status --short && git diff --stat        # which edit broke it
 # set the broken edit aside, kept (its files only), or undo the commit that broke it:
 git diff -- apps/p4/src/server.ts > /tmp/base-edit.patch && git restore -- apps/p4/src/server.ts
@@ -136,6 +175,10 @@ set aside; another install's command reaches the same Pi meanwhile, over its soc
 dev`). Once the server runs, the session resumes where it was; give its agent the patch back (`git apply
 /tmp/base-edit.patch`) with the log's error, and restart again once its check and tests pass.
 
+When the plugin that fills the page's root (the chrome's web facet) fails to build or throws in the browser, the page
+shows a notice instead of a blank page: `p4dev status --pi dev` and the server's log say what failed; fix it, apply,
+then reload.
+
 ## What to commit when
 
 - **A plugin or page change:** once it applies clean, looks right on the page and its tests pass. Commit it then, small
@@ -144,7 +187,8 @@ dev`). Once the server runs, the session resumes where it was; give its agent th
   run.
 - **Never leave a broken change in the checkout over a restart.** Set it aside first (above).
 - **Pulling** (`git pull --rebase`) changes the running Pi too: apply for plugin changes, restart when it says restart
-  needed; stored data migrates as each store opens.
+  needed; stored data migrates as each store opens. A pull that changed the lockfile or a package's sources needs `npm
+  ci --ignore-scripts` and `npm run build` before the restart, which refuses until then.
 - **By explicit paths:** other sessions of the same Pi may be editing the checkout.
 
 ## Several people and agents

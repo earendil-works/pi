@@ -3,7 +3,9 @@
 // plugin with every switch on and fixed there; who gets what by rung (a
 // Viewer and the session's own agents Read, giving the switches; Edit adds `set`, a person's at Editor, the agents'
 // only at Admin; nobody outside is let in); a make's input setting the switches given; a switch turned reaching every
-// holder live, the others kept, also one already off; the switches gone with a nearer thing, and kept on disk.
+// holder live, the others kept, also one already off; the switches gone with a nearer thing, and kept on disk. Pi's
+// switches from the files (`policy.value`): read as stored (all on before any write), a write of some answered per
+// switch, the rest kept.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,12 +18,18 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import { ThingKinds } from "../../things/contract.server.ts";
-import { sourceKey } from "../../things/contract.ts";
-import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
-import { world } from "../../things/test/world.ts";
+import { ThingKinds } from "@earendil-works/p4/v1/server";
+import {
+	ids,
+	type KindServer,
+	kindServer,
+	owner as machineOwner,
+	refused,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { BY, valueHooksOf } from "../../../test/things/kind-server.ts";
+import { world } from "../../../test/things/world.ts";
+import { eventually } from "../../../test/until.ts";
 import { AgentsFilesStore } from "../agents-files-store.ts";
 import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "../contract.ts";
 import promptServer from "../server.ts";
@@ -57,7 +65,7 @@ async function stored(thing: string) {
 
 /** Turns `switches` of thing `files` in `where`, as the machine's owner (who has Edit). */
 async function turn(where: WorkspaceId, files: AgentsFilesId, switches: Partial<AgentsFilesSwitches>): Promise<void> {
-	const owner = await n.things.machineOwner({}, context);
+	const owner = await machineOwner(n, context);
 	const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
 	await n.holding(principal, where, files, (ref, ctx) => ref.set!(switches, ctx));
 }
@@ -101,12 +109,14 @@ async function refusedSo(promise: Promise<unknown>, message: string, key?: strin
 
 /** Pi's AGENTS.md files: the one the prompt plugin made, once the things layer made it. */
 async function pis() {
-	const by = sourceKey({ kind: "plugin", plugin: PROMPT });
-	const [row] = await eventually(
-		async () => (await n.things.things.ofMaker.page({ sourceKey: by, kind: AgentsFilesKind.name }, 2, context)).items,
-		(items) => items.length > 0,
-	);
-	return row!;
+	return eventually(async () => {
+		for (const { thing, kind } of await n.things.placesIn(n.pi, context)) {
+			if (kind !== AgentsFilesKind.name) continue;
+			const row = await n.things.thing(thing, context);
+			if (row?.madeBy.kind === "plugin" && row.madeBy.plugin === PROMPT) return row;
+		}
+		throw new Error("Pi's AGENTS.md files are not made yet");
+	});
 }
 
 describe("the AGENTS.md files kind", () => {
@@ -250,5 +260,18 @@ describe("the switches", () => {
 			{ ...ALL_ON, machineGlobal: false, workingFolder: false },
 			"the switch that was off came back on",
 		);
+	});
+});
+
+describe("Pi's switches from the files", () => {
+	it("read as stored, all on before any write; a write of some answers each and keeps the rest", async () => {
+		const { thing } = await pis();
+		const hooks = await valueHooksOf(n.host, AgentsFilesKind.name);
+		assert.deepEqual(await hooks.read(thing), ALL_ON);
+		assert.deepEqual(await hooks.apply(thing, { machineGlobal: false, workingFolder: false }), {
+			machineGlobal: { kind: "written" },
+			workingFolder: { kind: "written" },
+		});
+		assert.deepEqual(await hooks.read(thing), { ...ALL_ON, machineGlobal: false, workingFolder: false });
 	});
 });

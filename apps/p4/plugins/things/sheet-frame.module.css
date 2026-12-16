@@ -34,3 +34,11 @@
 	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-medium));
 	padding-inline: var(--semantic-dimension-space-padding-medium);
 }
+
+/* The close button on a phone: a full touch target (48 px, Elanor's x-large size), the icon at its own size inside. */
+@media (width < 48rem) {
+	.close {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+}

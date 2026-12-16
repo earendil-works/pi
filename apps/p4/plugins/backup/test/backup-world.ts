@@ -1,16 +1,18 @@
 // The setup of the backup plugin's server tests (plugin tier): its server facet as production builds it, with the
 // plugins it reaches (the things plugin for the owner and the backup thing, the sessions plugin for the sessions there
 // are, the environments plugin for the machines), the owner, this device's machine id, Pi, the data directory and a
-// folder of the test's own; and the owner's calls on the backup thing.
+// folder of the test's own; the owner's calls on the backup thing; and a live reload of the plugin with fresh code.
 
-import { mkdtemp, rm } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	BackupKind,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	createHost,
 	type Host,
 	idOf,
 	type KindName,
@@ -19,22 +21,26 @@ import {
 	type SessionId,
 	sessionOf,
 	type ThingId,
-	ThisDevice,
 	until,
 	type WithTicks,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import environmentsServer from "../../environments/server.ts";
-import sessionsServer from "../../sessions/server.ts";
-import { AgentStore } from "../../sessions/store.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import thingsServer from "../../things/server.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { type BackupId, BackupsList, type ChosenTarget, type StateKind, type TargetChoice } from "../contract.ts";
+import {
+	builtInPlugin,
+	ids,
+	owner as machineOwner,
+	pluginFacet,
+	testPlugin,
+	thingsStore,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { agentThingOf } from "../../../test/sessions-server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { type BackupId, BackupKind, type ChosenTarget, type TargetChoice } from "../contract.ts";
+import { BackupsList, type StateKind } from "../own.ts";
 import { BackupTargets, type Opened } from "../targets.ts";
 
 /** The plugin's directory. */
@@ -59,17 +65,17 @@ export async function withBackup(
 	more: readonly PluginFacet<P4Principal>[] = [],
 ): Promise<void> {
 	const stubs = [
-		{ name: "pi.things", facet: thingsServer },
-		{ name: "pi.sessions", facet: sessionsServer },
-		{ name: "pi.environments", facet: environmentsServer },
+		await pluginFacet(builtInPlugin("sessions"), "server", context),
+		await pluginFacet(builtInPlugin("environments"), "server", context),
 		...more,
 	];
 	const t = await testPlugin(PLUGIN, { kind: "server", stubs }, context);
-	const folder = await mkdtemp(join(tmpdir(), "p4-backup-target-"));
+	// Real: a stored folder is the path its open placed (macOS's /var is /private/var).
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-target-")));
 	try {
-		const store = await t.host.get(ThingsStore, {}, context);
-		const { person, name } = await store.machineOwner({}, context);
-		const pi = await store.pi({}, context);
+		const store = await thingsStore(t.host, context);
+		const { person, name } = await machineOwner(t, context);
+		const pi = store.pi;
 		const machine = await oneOf(t, ThisDevice.name);
 		const { dataDir } = (await t.host.registry(ServerRuntime, context)).value;
 		await test({ t, owner: { kind: "person", person: person, name }, pi, machine, dataDir, folder });
@@ -111,18 +117,23 @@ export async function asOwner<T>(
 	);
 }
 
-/** The sessions in state `state` as `principal` (the owner by default) reads them through `BackupsList`, in order. */
+/**
+ * The sessions in state `state` at the chosen target (none while none is chosen) as `principal` (the owner by default)
+ * reads them through `BackupsList`, in order.
+ */
 export async function listed(
 	world: BackupWorld,
 	state: StateKind,
 	principal: P4Principal = world.owner,
 ): Promise<SessionId[]> {
 	const backup = backupOf(await oneOf(world.t, BackupKind.name));
+	const chosen = await targetOf(world);
+	if (chosen === null) return [];
 	return world.t.root(
 		async (ctx) => {
 			const list = await ctx.get(
 				BackupsList,
-				{ workspace: world.pi, backup, screen: "test", state },
+				{ workspace: world.pi, backup, screen: "test", target: chosen.target, state },
 				{ readyTimeout: 500 },
 			);
 			// A `listOf` member has rows while followed (ERNDL-1242): read as a page showing it does.
@@ -155,12 +166,11 @@ export function folderChoice(world: BackupWorld, path = world.folder): TargetCho
 
 /** Makes session `name` in Pi as server code does (no `make` rung checked), its agent thing's `made` run; its id. */
 export async function newSession({ t, pi }: BackupWorld, name: string): Promise<SessionId> {
-	const store = await t.host.get(ThingsStore, {}, context);
+	const store = await thingsStore(t.host, context);
 	const kind = ids.kind("pi.sessions.session");
 	const session = sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
 	// Until its agent thing's `made` ran it can't be archived, as a session is once its maker sees it.
-	const agents = await t.host.get(AgentStore, {}, context);
-	const agentThing = (await agents.agents.ofSession.page({ session }, 1, context)).items[0]?.agentThing;
+	const agentThing = await agentThingOf(t.host, session, context);
 	await until(
 		store.madePending,
 		(pending) => !pending.some(({ thing }) => thing === agentThing),
@@ -176,7 +186,7 @@ export function backupOf(thing: ThingId): BackupId {
 
 /** Archives session `session` in Pi, as server code does. */
 export async function archive({ t, pi }: BackupWorld, session: SessionId): Promise<void> {
-	const store = await t.host.get(ThingsStore, {}, context);
+	const store = await thingsStore(t.host, context);
 	await store.setArchived({ parent: pi, workspace: session, archived: true }, context);
 }
 
@@ -184,4 +194,25 @@ export async function archive({ t, pi }: BackupWorld, session: SessionId): Promi
 export async function opened({ t }: BackupWorld, type: string, settings: unknown): Promise<Opened> {
 	const found = (await t.host.registry(BackupTargets, context)).value.get(type)!.value;
 	return found.open(settings, context);
+}
+
+/** The facets each host is loaded with, caught (by `catchLoads`) so a case can reload one plugin with new code. */
+export type CaughtLoads = (host: Host<P4Principal>) => readonly PluginFacet<P4Principal>[];
+
+/** Catches every host's `load` from now on, for `reloadBackup`. */
+export function catchLoads(t: TestContext): CaughtLoads {
+	// Every host's class: the one `createHost` makes.
+	const prototype = Object.getPrototypeOf(createHost<P4Principal>({ onError: () => {} })) as Host<P4Principal>;
+	const load = t.mock.method(prototype, "load");
+	return (host) => load.mock.calls.filter((call) => call.this === host).at(-1)!.arguments[0];
+}
+
+/** Reloads the world's backup plugin with fresh code (a new facet of it), as an apply does. */
+export async function reloadBackup(world: BackupWorld, caught: CaughtLoads): Promise<void> {
+	const fresh = await pluginFacet(builtInPlugin("backup"), "server", context);
+	const facets = caught(world.t.host).map((each) =>
+		each.name === world.t.plugin.name ? { ...each, facet: fresh.facet } : each,
+	);
+	const report = await world.t.host.reload(facets, context);
+	assert.deepEqual(report.failed, [], "the backup plugin reloaded");
 }

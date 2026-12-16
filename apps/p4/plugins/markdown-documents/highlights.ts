@@ -1,0 +1,105 @@
+// The words a person's comments not sent yet are about, highlighted where the document shows them (CSS custom
+// highlights: the page's DOM stays as React made it). The page has one highlight of that name, shared by every document
+// view open on it (two panes, two documents): each view adds its own ranges and takes back only those. Each comment's
+// words are found in the text of its own blocks only (from the block its place starts in to the one it ends in), the
+// match it was made on (`occurrence`); one whose words aren't found there (a selection across blocks, say) shows no
+// highlight and is still listed with its words.
+
+import { type RefObject, useLayoutEffect } from "react";
+import type { DraftComment } from "./comment-drafts.ts";
+import { BLOCK, BLOCK_END, spaced } from "./source-range.ts";
+
+/** The highlight's name, which `documents.module.css` styles (`::highlight(pi-markdown-documents-comments)`). */
+const NAME = "pi-markdown-documents-comments";
+
+/**
+ * Highlights `comments`' words in `content` while it shows them (none: nothing highlighted), found again once `drawn`,
+ * the version drawn there, changes: the text is drawn after the comments are known (a reload finds them first).
+ */
+export function useCommentHighlights(
+	content: RefObject<HTMLElement | null>,
+	comments: readonly DraftComment[],
+	drawn: number | undefined,
+): void {
+	useLayoutEffect(() => {
+		const element = content.current;
+		// Nothing drawn yet, nothing to find; feature detection: a browser without custom highlights shows the comments
+		// listed only.
+		if (drawn === undefined || element === null || comments.length === 0) return;
+		if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
+		// The blocks' markers read once for all the comments.
+		const markers = [...element.querySelectorAll(`[${BLOCK}]`)];
+		const ranges = comments.flatMap((comment) => {
+			const range = rangeOf(element, markers, comment);
+			return range === undefined ? [] : [range];
+		});
+		const highlight = CSS.highlights.get(NAME) ?? new Highlight();
+		CSS.highlights.set(NAME, highlight);
+		for (const range of ranges) highlight.add(range);
+		return () => {
+			for (const range of ranges) highlight.delete(range);
+			if (highlight.size === 0 && CSS.highlights.get(NAME) === highlight) CSS.highlights.delete(NAME);
+		};
+	}, [content, comments, drawn]);
+}
+
+/**
+ * The DOM range of `comment`'s words in `content` (its blocks' `markers`): match `occurrence` of them, overlapping
+ * matches counted as the selection counted them, in the text of the blocks from the one its place starts in to the one
+ * it ends in; `undefined` where not found.
+ */
+function rangeOf(content: HTMLElement, markers: readonly Element[], comment: DraftComment): Range | undefined {
+	const first = markers.findLastIndex((marker) => Number(marker.getAttribute(BLOCK)) <= comment.start);
+	const last = markers.findIndex((marker) => Number(marker.getAttribute(BLOCK_END)) >= comment.end);
+	if (first < 0 || last < first) return undefined;
+	// The text nodes from the first block's marker to the marker after the last block, with where each starts in their
+	// joined text.
+	const stop = markers[last + 1];
+	const walker = content.ownerDocument.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+	walker.currentNode = markers[first]!;
+	const nodes: { readonly node: Text; readonly at: number }[] = [];
+	let text = "";
+	for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+		if (stop !== undefined && stop.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) break;
+		// The walker shows text nodes only.
+		nodes.push({ node: node as Text, at: text.length });
+		text += node.nodeValue ?? "";
+	}
+	const found = nth(spaced(text), comment.selected, comment.occurrence);
+	if (found < 0) return undefined;
+	const start = pointAt(nodes, original(text, found));
+	const end = pointAt(nodes, original(text, found + comment.selected.length));
+	if (start === undefined || end === undefined) return undefined;
+	const range = content.ownerDocument.createRange();
+	range.setStart(start.node, start.offset);
+	range.setEnd(end.node, end.offset);
+	return range;
+}
+
+/** Where match `occurrence` (from 0, overlapping ones counted) of `words` starts in `text`; -1 where there is none. */
+function nth(text: string, words: string, occurrence: number): number {
+	let at = text.indexOf(words);
+	for (let seen = 0; seen < occurrence && at >= 0; seen++) at = text.indexOf(words, at + 1);
+	return at;
+}
+
+/** Where the `index`th character of `spaced(text)` is in `text`. */
+function original(text: string, index: number): number {
+	let at = 0;
+	let seen = 0;
+	while (at < text.length && seen < index) {
+		if (/\s/.test(text[at]!)) while (at + 1 < text.length && /\s/.test(text[at + 1]!)) at++;
+		at++;
+		seen++;
+	}
+	return at;
+}
+
+/** The text node and offset at `index` of the nodes' joined text. */
+function pointAt(
+	nodes: readonly { readonly node: Text; readonly at: number }[],
+	index: number,
+): { readonly node: Text; readonly offset: number } | undefined {
+	const found = nodes.findLast(({ at }) => at <= index);
+	return found === undefined ? undefined : { node: found.node, offset: index - found.at };
+}

@@ -351,6 +351,18 @@ describe("extensions discovery", () => {
 		expect(result.extensions[0].path).toContain("exists.ts");
 	});
 
+	it("loads a configured symlink to a discovered extension once", async () => {
+		const extensionPath = path.join(extensionsDir, "foo.ts");
+		const aliasPath = path.join(tempDir, "alias.ts");
+		fs.writeFileSync(extensionPath, extensionCode);
+		fs.symlinkSync(extensionPath, aliasPath);
+
+		const result = await discoverAndLoadExtensions([aliasPath], tempDir, tempDir);
+
+		expect(result.errors).toHaveLength(0);
+		expect(result.extensions.map((e) => e.path)).toEqual([extensionPath]);
+	});
+
 	it("loads extensions and registers commands", async () => {
 		fs.writeFileSync(path.join(extensionsDir, "with-command.ts"), extensionCode);
 

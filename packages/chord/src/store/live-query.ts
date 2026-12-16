@@ -68,7 +68,7 @@ export class LiveQuery extends FramedSource implements ReadSubscriber {
 	 * once that read has an outcome, or its first run ended without one (a table it reads is held).
 	 */
 	read(target: LiveTarget, context: Context): Promise<void> {
-		if (this.detached) return Promise.resolve();
+		if (this.ended) return Promise.resolve();
 		const read = sharedRead(this.#site, this.#shape, target, context);
 		const replaced = this.#next;
 		// The read its value is of (arguments that changed and changed back): nothing replaces it.
@@ -83,7 +83,7 @@ export class LiveQuery extends FramedSource implements ReadSubscriber {
 	 * publish or heal the failure; the next `read` does.
 	 */
 	fail(error: unknown, context: Context): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		this.#close();
 		this.batch.within(() => this.failWith(error), context);
 	}
@@ -101,7 +101,7 @@ export class LiveQuery extends FramedSource implements ReadSubscriber {
 	 * index) and its value goes; its next `read` runs again.
 	 */
 	pause(): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		this.#close();
 		this.vacate();
 	}
@@ -124,7 +124,7 @@ export class LiveQuery extends FramedSource implements ReadSubscriber {
 	 * current one makes it the current one. A failure makes the query a failed member.
 	 */
 	adopted(read: SharedRead, outcome: ReadOutcome): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		if (read === this.#next) {
 			this.#current?.unsubscribe(this);
 			this.#current = read;

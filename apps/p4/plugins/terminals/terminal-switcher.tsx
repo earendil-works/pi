@@ -1,8 +1,6 @@
-// A phone's switcher, at the top of the Terminals pane (no room for the desktop's list): Elanor's switcher (as the app
-// switcher's), the shown terminal's icon and name (`terminal-mark.tsx`) in the text's colour, as the trigger of a menu
-// listing every terminal of the session (each with its icon, its marker while it has news, where it runs or how it
-// ended, the agent's marked, the shown one checked), then Kill (Remove once ended) of the shown one, then the places a
-// new terminal opens at (`NewItems`). The marker on the trigger says another terminal has news.
+// A phone's terminal switcher, at the top of the Terminals pane (no room for the desktop's list).
+// `Switcher` renders at each screen update; the switcher itself (`SwitcherView`) is a memo component, drawn only when a
+// name or a marker changed.
 
 import { Menu, ProjectSwitcher } from "@earendil-works/elanor-react";
 import {
@@ -13,20 +11,31 @@ import {
 	useMessages,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
-import type { TerminalRow } from "./contract.ts";
+import { memo } from "react";
 import { useLocationWords } from "./location-words.ts";
 import { messages } from "./messages.ts";
 import { NewItems } from "./new-terminal.tsx";
+import type { TerminalRow } from "./own.ts";
 import styles from "./pane.module.css";
 import type { PaneControls } from "./pane-controls.ts";
-import type { TerminalListProps } from "./terminal-list.tsx";
+import { useTitles, useUnseen } from "./pane-screens.ts";
+import type { ListAnswers, TerminalListProps } from "./terminal-list.tsx";
 import { TerminalMarkIcon, UnseenMarker, useTerminalNames } from "./terminal-mark.tsx";
 
-/** The switcher (see the file's head). */
-export function Switcher({ controls, rows, screens, shown, unseen }: TerminalListProps) {
+/** What the switcher shows: the list's, with a terminal shown (a pane with none shows no switcher). */
+type SwitcherProps = TerminalListProps & { readonly shown: TerminalRow };
+
+/** The switcher (see the file's head): its answers read from the screens, drawn by the memo `SwitcherView`. */
+export function Switcher(props: SwitcherProps) {
+	const names = useTerminalNames(props.rows, useTitles());
+	const unseen = useUnseen(props.rows, props.shown.terminal);
+	return <SwitcherView {...props} names={names} unseen={unseen} />;
+}
+
+/** The switcher's trigger and menu (see the file's head). */
+const SwitcherView = memo(function SwitcherView({ controls, rows, shown, names, unseen }: SwitcherProps & ListAnswers) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
-	const names = useTerminalNames(rows, screens);
 	return (
 		<ProjectSwitcher.Root {...popup}>
 			<ProjectSwitcher.Trigger
@@ -73,10 +82,10 @@ export function Switcher({ controls, rows, screens, shown, unseen }: TerminalLis
 			</Menu.Portal>
 		</ProjectSwitcher.Root>
 	);
-}
+});
 
 /** One terminal of the menu: its icon, its name and the agent's mark, where it runs or how it ended, a check if shown. */
-function TerminalItem({
+const TerminalItem = memo(function TerminalItem({
 	controls,
 	row,
 	name,
@@ -90,7 +99,12 @@ function TerminalItem({
 	readonly unseen: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const where = useLocationWords(controls.session, row.location, controls.machines);
+	// An ended row shows how it ended, never where it ran: no words to make for it.
+	const where = useLocationWords(
+		controls.session,
+		row.run.kind === "running" ? row.location : undefined,
+		controls.machines,
+	);
 	const end =
 		row.run.kind === "ended"
 			? row.run.exitCode === null
@@ -124,4 +138,4 @@ function TerminalItem({
 			</span>
 		</Menu.Item>
 	);
-}
+});

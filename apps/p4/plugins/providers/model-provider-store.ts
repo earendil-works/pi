@@ -1,54 +1,126 @@
-// The model providers' server store keeps an opaque Secrets token and account metadata per thing. Each sign-in
-// selects a new secret; the named query each holder reads leaves out its token. Only the server resolves credentials.
+// The model providers' store on the server: an opaque Secrets token and account metadata per model provider.
+// Each sign-in selects a new secret; the named query each holder reads leaves out its token. Only the server resolves
+// credentials.
 //
-// A provider may refuse its old refresh token after rotating it. The row's lease serializes refresh across reloads,
-// and background writes outlive the caller and store object. A refresh updates only the secret it leased. Its
-// metadata updates and lease release count only while the row still selects that token. A lease of a server host
-// that is gone holds nothing; one still running never has its refresh token sent a second time.
+// A request's auth refreshes the credential under its row's lease (`stored-credential.ts`), one request at a time per
+// model provider.
+//
+// A login's own model catalog (OpenRouter's per key, a Radius login's from its gateway: `account-catalog.ts`) is a row of
+// its own table (`AccountCatalogs`), never read with the login's row: a request's auth reads the login's row, and a
+// catalog can be hundreds of models. It records the secret it was fetched with (`token`) and is saved only while the
+// login's row still selects that secret (`saveCatalog`); it counts only while it still does, so whatever selects a new
+// one (a sign-in again) leaves it behind without touching it, and a rotation, written at
+// the same token, keeps it. Rows left behind go as the store opens and with their login. Only the login's account reads
+// them (`model-provider-account.ts`), through queries of their own.
+//
+// An app-made model provider's configuration is a row of its own table (`Configs`): each setter changes it in one
+// transaction, checked whole (`checkConfig`) before it commits, under a new revision (what an edit, a sign-in at it and
+// an owner's value bind to). A stored credential is for the route it was signed in at (`signedFor`): a change of the
+// route clears it, and a request refuses one whose route differs. A key comes from Secrets (`keyFrom` `secret`), from
+// an owner's key value ("$NAME" or "!command": its text in `keyValue`, resolved per request, `provider-request.ts`), or
+// from nowhere (`none`). What went wrong resolving a request's key or header is kept in memory (`problems`), dropped by
+// any change of its key or configuration.
 
 import {
-	type Api,
-	type AuthContext,
-	type AuthResult,
 	arr,
 	BACKGROUND_CONTEXT,
+	bool,
 	type Context,
 	type Credential,
-	type CredentialStore,
+	type Ctx,
 	EpochMs,
-	epochNow,
 	eq,
+	evolveTable,
 	type FacetHost,
-	type Host,
+	gt,
 	invalid,
-	isChordError,
 	json,
-	type Model,
+	map,
 	NO_TIME,
 	nul,
+	opt,
 	type P4Principal,
 	PluginError,
 	type Provider,
 	query,
-	reportError,
-	sleep,
+	type Reference,
 	str,
 	type Tx,
 	union,
+	unknown,
+	uuidv7,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
+import { configFile, ServerRuntime, staleConfig } from "@earendil-works/p4/v1/server";
+import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
+import { Secrets, valueUnavailable, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { AccountCatalog } from "./catalog-models.ts";
+import { type CheckKind, checkConfig } from "./check-config.ts";
+import { isReference, parseConfigValue, variablesOf } from "./config-value.ts";
+import { type CredentialRow, ModelProviderTypes } from "./contract.server.ts";
 import {
-	createModels,
-	MAX_SECRET_VALUE_BYTES,
-	ModelsError,
-	SecretRecords,
-	Secrets,
-	ServerRuntime,
-	withSecret,
-} from "@earendil-works/p4/v1/server";
-import { DeviceId, ModelProviderStore, ModelProviderTypes, type ProviderChange } from "./contract.server.ts";
-import { ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
+	COMPATIBLE_TYPE,
+	type ConfigRevision,
+	type KeyProblem,
+	ModelId,
+	type PromptCache,
+	ProviderId,
+	ProviderTypeId,
+	type RequestAuth,
+	SignInMethod,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
+import { ModelsFile } from "./models-file.ts";
+import {
+	type CarriedLogin,
+	DeviceId,
+	type EffectiveSetup,
+	type KeyFrom,
+	type LoginPlace,
+	ModelProviderStore,
+	ProviderSetup,
+	type ProviderSignIn,
+	ProviderVariables,
+	Route,
+	type StoredConfig,
+	StoredHeader,
+} from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
+import { changedPromptCache } from "./prompt-cache.ts";
+import { catalogModelsOf } from "./provider-catalog.ts";
+import {
+	apisOf,
+	configRoute,
+	DEFAULT_ROUTE,
+	emptyConfig,
+	entryOf,
+	fileConfig,
+	fileKeyOf,
+	modelHeaders,
+	patchedConnection,
+	piecesOf,
+	sameRoute,
+	withHeader,
+	withModel,
+	withOverride,
+} from "./provider-config.ts";
+import {
+	keyAuth,
+	problemRefusal,
+	refusal,
+	resolveHeaders,
+	resolveValue,
+	withConfiguredAuth,
+} from "./provider-request.ts";
+import {
+	authorizeStored,
+	decodeCredential,
+	modelsOf,
+	needsSignIn,
+	RELEASED,
+	settleStored,
+	unusable,
+} from "./stored-credential.ts";
 import { Turns } from "./turns.ts";
 
 /**
@@ -56,7 +128,7 @@ import { Turns } from "./turns.ts";
  * token, when its credential was last unusable (0: it works), its model ids (`null`: all of the provider's), and
  * which server host holds it for a refresh (`""`: none).
  */
-const Rows = providersPlugin.table("model-providers", {
+export const RowsV1 = providersPlugin.table("model-providers", {
 	version: 1,
 	columns: {
 		provider: ProviderId,
@@ -70,6 +142,96 @@ const Rows = providersPlugin.table("model-providers", {
 	key: ["provider"],
 });
 
+/**
+ * Version 2: the environment variable its key follows (`variable`, `""`: none, the key used as stored; version 1's
+ * rows have none), indexed to find a variable's logins. Version 7 drops it.
+ */
+const RowsV2 = evolveTable(RowsV1, (t) =>
+	t.add("variable", str({ default: "" })).index("by_variable", ["variable", "provider"]),
+);
+
+/**
+ * Version 3: `linked` on a provider with no credential of its own (made by the Radius plugin), `signIn` only on that
+ * plugin's own credential (its thing's id as `provider`). Version 4 drops both.
+ */
+export const RowsV3 = evolveTable(RowsV2, (t) =>
+	t
+		.add("linked", bool({ default: false }))
+		.add("signIn", str({ default: "" }))
+		.index("by_sign_in", ["signIn", "provider"]),
+);
+
+/**
+ * Version 4: every row is a model provider's own login. Version 3's rows that are not (linked rows, without a token,
+ * and the Radius plugin's credential, whose token is cleared here) are left without a token, which no login has: the
+ * store deletes them as it opens (the Radius plugin keeps its credential itself, signed in again once).
+ */
+export const RowsV4 = evolveTable(RowsV3, (t) =>
+	t
+		.update({ where: (row) => gt(row.signIn, ""), set: { token: "" } })
+		.drop("linked")
+		.drop("signIn"),
+);
+
+/**
+ * Version 5: its prompt cache settings (`PromptCache`): `longCache` for the long retention, `warmCache` whether a
+ * session's worker keeps the cache warm; version 4's rows have the defaults (`DEFAULT_PROMPT_CACHE`).
+ */
+export const RowsV5 = evolveTable(RowsV4, (t) =>
+	t.add("longCache", bool({ default: false })).add("warmCache", bool({ default: true })),
+);
+
+/**
+ * Version 6: where the key comes from when not from Secrets (`keyFrom`: `secret`, version 5's rows; `config-value`, an
+ * owner's "$NAME" or "!command" in `keyValue`, its text; `none`), indexed to find the key values to follow; and the
+ * route a stored credential was signed in for (`signedFor`; absent: the default route, which every version 5
+ * credential had).
+ */
+export const RowsV6 = evolveTable(RowsV5, (t) =>
+	t
+		.add("keyFrom", str<KeyFrom>({ default: "secret" }))
+		.add("keyValue", str({ default: "" }))
+		.add("signedFor", opt(json(Route, { version: 1 })))
+		.index("by_key_from", ["keyFrom", "provider"]),
+);
+
+/**
+ * Version 7: no login follows a variable: `variable` goes with its index `by_variable`, and a login that followed one
+ * keeps the key it last took, used as stored from now on.
+ */
+export const Rows = evolveTable(RowsV6, (t) => t.drop("variable"));
+
+/**
+ * An app-made provider's configuration (a kept one's is its file entry): JSON records, checked at each write by
+ * `checkConfig`; `revision` a uuidv7 per write (the JSON editor, Sign in and owners' values bind to it); `hasValues`
+ * whether a header is an owner's value, indexed so the variables to follow are a keyed read.
+ */
+const Configs = providersPlugin.table("configs", {
+	version: 1,
+	columns: {
+		provider: ProviderId,
+		connection: json(map(unknown()), { version: 1 }),
+		headers: json(arr(StoredHeader), { version: 1 }),
+		models: json(arr(map(unknown())), { version: 1 }),
+		overrides: json(map(map(unknown())), { version: 1 }),
+		// A table column takes no length bound: `ConfigRevision` without its `max`.
+		revision: str<ConfigRevision>(),
+		hasValues: bool(),
+	},
+	key: ["provider"],
+	indexes: { by_values: ["hasValues", "provider"] },
+});
+
+/** How long one request may wait for its key and headers in all: its turn, the variables, each command. */
+const REQUEST_BUDGET_MS = 15_000;
+
+/** Each login's own model catalog (see the file's head): its model provider, the secret it was fetched with, the catalog. */
+const AccountCatalogs = providersPlugin.table("account-catalogs", {
+	version: 1,
+	columns: { provider: ProviderId, token: str(), catalog: json(AccountCatalog, { version: 1 }) },
+	key: ["provider"],
+});
+
 /** This Pi's device id (`device`), one row (`slot` `"pi"`), made by the first sign-in that needs it. */
 const Device = providersPlugin.table("device", {
 	version: 1,
@@ -80,74 +242,83 @@ const Device = providersPlugin.table("device", {
 /** The one device row's slot. */
 const PI_SLOT = "pi";
 
-/**
- * No ambient credentials: a model provider resolves only what it stored, never the server's environment variables or
- * files (the Pi's own keys become model providers of their own).
- */
-const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
-
-/**
- * How long a model provider needing sign-in is refused at once before one request tries again: pi-ai reports a
- * refresh refusal and a network failure alike.
- */
-const RETRY_AFTER_MS = 2 * 60_000;
-
-/** Bounds waiting for an existing refresh and sets how often the waiter checks. */
-const WAIT_MS = 60_000;
-const POLL_MS = 50;
-
-/** A lease released: nobody holds the model provider. */
-const RELEASED = { holder: "" } as const;
-
-/** Whether authorization discovered that the selected credential needs sign-in again. */
-type Authorization = { needsSignIn: boolean };
-
 /** Serves `ModelProviderStore` on `host`. */
 export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 	host.serve(
 		ModelProviderStore,
 		(_params, self) => {
 			const rows = self.table(Rows);
+			const configs = self.table(Configs);
+			const file = configFile(self, ModelsFile);
+			const catalogs = self.table(AccountCatalogs);
 			const device = self.table(Device);
 			const types = self.registry(ModelProviderTypes);
 			const runtime = self.registry(ServerRuntime);
 			const secrets = self.get(Secrets, {});
-			const things = self.get(SecretRecords, {});
 			self.open(
 				async (ctx) => {
-					// Wait on the Things line for promotions already queued by cancelled sign-ins.
-					await things.pending({}, ctx);
-					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
-						let after: string | undefined;
-						do {
-							const bindings = await things.secrets.ofThing.page({ thing: provider }, 50, ctx, { after });
-							for (const binding of bindings.items) {
-								if (binding.token !== token) await secrets.remove(binding, ctx);
+					// Every secret of a provider but its own goes (one a sign-in cancelled meanwhile put too); a provider whose
+					// key is not a stored one keeps none. A stored key's row without a token is one of version 3's that was
+					// no login (see `RowsV4`), its secrets not the store's.
+					const noLogins: ProviderId[] = [];
+					for await (const { provider, token, keyFrom } of rows.rows(query(Rows), ctx)) {
+						if (token !== "") await secrets.keepOnly({ thing: provider, tokens: [token] }, ctx);
+						else if (keyFrom === "secret") noLogins.push(provider);
+						else await secrets.keepOnly({ thing: provider }, ctx);
+					}
+					if (noLogins.length > 0) {
+						await self.tx(async (tx) => {
+							for (const provider of noLogins) {
+								tx.delete(rows, { provider });
+								tx.delete(configs, { provider });
 							}
-							after = bindings.next;
-						} while (after !== undefined);
+						}, ctx);
+					}
+					// A catalog left behind (of a secret no longer selected, or of a login gone) goes: a login's own few.
+					const stale: ProviderId[] = [];
+					for await (const { provider, token } of catalogs.rows(query(AccountCatalogs), ctx)) {
+						if ((await read(provider, ctx))?.token !== token) stale.push(provider);
+					}
+					if (stale.length > 0) {
+						await self.tx(async (tx) => {
+							for (const provider of stale) tx.delete(catalogs, { provider });
+						}, ctx);
 					}
 				},
 				() => {},
+			);
+			/** What went wrong at each provider's last request, as `problems` answers it (memory only). */
+			const problems = self.writable<Readonly<Record<string, { problem: KeyProblem; revision: ConfigRevision }>>>(
+				{},
 			);
 			const turns = new Turns();
 			const read = (provider: ProviderId, context: Context) =>
 				self.tx((tx: Tx) => tx.get(rows, { provider }), context);
 			type ProviderRow = NonNullable<Awaited<ReturnType<typeof read>>>;
-			const credentialOf = async (row: ProviderRow, authorization: Authorization, context: Context) => {
-				try {
-					return await withSecret(secrets, { thing: row.provider, token: row.token }, decodeCredential, context);
-				} catch (error) {
-					if (
-						error instanceof PluginError &&
-						(error.code === "pi.secrets.item-missing" ||
-							error.code === "pi.secrets.item-unreadable" ||
-							error.code === providersPlugin.id("credential-invalid"))
-					) {
-						authorization.needsSignIn = true;
-					}
-					throw error;
-				}
+			/** A request's reading of its provider: its row, its configuration, a kept one's file key (none: `undefined`). */
+			type Snapshot = {
+				readonly row: ProviderRow;
+				readonly config: StoredConfig;
+				readonly fileKey: string | undefined;
+			};
+			/** Model provider `provider`'s row and configuration (none set: `emptyConfig`), read together. */
+			const snapshot = (provider: ProviderId, context: Context) =>
+				self.tx(async (tx: Tx) => {
+					const row = await tx.get(rows, { provider });
+					return { row, config: configIn(await tx.get(configs, { provider }), provider) };
+				}, context);
+			/** Model provider `provider`'s setup now (`ProviderSetup`: a back-reference, taken per call). */
+			const setupOf = async (provider: ProviderId, ctx: Ctx<P4Principal>) =>
+				(await ctx.get(ProviderSetup, { provider })).setup.value;
+			/** Refuses a commit made from models.json's state `generation` once a newer state is there. */
+			const fenced = (generation: number) => {
+				if (!file.current(generation)) throw staleConfig(ModelsFile.name);
+			};
+			/** Drops model provider `provider`'s request problem: its key or configuration changed. */
+			const dropProblem = (provider: ProviderId) => {
+				if (!Object.hasOwn(problems.value, provider)) return;
+				const { [provider]: _dropped, ...others } = problems.value;
+				problems.set(others);
 			};
 			/** pi-ai's provider `providerType`, loaded at its first use (the registry's entry keeps it). */
 			const providerOf = async (providerType: ProviderTypeId): Promise<Provider> => {
@@ -161,132 +332,41 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					throw new PluginError(providersPlugin.id("provider-failed"), "providers: its provider could not load");
 				}
 			};
-			/** Changes metadata only while the model provider still selects the secret the writer used. */
-			const settle = (provider: ProviderId, expectedToken: string, change: ProviderChange, context: Context) =>
-				self.tx(async (tx) => {
-					if ((await tx.get(rows, { provider }))?.token !== expectedToken) return false;
-					tx.update(rows, { provider }, change);
-					return true;
-				}, context);
-			/** A rotation that outlives this store is settled by its successor, without the caller's context. */
-			const ifStill = async (
-				host: Host<P4Principal>,
-				provider: ProviderId,
-				expectedToken: string,
-				change: ProviderChange,
-			) => {
-				try {
-					return await settle(provider, expectedToken, change, BACKGROUND_CONTEXT);
-				} catch (error) {
-					if (!isChordError(error, "released") && !isChordError(error, "unavailable")) throw error;
-					return host.root(
-						async (ctx) =>
-							(await ctx.get(ModelProviderStore, {})).settle({ provider, expectedToken, change }, ctx),
-						BACKGROUND_CONTEXT,
-					);
-				}
+			/** Model provider `provider`'s row as `authorizeStored` and `settleStored` change it. */
+			const credentialRow = (provider: ProviderId): CredentialRow => {
+				const { host } = runtime.value;
+				return {
+					secrets,
+					host,
+					step: (decide, context) =>
+						self.tx(async (tx) => {
+							const found = await tx.get(rows, { provider });
+							const { change, answer } = decide(found && { ...found, thing: provider });
+							if (change !== undefined) tx.update(rows, { provider }, change);
+							return answer;
+						}, context),
+					settleLater: (token, change) =>
+						host.root(
+							async (ctx) =>
+								(await ctx.get(ModelProviderStore, {})).settle({ provider, expectedToken: token, change }, ctx),
+							BACKGROUND_CONTEXT,
+						),
+					// Read at a rotation only: its row says which provider's catalog.
+					models: async (ctx) => {
+						const found = await read(provider, ctx);
+						return found === undefined ? [] : catalogModelsOf(found.providerType, ctx);
+					},
+				};
 			};
-			/** Leases the selected secret, waiting for a refresh of this host (including one across reload). */
-			const lease = async (provider: ProviderId, expectedToken: string, context: Context) => {
-				const me = runtime.value.host.incarnation;
-				const until = performance.now() + WAIT_MS;
-				for (;;) {
-					const leased = await self.tx(async (tx) => {
-						const row = await tx.get(rows, { provider });
-						if (row?.token !== expectedToken) return { kind: "changed" } as const;
-						if (cooling(row.failedAt)) return { kind: "cooling" } as const;
-						if (row.holder === me) return { kind: "held" } as const;
-						tx.update(rows, { provider }, { holder: me });
-						return { kind: "leased", row } as const;
-					}, context);
-					if (leased.kind !== "held") return leased;
-					if (performance.now() >= until) return { kind: "busy" } as const;
-					await sleep(POLL_MS, context);
+			const signedIn = async (providerType: ProviderTypeId, credential: Credential, ctx: Ctx<P4Principal>) => {
+				// A compatible endpoint's key has no pi-ai provider: its models are its configuration's.
+				if (providerType === COMPATIBLE_TYPE) {
+					return { method: credential.type, models: null, failedAt: NO_TIME, ...RELEASED };
 				}
-			};
-			/** The credential selected when this authorization started, read again under the lease for refresh. */
-			const credentialsOf = (
-				host: Host<P4Principal>,
-				selected: ProviderRow,
-				pi: Provider,
-				authorization: Authorization,
-				context: Context,
-			): CredentialStore => ({
-				read: async () => {
-					try {
-						return await credentialOf(selected, authorization, context);
-					} catch (error) {
-						if (authorization.needsSignIn) {
-							authorization.needsSignIn = false;
-							authorization.needsSignIn = await settle(
-								selected.provider,
-								selected.token,
-								{ failedAt: epochNow() },
-								context,
-							);
-						}
-						throw error;
-					}
-				},
-				list: async () => [{ providerId: pi.id, type: selected.method }],
-				modify: async (_provider, fn) => {
-					const { provider, token } = selected;
-					const leased = await lease(provider, token, context);
-					if (leased.kind === "cooling") {
-						authorization.needsSignIn = true;
-						throw new Error("providers: the credential needed sign-in a moment ago");
-					}
-					// Neither a superseded sign-in nor waiting too long means the account needs a sign-in.
-					if (leased.kind === "changed") throw new Error("providers: the credential changed");
-					if (leased.kind === "busy") throw new Error("providers: a refresh of this model provider still runs");
-					let result: Credential;
-					let change: ProviderChange = RELEASED;
-					try {
-						const current = await credentialOf(leased.row, authorization, context);
-						let next: Credential | undefined;
-						try {
-							next = await fn(current);
-						} catch (error) {
-							authorization.needsSignIn = true;
-							throw error;
-						}
-						result = next ?? current;
-						if (next !== undefined) {
-							const models = rotatedModels(provider, pi, next, context);
-							// The caller or old store may be gone. Save a rotated refresh token before releasing its lease.
-							await replaceCredential(host, leased.row, next);
-							change = {
-								...RELEASED,
-								method: next.type,
-								...(models === undefined ? {} : { models }),
-								failedAt: NO_TIME,
-							};
-						}
-					} catch (error) {
-						// A failed read or refresh needs sign-in; a vault refusal only releases the lease.
-						const settled = await ifStill(
-							host,
-							provider,
-							token,
-							authorization.needsSignIn ? { ...RELEASED, failedAt: epochNow() } : RELEASED,
-						);
-						if (!settled) authorization.needsSignIn = false;
-						throw error;
-					}
-					if (!(await ifStill(host, provider, token, change))) {
-						throw new Error("providers: the credential changed");
-					}
-					return result;
-				},
-				delete: async () => {
-					throw new Error("providers: a model provider is removed through its store");
-				},
-			});
-			const signedIn = async (providerType: ProviderTypeId, credential: Credential) => {
 				const pi = await providerOf(providerType);
 				let models: ModelId[] | null;
 				try {
-					models = modelsOf(pi, credential);
+					models = await modelsOf(pi, credential, () => catalogModelsOf(providerType, ctx));
 				} catch {
 					throw new PluginError(
 						providersPlugin.id("models-failed"),
@@ -295,242 +375,719 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				}
 				return { method: credential.type, models, failedAt: NO_TIME, ...RELEASED };
 			};
+			/**
+			 * Saves a finished sign-in and selects it in this writer (T1), for the route the configuration gives now
+			 * (`signedFor`), while the key source is still the one read before it was saved. A replace may not recreate a
+			 * missing row and needs the default route; a sign-in at a revision needs the configuration still at it.
+			 */
+			const selectSignIn = async (
+				mode: SignInMode,
+				{ provider, providerType, person, attempt, flow }: ProviderSignIn,
+				context: Ctx<P4Principal>,
+			) => {
+				const allowed = (row: ProviderRow | undefined) =>
+					mode.kind === "create" ? row === undefined : row?.providerType === providerType;
+				const refused = () =>
+					invalid(
+						"args",
+						mode.kind === "create"
+							? "providers: this model provider already has a credential"
+							: "providers: this model provider cannot sign in again",
+					);
+				const before = await read(provider, context);
+				if (!allowed(before)) throw refused();
+				// A kept provider's sign-in is for its file's entry, in force and declaring no key; a make has no setup yet.
+				const kept = mode.kind === "create" ? undefined : keptSetup(await setupOf(provider, context));
+				if (kept?.kind === "pending") throw refusal("kept-pending", provider, kept.reason);
+				if (kept !== undefined && fileKeyOf(kept) !== undefined) {
+					throw refusal("key-in-file", provider, messages.message("keyInFile", ModelsFile.name));
+				}
+				const { token, metadata } = await saveSignInCredential(
+					{ person, attempt, flow, thing: provider, binding: "unbound" },
+					// The matched provider flow supplies pi-ai's credential, including account-specific fields.
+					async (credential) => ({
+						value: credential,
+						metadata: await signedIn(providerType, credential as Credential, context),
+					}),
+					context,
+				);
+				const selected = await self.tx(async (tx): Promise<Selection> => {
+					const row = await tx.get(rows, { provider });
+					if (!allowed(row)) return { kind: "refused", error: refused() };
+					const made = mode.kind === "create" ? mode.connection : undefined;
+					const config =
+						made === undefined
+							? configIn(await tx.get(configs, { provider }), provider)
+							: { ...emptyConfig(provider), connection: made, revision: uuidv7() as ConfigRevision };
+					if (made !== undefined) tx.put(configs, { ...config, hasValues: false });
+					// A kept provider's route and revision are its file entry's, the state it was read from current at the commit.
+					if (kept !== undefined) tx.check(() => fenced(kept.generation));
+					const route = kept === undefined ? configRoute(config) : kept.route;
+					const revision = kept === undefined ? config.revision : kept.revision;
+					const meanwhile =
+						(row !== undefined && before !== undefined && !sameKeySource(row, before)) ||
+						(mode.kind === "replace" && !sameRoute(route, DEFAULT_ROUTE)) ||
+						(mode.kind === "at" && revision !== mode.revision);
+					if (meanwhile) return { kind: "refused", error: changedMeanwhile(provider) };
+					const selection = {
+						token,
+						...metadata,
+						keyFrom: "secret" as const,
+						keyValue: "",
+						...(sameRoute(route, DEFAULT_ROUTE) ? {} : { signedFor: route }),
+					};
+					if (row === undefined) tx.put(rows, { provider, providerType, ...selection });
+					else tx.put(rows, { ...withoutRoute(row), ...selection });
+					// The displaced token is the one we saw in this transaction, not the one before the vault write.
+					return { kind: "selected", previous: row?.token };
+				}, context);
+				// An interrupted call can have committed. Only an explicit refusal deletes the candidate here;
+				// reopening the store reconciles against the actual selection.
+				if (selected.kind === "refused") {
+					await secrets.remove({ thing: provider, token }, context).catch(() => undefined);
+					throw selected.error;
+				}
+				if (selected.previous !== undefined && selected.previous !== "") {
+					await secrets.remove({ thing: provider, token: selected.previous }, context).catch(() => undefined);
+				}
+				dropProblem(provider);
+				return null;
+			};
+			/** The kind of check model provider `provider`'s configuration gets: its pi-ai provider's, or a compatible one's. */
+			const checkKindOf = async (provider: ProviderId, context: Context): Promise<CheckKind> => {
+				const row = await read(provider, context);
+				if (row === undefined) throw noProvider(provider);
+				if (row.providerType === COMPATIBLE_TYPE) return { kind: "compatible" };
+				const pi = await providerOf(row.providerType);
+				return { kind: "built-in", providerType: row.providerType, apis: apisOf(pi) };
+			};
+			/**
+			 * Changes model provider `provider`'s configuration by `step` in one transaction (T2, T4a, T4b), checked whole
+			 * before it commits, under a new revision; answers it as committed. A key value given (`step.keyValue`) becomes
+			 * the key; a changed route clears a stored credential (`clearedKey`); either way the old secret goes after the
+			 * commit.
+			 */
+			const configure = async (
+				provider: ProviderId,
+				step: ConfigStep,
+				context: Ctx<P4Principal>,
+			): Promise<StoredConfig> => {
+				// A kept provider's configuration is its file entry's alone.
+				if (keptSetup(await setupOf(provider, context)) !== undefined) {
+					throw refusal("kept-field", provider, messages.message("keptField", ModelsFile.name));
+				}
+				const kind = await checkKindOf(provider, context);
+				const done = await self.tx(async (tx) => {
+					const row = await tx.get(rows, { provider });
+					if (row === undefined) throw noProvider(provider);
+					const config = configIn(await tx.get(configs, { provider }), provider);
+					if (step.expected !== undefined && config.revision !== step.expected) throw changedMeanwhile(provider);
+					if (!step.owner && ownersOnly(row, config)) {
+						throw refusal("owners-only", provider, messages.message("ownersOnly"));
+					}
+					const next = step.change(config);
+					const checked = checkConfig(kind, entryOf(next), { kind: "app" });
+					if (checked.kind === "refused") {
+						throw invalid("args", `providers: ${provider}: its configuration is refused`, {
+							message: checked.reason,
+						});
+					}
+					const written: StoredConfig = { ...next, revision: uuidv7() as ConfigRevision };
+					tx.put(configs, { ...written, hasValues: written.headers.some(({ kind }) => kind === "config-value") });
+					if (step.keyValue !== undefined) {
+						tx.put(rows, { ...clearedKey(row), keyFrom: "config-value", keyValue: step.keyValue });
+						return { written, removed: row.token };
+					}
+					if (sameRoute(configRoute(config), configRoute(next)) || row.keyFrom !== "secret") {
+						return { written, removed: "" };
+					}
+					tx.put(rows, clearedKey(row));
+					return { written, removed: row.token };
+				}, context);
+				if (done.removed !== "") {
+					// Cleanup can't undo the change; reopening the store reconciles a secret left over.
+					await secrets.remove({ thing: provider, token: done.removed }, context).catch(() => undefined);
+				}
+				dropProblem(provider);
+				return done.written;
+			};
+			/**
+			 * One request's auth for model provider `provider` (`model`: its headers too; `revision`: bound to that
+			 * configuration revision), within one budget for everything it waits on: its turn, variables, commands.
+			 */
+			const request = async (
+				provider: ProviderId,
+				model: ModelId | undefined,
+				revision: ConfigRevision | undefined,
+				ctx: Ctx<P4Principal>,
+			): Promise<RequestAuth> => {
+				const budget = withAbortSignal(AbortSignal.timeout(REQUEST_BUDGET_MS), ctx);
+				// Set: `withAbortSignal` gives it one.
+				const signal = budget.abortSignal!;
+				try {
+					return await turns.run(provider, () => resolveRequest(provider, model, revision, budget, ctx), signal);
+				} catch (error) {
+					if (signal.aborted && ctx.abortSignal?.aborted !== true) {
+						throw refusal("key-slow", provider, messages.message("keySlow"));
+					}
+					throw error;
+				}
+			};
+			/**
+			 * `request`'s work in its turn: the key and headers resolved from the row and configuration read before, then
+			 * read again: another revision is `stale`; another key source (a sign-in, a new key value, a rotation to a new
+			 * secret) resolves once more, then `key-switched`. A problem resolving is kept (`problems`) and refused.
+			 */
+			const resolveRequest = async (
+				provider: ProviderId,
+				model: ModelId | undefined,
+				revision: ConfigRevision | undefined,
+				budget: Context,
+				ctx: Ctx<P4Principal>,
+			): Promise<RequestAuth> => {
+				for (let tries = 0; ; tries++) {
+					const before = await bound(provider, revision, budget, ctx);
+					const outcome = await resolveFrom(before, model, budget, ctx);
+					const after = await bound(provider, revision, budget, ctx);
+					if (
+						sameKeySource(before.row, after.row) &&
+						before.fileKey === after.fileKey &&
+						before.config.revision === after.config.revision
+					) {
+						if (outcome.kind === "problem") {
+							problems.set({
+								...problems.value,
+								[provider]: { problem: outcome.problem, revision: after.config.revision },
+							});
+							throw problemRefusal(provider, outcome.problem);
+						}
+						dropProblem(provider);
+						return outcome.auth;
+					}
+					if (tries > 0) throw refusal("key-switched", provider, messages.message("keySwitched"));
+				}
+			};
+			/**
+			 * Model provider `provider`'s row and configuration (a kept one's: its file entry while in force, its key the
+			 * entry's when it declares one, `fileKey`), refused `stale` when not at `revision` (given), and while a kept
+			 * one's entry is not in force.
+			 */
+			const bound = async (
+				provider: ProviderId,
+				revision: ConfigRevision | undefined,
+				context: Context,
+				ctx: Ctx<P4Principal>,
+			): Promise<Snapshot> => {
+				const kept = keptSetup(await setupOf(provider, ctx));
+				if (kept?.kind === "pending") throw refusal("kept-pending", provider, kept.reason);
+				const { row, config: stored } = await snapshot(provider, context);
+				if (row === undefined) throw noProvider(provider);
+				const config = kept === undefined ? stored : fileConfig(provider, kept.entry, kept.revision);
+				if (revision !== undefined && config.revision !== revision) {
+					throw refusal("stale", provider, messages.message("configStale"));
+				}
+				return { row, config, fileKey: kept === undefined ? undefined : fileKeyOf(kept) };
+			};
+			/**
+			 * The auth `row` and `config` give a request for `model` (none: the provider's headers only), or the problem
+			 * resolving its key or a header met.
+			 */
+			const resolveFrom = async (
+				{ row, config, fileKey }: Snapshot,
+				model: ModelId | undefined,
+				budget: Context,
+				ctx: Ctx<P4Principal>,
+			): Promise<{ kind: "auth"; auth: RequestAuth } | { kind: "problem"; problem: KeyProblem }> => {
+				const { provider } = row;
+				// Set: `request` gave the budget one.
+				const signal = budget.abortSignal!;
+				let variables: Reference<typeof ProviderVariables> | undefined;
+				// A back-reference (the variables follow this store): taken when a value reads one.
+				const variablesNow = async () => {
+					variables ??= await ctx.get(ProviderVariables, {});
+					return variables;
+				};
+				/** One request's auth from key value `text` (a file's key, an owner's key value), or its problem. */
+				const keyValueAuth = async (text: string) => {
+					const key = await resolveValue(text, await variablesNow(), signal, budget);
+					if (key.kind === "problem") return key;
+					return {
+						kind: "auth" as const,
+						auth:
+							row.providerType === COMPATIBLE_TYPE
+								? plainKey(key.value)
+								: await keyAuth(provider, await providerOf(row.providerType), key.value, signal),
+					};
+				};
+				// The file's key, when its entry declares one, over whatever the row selects.
+				const from = fileKey === undefined ? row.keyFrom : ("file" as const);
+				let auth: RequestAuth;
+				switch (from) {
+					case "file":
+					case "config-value": {
+						const key = await keyValueAuth(from === "file" ? fileKey! : row.keyValue);
+						if (key.kind === "problem") return { kind: "problem", problem: { in: "key", ...key.problem } };
+						auth = key.auth;
+						break;
+					}
+					case "none":
+						throw needsSignIn(provider);
+					case "secret":
+						if (!sameRoute(row.signedFor, configRoute(config))) {
+							throw refusal("address-changed", provider, messages.message("addressChanged"));
+						}
+						auth =
+							row.providerType === COMPATIBLE_TYPE
+								? await storedKey(row, ctx)
+								: await authorizeStored(
+										{ ...row, thing: provider },
+										await providerOf(row.providerType),
+										credentialRow(provider),
+										ctx,
+									);
+						break;
+				}
+				const headers =
+					config.headers.length === 0
+						? ({ kind: "headers", headers: {} } as const)
+						: await resolveHeaders(config.headers, await variablesNow(), signal, budget);
+				if (headers.kind === "problem") return headers;
+				const configured = { ...headers.headers, ...(model === undefined ? {} : modelHeaders(config, model)) };
+				const authHeader = config.connection.authHeader === true;
+				return {
+					kind: "auth",
+					auth: withConfiguredAuth(
+						provider,
+						auth,
+						Object.keys(configured).length === 0 ? undefined : configured,
+						authHeader,
+					),
+				};
+			};
+			/**
+			 * A compatible endpoint's stored key as one request's auth: plain key auth, no refresh, no lease.
+			 */
+			const storedKey = async (row: ProviderRow, context: Context): Promise<RequestAuth> => {
+				const credential = await withSecret(
+					secrets,
+					{ thing: row.provider, token: row.token },
+					decodeCredential,
+					context,
+				).catch((error: unknown) => {
+					throw unusable(error) ? needsSignIn(row.provider) : error;
+				});
+				// Stored data: only its flow's API key signs a compatible endpoint in.
+				if (credential.type !== "api_key" || credential.key === undefined) throw needsSignIn(row.provider);
+				return plainKey(credential.key);
+			};
+			/**
+			 * Model provider `provider`'s credential at `token`, for a restore's carry-over; `undefined` when it can't be
+			 * used here: missing, unreadable, no longer bound, or sealed with a key this machine lacks (a restored Pi's).
+			 */
+			const readable = async (provider: ProviderId, token: string, context: Context) => {
+				try {
+					return await withSecret(secrets, { thing: provider, token }, decodeCredential, context);
+				} catch (error) {
+					if (unusable(error) || valueUnavailable(error)) return undefined;
+					throw error;
+				}
+			};
 			return {
+				problems: self.derive([problems], ([now]) => now),
 				rows: self.queries(
 					rows,
 					{
-						map: ({ provider, providerType, method, failedAt, models }) => ({
+						map: ({
 							provider,
 							providerType,
 							method,
-							status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
+							failedAt,
 							models,
-						}),
-						// The Secrets token is never read for the many holders of a model provider.
-						reads: ["provider", "providerType", "method", "failedAt", "models"],
+							longCache,
+							warmCache,
+							keyFrom,
+							keyValue,
+							signedFor,
+						}) => {
+							const key = keyFrom === "config-value" ? parseConfigValue(keyValue) : undefined;
+							return {
+								provider,
+								providerType,
+								method,
+								status: failedAt > 0 || keyFrom === "none" ? ("signInAgain" as const) : ("signedIn" as const),
+								models,
+								promptCache: promptCacheOf(longCache, warmCache),
+								keyFrom,
+								keyVariables: key === undefined ? [] : variablesOf(key),
+								keyCommand: key?.kind === "command",
+								...(signedFor === undefined ? {} : { signedFor }),
+							};
+						},
+						// The Secrets token is never read for the many holders of a model provider; a key value's text is
+						// read only to tell its variables and whether it runs a command.
+						reads: [
+							"provider",
+							"providerType",
+							"method",
+							"failedAt",
+							"models",
+							"longCache",
+							"warmCache",
+							"keyFrom",
+							"keyValue",
+							"signedFor",
+						],
 					},
-					// The key.
 					{
+						// The key.
+						one: ({ provider }: { provider: ProviderId }) =>
+							query(Rows).where((row) => eq(row.provider, provider)),
+						// Index `by_key_from`: the key source fixed.
+						keyValues: (_args: Record<string, never>) =>
+							query(Rows)
+								.where((row) => eq(row.keyFrom, "config-value"))
+								.orderBy((row) => row.provider),
+					},
+				),
+				configs: self.queries(
+					configs,
+					{
+						map: ({ provider, connection, headers, models, overrides, revision }) => ({
+							provider,
+							connection,
+							headers,
+							models,
+							overrides,
+							revision,
+						}),
+					},
+					{
+						// The key.
+						one: ({ provider }: { provider: ProviderId }) =>
+							query(Configs).where((row) => eq(row.provider, provider)),
+						// Index `by_values`: the flag fixed.
+						withValues: (_args: Record<string, never>) =>
+							query(Configs)
+								.where((row) => eq(row.hasValues, true))
+								.orderBy((row) => row.provider),
+					},
+				),
+				setConnection: ({ provider, owner, patch }, ctx) =>
+					configure(
+						provider,
+						{
+							owner,
+							change: (config) => ({ ...config, connection: patchedConnection(config.connection, patch) }),
+						},
+						ctx,
+					),
+				setHeader: ({ provider, owner, name, value }, ctx) => {
+					// A plain header is a literal: a variable or a command is an owner's, set under Key.
+					if (value !== null && isReference(value)) {
+						throw refusal("owners-only", provider, messages.message("headerReference"));
+					}
+					const header = value === null ? null : ({ name, kind: "plain", value } as const);
+					return configure(
+						provider,
+						{ owner, change: (config) => ({ ...config, headers: withHeader(config.headers, name, header) }) },
+						ctx,
+					);
+				},
+				setModel: ({ provider, owner, model, definition }, ctx) => {
+					if (definition !== null && definition.id !== model) {
+						throw invalid("args", `providers: ${provider}: a model's id`, {
+							message: messages.message("checkModelId", model),
+						});
+					}
+					return configure(
+						provider,
+						{ owner, change: (config) => ({ ...config, models: withModel(config.models, model, definition) }) },
+						ctx,
+					);
+				},
+				setOverride: ({ provider, owner, model, patch }, ctx) =>
+					configure(
+						provider,
+						{
+							owner,
+							change: (config) => ({ ...config, overrides: withOverride(config.overrides, model, patch) }),
+						},
+						ctx,
+					),
+				replaceConfig: ({ provider, owner, config: entry, revision }, ctx) =>
+					configure(provider, { owner, expected: revision, change: (config) => piecesOf(config, entry) }, ctx),
+				setKeyValue: ({ provider, keyValue, revision }, ctx) => {
+					// A literal key is typed with Sign in (into Secrets): a key value reads a variable or runs a command.
+					if (!isReference(keyValue)) {
+						throw refusal("key-value-literal", provider, messages.message("keyValueLiteral"));
+					}
+					return configure(
+						provider,
+						{ owner: true, expected: revision, keyValue, change: (config) => config },
+						ctx,
+					);
+				},
+				setHeaderValue: ({ provider, name, value, revision }, ctx) => {
+					// A literal header is a plain one (`setHeader`): a header value reads a variable or runs a command.
+					if (value !== null && !isReference(value)) {
+						throw refusal("key-value-literal", provider, messages.message("keyValueLiteral"));
+					}
+					const header = value === null ? null : ({ name, kind: "config-value", value } as const);
+					return configure(
+						provider,
+						{
+							owner: true,
+							expected: revision,
+							change: (config) => ({ ...config, headers: withHeader(config.headers, name, header) }),
+						},
+						ctx,
+					);
+				},
+				ownerValues: ({ provider }, ctx) =>
+					self.tx(async (tx) => {
+						const row = await tx.get(rows, { provider });
+						if (row === undefined) throw noProvider(provider);
+						const { headers } = configIn(await tx.get(configs, { provider }), provider);
+						return {
+							...(row.keyFrom === "config-value" ? { key: row.keyValue } : {}),
+							headers: Object.fromEntries(
+								headers.filter(({ kind }) => kind === "config-value").map(({ name, value }) => [name, value]),
+							),
+						};
+					}, ctx),
+				create: (signIn, ctx) => selectSignIn({ kind: "create" }, signIn, ctx),
+				createKept: ({ provider, providerType }, ctx) =>
+					self.tx(async (tx) => {
+						// A make tried again (its commit refused after `making`) finds the row it wrote.
+						if ((await tx.get(rows, { provider })) !== undefined) return null;
+						tx.put(rows, { provider, providerType, ...clearedKey({}) });
+						return null;
+					}, ctx),
+				settleKept: async ({ provider, generation, route }, ctx) => {
+					const removed = await self.tx(async (tx) => {
+						tx.check(() => fenced(generation));
+						const row = await tx.get(rows, { provider });
+						if (row === undefined || row.keyFrom !== "secret" || sameRoute(row.signedFor, route)) return "";
+						tx.put(rows, clearedKey(row));
+						return row.token;
+					}, ctx);
+					if (removed !== "") {
+						// Cleanup can't undo the change; reopening the store reconciles a secret left over.
+						await secrets.remove({ thing: provider, token: removed }, ctx).catch(() => undefined);
+						dropProblem(provider);
+					}
+					return null;
+				},
+				createConnected: async ({ signIn, connection }, ctx) => {
+					const checked = checkConfig({ kind: "compatible" }, connection, { kind: "app" });
+					if (checked.kind === "refused") {
+						throw invalid("args", `providers: ${signIn.provider}: its connection is refused`, {
+							message: checked.reason,
+						});
+					}
+					return selectSignIn({ kind: "create", connection }, signIn, ctx);
+				},
+				replace: (signIn, ctx) => selectSignIn({ kind: "replace" }, signIn, ctx),
+				signInAt: ({ signIn, revision }, ctx) => selectSignIn({ kind: "at", revision }, signIn, ctx),
+				setPromptCache: ({ provider, change }, ctx) =>
+					self.tx(async (tx) => {
+						const row = await tx.get(rows, { provider });
+						if (row === undefined) throw invalid("args", `providers: no model provider ${provider}`);
+						const changed = changedPromptCache(promptCacheOf(row.longCache, row.warmCache), change);
+						tx.update(rows, { provider }, { longCache: changed.retention === "long", warmCache: changed.warm });
+						return changed;
+					}, ctx),
+				remove: async ({ provider }, ctx) => {
+					await self.tx(async (tx) => {
+						tx.delete(rows, { provider });
+						tx.delete(configs, { provider });
+						tx.delete(catalogs, { provider });
+					}, ctx);
+					dropProblem(provider);
+					return null;
+				},
+				tokens: self.queries(
+					rows,
+					// One holder (the login's account): which secret the login selects, so which catalog counts.
+					{ map: ({ provider, token }) => ({ provider, token }), reads: ["provider", "token"] },
+					{
+						// The key.
 						one: ({ provider }: { provider: ProviderId }) =>
 							query(Rows).where((row) => eq(row.provider, provider)),
 					},
 				),
-				create: async ({ provider, providerType, credential }, ctx) => {
-					// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
-					const saved = credential as Credential;
-					const change = await signedIn(providerType, saved);
-					if ((await read(provider, ctx)) !== undefined) {
-						throw invalid("args", "providers: this model provider already has a credential");
-					}
-					const token = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));
-					const kept = await self.tx(async (tx) => {
-						if ((await tx.get(rows, { provider })) !== undefined) return false;
-						tx.put(rows, { provider, providerType, token, ...change });
-						return true;
-					}, ctx);
-					if (!kept) {
-						await secrets.remove({ thing: provider, token }, ctx);
-						throw invalid("args", "providers: this model provider already has a credential");
-					}
-					return null;
-				},
-				replace: async ({ provider, providerType, credential }, ctx) => {
-					const saved = credential as Credential;
-					const change = await signedIn(providerType, saved);
-					if ((await read(provider, ctx))?.providerType !== providerType) {
-						throw invalid("args", "providers: this model provider cannot sign in again");
-					}
-					const token = await writeCredential(saved, (value) => secrets.put({ thing: provider, value }, ctx));
-					// The selected token and its metadata commit together. Read the displaced token inside
-					// this transaction: another sign-in may have won while the new secret was being created.
-					const previous = await self.tx(async (tx) => {
-						const row = await tx.get(rows, { provider });
-						if (row?.providerType !== providerType) return undefined;
-						tx.update(rows, { provider }, { token, ...change });
-						return row.token;
-					}, ctx);
-					if (previous === undefined) {
-						await secrets.remove({ thing: provider, token }, ctx);
-						throw invalid("args", "providers: this model provider cannot sign in again");
-					}
-					// Cleanup cannot undo the selected credential. Reopening the store reconciles unused
-					// credentials left by interrupted sign-ins or failed cleanup.
-					await secrets.remove({ thing: provider, token: previous }, ctx).catch(() => {});
-					return null;
-				},
-				remove: ({ provider }, ctx) =>
+				catalogs: self.queries(
+					catalogs,
+					{ map: ({ provider, token, catalog }) => ({ provider, token, catalog }) },
+					{
+						// The key.
+						one: ({ provider }: { provider: ProviderId }) =>
+							query(AccountCatalogs).where((row) => eq(row.provider, provider)),
+					},
+				),
+				authorize: ({ provider }, ctx) => request(provider, undefined, undefined, ctx),
+				request: ({ provider, model, revision }, ctx) => request(provider, model, revision, ctx),
+				saveCatalog: ({ provider, token, catalog }, ctx) =>
 					self.tx(async (tx) => {
-						tx.delete(rows, { provider });
-						return null;
+						const row = await tx.get(rows, { provider });
+						if (row?.token !== token) return false;
+						tx.put(catalogs, { provider, token, catalog });
+						return true;
 					}, ctx),
-				authorize: ({ provider }, ctx) =>
-					turns.run(provider, async () => {
-						const row = await read(provider, ctx);
-						if (row === undefined) throw invalid("args", `providers: no model provider ${provider}`);
-						if (cooling(row.failedAt)) throw needsSignIn(provider);
-						const { host } = runtime.value;
-						const pi = await providerOf(row.providerType);
-						const authorization: Authorization = { needsSignIn: false };
-						const models = createModels({
-							credentials: credentialsOf(host, row, pi, authorization, ctx),
-							authContext: NO_AMBIENT,
-						});
-						models.setProvider(pi);
-						let result: AuthResult | undefined;
-						try {
-							result = await models.getAuth(pi.id);
-						} catch (error) {
-							reportError(`providers: model provider ${provider}: its request auth failed`, nameOf(error), ctx);
-							if (authorization.needsSignIn) throw needsSignIn(provider);
-							throw new PluginError(
-								providersPlugin.id("auth-failed"),
-								`providers: model provider ${provider}: its request auth failed`,
-							);
-						}
-						if (result === undefined) {
-							await settle(provider, row.token, { failedAt: epochNow() }, ctx);
-							throw needsSignIn(provider);
-						}
-						// Working again without a refresh.
-						if (row.failedAt > 0) await settle(provider, row.token, { failedAt: NO_TIME }, ctx);
-						return requestAuth(result);
-					}),
-				settle: ({ provider, expectedToken, change }, ctx) => settle(provider, expectedToken, change, ctx),
+				settle: ({ provider, expectedToken, change }, ctx) =>
+					settleStored(credentialRow(provider), expectedToken, change, ctx),
 				device: (_args, ctx) =>
 					self.tx(async (tx) => {
 						const found = await tx.get(device, { slot: PI_SLOT });
 						if (found !== undefined) return found.device;
 						// A new device id, made here once per Pi.
-						const made = crypto.randomUUID() as DeviceId;
+						const made = uuidv7() as DeviceId;
 						tx.put(device, { slot: PI_SLOT, device: made });
 						return made;
 					}, ctx),
+				logins: async ({ among }, ctx) => {
+					const found: CarriedLogin[] = [];
+					for (const provider of among) {
+						const row = await read(provider, ctx);
+						if (row === undefined || row.token === "") continue;
+						const credential = await readable(provider, row.token, ctx);
+						if (credential === undefined) continue;
+						found.push({ provider, providerType: row.providerType, credential });
+					}
+					return found;
+				},
+				placeOf: async ({ providerType, credential, among }, ctx) => {
+					// `logins` of the old Pi answered it: a credential its vault held, so pi-ai's (the carry-over sealed it
+					// on the way, the schema only says JSON).
+					const carried = credential as Credential;
+					let place: LoginPlace = { kind: "none" };
+					// The whole table, in key order: a Pi's model providers are few, and none is indexed by provider type.
+					for await (const row of rows.rows(query(Rows), ctx)) {
+						if (row.providerType !== providerType || !among.includes(row.provider)) continue;
+						const stored = row.token === "" ? undefined : await readable(row.provider, row.token, ctx);
+						if (stored === undefined) {
+							// The first that can't be used, unless a later one holds it already.
+							if (place.kind === "none") place = { kind: "signInAgain", provider: row.provider };
+						} else if (sameCredential(stored, carried)) return { kind: "holds", provider: row.provider };
+					}
+					return place;
+				},
 			};
 		},
 		{ untraced: true },
 	);
 }
 
-/** Saves a rotation through a fresh reference that outlives an old Providers object or cancelled caller. */
-async function replaceCredential(
-	host: Host<P4Principal>,
-	row: { readonly provider: ProviderId; readonly token: string },
-	credential: Credential,
-): Promise<void> {
-	await host.root(async (root) => {
-		const vault = await root.get(Secrets, {});
-		await writeCredential(credential, (value) =>
-			vault.replace({ thing: row.provider, token: row.token, value }, root),
-		);
-	}, BACKGROUND_CONTEXT);
-}
+/**
+ * How a sign-in is selected: for a new model provider (a compatible endpoint's with its connection, its first
+ * configuration), again on the default route, or at a configuration revision.
+ */
+type SignInMode =
+	| { readonly kind: "create"; readonly connection?: Readonly<Record<string, unknown>> }
+	| { readonly kind: "replace" }
+	| { readonly kind: "at"; readonly revision: ConfigRevision };
 
-const credentialDecoder = new TextDecoder("utf-8", { fatal: true });
-
-/** Reads authenticated bytes that only this store serialized. */
-function decodeCredential(value: Uint8Array): Credential {
-	try {
-		return JSON.parse(credentialDecoder.decode(value)) as Credential;
-	} catch {
-		throw new PluginError(providersPlugin.id("credential-invalid"), "providers: the stored credential is invalid");
-	}
-}
-
-/** Clears the serialized credential after Secrets settles. */
-async function writeCredential<T>(credential: Credential, write: (value: Uint8Array) => Promise<T>): Promise<T> {
-	const value = encodeCredential(credential);
-	try {
-		return await write(value);
-	} finally {
-		value.fill(0);
-	}
-}
-
-/** Bounds the byte allocation and leaves no serialized string in the waiting write. */
-function encodeCredential(credential: Credential): Uint8Array {
-	let text: string;
-	try {
-		text = JSON.stringify(credential);
-	} catch {
-		throw new PluginError(providersPlugin.id("credential-invalid"), "providers: the credential is not JSON");
-	}
-	if (Buffer.byteLength(text, "utf8") > MAX_SECRET_VALUE_BYTES) {
-		throw invalid("args", "providers: the credential is too large");
-	}
-	return Buffer.from(text, "utf8");
-}
-
-/** The ids of the models `credential`'s account has among `pi`'s (`null`: the provider says all of them). */
-function modelsOf(pi: Provider, credential: Credential): ModelId[] | null {
-	if (pi.filterModels === undefined) return null;
-	// pi-ai's model ids, each a model of this provider's: the ids are made here.
-	return pi.filterModels(pi.getModels() as readonly Model<Api>[], credential).map(({ id }) => id as ModelId);
-}
-
-/** The models of model provider `provider`'s account after rotation. A failed cut leaves the known model list alone. */
-function rotatedModels(
-	provider: ProviderId,
-	pi: Provider,
-	next: Credential,
-	context: Context,
-): ModelId[] | null | undefined {
-	try {
-		return modelsOf(pi, next);
-	} catch {
-		// Nothing of the thrown value: a provider's (its name, its text) may carry anything, or throw itself.
-		reportError(`providers: model provider ${provider}: its models`, "its provider could not tell them", context);
-		return undefined;
-	}
-}
-
-/** Whether a model provider needed sign-in a moment ago: refuse it at once during the cooldown. */
-function cooling(failedAt: EpochMs): boolean {
-	return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;
-}
-
-/** The error of a model provider that needs a sign-in again: a fixed text, never the provider's. */
-function needsSignIn(provider: ProviderId): PluginError {
-	return new PluginError(
-		providersPlugin.id("sign-in-again"),
-		`providers: model provider ${provider} needs a sign-in again`,
-		{
-			message: messages.message("signInFirst"),
-		},
-	);
-}
-
-/** pi-ai's `ModelsError` codes: fixed texts, the only part of a thrown value that is logged. */
-const CODES: ReadonlySet<unknown> = new Set([
-	"model_source",
-	"model_validation",
-	"provider",
-	"stream",
-	"auth",
-	"oauth",
-]);
+/** A sign-in's selection: made (the token it displaced), or refused (with why). */
+type Selection =
+	| { readonly kind: "selected"; readonly previous: string | undefined }
+	| { readonly kind: "refused"; readonly error: Error };
 
 /**
- * A thrown value as the log may name it: pi-ai's `ModelsError` by its code, anything else as an error. A provider's
- * error (its name, its text) may carry what its server answered, access or refresh tokens among it, and its fields may throw.
+ * A configuration change: who makes it (`owner`), the revision it is bound to (`expected`, none: the current one), the
+ * new configuration made from the current one (`change`), and an owner's key value it sets (`keyValue`).
  */
-export function nameOf(error: unknown): string {
-	try {
-		if (error instanceof ModelsError && CODES.has(error.code)) return `ModelsError(${error.code})`;
-	} catch {
-		// A provider's value whose field throws: named as any other.
-	}
-	return "an error";
+type ConfigStep = {
+	readonly owner: boolean;
+	readonly expected?: ConfigRevision;
+	readonly keyValue?: string;
+	readonly change: (config: StoredConfig) => StoredConfig;
+};
+
+/** A stored configuration row as the configuration it is (`emptyConfig` when none). */
+function configIn(
+	row: (StoredConfig & { readonly hasValues: boolean }) | undefined,
+	provider: ProviderId,
+): StoredConfig {
+	if (row === undefined) return emptyConfig(provider);
+	const { hasValues: _hasValues, ...config } = row;
+	return config;
 }
 
-/** pi-ai's request auth as the contract carries it: absent fields left out. */
-function requestAuth({ auth, env, source }: AuthResult): RequestAuth {
+/** Whether two rows take their key from the same place: the same source, key value and stored secret. */
+function sameKeySource(
+	a: { readonly keyFrom: KeyFrom; readonly keyValue: string; readonly token: string },
+	b: { readonly keyFrom: KeyFrom; readonly keyValue: string; readonly token: string },
+): boolean {
+	return a.keyFrom === b.keyFrom && a.keyValue === b.keyValue && a.token === b.token;
+}
+
+/** Whether only owners change a provider: its key or a header is an owner's value. */
+function ownersOnly(row: { readonly keyFrom: KeyFrom }, config: StoredConfig): boolean {
+	return row.keyFrom === "config-value" || config.headers.some(({ kind }) => kind === "config-value");
+}
+
+/** `row` without its stored credential (T2): no key, no source, no route, no lease; a sign-in is needed. */
+function clearedKey<R extends { readonly signedFor?: Route }>(row: R) {
 	return {
-		auth: {
-			...(auth.apiKey === undefined ? {} : { apiKey: auth.apiKey }),
-			...(auth.headers === undefined ? {} : { headers: auth.headers }),
-			...(auth.baseUrl === undefined ? {} : { baseUrl: auth.baseUrl }),
-		},
-		...(env === undefined ? {} : { env }),
-		...(source === undefined ? {} : { source }),
+		...withoutRoute(row),
+		token: "",
+		keyFrom: "none" as const,
+		keyValue: "",
+		failedAt: NO_TIME,
+		holder: "",
+		method: "api_key" as const,
+		models: null,
 	};
+}
+
+/** `row` without `signedFor`: a put of it clears the column. */
+function withoutRoute<R extends { readonly signedFor?: Route }>(row: R): Omit<R, "signedFor"> {
+	const { signedFor: _signedFor, ...rest } = row;
+	return rest;
+}
+
+/** The refusal of a change made against a configuration or key that changed meanwhile. */
+function changedMeanwhile(provider: ProviderId): Error {
+	return refusal("changed-meanwhile", provider, messages.message("changedMeanwhile"));
+}
+
+/** The refusal of a model provider the store has no row of. */
+function noProvider(provider: ProviderId): Error {
+	return invalid("args", `providers: no model provider ${provider}`);
+}
+
+/** `setup` when it is a kept provider's (`file` or `pending`); `undefined` for an app-made one or none. */
+function keptSetup(setup: EffectiveSetup) {
+	return setup.kind === "file" || setup.kind === "pending" ? setup : undefined;
+}
+
+/** Key `key` as one request's plain key auth (a compatible endpoint's). */
+function plainKey(key: string): RequestAuth {
+	return { auth: { apiKey: key }, source: "configured key" };
+}
+
+/** A row's prompt cache settings, from its columns. */
+function promptCacheOf(longCache: boolean, warmCache: boolean): PromptCache {
+	return { retention: longCache ? "long" : "short", warm: warmCache };
+}
+
+/**
+ * Whether two credentials are the same login: the same API key with the same provider-scoped settings (`env`: an AWS
+ * profile, a Cloudflare account; Bedrock's profiles hold no key), or the same OAuth refresh token (an OAuth login's
+ * access token changes at each refresh). An OAuth credential without a refresh token (OpenRouter's: its access token
+ * is a lasting key) compares by its access token. Field by field, never serialized.
+ */
+function sameCredential(a: Credential, b: Credential): boolean {
+	if (a.type === "api_key") return b.type === "api_key" && a.key === b.key && sameEnv(a.env ?? {}, b.env ?? {});
+	if (b.type !== "oauth") return false;
+	if (a.refresh !== "" || b.refresh !== "") return a.refresh === b.refresh;
+	return a.access === b.access;
+}
+
+/** Whether two credentials' provider-scoped settings hold the same values under the same names. */
+function sameEnv(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+	const names = Object.keys(a);
+	return (
+		names.length === Object.keys(b).length && names.every((name) => Object.hasOwn(b, name) && a[name] === b[name])
+	);
 }

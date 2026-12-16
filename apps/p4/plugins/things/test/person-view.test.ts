@@ -1,29 +1,32 @@
-// The person page (`person-view.tsx`, the view `pi.things.person`) in a browser, hosted as a host's tab
-// shows it (the components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who
-// sees a person in Team's people sees their name and where they come from, an owner marked Owner (also on their own
-// page, once); the person themself and the owners see their details (`PersonDetails`); a guest (a Viewer by invite)
-// sees a member through a group as anyone present does; on their own page the person gets "You", Rename (the header
-// follows by key) and the way to `/me`; the page holds `Person` only for the person themself or an owner. At both widths, light and dark. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The person page (`person-view.tsx`, the view `pi.things.person`) in a browser, hosted as a host's tab shows it (the
+// components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who sees a person
+// in Team's people sees their name, the person themself and the owners their details (`PersonDetails`), one run per
+// page person; an owner on another's page Make owner (`OwnerAct`), the header marked Owner live once made; a guest (a
+// Viewer by invite) sees a member through a group as anyone present does; on their own page the person gets "You",
+// Rename (the header follows by key) and their account rows (Sign-ins: the person's own modal route at its sign-ins,
+// over this page; the probe's page draws no chrome, so only its address is checked); the page holds `Person` only for
+// the person themself or an owner; where a person comes from is named by the located path (no names hold), their groups'
+// managers in one names hold. An owner's page and its mark, a row from above, and the details' one `Person` hold naming
+// the groups: `person-view.stand-ins.test.tsx`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type GroupId } from "@earendil-works/p4/v1";
-import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
 import {
+	EVERY_ROLE,
 	gatedFrames,
-	onEveryPage,
-	pageWorld,
-	recordFrames,
+	onPages,
+	press,
 	releaseFrames,
-	sentFrames,
 	sentHolds,
-} from "./page-world.ts";
-import { marksNoAccess } from "./share-page.ts";
+	THINGS_PROBE,
+} from "../../../test/page-tools.ts";
 
 describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
-	onEveryPage("person-page", async (w, role) => {
+	onPages("person-page", EVERY_ROLE, async (w, role) => {
 		const leo = await w.person("Leo");
 		await w.recordFrames();
 		await w.probe("person", { p: leo });
@@ -39,35 +42,18 @@ describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 		}
 		// Only Leo renames Leo.
 		assert.ok(await w.gone("[data-things-rename-open]"));
-		assert.ok(await w.gone("[data-things-person-account]"));
+		assert.ok(await w.gone('[data-things-account-row="sign-ins"]'));
 	});
 });
 
 describe("a person's own page", { skip: BROWSER_SKIP }, () => {
-	// ERNDL-1476: the details' hold names the person's groups, so its first answer carries them.
-	it("holds Person naming their groups: no follow of its own", async () => {
-		const w = await pageWorld();
-		try {
-			const me = w.page.as.person;
-			await recordFrames(w.page);
-			await w.probe("person", { p: me });
-			await w.shows("[data-things-person-groups]");
-			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "pi.things.person");
-			assert.ok(hold !== undefined);
-			const follows = (await sentFrames(w.page)).filter((frame) => frame.kind === "follow" && frame.id === hold.id);
-			assert.deepEqual(follows, []);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("shows You, Rename (the header follows by key) and the way to their sign-ins", async () => {
-		const w = await pageWorld();
+	it("shows You, Rename (the header follows by key) and the way to their sign-ins among their account rows", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const me = w.page.as.person;
 			await w.probe("person", { p: me });
 			await w.shows(`[data-things-person="${me}"] [data-things-person-mark="you"]`);
-			await w.shows("[data-things-person-account]");
+			await w.shows('[data-things-account-row="sign-ins"]');
 			await w.page.browser.click("[data-things-person] [data-things-rename-open]");
 			await w.page.browser.wait(`document.querySelector("[data-things-rename]") === document.activeElement`);
 			await w.page.browser.evaluate(`document.querySelector("[data-things-rename]").select()`);
@@ -76,12 +62,13 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(
 				`document.querySelector("[data-things-person] [data-things-name]")?.textContent.startsWith("Anna Maria")`,
 			);
-			const name = await w.store(
-				async (store, ctx) => (await store.persons.one.page({ person: me }, 1, ctx)).items[0]?.name,
-			);
+			const name = await w.store(async (store, ctx) => (await store.person(me, ctx))?.name);
 			assert.equal(name, "Anna Maria");
-			await w.page.browser.click("[data-things-person-account]");
-			await w.page.browser.wait(`location.pathname === "/me"`);
+			const page = await w.page.browser.evaluate<string>("location.pathname + location.search");
+			await w.page.browser.click('[data-things-account-row="sign-ins"]');
+			await w.page.browser.wait(
+				`location.pathname + location.search === ${JSON.stringify(`${page}&modal=pi.chrome.me/sign-ins`)}`,
+			);
 			assert.deepEqual(w.page.browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -89,52 +76,36 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens an owner's page for a member, marked Owner, without their details", async () => {
-		const w = await pageWorld();
+	it("offers an owner Make owner on another person's page, its header marked Owner live; no act for anyone else", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
-			const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
-			await w.probe("person", { p: owner });
-			await w.shows(`[data-things-person="${owner}"] [data-things-person-mark="owner"]`);
-			await w.shows(`[data-things-person="${owner}"] [data-things-from="above"]`);
-			assert.ok(await w.gone("[data-things-person-details]"));
+			const kim = await w.person("Kim", w.team);
+			await w.probe("person", { p: kim });
+			await press(w, `[data-things-person-acts="${kim}"] [data-things-person-owner="make"]`);
+			await w.shows(`[data-things-set-owner="make"]`);
+			await press(w, "[data-things-confirm-go]");
+			await w.shows(`[data-things-person="${kim}"] [data-things-person-mark="owner"]`);
+			await w.shows(`[data-things-person-acts="${kim}"] [data-things-person-owner="remove"]`);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();
 		}
-	});
-
-	it("marks an owner's own page Owner once: in the header, not in their details", async () => {
-		const w = await pageWorld({ as: "owner" });
+		const member = await pageWorld({ plugins: [THINGS_PROBE], as: "admin" });
 		try {
-			const me = w.page.as.person;
-			await w.probe("person", { p: me });
-			await w.shows(`[data-things-person="${me}"] [data-things-person-mark="owner"]`);
-			await w.shows(`[data-things-person-details="${me}"] [data-things-person-groups]`);
-			const owners = `[...document.querySelectorAll("[data-things-person] *")]
-				.filter((e) => e.children.length === 0 && e.textContent === "Owner").length`;
-			assert.equal(await w.page.browser.evaluate(owners), 1);
-			assert.deepEqual(w.page.browser.errors, []);
+			const leo = await member.person("Leo", member.team);
+			await member.probe("person", { p: leo });
+			await member.page.browser.wait(
+				`document.querySelector("[data-things-person] [data-things-name]")?.textContent === "Leo"`,
+			);
+			assert.ok(await member.gone("[data-things-person-owner]"), "an Admin who is no owner gets no act");
 		} finally {
-			await w.close();
-		}
-	});
-
-	it("names a person with a role from above where it comes from", async () => {
-		const w = await pageWorld({ as: "admin" });
-		try {
-			const leo = await w.person("Leo", w.pi);
-			await w.probe("person", { p: leo });
-			await w.shows(`[data-things-person="${leo}"] [data-things-from="above"]`);
-			assert.equal(await marksNoAccess(w), false, 'no "no access" mark');
-			assert.deepEqual(w.page.browser.errors, []);
-		} finally {
-			await w.close();
+			await member.close();
 		}
 	});
 
 	it("follows a rename made while its Person hold is on its way, and one made after its link dropped", async () => {
 		// Astra, ERNDL-1273 round 1 (held up; kept as a test).
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			const leo = await w.person("Leo");
 			const browser = w.page.browser;
@@ -176,7 +147,7 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("opens for a member of Team, through Kids, and goes Not available live as he leaves Kids", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const { kids, leo } = await throughKids(w);
 			await w.probe("person", { p: leo });
@@ -196,7 +167,7 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("shows a guest a member through a group as anyone present (anyone with a role sees the people list)", async () => {
-		const w = await pageWorld({ as: "guest" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "guest" });
 		try {
 			const { kids, leo } = await throughKids(w);
 			await w.probe("person", { p: leo });
@@ -208,7 +179,7 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 
 	it("follows memberships, role rows and None rows on the open page: the nearer group row, then key, wins", async () => {
 		// Astra, ERNDL-1273 round 2 (held up; kept as a test).
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const [a, z] = [await w.group("First", w.pi), await w.group("Second", w.pi)].sort() as [GroupId, GroupId];
 			const pat = await w.store((store, ctx) =>
@@ -258,6 +229,52 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 			await w.role({ kind: "person", person: pat }, "editor", { workspace: w.team });
 			await w.shows(`[data-things-person="${pat}"]`);
 			assert.ok(await w.gone("[data-things-person-through]"));
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("naming where a person comes from and who manages their groups", { skip: BROWSER_SKIP }, () => {
+	it("names the place a person comes from by the located path: no names asked for", async () => {
+		// Astra, ERNDL-1791 round 1 (kept as a test).
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "guest" });
+		try {
+			const leo = await w.person("Leo", w.pi);
+			await w.recordFrames();
+			await w.probe("person", { p: leo });
+			await w.page.browser.wait(
+				`document.querySelector("[data-things-person] [data-things-from]")?.textContent === "from Global"`,
+			);
+			const names = (await sentHolds(w.page)).filter((frame) => frame.contract === "pi.things.target-names");
+			assert.equal(names.length, 0);
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("names the managers of a person's groups in one names hold over them all", async () => {
+		// Astra, ERNDL-1791 round 1 (kept as a test).
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
+		try {
+			const leo = await w.person("Leo");
+			const places = ["First", "Other", "Last"];
+			for (const name of places) {
+				const workspace = await w.workspace(name, w.team);
+				await w.store(async (store, ctx) => {
+					const group = await store.makeWorkspaceGroup({ workspace, name: `Group ${name}` }, ctx);
+					await store.addToGroup({ group, person: leo, source: { kind: "manual" } }, ctx);
+				});
+			}
+			await w.recordFrames();
+			await w.probe("person", { p: leo });
+			await w.page.browser.wait(
+				`${JSON.stringify(places)}.every((name) => document.querySelector("[data-things-person-groups]")?.textContent.includes("Managed by " + name))`,
+			);
+			const names = (await sentHolds(w.page)).filter((frame) => frame.contract === "pi.things.target-names");
+			assert.equal(names.length, 1);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();

@@ -1,14 +1,10 @@
-// The mcp plugin's texts people see: the MCP server's title and ticks, its Make form and Settings part with its
-// sign-in, what its connection's status and problems say, and the refusals a person can cause. Imported by the contract and by every
-// facet that renders.
+// The mcp plugin's texts people see. Imported by the contract and by every facet that renders.
 
 import { mcpPlugin } from "./plugin.ts";
 
 /** The mcp plugin's texts, by key. */
 export const messages = mcpPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "MCP servers",
 		kindTitle: "MCP server",
 		tickRead: "See its status and tools",
 		tickUse: "Use its tools",
@@ -26,20 +22,24 @@ export const messages = mcpPlugin.messages({
 			"Pi starts the program on This device, as the account Pi runs as, and talks to it over its input and output.",
 		missingUrl: "Enter the server's address (http:// or https://).",
 		missingCommand: "Enter the command that starts the server.",
-		badFolder: "The folder is a full path, starting with /.",
+		badFolder: "The folder is a full path, starting with / (or a drive, C:\\, on Windows).",
 		save: "Save",
+		alias: "Alias",
+		aliasPlaceholder: "Same as its name",
+		aliasLine: "Its tools are named after the alias (mcp__alias__tool), as pi names them.",
 		reconnect: "Reconnect",
 		tools: "Tools",
 		noTools: "The server offers no tools.",
 		connecting: "Connecting…",
 		connected: "Connected",
 		connectedTools: (count: number) => (count === 1 ? "Connected · 1 tool" : `Connected · ${count} tools`),
-		signIn: "Needs a sign-in",
+		signIn: "Needs you to sign in",
 		failed: "Can't connect",
 		retrying: "Pi tries again in a moment.",
 		details: "Details",
 		copied: "Copied",
 		unreachable: "The server can't be reached. Check the address, and that the server is running.",
+		machineHttpUnsupported: "Pi on the session's machine is too old to send requests from there. Update it.",
 		httpStatus: (status: number) => `The server answered HTTP ${status}. Check the address.`,
 		notMcp: "The server didn't answer as an MCP server.",
 		serverError: "The server answered with an error.",
@@ -49,17 +49,40 @@ export const messages = mcpPlugin.messages({
 		timedOut: "The server didn't answer in time.",
 		connectFailed: "Pi couldn't connect to the server.",
 		signInNeeded: "The server asks you to sign in.",
-		signInAgainNeeded: "The server's sign-in ran out. Sign in again.",
+		signInAgainNeeded: "The server needs you to sign in again.",
 		signInBrowser: "Sign in in the browser",
+		signInLoopback: "Use a local return address instead",
 		signInAction: "Sign in",
 		signInAgainAction: "Sign in again",
 		signOut: "Sign out",
-		addressChanged: "The server's address changed during the sign-in. Sign in again.",
+		addressChanged: "The server's address changed while you were signing in. Sign in again.",
 		stdioNeedsDevice: "Only people who may use This device can run a program on it.",
 		notConnected: "The server isn't connected.",
-		sourceFixed: "This server's address and sign-in come with Pi's own sign-in, and can't be changed here.",
-		sourceGoneLabel: "a sign-in no longer here",
-		sourceGoneProblem: "The sign-in this server uses is no longer in Pi.",
+		sourceFixed:
+			"This server's address and how Pi signs in to it come from another part of Pi, and can't be changed here.",
+		sourceGoneLabel: "an account no longer here",
+		// A server kept from an mcp.json file (this Pi's or its administrator's): its address is the file's.
+		keptField: (file: string) => `Its address is set in ${file}: edit the file to change it.`,
+		sourceGoneProblem: "The account Pi signs in to this server with is no longer in Pi.",
 		signedInThrough: (label: string) => `Signed in through ${label}`,
+		filesTitle: "mcp.json",
+		filesTickRead: "See which files' servers run",
+		filesTickEdit: "Change which files' servers run",
+		filesNote:
+			"Runs the MCP servers of mcp.json files where the agents work: programs on the session's machine, and addresses reached from it.",
+		machineFile: "The machine's file (~/.config/pi/mcp.json)",
+		projectFile: "The project's file (.pi/mcp.json)",
+		filesHidden: "Disabled here: no mcp.json servers run here and below.",
+		noMachine: "The agents can't work on this machine here, so its program can't start.",
+		filesReading: "Reading…",
+		filesStopped: "The session isn't running: its mcp.json servers start with it.",
+		filesNone: "No mcp.json servers run here.",
+		filesOther: "A nearer mcp.json setting applies in this session.",
+		notLoaded: "Not loaded",
+		usesSettingsServer: (url: string) => `Uses the MCP server added in Settings for ${url}`,
+		fileOff: (path: string) => `${path} is there but isn't read here: its switch is off.`,
+		projectFileOff: (path: string) =>
+			`${path} is there but isn't read here: turn on "The project's file" above (Override here on the project first).`,
+		filesNoMachine: "The agents can't work on the session's machine, so no mcp.json servers run.",
 	},
 });

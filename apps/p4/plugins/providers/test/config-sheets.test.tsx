@@ -1,0 +1,382 @@
+// A configurable model provider's configuration in its Settings (`config-sheets.tsx`, `model-provider-settings.tsx`) on
+// page stand-ins: Configure shows the address, headers, Bearer header and Edit as JSON, each change one call of its
+// setter; without Configure none of it shows; a kept provider's are read only (no change, no JSON editor) though its
+// reader holds Configure; the headers sheet shows a plain header's value, an owner's variables and a file's "Set",
+// never a file's value; the JSON editor round-trips a custom model's plain headers, refuses a key as typed and saves at
+// the revision it opened at; the status line says the last request's problem; a compatible endpoint shows its API. A
+// model's sheet shows its values with the catalog's under an override, resets a field, removes a custom model and
+// adds one; read only for a kept provider.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import {
+	allow,
+	type Context,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	type JsonValue,
+	type KeptFrom,
+	type ListOf,
+	Pi,
+	type PluginName,
+	type Watchable,
+} from "@earendil-works/p4/v1";
+import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandIn,
+	type StandInCall,
+	standIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
+import { ThingPart } from "@earendil-works/p4/v1/web";
+import { fireEvent, waitFor } from "@testing-library/dom";
+import {
+	builtInKindOf,
+	CompatibleKind,
+	DEFAULT_PROMPT_CACHE,
+	type ModelFields,
+	type ModelInfo,
+	type ModelProviderInfo,
+	ModelProviderPromptCache,
+	type ModelView,
+	type PromptCacheTier,
+	type ProviderConfigView,
+	type RequestProblem,
+} from "../contract.ts";
+import { ModelRows } from "../model-rows.ts";
+import { own } from "./own-ids.ts";
+
+const pi = ids.workspace("pi");
+const Anthropic = builtInKindOf("anthropic")!;
+const proxy = ids.thing("proxy", Anthropic);
+const local = ids.thing("local", CompatibleKind);
+
+/** A value no page may show: a file's header value never leaves the server. */
+const SENTINEL = "sk-SENTINEL-4242";
+
+/** A configuration with an address, a plain header, an owner's and a file's, and a custom model with a plain header. */
+const VIEW: ProviderConfigView = {
+	connection: { baseUrl: "https://proxy.example/anthropic", authHeader: false },
+	headers: [
+		{ name: "x-team", kind: "plain", value: "core" },
+		{ name: "x-token", kind: "config-value", variables: ["PROXY_TOKEN"], command: false },
+		{ name: "x-file", kind: "set" },
+	],
+	models: [{ id: "mine", api: "anthropic-messages", headers: { "x-model": "plain" } }],
+	modelOverrides: {},
+	problems: [],
+	revision: own.revision("r1"),
+};
+
+// The view's records are JSON (`unknown` in its schema).
+const CONFIG = VIEW as ProviderConfigView & JsonValue;
+
+const config = standInValue<ProviderConfigView & JsonValue>(CONFIG);
+const problem = standInValue<RequestProblem>(null);
+
+/** Signed in with an API key, its models listed. */
+const info = (providerName: string): ModelProviderInfo => ({
+	providerType: own.providerType("anthropic"),
+	providerName,
+	method: "api_key",
+	status: "signedIn",
+	catalog: { kind: "listed" },
+});
+
+/** Kept from this Pi's models.json. */
+const KEPT: KeptFrom = { keeper: "pi.providers" as PluginName, layer: "pi", file: "models.json" };
+
+/** A configurable kind's members on stand-ins: `config` and `problem` the case's (`watched`), calls answered by the case. */
+function members(
+	watched: {
+		readonly config: Watchable<ProviderConfigView & JsonValue>;
+		readonly problem: Watchable<RequestProblem>;
+		readonly models: Watchable<ListOf<ModelInfo>>;
+	},
+	answer: (method: string, args: unknown, context: Context) => Promise<never>,
+	name: string,
+) {
+	/** The case's answer to `method`. */
+	const call = (method: string) => (args: unknown, ctx: Context) => answer(method, args, ctx);
+	return {
+		info: constant(info(name)),
+		models: watched.models,
+		source: constant({ kind: "stored" as const }),
+		modelsRefreshedAt: constant({ kind: "none" as const }),
+		promptCache: constant(DEFAULT_PROMPT_CACHE),
+		problem: watched.problem,
+		config: () => watched.config,
+		authorize: call("authorize"),
+		signInAgain: call("signInAgain"),
+		refreshModels: call("refreshModels"),
+		setPromptCache: call("setPromptCache"),
+		model: call("model"),
+		setConnection: call("setConnection"),
+		setHeader: call("setHeader"),
+		setModel: call("setModel"),
+		setOverride: call("setOverride"),
+		replaceConfig: call("replaceConfig"),
+		signInAt: call("signInAt"),
+	};
+}
+
+let page: PageStandIns | undefined;
+
+afterEach(async () => {
+	await page?.close(context);
+	page = undefined;
+	config.set(CONFIG);
+	problem.set(null);
+	models.set([]);
+});
+
+/** No models. */
+const models = standInRows("models", ModelRows, []);
+
+/** No prompt cache tiers: `ModelProviderPromptCache` as the server derives it for models without any. */
+const NO_TIERS: StandIn = {
+	serve: (host) =>
+		host.serve(ModelProviderPromptCache, () => ({ tiers: constant<PromptCacheTier[]>([]) }), {
+			admit: () => constant(allow({})),
+		}),
+};
+
+/** The case's values as a stand-in's object `self` follows them. */
+function watched(self: Parameters<Parameters<typeof standIn>[1]>[0]["self"]) {
+	return { config: config.watch(self), problem: problem.watch(self), models: models.list(self, "models").value };
+}
+
+/** The page with Anthropic's `proxy` and the compatible `local`, the reader's ticks `ticks`, `proxy` kept or not. */
+async function opened(ticks: string[], kept: KeptFrom | null = null): Promise<PageStandIns> {
+	page = await pageStandIns(
+		{
+			tree: {
+				workspace: pi,
+				kind: Pi.name,
+				name: "Root",
+				things: [
+					{ thing: proxy, kind: Anthropic.name, name: "Proxy", ticks, ...(kept === null ? {} : { kept }) },
+					{ thing: local, kind: CompatibleKind.name, name: "Local", ticks },
+				],
+			},
+			builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
+			viewport: DESKTOP,
+			serve: [
+				models,
+				NO_TIERS,
+				standIn(Anthropic, ({ self, answer }) => members(watched(self), answer, "Anthropic")),
+				standIn(CompatibleKind, ({ self, answer }) => members(watched(self), answer, "Compatible endpoint")),
+			],
+			// Every setter answers the configuration as it is.
+			answers: (call: StandInCall) =>
+				call.method === "model"
+					? viewOf(call.args)
+					: call.method.startsWith("set") || call.method === "replaceConfig"
+						? config.value
+						: undefined,
+		},
+		context,
+	);
+	return page;
+}
+
+/** A model's fields, as the sheet shows them. */
+const FIELDS = (contextWindow: number): ModelFields => ({
+	name: "Sonnet",
+	api: "anthropic-messages",
+	reasoning: true,
+	input: ["text"],
+	contextWindow,
+	maxTokens: 64000,
+	cost: {},
+});
+
+/** `model`'s view: Sonnet overridden to 500000 tokens over its catalog's 200000; any other a custom model. */
+function viewOf(args: unknown): ModelView {
+	const { model } = args as { readonly model: string };
+	return model === "sonnet"
+		? { effective: FIELDS(500000), catalog: FIELDS(200000), custom: false }
+		: { effective: { ...FIELDS(32000), name: "Mine" }, catalog: null, custom: true };
+}
+
+/** A model's summary. */
+const summary = (model: string, name: string): ModelInfo => ({
+	model: own.model(model),
+	name,
+	reasoning: true,
+	contextWindow: 1000,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+});
+
+/** The Settings part and status line of `thing`. */
+function Provider({ thing }: { readonly thing: typeof proxy | typeof local }) {
+	return (
+		<>
+			<ThingPart part="Status" thing={thing} workspace={pi} />
+			<ThingPart part="Settings" thing={thing} workspace={pi} />
+		</>
+	);
+}
+
+/** The calls of `method` the page made, their arguments. */
+const callsOf = (method: string) => page!.log.calls.filter((call) => call.method === method).map(({ args }) => args);
+
+/** The element `selector` finds, once it shows. */
+const shown = (selector: string) =>
+	waitFor(() => {
+		const found = document.querySelector<HTMLElement>(selector);
+		assert.ok(found !== null, `${selector} shows`);
+		return found;
+	});
+
+describe("a provider's configuration", () => {
+	it("shows Configure its rows, each change one call of its setter", async () => {
+		const p = await opened(["read", "manage", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		assert.equal((await shown("[data-providers-config]")).dataset.providersConfig, "configure");
+		await p.user.click(await shown("[data-providers-address]"));
+		const field = (await shown("[data-providers-address-field]")) as HTMLInputElement;
+		await p.user.clear(field);
+		await p.user.type(field, "https://other.example");
+		await p.user.click(await shown("[data-providers-address-save]"));
+		await waitFor(() => assert.deepEqual(callsOf("setConnection"), [{ baseUrl: "https://other.example" }]));
+		await p.user.click(await shown("[data-providers-bearer]"));
+		await waitFor(() => assert.deepEqual(callsOf("setConnection").at(-1), { authHeader: true }));
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("shows nothing of it without Configure", async () => {
+		const p = await opened(["read", "manage"]);
+		p.render(<Provider thing={proxy} />);
+		await p.screen.findByText("Models");
+		assert.ok(document.querySelector("[data-providers-config]") === null, "no configuration rows");
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("is read only for a kept provider, though its reader holds Configure", async () => {
+		const p = await opened(["read", "manage", "configure"], KEPT);
+		p.render(<Provider thing={proxy} />);
+		assert.equal((await shown("[data-providers-config]")).dataset.providersConfig, "read");
+		assert.ok(document.querySelector("[data-providers-json-open]") === null, "no JSON editor");
+		await p.user.click(await shown("[data-providers-address]"));
+		assert.ok(document.querySelector("[data-providers-address-field]") === null, "the address opens nothing");
+		assert.deepEqual(p.log.calls, []);
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("the headers sheet", () => {
+	it("shows a plain header's value, an owner's variables and a file's Set, never a file's value", async () => {
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-headers-open]"));
+		assert.match((await shown('[data-providers-header="x-team"]')).textContent ?? "", /core/);
+		assert.match((await shown('[data-providers-header="x-token"]')).textContent ?? "", /From \$PROXY_TOKEN/);
+		assert.match((await shown('[data-providers-header="x-file"]')).textContent ?? "", /Set$/);
+		assert.equal(document.body.textContent?.includes(SENTINEL), false);
+		await p.user.click(await shown('[data-providers-header="x-team"]'));
+		await p.user.click(await shown("[data-providers-header-remove]"));
+		await waitFor(() => assert.deepEqual(callsOf("setHeader"), [{ name: "x-team", value: null }]));
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("Edit as JSON", () => {
+	it("round-trips a custom model's plain headers and saves at the revision it opened at", async () => {
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-json-open]"));
+		const field = (await shown("[data-providers-json]")) as HTMLTextAreaElement;
+		const entry = JSON.parse(field.value);
+		assert.deepEqual(entry.models, VIEW.models, "a model's plain headers are in the text");
+		assert.equal(entry.headers, undefined, "the provider's headers have rows of their own");
+		fireEvent.change(field, { target: { value: JSON.stringify({ ...entry, apiKey: SENTINEL }) } });
+		await shown("[data-providers-json-problem]");
+		assert.equal((document.querySelector("[data-providers-json-save]") as HTMLButtonElement).disabled, true);
+		fireEvent.change(field, { target: { value: JSON.stringify({ ...entry, baseUrl: "https://b.example" }) } });
+		await waitFor(() => assert.ok(document.querySelector("[data-providers-json-problem]") === null, "fits"));
+		await p.user.click(await shown("[data-providers-json-save]"));
+		await waitFor(() =>
+			assert.deepEqual(callsOf("replaceConfig"), [
+				{ config: { ...entry, baseUrl: "https://b.example" }, revision: "r1" },
+			]),
+		);
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("the status line", () => {
+	it("says what the last request met resolving the key", async () => {
+		const p = await opened(["read"]);
+		p.render(<Provider thing={proxy} />);
+		await p.screen.findByText(/Signed in/);
+		problem.set({ in: "key", kind: "missing", variables: ["ANTHROPIC_KEY"] });
+		await p.screen.findByText("Its key reads $ANTHROPIC_KEY, which isn't set in the login shell.");
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("a compatible endpoint", () => {
+	it("shows its API beside its address", async () => {
+		config.set({
+			...VIEW,
+			connection: { baseUrl: "http://localhost:11434/v1", api: "openai-completions" },
+		} as ProviderConfigView & JsonValue);
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={local} />);
+		assert.equal((await shown("[data-providers-api]")).dataset.providersApi, "openai-completions");
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("a model's sheet", () => {
+	it("shows a model's effective values with the catalog's under an override, and resets one field", async () => {
+		models.set([summary("sonnet", "Sonnet"), summary("mine", "Mine")]);
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-models-open]"));
+		await p.user.click(await shown('[data-providers-model="sonnet"]'));
+		assert.equal((await shown("[data-providers-model-sheet]")).dataset.providersModelSheet, "catalog");
+		await p.screen.findByText("Default: 200000");
+		await p.user.click(await shown('[data-providers-model-reset="contextWindow"]'));
+		await waitFor(() =>
+			assert.deepEqual(callsOf("setOverride"), [{ model: "sonnet", patch: { contextWindow: null } }]),
+		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("removes a custom model, and adds one", async () => {
+		models.set([summary("sonnet", "Sonnet"), summary("mine", "Mine")]);
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-models-open]"));
+		await p.user.click(await shown('[data-providers-model="mine"]'));
+		await p.screen.findByText("Added here: not in the provider's catalog.");
+		await p.user.click(await shown("[data-providers-model-remove]"));
+		await waitFor(() => assert.deepEqual(callsOf("setModel"), [{ model: "mine", definition: null }]));
+		await p.user.click(await shown("[data-providers-models-open]"));
+		await p.user.click(await shown("[data-providers-add-model]"));
+		await p.user.type(await shown("[data-providers-new-model-id]"), "qwen");
+		await p.user.click(await shown("[data-providers-new-model-add]"));
+		await waitFor(() =>
+			assert.deepEqual(callsOf("setModel").at(-1), { model: "qwen", definition: { id: "qwen", reasoning: false } }),
+		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("is read only for a kept provider: no Reset, no Add model", async () => {
+		models.set([summary("sonnet", "Sonnet")]);
+		const p = await opened(["read", "configure"], KEPT);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-models-open]"));
+		assert.ok(document.querySelector("[data-providers-add-model]") === null, "no Add model");
+		await p.user.click(await shown('[data-providers-model="sonnet"]'));
+		await p.screen.findByText("Default: 200000");
+		assert.ok(document.querySelector("[data-providers-model-reset]") === null, "no Reset");
+		assert.deepEqual(callsOf("setOverride"), []);
+		assert.deepEqual(p.errors, []);
+	});
+});

@@ -1,21 +1,12 @@
-// The sessions plugin's stored choices counted for a move's report (target §8, "Moving a workspace"; §19,
-// `ThingReferences`): in the moved subtree, the live sessions' locations and models (each session's defaults and its
-// conversations' own choices) and the session defaults living there, each naming a thing that stops coming. Each is
-// read the cheaper of two ways, decided by reading: the rows naming those things, in their indexes' order, while they
-// are no more than the subtree's workspaces together (then kept where `under` holds them, and they are the answer); once
-// more are there, what `under` holds, by key. Neither read visits more than that many index entries (and one) to decide.
+// The sessions plugin's stored choices counted for a move's report (target §8, "Moving a workspace").
+// Each is read the cheaper of two ways, decided by reading: the rows naming the things that stop coming, while they
+// are no more than the subtree's workspaces; else what `under` holds, by key. Neither read visits more than that many
+// index entries (and one) to decide.
 
-import type {
-	Ctx,
-	FacetHost,
-	MachineId,
-	MessageData,
-	P4Principal,
-	ProviderId,
-	QueryPage,
-	ThingId,
-} from "@earendil-works/p4/v1";
-import { type SubtreeSessions, serveThingReferences } from "@earendil-works/p4/v1/server";
+import type { Ctx, FacetHost, MessageData, P4Principal, QueryPage, ThingId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { ProviderId } from "@earendil-works/p4/v1/providers";
+import { type Subtree, serveThingReferences } from "@earendil-works/p4/v1/server";
 import { type AgentThingId, type SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
 import { DefaultsStore } from "./defaults.ts";
 import { messages } from "./messages.ts";
@@ -47,7 +38,7 @@ const DEFAULTS = messages.message("choiceDefaults");
 /** How many of the live sessions' choices in `under` name each of `things`, by kind (see the file's head). */
 export async function sessionChoices(
 	things: readonly ThingId[],
-	under: SubtreeSessions,
+	under: Subtree,
 	ctx: Ctx<P4Principal>,
 ): Promise<readonly Tally[]> {
 	if (under.workspaces.size === 0) return [];
@@ -93,7 +84,7 @@ export async function sessionChoices(
 /** How many of the session defaults living in `under` name each of `things` (see the file's head). */
 export async function defaultsChoices(
 	things: readonly ThingId[],
-	under: SubtreeSessions,
+	under: Subtree,
 	ctx: Ctx<P4Principal>,
 ): Promise<readonly Tally[]> {
 	if (under.workspaces.size === 0) return [];

@@ -4,8 +4,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { defineExtension, type Extension, type RunSettings } from "@earendil-works/p4/v1/worker";
+import { defineExtension, type Extension } from "@earendil-works/p4/v1/worker";
 import { onlyContribution, pluginsByName, runSettings } from "../compose.ts";
+import type { RunSettings } from "../contract.worker.ts";
 
 /** A table entry of `plugin` holding `value`. */
 const entry = <C>(plugin: string, value: C) => ({ plugin, version: 1, value });
@@ -47,14 +48,22 @@ describe("HarnessSettings", () => {
 			],
 			context,
 		);
-		assert.deepEqual(value, { compaction: { reserveTokens: 1 }, restartLimit: 3, retry: { maxRetries: 1 } });
+		assert.deepEqual(value, {
+			steeringMode: "all",
+			followUpMode: "all",
+			compaction: { reserveTokens: 1 },
+			restartLimit: 3,
+			retry: { maxRetries: 1 },
+		});
 		assert.deepEqual(reports, [
 			{ message: 'the run setting "compaction" is set twice', plugins: ["compaction", "policies"] },
 		]);
 	});
 
-	it("gives Durable's defaults without a contribution", () => {
-		assert.deepEqual(runSettings([], reporting().context), {});
+	it("gives p4's queue modes and Durable's other defaults without a contribution; a plugin's own wins", () => {
+		assert.deepEqual(runSettings([], reporting().context), { steeringMode: "all", followUpMode: "all" });
+		const own = runSettings([entry<RunSettings>("queues", { steeringMode: "one-at-a-time" })], reporting().context);
+		assert.deepEqual(own, { steeringMode: "one-at-a-time", followUpMode: "all" });
 	});
 });
 

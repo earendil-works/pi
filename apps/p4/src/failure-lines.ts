@@ -1,16 +1,25 @@
-// Failures as `ControlPlugins` and `p4 apply` show them: Chord's messages as Chord formats them (a failed build's
-// `file:line:column: text` where esbuild located it, an evaluation or activation error's message), one line each. No
-// coordinates are parsed out and none are invented.
+// Failures as `ControlPlugins`, `p4 apply` and the server's log show them: Chord's messages as Chord formats them, one
+// line each. No coordinates are parsed out and none are invented. A thrown value comes from plugin code (a trust
+// boundary): one that can't be shown is named by its type, so printing a failure never fails what reports it.
 
-import type { FailedPlugin, PluginFailure, PluginPath } from "@earendil-works/p4/v1";
+import { type FailedPlugin, isChordError, type PluginFailure, type PluginPath } from "@earendil-works/p4/v1";
 
-/** `error`'s message, a line each: an error's `message`, anything else as text. */
-export function linesOf(error: unknown): string[] {
-	return (error instanceof Error ? error.message : String(error)).split("\n");
+/**
+ * `error` as printable lines: a Chord error by its code and message, any other error by its message, anything else as
+ * text. A value that can't be read (no prototype, a throwing getter or conversion: what a plugin may throw) is
+ * `[an unprintable <type>]`; the whole read, conversion and split is guarded, so it never throws.
+ */
+export function failureLines(error: unknown): string[] {
+	try {
+		if (isChordError(error)) return `${error.code}: ${error.message}`.split("\n");
+		return String(error instanceof Error ? error.message : error).split("\n");
+	} catch {
+		return [`[an unprintable ${typeof error}]`];
+	}
 }
 
 /** A report's failed plugins, each with its error's lines. */
 export function failedPlugins(failed: readonly PluginFailure[]): FailedPlugin[] {
 	// Chord's report names a plugin it loaded: a plugin's name enters p4 here.
-	return failed.map(({ plugin, error }) => ({ plugin: plugin as PluginPath, lines: linesOf(error) }));
+	return failed.map(({ plugin, error }) => ({ plugin: plugin as PluginPath, lines: failureLines(error) }));
 }

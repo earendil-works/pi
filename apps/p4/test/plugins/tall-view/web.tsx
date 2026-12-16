@@ -37,21 +37,21 @@ const PIECE: RouteShape<string | undefined> = {
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	workspaceView(self, {
-		view: tallViewPlugin.view("tall"),
+		id: tallViewPlugin.view("tall"),
 		title: messages.message("tall"),
-		View: Tall,
+		component: Tall,
 		route: PIECE,
 	});
 	workspaceView(self, {
-		view: tallViewPlugin.view("other"),
+		id: tallViewPlugin.view("other"),
 		title: messages.message("other"),
-		View: Tall,
+		component: Tall,
 		route: PIECE,
 	});
 	workspaceView(self, {
-		view: tallViewPlugin.view("whole"),
+		id: tallViewPlugin.view("whole"),
 		title: messages.message("whole"),
-		View: Tall,
+		component: Tall,
 		route: PIECE,
 		area: "page",
 	});
@@ -76,7 +76,7 @@ function Go() {
 }
 
 /** The rows, their sticky head, the control after them and the mark. */
-function Tall({ workspace, route }: WorkspaceViewProps<string | undefined>) {
+function Tall({ workspace, route }: WorkspaceViewProps<readonly [], string | undefined>) {
 	const [rows, setRows] = useState(() => Number(document.documentElement.dataset.tallRows ?? 100));
 	const [wide] = useState(() => document.documentElement.dataset.tallSideways !== undefined);
 	const [pane] = useState(() => document.documentElement.dataset.tallWithPane !== undefined);

@@ -2,22 +2,41 @@
 // file at once; a release removes only its own file; a take that waits for its guard ends with its context and leaves
 // nothing behind; `exchange` gets the holder's answer, nothing when nobody holds it, and `silent` once its deadline
 // passed; neither end fails on what is no JSON or on a character split between reads; a path too long for a socket is
-// refused.
+// bound and asked through a short link to its directory, made again when missing or wrong, and refused where no link
+// can be made or its folder is not the user's alone. On Windows (those cases run there only), a channel is its pipe: held
+// by its first taker, which proves itself and answers, with a new key at each take that only its own release removes;
+// unproven while another process holds the name, which then receives nonces only, never a request; and a connection
+// whose first line is no nonce is ended unanswered.
 
 import assert from "node:assert/strict";
-import { lstat, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	lstat,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	readlink,
+	realpath,
+	rename,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
 import { processLock } from "@earendil-works/chord/workers/child";
+import { pipeOf } from "../src/local-pipe.ts";
 import {
 	askServer,
 	askSupervisor,
 	checkSocketPaths,
 	exchange,
 	MAX_SOCKET_PATH_BYTES,
+	shortLink,
 	type Taken,
 	takeSocket,
 } from "../src/local-socket.ts";
@@ -211,6 +230,7 @@ describe("asking a holder", () => {
 			{ kind: "starting", pid: -1, workers: [] },
 			{ kind: "starting", pid: "12", workers: [] },
 			{ kind: "starting", pid: 1234, workers: [1] },
+			{ kind: "starting", pid: 1234, workers: [], step: 5 },
 			{ kind: "running", pid: 1234, workers: [], port: 70_000, version: "v", startedAt: 0 },
 			{ kind: "stopping" },
 			"running",
@@ -238,16 +258,114 @@ describe("asking a holder", () => {
 });
 
 describe("a data directory's socket paths", () => {
+	/** XDG_RUNTIME_DIR as it was: a case that sets it puts it back. */
+	const runtime = process.env.XDG_RUNTIME_DIR;
+
+	afterEach(() => {
+		if (runtime === undefined) delete process.env.XDG_RUNTIME_DIR;
+		else process.env.XDG_RUNTIME_DIR = runtime;
+	});
+
+	/**
+	 * A directory `bytes` too long for its supervisor's socket, made, and its short link in a link folder: on macOS the
+	 * user's own (the link removed after the case), elsewhere a private one of the case's.
+	 */
+	async function tooLong(bytes: number): Promise<string> {
+		if (process.platform !== "darwin") {
+			process.env.XDG_RUNTIME_DIR = join(dir, "runtime");
+			await mkdir(process.env.XDG_RUNTIME_DIR, { mode: 0o700 });
+		}
+		// `<dataDir>/supervisor.sock`: 16 bytes after the directory, the longest of a Pi's socket paths.
+		const long = join(dir, "d".repeat(MAX_SOCKET_PATH_BYTES - 16 - dir.length - 1 + bytes));
+		await mkdir(long);
+		const real = await realpath(long);
+		const link = await shortLink(real);
+		opened.push(() => rm(link, { force: true }));
+		return real;
+	}
+
 	// Sol, Astra, Opus and Fable, review round 2: a long data directory failed with `listen EINVAL`, or started a
 	// server whose every worker failed.
-	it("are refused, naming the limit, when the supervisor's socket would not fit; a directory one byte shorter fits", () => {
-		// `<dataDir>/supervisor.sock`: 16 bytes after the directory, the longest of a Pi's socket paths.
-		const fits = `/${"d".repeat(MAX_SOCKET_PATH_BYTES - 16 - 1)}`;
-		checkSocketPaths(fits);
-		assert.throws(() => checkSocketPaths(`${fits}x`), new RegExp(`longer than the ${MAX_SOCKET_PATH_BYTES}`));
-		// Bytes, not characters.
-		assert.throws(() => checkSocketPaths(`${fits.slice(0, -1)}ä`), /bytes, longer/);
+	it(
+		"are refused, naming the limit, when the supervisor's socket would not fit and there is no folder for a short link; a directory one byte shorter fits",
+		{ skip: process.platform === "darwin" && "macOS always has its link folder" },
+		async () => {
+			delete process.env.XDG_RUNTIME_DIR;
+			const fits = `/${"d".repeat(MAX_SOCKET_PATH_BYTES - 16 - 1)}`;
+			await checkSocketPaths(fits);
+			await assert.rejects(
+				checkSocketPaths(`${fits}x`),
+				new RegExp(`longer than the ${MAX_SOCKET_PATH_BYTES} this system allows, and XDG_RUNTIME_DIR`),
+			);
+			// Bytes, not characters.
+			await assert.rejects(checkSocketPaths(`${fits.slice(0, -1)}ä`), /bytes, longer/);
+		},
+	);
+
+	it("are bound and asked through a short link to their directory when too long, the socket file staying in it", async () => {
+		// `server.sock` is 4 bytes shorter than `supervisor.sock`: here it is 1 byte too long itself.
+		const long = await tooLong(5);
+		await assert.doesNotReject(checkSocketPaths(long), "a path too long fits through its short link");
+		const path = join(long, "server.sock");
+		const taken = await takeSocket(path, context, async (request) => ({ echo: request })).catch(String);
+		assert.ok(typeof taken !== "string", `a socket too long is bound through its short link: ${taken}`);
+		releasedAfter(taken);
+		assert.equal(taken.kind, "taken");
+		assert.ok((await lstat(path)).isSocket(), "the socket file is in the data directory");
+		assert.deepEqual(await readdir(long), ["server.sock"], "no temporary name is left beside it");
+		const reply = await exchange(path, 1).catch(String);
+		assert.deepEqual(
+			reply,
+			{ kind: "answered", answer: { echo: 1 } },
+			"a socket too long is asked through its short link",
+		);
+		const link = await shortLink(long);
+		assert.equal(await readlink(link), long, "the short link leads to the data directory");
+		assert.ok(Buffer.byteLength(join(link, "supervisor.sock")) <= MAX_SOCKET_PATH_BYTES, link);
+		if (taken.kind === "taken") await taken.socket.release();
+		assert.deepEqual(await readdir(long), [], "a release removes the file");
 	});
+
+	it("make a short link again that is missing or leads elsewhere, also while its socket is held", async () => {
+		const long = await tooLong(40);
+		const path = join(long, "server.sock");
+		const taken = releasedAfter(await takeSocket(path, context, async () => "here"));
+		assert.equal(taken.kind, "taken");
+		const link = await shortLink(long);
+		await rm(link);
+		assert.equal(await answerOf(path, {}), "here", "a missing link is made again");
+		await rm(link);
+		await symlink(dir, link);
+		assert.equal(await answerOf(path, {}), "here", "a link leading elsewhere is set back");
+		assert.equal(await readlink(link), long);
+	});
+
+	for (const { what, spoil, error } of [
+		{
+			what: "in a folder others may change",
+			spoil: (runtime: string) => chmod(runtime, 0o755),
+			error: /runtime is not private to this user \(mode 755\)/,
+		},
+		{
+			what: "that is no directory",
+			spoil: async (runtime: string) => {
+				await rm(join(runtime, "pi"), { recursive: true });
+				await writeFile(join(runtime, "pi"), "");
+			},
+			error: /is not a directory of this user's/,
+		},
+	]) {
+		it(
+			`refuse a link folder ${what}`,
+			{ skip: process.platform === "darwin" && "the case would change the user's own link folder" },
+			async () => {
+				const long = await tooLong(40);
+				opened.splice(0);
+				await spoil(process.env.XDG_RUNTIME_DIR!);
+				await assert.rejects(exchange(join(long, "server.sock"), {}), error);
+			},
+		);
+	}
 });
 
 /** Leaves a socket file at `path` that nobody listens on, as a holder killed without its exit hooks does. */
@@ -260,6 +378,65 @@ async function staleAt(path: string): Promise<void> {
 	await new Promise((resolve) => server.close(resolve));
 	assert.ok((await lstat(path)).isSocket());
 }
+
+describe("a channel on Windows", { skip: process.platform !== "win32" }, () => {
+	it("is held by its first taker, which proves itself and answers; the name is free again once it is released", async () => {
+		const path = join(dir, "server.sock");
+		const first = await takeSocket(path, context, async (request) => ({ echo: request }));
+		assert.equal(first.kind, "taken");
+		assert.deepEqual(await takeSocket(path, context), { kind: "held" });
+		assert.deepEqual(await answerOf(path, { kind: "status" }), { echo: { kind: "status" } });
+		if (first.kind === "taken") await first.socket.release();
+		assert.deepEqual(await exchange(path, {}), { kind: "none" }, "nobody holds the pipe once released");
+		const second = releasedAfter(await takeSocket(path, context, async () => "second"));
+		assert.equal(second.kind, "taken");
+		assert.equal(await answerOf(path, {}), "second");
+	});
+
+	it("writes a new key at each take, and its release removes only its own", async () => {
+		const path = join(dir, "server.sock");
+		const first = await takeSocket(path, context);
+		const key = await readFile(join(dir, "server.key"), "utf8");
+		if (first.kind === "taken") await first.socket.release();
+		await assert.rejects(readFile(join(dir, "server.key"), "utf8"), { code: "ENOENT" });
+		releasedAfter(await takeSocket(path, context));
+		assert.notEqual(await readFile(join(dir, "server.key"), "utf8"), key);
+	});
+
+	it("is unproven when another process holds its name: the take is held, and no request reaches that process", async () => {
+		const path = join(dir, "server.sock");
+		const lines: string[] = [];
+		await rawHolder(pipeOf(path), (socket) => {
+			socket.setEncoding("utf8");
+			socket.on("data", (chunk: string) => {
+				lines.push(...chunk.split("\n").filter((line) => line !== ""));
+				socket.write(`${"0".repeat(64)}\n`);
+			});
+		});
+		await writeFile(join(dir, "server.key"), "a".repeat(64));
+		assert.deepEqual(await takeSocket(path, context), { kind: "held" });
+		assert.deepEqual(await exchange(path, { kind: "command", name: "owner-link" }), { kind: "unproven" });
+		assert.equal(lines.length, 2, "a nonce for the first try and one for the try after reading the key again");
+		for (const line of lines) assert.match(line, /^[0-9a-f]{32}$/, "only nonces: the request was never sent");
+	});
+
+	it("ends a connection whose first line is no nonce, unanswered", async () => {
+		const path = join(dir, "server.sock");
+		releasedAfter(await takeSocket(path, context, async () => "answer"));
+		const said = await new Promise<string>((resolve) => {
+			const socket = connect(pipeOf(path));
+			let text = "";
+			socket.setEncoding("utf8");
+			socket.on("data", (chunk: string) => {
+				text += chunk;
+			});
+			socket.once("connect", () => socket.write(`${JSON.stringify({ kind: "status" })}\n`));
+			socket.on("error", () => {});
+			socket.once("close", () => resolve(text));
+		});
+		assert.equal(said, "");
+	});
+});
 
 /** `taken`, released after the case. */
 function releasedAfter(taken: Taken): Taken {

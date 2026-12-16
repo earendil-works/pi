@@ -1,13 +1,11 @@
-// The owner's sign-in (the `owner` provider): a one-time owner link (single use, 10 minutes; a fresh one drops the
-// previous), made for `p4` by the command `owner-link` over the data directory's socket (any process of the owner's OS
-// user may ask it: a stated non-goal). Its page posts the fragment's token; the route signs in the machine's
-// owner (read from the things store when the link is used) through `SignInFlow`, the identity (`owner`, the owner's
-// person) mapped to that person. A valid link always signs in, whoever the browser is; a refused one answers the name
-// of the person the browser is still signed in as (`linkRefused`), so its page offers Pi instead of a fresh link.
+// The owner's sign-in (the `owner` provider): a one-time owner link, made by the command `owner-link`.
+// Single use, 10 minutes; a fresh one drops the previous. Any process of the owner's OS user may ask for one over the
+// data directory's socket: a stated non-goal. The owner is read from the things store when the link is used. A valid
+// link always signs in, whoever the browser is; a refused one answers the name the browser is still signed in as
+// (`linkRefused`), so its page offers Pi instead of a fresh link.
 
 import { contribute, type EpochMs, epochNow, epochPlus, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
-import { hashToken, matchesHash, newToken, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ThingsStore } from "../things/contract.server.ts";
+import { hashToken, matchesHash, newToken, People, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
 import { linkAnswer, linkPage, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
@@ -40,7 +38,7 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 					if (typeof body?.token !== "string") return linkRefused(undefined);
 					if (!ownerLink.consume(body.token)) return linkRefused(await signedInPerson(ctx));
 					// The machine's owner as the things store has them now.
-					const owner = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
+					const owner = await (await ctx.get(People, {})).owner({}, ctx);
 					const flow = await ctx.get(SignInFlow, {});
 					await flow.identify({ provider: OWNER, subject: owner.person, person: owner.person }, ctx);
 					const done = await flow.complete(
@@ -75,7 +73,7 @@ class OwnerLink {
 	#hash: string | undefined;
 	#expiresAt: EpochMs | undefined;
 
-	/** A fresh link at `origin` (the previous one no longer valid), valid 10 minutes. */
+	/** A fresh link at `origin` (the previous one invalid from then on), valid 10 minutes. */
 	renew(origin: string): string {
 		const token = newToken();
 		this.#hash = hashToken(token);

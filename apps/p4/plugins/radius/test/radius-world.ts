@@ -1,7 +1,7 @@
-// The Radius machines' cases' server: p4's real server (`testServer`, every built-in plugin, the Radius plugin among
-// them) whose Radius is the stand-in (`radius.ts`, `P4_RADIUS_GATEWAY`), signed in through the real plugin; with what
-// the cases do there: hold the Radius thing as someone, run a sync pass and wait for it, read the Radius machines
-// living in Pi, delete or rename one by hand as the owner, give a party a role, and hold a Radius machine.
+// p4's real server (`testServer`, all built-ins unless given `leaveOut`) connected through the Radius plugin to the
+// stand-in (`radius.ts`, `P4_RADIUS_GATEWAY`), and what the cases do there: hold the Radius thing as someone,
+// run a sync pass and wait for it, read the Radius machines living in Pi, delete or rename one by hand as the owner,
+// give a party a role, hold a Radius machine, and hold Radius's models in Pi.
 
 import {
 	type Ctx,
@@ -20,17 +20,40 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { OneThing, RadiusAccess, type RadiusAccessValue, Things } from "@earendil-works/p4/v1/server";
-import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { Place } from "../../../test/plugins/places/contract.ts";
-import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { RadiusAccount, RadiusMachine, type RadiusMachineId } from "../contract.ts";
+import { OneThing, Things, thingIdFor } from "@earendil-works/p4/v1/server";
+import {
+	owner as machineOwner,
+	Place,
+	TEST_PLACES,
+	type TestServer,
+	type TestServerOptions,
+	testServer,
+	thingsStore,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { signInRadius } from "../../../test/radius-stand-in.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { eventually } from "../../../test/until.ts";
+import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
+import { RadiusAccount, RadiusMachine, type RadiusMachineId, RadiusModels } from "../contract.ts";
+import { MODELS_KEY } from "../provider-sync.ts";
 import { RadiusStore } from "../store.ts";
 import { RadiusSync } from "../sync.ts";
-import { signInRadius } from "./oauth-stand-in.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
+
+/** Radius's sign-in, machines, models and MCP server, plus the registries they contribute to. */
+export const RADIUS_BUILT_INS = [
+	"radius",
+	"auth",
+	"secrets",
+	"sign-in",
+	"environments",
+	"providers",
+	"mcp",
+	"backup",
+	"ports",
+	"shell-env",
+];
 
 /** A person's principal. */
 export type Person = Extract<P4Principal, { kind: "person" }>;
@@ -47,7 +70,7 @@ export type RadiusWorld = {
 	readonly radius: StandInRadius;
 	readonly pi: WorkspaceId;
 	readonly owner: Person;
-	/** Signs the Pi in (the owner's command, approved at once): the access then. */
+	/** Connects the Pi (the owner's command, approved at once): the access then. */
 	signIn(): Promise<RadiusAccessValue>;
 	/** Runs `fn` with the Radius thing held as `principal` (the owner by default) with Manage. */
 	managing<T>(fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>, principal?: P4Principal): Promise<T>;
@@ -70,20 +93,28 @@ export type RadiusWorld = {
 		thing: RadiusMachineId,
 		fn: (ref: Reference<typeof RadiusMachine.contract>, ctx: Ctx<P4Principal>) => Promise<T>,
 	): Promise<T>;
+	/**
+	 * Runs `fn` with Radius's models in Pi held on `server` (the world's by default) by the owner, with Manage, their
+	 * list followed, once the plugin made them.
+	 */
+	holdingModels<T>(
+		fn: (ref: Reference<typeof RadiusModels.contract>, ctx: Ctx<P4Principal>) => Promise<T>,
+		server?: TestServer,
+	): Promise<T>;
 	close(): Promise<void>;
 };
 
-/** Starts the stand-in and a server whose Radius it is (signed out). */
-export async function radiusWorld(): Promise<RadiusWorld> {
+/** Starts the stand-in and a server whose Radius it is (not connected). */
+export async function radiusWorld(options: Pick<TestServerOptions, "leaveOut"> = {}): Promise<RadiusWorld> {
 	const radius = await startRadius();
 	process.env.P4_RADIUS_GATEWAY = radius.gateway;
-	const t = await testServer({ plugins: ["test/plugins/places"] }, context).catch(async (error: unknown) => {
+	const t = await testServer({ ...options, plugins: [TEST_PLACES] }, context).catch(async (error: unknown) => {
 		await radius.close();
 		throw error;
 	});
 	const owner = await machineOwner(t, context);
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	const store = await t.host.get(ThingsStore, {}, context);
+	const store = await thingsStore(t.host, context);
 	const inPi = () => machinesIn(t.host, pi);
 	return {
 		t,
@@ -135,6 +166,27 @@ export async function radiusWorld(): Promise<RadiusWorld> {
 			t.host.root(async (ctx) => fn(await ctx.get(RadiusMachine.contract, { workspace, thing }), ctx), context, {
 				principal,
 			}),
+		holdingModels: async (fn, server = t) => {
+			const thing = thingIdFor(pi, RadiusModels, MODELS_KEY);
+			const things = await thingsStore(server.host, context);
+			await eventually(
+				() => things.thing(thing, context),
+				(row) => row !== undefined,
+			);
+			return server.host.root(
+				async (ctx) => {
+					const ref = await ctx.get(RadiusModels.contract, { workspace: pi, thing });
+					const watched = await ref.models.watch(ctx);
+					try {
+						return await fn(ref, ctx);
+					} finally {
+						await watched.stop();
+					}
+				},
+				context,
+				{ principal: owner },
+			);
+		},
 		close: async () => {
 			try {
 				await t.close(context);
@@ -153,9 +205,9 @@ export async function syncNow(host: Host<P4Principal>): Promise<void> {
 
 /** The Radius machines living in workspace `pi` of the server `host`, by name. */
 export async function machinesIn(host: Host<P4Principal>, pi: WorkspaceId): Promise<readonly InPi[]> {
-	const store = await host.get(ThingsStore, {}, context);
+	const store = await thingsStore(host, context);
 	const machines = await host.get(RadiusStore, {}, context);
-	const here = (await store.places.here.page({ workspace: pi }, 1000, context)).items;
+	const here = await store.placesIn(pi, context);
 	const found: InPi[] = [];
 	for (const place of here) {
 		if (place.kind !== RadiusMachine.name) continue;

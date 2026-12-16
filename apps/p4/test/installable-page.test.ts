@@ -2,14 +2,16 @@
 // `src/web/page.tsx`): Chromium reads the manifest without errors and names no installability error but its test
 // context's (off the record), and the icons the manifest names load as images of their sizes; the page registers the
 // worker, which takes the page over and keeps the page, the files it names and its stylesheets; after one visit, with
-// the server gone and the browser's HTTP cache emptied, the page starts from the worker at the address it was at
-// (`/me/` too), with its colours, and says it is offline; a full storage never takes a stylesheet's online answer away.
+// the server gone and the browser's HTTP cache emptied, the page starts from the worker at the address it was at (home
+// with a trailing slash, its app named), with its colours, and says it is offline; a full storage never takes a
+// stylesheet's online answer away.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type OpenedPage, openPage, owner, PHONE } from "@earendil-works/p4/v1/testing";
+import { piSettings } from "./page-tools.ts";
 
 /**
  * What the worker kept: "kept" once it holds the page, the base bundle the page names and the tokens, else what is
@@ -34,7 +36,7 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 
 	it("is installable: its manifest reads without errors and its icons load at their sizes", async () => {
 		page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
-		await page.open("/me");
+		await page.open(await piSettings(page));
 		await page.browser.wait("navigator.serviceWorker.controller !== null");
 		assert.equal(
 			await page.browser.evaluate<string>(KEPT),
@@ -77,8 +79,10 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 
 	it("after one visit starts from the worker offline, with its colours, and says it is offline", async () => {
 		page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
-		// One visit, at the address with a trailing slash route.ts reads as the person's own page.
-		await page.open("/me/");
+		// One visit, at home's address with a trailing slash route.ts reads as home's (no piece), its app named: drawn
+		// offline at once, with no answer of the server's.
+		const home = "/-/?app=pi.home.app";
+		await page.open(home);
 		await page.browser.wait("navigator.serviceWorker.controller !== null");
 		assert.equal(
 			await page.browser.evaluate<string>(KEPT),
@@ -89,7 +93,7 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 		// The day the browser keeps the stable files has passed.
 		await page.browser.call("Network.enable");
 		await page.browser.call("Network.clearBrowserCache");
-		await page.open("/me/");
+		await page.open(home);
 		await page.browser.wait(`document.querySelector("[data-connection]")?.dataset.connection === "waiting"`);
 		assert.equal(
 			await page.browser.evaluate(
@@ -109,7 +113,7 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 
 	it("keeps a stylesheet's online answer when storage is full", async () => {
 		page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
-		await page.open("/me");
+		await page.open(await piSettings(page));
 		await page.browser.wait("navigator.serviceWorker.controller !== null");
 		await page.browser.evaluate(`(async () => (await caches.open("p4-app-shell")).delete("/tokens.css"))()`);
 		await page.browser.call("Storage.overrideQuotaForOrigin", { origin: page.origin, quotaSize: 1 });

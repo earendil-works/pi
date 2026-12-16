@@ -1,7 +1,14 @@
 import { once } from "node:events";
 import { createServer, type RequestListener, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { AuthContext, AuthPrompt, ModelsPublication, ModelsStoreEntry } from "@earendil-works/pi-ai";
+import {
+	type AuthContext,
+	type AuthPrompt,
+	type Model,
+	type ModelsPublication,
+	type ModelsStoreEntry,
+	normalizeContext,
+} from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEventBus } from "../src/core/event-bus.ts";
 import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
@@ -218,6 +225,232 @@ describe("llama.cpp extension", () => {
 		]);
 	});
 
+	describe("thinking support", () => {
+		const credentialFor = (url: string) => ({ type: "api_key" as const, key: "local", env: { LLAMA_BASE_URL: url } });
+
+		async function refresh(
+			controller: ReturnType<typeof createLlamaProvider>,
+			url: string,
+			stored?: ModelsStoreEntry,
+		): Promise<ModelsStoreEntry | undefined> {
+			let persisted: ModelsStoreEntry | undefined;
+			await controller.provider.refreshModels?.({
+				credential: credentialFor(url),
+				stored,
+				publish: async (publication) => {
+					if (publication.persist) persisted = structuredClone(publication.persist);
+					publication.update?.();
+					return true;
+				},
+				allowNetwork: true,
+				signal: new AbortController().signal,
+			});
+			return persisted;
+		}
+
+		// Qwen3.8 reports these levels (ggml-org/llama.cpp#31271).
+		const qwenProps = {
+			chat_template: "{% if enable_thinking %}{{ reasoning_effort }}{% endif %}",
+			chat_template_caps: { supports_reasoning_effort: true, reasoning_effort_levels: ["low", "medium", "xhigh"] },
+		};
+		const gradedThinking = {
+			reasoning: true,
+			thinkingLevelMap: { minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh", max: null },
+			compat: expect.objectContaining({
+				thinkingFormat: "chat-template",
+				chatTemplateKwargs: {
+					enable_thinking: { $var: "thinking.enabled" },
+					reasoning_effort: { $var: "thinking.effort" },
+				},
+			}),
+		};
+
+		/** Refreshes against a server whose model `qwen` reports `props`, and returns the request bodies for each level. */
+		async function requestsFor(
+			props: object,
+			levels: ReadonlyArray<"low" | "medium" | undefined>,
+		): Promise<{ model: Model<"openai-completions">; bodies: Array<Record<string, unknown>> }> {
+			const bodies: Array<Record<string, unknown>> = [];
+			const { url } = await listen((request, response) => {
+				let body = "";
+				request.on("data", (chunk) => {
+					body += chunk;
+				});
+				request.on("end", () => {
+					if (request.url === "/models") {
+						json(response, { data: [{ id: "qwen", status: { value: "loaded" }, meta: { n_ctx: 32768 } }] });
+						return;
+					}
+					if (request.url === "/props?model=qwen&autoload=false") {
+						json(response, props);
+						return;
+					}
+					if (request.url === "/v1/chat/completions") {
+						bodies.push(JSON.parse(body) as Record<string, unknown>);
+						response.writeHead(200, { "Content-Type": "text/event-stream" });
+						response.end(
+							'data: {"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+						);
+						return;
+					}
+					response.writeHead(404).end();
+				});
+			});
+
+			const controller = createLlamaProvider();
+			await refresh(controller, url);
+			const [model] = controller.provider.getModels();
+			if (!model) throw new Error("missing model");
+
+			const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: 0 }] });
+			for (const reasoning of levels) {
+				const result = await controller.provider
+					.streamSimple(model, context, { apiKey: "local", reasoning })
+					.result();
+				expect(result.errorMessage).toBeUndefined();
+			}
+			return { model, bodies };
+		}
+
+		// #10702: graded templates were limited to off and medium, and medium never reached the template
+		it("offers the effort levels the chat template reports and sends them with enable_thinking", async () => {
+			const { model, bodies } = await requestsFor(qwenProps, ["medium", undefined]);
+
+			expect(model).toEqual(expect.objectContaining({ id: "qwen", ...gradedThinking }));
+			// enable_thinking is explicit, like llama-ui sends it: a top-level reasoning_effort cannot turn
+			// thinking on where the server or preset sets `reasoning = off`.
+			expect(bodies.map((body) => [body.reasoning_effort, body.chat_template_kwargs])).toEqual([
+				[undefined, { enable_thinking: true, reasoning_effort: "medium" }],
+				[undefined, { enable_thinking: false }],
+			]);
+		});
+
+		it("sends reasoning_effort none for off only when the template renders none as a level", async () => {
+			const { model, bodies } = await requestsFor(
+				{
+					chat_template: "{{ reasoning_effort }}",
+					chat_template_caps: {
+						supports_reasoning_effort: true,
+						reasoning_effort_levels: ["none", "low", "high"],
+					},
+				},
+				["low", undefined],
+			);
+
+			expect(model).toEqual(
+				expect.objectContaining({
+					thinkingLevelMap: {
+						off: "none",
+						minimal: null,
+						low: "low",
+						medium: null,
+						high: "high",
+						xhigh: null,
+						max: null,
+					},
+				}),
+			);
+			expect(bodies.map((body) => body.chat_template_kwargs)).toEqual([
+				{ enable_thinking: true, reasoning_effort: "low" },
+				{ enable_thinking: false, reasoning_effort: "none" },
+			]);
+		});
+
+		it("keeps on and off for enable_thinking templates that report no effort level", async () => {
+			const { url } = await listen((request, response) => {
+				if (request.url === "/models") {
+					json(response, { data: [{ id: "hybrid", status: { value: "loaded" }, meta: { n_ctx: 32768 } }] });
+					return;
+				}
+				if (request.url === "/props?model=hybrid&autoload=false") {
+					// "none" alone is no level Pi can offer.
+					json(response, {
+						chat_template: "{% if enable_thinking %}think{% endif %}",
+						chat_template_caps: { supports_reasoning_effort: true, reasoning_effort_levels: ["none"] },
+					});
+					return;
+				}
+				response.writeHead(404).end();
+			});
+
+			const controller = createLlamaProvider();
+			await refresh(controller, url);
+			expect(controller.provider.getModels()).toEqual([
+				expect.objectContaining({
+					id: "hybrid",
+					reasoning: true,
+					thinkingLevelMap: { off: "off", minimal: null, low: null, medium: "medium", high: null, xhigh: null },
+					compat: expect.objectContaining({
+						supportsReasoningEffort: false,
+						thinkingFormat: "qwen-chat-template",
+					}),
+				}),
+			]);
+		});
+
+		// #10702: sleeping models lost thinking support
+		it("reads the chat template of sleeping models", async () => {
+			const propsModels: string[] = [];
+			const { url } = await listen((request, response) => {
+				const requestUrl = new URL(request.url ?? "", "http://localhost");
+				if (requestUrl.pathname === "/models") {
+					json(response, { data: [{ id: "qwen", status: { value: "sleeping" } }] });
+					return;
+				}
+				if (requestUrl.pathname === "/props") {
+					propsModels.push(requestUrl.searchParams.get("model") ?? "");
+					json(response, { ...qwenProps, is_sleeping: true });
+					return;
+				}
+				response.writeHead(404).end();
+			});
+
+			const controller = createLlamaProvider();
+			await refresh(controller, url);
+			expect(propsModels).toEqual(["qwen"]);
+			expect(controller.provider.getModels()).toEqual([expect.objectContaining({ id: "qwen", ...gradedThinking })]);
+		});
+
+		// #10702: unloading a model dropped its thinking support from the catalog
+		it("keeps the thinking support of models that were unloaded since a refresh saw them run", async () => {
+			let loaded = true;
+			const { url } = await listen((request, response) => {
+				if (request.url === "/models") {
+					json(response, {
+						data: [
+							{ id: "qwen", status: { value: loaded ? "loaded" : "unloaded" }, source: "preset" },
+							{ id: "never-loaded", status: { value: "unloaded" }, source: "preset" },
+						],
+					});
+					return;
+				}
+				if (request.url === "/props") {
+					json(response, { role: "router", models_autoload: true });
+					return;
+				}
+				if (loaded && request.url === "/props?model=qwen&autoload=false") {
+					json(response, qwenProps);
+					return;
+				}
+				response.writeHead(404).end();
+			});
+
+			const stored = await refresh(createLlamaProvider(), url);
+			loaded = false;
+			const controller = createLlamaProvider();
+			const persisted = await refresh(controller, url, stored);
+
+			const chatModels = (entry: ModelsStoreEntry | undefined) =>
+				entry?.models.filter((model) => model.api === "openai-completions");
+			for (const models of [controller.provider.getModels(), chatModels(persisted)]) {
+				expect(models).toEqual([
+					expect.objectContaining({ id: "never-loaded", reasoning: false }),
+					expect.objectContaining({ id: "qwen", ...gradedThinking }),
+				]);
+			}
+		});
+	});
+
 	it("persists and restores selectable models for cache-only startup refreshes", async () => {
 		let cachedEntry: ModelsStoreEntry | undefined;
 		const { url } = await listen((request, response) => {
@@ -231,7 +464,10 @@ describe("llama.cpp extension", () => {
 				});
 				return;
 			}
-			if (request.url === "/props?model=loaded&autoload=false") {
+			if (
+				request.url === "/props?model=loaded&autoload=false" ||
+				request.url === "/props?model=sleeping&autoload=false"
+			) {
 				json(response, {});
 				return;
 			}

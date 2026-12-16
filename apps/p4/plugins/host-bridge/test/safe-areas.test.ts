@@ -55,5 +55,20 @@ describe("the safe areas", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(change(next));
 			assert.deepEqual(await app.set(), expected(next));
 		});
+
+		it("with the titlebar area's right inset the width follows the viewport, its text the same across a resize", async () => {
+			// A property changed on the root restyles every element: on each frame of a live resize, most of its time.
+			const wide: Values = { ...areas(DESKTOP.width), titlebarAreaInsetRight: 12 };
+			await app.open(wide, DESKTOP);
+			await app.ready();
+			assert.equal((await app.set())["--titlebar-area-width"], "calc(100vw - 80px - 12px)");
+			const resolved = `(() => { const probe = document.createElement("div"); probe.style.width = "var(--titlebar-area-width)"; document.body.append(probe); const width = probe.getBoundingClientRect().width; probe.remove(); return width; })()`;
+			assert.equal(await browser.evaluate<number>(resolved), DESKTOP.width - 80 - 12);
+			await browser.evaluate(change({ ...areas(DESKTOP.width - 200), titlebarAreaInsetRight: 12 }));
+			assert.deepEqual(await app.set(), expected(wide), "a narrower window: the same text");
+			// A host that gives no inset: the width as given.
+			await browser.evaluate(change(areas(DESKTOP.width)));
+			assert.equal((await app.set())["--titlebar-area-width"], `${DESKTOP.width - 80}px`);
+		});
 	});
 });

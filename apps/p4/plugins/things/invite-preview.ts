@@ -1,11 +1,10 @@
 // The invite sheet's preview in words (target §10, §18): the World answers what a newcomer coming in by the link would
-// get on each thing (`Workspace.invitePreview`: the link's rung and the rows of the group it joins, by the same rules
+// get on each thing (`InvitePreview`: the link's rung and the rows of the group it joins, by the same rules
 // as their answers once they come in); this names it for the page: per thing the reader's things list shows, its
 // kind's ticks the answer holds, lowest rung first ("Plan: Read, Write"). Data only.
 
 import type { ThingId, ThingListRow } from "@earendil-works/p4/v1";
-import type { KindView } from "./kinds-view.ts";
-import { RUNGS } from "./rungs.ts";
+import { type KindView, RUNGS } from "@earendil-works/p4/v1";
 
 /** One previewed thing: its row and the ticks (with their labels) the newcomer would have on it. */
 export type PreviewLine = {

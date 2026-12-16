@@ -10,8 +10,8 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { eventually } from "../../../test/until.ts";
-import { SessionBackup } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
+import { SessionBackup } from "../own.ts";
 import {
 	asOwner,
 	type BackupWorld,
@@ -38,7 +38,15 @@ async function serverName({ t }: BackupWorld) {
 
 /** The server store's status, as the owner sees it. */
 function statusOf(world: BackupWorld) {
-	return asOwner(world, async (backup) => backup.server.value);
+	return asOwner(world, async (backup, ctx) => {
+		// Followed only while watched (`whileFollowed`): read as a page showing it does.
+		const watch = await backup.server.watch(ctx);
+		try {
+			return watch.value;
+		} finally {
+			await watch.stop();
+		}
+	});
 }
 
 /** The commit the server store's bookmark for target `target` says went up, `0` before any. */
@@ -75,7 +83,7 @@ describe("the server store's backup", () => {
 			assert.ok(slots.length > 0);
 			await eventually(
 				() => statusOf(world),
-				(status) => status?.state.kind === "synced",
+				(status) => status?.kind === "synced",
 			);
 			// The upload committed nothing to the store it uploads: else every upload would make another.
 			const store = await serverStore(world);
@@ -91,7 +99,7 @@ describe("the server store's backup", () => {
 			const name = await serverName(world);
 			await eventually(
 				() => statusOf(world),
-				(status) => status?.state.kind === "synced",
+				(status) => status?.kind === "synced",
 			);
 			const store = await serverStore(world);
 			const target = (await targetOf(world))!.target;

@@ -8,7 +8,7 @@ import { Harness, LiveDoc, ReadOnlySession, UserEntry, type Wake } from "@earend
 import { afterEach, describe, expect, it } from "vitest";
 import { openNodeJsonlStorage } from "../src/storage/jsonl/node.ts";
 import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
-import { allEntries, type ChatSetup, chatSetup, openChat, unanswered } from "./chat-support.ts";
+import { allEntries, type ChatSetup, chatSetup, ON_STORE_STORAGE, openChat, unanswered } from "./chat-support.ts";
 import { context } from "./session-support.ts";
 
 const directories = new Set<string>();
@@ -154,7 +154,7 @@ describe("read-only Harness", () => {
 		expect(viewerSetup.reports).toEqual([]);
 	});
 
-	it("refuses to create the root of an empty storage", async () => {
+	it.skipIf(ON_STORE_STORAGE)("refuses to create the root of an empty storage", async () => {
 		const path = await sqlitePath();
 		const viewer = await openReadOnly(path, chatSetup());
 		await expect(

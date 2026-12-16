@@ -257,8 +257,18 @@ describe("input entries", () => {
 		const aborted = await root.submit({ type: "input", content: "x", entry: mention("x") }, context);
 		expect(await withdrawn.abort(context)).toBe("aborted");
 		expect((await inboxItems(harness, root)).map((item) => item.id)).toEqual([aborted.id]);
-		await root.abort(context);
-		for (const submission of [withdrawn, aborted]) {
+		const later = await root.submit(
+			{ type: "input", content: [{ type: "text", text: "y" }], whenBusy: "followUp" },
+			context,
+		);
+		// The abort returns what it withdrew, in ID order: a host can hand each input back.
+		expect(await root.abort(context)).toEqual({
+			withdrawn: [
+				{ conversationId: root.id, id: aborted.id, mode: "followUp", content: "x", entry: mention("x") },
+				{ conversationId: root.id, id: later.id, mode: "followUp", content: [{ type: "text", text: "y" }] },
+			],
+		});
+		for (const submission of [withdrawn, aborted, later]) {
 			expect(await submission.wait(context)).toMatchObject({ status: "unanswered", reason: "aborted" });
 		}
 		expect(await input.wait(context)).toMatchObject({ status: "unanswered", reason: "aborted" });
@@ -280,7 +290,8 @@ describe("input entries", () => {
 			{ type: "input", content: "k", entry: mention("k"), whenBusy: "followUp", onAbort: "keep" },
 			context,
 		);
-		await root.abort(context);
+		// The abort answers only what it withdrew: the kept input is not among them.
+		expect((await root.abort(context)).withdrawn.map((item) => item.id)).toEqual([withdrawn.id]);
 		expect(await withdrawn.wait(context)).toMatchObject({ status: "unanswered", reason: "aborted" });
 		expect(await input.wait(context)).toMatchObject({ status: "unanswered", reason: "aborted" });
 		// Kept as a failed run keeps its queue: still queued, no run started for it.

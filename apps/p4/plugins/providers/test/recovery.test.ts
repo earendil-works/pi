@@ -6,16 +6,19 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
-import { OneThing, SecretRecords } from "@earendil-works/p4/v1/server";
-import { ids, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import { FileVaultKind } from "../../secrets/contract.ts";
-import { fileVaultKeyPath } from "../../secrets/file-vault.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { ModelProviderStore } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, CredentialSignIn, flowOf, type ProviderId } from "../contract.ts";
+import { CredentialSignIn, flowOf } from "@earendil-works/p4/v1/auth";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
+import { ids, owner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
+import { fileVaultKeyPath } from "../../../test/vault-key.ts";
+import { BUILT_IN_MODEL_PROVIDERS, type ProviderId } from "../contract.ts";
+import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
-import { storedProvider } from "./server-world.ts";
+import { holdProviderSignIn, storedProvider } from "./server-world.ts";
+
+/** The secrets plugin's records' owner on the things store: its name. */
+const SECRETS_OWNER = ids.plugin("pi.secrets");
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 
@@ -25,14 +28,14 @@ it("opens the Provider store and retires an unreadable credential after restart"
 	try {
 		const vault = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const vaultId = await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
-		const things = await server.host.get(ThingsStore, {}, context);
-		const workspace = await things.pi({}, context);
+		const things = await thingsStore(server.host, context);
+		const workspace = things.pi;
 		const thing = await makeProvider(server, workspace);
 		const path = join(server.dataDir, "server", "store.sqlite");
 		const before = storedProvider({ path }, thing);
 		assert.ok(typeof before?.token === "string");
-		const thingSecrets = await server.host.get(SecretRecords, {}, context);
-		const binding = (await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items[0];
+		const thingSecrets = await server.host.get(ThingRecords, {}, context);
+		const binding = (await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items[0];
 		assert.ok(binding);
 		const key = fileVaultKeyPath(server.dataDir, vaultId);
 		await rename(key, `${key}.unavailable`);
@@ -46,15 +49,20 @@ it("opens the Provider store and retires an unreadable credential after restart"
 		);
 		assert.equal(state.kind, "live", "an unreadable credential blocked Provider startup");
 		assert.equal((await store.rows.one.page({ provider: thing }, 1, context)).items[0]?.method, "api_key");
+		const person = await owner(server, context);
+		const signIn = await holdProviderSignIn(
+			server.host,
+			{
+				provider: thing,
+				providerType: own.providerType("anthropic"),
+				person: person.person,
+				flow: flowOf(Anthropic),
+				credential: { type: "api_key", key: "sk-faux-again" },
+			},
+			context,
+		);
 		await assert.rejects(
-			store.replace(
-				{
-					provider: thing,
-					providerType: own.providerType("anthropic"),
-					credential: { type: "api_key", key: "sk-faux-again" },
-				},
-				context,
-			),
+			store.replace(signIn, context),
 			{ code: "pi.secrets.key-missing" },
 			"signing in again did not report the missing vault key",
 		);
@@ -65,12 +73,13 @@ it("opens the Provider store and retires an unreadable credential after restart"
 			'SELECT 1 FROM "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values" WHERE thing = ?',
 		);
 		assert.ok(ciphertext.get(thing));
-		await (await server.host.get(ThingsStore, {}, context)).remove({ workspace, thing }, context);
-		const bindings = await server.host.get(SecretRecords, {}, context);
+		await (await thingsStore(server.host, context)).remove({ workspace, thing }, context);
+		const bindings = await server.host.get(ThingRecords, {}, context);
 		await eventually(
 			async () => ({
 				provider: storedProvider({ path }, thing) !== undefined,
-				bound: (await bindings.secrets.ofThing.page({ thing }, 1, context)).items.length !== 0,
+				bound:
+					(await bindings.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length !== 0,
 				encrypted: ciphertext.get(thing) !== undefined,
 			}),
 			({ provider, bound, encrypted }) => !provider && !bound && !encrypted,
@@ -100,7 +109,7 @@ async function makeProvider(server: TestServer, workspace: WorkspaceId): Promise
 				within("the provider sign-in result", ctx),
 			);
 			assert.equal(done?.status, "done");
-			const made = await (await ctx.get(ThingsStore, {})).make(
+			const made = await (await thingsStore(server.host, ctx)).make(
 				{
 					kind: Anthropic.name,
 					name: "Test provider",

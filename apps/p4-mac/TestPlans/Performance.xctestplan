@@ -1,0 +1,28 @@
+{
+  "configurations" : [
+    {
+      "id" : "FE1AD3CA-5F77-44A3-8ED8-35CBE382B3B0",
+      "name" : "Default",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "defaultTestExecutionTimeAllowance" : 900,
+    "testTimeoutsEnabled" : true
+  },
+  "testTargets" : [
+    {
+      "selectedTests" : [
+        "LaunchTests/testLaunchPerformance()"
+      ],
+      "target" : {
+        "containerPath" : "container:Pi.xcodeproj",
+        "identifier" : "D251214AE5225382AF7D707C",
+        "name" : "PiAppTests"
+      }
+    }
+  ],
+  "version" : 1
+}

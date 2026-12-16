@@ -27,7 +27,7 @@ import {
 	type P4Principal,
 	type Party,
 	type Presence,
-	type Reference,
+	type Role,
 	sessionOf,
 	type ThingId,
 	ThingsList,
@@ -37,24 +37,19 @@ import {
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
+	Place,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import {
-	fauxAssistantMessage,
-	fauxText,
-	fauxToolCall,
-	type GivenAnswer,
-	type SessionObjects,
-	withChordHost,
-} from "@earendil-works/p4/v1/worker";
-import { Place } from "../../../test/plugins/places/contract.ts";
+import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/p4/v1/worker";
+import type { GivenAnswer, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import type { Role } from "../../things/rungs.ts";
 import { AGENT_TOOLS } from "../agent-tools.ts";
 import { CodingToolsKind } from "../contract.ts";
 
@@ -63,15 +58,15 @@ const TOOLS = fileURLToPath(new URL("../", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [TOOLS] }, context);
-	store = await t.host.get(ThingsStore, {}, context);
+	store = await thingsStore(t.host, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
 
@@ -231,7 +226,8 @@ describe("the coding tools' tools", () => {
 		assert.deepEqual([read, max, after], [{ disabled: [] }, 1, 1]);
 	});
 
-	it("say a make at an ancestor overridden by the session's own, and not yet one a quiet session hides", async () => {
+	/** The session's own coding tools, the session moved below Pi › P › Q, its agents Admin of P and Q. */
+	async function ownBelowAncestors(): Promise<{ readonly p: WorkspaceId; readonly q: WorkspaceId }> {
 		await fresh("editor");
 		await t.host.root(
 			async (ctx) =>
@@ -243,17 +239,26 @@ describe("the coding tools' tools", () => {
 				),
 			context,
 		);
-		// Pi › P › Q › the session: the agents Admin of P and Q.
 		const p = await placeBelow(pi, "P");
 		const q = await placeBelow(p, "Q");
 		await store.moveWorkspace({ parent: pi, workspace: h.workspace, to: q }, context);
 		for (const at of [p, q])
 			await store.setRole({ workspace: at, party: agents(), role: "admin", source: by, by }, context);
+		return { p, q };
+	}
+
+	it("say a make at an ancestor overridden by the session's own", async () => {
+		const { p } = await ownBelowAncestors();
 		// The session's own coding tools are nearer than P's.
 		const overridden = (await script(`return await tools.pi__tools__coding__make({ workspace: "${p}" });`)) as {
 			applies: string;
 		};
 		assert.equal(overridden.applies, "overridden");
+	});
+
+	// Waits out the harness's bound on a give (10 s): a slow case, every gate runs it in a lane of its own.
+	it("say not yet for a make a quiet session hides: never given, past the harness's bound (slow)", async () => {
+		const { q } = await ownBelowAncestors();
 		// A quiet session: nothing from above shows, Q's never given (the harness's bound passes).
 		await store.setDefaults({ workspace: h.workspace, showsThings: false }, context);
 		const notYet = (await script(`return await tools.pi__tools__coding__make({ workspace: "${q}" });`)) as {
@@ -334,7 +339,7 @@ describe("the coding tools' tools", () => {
  * tools of its own (Pi's seeded ones in effect).
  */
 async function fresh(role: Role) {
-	const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;
+	const { parent } = (await store.workspace(h.workspace, context))!;
 	if (parent !== pi) await store.moveWorkspace({ parent, workspace: h.workspace, to: pi }, context);
 	await store.setDefaults({ workspace: h.workspace, showsThings: true }, context);
 	await store.setRole({ workspace: h.workspace, party: agents(), role, source: by, by }, context);

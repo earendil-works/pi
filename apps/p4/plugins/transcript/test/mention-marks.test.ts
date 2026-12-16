@@ -9,7 +9,13 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { MENTIONS_MAX, type MentionAvailability, type MentionTypeName, PartyMention } from "@earendil-works/p4/v1";
+import {
+	MENTIONS_MAX,
+	type MentionAvailability,
+	type MentionTypeName,
+	PartyMention,
+} from "@earendil-works/p4/v1/mentions";
+import { actionOverlap } from "../../../test/action-overlap.ts";
 import type { Message } from "../chips.tsx";
 import { CHECK_PAUSE_MS, mentionMarks } from "../mention-marks.ts";
 
@@ -41,6 +47,9 @@ const check = (mentions: readonly { readonly subject: unknown }[]) =>
 		});
 	});
 
+/** The composer's latest run. */
+const runOf = () => actionOverlap;
+
 /** Lets the answered asks' `then` run. */
 const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
 
@@ -53,7 +62,7 @@ afterEach(() => mock.timers.reset());
 
 describe("the composer's mention marks", () => {
 	it("check a changed set of chips once, 300 ms after it last changed; typing between them asks nothing", () => {
-		const marks = mentionMarks(() => check);
+		const marks = mentionMarks(() => check, runOf);
 		marks.track(["ask ", chip("a")]);
 		mock.timers.tick(CHECK_PAUSE_MS - 1);
 		marks.track(["ask ", chip("a"), " ", chip("b")]);
@@ -70,7 +79,7 @@ describe("the composer's mention marks", () => {
 	});
 
 	it("mark only the chips answered unavailable", async () => {
-		const marks = mentionMarks(() => check);
+		const marks = mentionMarks(() => check, runOf);
 		marks.track([chip("a"), chip("b"), chip("c")]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		asks[0]!.answer(["readable", "unavailable", "readable"]);
@@ -80,7 +89,7 @@ describe("the composer's mention marks", () => {
 	});
 
 	it("drop an answer to an older ask, and keep the marks when an ask fails", async () => {
-		const marks = mentionMarks(() => check);
+		const marks = mentionMarks(() => check, runOf);
 		marks.track([chip("a")]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		marks.track([chip("a"), chip("b")]);
@@ -97,7 +106,7 @@ describe("the composer's mention marks", () => {
 	});
 
 	it(`ask about the first ${MENTIONS_MAX} chips only`, () => {
-		const marks = mentionMarks(() => check);
+		const marks = mentionMarks(() => check, runOf);
 		marks.track(Array.from({ length: MENTIONS_MAX + 1 }, (_, index) => chip(`m${index}`)));
 		mock.timers.tick(CHECK_PAUSE_MS);
 		assert.equal(asks[0]!.asked.length, MENTIONS_MAX, "asked about the first ones only");
@@ -106,7 +115,7 @@ describe("the composer's mention marks", () => {
 
 	it("without a check mark nothing; a check that arrives later asks at the recheck", async () => {
 		let current: typeof check | undefined;
-		const marks = mentionMarks(() => current);
+		const marks = mentionMarks(() => current, runOf);
 		marks.track([chip("a")]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		assert.equal(asks.length, 0);
@@ -120,7 +129,7 @@ describe("the composer's mention marks", () => {
 	});
 
 	it("ask only about the subjects with no answer, once per subject", async () => {
-		const marks = mentionMarks(() => check);
+		const marks = mentionMarks(() => check, runOf);
 		marks.track([chip("a"), chip("b", false)]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		asks[0]!.answer(["readable", "unavailable"]);
@@ -139,7 +148,7 @@ describe("the composer's mention marks", () => {
 	});
 
 	it("a recheck asks about every chip and replaces the answers; one cut short is owed to the next ask", async () => {
-		const marks = mentionMarks(() => check);
+		const marks = mentionMarks(() => check, runOf);
 		marks.track([chip("a"), chip("b")]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		asks[0]!.answer(["readable", "readable"]);
@@ -164,7 +173,7 @@ describe("the composer's mention marks", () => {
 	});
 
 	it("drop the answers of subjects that leave the draft: the next draft asks again", async () => {
-		const marks = mentionMarks(() => check);
+		const marks = mentionMarks(() => check, runOf);
 		marks.track([chip("plan"), chip("other")]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		asks[0]!.answer(["readable", "readable"]);
@@ -188,7 +197,7 @@ describe("the composer's mention marks", () => {
 	});
 
 	it("drop an ask under way when the chips change: a chip removed and put back is asked about again", async () => {
-		const marks = mentionMarks(() => check);
+		const marks = mentionMarks(() => check, runOf);
 		marks.track([chip("plan")]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		// The ask is under way; its chip is removed and put back within the pause.
@@ -203,7 +212,7 @@ describe("the composer's mention marks", () => {
 	});
 
 	it("ask nothing more once closed", () => {
-		const marks = mentionMarks(() => check);
+		const marks = mentionMarks(() => check, runOf);
 		marks.track([chip("a")]);
 		marks.close();
 		mock.timers.tick(CHECK_PAUSE_MS);

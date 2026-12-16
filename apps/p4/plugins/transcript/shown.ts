@@ -1,7 +1,7 @@
-// What the transcript shows, reported (target §18): an answer's row on screen while the page is visible reports the
-// answer's time once it is newer than the last one reported, so whoever hosts the transcript writes the read mark (the
-// transcript never does). Answers seen while scrolled up in history are older: nothing new is reported. One
-// `IntersectionObserver` per transcript, over its scroller; a hidden page reports nothing until it shows again.
+// What the transcript shows, reported (target §18), so its host writes the read mark (the transcript never does).
+// Only an answer newer than the last reported counts, so answers seen scrolled up in history report nothing; a hidden
+// page reports nothing until it shows again. One `IntersectionObserver` per transcript, over its scroller. The tracker
+// attaches only while `listen`ed (from an effect), nothing when made.
 
 import type { EpochMs } from "@earendil-works/p4/v1";
 
@@ -16,10 +16,15 @@ export class ShownTracker {
 
 	constructor(report: (answeredAt: EpochMs) => void) {
 		this.#report = report;
-		document.addEventListener("visibilitychange", this.#check);
 	}
 
-	/** Observes within `root` (the transcript's scroller) from now on. */
+	/** Hears the page show again (it reports what showed meanwhile); the returned function stops. */
+	listen(): () => void {
+		document.addEventListener("visibilitychange", this.#check);
+		return () => document.removeEventListener("visibilitychange", this.#check);
+	}
+
+	/** Observes within `root` (the transcript's scroller) from now on; `null`: no more (the scroller is gone). */
 	root(root: Element | null): void {
 		this.#observer?.disconnect();
 		this.#observer = undefined;
@@ -47,12 +52,6 @@ export class ShownTracker {
 			this.#onScreen.delete(element);
 			this.#observer?.unobserve(element);
 		};
-	}
-
-	/** Stops observing (the transcript is gone). */
-	close(): void {
-		this.#observer?.disconnect();
-		document.removeEventListener("visibilitychange", this.#check);
 	}
 
 	readonly #check = (): void => {

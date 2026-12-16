@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.mentions",
+	"title": "Mentions",
+	"description": "Mentions in the composer: @ people, agents and other mention types, expanded for the agent when sent.",
+	"icon": "forum",
+	"requires": ["pi.environments"]
+}

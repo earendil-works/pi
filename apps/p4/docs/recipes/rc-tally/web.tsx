@@ -3,56 +3,41 @@
 // installed name, `ADD_TOOL`, as nested script calls carry it) and its note entries' renderer; its texts.
 import { IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import {
-	BuildIcon,
-	type ComposerButtonProps,
-	composerPart,
-	entryRenderer,
-	HowToVoteIcon,
-	pluginTitle,
-	thingMention,
-	thingPage,
-	toolCard,
-	useMessages,
-} from "@earendil-works/p4/v1/web";
+import { BuildIcon, HowToVoteIcon, thingPage, useMessages } from "@earendil-works/p4/v1/web";
+import { thingMention } from "@earendil-works/p4/v1/web/mentions";
+import { type ComposerButtonProps, composerPart, entryRenderer, toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { ADD_TOOL, TallyKind, TallyNote, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
-import { TallySettings } from "./tally-settings.tsx";
-import { TallyScreen } from "./tally-view.tsx";
+import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
+import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), Icon: BuildIcon });
 	thingPage(self, TallyKind, {
 		title: messages.message("kindTitle"),
-		Icon: BuildIcon,
+		icon: BuildIcon,
 		views: [
 			{
-				view: TallyView,
+				id: TallyView,
 				title: messages.message("view"),
 				area: "main",
-				View: TallyScreen,
+				component: TallyScreen,
 				route: TallyRoute,
+				read: TALLY_READ,
 			},
 		],
-		Settings: TallySettings,
+		settings: { component: TallySettings, read: SETTINGS_READ },
 	});
 	// Its things in the composer's "Things here", with the kind's title and icon (the generic chip and source).
-	thingMention(self, TallyKind, { title: messages.message("kindTitle"), Icon: BuildIcon });
+	thingMention(self, TallyKind, { title: messages.message("kindTitle"), icon: BuildIcon });
 	// A button in the row below the field: it writes a request into the message, where the caret is.
-	composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), Button: CountIt });
+	composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), button: CountIt });
+	// Its object names no tally: the arguments hold only its id, which no reader should read ("Counted 01K…"). Its
+	// summary says what happened; a result is for something made for the reader (a file, an artifact): none here.
 	toolCard(self, ADD_TOOL, {
-		describe: (call) => ({
-			label: {
-				kind: "edit",
-				verb: messages.message("cardCounted"),
-				object: call.args.kind === "object" ? String(call.args.value.tally) : undefined,
-			},
-		}),
+		describe: () => ({ kind: "edit", verb: messages.message("cardCounted"), object: undefined }),
 		summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }), // "Counted 3 times"
-		hasResult: (call) => (call.status === "done" ? "after" : false),
-		Result: ({ call }) => <p>{call.output}</p>,
 	});
 	entryRenderer(self, TallyNote, ({ entry }) => <p>{`${entry.data.from}: ${entry.data.text}`}</p>);
 	self.contribute(Translations, messages.translations);

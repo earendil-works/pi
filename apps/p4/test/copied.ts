@@ -1,11 +1,12 @@
 // A copy of this checkout's p4 (`apps/p4` without `dist`) that a test or a bench edits, base files included, and runs
-// as `p4 server` (testing.md rule 12): `<root>/apps/p4` with `<root>/node_modules` a directory of links,
-// `@earendil-works/p4` to the copy and every other entry to the repository's (linking the whole scope would resolve p4
-// to the checkout, and an edit of the copy would change nothing that runs). Removed by `remove`.
+// as `p4 server` (testing.md rule 12): `<root>/apps/p4` beside the repository's `package.json` and `package-lock.json`,
+// with `<root>/node_modules` a directory of links, `@earendil-works/p4` to the copy and every other entry to the
+// repository's (linking the whole scope would resolve p4 to the checkout, and an edit of the copy would change nothing
+// that runs). Removed by `remove`.
 
 import { cp, mkdir, mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** A copy of p4: its `apps/p4`, and Node's arguments that run its command from source. */
@@ -30,9 +31,12 @@ export async function copyApp(): Promise<CopiedApp> {
 	try {
 		const app = join(root, "apps", "p4");
 		const source = join(APPS, "p4");
-		// Its release build (`dist`) stays behind: the copy runs from source.
+		// Its release build (`dist`) stays behind: the copy runs from source. So does a packed release's folder
+		// (`.packed-page-*`, test/build-release.test.ts), which another test process makes and removes in the checkout
+		// while this copy runs: a copy that met it listed and then gone failed with ENOENT.
 		const dist = resolve(source, "dist");
-		await cp(source, app, { recursive: true, filter: (path) => resolve(path) !== dist });
+		const copied = (path: string): boolean => resolve(path) !== dist && !basename(path).startsWith(".packed-page-");
+		await cp(source, app, { recursive: true, filter: copied });
 		const modules = join(root, "node_modules");
 		const scope = join(modules, "@earendil-works");
 		await mkdir(scope, { recursive: true });
@@ -43,7 +47,9 @@ export async function copyApp(): Promise<CopiedApp> {
 			const target = entry === "p4" ? app : await realpath(join(MODULES, "@earendil-works", entry));
 			await symlink(target, join(scope, entry));
 		}
-		await cp(join(APPS, "..", "package.json"), join(root, "package.json"));
+		// The repository's manifest and lockfile: a restart of the copy checks its lockfile against what is installed
+		// (`start-check.ts`), the repository's `node_modules/.package-lock.json` through the links.
+		for (const file of ["package.json", "package-lock.json"]) await cp(join(APPS, "..", file), join(root, file));
 		return {
 			app,
 			command: ["--conditions=source", "--disable-warning=ExperimentalWarning", join(app, "src", "bin.ts")],

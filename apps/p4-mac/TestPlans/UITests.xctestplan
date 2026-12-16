@@ -1,0 +1,25 @@
+{
+  "configurations" : [
+    {
+      "id" : "5A52375C-BBC0-43B5-AE3D-FE133EE6E21C",
+      "name" : "Default",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "defaultTestExecutionTimeAllowance" : 300,
+    "testTimeoutsEnabled" : true
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:Pi.xcodeproj",
+        "identifier" : "F182C68AEA99A1C38A17F51A",
+        "name" : "PiUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

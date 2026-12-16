@@ -1,23 +1,17 @@
-// A source's search that answers late (target §18, "Completions"): a server's search, run after a pause in typing and
-// cancelled when it is no longer wanted. The source reports `done: false` for the query at once, so the list knows to
-// wait for it, then what the search answered; a query changed, the trigger closed or the source gone cancels the
-// running search's context, and its answer is never reported. A failed search says why in the list (`error`: a
-// refusal's message, the machine's); only a failure that is no refusal is reported as a bug.
+// A source's search that answers late (target §18, "Completions"): a server's search, run after a pause in typing.
+// A changed query, a closed trigger or a gone source cancels the running search, and its answer is never reported. It
+// runs through the source's `useAction` as `overlap`: a new query's search never waits on the old one, even one that
+// ignores its cancel. Only a failure that is no refusal is reported as a bug. A search that starts over says so before
+// the page paints (nothing found yet): what the one before found is stale in the list from the render that changed
+// what it searches (another `search`: a conversation working in another folder), never offered for a frame more.
 
-import {
-	BACKGROUND_CONTEXT,
-	type Context,
-	isChordError,
-	type JsonValue,
-	reportError,
-	withCancel,
-} from "@earendil-works/p4/v1";
-import { useErrorText } from "@earendil-works/p4/v1/web";
-import { useEffect } from "react";
+import { type Context, isChordError, type JsonValue, reportError, withAbortSignal } from "@earendil-works/p4/v1";
+import { useAction } from "@earendil-works/p4/v1/web";
+import { useLayoutEffect } from "react";
 import type { SourceItem, SourceProps } from "./contract.web.ts";
 
 /** How long typing pauses before a search runs. */
-const PAUSE_MS = 150;
+const PAUSE_MS = 10;
 
 /** What `useMentionSearch` may be told: which queries' answers are one step of a path (`Found.step`). */
 export type MentionSearchOptions = { readonly step?: (query: string) => boolean };
@@ -36,28 +30,34 @@ export function useMentionSearch<R extends JsonValue>(
 	options: MentionSearchOptions = NO_OPTIONS,
 ): void {
 	const { query, report } = props;
-	const errorText = useErrorText();
-	useEffect(() => {
+	const { overlap } = useAction();
+	// A layout effect: the report of nothing found yet reaches the list before a paint or a key (see the file's head).
+	useLayoutEffect(() => {
 		const step = options.step?.(query) === true;
 		const shown = step ? { step } : {};
 		report({ query, items: [], done: false, ...shown });
-		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		const timer = setTimeout(() => {
-			search(query, context).then(
-				(items) => {
-					if (context.abortSignal?.aborted !== true) report({ query, items, done: true, ...shown });
-				},
-				(error: unknown) => {
-					if (context.abortSignal?.aborted === true) return;
+		const abort = new AbortController();
+		const timer = setTimeout(async () => {
+			const result = await overlap(async (context) => {
+				try {
+					return await search(query, withAbortSignal(abort.signal, context));
+				} catch (error) {
 					// A refusal (the machine unreachable, a right gone) is the person's to read, no bug.
-					if (!isChordError(error)) reportError(`mentions: a search for "${query}"`, error, BACKGROUND_CONTEXT);
-					report({ query, items: [], done: true, error: errorText(error), ...shown });
-				},
+					if (!abort.signal.aborted && !isChordError(error))
+						reportError(`mentions: a search for "${query}"`, error, context);
+					throw error;
+				}
+			});
+			if (abort.signal.aborted) return;
+			report(
+				result.kind === "done"
+					? { query, items: result.value, done: true, ...shown }
+					: { query, items: [], done: true, error: result.error, ...shown },
 			);
 		}, PAUSE_MS);
 		return () => {
 			clearTimeout(timer);
-			cancel();
+			abort.abort();
 		};
-	}, [query, report, search, options, errorText]);
+	}, [query, report, search, options, overlap]);
 }

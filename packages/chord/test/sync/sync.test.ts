@@ -1060,7 +1060,13 @@ describe("host pieces", () => {
 		await store.putMeta("s1", { title: "renamed", origin: "laptop" }, context);
 		expect((await store.sessions(undefined, context)).sessions).toEqual([
 			{ id: "s1", head: LOG_START, meta: { title: "renamed", origin: "laptop" } },
-			{ id: "s2", head: (await laptop.store("s2")).lastSeq, meta: undefined },
+			{
+				id: "s2",
+				head: (await laptop.store("s2")).lastSeq,
+				meta: undefined,
+				headDevice: "laptop",
+				headAt: expect.any(Number),
+			},
 		]);
 		expect(await store.getMeta("s1", context)).toEqual({ title: "renamed", origin: "laptop" });
 		expect(await store.getMeta("s2", context)).toBeUndefined();
@@ -1142,8 +1148,8 @@ describe("the directory remote", () => {
 		expect(await store.putBatch(SESSION, 3, 12, "laptop", bytes(), context)).toEqual({ type: "not_head", head: 9 });
 		const root = directories.at(-1)!;
 		const head = join(root, SESSION, "head.json");
-		// Written after each slot: where the history ends.
-		expect(JSON.parse(await readFile(head, "utf8"))).toEqual({ head: 9 });
+		// Written after each slot: where the history ends, and the device and time of the slot that ends it.
+		expect(JSON.parse(await readFile(head, "utf8"))).toEqual({ head: 9, device: "laptop", at: expect.any(Number) });
 		// A crash between a slot and the head file: the file names the slot before.
 		await writeFile(head, JSON.stringify({ head: 5 }));
 		expect(await store.putBatch(SESSION, 3, 12, "laptop", bytes(), context)).toEqual({ type: "not_head", head: 9 });
@@ -1151,6 +1157,48 @@ describe("the directory remote", () => {
 		await rm(head);
 		expect((await store.sessions(undefined, context)).sessions.map((session) => session.head)).toEqual([9]);
 		expect(await store.putBatch(SESSION, 9, 12, "laptop", bytes(), context)).toEqual({ type: "created" });
+	});
+
+	it("lists each session with its head slot's device and time; a head file without them names the device", async () => {
+		const store = await remote();
+		const before = Date.now();
+		await store.putBatch(SESSION, 0, 5, "laptop", bytes(), context);
+		await store.putBatch(SESSION, 5, 9, "desktop", bytes(), context);
+		const [listed] = (await store.sessions(undefined, context)).sessions;
+		expect(listed).toMatchObject({ id: SESSION, head: 9, headDevice: "desktop" });
+		expect(listed!.headAt).toBeGreaterThanOrEqual(before);
+		expect(listed!.headAt).toBeLessThanOrEqual(Date.now());
+		// A head file from before it named the device and time: the device from the slot that ends the history, no time.
+		await writeFile(join(directories.at(-1)!, SESSION, "head.json"), JSON.stringify({ head: 9 }));
+		expect((await store.sessions(undefined, context)).sessions).toEqual([
+			{ id: SESSION, head: 9, meta: undefined, headDevice: "desktop" },
+		]);
+		// A crash between a slot and the head file: the slot past the file gives its device, and no time.
+		await writeFile(
+			join(directories.at(-1)!, SESSION, "head.json"),
+			JSON.stringify({ head: 5, device: "laptop", at: 1 }),
+		);
+		expect((await store.sessions(undefined, context)).sessions).toEqual([
+			{ id: SESSION, head: 9, meta: undefined, headDevice: "desktop" },
+		]);
+	});
+
+	it("reads a head file it did not write as missing, and a device of another shape as none", async () => {
+		const store = await remote();
+		await store.putBatch(SESSION, 0, 5, "laptop", bytes(), context);
+		const head = join(directories.at(-1)!, SESSION, "head.json");
+		// Not a head file: the chain from the start finds the head and its slot's device.
+		for (const torn of ["", "{}", '{"head":"5"}', "[]"]) {
+			await writeFile(head, torn);
+			expect((await store.sessions(undefined, context)).sessions).toEqual([
+				{ id: SESSION, head: 5, meta: undefined, headDevice: "laptop" },
+			]);
+		}
+		// A device of another shape: the slot's, and no time (the time is that device's).
+		await writeFile(head, JSON.stringify({ head: 5, device: 7, at: 1 }));
+		expect((await store.sessions(undefined, context)).sessions).toEqual([
+			{ id: SESSION, head: 5, meta: undefined, headDevice: "laptop" },
+		]);
 	});
 
 	it("keeps the last of two descriptions written at once, whole", async () => {

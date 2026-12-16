@@ -1,17 +1,13 @@
-// The settings follower on a session's worker (target §9, "Models and locations: one writer"; §19): `OwnAgent`'s
-// settings and choices as the harness takes them (`SessionSettings`, this facet's one contribution): the main
-// conversation and the defaults for new top-level conversations (`settings`) and each conversation's own choices by key (`choices`, a whole list: a set
-// compaction gives the field, its `null` included, so a clear applies at a worker's first follow too; one never set
-// leaves it out, so an inherited compaction stays). The choices' map is made again only when the list changes, so a
-// change of the defaults alone keeps it and the harness applies no conversation's entry again. `ended` once `OwnAgent`
-// is denied: the session is no workspace of the World (archived or removed), so its work ends, keeping the choices last
-// followed (ended before any were known: `known: false`, no main and no choices), and the follower ends the worker (`WorkerRuntime.end`) at once, as the first to see it. This worker then
-// only stops; once the session is admitted again (restored), its next worker follows the choices and does the work.
-// `undefined` until the agent thing's row is there and both are known.
+// The settings follower on a session's worker (`SessionSettings`, target §9 "Models and locations: one writer"; §19).
+// A set compaction gives the field, its `null` included, so a clear applies at a worker's first follow too; one never
+// set leaves it out, so an inherited compaction stays. The choices' map is made again only when the list changes, so a
+// change of the defaults alone keeps it and the harness applies no conversation's entry again.
+//
+// Once `OwnAgent` is denied (the session archived or removed) it ends, keeping the choices last followed, and ends the
+// worker at once, as the first to see it; once the session is restored, its next worker does the work.
 
 import {
 	type Context,
-	type ConversationKey,
 	contribute,
 	type FacetHost,
 	type P4Principal,
@@ -21,8 +17,11 @@ import {
 	untilAborted,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { SessionSettings, type SessionSettings as Settings, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { type ConversationInfo, type ConversationSetting, type FollowedSettings, OwnAgent } from "./contract.ts";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { SessionSettings, type SessionSettings as Settings } from "@earendil-works/p4/v1/worker/harness";
+import type { ConversationSetting } from "./contract.ts";
+import { type FollowedSettings, OwnAgent } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** The settings once known. */
@@ -39,7 +38,7 @@ export function serveSettings(host: FacetHost<P4Principal>): void {
 		/** The server's defaults and choices they were made from: unchanged ones make no new settings. */
 		let from: FollowedSettings | null | undefined;
 		let chosen: readonly ConversationSetting[] | undefined;
-		let archived: readonly ConversationInfo[] | undefined;
+		let archived: readonly ConversationKey[] | undefined;
 		/** The choices by conversation, made again only from new `chosen` or `archived` rows. */
 		let conversations: Known["conversations"] = new Map();
 		/** Publishes the live members (all followed: the choices and the archived are lists, with no value until then). */
@@ -109,12 +108,9 @@ export function serveSettings(host: FacetHost<P4Principal>): void {
  * Each conversation's own choices by key (`rows`), the archived subagents (`archived`, A's conversations' rows) marked
  * so, also one with no choice of its own.
  */
-function choicesOf(
-	rows: readonly ConversationSetting[],
-	archived: readonly ConversationInfo[],
-): Known["conversations"] {
+function choicesOf(rows: readonly ConversationSetting[], archived: readonly ConversationKey[]): Known["conversations"] {
 	const choices = new Map<ConversationKey, Choices>(rows.map((entry) => [entry.conversation, entry]));
-	for (const { conversation } of archived) choices.set(conversation, { ...choices.get(conversation), archived: true });
+	for (const conversation of archived) choices.set(conversation, { ...choices.get(conversation), archived: true });
 	return choices;
 }
 

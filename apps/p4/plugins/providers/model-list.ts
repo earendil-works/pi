@@ -1,31 +1,34 @@
-// The model picker's list (`model-picker.tsx`; Ramiz's model list in p3's max-roam): before anything is typed, the
-// models grouped by model provider, the one in use first, then those whose model was chosen last on this device, then
-// the rest nearest first; the models in a group by name. While searching, one list ranked by how well each model
-// matches, among equal matches in the groups' order. The words and the match are `search.ts`'s, the server's
-// `SessionModels.list` rule, folded once per change of the rows. Plain TypeScript, so tests import it.
+// The model picker's list: the models grouped by model provider, or ranked by how well each matches while searching.
+// A group is headed by its provider's own name (its row's `name`: "Personal Radius" and "Radius" apart, though both
+// are Radius). The words and the match are the server's `SessionModels.list` rule (`search.ts`), folded once per change
+// of the rows. Plain TypeScript, so tests import it.
 
 import type { ModelInfo, ProviderId, ProviderRows } from "./contract.ts";
-import { providersPlugin } from "./plugin.ts";
-import { matches, searchWords, startsOne } from "./search.ts";
+import { matches, providerWords, searchWords, startsOne } from "./search.ts";
 
 /**
- * A model the picker lists: its model provider (the thing), the provider's name, the model, its name's and id's words
- * as `searchWords` folds them, and `key`, its place among the models of one `listedProviders` (its React key: two
- * providers may offer one model id).
+ * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
+ * row's `name`), the model, its name's and id's words as `searchWords` folds them, and `key`, the provider and the
+ * model's id (its React key: two providers may offer one model id). One object for as long as the model's row (the
+ * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row
+ * renders only for its own change.
  */
 export type ListedModel = {
-	readonly key: number;
+	readonly key: string;
 	readonly provider: ProviderId;
-	readonly providerName: string;
+	readonly providerLabel: string;
 	readonly info: ModelInfo;
 	readonly nameWords: readonly string[];
 	readonly idWords: readonly string[];
 };
 
-/** One model provider's models as the picker lists them, by name, with its name's folded words. */
+/**
+ * One model provider's models as the picker lists them, by name, headed by its name as people know it
+ * (`providerLabel`), with its names' folded words (its own and its pi-ai provider's).
+ */
 export type ModelGroup = {
 	readonly provider: ProviderId;
-	readonly providerName: string;
+	readonly providerLabel: string;
 	readonly providerWords: readonly string[];
 	readonly models: readonly ListedModel[];
 };
@@ -33,32 +36,46 @@ export type ModelGroup = {
 /**
  * The providers of `rows` (nearest last, as the hooks answer them) as the picker lists them, in the rows' order: each
  * model's and provider's words folded once per change of the rows, never per keystroke; a provider offering no model
- * left out.
+ * left out. A model listed in `before` (the listing of the rows before) with the same provider name and the same row
+ * (the provider's list keeps an unchanged model's row) keeps its object there.
  */
-export function listedProviders(rows: readonly ProviderRows[]): readonly ModelGroup[] {
+export function listedProviders(
+	rows: readonly ProviderRows[],
+	before: readonly ModelGroup[] = NO_GROUPS,
+): readonly ModelGroup[] {
+	const kept = new Map<string, ListedModel>();
+	for (const group of before) for (const listed of group.models) kept.set(listed.key, listed);
 	const groups: ModelGroup[] = [];
-	let key = 0;
 	for (const row of rows) {
 		if (row.models.length === 0) continue;
-		const { provider, providerName } = row;
+		const { provider, name: providerLabel } = row;
 		const models = row.models
 			.slice()
 			.sort(byName)
-			.map((info) => ({
-				key: key++,
-				provider,
-				providerName,
-				info,
-				nameWords: searchWords(info.name),
-				idWords: searchWords(info.model),
-			}));
-		groups.push({ provider, providerName, providerWords: searchWords(providerName), models });
+			.map((info): ListedModel => {
+				// A provider id holds no line break: the key names one provider's one model.
+				const key = `${provider}\n${info.model}`;
+				const last = kept.get(key);
+				if (last !== undefined && last.providerLabel === providerLabel && last.info === info) return last;
+				return {
+					key,
+					provider,
+					providerLabel,
+					info,
+					nameWords: searchWords(info.name),
+					idWords: searchWords(info.model),
+				};
+			});
+		groups.push({ provider, providerLabel, providerWords: providerWords(row), models });
 	}
 	return groups;
 }
 
+/** No listing before: every model listed anew. */
+const NO_GROUPS: readonly ModelGroup[] = [];
+
 /** By name, the model's id breaking ties. */
-function byName(a: ModelInfo, b: ModelInfo): number {
+export function byName(a: ModelInfo, b: ModelInfo): number {
 	return a.name.localeCompare(b.name) || a.model.localeCompare(b.model);
 }
 
@@ -110,48 +127,4 @@ export function rankedModels(groups: readonly ModelGroup[], typed: readonly stri
 		}
 	}
 	return ranks.flat();
-}
-
-/**
- * Where the device keeps when a model of each provider was last chosen: provider → time (ms). localStorage is the
- * origin's, every plugin's, so the key is the plugin's own name.
- */
-const RECENT = providersPlugin.id("recent-providers");
-
-/** The page's localStorage, or `undefined` where the browser refuses it (a sandboxed frame). */
-function storage(): Storage | undefined {
-	try {
-		return localStorage;
-	} catch {
-		return undefined;
-	}
-}
-
-/** When a model of each provider was last chosen on this device. */
-export function recentProviders(): ReadonlyMap<ProviderId, number> {
-	const recent = new Map<ProviderId, number>();
-	const raw = storage()?.getItem(RECENT);
-	if (raw === null || raw === undefined) return recent;
-	try {
-		// The device's storage is a trust boundary: anything may be there.
-		const parsed: unknown = JSON.parse(raw);
-		if (parsed === null || typeof parsed !== "object") return recent;
-		// The keys were written as provider ids by `usedProvider`; one that no longer names a provider matches none.
-		for (const [provider, at] of Object.entries(parsed))
-			if (typeof at === "number") recent.set(provider as ProviderId, at);
-	} catch {
-		// A broken entry is no record.
-	}
-	return recent;
-}
-
-/** Records that a model of `provider` was chosen now. */
-export function usedProvider(provider: ProviderId): void {
-	const recent = new Map(recentProviders());
-	recent.set(provider, Date.now());
-	try {
-		storage()?.setItem(RECENT, JSON.stringify(Object.fromEntries(recent)));
-	} catch {
-		// Storage full or refused (a private window): the order stays as it was.
-	}
 }

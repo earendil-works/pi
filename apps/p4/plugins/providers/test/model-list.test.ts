@@ -1,15 +1,15 @@
 // The model picker's list (`model-list.ts`; Ramiz's model list tests from p3's max-roam, moved with it): the listed
 // providers (each provider thing its own, its models by name with their words folded once, a provider offering none
-// left out), the groups' order (the one in use, the recently chosen on this device, the rest nearest first), the
-// search's matches by rank with `search.ts`'s rule, equal ranks in the groups' order, no model folded again while
-// searching, and the device's record of the providers chosen (a broken record is none).
+// left out, a model keeping its listed object while its row stays), the groups' order (the one in use, the recently
+// chosen on this device, the rest nearest first), the
+// search's matches by rank with `search.ts`'s rule, equal ranks in the groups' order, and no model folded again while
+// searching.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { ModelProviderV1, type ProviderId, type ProviderRows } from "@earendil-works/p4/v1";
+import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { groupedModels, listedProviders, rankedModels, recentProviders, usedProvider } from "../model-list.ts";
-import { providersPlugin } from "../plugin.ts";
+import { ModelProviderV2, type ProviderId, type ProviderRows } from "../contract.ts";
+import { groupedModels, listedProviders, rankedModels } from "../model-list.ts";
 import { searchWords } from "../search.ts";
 
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -20,7 +20,7 @@ const model = (id: string, name: string) => ({
 	contextWindow: 1,
 	cost: COST,
 });
-const provider = (id: string): ProviderId => ids.thing(id, ModelProviderV1);
+const provider = (id: string): ProviderId => ids.thing(id, ModelProviderV2);
 
 const ANTHROPIC = provider("a");
 const OPENAI = provider("o");
@@ -32,13 +32,19 @@ const EMPTY = provider("e");
 const ROWS: readonly ProviderRows[] = [
 	{
 		provider: ANTHROPIC,
+		name: "Anthropic",
 		providerName: "Anthropic",
 		models: [model("sonnet-5", "Claude Sonnet 5"), model("opus-4-1", "Claude Opus 4.1")],
 	},
-	{ provider: MISTRAL, providerName: "Mistral", models: [model("large", "Mistral Large")] },
-	{ provider: EMPTY, providerName: "Empty", models: [] },
-	{ provider: OPENAI, providerName: "OpenAI", models: [model("gpt-5", "GPT-5")] },
-	{ provider: OPENROUTER, providerName: "OpenRouter", models: [model("claude-opus", "Anthropic: Claude Opus")] },
+	{ provider: MISTRAL, name: "Mistral", providerName: "Mistral", models: [model("large", "Mistral Large")] },
+	{ provider: EMPTY, name: "Empty", providerName: "Empty", models: [] },
+	{ provider: OPENAI, name: "OpenAI", providerName: "OpenAI", models: [model("gpt-5", "GPT-5")] },
+	{
+		provider: OPENROUTER,
+		name: "OpenRouter",
+		providerName: "OpenRouter",
+		models: [model("claude-opus", "Anthropic: Claude Opus")],
+	},
 ];
 
 const LISTED = listedProviders(ROWS);
@@ -47,7 +53,7 @@ const NONE: ReadonlyMap<ProviderId, number> = new Map();
 describe("listedProviders", () => {
 	it("lists each provider thing apart in the rows' order, its models by name, leaving out a provider offering none", () => {
 		assert.deepEqual(
-			LISTED.map((group) => [group.providerName, group.models.map((each) => each.info.name)]),
+			LISTED.map((group) => [group.providerLabel, group.models.map((each) => each.info.name)]),
 			[
 				["Anthropic", ["Claude Opus 4.1", "Claude Sonnet 5"]],
 				["Mistral", ["Mistral Large"]],
@@ -64,15 +70,50 @@ describe("listedProviders", () => {
 		assert.deepEqual(LISTED[3]!.providerWords, ["openrouter"]);
 	});
 
-	it("keeps two accounts of one provider apart, each model with its own key", () => {
+	it("keeps two accounts of one provider apart, each headed by its own name, each model with its own key", () => {
 		const second = provider("a2");
-		const listed = listedProviders([...ROWS, { ...ROWS[0]!, provider: second }]);
+		const listed = listedProviders([...ROWS, { ...ROWS[0]!, provider: second, name: "Personal Anthropic" }]);
 		assert.deepEqual(
-			listed.filter((group) => group.providerName === "Anthropic").map((group) => group.provider),
-			[ANTHROPIC, second],
+			listed.filter((group) => group.models[0]?.info.name === "Claude Opus 4.1").map((group) => group.providerLabel),
+			["Anthropic", "Personal Anthropic"],
 		);
+		// Its words: its own name's and its pi-ai provider's, so "anthropic" finds it too.
+		assert.deepEqual(listed.at(-1)!.providerWords, ["personal", "anthropic"]);
 		const keys = listed.flatMap((group) => group.models.map((each) => each.key));
 		assert.equal(new Set(keys).size, keys.length);
+	});
+
+	it("keeps each model's listed object while its row (the list keeps an unchanged one) and its provider's name stay", () => {
+		const opus = LISTED[0]!.models[0]!;
+		const again = listedProviders(
+			ROWS.map((row) => ({ ...row })),
+			LISTED,
+		);
+		assert.deepEqual(
+			again.flatMap((group) =>
+				group.models.filter((each, at) => each !== LISTED.find((g) => g.provider === group.provider)!.models[at]),
+			),
+			[],
+			"every model kept",
+		);
+		const [first, ...rest] = ROWS[0]!.models;
+		const changed = listedProviders(
+			[{ ...ROWS[0]!, models: [{ ...first!, name: `${first!.name} (new)` }, ...rest] }],
+			LISTED,
+		);
+		assert.notEqual(
+			changed[0]!.models.find((each) => each.info.model === first!.model),
+			LISTED[0]!.models.find((each) => each.info.model === first!.model),
+			"a model with a new row listed anew",
+		);
+		assert.ok(
+			rest.every((info) =>
+				changed[0]!.models.some((each) => each.info === info && LISTED[0]!.models.includes(each)),
+			),
+			"the others kept",
+		);
+		const relabelled = listedProviders([{ ...ROWS[0]!, name: "Work Anthropic" }], LISTED);
+		assert.notEqual(relabelled[0]!.models[0], opus, "a provider renamed lists its models anew");
 	});
 });
 
@@ -151,36 +192,5 @@ describe("rankedModels", () => {
 
 	it("folds case and accents as names fold", () => {
 		assert.deepEqual(ranked("SÖNNET"), ["sonnet-5"]);
-	});
-});
-
-describe("the providers chosen on this device", () => {
-	const RECENT = providersPlugin.id("recent-providers");
-	let store: Map<string, string>;
-	beforeEach(() => {
-		store = new Map();
-		Object.defineProperty(globalThis, "localStorage", {
-			configurable: true,
-			value: {
-				getItem: (key: string) => store.get(key) ?? null,
-				setItem: (key: string, value: string) => store.set(key, value),
-			},
-		});
-	});
-	afterEach(() => {
-		Reflect.deleteProperty(globalThis, "localStorage");
-	});
-
-	it("records when a model of a provider was chosen", () => {
-		assert.equal(recentProviders().size, 0);
-		usedProvider(OPENAI);
-		assert.equal(typeof recentProviders().get(OPENAI), "number");
-	});
-
-	it("reads a broken record as none, and leaves out entries that are not times", () => {
-		store.set(RECENT, "{not json");
-		assert.equal(recentProviders().size, 0);
-		store.set(RECENT, JSON.stringify({ [OPENAI]: 5, broken: "x" }));
-		assert.deepEqual([...recentProviders()], [[OPENAI, 5]]);
 	});
 });

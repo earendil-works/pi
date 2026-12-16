@@ -1,13 +1,16 @@
-// `pi.control.plugins` end to end (p4's real server, its built-in plugins a copy a case may edit, the
-// probe, the owner's client over `/chord`): what the owner sees from a cold boot (every plugin with its root, a
-// web-only one included, discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
+// `pi.control.plugins` end to end (p4's real server with control, runner, harness and the probes, the owner's
+// client over `/chord`): what the owner sees from a cold boot (every plugin folder with its root and verdict, a
+// single-file one refused, a built-in titled by its manifest and its README read through the base's reader,
+// discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
 // changed, a failing build recorded with Chord's located lines and kept failing and changed until a good apply, the
 // command's answer being the same record, a plugin failing at the server's start shown until an apply repairs it with
 // no restart, the record read again after a restart with the next number after it, a running worker's failures shown
 // until it exits; what fails now coming only from the running hosts (a fresh server and a session's next worker report
 // their own starts, a facet still broken stays failing across an unrelated apply, the last apply's record is history);
 // an apply that reloads the control plugin itself recorded and followed again by the owner's page; each host's reports
-// complete; a wrap's late reports of a session's older worker dropped, and a clean apply publishing no failures.
+// complete; a wrap's late reports of a session's older worker dropped, and a clean apply (the checkout's own plugins,
+// real sessions) finding nothing changed and publishing no failures.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -16,11 +19,9 @@ import { basename, join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	ControlPlugins,
 	BACKGROUND_CONTEXT as context,
-	failingPlugins,
+	type HostFailures,
 	type PluginPath,
-	pluginState,
 	type Reference,
 	type RunningHost,
 	until,
@@ -33,16 +34,18 @@ import {
 	type WorkerPluginsReport,
 	WorkerRunners,
 } from "@earendil-works/p4/v1/server";
-import { ids, owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { recording } from "../../../test/observer.ts";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
-import { AGENTS_PROBE, letIn, PROBE, WITHOUT_SESSIONS } from "../../../test/support.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { AGENTS_PROBE, letIn, onlyBuiltIns, PROBE, pageHtml } from "../../../test/support.ts";
+import { eventually } from "../../../test/until.ts";
+import { warmWorkers } from "../../../test/worker-cache.ts";
+import { ControlPlugins } from "../contract.ts";
+import { failingPlugins, pluginState } from "../plugin-states.ts";
 
 /**
- * The guard of a case whose work is builds, CPU-bound: each case applies or restarts with builds, 3-7 s alone, up to
- * 86 s four at once at load 88, past 120 s in a gate run at load 130 (ERNDL-1516; ERNDL-1515 would cut the work). A
- * hang still fails it.
+ * Builds of the full checkout took 3-7 s alone and over 120 s under gate load. Only the clean apply still needs
+ * the full checkout; even the smaller servers build and roll out real plugins.
  */
 const BUILDS = { timeout: 600_000 };
 
@@ -56,30 +59,70 @@ afterEach(async () => {
 	running = undefined;
 });
 
-/** A server on a new data directory whose user root holds `files` from its start, its built-in plugins a copy. */
-async function serverWith(files: Readonly<Record<string, string>>) {
+/**
+ * A server on a new data directory whose user root holds `files` from its start; the built-in plugins of `edited` are
+ * copies (no tests) in place of the built-in ones, in `copies`, for the case to edit. Control contributes tools to
+ * the harness on the worker. Only plugins change: the bases need no recording.
+ */
+async function serverWith(files: Readonly<Record<string, string>>, edited: readonly string[] = []) {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-control-e2e-"));
-	const builtIn = join(dataDir, "builtin");
-	await cp(BUILT_IN, builtIn, { recursive: true, filter: (path) => basename(path) !== "test" });
+	const copies = join(dataDir, "copies");
+	for (const name of edited)
+		await cp(join(BUILT_IN, name), join(copies, name), {
+			recursive: true,
+			filter: (path) => basename(path) !== "test",
+		});
 	const userRoot = join(dataDir, "plugins");
 	for (const [path, text] of Object.entries(files)) {
 		await mkdir(join(userRoot, path, ".."), { recursive: true });
 		await writeFile(join(userRoot, path), text);
 	}
 	running = await testServer(
-		{ dataDir, builtIn, plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS },
+		{
+			dataDir,
+			plugins: [PROBE, AGENTS_PROBE, ...edited.map((name) => join(copies, name))],
+			leaveOut: [...onlyBuiltIns("control", "runner", "harness"), ...edited],
+			bases: "installed",
+		},
 		context,
 	);
-	return { t: running, builtIn, userRoot: await realpath(userRoot) };
+	await warmWorkers((await running.host.registry(ServerRuntime, context)).value.cacheDir);
+	return { t: running, copies, userRoot: await realpath(userRoot) };
 }
 
-/** The owner's `pi.control.plugins` on `t`, its lists followed as the Plugins tab follows them. */
+/**
+ * The owner's `pi.control.plugins` on `t`, its lists followed as the Plugins page follows them; beside it, each running
+ * host's failures as the base publishes them (`ServerRuntime.plugins`, what the view's status, states and failing
+ * list are made of), a host with none failing included (`failuresOf`).
+ */
 async function ownersView(t: TestServer): Promise<Reference<typeof ControlPlugins>> {
 	const client = await t.client(await machineOwner(t, context), context);
 	const view = await client.get(ControlPlugins, {}, context);
 	(await view.plugins.watch(context)).start(async () => {});
 	(await view.problems.watch(context)).start(async () => {});
+	(await view.failing.watch(context)).start(async () => {});
+	const runtime = (await t.host.registry(ServerRuntime, context)).value;
+	const observer = recording<readonly HostFailures[]>();
+	const attached = await runtime.plugins.failures(observer, context);
+	hostFailures.set(view, () => observer.values.at(-1) ?? (attached?.value as readonly HostFailures[]));
 	return view;
+}
+
+/** Each owner's view's base failures (see `ownersView`). */
+const hostFailures = new WeakMap<object, () => readonly HostFailures[]>();
+
+/** Each running host's failures now, as the base published them last, for `view` (see `ownersView`). */
+function failuresOf(view: Reference<typeof ControlPlugins>): readonly HostFailures[] {
+	return (hostFailures.get(view) as () => readonly HostFailures[])();
+}
+
+/** Waits until the base's failures for `view` satisfy `done`. */
+function failuresWhen(
+	view: Reference<typeof ControlPlugins>,
+	done: (hosts: readonly HostFailures[]) => boolean,
+	_what: string,
+): Promise<readonly HostFailures[]> {
+	return eventually(() => failuresOf(view), done);
 }
 
 /** A single-file plugin's facet that builds and sets up nothing. */
@@ -108,14 +151,14 @@ async function saveAndApply(
 }
 
 /** The plugins failing now, as the chip and the tab read them. */
-const failingNow = (view: Reference<typeof ControlPlugins>) => failingPlugins(view.failures.value);
+const failingNow = (view: Reference<typeof ControlPlugins>) => failingPlugins(failuresOf(view));
 
 /** Whether `host` is session `session`'s worker. */
 const isSession = (host: RunningHost, session: string) => host.kind === "session" && host.session === session;
 
 /** The sessions whose workers fail `plugin` now, sorted. */
 const failingIn = (view: Reference<typeof ControlPlugins>, plugin: PluginPath) =>
-	view.failures.value
+	failuresOf(view)
 		.flatMap(({ host, failed }) =>
 			host.kind === "session" && failed.some((each) => each.plugin === plugin) ? [host.session] : [],
 		)
@@ -134,19 +177,40 @@ describe("pi.control.plugins end to end", () => {
 			const view = await ownersView(t);
 			await until(
 				view.plugins,
-				(rows) => rows.some(({ plugin }) => plugin === "webonly"),
+				(list) => list.rows.some(({ plugin }) => plugin === "webonly"),
 				within("the plugins", context),
 			);
+			// A single file is no plugin folder: listed refused with why, though it still loads until loading checks it.
 			assert.deepEqual(
-				view.plugins.value.find(({ plugin }) => plugin === "webonly"),
-				{ plugin: "webonly", root: userRoot, facets: ["web"] },
+				view.plugins.value.rows.find(({ plugin }) => plugin === "webonly"),
+				{
+					plugin: "webonly",
+					root: userRoot,
+					origin: "yours",
+					rootRequired: false,
+					manifest: null,
+					warnings: 0,
+					needs: 0,
+					state: { kind: "refused", reason: "a plugin needs a folder with plugin.json" },
+					switch: null,
+				},
 			);
-			assert.ok(view.plugins.value.some(({ plugin }) => plugin === "control"));
-			assert.ok(view.problems.value.some(({ path }) => path === join(userRoot, "junk")));
+			const control = view.plugins.value.rows.find(({ plugin }) => plugin === "control");
+			assert.equal(control?.manifest?.title, "Plugins", "a built-in titled by its manifest");
+			assert.deepEqual(control?.switch, { kind: "required", why: { kind: "base" } });
+			// Its own files through the base's reader, at the folder its row names.
+			const key = { plugin: ids.pluginPath("control"), root: control!.root };
+			assert.equal(basename((await view.details(key, context)).folder), "control");
+			const readme = await view.file({ ...key, file: { kind: "readme" } }, context);
+			assert.ok(readme.kind === "text" && readme.text.startsWith("# Plugins\n"), "its README");
+			assert.ok(view.problems.value.rows.some(({ path }) => path === join(userRoot, "junk")));
+			assert.deepEqual(view.status.value, { kind: "none" });
 			const before = view.lastApply.value;
 			assert.equal(before, null, "no apply yet");
-			assert.ok(view.failures.value.some(({ host, failed }) => host.kind === "server" && failed.length === 0));
+			assert.ok(failuresOf(view).some(({ host, failed }) => host.kind === "server" && failed.length === 0));
 
+			// With installed bases, requesting the page starts the first web build. Edit a script the page runs.
+			await pageHtml(t.port);
 			await writeFile(join(userRoot, "broken.web.tsx"), "export const broken = ;\n");
 			await until(
 				view.marks,
@@ -204,7 +268,7 @@ describe("pi.control.plugins end to end", () => {
 		async () => {
 			const { t, userRoot } = await serverWith({ "failing.server.ts": SETUP_THROWS });
 			const view = await ownersView(t);
-			const server = view.failures.value.find(({ host }) => host.kind === "server");
+			const server = failuresOf(view).find(({ host }) => host.kind === "server");
 			assert.deepEqual(
 				server?.failed.map(({ plugin }) => plugin),
 				["failing"],
@@ -226,10 +290,10 @@ describe("pi.control.plugins end to end", () => {
 			const repaired = await again.apply({}, context);
 			assert.equal(repaired.seq, first.seq + 1);
 			await until(again.lastApply, (last) => last?.seq === repaired.seq, within("the repair", context));
-			await until(
-				again.failures,
+			await failuresWhen(
+				again,
 				(hosts) => hosts.find(({ host }) => host.kind === "server")?.failed.length === 0,
-				within("no start failure", context),
+				"no start failure",
 			);
 			assert.equal(failingNow(again).has(ids.pluginPath("failing")), false);
 		},
@@ -241,18 +305,14 @@ describe("pi.control.plugins end to end", () => {
 		const view = await ownersView(t);
 		await letIn(t.host, ids.session("s1"), owner, context);
 		const probe = await (await t.client(owner, context)).get(Probe, { session: ids.session("s1") }, context);
-		await until(
-			view.failures,
+		await failuresWhen(
+			view,
 			(hosts) =>
 				hosts.some(({ host, failed }) => isSession(host, "s1") && failed.some(({ plugin }) => plugin === "wfail")),
-			within("the worker's failure", context),
+			"the worker's failure",
 		);
 		await probe.crash(context).catch(() => {});
-		await until(
-			view.failures,
-			(hosts) => !hosts.some(({ host }) => isSession(host, "s1")),
-			within("the worker gone", context),
-		);
+		await failuresWhen(view, (hosts) => !hosts.some(({ host }) => isSession(host, "s1")), "the worker gone");
 	});
 
 	// Astra, piece B round 1, must 8: the last apply's failure on "server" counted after a restart had repaired it.
@@ -273,7 +333,7 @@ describe("pi.control.plugins end to end", () => {
 				failed?.kind === "reloaded" && failed.failed.some(({ plugin }) => plugin === "sample"),
 				"history kept",
 			);
-			assert.deepEqual(healthy.failures.value.find(({ host }) => host.kind === "server")?.failed, []);
+			assert.deepEqual(failuresOf(healthy).find(({ host }) => host.kind === "server")?.failed, []);
 			assert.equal(failingNow(healthy).size, 0);
 		},
 	);
@@ -291,7 +351,7 @@ describe("pi.control.plugins end to end", () => {
 			`${WEB_OK}export const edited = 1;\n`,
 			ids.pluginPath("other"),
 		);
-		assert.equal(failingNow(view).has(ids.pluginPath("sample")), true, JSON.stringify(view.failures.value));
+		assert.equal(failingNow(view).has(ids.pluginPath("sample")), true, JSON.stringify(failuresOf(view)));
 		assert.equal(failingNow(view).has(ids.pluginPath("other")), false);
 	});
 
@@ -301,21 +361,17 @@ describe("pi.control.plugins end to end", () => {
 		const view = await ownersView(t);
 		await letIn(t.host, ids.session("s1"), owner, context);
 		const probe = await (await t.client(owner, context)).get(Probe, { session: ids.session("s1") }, context);
-		await until(
-			view.failures,
-			() => failingNow(view).has(ids.pluginPath("wfail")),
-			within("the worker's failure", context),
-		);
+		await failuresWhen(view, () => failingNow(view).has(ids.pluginPath("wfail")), "the worker's failure");
 		// The repair, the worker gone; the apply clears the crash, so the held session starts its next worker.
 		await writeFile(join(userRoot, "wfail.worker.ts"), WEB_OK);
 		await until(view.marks, ({ dirty }) => dirty.includes(ids.pluginPath("wfail")), within("wfail changed", context));
 		await probe.crash(context).catch(() => {});
-		await until(view.failures, (hosts) => !hosts.some(({ host }) => isSession(host, "s1")), within("gone", context));
+		await failuresWhen(view, (hosts) => !hosts.some(({ host }) => isSession(host, "s1")), "gone");
 		await view.apply({}, context);
-		await until(
-			view.failures,
+		await failuresWhen(
+			view,
 			(hosts) => hosts.some(({ host, failed }) => isSession(host, "s1") && failed.length === 0),
-			within("the next worker", context),
+			"the next worker",
 		);
 		assert.equal(failingNow(view).size, 0);
 	});
@@ -331,12 +387,12 @@ describe("pi.control.plugins end to end", () => {
 		assert.ok(failingNow(view).has(ids.pluginPath("base-broken")));
 		await letIn(t.host, ids.session("server"), owner, context);
 		await (await t.client(owner, context)).get(Probe, { session: ids.session("server") }, context);
-		await until(
-			view.failures,
+		await failuresWhen(
+			view,
 			() => failingIn(view, ids.pluginPath("worker-broken")).includes(ids.session("server")),
-			within("the worker's start", context),
+			"the worker's start",
 		);
-		const base = view.failures.value.find(({ host }) => host.kind === "server");
+		const base = failuresOf(view).find(({ host }) => host.kind === "server");
 		assert.deepEqual(
 			base?.failed.map(({ plugin }) => plugin),
 			["base-broken"],
@@ -351,6 +407,14 @@ describe("pi.control.plugins end to end", () => {
 			const { t, userRoot } = await serverWith({ "fresh.worker.ts": WEB_OK });
 			const view = await ownersView(t);
 			const owner = await machineOwner(t, context);
+			// A worker ran once, so worker facets run: an edit of one is a change to apply. It is gone before the apply.
+			await letIn(t.host, ids.session("s0"), owner, context);
+			const first = await (await t.client(owner, context)).get(Probe, { session: ids.session("s0") }, context);
+			await failuresWhen(view, (hosts) => hosts.some(({ host }) => isSession(host, "s0")), "s0 running");
+			const crashing = first.crash(context).catch(() => {});
+			first.release();
+			await crashing;
+			await failuresWhen(view, (hosts) => !hosts.some(({ host }) => isSession(host, "s0")), "s0 gone");
 			await letIn(t.host, ids.session("s1"), owner, context);
 			const runner = (await t.host.registry(WorkerRunners, context)).value!;
 			const reload = runner.reload.bind(runner);
@@ -367,10 +431,10 @@ describe("pi.control.plugins end to end", () => {
 			try {
 				await enumerated.promise;
 				await (await t.client(owner, context)).get(Probe, { session: ids.session("s1") }, context);
-				await until(
-					view.failures,
+				await failuresWhen(
+					view,
 					() => failingIn(view, ids.pluginPath("fresh")).includes(ids.session("s1")),
-					within("its start", context),
+					"its start",
 				);
 			} finally {
 				resume.resolve();
@@ -427,10 +491,10 @@ export default defineFacet(() => {
 			await letIn(t.host, ids.session("s1"), owner, context);
 			const probe = await (await t.client(owner, context)).get(Probe, { session: ids.session("s1") }, context);
 			const before = probe.pid.value;
-			await until(
-				view.failures,
+			await failuresWhen(
+				view,
 				() => failingIn(view, ids.pluginPath("gone")).includes(ids.session("s1")),
-				within("its start", context),
+				"its start",
 			);
 			const runner = (await t.host.registry(WorkerRunners, context)).value!;
 			// The server's step runs; the rollout waits after it, before the workers step.
@@ -448,18 +512,14 @@ export default defineFacet(() => {
 			try {
 				await serverDone.promise;
 				await runner.stop(ids.session("s1"));
-				await until(
-					view.failures,
-					(hosts) => !hosts.some(({ host }) => isSession(host, "s1")),
-					within("s1 gone", context),
-				);
+				await failuresWhen(view, (hosts) => !hosts.some(({ host }) => isSession(host, "s1")), "s1 gone");
 				runner.retry(ids.session("s1"));
 				await until(probe.pid, (pid) => pid !== before, within("its next worker", context));
 				// It started on the current set, `gone` still in it.
-				await until(
-					view.failures,
+				await failuresWhen(
+					view,
 					() => failingIn(view, ids.pluginPath("gone")).includes(ids.session("s1")),
-					within("its start", context),
+					"its start",
 				);
 			} finally {
 				proceed.resolve();
@@ -508,30 +568,22 @@ export default defineFacet(() => {
 			try {
 				await enumerated.promise;
 				await web!.crash(context).catch(() => {});
-				await until(
-					view.failures,
-					(hosts) => !hosts.some(({ host }) => isSession(host, "web")),
-					within("web gone", context),
-				);
+				await failuresWhen(view, (hosts) => !hosts.some(({ host }) => isSession(host, "web")), "web gone");
 				await runner.stop(ids.session("server"));
-				await until(
-					view.failures,
-					(hosts) => !hosts.some(({ host }) => isSession(host, "server")),
-					within("gone", context),
-				);
+				await failuresWhen(view, (hosts) => !hosts.some(({ host }) => isSession(host, "server")), "gone");
 				runner.retry(ids.session("server"));
 				await until(server!.pid, (pid) => pid !== pids[0], within("its next worker", context));
-				await until(
-					view.failures,
+				await failuresWhen(
+					view,
 					() => failingIn(view, ids.pluginPath("fresh")).includes(ids.session("server")),
-					within("its start", context),
+					"its start",
 				);
 			} finally {
 				resume.resolve();
 			}
 			await applying;
 			assert.deepEqual(
-				view.failures.value.map(({ host, failed }) => [host, failed.map(({ plugin }) => plugin)]),
+				failuresOf(view).map(({ host, failed }) => [host, failed.map(({ plugin }) => plugin)]),
 				[
 					[{ kind: "server" }, ["base-broken"]],
 					[{ kind: "web" }, []],
@@ -554,18 +606,14 @@ export default defineFacet(() => {
 		await saveAndApply(view, userRoot, "mixed.worker.ts", SETUP_THROWS, ids.pluginPath("mixed"));
 		assert.deepEqual(failingIn(view, ids.pluginPath("mixed")), ["s1", "s2"]);
 		await first!.crash(context).catch(() => {});
-		await until(
-			view.failures,
-			(hosts) => !hosts.some(({ host }) => isSession(host, "s1")),
-			within("s1 gone", context),
-		);
+		await failuresWhen(view, (hosts) => !hosts.some(({ host }) => isSession(host, "s1")), "s1 gone");
 		assert.deepEqual(failingIn(view, ids.pluginPath("mixed")), ["s2"]);
 		await saveAndApply(view, userRoot, "mixed.worker.ts", WEB_OK, ids.pluginPath("mixed"));
-		await until(
-			view.failures,
+		await failuresWhen(
+			view,
 			(hosts) =>
 				["s1", "s2"].every((s) => hosts.some(({ host, failed }) => isSession(host, s) && failed.length === 0)),
-			within("both workers clean", context),
+			"both workers clean",
 		);
 		assert.deepEqual(failingIn(view, ids.pluginPath("mixed")), []);
 		assert.ok(second!.pid.value > 0);
@@ -575,9 +623,9 @@ export default defineFacet(() => {
 		"records an apply that reloads the control plugin itself, and the owner's page follows the new object",
 		BUILDS,
 		async () => {
-			const { t, builtIn } = await serverWith({});
+			const { t, copies } = await serverWith({}, ["control"]);
 			const view = await ownersView(t);
-			const file = join(builtIn, "control", "server.ts");
+			const file = join(copies, "control", "server.ts");
 			await writeFile(file, `${await readFile(file, "utf8")}\nexport const EDITED = 1;\n`);
 			await until(
 				view.marks,
@@ -667,6 +715,7 @@ describe("each host's reports are complete", () => {
 	it("lists every failed web build in each publication, also when nothing changed", BUILDS, async () => {
 		const { t, userRoot } = await serverWith({ "wb.web.tsx": WEB_OK });
 		const view = await ownersView(t);
+		await pageHtml(t.port);
 		await saveAndApply(view, userRoot, "wb.web.tsx", "export const broken = ;\n", ids.pluginPath("wb"));
 		assert.deepEqual(failedIn(view, "web", "web"), ["wb"]);
 		const { seq } = await view.apply({}, context);
@@ -688,7 +737,9 @@ export default defineFacet(() => {
 
 	/** The failure lines session `session`'s worker shows now. */
 	const linesOf = (view: Reference<typeof ControlPlugins>, session: string) =>
-		view.failures.value.find(({ host }) => isSession(host, session))?.failed.flatMap(({ lines }) => lines) ?? [];
+		failuresOf(view)
+			.find(({ host }) => isSession(host, session))
+			?.failed.flatMap(({ lines }) => lines) ?? [];
 
 	it(
 		"keeps a session's newer worker when a wrap delivers the older one's ready and exit after the successor is ready",
@@ -719,10 +770,10 @@ export default defineFacet(() => {
 			runner.retry(ids.session("s1"));
 			await until(probe.pid, (pid) => pid !== old, within("the next worker", context));
 			const next = probe.pid.value;
-			await until(
-				view.failures,
+			await failuresWhen(
+				view,
 				() => linesOf(view, "s1").some((line) => line.endsWith(`refused by ${next}`)),
-				within("the next worker's ready", context),
+				"the next worker's ready",
 			);
 			const reports = await eventually(
 				() => held.map(({ kind }) => kind),
@@ -752,13 +803,9 @@ export default defineFacet(() => {
 		async () => {
 			const { t } = await serverWith({});
 			const view = await ownersView(t);
-			// The page's entry comes once its first scripts are built, which the owner's view starts: before the window
-			// watched below (ERNDL-1412: it came in it, a host that came, published as it should be).
-			await until(
-				view.failures,
-				(failures) => failures.some(({ host }) => host.kind === "web"),
-				within("the page's entry", context),
-			);
+			// The page's first build publishes a new host: finish it before observing the worker's replacement.
+			await pageHtml(t.port);
+			await failuresWhen(view, (failures) => failures.some(({ host }) => host.kind === "web"), "the page's entry");
 			const owner = await machineOwner(t, context);
 			await letIn(t.host, ids.session("s1"), owner, context);
 			const runtime = (await t.host.registry(ServerRuntime, context)).value;
@@ -804,21 +851,25 @@ export default defineFacet(() => {
 	);
 
 	it("publishes nothing for a clean apply with nothing edited", BUILDS, async () => {
-		const { t } = await serverWith({});
-		const view = await ownersView(t);
-		const owner = await machineOwner(t, context);
-		const client = await t.client(owner, context);
-		for (const session of [ids.session("s1"), ids.session("s2")]) {
-			await letIn(t.host, session, owner, context);
-			await client.get(Probe, { session }, context);
-		}
-		await t.apply(context);
-		await until(
-			view.failures,
-			(hosts) => hosts.length === 4 && hosts.every(({ failed }) => failed.length === 0),
-			within("the four hosts", context),
-		);
+		// The checkout's own plugins and real sessions: it edits nothing, so no copy (whose builds would find folders they
+		// import outside the roots and count them changed) and no plugin left out.
+		const t = await testServer({ plugins: [PROBE] }, context);
+		running = t;
 		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		await warmWorkers(runtime.cacheDir);
+		const view = await ownersView(t);
+		const start = (await t.host.registry(ServerCommands, context)).value.get("probe.start");
+		assert.ok(start !== undefined, "the probe's command");
+		// Two real sessions, each with its worker started and held.
+		await start.run(context);
+		await start.run(context);
+		assert.deepEqual(t.plugins.value.dirty, [], "nothing marked changed before the apply");
+		await t.apply(context);
+		await failuresWhen(
+			view,
+			(hosts) => hosts.length === 4 && hosts.every(({ failed }) => failed.length === 0),
+			"the four hosts",
+		);
 		const observer = recording<unknown>();
 		const attached = await runtime.plugins.failures(observer, context);
 		try {

@@ -1,27 +1,32 @@
-// pi-ai's built-in providers, by id and name, as the providers plugin declares a kind for each
-// (`pi.providers.<id>`), with the labels of the ways each signs in: a constant list, so the page, a
-// session's worker and the server declare the kinds and list their sign-in flows without loading pi-ai's providers and
-// their model data (a provider is loaded at its first sign-in, request or account read). A test pins it to pi-ai's
-// `builtinProviders()` both ways.
+// pi-ai's built-in providers by id and name, with the labels of the ways each signs in, a kind declared for each.
+// A constant list, so the page, a session's worker and the server declare the kinds and list their sign-in flows
+// without loading pi-ai's providers and their model data. A test pins it to pi-ai's `builtinProviders()` both ways.
 
 import type { ProviderTypeId } from "./contract.ts";
 
 /**
  * Each built-in provider's id (pi-ai's: `providerType`), its name as people read it, and the labels of its sign-in
- * methods: `oauth` when it signs in by OAuth, `apiKey` when its API key has a login (pi-ai's own texts).
+ * methods: `oauth` when it signs in by OAuth, `apiKey` when its API key has a login (pi-ai's own texts); `deviceCode`
+ * when its OAuth shows a device code only, never the provider's page first (the sign-in form opens no tab for it).
  */
 export type BuiltInProvider = {
 	readonly providerType: string;
 	readonly name: string;
 	readonly oauth?: string;
 	readonly apiKey?: string;
+	readonly deviceCode?: true;
 };
 
 /** pi-ai's built-in providers (see `BuiltInProvider`), in pi-ai's order. */
 export const BUILT_IN_PROVIDERS = [
 	{ providerType: "amazon-bedrock", name: "Amazon Bedrock", apiKey: "AWS credentials or bearer token" },
 	{ providerType: "ant-ling", name: "Ant Ling", apiKey: "Ant Ling API key" },
-	{ providerType: "anthropic", name: "Anthropic", oauth: "Anthropic (Claude Pro/Max)", apiKey: "Anthropic API key" },
+	{
+		providerType: "anthropic",
+		name: "Anthropic",
+		oauth: "Anthropic (Claude Pro/Max)",
+		apiKey: "Anthropic API key",
+	},
 	{ providerType: "azure", name: "Azure", apiKey: "Azure OpenAI API key" },
 	{ providerType: "baseten", name: "Baseten", apiKey: "Baseten API key" },
 	{ providerType: "cerebras", name: "Cerebras", apiKey: "Cerebras API key" },
@@ -29,13 +34,25 @@ export const BUILT_IN_PROVIDERS = [
 	{ providerType: "cloudflare-workers-ai", name: "Cloudflare Workers AI", apiKey: "Cloudflare API key" },
 	{ providerType: "deepseek", name: "DeepSeek", apiKey: "DeepSeek API key" },
 	{ providerType: "fireworks", name: "Fireworks", apiKey: "Fireworks API key" },
-	{ providerType: "github-copilot", name: "GitHub Copilot", oauth: "GitHub Copilot", apiKey: "GitHub Copilot token" },
+	{
+		providerType: "github-copilot",
+		name: "GitHub Copilot",
+		oauth: "GitHub Copilot",
+		apiKey: "GitHub Copilot token",
+		deviceCode: true,
+	},
 	{ providerType: "google", name: "Google", apiKey: "Gemini API key" },
 	{ providerType: "google-vertex", name: "Google Vertex AI", apiKey: "Google Cloud credentials" },
 	{ providerType: "groq", name: "Groq", apiKey: "Groq API key" },
 	{ providerType: "huggingface", name: "Hugging Face", apiKey: "Hugging Face token" },
-	{ providerType: "kimi-coding", name: "Kimi For Coding", oauth: "Sign in with Kimi Code", apiKey: "Kimi API key" },
-	{ providerType: "meta", name: "Meta", oauth: "Sign in with Meta", apiKey: "Meta Model API key" },
+	{
+		providerType: "kimi-coding",
+		name: "Kimi For Coding",
+		oauth: "Sign in with Kimi Code",
+		apiKey: "Kimi API key",
+		deviceCode: true,
+	},
+	{ providerType: "meta", name: "Meta", oauth: "Sign in with Meta", apiKey: "Meta Model API key", deviceCode: true },
 	{ providerType: "minimax", name: "MiniMax", apiKey: "MiniMax API key" },
 	{ providerType: "minimax-cn", name: "MiniMax CN", apiKey: "MiniMax CN API key" },
 	{ providerType: "mistral", name: "Mistral", apiKey: "Mistral API key" },
@@ -63,7 +80,13 @@ export const BUILT_IN_PROVIDERS = [
 	{ providerType: "together", name: "Together", apiKey: "Together API key" },
 	{ providerType: "typesafe", name: "TypeSafe", apiKey: "TypeSafe API key" },
 	{ providerType: "vercel-ai-gateway", name: "Vercel AI Gateway", apiKey: "Vercel AI Gateway API key" },
-	{ providerType: "xai", name: "xAI", oauth: "Sign in with SuperGrok or X Premium", apiKey: "xAI API key" },
+	{
+		providerType: "xai",
+		name: "xAI",
+		oauth: "Sign in with SuperGrok or X Premium",
+		apiKey: "xAI API key",
+		deviceCode: true,
+	},
 	{ providerType: "xiaomi", name: "Xiaomi", apiKey: "Xiaomi API key" },
 	{ providerType: "xiaomi-token-plan-ams", name: "Xiaomi Token Plan AMS", apiKey: "Xiaomi Token Plan AMS API key" },
 	{ providerType: "xiaomi-token-plan-cn", name: "Xiaomi Token Plan CN", apiKey: "Xiaomi Token Plan CN API key" },

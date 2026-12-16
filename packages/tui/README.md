@@ -387,6 +387,8 @@ box.addChild(new Text("Content"));
 box.setBgFn((text) => chalk.bgBlue(text));  // Change background dynamically
 ```
 
+The box keeps its painted lines until its children, width, padding or background function change. A background function whose output changes on its own (for example one that reads the current theme) is not called again until `setBgFn()` or `invalidate()`.
+
 ### Text
 
 Displays multi-line text with word wrapping and padding.
@@ -714,7 +716,7 @@ editor.setAutocompleteProvider(provider);
 - Type `/` to see slash commands
 - Press `Tab` for file path completion
 - Works with `~/`, `./`, `../`, and `@` prefix
-- Filters to attachable files for `@` prefix
+- `@` starts a fuzzy file search (needs `fd`). Its items set `trigger: "@"`: `Editor` inserts the plain path without the `@`, and after a directory keeps searching inside it while the cursor stays in that path
 
 ## Key Detection
 

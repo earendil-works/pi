@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.host-bridge",
+	"title": "Desktop app bridge",
+	"description": "The page's side of the channel to the desktop apps and the Radius shell.",
+	"icon": "computer",
+	"requires": ["pi.chrome"]
+}

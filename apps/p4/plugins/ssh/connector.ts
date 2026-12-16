@@ -1,20 +1,23 @@
-// The SSH host's connector on the server (`MachineHosts`, target §7): the keeper calls it for an SSH host's first reach
-// and after each drop. It prepares the host (`SshAccess`: trusted keys, its key in Pi's agent or its master
-// connection), connects over SSH and waits for the daemon's `hello`, so a host that can't be reached now (offline, a
-// sign-in refused, no daemon for its system) makes it unavailable (`machineStatus`); what went wrong is kept as the
-// host's last problem for its Settings, and cleared by the next connection that works. The host is the whole remote
-// machine from `/`, its platform the system pi-env detected, its kept terminals through the same connection; nothing
-// of Pi's is on it to hide. The keeper closes what a connect opened.
+// The SSH host's connector on the server (`MachineHosts`, target §7): connects and waits for the daemon's `hello`.
+// It prepares the host as the server's connection (`SshAccess.prepareServed`), which a carry-over drops once stale.
+// A host that can't be reached now makes it unavailable; the problem is kept for its Settings until a connection
+// works, except one from a connection prepared before the host changed, which is dropped. The host is the whole remote
+// machine from `/`: nothing of Pi's is on it to hide. Its HTTP requests go through `pi-env http` on the same
+// connection (`connectionFetch`). The keeper closes what a connect opened.
 
 import type { Context, FolderPath, Reference } from "@earendil-works/p4/v1";
+import {
+	connectionFetch,
+	piEnvDaemons,
+	placedFolder,
+	RemoteExecutionEnv,
+	sshConnection,
+} from "@earendil-works/p4/v1/server";
 import {
 	keptTerminals,
 	type MachineConnection,
 	type MachineConnector,
-	piEnvDaemons,
-	RemoteExecutionEnv,
-	sshConnection,
-} from "@earendil-works/p4/v1/server";
+} from "@earendil-works/p4/v1/server/environments";
 import type { SshAccess } from "./access.ts";
 import { SshHost, type SshHostId } from "./contract.ts";
 import { problemOf } from "./problems.ts";
@@ -38,22 +41,37 @@ async function connectHost(
 	machine: SshHostId,
 	context: Context,
 ): Promise<MachineConnection> {
+	// A preparation that fails records its problem itself; what follows reports at the revision it was prepared for, so
+	// a host changed since keeps the newer connection's word.
+	const target = await access.prepareServed({ machine }, context);
+	const { revision } = target;
 	let opened: ReturnType<typeof connectTo> | undefined;
 	let home: FolderPath;
+	let env: RemoteExecutionEnv;
 	try {
-		const target = await access.prepare({ machine }, context);
 		opened = connectTo(target, { sshConnection, piEnvDaemons });
-		home = (await opened.connection.info(context.abortSignal)).home as FolderPath;
+		const said = (await opened.connection.info(context.abortSignal)).home;
+		env = new RemoteExecutionEnv({ connection: opened.connection, id: filesOf(machine), cwd: ROOT });
+		// The account's home as the host spells it (`$HOME` can name it through a link), once per connect.
+		const placed = await placedFolder(env, said, context);
+		if (!placed.ok) throw placed.error;
+		home = placed.value;
 	} catch (error) {
 		opened?.connection.close();
-		await access.report({ machine, problem: problemOf(error) }, context);
+		await access.report({ machine, revision, problem: problemOf(error) }, context);
 		throw error;
 	}
-	await access.report({ machine, problem: null }, context);
+	await access.report({ machine, revision, problem: null }, context);
 	const { connection, remote } = opened;
-	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
 	// The connection started, so pi-env detected the host's system.
 	const platform = remote()?.platform === "windows" ? "windows" : "posix";
 	const terminals = keptTerminals(connection);
-	return { host: { env, hidden: [], platform, home, terminals }, close: () => connection.close() };
+	const http = connectionFetch(connection);
+	return {
+		host: { env, hidden: [], platform, home, terminals, fetch: http.fetch },
+		close: () => {
+			http.close();
+			connection.close();
+		},
+	};
 }

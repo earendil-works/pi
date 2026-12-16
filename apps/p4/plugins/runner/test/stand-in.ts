@@ -4,26 +4,22 @@
 // (says `closed`, exits 0), `orphan` (leaves a process of its own group holding its IPC channel, as a tool's process
 // may, reports that process's pid as `orphan`, then exits as `idle`), `vanish` (the same, then exits 1 unasked),
 // `linger` (says `closed` and stays, deaf to `shutdown`), `stubborn` (deaf to `shutdown` and to the server's
-// disconnect, as a worker whose event loop is stuck), `drop` (closes its IPC channel and lives on, deaf), `mute` (stops
-// answering reloads), `failing` (its next `ready` or reload answer says plugin `q` failed), `throwing` (its next reload
-// applies its first plugin, then answers `reload_failed`), `unclosed` (says `closed`, then exits 1, as a worker whose
-// close failed); `stubborn`, `drop`, `failing` and `throwing` are reported once taken (the word and a reload travel
-// apart). As the real worker, it drops a reload that comes before it is ready (and reports it `dropped`), and says what
-// it runs with `ready` and each reload's answer: each plugin at the digest and directory it loaded, a failed one at
-// what it ran before (none when it never loaded). It speaks the control messages through the base's `control.ts`, imported by path:
-// `/v1/server` costs 350 to 500 ms per start, and the suite forks dozens of stand-ins.
+// disconnect, as a worker whose event loop is stuck), `drop` (closes its IPC channel and lives on, deaf), `unlink`
+// (closes its IPC channel and exits 0, as a worker whose heartbeat closed its link), `mute` (stops answering reloads),
+// `failing` (its next `ready` or reload answer says plugin `q` failed), `throwing` (its next reload applies its first
+// plugin, then answers `reload_failed`), `unclosed` (says `closed`, then exits 1, as a worker whose close failed),
+// `cache` (reports the compile cache it was started with, `NODE_COMPILE_CACHE`); `stubborn`, `drop`, `mute`, `failing`
+// and `throwing` are reported once taken (the word and a reload travel apart). As the real worker, it drops a reload
+// that comes before it is ready (and reports it `dropped`), and says what it runs with `ready` and each reload's
+// answer: each plugin at the digest and directory it loaded, a failed one at what it ran before (none when it never
+// loaded). It speaks the control messages through the base's `control.ts` alone (`test/worker-control.ts`): loading
+// all of `/v1/server` costs hundreds of milliseconds per fork, and the suite forks dozens of stand-ins.
 
 import { spawn } from "node:child_process";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
-import type { PluginScript } from "@earendil-works/p4/v1/server";
-import {
-	type FromWorker,
-	type Runs,
-	type ToWorker,
-	workerControl,
-	workerMessage,
-} from "../../../src/api/v1/control.ts";
+import type { FromWorker, PluginScript, Runs, ToWorker } from "@earendil-works/p4/v1/server";
+import { workerControl, workerMessage } from "../../../test/worker-control.ts";
 
 /** A set of worker scripts: the stand-in reads only each plugin's name and directory and its script's digest. */
 type Scripts = readonly PluginScript[];
@@ -88,6 +84,7 @@ const commands: Record<string, () => void> = {
 		send({ kind: "ready", ...load(started, failed()) });
 	},
 	exit: () => process.exit(1),
+	cache: () => report("cache", process.env.NODE_COMPILE_CACHE ?? ""),
 	idle: () => send({ kind: "closed" }, () => process.exit(0)),
 	orphan: () => {
 		report("orphan", String(orphaned()));
@@ -110,8 +107,10 @@ const commands: Record<string, () => void> = {
 		report("drop", "");
 		process.disconnect();
 	},
+	unlink: () => process.disconnect(),
 	mute: () => {
 		mute = true;
+		report("mute", "");
 	},
 	failing: () => {
 		next = "failing";

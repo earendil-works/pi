@@ -1,7 +1,5 @@
-// A sign-in's label for a browser (`SignIns.issue`'s `label`, shown on `/me`): the browser and the system it runs on,
-// read from the sign-in request's `User-Agent` once, at the sign-in, as product names joined by "·" ("Chrome ·
-// Android"), so it needs no translation; empty when the header names neither, and the page says so in the reader's
-// language. A display name only: nothing decides by it.
+// A sign-in's label for a browser, read once from the sign-in request's `User-Agent` ("Chrome · Android").
+// Product names only, so it needs no translation. A display name: nothing decides by it.
 
 /** The browsers a `User-Agent` names, the first that matches (Edge and Opera also say Chrome; Chrome says Safari). */
 const BROWSERS: readonly (readonly [RegExp, string])[] = [

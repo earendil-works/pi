@@ -283,8 +283,33 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 			async () => alive(Number(job)) || alive(terminal.pid),
 			(running) => !running,
 		);
-		expect(await listTerminals(connection, "s")).toEqual([]);
+		// The holder removes its files after the attachments delivered the end (closeTerminal answers after that):
+		// the listing may still show the terminal for a moment.
+		await until(
+			() => listTerminals(connection, "s"),
+			(terminals) => terminals.length === 0,
+		);
 	}, 20_000);
+
+	it("removes a scope folder only after its last close, even as another daemon opens in it", async () => {
+		const place = newPlace();
+		const first = connectTo(place);
+		const second = connectTo(place);
+		const root = join(place.tmpdir, `pi-env-${process.getuid!()}`);
+		const open = (connection: Connection) =>
+			openTerminal(
+				connection,
+				keptOptions(place, "s", ["/bin/sh"], () => {}),
+			);
+		const active = await open(first);
+		const next = await open(second);
+		await closeTerminal(first, "s", active.kept!);
+		expect((await listTerminals(first, "s")).map(({ id }) => id)).toEqual([next.kept]);
+		const [last] = await Promise.all([open(first), closeTerminal(second, "s", next.kept!)]);
+		expect((await listTerminals(second, "s")).map(({ id }) => id)).toEqual([last.kept]);
+		await closeTerminal(first, "s", last.kept!);
+		expect(readdirSync(root)).toEqual([]);
+	});
 
 	it("keeps scopes apart", async () => {
 		const place = newPlace();
@@ -318,10 +343,20 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		expect(metadata).toMatchObject({ pid: terminal.pid, scope: "s" });
 		process.kill(metadata.holder, "SIGKILL");
 		await expect(terminal.exited).rejects.toMatchObject({ code: "ECONNRESET" });
-		// The orphaned program, by its pid.
-		if (alive(terminal.pid)) process.kill(terminal.pid, "SIGKILL");
-		expect(await listTerminals(connection, "s")).toEqual([]);
-		expect(existsSync(join(folder, scopeFolder!, `${terminal.kept}.sock`))).toBe(false);
+		// The orphaned program, by its pid; the hangup of its terminal may end it at any moment.
+		try {
+			process.kill(terminal.pid, "SIGKILL");
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+		}
+		// A listing removes a gone holder's files once its socket refuses connections; a holder still exiting may
+		// accept one and leave the listing to time out its question.
+		await until(
+			async () =>
+				(await listTerminals(connection, "s")).length === 0 &&
+				!existsSync(join(folder, scopeFolder!, `${terminal.kept}.sock`)),
+			(gone) => gone,
+		);
 	}, 20_000);
 
 	it("puts its socket and metadata back when a cleaner removed the runtime folder", async () => {

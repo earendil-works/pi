@@ -16,8 +16,9 @@ const VALUES = {
 } as const;
 
 describe("the values", () => {
-	it("pass as a host sends them, with a link base or without", () => {
+	it("pass as a host sends them, with a link base or without, with the titlebar area's right inset or without", () => {
 		assert.equal(checkValue(Values, VALUES), undefined);
+		assert.equal(checkValue(Values, { ...VALUES, titlebarAreaInsetRight: 0 }), undefined);
 		assert.equal(checkValue(Values, { ...VALUES, linkBase: "https://radius.example/pi/acme/p1" }), undefined);
 	});
 
@@ -27,6 +28,8 @@ describe("the values", () => {
 			{ ...VALUES, insets: { ...VALUES.insets, top: -1 } },
 			{ ...VALUES, insets: { ...VALUES.insets, top: 1e9 } },
 			{ ...VALUES, titlebarArea: { ...VALUES.titlebarArea, width: "wide" } },
+			{ ...VALUES, titlebarAreaInsetRight: -1 },
+			{ ...VALUES, titlebarAreaInsetRight: null },
 			{ ...VALUES, extra: true },
 			{ ...VALUES, insets: undefined },
 			{ ...VALUES, regions: [{ ...VALUES.regions[0], id: "" }] },

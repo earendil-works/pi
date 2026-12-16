@@ -1,22 +1,26 @@
-// The model choice's `@` sources on the page (`model-mention-web.ts`), as pure matching: a model matches by its name,
-// its id, or its provider's name with its name, each by a word, a prefix or a substring, never by letters merely in
-// order nor by an empty query; it is labelled by its name with its provider's name as the hint, and names its provider
-// thing and its id; the same model id of two providers is two items; the best 20 by score, the newest first among
-// equal matches. A thinking level matches by its label (`thinking <level>`), never for an empty query, in Durable's
-// order among equal matches. On a page, phone and desktop: `@` and a model's name lists the models the session's agents
-// may use, a pick is a chip the check finds readable, and the sent message shows it as a model mention; a thinking
-// level likewise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The model choice's `@` sources on the page (`model-mention-web.ts`), as pure matching: a typed query matches a model
+// by its name, its id, or its provider's name with its name, each by a word, a prefix or a substring, never by letters
+// merely in order; it is labelled by its name with its provider's name as the hint, and names its provider thing and
+// its id; the same model id of two providers is two items; the best 20 by score, the newest first among equal matches.
+// A bare query lists every model in the picker's order (the nearest provider first, its models by name), the first
+// 20. Two logins of one provider: each model hinted by its login's own name, found by it and by the provider's. A
+// thinking level matches by its label (`thinking <level>`), a bare query lists every one, in Durable's order among
+// equal matches. On a page, a desktop: `@` and a model's name lists the models the session's agents may use, a pick is
+// a chip the check finds readable, and the sent message shows it as a model mention; a thinking level likewise (a bare
+// `@` and the phone's pick: `model-mention-web.stand-ins.test.tsx`, ERNDL-1768). A model's chip opens its provider's Settings face at the composer's
+// place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, THINKING_LEVELS } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { THINKING_LEVELS } from "@earendil-works/p4/v1/harness";
 import { BROWSER_SKIP, ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { byRank } from "@earendil-works/p4/v1/web";
+import { byRank } from "@earendil-works/p4/v1/web/mentions";
+import { closing, MENTION_LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../../test/mentions-world.ts";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
-import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../transcript/test/mentions-world.ts";
 import type { ModelInfo, ProviderRows } from "../contract.ts";
 import { ModelMention, ThinkingMention } from "../model-mention.ts";
-import { matchingLevels, matchingModels } from "../model-mention-web.ts";
+import { matchingLevels, matchingModels, openProvider } from "../model-mention-web.ts";
 
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -35,11 +39,13 @@ const OTHER = ids.thing("p2");
 const ROWS: readonly ProviderRows[] = [
 	{
 		provider: ANTHROPIC as ProviderRows["provider"],
+		name: "Anthropic",
 		providerName: "Anthropic",
 		models: [info("claude-opus-4-5", "Claude Opus 4.5"), info("claude-haiku-4-5", "Claude Haiku 4.5")],
 	},
 	{
 		provider: OTHER as ProviderRows["provider"],
+		name: "Gateway",
 		providerName: "Gateway",
 		models: [info("claude-opus-4-5", "Claude Opus 4.5")],
 	},
@@ -73,6 +79,7 @@ describe("the models source", () => {
 		const many: ProviderRows[] = [
 			{
 				provider: ANTHROPIC as ProviderRows["provider"],
+				name: "Anthropic",
 				providerName: "Anthropic",
 				models: versions.map((version) => info(`opus-${version}`, `Claude Opus ${version}`)),
 			},
@@ -86,17 +93,47 @@ describe("the models source", () => {
 		);
 	});
 
-	it("leaves out an empty query and letters merely in order", () => {
+	it("leaves out letters merely in order", () => {
 		// `c`, `o`, `s` appear in order in "Claude Opus", in no word, prefix or substring.
 		assert.deepEqual(matchingModels(ROWS, "cos"), [], "letters merely in order are left out");
-		assert.deepEqual(matchingModels(ROWS, ""), [], "an empty query lists no model");
-		assert.deepEqual(matchingModels(ROWS, "  "), [], "a blank query lists no model");
+	});
+
+	it("lists every model for a bare query, in the picker's order: the nearest provider first, its models by name", () => {
+		for (const query of ["", "  "]) {
+			const every = [...matchingModels(ROWS, query)].sort(byRank);
+			assert.deepEqual(
+				every.map(({ label, subject }) => [label, subject.provider]),
+				[
+					["Claude Opus 4.5", OTHER],
+					["Claude Haiku 4.5", ANTHROPIC],
+					["Claude Opus 4.5", ANTHROPIC],
+				],
+				"the group shows them in the picker's order",
+			);
+		}
+	});
+
+	it("lists the first 20 models for a bare query", () => {
+		const many: ProviderRows[] = [
+			{
+				provider: ANTHROPIC as ProviderRows["provider"],
+				name: "Anthropic",
+				providerName: "Anthropic",
+				models: Array.from({ length: 30 }, (_, at) => info(`m${at}`, `Model ${String(at).padStart(2, "0")}`)),
+			},
+		];
+		const every = matchingModels(many, "");
+		assert.deepEqual(
+			every.map(({ label }) => label),
+			Array.from({ length: 20 }, (_, at) => `Model ${String(at).padStart(2, "0")}`),
+		);
 	});
 
 	it("reports the best 20 by score", () => {
 		const many: ProviderRows[] = [
 			{
 				provider: ANTHROPIC as ProviderRows["provider"],
+				name: "Anthropic",
 				providerName: "Anthropic",
 				models: Array.from({ length: 30 }, (_, at) => info(`m${at}`, `Model ${at}`)),
 			},
@@ -107,8 +144,34 @@ describe("the models source", () => {
 	});
 });
 
+describe("two logins of one provider", () => {
+	it("hint each model with its login's own name, found by it and by the provider's", () => {
+		const personal = ids.thing("p3") as ProviderRows["provider"];
+		const rows: readonly ProviderRows[] = [
+			{ ...ROWS[0]!, name: "Radius", providerName: "Radius" },
+			{ ...ROWS[0]!, provider: personal, name: "Personal Radius", providerName: "Radius" },
+		];
+		const hints = (items: readonly { readonly hint?: string }[]) => [...new Set(items.map(({ hint }) => hint))];
+		assert.deepEqual(hints(matchingModels(rows, "")), ["Personal Radius", "Radius"]);
+		assert.deepEqual(hints(matchingModels(rows, "personal opus")), ["Personal Radius"]);
+		assert.deepEqual(hints(matchingModels(rows, "radius opus")).sort(), ["Personal Radius", "Radius"]);
+	});
+});
+
+describe("a model's chip", () => {
+	it("opens its provider's Settings face, seen from the composer's place", () => {
+		const subject = { provider: ANTHROPIC as ProviderRows["provider"], model: ids.model("claude-opus-4-5") };
+		const where = { workspace: ids.workspace("webshop"), session: ids.session("s1") };
+		assert.deepEqual(openProvider(subject, "Claude Opus 4.5", where), {
+			kind: "target",
+			target: { kind: "thing", workspace: where.workspace, thing: ANTHROPIC },
+			to: { kind: "settings" },
+		});
+	});
+});
+
 describe("the thinking levels source", () => {
-	it("matches by the label, in Durable's order among equal matches; nothing for an empty query", () => {
+	it("matches by the label, in Durable's order among equal matches; every level for a bare query", () => {
 		// As the group shows them: by score, then by label.
 		assert.deepEqual(
 			[...matchingLevels("thinking")].sort(byRank).map(({ label }) => label),
@@ -119,12 +182,18 @@ describe("the thinking levels source", () => {
 			matchingLevels("high").map(({ subject }) => subject.level),
 			["high", "xhigh"],
 		);
-		assert.deepEqual(matchingLevels(""), []);
+		assert.deepEqual(
+			[...matchingLevels("")].sort(byRank).map(({ subject }) => subject.level),
+			[...THINKING_LEVELS],
+			"a bare query lists every level, in Durable's order",
+		);
 	});
 });
 
+// One run, the desktop's, with the sent chips in the transcript: the bare `@` and the phone's pick and send are
+// `model-mention-web.stand-ins.test.tsx`'s (ERNDL-1768).
 describe("model mentions on a page", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of MENTION_LOOKS.filter((each) => !each.viewport.phone)) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;
 			beforeEach(async () => {

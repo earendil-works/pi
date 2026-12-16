@@ -42,6 +42,12 @@ const NO_VALUE: unique symbol = Symbol("no value");
 const TOLD: unique symbol = Symbol("told");
 
 /**
+ * What its watches had: a failure they were told with no last good value (nothing a watch could start at), as `TOLD`;
+ * a last value the batch gave it is a start a watch waiting to open is told of (ERNDL-1797).
+ */
+const TOLD_NO_LAST: unique symbol = Symbol("told, no last value");
+
+/**
  * A source its subclass feeds with `set` and `failWith`, inside a batch, as often as it likes: the batch delivers one
  * frame, of the state it ended in. A failure makes it a failed member (as a throwing derive): its watches get one
  * failure call, its owner one report per failure episode; the next value replaces the value whole (`[["r", value]]`).
@@ -53,7 +59,7 @@ export abstract class FramedSource extends Source {
 	 * The value its watches have, kept from its first change in a batch to that batch's frame; `undefined`: not listed
 	 * in the batch.
 	 */
-	#framed: JsonValue | typeof NO_VALUE | typeof TOLD | undefined;
+	#framed: JsonValue | typeof NO_VALUE | typeof TOLD | typeof TOLD_NO_LAST | undefined;
 	/**
 	 * The ops from `#framed` to the value now, while every change of the batch said its ops (`update`); `undefined`:
 	 * the frame diffs the two values.
@@ -82,15 +88,15 @@ export abstract class FramedSource extends Source {
 		return this.#state.kind === "failed" ? this.#state : undefined;
 	}
 
-	/** Whether its owner ended. */
-	get detached(): boolean {
-		return this.#state.kind === "detached";
-	}
-
 	get value(): JsonValue {
 		const state = this.#state;
 		if (state.kind === "value") return state.value;
 		throw state.kind === "loading" ? this.#notReady() : state.error;
+	}
+
+	/** Whether its owner ended (detached): reads throw the owner's error, and its watches ended. */
+	override get ended(): boolean {
+		return this.#state.kind === "detached";
 	}
 
 	/**
@@ -199,7 +205,8 @@ export abstract class FramedSource extends Source {
 	/**
 	 * Delivers the batch's one frame, of the state the batch left: the ops its changes said, else the diff from the
 	 * value its watches had before the batch, or one failure call unless they were told one already (a first failure
-	 * reaches watchers waiting for a first outcome, ERNDL-1242).
+	 * reaches watchers waiting for a first outcome, ERNDL-1242); told one with no last value, a failure that gained one in
+	 * the batch (a value and a failure in one batch) tells a watch waiting to open that it can (ERNDL-1797).
 	 */
 	deliver(context: Context): void {
 		const before = this.#framed;
@@ -211,11 +218,16 @@ export abstract class FramedSource extends Source {
 			// Listed by a change, so `before` was kept (a detach in the batch leaves no value).
 			const after = state.value;
 			const ops: readonly Op[] =
-				before === NO_VALUE || before === TOLD ? [["r", after]] : (said ?? this.#diff(before!, after));
+				before === NO_VALUE || before === TOLD || before === TOLD_NO_LAST
+					? [["r", after]]
+					: (said ?? this.#diff(before!, after));
 			if (ops.length > 0) this.publish(after, ops, false, context);
 			return;
 		}
-		if (state.kind === "failed" && before !== TOLD) this.failWatches(state.error, context);
+		if (state.kind !== "failed") return;
+		if (before === TOLD_NO_LAST) {
+			if (state.last !== undefined) this.tellRecheck();
+		} else if (before !== TOLD) this.failWatches(state.error, context);
 	}
 
 	/**
@@ -251,7 +263,9 @@ export abstract class FramedSource extends Source {
 	#change(next: FramedState): void {
 		if (this.watched && this.#framed === undefined) {
 			const state = this.#state;
-			this.#framed = state.kind === "value" ? state.value : state.kind === "failed" ? TOLD : NO_VALUE;
+			if (state.kind === "value") this.#framed = state.value;
+			else if (state.kind === "failed") this.#framed = state.last === undefined ? TOLD_NO_LAST : TOLD;
+			else this.#framed = NO_VALUE;
 			this.batch.changed(this);
 		}
 		this.#state = next;

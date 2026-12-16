@@ -418,6 +418,7 @@ export const openaiCodexOAuth: OAuthAuth = {
 				{ id: OPENAI_CODEX_BROWSER_LOGIN_METHOD, label: "Browser login (default)" },
 				{ id: OPENAI_CODEX_DEVICE_CODE_LOGIN_METHOD, label: "Device code login (headless)" },
 			],
+			default: OPENAI_CODEX_BROWSER_LOGIN_METHOD,
 		});
 
 		if (method === OPENAI_CODEX_DEVICE_CODE_LOGIN_METHOD) {

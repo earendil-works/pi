@@ -2,30 +2,21 @@
 // facets, a fixture holding, a faux model; ERNDL-710): a session holding This device with Work, its main conversation
 // working in a folder there, sends a mention of a file in it and the model reads the file's text with its machine and
 // path; Work withheld (the holding drops This device), the conversation's tools have no environment and the next
-// mention of it is unavailable: neither its path nor its text reaches the model.
+// mention of it is unavailable: its ids (the machine and the path) reach the model, its text doesn't.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	INPUT_ENTRY,
-	inputMentions,
-	MachineV1,
-	type MentionTypeName,
-	ThisDevice,
-} from "@earendil-works/p4/v1";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import {
-	type EntryRecord,
-	Expansion,
-	fauxAssistantMessage,
-	type HeldThing,
-	interfaceSlot,
-} from "@earendil-works/p4/v1/worker";
-import environmentsWorker from "../../environments/worker.ts";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
+import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { type EntryRecord, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
+import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
+import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -35,8 +26,7 @@ import {
 	PROVIDER,
 	SENDER,
 	SETTINGS,
-} from "../../harness/test/world.ts";
-import mentionsWorker from "../../mentions/worker.ts";
+} from "../../../test/harness-world.ts";
 import { FileMention } from "../file-mention.ts";
 import filesWorker from "../worker.ts";
 
@@ -55,8 +45,8 @@ const DEVICE_HELD = {
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
-/** The machine part's slot: where the holding lists the machines for the environments plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "pi.environments");
+/** The machine part's slot: the holding's machines for the environments plugin's part, named as a Pi names it. */
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "environments");
 
 /** A holding of the fixture's model provider and This device while `held`. */
 const holding = (held: boolean) =>
@@ -97,7 +87,8 @@ async function send(w: HarnessWorld, path: string, requestId: string): Promise<E
 				text: "@deploy.md",
 				requestId,
 				author: SENDER,
-				mentions: (deadline, c) => expansion.expand({ conversation: ROOT_CONVERSATION, mentions, deadline }, c),
+				mentions: (deadline, c) =>
+					expansion.expand({ conversation: ROOT_CONVERSATION, text: "@deploy.md", mentions, deadline }, c),
 			},
 			ctx,
 		);
@@ -108,7 +99,7 @@ async function send(w: HarnessWorld, path: string, requestId: string): Promise<E
 	return entries.filter(({ kind }) => kind === INPUT_ENTRY).at(-1)!;
 }
 
-it("reads a mentioned file through the conversation's tools; Work withheld, the mention is unavailable with nothing", async () => {
+it("reads a mentioned file through the conversation's tools; Work withheld, the mention is unavailable: its ids, no text", async () => {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-file-mention-")));
 	const path = join(folder, "deploy.md");
 	await writeFile(path, "step one\nstep two\n");
@@ -116,8 +107,8 @@ it("reads a mentioned file through the conversation's tools; Work withheld, the 
 		holding: holding(true),
 		settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 		facets: [
-			{ name: "pi.environments", facet: environmentsWorker },
-			{ name: "pi.mentions", facet: mentionsWorker },
+			await pluginFacet(builtInPlugin("environments"), "worker", context),
+			await pluginFacet(builtInPlugin("mentions"), "worker", context),
 			{ name: "pi.files", facet: filesWorker },
 		],
 	});
@@ -129,7 +120,7 @@ it("reads a mentioned file through the conversation's tools; Work withheld, the 
 	world.hold(holding(false));
 	const withheld = await send(world, path, "r-withheld");
 	assert.equal(inputMentions(withheld)[0]?.outcome, "unavailable");
-	assert.ok(!JSON.stringify(withheld.model).includes(folder), "no path once Work is withheld");
+	assert.ok(JSON.stringify(withheld.model).includes(`path=\\"${path}\\"`), "its path, an id, once Work is withheld");
 	assert.ok(!JSON.stringify(withheld.model).includes("step one"), "no text once Work is withheld");
 	assert.deepEqual(world.errors, []);
 });

@@ -126,7 +126,7 @@ export function appPage(version: string, names: readonly string[] = []): () => R
 		'<link rel="stylesheet" href="/tokens.css">',
 		...names.map((name) => `<link rel="stylesheet" href="${name}">`),
 		`<script defer src="/_chord/web/plugins.p${version}.js"></script>`,
-		`<script defer src="/_chord/web/base.${version}.js"></script>`,
+		`<script type="module" src="/_chord/web/base.${version}.js"></script>`,
 		'<div id="root"></div>',
 	].join("\n");
 	return () => new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });

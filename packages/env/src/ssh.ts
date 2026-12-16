@@ -3,9 +3,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Connection, type ConnectionOptions } from "./connection.ts";
+import { remoteToolsDir } from "./paths.ts";
 
 /** A remote system the package ships a daemon for. */
 export type RemotePlatform = {
@@ -13,6 +14,11 @@ export type RemotePlatform = {
 	arch: "x64" | "arm64";
 	/** The remote home directory, in the remote system's own spelling. */
 	home: string;
+	/**
+	 * Windows: the folder the user's local data is in (`LOCALAPPDATA`), when an absolute path. `remoteToolsDir` places
+	 * the daemon by it. Other systems report none: pi-env follows no `XDG_*` variable (docs/paths.md).
+	 */
+	dataHome?: string;
 	/** Windows: the shell `sshd` runs commands with (`DefaultShell`). */
 	shell?: "cmd" | "powershell";
 	/** Problems worth telling the owner about, such as Termux without `termux-exec`. */
@@ -354,7 +360,7 @@ function powershell(script: string): string {
 }
 
 const WINDOWS_PROBE = powershell(
-	"'PI-ENV-PROBE'; 'Windows'; [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString(); '-'; $HOME; '-'; '-'",
+	"'PI-ENV-PROBE'; 'Windows'; [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString(); '-'; $HOME; '-'; '-'; if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { '-' }",
 );
 
 function normalizeArch(machine: string): RemotePlatform["arch"] {
@@ -364,15 +370,54 @@ function normalizeArch(machine: string): RemotePlatform["arch"] {
 	throw new Error(`Unsupported remote architecture: ${machine}`);
 }
 
-type Probe = { system: string; machine: string; os: string; home: string; tmpdir: string; preload: string };
+/** What a probe reports; `dataHome` is `LOCALAPPDATA` (Windows only), `-` when unset. */
+type Probe = {
+	system: string;
+	machine: string;
+	os: string;
+	home: string;
+	tmpdir: string;
+	preload: string;
+	dataHome: string;
+};
 
+/** The probe's lines; the remote's answer is a trust boundary, checked by those who use each line. */
 function parseProbe(target: SshTarget, output: string): Probe {
 	// Login shells may print a banner first.
 	const lines = output.split(/\r?\n/);
 	const start = lines.indexOf("PI-ENV-PROBE");
 	if (start === -1) throw new Error(`Unexpected answer from ${target.host}: ${output.trim()}`);
-	const [system = "", machine = "", os = "", home = "", tmpdir = "-", preload = "-"] = lines.slice(start + 1);
-	return { system, machine, os, home, tmpdir, preload };
+	const [system = "", machine = "", os = "", home = "", tmpdir = "-", preload = "-", dataHome = "-"] = lines.slice(
+		start + 1,
+	);
+	return { system, machine, os, home, tmpdir, preload, dataHome };
+}
+
+/** Characters no remote path may have: control characters, which would break the probe's lines and shell commands. */
+const CONTROL = /[\x00-\x1f\x7f]/;
+
+/**
+ * Characters cmd.exe interprets even in a quoted program path (it drops the quotes around one with special
+ * characters), or that cannot be quoted: no daemon path on Windows may have them.
+ */
+const CMD_SPECIAL = /[&<>()@^|%!"\x00-\x1f\x7f]/;
+
+/**
+ * The Windows probe's `LOCALAPPDATA`, when it is an absolute path cmd.exe can take literally (`CMD_SPECIAL`): the
+ * daemon goes below it, and a value it cannot use counts as unset.
+ */
+function dataHomeOf(probe: Probe): { dataHome?: string } {
+	const { dataHome } = probe;
+	return dataHome !== "-" && win32.isAbsolute(dataHome) && !CMD_SPECIAL.test(dataHome) ? { dataHome } : {};
+}
+
+/** The probe's home: an absolute path of the remote system, which every path of pi-env there derives from. */
+function homeOf(target: SshTarget, probe: Probe, paths: typeof posix): string {
+	const { home } = probe;
+	if (!paths.isAbsolute(home) || CONTROL.test(home)) {
+		throw new Error(`${target.host} reported no usable home directory: ${JSON.stringify(home)}`);
+	}
+	return home;
 }
 
 /** Termux works only with its own `TMPDIR` and with `termux-exec`, which makes `#!/usr/bin/env` shebangs work. */
@@ -403,16 +448,22 @@ export async function detectPlatform(target: SshTarget, signal?: AbortSignal): P
 	if (/^(MINGW|MSYS|CYGWIN)/.test(probe.system))
 		probe = parseProbe(target, await runSsh(target, WINDOWS_PROBE, { signal }));
 	const arch = normalizeArch(probe.machine);
-	const { system, os, home } = probe;
+	const { system, os } = probe;
 	if (system === "Windows") {
+		const home = homeOf(target, probe, win32);
 		// cmd.exe expands %OS%; PowerShell prints it as is.
 		const shell = (await runSsh(target, "echo %OS%", { signal })).includes("Windows_NT") ? "cmd" : "powershell";
-		return { platform: "windows", arch, home, shell, warnings: [] };
+		return { platform: "windows", arch, home, ...dataHomeOf(probe), shell, warnings: [] };
 	}
-	if (system === "Darwin") return { platform: "darwin", arch, home, warnings: [] };
+	if (system === "Darwin") return { platform: "darwin", arch, home: homeOf(target, probe, posix), warnings: [] };
 	if (system === "Linux") {
 		const android = os === "Android";
-		return { platform: android ? "android" : "linux", arch, home, warnings: android ? termuxWarnings(probe) : [] };
+		return {
+			platform: android ? "android" : "linux",
+			arch,
+			home: homeOf(target, probe, posix),
+			warnings: android ? termuxWarnings(probe) : [],
+		};
 	}
 	throw new Error(`Unsupported remote system: ${system}`);
 }
@@ -450,12 +501,15 @@ function quotePowerShell(text: string): string {
 	return `'${text.replaceAll("'", "''")}'`;
 }
 
-/** Where a daemon with this content lives on the remote machine: named by its SHA-256, so versions never collide. */
+/**
+ * Where a daemon with this content lives on the remote machine: in its Tools folder (`remoteToolsDir`), named by its
+ * SHA-256, so versions never collide.
+ */
 function daemonPath(remote: RemotePlatform, sha256: string): string {
 	const name = `pi-env-${sha256.slice(0, 32)}`;
 	return remote.platform === "windows"
-		? `${remote.home}\\.pi\\mobile\\tools\\${name}.exe`
-		: `${remote.home}/.pi/mobile/tools/${name}`;
+		? win32.join(remoteToolsDir(remote), `${name}.exe`)
+		: posix.join(remoteToolsDir(remote), name);
 }
 
 const POSIX_HASH = `hash() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1; elif command -v openssl >/dev/null 2>&1; then openssl dgst -sha256 "$1" | sed 's/.*= //'; else echo none; fi; }`;
@@ -561,11 +615,19 @@ export interface SshConnectOptions extends SshTarget {
 	onLog?: ConnectionOptions["onLog"];
 }
 
-/** The remote command that starts the daemon at `file`, before the `serve` arguments. */
+/**
+ * The remote command that starts the daemon at `file`, before the `serve` arguments. Throws for a path cmd.exe cannot
+ * take literally (`CMD_SPECIAL`): it would run something else.
+ */
 function launchCommand(remote: RemotePlatform, file: string, loginShell: boolean): string {
 	if (remote.platform === "windows") {
 		// PowerShell runs a quoted path only with the call operator; cmd.exe keeps one pair of quotes around a program.
 		if (remote.shell === "powershell") return `& ${quotePowerShell(file)}`;
+		if (CMD_SPECIAL.test(file)) {
+			throw new Error(
+				`cmd.exe cannot start pi-env at ${JSON.stringify(file)}: the path has characters it interprets`,
+			);
+		}
 		return file.includes(" ") ? `"${file}"` : file;
 	}
 	// `$0` is the daemon, `"$@"` its arguments; `$SHELL` is the login shell's own name for itself.
@@ -582,7 +644,7 @@ const WINDOWS_ARGUMENT = /^[A-Za-z0-9._:/=@+-]+$/;
  * like the deployment, with its stderr in an `SshError`. For one-shot commands such as `pi-env install`; on Windows the
  * arguments must be plain words (letters, digits and `._:/=@+-`).
  */
-export function runDaemon(
+export async function runDaemon(
 	target: SshConnectOptions,
 	remote: RemotePlatform,
 	file: string,
@@ -590,7 +652,7 @@ export function runDaemon(
 	options: { stdin?: string; timeoutMs?: number } = {},
 ): Promise<string> {
 	if (remote.platform === "windows" && !args.every((arg) => WINDOWS_ARGUMENT.test(arg)))
-		return Promise.reject(new SshError("Arguments must be plain words on Windows", null, ""));
+		throw new SshError("Arguments must be plain words on Windows", null, "");
 	const quoted = remote.platform === "windows" ? args : args.map(quotePosix);
 	return runSsh(target, [launchCommand(remote, file, target.loginShell === true), ...quoted].join(" "), {
 		...(options.stdin === undefined ? {} : { stdin: Buffer.from(options.stdin) }),

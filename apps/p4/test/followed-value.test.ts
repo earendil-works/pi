@@ -1,5 +1,6 @@
 // A value the base keeps for the objects following it (`src/followed-value.ts`): an attach starts at the value now, a
-// new value reaches every attached observer whole, and a detached observer gets nothing more and is let go of.
+// new value reaches every attached observer whole, a detached observer gets nothing more and is let go of, and its end
+// ends every observer.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -30,6 +31,21 @@ describe("a followed value", () => {
 		attached?.detach();
 		value.set(1);
 		assert.deepEqual(observer.values, []);
+		assert.equal(value.observers, 0);
+	});
+
+	it("ends every observer at its end, lets them go, takes no new value and ends a later attach at once", async () => {
+		const value = new FollowedValue<number>(0);
+		const observer = recording<number>();
+		await value.attach(observer, context);
+		value.end({ kind: "ended" });
+		assert.deepEqual(observer.ended, { kind: "ended" });
+		assert.equal(value.observers, 0);
+		value.set(1);
+		assert.equal(value.value, 0, "a set after the end changes nothing");
+		const late = recording<number>();
+		await value.attach(late, context);
+		assert.deepEqual(late.ended, { kind: "ended" });
 		assert.equal(value.observers, 0);
 	});
 });

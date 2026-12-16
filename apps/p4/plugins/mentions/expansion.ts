@@ -1,42 +1,45 @@
-// The expansion of a send's mentions on the session's worker (`Expansion`, target §6), called inside the harness's
-// submit once it is ready (a holding applied: the session's objects), until the send's one deadline: the first 20
-// mentions' types expand them as the agents, each in a call scope of the session's worker of its own (what it opens is
-// released when it settles), all at once, each within its share of the input's budget; then the input's budget is
-// shared in order, the `<mention>` blocks' own text counted too. Each mention becomes its `<mention>` block (its
-// number, type, the type's ids, label) around what its type gave, or one tag saying why there is nothing: unavailable
-// to the agents (no id, no content: the hard rule), failed (a fixed reason, never an error's words), or over the
-// input's budget (with its ids when its type was read; without, past the first 20). A type that cuts says what it left
-// out; past the budget the plugin cuts as a backstop and says so. Images: one per mention, four per input (the harness
-// fits them to the model). Nothing here runs inside a Durable commit.
+// The expansion of a send's mentions on the session's worker (`Expansion`, target §6), within the send's one deadline.
+// The slash rewrite and the types run as the agents; nothing here runs inside a Durable commit. A rewrite that fails or
+// misses the deadline leaves the send as typed. Only the first 20 mentions expand, all at once, each in a call scope of
+// its own and within its share of the input's budget; the `<mention>` blocks' own text counts too. Past the budget the
+// plugin cuts as a backstop and says so.
+//
+// Every block carries its subject's ids (its type's `ids`), also one the agents can't read: the person who mentioned it
+// passes on what it names, and an id opens nothing by itself, so the agent can hand it on or read it once it may. An
+// unavailable mention carries no content, but says why and what would make it readable. A failure gives a fixed
+// reason, never an error's words. Images: one per mention, four per input.
 
 import {
 	agentKind,
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
-	type ConversationKey,
 	checkValue,
 	type EpochMs,
-	type ExpandedMention,
 	type FacetHost,
 	type Host,
 	invalid,
 	isChordError,
 	type JsonValue,
 	type P4Principal,
-	type PlacedMention,
 	reportError,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { type OpenHarness, SessionHarness, type SessionObjects, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import type { ConversationKey, ExpandedMention, PlacedMention } from "@earendil-works/p4/v1/harness";
+import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionHarness, type SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import {
 	type Budget,
 	type ExpandAt,
 	type Expanded,
 	Expansion,
+	type MentionAttribute,
 	type MentionExpanderEntry,
 	MentionExpanders,
+	type Said,
+	type SlashRewrite,
+	SlashRewrites,
 } from "./contract.worker.ts";
 import { mentionsPlugin } from "./plugin.ts";
 
@@ -57,6 +60,9 @@ const NOT_READY = "the session was not ready to read it";
 const TOO_LONG = "it took too long to read";
 const BROKEN = "it could not be read";
 
+/** Why a mention is unavailable when its type says nothing more: the model reads it beside the mention's label. */
+const NOT_THEIRS = "this session's agents may not read it; a person can give them a role where it is";
+
 /** Why a mention's expansion was cut short: the send's deadline passed. */
 const PAST_DEADLINE = new Error("mentions: the send's deadline passed");
 
@@ -75,6 +81,7 @@ export function expandAt(open: OpenHarness, objects: SessionObjects, conversatio
 			const env = await open.env(location, context);
 			return env === undefined ? undefined : { location, env };
 		},
+		envAt: (location, context) => open.env(location, context),
 	};
 }
 
@@ -83,14 +90,14 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 	host.serve(Expansion, (_params, self) => {
 		const harness = self.registry(SessionHarness);
 		const expanders = self.registry(MentionExpanders);
+		const rewrites = self.registry(SlashRewrites);
 		const runtime = self.registry(WorkerRuntime);
 		return {
-			expand: async ({ mentions, deadline, conversation }, ctx) => {
+			expand: async ({ text, mentions: sent, deadline, conversation }, ctx) => {
 				const types = expanders.value;
-				const entries = mentions.map(({ type }) => types.get(type)?.value);
 				// Wire input: a subject its type refuses refuses the send (the type's schema is the trust boundary).
-				for (const [index, entry] of entries.entries()) {
-					const { type, subject } = mentions[index]!;
+				for (const { type, subject } of sent) {
+					const entry = types.get(type)?.value;
 					const error = entry === undefined ? undefined : checkValue(entry.type.subject, subject);
 					if (error !== undefined)
 						throw invalid("args", `mentions: a ${type} mention names nothing valid: ${error}`);
@@ -98,6 +105,16 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 				// Called inside the harness's submit, once it is ready: no objects means no holding came in time.
 				const open = harness.value;
 				const objects = open?.objects;
+				const agents =
+					open === undefined || objects === undefined
+						? undefined
+						: { at: expandAt(open, objects, conversation), host: runtime.value.host };
+				const said =
+					agents === undefined || !text.startsWith("/")
+						? { text, mentions: sent }
+						: await rewritten({ text, mentions: sent }, rewrites.value, agents, deadline, ctx);
+				const { mentions } = said;
+				const entries = mentions.map(({ type }) => types.get(type)?.value);
 				const read = Math.min(mentions.length, INPUT_BUDGET.mentions);
 				// Each mention read gets its share of the input's bytes: the types' work is the input's budget, not 20
 				// mentions' each.
@@ -108,23 +125,15 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 				// The mentions read: the first 20; the rest are placed `over`.
 				const first = mentions.slice(0, read);
 				const expanded =
-					open === undefined || objects === undefined
+					agents === undefined
 						? first.map((): Expanded => ({ kind: "failed", reason: NOT_READY }))
-						: await expandAll(
-								first,
-								entries,
-								{ at: expandAt(open, objects, conversation), host: runtime.value.host },
-								budget,
-								deadline,
-								ctx,
-							);
+						: await expandAll(first, entries, agents, budget, deadline, ctx);
 				const placed = placeAll(mentions, entries, expanded, budget);
-				const ran =
-					objects === undefined ? 0 : entries.slice(0, read).filter((entry) => entry !== undefined).length;
+				const ran = agents === undefined ? 0 : entries.slice(0, read).filter((entry) => entry !== undefined).length;
 				if (ran > 0) ctx.telemetry.metrics?.counter(EXPANSIONS).add(ran);
 				const cuts = placed.filter(({ mention }) => mention.outcome === "cut").length;
 				if (cuts > 0) ctx.telemetry.metrics?.counter(CUTS).add(cuts);
-				return placed;
+				return { text: said.text, mentions: placed };
 			},
 		};
 	});
@@ -132,6 +141,35 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 
 /** Where the types expand: at `at`, as the agents in call scopes of the session's worker's `host`. */
 type AsAgents = { readonly at: ExpandAt; readonly host: Host<P4Principal> };
+
+/**
+ * `said` as the slash rewrite `rewrite` gives it, as the agents (`agents`: in a call scope of its own) until
+ * `deadline`; as typed without a rewrite, when it gives none, fails (reported) or takes too long: a send is never
+ * refused for it, as pi sends a text naming no template as typed. A cancelled send (`send`) rejects.
+ */
+async function rewritten(
+	said: Said,
+	rewrite: SlashRewrite | null,
+	agents: AsAgents,
+	deadline: EpochMs,
+	send: Context,
+): Promise<Said> {
+	if (rewrite === null) return said;
+	return untilDeadline(deadline, send, async (bound) => {
+		try {
+			return (
+				(await awaitWithContext(
+					agents.host.root((ctx) => rewrite(said, agents.at, ctx), bound),
+					bound,
+				)) ?? said
+			);
+		} catch (error) {
+			if (send.abortSignal?.aborted === true) throw error;
+			if (bound.abortSignal?.aborted !== true) reportError("mentions: rewriting a send", error, BACKGROUND_CONTEXT);
+			return said;
+		}
+	});
+}
 
 /**
  * `mentions` expanded by their types' `entries` as the agents (`agents`), all at once until `deadline`, each within
@@ -145,12 +183,17 @@ async function expandAll(
 	deadline: EpochMs,
 	send: Context,
 ): Promise<readonly Expanded[]> {
+	return untilDeadline(deadline, send, (bound) =>
+		Promise.all(mentions.map((mention, index) => expandOne(mention, entries[index], agents, budget, bound, send))),
+	);
+}
+
+/** `work` given a context (`bound`) that the send's context (`send`) and `deadline` both end. */
+async function untilDeadline<T>(deadline: EpochMs, send: Context, work: (bound: Context) => Promise<T>): Promise<T> {
 	const { context: bound, cancel } = withCancel(send);
 	const timer = setTimeout(() => cancel(PAST_DEADLINE), Math.max(0, deadline - Date.now()));
 	try {
-		return await Promise.all(
-			mentions.map((mention, index) => expandOne(mention, entries[index], agents, budget, bound, send)),
-		);
+		return await work(bound);
 	} finally {
 		clearTimeout(timer);
 		cancel();
@@ -201,19 +244,28 @@ function placeAll(
 ): ExpandedMention[] {
 	const left = { bytes: INPUT_BUDGET.bytes, images: INPUT_BUDGET.images };
 	return mentions.map((mention, index) => {
-		// A subject of a type this worker doesn't have was checked by nothing: it is not stored.
-		const sent = entries[index] === undefined ? { ...mention, subject: null } : mention;
-		const placed = place(sent, index + 1, expanded[index], budget, left);
+		const entry = entries[index];
+		// A subject of a type this worker doesn't have was checked by nothing: it is not stored, and it has no ids.
+		const sent = entry === undefined ? { ...mention, subject: null } : mention;
+		// Checked against its type's schema (`expand`): a subject of the type's own.
+		const ids = entry === undefined ? NO_IDS : entry.worker.ids(mention.subject as JsonValue);
+		const placed = place(sent, index + 1, ids, expanded[index], budget, left);
 		for (const block of placed.content) if (block.type === "text") left.bytes -= ENCODER.encode(block.text).length;
 		left.bytes = Math.max(0, left.bytes);
 		return placed;
 	});
 }
 
-/** Mention `n` (`sent`) placed with its expansion `result` within `budget` and what is `left` of the input's. */
+const NO_IDS: readonly MentionAttribute[] = [];
+
+/**
+ * Mention `n` (`sent`, named by `ids`) placed with its expansion `result` within `budget` and what is `left` of the
+ * input's.
+ */
 function place(
 	sent: PlacedMention,
 	n: number,
+	ids: readonly MentionAttribute[],
 	result: Expanded | undefined,
 	budget: Budget,
 	left: { readonly bytes: number; images: number },
@@ -222,43 +274,52 @@ function place(
 		return {
 			mention: { ...sent, outcome: "over" },
 			content: [
-				tag(n, sent, [], [["over", `past this message's first ${INPUT_BUDGET.mentions} mentions: not read`]]),
+				tag(n, sent, ids, [["over", `past this message's first ${INPUT_BUDGET.mentions} mentions: not read`]]),
 			],
 		};
 	if (result.kind === "unavailable")
-		return { mention: { ...sent, outcome: "unavailable" }, content: [tag(n, sent, [], [["available", "false"]])] };
+		return {
+			mention: { ...sent, outcome: "unavailable" },
+			content: [
+				tag(n, sent, ids, [
+					["available", "false"],
+					["reason", result.reason ?? NOT_THEIRS],
+				]),
+			],
+		};
 	if (result.kind === "failed")
-		return { mention: { ...sent, outcome: "failed" }, content: [tag(n, sent, [], [["failed", result.reason]])] };
+		return { mention: { ...sent, outcome: "failed" }, content: [tag(n, sent, ids, [["failed", result.reason]])] };
+	const attributes = [...ids, ...result.attributes];
 	// Its own block's text first, with the longer of the cuts it may say: what is left of the input's bytes after it is
 	// what its content may take.
 	const head = (cut: string | undefined): number =>
-		ENCODER.encode(open(n, sent, result.attributes, cut === undefined ? [] : [["cut", cut]]).text).length;
+		ENCODER.encode(open(n, sent, attributes, cut === undefined ? [] : [["cut", cut]]).text).length;
 	const room = left.bytes - Math.max(head(result.cut), head(TEXT_CUT)) - CLOSE.text.length;
 	const fitted = fit(result, Math.min(budget.bytes, Math.max(0, room)), budget.lines, left.images);
 	left.images -= fitted.images;
 	const cut = fitted.cut ?? result.cut;
-	const extra: Attribute[] = cut === undefined ? [] : [["cut", cut]];
+	const extra: MentionAttribute[] = cut === undefined ? [] : [["cut", cut]];
 	const outcome = cut === undefined ? "expanded" : "cut";
 	if (fitted.content.length === 0)
-		return { mention: { ...sent, outcome }, content: [tag(n, sent, result.attributes, extra)] };
+		return { mention: { ...sent, outcome }, content: [tag(n, sent, attributes, extra)] };
 	return {
 		mention: { ...sent, outcome },
-		content: [open(n, sent, result.attributes, extra), ...fitted.content, CLOSE],
+		content: [open(n, sent, attributes, extra), ...fitted.content, CLOSE],
 	};
 }
-
-/** An attribute of a `<mention>` block: its name and value (escaped when written). */
-type Attribute = readonly [string, string];
 
 /** The end of a `<mention>` block around content. */
 const CLOSE: TextContent = { type: "text", text: "</mention>" };
 
-/** A `<mention>` block's opening line: its number, type, the type's ids, label, then the plugin's own attributes. */
+/**
+ * A `<mention>` block's opening line: its number, type, the subject's ids and what was read of it, label, then the
+ * plugin's own attributes.
+ */
 function open(
 	n: number,
 	sent: PlacedMention,
-	attributes: readonly Attribute[],
-	extra: readonly Attribute[],
+	attributes: readonly MentionAttribute[],
+	extra: readonly MentionAttribute[],
 ): TextContent {
 	return { type: "text", text: `<mention ${attributesText(n, sent, attributes, extra)}>` };
 }
@@ -267,8 +328,8 @@ function open(
 function tag(
 	n: number,
 	sent: PlacedMention,
-	attributes: readonly Attribute[],
-	extra: readonly Attribute[],
+	attributes: readonly MentionAttribute[],
+	extra: readonly MentionAttribute[],
 ): TextContent {
 	return { type: "text", text: `<mention ${attributesText(n, sent, attributes, extra)}/>` };
 }
@@ -286,17 +347,17 @@ const WORDS_MAX = 200;
 function attributesText(
 	n: number,
 	sent: PlacedMention,
-	attributes: readonly Attribute[],
-	extra: readonly Attribute[],
+	attributes: readonly MentionAttribute[],
+	extra: readonly MentionAttribute[],
 ): string {
 	const words = (value: string): string => (value.length > WORDS_MAX ? `${value.slice(0, WORDS_MAX)}…` : value);
-	const all: Attribute[] = [
+	const all: MentionAttribute[] = [
 		["n", String(n)],
 		// In agent form, as every name the agents read (a thing kind's type is the kind: its tools' namespace).
 		["type", agentKind(sent.type)],
 		...attributes,
 		["label", words(sent.label)],
-		...extra.map(([name, value]): Attribute => [name, words(value)]),
+		...extra.map(([name, value]): MentionAttribute => [name, words(value)]),
 	];
 	return all.map(([name, value]) => `${name}="${escapeAttribute(value)}"`).join(" ");
 }

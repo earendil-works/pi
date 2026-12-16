@@ -4,7 +4,7 @@
 // section naming each held counter's count.
 
 import { agentTool, arr, bool, defineFacet, forbidden, int, invalid, obj, withTicks } from "@earendil-works/p4/v1";
-import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
+import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { CounterId, CounterKind } from "./contract.ts";
 
 /** A counter the agent holds. */
@@ -18,10 +18,12 @@ export default defineFacet((_host, self) => {
 			description: "Counters: numbers people and agents count up.",
 			tools: [counterList(things), counterPeek(things), ...(countable.length > 0 ? [counterAdd(countable)] : [])],
 			// Reads the held counters, so it is made with them: the part reruns only when they or a grant change.
-			prompt: {
-				key: "counters",
-				render: () => things.map(({ thing, ref }) => `${thing}: ${ref.value?.value ?? "?"}`).join("\n"),
-			},
+			prompt: [
+				{
+					key: "counters",
+					render: () => things.map(({ thing, ref }) => `${thing}: ${ref.value?.value ?? "?"}`).join("\n"),
+				},
+			],
 		};
 	});
 });

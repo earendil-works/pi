@@ -37,5 +37,13 @@
                 </StackPanel>
             </ContentControl>
         </local:PageCoverView>
+        <!-- Restart to Update (ERNDL-1388), left of the caption buttons in the bar's row while an update is ready, over
+             the page and the cover; the page's safe areas keep clear of it (PiWindow.Measure). -->
+        <Grid x:Name="UpdateBar" Canvas.ZIndex="2" HorizontalAlignment="Right" VerticalAlignment="Top" Padding="0,0,8,0"
+              Visibility="Collapsed">
+            <Button x:Name="UpdateButton" AutomationProperties.AutomationId="restart-to-update"
+                    Content="Restart to Update" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center"
+                    Click="OnRestartToUpdate" />
+        </Grid>
     </Grid>
 </Window>

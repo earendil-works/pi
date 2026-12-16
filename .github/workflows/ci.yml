@@ -61,18 +61,76 @@ jobs:
       - name: Check released changelog sections
         run: npm run check:released-changelogs
 
-  # Tests are split across parallel jobs so the slowest suites do not run back to back.
-  test:
-    name: test (${{ matrix.name }})
+  # p4's repository-wide checks: fast (seconds), and the ones a push straight to main has broken unseen (2026-12-14):
+  # plugin tests import only their own files and /v1* (api-surface), every mutation rule finds its line
+  # (mutation-paths), no strict assert takes a DOM element (assert-operands), every built-in message has German
+  # (catalogs), and the entry points export exactly what they pin (entry-points). p4 needs Node 26.
+  p4-checks:
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build
+        run: npm run build
+
+      - name: p4 repository checks
+        working-directory: apps/p4
+        run: >-
+          node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1
+          test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts
+          plugins/translations-de/test/catalogs.test.ts test/entry-points.test.ts
+          test/testing-register.test.ts test/plugin-api-boundary.test.ts test/plugin-kit.test.ts
+          test/plugin-scaffold.test.ts test/plugin-check.test.ts test/plugin-commands.test.ts
+
+      # The type check covers the recipes and the example plugin; the example is the scaffold's output (regenerated
+      # into a scratch folder and compared, never written over) and its tests run as the recipes' do.
+      - name: p4 check, recipes and the example plugin
+        working-directory: apps/p4
+        run: |
+          npm run check
+          npm run test:recipes
+          npm run test:examples
+          npm run examples:write -- --out "$RUNNER_TEMP/hello"
+          diff -r "$RUNNER_TEMP/hello" examples/hello
+
+  # The test hook (`/v1/testing/register`) leans on Node's experimental `stripTypeScriptTypes` and module hooks: its
+  # test also runs on p4's floor (`engines.node`), beside the current Node 26 above.
+  p4-register-floor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26.3.1
+
+      - name: The test hook on Node 26.3.1
+        working-directory: apps/p4
+        run: node --disable-warning=ExperimentalWarning --test test/testing-register.test.ts
+
+  # Tests are split across parallel jobs so the slowest suites do not run back to back. macOS runs the same suites
+  # through test.sh, as a local run there does (isolated home, a deep TMPDIR): file watching (FSEvents), socket path
+  # limits and timing differ from Linux and broke tests that CI on Linux never saw.
+  test:
+    name: test (${{ matrix.name }}${{ matrix.os == 'macos-latest' && ', macos' || '' }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: coding-agent
-          - name: durable
-          - name: chord
-          - name: other
+        os: [ubuntu-latest, macos-latest]
+        name: [coding-agent, durable, chord, other]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,11 +143,15 @@ jobs:
 
       # fd and ripgrep are used by coding-agent tools tests and tui autocomplete tests.
       - name: Install system dependencies
-        if: matrix.name != 'durable' && matrix.name != 'chord'
+        if: runner.os == 'Linux' && matrix.name != 'durable' && matrix.name != 'chord'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fd-find ripgrep
           sudo ln -s $(which fdfind) /usr/local/bin/fd
+
+      - name: Install system dependencies (macOS)
+        if: runner.os == 'macOS' && matrix.name != 'durable' && matrix.name != 'chord'
+        run: brew install fd ripgrep
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
@@ -102,21 +164,12 @@ jobs:
         run: npm run build:daemon --workspace packages/env
 
       - name: Test
-        env:
-          SUITE: ${{ matrix.name }}
-        run: |
-          if [ "$SUITE" != other ]; then
-            npm run test --workspace "packages/$SUITE"
-            exit 0
-          fi
-          # Every other workspace, so new packages are tested without editing this workflow.
-          args=()
-          for dir in packages/*/; do
-            case "$dir" in packages/coding-agent/ | packages/durable/ | packages/chord/) continue ;; esac
-            args+=(--workspace "${dir%/}")
-          done
-          npm run test:scripts
-          npm run test --if-present "${args[@]}"
+        if: runner.os == 'Linux'
+        run: scripts/test-suite.sh "${{ matrix.name }}"
+
+      - name: Test (macOS, through test.sh)
+        if: runner.os == 'macOS'
+        run: ./test.sh scripts/test-suite.sh "${{ matrix.name }}"
 
   mcp-conformance:
     runs-on: ubuntu-latest

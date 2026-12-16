@@ -13,11 +13,17 @@ export default defineFacet((host) => {
 		implement: ({ thing, self }) => {
 			const store = self.get(TallyStore, {});
 			const counting = self.get(TallyCounting, { tally: thing });
-			// Builders: each runs only for a caller granted the member (Read gives all three).
-			const row = () => self.liveQuery(store.rows.one, { tally: thing }, { first: 1 });
+			// Builders: each runs only for a caller granted the member (Read gives all three). Both read the tally's one
+			// row: one read, declared by whichever builder runs first.
+			const read = () => self.liveQuery(store.rows.one, { tally: thing }, { first: 1 });
+			let row: ReturnType<typeof read> | undefined;
+			const theRow = () => {
+				row ??= read();
+				return row;
+			};
 			return {
-				count: () => self.derive([row()], ([{ rows }]) => rows[0]?.count ?? 0),
-				goal: () => self.derive([row()], ([{ rows }]) => rows[0]?.goal ?? 0),
+				count: () => self.derive([theRow()], ([{ rows }]) => rows[0]?.count ?? 0),
+				goal: () => self.derive([theRow()], ([{ rows }]) => rows[0]?.goal ?? 0),
 				counted: () => counting.counted,
 				add: ({ by }, ctx) => counting.add({ by }, ctx),
 				setGoal: ({ goal }, ctx) => store.setGoal({ tally: thing, goal }, ctx),

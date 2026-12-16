@@ -222,6 +222,15 @@ describe("Readiness.release: the successor's own requests bound", () => {
 		expect(await settled(ready)).toBe(true);
 		await host.close(context);
 	});
+
+	it("before it started (its object ended first): ready resolves at once", async () => {
+		const host = await slowHost(new Promise(() => {}));
+		const readiness = readinessOf(host, [slowRequest]);
+		const ready = readiness.ready(Date.now() + 10_000);
+		readiness.release();
+		expect(await settled(ready)).toBe(true);
+		await host.close(context);
+	});
 });
 
 describe("Readiness: memory", () => {

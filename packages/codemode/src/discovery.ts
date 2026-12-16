@@ -10,7 +10,7 @@
  */
 
 import { describeToolOutput, renderToolSample, resolveSchemaRef } from "./declarations.ts";
-import { toCodemodeIdentifier } from "./identifier.ts";
+import { toCodemodeIdentifier } from "./names.ts";
 import { rankDocuments, type SearchDocument, toolSearchText } from "./ranking.ts";
 import type { CodemodeTool } from "./types.ts";
 
@@ -19,12 +19,17 @@ export type DiscoveryTool = Pick<CodemodeTool, "name" | "description" | "inputSc
 	readonly namespace?: string;
 };
 
-/** A namespace in a {@link DiscoveryCatalog}. `aliases` are other names scripts may look it up by. */
+/**
+ * A namespace in a {@link DiscoveryCatalog}. `aliases` are other names scripts may look it up by. `pending`: its tools
+ * may still arrive (an MCP server connecting), so a script may call them before they are listed
+ * (`CodemodeExecuteOptions.pendingNamespaces`); while the catalog has none of them, it is listed as connecting.
+ */
 export type DiscoveryNamespace = {
 	readonly name: string;
 	readonly description?: string;
 	readonly instructions?: string;
 	readonly aliases?: readonly string[];
+	readonly pending?: boolean;
 };
 
 /** What the discovery globals answer from: the tools a script can call and the namespaces they belong to. */
@@ -64,6 +69,9 @@ export function discover(catalog: DiscoveryCatalog, global: DiscoveryGlobal, arg
 export const CODEMODE_DESCRIPTION = `Run JavaScript in a sandbox: the input is the raw body of an async function (not JSON, no code fence). Tools are \`await tools.<name>(args)\`: the tools you are offered, and the tools and namespaces in the \`codemode\` section. Calls resolve to JSON values, or text for tools without an output type, and reject on failure, unless a tool with an output type resolves with a value reporting it (check its fields). Only what you \`return\` or \`text()\` comes back, so filter, join and count inside the script.
 Before first use, \`return await api(...)\` shows APIs: a namespace (signatures, or its tool names when it is large), tools by name (with their whole documentation), or \`{ query: "what you want to do", namespace? }\` to search. Ask for everything you need in one call; "…" marks text cut short.
 Also: \`console.log()\`, \`image(dataUrlOrImageBlock)\`, \`exit()\`, \`store(key, value)\`/\`load(key)\` across calls, an optional first line \`// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}\`.`;
+
+/** How a pending namespace without listed tools is marked where it is listed: what a script can do about it. */
+const PENDING_NOTE = "connecting: its tools are not listed yet; a call to one by name waits for it";
 
 /** Characters per token when estimating the cost of a declaration in the `codemode` section. */
 const CHARS_PER_TOKEN = 4;
@@ -113,15 +121,62 @@ export function codemodeSection(
 		lines.push(
 			'Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:',
 		);
+	const heads = namespaces.map((namespace) =>
+		isConnecting(namespace, groups.get(namespace.name)!) ? `${namespace.name} (${PENDING_NOTE})` : namespace.name,
+	);
 	// Each description also takes a ": " separator.
-	const names = namespaces.reduce((chars, namespace) => chars + namespace.name.length + 3, 0);
+	const names = heads.reduce((chars, head) => chars + head.length + 3, 0);
 	const perLine = Math.floor((NAMESPACE_LINES_CHARS - names) / Math.max(namespaces.length, 1)) - 2;
-	for (const namespace of namespaces) {
+	namespaces.forEach((namespace, index) => {
 		const whole = namespace.description?.trim().replace(/\s+/g, " ") ?? "";
 		const summary = whole.length <= perLine ? whole : perLine > 1 ? `${whole.slice(0, perLine - 1).trimEnd()}…` : "";
-		lines.push(`- ${namespace.name}${summary ? `: ${summary}` : ""}`, ...declarations(groups.get(namespace.name)!));
-	}
+		lines.push(`- ${heads[index]}${summary ? `: ${summary}` : ""}`, ...declarations(groups.get(namespace.name)!));
+	});
 	return lines.join("\n");
+}
+
+/** Whether a namespace shows as connecting: it is pending and none of its tools are there yet. */
+function isConnecting(namespace: DiscoveryNamespace, tools: readonly unknown[]): boolean {
+	return namespace.pending === true && tools.length === 0;
+}
+
+/**
+ * The namespaces a discovery call names, for a host to wait for those still pending before it answers: a namespace or
+ * a namespace's tool by name (`api("blender")`, `api("blender.render")`, `describeTool("mcp__blender__render")`), or
+ * the namespace of a search within one. A search across namespaces names none: it answers from what is there, listing
+ * the connecting namespaces it could not search.
+ */
+export function namedNamespaces(
+	catalog: DiscoveryCatalog,
+	global: DiscoveryGlobal,
+	args: readonly unknown[],
+): DiscoveryNamespace[] {
+	const named = new Set<DiscoveryNamespace>();
+	const byName = (name: unknown) => {
+		if (typeof name !== "string") return;
+		const wanted = looseName(name);
+		for (const namespace of catalog.namespaces) {
+			const aliases = [namespace.name, ...(namespace.aliases ?? [])].map(looseName);
+			if (aliases.some((alias) => wanted === alias || wanted.startsWith(`${alias}__`))) named.add(namespace);
+		}
+	};
+	const [first, second] = args as [unknown, { namespace?: unknown } | undefined];
+	switch (global) {
+		case "api":
+			for (const arg of args.flat()) {
+				if (isObject(arg)) byName(arg.namespace);
+				else byName(arg);
+			}
+			break;
+		case "searchTools":
+			if (isObject(second)) byName(second.namespace);
+			break;
+		case "describeTool":
+		case "describeNamespace":
+			byName(first);
+			break;
+	}
+	return [...named];
 }
 
 /**
@@ -436,6 +491,7 @@ class Answer {
 			this.line(
 				within?.length === 0 ? `// no namespace named "${namespace}"` : `// nothing matches "${query}"${where}`,
 			);
+			if (within?.length !== 0) this.unsearched(within);
 			return;
 		}
 		const lines = [`// best matches for "${query}"${where}`];
@@ -446,6 +502,17 @@ class Answer {
 		}
 		if (found.length > FULL_SEARCH_HITS) lines.push(`// full signatures: api("<name>")`);
 		this.blocks.push(lines.join("\n"));
+		this.unsearched(within);
+	}
+
+	/** The connecting namespaces a search could not search, among `within` or all. */
+	private unsearched(within: readonly DiscoveryNamespace[] | undefined): void {
+		const connecting = (within ?? this.catalog.namespaces).filter((namespace) =>
+			isConnecting(namespace, toolsOf(this.catalog, namespace)),
+		);
+		if (connecting.length === 0) return;
+		const names = connecting.map((namespace) => namespace.name).join(", ");
+		this.line(`// not searched, still connecting: ${names}; look again in a later script, or call a tool by name`);
 	}
 
 	/**
@@ -455,11 +522,13 @@ class Answer {
 	private header(name: string | undefined): string {
 		if (name === undefined || this.headers.has(name)) return "";
 		this.headers.add(name);
-		const instructions = this.catalog.namespaces.find((namespace) => namespace.name === name)?.instructions;
-		const text = instructions?.replace(/\s+/g, " ").trim();
-		if (!text) return `// ${name}`;
-		if (text.length > INSTRUCTIONS_CHARS) return `// ${name} (instructions: describeNamespace("${name}"))`;
-		return `// ${name}\n// ${comment(text)}`;
+		const namespace = this.catalog.namespaces.find((candidate) => candidate.name === name);
+		const connecting = namespace !== undefined && isConnecting(namespace, toolsOf(this.catalog, namespace));
+		const title = connecting ? `// ${name} (${PENDING_NOTE})` : `// ${name}`;
+		const text = namespace?.instructions?.replace(/\s+/g, " ").trim();
+		if (!text) return title;
+		if (text.length > INSTRUCTIONS_CHARS) return `${title} (instructions: describeNamespace("${name}"))`;
+		return `${title}\n// ${comment(text)}`;
 	}
 
 	text(): string {

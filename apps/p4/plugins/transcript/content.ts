@@ -1,11 +1,16 @@
-// A message's content as rows draw it: its text (a string, or its text parts joined), its images (references), an
-// input's author, its mentions and what its sender said (without the sender block and the mentions' expansions), an
-// answer's text and thinking, an entry's time, and what the list's estimate reads of a row (its text's length, its
-// images' sizes).
+// A message's content as rows draw it, and what the list's estimate reads of a row.
 
-import type { ImageReference, SentMention } from "@earendil-works/p4/v1";
-import { type InputAuthor, inputAuthor, inputMentions, saidParts } from "@earendil-works/p4/v1";
+import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
+import {
+	type InputAuthor,
+	inputAuthor,
+	inputMentions,
+	type SentMention,
+	saidParts,
+} from "@earendil-works/p4/v1/harness";
+import type { ImageReference } from "@earendil-works/p4/v1/sessions";
 import type { AssistantMessage, EntryRecord } from "@earendil-works/p4/v1/web";
+import { plainText } from "./quote-text.ts";
 
 /** A user message's or a result's content: a text, or parts. */
 export type Content = string | readonly ({ readonly type: "text"; readonly text: string } | ImageReference)[];
@@ -63,6 +68,12 @@ export function entryTime(entry: EntryRecord): number {
 	return (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp ?? 0;
 }
 
+/** When an input entry was sent: its user message's time, `undefined` without one (a stored entry may lack it). */
+export function sentAtOf(entry: EntryRecord): EpochMs | undefined {
+	const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+	return timestamp === undefined ? undefined : epochOf(timestamp);
+}
+
 /** An answer's text and thinking (text parts and thinking parts, each joined by blank lines). */
 export function answerOf(message: Pick<AssistantMessage, "content">): { text: string; thinking: string } {
 	const text: string[] = [];
@@ -72,4 +83,21 @@ export function answerOf(message: Pick<AssistantMessage, "content">): { text: st
 		else if (part.type === "thinking") thinking.push(part.thinking);
 	}
 	return { text: text.join("\n\n"), thinking: thinking.join("\n\n") };
+}
+
+/** The markers `plainText` leaves where their span is not closed yet: strong, strikethrough, code. */
+const OPEN_MARKERS = /\*\*|__|~~|`+/g;
+
+/**
+ * A thought's words as the line shows them below it (Max's Ticker spec, "The detail below"): plain words, each line's
+ * Markdown markers taken out (`plainText`), also those of an emphasis or a code span still open as it streams, so no
+ * marker ever shows; blank lines gone (below a line this quiet they leave gaps), single line breaks kept.
+ */
+export function thoughtWords(thinking: string): string {
+	const lines: string[] = [];
+	for (const line of thinking.split("\n")) {
+		const plain = plainText(line).replace(OPEN_MARKERS, "");
+		if (plain !== "") lines.push(plain);
+	}
+	return lines.join("\n");
 }

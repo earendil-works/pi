@@ -1,48 +1,69 @@
-// The transcript plugin's web facet: the components behind `/v1/web`'s tokens (`Transcript`, `SessionComposer`,
-// `Composer`, `SenderLine`), code mode's tool card, the registries of its extension points (`EntryRenderers`,
-// `ToolCards`, `ComposerParts`: one entry per entry kind, tool name and part, the first by plugin name, a second
-// reported), the registry of what plugins add to a session view (`SessionParts`, in plugin order, each part once), the
-// session's own view (`pi.transcript.session`, on sessions only), and its texts. What its parts share for the page's
-// life lives here, in the facet (a reload of the plugin starts it over): the models of the held conversations, the
-// measured heights of the 8 conversations shown last, the rows' estimator.
+// The transcript plugin's web facet: the components behind its contract's tokens (`/v1/web/transcript`).
+// What its parts share for the page's life lives here, in the facet (a reload of the plugin starts it over): the
+// models of the held conversations, the measured heights of the 8 conversations shown last, the rows' estimator.
 
-import { defineFacet, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
-import { Components, componentOf, ForumIcon, pluginTitle, toolCard, workspaceView } from "@earendil-works/p4/v1/web";
-import { collectedByKey } from "../things/collect.ts";
+import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { Components, componentOf, pageHold, StepsIcon, workspaceView } from "@earendil-works/p4/v1/web";
+import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
+import { PathChipPart } from "./answer-chips.tsx";
+import { AttachDropZone } from "./attach-drop.tsx";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { codemodeWords } from "./codemode-card.ts";
+import { InColumn } from "./column.tsx";
+import { compactCompletion } from "./compact-completion.tsx";
 import { MessageComposer } from "./composer.tsx";
+import { composerKeys } from "./composer-keys.ts";
 import { composerParts } from "./composer-parts.ts";
 import { SessionView } from "./contract.ts";
 import {
+	AttachDrop,
 	Composer,
 	ComposerParts,
 	type EntryRendererEntry,
 	EntryRenderers,
+	MessageMention,
+	PathChip,
 	SenderLine,
+	SessionCommands,
 	SessionComposer,
 	type SessionComposerProps,
 	SessionParts,
+	type SidePartProps,
+	StepsPane,
+	type StepsSpot,
+	sidePart,
 	type ToolCardEntry,
 	ToolCards,
 	Transcript,
+	TranscriptColumn,
+	TranscriptDock,
 	type TranscriptProps,
+	toolCard,
+	WorkingMark,
 } from "./contract.web.ts";
 import { ConversationModels } from "./conversation-model.ts";
+import { DetailLevel } from "./detail.ts";
+import { DetailPicker } from "./detail-picker.tsx";
+import { TranscriptDockView } from "./dock.tsx";
 import { RowEstimator } from "./list/estimate.ts";
 import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
+import { MessageMentionPart } from "./mention-chip.tsx";
+import { DetailCommandHold, menuCommands } from "./menu-commands.tsx";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
-import { transcriptPlugin } from "./plugin.ts";
+import { WorkingMarkView } from "./rows/working-mark.tsx";
 import { ScriptDetail } from "./script-detail.tsx";
+import { SessionCommandsView } from "./session-commands.tsx";
 import { SessionComposerView } from "./session-composer.tsx";
 import { composedSessionParts } from "./session-parts.ts";
 import { SessionScreen, sessionRoute } from "./session-view.tsx";
+import { stepsRoute } from "./steps-route.ts";
+import { StepsView } from "./steps-view.tsx";
 import { type TranscriptParts, TranscriptView } from "./transcript-view.tsx";
 
 export default defineFacet((host, self) => {
-	pluginTitle(self, { plugin: transcriptPlugin.name, title: messages.message("plugin"), Icon: ForumIcon });
 	host.serve(EntryRenderers, {
 		compose: (table, { report }) => collectedByKey<EntryRendererEntry>(table, (entry) => entry.kind, report),
 	});
@@ -52,20 +73,53 @@ export default defineFacet((host, self) => {
 	host.serve(SessionParts, { compose: (table, { report }) => composedSessionParts(table, report) });
 	host.serve(ComposerParts, { compose: (table, { report }) => composerParts(table, report) });
 	const models = new ConversationModels(FRAMES);
-	const parts: TranscriptParts = { models, heights: new KeptHeights(), estimator: new RowEstimator() };
+	const parts: TranscriptParts = {
+		models,
+		heights: new KeptHeights(),
+		estimator: new RowEstimator(),
+		visits: new Map(),
+	};
 	self.contribute(Components, [
 		componentOf(Transcript, (props: TranscriptProps) => <TranscriptView {...props} parts={parts} />),
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),
 		componentOf(Composer, MessageComposer),
+		componentOf(TranscriptColumn, InColumn),
+		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),
+		componentOf(WorkingMark, WorkingMarkView),
+		componentOf(AttachDrop, AttachDropZone),
+		componentOf(SessionCommands, SessionCommandsView),
+		componentOf(PathChip, PathChipPart),
+		componentOf(MessageMention, MessageMentionPart),
 	]);
-	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, Detail: ScriptDetail });
+	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, detail: ScriptDetail });
+	self.contribute(SessionParts, [
+		sidePart({
+			token: StepsPane,
+			title: messages.message("stepsTitle"),
+			icon: StepsIcon,
+			component: (props: SidePartProps<StepsSpot | undefined>) => <StepsView {...props} models={models} />,
+			route: stepsRoute,
+			opens: "open",
+		}),
+	]);
 	workspaceView(self, {
-		view: SessionView,
+		id: SessionView,
 		title: messages.message("sessionView"),
-		View: SessionScreen,
+		component: SessionScreen,
 		route: sessionRoute,
 		kinds: [SessionWorkspace],
 	});
 	self.contribute(Translations, messages.translations);
+	composerKeys(self);
+	menuCommands(self);
+	compactCompletion(self);
+	pageHold(self, DetailCommandHold);
+	preferenceView(self, {
+		preference: DetailLevel,
+		title: messages.message("detail"),
+		group: messages.message("detailGroup"),
+		description: messages.message("detailHint"),
+		component: DetailPicker,
+	});
 });

@@ -1,6 +1,15 @@
 // Dev restart baselines belong to live processes, not to source directories or filesystem events.
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	type Stats,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { type ModuleSource, registerHooks } from "node:module";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -111,6 +120,16 @@ export class LoadedModules {
 	readonly #pluginFiles = new Map<string, ReadonlySet<string>>();
 	/** Where session workers write their reports (`P2_DEV_MODULE_DIR`), read at each use. */
 	readonly #reports: string | undefined;
+	/**
+	 * Each loaded file's hash with the stat it was taken at (size, modification time, inode): a file whose stat did not
+	 * change is not read again. An edit changes the stat, so it is hashed again, and a revert to the original bytes then
+	 * matches the baseline again.
+	 */
+	readonly #hashes = new Map<string, { readonly stat: string; readonly hash: string }>();
+	/** Each worker report's stat when it was last read: an unchanged report is not parsed again. */
+	readonly #reportStats = new Map<string, string>();
+	/** How many files were read and hashed (tests: an unchanged file costs a stat, never a hash). */
+	hashed = 0;
 
 	constructor(server?: ReadonlyMap<string, string>, serverPluginFiles?: ReadonlySet<string>, reports?: string) {
 		if (server) this.#processes.set("server", server);
@@ -148,13 +167,24 @@ export class LoadedModules {
 				continue;
 			}
 			live.add(key);
+			const path = join(directory, name);
+			let stat: string;
 			try {
-				this.receive(key, JSON.parse(readFileSync(join(directory, name), "utf8")));
+				stat = statKey(statSync(path));
+			} catch {
+				continue;
+			}
+			if (this.#reportStats.get(path) === stat && this.#processes.has(key)) continue;
+			try {
+				this.receive(key, JSON.parse(readFileSync(path, "utf8")));
+				this.#reportStats.set(path, stat);
 			} catch {
 				// A report being written: the next read gets it.
 			}
 		}
 		for (const key of this.#processes.keys()) if (key.startsWith("worker:") && !live.has(key)) this.delete(key);
+		for (const path of this.#reportStats.keys())
+			if (!names.includes(path.slice(directory.length + 1))) this.#reportStats.delete(path);
 	}
 
 	set(process: string, modules: readonly DevModule[]): void {
@@ -195,16 +225,35 @@ export class LoadedModules {
 		const changed = new Set<string>();
 		for (const modules of this.#processes.values()) {
 			for (const [file, hash] of modules) {
-				if (!current.has(file)) {
-					try {
-						current.set(file, contentHash(readFileSync(file)));
-					} catch {
-						current.set(file, undefined);
-					}
-				}
+				if (!current.has(file)) current.set(file, this.#hash(file));
 				if (current.get(file) !== hash) changed.add(file);
 			}
 		}
 		return [...changed].sort();
 	}
+
+	/** The file's content hash now, read again only when its stat changed; undefined when it cannot be read. */
+	#hash(file: string): string | undefined {
+		let stat: string;
+		try {
+			stat = statKey(statSync(file));
+		} catch {
+			this.#hashes.delete(file);
+			return undefined;
+		}
+		const known = this.#hashes.get(file);
+		if (known?.stat === stat) return known.hash;
+		try {
+			const hash = contentHash(readFileSync(file));
+			this.hashed++;
+			this.#hashes.set(file, { stat, hash });
+			return hash;
+		} catch {
+			this.#hashes.delete(file);
+			return undefined;
+		}
+	}
 }
+
+/** What tells a file's versions apart without reading it: size, modification time (ns precision), inode. */
+const statKey = (stat: Stats): string => `${stat.size}:${stat.mtimeMs}:${stat.ino}`;

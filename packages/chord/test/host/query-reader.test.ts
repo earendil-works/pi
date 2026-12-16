@@ -27,6 +27,7 @@ import {
 	instancesOf,
 	memoryStore,
 	metered,
+	pendingWatch,
 	rejection,
 } from "../support.ts";
 import { Store as FollowedStore, followedWorld, serveFollowed } from "./fixtures/followed.ts";
@@ -859,17 +860,38 @@ describe("a reader's pause (ERNDL-1242)", () => {
 		await world.close();
 	});
 
-	it("rejects a watch waiting for its first value with its first run's failure", async () => {
+	it("has a watch waiting for its first value wait through its first run's failure (ERNDL-1797)", async () => {
 		// Arguments the schema refuses (a number for a string): the run's failure, reported as the reader's.
 		const { world, counter } = await counting(() => ({ board: 99 as never }));
-		await expect(counter.n.watch(context)).rejects.toMatchObject({ code: "invalid" });
+		const watch = pendingWatch(counter.n);
+		await flushed();
+		expect(watch.result()).toBe("pending");
+		expect(() => counter.n.value).toThrow(expect.objectContaining({ code: "invalid" }));
 		expect(world.errors.some(({ kind }) => kind === "query_failed")).toBe(true);
+		await watch.cancel();
+		expect(watch.result()).toMatchObject({ message: "cancelled" });
+		await world.close();
+	});
+
+	it("opens a watch waiting through a failed first run once its arguments build again (ERNDL-1797)", async () => {
+		const { world, counter } = await counting((board) => ({ board: board === "a" ? (9 as never) : board }));
+		const watch = pendingWatch(counter.n);
+		await flushed();
+		expect(watch.result()).toBe("pending");
+		// The waiting watch follows the reader: new arguments read, and the watch opens at their count.
+		await counter.change("b", context);
+		await watch.done;
+		expect(watch.result()).toBe(0);
 		await world.close();
 	});
 
 	it("forgets a failed target at its pause: the next watch reads what its arguments say then", async () => {
 		const { world, computes, counter } = await counting((board) => ({ board: board === "a" ? (9 as never) : board }));
-		await expect(counter.n.watch(context)).rejects.toMatchObject({ code: "invalid" });
+		// Its watch waits through the failure (ERNDL-1797); cancelled, nothing follows the reader and it pauses.
+		const watch = pendingWatch(counter.n);
+		await flushed();
+		expect(() => counter.n.value).toThrow(expect.objectContaining({ code: "invalid" }));
+		await watch.cancel();
 		await flushed();
 		// Paused from waiting: its arguments are neither followed nor compared any more.
 		const before = computes.arguments;
@@ -921,8 +943,13 @@ describe("a reader's first read after activation (ERNDL-1242)", () => {
 		);
 		await world.server.get(Provider, {}, context);
 		const counter = await world.server.get(Counter, {}, context);
-		await expect(counter.n.watch(context)).rejects.toThrow("the builder's own not_ready");
+		// A failure, not a gap: its watch waits through it (ERNDL-1797), and a read throws it.
+		const watch = pendingWatch(counter.n);
+		await flushed();
+		expect(watch.result()).toBe("pending");
+		expect(() => counter.n.value).toThrow("the builder's own not_ready");
 		expect(builds).toBe(1);
+		await watch.cancel();
 		await world.close();
 	});
 });

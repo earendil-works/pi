@@ -1,19 +1,23 @@
-// The page's end of a terminal's attach socket (`socket-protocol.ts`): kept connected by the connection loop
-// (`keepConnected`), each attempt with a fresh single-use address from `Terminals.attach`; a socket silent for three of
-// the server's pings is replaced (an idle terminal sends nothing else, so a dead connection would look open); the
-// output drawn is acknowledged in batches. Every close but a final one (the program ended, Use withdrawn, the terminal
-// gone) is followed by a new socket. Each socket starts over: the server sends a snapshot first, and the counts
-// of acknowledged bytes are the socket's own.
+// The page's end of a terminal's attach socket (`socket-protocol.ts`), kept connected, a fresh address per attempt.
+// A socket silent for three of the server's pings is replaced: an idle terminal sends nothing else, so a dead
+// connection would look open. Every close but a final one (the program ended, Use withdrawn, the terminal gone) is
+// followed by a new socket; an address refused for good (`forbidden`, `gone`, `invalid`) ends the loop too, while a
+// failure of the link or `unavailable` (the host restarting across an apply or a server restart) is tried again. An
+// abandoned socket's late close changes nothing. Each socket starts over: the server sends a snapshot first, and its
+// acknowledged byte counts are its own.
 
 import {
-	BACKGROUND_CONTEXT,
+	type ChordErrorCode,
 	type ConnectionState,
 	type Context,
+	isChordError,
 	keepConnected,
 	type LoopEnvironment,
 	type LoopLink,
 	type SocketEvents,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
+import type { Action } from "@earendil-works/p4/v1/web";
 import {
 	ACK_BATCH,
 	ACK_DELAY_MS,
@@ -33,6 +37,8 @@ export type AttachEvents = {
 	/** A new socket opened: what the last one delivered and was not drawn is stale. */
 	readonly onOpened: () => void;
 	readonly onState: (state: ConnectionState) => void;
+	/** The address was refused for good: no socket is opened again. */
+	readonly onRefused: (error: unknown) => void;
 };
 
 /** A socket silent this long missed three of the server's pings: it is replaced. */
@@ -41,9 +47,21 @@ const SILENCE_MS = 3 * PING_MS;
 /** The closes after which no socket is opened again: the program ended, the person's Use withdrawn, the terminal gone. */
 const FINAL_CLOSES: ReadonlySet<number> = new Set([CLOSE_ENDED, CLOSE_FORBIDDEN, CLOSE_GONE]);
 
+/**
+ * The refusals of an address that no new attempt changes: Use withheld, the terminal gone, no sign-in. The host
+ * restarting (an apply, a server restart) refuses `unavailable`: tried again, as a failure of the link.
+ */
+const FINAL_REFUSALS: ReadonlySet<ChordErrorCode> = new Set(["forbidden", "gone", "invalid"]);
+
+/** What an attempt's call answered: the socket's address, or a refusal for good (`FINAL_REFUSALS`). */
+type Attached =
+	| { readonly kind: "address"; readonly url: string }
+	| { readonly kind: "refused"; readonly error: unknown };
+
 /** One terminal's attach socket, connected from `start` until `stop`. */
 export class AttachSocket {
 	readonly #attach: (context: Context) => Promise<{ readonly url: string }>;
+	readonly #runOf: () => Action["overlap"];
 	readonly #events: AttachEvents;
 	#loop: { stop(): void } | undefined;
 	#socket: WebSocket | undefined;
@@ -53,8 +71,14 @@ export class AttachSocket {
 	/** The server ended the terminal's sockets for good (`FINAL_CLOSES`, or `ended`): none is opened again. */
 	#final = false;
 
-	constructor(attach: (context: Context) => Promise<{ readonly url: string }>, events: AttachEvents) {
+	/** `attach` asked through the view's latest run, `runOf()`, at each attempt. */
+	constructor(
+		attach: (context: Context) => Promise<{ readonly url: string }>,
+		runOf: () => Action["overlap"],
+		events: AttachEvents,
+	) {
 		this.#attach = attach;
+		this.#runOf = runOf;
 		this.#events = events;
 	}
 
@@ -128,43 +152,58 @@ export class AttachSocket {
 			clearTimeout(silence);
 			silence = setTimeout(end, SILENCE_MS);
 		};
-		this.#attach(BACKGROUND_CONTEXT).then(
-			({ url }) => {
+		void this.#runOf()(async (ctx): Promise<Attached> => {
+			try {
+				const { url } = await this.#attach(withAbortSignal(abort.signal, ctx));
+				return { kind: "address", url };
+			} catch (error) {
+				// Refused for good: said, and never tried again; else (the link down) the loop tries again, or the pane
+				// ends this terminal's view once its list says so.
+				if (isChordError(error) && FINAL_REFUSALS.has(error.code)) return { kind: "refused", error };
+				throw error;
+			}
+		}).then((attached) => {
+			if (abort.signal.aborted) return;
+			if (attached.kind === "failed") return end();
+			if (attached.value.kind === "refused") {
+				this.#final = true;
+				this.#events.onRefused(attached.value.error);
+				return end();
+			}
+			socket = new WebSocket(socketUrl(attached.value.url, location));
+			socket.binaryType = "arraybuffer";
+			socket.onopen = () => {
 				if (abort.signal.aborted) return;
-				socket = new WebSocket(socketUrl(url, location));
-				socket.binaryType = "arraybuffer";
-				socket.onopen = () => {
-					if (abort.signal.aborted) return;
-					// A new socket's counts start at 0 on both ends: what the last one owed is gone with it.
-					clearTimeout(this.#ackTimer);
-					this.#ackTimer = undefined;
-					this.#unacked = 0;
-					this.#socket = socket;
-					events.opened();
-					heard();
-					this.#events.onOpened();
-				};
-				socket.onmessage = (message) => {
-					if (abort.signal.aborted) return;
-					heard();
-					if (message.data instanceof ArrayBuffer) {
-						this.#events.onBytes(new Uint8Array(message.data));
-						return;
-					}
-					// The server's text frames are its JSON messages (`socket-protocol.ts`).
-					const parsed = JSON.parse(String(message.data)) as ServerMessage;
-					if (parsed.type === "ended") this.#final = true;
-					if (parsed.type !== "ping") this.#events.onMessage(parsed);
-				};
-				socket.onclose = (event) => {
-					if (FINAL_CLOSES.has(event.code)) this.#final = true;
-					end();
-				};
-			},
-			// No address (the link down, the terminal gone, access withdrawn): the loop tries again, or the pane ends
-			// this terminal's view once its list says so.
-			end,
-		);
+				// A new socket's counts start at 0 on both ends: what the last one owed is gone with it.
+				clearTimeout(this.#ackTimer);
+				this.#ackTimer = undefined;
+				this.#unacked = 0;
+				this.#socket = socket;
+				// What the last socket delivered goes first: the loop says connected at once, and the terminal shows
+				// connected only once this socket's snapshot is in.
+				this.#events.onOpened();
+				events.opened();
+				heard();
+			};
+			socket.onmessage = (message) => {
+				if (abort.signal.aborted) return;
+				heard();
+				if (message.data instanceof ArrayBuffer) {
+					this.#events.onBytes(new Uint8Array(message.data));
+					return;
+				}
+				// The server's text frames are its JSON messages (`socket-protocol.ts`).
+				const parsed = JSON.parse(String(message.data)) as ServerMessage;
+				if (parsed.type === "ended") this.#final = true;
+				if (parsed.type !== "ping") this.#events.onMessage(parsed);
+			};
+			socket.onclose = (event) => {
+				// A socket this attempt left (replaced, silent, stopped) says nothing of the terminal now.
+				if (abort.signal.aborted) return;
+				if (FINAL_CLOSES.has(event.code)) this.#final = true;
+				end();
+			};
+		});
 		return {
 			onClose: (listener) => {
 				if (abort.signal.aborted) listener();

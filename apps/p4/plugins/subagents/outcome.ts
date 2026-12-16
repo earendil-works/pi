@@ -1,12 +1,9 @@
-// What a message to a subagent came to (target §9, "Subagents"), from its settled submission, read in a commit: its
-// final answer verbatim (and a one-shot subagent's reply, the value its `reply` tool took), what ended the run in full
-// (the settlement's reason and detail: a generation's or compaction's error with the provider's status and message, a
-// turn limit, a fault; for a missing model, the model the conversation's `pi.live` names), or a person's Stop. A tool's
-// error never ends a run, so it is never an outcome.
+// What a message to a subagent came to (target §9, "Subagents"), from its settled submission, read in a commit.
+// A tool's error never ends a run, so it is never an outcome.
 
-import { conversationKey, type InputAuthor, type JsonValue } from "@earendil-works/p4/v1";
+import { AssistantEntry, type JsonValue } from "@earendil-works/p4/v1";
+import { conversationKey, type InputAuthor } from "@earendil-works/p4/v1/harness";
 import {
-	AssistantEntry,
 	type ConversationId,
 	type EntryId,
 	LiveDoc,
@@ -25,9 +22,6 @@ export type Outcome =
 /** Said when a run answered with no words. */
 const NO_CLOSING = "It left no closing message.";
 
-/** Said in place of a final answer that repeats the subagent's last message to the main agent in that run. */
-const SAID_ABOVE = "It answered with the message above.";
-
 /** Said when a person's Stop ended the run. */
 const STOPPED = "The user stopped this subagent.";
 
@@ -37,7 +31,7 @@ export async function outcomeOf(
 	conversation: ConversationId,
 	settled: SettledSubmissionRecord,
 ): Promise<Outcome> {
-	// A reporter submits inputs only.
+	// A carrier submits inputs only.
 	if (settled.type !== "input") throw new Error(`subagents: a ${settled.type} settled where an input was submitted`);
 	if (settled.status === "done") return answeredAt(tx, conversation, settled.answer);
 	const detail =
@@ -103,16 +97,8 @@ export function reportAuthor(conversation: ConversationId, name: string, outcome
 		kind: "subagent",
 		conversation: conversationKey(conversation),
 		name,
-		outcome: outcome.state === "answered" ? "answered" : outcome.state,
+		outcome: outcome.state,
 	};
-}
-
-/**
- * `outcome` as a report says it: a final answer with the words of the last message the subagent sent the main agent in
- * the run it ends (`sent`, recorded once that send was admitted) says so instead of saying them twice.
- */
-export function reported(outcome: Outcome, sent: string | undefined): Outcome {
-	return outcome.state === "answered" && sent === outcome.text ? { ...outcome, text: SAID_ABOVE } : outcome;
 }
 
 /** Conversation `conversation`'s `pi.live.runFailure` when it is the failure of the run `settled` was in. */

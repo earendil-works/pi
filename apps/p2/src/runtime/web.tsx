@@ -322,12 +322,35 @@ export function useOptimisticCall<T, G>(
  * during render.
  */
 export function useReadable<T>(readable: Watchable<T> | NativeWatchable<T> | undefined): T | undefined {
-	const subscribe = useCallback(
+	const subscribe = useFollow(readable);
+	const read = useCallback(() => readValue(readable), [readable]);
+	return useSyncExternalStore(subscribe, read, read);
+}
+
+/**
+ * The part `select` picks of a watchable's value (`undefined` while the value cannot be read), re-rendering only when
+ * that part changes (by identity): a session's entry of a record holding every session's re-renders its readers when
+ * that session's entry changes, not when any session's does. `select` returns a part of the value or a primitive, never
+ * a new object (that would re-render on every change).
+ */
+export function useSelected<T, S>(
+	readable: Watchable<T> | NativeWatchable<T> | undefined,
+	select: (value: T) => S,
+): S | undefined {
+	const subscribe = useFollow(readable);
+	const read = () => {
+		const value = readValue(readable);
+		return value === undefined ? undefined : select(value);
+	};
+	return useSyncExternalStore(subscribe, read, read);
+}
+
+/** A `useSyncExternalStore` subscription to a watchable's changes. */
+function useFollow<T>(readable: Watchable<T> | NativeWatchable<T> | undefined): (onChange: () => void) => () => void {
+	return useCallback(
 		(onChange: () => void) => (readable === undefined ? () => {} : follow(readable, () => onChange())),
 		[readable],
 	);
-	const read = useCallback(() => readValue(readable), [readable]);
-	return useSyncExternalStore(subscribe, read, read);
 }
 
 /** A watchable's value, or `undefined` while it cannot be read (not bound, not granted, ended). */

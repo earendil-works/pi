@@ -8,7 +8,7 @@
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Principal } from "../../data/index.ts";
-import { createHost, type PrincipalAttributes } from "../../host/index.ts";
+import { createHost, type PrincipalAttributes, uuidv7 } from "../../host/index.ts";
 import type { JsonValue } from "../../json.ts";
 import { openNodeSqliteDatabase } from "../../sqlite/node.ts";
 import { openStore, sqliteBackend } from "../../store/index.ts";
@@ -55,7 +55,7 @@ export function startWorker<P extends Principal>(options: WorkerOptions<P>): voi
 				context,
 			);
 			onClose((ctx) => store.close(ctx));
-			const scope = crypto.randomUUID();
+			const scope = uuidv7();
 			const recorder = kit.telemetry ? new TelemetryRecorder(() => scope, WORKER_QUEUE) : undefined;
 			const { principalAttributes } = options;
 			// Principals are the app's: the server made these with its `principal` options.

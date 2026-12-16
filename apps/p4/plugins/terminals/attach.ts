@@ -1,9 +1,8 @@
-// The attach socket (`/x/pi.terminals/attach/<session>/<terminal>`, `attachPath`): a page's live view of one terminal
-// (`viewer.ts`). Signed in by the single-use address `Terminals.attach` answered (the sign-in plugin's URL token, for
-// that path only), it is the person's: it holds `Machines { workspace: session }` as them, the machine picker's
-// projection of the machine rule, live, and closes (`CLOSE_FORBIDDEN`) the moment it no longer lets them use the
-// terminal's machine (Use withdrawn, the person no longer present). A terminal the session doesn't have closes it
-// (`CLOSE_GONE`); a reload of this plugin terminates it (Chord), and the page attaches again.
+// The attach socket (`/x/pi.terminals/attach/<session>/<terminal>`): a page's live view of one terminal.
+// Signed in by the single-use address `Terminals.attach` answered (a URL token for that path only), it is the person's:
+// it follows `Machines { workspace: session }` as them for the whole connection, closing (`CLOSE_FORBIDDEN`) the moment
+// the machine rule stops letting them use the terminal's machine. A reload of this plugin terminates it (Chord), and
+// the page attaches again.
 
 import {
 	type Ctx,
@@ -11,17 +10,16 @@ import {
 	contribute,
 	type FacetHost,
 	isChordError,
-	type MachineRow,
-	Machines,
 	type P4Principal,
 	type Reference,
 	SessionId,
 	type Static,
-	until,
 } from "@earendil-works/p4/v1";
+import { type MachineRow, Machines } from "@earendil-works/p4/v1/environments";
 import { abortWhenLost, Http, type HttpRequest, type WebSocketHandle } from "@earendil-works/p4/v1/server";
-import { ATTACH_PATH, TerminalId } from "./contract.ts";
+import { TerminalId } from "./contract.ts";
 import { type RunningTerminals, RunningTerminalsRegistry } from "./host.ts";
+import { ATTACH_PATH } from "./own.ts";
 import { terminalsPlugin } from "./plugin.ts";
 import type { RunningTerminal } from "./running.ts";
 import { CLOSE_FORBIDDEN, CLOSE_GONE, CLOSE_RESTART } from "./socket-protocol.ts";
@@ -64,20 +62,38 @@ async function attach(
 		return;
 	}
 	const machines = await machinesOf(session, ctx);
-	if (machines === undefined || !usable(await until(machines.machines, isSome, ctx), terminal)) {
-		machines?.release();
+	if (machines === undefined) {
 		socket.close(CLOSE_FORBIDDEN, "forbidden");
+		return;
+	}
+	// One follow of the machines' list for the whole connection: the rule now, then each change of it.
+	const watch = await machines.machines.watch(ctx).catch((error: unknown) => {
+		machines.release();
+		throw error;
+	});
+	const end = () => {
+		void watch.stop();
+		machines.release();
+	};
+	if (!usable(watch.value.rows, terminal)) {
+		end();
+		socket.close(CLOSE_FORBIDDEN, "forbidden");
+		return;
+	}
+	// Closed while the rule was read (its headless terminal freed), or the socket gone: nothing to show.
+	if (terminal.closed || socket.readyState !== socket.OPEN) {
+		end();
+		socket.close(CLOSE_GONE, "gone");
 		return;
 	}
 	const lost = new AbortController();
 	abortWhenLost(machines, "machines", lost, ctx);
-	void until(machines.machines, (rows) => !usable(rows, terminal), ctx).then(
-		() => lost.abort(),
-		() => {},
-	);
+	watch.start(async (call) => {
+		if (call.kind === "value" && !usable(call.value.rows, terminal)) lost.abort();
+	});
 	lost.signal.addEventListener("abort", () => socket.close(CLOSE_FORBIDDEN, "forbidden"), { once: true });
 	socket.once("close", () => {
-		machines.release();
+		end();
 		lost.abort();
 	});
 	new Viewer(socket, terminal).start();
@@ -96,11 +112,6 @@ async function machinesOf(session: SessionId, ctx: Ctx): Promise<Reference<typeo
 /** Whether the machine rule lets the person use `terminal`'s machine, as `rows` say. */
 function usable(rows: readonly Static<typeof MachineRow>[], terminal: RunningTerminal): boolean {
 	return rows.some((row) => row.machine === terminal.row.location.machine && row.usable);
-}
-
-/** Whether a member has its value. */
-function isSome<T>(value: T | undefined): value is T {
-	return value !== undefined;
 }
 
 /** Whether `value` is there and passes `schema`. */

@@ -1,16 +1,27 @@
 // The signed-in page's bridge (`signed-in.ts`) in Chromium (only when asked: `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`),
 // on p4's real server: in an app (`app-page.ts`) and framed by the shell's stand-in (`shell-page.ts`). The handshake's
-// rules are `handshake.test.ts`'s; here they run end to end, with the reader, the capabilities and the link base.
+// rules are `handshake.test.ts`'s; here they run end to end, with the reader, the capabilities and the link base; and
+// the host keeps the page's sign-in, so the person's own modal route offers no Sign out (a browser tab's does).
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, type Browser, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { MyPreferences } from "@earendil-works/p4/v1/preferences";
+import { BROWSER_SKIP, type Browser, DESKTOP, owner, PHONE } from "@earendil-works/p4/v1/testing";
+import { Theme } from "@earendil-works/p4/v1/web/chrome";
+import { meOver, recordFrames } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
+import type { Appearance } from "../spec/schemas.ts";
 import { VERSION } from "../spec/wire.ts";
 import { AppPage, areas, change, expected, READY, show } from "./app-page.ts";
 import { AREAS, ShellPage } from "./shell-page.ts";
 import { BUILDS, type TestPi, testPi } from "./test-pi.ts";
+
+/**
+ * The chrome's `localStorage` key for the theme a page starts with (its `remembered-theme.ts`, `pi.chrome`'s id
+ * `remembered-theme`), written as the page writes it: a test reaches another plugin only through its contracts.
+ */
+const REMEMBERED_THEME = "pi.chrome.remembered-theme";
 
 describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 	let pi: TestPi;
@@ -30,7 +41,79 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 		await pi?.close(context);
 	});
 
+	const saveTheme = async (value: Appearance) => {
+		const principal = await owner(pi.server, context);
+		await pi.server.host.root(
+			async (ctx) => {
+				const theme = await ctx.get(MyPreferences, { key: Theme.name });
+				await theme.set({ version: Theme.version, value }, ctx);
+			},
+			context,
+			{ principal },
+		);
+	};
+
 	describe("in an app", () => {
+		for (const [name, viewport, options] of [
+			["WebView2 desktop", DESKTOP, { webview2: true }],
+			["WebKit phone", PHONE, {}],
+		] as const) {
+			it(`greets with the theme this browser saw last, at once, and follows the person's in ${name}`, async () => {
+				await saveTheme("dark");
+				try {
+					await browser.colorScheme("light");
+					// Nothing remembered: the first page greets with the default, then tells the person's theme.
+					await browser.open(`${pi.origin}/_p4/signed-in`);
+					await browser.evaluate(`localStorage.removeItem(${JSON.stringify(REMEMBERED_THEME)})`);
+					await app.open(areas(viewport.width), viewport, options);
+					await app.ready();
+					assert.deepEqual((await app.sent())[0], { kind: "hello", version: VERSION, appearance: "system" });
+					await browser.wait('window.__sent.some((m) => m.kind === "appearance" && m.preference === "dark")');
+					await browser.wait('document.documentElement.dataset.colorScheme === "dark"');
+					// The next page greets with it at once and draws it before the preference answers.
+					await app.open(areas(viewport.width), viewport, options);
+					await app.ready();
+					assert.deepEqual((await app.sent())[0], { kind: "hello", version: VERSION, appearance: "dark" });
+					await browser.wait('document.documentElement.dataset.colorScheme === "dark"');
+					await saveTheme("light");
+					await browser.wait('window.__sent.some((m) => m.kind === "appearance" && m.preference === "light")');
+					await browser.wait('document.documentElement.dataset.colorScheme === "light"');
+					await saveTheme("system");
+					await browser.wait('window.__sent.some((m) => m.kind === "appearance" && m.preference === "system")');
+					await browser.wait("document.documentElement.dataset.colorScheme === undefined");
+					await browser.colorScheme("dark");
+					await app.frames(2);
+					assert.deepEqual(
+						(await app.sent()).filter((m) => m.kind === "appearance"),
+						[
+							{ kind: "appearance", version: VERSION, preference: "light" },
+							{ kind: "appearance", version: VERSION, preference: "system" },
+						],
+					);
+				} finally {
+					await saveTheme("system");
+					await browser.colorScheme("light");
+				}
+			});
+		}
+
+		it("offers no Sign out in the person's own modal route, which a browser tab offers", async () => {
+			for (const [first, offered] of [
+				[undefined, true],
+				[areas(DESKTOP.width), false],
+			] as const) {
+				await app.open(first);
+				await browser.click(ACCOUNT);
+				// The side navigation drawn, with Sign out at its foot where it is offered.
+				await browser.wait(`document.querySelector("[data-me-section='profile']") !== null`);
+				assert.equal(
+					await browser.evaluate<boolean>(`document.querySelector("[data-me-sign-out]") !== null`),
+					offered,
+					first === undefined ? "a browser tab offers it" : "an app does not",
+				);
+			}
+		});
+
 		it("leaves a page as it is: no bridge, no properties, no messages", async () => {
 			await app.open(undefined);
 			assert.equal(await app.listeners("pi-host"), 0);
@@ -55,7 +138,7 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			await app.move({ x: 600, y: 20 });
 			const path = await browser.evaluate<string>("location.pathname + location.search");
 			await browser.evaluate(
-				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "navigate", version: 1, key: "/me?tab=1", entry: "push" } }))`,
+				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "navigate", version: 1, key: "${pi.page}?tab=1", entry: "push" } }))`,
 			);
 			await app.frames(4);
 			await app.settled();
@@ -138,8 +221,54 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
+	it("greets with the remembered theme and answers ready while the theme hold is delayed, then follows its value without another hello", async () => {
+		await saveTheme("dark");
+		try {
+			await recordFrames({ browser });
+			await shell.withFrameScript(
+				`localStorage.setItem(${JSON.stringify(REMEMBERED_THEME)}, "light");
+				window.gate.match = ${JSON.stringify(Theme.name)};
+				addEventListener("release-theme", () => {
+					document.documentElement.dataset.heldTheme = String(window.gate.held.length > 0);
+					window.releaseGate();
+				});`,
+				async () => {
+					// Home with its app named: decided and drawn with no answer of the server's, while the theme's hold
+					// (and every frame after it) is held back, so the page paints and answers ready.
+					await shell.openShell("/?app=pi.home.app");
+					assert.deepEqual((await shell.got())[0]?.message, {
+						kind: "hello",
+						version: VERSION,
+						appearance: "light",
+					});
+					await browser.evaluate("__hello()");
+					await shell.posted('m.kind === "ready"');
+					assert.equal(await shell.inFrame("document.documentElement.dataset.colorScheme"), "light");
+					// DevTools reads the frame from an isolated world; the event reaches its real script.
+					await shell.inFrame('dispatchEvent(new Event("release-theme"))');
+					assert.equal(await shell.inFrame("document.documentElement.dataset.heldTheme"), "true");
+					await shell.posted('m.kind === "appearance" && m.preference === "dark"');
+					await shell.frameWait('document.documentElement.dataset.colorScheme === "dark"');
+					assert.equal((await shell.got()).filter(({ message }) => message.kind === "hello").length, 1);
+					// The frames after this case start with nothing remembered.
+					await shell.inFrame(`localStorage.removeItem(${JSON.stringify(REMEMBERED_THEME)})`);
+				},
+			);
+		} finally {
+			await saveTheme("system");
+		}
+	});
+
 	describe("framed", () => {
 		beforeEach(() => shell.openShell());
+
+		/** The account's `href` in the frame, once the chrome drew it. */
+		async function accountHref(): Promise<string | null> {
+			await shell.frameWait(`document.querySelector(${JSON.stringify(ACCOUNT)}) !== null`);
+			return shell.inFrame<string | null>(
+				`document.querySelector(${JSON.stringify(ACCOUNT)})?.getAttribute("href") ?? null`,
+			);
+		}
 
 		it("applies the shell's hello and answers ready with its number, after its route; a change is not answered", async () => {
 			await browser.evaluate("__hello()");
@@ -178,7 +307,7 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			await shell.inFrame(`(() => {
 				dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
 				dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
-				history.pushState(null, "", "/me?restore=1");
+				history.pushState(null, "", "${pi.page}?restore=1");
 				parent.postMessage({ channel: "pi-host", message: { kind: "marker" } }, "*");
 			})()`);
 			await browser.wait(`__got.some(({ data }) => data.message.kind === "marker")`);
@@ -195,7 +324,15 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 				`__got.filter(({ from }) => from === "frame")
 					.map(({ data: { message } }) => message.kind === "route" ? "route " + message.key : message.kind)`,
 			);
-			assert.deepEqual(framed, ["hello", "route /me", "ready", "hello", "marker", "route /me?restore=1", "ready"]);
+			assert.deepEqual(framed, [
+				"hello",
+				`route ${pi.page}`,
+				"ready",
+				"hello",
+				"marker",
+				`route ${pi.page}?restore=1`,
+				"ready",
+			]);
 			assert.equal(await shell.property("--titlebar-area-x"), "180px");
 			// The port and the window are separate queues: the hidden document's bye is waited for on its own.
 			await browser.wait("window.__ports.length === 1");
@@ -203,29 +340,37 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await shell.kinds("port"), ["bye"]);
 		});
 
+		it("offers no Sign out in the person's own modal route", async () => {
+			await browser.evaluate("__hello()");
+			await shell.posted(`m.kind === "ready"`);
+			await shell.frameWait(`document.querySelector(${JSON.stringify(ACCOUNT)}) !== null`);
+			await shell.inFrame(`document.querySelector(${JSON.stringify(ACCOUNT)}).click()`);
+			await shell.frameWait(`document.querySelector("[data-me-section='profile']") !== null`);
+			assert.equal(await shell.inFrame<boolean>(`document.querySelector("[data-me-sign-out]") === null`), true);
+		});
+
 		it("takes the shell's link base for the page's links, never one of another origin", async () => {
 			const base = `${shell.origin}/pi/acme/p1`;
-			const home = () =>
-				shell.inFrame<string | null>(`document.querySelector("[data-switcher-pi]")?.getAttribute("href") ?? null`);
-			await shell.frameWait(`document.querySelector("[data-switcher-pi]") !== null`);
+			// The account links to the person's own modal route over the page shown (Pi's Settings face).
+			const own = meOver(pi.page);
 			await browser.evaluate(`__hello(${JSON.stringify(base)})`);
 			await shell.posted(`m.kind === "ready"`);
-			await eventually(home, (href) => href === base);
+			await eventually(accountHref, (href) => href === `${base}${own}`);
 			// A link base of another origin is none: the href is the route itself.
 			await browser.evaluate(`__hello("https://evil.example/pi")`);
 			await shell.posted(`m.kind === "ready" && m.sequence === 2`);
-			const href = await eventually(home, (found) => found !== null && found !== base);
-			assert.equal(href, "/", "a link base of another origin is none");
+			const href = await eventually(accountHref, (found) => found !== null && found !== `${base}${own}`);
+			assert.equal(href, own, "a link base of another origin is none");
 		});
 
-		it("gives the switcher's π its href under the link base: Copy Link copies what Ctrl opens", async () => {
+		it("gives the account its href under the link base: Copy Link copies what Ctrl opens", async () => {
 			// What a person copies must be what a Ctrl click opens.
 			const base = `${shell.origin}/pi/acme/p1`;
 			await browser.evaluate(`__hello(${JSON.stringify(base)})`);
 			await shell.posted(`m.kind === "ready"`);
-			await shell.frameWait(`document.querySelector("[data-switcher-pi]") !== null`);
+			await eventually(accountHref, (href) => href === `${base}${meOver(pi.page)}`);
 			const ctrl = await shell.inFrame<{ href: string; prevented: boolean }>(`(() => {
-				const a = document.querySelector("[data-switcher-pi]");
+				const a = document.querySelector(${JSON.stringify(ACCOUNT)});
 				// Last on the way up, after the page's handlers (React's root): whether they left the click to the browser;
 				// then the test keeps the browser from opening the tab.
 				let prevented = true;
@@ -234,18 +379,24 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 				a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true }));
 				return { href: a.href, prevented };
 			})()`);
-			// The href is the shell's page of home, and the page leaves the Ctrl click to the browser.
-			assert.deepEqual(ctrl, { href: base, prevented: false });
+			// The href is the shell's page of the person's own modal route, and the page leaves the Ctrl click to the browser.
+			assert.deepEqual(ctrl, { href: `${base}${meOver(pi.page)}`, prevented: false });
 			// A plain click moves the page in place, to its own route (the frame's origin).
-			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me", entry: "push" })`);
-			await shell.posted(`m.kind === "route" && m.key === "/me"`);
-			await shell.frameWait(`location.pathname === "/me"`);
-			await shell.inFrame(`document.querySelector("[data-switcher-pi]").click()`);
-			await shell.frameWait(`location.pathname === "/" && location.origin === ${JSON.stringify(pi.origin)}`);
+			const moved = `${pi.page}?tab=1`;
+			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "${moved}", entry: "push" })`);
+			await shell.posted(`m.kind === "route" && m.key === "${moved}"`);
+			await eventually(accountHref, (href) => href === `${base}${meOver(moved)}`);
+			await shell.inFrame(`document.querySelector(${JSON.stringify(ACCOUNT)}).click()`);
+			await shell.frameWait(
+				`location.pathname + location.search === ${JSON.stringify(meOver(moved))} && location.origin === ${JSON.stringify(pi.origin)}`,
+			);
 			// Without a link base the href is the route itself.
 			await browser.evaluate("__hello()");
 			await shell.posted(`m.kind === "ready" && m.sequence === 2`);
-			await shell.frameWait(`document.querySelector("[data-switcher-pi]")?.getAttribute("href") === "/"`);
+			await eventually(accountHref, (href) => href === meOver(moved));
 		});
 	});
 });
+
+/** The account in the bar: a link to the person's own modal route, which the chrome draws under the link base. */
+const ACCOUNT = "[data-title-bar] [data-account]";

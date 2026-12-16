@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "acme.gauge",
+	"version": "1.0.0",
+	"title": "Gauge",
+	"description": "A gauge kind with a state, a method, an alarm and an agent tool.",
+	"icon": "steps"
+}

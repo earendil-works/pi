@@ -9,6 +9,22 @@ const H = "plugins/host-bridge";
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "appearance changes are reported once in an answered visit",
+		file: `${H}/handshake.ts`,
+		find: "if (this.#appearance === this.#toldAppearance) return;",
+		replace: "",
+		tests: [`${H}/test/handshake.test.ts`],
+		fails: "one appearance for a changed preference",
+	},
+	{
+		rule: "appearance changes wait for the host's answer",
+		file: `${H}/handshake.ts`,
+		find: 'if (this.#visit.kind !== "waiting") this.#tellAppearance();',
+		replace: "this.#tellAppearance();",
+		tests: [`${H}/test/handshake.test.ts`],
+		fails: "nothing sent before the host answers",
+	},
+	{
 		rule: "values before the visit's hello count for nothing",
 		file: `${H}/handshake.ts`,
 		find: 'if (this.#visit.kind === "waiting" || !this.#take(message, origin)) return;',

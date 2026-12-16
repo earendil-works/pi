@@ -1,26 +1,27 @@
-// The subagents plugin on a session's worker (target §9, "Subagents"): the `subagent` tool for the agents holding the
-// subagent tools (Use; `tool.ts`), the anchor and reporter tasks in every conversation, given or not (an extension of
-// their own: pending reporters resume after a restart and queued messages are delivered whatever happens to the
-// subagent tools thing), the archive follower (an archived subagent's work stops: its conversation aborted, its queued
-// messages kept), and the sweep of anchors no registry row names (a spawn cut off between its Durable conversation and
-// A's row): ended when the harness opens.
+// The subagents plugin on a session's worker (target §9, "Subagents").
+// The anchor and carrier tasks are in every conversation, given the tool or not: pending carriers resume after a
+// restart and queued messages are delivered whatever happens to the subagent tools thing. An archived subagent's work
+// stops as a person's Stop does (counted, its conversation aborted), then what stays queued is withdrawn too, kept
+// inputs included: nobody places a put-away conversation's queue. Anchors no registry row
+// names (a spawn cut off between its Durable conversation and A's row) are ended when the harness opens.
 
-import { type Context, contribute, conversationId, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
+import { type Context, contribute, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
+import { conversationId } from "@earendil-works/p4/v1/harness";
+import { defineExtension, LiveDoc } from "@earendil-works/p4/v1/worker";
 import {
-	defineExtension,
 	HarnessPlugins,
-	LiveDoc,
 	type OpenHarness,
 	SessionHarness,
 	type SessionObjects,
 	SessionSettings,
 	type SessionSettings as Settings,
 	thingHarness,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
+import { emptyQueue, stopConversation } from "@earendil-works/p4/v1/worker/sessions";
 import { SubagentToolsKind } from "./contract.ts";
 import { endOrphans } from "./orphans.ts";
 import { subagentsPlugin } from "./plugin.ts";
-import { Anchor, reporter } from "./tasks.ts";
+import { Anchor, carrier } from "./tasks.ts";
 import { subagentTool } from "./tool.ts";
 
 export default defineFacet((host) => {
@@ -30,9 +31,9 @@ export default defineFacet((host) => {
 		/** The session's objects as the parts were given them last (each give a new value: what a one-shot's archive waits for). */
 		const given = self.writable<SessionObjects | undefined>(undefined);
 		const sources = { settings, harness, given };
-		const Reporter = reporter(sources);
+		const Carrier = carrier(sources);
 		self.contribute(HarnessPlugins, [
-			defineExtension({ name: subagentsPlugin.id("tasks"), tasks: [Anchor, Reporter] }),
+			defineExtension({ name: subagentsPlugin.id("tasks"), tasks: [Anchor, Carrier] }),
 		]);
 		thingHarness(self, SubagentToolsKind, (things, objects) => {
 			// Each give records its objects, given or not the tool.
@@ -40,7 +41,7 @@ export default defineFacet((host) => {
 			// The nearest one held (`override`) gives the tool while it grants Use.
 			const nearest = things.at(-1);
 			if (nearest === undefined || withTicks(nearest.ref, "use") === undefined) return { effect };
-			return { tools: [subagentTool(objects, sources, Reporter)], effect };
+			return { tools: [subagentTool(objects, sources, Carrier)], effect };
 		});
 		/** The archived subagents whose work was stopped on this worker (a restore lets one run again). */
 		const stopped = new Set<string>();
@@ -50,10 +51,12 @@ export default defineFacet((host) => {
 				if (own.archived !== true) stopped.delete(key);
 				else if (!stopped.has(key)) {
 					stopped.add(key);
-					// Only a run under way is work to stop (an abort commits even with nothing to stop).
-					const id = conversationId(key);
-					if ((await open.durable.snapshot(LiveDoc, id, context))?.run !== undefined)
-						await (await open.durable.conversation(id, context))?.abort(context);
+					// Only a run under way is work to stop (an abort commits even with nothing to stop). What stays queued
+					// (another agent's message, which a Stop keeps) goes too: nobody places a put-away conversation's queue, and
+					// a carrier waiting on one settles.
+					if ((await open.durable.snapshot(LiveDoc, conversationId(key), context))?.run !== undefined)
+						await stopConversation(open, key, context);
+					await emptyQueue(open, key, context);
 				}
 			}
 		};

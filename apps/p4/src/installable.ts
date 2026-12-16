@@ -1,10 +1,8 @@
-// The installable app (target-api §21, "The chrome"): what makes p4's page an app a phone or a desktop adds to its home
-// screen and starts without the network. The files in `src/web/public/` (the web manifest, the Pi mark's icons, the
-// service worker), served by the base to anyone: a home screen fetches them without the page's sign-in (Chrome fetches
-// the manifest without credentials, iOS the touch icon on its own), and a sign-in page in place of an image leaves a
-// screenshot or a letter as the icon; they hold nothing private. Then the page head's tags naming them, and the CSP
-// directives that let the page load the manifest and register the worker (Chord's baseline is `default-src 'none'`,
-// its scripts only the web surface's files).
+// The installable app (target-api §21, "The chrome"): p4's page added to a home screen and started without the network.
+// The files in `src/web/public/` are served to anyone: a home screen fetches them without the page's sign-in (Chrome
+// fetches the manifest without credentials, iOS the touch icon on its own), and a sign-in page in place of an image
+// leaves a screenshot or a letter as the icon; they hold nothing private. The CSP needs directives for the manifest and
+// the worker: Chord's baseline is `default-src 'none'`, its scripts only the web surface's files.
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -62,9 +60,10 @@ export async function installableFiles(): Promise<ReadonlyMap<string, PageAsset>
  * home screen.
  */
 export const INSTALLABLE_HEAD: readonly string[] = [
-	'<link rel="manifest" href="/manifest.webmanifest">',
+	'<link rel="manifest" href="/manifest.webmanifest?v=2">',
 	'<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">',
 	'<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">',
+	'<meta name="color-scheme" content="light dark">',
 	'<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f8f8">',
 	'<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161616">',
 	'<meta name="apple-mobile-web-app-title" content="Pi">',

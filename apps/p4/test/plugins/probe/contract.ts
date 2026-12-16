@@ -20,6 +20,11 @@ export const Probe = probePlugin.remote("probe", {
 		/** Exits the worker with code 1. */
 		crash: method(),
 		/**
+		 * Closes the worker's IPC channel, as its heartbeat does once the server stays silent past it: the worker closes
+		 * and exits 0, unasked. Its answer may be lost to that close.
+		 */
+		unlink: method(),
+		/**
 		 * Leaves a process of a group of its own holding the worker's IPC channel (as a tool's process may), answers its
 		 * pid, then exits the worker with code 1: the worker's exit comes before its channel's close.
 		 */

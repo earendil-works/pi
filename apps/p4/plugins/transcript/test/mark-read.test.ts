@@ -10,13 +10,12 @@ import {
 	isChordError,
 	MyMarks,
 	type P4Principal,
-	ReadAt,
 	type SessionId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
+import { ReadAt } from "@earendil-works/p4/v1/sessions";
+import { ids, Place } from "@earendil-works/p4/v1/testing";
+import { type SessionsServer, sessionsServer } from "../../../test/sessions-server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { markRead } from "../mark-read.ts";
 
 let s: SessionsServer;
@@ -26,7 +25,7 @@ let leo: Extract<P4Principal, { kind: "person" }>;
 beforeEach(async () => {
 	s = await sessionsServer(context);
 	const team = await s.n.things.makeWorkspace(
-		{ kind: TestArea.name, workspace: s.n.pi, name: "Team", input: {}, by: BY },
+		{ kind: Place.name, workspace: s.n.pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	leo = await s.n.person("Leo", team);
@@ -44,6 +43,7 @@ function mark(target: SessionId, value: EpochMs): Promise<unknown> {
 	return s.n.host.root(
 		async (ctx) => {
 			const marks = await ctx.get(MyMarks, {}, { readyTimeout: 500 });
+			// `set` as a page reads it from `held.plain`: given by no tick.
 			return markRead(marks, target, value, ctx).then(
 				() => undefined,
 				(failure: unknown) => failure,

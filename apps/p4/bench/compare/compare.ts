@@ -9,9 +9,8 @@
 // - `--head`: an `apps/p4` directory, run as it is; default this checkout, built first when its commit or a file
 //   changed.
 // - `--quick`: 4 rounds instead of 5, and each bench's quick counts (`P4_BENCH_QUICK=1`): for iterations.
-// - `--prepare`: builds what the compare needs (the base's scratch, this checkout) and exits; on slayer it runs under
-//   `heavy.sh test`, the compare under `heavy.sh bench`, so no build runs on the bench CPUs. The compare prepares as
-//   well when something is not built, so it works on any machine.
+// - `--prepare`: builds what the compare needs (the base's scratch, this checkout) and exits: run it first, so no
+//   build runs beside the measured rounds. The compare prepares as well when something is not built.
 // - benches: names of `bench/<name>.ts`; default every bench of the head (`bench/` holds benches only: their helpers
 //   are in `bench/support/`, the compare in `bench/compare/`).
 // Every round runs each bench once on each side, the side going first alternating from round to round; each run is a
@@ -199,7 +198,7 @@ function benchFile(dir: string, name: string): string {
 	return join(dir, "bench", `${name}.ts`);
 }
 
-/** The CPUs this process may run on (`taskset`'s pinning; `heavy.sh bench` gives 0-7), from Linux's `/proc`. */
+/** The CPUs this process may run on (`taskset`'s pinning), from Linux's `/proc`. */
 async function allowedCpus(): Promise<string> {
 	const status = await readFile("/proc/self/status", "utf8");
 	// Linux's status always lists them.

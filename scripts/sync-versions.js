@@ -3,7 +3,8 @@
 /**
  * Validates lockstep versions for published packages, then synchronizes
  * exact internal dependency versions in all workspace packages, including private ones,
- * and in the apps next to the packages directory (`apps/*`, never published).
+ * and in the apps next to the packages directory (`apps/*`), and gives the apps published in lockstep (p4) the packages'
+ * version; the other apps are never published.
  * Only dependencies on published packages are rewritten: private packages, such as the
  * fixtures in Chord's examples, are referenced by path or git URL and must stay that way.
  */
@@ -14,6 +15,9 @@ import { findPackageDirectories } from "./package-workspaces.mjs";
 import { getPublicWorkspacePackages } from "./release-packages.mjs";
 
 const GENERATED_PACKAGE_SUFFIXES = [join("coding-agent", "install-lock")];
+
+// Apps published at the packages' lockstep version.
+const LOCKSTEP_APPS = new Set(["@earendil-works/p4"]);
 
 function readManifests(directories) {
 	return directories.map((directory) => {
@@ -79,6 +83,18 @@ for (const pkg of [...workspacePackages, ...appPackages]) {
 			totalUpdates++;
 		}
 	}
+}
+
+// p4 (apps/p4) is published with each release at the packages' version, by its own job (build-binaries.yml's
+// publish-p4), so its version follows theirs; the other apps keep their own.
+const [lockstepVersion] = versions;
+for (const pkg of appPackages) {
+	if (!LOCKSTEP_APPS.has(pkg.data.name) || lockstepVersion === undefined || pkg.data.version === lockstepVersion) {
+		continue;
+	}
+	console.log(`\n${pkg.data.name}: version ${pkg.data.version} → ${lockstepVersion}`);
+	pkg.data.version = lockstepVersion;
+	updatedPackages.add(pkg);
 }
 
 for (const pkg of updatedPackages) {

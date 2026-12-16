@@ -1,0 +1,444 @@
+// Coding's rail search against the real index, with committed Durable targets and ordinary transcript admission.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { CodingApp } from "@earendil-works/p4/v1/coding";
+import { type SearchHit, SessionSearch } from "@earendil-works/p4/v1/search";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import {
+	BROWSER_SKIP,
+	type Browser,
+	DESKTOP,
+	ids,
+	owner,
+	PHONE,
+	ROOT_CONVERSATION,
+} from "@earendil-works/p4/v1/testing";
+import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
+import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
+import { agentThingOf, asAgents } from "../../../test/sessions-server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { backToTheEnd, frames, rest, wheel } from "../../../test/transcript-page.ts";
+import { eventually } from "../../../test/until.ts";
+
+const ANSWER = "test/plugins/transcript-answer";
+const INPUT = "[data-coding-search]";
+const HIT = "[data-coding-search-hit]";
+const HERE = "location.pathname + location.search";
+const NEEDLE = "quartzcompass";
+const SCROLLER = "document.querySelector('[data-transcript-scroller]')";
+const END_DISTANCE = `(${SCROLLER}.scrollHeight - ${SCROLLER}.clientHeight - ${SCROLLER}.scrollTop)`;
+
+type ScrollAnchor = { readonly key: string; readonly offset: number; readonly text: string };
+const TOP_ANCHOR = `(() => {
+	const viewport = ${SCROLLER};
+	if (!viewport) return null;
+	const top = viewport.getBoundingClientRect().top;
+	const row = [...viewport.querySelectorAll('[data-row-key][data-scroll-anchor]')].find(
+		(el) => el.getBoundingClientRect().bottom > top + 1
+	);
+	return row ? { key: row.dataset.scrollAnchor, offset: row.getBoundingClientRect().top - top, text: row.textContent } : null;
+})()`;
+
+function restoredTo(anchor: ScrollAnchor): string {
+	return `(() => {
+		const row = ${TOP_ANCHOR};
+		return row?.key === ${JSON.stringify(anchor.key)} && Math.abs(row.offset - (${anchor.offset})) < 12;
+	})()`;
+}
+
+async function indexed(w: CodingWorld, query: string, count: number): Promise<SearchHit[]> {
+	const server = w.page.server;
+	const client = await server.client(await owner(server, context), context);
+	try {
+		const search = await client.get(SessionSearch, {}, context);
+		return await eventually(
+			() => search.search({ query, limit: 10 }, context),
+			(hits) => hits.length === count,
+		);
+	} finally {
+		await client.close(context);
+	}
+}
+
+function hitLink(hit: SearchHit): string {
+	return `${HIT}[href*="/${hit.session}/-/~c/${hit.conversation}/~entry/${hit.entry}?"]`;
+}
+
+async function pick(browser: Browser, hit: SearchHit, expected: string) {
+	await browser.click(hitLink(hit));
+	await browser.wait(
+		`(() => {
+			const transcript = document.querySelector('[data-coding-session="${hit.session}"] [data-transcript="${hit.conversation}"]');
+			const row = transcript?.querySelector('[data-reveal-entry="${hit.entry}"]');
+			if (!row || !row.textContent.includes(${JSON.stringify(expected)})) return false;
+			const area = row.closest('[data-transcript-scroller]').getBoundingClientRect();
+			const r = row.getBoundingClientRect();
+			return r.top >= area.top && r.top < area.bottom && r.bottom > area.top;
+		})()`,
+	);
+}
+
+describe("message search in Coding", { skip: BROWSER_SKIP }, () => {
+	it("opens the older and newer identical entries across sessions and keeps an explicit conversation across main changes", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		try {
+			const { browser, server } = w.page;
+			const branch = await server.host.root(async (ctx) => {
+				const prior = await ctx.get(TranscriptAnswer, { session: w.loose });
+				for (let i = 1; i <= 36; i++) {
+					await prior.answer({ text: `Prior screen line ${i}.`, at: 1_000_000 + i }, ctx);
+				}
+				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+				await writer.answer({ text: NEEDLE, at: 1_000_000 }, ctx);
+				for (let i = 1; i <= 160; i++) {
+					await writer.answer({ text: `Ordinary conversation line ${i}.`, at: 1_000_000 + i }, ctx);
+				}
+				await writer.answer({ text: NEEDLE, at: 2_000_000 }, ctx);
+				await writer.answer({ text: "A distinct answer shares the old timestamp.", at: 1_000_000 }, ctx);
+				const conversation = await writer.branch({}, ctx);
+				await writer.answer({ text: "separatebranch", conversation }, ctx);
+				return conversation;
+			}, context);
+			const [newest, oldest] = await indexed(w, NEEDLE, 2);
+			assert.ok(oldest && newest && oldest.entry < newest.entry);
+			const [branchHit] = await indexed(w, "separatebranch", 1);
+			assert.ok(branchHit);
+			const runner = await (await server.host.registry(ServerRuntime, context)).value.runner(context);
+			assert.ok(runner);
+			await runner.stop(w.deployFix);
+			const start = w.at([w.pi, w.loose]);
+			await w.page.open(start);
+			await browser.wait(`document.body.textContent.includes("Prior screen line 36.") && ${END_DISTANCE} < 4`);
+			await wheel(browser, -560);
+			await browser.wait(`${END_DISTANCE} > 500`);
+			await browser.type(INPUT, NEEDLE);
+			await browser.wait(`document.querySelectorAll('${HIT}').length === 2`);
+			assert.equal(runner.state()[w.deployFix], undefined, "search leaves a cold worker stopped");
+			const prior = await browser.evaluate<ScrollAnchor | null>(TOP_ANCHOR);
+			assert.ok(prior);
+			const startIndex = (await browser.history()).index;
+			await pick(browser, oldest, NEEDLE);
+			assert.equal((await browser.history()).index, startIndex + 1);
+			await backToTheEnd(browser);
+			const beforeRepeat = await browser.evaluate(HERE);
+			await pick(browser, oldest, NEEDLE);
+			assert.equal(await browser.evaluate(HERE), beforeRepeat);
+			assert.equal((await browser.history()).index, startIndex + 1, "reopening a hit renews its visit in place");
+			await backToTheEnd(browser);
+			await browser.back();
+			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
+			await browser.wait(restoredTo(prior));
+			await browser.forward();
+			await browser.wait(`document.querySelector('[data-coding-session="${w.deployFix}"] [data-transcript-scroller]') &&
+				${END_DISTANCE} < 4`);
+			// A second result in the same conversation changes the destination without replacing the session frame.
+			await pick(browser, newest, NEEDLE);
+			await browser.back();
+			await browser.wait(
+				`location.pathname.endsWith("/~entry/${oldest.entry}") && ${SCROLLER} && ${END_DISTANCE} < 4`,
+			);
+			await server.host.root(async (ctx) => {
+				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+				await writer.answer({ text: "An answer after restoring the end.", at: 3_000_000 }, ctx);
+			}, context);
+			await browser.wait(
+				`document.querySelector('[data-transcript]').textContent.includes("An answer after restoring the end.") &&
+					${END_DISTANCE} < 4`,
+			);
+			await browser.forward();
+			await browser.wait(`location.pathname.endsWith("/~entry/${newest.entry}")`);
+			assert.equal(
+				await browser.evaluate("document.querySelector('[data-transcript]').dataset.transcript"),
+				ROOT_CONVERSATION,
+			);
+			await pick(browser, oldest, NEEDLE);
+			await browser.wait('document.querySelector("[data-coding-title-mark]") !== null');
+			const hitTop = await browser.evaluate<number>(`${SCROLLER}.scrollTop`);
+			await wheel(browser, 340);
+			await browser.wait(`${SCROLLER}.scrollTop > ${hitTop} + 300 && ${END_DISTANCE} > 500`);
+			await rest(browser);
+			const reading = await browser.evaluate<ScrollAnchor | null>(TOP_ANCHOR);
+			assert.ok(reading);
+			const beforeMain = await browser.evaluate(HERE);
+			await asAgents(
+				server.host,
+				w.deployFix,
+				(agent, ctx) => agent.setMain!({ conversation: branch }, ctx),
+				context,
+			);
+			await browser.wait(`document.querySelector('[data-transcript="${ROOT_CONVERSATION}"]') !== null &&
+				document.querySelector('[data-coding-title-mark]') === null`);
+			await frames(browser);
+			assert.equal(await browser.evaluate(HERE), beforeMain);
+			assert.ok(await browser.evaluate(restoredTo(reading)), "the former main keeps the same visible row");
+			await browser.click('[aria-label="Clear search"]');
+			await browser.type(INPUT, "separatebranch");
+			await pick(browser, branchHit, "separatebranch");
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens a hit in a session that is the root of Coding", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		try {
+			const { browser, server } = w.page;
+			await server.host.root(async (ctx) => {
+				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+				await writer.answer({ text: NEEDLE, at: 1_000_000 }, ctx);
+			}, context);
+			const [hit] = await indexed(w, NEEDLE, 1);
+			assert.ok(hit);
+			await w.store(async (store, ctx) => {
+				await store.setOpensWith(
+					{ workspace: w.p3, opensWith: { kind: "app", app: ids.view("pi.home.app") } },
+					ctx,
+				);
+				await store.setOpensWith({ workspace: w.deployFix, opensWith: { kind: "app", app: CodingApp } }, ctx);
+			});
+			await w.page.open(w.at([w.pi, w.loose]));
+			await browser.type(INPUT, NEEDLE);
+			await browser.wait(`document.querySelectorAll('${HIT}').length === 1`);
+			await pick(browser, hit, NEEDLE);
+			const address = await browser.evaluate<string>(HERE);
+			assert.ok(address.startsWith(`/w/${w.pi}/${w.p3}/${w.deployFix}/-/`));
+			await w.page.open(address);
+			await browser.wait(
+				`document.querySelector('[data-reveal-entry="${hit.entry}"]')?.textContent.includes("${NEEDLE}")`,
+			);
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector('[data-coding-start]') !== null`);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("taps and re-picks an old named subagent hit in a short phone drawer", async () => {
+		const w = await codingWorld({ ...PHONE, width: 375, height: 480 }, "dark", "owner", [ANSWER]);
+		try {
+			const { browser, server } = w.page;
+			const title = "W".repeat(125);
+			await w.store((store, ctx) => store.renameWorkspace({ workspace: w.deployFix, name: title }, ctx));
+			const branch = await server.host.root(async (ctx) => {
+				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+				const conversation = await writer.branch({}, ctx);
+				await asAgents(
+					server.host,
+					w.deployFix,
+					(agent, actx) => agent.addAgent!({ conversation, name: "Reviewer" }, actx),
+					ctx,
+				);
+				await writer.answer({ text: "opalreview from the Reviewer", conversation, at: 1_000_000 }, ctx);
+				for (let i = 1; i <= 105; i++)
+					await writer.answer({ text: `Ordinary review line ${i}.`, conversation, at: 1_000_000 + i }, ctx);
+				return conversation;
+			}, context);
+			const [hit] = await indexed(w, "opalreview", 1);
+			assert.ok(hit && hit.conversation === branch);
+			assert.equal(hit.place.title, title);
+			const start = w.at([w.pi, w.loose]);
+			const drawer = "[data-coding-drawer]";
+			const drawerClosed = `document.querySelector("${drawer}") === null`;
+			const openDrawer = async () => {
+				await browser.click("[data-coding-rail-open]");
+				await browser.settled(drawer);
+			};
+			await w.page.open(start);
+			const before = (await browser.history()).index;
+			await openDrawer();
+			await browser.type(INPUT, "opalreview");
+
+			const link = hitLink(hit);
+			await browser.wait(`document.querySelector(${JSON.stringify(link)}) !== null`);
+			const geometry = await browser.evaluate<{
+				hitRight: number;
+				timeRight: number;
+				ellipsized: boolean;
+				excerptVisible: boolean;
+			}>(`(() => {
+				const hit = document.querySelector(${JSON.stringify(link)});
+				const title = hit.querySelector("[data-coding-search-title]");
+				const time = hit.querySelector("[data-coding-search-time]");
+				const excerpt = hit.querySelector("[data-coding-search-excerpt]");
+				const { left, top, height } = excerpt.getBoundingClientRect();
+				return { hitRight: hit.getBoundingClientRect().right, timeRight: time.getBoundingClientRect().right,
+					ellipsized: title.scrollWidth > title.clientWidth && getComputedStyle(title).textOverflow === 'ellipsis',
+					excerptVisible: excerpt.contains(document.elementFromPoint(left + 1, top + height / 2)) };
+			})()`);
+			assert.ok(geometry.timeRight <= geometry.hitRight, "the timestamp fits inside the result");
+			assert.ok(geometry.ellipsized, "the long title ellipsizes");
+			assert.ok(geometry.excerptVisible, "the rail link leaves room for the excerpt");
+
+			await pick(browser, hit, "opalreview from the Reviewer");
+			await browser.wait(drawerClosed);
+			const destination = await browser.evaluate(HERE);
+			assert.equal((await browser.history()).index, before + 1);
+			assert.match(
+				await browser.evaluate<string>('document.querySelector("[data-subagent-name]").textContent'),
+				/Reviewer/,
+			);
+			assert.ok(await browser.evaluate('document.activeElement?.closest("[data-composer]") === null'));
+
+			await backToTheEnd(browser);
+			await openDrawer();
+			await pick(browser, hit, "opalreview from the Reviewer");
+			await browser.wait(drawerClosed);
+			assert.equal(await browser.evaluate(HERE), destination);
+			assert.equal((await browser.history()).index, before + 1, "re-picking uses the existing history entry");
+			await browser.back();
+			await browser.wait(`${HERE} === ${JSON.stringify(start)} && ${drawerClosed}`);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a viewer finds and opens only readable messages, and a revoked stale hit becomes unavailable", async () => {
+		const w = await codingWorld(DESKTOP, "light", "guest", [ANSWER]);
+		try {
+			const { browser, server } = w.page;
+			await server.host.root(async (ctx) => {
+				for (const session of [w.deployFix, w.loose]) {
+					const writer = await ctx.get(TranscriptAnswer, { session });
+					await writer.answer({ text: "tourmaline permissions fixture" }, ctx);
+				}
+			}, context);
+			const hits = await indexed(w, "tourmaline", 2);
+			const readable = hits.find((hit) => hit.session === w.deployFix);
+			assert.ok(readable);
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await browser.type(INPUT, "tourmaline");
+			await pick(browser, readable, "tourmaline permissions fixture");
+			assert.equal(await browser.evaluate(`document.querySelectorAll('${HIT}').length`), 1);
+			assert.equal(await browser.evaluate('document.querySelector("[data-composer]") === null'), true);
+			await browser.back();
+			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.p3, w.deployFix]))}`);
+			const thing = await agentThingOf(server.host, w.deployFix, context);
+			await w.store((store, ctx) =>
+				store.setRole(
+					{
+						workspace: w.deployFix,
+						thing,
+						party: { kind: "person", person: w.page.as.person },
+						role: "none",
+						source: BY,
+						by: BY,
+					},
+					ctx,
+				),
+			);
+			await browser.wait('document.querySelector("[data-transcript-scroller]") === null');
+			const stale = hitLink(readable);
+			assert.ok(await browser.evaluate(`!!document.querySelector(${JSON.stringify(stale)})`));
+			await browser.click(stale);
+			await browser.wait(
+				`location.pathname.endsWith("/~entry/${readable.entry}") && document.body.textContent.includes("Not available")`,
+			);
+			assert.equal(await browser.evaluate('document.querySelector("[data-reveal-entry]") === null'), true);
+			assert.equal(await browser.evaluate('document.querySelector("[data-transcript-scroller]") === null'), true);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("reload restores the visible committed row inside a manually loaded gap", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		try {
+			const { browser, server } = w.page;
+			await server.host.root(async (ctx) => {
+				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+				await writer.answer({ text: "gapchartreuse", at: 1_000_000 }, ctx);
+				for (let i = 1; i <= 275; i++) await writer.answer({ text: `Review line ${i}.`, at: 1_000_000 + i }, ctx);
+			}, context);
+			const [hit] = await indexed(w, "gapchartreuse", 1);
+			assert.ok(hit);
+			await w.page.open(w.at([w.pi, w.loose]));
+			await browser.type(INPUT, "gapchartreuse");
+			await pick(browser, hit, "gapchartreuse");
+			const seek = (predicate: string) =>
+				browser.evaluate<boolean>(`(async () => {
+				const scroller = document.querySelector('[data-transcript-scroller]');
+				scroller.scrollTop = 0;
+				for (let i = 0; i < 80; i++) {
+					await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+					const goal = [...scroller.querySelectorAll('[data-scroll-anchor]')].find(row => ${predicate});
+					if (goal) { goal.scrollIntoView({block: 'start'}); return true; }
+					scroller.scrollTop += scroller.clientHeight / 2;
+				}
+				return false;
+			})()`);
+			assert.ok(await seek("row.querySelector('[data-transcript-gap] button')"));
+			await browser.click("[data-transcript-gap] button");
+			await browser.wait('!document.body.textContent.includes("Loading earlier")');
+			assert.ok(await seek('row.textContent.includes("Review line 85.")'));
+			await browser.wait(`${TOP_ANCHOR}?.text.includes("Review line 85.")`);
+			const saved = await browser.evaluate<ScrollAnchor>(TOP_ANCHOR);
+			await browser.reload();
+			await browser.wait(restoredTo(saved));
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a hit below a long input's clamp can be read in the transcript", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		try {
+			const { browser, server } = w.page;
+			await server.host.root(async (ctx) => {
+				const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+				await writer.input(
+					{
+						text: `${"A line before the match.\n".repeat(30)}clampedchartreuse`,
+						author: { kind: "person", person: w.page.as.person, name: "Reader" },
+					},
+					ctx,
+				);
+			}, context);
+			const [hit] = await indexed(w, "clampedchartreuse", 1);
+			assert.ok(hit);
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await browser.wait('document.querySelector("[data-transcript-user] [data-truncated]:not([data-expanded])")');
+			await browser.type(INPUT, "clampedchartreuse");
+			await browser.click(hitLink(hit));
+			const expanded = `[data-reveal-entry="${hit.entry}"] [data-truncated][data-expanded]`;
+			await browser.wait(`document.querySelector(${JSON.stringify(expanded)})`);
+			const phraseInView = `(() => {
+				const text = document.querySelector(${JSON.stringify(expanded)});
+				const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+				for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+					const match = 'clampedchartreuse';
+					const start = node.textContent.indexOf(match);
+					if (start < 0) continue;
+					const range = document.createRange();
+					range.setStart(node, start);
+					range.setEnd(node, start + match.length);
+					const clip = text.getBoundingClientRect();
+					const scroller = text.closest('[data-transcript-scroller]');
+					const view = scroller.getBoundingClientRect();
+					const phrase = range.getBoundingClientRect();
+					if (phrase.bottom > clip.bottom + 1) return false;
+					if (phrase.bottom > view.bottom) {
+						scroller.scrollTop += phrase.bottom - view.bottom + 8;
+						return false;
+					}
+					return phrase.height > 0 && phrase.top >= view.top;
+				}
+				return false;
+			})()`;
+			await browser.wait(phraseInView);
+			await browser.click(`[data-reveal-entry="${hit.entry}"] button[aria-expanded="true"]`);
+			await browser.wait(`!document.querySelector(${JSON.stringify(expanded)})`);
+			await browser.click(hitLink(hit));
+			await browser.wait(`document.querySelector(${JSON.stringify(expanded)})`);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});

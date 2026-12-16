@@ -1,0 +1,6 @@
+{
+	"name": "pi.docs",
+	"title": "Docs",
+	"description": "Tells every agent what Pi and Pi Roam are, and lets it read Pi Roam's docs and every plugin's.",
+	"icon": "description"
+}

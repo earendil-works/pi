@@ -63,7 +63,7 @@ const PROVIDER_MODEL_PAIRS: ProviderModelPair[] = [
 		label: "openai-completions-gpt-4o-mini",
 		apiOverride: "openai-completions",
 	},
-	{ provider: "openai", model: "gpt-5-mini", label: "openai-responses-gpt-5-mini" },
+	{ provider: "openai", model: "gpt-5.4-mini", label: "openai-responses-gpt-5.4-mini" },
 	{ provider: "azure", model: "gpt-4o-mini", label: "azure-gpt-4o-mini" },
 	// OpenAI Codex
 	{ provider: "openai-codex", model: "gpt-6.1-sol", label: "openai-codex-gpt-6.1-sol" },

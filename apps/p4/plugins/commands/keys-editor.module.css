@@ -1,0 +1,216 @@
+/*
+ * The keys editor (keys-editor.tsx, command-list.tsx, command-keys.tsx, keys-json.tsx), in its section's pane. At its
+ * top, kept there while the commands scroll under it on the pane's own colour: the search (or the one command shown)
+ * and the file tools' ⋯, a failure of theirs under them. Then the commands in groups, each under its plugin's small
+ * heading, the groups set apart by room above each heading: on a desktop a command a row of four columns as a
+ * setting's, its title over the first two (on the line of its first key), its keys in the last; each key a line of its
+ * caps, its source and ×, the first ending with +, so the acts stand in columns at the end, × and + shown on the row a
+ * pointer is over (or the focus is in); a hairline between two rows where their text starts and ends. On a phone the
+ * kit's rows, a command's caps at the end. Elanor's tokens only.
+ */
+.editor {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The search and the tools at the top of the scrolling pane, the commands passing under them. */
+.bar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	background: var(--semantic-color-background-canvas);
+}
+
+/* A read or a copy that failed: under the search and the tools, across both. */
+.bar > [data-error-line] {
+	grid-column: 1 / -1;
+}
+
+.search {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.field {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+/* A plugin's commands under its heading; the groups set apart by room above each heading, no line. */
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.group + .group {
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+
+/* A desktop's group: one grid of four columns, its rows stacked with no gap, a list's own marks gone. */
+.commands.commands {
+	row-gap: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.command.command {
+	position: relative;
+	align-items: start;
+	row-gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.command + .command::before {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	content: "";
+	pointer-events: none;
+}
+
+/* A command's title, on the line of its first key: as far down as a key's line centres its text. */
+.title {
+	padding-block-start: calc((var(--semantic-dimension-size-medium) - 1lh) / 2);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* A key being added takes the row's whole width under the title: room for the field and its hint. */
+.keysCell:has([data-key-form]) {
+	grid-column: 1 / -1;
+}
+
+/*
+ * A command's keys, on one grid: caps | source | × | +, a line a key (its element only groups it: `display: contents`),
+ * so the × and the + stand in columns at the end; what is no key's line spans the grid.
+ */
+.keys {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small) var(--semantic-dimension-space-gap-x-small);
+}
+
+.keys > :not(.key) {
+	grid-column: 1 / -1;
+}
+
+/* In a command's sheet (a phone's) the lines start where the sheet's rows' text does. */
+[data-key-sheet] .keys {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.key {
+	display: contents;
+}
+
+.source,
+.removed,
+.noKey {
+	min-block-size: var(--semantic-dimension-size-medium);
+	align-content: center;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	/* A word wraps whole, never cut: the column is narrow. */
+	overflow-wrap: normal;
+}
+
+.remove {
+	grid-column: 3;
+}
+
+.add {
+	grid-column: 4;
+}
+
+/* "No key" over the caps, the source and the × column, its + after them. */
+.noKey {
+	grid-column: 1 / 4;
+}
+
+/* A removed key's line, its Restore at the end. */
+.removed {
+	grid-column: 1 / 3;
+}
+
+.restore.restore {
+	grid-column: 3 / -1;
+	justify-self: end;
+}
+
+/* "Also on: …": its own line under the key. */
+.also {
+	grid-column: 1 / -1;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: normal;
+}
+
+.reveal {
+	transition: opacity var(--semantic-transition-fade);
+}
+
+/*
+ * With a pointer that hovers, a desktop row's × and + show while the row is hovered or holds the focus, so the keys
+ * read clear; still there to the keyboard (the focus shows them) and on a phone (a command's sheet).
+ */
+@media (hover: hover) and (pointer: fine) {
+	.command:not(:hover, :focus-within) .reveal {
+		opacity: 0;
+	}
+}
+
+/* A command's Reset, and a form's buttons: at the end of a line of their own. */
+.acts {
+	display: flex;
+	align-items: center;
+	justify-content: end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/*
+ * The section's key caps: a row's content beside its source (ui-secondary, 14 px), so Elanor's code type at that size,
+ * not its smaller one for keys in running text, menus and tooltips. On the caps and each key (key-caps.tsx).
+ */
+.keyCaps {
+	font: var(--semantic-typography-code-primary);
+}
+
+/* A phone row's keys: every key's caps side by side, wrapping where the row is short of room. */
+.caps {
+	display: inline-flex;
+	flex-wrap: wrap;
+	justify-content: end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* A key being added, and the file tools' forms. */
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* Import's file field: picked through its menu item, never shown. */
+.file {
+	display: none;
+}
+
+/* A control the editor draws itself, on a phone: a full touch target (48 px, Elanor's x-large size). */
+@media (width < 48rem) {
+	.touch {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+}

@@ -1,57 +1,95 @@
-// The page's view host and leaving for a workspace (`view-host.ts`), in a browser on the test app
-// (`test/plugins/test-app/`, its opening probe): `openTarget` of a workspace on the shown path navigates at once, a
-// prefix of the path; one off the path navigates once `Locate` answered, with its full path; inside an app it names the
-// app the move goes to (`appOfMove`: an app named by `?app=`
-// hands over to the app the target's path picks through Opens with, else stays), a view asked named only where the move
-// leaves the app; outside no choice is written and the page host resolves it in place; a newer call drops a pending
-// one, and so do Back (its late answer moves nothing), Back from a sheet over the same screen that asked it, and any
-// first departure from its entry, even when the page comes back to it; a denied target shows "Not available" in place,
-// with no history move, until the next move to another screen, and Back or Forward to its entry shows the page again;
-// `useOpenWorkspace` keeps no app, and a workspace denied or gone shows "Not available" in place. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The page's moves to a target (`useLinks().open` and `replace` with no view host above, `view-host.ts`), in a browser
+// on the test app (`test/plugins/test-app/`, its opening probe): a workspace on the shown path opens at once at its
+// full address, a prefix of the path (one push, no read); one off the path opens through its arrival address, replaced
+// in place once its `Locate` answered (one push, one replace); inside an app it goes to the app the rule of arrivals
+// names (a workspace's own Opens with's app, else the drawing app, also one the switcher named); a view asked is named
+// outright; outside an app no choice is written and the page resolves it in place; a target asked from a sheet takes
+// the sheet's entry; a denied target shows Not available at its arrival address, Back returning; `replace` moves the
+// same way with no history step; the Settings face goes in the drawing app's declared Settings piece, else the generic
+// face, a person's (none) naming no choice; the target's defaults (`default`) name no app. The links themselves and
+// their arrival: `test/app-links.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
-import { eventually } from "../../../test/until.ts";
-import { gatedFrames, gateFrames, heldFrames, recordFrames, releaseFrames, sentFrames } from "./page-world.ts";
-import { at, historyMoves, paging, pathTo, recordHistory } from "./test-app-page.ts";
+import { at, historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
+import { paging } from "../../../test/test-app-page.ts";
 
 const HAS_APP = `document.querySelector("[data-app]") !== null`;
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;
 
-/** Types `id` into the opening probe and presses `button` (`open-target`, `open-view` or `go-to`). */
-async function opening(page: OpenedPage, button: "open-target" | "open-view" | "go-to", id: string): Promise<void> {
+/** Types `id` into the opening probe and presses `button`. */
+async function opening(
+	page: OpenedPage,
+	button: "open-target" | "replace-target" | "open-view" | "go-to",
+	id: string,
+): Promise<void> {
 	await page.browser.evaluate(`document.querySelector("[data-open-id]").value = ""`);
 	await page.browser.type("[data-open-id]", id);
 	await page.browser.click(`[data-${button}]`);
 }
 
-describe("the page's view host", { skip: BROWSER_SKIP }, () => {
-	it("opens a workspace on the shown path at once, keeping the app", async () => {
+/** The history moves `page` makes from now on, after `act`. */
+async function movesOf(page: OpenedPage, act: () => Promise<void>): Promise<readonly string[]> {
+	const before = (await historyMoves(page)).length;
+	await act();
+	return (await historyMoves(page)).slice(before);
+}
+
+describe("the page's moves", { skip: BROWSER_SKIP }, () => {
+	it("open a workspace on the shown path at once, keeping the app: one push, no read", async () => {
 		await paging("anna", async (page, { pi, A, C }) => {
-			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
-			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 			await recordHistory(page);
-			await page.browser.reload();
-			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
-			await opening(page, "open-target", A);
-			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
-			assert.deepEqual(await historyMoves(page), ["pushState"]);
-		});
-	});
-
-	it("opens one off the path with the full path Locate answers, keeping the app", async () => {
-		await paging("anna", async (page, { pi, A, C, O }) => {
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
-			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
-			await opening(page, "open-target", O);
-			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			await page.browser.wait(HAS_APP);
+			const moves = await movesOf(page, async () => {
+				await opening(page, "open-target", A);
+				await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			});
+			assert.deepEqual(moves, ["pushState"]);
 		});
 	});
 
-	it("names no choice outside an app: the page host resolves it in place", async () => {
+	it("open one off the path through its arrival address, keeping the app: one push, one replace", async () => {
+		await paging("anna", async (page, { pi, A, C, O }) => {
+			await recordHistory(page);
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
+			await page.browser.wait(HAS_APP);
+			const moves = await movesOf(page, async () => {
+				await opening(page, "open-target", O);
+				await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			});
+			assert.deepEqual(moves, ["pushState", "replaceState"]);
+		});
+	});
+
+	it("replace the entry the same ways, with no history step", async () => {
+		await paging("anna", async (page, { pi, A, C, O }) => {
+			await recordHistory(page);
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
+			await page.browser.wait(HAS_APP);
+			const entries = (await page.browser.history()).urls.length;
+			const onPath = await movesOf(page, async () => {
+				await opening(page, "replace-target", A);
+				await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			});
+			assert.deepEqual(onPath, ["replaceState"], "on the shown path: in place at once");
+			await page.browser.wait(HAS_APP);
+			const offPath = await movesOf(page, async () => {
+				await opening(page, "replace-target", O);
+				await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			});
+			assert.deepEqual(
+				offPath,
+				["replaceState", "replaceState"],
+				"off it: the arrival address, then its resolution",
+			);
+			assert.equal((await page.browser.history()).urls.length, entries, "no history step");
+		});
+	});
+
+	it("name no choice outside an app: the page resolves it in place", async () => {
 		await paging("anna", async (page, { pi, A, C, N }) => {
 			await page.open(pathTo([pi, A, C], "?view=p4-test-app.child"));
 			await page.browser.wait(`document.querySelector("[data-child-own]") !== null`);
@@ -63,191 +101,9 @@ describe("the page's view host", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("drops a pending call for a newer one, also one that waits itself", async () => {
-		await paging("anna", async (page, { pi, A, C, N, O }) => {
-			await recordFrames(page);
+	it("open a target asked from a sheet once its path is in, the sheet's entry taken", async () => {
+		await paging("anna", async (page, { pi, A, C, N }) => {
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
-			await page.browser.wait(HAS_APP);
-			// N's path and then O's wait for their `Locate`: both off the shown path.
-			await gateFrames(page, "pi.things.locate");
-			await opening(page, "open-target", N);
-			await gatedFrames(page);
-			await opening(page, "open-target", O);
-			// The dropped call releases its `Locate` unanswered: the release queues behind the gated hold.
-			const [dropped] = await heldFrames(page);
-			if (dropped?.kind !== "hold") throw new Error("the gate holds no Locate hold first");
-			await eventually(
-				() => heldFrames(page),
-				(frames) => frames.some((frame) => frame.kind === "release" && frame.id === dropped.id),
-			).catch(() => {
-				throw new Error("the dropped call's Locate was never released unanswered");
-			});
-			await releaseFrames(page);
-			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
-			const { urls } = await page.browser.history();
-			assert.equal(urls.filter((url) => url.includes(N)).length, 0, urls.join());
-		});
-	});
-
-	it("shows a denied target Not available in place, with no history move, until the next navigation", async () => {
-		await paging("anna", async (page, { pi, A, C, secret }) => {
-			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
-			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
-			const before = await page.browser.history();
-			await opening(page, "open-target", secret);
-			await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
-			assert.equal(
-				await page.browser.evaluate("location.pathname + location.search"),
-				pathTo([pi, A, C], "?app=p4-test-app.app"),
-			);
-			assert.deepEqual((await page.browser.history()).urls, before.urls);
-			await page.open(pathTo([pi, A], "?app=p4-test-app.app"));
-			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.focus === ""`);
-		});
-	});
-});
-
-describe("the page's view host across history moves", { skip: BROWSER_SKIP }, () => {
-	// Opus, round 1, M1: the refusal was kept by the entry's key, so Back to the entry showed it again.
-	it("ends a refusal's Not available at the next move, and Back to its entry shows the page again", async () => {
-		await paging("anna", async (page, { pi, A, C, secret }) => {
-			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
-			await page.browser.wait(HAS_APP);
-			await opening(page, "open-target", A);
-			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
-			await page.browser.back();
-			await at(page, pathTo([pi, A, C], "?app=p4-test-app.app"));
-			await page.browser.wait(HAS_APP);
-			await opening(page, "open-target", secret);
-			await page.browser.wait(NOT_AVAILABLE);
-			await page.browser.forward();
-			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
-			await page.browser.wait(HAS_APP);
-			await page.browser.back();
-			await at(page, pathTo([pi, A, C], "?app=p4-test-app.app"));
-			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.focus === ${JSON.stringify(`w.${C}`)}`);
-		});
-	});
-
-	// Astra, round 1, must 2: the same refusal coming back as Forward revisited its entry.
-	it("shows no refusal when Forward revisits the entry it was shown on", async () => {
-		await paging("anna", async (page, { pi, A, C }) => {
-			const start = pathTo([pi, A, C], "?app=p4-test-app.app");
-			const tab = pathTo([pi, A, C], "/-/t2?app=p4-test-app.app");
-			await page.open(start);
-			await page.browser.click(`[data-tab-go="t2"]`);
-			await at(page, tab);
-			await opening(page, "open-target", "missing-id");
-			await page.browser.wait(NOT_AVAILABLE);
-			await page.browser.back();
-			await at(page, start);
-			await page.browser.wait(HAS_APP);
-			await page.browser.forward();
-			await at(page, tab);
-			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.tab === "t2"`);
-			assert.equal(await page.browser.evaluate(NOT_AVAILABLE), false);
-		});
-	});
-
-	// Astra, round 1, must 1: a late answer pushed its target after Back, dropping the forward entry.
-	it("drops a pending open at Back: its late answer moves nothing, its hold released", async () => {
-		await paging("anna", async (page, { pi, A, C, N }) => {
-			await recordFrames(page);
-			const start = pathTo([pi, A, C], "?app=p4-test-app.app");
-			await page.open(start);
-			await page.browser.click(`[data-tab-go="t2"]`);
-			await at(page, pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
-			await gateFrames(page, "pi.things.locate");
-			await opening(page, "open-target", N);
-			await gatedFrames(page);
-			const [pending] = await heldFrames(page);
-			if (pending?.kind !== "hold") throw new Error("the gate holds no Locate hold first");
-			await page.browser.back();
-			await at(page, start);
-			await releaseFrames(page);
-			await eventually(
-				() => sentFrames(page),
-				(frames) => frames.some((frame) => frame.kind === "release" && frame.id === pending.id),
-			).catch(() => {
-				throw new Error("the dropped open's Locate was never released");
-			});
-			// Two frames: whatever the answer would have done is done.
-			await page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
-			assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
-			// The forward entry stays: nothing pushed over it.
-			const { urls } = await page.browser.history();
-			assert.ok(urls.at(-1)?.endsWith(pathTo([pi, A, C], "/-/t2?app=p4-test-app.app")), urls.join());
-		});
-	});
-});
-
-describe("the page's view host and a sheet over the screen", { skip: BROWSER_SKIP }, () => {
-	// A sheet shares its screen's id, so Back from it is no move to another screen: the entry it was asked from goes.
-	it("drops a pending open asked from a sheet at Back: its late answer moves nothing", async () => {
-		await paging("anna", async (page, { pi, A, C, N }) => {
-			await recordFrames(page);
-			const start = pathTo([pi, A, C], "?app=p4-test-app.app");
-			await page.open(start);
-			await page.browser.wait(HAS_APP);
-			await page.browser.click("[data-probe-sheet-open]");
-			await page.browser.wait(`document.querySelector("[data-probe-sheet]") !== null`);
-			await gateFrames(page, "pi.things.locate");
-			await page.browser.type("[data-probe-sheet] [data-open-id]", N);
-			await page.browser.click("[data-probe-sheet] [data-open-target]");
-			await gatedFrames(page);
-			const [pending] = await heldFrames(page);
-			if (pending?.kind !== "hold") throw new Error("the gate holds no Locate hold first");
-			await page.browser.back();
-			await page.browser.wait(`document.querySelector("[data-probe-sheet]") === null`);
-			await at(page, start);
-			await releaseFrames(page);
-			await eventually(
-				() => sentFrames(page),
-				(frames) => frames.some((frame) => frame.kind === "release" && frame.id === pending.id),
-			).catch(() => {
-				throw new Error("the dropped open's Locate was never released");
-			});
-			// Two frames: whatever the answer would have done is done.
-			await page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
-			assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
-		});
-	});
-
-	// Astra, coding round-1 recheck: leaving the entry and coming back to it before the answer still drops the open.
-	it("drops a pending open at the first departure from its entry, also when the page comes back to it", async () => {
-		await paging("anna", async (page, { pi, A, C, N }) => {
-			await recordFrames(page);
-			const start = pathTo([pi, A, C], "?app=p4-test-app.app");
-			await page.open(start);
-			await page.browser.wait(HAS_APP);
-			await gateFrames(page, "pi.things.locate");
-			await page.browser.type("[data-open-id]", N);
-			await page.browser.click("[data-open-target]");
-			await gatedFrames(page);
-			const [pending] = await heldFrames(page);
-			if (pending?.kind !== "hold") throw new Error("the gate holds no Locate hold first");
-			// A sheet over the same screen: another entry; Back returns to the open's own entry.
-			await page.browser.click("[data-probe-sheet-open]");
-			await page.browser.wait(`document.querySelector("[data-probe-sheet]") !== null`);
-			await page.browser.back();
-			await page.browser.wait(`document.querySelector("[data-probe-sheet]") === null`);
-			await at(page, start);
-			await releaseFrames(page);
-			await eventually(
-				() => sentFrames(page),
-				(frames) => frames.some((frame) => frame.kind === "release" && frame.id === pending.id),
-			).catch(() => {
-				throw new Error("the dropped open's Locate was never released");
-			});
-			await page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
-			assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
-		});
-	});
-
-	it("opens a target asked from a sheet once its path is in, the sheet's entry taken", async () => {
-		await paging("anna", async (page, { pi, A, C, N }) => {
-			const start = pathTo([pi, A, C], "?app=p4-test-app.app");
-			await page.open(start);
 			await page.browser.wait(HAS_APP);
 			const before = (await page.browser.history()).index;
 			await page.browser.click("[data-probe-sheet-open]");
@@ -259,11 +115,25 @@ describe("the page's view host and a sheet over the screen", { skip: BROWSER_SKI
 			assert.equal((await page.browser.history()).index, before + 1);
 		});
 	});
+
+	it("show a denied target Not available at its arrival address; Back returns", async () => {
+		await paging("anna", async (page, { pi, A, C, secret }) => {
+			const start = pathTo([pi, A, C], "?app=p4-test-app.app");
+			await page.open(start);
+			await page.browser.wait(HAS_APP);
+			await opening(page, "open-target", secret);
+			await at(page, `/at/w/${secret}?from=p4-test-app.app`);
+			await page.browser.wait(NOT_AVAILABLE);
+			await page.browser.back();
+			await at(page, start);
+			await page.browser.wait(HAS_APP);
+		});
+	});
 });
 
-describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
+describe("the page's moves to a Settings face", { skip: BROWSER_SKIP }, () => {
 	// Mario's screenshot: the game lab's ⚙ opened its Settings as a page no app drew ("Apps ▾").
-	it("stays in an app that shows Settings faces itself; its place's /settings address is replaced by it", async () => {
+	it("stay in an app that shows Settings faces itself, also one drawing a place its path gives another", async () => {
 		await paging("anna", async (page, { pi, A, C, N, M }) => {
 			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await page.browser.wait(HAS_APP);
@@ -277,12 +147,7 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 			assert.equal((await page.browser.history()).index, before + 1);
 			await page.browser.back();
 			await at(page, pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
-			await page.open(pathTo([pi, A, N, M], "/settings"));
-			const loaded = (await page.browser.history()).index;
-			await at(page, pathTo([pi, A, N, M], "/-/settings?app=p4-test-app.nested"));
-			assert.equal((await page.browser.history()).index, loaded, "replaced in place");
-			// Drawing a place its path gives another app (the switcher's view of C, under A's test app): the Settings face
-			// opened there stays in the app drawing the page.
+			// The switcher's view of C in the nested app (A's path gives the test app): its Settings stay in the nested app.
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.nested"));
 			await page.browser.wait(HAS_APP);
 			await page.browser.type("[data-open-id]", C);
@@ -292,7 +157,7 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Astra, round 1, must 4: a person or a group has no Settings face; asked for, it opens naming no choice.
-	it("opens a workspace's Settings face, and a person, which has none, naming no choice", async () => {
+	it("open the generic face from an app declaring none, and a person, which has none, naming no choice", async () => {
 		await paging("anna", async (page, { pi, A, C }, writes) => {
 			const pat = await writes.person("Pat", ids.workspace(A));
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
@@ -305,7 +170,7 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 			await page.browser.type("[data-open-id]", A);
 			await page.browser.type("[data-open-person]", pat);
 			await page.browser.click("[data-open-settings]");
-			// No choice named: the page resolves it, A's app (its Opens with) drawing the person.
+			// No Settings face for a person: the drawing app stays, as for any person.
 			await at(page, pathTo([pi, A], `/p/${pat}?app=p4-test-app.app`));
 			await page.browser.wait(
 				`document.querySelector("[data-app]")?.dataset.focus === ${JSON.stringify(`p.${A}.${pat}`)}`,
@@ -314,10 +179,10 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
-describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
-	// A place opens in its own app: an app hands over to the app the target's path picks, also one the switcher showed
-	// the place in (no sticky pick).
-	it("hands over to the app the place's path picks, from any app; a view asked only where the move leaves the app", async () => {
+describe("the page's moves inside an app", { skip: BROWSER_SKIP }, () => {
+	// One rule for moves and links: a workspace whose own Opens with names an app opens in it; anything else stays in the
+	// app drawing the page, also one the switcher named.
+	it("hand over to the app the place's own Opens with names, else stay; a view asked is named outright", async () => {
 		await paging("anna", async (page, { pi, A, C, N, M, O, person }, writes) => {
 			// Below N (opening with the nested app) a workspace opening with the test app: the move goes there.
 			const deeper = await writes.workspace("Deeper app", ids.workspace(N), ids.kind("p4-test-app.app"));
@@ -336,53 +201,35 @@ describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
 			// A, above N, opens with the test app: the nested app hands over to it.
 			await opening(page, "open-target", A);
 			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
-			// The global app, as the switcher shows C in it: the next move hands over to the app O's path picks (A's).
+			// The global app, as the switcher shows C in it: O has no Opens with of its own (A's above it doesn't count), so
+			// the move stays in the global app.
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
 			await page.browser.wait(HAS_APP);
 			await opening(page, "open-target", O);
-			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A, O], "?app=p4-test-app.global"));
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(HAS_APP);
-			// The workspace: nothing on its path picks an app, the test app (A's) stays, and can't show it.
+			// The workspace: no Opens with of its own, the test app stays, and can't show it.
 			await opening(page, "open-target", place);
 			await at(page, pathTo([pi, place], "?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-things-app-cannot-show]") !== null`);
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(HAS_APP);
-			// A view asked: kept in the app where the move stays, the view named where it leaves the app.
+			// A view asked: named outright, whatever draws.
 			await opening(page, "open-view", A);
-			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
-			await page.browser.wait(HAS_APP);
-			await opening(page, "open-view", N);
-			await at(page, pathTo([pi, A, N], "?view=p4-test-app.wide"));
+			await at(page, pathTo([pi, A], "?view=p4-test-app.wide"));
 		});
 	});
-});
 
-describe("useOpenWorkspace", { skip: BROWSER_SKIP }, () => {
-	it("leaves for the workspace's own address, keeping no app; Back returns", async () => {
+	it("go to the target's defaults, keeping no app; Back returns", async () => {
 		await paging("anna", async (page, { pi, A, C, N }) => {
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
-			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
+			await page.browser.wait(HAS_APP);
 			await opening(page, "go-to", N);
-			// No app named: the page host picks the app N's Opens with names.
+			// No app named: the page picks the app N's Opens with names.
 			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
 			await page.browser.back();
 			await at(page, pathTo([pi, A, C], "?app=p4-test-app.global"));
-		});
-	});
-
-	// Astra, round 1, must 3: Go to used a host with no page, so a failed one said nothing.
-	it("shows a workspace denied or gone Not available in place, the address unmoved", async () => {
-		await paging("anna", async (page, { pi, A, C }) => {
-			const start = pathTo([pi, A, C], "?app=p4-test-app.app");
-			await page.open(start);
-			await page.browser.wait(HAS_APP);
-			const before = await page.browser.history();
-			await opening(page, "go-to", "missing-id");
-			await page.browser.wait(NOT_AVAILABLE);
-			assert.equal(await page.browser.evaluate("location.pathname + location.search"), start);
-			assert.deepEqual((await page.browser.history()).urls, before.urls);
 		});
 	});
 });

@@ -1,28 +1,14 @@
-// The AGENTS.md files kind's prompt sections: a heading section (`project_context`), then one section per `AGENTS.md`
-// file keyed by the file's path, on another machine than the server's prefixed with that machine's name
-// (`gpu:/home/ann/AGENTS.md`; `tag: false`: the text is the file tagged with its path), as the worker's loads keep
-// them per location (`loads.ts`: watched, read once and again after a change), so an edited or a new file sends only
-// its own section, and the update the model reads names the file. The nearest AGENTS.md files thing the agent holds
-// decides which files, by its switches, in this order: the server's global file (`serverGlobal`: the file of `~/.pi/p4`
-// on the machine the server and this worker run on, read here directly); the hands' global file (`machineGlobal`: the
-// same folder's through the request's environment, `~` that machine's home, resolved by the environment), only when
-// the hands are another machine (their files another namespace than the server's): on This device it is the server's
-// file, which `serverGlobal` alone decides; then from `/` down to the working folder (`workingFolder`), each folder's
-// file, through the request's environment. A folder's file is the first of pi's names that reads: `AGENTS.override.md`,
-// `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD` (`NAMES`). A name that can't be read as a text file (missing, a
-// folder, unreadable) gives way to the next; a file whose text is empty gives its folder nothing; a byte-order mark is
-// dropped; a folder reached twice on one machine (the same real path: the working folder at or below `~/.pi/p4`, or
-// linked to it) is read once, where it came first. The text is pi's own `project_context`, split by file: the heading
-// line, then each file tagged with its path, globals first, nearest last, no size limit; each file kept with its key,
-// its path, its tagged text and the switch it comes by (`ContextFile`), for the prompt context. The part has a section
-// for every file the loads know in any location (`AgentsLoads.keys`); a conversation's request renders those of its own
-// files and leaves the others out. With none of its own, the heading is left out too, so nothing about AGENTS.md is
-// sent, as pi does. No environment, only
-// the server's file. A thing that goes away keeps its last switches here until the harness gives the part again
-// without it (a reference keeps its last state, plugins.md §7).
+// The AGENTS.md files kind's prompt sections: a heading, then one section per `AGENTS.md` file keyed by its path.
+// A section per file, so an edited or a new file sends only its own section, and the update the model reads names the
+// file. The hands' global file is read only when the hands are another machine: on This device it is the server's
+// file. A folder reached twice on one machine (the same real path) is read once, where it came first. The part has a
+// section for every file the loads know in any location; a request renders only its own, and with none of its own
+// leaves the heading out too, so nothing about AGENTS.md is sent, as pi does. A thing that goes away keeps its last
+// switches here until the harness gives the part again without it (plugins.md §7).
 
 import { type Context, withTicks } from "@earendil-works/p4/v1";
-import type { ExecutionEnv, HeldThing, PromptSection } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv, PromptSection } from "@earendil-works/p4/v1/worker";
+import type { HeldThing } from "@earendil-works/p4/v1/worker/harness";
 import type { AgentsFilesKind, AgentsFilesSwitches } from "./contract.ts";
 import type { AgentsLoads } from "./loads.ts";
 
@@ -35,34 +21,25 @@ export type WatchTarget = Parameters<ExecutionEnv["watch"]>[0][number];
 /** What a section's render gets (Durable's `PromptInput`). */
 type PromptInput = Parameters<PromptSection["render"]>[0];
 
-/** The switch a file comes by. */
-export type AgentsFileSource = keyof AgentsFilesSwitches;
-
-/** One file the section shows: its full path as the folder it was found in names it, its text and its switch. */
+/** One file the section shows: its full path as the folder it was found in names it, and its text. */
 type AgentsFile = {
 	readonly path: string;
 	readonly text: string;
-	readonly source: AgentsFileSource;
 	/** The environment it was read through: which machine it is on. */
 	readonly fs: ExecutionEnv;
 };
 
 /**
- * One file as the prompt gets it: its section's key (its path; see `projectContextFiles`), its full path, its text
- * tagged with that path (its section's text), and the switch it comes by (what the prompt context shows it under).
+ * One file as the prompt gets it: its section's key (its path; see `projectContextFiles`) and its text tagged with that
+ * path (its section's text).
  */
 export type ContextFile = {
 	readonly key: string;
-	readonly path: string;
 	readonly tagged: string;
-	readonly source: AgentsFileSource;
 };
 
 /** A folder to look in (its full path), and the environment that reads it. */
 type Folder = { readonly fs: ExecutionEnv; readonly path: string };
-
-/** A folder to look in, and the switch that asks for it. */
-type SourcedFolder = Folder & { readonly source: AgentsFileSource };
 
 /**
  * The sections of `nearest`, the nearest AGENTS.md files thing the agent holds (`undefined`: none held): the heading,
@@ -125,9 +102,7 @@ export async function projectContextFiles(
 ): Promise<readonly ContextFile[]> {
 	return (await agentsFiles(switches, server, env, context)).map((file) => ({
 		key: file.fs.id === server.id ? file.path : `${machine ?? file.fs.id}:${file.path}`,
-		path: file.path,
 		tagged: tagged(file),
-		source: file.source,
 	}));
 }
 
@@ -153,7 +128,7 @@ export async function watchTargets(
 }
 
 /** The global file's folder on the machine, before `~` is resolved. */
-const GLOBAL_FOLDER = "~/.pi/p4";
+export const GLOBAL_FOLDER = "~/.config/pi";
 
 /** The files `switches` ask for, read on the server's machine and through `env`, in order (see the file's head). */
 async function agentsFiles(
@@ -168,16 +143,7 @@ async function agentsFiles(
 		switches.machineGlobal && env !== undefined && env.id !== server.id ? resolved(env, GLOBAL_FOLDER, context) : [],
 		switches.workingFolder && env !== undefined ? walk(env, context) : [],
 	]);
-	const sourced = (source: AgentsFileSource, folders: readonly Folder[]) =>
-		folders.map((folder): SourcedFolder => ({ ...folder, source }));
-	const folders = await distinct(
-		[
-			...sourced("serverGlobal", serverGlobal),
-			...sourced("machineGlobal", machineGlobal),
-			...sourced("workingFolder", workingFolder),
-		],
-		context,
-	);
+	const folders = await distinct([...serverGlobal, ...machineGlobal, ...workingFolder], context);
 	const found = await Promise.all(folders.map((folder) => fileIn(folder, context)));
 	// A read that failed for the abort counted as no file: the section is not rendered from what was left.
 	context.abortSignal?.throwIfAborted();
@@ -227,16 +193,16 @@ async function distinct<F extends Folder>(folders: readonly F[], context: Contex
 }
 
 /** The names a folder's file may have, the first readable one taken: pi's, in pi's order. */
-const NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];
+export const NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];
 
 /** `folder`'s file: the first of `NAMES` that reads as a text file, its byte-order mark dropped; none: `undefined`. */
-async function fileIn({ fs, path: folder, source }: SourcedFolder, context: Context): Promise<AgentsFile | undefined> {
+async function fileIn({ fs, path: folder }: Folder, context: Context): Promise<AgentsFile | undefined> {
 	for (const name of NAMES) {
 		const path = await fs.joinPath([folder, name], context);
 		if (!path.ok) continue;
 		const read = await fs.readTextFile(path.value, context);
 		if (!read.ok) continue;
-		return { path: path.value, text: read.value.startsWith(BOM) ? read.value.slice(1) : read.value, source, fs };
+		return { path: path.value, text: read.value.startsWith(BOM) ? read.value.slice(1) : read.value, fs };
 	}
 	return undefined;
 }

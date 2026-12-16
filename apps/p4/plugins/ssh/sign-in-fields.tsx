@@ -1,9 +1,6 @@
-// The SSH host's sign-in, chosen in plain words: a Password; Pi's key (its public key with a copy button and the
-// command that adds it on the host, or "Install it with the password": Pi signs in once with a password and adds it);
-// Paste a private key (OpenSSH or PEM, with an optional passphrase; once staged it is never shown again, only its type
-// and fingerprint and Replace key); or this machine's SSH setup (owners only). Secrets go to the server only as
-// `SshDraft` stages them, each under a one-time handle (`readySignIn`), never in a make's input or a method's argument.
-// Shared by the Make form and Settings' Sign-in section.
+// The SSH host's sign-in fields, shared by the Make form and Settings' Sign-in section.
+// Secrets go to the server only as `SshDraft` stages them, each under a one-time handle, never in a make's input or a
+// method's argument. A pasted key, once staged, is never shown again: only its type and fingerprint.
 
 import {
 	Button,
@@ -18,10 +15,11 @@ import {
 	Text,
 	TextArea,
 } from "@earendil-works/elanor-react";
-import type { Context, Reference } from "@earendil-works/p4/v1";
-import { useMe, useMessages } from "@earendil-works/p4/v1/web";
-import type { SignInChoice, SshDraft, TestArgs } from "./contract.ts";
+import type { Context } from "@earendil-works/p4/v1";
+import { type PlainAccess, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import type { SignInChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { SshDraft, TestArgs } from "./own.ts";
 
 /** A staged key: its handle, public key, type and fingerprint. */
 export type StagedKey = {
@@ -84,12 +82,12 @@ export function signInComplete(draft: SignInDraft): boolean {
 }
 
 /**
- * Stages what `draft` typed through `draft`'s person's `SshDraft` (`ref`): the choice a make or `setSignIn` hands over
+ * Stages what `draft` typed through the person's `SshDraft` (`staging`): the choice a make or `setSignIn` hands over
  * (handles only), Pi's key to install first, and the draft with its handles (typed secrets cleared).
  */
 export async function readySignIn(
 	draft: SignInDraft,
-	ref: Reference<typeof SshDraft>,
+	staging: PlainAccess<typeof SshDraft>,
 	ctx: Context,
 ): Promise<{
 	readonly choice: SignInChoice;
@@ -98,7 +96,8 @@ export async function readySignIn(
 }> {
 	switch (draft.method) {
 		case "password": {
-			const handle = draft.passwordHandle ?? (await ref.stagePassword({ password: draft.password }, ctx));
+			const handle =
+				draft.passwordHandle ?? (await staging.stagePassword({ password: draft.password, use: "signIn" }, ctx));
 			return {
 				choice: { kind: "password", handle },
 				install: undefined,
@@ -106,11 +105,11 @@ export async function readySignIn(
 			};
 		}
 		case "managed": {
-			const managed = draft.managed ?? (await ref.stageManagedKey(ctx));
+			const managed = draft.managed ?? (await staging.stageManagedKey(ctx));
 			const installHandle =
 				!draft.install || draft.installPassword === ""
 					? draft.installHandle
-					: await ref.stagePassword({ password: draft.installPassword }, ctx);
+					: await staging.stagePassword({ password: draft.installPassword, use: "install" }, ctx);
 			const install =
 				draft.install && installHandle !== undefined ? { key: managed.handle, password: installHandle } : undefined;
 			return {
@@ -122,7 +121,7 @@ export async function readySignIn(
 		case "pasted": {
 			const pastedKey =
 				draft.pastedKey ??
-				(await ref.stageKey(
+				(await staging.stageKey(
 					{ key: draft.pasted, ...(draft.passphrase === "" ? {} : { passphrase: draft.passphrase }) },
 					ctx,
 				));
@@ -143,7 +142,22 @@ export async function readySignIn(
 	}
 }
 
-/** The fields: see the file's head. `onManaged` stages Pi's key when that method is chosen without one. */
+/** The sign-in methods everyone may choose. */
+const METHODS: readonly SignInMethod[] = ["password", "managed", "pasted"];
+
+/** The sign-in methods an owner may choose: also this machine's own setup. */
+const OWNER_METHODS: readonly SignInMethod[] = ["password", "managed", "pasted", "system"];
+
+/** The sign-in methods the person may choose, in the order they are offered. */
+export function useSignInMethods(): readonly SignInMethod[] {
+	const me = useMe();
+	return me?.kind === "person" && me.owner ? OWNER_METHODS : METHODS;
+}
+
+/**
+ * The fields: see the file's head. `onManaged` stages Pi's key when that method is chosen without one. A method the
+ * person may not choose (this machine's setup, for no owner) shows none of its fields.
+ */
 export function SignInFields({
 	value,
 	onChange,
@@ -156,11 +170,7 @@ export function SignInFields({
 	readonly disabled?: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const me = useMe();
-	const owner = me?.kind === "person" && me.owner;
-	const methods: readonly SignInMethod[] = owner
-		? ["password", "managed", "pasted", "system"]
-		: ["password", "managed", "pasted"];
+	const methods = useSignInMethods();
 	const label: Record<SignInMethod, string> = {
 		password: t("signInPassword"),
 		managed: t("signInManaged"),
@@ -195,7 +205,9 @@ export function SignInFields({
 					))}
 				</Stack>
 			</Radio.Group>
-			<MethodFields disabled={disabled} onChange={onChange} value={value} />
+			{methods.includes(value.method) ? (
+				<MethodFields disabled={disabled} onChange={onChange} value={value} />
+			) : null}
 		</Stack>
 	);
 }
@@ -215,9 +227,10 @@ function MethodFields({
 		case "password":
 			return value.passwordHandle !== undefined ? (
 				<Stack align="start" gap="xxSmall">
-					<Text data-ssh-password-saved>{t("passwordSaved")}</Text>
+					<Text data-ssh-password-entered>{t("passwordEntered")}</Text>
 					<Button
 						data-ssh-password-replace
+						disabled={disabled}
 						hierarchy="tertiary"
 						onClick={() => onChange({ ...value, passwordHandle: undefined })}
 					>
@@ -280,6 +293,7 @@ function MethodFields({
 					<Text data-ssh-pasted-facts>{t("keyFacts", value.pastedKey.type, value.pastedKey.fingerprint)}</Text>
 					<Button
 						data-ssh-key-replace
+						disabled={disabled}
 						hierarchy="tertiary"
 						onClick={() => onChange({ ...value, pastedKey: undefined })}
 					>

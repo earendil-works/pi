@@ -21,7 +21,6 @@ import type { ModelsDevModel } from "../sources/models-dev.ts";
 
 // OpenAI-compatible endpoints reject the long prompt-cache retention parameter for these models.
 const LONG_CACHE_RETENTION_UNSUPPORTED_MODELS = new Set([
-	"opencode:deepseek-v4-flash",
 	"opencode:deepseek-v4.1-flash",
 	"opencode:deepseek-v4-pro",
 	"opencode:minimax-m2.7",
@@ -86,21 +85,10 @@ export function opencodeModels(ctx: ProviderContext): ChatModel[] {
 		map: (model, source) => {
 			const served = opencodeApi(ctx, source);
 			if (!served) return undefined;
-			let { api, baseUrl, compat } = served;
+			const { api, baseUrl } = served;
+			let { compat } = served;
 			if (provider === "opencode" && model.id === "grok-build-0.1") {
 				compat = { ...compat, supportsReasoningEffort: false };
-			}
-			// models.dev reports these as @ai-sdk/anthropic, but OpenCode Go serves
-			// them through the OpenAI-compatible /openai/v1/chat/completions path.
-			if (
-				provider === "opencode-go" &&
-				api === "anthropic-messages" &&
-				(model.id === "qwen3.5-plus" || model.id === "qwen3.6-plus")
-			) {
-				api = "openai-completions";
-				baseUrl = baseUrl.replace(/\/anthropic$/, "/openai/v1");
-				// Qwen/DashScope uses enable_thinking at the top level.
-				compat = { ...compat, thinkingFormat: "qwen" };
 			}
 			if (api === "openai-completions") {
 				compat = {
@@ -119,9 +107,7 @@ export function opencodeModels(ctx: ProviderContext): ChatModel[] {
 						: undefined;
 			const result: ChatModel = { ...model, api, baseUrl, ...(thinkingLevelMap ? { thinkingLevelMap } : {}) };
 			if (compat) result.compat = compat;
-			// OpenCode variants list Claude Sonnet 4/4.5 with 1M context, actual limit is 200K.
-			if (model.id === "claude-sonnet-4-5" || model.id === "claude-sonnet-4") result.contextWindow = 200000;
-			if (["claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-4.6", "claude-sonnet-4.6"].includes(model.id)) {
+			if (["claude-opus-4-6", "claude-sonnet-4-6"].includes(model.id)) {
 				result.contextWindow = 1000000;
 			}
 			if (model.id === "gpt-5.4") {
@@ -140,9 +126,6 @@ export const OPENCODE_COMPLETIONS_COMPAT = {
 
 /** Behavior shared by OpenCode Zen and Go. */
 export function finalizeOpencodeModel(model: ChatModel): void {
-	if (model.provider === "opencode-go" && model.id === "glm-5.2") {
-		mergeThinking(model, { off: null, minimal: null, low: null, medium: null, high: "high", max: "max" });
-	}
 	if (model.provider === "opencode" && model.id === "grok-build-0.1") {
 		// OpenCode Zen Grok Build reasons by default but rejects explicit reasoningEffort.
 		mergeThinking(model, { off: null, minimal: null, low: null, medium: null });

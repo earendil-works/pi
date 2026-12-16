@@ -27,7 +27,6 @@ import type {
 	ConversationId,
 	ConversationRecord,
 	DocumentWatch,
-	EntryId,
 	EntryRecord,
 	HookRunner,
 	JsonObject,
@@ -48,11 +47,13 @@ import type {
 } from "../types.ts";
 import { agentHooks, DEFAULT_RESTART_LIMIT } from "./agent.ts";
 import { advanceRange, type ContextRange, rangeEntry, readContextFrom } from "./context.ts";
+import { type QueuedInput, type WithdrawnInput, withdrawnInput } from "./inbox.ts";
 import { providerSessionsByRuntime } from "./provider.ts";
 import { DURABLE_TELEMETRY_SCHEMA } from "./telemetry.ts";
 import type {
 	Agent,
 	AnyTask,
+	ConversationAbortResult,
 	ConversationHandle,
 	HarnessInspection,
 	HarnessOptions,
@@ -63,7 +64,7 @@ import type {
 	TaskInspection,
 	Wake,
 } from "./types.ts";
-import { closedError, conversationEntries, optionalExtension, scanAll, Waiters } from "./util.ts";
+import { closedError, conversationEntries, entryArgs, optionalExtension, scanAll, Waiters } from "./util.ts";
 
 type AnyTaskRecord = TaskRecord<JsonValue, JsonValue, JsonValue>;
 /** A record that can still run code: pending, running, waiting, or sleeping. */
@@ -259,8 +260,11 @@ export type TaskSchedulerOptions = {
 	readonly gated: (record: AnyTaskRecord) => boolean;
 	/** Harness cleanup staged in the commit that makes an outcome the scheduler wrote itself terminal. */
 	readonly settleOutcome: (tx: Transaction, record: AnyTaskRecord, outcome: SchedulerOutcome) => Promise<void>;
-	/** Withdraw a conversation's queued inputs, for conversation abort and abort cascades. */
-	readonly withdrawInputs: (tx: Transaction, conversationId: ConversationId) => Promise<void>;
+	/**
+	 * Withdraw a conversation's queued inputs, for conversation abort and abort cascades; answers the removed items as
+	 * drafts of `tx` (only the abort keeps them: it copies them).
+	 */
+	readonly withdrawInputs: (tx: Transaction, conversationId: ConversationId) => Promise<readonly QueuedInput[]>;
 	/** Invocation-bound handle of an existing conversation, for task runtimes and tools. */
 	readonly conversation: (
 		id: ConversationId,
@@ -701,10 +705,14 @@ export class TaskScheduler {
 	/**
 	 * `Conversation.abort()`: in one commit, withdraw the queued inputs and mark every live non-background task that
 	 * ordinary traversal from the conversation reaches; resolves once the scope is idle. With `background`, traversal
-	 * crosses background boundaries, and the wait also covers every task it reached.
+	 * crosses background boundaries, and the wait also covers every task it reached. Returns the inputs it withdrew.
 	 */
-	async abortConversation(conversationId: ConversationId, background: boolean, context: Context): Promise<void> {
-		const reached = await this.#session.commitWith(async (tx) => {
+	async abortConversation(
+		conversationId: ConversationId,
+		background: boolean,
+		context: Context,
+	): Promise<ConversationAbortResult> {
+		const { reached, withdrawn } = await this.#session.commitWith(async (tx) => {
 			await this.#published();
 			const queued = await this.#loadScopes(true);
 			const scope: Scope = { kind: "conversation", conversation: conversationId };
@@ -715,14 +723,17 @@ export class TaskScheduler {
 				reached.push(live.id);
 				if (!live.abortRequested || live.abortReason !== undefined) tx.setTask(withAbortMark(live));
 			}
+			const withdrawn: WithdrawnInput[] = [];
 			for (const id of queued) {
-				if (this.#inScope({ kind: "conversation", conversation: id }, scope, background) === true)
-					await this.#withdrawInputs(tx, id);
+				if (this.#inScope({ kind: "conversation", conversation: id }, scope, background) !== true) continue;
+				// Copied out of the commit's drafts: the abort answers them after it.
+				for (const item of await this.#withdrawInputs(tx, id)) withdrawn.push(withdrawnInput(item, id));
 			}
-			return reached;
+			return { reached, withdrawn };
 		}, context);
 		if (background) for (const id of reached) await this.waitForTask(id, context);
 		await this.waitForIdle(conversationId, context);
+		return { withdrawn };
 	}
 
 	/**
@@ -2799,7 +2810,10 @@ export class TaskScheduler {
 		};
 		const hooks: HookRunner<Record<string, unknown>> = {
 			each: async (name, invoke) => {
-				for (const { extension, handlers } of agentHooks(await agent(), phase.task().definition.name)) {
+				for (const { extension, handlers } of agentHooks(
+					(await agent()).extensions,
+					phase.task().definition.name,
+				)) {
 					const handler = (handlers as Record<string, unknown>)[name];
 					if (typeof handler !== "function") continue;
 					try {
@@ -2988,10 +3002,7 @@ export class TaskScheduler {
 					),
 				),
 			entry: ((...args: readonly unknown[]) => {
-				const [token, id, context] =
-					args.length === 2
-						? [undefined, args[0] as EntryId, args[1] as Context]
-						: [args[0] as { readonly kind: string }, args[1] as EntryId, args[2] as Context];
+				const [token, id, context] = entryArgs(args);
 				return this.#read(invocation, async () => {
 					// An entry of the conversation's kept context range is committed and visible: no Storage read.
 					const kept = this.#contexts.get(invocation.conversationId);

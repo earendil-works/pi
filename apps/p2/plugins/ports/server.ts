@@ -38,67 +38,81 @@ const errorText = (error: unknown): string => (error instanceof Error ? error.me
 const PORTS_ACCEPTS: AcceptsTable<typeof Ports> = { 3: {} };
 
 /**
- * Sessions archived while their forwards on Radius machines are still to be closed: kept until every machine took it,
- * so an offline machine is tried again when the next archive comes, or the server starts.
+ * Archived sessions' forwards on Radius machines still to be closed, one entry per session and machine: an entry stays
+ * until its machine took it, so an offline machine is tried again when the next archive comes. An entry whose machine
+ * left `envs.json` is dropped.
  */
 const MachineCleanups = defineDocument("p2.ports-machine-cleanups", {
-	schema: obj({ sessions: arr(str()) }),
+	schema: obj({ pending: arr(obj({ session: str(), machine: str() })) }),
 	version: 1,
-	initial: () => ({ sessions: [] }),
+	initial: () => ({ pending: [] }),
 });
 
 export default defineFacet((host) => {
 	serveNative(host, ForwardsNative);
 	// Archiving a session closes the forwards it opened on machines too, on every machine (it may have moved). Not in the
-	// archive itself: an offline machine must not hold it up or fail it. A machine that cannot be reached fails this
-	// routine (reported through the host's error path) and is tried again later.
+	// archive itself: an offline machine must not hold it up or fail it. A machine that cannot be reached is logged, not
+	// thrown: a throwing routine is retried every minute and reported each time, and a machine removed from Radius
+	// would never succeed.
 	contribute(host, "p2.ports-machines-archived", (self) => {
 		const server = self.get(Server, {});
 		const envs = self.get(EnvService, {});
 		const managers = nativeOf(self, EnvManagers, "The SSH manager");
 		const cleanups = self.document(MachineCleanups);
+		// Entries that failed since the last archive (`session machine`): the call after the routine's own write skips them.
+		const waiting = new Set<string>();
+		const key = (entry: { session: string; machine: string }) => `${entry.session} ${entry.machine}`;
+		const radiusMachines = () =>
+			Object.entries(envs.configs.value).flatMap(([name, config]) => (config.type === "radius" ? [name] : []));
 		self.contribute(SessionArchived, {
 			"ports-machines": async (session, ctx) => {
+				const machines = radiusMachines();
+				if (!machines.length) return;
+				waiting.clear();
 				await cleanups.change((draft) => {
-					if (!draft.sessions.includes(session)) draft.sessions.push(session);
+					for (const machine of machines)
+						if (!draft.pending.some((entry) => entry.session === session && entry.machine === machine))
+							draft.pending.push({ session, machine });
 				}, ctx);
 			},
 		});
-		self.on(cleanups, async ({ value: { sessions } }, ctx) => {
-			if (!sessions.length) return;
-			const machines = Object.entries(envs.configs.value).flatMap(([name, config]) =>
-				config.type === "radius" ? [name] : [],
-			);
-			// Without machines there is nothing to close.
-			if (!machines.length) {
-				await cleanups.change((draft) => {
-					draft.sessions = [];
-				}, ctx);
+		self.on(cleanups, async ({ value: { pending } }, ctx) => {
+			if (!pending.length) return;
+			const machines = new Set(radiusMachines());
+			const tries = pending.filter((entry) => machines.has(entry.machine) && !waiting.has(key(entry)));
+			let p2 = "";
+			try {
+				if (tries.length) p2 = (await ownerRadiusAccess(server.info.value.dataDir)()).serverId;
+			} catch (error) {
+				console.warn(`p2 ports: closing archived sessions' forwards on machines waits: ${errorText(error)}`);
 				return;
 			}
-			const { serverId: p2 } = await ownerRadiusAccess(server.info.value.dataDir)();
-			const failures: string[] = [];
-			const done: string[] = [];
-			for (const session of sessions) {
-				const results = await Promise.allSettled(
-					machines.map((env) =>
-						managers().manager.withAgent(env, (request) =>
-							removeMachineForwards(request, { tag: { p2, session } }),
-						),
+			const results = await Promise.allSettled(
+				tries.map(({ session, machine }) =>
+					managers().manager.withAgent(machine, (request) =>
+						removeMachineForwards(request, { tag: { p2, session } }),
 					),
+				),
+			);
+			const failed = new Set<string>();
+			const settled = tries.filter((entry, index) => {
+				const result = results[index];
+				if (result?.status !== "rejected") return true;
+				waiting.add(key(entry));
+				failed.add(`${entry.machine}: ${errorText(result.reason)}`);
+				return false;
+			});
+			if (failed.size)
+				console.warn(
+					`p2 ports: closing archived sessions' forwards failed, tried again at the next archive: ${[...failed].join("; ")}`,
 				);
-				const failed = results.flatMap((result, index) =>
-					result.status === "rejected" ? [`${machines[index]}: ${errorText(result.reason)}`] : [],
-				);
-				if (failed.length) failures.push(...failed.map((text) => `session ${session} on ${text}`));
-				else done.push(session);
-			}
-			if (done.length)
+			const drop = new Set(
+				pending.filter((entry) => !machines.has(entry.machine) || settled.includes(entry)).map(key),
+			);
+			if (drop.size)
 				await cleanups.change((draft) => {
-					draft.sessions = draft.sessions.filter((session) => !done.includes(session));
+					draft.pending = draft.pending.filter((entry) => !drop.has(key(entry)));
 				}, ctx);
-			if (failures.length)
-				throw new Error(`Closing archived sessions' forwards on machines failed: ${failures.join("; ")}`);
 		});
 	});
 	host.serve(ForwardStore, (_params, self) => {

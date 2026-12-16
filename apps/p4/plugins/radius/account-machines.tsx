@@ -1,61 +1,62 @@
-// The Radius thing's machines, below its sign-in in its Settings part while the Pi is signed in, as rows: the switch
-// "Add my Radius machines to Pi" (an owner's to turn; anyone else reads it), saying that each machine shows in Pi by
-// itself and that one deleted in Pi stays out until added back; for an owner "Add a machine" (`enrollment-sheet.tsx`);
-// then the owner's machines Radius lists, each its name over its state (online, or offline and when last seen) and
-// where it is in Pi (in Pi, deleted in Pi, not in Pi yet), an owner offered "Add it back" for one deleted in Pi and
-// "Add to Pi" for one not in Pi yet. One column on a phone and a desktop alike.
+// The Radius thing's machines in its Settings part, below its connection, while the Pi is connected.
+// Its switches and actions are an owner's; anyone else reads them. A machine deleted in Pi stays out until added back.
+// Each opening of "Add a machine" asks for a fresh code: a code works once. One column on a phone and a desktop alike.
 
 import { Button } from "@earendil-works/elanor-react";
-import { formatTime, type WithTicks } from "@earendil-works/p4/v1";
+import { formatTime } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ErrorLine,
+	type Result,
 	RowHeading,
 	RowList,
 	RowNote,
 	SwitchRow,
 	useAction,
-	useHeld,
-	useLive,
 	useMessages,
 	useSheet,
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { memo, useMemo, useState } from "react";
-import { type AccountMachine, type Enrollment, type RadiusAccount, RadiusMachines } from "./contract.ts";
+import { memo, useMemo, useRef, useState } from "react";
+import type { Managed } from "./account-settings.tsx";
+import type { Enrollment, RadiusMachineRow } from "./contract.ts";
 import { EnrollmentSheet } from "./enrollment-sheet.tsx";
 import { messages } from "./messages.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
 
-/** The Radius thing as Manage gives it. */
-type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
-
 /** The machines: see the file's head. `owner`: the reader is an owner. */
 export function AccountMachines({ manage, owner }: { readonly manage: Managed; readonly owner: boolean }) {
 	const { t } = useMessages(messages);
 	const sync = useWatch(manage.sync);
-	const listing = useWatch(manage.machines);
-	const action = useAction();
+	const listing = useWatch(manage.listing);
+	const machines = useWatch(manage.machines);
+	// One per act, so each says its own: the switch, adding a machine to Pi, and enrolling one at Radius.
+	const switching = useAction(manage);
+	const adding = useAction(manage);
+	const enrolling = useAction(manage);
 	const sheet = useSheet();
-	// The owner's machines at Radius: an enrollment is the owner's alone.
-	const radius = useLive(useHeld(RadiusMachines, owner ? {} : undefined));
-	const enrolling = useAction();
-	const [enrollment, setEnrollment] = useState<Enrollment | undefined>(undefined);
+	// The latest ask's code, or its refusal: an answer (a code or why not) shows only while its ask is the last (a code
+	// works once: every opening asks anew), so a closed opening's late refusal never lands on a newer one.
+	const [asked, setAsked] = useState<Result<Enrollment> | undefined>(undefined);
+	const asking = useRef(0);
 	// Built once, so a changed listing draws only the changed rows.
 	const add = useMemo(
 		() =>
 			owner
-				? (server: AccountMachine["server"]) => action.run((ctx) => manage.addMachine({ server }, ctx))
+				? (server: RadiusMachineRow["server"]) => adding.run((ctx) => manage.addMachine({ server }, ctx))
 				: undefined,
-		[owner, action.run, manage],
+		[owner, adding.run, manage],
 	);
-	if (sync === undefined || listing === undefined) return null;
-	const enroll = () =>
-		enrolling.run(async (ctx) => {
-			if (radius !== undefined) setEnrollment(await radius.enroll({}, ctx));
-		});
+	if (sync === undefined || listing === undefined || machines === undefined) return null;
+	const enroll = async () => {
+		const mine = ++asking.current;
+		setAsked(undefined);
+		// Each opening asks anew, an earlier one's ask still out or not (`overlap`): the last opening's answer shows.
+		const answer = await enrolling.overlap((ctx) => manage.enroll({}, ctx));
+		if (mine === asking.current) setAsked(answer);
+	};
 	return (
 		<>
 			<RowHeading>{t("machines")}</RowHeading>
@@ -64,37 +65,37 @@ export function AccountMachines({ manage, owner }: { readonly manage: Managed; r
 					checked={sync}
 					data={{ "data-radius-sync": "" }}
 					description={t("syncHint")}
-					disabled={action.pending}
+					disabled={switching.pending}
 					label={t("syncSwitch")}
-					onChange={owner ? (on) => action.run((ctx) => manage.setSync({ on }, ctx)) : undefined}
+					onChange={owner ? (on) => switching.run((ctx) => manage.setSync({ on }, ctx)) : undefined}
 				/>
 				{owner ? (
 					<ActionRow
 						data={{ "data-radius-enroll": "" }}
-						disabled={radius === undefined}
 						label={t("addMachine")}
 						onChoose={() => {
 							sheet.open(ENROLL);
-							if (enrollment === undefined) enroll();
+							void enroll();
 						}}
 					/>
 				) : null}
 			</RowList>
-			{listing.kind === "listed" && listing.machines.length > 0 ? (
+			<ErrorLine text={switching.error} />
+			{listing.kind === "listed" && machines.rows.length > 0 ? (
 				<RowList data={{ "data-radius-machines": listing.kind }}>
-					{listing.machines.map((machine) => (
-						<MachineRow key={machine.server} machine={machine} onAdd={add} pending={action.pending} />
+					{machines.rows.map((machine) => (
+						<MachineRow key={machine.server} machine={machine} onAdd={add} pending={adding.pending} />
 					))}
 				</RowList>
 			) : null}
 			{listing.kind === "none" ? <RowNote>{t("listing")}</RowNote> : null}
-			{listing.kind === "listed" && listing.machines.length === 0 ? <RowNote>{t("noMachines")}</RowNote> : null}
+			{listing.kind === "listed" && machines.rows.length === 0 ? <RowNote>{t("noMachines")}</RowNote> : null}
 			{listing.kind === "failed" ? <ProblemNotice problem={listing.problem} /> : null}
-			<ErrorLine text={action.error} />
+			<ErrorLine text={adding.error} />
 			{sheet.isOpen(ENROLL) ? (
 				<EnrollmentSheet
-					enrollment={enrollment}
-					error={enrolling.error}
+					enrollment={asked?.kind === "done" ? asked.value : undefined}
+					error={asked?.kind === "failed" ? asked.error : undefined}
 					onClose={sheet.close}
 					onNewCode={enroll}
 					pending={enrolling.pending}
@@ -109,43 +110,36 @@ const ENROLL = "enroll";
 
 /**
  * One machine Radius lists: its name over its state and where it is in Pi; `onAdd` adds one not in Pi (an owner's,
- * none for anyone else).
+ * none for anyone else). The list keeps an unchanged machine's row, so a row renders only when its own machine changed.
  */
 const MachineRow = memo(function MachineRow({
 	machine,
 	onAdd,
 	pending,
 }: {
-	readonly machine: AccountMachine;
-	readonly onAdd: ((server: AccountMachine["server"]) => void) | undefined;
+	readonly machine: RadiusMachineRow;
+	readonly onAdd: ((server: RadiusMachineRow["server"]) => void) | undefined;
 	readonly pending: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const state =
-		machine.status === "online"
-			? t("online")
-			: `${t(machine.status)} · ${t("lastSeen", formatTime(machine.lastSeenAt))}`;
-	const inPi = machine.inPi === "made" ? t("inPi") : machine.inPi === "deleted" ? t("deletedByHand") : t("notInPi");
+	const { server, name, status, lastSeenAt, inPi } = machine;
+	const state = status === "online" ? t("online") : `${t(status)} · ${t("lastSeen", formatTime(lastSeenAt))}`;
+	const where = inPi === "made" ? t("inPi") : inPi === "deleted" ? t("deletedByHand") : t("notInPi");
 	return (
 		<ValueRow
 			control={
-				onAdd === undefined || machine.inPi === "made" ? undefined : (
-					<Button
-						data-radius-add=""
-						disabled={pending}
-						hierarchy="secondary"
-						onClick={() => onAdd(machine.server)}
-					>
-						{machine.inPi === "deleted" ? t("addBack") : t("addToPi")}
+				onAdd === undefined || inPi === "made" ? undefined : (
+					<Button data-radius-add="" disabled={pending} hierarchy="secondary" onClick={() => onAdd(server)}>
+						{inPi === "deleted" ? t("addBack") : t("addToPi")}
 					</Button>
 				)
 			}
-			data={{ "data-radius-machine": machine.server }}
+			data={{ "data-radius-machine": server }}
 			label={
 				<span className={styles.lines}>
-					<span>{machine.name ?? machine.server}</span>
-					<span className={styles.line} data-radius-in-pi={machine.inPi} data-radius-status={machine.status}>
-						{state} · {inPi}
+					<span>{name}</span>
+					<span className={styles.line} data-radius-in-pi={inPi} data-radius-status={status}>
+						{state} · {where}
 					</span>
 				</span>
 			}

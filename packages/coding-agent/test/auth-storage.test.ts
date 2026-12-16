@@ -1,3 +1,4 @@
+// vitest: isolated (AuthStorage shares read state with the first auth.json path a process opens, module-level)
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

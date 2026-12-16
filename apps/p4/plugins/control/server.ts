@@ -1,17 +1,28 @@
-// The control plugin on the server: the owner's control of the server. As commands `p4` runs over the data directory's
-// socket (`ServerCommands`, the owner's alone): `stop` stops the server (as `SIGTERM` does: `p4 stop`; its answer may
-// not arrive); `apply` runs the base's one apply path (build the changed plugins and roll them out: the server, the
-// running workers, the page) and answers its record with the lines `p4 apply` prints. On the page, for the owner:
-// `pi.control.plugins`, the live view of plugins with its own `apply()` (`plugins-object.ts`). For a session's agents
-// that hold Work on This device: `pi.control.agent-plugins`, their apply and restart (`agent-plugins.ts`), which the
-// plugin's worker tools call.
+// The control plugin on the server: the owner's control of the server.
+// Its `ServerCommands` are the owner's alone, over the data directory's socket (`stop`, `apply`, `config`,
+// `config-check`, `plugin-switch`, `plugin-list`); `stop`'s answer may not arrive.
+// `pi.control.agent-plugins` is only for a session's agents that hold Work on This device.
 
-import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { contribute, defineFacet, SwitchRequest } from "@earendil-works/p4/v1";
+import { checkValue, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { serveAgentPlugins } from "./agent-plugins.ts";
-import { applyAnswer } from "./answer.ts";
+import { applyAnswer, configAnswer, type SwitchHints, switchAnswer } from "./answer.ts";
 import { controlPlugin } from "./plugin.ts";
+import { pluginList } from "./plugin-list.ts";
 import { servePluginsObject } from "./plugins-object.ts";
+
+/**
+ * What `p4 plugin on|off` says to send instead of `request` (the command naming more plugins, or `--only`), and to
+ * restart with.
+ */
+function commandHints(request: SwitchRequest): SwitchHints {
+	const verb = request.on ? "on" : "off";
+	return {
+		all: (names) => `p4 plugin ${verb} ${names.join(" ")}`,
+		alone: `p4 plugin ${verb} ${request.plugins.join(" ")} --only`,
+		restartBy: "p4 restart",
+	};
+}
 
 export default defineFacet((host) => {
 	// One object per command: an object contributes one value to a registry.
@@ -33,6 +44,41 @@ export default defineFacet((host) => {
 			name: "apply",
 			run: async (ctx) => applyAnswer((await runtime.value.apply(ctx)).record, "p4 restart"),
 		});
+	});
+	// The config report and its check (`p4 config`, `p4 config check`): never an error's text on the socket.
+	contribute(host, controlPlugin.id("config"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.contribute(ServerCommands, {
+			name: "config",
+			run: (ctx) =>
+				configAnswer(async () => ({ files: await runtime.value.config.reports(ctx), checked: false }), ctx),
+		});
+	});
+	contribute(host, controlPlugin.id("config-check"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.contribute(ServerCommands, {
+			name: "config-check",
+			run: (ctx) => configAnswer(() => runtime.value.config.check(ctx), ctx),
+		});
+	});
+	// `p4 plugin on|off` (args a `SwitchRequest`, checked: the socket is a trust boundary) and `p4 plugin list`.
+	contribute(host, controlPlugin.id("plugin-switch"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.contribute(ServerCommands, {
+			name: "plugin-switch",
+			run: async (ctx, args) => {
+				const problem = checkValue(SwitchRequest, args);
+				if (problem !== undefined) return { ok: false, lines: [`p4: not a switch: ${problem}`] };
+				// Checked above.
+				const request = args as SwitchRequest;
+				const answer = await runtime.value.plugins.change({ kind: "switch", request }, ctx);
+				return switchAnswer(request, answer, commandHints(request));
+			},
+		});
+	});
+	contribute(host, controlPlugin.id("plugin-list"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.contribute(ServerCommands, { name: "plugin-list", run: (ctx) => pluginList(runtime.value, ctx) });
 	});
 	servePluginsObject(host);
 	serveAgentPlugins(host);

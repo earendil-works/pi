@@ -1,23 +1,25 @@
-// The environments plugin on a session's worker (target §6, §7), its facet built as a worker builds
-// it, its part given real references held as the session's worker (on a server with the things plugin, `kindServer`):
-// it registers This device and its `MachineEnvs` entry, and gives one interface-wide part for
-// `pi.environments.machine`. The part's `env` answers a Node environment in the location's folder on
-// This device held with Work (a command runs there), the entry of another machine kind's for its things, and none for a
-// machine whose published grant lacks Work, one whose reference lost Work since (the reference decides at the call), a
-// machine not held (This device's old id after it was made again among them), or a kind with no entry on this worker;
-// its prompt names the machine and folder of the request's own environment (a move between resolving it and rendering
-// the prompt mixes nothing), says when no machine is available (also with none held, when the part gives only the
-// prompt), keeps the line shown last while the conversation's machine still loads (a cold worker), and nothing for
-// another part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and
-// reports the second. Its starter (`MachineProcesses`) starts a program where an environment the part gave runs: on
-// This device held with Work, through another kind's entry for its things, and refuses an environment the part did not
-// give and one whose machine lost Work since. This device's modes on the worker: Node without a daemon (no
-// `listFiles`, programs on Node), Node with the daemon's `listFiles`, and wholly the daemon under `P4_LOCAL_PI_ENV=1`,
-// every folder on one connection, closed with the worker; with a daemon, programs start through it, and every mode's
-// programs end with the worker.
+// The environments plugin on a session's worker (target §6, §7), its facet built as a worker builds it, its part given
+// real references held as the session's worker (on a server with the things plugin, `kindServer`): it registers This
+// device and its `MachineEnvs` entry, and gives one interface-wide part for `pi.environments.machine`. The part's `env`
+// answers a Node environment in the location's folder on This device held with Work (a command runs there), the entry
+// of another machine kind's for its things, and none for a machine whose published grant lacks Work, one whose
+// reference lost Work since (the reference decides at the call), a machine not held (This device's old id after it was
+// made again among them), or a kind with no entry on this worker; its prompt names the machine and folder of the
+// request's own environment (a move between resolving it and rendering the prompt mixes nothing), says when no machine
+// is available (also with none held, when the part gives only the prompt), keeps the line shown last while the
+// conversation's machine still loads (a cold worker), and nothing for another part's environment. `MachineEnvs` keeps
+// the first entry of a kind by plugin name and reports the second. Its starter (`MachineProcesses`) starts a program
+// where an environment the part gave runs: on This device held with Work, through another kind's entry for its things,
+// and refuses an environment the part did not give and one whose machine lost Work since; its fetcher
+// (`MachineFetches`) sends a request from where such an environment runs, under the same rules. This device's modes on
+// the worker: Node without a daemon (no `listFiles`, programs on Node), Node with the daemon's `listFiles`, and wholly
+// the daemon under `P4_LOCAL_PI_ENV=1`, every folder on one connection, closed with the worker; with a daemon, programs
+// start through it, and every mode's programs end with the worker.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -26,47 +28,44 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	MachineV1,
 	type P4Principal,
 	type PluginFacet,
 	type ThingId,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, type TestedPlugin, testPlugin, within } from "@earendil-works/p4/v1/testing";
 import {
 	type ConversationId,
 	type ExecutionEnv,
-	type HarnessLocation,
-	type HarnessPart,
-	type InterfaceHeld,
 	LocalExecutionEnv,
-	MachineEnvs,
-	MachineProcesses,
-	type MachineProcessOptions,
 	NodeExecutionEnv,
-	type OpenHarness,
-	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+} from "@earendil-works/p4/v1/worker";
+import {
+	type HarnessLocation,
+	type HarnessPart,
+	InterfaceHarnessParts,
+	type InterfaceHeld,
+	type OpenHarness,
 	SessionHarness,
 	type SessionObjects,
-} from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
-import { BY, type KindServer, kindServer, workerObjects } from "../../things/test/kind-server.ts";
-import { InterfaceHarnessParts, ThingHarnessParts } from "../../things/thing-harness.ts";
-import thingsWorker from "../../things/worker.ts";
+	ThingHarnessParts,
+} from "@earendil-works/p4/v1/worker/harness";
+import { serveHarnessParts } from "../../../test/harness-parts.ts";
+import { talked } from "../../../test/program.ts";
+import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "../../../test/test-machine.ts";
+import { BY, workerObjects } from "../../../test/things/kind-server.ts";
+import { MachineV1, ThisDevice } from "../contract.ts";
+import { MachineEnvs, MachineFetches, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
-import { talked } from "./program.ts";
-import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "./test-machine.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The things plugin's worker facet: it serves the harness parts' registries, which the worker facet contributes to. */
-const THINGS: PluginFacet<P4Principal> = { name: "pi.things", facet: thingsWorker };
 
 /** The session. */
 const S1 = ids.session("s1");
@@ -108,14 +107,14 @@ async function oneThing(except = ""): Promise<ThingId> {
 }
 
 /**
- * The environments plugin's worker facet on s1's worker, with `stubs` beside the things plugin's and the harness
- * plugin's `SessionHarness` (`harness`: none open by default, as before it opens).
+ * The environments plugin's worker facet on s1's worker, with `stubs` beside the harness plugin's registries and its
+ * `SessionHarness` (`harness`: none open by default, as before it opens).
  */
 async function worker(
 	stubs: readonly PluginFacet<P4Principal>[] = [],
 	harness: PluginFacet<P4Principal> = harnessAt(undefined),
 ): Promise<TestedPlugin<P4Principal>> {
-	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [THINGS, harness, ...stubs] }, context);
+	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [harness, ...stubs] }, context);
 	workers.push(built);
 	return built;
 }
@@ -146,7 +145,7 @@ async function giving<T>(
 		async (ctx) => {
 			const held: InterfaceHeld<typeof MachineV1>[] = [];
 			for (const { thing, Kind, granted } of holdings) {
-				const ref = await ctx.get(Kind.contract, { workspace: s1, thing }, { readyTimeout: 500 });
+				const ref = await ctx.get(Kind.contract, { workspace: s1, thing });
 				held.push({
 					// Held as the machine interface: one of its things.
 					thing: ids.thing(thing, MachineV1),
@@ -167,27 +166,32 @@ async function giving<T>(
 	);
 }
 
-/** The prompt section of `part`, rendered for a request in `conversation` with `env`, the sections `shown` in effect. */
+/**
+ * The prompt section of `part`, rendered for a request in `conversation` with `env`, the sections `shown` in effect.
+ *
+ */
 function rendered(
 	part: HarnessPart,
 	conversation: number,
 	env: ExecutionEnv | undefined,
 	shown: Readonly<Record<string, string>> = {},
 ) {
-	const section = part.prompt as PromptSection;
+	const [section, ...more] = part.prompt ?? [];
+	assert.ok(section !== undefined && more.length === 0, "one section");
 	assert.equal(section.key, "machine");
 	// The section reads only the request's environment and the shown sections of Durable's prompt input.
 	return section.render({ conversationId: conversation as ConversationId, env, shown } as never, context);
 }
 
 /**
- * The harness plugin's `SessionHarness`: with `location`, an open harness whose every conversation works there; none
- * open without.
+ * The harness plugin's kinds' parts' registries and its `SessionHarness`: with `location`, an open harness whose every
+ * conversation works there; none open without.
  */
 function harnessAt(location: HarnessLocation | undefined): PluginFacet<P4Principal> {
 	return {
 		name: "pi.harness",
 		facet: defineFacet((host, self) => {
+			serveHarnessParts(host);
 			host.serve(SessionHarness, { compose: (table) => table[0]?.value });
 			// Only `location` is read: where a conversation works.
 			if (location !== undefined)
@@ -226,6 +230,7 @@ describe("the worker facet", () => {
 						kind: ThisDevice.name,
 						env: async () => ({}) as ExecutionEnv,
 						process: () => Promise.reject(new Error("test: the duplicate starts nothing")),
+						fetch: () => Promise.reject(new Error("test: the duplicate sends nothing")),
 					},
 				]);
 			}),
@@ -371,6 +376,64 @@ describe("programs", () => {
 	});
 });
 
+/** Sends requests from where `env` runs, through `built`'s fetcher. */
+async function fetching(built: TestedPlugin<P4Principal>, env: ExecutionEnv | undefined, ctx: Ctx<P4Principal>) {
+	assert.ok(env !== undefined, "an environment to send from");
+	return (await built.host.registry(MachineFetches, context)).value.fetch(env, ctx);
+}
+
+describe("requests", () => {
+	let server: Server;
+	let url: string;
+
+	beforeEach(async () => {
+		server = createServer((_request, response) => response.end("from here"));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+	});
+
+	afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+	it("leave from This device held with Work, where an environment the part gave runs", async () => {
+		const built = await worker();
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
+			const send = await fetching(built, await part.env!(at(device, "/tmp"), ctx), ctx);
+			assert.equal(await (await send(url)).text(), "from here");
+		});
+	});
+
+	it("go through another kind's entry for its things", async () => {
+		const buildBox = await n.things.make(
+			{ kind: TestBox.name, name: "build-box", workspace: n.pi, input: {}, by: BY },
+			context,
+		);
+		const built = await worker([boxEnvs()]);
+		await giving(built, [{ thing: buildBox, Kind: TestBox }], async (part, ctx) => {
+			const send = await fetching(built, await part.env!(at(buildBox, "/srv"), ctx), ctx);
+			assert.equal(await (await send(url)).text(), "from here");
+		});
+	});
+
+	it("are refused from an environment the part did not give", async () => {
+		const built = await worker();
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (_part, ctx) => {
+			const send = await fetching(built, new NodeExecutionEnv({ cwd: "/tmp" }), ctx);
+			await assert.rejects(send(url), /only from where a machine's environment runs/);
+		});
+	});
+
+	it("are refused once the machine's reference lost Work (hidden), though the environment was given", async () => {
+		const built = await worker();
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx, held) => {
+			const send = await fetching(built, await part.env!(at(device, "/tmp"), ctx), ctx);
+			assert.equal(await (await send(url)).text(), "from here");
+			await n.things.setSwitch({ workspace: s1, item: { kind: "thing", thing: device }, shown: false }, context);
+			await until(held[0]!.ref.state, (state) => state.kind !== "live", within("Work taken back", ctx));
+			await assert.rejects(send(url), /no longer lets the agents work/, "a request after Work went is refused");
+		});
+	});
+});
+
 describe("where tools run", () => {
 	it("names the machine and folder of the request's own environment, not the first held", async () => {
 		const buildBox = await n.things.make(
@@ -504,7 +567,7 @@ describe("This device's modes on the worker", () => {
 		);
 		workers.splice(workers.indexOf(built), 1);
 		await built.close(context);
-		await assert.rejects(program.exited, /SIGKILL/);
+		await assert.rejects(program.exited, /lost with its machine.s programs/);
 	});
 
 	it("is Node with the daemon's listFiles without the flag: commands run in the worker's own process, programs through the daemon", async () => {

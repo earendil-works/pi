@@ -1,0 +1,27 @@
+/*
+ * The notices of commands that failed: a column at the bottom of the window, above the page and its sheets, as wide as
+ * a notice reads well; the whole width on a phone, clear of the window's bottom inset. Elanor's tokens only.
+ */
+
+.notices {
+	position: fixed;
+	inset-inline: 0;
+	inset-block-end: max(
+		var(--semantic-dimension-space-padding-large),
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+	);
+	z-index: var(--semantic-number-layer-overlay);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	pointer-events: none;
+}
+
+.notice {
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-modal);
+	pointer-events: auto;
+	box-shadow: var(--semantic-shadow-popup);
+}

@@ -1,17 +1,16 @@
-// The keeper (target §7, `MachineKeeper` and `MachineConnections`, `contract.server.ts`): one connection per machine on
-// the server, made through its kind's connector (`MachineHosts`) at the first reach, under a context no caller cancels,
-// and shared by every later caller. A failed connect, also a connector that throws at once, is dropped, so the next
-// reach tries again. A connection is dropped and closed on `forget` (the machine deleted: `machineGone`), on `reconnect`
-// (`reconnectMachine`: its kind's data changed), when its kind's connector changes (its plugin reloaded, uninstalled or
-// replaced: each composition of `MachineHosts` compared by identity, in order, inside the batch that made it, so a
-// connector replaced and put back before anyone looked still drops what the replaced one made, and another kind's
-// change keeps it) and at the keeper's end (the plugin reloaded or the server closing). An entry is compared by
-// identity: a connect that resolves for an entry no longer kept closes its connection and is never kept, and the
+// The keeper (target §7): one connection per machine on the server, made at the first reach, shared by every caller.
+// It connects under a context no caller cancels. A failed connect, also a connector that throws at once, is dropped, so
+// the next reach tries again. A connection is dropped and closed when the machine is deleted, when its kind's data or
+// connector changes, and at the keeper's end.
+//
+// Each composition of `MachineHosts` is compared by identity, in order, inside the batch that made it, so a connector
+// replaced and put back before anyone looked still drops what the replaced one made; another kind's change keeps it.
+//
+// Entries are compared by identity: a connect that resolves for an entry no longer kept closes its connection, and the
 // callers still waiting on it are refused at the drop (after a `forget` the machine is gone, so connecting again would
 // be wrong; one rule for every drop). A caller waits as a waiter it removes when its context is cancelled, so a connect
-// that hangs keeps nothing of the callers that gave up on it. A machine's status is the last connect's outcome: a new
-// `MachineKeep` value is published at each change, so `machineStatus` follows it through the registry. Its `home`
-// answers a machine's home folder through the same reach, for server code that has only a `ctx` (`machineHome`).
+// that hangs keeps nothing of the callers that gave up on it. A new `MachineKeep` value is published at each status
+// change, so `machineStatus` follows it through the registry.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -19,7 +18,9 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
+	invalid,
 	type KindName,
+	type MessageData,
 	type NativeObserver,
 	type P4Principal,
 	type RegistryTable,
@@ -29,7 +30,7 @@ import {
 	type Static,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { Things } from "@earendil-works/p4/v1/server";
+import { type FileError, placedFolder, Things } from "@earendil-works/p4/v1/server";
 import {
 	type MachineConnection,
 	MachineConnections,
@@ -37,10 +38,11 @@ import {
 	type MachineHost,
 	MachineHosts,
 	type MachineKeep,
-	MachineKeeper,
 	reachMachine,
 } from "./contract.server.ts";
 import type { MachineId, MachineStatus } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /** Serves the keeper on `host`, `MachineConnections` with it, and holds the keeper for the plugin's life. */
@@ -69,6 +71,20 @@ export function serveKeeper(host: FacetHost<P4Principal>): void {
 			home: async ({ workspace, machine }, ctx) =>
 				(await reachMachine(await ctx.get(Things, {}), keeper.published.value, workspace, machine, ctx))?.home ??
 				null,
+			place: async ({ workspace, machine, path }, ctx) => {
+				let at: MachineHost | undefined;
+				try {
+					at = await reachMachine(await ctx.get(Things, {}), keeper.published.value, workspace, machine, ctx);
+				} catch (error) {
+					ctx.abortSignal?.throwIfAborted();
+					const why = error instanceof Error ? error.message : String(error);
+					throw unplaced(path, `the machine can't be reached: ${why}`, messages.message("folderUnreachable"));
+				}
+				if (at === undefined) throw unplaced(path, "isn't there", messages.message("notHere"));
+				const placed = await placedFolder(at.env, path, ctx);
+				if (placed.ok) return placed.value;
+				throw unplaced(path, placed.error.message, messageOf(placed.error, path));
+			},
 		};
 	});
 	contribute(host, environmentsPlugin.id("keeper-held"), (self) => void self.get(MachineKeeper, {}));
@@ -196,7 +212,10 @@ class Keeper {
 		}
 	}
 
-	/** Connects machine `machine` through `connector` for every caller: the first, under `context`, waits for its host. */
+	/**
+	 * Connects machine `machine` through `connector` for every caller: the first, under `context`, waits for its host.
+	 *
+	 */
 	#connect(machine: MachineId, connector: MachineConnector, context: Context): Promise<MachineHost> {
 		const { promise: connection, resolve } = Promise.withResolvers<MachineConnection>();
 		const entry: Entry = { connector, connection, host: undefined, waiters: new Set() };
@@ -293,4 +312,21 @@ function closeConnection(connection: MachineConnection): void {
 /** The refusal of a caller whose connect was dropped while it waited. */
 function dropped(machine: MachineId): Error {
 	return new Error(`environments: machine ${machine}'s connection was closed while it was made`);
+}
+
+/** The refusal of a folder `path` the machine can't place (`why`: what it answered, `message` in words). */
+function unplaced(path: string, why: string, message: MessageData) {
+	return invalid("args", `environments: the folder ${path} can't be placed: ${why}`, { message });
+}
+
+/** A machine's refusal of a folder in words: the common ones, the rest in the machine's. */
+function messageOf(error: FileError, path: string): MessageData {
+	switch (error.code) {
+		case "not_found":
+			return messages.message("folderMissing", path);
+		case "not_directory":
+			return messages.message("notAFolder", path);
+		default:
+			return messages.message("folderUnreadable", path, error.message);
+	}
 }

@@ -113,12 +113,14 @@ import {
 	useReadable,
 	useRegistry,
 	useRoute,
+	useSelected,
 	useShareEnded,
 	useSheet,
 	useStatus,
 	WorkingDirectory,
 } from "@p2/app/v1/web";
 import {
+	type ComponentProps,
 	createContext,
 	Fragment,
 	type ReactNode,
@@ -181,6 +183,9 @@ function refused(error: unknown): boolean {
 
 /** The owner on an outgoing message before the transcript has shown one of theirs (the default owner name). */
 const OWNER_AUTHOR = { kind: "owner", id: "owner", name: "Owner" } as const;
+
+/** A session without subagents: one value, so a chat reading its session's subagents sees no change. */
+const NO_AGENTS: readonly Child[] = [];
 
 /** A message sent from here as the transcript will show it, until the server shows it (outbox.ts). */
 function outgoingItem(id: string, text: string, author: Outgoing["item"]["author"]): Outgoing["item"] {
@@ -898,6 +903,30 @@ function RunningAgents({ agents, onOpen }: { agents: readonly Child[]; onOpen: (
 	);
 }
 
+/**
+ * Forgets what this device kept of sessions the server no longer has (deleted elsewhere), once the listed sessions
+ * change. Apart from the chat, which reads its own session's entry only (`useSelected`).
+ */
+function KeptSessions() {
+	const listed = useReadable(liveWith(usePageObjects().sessions, "sessions")?.sessions);
+	const kept = useRef<ReadonlySet<string>>(new Set());
+	useEffect(() => {
+		if (!listed) return;
+		const ids = new Set(listed.map((entry) => entry.id));
+		// Most changes are a session's activity: the same sessions, nothing to forget.
+		if (ids.size === kept.current.size && [...ids].every((id) => kept.current.has(id))) return;
+		kept.current = ids;
+		void keepSessions(ids);
+	}, [listed]);
+	return null;
+}
+
+/** The directory picker of the chat's location: recent folders from the listed sessions, read only while it shows. */
+function SessionsDirectoryPicker(props: Omit<ComponentProps<typeof DirectoryPicker>, "sessions">) {
+	const listed = useReadable(liveWith(usePageObjects().sessions, "sessions")?.sessions);
+	return <DirectoryPicker {...props} sessions={listed} />;
+}
+
 function SessionChat({ sessionId, conversationId }: { sessionId: string; conversationId: number }) {
 	const nav = useNavigation();
 	const openConversation = useCallback(
@@ -936,20 +965,22 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 	const objects = usePageObjects();
 	// The catalog as the owner or a guest sees it (`worker` is a session worker's).
 	const sessions = liveWith(objects.sessions, "sessions");
-	const listed = useReadable(sessions?.sessions);
-	const session = listed?.find((entry) => entry.id === sessionId);
+	// This session's entry only (null: not listed): a change of another session's leaves the chat alone. Many subagents
+	// working change the list, the subagents and the statuses several times a second.
+	const listedHere = useSelected(sessions?.sessions, (list) => list.find((entry) => entry.id === sessionId) ?? null);
+	const session = listedHere ?? undefined;
 	// A session archived or removed elsewhere while viewed: the new-session screen replaces it, and the toast says why
 	// (Pi Mobile's attach errors). Archiving from this view navigates first, so it never shows here.
 	const { setError: toast } = useComposerState();
 	useEffect(() => {
 		const current = nav.route;
-		if (listed && (!session || session.archivedAt !== null) && current.session === sessionId) {
+		if (listedHere !== undefined && (!session || session.archivedAt !== null) && current.session === sessionId) {
 			// What this device kept of a session the server no longer has goes with it (an archived one stays).
 			if (!session) void forgetSession(sessionId);
 			toast(session ? "Session is archived" : "Session not found");
 			void nav.replace(NEW_SESSION, current);
 		}
-	}, [listed, session, nav, sessionId, toast]);
+	}, [listedHere, session, nav, sessionId, toast]);
 	// Who this browser is, as the server last said: kept while reconnecting (`useOwner`), so the composer stays.
 	const { access } = objects;
 	const liveGrant = useReadable(liveWith(access, "grant")?.grant);
@@ -961,8 +992,9 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 	const { fail } = useComposerState();
 	const [resources, setDefault] = useModelResources(fail);
 	const subagents = liveWith(objects.subagents, "children");
-	const children = useReadable(subagents?.children);
-	const child = children?.[sessionId]?.find((entry) => entry.conversationId === conversationId);
+	// This session's subagents (empty: none; undefined: not known yet).
+	const agents = useSelected(subagents?.children, (children) => children[sessionId] ?? NO_AGENTS);
+	const child = agents?.find((entry) => entry.conversationId === conversationId);
 	// A code mode script's one-shot agent: read-only, opened from the script's tool card.
 	const oneShot = child?.kind === "agent";
 	const target = viewTarget(session, conversationId, child);
@@ -970,22 +1002,27 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 	// Where the viewed conversation works: a subagent may have its own location (e.g. a git worktree, or another machine).
 	const viewLocation = conversationLocation(session, child);
 	const viewCwd = viewLocation?.cwd;
-	const oneShots = useMemo(
-		() =>
-			new Map(
-				(children?.[sessionId] ?? []).flatMap((agent) =>
-					agent.kind === "agent" && agent.callId ? [[agent.callId, agent.conversationId] as const] : [],
-				),
+	// The same map while the one-shot agents stay: their tool cards read it (a context), the other subagents change.
+	const madeOneShots = useRef<ReadonlyMap<string, number>>(new Map());
+	const oneShots = useMemo(() => {
+		const made = new Map(
+			(agents ?? []).flatMap((agent) =>
+				agent.kind === "agent" && agent.callId ? [[agent.callId, agent.conversationId] as const] : [],
 			),
-		[children, sessionId],
-	);
+		);
+		const before = madeOneShots.current;
+		if (made.size === before.size && [...made].every(([call, conversation]) => before.get(call) === conversation))
+			return before;
+		madeOneShots.current = made;
+		return made;
+	}, [agents]);
 	// Only subagents and the main conversation are shown: an earlier `/tree` branch (another device switched, or a link
 	// from before) and unknown conversations open the main one.
 	const main = session?.main;
 	useEffect(() => {
 		const current = nav.route;
 		if (
-			children &&
+			agents &&
 			main !== undefined &&
 			conversationId !== main &&
 			!child &&
@@ -993,18 +1030,18 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 			current.conversation === conversationId
 		)
 			void nav.replace(conversationRoute(current, sessionId, main), current);
-	}, [children, child, conversationId, main, nav, sessionId]);
+	}, [agents, child, conversationId, main, nav, sessionId]);
 	const workers = liveWith(objects.status, "statuses");
-	const worker = useReadable(workers?.statuses)?.[sessionId];
+	const worker = useSelected(workers?.statuses, (statuses) => statuses[sessionId]);
 	const workerError = worker?.error;
 	// The session's other agents that run while its main conversation shows (the main one's own work is in its transcript).
 	const busyAgents = worker?.busy;
 	const runningAgents = useMemo(
 		() =>
 			main === conversationId && busyAgents?.length
-				? (children?.[sessionId] ?? []).filter((agent) => busyAgents.includes(agent.conversationId))
+				? (agents ?? []).filter((agent) => busyAgents.includes(agent.conversationId))
 				: [],
-		[main, conversationId, busyAgents, children, sessionId],
+		[main, conversationId, busyAgents, agents],
 	);
 	const [activationError, setActivationError] = useState<string>();
 	const failure = workerError ?? activationError;
@@ -1039,10 +1076,6 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 	// The conversation as kept on this device (the owner's; conversation-cache.ts): shown until the live view arrives.
 	const cacheKey = `${sessionId}#${conversationId}`;
 	const kept = useKept(cacheKey, owner);
-	// Sessions the server no longer has (deleted elsewhere) are not kept on this device either.
-	useEffect(() => {
-		if (owner && listed) void keepSessions(new Set(listed.map((entry) => entry.id)));
-	}, [owner, listed]);
 	// The window as the server or this device has it (its newest entries); the transcript holds more (`pages`).
 	const view = liveView ?? kept?.view;
 	// The members only a participant has (send, stop, queue edits, configure).
@@ -1257,6 +1290,7 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 			...(replying ? { replyTo: replying } : {}),
 			item: outgoingItem(id, text, author ?? (owner ? OWNER_AUTHOR : undefined)),
 		});
+		fileCompletion.reset();
 		setDraft("");
 		setFiles([]);
 		setReplyTo(undefined);
@@ -1272,6 +1306,7 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 		lightTap();
 		setStopped(undefined);
 		const picked = referencedFiles(text, files);
+		fileCompletion.reset();
 		setDraft("");
 		setFiles([]);
 		setReplyTo(undefined);
@@ -1665,12 +1700,12 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 					</div>
 				</Sheet>
 			)}
+			{owner && <KeptSessions />}
 			{cwdSheet && owner && session && (
-				<DirectoryPicker
+				<SessionsDirectoryPicker
 					value={session.cwd}
 					env={session.env ?? null}
 					moving={{ env: session.env ?? null }}
-					sessions={listed}
 					onClose={closeLayers}
 					onChange={(env, cwd) => {
 						const catalog = liveWith(sessions, ...SESSIONS_OWNER);

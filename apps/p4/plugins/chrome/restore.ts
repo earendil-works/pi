@@ -1,7 +1,6 @@
-// A restore of a scroller's position (`entry-scroll.ts`, the main area's at Back, Forward, a reload): the scroller put
-// at the position at once where its content reaches it, else again as the content comes, until the content has not
-// grown for a while (`QUIET_MS`, our stand-in for the browser's load event), the person acts on the scroller, or
-// something else scrolls it. The browser's scroll anchoring is off on the scroller meanwhile (`data-restoring`).
+// A restore of a scroller's position (`entry-scroll.ts`: at Back, Forward, a reload). It retries as the content comes
+// until the content has not grown for `QUIET_MS` (our stand-in for the browser's load event), the person acts on the
+// scroller, or something else scrolls it. The browser's scroll anchoring is off meanwhile (`data-restoring`).
 
 import type { Position } from "./entry-positions.ts";
 
@@ -19,10 +18,16 @@ export type Restored = { readonly kind: "reached" } | ({ readonly kind: "waiting
 export const REACHED: Restored = { kind: "reached" };
 
 /**
+ * Where a restore puts its scroller, worked out at each try: a position, `final` where it is the one to reach, or one
+ * on the way to it (a list's row it is put back by, not drawn yet: `scrollers.ts`).
+ */
+export type Aim = { readonly position: Position; readonly final: boolean };
+
+/**
  * What the person does to scroll the main area themselves: a restore still waiting gives way to it. Heard in the
  * capture phase, before a view's own handler can stop it.
  */
-const PERSON = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+export const PERSON = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 
 /**
  * How long the content of a page Back went to may stay as it is before the restore takes it for whole: 500 ms after
@@ -33,26 +38,29 @@ const PERSON = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 export const QUIET_MS = 500;
 
 /**
- * Scrolls `element` to `position`, and while it falls short (its content not all there yet), again as the content
- * changes (a size, the elements in it, their attributes and text, an image loaded), until it is reached, the content
- * has not grown for `QUIET_MS` (the main area then stays where the content allows), the person acts on it or
- * something else scrolls it; then `ended` (not for a restore that reached its position at once: `REACHED`).
+ * Scrolls `element` to where `aim` says, and while it falls short (its content not all there yet, or the aim not final),
+ * again as the content changes (a size, the elements in it, their attributes and text, an image loaded), until a final
+ * aim is reached, the content has not grown for `QUIET_MS` (the main area then stays where the content allows), the
+ * person acts on it or something else scrolls it; then `ended` (not for a restore that reached its position at once:
+ * `REACHED`). A `top` of `Infinity` is the content's end: followed as the content grows, until it is quiet.
  */
-export function restore(element: HTMLElement, position: Position, ended: () => void): Restored {
-	const [top, left] = position;
+export function restore(element: HTMLElement, aim: () => Aim, ended: () => void): Restored {
 	// Where the restore put the main area last: a scroll to anywhere else was not the restore's.
 	let made: Position = [0, 0];
 	const again = () => {
+		const { position, final } = aim();
+		const [top, left] = position;
 		// Only where the main area can come closer: a scroll that cannot move it would still stop a view's smooth scroll
 		// that has not moved it yet.
 		const closer = [
 			Math.min(top, element.scrollHeight - element.clientHeight),
 			Math.min(left, element.scrollWidth - element.clientWidth),
-		];
+		] as const;
+		// To where it can come, not `top`: a scroll to an infinite offset (the end) goes to 0.
 		if (Math.abs(closer[0] - element.scrollTop) >= 1 || Math.abs(closer[1] - element.scrollLeft) >= 1)
-			element.scrollTo({ top, left, behavior: "instant" });
+			element.scrollTo({ top: closer[0], left: closer[1], behavior: "instant" });
 		made = [element.scrollTop, element.scrollLeft];
-		return Math.abs(made[0] - top) < 1 && Math.abs(made[1] - left) < 1;
+		return final && Math.abs(made[0] - top) < 1 && Math.abs(made[1] - left) < 1;
 	};
 	if (again()) return REACHED;
 	// Checked at each scroll event, which ends the restore (and its hold on scroll anchoring) as soon as a view scrolls;
@@ -136,7 +144,8 @@ export function restore(element: HTMLElement, position: Position, ended: () => v
 	};
 	// No scroll anchoring meanwhile (frame.module.css): the browser would move the main area to keep what it shows in
 	// place as content comes above it, which reads as someone else's scroll; the restore puts it where it was left.
-	element.dataset.restoring = "";
+	// Kept where the caller marked it already (`scrollers.ts`: `"end"` for a restore to the content's end).
+	element.dataset.restoring ??= "";
 	// From the first frame, unless content grew before it (that growth counts from itself).
 	const first = requestAnimationFrame(() => {
 		if (quiet === undefined) settle();

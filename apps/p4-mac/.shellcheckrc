@@ -1,0 +1,7 @@
+# ShellCheck's settings for scripts/ (CI runs `shellcheck scripts/*.sh scripts/test/*.sh` from apps/p4-mac). Each
+# script is checked in its shebang's dialect; a sourced file without one names its dialect in a directive at its top.
+# Sourced files are found beside the script, or from apps/p4-mac, where the scripts `cd` to before they source
+# `scripts/...`; and checked as the sourcing script's code.
+source-path=SCRIPTDIR
+source-path=SCRIPTDIR/..
+external-sources=true

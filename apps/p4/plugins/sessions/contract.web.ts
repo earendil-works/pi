@@ -1,42 +1,56 @@
-// The sessions plugin's page contract (target §20, "Sessions in lists"; `/v1/web` re-exports it): the tokens of a
-// session row's status mark (`SessionMark`; its component is the web facet's, `session-mark.tsx`, so a live apply
-// changes it on every open page), drawing `markOf`'s answer (`status.ts`), of the first-login ask (`FirstLogin`,
-// `first-login.tsx`), of the folder picker (`LocationPicker`, `location-picker.tsx`; the start screen's pill,
-// `StartLocationPicker`, over it) and of where a session runs (`SessionLocation`, `session-location.tsx`). A list takes
-// the mark's component once (`useComponent(SessionMark)`) and draws it per row, so its rows share one read of the
-// components' registry.
+// The sessions plugin's page contract (`@earendil-works/p4/v1/web/sessions`, target §20): its components' tokens.
+// The status mark's component is the web facet's, so a live apply changes it on every open page. A list draws the
+// mark's token per row: each reads the components' registry the page has, in its first render.
 
-import type { ConversationKey, Location, MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { KindName, MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ConversationKey, Location, ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { plugin } from "@earendil-works/p4/v1/web";
-import type { RowStatus } from "./status.ts";
+import type { SessionStatus } from "./status.ts";
 
 /** Where a session's conversation works, on the page (`conversation-location.ts`). */
 export { useConversationLocation } from "./conversation-location.ts";
 /** The nearest session defaults at or above a workspace on the page (`nearest-defaults.ts`). */
-export { useNearestDefaults } from "./nearest-defaults.ts";
+export { type NearestDefaults, useNearestDefaults } from "./nearest-defaults.ts";
+/** What the reader may do to a place from the command menu (`place-acts.ts`). */
+export { type PlaceActs, usePlaceActs } from "./place-acts.ts";
 /** A session's agent thing and its main conversation on the page (`session-agent.ts`). */
-export { useMainConversation, useSessionAgent } from "./session-agent.ts";
+export {
+	type MainConversation,
+	type NotReady,
+	type SessionAgent,
+	useMainConversation,
+	useSessionAgent,
+} from "./session-agent.ts";
+export { markOf, type RowStatus, reasonOf, type SessionStatus } from "./status.ts";
 /** How long ago something happened, as session lists show it (`time-ago.ts`). */
 export { TimeAgo } from "./time-ago.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const sessionsWeb = plugin("pi.sessions");
 
-/** What `SessionMark` takes: the row (see `RowStatus`). */
-export type SessionMarkProps = { readonly row: RowStatus };
+/**
+ * What `SessionMark` takes: the status it draws (a row's `markOf`, or any status a list knows: a subagent's run) and,
+ * for a failed one, its reason (a row's `reasonOf`).
+ */
+export type SessionMarkProps = { readonly status: SessionStatus; readonly reason?: string | undefined };
 
 /**
- * A session row's status mark (`session-mark.tsx`): `markOf`'s answer drawn, a failed one with the summary's reason as
- * its name and tooltip, its accessible name the status; an empty slot for an idle one.
+ * A status mark (`session-mark.tsx`): `status` drawn, a failed one with `reason` as its name and tooltip, its
+ * accessible name the status; an empty slot for an idle one.
  */
 export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark");
 
 /**
- * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, a notice with
- * Sign in (the add sheet over the kinds implementing `ModelProviderV1`); nothing otherwise. Wherever a session is
- * about to be made (the coding app's start, a project's view).
+ * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, a notice with Sign
+ * in (the add sheet over the kinds implementing `ModelProviderV5`; a subscription or an API key, chosen in the
+ * provider's form), gone once one does; with `keep` (Home) "Models" as a card, which once one does lists the providers
+ * reaching them, each with Disconnect, and Sign in to add more under a line. Wherever a session is about to be made:
+ * Home, a project's view, and the coding app's start, which shows it once a Send finds no model.
  */
-export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId }>("first-login");
+export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId; readonly keep?: boolean }>(
+	"first-login",
+);
 
 /** What `LocationPicker` takes. */
 export type LocationPickerProps = {
@@ -49,39 +63,107 @@ export type LocationPickerProps = {
 	/** The words where `value` `null` is no location yet (a project's "Choose a folder"); none: This device's home. */
 	readonly empty?: MessageData;
 	/**
-	 * A ghost pill ("🖥 This device · ~ ▾": the start screen), a settings row's value ("~ · This device ›"), or a
-	 * session header's line ("slayer · ~/code/pi": the line under its title).
+	 * A ghost pill ("🖥 This device · ~ ▾": a restore's target); a ghost pill in a sentence at the sentence's type,
+	 * folder first by its name ("Home" for a home), the icon at the machine ("webshop on 🖥 build-box ▾": the start
+	 * composer's "… that works in"; on This device while it is the only machine the folder alone), the folder's full
+	 * path its tooltip and its description, "on" marked `data-sessions-location-joiner` for the placing view's own rules
+	 * (the start composer's quiet words), read-only the same words with the same path; a settings row's value ("~ ·
+	 * This device ›"); a session header's line ("slayer · ~/code/pi": the line under its title); or a toolbar's ghost
+	 * computer icon whose tooltip says where ("slayer · ~/code/pi": a session composer's footer).
 	 */
-	readonly look: "pill" | "row" | "line";
+	readonly look: "pill" | "phrase" | "row" | "line" | "icon";
 };
 
 /**
- * Where a session works, the one folder picker (`location-picker.tsx`): its words as the trigger; a press opens one
- * sheet (a popover on a desktop): the machines the person may use there (This device first, offline ones greyed), then
- * on the chosen machine its home, the person's recent folders (up to five) and Browse… (the files plugin's
- * `FolderPicker` drawn inline: a folder at a time, "Use ~/code"); a tap on a folder applies it and closes. Used by the start screen, a project's make step, the session
+ * Where a session works, the one folder picker (`location-picker.tsx`): its words as the trigger; a press opens the
+ * command menu on the location page (`location-page.tsx`, "Change location" its chip): the machine a chip in the field
+ * (Backspace takes it away: the machines the person may use there, This device first, offline ones shown and not
+ * picked), then on that machine its home, the person's recent folders (up to five), Browse… (the current folder's
+ * subfolders) and the other machines; typing searches the machine's folders, a path typed (`~/code/`) lists that
+ * folder's subfolders with "Use ~/code" first, Tab on a folder goes into it; a pick of a folder applies it and closes
+ * the menu. Read-only while the commands plugin is off. Used by the start screen, a project's make step, the session
  * defaults and where backups go.
  */
 export const LocationPicker = sessionsWeb.component<LocationPickerProps>("location-picker");
 
 /**
- * Where one new session works, picked for its make only (the coding app's start composer): `LocationPicker` as a pill;
- * `value` `null` is This device's home.
- */
-export const StartLocationPicker = sessionsWeb.component<{
-	readonly workspace: WorkspaceId;
-	readonly value: Location | null;
-	readonly onChange: (location: Location | null) => void;
-}>("start-location-picker");
-
-/**
- * Where session `session` runs, the line under its title in a session's header: its main conversation's machine and
- * folder (with `conversation`, that subagent's: its own, else the main conversation's) in the folder picker's words
- * ("slayer · ~/code/webshop"; on This device the folder alone), muted; with Configure the folder picker that moves it,
- * else a press opening them whole in the picker's look (a popover on a desktop, a sheet on a phone), read only;
- * nothing while it loads or when it works nowhere.
+ * Where session `session` runs: its main conversation's machine and folder (with `conversation`, that subagent's: its
+ * own, else the main conversation's) in the folder picker's words ("slayer · ~/code/webshop"; on a header's line on
+ * This device the folder alone); with Configure the folder picker that moves it, else a press opening them whole in
+ * the picker's look (a popover on a desktop, a sheet on a phone), read only; nothing while it loads or when it works
+ * nowhere. `look`: the line under a session header's title (the default), or a composer footer's computer icon whose
+ * tooltip has the words.
  */
 export const SessionLocation = sessionsWeb.component<{
 	readonly session: SessionId;
 	readonly conversation?: ConversationKey | undefined;
+	readonly look?: "line" | "icon" | undefined;
 }>("session-location");
+
+/**
+ * The session's commands in the view showing session `session` (`session-commands.tsx`): Rename session, Archive
+ * session, Move to project… and Switch session…, each handled in the view's scope only where the reader may do it.
+ * Draws nothing.
+ */
+export const SessionPlaceCommands = sessionsWeb.component<{ readonly session: SessionId }>("session-commands");
+
+/**
+ * What a page over a place does: rename, archive or delete `place` (a handler answers it only where the reader may:
+ * `usePlaceActs`), or list the archived workspaces of `kind` below Global for a restore, `shown` first.
+ */
+export type PlacePageProps =
+	| { readonly action: "rename" | "archive" | "delete"; readonly place: WorkspaceId }
+	| { readonly action: "restore"; readonly kind: KindName; readonly shown?: WorkspaceId | undefined };
+
+/**
+ * A command menu's page over a place (`place-pages.tsx`), for a handler to answer (`{ page: <PlacePage … /> }`):
+ * Rename (the query the new name), Archive, Delete (its confirm once the menu closed) and Restore (a pick restoring and
+ * opening one), each through the calls the coding rail's menu makes.
+ */
+export const PlacePage = sessionsWeb.component<PlacePageProps>("place-page");
+
+/**
+ * What `MakeDefaultCommand` takes: where new sessions' defaults are read (a session: those above it; the start screen:
+ * its Where), the model choice its holder shows (none yet: `null` or `undefined`), and the models (naming it).
+ */
+export type MakeDefaultCommandProps = {
+	readonly workspace: WorkspaceId;
+	readonly value: ModelChoice | null | undefined;
+	readonly models: readonly ProviderRows[] | undefined;
+};
+
+/**
+ * The command menu's Set current model as default for a holder of a model choice (a session's composer, the start
+ * screen), handled in its command scope while it shows one and the reader may write the nearest session defaults there:
+ * a page with that choice, whose pick writes it into them (`setFields`, Edit's). Draws nothing.
+ */
+export const MakeDefaultCommand = sessionsWeb.component<MakeDefaultCommandProps>("make-default-command");
+
+/**
+ * What `LocationCommand` takes: a conversation of a session, whose location it reads and moves itself (the main one's
+ * moves the session's default with it, as the header's picker; Configure on the session's agent thing), or the start
+ * screen's location of the session about to start (`value`, `null` for This device's home; how a pick changes it:
+ * `onChange`).
+ */
+export type LocationCommandProps =
+	| { readonly kind: "conversation"; readonly session: SessionId; readonly conversation: ConversationKey }
+	| {
+			readonly kind: "start";
+			readonly workspace: WorkspaceId;
+			readonly value: Location | null;
+			readonly onChange: (location: Location) => void;
+	  };
+
+/**
+ * The command menu's Change location… for a location its holder can change (a session's composer with Configure, the
+ * start screen), handled in its command scope: two pages, the machines the person may use there, then a picked one's
+ * folders (its home, the person's recent folders there, a typed path); a pick changes the location. Draws nothing.
+ */
+export const LocationCommand = sessionsWeb.component<LocationCommandProps>("location-command");
+
+/**
+ * The command menu's Set default model… and Change default location… at `place` (its nearest session defaults: at a
+ * session, those above it), handled in the command scope it is rendered in while the reader may write them: a view
+ * showing a place renders it (the session's commands; the coding app's project screen). Draws nothing.
+ */
+export const PlaceDefaultsCommands = sessionsWeb.component<{ readonly place: WorkspaceId }>("place-defaults-commands");

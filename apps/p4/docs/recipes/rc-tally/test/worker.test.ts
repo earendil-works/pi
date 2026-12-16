@@ -1,16 +1,16 @@
 // The tally kind's tools as its worker facet declares them (`thingTools`, the things plugin's `KindTools`): make, read
 // and add in the namespace "Tallies: ...", the add tool's installed name (`ADD_TOOL`, the gate's and the transcript
 // card's key), and the big-count gate with them, parking a count over 100 until a person answers. A mentioned tally
-// expands to its count and goal as the session's agents; one out of their reach is unavailable. The tools themselves,
-// run by an agent: `harness.test.ts`.
+// expands to its count and goal as the session's agents; one out of their reach is unavailable, its ids given. The
+// tools themselves, run by an agent: `harness.test.ts`.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type ExpandAt, KindTools, MentionExpanders, type SessionObjects } from "@earendil-works/p4/v1/worker";
+import { agentKind, BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ids, type KindServer, kindServer } from "@earendil-works/p4/v1/testing";
+import { KindTools, type SessionObjects } from "@earendil-works/p4/v1/worker/harness";
+import { type ExpandAt, MentionExpanders } from "@earendil-works/p4/v1/worker/mentions";
 import type { HookApi, SignalState, ToolHookCall, ToolHooks } from "@earendil-works/pi-durable";
-import { type KindServer, kindServer } from "../../../../plugins/things/test/kind-server.ts";
 import { ADD_TOOL, TallyKind } from "../contract.ts";
 import { tallyPlugin } from "../plugin.ts";
 import tallyServer from "../server.ts";
@@ -97,12 +97,14 @@ describe("a mentioned tally", () => {
 				context,
 				{ principal: { kind: "worker", session: S1 } },
 			);
+		// Its ids, on every block of it, read or not.
+		assert.deepEqual(entry.worker.ids({ workspace: s1, thing: elsewhere }), [
+			["kind", agentKind(TallyKind.name)], // agent form: acme__tally__tally
+			["thing", elsewhere],
+		]);
 		assert.deepEqual(await expand(laps), {
 			kind: "expanded",
-			attributes: [
-				["kind", TallyKind.name],
-				["thing", laps],
-			],
+			attributes: [],
 			content: [{ type: "text", text: "count 7, goal 0" }],
 		});
 		assert.deepEqual(await expand(elsewhere), { kind: "unavailable" });

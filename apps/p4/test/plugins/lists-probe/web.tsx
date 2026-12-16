@@ -3,49 +3,43 @@
 // hold's `info` and `children`), `archived`, `people`, `picker`, `agents`, `locate`: of thing `t=`; `selection`: the
 // probe's Selection of the last hour, or of all with `all=`; `places`: the probe's Selection by place; `part`:
 // `ThingPart` of thing `t=` with `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace
-// `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer
-// as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
-// replace the address in place, and go to a new entry showing the archive list again (page-wide with
-// `screen=pi.page`), each keeping `w=`. Test code: plain elements.
+// `w=`, with the filters the test sets in its params (`of=documents`, `from=above`, `purpose=...`, `query=...`), its
+// answer as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
+// replace the address in place, go to a new entry showing the archive list again (page-wide with
+// `screen=pi.page`), and go to a new entry with the query `requery=` names (the probe staying mounted), each keeping
+// `w=`. Test code: plain elements.
 
 import {
 	defineFacet,
 	type KindName,
-	NotesKind,
 	obj,
 	str,
 	type ThingId,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import {
-	KindMake,
-	type ListFrom,
-	type ListKind,
 	type MakeProps,
 	navigate,
 	type PagedHold,
-	PageRoot,
 	redirect,
 	SettingsIcon,
 	ThingPart,
 	thingPage,
 	useAction,
-	useAgentsPicker,
 	useArchived,
 	useLocate,
 	useMakeState,
 	useManagedThings,
 	usePeople,
-	usePicker,
-	useRoute,
 	useScreenId,
 	useSelection,
 	useThings,
-	useWatch,
 	useWorkspace,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
+import { KindMake, type ListKind, PageRoot, useAgentsPicker, usePicker, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useState } from "react";
 import { listsProbePlugin } from "./plugin.ts";
 import { ByPlace, Here, Recent } from "./views.ts";
@@ -61,9 +55,10 @@ export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ListsProbe);
 	thingPage(self, Poster, {
 		title: { namespace: listsProbePlugin.name, key: "poster", params: [] },
-		Icon: SettingsIcon,
+		icon: SettingsIcon,
 		views: [],
-		Make: PosterMake,
+		configuration: true,
+		make: { component: PosterMake },
 	});
 });
 
@@ -114,6 +109,17 @@ function ListsProbe() {
 				}
 			>
 				next
+			</button>
+			<button
+				type="button"
+				data-requery
+				onClick={() =>
+					navigate(
+						`/w/${w}?${new URLSearchParams({ ...Object.fromEntries(query), query: query.get("requery") ?? "" })}`,
+					)
+				}
+			>
+				requery
 			</button>
 			<Probe probe={query.get("probe") ?? ""} query={query} w={w} />
 		</main>
@@ -171,10 +177,10 @@ function Probe({
 }
 
 /** The filters the address sets. */
-function filters(query: URLSearchParams): { kind?: ListKind; from?: ListFrom } {
+function filters(query: URLSearchParams): { kind?: ListKind; from?: "here" | "above" } {
 	const from = query.get("from");
 	return {
-		kind: query.get("of") === "notes" ? NotesKind : undefined,
+		kind: query.get("of") === "documents" ? DocumentKind : undefined,
 		from: from === "here" || from === "above" ? from : undefined,
 	};
 }
@@ -192,17 +198,15 @@ function Managed({ query, w }: ProbeProps) {
 
 /** The workspace's hold: its state, its `info` and its `children` (watched: the level expanded). */
 function Children({ w }: { readonly w: WorkspaceId }) {
-	const held = useWorkspace(w, { follow: ["children"] });
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
-	const children = useWatch(ref?.children);
-	const makes = ref?.makes === undefined ? "none" : "given";
-	return (
-		<p data-answer>
-			{JSON.stringify(held.kind === "ready" ? { kind: "ready", info, makes, children: children?.rows } : held)}
-		</p>
-	);
+	const held = useWorkspace(w, CHILDREN);
+	if (held.kind !== "ready") return <p data-answer>{JSON.stringify(held)}</p>;
+	const { info, children } = held.held.data;
+	const makes = held.held.can.present?.makes === undefined ? "none" : "given";
+	return <p data-answer>{JSON.stringify({ kind: "ready", info, makes, children: children.rows })}</p>;
 }
+
+/** What the children probe reads: the level expanded. */
+const CHILDREN = ["info", "children"] as const;
 
 function Archived({ query, w }: ProbeProps) {
 	return <ShownPaged hold={useArchived(w, { screen: query.get("screen") ?? undefined })} />;
@@ -237,7 +241,7 @@ function PlacesProbe({ w }: { readonly w: WorkspaceId }) {
 }
 
 function Located({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
-	return <p data-answer>{JSON.stringify(useLocate({ workspace: w, thing: t }))}</p>;
+	return <p data-answer>{JSON.stringify(useLocate({ kind: "thing", workspace: w, thing: t }))}</p>;
 }
 
 /** `KindMake` of `kind`, and what its step handed over. */
@@ -251,7 +255,6 @@ function Make({ kind, w }: { readonly kind: KindName; readonly w: WorkspaceId })
 				onState={(state) => {
 					if (state.kind === "ready") setInput(state.input);
 				}}
-				suggestName={() => {}}
 				workspace={w}
 			/>
 			<p data-ready>{input === undefined ? "" : JSON.stringify(input)}</p>

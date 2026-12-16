@@ -8,24 +8,38 @@
 
 import { EventEmitter, getEventListeners } from "node:events";
 import type * as Fs from "node:fs";
-import { mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
+	unlinkSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { realpath, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
 import { hostKind, int, local, method, remote, str } from "../../../src/contracts/index.ts";
 import { createHost, defineFacet, type Host, type ReloadReport } from "../../../src/host/index.ts";
 import type { ChordHost } from "../../../src/host/internal.ts";
 import { memoryLinkPair } from "../../../src/link/index.ts";
+import { ContentReads } from "../../../src/node/files/content-reads.ts";
 import type * as Build from "../../../src/node/plugins/build.ts";
 import {
+	createPluginRuntime,
 	createPlugins,
+	type Discovery,
 	type KindDefinition,
+	type PluginChoice,
 	type PluginError,
 	type PluginRoot,
 	type Plugins,
 	type PluginsError,
+	type PluginsOptions,
 	type RolloutHost,
 	type RolloutStep,
 } from "../../../src/node/plugins/index.ts";
@@ -67,15 +81,18 @@ const reads = vi.hoisted(() => ({
 }));
 
 /**
- * `deaf` makes `fs.watch` deliver nothing (every event lost: only an apply's sweep sees changes); an lstat, stat or
+ * `deaf` makes `fs.watch` deliver nothing (every event lost: only an apply's sweep sees changes), `exhausted` makes it
+ * throw for want of watches (ENOSPC: watching stops, sweeps still see everything); an lstat, stat or
  * open of a path in `gates` waits until the test releases it (`statGate`); `touched` lists the paths every stat, lstat,
- * realpath, readdir, open and readFile named; a call in `unavailable` (`"<call> <path>"`, `"readFile /x/package.json"`)
- * finds no descriptor (EMFILE).
+ * realpath, readdir, open and readFile named, `calls` each such call as `"<call> <path>"`; a call in `unavailable`
+ * (`"<call> <path>"`, `"readFile /x/package.json"`) finds no descriptor (EMFILE).
  */
 const io = vi.hoisted(() => ({
 	deaf: false,
+	exhausted: false,
 	gates: new Map<string, { readonly entered: () => void; readonly wait: Promise<void> }>(),
 	touched: [] as string[],
+	calls: [] as string[],
 	unavailable: new Set<string>(),
 }));
 
@@ -83,8 +100,10 @@ vi.mock("node:fs", async (importOriginal) => {
 	const actual = await importOriginal<typeof Fs>();
 	return {
 		...actual,
-		watch: (...args: Parameters<typeof Fs.watch>) =>
-			io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args),
+		watch: (...args: Parameters<typeof Fs.watch>) => {
+			if (io.exhausted) throw Object.assign(new Error("test: no watches left"), { code: "ENOSPC" });
+			return io.deaf ? Object.assign(new EventEmitter(), { close() {} }) : actual.watch(...args);
+		},
 	};
 });
 
@@ -92,6 +111,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 	const original = await importOriginal<typeof FsPromises>();
 	const looked = async (path: string, call: string) => {
 		io.touched.push(path);
+		io.calls.push(`${call} ${path}`);
 		if (io.unavailable.has(`${call} ${path}`)) throw Object.assign(new Error(`EMFILE: ${path}`), { code: "EMFILE" });
 		const gate = io.gates.get(path);
 		if (gate === undefined) return;
@@ -149,6 +169,15 @@ function statGate(path: string): { readonly entered: Promise<void>; release(): v
 	};
 }
 
+/**
+ * Puts the link `staged` where the link `path` is: renamed over it (on POSIX at once); Windows renames over no
+ * directory link, so there the old one is removed first.
+ */
+function replaceLink(staged: string, path: string): void {
+	if (process.platform === "win32") unlinkSync(path);
+	renameSync(staged, path);
+}
+
 /** Runs `test` with `fs.watch` delivering nothing. */
 async function deaf(test: () => Promise<void>): Promise<void> {
 	io.deaf = true;
@@ -183,6 +212,62 @@ vi.mock("../../../src/node/plugins/build.ts", async (importOriginal) => {
 		},
 	};
 });
+
+/** An npm that installs nothing. */
+const NO_NPM = { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] };
+
+/**
+ * An npm that installs nothing and is held until `release()` (`started()` waits until it runs; `rearm()` before another
+ * install). The child polls for its release and gives up after 60 s (exit 1), so a failed test never leaves it
+ * running; a test also aborts its install's context in `finally` (`held`).
+ */
+async function heldNpm() {
+	const tools = await tempRoot();
+	const [started, go] = [join(tools, "started"), join(tools, "go")];
+	await writeFiles(tools, {
+		"npm.mjs": [
+			'import { existsSync, writeFileSync } from "node:fs";',
+			`writeFileSync(${JSON.stringify(started)}, "");`,
+			"const until = Date.now() + 60_000;",
+			`const released = () => existsSync(${JSON.stringify(go)});`,
+			"const wait = () => (released() ? process.exit(0) : Date.now() > until ? process.exit(1) : setTimeout(wait, 5));",
+			"wait();",
+		].join("\n"),
+	});
+	return {
+		install: { npmCommand: [process.execPath, join(tools, "npm.mjs")] },
+		started: () => waitFor(() => expect(readFileSync(started, "utf8")).toBe("")),
+		release: () => writeFileSync(go, ""),
+		rearm: () => {
+			rmSync(go, { force: true });
+			rmSync(started, { force: true });
+		},
+	};
+}
+
+/**
+ * Runs `plugins.installDependencies(name)` with npm held (`npm`) while `during` runs, then releases it; the install's
+ * context is aborted and its end awaited whatever happens, so no npm child outlives the test.
+ */
+async function held(
+	plugins: Plugins,
+	name: string,
+	npm: Awaited<ReturnType<typeof heldNpm>>,
+	during: () => Promise<void>,
+): Promise<void> {
+	npm.rearm();
+	const controller = new AbortController();
+	const installing = plugins.installDependencies(name, withAbortSignal(controller.signal, context));
+	try {
+		await npm.started();
+		await during();
+		npm.release();
+		await installing;
+	} finally {
+		controller.abort(new Error("the test ended"));
+		await installing.catch(() => {});
+	}
+}
 
 /** The fixtures' contracts, as the `contracts` fixture declares them. */
 const Worker = hostKind("test.worker");
@@ -318,6 +403,7 @@ describe("per plugin at reload", () => {
 		await itemPlugin(root, "d", "d1");
 		await writePlugin(root, "e", { "worker.ts": "export default {" });
 		await rm(join(root, "c"), { recursive: true });
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		const built = await plugins.build([], context);
 		expect(built.removed).toEqual(["c"]);
@@ -410,9 +496,10 @@ describe("rollout", () => {
 		await itemPlugin(root, "a", "a1");
 		await itemPlugin(root, "b", "b1");
 		const { plugins } = await component(root);
-		await plugins.build([], context);
+		await plugins.scripts("worker", context);
 		await writeFile(join(root, "a", "worker.ts"), "// a\n");
 		await writeFile(join(root, "b", "worker.ts"), "// b\n");
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["a", "b"] }));
 		const built = await plugins.build(["a", "b"], context);
 		const order: string[] = [];
@@ -435,13 +522,15 @@ describe("rollout", () => {
 		await itemPlugin(root, "a", "a1");
 		await itemPlugin(root, "b", "b1");
 		const { plugins } = await component(root);
-		await plugins.build([], context);
+		await plugins.scripts("worker", context);
 		await writeFile(join(root, "a", "worker.ts"), "// a\n");
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["a"] }));
 		const stopped: RolloutHost[] = [{ kind: "stopped", host: "session|S1" }];
 		await plugins.rollout([step("workers", [], { hosts: stopped })], await plugins.build(["a"], context), context);
 		expect(plugins.state.value).toMatchObject({ dirty: [] });
 		await writeFile(join(root, "a", "worker.ts"), "// a again\n");
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["a"] }));
 		const crashed: RolloutHost[] = [
 			{ kind: "reloaded", host: "session|S1", report: report([]) },
@@ -461,8 +550,10 @@ describe("rollout", () => {
 		const root = await tempRoot();
 		await writePlugin(root, "a", { "worker.ts": "export default { setup: () => {} };", "server.ts": "" });
 		const { plugins } = await component(root);
-		await plugins.build([], context);
+		await plugins.scripts("worker", context);
+		await plugins.scripts("server", context);
 		await writeFile(join(root, "a", "worker.ts"), "export default { setup: () => {} }; // edited\n");
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["a"] }));
 		const built = await plugins.build(["a"], context);
 		await plugins.rollout([step("worker", [], { report: report([]) })], built, context);
@@ -480,8 +571,9 @@ describe("rollout", () => {
 		const root = await tempRoot();
 		await itemPlugin(root, "a", "a1");
 		const { plugins } = await component(root);
-		await plugins.build([], context);
+		await plugins.scripts("worker", context);
 		await writeFile(join(root, "a", "worker.ts"), "// 1\n");
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["a"] }));
 		const built = await plugins.build(["a"], context);
 		const order: string[] = [];
@@ -499,6 +591,7 @@ describe("rollout", () => {
 		// Saved again after the build: applied, the mark stays (the build did not include the new content).
 		const later = await plugins.build(["a"], context);
 		await writeFile(join(root, "a", "worker.ts"), "// 2\n");
+		await settleFileEvents();
 		await waitFor(async () => {
 			await plugins.rollout([step("server", [], { report: report([]) })], later, context);
 			expect(plugins.state.value).toMatchObject({ dirty: ["a"] });
@@ -519,7 +612,7 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 		},
 	});
 
-	it("builds and rolls out one apply at a time: a call starts its build once the previous apply ended", async () => {
+	it("builds and rolls out one apply at a time: a call starts its verify and build once the previous apply ended", async () => {
 		const root = await tempRoot();
 		await itemPlugin(root, "a", "a1");
 		const { plugins } = await component(root);
@@ -527,15 +620,21 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 		const held = Promise.withResolvers<void>();
 		const first = plugins.apply([heldStep(began.resolve, held.promise)], context);
 		await began.promise;
-		const build = vi.spyOn(plugins, "build");
-		const second = plugins.apply([], context);
-		await new Promise((resolve) => setImmediate(resolve));
-		expect(build).not.toHaveBeenCalled();
-		held.resolve();
-		expect((await first).stopped).toBeUndefined();
-		expect((await second).stopped).toBeUndefined();
-		expect(build).toHaveBeenCalledTimes(1);
-		plugins.close();
+		// Its turn starts with its verify, then its build.
+		// This file runs in its own module graph without `restoreMocks`: the spy on the prototype is undone here.
+		const verify = vi.spyOn(PluginWatcher.prototype, "verify");
+		try {
+			const second = plugins.apply([], context);
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(verify).not.toHaveBeenCalled();
+			held.resolve();
+			expect((await first).stopped).toBeUndefined();
+			expect((await second).stopped).toBeUndefined();
+			expect(verify).toHaveBeenCalledTimes(1);
+		} finally {
+			verify.mockRestore();
+			plugins.close();
+		}
 	});
 
 	it("lets a queued caller stop waiting (Astra): its apply builds nothing, the next one waits for the first", async () => {
@@ -546,19 +645,24 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 		const held = Promise.withResolvers<void>();
 		const first = plugins.apply([heldStep(began.resolve, held.promise)], context);
 		await began.promise;
-		const build = vi.spyOn(plugins, "build");
-		const controller = new AbortController();
-		const second = plugins.apply([], withAbortSignal(controller.signal, context));
-		controller.abort(new Error("the caller left"));
-		expect(await rejection(second)).toMatchObject({ message: "the caller left" });
-		const third = plugins.apply([], context);
-		await new Promise((resolve) => setImmediate(resolve));
-		expect(build).not.toHaveBeenCalled();
-		held.resolve();
-		await first;
-		expect((await third).stopped).toBeUndefined();
-		expect(build).toHaveBeenCalledTimes(1);
-		plugins.close();
+		// Its turn starts with its verify, then its build.
+		const verify = vi.spyOn(PluginWatcher.prototype, "verify");
+		try {
+			const controller = new AbortController();
+			const second = plugins.apply([], withAbortSignal(controller.signal, context));
+			controller.abort(new Error("the caller left"));
+			expect(await rejection(second)).toMatchObject({ message: "the caller left" });
+			const third = plugins.apply([], context);
+			await new Promise((resolve) => setImmediate(resolve));
+			expect(verify).not.toHaveBeenCalled();
+			held.resolve();
+			await first;
+			expect((await third).stopped).toBeUndefined();
+			expect(verify).toHaveBeenCalledTimes(1);
+		} finally {
+			verify.mockRestore();
+			plugins.close();
+		}
 	});
 });
 
@@ -724,7 +828,7 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 			try {
 				expect(await webOf(plugins)).toContain("old_123");
 				symlinkSync(two, join(outside, "link"), "dir");
-				renameSync(join(outside, "link"), join(root, "plugin"));
+				replaceLink(join(outside, "link"), join(root, "plugin"));
 				await plugins.apply([noPages], context);
 				expect(await webOf(plugins)).toContain("new_456");
 			} finally {
@@ -885,11 +989,13 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 	it("starts no build once closed while its discovery ran (round 4)", async () => {
 		const root = await realpath(await tempRoot());
 		await writePlugin(root, "a", { "web.ts": "export default 1;" });
+		await settleFileEvents();
 		const plugins = createPlugins(
 			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
 			context,
 		);
 		await plugins.scripts("web", context);
+		await settleFileEvents();
 		const added = await writePlugin(root, "b", { "web.ts": "export default 2;" });
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		holdRead(join(added, "package.json"));
@@ -1300,6 +1406,9 @@ describe("an apply's sweep and its base answer (D136, D172; ERNDL-1294 rounds 2 
 			try {
 				const dir = await writePlugin(root, "p", { "web.ts": "export default 1;" });
 				const file = join(dir, "web.ts");
+				// Older than the racy window: a scan between the clear and the apply's verify (a new watch's) reads it not.
+				const old = new Date(Date.now() - 3_600_000);
+				utimesSync(file, old, old);
 				await plugins.scripts("web", context);
 				reads.opens.clear();
 				expect((await plugins.apply([noPages], context)).restartNeeded).toContain(file);
@@ -1389,10 +1498,13 @@ describe("discovery follows the sweep's rules (D207, D210; ERNDL-1294 round 10)"
 		const [shipped, user] = [join(dir, "shipped"), join(dir, "user")];
 		await writePlugin(shipped, "core", { "web.ts": "export default 0;" });
 		mkdirSync(user);
+		await settleFileEvents();
 		const { plugins, reported, names } = over([{ path: shipped, required: true, installed: true }, user]);
 		try {
 			expect(await names()).toEqual(["core"]);
+			await settleFileEvents();
 			writeFileSync(join(user, "draft.web.ts"), "export default 1;");
+			await settleFileEvents();
 			await waitFor(() => expect(plugins.state.value.set).toBe(true));
 			io.unavailable.add(`readdir ${user}`);
 			await plugins.apply([noPages], context);
@@ -1538,9 +1650,12 @@ describe("discovery follows the sweep's rules (D207, D210; ERNDL-1294 round 10)"
 			const files = Array.from({ length: 8 }, (_, index) => join(base, `${index}.ts`));
 			for (const file of files) writeFileSync(file, "x");
 			const plugins = createPlugins({ roots: [root], base: files, kinds: WEB, onError: () => {} }, context);
-			const gates = files.map(statGate);
+			let gates: ReturnType<typeof statGate>[] = [];
 			try {
 				await plugins.scripts("web", context);
+				await plugins.changedBase(context);
+				// The base files' stats of the next verify hold the limiter's eight descriptors.
+				gates = files.map(statGate);
 				const answer = plugins.changedBase(context);
 				await Promise.all(gates.map(({ entered }) => entered));
 				io.touched.length = 0;
@@ -1621,14 +1736,14 @@ describe("discovery follows the sweep's rules (D207, D210; ERNDL-1294 round 10)"
 			});
 			try {
 				holdRead(join(dir, "package.json"));
-				io.touched.length = 0;
+				io.calls.length = 0;
 				const web = plugins.scripts("web", context);
 				await reads.reached.promise;
 				const worker = plugins.scripts("worker", context);
 				reads.resume.resolve();
 				await Promise.all([web, worker]);
-				// One discovery: one listing and one real path of the root.
-				expect(io.touched.filter((path) => path === root)).toHaveLength(2);
+				// One discovery: one real path of the root (the file watcher's scans take none).
+				expect(io.calls.filter((call) => call === `realpath ${root}`)).toHaveLength(1);
 			} finally {
 				reads.resume.resolve();
 				plugins.close();
@@ -1664,8 +1779,10 @@ describe("discovery follows the sweep's rules (D207, D210; ERNDL-1294 round 10)"
 				}
 			}
 		});
-		// One read of each earlier plugin's name per build.
-		expect(counts).toEqual([16, 32]);
+		// The same few reads of each earlier plugin's name per build at both sizes (the build's own comparison, and what
+		// still runs): linear, no scan per plugin.
+		expect(counts[1]).toBe(counts[0]! * 2);
+		expect(counts[0]).toBeLessThanOrEqual(16 * 2);
 	});
 });
 
@@ -1787,7 +1904,9 @@ describe("installs through the component", () => {
 		await settleFileEvents();
 		await plugins.build([], context);
 		await writeFile(join(root, "a", "package.json"), JSON.stringify({ type: "module", dependencies: {} }));
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["a"] }));
+		await settleFileEvents();
 		await plugins.installDependencies("a", context);
 		expect(plugins.state.value).toMatchObject({ install: [], dirty: ["a"] });
 		expect(reported).toEqual([]);
@@ -1836,6 +1955,7 @@ describe("installs through the component", () => {
 			"a/web.ts": "export default 1;",
 			"b/web.ts": "export default 2;",
 		});
+		await settleFileEvents();
 		const plugins = createPlugins(
 			{
 				roots: [root],
@@ -1846,8 +1966,12 @@ describe("installs through the component", () => {
 			context,
 		);
 		await plugins.scripts("web", context);
+		await settleFileEvents();
 		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.install).toEqual(["suite/a", "suite/b"]));
+		// macOS FSEvents may deliver the edit again, later: during the install's discovery it would keep the mark.
+		await settleFileEvents();
 		await plugins.installDependencies("suite/a", context);
 		expect(plugins.state.value.install).toEqual([]);
 		await plugins.apply([NO_PAGES], context);
@@ -2052,6 +2176,70 @@ describe("the app's API, required roots and installs (slice 12 §1, §5)", () =>
 		});
 		plugins.close();
 	});
+
+	it("rebuilds a plugin of another root that copied a file the API publishes, at one apply after its edit (ERNDL-1704)", async () => {
+		// The app's package: its plugins' root and, through an `exports` pattern, their contracts as `@acme/app/v3/<p>`.
+		const app = await realpath(await tempRoot());
+		const contract = (votes: number) =>
+			[
+				'import { constant, defineFacet, int, local } from "@acme/app/v3";',
+				`export const VOTES = ${votes};`,
+				'export const Tally = local("polls.tally", { version: 1, params: {}, members: { votes: int() } });',
+			].join("\n");
+		await writeFiles(app, {
+			"package.json": JSON.stringify({
+				name: "@acme/app",
+				exports: { "./v3/*": { source: "./plugins/*/contract.ts", default: "./dist/plugins/*/contract.js" } },
+			}),
+			"plugins/package.json": JSON.stringify({ chord: { plugins: ["*"] } }),
+			"plugins/polls/contract.ts": contract(1),
+			"plugins/polls/worker.ts": [
+				'import { constant, defineFacet } from "@acme/app/v3";',
+				'import { Tally, VOTES } from "./contract.ts";',
+				"export default defineFacet((host) => host.serve(Tally, () => ({ votes: constant(VOTES) })));",
+			].join("\n"),
+		});
+		const user = await tempRoot();
+		await writePlugin(user, "shower", {
+			"worker.ts": [
+				'import { defineFacet, local, str } from "@acme/app/v3";',
+				'import { Tally, VOTES } from "@acme/app/v3/polls";',
+				'const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });',
+				"export default defineFacet((host) => host.serve(Shown, (_, self) => ({",
+				'  label: self.derive([self.get(Tally, {}).votes], ([votes]) => VOTES + " " + votes),',
+				"})));",
+			].join("\n"),
+		});
+		const Shown = local("c.shown", { version: 1, params: {}, members: { label: str() } });
+		const modules = { "@acme/app/v3": HOST_PACKAGES["@earendil-works/chord"]! };
+		await settleFileEvents();
+		const plugins = createPlugins(
+			{
+				roots: [join(app, "plugins"), user],
+				api: {
+					name: "@acme/app",
+					versions: ["v3"],
+					files: { dir: app, modules: ["worker"], conditions: ["source"] },
+				},
+				kinds: kindsOf(modules),
+				onError: () => {},
+			},
+			context,
+		);
+		await settleFileEvents();
+		const host = createHost({ onError: () => {} });
+		await plugins.load(host, { kind: "worker", core: [], modules }, context);
+		const shown = await host.get(Shown, {}, context);
+		expect(shown.label.value).toBe("1 1");
+		await writeFile(join(app, "plugins", "polls", "contract.ts"), contract(2));
+		// Both readers of the edited file: its own plugin and the other root's copy.
+		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["polls", "shower"]));
+		const rolled = await plugins.apply([plugins.step("worker", host)], context);
+		expect(reportOf(rolled.steps[0]!.hosts).plugins.changed).toEqual(["polls", "shower"]);
+		await waitFor(() => expect(shown.label.value).toBe("2 2"));
+		await host.close(context);
+		plugins.close();
+	});
 });
 
 describe("plugins whose files move, and removed plugins (slice 12 fix round 2, Sol)", () => {
@@ -2088,12 +2276,15 @@ describe("plugins whose files move, and removed plugins (slice 12 fix round 2, S
 		const { plugins } = await component(root);
 		await plugins.build(["user"], context);
 		await rm(join(root, "user"), { recursive: true });
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		// The removal rolled out (no host here): its mark clears.
 		await plugins.rollout([], await plugins.build([], context), context);
 		expect(plugins.state.value.dirty).toEqual([]);
 		await writeFile(join(root, "contracts", "contract.ts"), "export const c = 2;");
-		await waitFor(() => expect(plugins.state.value.set).toBe(true));
+		await settleFileEvents();
+		// The edit is seen by a verify: what no running facet read dirties nothing.
+		await plugins.changedBase(context);
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
 	});
@@ -2169,12 +2360,13 @@ describe("copied contracts and removed plugins (ERNDL-1292, D98 Q3, D60 Q-13)", 
 		const host = createHost({ onError: () => {} });
 		await plugins.load(host, { kind: "worker", core: [], modules: HOST_PACKAGES }, context);
 		const copies = (await plugins.scripts("worker", context)).map(({ built }) =>
-			built.kind === "script" ? built.copied.map((file) => file.slice(file.lastIndexOf("/") + 1)) : [],
+			built.kind === "script" ? built.copied.map((file) => basename(file)) : [],
 		);
 		expect(copies).toEqual([["contract.ts"], ["contract.ts"]]);
 		const shown = await host.get(Shown, {}, context);
 		expect(shown.label.value).toBe("first 10");
 		await writeFile(join(a, "polls", "contract.ts"), pollsContract(2, "second"));
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["counter", "shower"]));
 		const rolled = await plugins.apply([plugins.step("worker", host)], context);
 		expect(reportOf(rolled.steps[0]!.hosts).plugins.changed).toEqual(["counter", "shower"]);
@@ -2207,8 +2399,9 @@ describe("copied contracts and removed plugins (ERNDL-1292, D98 Q3, D60 Q-13)", 
 		expect((await server.get(Shown, {}, context)).label.value).toBe("first v1");
 		expect(plugins.state.value.dirty).toEqual(["near"]);
 		// The plugin returns: the next apply builds its reader again, and its mark clears.
+		// The apply discovers it again whatever the scans saw: made again at once, a folder can keep its identity.
 		await writePlugin(a, "polls", { "contract.ts": pollsContract(2, "back"), "server.ts": facet });
-		await waitFor(() => expect(plugins.state.value.set).toBe(true));
+		await settleFileEvents();
 		const back = await plugins.apply(steps, context);
 		expect(back.steps.map(({ hosts }) => reportOf(hosts).plugins.changed)).toEqual([["near"]]);
 		expect((await server.get(Shown, {}, context)).label.value).toBe("back v2");
@@ -2289,7 +2482,7 @@ describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)"
 				};
 				expect(await code()).toContain("version_A");
 				symlinkSync("B", join(root, "shared", "next"), "dir");
-				renameSync(join(root, "shared", "next"), join(root, "shared", "current"));
+				replaceLink(join(root, "shared", "next"), join(root, "shared", "current"));
 				await plugins.apply([NO_PAGES], context);
 				expect(await code()).toContain("version_B");
 				plugins.close();
@@ -2356,7 +2549,7 @@ describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)"
 			};
 			expect(await code()).toContain("version_A");
 			symlinkSync("B", join(root, "shared", "next"), "dir");
-			renameSync(join(root, "shared", "next"), join(root, "shared", "current"));
+			replaceLink(join(root, "shared", "next"), join(root, "shared", "current"));
 			await plugins.apply([NO_PAGES], context);
 			expect(await code()).toContain("version_B");
 			plugins.close();
@@ -2403,6 +2596,7 @@ describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)"
 		const { plugins } = await readerComponent(a);
 		await plugins.scripts("worker", context);
 		rmSync(polls, { recursive: true });
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["reader"]));
 		const built = await plugins.build(plugins.state.value.dirty, context);
 		expect(built.facets.map(({ plugin, kind }) => [plugin, kind])).toEqual([["reader", "failed"]]);
@@ -2419,14 +2613,16 @@ describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)"
 		const { plugins, shows } = await readerComponent(a);
 		await plugins.scripts("worker", context);
 		await writeFile(join(dir, "worker.ts"), reader);
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["reader"]));
 		holdRead(join(await realpath(polls), "contract.ts"));
 		try {
 			const first = plugins.apply([noHosts], context);
 			await reads.reached.promise;
-			// Saved after the build read the contract, before it said what it read.
+			// Saved after the build read the contract, before it said what it read: the next apply's verify reads it, the
+			// first apply's record naming it.
 			await writeFile(join(polls, "contract.ts"), titled("VALUE_SECOND"));
-			await waitFor(() => expect(plugins.state.value.set).toBe(true));
+			await settleFileEvents();
 			const next = plugins.apply([noHosts], context);
 			reads.resume.resolve();
 			await Promise.all([first, next]);
@@ -2454,6 +2650,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			await reads.reached.promise;
 			// The plugin goes, its contract file stays (a file of the root): no file the reader read changes.
 			await rm(join(polls, "server.ts"));
+			await settleFileEvents();
 			await waitFor(() => expect(plugins.state.value.set).toBe(true));
 			const applying = plugins.apply([noHosts], context);
 			await waitFor(() => expect(plugins.discovery.plugins.map(({ name }) => name)).not.toContain("polls"));
@@ -2481,24 +2678,28 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const newContract = join(await realpath(fresh), "contract.ts");
 		const registered = Promise.withResolvers<void>();
 		const real = PluginWatcher.prototype.built;
-		const spy = vi.spyOn(PluginWatcher.prototype, "built").mockImplementation(function (
+		const spy = vi.spyOn(PluginWatcher.prototype, "built").mockImplementation(async function (
 			this: PluginWatcher,
+			plugin,
 			built,
-			since,
+			start,
+			context,
 		) {
-			real.call(this, built, since);
-			if (built?.kind === "script" && built.copied.includes(newContract)) registered.resolve();
+			const outcome = await real.call(this, plugin, built, start, context);
+			if (built.kind === "script" && built.copied.includes(newContract)) registered.resolve();
+			return outcome;
 		});
 		holdRead(join(await realpath(old), "contract.ts"));
 		try {
 			const loading = plugins.scripts("worker", context);
 			await reads.reached.promise;
 			await writeFile(join(dir, "worker.ts"), readerOf("new"));
-			await waitFor(() => expect(plugins.state.value.dirty).toContain("reader"));
-			const applying = plugins.apply([noHosts], context);
+			await settleFileEvents();
+			// The kind's first set is not made yet, so nothing of it runs and nothing is dirty: the reader is built by name.
+			const rolled = plugins.build(["reader"], context).then((built) => plugins.rollout([noHosts], built, context));
 			await registered.promise;
 			reads.resume.resolve();
-			await Promise.all([applying, loading]);
+			await Promise.all([rolled, loading]);
 		} finally {
 			reads.resume.resolve();
 			spy.mockRestore();
@@ -2506,6 +2707,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		expect(shows()).toBe("VALUE_NEW");
 		expect(plugins.state.value.dirty).toEqual([]);
 		await writeFile(join(fresh, "contract.ts"), titled("VALUE_NEWER"));
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["reader"]));
 		await plugins.apply([noHosts], context);
 		expect(shows()).toBe("VALUE_NEWER");
@@ -2522,6 +2724,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			const loading = plugins.scripts("worker", context);
 			await reads.reached.promise;
 			await rm(join(dir, "worker.ts"));
+			await settleFileEvents();
 			await waitFor(() => expect(plugins.state.value.set).toBe(true));
 			const applying = plugins.apply([noHosts], context);
 			await waitFor(() => expect(plugins.discovery.plugins.map(({ name }) => name)).not.toContain("reader"));
@@ -2532,7 +2735,8 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		}
 		expect(plugins.current("worker")).toEqual([]);
 		await writeFile(join(polls, "contract.ts"), titled("VALUE_NEW"));
-		await waitFor(() => expect(plugins.state.value.set).toBe(true));
+		await settleFileEvents();
+		await plugins.changedBase(context);
 		expect(plugins.state.value.dirty).toEqual([]);
 		await plugins.apply([noHosts], context);
 		expect(plugins.state.value.dirty).toEqual([]);
@@ -2545,11 +2749,13 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		await plugins.scripts("worker", context);
 		await writePlugin(a, "reader", { "worker.ts": reader });
 		await waitFor(() => expect(plugins.state.value.set).toBe(true));
+		await settleFileEvents();
 		await plugins.apply([noHosts], context);
 		expect(shows()).toMatch(/^worker\.ts:1:23: Could not resolve "\.\.\/polls\/contract\.ts"/);
 		expect(plugins.state.value.dirty).toEqual(["reader"]);
 		await writePlugin(a, "polls", { "contract.ts": titled("VALUE_PLUGIN") });
 		await waitFor(() => expect(plugins.state.value.set).toBe(true));
+		await settleFileEvents();
 		await plugins.apply([noHosts], context);
 		expect(shows()).toBe("VALUE_PLUGIN");
 		expect(plugins.state.value.dirty).toEqual([]);
@@ -2558,32 +2764,39 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 
 	it("never lets apply ship its build of a facet a worker's first use built anew meanwhile, nor leave it clean", async () => {
 		const a = await tempRoot();
-		const polls = await writePlugin(a, "polls", { "contract.ts": titled("VALUE_FIRST") });
-		const dir = await writePlugin(a, "reader", { "worker.ts": 'export default "unrelated";' });
+		const polls = await writePlugin(a, "polls", { "contract.ts": titled("VALUE_SECOND"), "other.ts": titled("A") });
+		await writePlugin(a, "reader", {
+			"worker.ts": reader,
+			"server.ts": readerOf("polls").replace("contract", "other"),
+		});
 		const { plugins, shows } = await readerComponent(a);
 		const steps: readonly RolloutStep[] = [noHosts, { ...noHosts, name: "servers", kinds: ["server"] }];
-		// The server started; no worker yet, so no worker facet was built.
+		// The server started; no worker yet, so no worker facet was built. An edit of what its server facet read makes
+		// the reader dirty.
 		await plugins.scripts("server", context);
-		await writeFile(join(dir, "worker.ts"), reader);
+		await writeFile(join(polls, "other.ts"), titled("B"));
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.dirty).toContain("reader"));
 		holdRead(join(await realpath(polls), "contract.ts"));
 		try {
+			// The apply builds both facets of the reader; its worker facet's read of the contract (the only one) is held.
 			const applying = plugins.apply(steps, context);
 			await reads.reached.promise;
-			await writeFile(join(polls, "contract.ts"), titled("VALUE_SECOND"));
-			await waitFor(() => expect(plugins.state.value.set).toBe(true));
+			await writeFile(join(polls, "contract.ts"), titled("VALUE_THIRD"));
+			await settleFileEvents();
 			// The first worker: its build of the reader is newer than the apply's.
 			await plugins.scripts("worker", context);
-			expect(shows()).toBe("VALUE_SECOND");
+			expect(shows()).toBe("VALUE_THIRD");
 			reads.resume.resolve();
 			await applying;
 		} finally {
 			reads.resume.resolve();
 		}
-		expect(shows()).toBe("VALUE_SECOND");
+		expect(shows()).toBe("VALUE_THIRD");
 		expect(plugins.state.value.dirty).toContain("reader");
+		await settleFileEvents();
 		await plugins.apply(steps, context);
-		expect(shows()).toBe("VALUE_SECOND");
+		expect(shows()).toBe("VALUE_THIRD");
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
 	});
@@ -2598,6 +2811,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const { steps, shipped } = recordingSteps();
 		await plugins.scripts("server", context);
 		await writeFile(join(dir, "server.ts"), 'export default "VALUE_NEW_SERVER";');
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.dirty).toContain("reader"));
 		holdRead(join(await realpath(dir), "worker.ts"));
 		try {
@@ -2617,6 +2831,8 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			"VALUE_NEW_WORKER",
 		]);
 		expect(plugins.state.value.dirty).toEqual(["reader"]);
+		// macOS FSEvents may deliver the worker's edit again, later: during the apply it would keep the mark.
+		await settleFileEvents();
 		await plugins.apply(steps, context);
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
@@ -2635,6 +2851,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		await plugins.scripts("server", context);
 		await plugins.scripts("worker", context);
 		await rename(dir, join(a, "reader"));
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.set).toBe(true));
 		expect(plugins.state.value.dirty).toEqual([]);
 		holdRead(join(await realpath(a), "reader", "worker.ts"));
@@ -2670,6 +2887,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		await plugins.scripts("server", context);
 		await plugins.scripts("worker", context);
 		await rename(dir, join(a, "reader"));
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.set).toBe(true));
 		expect(plugins.state.value.dirty).toEqual([]);
 		holdRead(join(await realpath(a), "reader", "worker.ts"));
@@ -2713,6 +2931,7 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 			const loading = plugins.scripts("worker", context);
 			await reads.reached.promise;
 			await rm(join(dir, "worker.ts"));
+			await settleFileEvents();
 			await waitFor(() => expect(plugins.state.value.set).toBe(true));
 			const applying = plugins.apply(steps, context);
 			await waitFor(() =>
@@ -2727,7 +2946,8 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		expect(plugins.state.value.dirty).toEqual([]);
 		// No discovered facet reads polls now: its next edit rebuilds nothing.
 		await writeFile(join(polls, "contract.ts"), titled("VALUE_SECOND"));
-		await waitFor(() => expect(plugins.state.value.set).toBe(true));
+		await settleFileEvents();
+		await plugins.changedBase(context);
 		expect(plugins.state.value.dirty).toEqual([]);
 		const built = await plugins.build(plugins.state.value.dirty, context);
 		expect(built.facets.map(({ plugin, facet }) => `${plugin}/${facet}`)).toEqual([]);
@@ -2743,8 +2963,11 @@ describe("builds that overlap, discoveries during builds, replaced directories (
 		const { plugins, shows } = await readerComponent(a);
 		await plugins.scripts("worker", context);
 		expect(shows()).toBe("VALUE_FIRST");
-		await rename(polls, join(stage, "old"));
-		await rename(next, polls);
+		// Windows refuses to rename a directory while a scan has it or a file in it open (files/README.md): a retry
+		// succeeds, as for any tool.
+		await waitFor(() => rename(polls, join(stage, "old")));
+		await waitFor(() => rename(next, polls));
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value.dirty).toContain("reader"));
 		await plugins.apply([noHosts], context);
 		expect(shows()).toBe("VALUE_SECOND");
@@ -2814,6 +3037,7 @@ describe("end to end: a server and a worker", () => {
 		const steps = [plugins.step("server", server as Host<P>), plugins.step("worker", worker as Host<P>)];
 
 		await writeFile(join(root, "notes", "label.ts"), 'export const label = "v2";\n');
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["notes"] }));
 		const rolled = await plugins.rollout(steps, await plugins.build(plugins.state.value.dirty, context), context);
 		expect(
@@ -2829,6 +3053,7 @@ describe("end to end: a server and a worker", () => {
 		expect(plugins.state.value).toMatchObject({ dirty: [] });
 
 		await writeFile(join(root, "notes", "label.ts"), "export const label = ;\n");
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ dirty: ["notes"] }));
 		const broken = await plugins.rollout(steps, await plugins.build(plugins.state.value.dirty, context), context);
 		expect(broken.steps.map(({ name, hosts }) => [name, failedNames(reportOf(hosts))])).toEqual([
@@ -2876,6 +3101,7 @@ describe("fix round 1", () => {
 		await itemPlugin(root, "a", "a2");
 		const first = await plugins.build(["a"], context);
 		await rm(join(root, "b"), { recursive: true });
+		await settleFileEvents();
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ set: true }));
 		const later = await plugins.build([], context);
 		expect([first.removed, later.removed]).toEqual([[], ["b"]]);
@@ -3030,6 +3256,2721 @@ describe("the reload queues and garbage collection", () => {
 		await expectCollected(made[1]!);
 		expect(made[0]!.deref()).toBeDefined();
 		await host.close(context);
+		plugins.close();
+	});
+});
+
+describe("what runs and what is dirty, compared with disk (ERNDL-1781 round 1)", () => {
+	const A = 'export default "VALUE_A";';
+	const B = 'export default "VALUE_B";';
+	/** A step of `kind` with no hosts (`name` defaults to the kind). */
+	const step = (kind: string, name = kind): RolloutStep => ({
+		name,
+		kinds: [kind],
+		reload: async () => ({ hosts: [] }),
+	});
+	/** A step of `kind` that rejects: the rollout stops there. */
+	const stopping = (kind: string, name = kind): RolloutStep => ({
+		name,
+		kinds: [kind],
+		reload: async () => {
+			throw new Error("test: the step stopped");
+		},
+	});
+
+	/**
+	 * The component over a root holding `files` (`options.base`: base code), with synchronous edits of the root (`write`,
+	 * `drop`, `link`), the marks after a verify (`marks`), and the `VALUE_*` each plugin's current script of a kind shows.
+	 */
+	async function probed(files: Readonly<Record<string, string>>, options: { readonly base?: readonly string[] } = {}) {
+		const root = await realpath(await tempRoot());
+		await writeFiles(root, files);
+		await settleFileEvents();
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: kindsOf(HOST_PACKAGES),
+				install: { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] },
+				onError: () => {},
+				...options,
+			},
+			context,
+		);
+		const at = (path: string) => join(root, ...path.split("/"));
+		const write = (path: string, text: string) => {
+			mkdirSync(dirname(at(path)), { recursive: true });
+			writeFileSync(at(path), text);
+		};
+		const drop = (path: string) => rmSync(at(path), { recursive: true });
+		const link = (path: string, target: string) => {
+			rmSync(at(path), { force: true });
+			symlinkSync(target, at(path), "file");
+		};
+		const marks = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value;
+		};
+		const shows = (kind = "worker") =>
+			Object.fromEntries(
+				(plugins.current(kind) ?? []).map(({ plugin, built }) => [
+					plugin.name,
+					built.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : "failed",
+				]),
+			);
+		return { root, plugins, at, write, drop, link, marks, shows };
+	}
+
+	it("keeps a plugin dirty after a rollout that stopped once a step shipped its build, a revert to what ran before too (B-1)", async () => {
+		const { plugins, write, marks, shows } = await probed({ "a/worker.ts": A });
+		await plugins.scripts("worker", context);
+		write("a/worker.ts", B);
+		const result = await plugins.apply([step("worker"), stopping("worker", "again")], context);
+		expect(result.stopped?.step).toBe("again");
+		expect(shows()).toEqual({ a: "VALUE_B" });
+		write("a/worker.ts", A);
+		expect((await marks()).dirty).toEqual(["a"]);
+		plugins.close();
+	});
+
+	it("keeps a plugin dirty after a copy of its build was rolled out: what runs of it is not known (B-1)", async () => {
+		const { plugins, write, marks, shows } = await probed({ "a/worker.ts": A });
+		await plugins.scripts("worker", context);
+		write("a/worker.ts", B);
+		const built = await plugins.build(["a"], context);
+		await plugins.rollout([step("worker")], structuredClone(built), context);
+		expect(shows()).toEqual({ a: "VALUE_B" });
+		write("a/worker.ts", A);
+		expect((await marks()).dirty).toEqual(["a"]);
+		plugins.close();
+	});
+
+	it("lists a removed plugin as dirty while a kind's set still holds it, and ships its removal at the next apply (B-2)", async () => {
+		const { plugins, drop, marks, shows } = await probed({ "a/server.ts": A, "a/worker.ts": A });
+		await plugins.scripts("worker", context);
+		await plugins.scripts("server", context);
+		drop("a");
+		expect((await plugins.apply([stopping("server"), step("worker")], context)).stopped?.step).toBe("server");
+		expect((await marks()).dirty).toEqual(["a"]);
+		await plugins.apply([step("server"), step("worker")], context);
+		expect([shows("server"), shows("worker")]).toEqual([{}, {}]);
+		expect((await marks()).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("ships the removal of a plugin an install's discovery found gone at the next apply (B-2)", async () => {
+		const { plugins, drop, shows } = await probed({ "a/worker.ts": A, "b/worker.ts": A, "b/package.json": "{}" });
+		await plugins.scripts("worker", context);
+		drop("a");
+		await plugins.installDependencies("b", context);
+		await plugins.apply([step("worker")], context);
+		expect(shows()).toEqual({ b: "VALUE_A" });
+		plugins.close();
+	});
+
+	it("keeps another kind's install rebuild and failed build through a kind's first set (B-3)", async () => {
+		const installed = await probed({ "a/package.json": "{}", "a/server.ts": A, "a/worker.ts": A });
+		await installed.plugins.scripts("server", context);
+		await installed.plugins.installDependencies("a", context);
+		expect((await installed.marks()).dirty).toEqual(["a"]);
+		await installed.plugins.scripts("worker", context);
+		expect((await installed.marks()).dirty).toEqual(["a"]);
+		installed.plugins.close();
+		const failing = await probed({ "a/server.ts": "this is not valid", "a/worker.ts": A });
+		await failing.plugins.scripts("server", context);
+		expect((await failing.marks()).dirty).toEqual(["a"]);
+		await failing.plugins.scripts("worker", context);
+		expect((await failing.marks()).dirty).toEqual(["a"]);
+		failing.plugins.close();
+	});
+
+	it("latches a reader whose build copied a file of a plugin directory gone before it first runs (B-4)", async () => {
+		const { plugins, drop, marks, shows } = await probed({
+			"polls/server.ts": A,
+			"polls/sub/contract.ts": B,
+			"reader/worker.ts": 'export { default } from "../polls/sub/contract.ts";',
+		});
+		await plugins.scripts("server", context);
+		expect((await plugins.build(["reader"], context)).facets[0]?.kind).toBe("script");
+		drop("polls/server.ts");
+		const removal = await plugins.build([], context);
+		expect(removal.removed).toEqual(["polls"]);
+		// The worker's first set takes the reader's build made before polls went.
+		await plugins.rollout([step("server"), step("worker")], removal, context);
+		expect(shows()).toEqual({ reader: "VALUE_B" });
+		expect((await marks()).dirty).toEqual(["reader"]);
+		plugins.close();
+	});
+
+	it("latches a reader whose build bundled a package from a top installed before it runs (B-4)", async () => {
+		const { plugins, write, marks, shows } = await probed({
+			"producer/package.json": JSON.stringify({ dependencies: { lib: "1" } }),
+			"producer/node_modules/lib/index.js": A,
+			"producer/node_modules/lib/package.json": JSON.stringify({ name: "lib", main: "index.js" }),
+			"producer/worker.ts": A,
+			"producer/contract.ts": 'export { default } from "lib";',
+			"reader/worker.ts": A,
+		});
+		await plugins.scripts("worker", context);
+		write("reader/worker.ts", 'export { default } from "../producer/contract.ts";');
+		const installing: RolloutStep = {
+			...step("worker"),
+			reload: async (built) => {
+				expect(built.facets.map((facet) => (facet.kind === "script" ? facet.tops.length : -1))).toEqual([1]);
+				write("producer/node_modules/lib/index.js", B);
+				await plugins.installDependencies("producer", context);
+				return { hosts: [] };
+			},
+		};
+		await plugins.apply([installing], context);
+		expect(shows().reader).toBe("VALUE_A");
+		expect((await marks()).dirty).toEqual(["producer", "reader"]);
+		plugins.close();
+	});
+
+	it("builds again for a facet file that is a link retargeted (B-5)", async () => {
+		const { plugins, link, shows } = await probed({ "a/one.ts": A, "a/two.ts": B });
+		link("a/worker.ts", "one.ts");
+		await plugins.scripts("worker", context);
+		expect(shows()).toEqual({ a: "VALUE_A" });
+		link("a/worker.ts", "two.ts");
+		await plugins.apply([step("worker")], context);
+		expect(shows()).toEqual({ a: "VALUE_B" });
+		plugins.close();
+	});
+
+	it("never blesses a resolution changed during a build and undone before its rollout: a link, a directory listing (B-5)", async () => {
+		await deaf(async () => {
+			const linked = await probed({
+				"reader/worker.ts": 'export { default } from "../shared/foo.ts";',
+				"shared/a.ts": A,
+				"shared/b.ts": B,
+			});
+			linked.link("shared/foo.ts", "a.ts");
+			await linked.plugins.scripts("worker", context);
+			linked.link("shared/foo.ts", "b.ts");
+			const built = await linked.plugins.build(["reader"], context);
+			linked.link("shared/foo.ts", "a.ts");
+			await linked.plugins.rollout([step("worker")], built, context);
+			expect(linked.shows()).toEqual({ reader: "VALUE_B" });
+			expect((await linked.marks()).dirty).toEqual(["reader"]);
+			linked.plugins.close();
+			const indexed = await probed({
+				"reader/worker.ts": 'export { default } from "../shared/foo";',
+				"shared/foo/index.ts": B,
+				"shared/foo.ts": A,
+			});
+			await indexed.plugins.scripts("worker", context);
+			indexed.drop("shared/foo.ts");
+			const index = await indexed.plugins.build(["reader"], context);
+			indexed.write("shared/foo.ts", A);
+			await indexed.plugins.rollout([step("worker")], index, context);
+			expect(indexed.shows()).toEqual({ reader: "VALUE_B" });
+			expect((await indexed.marks()).dirty).toEqual(["reader"]);
+			indexed.plugins.close();
+		});
+	});
+
+	it("never blesses an index an apply's build took while a file beside it was gone, back before the rollout (B-5)", async () => {
+		await deaf(async () => {
+			const { plugins, write, drop, marks, shows } = await probed({
+				"reader/worker.ts": 'export { default } from "../shared/foo";',
+				"shared/foo/index.ts": B,
+				"shared/foo.ts": A,
+			});
+			await plugins.scripts("worker", context);
+			write("reader/worker.ts", 'export { default } from "../shared/foo"; // edited');
+			const building = PluginWatcher.prototype.building;
+			const spy = vi.spyOn(PluginWatcher.prototype, "building").mockImplementation(async function (
+				this: PluginWatcher,
+				plugin,
+				ctx,
+			) {
+				const start = await building.call(this, plugin, ctx);
+				drop("shared/foo.ts");
+				return start;
+			});
+			try {
+				const restoring: RolloutStep = {
+					...step("worker"),
+					reload: async () => {
+						write("shared/foo.ts", A);
+						return { hosts: [] };
+					},
+				};
+				expect((await plugins.apply([restoring], context)).stopped).toBeUndefined();
+			} finally {
+				spy.mockRestore();
+			}
+			expect(shows()).toEqual({ reader: "VALUE_B" });
+			expect((await marks()).dirty).toEqual(["reader"]);
+			plugins.close();
+		});
+	});
+
+	it("tracks the folder of a plugin discovered by a build: an asset added after its rollout marks it (B-6)", async () => {
+		const { plugins, write, marks } = await probed({});
+		await plugins.scripts("worker", context);
+		write("a/worker.ts", A);
+		await plugins.rollout([step("worker")], await plugins.build([], context), context);
+		await marks();
+		await plugins.build([], context);
+		write("a/logo.png", "png");
+		expect((await marks()).dirty).toEqual(["a"]);
+		plugins.close();
+	});
+
+	it("keeps an install's rebuild when its caller stops waiting after npm succeeded (B-7)", async () => {
+		const { plugins, marks } = await probed({ "a/worker.ts": A, "a/package.json": "{}" });
+		await plugins.scripts("worker", context);
+		const controller = new AbortController();
+		const verify = PluginWatcher.prototype.verify;
+		const spy = vi.spyOn(PluginWatcher.prototype, "verify").mockImplementation(function (this: PluginWatcher, ctx) {
+			controller.abort(new Error("test: the caller left"));
+			return verify.call(this, ctx);
+		});
+		try {
+			await expect(plugins.installDependencies("a", withAbortSignal(controller.signal, context))).rejects.toThrow(
+				"the caller left",
+			);
+		} finally {
+			spy.mockRestore();
+		}
+		expect((await marks()).dirty).toEqual(["a"]);
+		plugins.close();
+	});
+
+	it("asks for an install from discovery's bytes before any scan saw the edit (B-8)", async () => {
+		await deaf(async () => {
+			const { plugins, write } = await probed({ "a/worker.ts": A, "a/package.json": "{}" });
+			await plugins.scripts("worker", context);
+			write("a/package.json", JSON.stringify({ version: "1" }));
+			await plugins.build([], context);
+			expect(plugins.state.value.install).toEqual(["a"]);
+			plugins.close();
+		});
+	});
+
+	it("compares a package.json that is a link through its target: nothing to install at the start (B-8)", async () => {
+		const { plugins, link, marks } = await probed({ "a/worker.ts": A, "a/meta.json": "{}" });
+		link("a/package.json", "meta.json");
+		await plugins.scripts("worker", context);
+		expect((await marks()).install).toEqual([]);
+		plugins.close();
+	});
+
+	it("counts the manifest an install read as installed, a same-size edit that kept its stamp too (B-8)", async () => {
+		const { plugins, at, write } = await probed({ "a/worker.ts": A, "a/package.json": '{"v":0}' });
+		const old = () => utimesSync(at("a/package.json"), 1000, 1000);
+		old();
+		await plugins.scripts("worker", context);
+		write("a/package.json", '{"v":1}');
+		old();
+		await plugins.installDependencies("a", context);
+		expect(plugins.state.value.install).toEqual([]);
+		plugins.close();
+	});
+
+	it("raises set for each of two package.json files edited together, then reverted one at a time (B-9)", async () => {
+		const { plugins, write, marks } = await probed({
+			"a/worker.ts": A,
+			"a/package.json": "{}",
+			"b/worker.ts": A,
+			"b/package.json": "{}",
+		});
+		await plugins.scripts("worker", context);
+		write("a/package.json", '{"version":"1"}');
+		write("b/package.json", '{"version":"1"}');
+		expect((await marks()).set).toBe(true);
+		await plugins.build([], context);
+		expect((await marks()).set).toBe(false);
+		write("a/package.json", "{}");
+		expect((await marks()).set).toBe(true);
+		await plugins.build([], context);
+		expect((await marks()).set).toBe(false);
+		write("b/package.json", "{}");
+		expect((await marks()).set).toBe(true);
+		plugins.close();
+	});
+
+	it("raises set for a plugin added in a repository linked into the root from outside it (B-9)", async () => {
+		const outside = await realpath(await tempRoot());
+		await writeFiles(outside, {
+			"suite/package.json": JSON.stringify({ chord: { plugins: ["*"] } }),
+			"suite/a/worker.ts": A,
+		});
+		const { plugins, at, marks, shows } = await probed({});
+		symlinkSync(join(outside, "suite"), at("suite"), "dir");
+		await plugins.scripts("worker", context);
+		expect(Object.keys(shows())).toEqual(["suite/a"]);
+		await writeFiles(join(outside, "suite"), { "b/worker.ts": B });
+		expect((await marks()).set).toBe(true);
+		plugins.close();
+	});
+
+	it("names no base change for a directory named like a source file (should)", async () => {
+		const base = await realpath(await tempRoot());
+		mkdirSync(join(base, "abc.ts"));
+		const { plugins, marks } = await probed({}, { base: [base] });
+		expect((await marks()).base).toEqual([]);
+		plugins.close();
+	});
+
+	it("publishes nothing for a discovery that changes no mark, the first follower's value the baseline (should)", async () => {
+		const { plugins } = await probed({ "a/worker.ts": A });
+		await plugins.scripts("worker", context);
+		const calls = changesOf(await plugins.state.watch(context));
+		await delivered();
+		const seen = calls.length;
+		await plugins.build([], context);
+		await delivered();
+		expect(calls.length).toBe(seen);
+		plugins.close();
+	});
+
+	it("keeps its marks at the close and lets go of every build start's layout (should)", async () => {
+		const { plugins } = await probed({ "a/worker.ts": A });
+		let layout: WeakRef<object> | undefined;
+		const building = PluginWatcher.prototype.building;
+		const spy = vi.spyOn(PluginWatcher.prototype, "building").mockImplementation(async function (
+			this: PluginWatcher,
+			plugin,
+			ctx,
+		) {
+			const start = await building.call(this, plugin, ctx);
+			layout = new WeakRef(start.layout);
+			return start;
+		});
+		try {
+			await plugins.scripts("worker", context);
+		} finally {
+			spy.mockRestore();
+		}
+		await plugins.build([], context);
+		plugins.close();
+		expect(plugins.state.value.dirty).toEqual([]);
+		await expectCollected(layout!);
+		expect(plugins.current("worker")).toHaveLength(1);
+	});
+});
+
+describe("removals, readers, manifests and links compared with disk (ERNDL-1781 round 2)", () => {
+	const A = 'export default "VALUE_A";';
+	const B = 'export default "VALUE_B";';
+	const step = (kind: string, name = kind): RolloutStep => ({
+		name,
+		kinds: [kind],
+		reload: async () => ({ hosts: [] }),
+	});
+
+	/** As `probed` in round 1: the component over a root holding `files`, with synchronous edits and verified marks. */
+	async function probed(files: Readonly<Record<string, string>>) {
+		const root = await realpath(await tempRoot());
+		await writeFiles(root, files);
+		await settleFileEvents();
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: kindsOf(HOST_PACKAGES),
+				install: { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] },
+				onError: () => {},
+			},
+			context,
+		);
+		const at = (path: string) => join(root, ...path.split("/"));
+		const write = (path: string, text: string) => {
+			mkdirSync(dirname(at(path)), { recursive: true });
+			writeFileSync(at(path), text);
+		};
+		const drop = (path: string) => rmSync(at(path), { recursive: true });
+		const link = (path: string, target: string) => {
+			rmSync(at(path), { force: true });
+			symlinkSync(target, at(path), "file");
+		};
+		const marks = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value;
+		};
+		const shows = (kind = "worker") =>
+			Object.fromEntries(
+				(plugins.current(kind) ?? []).map(({ plugin, built }) => [
+					plugin.name,
+					built.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : "failed",
+				]),
+			);
+		return { root, plugins, at, write, drop, link, marks, shows };
+	}
+
+	it("keeps a removal its only kind's set dropped dirty when the step stops, names it removed until delivered, then forgets it", async () => {
+		const { plugins, drop, marks } = await probed({ "a/worker.ts": A });
+		await plugins.scripts("worker", context);
+		const watcher = plugins.state as unknown as PluginWatcher;
+		const tracked = watcher.tracked;
+		drop("a");
+		const stopping: RolloutStep = {
+			...step("worker"),
+			reload: async () => {
+				throw new Error("test: the step stopped");
+			},
+		};
+		expect((await plugins.apply([stopping], context)).stopped).toBeDefined();
+		expect((await marks()).dirty).toEqual(["a"]);
+		const next = await plugins.build([], context);
+		expect(next.removed).toEqual(["a"]);
+		await plugins.rollout([step("worker")], next, context);
+		expect((await marks()).dirty).toEqual([]);
+		expect(watcher.tracked).toBeLessThan(tracked);
+		plugins.close();
+	});
+
+	it("keeps a removal a host failed to take dirty and named removed by the next build", async () => {
+		const { plugins, drop, marks } = await probed({ "a/worker.ts": A });
+		await plugins.scripts("worker", context);
+		drop("a");
+		const failing: RolloutStep = {
+			...step("worker"),
+			reload: async () => ({ hosts: [{ kind: "failed", host: "w1", error: new Error("test: delivery failed") }] }),
+		};
+		await plugins.apply([failing], context);
+		expect((await marks()).dirty).toEqual(["a"]);
+		expect((await plugins.build([], context)).removed).toEqual(["a"]);
+		plugins.close();
+	});
+
+	it("builds a reader of a plugin directory an install's discovery found gone, though no one names it", async () => {
+		const { plugins, drop, marks } = await probed({
+			"polls/server.ts": A,
+			"polls/sub/contract.ts": B,
+			"reader/worker.ts": 'export { default } from "../polls/sub/contract.ts";',
+			"other/worker.ts": A,
+			"other/package.json": "{}",
+		});
+		await plugins.scripts("server", context);
+		await plugins.scripts("worker", context);
+		drop("polls/server.ts");
+		await plugins.installDependencies("other", context);
+		await marks();
+		const next = await plugins.build([], context);
+		expect(next.removed).toEqual(["polls"]);
+		expect(next.facets.map(({ plugin }) => plugin)).toContain("reader");
+		plugins.close();
+	});
+
+	it("takes a manifest's bytes from a scan after discovery: a revert clears, a change back during an install asks again", async () => {
+		await deaf(async () => {
+			const reverted = await probed({ "a/worker.ts": A, "a/package.json": "{}" });
+			await reverted.plugins.scripts("worker", context);
+			reverted.write("a/package.json", '{"version":"1"}');
+			await reverted.plugins.build([], context);
+			expect(reverted.plugins.state.value.install).toEqual(["a"]);
+			reverted.write("a/package.json", "{}");
+			expect((await reverted.marks()).install).toEqual([]);
+			reverted.plugins.close();
+		});
+		const installing = await probed({ "a/worker.ts": A, "a/package.json": "{}" });
+		await installing.plugins.scripts("worker", context);
+		installing.write("a/package.json", '{"version":"1"}');
+		const installed = PluginWatcher.prototype.installed;
+		const spy = vi.spyOn(PluginWatcher.prototype, "installed").mockImplementation(function (
+			this: PluginWatcher,
+			...args
+		) {
+			installing.write("a/package.json", "{}");
+			return installed.apply(this, args);
+		});
+		try {
+			await installing.plugins.installDependencies("a", context);
+		} finally {
+			spy.mockRestore();
+		}
+		expect((await installing.marks()).install).toEqual(["a"]);
+		installing.plugins.close();
+	});
+
+	it("follows a linked manifest: an edit of the file it names asks for an install, a retarget raises set", async () => {
+		const { plugins, link, write, marks } = await probed({
+			"a/worker.ts": A,
+			"a/meta.json": "{}",
+			"a/two.json": '{"version":"2"}',
+		});
+		link("a/package.json", "meta.json");
+		await plugins.scripts("worker", context);
+		write("a/meta.json", '{"version":"1"}');
+		expect((await marks()).install).toEqual(["a"]);
+		await plugins.build([], context);
+		link("a/package.json", "two.json");
+		await marks();
+		expect((await marks()).set).toBe(true);
+		plugins.close();
+	});
+
+	it("never blesses a link restored during the build though scans saw both of its switches", async () => {
+		const { plugins, link, marks, shows } = await probed({
+			"reader/worker.ts": 'export { default } from "../shared/foo.ts";',
+			"shared/a.ts": A,
+			"shared/b.ts": B,
+		});
+		link("shared/foo.ts", "a.ts");
+		await plugins.scripts("worker", context);
+		const building = PluginWatcher.prototype.building;
+		const built = PluginWatcher.prototype.built;
+		const starts = vi.spyOn(PluginWatcher.prototype, "building").mockImplementation(async function (
+			this: PluginWatcher,
+			plugin,
+			ctx,
+		) {
+			const start = await building.call(this, plugin, ctx);
+			link("shared/foo.ts", "b.ts");
+			expect((await marks()).dirty).toEqual(["reader"]);
+			return start;
+		});
+		const ends = vi.spyOn(PluginWatcher.prototype, "built").mockImplementation(async function (
+			this: PluginWatcher,
+			...args
+		) {
+			link("shared/foo.ts", "a.ts");
+			expect((await marks()).dirty).toEqual([]);
+			return built.apply(this, args);
+		});
+		try {
+			await plugins.rollout([step("worker")], await plugins.build(["reader"], context), context);
+		} finally {
+			starts.mockRestore();
+			ends.mockRestore();
+		}
+		expect(shows()).toEqual({ reader: "VALUE_B" });
+		expect((await marks()).dirty).toEqual(["reader"]);
+		plugins.close();
+	});
+
+	it("keeps a plugin linked into node_modules clean: nothing there is watched, so nothing of it is unseen", async () => {
+		const outside = await realpath(await tempRoot());
+		await writeFiles(outside, { "node_modules/a/worker.ts": A });
+		const { plugins, at, marks } = await probed({});
+		symlinkSync(join(outside, "node_modules", "a"), at("a"), "dir");
+		await plugins.scripts("worker", context);
+		expect(plugins.current("worker")?.[0]?.built.kind).toBe("script");
+		await plugins.apply([step("worker")], context);
+		expect((await marks()).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("forgets the install tops of removed plugins, and keeps no old discovery for a script that copied nothing", async () => {
+		const { plugins, write, drop } = await probed({ "keep/worker.ts": A });
+		await plugins.apply([step("worker")], context);
+		const installs: Map<unknown, unknown>[] = [];
+		const installed = PluginWatcher.prototype.installed;
+		const spy = vi.spyOn(PluginWatcher.prototype, "installed").mockImplementation(function (
+			this: PluginWatcher,
+			top,
+			...rest
+		) {
+			// The watcher's map of install tops: the one map `installed` sets the top in.
+			const set = Map.prototype.set;
+			Map.prototype.set = function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+				if (key === top && typeof value === "number") installs.push(this);
+				return set.call(this, key, value);
+			};
+			try {
+				return installed.call(this, top, ...rest);
+			} finally {
+				Map.prototype.set = set;
+			}
+		});
+		try {
+			for (let index = 0; index < 3; index++) {
+				write(`p${index}/worker.ts`, A);
+				write(`p${index}/package.json`, "{}");
+				await plugins.apply([step("worker")], context);
+				await plugins.installDependencies(`p${index}`, context);
+				drop(`p${index}`);
+				await plugins.apply([step("worker")], context);
+			}
+		} finally {
+			spy.mockRestore();
+		}
+		expect(installs.length).toBe(3);
+		expect(installs.every((map) => map.size === 0)).toBe(true);
+		const old = new WeakRef(plugins.discovery);
+		drop("keep");
+		write("other/worker.ts", A);
+		await plugins.apply([step("worker")], context);
+		write("third/worker.ts", A);
+		await plugins.apply([step("worker")], context);
+		await expectCollected(old);
+		plugins.close();
+	});
+});
+
+describe("partial deliveries, late readers, unread manifests and chained links (ERNDL-1781 round 3)", () => {
+	const A = 'export default "VALUE_A";';
+	const B = 'export default "VALUE_B";';
+	const step = (kind: string, name = kind): RolloutStep => ({
+		name,
+		kinds: [kind],
+		reload: async () => ({ hosts: [] }),
+	});
+	/** A step of `kind` whose hosts answer as `hosts` gives. */
+	const hosts = (kind: string, given: readonly RolloutHost[]): RolloutStep => ({
+		...step(kind),
+		reload: async () => ({ hosts: given }),
+	});
+	const failing: RolloutHost = { kind: "failed", host: "w1", error: new Error("test: delivery failed") };
+
+	/** The component over a root holding `files`, as in rounds 1 and 2. */
+	async function probed(files: Readonly<Record<string, string>>) {
+		const root = await realpath(await tempRoot());
+		await writeFiles(root, files);
+		await settleFileEvents();
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf(HOST_PACKAGES), onError: () => {} }, context);
+		const at = (path: string) => join(root, ...path.split("/"));
+		const write = (path: string, text: string) => {
+			mkdirSync(dirname(at(path)), { recursive: true });
+			writeFileSync(at(path), text);
+		};
+		const link = (path: string, target: string, type: "file" | "dir" = "file") => {
+			rmSync(at(path), { force: true });
+			symlinkSync(target, at(path), type);
+		};
+		const marks = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value;
+		};
+		const shows = (kind = "worker") =>
+			Object.fromEntries(
+				(plugins.current(kind) ?? []).map(({ plugin, built }) => [
+					plugin.name,
+					built.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : "failed",
+				]),
+			);
+		return { root, plugins, at, write, link, marks, shows };
+	}
+
+	it("keeps the removal of a plugin that never ran everywhere pending when its delivery fails", async () => {
+		const { plugins, write, at, marks } = await probed({});
+		await plugins.scripts("worker", context);
+		write("a/worker.ts", A);
+		const report: ReloadReport = { plugins: { added: ["a"], changed: [], removed: [] }, failed: [], objects: [] };
+		const fine: RolloutHost = { kind: "reloaded", host: "w2", report };
+		await plugins.apply([hosts("worker", [fine]), hosts("worker", [failing])], context);
+		expect((await marks()).dirty).toEqual(["a"]);
+		rmSync(at("a"), { recursive: true });
+		await plugins.apply([hosts("worker", [failing, { kind: "stopped", host: "w2" }])], context);
+		expect((await marks()).dirty).toEqual(["a"]);
+		expect((await plugins.build([], context)).removed).toEqual(["a"]);
+		plugins.close();
+	});
+
+	it("keeps nothing pending for a plugin no host ever took: its removal is no change once shipped", async () => {
+		const { plugins, write, at, marks } = await probed({});
+		await plugins.scripts("worker", context);
+		write("a/worker.ts", A);
+		await plugins.apply([hosts("worker", [failing])], context);
+		expect((await marks()).dirty).toEqual(["a"]);
+		rmSync(at("a"), { recursive: true });
+		await plugins.apply([hosts("worker", [failing])], context);
+		expect((await marks()).dirty).toEqual([]);
+		expect((await plugins.build([], context)).removed).toEqual([]);
+		plugins.close();
+	});
+
+	it("builds unnamed a reader first adopted after the plugin directory it copied from went", async () => {
+		const { plugins, at, marks } = await probed({
+			"polls/server.ts": A,
+			"polls/sub/contract.ts": B,
+			"reader/worker.ts": 'export { default } from "../polls/sub/contract.ts";',
+		});
+		await plugins.scripts("server", context);
+		expect((await plugins.build(["reader"], context)).facets[0]?.kind).toBe("script");
+		rmSync(at("polls/server.ts"));
+		const removal = await plugins.build([], context);
+		await plugins.rollout([step("server"), step("worker")], removal, context);
+		expect((await marks()).dirty).toEqual(["reader"]);
+		expect((await plugins.build([], context)).facets.map(({ plugin }) => plugin)).toEqual(["reader"]);
+		plugins.close();
+	});
+
+	it("asks for an install from a manifest a save left with its old stamp, and from one a scan could not reach", async () => {
+		const kept = await probed({ "a/package.json": '{"v":0}', "a/worker.ts": A });
+		const old = () => utimesSync(kept.at("a/package.json"), 1000, 1000);
+		old();
+		await kept.plugins.scripts("worker", context);
+		kept.write("a/package.json", '{"v":1}');
+		old();
+		await kept.plugins.build(["a"], context);
+		expect(kept.plugins.state.value.install).toEqual(["a"]);
+		kept.plugins.close();
+		const unreached = await probed({ "a/package.json": '{"v":0}', "a/worker.ts": A });
+		await unreached.plugins.scripts("worker", context);
+		const folder = unreached.at("a");
+		const list = ContentReads.prototype.list;
+		const spy = vi.spyOn(ContentReads.prototype, "list").mockImplementation(function (this: ContentReads, path, ctx) {
+			if (path === folder)
+				return Promise.resolve({
+					kind: "unknown",
+					error: Object.assign(new Error("test: EMFILE"), { code: "EMFILE" }),
+				});
+			return list.call(this, path, ctx);
+		});
+		try {
+			unreached.write("a/package.json", '{"v":1}');
+			await unreached.plugins.build(["a"], context);
+			expect(unreached.plugins.state.value.install).toEqual(["a"]);
+		} finally {
+			spy.mockRestore();
+		}
+		unreached.plugins.close();
+	});
+
+	it("follows a manifest through a linked directory: nothing to install at the start", async () => {
+		const { plugins, link, marks } = await probed({ "a/worker.ts": A, "a/v1/meta.json": "{}" });
+		link("a/current", "v1", "dir");
+		link("a/package.json", "current/meta.json");
+		await plugins.scripts("worker", context);
+		expect(plugins.current("worker")?.[0]?.built.kind).toBe("script");
+		expect((await marks()).install).toEqual([]);
+		plugins.close();
+	});
+
+	it("builds again when the inner link of a chain a facet file or a relative import goes through is retargeted", async () => {
+		for (const through of ["facet", "import"] as const) {
+			const { plugins, link, shows } = await probed({
+				"a/v1.ts": A,
+				"a/v2.ts": B,
+				...(through === "facet" ? {} : { "a/worker.ts": 'export { default } from "./first.ts";' }),
+			});
+			link("a/current.ts", "v1.ts");
+			link(through === "facet" ? "a/worker.ts" : "a/first.ts", "current.ts");
+			await plugins.scripts("worker", context);
+			expect(shows()).toEqual({ a: "VALUE_A" });
+			link("a/current.ts", "v2.ts");
+			await plugins.apply([step("worker")], context);
+			expect(shows()).toEqual({ a: "VALUE_B" });
+			plugins.close();
+		}
+	});
+});
+
+describe("partial facets, stopped rollouts, failed first builds, linked manifests and implicit links (ERNDL-1781 round 4)", () => {
+	const A = 'export default "VALUE_A";';
+	const B = 'export default "VALUE_B";';
+	const step = (kind: string, name = kind): RolloutStep => ({
+		name,
+		kinds: [kind],
+		reload: async () => ({ hosts: [] }),
+	});
+	const hosts = (kind: string, given: readonly RolloutHost[]): RolloutStep => ({
+		...step(kind),
+		reload: async () => ({ hosts: given }),
+	});
+	const failing: RolloutHost = { kind: "failed", host: "w1", error: new Error("test: delivery failed") };
+	const report: ReloadReport = { plugins: { added: [], changed: [], removed: [] }, failed: [], objects: [] };
+	const fine: RolloutHost = { kind: "reloaded", host: "w2", report };
+
+	/** The component over a root holding `files`, as in the rounds before. */
+	async function probed(files: Readonly<Record<string, string>>) {
+		const root = await realpath(await tempRoot());
+		await writeFiles(root, files);
+		await settleFileEvents();
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf(HOST_PACKAGES), onError: () => {} }, context);
+		const at = (path: string) => join(root, ...path.split("/"));
+		const write = (path: string, text: string) => {
+			mkdirSync(dirname(at(path)), { recursive: true });
+			writeFileSync(at(path), text);
+		};
+		const link = (path: string, target: string, type: "file" | "dir" = "file") => {
+			mkdirSync(dirname(at(path)), { recursive: true });
+			rmSync(at(path), { force: true });
+			symlinkSync(target, at(path), type);
+		};
+		const marks = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value;
+		};
+		const shows = () =>
+			Object.fromEntries(
+				(plugins.current("worker") ?? []).map(({ plugin, built }) => [
+					plugin.name,
+					built.kind === "script" ? /"(VALUE_\w+)"/.exec(built.source)?.[1] : "failed",
+				]),
+			);
+		return { root, plugins, at, write, link, marks, shows };
+	}
+
+	it("keeps the removal of one facet a host took pending while its delivery fails, the plugin still discovered", async () => {
+		const { plugins, write, at, marks } = await probed({});
+		await plugins.scripts("worker", context);
+		await plugins.scripts("server", context);
+		write("a/worker.ts", A);
+		write("a/server.ts", A);
+		await plugins.apply([step("server"), hosts("worker", [fine]), hosts("worker", [failing])], context);
+		expect((await marks()).dirty).toEqual(["a"]);
+		rmSync(at("a/worker.ts"));
+		await plugins.apply([step("server"), hosts("worker", [failing, { kind: "stopped", host: "w2" }])], context);
+		expect((await marks()).dirty).toEqual(["a"]);
+		expect(Object.keys((await plugins.build(["a"], context)).plugins)).toEqual(["a"]);
+		plugins.close();
+	});
+
+	it("keeps no facet no host took, though a later step stopped the rollout", async () => {
+		const { plugins, write, at, marks } = await probed({});
+		await plugins.scripts("worker", context);
+		await plugins.scripts("server", context);
+		write("a/worker.ts", A);
+		const stopping: RolloutStep = {
+			...step("server"),
+			reload: async () => {
+				throw new Error("test: the step stopped");
+			},
+		};
+		expect((await plugins.apply([hosts("worker", [failing]), stopping], context)).stopped).toBeDefined();
+		rmSync(at("a"), { recursive: true });
+		await plugins.apply([step("server"), hosts("worker", [failing])], context);
+		expect((await marks()).dirty).toEqual([]);
+		expect((await plugins.build([], context)).removed).toEqual([]);
+		plugins.close();
+	});
+
+	it("keeps no superseded facet a step never shipped, nor a failed first build that has no script", async () => {
+		const superseded = await probed({});
+		await superseded.plugins.scripts("worker", context);
+		await superseded.plugins.scripts("server", context);
+		superseded.write("a/worker.ts", A);
+		let shipped = -1;
+		await superseded.plugins.apply(
+			[
+				{
+					...step("server"),
+					reload: async () => {
+						await superseded.plugins.build(["a"], context);
+						return { hosts: [] };
+					},
+				},
+				{
+					...step("worker"),
+					reload: async (built) => {
+						shipped = built.facets.length;
+						return { hosts: [fine] };
+					},
+				},
+			],
+			context,
+		);
+		expect(shipped).toBe(0);
+		rmSync(superseded.at("a"), { recursive: true });
+		await superseded.plugins.apply([hosts("worker", [failing])], context);
+		expect((await superseded.marks()).dirty).toEqual([]);
+		superseded.plugins.close();
+		const broken = await probed({ "a/worker.ts": "this is not valid" });
+		await broken.plugins.scripts("worker", context);
+		expect(broken.shows()).toEqual({ a: "failed" });
+		rmSync(broken.at("a"), { recursive: true });
+		await broken.plugins.apply([hosts("worker", [failing])], context);
+		expect((await broken.marks()).dirty).toEqual([]);
+		broken.plugins.close();
+	});
+
+	it("keeps comparing a linked manifest a reread came to: a linked repository's, one retargeted before a build", async () => {
+		const outside = await realpath(await tempRoot());
+		await writeFiles(outside, { "repo/worker.ts": A, "repo/meta.json": "{}" });
+		symlinkSync("meta.json", join(outside, "repo", "package.json"), "file");
+		const linked = await probed({});
+		symlinkSync(join(outside, "repo"), linked.at("a"), "dir");
+		await linked.plugins.scripts("worker", context);
+		expect(linked.plugins.current("worker")?.[0]?.built.kind).toBe("script");
+		writeFileSync(join(outside, "repo", "meta.json"), '{"version":"1"}');
+		await linked.marks();
+		expect((await linked.marks()).install).toEqual(["a"]);
+		linked.plugins.close();
+		await deaf(async () => {
+			const retargeted = await probed({ "a/worker.ts": A, "a/meta.json": "{}", "a/two.json": "{}" });
+			retargeted.link("a/package.json", "meta.json");
+			await retargeted.plugins.scripts("worker", context);
+			retargeted.link("a/package.json", "two.json");
+			await retargeted.plugins.build(["a"], context);
+			await retargeted.marks();
+			retargeted.write("a/two.json", '{"version":"1"}');
+			await retargeted.marks();
+			expect((await retargeted.marks()).install).toEqual(["a"]);
+			retargeted.plugins.close();
+		});
+	});
+
+	it("builds again when a link an import reached without naming it is retargeted: another extension, a directory's index", async () => {
+		for (const [path, first, second] of [
+			["a/chosen.ts", "first.js", "second.js"],
+			["a/chosen/index.ts", "../first.js", "../second.js"],
+		] as const) {
+			const { plugins, link, shows } = await probed({
+				"a/worker.ts": 'export { default } from "./chosen";',
+				"a/first.js": A,
+				"a/second.js": B,
+			});
+			link(path, first);
+			await plugins.scripts("worker", context);
+			expect(shows()).toEqual({ a: "VALUE_A" });
+			link(path, second);
+			await plugins.apply([step("worker")], context);
+			expect(shows()).toEqual({ a: "VALUE_B" });
+			plugins.close();
+		}
+	});
+
+	it("reads each host's failures once, whatever the plugins shipped", async () => {
+		const { plugins, write } = await probed({});
+		await plugins.scripts("worker", context);
+		let reads = 0;
+		const failures = Array.from({ length: 20 }, (_, index) => {
+			write(`p${index}/worker.ts`, A);
+			return {
+				get plugin() {
+					reads++;
+					return `p${index}`;
+				},
+				error: new Error("test: failed"),
+			};
+		});
+		const failingAll: RolloutHost = { kind: "reloaded", host: "w1", report: { ...report, failed: failures } };
+		await plugins.apply([hosts("worker", [failingAll])], context);
+		expect(reads).toBeLessThanOrEqual(2 * failures.length);
+		plugins.close();
+	});
+});
+
+describe("links esbuild selected, and failed builds that never ran (ERNDL-1781 round 5)", () => {
+	const A = 'export default "VALUE_A";';
+	const B = 'export default "VALUE_B";';
+	const step = (kind: string): RolloutStep => ({ name: kind, kinds: [kind], reload: async () => ({ hosts: [] }) });
+	const failing: RolloutStep = {
+		...step("worker"),
+		reload: async () => ({ hosts: [{ kind: "failed", host: "w1", error: new Error("test: delivery failed") }] }),
+	};
+
+	/** The component over a root holding `files`, as in the rounds before. */
+	async function probed(files: Readonly<Record<string, string>>) {
+		const root = await realpath(await tempRoot());
+		await writeFiles(root, files);
+		await settleFileEvents();
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf(HOST_PACKAGES), onError: () => {} }, context);
+		const at = (path: string) => join(root, ...path.split("/"));
+		const link = (path: string, target: string) => {
+			mkdirSync(dirname(at(path)), { recursive: true });
+			rmSync(at(path), { force: true });
+			symlinkSync(target, at(path), "file");
+		};
+		const marks = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value;
+		};
+		const script = () => {
+			const built = plugins.current("worker")?.[0]?.built;
+			if (built?.kind !== "script") throw new Error("test: no script");
+			return built;
+		};
+		return { plugins, at, link, marks, script };
+	}
+
+	it("records the link esbuild's resolution went through and builds again when it is retargeted", async () => {
+		for (const [specifier, chosen, first, second] of [
+			["./chosen.ts", "chosen.ts", "chosen.js", "two.js"],
+			["./chosen", "chosen.ts", "chosen.js", "two.js"],
+			["./chosen", "chosen/index.ts", "chosen/index.js", "chosen/two.js"],
+			["./chosen.js", "chosen.ts", "first.ts", "second.ts"],
+			["./chosen.mjs", "chosen.mts", "first.mts", "second.mts"],
+			["./chosen", "chosen.ts", "first.js", "two.js"],
+		] as const) {
+			const { plugins, at, link, marks, script } = await probed({
+				"a/worker.ts": `export { default } from "${specifier}";`,
+				[`a/${first}`]: A,
+				[`a/${second}`]: B,
+			});
+			link(`a/${chosen}`, basename(first));
+			await plugins.scripts("worker", context);
+			expect(script().source).toContain("VALUE_A");
+			expect(script().links).toContain(at(`a/${chosen}`));
+			link(`a/${chosen}`, basename(second));
+			expect((await marks()).dirty).toEqual(["a"]);
+			await plugins.apply([step("worker")], context);
+			expect(script().source).toContain("VALUE_B");
+			plugins.close();
+		}
+	});
+
+	it("keeps nothing pending for a failed build that never had a script, whichever way its rollout went", async () => {
+		const stopping: RolloutStep = {
+			...step("worker"),
+			reload: async () => {
+				throw new Error("test: the step stopped");
+			},
+		};
+		const serverFailing: RolloutStep = {
+			...step("server"),
+			reload: async () => ({ hosts: [{ kind: "failed", host: "s1", error: new Error("test: delivery failed") }] }),
+		};
+		for (const steps of [[stopping], [step("worker"), serverFailing], [step("worker")]]) {
+			const { plugins, at, marks } = await probed({});
+			await plugins.scripts("worker", context);
+			await plugins.scripts("server", context);
+			mkdirSync(at("a"), { recursive: true });
+			writeFileSync(at("a/worker.ts"), "this is not valid");
+			if (steps.length > 1) writeFileSync(at("a/server.ts"), A);
+			await plugins.apply(steps, context);
+			expect(plugins.current("worker")?.[0]?.built.kind).toBe("failed");
+			rmSync(at("a"), { recursive: true });
+			await plugins.apply([failing, step("server")], context);
+			expect((await marks()).dirty).toEqual([]);
+			expect((await plugins.build([], context)).removed).toEqual([]);
+			plugins.close();
+		}
+	});
+});
+
+describe("one scan for a start: rescans of parts, ignored names and test folders, compared with disk", () => {
+	/** A component over `root` with its worker set made (every plugin built and running), and its marks after a verify. */
+	async function started(root: string) {
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		await plugins.scripts("worker", context);
+		const dirty = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value.dirty;
+		};
+		return { plugins, dirty };
+	}
+
+	/** A worker facet reading `v` from `path`. */
+	const reading = (path: string) => `import { v } from "${path}";\nexport default { setup: () => v };`;
+
+	it("marks a plugin whose folder gained a directory another plugin's build listed alone first", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", { "worker.ts": "export default {};" });
+		await writePlugin(root, "b", { "worker.ts": "export default {};" });
+		io.deaf = true;
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await writeFiles(p, { "lib/new.ts": 'export const v = "one";' });
+			await writeFile(join(root, "b", "worker.ts"), reading("../p/lib/new.ts"));
+			await plugins.build(["b"], context);
+			expect(await dirty()).toContain("p");
+		} finally {
+			io.deaf = false;
+			plugins.close();
+		}
+	});
+
+	it("marks a plugin whose copied file's folder went again after a build read it back, watching or not", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "p", { "worker.ts": reading("../lib/dir/n.ts") });
+		const lib = join(root, "lib");
+		const put = () => writeFiles(root, { "lib/dir/n.ts": 'export const v = "one";' });
+		await put();
+		io.exhausted = true;
+		const { plugins, dirty } = await started(root);
+		io.exhausted = false;
+		try {
+			expect(await dirty()).toEqual([]);
+			await rm(lib, { recursive: true });
+			expect(await dirty()).toEqual(["p"]);
+			await put();
+			expect((await plugins.build(["p"], context)).facets[0]?.kind).toBe("script");
+			await rm(lib, { recursive: true });
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean with a node_modules folder in a plugin: no scan names it", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "p", { "worker.ts": "export default {};", "node_modules/lib/index.js": "1" });
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("watches a test folder a facet reads from: a file resolution now prefers there marks it", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("leaves a plugin's other facet clean when one of its facets starts reading from its test folder", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+			"server.ts": "export default {};",
+		});
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		const dirty = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value.dirty;
+		};
+		try {
+			await plugins.scripts("server", context);
+			expect(await dirty()).toEqual([]);
+			await plugins.scripts("worker", context);
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("leaves a plugin copying another's contract clean when that other's facet starts reading from its test folder", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+			"server.ts": "export default {};",
+			"contract.ts": 'export const v = "one";',
+		});
+		await writePlugin(root, "b", { "server.ts": reading("../p/contract.ts") });
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		const dirty = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value.dirty;
+		};
+		try {
+			await plugins.scripts("server", context);
+			expect(await dirty()).toEqual([]);
+			await plugins.scripts("worker", context);
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean when another plugin's build reading a test folder ends while the folder's owner builds", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "p", {
+			"worker.ts": "export default {};",
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		await writePlugin(root, "b", { "worker.ts": reading("../p/test/fixture") });
+		// Orders the builds' ends: the reader's first (it lists the folder), then the owner's.
+		const listed = Promise.withResolvers<void>();
+		const real = PluginWatcher.prototype.built;
+		const spy = vi.spyOn(PluginWatcher.prototype, "built").mockImplementation(async function (
+			this: PluginWatcher,
+			plugin,
+			built,
+			start,
+			context,
+		) {
+			if (plugin.name === "p") await listed.promise;
+			const outcome = await real.call(this, plugin, built, start, context);
+			if (plugin.name === "b") listed.resolve();
+			return outcome;
+		});
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+		} finally {
+			spy.mockRestore();
+			plugins.close();
+		}
+	});
+
+	it("starts clean when a second facet reading a test folder starts while the first one's unskip still lists it", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"server.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		const tests = join(p, "test");
+		// The first reader's listing of the unskipped folder held until the second reader's build has started.
+		const entered = Promise.withResolvers<void>();
+		const second = Promise.withResolvers<void>();
+		let lists = 0;
+		const list = ContentReads.prototype.list;
+		const gate = vi.spyOn(ContentReads.prototype, "list").mockImplementation(async function (
+			this: ContentReads,
+			path,
+			ctx,
+		) {
+			if (path === tests && ++lists === 2) {
+				entered.resolve();
+				await second.promise;
+			}
+			return list.call(this, path, ctx);
+		});
+		const building = PluginWatcher.prototype.building;
+		const start = vi.spyOn(PluginWatcher.prototype, "building").mockImplementation(async function (
+			this: PluginWatcher,
+			plugin,
+			ctx,
+		) {
+			if (lists >= 2) second.resolve();
+			return building.call(this, plugin, ctx);
+		});
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		try {
+			const server = plugins.scripts("server", context);
+			await entered.promise;
+			const worker = plugins.scripts("worker", context);
+			for (const scripts of await Promise.all([server, worker])) expect(scripts[0]!.built.kind).toBe("script");
+			await plugins.changedBase(context);
+			expect(plugins.state.value.dirty).toEqual([]);
+		} finally {
+			second.resolve();
+			gate.mockRestore();
+			start.mockRestore();
+			plugins.close();
+		}
+	});
+
+	it("starts clean with a test folder that is a link itself, and marks it retargeted", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture.ts"),
+			"a/fixture.ts": 'export const v = "one";',
+			"b/fixture.ts": 'export const v = "two";',
+		});
+		symlinkSync("a", join(p, "test"), "dir");
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await rm(join(p, "test"));
+			symlinkSync("b", join(p, "test"), "dir");
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean with two plugins reading one test folder at once; an edit there marks its importers only", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		await writePlugin(root, "b", { "worker.ts": reading("../p/test/fixture") });
+		const q = await writePlugin(root, "q", { "worker.ts": "export default {};", "test/q.test.ts": "" });
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			// A file added to the test folder: a listing both importers compare (`b` an index file's parent), `q` none.
+			await writeFile(join(p, "test", "notes.md"), "");
+			expect(await dirty()).toEqual(["b", "p"]);
+			await rm(join(p, "test", "notes.md"));
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture", "index.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["b", "p"]);
+			await writeFile(join(p, "test", "fixture", "index.ts"), 'export const v = "one";');
+			await writeFile(join(q, "test", "q.test.ts"), "edited");
+			expect(await dirty()).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean with a facet reading through a link in its test folder, and marks the link retargeted", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture.ts"),
+			"test/a.ts": 'export const v = "one";',
+			"test/b.ts": 'export const v = "two";',
+		});
+		symlinkSync("a.ts", join(p, "test", "fixture.ts"));
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+			await rm(join(p, "test", "fixture.ts"));
+			symlinkSync("b.ts", join(p, "test", "fixture.ts"));
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+});
+
+describe("roots in a stack: specificity (ERNDL-1839)", () => {
+	const KINDS = {
+		server: { platform: "node", hostPackages: [] },
+		worker: { platform: "node", hostPackages: [] },
+	} as const;
+	const facet = (label: string) => `export default { setup() { return ${JSON.stringify(label)}; } };`;
+	const stopsAtServer: RolloutStep = {
+		name: "server",
+		kinds: ["server"],
+		reload: async () => {
+			throw new Error("stopped");
+		},
+	};
+	const quiet = (kinds: readonly string[]): RolloutStep => ({
+		name: kinds.join(),
+		kinds,
+		reload: async () => ({ hosts: [] }),
+	});
+
+	/** The component over two roots of the stack "owner" (the Pi's own first), what it reported; `install`: its npm. */
+	const stacked = async (install?: PluginsOptions["install"]) => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		await settleFileEvents();
+		const reported: PluginsError[] = [];
+		const roots: PluginRoot[] = [
+			{ path: own, stack: "owner" },
+			{ path: shared, stack: "owner" },
+		];
+		const plugins = createPlugins(
+			{
+				roots,
+				kinds: KINDS,
+				...(install === undefined ? {} : { install }),
+				onError: (error) => reported.push(error),
+			},
+			context,
+		);
+		return { own, shared, plugins, reported };
+	};
+
+	/** A discovery that builds nothing (its plugin is unknown): a scoped apply of another plugin, as far as `a` goes. */
+	const discoverOnly = (plugins: Plugins) =>
+		expect(plugins.installDependencies("unknown", context)).rejects.toThrow('no plugin "unknown"');
+
+	/** The files `script`'s build read. */
+	const inputsOf = ({ built }: { readonly built: Build.BuiltFacet }) =>
+		built.kind === "script" ? built.inputs.map(({ file }) => file) : [];
+
+	it("pairs a kind's first set with the build of the copy that wins now, after a rollout stopped before it: both ways (R4-1)", async () => {
+		for (const way of ["own arrives", "own goes"] as const) {
+			const { own, shared, plugins } = await stacked();
+			try {
+				await writeFiles(join(shared, "a"), { "worker.ts": facet("shared") });
+				if (way === "own goes") await writeFiles(join(own, "a"), { "worker.ts": facet("own") });
+				await settleFileEvents();
+				// Builds `a`'s worker facet; the rollout stops before the worker set is made.
+				const stopped = await plugins.apply([stopsAtServer, quiet(["worker"])], context);
+				expect(stopped.stopped?.step).toBe("server");
+				expect(plugins.current("worker")).toBeUndefined();
+				if (way === "own arrives") await writeFiles(join(own, "a"), { "worker.ts": facet("own") });
+				else rmSync(join(own, "a"), { recursive: true });
+				await settleFileEvents();
+				await discoverOnly(plugins);
+				const winner = join(way === "own arrives" ? own : shared, "a");
+				const [script] = await plugins.scripts("worker", context);
+				expect(script!.plugin.dir).toBe(winner);
+				expect(inputsOf(script!)).toEqual([join(winner, "worker.ts")]);
+				await plugins.apply([quiet(["server", "worker"])], context);
+				expect(inputsOf(plugins.current("worker")![0]!)).toEqual([join(winner, "worker.ts")]);
+				expect(plugins.state.value.dirty).toEqual([]);
+			} finally {
+				plugins.close();
+			}
+		}
+	});
+
+	it("keeps a copy from a shadowed linked plugin the root's own: own arrives, goes, then the shared folder goes", async () => {
+		const { own, shared, plugins } = await stacked();
+		const elsewhere = await realpath(await tempRoot());
+		try {
+			await writeFiles(join(elsewhere, "a"), {
+				"contract.ts": 'export const label = "one";',
+				"server.ts": facet("a"),
+			});
+			symlinkSync(join(elsewhere, "a"), join(shared, "a"));
+			await writeFiles(join(shared, "b"), {
+				"server.ts": 'import { label } from "../a/contract.ts";\nexport default { setup() { return label; } };',
+			});
+			await settleFileEvents();
+			const steps = [quiet(["server"])];
+			await plugins.scripts("server", context);
+			const dirty = async () => {
+				await plugins.changedBase(context);
+				return plugins.state.value.dirty;
+			};
+			const editContract = async (label: string) => {
+				await writeFile(join(elsewhere, "a", "contract.ts"), `export const label = "${label}";`);
+				expect(await dirty()).toContain("b");
+				await plugins.apply(steps, context);
+				expect(await dirty()).toEqual([]);
+			};
+			// Own `a` arrives: the shared one is shadowed, and `b`'s copy of its contract stays legal in a fresh build.
+			await writeFiles(join(own, "a"), { "server.ts": facet("own") });
+			await plugins.apply(steps, context);
+			expect(plugins.discovery.shadowed.map(({ plugin }) => plugin.dir)).toEqual([join(elsewhere, "a")]);
+			const fresh = await plugins.build(["b"], context);
+			expect(fresh.facets.map(({ plugin, kind }) => [plugin, kind])).toEqual([["b", "script"]]);
+			await editContract("two");
+			// Own `a` goes: the shared one wins and is built.
+			rmSync(join(own, "a"), { recursive: true });
+			const back = await plugins.apply(steps, context);
+			expect(back.stopped).toBeUndefined();
+			expect(plugins.current("server")!.find(({ plugin }) => plugin.name === "a")!.plugin.dir).toBe(
+				join(elsewhere, "a"),
+			);
+			await editContract("three");
+			// The shared folder goes: `b` read a file of a plugin directory gone, and is latched as a reader.
+			unlinkSync(join(shared, "a"));
+			const latched = await plugins.build([], context);
+			expect(latched.removed).toEqual(["a"]);
+			expect(latched.facets.map(({ plugin, kind }) => [plugin, kind])).toEqual([["b", "failed"]]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("asks for no install when another copy wins the name, packaged or not, both ways; nor when it comes and goes again (R4-2)", async () => {
+		for (const packaged of ["own", "shared"] as const) {
+			const { own, shared, plugins } = await stacked();
+			try {
+				const copy = (root: string, label: string) =>
+					root === (packaged === "own" ? own : shared)
+						? writePlugin(root, "a", { "server.ts": facet(label) }, { version: label })
+						: writeFiles(join(root, "a"), { "server.ts": facet(label) });
+				await copy(own, "1.0.0");
+				await copy(shared, "2.0.0");
+				await settleFileEvents();
+				const marks = async () => {
+					await plugins.apply([quiet(["server"])], context);
+					return plugins.state.value;
+				};
+				expect(await marks()).toMatchObject({ dirty: [], install: [] });
+				rmSync(join(own, "a"), { recursive: true });
+				expect(await marks()).toMatchObject({ dirty: [], install: [] });
+				expect(plugins.current("server")![0]!.plugin.dir).toBe(join(shared, "a"));
+				await copy(own, "3.0.0");
+				expect(await marks()).toMatchObject({ dirty: [], install: [] });
+				rmSync(join(own, "a"), { recursive: true });
+				expect(await marks()).toMatchObject({ dirty: [], install: [] });
+			} finally {
+				plugins.close();
+			}
+		}
+	});
+
+	it("builds a plugin whose winner a discovery queued before the build's own published (Opus S1, Astra M1)", async () => {
+		const { own, shared, plugins } = await stacked(NO_NPM);
+		try {
+			await writeFiles(join(shared, "x"), { "server.ts": facet("shared") });
+			const y = await writePlugin(shared, "y", { "server.ts": facet("y") }, { dependencies: {} });
+			await plugins.scripts("server", context);
+			await writeFiles(join(own, "x"), { "server.ts": facet("own") });
+			await settleFileEvents();
+			// An install's discovery, held at a read of `y`'s package.json, finds own `x`.
+			holdRead(join(y, "package.json"));
+			const installing = plugins.installDependencies("y", context);
+			await reads.reached.promise;
+			// A build called now (as an apply does once it read its marks) compares with the discovery as of its call.
+			const building = plugins.build([], context);
+			reads.resume.resolve();
+			await installing;
+			const built = await building;
+			expect(built.plugins.x?.dir).toBe(join(own, "x"));
+			expect(built.facets.map(({ plugin }) => plugin)).toContain("x");
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("latches no copy that won a name while an install of the other copy ran, nor a build started after it (Astra)", async () => {
+		const npm = await heldNpm();
+		const { own, shared, plugins } = await stacked(npm.install);
+		try {
+			await writePlugin(
+				shared,
+				"x",
+				{ "server.ts": facet("shared"), "contract.ts": 'export { msg } from "dep";' },
+				{ dependencies: { dep: "1.0.0" } },
+			);
+			await writePackage(join(shared, "x"), "dep", { "index.js": 'exports.msg = "hi";' });
+			// `y` has a worker facet only, which bundles `dep` through `x`'s contract: no worker set exists yet.
+			await writeFiles(join(shared, "y"), {
+				"worker.ts": 'import { msg } from "../x/contract.ts";\nexport default { setup() { return msg; } };',
+			});
+			await plugins.scripts("server", context);
+			await held(plugins, "x", npm, async () => {
+				// Own `x` wins and is applied while the shared copy's install runs.
+				await writePlugin(own, "x", { "server.ts": facet("own") }, { dependencies: {} });
+				await plugins.apply([quiet(["server"])], context);
+				expect(plugins.state.value).toMatchObject({ dirty: [], install: [] });
+			});
+			expect(plugins.state.value).toMatchObject({ dirty: [], install: [] });
+			// The worker kind's first set builds `y` after the install: nothing in it is stale.
+			const [script] = await plugins.scripts("worker", context);
+			expect(script!.built.kind === "script" ? script!.built.tops : []).toEqual([join(shared, "x")]);
+			await plugins.changedBase(context);
+			expect(plugins.state.value).toMatchObject({ dirty: [], install: [] });
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("removes only the selected name a broken repository of a root with only claims; the shared sibling keeps running (Astra)", async () => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		const listing = JSON.stringify({ chord: { plugins: ["a", "b"] } });
+		await writeFiles(own, { "suite/package.json": listing, "suite/a/server.ts": facet("own a") });
+		await writeFiles(shared, {
+			"suite/package.json": listing,
+			"suite/a/server.ts": facet("shared a"),
+			"suite/b/server.ts": facet("shared b"),
+		});
+		await settleFileEvents();
+		const roots: PluginRoot[] = [
+			{ path: own, stack: "owner", only: ["suite/a"] },
+			{ path: shared, stack: "owner" },
+		];
+		const plugins = createPlugins({ roots, kinds: KINDS, onError: () => {} }, context);
+		try {
+			const named = (scripts: readonly { readonly plugin: { readonly name: string; readonly dir: string } }[]) =>
+				scripts.map(({ plugin }) => [plugin.name, plugin.dir]);
+			expect(named(await plugins.scripts("server", context))).toEqual([
+				["suite/a", join(own, "suite", "a")],
+				["suite/b", join(shared, "suite", "b")],
+			]);
+			await writeFile(join(own, "suite", "package.json"), "{");
+			const shipped: string[][] = [];
+			const step: RolloutStep = {
+				name: "server",
+				kinds: ["server"],
+				reload: async (built) => {
+					shipped.push([...built.removed]);
+					return { hosts: [] };
+				},
+			};
+			await plugins.apply([step], context);
+			expect(shipped).toEqual([["suite/a"]]);
+			expect(named(plugins.current("server")!)).toEqual([["suite/b", join(shared, "suite", "b")]]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("loads no shared copy of a selected repository whose listing turns empty (Astra)", async () => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		await writeFiles(own, {
+			"suite/package.json": JSON.stringify({ chord: { plugins: ["."] } }),
+			"suite/server.ts": facet("own"),
+		});
+		await writeFiles(shared, { "suite/server.ts": facet("shared") });
+		await settleFileEvents();
+		const roots: PluginRoot[] = [
+			{ path: own, stack: "owner", only: ["suite"] },
+			{ path: shared, stack: "owner" },
+		];
+		const plugins = createPlugins({ roots, kinds: KINDS, onError: () => {} }, context);
+		try {
+			expect((await plugins.scripts("server", context))[0]!.plugin.root).toBe(own);
+			await writeFiles(own, { "suite/package.json": JSON.stringify({ chord: { plugins: [] } }) });
+			expect((await plugins.apply([quiet(["server"])], context)).stopped).toBeUndefined();
+			expect(plugins.current("server")).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("keeps a root's stack with its last complete listing when its discovery finds no descriptor", async () => {
+		await deaf(async () => {
+			const { own, shared, plugins, reported } = await stacked();
+			try {
+				const manifest = join(await writePlugin(own, "a", { "server.ts": facet("own") }), "package.json");
+				await writePlugin(shared, "a", { "server.ts": facet("shared") });
+				await plugins.scripts("server", context);
+				io.unavailable.add(`readFile ${manifest}`);
+				await plugins.apply([quiet(["server"])], context);
+				expect(reported.map(({ kind }) => kind)).toEqual(["compare_failed"]);
+				expect(plugins.discovery.shadowed.map(({ plugin, by }) => [plugin.dir, by])).toEqual([
+					[join(shared, "a"), join(own, "a")],
+				]);
+				expect(plugins.discovery.problems).toEqual([]);
+			} finally {
+				io.unavailable.clear();
+				plugins.close();
+			}
+		});
+	});
+});
+
+/** A host as `createHost` makes it. */
+type AnyHost = ReturnType<typeof createHost>;
+
+describe("a selection of plugins (ERNDL-1839)", () => {
+	const off = (...names: string[]): Map<string, PluginChoice> =>
+		new Map(names.map((name) => [name, { kind: "exclude", reason: "Turned off" }]));
+
+	/**
+	 * The component over `roots`, whose `select` answers `answer(found)` (by default the map `choices` holds now); every
+	 * `found` it was asked with recorded in `asked`.
+	 */
+	const selecting = async (
+		roots: readonly PluginRoot[],
+		options: {
+			readonly answer?: (found: Discovery) => Promise<ReadonlyMap<string, PluginChoice>>;
+			readonly install?: PluginsOptions["install"];
+		} = {},
+	) => {
+		await settleFileEvents();
+		const asked: Discovery[] = [];
+		const state = { choices: new Map<string, PluginChoice>() as ReadonlyMap<string, PluginChoice> };
+		const answer = options.answer ?? (async () => state.choices);
+		const plugins = createPlugins(
+			{
+				roots,
+				kinds: kindsOf(HOST_PACKAGES),
+				...(options.install === undefined ? {} : { install: options.install }),
+				select: (found) => {
+					asked.push(found);
+					return answer(found);
+				},
+				onError: () => {},
+			},
+			context,
+		);
+		await settleFileEvents();
+		return { plugins, asked, state };
+	};
+
+	/** A facet serving `test.<name>` labelled `label`. */
+	const serving = (name: string, label: string) =>
+		[
+			'import { constant, defineFacet, local, str } from "@earendil-works/chord";',
+			`const T = local("test.${name}", { version: 1, params: {}, members: { label: str() } });`,
+			`export default defineFacet((host) => host.serve(T, () => ({ label: constant(${JSON.stringify(label)}) })));`,
+		].join("\n");
+	const typeOf = (name: string) => local(`test.${name}`, { version: 1, params: {}, members: { label: str() } });
+	const load = (plugins: Plugins, host: AnyHost, kind: string) =>
+		plugins.load(host, { kind, core: [], modules: HOST_PACKAGES }, context);
+	const marks = async (plugins: Plugins) => {
+		await plugins.changedBase(context);
+		return plugins.state.value;
+	};
+
+	it("never builds or evaluates an excluded plugin on any host; a file of it another plugin imports evaluates there", async () => {
+		const root = await tempRoot();
+		const marker = (kind: string) => `globalThis.__chord1839 = "${kind}";\nthrow new Error("${kind} evaluated");`;
+		await writePlugin(root, "a", {
+			"contract.ts": 'export const label = "from a";',
+			"server.ts": marker("server"),
+			"worker.ts": marker("worker"),
+			"web.ts": marker("web"),
+		});
+		await writePlugin(root, "b", {
+			"server.ts": [
+				'import { constant, defineFacet, local, str } from "@earendil-works/chord";',
+				'import { label } from "../a/contract.ts";',
+				'const T = local("test.b", { version: 1, params: {}, members: { label: str() } });',
+				"export default defineFacet((host) => host.serve(T, () => ({ label: constant(label) })));",
+			].join("\n"),
+		});
+		const { plugins, state } = await selecting([root]);
+		state.choices = off("a");
+		const count = builds.count;
+		const [onServer, onWorker] = [createHost({ onError: () => {} }), createHost({ onError: () => {} })];
+		expect((await load(plugins, onServer, "server")).failed).toEqual([]);
+		expect((await load(plugins, onWorker, "worker")).failed).toEqual([]);
+		expect(await plugins.scripts("web", context)).toEqual([]);
+		expect(builds.count - count).toBe(1);
+		expect((globalThis as { __chord1839?: string }).__chord1839).toBeUndefined();
+		expect((await onServer.get(typeOf("b"), {}, context)).label.value).toBe("from a");
+		expect(plugins.discovery.excluded.map(({ plugin, reason }) => [plugin.name, reason])).toEqual([
+			["a", "Turned off"],
+		]);
+		expect(plugins.discovery.problems).toEqual([]);
+		await onServer.close(context);
+		await onWorker.close(context);
+		plugins.close();
+	});
+
+	it("asks select once per discovery with the merged discovery: a name passed once, the shadowed copy apart, problems attributed", async () => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		const other = await realpath(await tempRoot());
+		await writePlugin(own, "x", { "server.ts": "export default {};" });
+		await writePlugin(shared, "x", { "server.ts": "export default {};" });
+		await writePlugin(shared, "y", { "server.ts": "export default {};" });
+		await writePlugin(other, "y", { "server.ts": "export default {};" });
+		await writeFiles(other, { "bad/package.json": "{ not json", "bad/server.ts": "" });
+		const { plugins, asked } = await selecting([
+			{ path: own, stack: "owner" },
+			{ path: shared, stack: "owner" },
+			other,
+		]);
+		await plugins.build([], context);
+		expect(asked).toHaveLength(1);
+		const [found] = asked;
+		expect(found!.plugins.map(({ name, root }) => [name, root])).toEqual([
+			["x", own],
+			["y", shared],
+		]);
+		expect(found!.shadowed.map(({ plugin, by }) => [plugin.dir, by])).toEqual([[join(shared, "x"), join(own, "x")]]);
+		expect(found!.problems.map(({ root, entry, claim }) => [root, entry, claim?.name])).toEqual(
+			expect.arrayContaining([
+				[other, "bad", "bad"],
+				[other, "y", undefined],
+			]),
+		);
+		await plugins.apply([NO_PAGES], context);
+		expect(asked).toHaveLength(2);
+		plugins.close();
+	});
+
+	it("fails a discovery when select rejects: the first use rejects with its error and the next asks again; an apply ships nothing", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		let fails = true;
+		const failing = new Error("the policy could not be read");
+		const { plugins } = await selecting([root], {
+			answer: async () => {
+				if (fails) throw failing;
+				return new Map();
+			},
+		});
+		const host = createHost({ onError: () => {} });
+		expect(await rejection(load(plugins, host, "worker"))).toBe(failing);
+		fails = false;
+		expect((await load(plugins, host, "worker")).failed).toEqual([]);
+		await itemPlugin(root, "a", "a2");
+		fails = true;
+		const { steps, shipped } = recordingSteps();
+		expect(await rejection(plugins.apply(steps, context))).toBe(failing);
+		expect(await rejection(plugins.applyOnly((name) => name === "a", steps, context))).toBe(failing);
+		expect(shipped).toEqual([]);
+		fails = false;
+		await plugins.apply(steps, context);
+		expect(shipped).toEqual([["worker"], ["worker"]]);
+		await host.close(context);
+		plugins.close();
+	});
+
+	it("ends the waits on a select that never settles at the close: the load, an apply queued behind it; its late answer installs nothing", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const held = Promise.withResolvers<ReadonlyMap<string, PluginChoice>>();
+		const { plugins, asked } = await selecting([root], { answer: () => held.promise });
+		const host = createHost({ onError: () => {} });
+		const loading = rejection(load(plugins, host, "worker"));
+		const applying = rejection(plugins.apply([NO_PAGES], context));
+		await waitFor(() => expect(asked).toHaveLength(1));
+		plugins.close();
+		expect(String(await loading)).toContain("plugins: the component closed");
+		expect(await applying).toBeInstanceOf(Error);
+		held.resolve(off("a"));
+		await flushed();
+		expect(plugins.discovery).toMatchObject({ plugins: [], excluded: [], choices: undefined });
+		expect(asked).toHaveLength(1);
+		await host.close(context);
+	});
+
+	it("runs discoveries in order: a caller that stops waiting leaves its place, the next starts once the one before installed", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const answers: { readonly found: Discovery; readonly release: (choices: Map<string, PluginChoice>) => void }[] =
+			[];
+		const { plugins } = await selecting([root], {
+			answer: (found) => {
+				const held = Promise.withResolvers<Map<string, PluginChoice>>();
+				answers.push({ found, release: held.resolve });
+				return held.promise;
+			},
+		});
+		const first = plugins.build([], context);
+		await waitFor(() => expect(answers).toHaveLength(1));
+		const controller = new AbortController();
+		const second = rejection(plugins.build([], withAbortSignal(controller.signal, context)));
+		const third = plugins.build([], context);
+		controller.abort(new Error("left"));
+		expect(String(await second)).toContain("left");
+		await flushed();
+		expect(answers).toHaveLength(1);
+		const [firstChoices, thirdChoices] = [off("a"), new Map<string, PluginChoice>()];
+		answers[0]!.release(firstChoices);
+		expect(Object.keys((await first).plugins)).toEqual([]);
+		expect(plugins.discovery.choices).toBe(firstChoices);
+		await waitFor(() => expect(answers).toHaveLength(2));
+		answers[1]!.release(thirdChoices);
+		expect(Object.keys((await third).plugins)).toEqual(["a"]);
+		expect(plugins.discovery.choices).toBe(thirdChoices);
+		plugins.close();
+	});
+
+	it("installs an install's held answer (on) before an apply's (off) asked after it: the plugin runs on no host", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "a", { "worker.ts": itemSource("a", "a1") }, { dependencies: {} });
+		// The install's discovery (the second) is held in its select, its answer taken before.
+		const held = Promise.withResolvers<void>();
+		const holding = Promise.withResolvers<void>();
+		const { plugins, state, asked } = await selecting([root], {
+			install: NO_NPM,
+			answer: async () => {
+				const choices = state.choices;
+				if (asked.length === 2) {
+					holding.resolve();
+					await held.promise;
+				}
+				return choices;
+			},
+		});
+		const host = createHost({ onError: () => {} });
+		await load(plugins, host, "worker");
+		const installing = plugins.installDependencies("a", context);
+		await holding.promise;
+		state.choices = off("a");
+		const applied = plugins.apply([plugins.step("worker", host)], context);
+		await flushed();
+		held.resolve();
+		await installing;
+		const { steps } = await applied;
+		expect(reportOf(steps[0]!.hosts).plugins.removed).toEqual(["a"]);
+		expect(plugins.discovery.excluded.map(({ plugin }) => plugin.name)).toEqual(["a"]);
+		expect(plugins.current("worker")).toEqual([]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		await host.close(context);
+		plugins.close();
+	});
+
+	it("rejects load for a plugin the app made required, and not for one it made optional in a required root; a worker's runtime alike", async () => {
+		const throwing = 'throw new Error("at import");\nexport default {};';
+		for (const required of [true, false]) {
+			const root = await tempRoot();
+			await writePlugin(root, "p", { "worker.ts": throwing });
+			await itemPlugin(root, "q", "q1");
+			const { plugins, state } = await selecting([{ path: root, required: !required }]);
+			state.choices = new Map([["p", { kind: "load", required }]]);
+			const hosts = [createHost({ onError: () => {} }), createHost({ onError: () => {} })];
+			const loads = [
+				load(plugins, hosts[0]!, "worker"),
+				plugins
+					.scripts("worker", context)
+					.then((scripts) =>
+						createPluginRuntime().load(
+							hosts[1]!,
+							{ kind: "worker", core: [], scripts, modules: HOST_PACKAGES },
+							context,
+						),
+					),
+			];
+			for (const loading of loads) {
+				if (required) {
+					const error = (await rejection(loading)) as PluginError;
+					expect([error.name, error.required.map(({ plugin }) => plugin)]).toEqual(["PluginError", ["p"]]);
+				} else expect(failedNames(await loading)).toEqual(["p"]);
+			}
+			for (const host of hosts) await host.close(context);
+			plugins.close();
+		}
+	});
+
+	it("rejects load for a problem in a required root whatever select answers", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "bad/package.json": "{ not json", "bad/worker.ts": "" });
+		await itemPlugin(root, "q", "q1");
+		const { plugins, state } = await selecting([{ path: root, required: true }]);
+		state.choices = new Map([["q", { kind: "load", required: false }]]);
+		const host = createHost({ onError: () => {} });
+		const error = (await rejection(load(plugins, host, "worker"))) as PluginError;
+		expect(error.problems.map(({ path }) => path)).toEqual([expect.stringContaining(join(root, "bad"))]);
+		await host.close(context);
+		plugins.close();
+	});
+
+	it("keeps a required plugin's old code at an apply whose build fails: reported, dirty, and a fresh host's load rejects naming it", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "r", "r1");
+		const { plugins, state } = await selecting([root]);
+		state.choices = new Map([["r", { kind: "load", required: true }]]);
+		const host = createHost({ onError: () => {} });
+		await load(plugins, host, "worker");
+		await writeFiles(join(root, "r"), { "worker.ts": "export default {" });
+		const { steps } = await plugins.apply([plugins.step("worker", host)], context);
+		expect(failedNames(reportOf(steps[0]!.hosts))).toEqual(["r"]);
+		expect((await host.get(typeOf("r"), {}, context)).label.value).toBe("r1");
+		expect((await marks(plugins)).dirty).toEqual(["r"]);
+		const fresh = createHost({ onError: () => {} });
+		const error = (await rejection(load(plugins, fresh, "worker"))) as PluginError;
+		expect(error.required.map(({ plugin }) => plugin)).toEqual(["r"]);
+		await host.close(context);
+		await fresh.close(context);
+		plugins.close();
+	});
+
+	it("removes a running plugin excluded at a scoped apply on every host and adds it back, another plugin's edit pending", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "a", {
+			"server.ts": serving("a", "a1"),
+			"worker.ts": itemSource("a", "a1"),
+			"web.ts": "export default 1;",
+		});
+		await itemPlugin(root, "b", "b1");
+		const { plugins, state } = await selecting([root]);
+		const [onServer, onWorker] = [createHost({ onError: () => {} }), createHost({ onError: () => {} })];
+		await load(plugins, onServer, "server");
+		await load(plugins, onWorker, "worker");
+		await plugins.scripts("web", context);
+		const pages: string[][] = [];
+		const web: RolloutStep = {
+			name: "web",
+			kinds: ["web"],
+			reload: async () => {
+				pages.push(plugins.current("web")!.map(({ plugin }) => plugin.name));
+				return { hosts: [] };
+			},
+		};
+		const steps = [plugins.step("server", onServer), plugins.step("worker", onWorker), web];
+		const onlyA = (name: string) => name === "a";
+		await itemPlugin(root, "b", "b2");
+		state.choices = off("a");
+		const removed = await plugins.applyOnly(onlyA, steps, context);
+		expect(removed.steps.slice(0, 2).map(({ hosts }) => reportOf(hosts).plugins.removed)).toEqual([["a"], ["a"]]);
+		expect(pages).toEqual([[]]);
+		expect((await marks(plugins)).dirty).toEqual(["b"]);
+		state.choices = new Map();
+		const added = await plugins.applyOnly(onlyA, steps, context);
+		expect(added.steps.slice(0, 2).map(({ hosts }) => reportOf(hosts).plugins.added)).toEqual([["a"], ["a"]]);
+		expect(pages).toEqual([[], ["a"]]);
+		expect((await onServer.get(typeOf("a"), {}, context)).label.value).toBe("a1");
+		expect((await onWorker.get(typeOf("b"), {}, context)).label.value).toBe("b1");
+		expect((await marks(plugins)).dirty).toEqual(["b"]);
+		await plugins.apply(steps, context);
+		expect((await onWorker.get(typeOf("b"), {}, context)).label.value).toBe("b2");
+		expect((await marks(plugins)).dirty).toEqual([]);
+		await onServer.close(context);
+		await onWorker.close(context);
+		plugins.close();
+	});
+
+	it("rebuilds no reader of an excluded plugin's contract; once its folder goes while off, the reader is latched", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "a", { "contract.ts": titled("one"), "worker.ts": "export default {};" });
+		await writePlugin(root, "b", { "worker.ts": reader.replace("polls", "a") });
+		const { plugins, state } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		state.choices = off("a");
+		const count = builds.count;
+		const result = await plugins.apply([noHosts], context);
+		expect(builds.count).toBe(count);
+		expect(result.stopped).toBeUndefined();
+		expect(plugins.current("worker")!.map(({ plugin }) => plugin.name)).toEqual(["b"]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		rmSync(join(root, "a"), { recursive: true });
+		const latched = await plugins.build([], context);
+		expect(latched.facets.map(({ plugin, kind }) => [plugin, kind])).toEqual([["b", "failed"]]);
+		plugins.close();
+	});
+
+	it("marks a plugin whose requiredness the app changed after its kind's first set dirty; its next build carries the record", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const { plugins, state } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		state.choices = new Map([["a", { kind: "load", required: true }]]);
+		await expect(plugins.installDependencies("unknown", context)).rejects.toThrow('no plugin "unknown"');
+		expect((await marks(plugins)).dirty).toEqual(["a"]);
+		await plugins.apply([noHosts], context);
+		expect(plugins.current("worker")![0]!.plugin.required).toBe(true);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("credits an excluded plugin sharing the install top of the one installed: chosen again, it asks no install", async () => {
+		const root = await tempRoot();
+		const manifest = { chord: { plugins: ["a", "b"] } };
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify(manifest),
+			"a/worker.ts": "export default {};",
+			"b/worker.ts": "export default {};",
+		});
+		const { plugins, state } = await selecting([root], {
+			install: NO_NPM,
+		});
+		state.choices = off("suite/b");
+		await plugins.scripts("worker", context);
+		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
+		expect((await marks(plugins)).install).toEqual(["suite/a"]);
+		await plugins.installDependencies("suite/a", context);
+		state.choices = new Map();
+		await plugins.apply([noHosts], context);
+		expect((await marks(plugins)).install).toEqual([]);
+		plugins.close();
+	});
+
+	/** A step of `kinds` whose one host failed. */
+	const crashing = (kinds: readonly string[]): RolloutStep => ({
+		name: kinds.join(),
+		kinds,
+		reload: async () => ({ hosts: [{ kind: "failed", host: "w1", error: new Error("crashed") }] }),
+	});
+	const namesOf = (scripts: readonly { readonly plugin: { readonly name: string } }[] | undefined) =>
+		scripts?.map(({ plugin }) => plugin.name).sort();
+
+	it("makes a kind's first set again from a discovery published during its builds: excluded, required, turned on (Astra)", async () => {
+		const cases = [
+			{ how: "excluded", held: "a", from: new Map<string, PluginChoice>(), to: off("a") },
+			{
+				how: "required",
+				held: "a",
+				from: new Map<string, PluginChoice>(),
+				to: new Map<string, PluginChoice>([["a", { kind: "load", required: true }]]),
+			},
+			{ how: "turned on", held: "c", from: off("a"), to: new Map<string, PluginChoice>() },
+		] as const;
+		for (const { how, held: building, from, to } of cases) {
+			const root = await realpath(await tempRoot());
+			await writePlugin(root, "a", { "worker.ts": "export default {};" });
+			await writePlugin(root, "c", { "worker.ts": "export default {};" });
+			await writePlugin(root, "b", { "server.ts": "export default {};" }, { dependencies: {} });
+			const { plugins, state } = await selecting([root], { install: NO_NPM });
+			try {
+				state.choices = from;
+				await plugins.scripts("server", context);
+				// The worker kind's first making waits at a read of `building`'s build.
+				holdRead(join(root, building, "worker.ts"));
+				const first = plugins.scripts("worker", context);
+				await reads.reached.promise;
+				state.choices = to;
+				// A discovery publishes the new choice while no worker set exists yet.
+				await plugins.installDependencies("b", context);
+				const server: RolloutStep = {
+					name: "server",
+					kinds: ["server"],
+					reload: async () => {
+						reads.resume.resolve();
+						await first;
+						return { hosts: [] };
+					},
+				};
+				const applied = await plugins.apply([server, noHosts], context);
+				expect(applied.stopped).toBeUndefined();
+				const worker = plugins.current("worker")!;
+				expect([how, namesOf(worker)]).toEqual([how, how === "excluded" ? ["c"] : ["a", "c"]]);
+				if (how === "required")
+					expect(worker.find(({ plugin }) => plugin.name === "a")!.plugin.required).toBe(true);
+				expect((await marks(plugins)).dirty).toEqual([]);
+			} finally {
+				plugins.close();
+			}
+		}
+	});
+
+	it("builds a plugin a kind's first set, made between two discoveries while the build waited, holds otherwise (Astra)", async () => {
+		const quietStep = (kind: string): RolloutStep => ({
+			name: kind,
+			kinds: [kind],
+			reload: async () => ({ hosts: [] }),
+		});
+		const on = new Map<string, PluginChoice>([["a", { kind: "load", required: true }]]);
+		const optional = new Map<string, PluginChoice>([["a", { kind: "load", required: false }]]);
+		for (const between of [off("a"), optional]) {
+			const root = await tempRoot();
+			await writePlugin(root, "a", { "worker.ts": "export default {};" });
+			await writePlugin(root, "b", { "web.ts": "export default 1;" }, { dependencies: {} });
+			let choice = on;
+			let calls = 0;
+			const [pause, again] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+			const { plugins } = await selecting([root], {
+				install: NO_NPM,
+				answer: async () => {
+					const snapshot = choice;
+					calls++;
+					if (calls === 2) await pause.promise;
+					else if (calls === 3) await again.promise;
+					return snapshot;
+				},
+			});
+			try {
+				await plugins.scripts("server", context);
+				choice = between;
+				// An install's discovery, held in its select, will publish `between`.
+				const installing = plugins.installDependencies("b", context);
+				await waitFor(() => expect(calls).toBe(2));
+				choice = on;
+				// The apply reads its marks and, at once, its baseline; its discovery waits behind the install's.
+				const marked = vi.spyOn(plugins, "state", "get");
+				const applied = plugins.apply([quietStep("server"), noHosts, quietStep("web")], context);
+				await waitFor(() => expect(marked).toHaveBeenCalled());
+				marked.mockRestore();
+				pause.resolve();
+				await waitFor(() => expect(calls).toBe(3));
+				await installing;
+				// The worker kind's first set is made from `between`, before the apply's discovery publishes `on`.
+				await plugins.scripts("worker", context);
+				again.resolve();
+				expect((await applied).stopped).toBeUndefined();
+				expect(plugins.discovery.choices).toBe(on);
+				const worker = plugins.current("worker")!.map(({ plugin }) => [plugin.name, plugin.required]);
+				expect(worker).toEqual([["a", true]]);
+				expect((await marks(plugins)).dirty).toEqual([]);
+			} finally {
+				plugins.close();
+			}
+		}
+	});
+
+	it("drops a facet a kind's first set, made between two discoveries while the build waited, holds of another copy (Astra)", async () => {
+		const quietStep = (kind: string): RolloutStep => ({
+			name: kind,
+			kinds: [kind],
+			reload: async () => ({ hosts: [] }),
+		});
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		const save = await realpath(await tempRoot());
+		await writePlugin(own, "a", { "web.ts": "export default 1;" });
+		await writePlugin(shared, "a", { "worker.ts": "export default {};" });
+		await writePlugin(shared, "b", { "web.ts": "export default 1;" }, { dependencies: {} });
+		let calls = 0;
+		const [pause, again] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		const roots: PluginRoot[] = [
+			{ path: own, stack: "owner" },
+			{ path: shared, stack: "owner" },
+		];
+		const { plugins } = await selecting(roots, {
+			install: NO_NPM,
+			answer: async () => {
+				calls++;
+				if (calls === 2) await pause.promise;
+				else if (calls === 3) await again.promise;
+				return new Map();
+			},
+		});
+		try {
+			await plugins.scripts("server", context);
+			// Own `a` (web only) away while an install's discovery lists the roots: it finds the shared `a` (worker only).
+			await rename(join(own, "a"), join(save, "a"));
+			const installing = plugins.installDependencies("b", context);
+			await waitFor(() => expect(calls).toBe(2));
+			await rename(join(save, "a"), join(own, "a"));
+			// The apply reads its marks and, at once, its baseline.
+			const marked = vi.spyOn(plugins, "state", "get");
+			const applied = plugins.apply([quietStep("server"), noHosts, quietStep("web")], context);
+			await waitFor(() => expect(marked).toHaveBeenCalled());
+			marked.mockRestore();
+			pause.resolve();
+			await waitFor(() => expect(calls).toBe(3));
+			await installing;
+			// The worker kind's first set is made from the install's discovery: the shared `a`'s worker facet.
+			expect((await plugins.scripts("worker", context))[0]!.plugin.root).toBe(shared);
+			again.resolve();
+			expect((await applied).stopped).toBeUndefined();
+			expect(plugins.current("worker")).toEqual([]);
+			expect((await marks(plugins)).dirty).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("ships a plugin turned on again after its removal's delivery failed, a discovery between: missing from a made kind's set, it is dirty (Opus)", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		await writePlugin(root, "b", { "worker.ts": itemSource("b", "b1") }, { dependencies: {} });
+		const { plugins, state } = await selecting([root], { install: NO_NPM });
+		try {
+			await plugins.scripts("worker", context);
+			state.choices = off("a");
+			await plugins.apply([crashing(["worker"])], context);
+			expect(namesOf(plugins.current("worker"))).toEqual(["b"]);
+			state.choices = new Map();
+			// A discovery before the next apply: `a` chosen, its records matching disk.
+			await plugins.installDependencies("b", context);
+			expect((await marks(plugins)).dirty).toContain("a");
+			await plugins.apply([noHosts], context);
+			expect(namesOf(plugins.current("worker"))).toEqual(["a", "b"]);
+			expect((await marks(plugins)).dirty).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("drops an active discovery's late answer when its caller aborts; the next discovery runs and installs meanwhile (Astra)", async () => {
+		const root = await tempRoot();
+		await itemPlugin(root, "a", "a1");
+		const answers: { readonly release: (choices: Map<string, PluginChoice>) => void }[] = [];
+		const { plugins } = await selecting([root], {
+			answer: () => {
+				const held = Promise.withResolvers<Map<string, PluginChoice>>();
+				answers.push({ release: held.resolve });
+				return held.promise;
+			},
+		});
+		try {
+			// The first use's discovery answers at once: later ones are each held in their select.
+			const first = plugins.build([], context);
+			await waitFor(() => expect(answers).toHaveLength(1));
+			answers[0]!.release(new Map());
+			await first;
+			const controller = new AbortController();
+			const left = rejection(plugins.build([], withAbortSignal(controller.signal, context)));
+			await waitFor(() => expect(answers).toHaveLength(2));
+			const next = plugins.build([], context);
+			controller.abort(new Error("left"));
+			expect(String(await left)).toContain("left");
+			await waitFor(() => expect(answers).toHaveLength(3));
+			const nextChoices = off("a");
+			answers[2]!.release(nextChoices);
+			await next;
+			expect(plugins.discovery.choices).toBe(nextChoices);
+			answers[1]!.release(new Map());
+			await flushed();
+			expect(plugins.discovery.choices).toBe(nextChoices);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("credits the bytes the install's own discovery read, not a later discovery's; a late install of a directory replaced credits nothing there", async () => {
+		const npm = await heldNpm();
+		const install = npm.install;
+		// The package.json edited A to B while npm runs, and a discovery reads B: A's bytes are credited.
+		const root = await tempRoot();
+		await writePlugin(root, "a", { "worker.ts": "export default {};" }, { dependencies: {} });
+		const edited = await selecting([root], { install });
+		try {
+			await edited.plugins.scripts("worker", context);
+			await held(edited.plugins, "a", npm, async () => {
+				await writeFile(
+					join(root, "a", "package.json"),
+					JSON.stringify({ type: "module", dependencies: { x: "1" } }),
+				);
+				await edited.plugins.build([], context);
+			});
+			expect((await marks(edited.plugins)).install).toEqual(["a"]);
+		} finally {
+			edited.plugins.close();
+		}
+		// A link flipped from one complete copy to another while the install of the first runs: the second's record stays.
+		const linked = await realpath(await tempRoot());
+		const copies = await realpath(await tempRoot());
+		const [one, two] = [join(copies, "one"), join(copies, "two")];
+		await writePlugin(copies, "one", { "worker.ts": "export default {};" }, { version: "1.0.0", dependencies: {} });
+		await writePlugin(copies, "two", { "worker.ts": "export default {};" }, { version: "2.0.0", dependencies: {} });
+		symlinkSync(one, join(linked, "a"));
+		const flipped = await selecting([linked], { install });
+		try {
+			await flipped.plugins.scripts("worker", context);
+			await held(flipped.plugins, "a", npm, async () => {
+				symlinkSync(two, join(linked, "staged"));
+				replaceLink(join(linked, "staged"), join(linked, "a"));
+				await flipped.plugins.build([], context);
+			});
+			await flipped.plugins.apply([noHosts], context);
+			expect(await marks(flipped.plugins)).toMatchObject({ install: [], dirty: [] });
+			expect(flipped.plugins.current("worker")![0]!.plugin.dir).toBe(two);
+			await writeFile(
+				join(two, "package.json"),
+				JSON.stringify({ type: "module", version: "2.0.1", dependencies: {} }),
+			);
+			expect((await marks(flipped.plugins)).install).toEqual(["a"]);
+		} finally {
+			flipped.plugins.close();
+		}
+	});
+
+	/** A step of `kinds` with no host, whose builds' plugins are recorded in `shipped`. */
+	const recorded = (kinds: readonly string[], shipped: string[][] = []): RolloutStep => ({
+		name: kinds.join(),
+		kinds,
+		reload: async (built) => {
+			shipped.push([
+				...new Set(built.facets.map(({ plugin }) => plugin)),
+				...built.removed.map((name) => `-${name}`),
+			]);
+			return { hosts: [] };
+		},
+	});
+	it("keeps other edits, a new plugin and a deleted one pending at a scoped apply; the next apply ships them", async () => {
+		const root = await tempRoot();
+		for (const dir of ["a", "b", "d"]) await itemPlugin(root, dir, `${dir}1`);
+		const { plugins, state } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		await itemPlugin(root, "b", "b2");
+		await itemPlugin(root, "e", "e1");
+		rmSync(join(root, "d"), { recursive: true });
+		state.choices = off("a");
+		const shipped: string[][] = [];
+		await plugins.applyOnly((name) => name === "a", [recorded(["worker"], shipped)], context);
+		expect(shipped).toEqual([["-a"]]);
+		expect((await marks(plugins)).dirty).toEqual(["b", "d", "e"]);
+		await plugins.apply([recorded(["worker"], shipped)], context);
+		expect(shipped[1]!.sort()).toEqual(["-d", "b", "e"]);
+		expect(namesOf(plugins.current("worker"))).toEqual(["b", "e"]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("makes a kind's first set at a scoped apply's step from every chosen plugin of it, one added since included (the limit)", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "s", { "server.ts": "export default {};" });
+		const { plugins } = await selecting([root]);
+		await plugins.scripts("server", context);
+		await itemPlugin(root, "w", "w1");
+		await writeFiles(join(root, "s"), { "server.ts": "export default { edited: true };" });
+		const shipped: string[][] = [];
+		await plugins.applyOnly(
+			(name) => name === "s",
+			[recorded(["server"], shipped), recorded(["worker"], shipped)],
+			context,
+		);
+		expect(shipped).toEqual([["s"], ["s"]]);
+		expect(namesOf(plugins.current("worker"))).toEqual(["w"]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		await plugins.apply([recorded(["server"], shipped), recorded(["worker"], shipped)], context);
+		expect(shipped.slice(2)).toEqual([[], []]);
+		plugins.close();
+	});
+
+	it("removes at a scoped apply a removal whose delivery failed: no set holds it, it stays dirty until then", async () => {
+		const root = await tempRoot();
+		for (const dir of ["a", "b"]) await itemPlugin(root, dir, `${dir}1`);
+		const { plugins } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		rmSync(join(root, "a"), { recursive: true });
+		const onlyA = (name: string) => name === "a";
+		await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+		expect(namesOf(plugins.current("worker"))).toEqual(["b"]);
+		expect((await marks(plugins)).dirty).toEqual(["a"]);
+		const shipped: string[][] = [];
+		await plugins.applyOnly(onlyA, [recorded(["worker"], shipped)], context);
+		expect(shipped).toEqual([["-a"]]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("ships a plugin turned on again after its removal's delivery failed, a scoped apply of another between: by its own scoped apply or a full one", async () => {
+		for (const how of ["scoped", "full"] as const) {
+			const root = await tempRoot();
+			for (const dir of ["a", "b"]) await itemPlugin(root, dir, `${dir}1`);
+			const { plugins, state } = await selecting([root]);
+			await plugins.scripts("worker", context);
+			state.choices = off("a");
+			await plugins.applyOnly((name) => name === "a", [crashing(["worker"])], context);
+			expect(namesOf(plugins.current("worker"))).toEqual(["b"]);
+			state.choices = new Map();
+			await itemPlugin(root, "b", "b2");
+			await plugins.applyOnly((name) => name === "b", [recorded(["worker"])], context);
+			expect((await marks(plugins)).dirty).toEqual(["a"]);
+			const steps = [recorded(["worker"])];
+			if (how === "scoped") await plugins.applyOnly((name) => name === "a", steps, context);
+			else await plugins.apply(steps, context);
+			expect(namesOf(plugins.current("worker"))).toEqual(["a", "b"]);
+			expect(namesOf(await plugins.scripts("worker", context))).toEqual(["a", "b"]);
+			expect((await marks(plugins)).dirty).toEqual([]);
+			plugins.close();
+		}
+	});
+
+	it("keeps dirty a plugin whose facet of a made kind it no longer has while that kind's set still holds it (Astra)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "a/worker.ts": "not valid", "b/worker.ts": "export default {};" });
+		const { plugins } = await selecting([root]);
+		try {
+			// `a`'s worker build fails: the set holds it, no record of it runs.
+			await plugins.scripts("worker", context);
+			rmSync(join(root, "a", "worker.ts"));
+			await writeFiles(root, { "a/web.ts": "export default 1;" });
+			const steps = [recorded(["worker"]), recorded(["web"])];
+			// An unrelated scoped apply makes the web kind's first set, with `a`'s new facet.
+			await plugins.applyOnly((name) => name === "b", steps, context);
+			const dirty = (await marks(plugins)).dirty;
+			await plugins.apply(steps, context);
+			expect([dirty, namesOf(plugins.current("worker"))]).toEqual([["a"], ["b"]]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	/** A worker host on a real runtime over `plugins`' worker set, and its step: each reload takes the complete set. */
+	const liveWorker = async (plugins: Plugins) => {
+		const runtime = createPluginRuntime();
+		const host = createHost({ onError: () => {} });
+		const scripts = await plugins.scripts("worker", context);
+		await runtime.load(host, { kind: "worker", scripts, modules: HOST_PACKAGES, core: [] }, context);
+		const removed: string[][] = [];
+		const step: RolloutStep = {
+			name: "worker",
+			kinds: ["worker"],
+			reload: async (built) => {
+				removed.push([...built.removed]);
+				const report = await runtime.reload(host, plugins.current("worker")!, context);
+				return { hosts: [{ kind: "reloaded", host: "w1", report }] };
+			},
+		};
+		return { runtime, host, step, removed };
+	};
+	const workerFacet = 'import { defineFacet } from "@earendil-works/chord";\nexport default defineFacet(() => {});';
+
+	it("names a plugin a host took beyond a scoped apply's build: its failed removal stays dirty and is delivered again (Astra)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "b/worker.ts": workerFacet });
+		const { plugins, state } = await selecting([root]);
+		const { runtime, host, step, removed } = await liveWorker(plugins);
+		try {
+			const [onlyA, onlyB] = [(name: string) => name === "a", (name: string) => name === "b"];
+			await writeFiles(root, { "a/worker.ts": workerFacet });
+			// `a` joins the worker set, but no host takes it.
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			await writeFiles(root, { "b/worker.ts": `${workerFacet}\n` });
+			// Only `b` is built; the host reloads the complete set, `a` with it.
+			await plugins.applyOnly(onlyB, [step], context);
+			expect(runtime.runs(host).has("a")).toBe(true);
+			state.choices = off("a");
+			// The removal of `a` reaches no host: it still runs on w1.
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			const dirty = (await marks(plugins)).dirty;
+			await plugins.applyOnly(onlyA, [step], context);
+			expect([dirty, removed.at(-1)]).toEqual([["a"], ["a"]]);
+			expect(runtime.runs(host).has("a")).toBe(false);
+		} finally {
+			await host.close(context);
+			plugins.close();
+		}
+	});
+
+	it("names a plugin a host took though a concurrent discovery superseded its build: excluded, required, another copy (Astra)", async () => {
+		const ways = ["excluded", "required", "another copy"] as const;
+		for (const way of ways) {
+			const own = await realpath(await tempRoot());
+			const shared = await realpath(await tempRoot());
+			await writePlugin(shared, "b", { "worker.ts": workerFacet }, { dependencies: {} });
+			const roots: PluginRoot[] = [
+				{ path: own, stack: "owner" },
+				{ path: shared, stack: "owner" },
+			];
+			const { plugins, state } = await selecting(roots, { install: NO_NPM });
+			const { runtime, host, step, removed } = await liveWorker(plugins);
+			try {
+				const onlyA = (name: string) => name === "a";
+				await writeFiles(shared, { "a/worker.ts": serving("a", "old") });
+				// `a` joins the worker set, but no host takes it.
+				await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+				await writeFiles(shared, { "a/worker.ts": serving("a", "new") });
+				// While the scoped apply of `a` runs, a discovery drops its new build: the worker step ships no facet of
+				// `a`, and its host takes the old one with the complete set.
+				const server: RolloutStep = {
+					name: "server",
+					kinds: ["server"],
+					reload: async () => {
+						if (way === "excluded") state.choices = off("a");
+						else if (way === "required") state.choices = new Map([["a", { kind: "load", required: true }]]);
+						else await writeFiles(own, { "a/worker.ts": serving("a", "own") });
+						await plugins.installDependencies("b", context);
+						return { hosts: [] };
+					},
+				};
+				const pass = await plugins.applyOnly(onlyA, [server, step], context);
+				expect([way, reportOf(pass.steps[1]!.hosts).plugins.added]).toEqual([way, ["a"]]);
+				expect((await host.get(typeOf("a"), {}, context)).label.value).toBe("old");
+				// Its removal reaches no host: w1 still runs it.
+				state.choices = off("a");
+				await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+				expect(runtime.runs(host).has("a")).toBe(true);
+				const dirty = (await marks(plugins)).dirty.filter(onlyA);
+				await plugins.applyOnly(onlyA, [step], context);
+				expect([way, dirty, removed.at(-1)]).toEqual([way, ["a"], ["a"]]);
+			} finally {
+				await host.close(context);
+				plugins.close();
+			}
+		}
+	});
+
+	it("counts what a step that threw gave its host as possibly running: its own step or plugins.step after the commit (Astra)", async () => {
+		const [onlyA, onlyB] = [(name: string) => name === "a", (name: string) => name === "b"];
+		/** `b` and a never-taken `a` in the worker set, a worker host, and a step reloading it; then `b` edited. */
+		const setUp = async (live: boolean) => {
+			const root = await tempRoot();
+			await writeFiles(root, { "b/worker.ts": workerFacet });
+			const { plugins, state } = await selecting([root]);
+			const worker = live ? await liveWorker(plugins) : undefined;
+			const host = worker?.host ?? createHost({ onError: () => {} });
+			if (worker === undefined) await load(plugins, host, "worker");
+			const step = worker?.step ?? plugins.step("worker", host);
+			await writeFiles(root, { "a/worker.ts": workerFacet });
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			await writeFiles(root, { "b/worker.ts": `${workerFacet}\n` });
+			return { plugins, state, host, step, runtime: worker?.runtime };
+		};
+		for (const how of ["own step", "plugins.step"] as const) {
+			const { plugins, state, host, step, runtime } = await setUp(how === "own step");
+			try {
+				if (how === "own step") {
+					// The host took the complete set, `a` with it, then the step threw.
+					const throwing: RolloutStep = {
+						...step,
+						reload: async (built, ctx) => {
+							await step.reload(built, ctx);
+							throw new Error("test: step stopped");
+						},
+					};
+					expect((await plugins.applyOnly(onlyB, [throwing], context)).stopped?.step).toBe("worker");
+					expect(runtime!.runs(host).has("a")).toBe(true);
+				} else {
+					// The host's reload is aborted right after its commit (its publication batch).
+					const { batch } = host as ChordHost;
+					const commit = batch.commit.bind(batch);
+					const controller = new AbortController();
+					const aborting = withAbortSignal(controller.signal, context);
+					const hook = vi.spyOn(batch, "commit").mockImplementation((adopt, ctx) => {
+						commit(adopt, ctx);
+						if (ctx === aborting) controller.abort();
+					});
+					try {
+						const { stopped } = await plugins.applyOnly(onlyB, [step], aborting);
+						expect(stopped?.error).toMatchObject({ details: { committed: { added: ["a"] } } });
+					} finally {
+						hook.mockRestore();
+					}
+				}
+				state.choices = off("a");
+				await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+				// `b`, shipped by the step that threw, stays dirty too: what runs of it is not known.
+				const dirty = (await marks(plugins)).dirty.filter(onlyA);
+				const retried = await plugins.applyOnly(onlyA, [step], context);
+				expect([how, dirty, reportOf(retried.steps[0]!.hosts).plugins.removed]).toEqual([how, ["a"], ["a"]]);
+			} finally {
+				await host.close(context);
+				plugins.close();
+			}
+		}
+	});
+
+	it("pairs a direct reload's report with the scripts it passed, another reload changing the set meanwhile (Astra)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "b/worker.ts": workerFacet });
+		const { plugins } = await selecting([root]);
+		const [one, two] = [createHost({ onError: () => {} }), createHost({ onError: () => {} })];
+		try {
+			await load(plugins, one, "worker");
+			await load(plugins, two, "worker");
+			await writeFiles(root, { "a/worker.ts": workerFacet });
+			await plugins.applyOnly((name) => name === "a", [crashing(["worker"])], context);
+			const empty = await plugins.build([], context);
+			rmSync(join(root, "a"), { recursive: true });
+			const remove = await plugins.build([], context);
+			expect(remove.removed).toEqual(["a"]);
+			const [first] = await Promise.all([plugins.reload(one, empty, context), plugins.reload(two, remove, context)]);
+			expect(first.plugins.added).toEqual(["a"]);
+			// `a` runs on `one` now: its removal is still to deliver there.
+			expect((await marks(plugins)).dirty).toEqual(["a"]);
+		} finally {
+			await one.close(context);
+			await two.close(context);
+			plugins.close();
+		}
+	});
+
+	it("names a plugin a new host loaded from the current set though no host had taken it: a failed removal stays dirty", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "b/worker.ts": workerFacet });
+		const { plugins, state } = await selecting([root]);
+		const late = createHost({ onError: () => {} });
+		try {
+			await plugins.scripts("worker", context);
+			const onlyA = (name: string) => name === "a";
+			await writeFiles(root, { "a/worker.ts": serving("a", "old") });
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			// A new host loads the current set: `a` with it.
+			await load(plugins, late, "worker");
+			expect((await late.get(typeOf("a"), {}, context)).label.value).toBe("old");
+			state.choices = off("a");
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			expect((await marks(plugins)).dirty).toEqual(["a"]);
+			const applied = await plugins.applyOnly(onlyA, [plugins.step("worker", late)], context);
+			expect(reportOf(applied.steps[0]!.hosts).plugins.removed).toEqual(["a"]);
+		} finally {
+			await late.close(context);
+			plugins.close();
+		}
+	});
+
+	it("drops a facet moved to another kind from a live host's set though only a scoped apply of another ran between (Astra)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "b/worker.ts": workerFacet });
+		const { plugins } = await selecting([root]);
+		const { runtime, host, step } = await liveWorker(plugins);
+		try {
+			const onlyB = (name: string) => name === "b";
+			await writeFiles(root, { "a/worker.ts": workerFacet });
+			await plugins.applyOnly((name) => name === "a", [crashing(["worker"])], context);
+			await writeFiles(root, { "b/worker.ts": `${workerFacet}\n` });
+			await plugins.applyOnly(onlyB, [step], context);
+			expect(runtime.runs(host).has("a")).toBe(true);
+			// `a` moves from worker to web; a scoped apply of `b` makes the web kind's first set.
+			rmSync(join(root, "a", "worker.ts"));
+			await writeFiles(root, { "a/web.ts": "export default 1;" });
+			const steps = [step, recorded(["web"])];
+			await plugins.applyOnly(onlyB, steps, context);
+			const dirty = (await marks(plugins)).dirty;
+			await plugins.apply(steps, context);
+			expect([dirty, runtime.runs(host).has("a"), namesOf(plugins.current("worker"))]).toEqual([
+				["a"],
+				false,
+				["b"],
+			]);
+		} finally {
+			await host.close(context);
+			plugins.close();
+		}
+	});
+
+	it("replaces a name another root wins now only at a scoped apply taking it; until then the old code runs, dirty", async () => {
+		const first = await realpath(await tempRoot());
+		const second = await realpath(await tempRoot());
+		await itemPlugin(first, "x", "first");
+		await itemPlugin(second, "x", "second");
+		await itemPlugin(first, "y", "y1");
+		// A Pi's own root over the shared one, as p4 stacks them: the own `x` goes, the shared one wins.
+		const { plugins } = await selecting([
+			{ path: first, stack: "owner" },
+			{ path: second, stack: "owner" },
+		]);
+		await plugins.scripts("worker", context);
+		rmSync(join(first, "x"), { recursive: true });
+		const dirOfX = () => plugins.current("worker")!.find(({ plugin }) => plugin.name === "x")!.plugin.dir;
+		await plugins.applyOnly((name) => name === "y", [recorded(["worker"])], context);
+		expect(dirOfX()).toBe(join(first, "x"));
+		expect((await marks(plugins)).dirty).toEqual(["x"]);
+		await plugins.applyOnly((name) => name === "x", [recorded(["worker"])], context);
+		expect(dirOfX()).toBe(join(second, "x"));
+		expect((await marks(plugins)).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("queues a scoped apply with the applies: after the one in flight, before the next", async () => {
+		const root = await tempRoot();
+		for (const dir of ["a", "b"]) await itemPlugin(root, dir, `${dir}1`);
+		const { plugins } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		const order: string[] = [];
+		const held = Promise.withResolvers<void>();
+		const holding = Promise.withResolvers<void>();
+		const step = (name: string, wait?: Promise<void>): RolloutStep => ({
+			name,
+			kinds: ["worker"],
+			reload: async () => {
+				order.push(`${name} start`);
+				holding.resolve();
+				await wait;
+				order.push(`${name} end`);
+				return { hosts: [] };
+			},
+		});
+		const first = plugins.apply([step("first", held.promise)], context);
+		await holding.promise;
+		const scoped = plugins.applyOnly((name) => name === "a", [step("scoped")], context);
+		const last = plugins.apply([step("last")], context);
+		await flushed();
+		held.resolve();
+		await Promise.all([first, scoped, last]);
+		expect(order).toEqual(["first start", "first end", "scoped start", "scoped end", "last start", "last end"]);
 		plugins.close();
 	});
 });

@@ -1,12 +1,29 @@
-// The control plugin's answer to `apply` (`ApplyAnswer`, `/v1/server`): the apply's record as the base keeps it (the
-// record `pi.control.plugins` shows as `lastApply`), and its lines, the one text of a record (what `p4 apply` prints,
-// and the agents' apply tool's text): one per host (`<step> <host> <outcome>`) with each failure's lines indented
-// below it, the step that stopped the apply, the base files that need a restart (`restart needed: <files> (<how>
-// applies it)`: `p4 restart` for the command, the agents' restart tool for them) and each base not compared (`base not
-// compared: <base>: <why>`).
+// The control plugin's answers: to `apply` (`ApplyAnswer`, `/v1/server`), the apply's record and its lines, a record's
+// one text (what `p4 apply` prints and the agents' apply tool's text); to a switch (`SwitchAnswer`: what `p4 plugin
+// on|off` prints, the agents' switch tool's text), a refusal in words that say what to send instead; to `config` and
+// `config-check` (the report, or a failure's own words: no error's text crosses the socket); and the agents' restart
+// tool's text.
 
-import type { AppliedHost, ApplyRecord } from "@earendil-works/p4/v1";
-import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import {
+	type AppliedHost,
+	type ApplyRecord,
+	type Blocker,
+	type ChangeAnswer,
+	type Context,
+	configSourceText,
+	type JsonValue,
+	type RequiredWhy,
+	reportError,
+	type Static,
+	type SwitchLock,
+	type SwitchRefusal,
+	type SwitchRequest,
+} from "@earendil-works/p4/v1";
+import type { ApplyAnswer, ConfigCheck, SwitchAnswer } from "@earendil-works/p4/v1/server";
+import type { FailedStart } from "./agent-contract.ts";
+
+/** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
+const RESTART_READY = "once the checkout is installed and built";
 
 /** `record` with its lines, a restart needed naming `restartBy` as what applies it (`p4 restart`, a tool's name). */
 export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer {
@@ -18,12 +35,102 @@ export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer
 			...(stopped === null ? [] : [`stopped at its ${stopped.step} step`, ...indented(stopped.lines)]),
 			...(restartNeeded.length === 0
 				? []
-				: [`restart needed: ${restartNeeded.join(", ")} (${restartBy} applies it)`]),
+				: [`restart needed: ${restartNeeded.join(", ")} (${restartBy} applies it ${RESTART_READY})`]),
 			...(comparison.kind === "compared"
 				? []
 				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
 		],
 	};
+}
+
+/**
+ * What an answer says to send instead of a refused switch (the switch naming `names`, the switch of the named plugins
+ * alone), and what applies a restart its rollout needs (`p4 restart`, a tool's name).
+ */
+export type SwitchHints = { all(names: readonly string[]): string; readonly alone: string; readonly restartBy: string };
+
+/**
+ * What a switch's `answer` to `request` says, one line each: a refusal's reasons (`hints` saying what to send instead);
+ * else each plugin switched with its position, the rollout's lines (a restart needed naming `hints.restartBy`), and
+ * what is still owed. `ok` only for `delivered`.
+ */
+export function switchAnswer(request: SwitchRequest, answer: ChangeAnswer, hints: SwitchHints): SwitchAnswer {
+	if (answer.kind === "refused") {
+		return { ok: false, lines: answer.refusals.map((refusal) => refusalText(request, refusal, hints)) };
+	}
+	const lines = [
+		...answer.switched.map(({ plugin, on }) => `${plugin}  ${on ? "on" : "off"}`),
+		...(answer.record === null ? [] : applyAnswer(answer.record, hints.restartBy).lines),
+	];
+	if (answer.kind === "delivered") return { ok: true, lines };
+	return {
+		ok: false,
+		lines: [...lines, `not delivered everywhere yet: ${answer.why} (Apply, or the same switch again)`],
+	};
+}
+
+/** One refusal of `request` in words, `hints` saying what to send instead of a request that needs more names. */
+export function refusalText(request: SwitchRequest, refusal: SwitchRefusal, hints: SwitchHints): string {
+	switch (refusal.kind) {
+		case "unknown":
+			return `${refusal.name}: ${refusal.why}`;
+		case "required":
+			return `${refusal.plugin} is required: ${requiredText(refusal.why)}`;
+		case "locked":
+			return `${refusal.plugin} is locked: ${lockText(refusal.by)}`;
+		case "also": {
+			const named = request.plugins.join(", ");
+			const more = request.on ? refusal.on : refusal.off;
+			const how = `name them too (${hints.all([...request.plugins, ...more])}), or switch ${named} alone (${hints.alone})`;
+			return request.on
+				? `${named} needs ${more.join(", ")}: ${how}`
+				: `${named} is needed by ${more.join(", ")}: ${how}`;
+		}
+		case "blocked":
+			return `${refusal.plugin} can't be switched: ${refusal.through.at(-1)} ${blockerText(refusal.reason)} (through ${[refusal.plugin, ...refusal.through].join(" → ")})`;
+		case "identity":
+			return refusal.words;
+	}
+}
+
+/** Why a plugin is required, in words. */
+function requiredText(why: RequiredWhy): string {
+	switch (why.kind) {
+		case "base":
+			return "Pi needs it";
+		case "admin":
+			return `the device policy requires it (${configSourceText(why.origin)})`;
+		case "admin_source":
+			return `it comes from ${why.source}, which the device policy lists (${configSourceText(why.origin)})`;
+		case "required_by":
+			return `${why.parent} needs it, required by ${why.seed}`;
+	}
+}
+
+/** What locks a switch, in words. */
+function lockText(by: SwitchLock): string {
+	switch (by.kind) {
+		case "file":
+			return `set in ${configSourceText(by.origin)}`;
+		case "denied":
+			return `denied by the device policy (${configSourceText(by.origin)})`;
+		case "base":
+			return `always on: ${by.reason}`;
+	}
+}
+
+/** What blocks a plugin a switch would need, in words. */
+function blockerText(reason: Blocker): string {
+	switch (reason.kind) {
+		case "denied":
+			return `is denied by the device policy (${configSourceText(reason.origin)})`;
+		case "locked":
+			return `is locked: ${lockText(reason.by)}`;
+		case "required":
+			return `is required: ${requiredText(reason.why)}`;
+		case "missing":
+			return "is not installed";
+	}
 }
 
 /** One host's lines: `<step>  <host>  <outcome>`, then what failed there, indented. */
@@ -46,4 +153,33 @@ function linesOf(step: string, host: AppliedHost): string[] {
 /** `lines`, each indented under the line it belongs to. */
 function indented(lines: readonly string[]): string[] {
 	return lines.map((line) => `    ${line}`);
+}
+
+/**
+ * What the restart tool answers once the server restarted: so, and the starts that died before it served (`failed`,
+ * which its supervisor followed with another), with the server's `log` that says why.
+ */
+export function restartedText(failed: readonly Static<typeof FailedStart>[], log: string): string {
+	if (failed.length === 0) return "The server restarted; your run goes on.";
+	const starts = failed.length === 1 ? "1 start" : `${failed.length} starts`;
+	const exits = failed.map(({ at, exit }) => `${exit} at ${new Date(at).toISOString()}`).join(", ");
+	return (
+		`The server restarted, but ${starts} died before it served (${exits}) and its supervisor started it again; ` +
+		`the server's log says why: ${log}. Your run goes on.`
+	);
+}
+
+/**
+ * The answer of `config` or `config-check`: the report `report` gives (as JSON), or, when it fails, a failure's own
+ * words; the error itself only to the log (an error's text may quote a file).
+ */
+export async function configAnswer(report: () => Promise<ConfigCheck>, context: Context): Promise<JsonValue> {
+	try {
+		const { files, checked } = await report();
+		// A report is JSON by its schema (`ConfigFileReport`); its optional fields' `undefined` is TypeScript's alone.
+		return { files: [...files], checked } as JsonValue;
+	} catch (error) {
+		reportError("control: the config report failed", error, context);
+		return { kind: "failed", text: "config: the report failed; see the log" };
+	}
 }

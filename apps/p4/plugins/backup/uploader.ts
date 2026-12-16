@@ -1,11 +1,8 @@
-// One session store's uploads to the backup target, on the session's worker: Chord's `uploadSession` from the store's
-// outbox, run by a `FlushScheduler` soon after each commit (about 200 ms after an urgent one), with the last sequence
-// the target holds kept beside the store, per target (`backup/<target id>/`). Ported from p2's backup
-// (`apps/p2/plugins/backup/uploader.ts`) without its accounts (no target here has one yet); the relay's refusals
-// (`uploads.ts`) become states: no target is `paused` (`no_target`), a target not reachable `retrying`, an invalid
-// one `stopped` (`invalid_target`).
+// One session store's uploads to the backup target, on the session's worker: Chord's `uploadSession` from the outbox.
+// The last sequence the target holds is kept beside the store, per target (`backup/<target id>/`).
 
 import { randomBytes } from "node:crypto";
+// machine-paths: this worker's own data folder, on the server's machine (never a machine's path).
 import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT,
@@ -13,7 +10,9 @@ import {
 	type Context,
 	checkValue,
 	epochNow,
+	type MessageData,
 	PluginError,
+	type Problem,
 } from "@earendil-works/p4/v1";
 // Types only: a module both facets use loads neither facet's API at run time (the server's may not load `/v1/worker`);
 // the functions come with `sync`.
@@ -25,17 +24,9 @@ import type {
 	UploadResult,
 	uploadSession,
 } from "@earendil-works/p4/v1/worker";
-import {
-	type BackupState,
-	type BackupStatus,
-	type BackupTargetId,
-	CopyId,
-	copyName,
-	type DeviceId,
-	INVALID_TARGET,
-	NO_TARGET,
-	SESSION_GONE,
-} from "./contract.ts";
+import type { BackupState, BackupStatus, BackupTargetId } from "./contract.ts";
+import { messages, stoppedMessage } from "./messages.ts";
+import { CopyId, copyName, type DeviceId, INVALID_TARGET, NO_TARGET, SESSION_GONE, UNREACHABLE } from "./own.ts";
 
 /** Chord's upload pieces, from the facet's own API: `/v1/worker` on a session's worker, `/v1/server` on the server. */
 export type SyncKit = {
@@ -95,8 +86,9 @@ export class BackupUploader {
 			...(options.intervalMs === undefined ? {} : { intervalMs: options.intervalMs }),
 			...(options.urgentMs === undefined ? {} : { urgentMs: options.urgentMs }),
 		});
-		// Whatever the store holds that the target does not (commits from before a restart), soon.
-		this.#scheduler.notify(false);
+		// Whatever the store holds that the target does not (commits from before a restart, or all of it for a target just
+		// chosen or backup just turned on) goes at once, as an urgent commit does: the person sees it synced, not 5 s later.
+		this.#scheduler.notify(true);
 	}
 
 	/** The store committed; `urgent` for what should leave the machine soon (`isUrgentCommit`). */
@@ -159,33 +151,26 @@ export class BackupUploader {
 			// A target emptied again within this flush (a target that does not keep what it took), or a copy diverged.
 			case "remote_empty":
 			case "diverged":
-				this.#stop(
-					{ kind: "stopped", reason: "diverged", error: "the backup's history is not this store's" },
-					synced,
-				);
+				this.#stop({ kind: "stopped", reason: "diverged", problem: stopped("diverged", "") }, synced);
 				return;
 			case "behind":
-				this.#stop({ kind: "stopped", reason: "behind", error: "the store lost commits the backup holds" }, synced);
+				this.#stop({ kind: "stopped", reason: "behind", problem: stopped("behind", "") }, synced);
 				return;
 			case "refused":
-				this.#stop(
-					{ kind: "stopped", reason: "refused", error: `the target refused the slot (${result.reason})` },
-					synced,
-				);
+				this.#stop({ kind: "stopped", reason: "refused", problem: stopped("refused", result.reason) }, synced);
 				return;
 		}
 	}
 
 	/** A failed flush as a state: the relay's refusals by their code, anything else passing (retried with backoff). */
 	#failed(error: unknown): void {
-		const message = error instanceof Error ? error.message : String(error);
 		const code = error instanceof PluginError ? error.code : undefined;
 		// Deleted: nothing more goes up, and nothing is reported (the session has no row to report to).
 		if (code === SESSION_GONE) this.#stopped = true;
 		else if (code === NO_TARGET) this.#report({ kind: "paused", reason: "no_target" }, undefined);
 		else if (code === INVALID_TARGET)
-			this.#stop({ kind: "stopped", reason: "invalid_target", error: message }, undefined);
-		else this.#report({ kind: "retrying", error: message }, undefined);
+			this.#stop({ kind: "stopped", reason: "invalid_target", problem: problemOf(error) }, undefined);
+		else this.#report({ kind: "retrying", problem: problemOf(error) }, undefined);
 	}
 
 	#upload(name: string, context: Context): Promise<UploadResult> {
@@ -248,6 +233,26 @@ export class BackupUploader {
 	async #synced(name: string, context: Context): Promise<number | undefined> {
 		return (await this.#state.get(name, context))?.syncedHead;
 	}
+}
+
+/** A stop for `reason` in the plugin's words, with `details` (the target's own reason; `""`: none). */
+function stopped(reason: "diverged" | "behind" | "refused", details: string): Problem {
+	return { message: stoppedMessage(reason), details };
+}
+
+/**
+ * The problem a failed flush is: the target's own reason when the relay refused it as unreachable or invalid (its
+ * refusal carries the target's message, `uploads.ts`), else the plugin's "the upload failed" with the failure's words.
+ */
+function problemOf(error: unknown): Problem {
+	if (error instanceof PluginError && (error.code === UNREACHABLE || error.code === INVALID_TARGET)) {
+		// The relay's own refusals carry the target's message as their details (`openOwnersTarget`).
+		return { message: (error.details as { readonly message: MessageData }).message, details: "" };
+	}
+	return {
+		message: messages.message("uploadFailed"),
+		details: error instanceof Error ? error.message : String(error),
+	};
 }
 
 /** The folder of a session's upload bookmarks for target `target`, beside its store in the worker's directory `dir`. */

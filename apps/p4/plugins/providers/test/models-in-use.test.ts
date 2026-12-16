@@ -3,18 +3,19 @@
 // provider's id), the part asked to be given again; `ready` resolves once `SessionModels` is complete and those are
 // in, and fails naming the providers still loading when cancelled; a model not offered is reported and not waited for;
 // a request takes its auth from the thing's `authorize` (the agent's), runs on the kind's request code (loaded once,
-// at the first request) with pi-ai's provider id restored, and a model dropped since is refused, never sent. Run with
+// at the first request) with pi-ai's provider id restored, and a model dropped since is refused, never sent; a
+// configuration that changes a definition no row shows (a new composition) fetches it again, and a request binds to
+// the new one. Run with
 // the server's objects on the test host, the held model provider a real reference held as the session's worker.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import {
 	type Api,
 	type Context,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	conversationKey,
 	type Model,
 	type P4Principal,
 	PluginError,
@@ -23,27 +24,34 @@ import {
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import {
 	createModels,
+	createRegistry,
+	defineExtension,
 	fauxAssistantMessage,
 	fauxProvider,
-	type InterfaceHeld,
+	Harness,
+	MemoryStorage,
 	ROOT_CONVERSATION_ID,
-	type SessionObjects,
-	type SessionSettings,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
+import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { eventually } from "../../../test/until.ts";
+import { CacheWarming } from "../cache-warming.ts";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
 	type ModelId,
-	ModelProviderV1,
-	NOT_OFFERED,
+	ModelProviderV2,
+	type ModelProviderV4,
 	type ProviderId,
 	SessionModels,
 } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
+import { ModelProviderStore, ProviderCatalog } from "../own.server.ts";
+import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
+import { catalogStandIn } from "./catalog-stand-in.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -60,7 +68,7 @@ afterEach(() => s.close());
 /** What one case gets: the session's id, the held model provider, two of its models, and the case's own parts. */
 type Case = {
 	readonly session: SessionId;
-	readonly held: InterfaceHeld<typeof ModelProviderV1>;
+	readonly held: InterfaceHeld<typeof ModelProviderV4>;
 	readonly models: readonly ModelId[];
 	readonly ctx: Ctx<P4Principal>;
 };
@@ -76,16 +84,18 @@ async function withSession<T>(fn: (c: Case) => Promise<T>): Promise<T> {
 	return s.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Anthropic.contract, { workspace: session, thing });
-			const held: InterfaceHeld<typeof ModelProviderV1> = {
+			const held: InterfaceHeld<typeof ModelProviderV4> = {
 				thing,
 				workspace: session,
 				depth: 0,
 				kind: Anthropic.name,
-				implements: ModelProviderV1.name,
+				implements: ModelProviderV2.name,
 				ref,
 				granted: ref.granted,
 			};
-			const models = ref.info.value.models.map(({ model }) => model);
+			const watch = await ref.models.watch(ctx);
+			const models = watch.value.rows.map(({ model }) => model);
+			await watch.stop();
 			return fn({ session, held, models, ctx });
 		},
 		context,
@@ -102,6 +112,9 @@ const objectsOf = (session: SessionId) =>
 
 /** `give` carrying the test host as the worker's (`hold` holds there, as the server: the worker's tick is its too). */
 const onTestHost = (give: Context) => withChordHost(s.host, give);
+
+/** No warming: no request remembered, every one dispatched. */
+const UNWARMED = { sent: () => {}, dispatchable: () => true };
 
 /** Settings choosing `model` of `provider` for the session. */
 const choosing = (provider: ProviderId, model: ModelId): SessionSettings => ({
@@ -120,6 +133,8 @@ function recordingCode() {
 	let loads = 0;
 	const provider: Provider = {
 		...faux.provider,
+		// It stands in for Anthropic's request code: the API of Anthropic's models.
+		chatApis: ["anthropic-messages"],
 		streamSimple: (model, transcript, options) => {
 			seen.push({ provider: model.provider, apiKey: options?.apiKey });
 			faux.setResponses([fauxAssistantMessage("hi")]);
@@ -150,6 +165,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => settings,
 				() => code.entry,
+				UNWARMED,
 			);
 			let refreshes = 0;
 			inUse.listen(() => refreshes++);
@@ -173,6 +189,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => code.entry,
+				UNWARMED,
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -201,6 +218,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => code.entry,
+				UNWARMED,
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -237,6 +255,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => settings,
 				() => recordingCode().entry,
+				UNWARMED,
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -260,6 +279,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => recordingCode().entry,
+				UNWARMED,
 			);
 			let refreshes = 0;
 			// The harness gives the part again at a refresh, and the new give's `again` listens anew.
@@ -282,6 +302,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, own.model("no-such-model")),
 				() => recordingCode().entry,
+				UNWARMED,
 			);
 			const { context: give, cancel } = withCancel(context);
 			inUse.attach(objectsOf(session), onTestHost(give));
@@ -296,6 +317,7 @@ describe("the models in use", () => {
 			const inUse = new ModelsInUse(
 				() => choosing(held.thing, models[0]!),
 				() => recordingCode().entry,
+				UNWARMED,
 			);
 			// Never attached: `SessionModels` never arrives.
 			const { context: bound, cancel } = withCancel(context);
@@ -332,7 +354,7 @@ function settable<T>(initial: T) {
 const STAND_IN = ids.session("s");
 
 /** The stand-in session's model provider. */
-const P = ids.thing("P", ModelProviderV1);
+const P = ids.thing("P", ModelProviderV2);
 
 /**
  * The models in use over a stand-in session: `SessionModels` listing provider `P` (complete), its rows offering `rows`,
@@ -348,14 +370,15 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 	});
 	const providers = settable<readonly ProviderId[]>([P]);
 	const complete = settable(true);
-	const offered = settable(rows.map((id) => info(id)));
+	// The provider's models as its list tells them: whole, no more after.
+	const offered = settable({ rows: rows.map((id) => info(id)), moreAfter: false });
 	const definition = async ({ model }: { model: string }) => define(model);
 	// A stand-in worker host whose holds answer the settables (`hold` takes the host from the context).
 	const host = {
 		hold: (Type: { name: string }) =>
 			Type.name === SessionModels.name
 				? { providers, complete, definition, release: () => {} }
-				: { models: offered, release: () => {} },
+				: { models: offered, refreshedAt: settable({ kind: "none" }), defined: settable(""), release: () => {} },
 	} as unknown as Parameters<typeof withChordHost>[0];
 	const objects = objectsOf(STAND_IN);
 	const holding = (give: Context) => withChordHost(host, give);
@@ -369,18 +392,54 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 			main: conversationKey(ROOT_CONVERSATION_ID),
 		}),
 		() => undefined,
+		UNWARMED,
 	);
 	const effect = withCancel(context);
 	inUse.attach(objects, holding(effect.context));
 	const ids = () => inUse.models(P).map(({ id }) => id);
 	/** New rows offering `next`, each named `<id> <edition>` (another edition: rows that changed though the ids didn't). */
 	const offer = (next: readonly string[], edition = "") =>
-		offered.set(next.map((id) => info(id, `${id} ${edition}`.trim())));
+		offered.set({ rows: next.map((id) => info(id, `${id} ${edition}`.trim())), moreAfter: false });
 	return { inUse, providers, offer, objects, holding, effect, ids };
 }
 
 /** A model's definition as the server answers it. */
 const defined = (id: string, version = 1) => ({ id, name: id, provider: "faux", maxTokens: version });
+
+describe("the models in use of a configured provider", () => {
+	it("are fetched again when its configuration changes a definition no row shows, and requests bind to the new one", async () => {
+		await withSession(async ({ session, held, models }) => {
+			const code = recordingCode();
+			const model = models[0]!;
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, model),
+				() => code.entry,
+				UNWARMED,
+			);
+			const { context: give, cancel } = withCancel(context);
+			try {
+				inUse.attach(objectsOf(session), onTestHost(give));
+				const provider = inUse.provider(held);
+				await inUse.ready([held], within("the models", context));
+				const store = await s.host.get(ModelProviderStore, {}, context);
+				await store.setOverride({ provider: held.thing, owner: true, model, patch: { maxTokens: 777 } }, context);
+				await eventually(
+					async () => inUse.models(held.thing).find(({ id }) => id === model)?.maxTokens,
+					(maxTokens) => maxTokens === 777,
+				);
+				const registry = createModels();
+				registry.setProvider(provider);
+				const answer = await registry.completeSimple(registry.getModel(held.thing, model) as Model<Api>, {
+					messages: [{ role: "user", content: "hello", timestamp: 0 }],
+				});
+				assert.equal(answer.stopReason, "stop", JSON.stringify(answer));
+				assert.deepEqual(code.seen, [{ provider: "anthropic", apiKey: "sk-test" }]);
+			} finally {
+				cancel();
+			}
+		});
+	});
+});
 
 describe("the models in use across changes (Astra's transitions, Opus's probe)", () => {
 	it("keeps a model in use defined while its rows change with it still offered, then holds the new definition", async () => {
@@ -546,3 +605,206 @@ describe("the models in use across changes (Astra's transitions, Opus's probe)",
 		}
 	});
 });
+
+describe("the models in use after a refresh of their provider's models", () => {
+	const providerType = own.providerType("anthropic");
+	const model = own.model("new-id");
+
+	/**
+	 * Runs `fn` on a server whose Anthropic catalog (a loopback stand-in, newer than the shipped models) lists `new-id`,
+	 * with prices at which warming pays off and the short tier `catalog.short` (`short` at first; none while `undefined`),
+	 * as it is at each refresh.
+	 */
+	async function withCatalog(
+		fn: (catalog: { short: number | undefined }) => Promise<void>,
+		short = 420,
+	): Promise<void> {
+		const stand = await catalogStandIn();
+		await s.close();
+		s = await providersServer([], [], { modelCatalogOrigin: stand.origin });
+		const catalog: { short: number | undefined } = { short };
+		stand.answer = () => ({
+			status: 200,
+			headers: { "last-modified": "Tue, 01 Dec 2099 12:00:00 GMT", etag: `"${catalog.short}"` },
+			body: [
+				{
+					id: model,
+					name: model,
+					api: "anthropic-messages",
+					provider: providerType,
+					baseUrl: "https://example.invalid",
+					reasoning: false,
+					input: ["text"],
+					cost: { input: 80_000, output: 1000, cacheRead: 1000, cacheWrite: 100_000 },
+					contextWindow: 128_000,
+					maxTokens: 4000,
+					...(catalog.short === undefined ? {} : { promptCache: { short: catalog.short } }),
+				},
+			],
+		});
+		try {
+			await fn(catalog);
+		} finally {
+			await stand.close();
+		}
+	}
+
+	/** Refreshes the Anthropic catalog now, in `ctx`. */
+	const refreshed = async (ctx: Ctx<P4Principal>) =>
+		(await ctx.get(ProviderCatalog, { providerType })).refresh({}, ctx);
+
+	it("fetch a model in use again when only its definition changed (its prompt cache tier), no row", async () => {
+		await withCatalog(async (catalog) => {
+			await withSession(async ({ session, held, ctx }) => {
+				const inUse = new ModelsInUse(
+					() => choosing(held.thing, model),
+					() => recordingCode().entry,
+					UNWARMED,
+				);
+				const { context: give, cancel } = withCancel(context);
+				try {
+					inUse.attach(objectsOf(session), onTestHost(give));
+					const shortOf = () => inUse.models(held.thing).find(({ id }) => id === model)?.promptCache?.short;
+					// Defined once the catalog's model is listed.
+					await eventually(shortOf, (now) => now === 420);
+					catalog.short = 540;
+					await refreshed(ctx);
+					await eventually(shortOf, (now) => now === 540);
+				} finally {
+					cancel();
+				}
+			});
+		});
+	});
+
+	it("fetch it again at the next hold when the refresh came while none followed (its rows kept by another reader)", async () => {
+		await withCatalog(async (catalog) => {
+			await withSession(async ({ session, held, ctx }) => {
+				const inUse = new ModelsInUse(
+					() => choosing(held.thing, model),
+					() => recordingCode().entry,
+					UNWARMED,
+				);
+				const first = withCancel(context);
+				const shortOf = () => inUse.models(held.thing).find(({ id }) => id === model)?.promptCache?.short;
+				// The session's picker keeps the list and the provider's rows held meanwhile.
+				const picker = await ctx.get(SessionModels, { workspace: session, agents: "own" });
+				await until(picker.complete, (complete) => complete, within("the session's list", ctx));
+				const rows = await (await ctx.get(ModelProviderModels, { provider: held.thing })).models.watch(ctx);
+				rows.start(async () => {});
+				try {
+					inUse.attach(objectsOf(session), onTestHost(first.context));
+					await eventually(shortOf, (now) => now === 420);
+					first.cancel();
+					catalog.short = 540;
+					await refreshed(ctx);
+					const next = withCancel(context);
+					try {
+						inUse.attach(objectsOf(session), onTestHost(next.context));
+						await inUse.ready([held], within("the next hold", context));
+						await turn();
+						assert.equal(shortOf(), 540);
+					} finally {
+						next.cancel();
+					}
+				} finally {
+					first.cancel();
+					await rows.stop();
+				}
+			});
+		});
+	});
+
+	it("send no refresh of a run armed before its model's provider dropped the tier", async () => {
+		// The server's real timers (its catalog's check schedule) are counted with none of a server running: none is left
+		// armed once the case's server closed, also one cleared inside the mocked window (rule 10).
+		await s.close();
+		const before = armedTimers();
+		await withCatalog(async (catalog) => {
+			await withSession(async ({ session, held, ctx }) => {
+				let harness: Harness | undefined;
+				let busy = 0;
+				const models = createModels();
+				const warming = new CacheWarming({
+					warm: () => true,
+					harness: () => harness,
+					models: () => models,
+					busy: (delta) => {
+						busy += delta;
+					},
+				});
+				const code = recordingCode();
+				const inUse = new ModelsInUse(
+					() => choosing(held.thing, model),
+					() => code.entry,
+					warming,
+				);
+				const effect = withCancel(context);
+				try {
+					inUse.attach(objectsOf(session), onTestHost(effect.context));
+					const current = () => inUse.models(held.thing).find(({ id }) => id === model);
+					await eventually(current, (now) => now?.promptCache?.short === 300);
+					models.setProvider(inUse.provider(held));
+					const registry = createRegistry();
+					registry.install(defineExtension({ name: "cache", hooks: warming.hooks }));
+					mockClock({ apis: ["Date", "setTimeout"], now: Date.now() + 1000 });
+					harness = await Harness.open(new MemoryStorage(), { models, registry }, context);
+					const root = await harness.root(context, { agent: { model: { provider: held.thing, modelId: model } } });
+					const input = await root.submit({ type: "input", content: "first question" }, context);
+					assert.equal((await input.wait(context)).status, "done");
+					await turn();
+					assert.equal(busy, 1);
+					assert.equal(code.seen.length, 1);
+					catalog.short = undefined;
+					const dropped = Promise.withResolvers<void>();
+					inUse.listen(() => {
+						if (current() !== undefined && current()?.promptCache === undefined) dropped.resolve();
+					});
+					await refreshed(ctx);
+					await dropped.promise;
+					for (let i = 0; i < 6; i++) {
+						mock.timers.tick(270_000);
+						// The refresh's reads, its auth and its request run on, the clock moving a little (they wait on timers).
+						for (let step = 0; step < 50; step++) {
+							mock.timers.tick(10);
+							await turn();
+						}
+					}
+					assert.equal(code.seen.length, 1, "no refresh of a model offering no tier any more");
+				} finally {
+					warming.close();
+					await harness?.close(context);
+					mock.timers.reset();
+					effect.cancel();
+				}
+			});
+			// 5-minute entries: refreshed every 270 s while the tier lasts.
+		}, 300);
+		await s.close();
+		await eventually(
+			async () => armedTimers(),
+			(armed) => armed <= before,
+		);
+	});
+});
+
+/** The timers armed in this process now that keep it running (`Timeout`s), the case's own among them. */
+function armedTimers(): number {
+	return process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
+}
+
+/**
+ * node:test's mock timers over `options`, a real timer cleared meanwhile cleared for real: the server armed its own
+ * before (its catalog's check schedule, which a refresh moves inside the window), and the mock's `clearTimeout` leaves
+ * a timer it didn't make armed, past the server's close. Ended by `mock.timers.reset()`, which puts back the real one.
+ */
+function mockClock(options: Parameters<typeof mock.timers.enable>[0]): void {
+	const real = globalThis.clearTimeout;
+	mock.timers.enable(options);
+	const mocked = globalThis.clearTimeout;
+	globalThis.clearTimeout = ((timer: Parameters<typeof clearTimeout>[0]) => {
+		mocked(timer);
+		// A mock's timer is no Node timer: the real `clearTimeout` leaves it alone.
+		real(timer);
+	}) as typeof clearTimeout;
+}

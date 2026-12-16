@@ -10,6 +10,8 @@ import type { Terminal } from "../src/terminal.ts";
 import {
 	deleteKittyImage,
 	encodeKitty,
+	getMaxKittyImageRows,
+	registerKittyImageMetadata,
 	resetCapabilitiesCache,
 	setCapabilities,
 	setCellDimensions,
@@ -140,7 +142,98 @@ describe("TUI render scheduling", () => {
 		assert.deepStrictEqual(component.lines, ["typed"]);
 		tui.stop();
 	});
+
+	it("spaces out content frames by twice their median cost", async () => {
+		const { tui, component, lastFrameStart } = startSlowTui();
+
+		component.lines = ["next"];
+		tui.requestRender();
+		const frameAt = await waitForRenderOf(component);
+
+		// Five 40 ms frames make the interval 80 ms, measured from the start of the last frame.
+		assert.ok(frameAt - lastFrameStart >= 75, `content frame after ${frameAt - lastFrameStart} ms`);
+		tui.stop();
+	});
+
+	it("does not space out frames after a single slow frame", async () => {
+		// The median of the last five costs is 2 ms; their average would make the interval about 70 ms.
+		const { tui, component, lastFrameStart } = startSlowTui([160, 2, 2, 2, 2]);
+
+		component.lines = ["next"];
+		tui.requestRender();
+		const frameAt = await waitForRenderOf(component);
+
+		assert.ok(frameAt - lastFrameStart < 50, `content frame after ${frameAt - lastFrameStart} ms`);
+		tui.stop();
+	});
+
+	it("renders a view change at the minimum interval after expensive frames", async () => {
+		const { tui, component, lastFrameStart } = startSlowTui();
+
+		tui.requestViewChange();
+		const frameAt = await waitForRenderOf(component);
+
+		assert.ok(frameAt - lastFrameStart < 75, `view frame after ${frameAt - lastFrameStart} ms`);
+		tui.stop();
+	});
+
+	it("lets a view change preempt a content frame waiting for its longer interval", async () => {
+		const { tui, component, lastFrameStart } = startSlowTui();
+
+		component.lines = ["next"];
+		tui.requestRender();
+		await new Promise<void>((resolve) => process.nextTick(resolve));
+		tui.requestViewChange();
+		const frameAt = await waitForRenderOf(component);
+
+		assert.ok(frameAt - lastFrameStart < 75, `frame after ${frameAt - lastFrameStart} ms`);
+		tui.stop();
+	});
 });
+
+/** A component whose render takes `costMs` of wall time and records when each render started. */
+class SlowComponent extends TestComponent {
+	costMs = 40;
+	renderStarts: number[] = [];
+
+	override render(width: number): string[] {
+		this.renderStarts.push(performance.now());
+		const end = performance.now() + this.costMs;
+		while (performance.now() < end) {}
+		return super.render(width);
+	}
+}
+
+class ViewChangeTui extends TuiMainScreen {
+	requestViewChange(): void {
+		this.requestViewRender();
+	}
+}
+
+/** Start a TUI whose last frames took `costs` ms each, by default five frames of 40 ms. */
+function startSlowTui(costs = [40, 40, 40, 40, 40]): {
+	tui: ViewChangeTui;
+	component: SlowComponent;
+	lastFrameStart: number;
+} {
+	const tui = new ViewChangeTui(new VirtualTerminal(40, 10));
+	const component = new SlowComponent();
+	component.lines = ["initial"];
+	tui.addChild(component);
+	tui.start();
+	for (const cost of costs) {
+		component.costMs = cost;
+		tui.renderNow();
+	}
+	component.costMs = 0;
+	return { tui, component, lastFrameStart: component.renderStarts.at(-1)! };
+}
+
+async function waitForRenderOf(component: SlowComponent): Promise<number> {
+	const count = component.renderStarts.length;
+	while (component.renderStarts.length === count) await new Promise((resolve) => setTimeout(resolve, 1));
+	return component.renderStarts.at(-1)!;
+}
 
 describe("TUI debug logging", () => {
 	it("writes redraw logs to the provided directory", async () => {
@@ -1094,6 +1187,196 @@ describe("TUI differential rendering", () => {
 			"Editor 1",
 			"Editor 2",
 		]);
+
+		tui.stop();
+	});
+});
+
+/** Counts the lines made ready for the terminal per frame. */
+class CountingTuiMainScreen extends TuiMainScreen {
+	preparedLines = 0;
+
+	protected override prepareTextLine(line: string): string {
+		this.preparedLines += 1;
+		return super.prepareTextLine(line);
+	}
+}
+
+// #6665: a frame must not process every transcript line again.
+describe("TUI line reuse", () => {
+	it("prepares only changed rows and the bottom screen", async () => {
+		const terminal = new LoggingVirtualTerminal(20, 5);
+		const tui = new CountingTuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		component.lines = Array.from({ length: 30 }, (_, i) => `Line ${i}`);
+		tui.start();
+		await terminal.waitForRender();
+
+		tui.preparedLines = 0;
+		component.lines = [...component.lines.slice(0, 29), "Status"];
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.strictEqual(tui.preparedLines, 5);
+		assert.deepStrictEqual(terminal.getViewport(), ["Line 25", "Line 26", "Line 27", "Line 28", "Status"]);
+
+		// A changed line above the screen is prepared again and redrawn.
+		tui.preparedLines = 0;
+		terminal.clearWrites();
+		component.lines = ["Changed 0", ...component.lines.slice(1)];
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.strictEqual(tui.preparedLines, 6);
+		assert.ok(terminal.getWrites().includes("Changed 0"));
+
+		tui.stop();
+	});
+
+	it("clears a removed trailing empty line and appends after it", async () => {
+		const terminal = new LoggingVirtualTerminal(20, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		component.lines = ["top", "a", ""];
+		tui.start();
+		await terminal.waitForRender();
+
+		// The removed row stores "" (lines are kept without their reset), so it must still count as changed.
+		terminal.clearWrites();
+		component.lines = ["top", "a"];
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes("\x1b[2K"), "the removed row is cleared");
+		component.lines = ["top", "a", "b"];
+		tui.requestRender();
+		await terminal.waitForRender();
+		assert.deepStrictEqual(terminal.getViewport(), ["top", "a", "b", "", ""]);
+
+		tui.stop();
+	});
+
+	it("resolves fake cursors above the screen again when the hardware cursor setting changes", async () => {
+		const terminal = new LoggingVirtualTerminal(20, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const input = new Input();
+		input.setValue("abc");
+		input.handleInput("\x01"); // Ctrl+A: the cursor on "a"
+		const filler = new TestComponent();
+		filler.lines = Array.from({ length: 10 }, (_, i) => `Line ${i}`);
+		tui.addChild(input);
+		tui.addChild(filler);
+		tui.setFocus(input);
+		tui.start();
+		await terminal.waitForRender();
+		tui.requestRender();
+		await terminal.waitForRender();
+
+		terminal.clearWrites();
+		tui.setShowHardwareCursor(true);
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes("> abc"), "the input row is drawn again without its fake cursor");
+		assert.ok(!terminal.getWrites().includes("\x1b[7m"));
+
+		tui.stop();
+	});
+
+	it("restores the rows an overlay covered once it closes", async () => {
+		const terminal = new VirtualTerminal(20, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		component.lines = Array.from({ length: 30 }, (_, i) => `Line ${i}`);
+		tui.start();
+		await terminal.waitForRender();
+
+		const overlay = new TestComponent();
+		overlay.lines = ["OVERLAY"];
+		const handle = tui.showOverlay(overlay, { width: 10, anchor: "top-left" });
+		await terminal.waitForRender();
+		assert.ok(terminal.getViewport()[0]?.startsWith("OVERLAY"));
+
+		handle.hide();
+		await terminal.waitForRender();
+		assert.deepStrictEqual(terminal.getViewport(), ["Line 25", "Line 26", "Line 27", "Line 28", "Line 29"]);
+
+		tui.stop();
+	});
+
+	it("draws an image above the screen again after an overlay that registered a taller image hid it", async () => {
+		const terminal = new LoggingVirtualTerminal(40, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		// The image starts above the screen and reaches its first row. Its rows are not registered yet, so the
+		// tallest registered image does not yet cover the distance from its line to the screen.
+		const reach = getMaxKittyImageRows() + 3;
+		const image = encodeKitty("AAAA", { columns: 2, rows: reach, imageId: 93, moveCursor: false });
+		const filler = Array.from({ length: 30 }, (_, i) => `Line ${i}`);
+		const imageRow = filler.length - 5 - (reach - 1);
+		component.lines = [...filler.slice(0, imageRow), image, ...filler.slice(imageRow + 1)];
+		tui.start();
+		await terminal.waitForRender();
+
+		// Rendering the overlay registers an image as tall as the reach, so the overlay hides the image.
+		const overlay: Component = {
+			render: () => {
+				registerKittyImageMetadata({ imageId: 94, columns: 2, rows: reach, widthPx: 20, heightPx: 20 });
+				return ["OVERLAY"];
+			},
+			invalidate: () => {},
+		};
+		const handle = tui.showOverlay(overlay, { width: 10, anchor: "top-left" });
+		await terminal.waitForRender();
+
+		terminal.clearWrites();
+		handle.hide();
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes(image), "the image line is drawn again once the overlay closes");
+
+		tui.stop();
+	});
+
+	it("redraws former image rows after restoring render state, also when they became empty", async () => {
+		const terminal = new LoggingVirtualTerminal(40, 5);
+		const first = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		first.addChild(component);
+		component.lines = ["top", encodeKitty("AAAA", { columns: 2, rows: 1, imageId: 95, moveCursor: false })];
+		first.start();
+		await terminal.waitForRender();
+		const state = first.captureRenderState();
+		first.stop({ preserveScreen: true });
+
+		const second = new TuiMainScreen(terminal);
+		second.addChild(component);
+		second.restoreRenderState(state);
+		component.lines = ["top", ""];
+		terminal.clearWrites();
+		second.start();
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes("\x1b[2K"), "the former image row is cleared");
+
+		second.stop();
+	});
+
+	it("deletes images of reused rows above the screen during full redraws", async () => {
+		const terminal = new LoggingVirtualTerminal(40, 5);
+		const tui: TUI = new TuiMainScreen(terminal);
+		const component = new TestComponent();
+		tui.addChild(component);
+		const image = encodeKitty("AAAA", { columns: 2, rows: 1, imageId: 91, moveCursor: false });
+		const lines = [image, ...Array.from({ length: 10 }, (_, i) => `Line ${i}`)];
+		component.lines = lines;
+		tui.start();
+		await terminal.waitForRender();
+		component.lines = [...lines.slice(0, 10), "Status"];
+		tui.requestRender();
+		await terminal.waitForRender();
+
+		terminal.clearWrites();
+		terminal.resize(50, 5);
+		await terminal.waitForRender();
+		assert.ok(terminal.getWrites().includes(deleteKittyImage(91)));
 
 		tui.stop();
 	});

@@ -306,7 +306,7 @@ describe("map", () => {
 		const world = await cacheWorld(rows, {});
 		const whole = await heapPerRow(world, {});
 		const kept = await heapPerRow(world, { map: ({ workspace, thing }) => ({ workspace, thing }) });
-		// A bound, not a measurement (`test/bench/cache.ts` measures through heavy.sh bench, `benchmarks.md`).
+		// A bound, not a measurement (`test/bench/cache.ts` measures, `benchmarks.md`).
 		expect(whole - kept).toBeGreaterThan(100);
 	});
 });

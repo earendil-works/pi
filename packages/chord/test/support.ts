@@ -5,8 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { InMemoryTelemetryContext, type TelemetryContext } from "@earendil-works/pi-telemetry";
-import { afterEach, beforeAll, beforeEach, describe, expect, vi } from "vitest";
-import { BACKGROUND_CONTEXT, type Context, withTelemetry } from "../src/context/index.ts";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, vi } from "vitest";
+import { BACKGROUND_CONTEXT, type Context, withCancel, withTelemetry } from "../src/context/index.ts";
 import {
 	type Address,
 	arr,
@@ -106,10 +106,21 @@ export async function counted(work: (context: Context) => void): Promise<Counts>
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;
 
+// V8's test natives, for `compiled` alone.
+setFlagsFromString("--allow-natives-syntax");
+
 /**
- * Expects every referent to be collected once nothing else holds it: within 10 rounds of an immediate and a full
- * collection. A miss fails; before it fails, collecting goes on (200 rounds more, a few seconds) only to say which
- * failure it is: collected later (pending work the case did not wait for) or still retained (a real retainer).
+ * Waits for V8's background compiles (Maglev, TurboFan) and installs them. A job holds the function it optimizes until
+ * then, with its closure's context and what that captured: a closure a release made (`Binding`'s end of its sources)
+ * keeps the released replica so while its job runs, and on a loaded runner (macOS) a job can outlast the rounds below.
+ */
+const compiled = runInNewContext("(function () { %FinalizeOptimization(); })") as () => void;
+
+/**
+ * Expects every referent to be collected once nothing else holds it: within 10 rounds of an immediate, V8's background
+ * compiles and a full collection. A miss fails; before it fails, collecting goes on (200 rounds more, a few seconds)
+ * only to say which failure it is: collected later (pending work the case did not wait for) or still retained (a real
+ * retainer).
  */
 export async function expectCollected(...refs: WeakRef<object>[]): Promise<void> {
 	const collected = await collectedWithin(refs, 10);
@@ -124,10 +135,14 @@ export async function expectCollected(...refs: WeakRef<object>[]): Promise<void>
 	);
 }
 
-/** Which of `refs` are collected after up to `rounds` rounds of an immediate and a full collection. */
+/**
+ * Which of `refs` are collected after up to `rounds` rounds of an immediate, V8's background compiles (`compiled`) and
+ * a full collection.
+ */
 async function collectedWithin(refs: readonly WeakRef<object>[], rounds: number): Promise<boolean[]> {
 	for (let round = 0; round < rounds && refs.some((ref) => ref.deref() !== undefined); round++) {
 		await new Promise((resolve) => setImmediate(resolve));
+		compiled();
 		gc();
 	}
 	return refs.map((ref) => ref.deref() === undefined);
@@ -165,6 +180,42 @@ export async function metered(): Promise<{
 /** Waits until queued watch frames have been delivered. */
 export function delivered(): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** A watch asked for by `pendingWatch`: what it gave so far, its settling, and the cancel of its context. */
+export type PendingWatch = {
+	/** `"pending"` until it opened (its acquisition value) or rejected (the error). */
+	result(): unknown;
+	/** Settles once it opened (and was stopped) or rejected. */
+	readonly done: Promise<void>;
+	/** Cancels its context, ending a wait; resolves once it settled. */
+	cancel(): Promise<void>;
+};
+
+/**
+ * A watch of `member` asked for under a cancellable context of its own, to see whether it waits (ERNDL-1797); a watch
+ * that opens is stopped at once.
+ */
+export function pendingWatch(member: Watchable<unknown>): PendingWatch {
+	const cancelled = withCancel(BACKGROUND_CONTEXT);
+	let result: unknown = "pending";
+	const done = member.watch(cancelled.context).then(
+		async (watch) => {
+			result = watch.value;
+			await watch.stop();
+		},
+		(error: unknown) => {
+			result = error;
+		},
+	);
+	return {
+		result: () => result,
+		done,
+		cancel: async () => {
+			cancelled.cancel(new Error("cancelled"));
+			await done;
+		},
+	};
 }
 
 /** Starts `watch` and collects its frames as `[value, ops]`. */
@@ -1062,21 +1113,66 @@ export function bindHold(peer: RawPeer, hold: number, notes: { text: string }[] 
 }
 
 /**
- * Records weakly every instance of a class that calls `method` from now on, for GC tests of objects a test cannot
- * reach (holds, remote objects). Patches the prototype for the rest of the test file.
+ * Records weakly every instance of a class that calls `method` while the test or the suite it is called in runs
+ * (`patchMethod`), for GC tests of objects a test cannot reach (holds, remote objects).
  */
 export function instancesOf<T extends object>(
 	Class: { readonly prototype: T },
 	method: keyof T & string,
 ): WeakRef<T>[] {
 	const instances: WeakRef<T>[] = [];
+	// The method's own type is unknown here: any method of any class.
 	const prototype = Class.prototype as Record<string, (...args: unknown[]) => unknown>;
-	const original = prototype[method]!;
-	prototype[method] = function (this: T, ...args: unknown[]) {
-		instances.push(new WeakRef(this));
-		return original.apply(this, args);
-	};
+	patchMethod(
+		prototype,
+		method,
+		(original) =>
+			function (this: T, ...args: unknown[]) {
+				instances.push(new WeakRef(this));
+				return original.apply(this, args);
+			},
+	);
 	return instances;
+}
+
+/**
+ * Replaces `prototype[method]` with what `wrap` makes of it while the test it is called in runs, or the suite it is
+ * called in (a test file's or a describe's top level): test files sharing a worker share Chord's classes, and a patch
+ * left in place would stay for every file after it, each file wrapping the method once more and each wrapper recording
+ * for good. A suite's patch starts with the suite's run, not at the call (vitest collects every describe before it runs
+ * any), so the patches of nested suites nest.
+ */
+export function patchMethod<T extends object, K extends keyof T>(
+	prototype: T,
+	method: K,
+	wrap: (original: T[K]) => T[K],
+): void {
+	const original = prototype[method];
+	try {
+		onTestFinished(() => {
+			prototype[method] = original;
+		});
+	} catch {
+		// Not in a test: vitest's onTestFinished throws outside one, and this call collects a suite.
+		patchSuiteMethod(prototype, method, wrap);
+		return;
+	}
+	prototype[method] = wrap(original);
+}
+
+function patchSuiteMethod<T extends object, K extends keyof T>(
+	prototype: T,
+	method: K,
+	wrap: (original: T[K]) => T[K],
+): void {
+	let original: T[K];
+	beforeAll(() => {
+		original = prototype[method];
+		prototype[method] = wrap(original);
+	});
+	afterAll(() => {
+		prototype[method] = original;
+	});
 }
 
 /** What a route's `resolve` returns in the relay tests. */

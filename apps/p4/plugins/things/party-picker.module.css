@@ -1,0 +1,34 @@
+/* Keep room in a sheet for the search and acting on the chosen party. */
+.results {
+	max-block-size: min(34dvh, 18rem);
+	overscroll-behavior: contain;
+}
+
+.recipientTabs {
+	gap: 0;
+}
+
+/* Put the space between titles inside their tabs so it also gets the hover underline and hit area. */
+.recipientTabs [role="tab"],
+.recipientTabs [role="tab"]:focus-visible {
+	margin-inline: 0;
+	min-block-size: var(--semantic-dimension-size-x-large);
+	padding-inline: calc(var(--semantic-dimension-space-control-gap-x-large) / 2);
+}
+
+.recipientPane {
+	padding-block-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+.recipientResults {
+	min-block-size: min(34dvh, 18rem);
+}
+
+.recipientResults ul,
+.recipientResults li {
+	border: 0;
+}
+
+.recipientResults [data-things-pick] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}

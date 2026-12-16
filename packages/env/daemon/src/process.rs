@@ -4,16 +4,15 @@
 
 use crate::errors::Failure;
 use crate::exec::{
-    Control, Ending, Groups, Launch, Message, kill_group, register, running, spawn, spawn_reader,
-    start_waiter,
+    Control, Ending, Groups, Message, register, running, spawn_reader, start_waiter,
 };
 use crate::frame::{EVENT, Frame};
 use crate::output::{Gate, Output};
-use crate::sys;
+use crate::sys::{self, Child, Launch};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -103,28 +102,20 @@ pub fn run(
         env: &request.env,
         inherit_env: request.inherit_env,
     };
-    let mut child = spawn(&program, &request.argv[1..], &launch, Stdio::piped())
+    let (mut child, group) = sys::spawn(&program, &request.argv[1..], &launch, sys::Input::Pipe)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;
     let pid = child.id();
-    let registered = register(groups, pid);
+    // What the program starts in its group dies when it exits (the waiter ends it): a wrapper such as `npx` that exits
+    // does not leave the server it started running, out of reach of `close()` and of a lost connection.
+    let registered = register(groups, group);
     let stop = Arc::new(AtomicBool::new(false));
     // A thread that cannot start (a task limit) fails the request; the started program is killed and reaped. Threads
     // already running see `stop` within 100 ms.
     let abandon = |mut child: Child, error: std::io::Error| {
         stop.store(true, Ordering::SeqCst);
-        kill_group(pid);
-        // On Windows the group kill spawns taskkill, which can fail under the same limit; kill the child directly.
-        let _ = child.kill();
-        // Forgotten before it is reaped: then its pid may name another program, which a shutdown must not reach.
-        registered.forget(groups);
+        registered.end(groups);
         let _ = child.wait();
         Failure::new("spawn_error", error.to_string())
-    };
-    // What the program starts in its group dies when it exits: a wrapper such as `npx` that exits does not leave the
-    // server it started running, out of reach of `close()` and of a lost connection.
-    let group = match sys::group(&child) {
-        Ok(group) => group,
-        Err(error) => return Err(abandon(child, error)),
     };
     // Like a full pipe: a program that writes faster than the link waits.
     let gate = Gate::new(output);
@@ -160,7 +151,6 @@ pub fn run(
     if let Err((child, error)) = start_waiter(
         child,
         Some(Ending {
-            group,
             groups: groups.clone(),
             registered,
         }),

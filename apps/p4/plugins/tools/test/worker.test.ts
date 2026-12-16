@@ -1,4 +1,4 @@
-// The coding tools' harness part (target §6), as the worker facet contributes it to `pi.things.harness-parts`, given
+// The coding tools' harness part (target §6), as the worker facet contributes it to `pi.harness.parts`, given
 // the coding tools an agent holds (real references, held as the session's worker on a server with the things plugin,
 // `kindServer`): nothing held gives nothing; the nearest held gives exactly Durable's tools it doesn't switch off, each
 // `direct`, with Durable's fields unchanged and no `scope`; a nearer one (Override here) replaces Pi's whole, and a
@@ -14,7 +14,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
-	type CodingToolsId,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
@@ -23,18 +22,15 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, refused, toolNames, within } from "@earendil-works/p4/v1/testing";
+import { createCodingTools, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
 import {
-	createCodingTools,
 	type HarnessPart,
 	type HarnessTool,
 	type HeldThing,
-	NodeExecutionEnv,
-} from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
-import { refused, toolNames } from "../../things/test/kind-server.ts";
-import { ThingHarnessParts } from "../../things/thing-harness.ts";
-import { CodingToolsKind } from "../contract.ts";
+	ThingHarnessParts,
+} from "@earendil-works/p4/v1/worker/harness";
+import { type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import { seeded, stored, switchOff, type ToolsWorld, toolsWorld } from "./tools-world.ts";
 
 /** Session s1, its agents Editors of a place of their own. */

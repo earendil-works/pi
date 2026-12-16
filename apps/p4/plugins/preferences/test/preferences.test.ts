@@ -11,10 +11,10 @@ import {
 	str,
 	until,
 } from "@earendil-works/p4/v1";
-import { Preferences } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { world } from "../../things/test/world.ts";
-import { MyPreferences } from "../contract.ts";
+import { world } from "../../../test/things/world.ts";
+import { Preferences } from "../contract.server.ts";
+import { MyPreferences, readPreferenceValue } from "../contract.ts";
 import preferences from "../server.ts";
 
 const LEO = { kind: "person", person: ids.person("leo"), name: "Leo" } as const;
@@ -46,6 +46,14 @@ function refused(code: "forbidden" | "invalid") {
 }
 
 describe("personal preferences", () => {
+	it("reads a wire value only at the declared version and schema", () => {
+		assert.equal(readPreferenceValue(next, rc(2, 3)), 3);
+		assert.equal(readPreferenceValue(next, rc(1, 3)), 1);
+		assert.equal(readPreferenceValue(next, rc(3, 3)), 1);
+		assert.equal(readPreferenceValue(next, rc(2, "large")), 1);
+		assert.equal(readPreferenceValue(next, rc(2, 4)), 1);
+	});
+
 	it("uses the declared default, validates writes, and shares changes with the same person only, across restarts", async () => {
 		const first = await world(context, facets());
 		try {

@@ -7,31 +7,37 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT as context,
-	type MachineId,
-	MachineV1,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids, type OpenedPage, openPage, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { Project } from "../../coding/contract.ts";
-import { starterOpensWith } from "../../coding/test/starter-coding.ts";
-import { AgentStore } from "../../sessions/store.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { recordHistory } from "../../things/test/test-app-page.ts";
-
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import {
+	ids,
+	owner as machineOwner,
+	type OpenedPage,
+	openPage,
+	TEST_MODEL_PROVIDER,
+	thingsStore,
+	type Viewport,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { recordHistory } from "../../../test/page-tools.ts";
+import { asAgents } from "../../../test/sessions-server.ts";
+import { starterOpensWith } from "../../../test/starter-coding.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 /**
  * The Files pane's part (`FilesPane.part`, `contract.web.ts`), spelled out: that module reaches `/v1/web`, which Node
  * can't load outside a page (its components are `.tsx`).
  */
 export const PANE = "pi.files.pane";
+
+/** The File pane's part (`FilePane.part`), spelled out as `PANE` is. */
+export const FILE = "pi.files.file";
 
 /** Writes a finished tool call into a session's conversation. */
 const ANSWER = "test/plugins/transcript-answer";
@@ -52,8 +58,12 @@ export type FilesWorld = {
  */
 export type Start = "at" | "nowhere" | "hidden";
 
-/** The world at `viewport` with its session started as `start`, its page recording history. */
-export async function filesWorld(viewport: Viewport, start: Start = "at"): Promise<FilesWorld> {
+/** The world at `viewport` in `colorScheme` with its session started as `start`, its page recording history. */
+export async function filesWorld(
+	viewport: Viewport,
+	start: Start = "at",
+	colorScheme: "light" | "dark" = "light",
+): Promise<FilesWorld> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-pane-")));
 	await writeFile(join(dir, "a.txt"), "first line");
 	await mkdir(join(dir, "src"));
@@ -64,10 +74,11 @@ export async function filesWorld(viewport: Viewport, start: Start = "at"): Promi
 		{
 			plugins: [TEST_MODEL_PROVIDER, ANSWER],
 			viewport,
+			colorScheme,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const store = await thingsStore(server.host, rctx);
+					const pi = store.pi;
 					const one = await rctx.get(OneThing, { kind: ThisDevice.name });
 					// This device's one thing is a machine.
 					made.device = (await until(
@@ -83,11 +94,14 @@ export async function filesWorld(viewport: Viewport, start: Start = "at"): Promi
 					made.session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
 					made.path = [pi, project, made.session];
 					if (start !== "at") {
-						const agents = await rctx.get(AgentStore, {});
-						const [agent] = (await agents.agents.ofSession.page({ session: made.session }, 1, ctx)).items;
-						await agents.moveLocation({ agentThing: agent!.agentThing, location: null }, ctx);
+						await asAgents(
+							server.host,
+							made.session,
+							(agent, actx) => agent.moveLocation!({ location: null }, actx),
+							ctx,
+						);
 					}
-					const owner = (await store.machineOwner({}, ctx)).person;
+					const owner = (await machineOwner(server, ctx)).person;
 					if (start !== "hidden") return { kind: "person", person: owner, name: "Anna" } as const;
 					const { link } = await store.createInvite(
 						{ workspace: project, role: "editor", by: { kind: "person", person: owner } },
@@ -114,8 +128,13 @@ export async function filesWorld(viewport: Viewport, start: Start = "at"): Promi
 	};
 }
 
-/** The pane's piece for `path` on This device. */
-export const piece = (w: FilesWorld, path: string) => ["~side", PANE, w.device, ...path.split("/").filter(Boolean)];
+/** The piece of pane `part` (the Files pane's, else the File pane's) for `path` on This device. */
+export const piece = (w: FilesWorld, path: string, part = PANE) => [
+	"~side",
+	part,
+	w.device,
+	...path.split("/").filter(Boolean),
+];
 
 /** Waits until the pane shows `path`. */
 export const showing = (w: FilesWorld, path: string) =>
@@ -167,12 +186,6 @@ export async function holdCall(w: FilesWorld, text: string, nth: number): Promis
 		};
 	})()`);
 }
-
-/** How many `f…` entries (the case's many files) the tree shows. */
-export const entries = (w: FilesWorld) =>
-	w.page.browser.evaluate<number>(
-		`[...document.querySelectorAll("[data-files-entry]")].filter((row) => row.dataset.filesEntry.startsWith("f")).length`,
-	);
 
 /** Waits until the folder lists `name`. */
 export const lists = (w: FilesWorld, name: string) =>

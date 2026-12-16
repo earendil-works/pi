@@ -1,24 +1,21 @@
-// The `file` mention type on the session's worker (ERNDL-710, target §6 "Mentions"): a mentioned file or folder read as
-// the conversation's tools would read it, through the environment they get now (`ExpandAt.tools`: the conversation's
-// location on a machine held with Work now, its reference live), so a mention reads exactly what a tool could. A mention
-// of another machine than the one the conversation works on is unavailable: no path, no content reach the model. What
-// the model reads, its path resolved on that machine first (a link to a folder is the folder, to a file the file): a
-// folder's entries (folders first, by name, `FOLDER_NAMES` of them); an image (PNG, JPEG, GIF, WebP by its bytes,
-// whatever its name; at most `IMAGE_MAX`) as one image block, which the harness fits to the model; a text file's start,
-// within the mention's budget of bytes and lines, saying where it stopped; of a binary file only its size (the opened
-// file's); a path the machine doesn't find fails with a fixed reason.
+// The `file` mention type on the session's worker (target §6): a mentioned file or folder read as a tool would read it.
+// On the machine the conversation's tools run on it reads through the environment they get now, so a mention reads
+// exactly what a tool could. On another machine it reads through the agents' environment there, its block saying so
+// (the machine's id is one the agents work on, so it tells them nothing they may not know). Else it is unavailable,
+// with its machine and path (the mention's ids) and no content, saying why and what would make it readable.
 
-import type { Context, FacetSelf } from "@earendil-works/p4/v1";
+import { agentTool, type Context, type FacetSelf, parentPath } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import {
 	type Availability,
 	type Budget,
-	type ExecutionEnv,
 	type ExpandAt,
 	type Expanded,
+	type MentionAttribute,
 	type MentionTypeWorker,
 	mentionExpander,
-	type ToolsAt,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/mentions";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 
 const READABLE: Availability = { kind: "readable" };
@@ -29,41 +26,69 @@ export function fileMentionWorker(self: FacetSelf): void {
 	mentionExpander(self, FileMention, FILE_EXPANDER);
 }
 
-/** The `file` mention type's worker side: readable on the conversation's tools' machine, read through their environment. */
+/** What a mention read on another machine says (the model reads it): where it is, and how to use the tools there. */
+export const ELSEWHERE =
+	"it lives on another machine than where this conversation's tools run; to use your tools on it, move your " +
+	`location there with ${agentTool(SessionWorkspace.name, "edit")}`;
+
+/**
+ * The `file` mention type's worker side: readable on the conversation's tools' machine, read through their
+ * environment, or on another machine the agents work on, read through theirs there (see the file's head).
+ */
 export const FILE_EXPANDER: MentionTypeWorker<FileSubject> = {
-	available: async (subject, at, ctx) => ((await toolsOn(subject, at, ctx)) === undefined ? UNAVAILABLE : READABLE),
+	ids: ({ machine, path }) => [
+		["machine", machine],
+		["path", path],
+	],
+	available: async (subject, at, ctx) =>
+		(await readerOf(subject, at, ctx)).kind === "unavailable" ? UNAVAILABLE : READABLE,
 	expand: async (subject, at, budget, ctx) => {
-		const tools = await toolsOn(subject, at, ctx);
-		if (tools === undefined) return { kind: "unavailable" };
-		return expandPath(tools.env, subject, budget, ctx);
+		const reader = await readerOf(subject, at, ctx);
+		if (reader.kind === "unavailable") return reader;
+		return expandPath(reader.env, subject.path, reader.kind === "tools" ? NO_NOTE : READ_ELSEWHERE, budget, ctx);
 	},
 };
 
-/** Where the conversation's tools run, when that is on `subject`'s machine; else `undefined`. */
-async function toolsOn(subject: FileSubject, at: ExpandAt, context: Context): Promise<ToolsAt | undefined> {
+/**
+ * What reads a subject: the conversation's tools' environment on its machine (`tools`), the agents' environment on
+ * another machine they work on (`elsewhere`), or nothing, with why (`unavailable`).
+ */
+type Reader =
+	| { readonly kind: "tools" | "elsewhere"; readonly env: ExecutionEnv }
+	| { readonly kind: "unavailable"; readonly reason: string };
+
+/** Why a mention is unavailable on a machine the agents may not work on (the model reads it). */
+export const NO_WORK = "on a machine this session's agents may not work on; a person can give them Work there";
+
+/** Why a mention is unavailable to a conversation with no machine for its tools, nor the agents' on its machine. */
+export const NO_MACHINE = "this conversation has no machine to read it with";
+
+/** What reads `subject` at `at` (see `Reader`): the conversation's tools first, then the agents' at its machine. */
+async function readerOf(subject: FileSubject, at: ExpandAt, context: Context): Promise<Reader> {
 	const tools = await at.tools(context);
-	return tools?.location.machine === subject.machine ? tools : undefined;
+	if (tools?.location.machine === subject.machine) return { kind: "tools", env: tools.env };
+	// A checked subject's path is a full path (`FileSubject`), and so is its folder.
+	const folder = parentPath(subject.path)!;
+	const env = await at.envAt({ machine: subject.machine, folder }, context);
+	if (env !== undefined) return { kind: "elsewhere", env };
+	return { kind: "unavailable", reason: tools === undefined ? NO_MACHINE : NO_WORK };
 }
 
 /**
- * What the model reads of `subject` through `env`, within `budget`: its path resolved on that machine first (a link to a
- * folder is the folder, a link to a file the file), then read by what it is.
+ * What the model reads of `path` through `env`, within `budget`, in a block with `attributes`: the path resolved on
+ * that machine first (a link to a folder is the folder, a link to a file the file), then read by what it is.
  */
 async function expandPath(
 	env: ExecutionEnv,
-	subject: FileSubject,
+	path: string,
+	attributes: Attributes,
 	budget: Budget,
 	context: Context,
 ): Promise<Expanded> {
-	const { machine, path } = subject;
 	const real = await env.canonicalPath(path, context);
 	if (!real.ok) return failedOf(real.error.code);
 	const info = await env.fileInfo(real.value, context);
 	if (!info.ok) return failedOf(info.error.code);
-	const attributes = [
-		["machine", machine],
-		["path", path],
-	] as const;
 	if (info.value.kind === "directory") return folderOf(env, real.value, attributes, context);
 	return fileOf(env, real.value, path, budget, attributes, context);
 }
@@ -77,8 +102,11 @@ function failedOf(code: string): Expanded {
 const NOT_FOUND = "not found on the machine";
 const UNREADABLE = "the machine could not read it";
 
-/** A `<mention>` block's attributes: the machine and the path, the ids the tools take. */
-type Attributes = readonly (readonly [string, string])[];
+/** A `<mention>` block's attributes after its ids (the machine and the path): `note` when read elsewhere. */
+type Attributes = readonly MentionAttribute[];
+
+const NO_NOTE: Attributes = [];
+const READ_ELSEWHERE: Attributes = [["note", ELSEWHERE]];
 
 /** How many of a folder's entries the model reads. */
 export const FOLDER_NAMES = 200;

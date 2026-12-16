@@ -48,39 +48,45 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   reports that rejection (`resolve_failed`) once per new hold, so every tab opening a failed session adds one `onError`
   entry.
 - **The worker base** (decision "Workers start from the base code the server booted with"): `createWorkers` bundles
-  `entry` and the base code it imports once, at `build` (esbuild; the kit calls it right after the server listens, and
-  a start waits for it, starting it when nothing did), and forks every worker from that snapshot, so an edit of the
-  app's source after the build (half done, maybe) reaches no worker until the server restarts. A base that does not
-  build fails every start (`worker_failed` with esbuild's error, holders get `worker failed to start`); `build`
-  resolves `failed`. Inlined: the app's files and workspace packages linked into
-  `node_modules` (by their real paths). External, loaded by Node at each fork from the file the build resolved: Node
-  builtins and every package resolved under `node_modules` (native addons, packages reading their own files). Imports
-  resolve as the child's Node would (`--conditions` from `execArgv`, `main` only, `tsconfig.json` paths); every
-  imported module runs (`sideEffects: false` drops none); `import.meta.url`, `.dirname`, `.filename`, `__dirname` and
-  `__filename` name each module's source file. Split at each dynamic `import()` esbuild can follow (a literal
-  specifier): the entry module and the chunks it imports statically load at each fork; a lazily imported module, with
-  the packages it imports, is a chunk Node loads when the worker first imports it (pi-ai's provider APIs and their
-  SDKs). A module the entry's graph shares with a lazy chunk moves into a shared chunk, which runs before the
-  importing chunk's own modules: a module still runs after its imports, but two modules that do not import each other
-  may run in another order than unbundled (esbuild's splitting; base code must not rely on sibling order). A variable
-  specifier stays an import Node resolves at run time, against the module's source file (its
-  `import.meta.url`): outside the snapshot, so base code that must be in it imports with a literal specifier. ES modules
-  minified (whitespace and syntax; names kept, so `name` is what unbundled code sees: every worker holds the base's
-  text), with inline source maps, forked with `--enable-source-maps` ahead of the app's `execArgv` (stack traces name the
-  source files). The bundle stays in memory until the first fork, which writes its files into one private directory:
-  `baseDir` when given (the component's own while it is open: emptied first; the kit's
+  `entry` and the base code it imports once, at `build` (esbuild; the kit calls it right after the server listens, and a
+  start waits for it, starting it when nothing did), and forks every worker from that snapshot, so an edit of the app's
+  source after the build (half done, maybe) reaches no worker until the server restarts. A base that does not build
+  fails every start (`worker_failed` with esbuild's error, holders get `worker failed to start`); `build` resolves
+  `failed`. Inlined: the app's files and workspace packages linked into `node_modules` (by their real paths). External,
+  loaded by Node at each fork from the file the build resolved: Node builtins and every package resolved under
+  `node_modules` (native addons, packages reading their own files). Imports resolve as the child's Node would
+  (`--conditions` from `execArgv`, `main` only, `tsconfig.json` paths); every imported module runs (`sideEffects: false`
+  drops none); `import.meta.url`, `.dirname`, `.filename`, `__dirname` and `__filename` name each module's source file.
+  Split at each dynamic `import()` esbuild can follow (a literal specifier): the entry module and the chunks it imports
+  statically load at each fork; a lazily imported module, with the packages it imports, is a chunk Node loads when the
+  worker first imports it (pi-ai's provider APIs and their SDKs). A module the entry's graph shares with a lazy chunk
+  moves into a shared chunk, which runs before the importing chunk's own modules: a module still runs after its imports,
+  but two modules that do not import each other may run in another order than unbundled (esbuild's splitting; base code
+  must not rely on sibling order). A variable specifier stays an import Node resolves at run time, against the module's
+  source file (its `import.meta.url`): outside the snapshot, so base code that must be in it imports with a literal
+  specifier. ES modules minified (whitespace and syntax; names kept, so `name` is what unbundled code sees: every worker
+  holds the base's text), with inline source maps, forked with `--enable-source-maps` ahead of the app's `execArgv`
+  (stack traces name the source files). The bundle stays in memory until the first fork, which writes its files into one
+  private directory: `baseDir` when given (the component's own while it is open: emptied first; the kit's
   `<dataDir>/cache/workers/<kind>/`), else a new temporary one; written again when a cleaner removed one of them
   (checked at each fork, into a new temporary directory or `baseDir` again; a chunk removed while a worker runs fails
   that worker's import of it); removed by `close` once every worker exited or was killed (a stopping worker's closers
-  may still import a lazy chunk). A build that ends after `close` writes nothing: the kit releases the data
-  directory's lock after the component's close, so a later start's component may own `baseDir` by then. With
-  `compileCache` every fork gets `NODE_COMPILE_CACHE` (unless `env` sets it): Node keeps the compiled code of the bundle and the packages it loads between forks and, with
-  a `baseDir` that stays the same, between starts (about 18 ms of the first fork's start in example 53). A built base's
-  `inputs` maps the files it was built from to the hashes of the bytes esbuild read (the module-location loader is the
-  one reader of the source files it handles): the kit's `base` names each one that differs, and an apply answers them as
-  "restart needed" (no worker is restarted by an apply: a restart of the server applies it).
-  The same record for a Node entry's static graph (the kit's record of the server's own code) is `nodeBaseInputs` in
-  `chord/surfaces`, scanned in the surfaces' base child.
+  may still import a lazy chunk). A component given a `memo` (`BuildMemo`, `surfaces/build-memo.ts`: a test harness's,
+  decision "A build memo for test harnesses") takes the bundle another component of the process built for the same entry
+  and conditions, kept for the process's life with no check before a reuse (the harness's contract: the memo's
+  directories do not change meanwhile; `changedInputs()` names the kept inputs that did). Only an absolute, normalized
+  entry naming a file whose real path lies under those directories is kept; any other (a relative one, one not
+  normalized, a link out, a directory, a package specifier) is built every time, and esbuild gets the entry as given.
+  Each component still writes the files into its own directory and removes only that one, and its `inputs` are the
+  build's record. Its wait for another component's build ends at its own close. A build that ends after `close` writes
+  nothing: the kit releases the data directory's lock after the component's close, so a later start's component may own
+  `baseDir` by then. With `compileCache` every fork gets `NODE_COMPILE_CACHE` (unless `env` sets it): Node keeps the
+  compiled code of the bundle and the packages it loads between forks and, with a `baseDir` that stays the same, between
+  starts (about 18 ms of the first fork's start in example 53). A built base's `inputs` maps the files it was built from
+  to the hashes of the bytes esbuild read (the module-location loader is the one reader of the source files it handles):
+  the kit's `base` names each one that differs, and an apply answers them as "restart needed" (no worker is restarted by
+  an apply: a restart of the server applies it). The same record for a Node entry's static graph (the kit's record of
+  the server's own code) is `nodeBaseInputs` in `chord/surfaces`, scanned in the surfaces' base child.
 - **Per address:** a child's events (`started`, `ready`, `idle`, `fatal`, its exit, its link closed by this side) are
   recorded on that child as they happen (a late event of an old child changes nothing); starts and stops run one after
   another. A start waits until the previous child's exit was published and rejects with a crash recorded meanwhile; a stop records its
@@ -111,13 +117,18 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   call it makes), from its link's handshake on (the route's `opened`): before its first call is handled, also one
   its startup makes long before `ready`; absent before the handshake. For data kept across worker runs: store
   `ctx.incarnation` with a report and compare with the state's.
-- **Failures stay** (R2): a crash (an exit nobody asked for), a `fatal` or a failed start leaves the address `failed`
-  (`worker_failed` once, `worker_exited` for the exit) until `retry` or a rollout reaching workers.
-- **A lost link is recovered from** (decision "A lost worker link is recovered from"): a link closed by this side (the
-  heartbeat, a protocol error: the child is stopped, grace 5 s, then killed) or by the child while it lives on (killed
-  after the grace). After `ready` its exit is a stop: `worker_link_lost { address, error }`, and the held route
-  resolves again, a new worker. A second within a minute of the address's last recovery fails it (public error
-  `worker lost its link`), as does one before `ready`.
+- **Failures stay** (R2): a crash (a non-zero exit, or an exit by a signal, that nobody asked for), a `fatal` or a
+  failed start leaves the address `failed` (`worker_failed` once, `worker_exited` for the exit) until `retry` or a
+  rollout reaching workers.
+- **A lost link is recovered from** (decisions "A lost worker link is recovered from", "A running worker's own close
+  of its link is a lost link"): a link closed by this side (the heartbeat, a protocol error: the child is stopped,
+  grace 5 s, then killed), or by the child: it lives on (killed after the grace), or it exits 0 (its heartbeat found
+  the server silent and `workerMain` shut down at the disconnect). Any exit 0 of a running child nobody here asked for
+  counts so: also a `SIGTERM` or `SIGINT` someone sent it, which `workerMain` handles and exits 0 (an exit by a signal
+  it did not handle is a crash). After `ready` its exit is a stop: `worker_link_lost { address, error }`, and the held
+  route resolves again, a new worker. A second within a minute of the address's last recovery fails it (public error
+  `worker lost its link`), also when nobody held it in between (its record stays for that minute), as does one
+  before `ready`.
 - **Keep-alive:** the child reports when its idleness flips: `host.activity`'s `references`, `jobs` and `lingering` and
   the app's `busy` (a JSON watchable of a record of numbers) all zero, no reload running; local calls send nothing.
   The server stops a worker idle since `idleMs()` (checked every second, from `ready`). A stop: `shutdown`; the child

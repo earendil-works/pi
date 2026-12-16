@@ -1,10 +1,9 @@
-// Pi's private `ssh-agent`, the one place a key Pi made is usable from (`SshAccess` feeds it from the vault over stdin;
-// connections ask it through `IdentityAgent`). It is tied to the server: started at the first need, its pid kept in
-// `<dataDir>/ssh/agent.pid`, so a server starting after a crash stops the agent the crashed one left (an agent alive
-// keeps signing), and stopped, awaited, with its object. Its socket's folder is derived from the data directory, so the
-// next server finds and replaces it; it lives in the temporary folder, not the data directory, because a Unix socket's
-// path is short (about 100 bytes, less on macOS), and goes when the agent exits. A key leaves it only confirmed: a
-// removal is checked against the agent's list, and one that can't be confirmed stops the agent, every key with it.
+// Pi's private `ssh-agent`, the one place a key Pi made is usable from.
+// It is tied to the server: its pid is kept in `<dataDir>/ssh/agent.pid`, so a server starting after a crash stops
+// the agent the crashed one left (an agent alive keeps signing). Its socket lives in the temporary folder, not the data
+// directory, because a Unix socket's path is short (about 100 bytes, less on macOS); the folder is derived from the
+// data directory, so the next server finds and replaces it. A key leaves it only confirmed: a removal is checked
+// against the agent's list, and one that can't be confirmed stops the agent, every key with it.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -205,7 +204,7 @@ async function sshAdd(socket: string, args: readonly string[], input: Uint8Array
 	if (code !== 0) throw new Error(`ssh: ssh-add failed (${code}): ${stderr.trim()}`);
 }
 
-/** Runs `program` against the agent at `socket`: its exit code and output. */
+/** Runs `program` against the agent at `socket`, `input` on its stdin: its exit code and output. */
 function run(
 	program: string,
 	args: readonly string[],
@@ -228,6 +227,11 @@ function run(
 		});
 		child.once("error", reject);
 		child.once("close", (code) => resolve({ code, stdout, stderr }));
+		// The program may exit before it reads its input (a listing reads none; ssh-add finding no agent stops at once):
+		// its exit tells how it went, so a write to its closed stdin is no failure of its own.
+		child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+			if (error.code !== "EPIPE") reject(error);
+		});
 		child.stdin.end(input);
 	});
 }

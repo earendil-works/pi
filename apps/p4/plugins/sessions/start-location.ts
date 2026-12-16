@@ -1,41 +1,26 @@
-// Where a new session starts (R41, target §9): an explicit location if the maker may use its machine (else the make is
-// refused); a preset from the defaults (a location, on a machine that still exists and the maker may use); else This
-// device's home if the maker may use This device (an asked or stored `null` included); else nowhere. Server code making
-// a session takes the location it gives as it is, else the preset if its machine still exists, else This device's
-// home. "May use" is the machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an agent Work), judged
-// in the parent, and the make's commit checks it again (`requires`): a maker who lost it meanwhile makes nothing. The
-// home is the machine's own (`machineHome`, through the keeper's connection), resolved here, at the make: a connect
-// that fails refuses the make rather than start a session nowhere; This device's kind with no connector on the server
-// (no home to reach) starts it nowhere, as with no machine.
+// Where a new session starts (target §9): an explicit location, else a preset from the defaults, else This device's
+// home, else nowhere. "May use" a machine is judged in the parent and checked again at the make's commit (`requires`):
+// a maker who lost it meanwhile makes nothing. The home is resolved at the make: a connect that fails refuses the make
+// rather than start a session nowhere.
 
+import type { Caller, Ctx, IdOf, P4Principal, Source, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
+import { callerOf, OneThing, type Requirement, Things } from "@earendil-works/p4/v1/server";
 import {
-	type Caller,
-	type Ctx,
-	type IdOf,
-	type Location,
-	type P4Principal,
-	type Source,
-	type ThingId,
-	ThisDevice,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import {
-	callerOf,
 	checkMachine,
 	machineAnswer,
 	machineAvailable,
 	machineHome,
 	machineTick,
-	OneThing,
-	type Requirement,
-	Things,
-} from "@earendil-works/p4/v1/server";
-import type { LocationOrNull, StartLocation } from "./contract.ts";
+	placedLocation,
+} from "@earendil-works/p4/v1/server/environments";
+import type { LocationInputOrNull, LocationOrNull, StartLocation } from "./contract.ts";
 
 /** What a session's making asks: its parent, the location the form asked (absent: left out), the preset, its maker. */
 export type StartAsked = {
 	readonly parent: WorkspaceId;
-	readonly asked: LocationOrNull | undefined;
+	readonly asked: LocationInputOrNull | undefined;
 	readonly preset: LocationOrNull;
 	readonly by: Source;
 };
@@ -46,7 +31,7 @@ export type Started = { readonly location: StartLocation; readonly requires: rea
 /** Starting nowhere: no machine the maker may use, so nothing to require. */
 const NOWHERE: Started = { location: { kind: "nowhere" }, requires: [] };
 
-/** Resolves where a session made in `parent` by `by` starts (see the file's head), as R41's table says. */
+/** Resolves where a session made in `parent` by `by` starts (see the file's head). */
 export async function startLocation(
 	{ parent, asked, preset, by }: StartAsked,
 	ctx: Ctx<P4Principal>,
@@ -57,7 +42,7 @@ export async function startLocation(
 	if (asked !== undefined && asked !== null) {
 		// Server code's location is taken as it is; anyone else's must pass the machine rule there.
 		if (caller.kind !== "server") checkMachine(asked.machine, caller, await answerOn(asked.machine));
-		return at(asked, requirementsOn(parent, asked.machine, caller));
+		return at(await placedLocation(parent, asked, ctx), requirementsOn(parent, asked.machine, caller));
 	}
 	if (asked === undefined && preset !== null) {
 		const answer = await answerOn(preset.machine);

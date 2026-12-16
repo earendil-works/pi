@@ -1,7 +1,6 @@
 // The selected primary vault and the bounded state of an active migration.
 
-import { lit, nul, obj, type Static, str, ThingId, union } from "@earendil-works/p4/v1";
-import { checkValue } from "@earendil-works/p4/v1/server";
+import { checkValue, lit, nul, obj, type Static, str, ThingId, union } from "@earendil-works/p4/v1";
 import { secretError } from "./vault-backends.ts";
 
 const Fingerprint = str({ pattern: "^[a-f0-9]{64}$" });
@@ -46,6 +45,14 @@ export function keyFor(state: VaultSelection, vault: ThingId): RegisteredVault {
 		return activeMigration.source;
 	}
 	throw secretError("access-denied");
+}
+
+/** Whether `state` uses vault `vault`: its primary vault, or its migration's source or target. */
+export function usesVault(state: VaultSelection, vault: ThingId): boolean {
+	const { primaryVault, activeMigration } = state;
+	if (primaryVault?.vault === vault) return true;
+	if (activeMigration === null) return false;
+	return ("source" in activeMigration ? activeMigration.source : activeMigration.target).vault === vault;
 }
 
 export const VaultSelectionChange = union([

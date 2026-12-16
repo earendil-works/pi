@@ -5,6 +5,9 @@ import { openLayer } from "../../runtime/web.tsx";
 import { isSuccessResult } from "../../web/notice-state.ts";
 import type { OwnerNotice } from "../../web/OwnerNotices.tsx";
 
+/** How often an owner page asks for the dev status while it is visible. */
+export const DEV_POLL_MS = 2000;
+
 export function useDevNotices(owner: boolean, connected: boolean): OwnerNotice[] {
 	const [status, setStatus] = useState<DevStatus>();
 	// Survives upstream reconnects but not a page load. Existing results are state, not new events.
@@ -20,30 +23,57 @@ export function useDevNotices(owner: boolean, connected: boolean): OwnerNotice[]
 	useEffect(() => {
 		if (!owner) return;
 		let closed = false;
-		let timer: ReturnType<typeof setTimeout>;
+		/** The dev channel answered that this server has none (not dev mode): nothing more to poll. */
+		let absent = false;
+		let reading = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		/** The status last set, as JSON. */
+		let shown: string | undefined;
 		const read = async (): Promise<void> => {
+			clearTimeout(timer);
+			timer = undefined;
+			reading = true;
 			try {
 				const response = await fetch("/__p2_dev");
 				const value: unknown = response.ok ? await response.json() : null;
 				if (!closed && value && typeof value === "object" && "phase" in value) {
 					const next = value as DevStatus;
 					initial.current ??= { id: next.noticeId, time: next.noticeTime ?? 0 };
-					setStatus(next);
+					// An unchanged status (nearly every poll) renders nothing.
+					const text = JSON.stringify(next);
+					if (text !== shown) {
+						shown = text;
+						setStatus(next);
+					}
 					// An unchanged poll cannot erase a POST/network failure; only a newer server notice replaces it.
 					setLocal((current) =>
 						next.message && next.noticeId !== current?.previousNoticeId ? undefined : current,
 					);
 				}
-				if (value === null) return;
+				if (value === null) absent = true;
 			} catch {
 				/* An explicit backend restart reconnects; keep the captured notice until then. */
 			}
-			if (!closed) timer = setTimeout(() => void read(), 500);
+			reading = false;
+			schedule();
 		};
+		// Only while the page is seen: every open owner page polls, and a hidden one has nobody to tell.
+		const schedule = (): void => {
+			if (closed || absent || reading || timer !== undefined || document.visibilityState !== "visible") return;
+			timer = setTimeout(() => void read(), DEV_POLL_MS);
+		};
+		const visibility = (): void => {
+			if (document.visibilityState !== "visible") {
+				clearTimeout(timer);
+				timer = undefined;
+			} else if (!closed && !absent && !reading) void read();
+		};
+		document.addEventListener("visibilitychange", visibility);
 		void read();
 		return () => {
 			closed = true;
 			clearTimeout(timer);
+			document.removeEventListener("visibilitychange", visibility);
 		};
 	}, [owner]);
 	const apply = async (command: DevCommand): Promise<void> => {

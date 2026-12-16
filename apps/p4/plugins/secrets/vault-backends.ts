@@ -8,11 +8,11 @@ import {
 	type P4Principal,
 	PluginError,
 	type Self,
+	selectBinding,
 	type TableItem,
 	type ThingId,
 } from "@earendil-works/p4/v1";
-import { selectBinding } from "../things/binding.ts";
-import { ThingInterfaces, ThingKinds, ThingsStore } from "../things/contract.server.ts";
+import { ThingInterfaces, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { secretsPlugin } from "./plugin.ts";
@@ -24,6 +24,8 @@ import { secretsPlugin } from "./plugin.ts";
  */
 export interface VaultBackend {
 	readonly kind: KindName;
+	/** Optional Settings label and make input. Omit a contribution on a host where the backend cannot run. */
+	readonly migration?: { readonly label: string; readonly input?: unknown };
 	/**
 	 * Durably creates a random 256-bit key if absent, returning its SHA-256 fingerprint in lowercase hex.
 	 * A retry returns the existing key's fingerprint, never overwrites it. Provision only on request.
@@ -77,11 +79,11 @@ export type VaultBackendLookup = ReturnType<typeof vaultBackendLookup>;
 
 /** Resolves a vault's kind from Things and its backend from the current registry. */
 export function vaultBackendLookup(self: Pick<Self<P4Principal>, "get" | "registry">) {
-	const things = self.get(ThingsStore, {});
+	const things = self.get(Things, {});
 	const byKind = vaultBackendByKind(self);
 	const forVault = async (vault: ThingId, context: Context): Promise<VaultBackend | undefined> => {
-		const row = (await things.things.one.page({ thing: vault }, 1, context)).items[0];
-		return row === undefined ? undefined : byKind(row.kind);
+		const kind = await things.kindOf({ thing: vault }, context);
+		return kind === null ? undefined : byKind(kind);
 	};
 	return {
 		byKind,
@@ -103,6 +105,11 @@ const ERRORS = {
 	"key-missing": { text: "Secret vault key is missing", message: messages.message("keyMissing") },
 	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
 	"vault-failed": { text: "Secret vault failed", message: messages.message("vaultFailed") },
+	"recovery-key-wrong": {
+		text: "The recovery key opens none of the backup's values",
+		message: messages.message("recoveryKeyWrong"),
+	},
+	"no-recovery-key": { text: "The vault keeps its own key", message: messages.message("noRecoveryKey") },
 } as const;
 
 type SecretErrorCode = keyof typeof ERRORS;

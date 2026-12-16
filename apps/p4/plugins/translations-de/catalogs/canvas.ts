@@ -1,0 +1,34 @@
+// German catalog for pi.canvas.
+
+import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import type { messages } from "@earendil-works/p4/v1/canvas";
+
+export const catalog = {
+	namespace: "pi.canvas",
+	locale: "de",
+	messages: {
+		plugin: "Canvas",
+		kindTitle: "Board",
+		tickRead: "Ansehen",
+		tickDraw: "Zeichnen",
+		tickWipe: "Board leeren",
+		tickSnapshot: "Snapshots aufbewahren",
+		fullItems: (max: number) =>
+			`Dieses Board ist voll: Es fasst höchstens ${max.toLocaleString("de")} Elemente. Radiere einige aus, um mehr hinzuzufügen.`,
+		fullPoints: (max: number) =>
+			`Dieses Board fasst keine weiteren Stiftstriche: Seine Striche haben zusammen höchstens ${max.toLocaleString("de")} Punkte. Radiere einige Striche aus, um mehr zu zeichnen.`,
+		fullText: (max: number) =>
+			`Dieses Board fasst keinen weiteren Text: Seine Texte haben zusammen höchstens ${max.toLocaleString("de")} Zeichen. Kürze oder entferne zuerst einige Texte.`,
+		textTooLong: (max: number) => `Ein Text fasst höchstens ${max.toLocaleString("de")} Zeichen.`,
+		fullSnapshotBytes: (mib: number) =>
+			`Dieser Snapshot passt nicht: Die Snapshots eines Boards brauchen zusammen höchstens ${mib} MB. Entferne zuerst einen älteren Snapshot.`,
+		fullSnapshots: (max: number) =>
+			`Dieses Board bewahrt höchstens ${max} Snapshots auf. Entferne zuerst einen älteren Snapshot.`,
+		noSnapshot: "Dieser Snapshot wird nicht mehr aufbewahrt.",
+		notText: "Nur die Worte eines Textes lassen sich ändern.",
+		noSession:
+			"Eine Auswahl auf einem Board geht an den Agenten der Sitzung, in der das Board liegt: dieses liegt in keiner.",
+		mayNotSend: "Du darfst dem Agenten dieser Sitzung keine Nachrichten senden.",
+		itemsGone: "Die ausgewählten Elemente sind nicht mehr auf dem Board.",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

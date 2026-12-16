@@ -1,0 +1,24 @@
+/* The MCP files' Settings part. Elanor's tokens only. */
+
+/* A location's folder above its servers: a heading's look, a long path wrapped anywhere (never wider than the list). */
+.folder {
+	margin: 0;
+	padding-block: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	overflow-wrap: anywhere;
+	min-inline-size: 0;
+}
+
+/* Why an entry was left out: the file's own words, wrapped anywhere (a long URL). */
+.reason {
+	overflow-wrap: anywhere;
+}
+
+.muted {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}

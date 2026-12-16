@@ -16,7 +16,7 @@
 // without it: a script's thread is held only while it runs or waits.
 // A quick run (`P4_BENCH_QUICK=1`) starts 3 workers instead of 10 and times fewer scripts and replays. Its first line
 // names the checkout's commit (and whether its tree is clean) and Node.
-// Run from apps/p4, with Node 26, through heavy.sh bench:
+// Run from apps/p4, with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/codemode.ts [--release <dir>]
 
 import { execFileSync } from "node:child_process";
@@ -30,13 +30,13 @@ import {
 	createModels,
 	createRegistry,
 	defineExtension,
-	defineTool,
 	fauxAssistantMessage,
 	fauxProvider,
 	fauxText,
 	fauxToolCall,
 	Harness,
 } from "@earendil-works/p4/v1/worker";
+import { defineTool } from "@earendil-works/p4/v1/worker/harness";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { sessionCodemode, workerSandbox } from "../plugins/harness/codemode.ts";
 import { COMMAND } from "../src/install.ts";

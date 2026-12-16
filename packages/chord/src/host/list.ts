@@ -52,7 +52,7 @@ export class List extends ListLifecycle implements Reading<NamedTarget> {
 	 * the window ran, then switches in one frame. Resolves once its load settled.
 	 */
 	read(target: NamedTarget, context: Context): Promise<void> {
-		if (this.detached) return Promise.resolve();
+		if (this.ended) return Promise.resolve();
 		this.inGap = false;
 		this.#next?.close();
 		const owner = {
@@ -115,7 +115,7 @@ export class List extends ListLifecycle implements Reading<NamedTarget> {
 	 * is left alone: the pending one reads again for itself.
 	 */
 	#rebound(window: ListWindow): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		const pending = this.#next;
 		if (window === pending || (window === this.#current && pending === undefined)) {
 			// A failed run fails the list, as any read's failure does; nothing awaits the load.
@@ -131,7 +131,7 @@ export class List extends ListLifecycle implements Reading<NamedTarget> {
 	 * requests are served.
 	 */
 	#adopted(window: ListWindow, change: WindowChange | undefined): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		if (window === this.#next) {
 			if (window.failure === undefined && !window.complete) return;
 			this.#current?.close();

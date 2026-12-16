@@ -122,6 +122,11 @@ sealed partial class PiApp : IDisposable
 	public static PiApp Attach(Process process, string folder) => new(() => Application.Attach(process), folder, null);
 
 	/// <summary>
+	/// The installed package's app running as <paramref name="process"/> (started by Windows), once it has a window.
+	/// </summary>
+	public static PiApp AttachPackaged(Process process) => new(() => Application.Attach(process), null, null);
+
+	/// <summary>
 	/// The installed package's app <paramref name="aumid"/>, launched as Start launches it (in its own environment, not
 	/// the test's: its WebView2 data is the app's own); its window found.
 	/// </summary>
@@ -238,6 +243,30 @@ sealed partial class PiApp : IDisposable
 	/// Presses Reload on the cover (the fallback, or a page slow to say ready), as <see cref="PressOnCover"/>.
 	/// </summary>
 	public void Reload() => PressOnCover("reload");
+
+	/// <summary>
+	/// Whether Restart to Update shows (ERNDL-1388), asked again while UI Automation times out: a look it gave up on is
+	/// no answer.
+	/// </summary>
+	public bool OffersRestartToUpdate =>
+		Finds(() => Window.FindFirstDescendant(cf => cf.ByAutomationId("restart-to-update")));
+
+	/// <summary>
+	/// Whether the app says that Restart to Update failed (its dialog), as <see cref="OffersRestartToUpdate"/>.
+	/// </summary>
+	public bool SaysUpdateFailed => Finds(() => Window.FindFirstDescendant(cf => cf.ByAutomationId("update-failed")));
+
+	/// <summary>
+	/// Clicks Restart to Update with real input, at the middle of the button: it lies over the page's top bar, so the
+	/// click shows that Windows and WinUI give it to the button, not to the caption or the page.
+	/// </summary>
+	public void RestartToUpdate()
+	{
+		AutomationElement? button = null;
+		Until(() => "Restart to Update", () => (button = Look("restart-to-update", element => element)) is not null);
+		var bounds = button!.BoundingRectangle;
+		Mouse.Click(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
+	}
 
 	/// <summary>
 	/// Presses the cover's button with the automation id <paramref name="id"/>, once it is there, through UI
@@ -590,13 +619,19 @@ sealed partial class PiApp : IDisposable
 	/// <summary>
 	/// Polls <paramref name="done"/> until it holds, failing after <see cref="Patience"/> with <paramref name="what"/>.
 	/// </summary>
-	public static void Until(Func<string> what, Func<bool> done)
+	public static void Until(Func<string> what, Func<bool> done) => Until(what, done, Patience);
+
+	/// <summary>
+	/// Polls <paramref name="done"/> until it holds, failing after <paramref name="patience"/> with
+	/// <paramref name="what"/>.
+	/// </summary>
+	public static void Until(Func<string> what, Func<bool> done, TimeSpan patience)
 	{
 		var clock = Stopwatch.StartNew();
 		while (!done())
 		{
-			if (clock.Elapsed > Patience)
-				throw new AssertFailedException($"not within {Patience.TotalSeconds} s: {what()}");
+			if (clock.Elapsed > patience)
+				throw new AssertFailedException($"not within {patience.TotalSeconds} s: {what()}");
 			Thread.Sleep(50);
 		}
 	}

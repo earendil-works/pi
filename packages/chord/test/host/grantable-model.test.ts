@@ -28,7 +28,7 @@ import {
 	type Who,
 } from "./grantable-model/case.ts";
 import { describeCase, generate, type Limits, shrink } from "./grantable-model/generate.ts";
-import { run } from "./grantable-model/runner.ts";
+import { followRuns, run } from "./grantable-model/runner.ts";
 
 const env = (name: string, fallback: number) => Number(process.env[name] ?? fallback);
 const ONE_SEED = process.env.GRANTABLE_SEED;
@@ -48,6 +48,8 @@ const LIMITS: Limits = {
  */
 const OPEN: Readonly<Record<string, string>> = {};
 const OPEN_SEEDS: Readonly<Record<number, string>> = {};
+
+followRuns();
 
 describe("ticks and given members across versions and lifecycles, against the model", () => {
 	it(

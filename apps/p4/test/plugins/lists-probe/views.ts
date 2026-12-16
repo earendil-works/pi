@@ -4,7 +4,7 @@
 // picker. Registered by the probe's server facet, named by its page.
 
 import { obj, touchedWithin } from "@earendil-works/p4/v1";
-import { Place } from "../places/contract.ts";
+import { Place } from "../../../src/api/v1/testing/places/contract.ts";
 import { listsProbePlugin } from "./plugin.ts";
 
 /** Two workspace kinds for children of more than one kind (served by the probe's server facet). */

@@ -14,7 +14,7 @@ The everyday loop, a Pi running from your checkout that its own agent edits, is 
 | --- | --- |
 | your plugin | you |
 | another plugin | agree with whoever works on it |
-| the base (`src/`), the things layer (`plugins/things`), the harness | anyone, with a ping to Mario (what changes and why, before pushing); the change is reviewed (below) |
+| the base (`src/`, the things layer `src/things` among it), the harness | anyone, with a ping to Mario (what changes and why, before pushing); the change is reviewed (below) |
 | the API as [target-api.md](target-api.md) states it (`/v1*`), names and words ([names.md](names.md)) | Mario |
 | Chord (`packages/chord`) and Durable (`packages/durable`) | Mario's yes before anything is built, also for a bug fix |
 
@@ -46,7 +46,11 @@ While working, only what the change touches; every command is in [testing.md](te
 
 | When | Run |
 | --- | --- |
-| every commit | the root check (the pre-commit hook runs it), `cd apps/p4 && npm run check` (it type-checks `bench/**`), the test files of what you changed |
+| every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes p4's check, `cd apps/p4 && npm run check` (which type-checks `bench/**` and every page stand-in test: one beside its browser twin is named `<name>.stand-ins.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the gating tests below, the test files of what you changed |
+| every commit, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts plugins/translations-de/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, every text translated |
+| an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
+| a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
+| a doc's code imports or an API name changed (renamed, moved, removed) | `npm run check:doc-imports`, and a grep of the docs' prose for the name |
 | a page or a view changed | its browser tests (`P4_BROWSER_TESTS=1 CHROMIUM_BIN=…`), at phone and desktop |
 | a rule added or changed in the base, the things layer or the harness | the mutation rules over it (`testing.md` rule 12) |
 | after pushing a change to the base, `/v1*`, the things layer, the harness, Chord or Durable | the whole p4 suite with its browser tests, `npm test`, in the background, not a condition for the push (a failure it finds is fixed at once); for Chord or Durable their own suites before the push (root `AGENTS.md`, "Commands") |
@@ -58,7 +62,7 @@ test that fails only under load runs again alone once before it counts. **Never 
 
 ## Review
 
-The loop, for every change a person sees (Mario, 2026-12-10):
+The loop, for every change a person sees:
 
 1. **Build** small, in parallel where it splits; land on main with the checks and the tests of what changed.
 2. **Deploy** to the team's test Pi (data kept) right after it lands.
@@ -67,9 +71,16 @@ The loop, for every change a person sees (Mario, 2026-12-10):
 4. **Iterate** live the same way until it's right.
 5. **Then the review rounds**, for code in the base, `/v1*`, the things layer, the harness, Chord or Durable: two
    fresh agents read the whole change with the area's guide. **Opus**: fit with the design, clean and simple code
-   (the code rules, no needless parts). **Astra**: correctness and robustness (concurrency, failures, cost). Bugs and
+   (the code rules, no needless parts). **Astra** (the latest GPT Astra on OpenAI Codex where it's available, at present
+   `openai-codex/gpt-6.3-astra`): correctness and robustness (concurrency, failures, cost). Bugs and
    design misfits are fixed in follow-up commits; a reviewer's reproduction becomes a test named after its rule.
    Plugins and UI get no separate review round; Mario's and Armin's code review on main catches the rest.
+
+**An agent given a task** (a review, a build, a fix): reads the area's guide ([README.md](README.md) gives the reading
+path) and the change in full first; replies with the task in a few sentences and its open questions before it works;
+works in a worktree of its own, never another agent's; backs each finding with a failing test where one can show it;
+runs every command with a timeout, and nothing long in the foreground (start it in the background, read its log).
+Brief Astra as a correctness and robustness reviewer, never as an attacker: its provider refuses such sessions.
 
 ## Land
 
@@ -77,8 +88,8 @@ The loop, for every change a person sees (Mario, 2026-12-10):
   key at the end of the first line when the change belongs to a backlog issue (`… (ERNDL-1061)`), never Linear's
   closing words (`fixes`, `closes`) next to it.
   ```sh
-  git add apps/p4/plugins/notes/notes-view.tsx apps/p4/plugins/notes/test/notes-view.test.ts
-  git commit -m "fix(p4): a note's date shows in the reader's time zone"
+  git add apps/p4/plugins/markdown-documents/document-view.tsx apps/p4/plugins/markdown-documents/test/document-view.test.ts
+  git commit -m "fix(p4): a document's version date shows in the reader's time zone"
   git pull --rebase && git push origin HEAD:main
   ```
 - Main stays green: a push breaks no check and no test it touches. Something you broke is fixed or reverted at once,

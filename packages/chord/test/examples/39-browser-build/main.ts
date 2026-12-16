@@ -52,7 +52,7 @@ console.log(
 // 4. Where it runs (a page; Node stands in here), the script is evaluated with the host packages and loaded.
 const Gallery = local("example.gallery", { version: 1, params: {}, members: { logo: str() } });
 if (copy.kind === "script") {
-	const facet = evaluateFacet(copy, { hostPackages, plugin: shipped.plugins["gallery"]! });
+	const facet = evaluateFacet(copy, { hostPackages, plugin: shipped.plugins.gallery! });
 	const page = createHost({ onError: () => {} });
 	await page.load([{ name: "gallery", facet }], context);
 	console.log("4. the gallery's logo on the page:", (await page.get(Gallery, {}, context)).logo.value);

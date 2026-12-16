@@ -1,10 +1,10 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the prompt plugin's rules: the instructions kind's
 // declaration, its server (the store, the first text, the value gone with the thing), its harness part's prompt
-// section, and its Settings form; the AGENTS.md files kind's declaration, its server (Pi's one thing, the switches),
+// section (its order: the farthest place first, each place's by name), and its Settings form; the AGENTS.md files kind's declaration, its server (Pi's one thing, the switches),
 // its make form, and its harness part's section (which files, by which switch, in which order, read how); the prompt
 // context's files (read again on a change and a switch turned, their follow ended with its last holder, a joined read
 // outliving the caller that started it) and their list in a session's Settings.
-// Run by hand (through `heavy.sh test`; the page rule with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
+// Run by hand (the page rule with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/prompt/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -20,8 +20,9 @@ const FILES = [`${P}/test/project-context.test.ts`];
 /** The start of the instructions kind's Edit tick. */
 const INSTRUCTIONS_EDIT = 'a text they can\'t see.\n\t\tedit: { label: messages.message("tickEdit"), ';
 
-/** The start of the AGENTS.md files kind's Edit tick. */
-const FILES_EDIT = 'switches they can\'t see.\n\t\tedit: { label: messages.message("tickEdit"), ';
+/** The start of the AGENTS.md files kind's Edit tick (its Read tick's end first: the skills' and templates' read alike). */
+const FILES_EDIT =
+	'atLeast: viewer,\n\t\t},\n\t\t// An editing tick gives the reading one: nobody changes switches they can\'t see.\n\t\tedit: { label: messages.message("tickEdit"), ';
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -117,13 +118,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the nearest instructions come last",
 		file: `${P}/worker.ts`,
-		find: "const texts = things.flatMap(",
-		replace: "const texts = things.toReversed().flatMap(",
+		find: "named.sort((a, b) => b.held.depth - a.held.depth || compareNames(a, b));",
+		replace: "named.sort((a, b) => a.held.depth - b.held.depth || compareNames(a, b));",
 		tests: E2E,
 		fails: 'did not match the regular expression /<instructions id="coding-rules"',
 	},
+	{
+		rule: "each place's instructions come by name",
+		file: `${P}/worker.ts`,
+		find: "named.sort((a, b) => b.held.depth - a.held.depth || compareNames(a, b));",
+		replace: "named.sort((a, b) => b.held.depth - a.held.depth);",
+		tests: WORKER,
+		fails: "Pi's first, then s1's by name",
+	},
 	// No rule for the editor keyed by its thing: every way to another thing's Settings face changes the history entry,
-	// which closes the editor's sheet first (web.test.ts' "keeps Anna's draft to its own thing" pins the outcome).
+	// which closes the editor's sheet first (instructions-settings.test.tsx' "keeps Anna's draft to its own thing" pins the
+	// outcome).
 	{
 		rule: "a session's own agents (Editors of it) don't make AGENTS.md files: agents only at Admin",
 		file: `${P}/contract.ts`,
@@ -206,17 +216,19 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "turning one switch keeps the others",
-		file: `${P}/agents-files-store.ts`,
-		find: "if (given.serverGlobal !== undefined) draft.serverGlobal = given.serverGlobal;",
-		replace: "draft.serverGlobal = given.serverGlobal ?? false;",
+		file: `${P}/switches-policy.ts`,
+		find: "(draft as Record<string, boolean>)[field] = to;",
+		replace:
+			"for (const key of Object.keys(draft)) (draft as Record<string, boolean>)[key] = key === field ? to : false;",
 		tests: FILES_SERVER,
 		fails: "another switch changed with the one turned",
 	},
 	{
 		rule: "a switch already off stays off when another is turned",
-		file: `${P}/agents-files-store.ts`,
-		find: "if (given.machineGlobal !== undefined) draft.machineGlobal = given.machineGlobal;",
-		replace: "draft.machineGlobal = given.machineGlobal ?? true;",
+		file: `${P}/switches-policy.ts`,
+		find: "(draft as Record<string, boolean>)[field] = to;",
+		replace:
+			"for (const key of Object.keys(draft)) (draft as Record<string, boolean>)[key] = key === field ? to : true;",
 		tests: FILES_SERVER,
 		fails: "the switch that was off came back on",
 	},
@@ -498,50 +510,49 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a load reads again at once after a watcher's report",
 		file: "plugins/prompt/loads.ts",
-		find: "\t\tthis.#reported();\n\t\tthis.#refresh();\n",
-		replace: "\t\tthis.#reported();\n",
+		find: "\t\tthis.#dirty = true;\n\t\tthis.#refresh();\n",
+		replace: "\t\tthis.#dirty = true;\n",
 		tests: ["plugins/prompt/test/loads.test.ts"],
 		fails: "the new key announced without a request",
 	},
 	{
-		rule: "the prompt context reads again when a watcher reports a change",
-		file: "plugins/prompt/prompt-context-object.ts",
-		find: "const stopReports = from.loads.onChange(poke);",
-		replace: "const stopReports = () => {};",
-		tests: ["plugins/prompt/test/prompt-context.test.ts"],
-		fails: "the new file",
-	},
-	{
-		rule: "the prompt context reads again when a switch is turned",
-		file: "plugins/prompt/prompt-context-object.ts",
-		find: "read === undefined ? [] : [read.serverGlobal, read.machineGlobal, read.workingFolder],",
-		replace: "[],",
-		tests: ["plugins/prompt/test/prompt-context.test.ts"],
-		fails: "the working folder's file gone",
-	},
-	{
-		rule: "the AGENTS.md files show their paths only in a session",
-		file: "plugins/prompt/agents-files-form.tsx",
-		find: "located.path.at(-1)?.kind === SessionWorkspace.name",
-		replace: "true",
-		tests: ["plugins/prompt/test/agents-files-session.test.ts"],
-		fails: "no list of files at a project",
-	},
-	{
 		rule: "a read another caller joined runs on when the caller that started it leaves",
 		file: "plugins/prompt/loads.ts",
-		find: "projectContextFiles(switches, this.#server, env, this.#own)",
-		replace: "projectContextFiles(switches, this.#server, env, context)",
+		find: "projectContextFiles(switches, this.#server, env, this.#own, this.#machine())",
+		replace: "projectContextFiles(switches, this.#server, env, context, this.#machine())",
 		tests: ["plugins/prompt/test/loads.test.ts"],
 		fails: "the first request stopped",
 	},
 	{
-		rule: "the prompt context's follow ends with its last holder",
-		file: "plugins/prompt/prompt-context-object.ts",
-		find: "\t\tstopReports();\n",
-		replace: "",
-		tests: ["plugins/prompt/test/prompt-context.test.ts"],
-		fails: "eventually: 1 did not pass",
+		rule: "the files a location gives are looked at again after a watcher's report",
+		file: "plugins/prompt/location-lists.ts",
+		find: "const started = await fs.watch(targets, poke, context);",
+		replace: "const started = await fs.watch(targets, () => {}, context);",
+		tests: ["plugins/prompt/test/agents-files-object.test.ts"],
+		fails: "the new file",
+	},
+	{
+		rule: "a machine that can't answer fails the look, rather than show fewer files",
+		file: "plugins/prompt/machine-paths.ts",
+		find: "if (ABSENT.has(result.error.code)) return undefined;",
+		replace: "return undefined;",
+		tests: ["plugins/prompt/test/agents-files-found.test.ts"],
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "the AGENTS.md files show under the thing in effect only",
+		file: "plugins/prompt/place-location.tsx",
+		find: "inEffect.row !== null && inEffect.row.thing !== thing",
+		replace: "false",
+		tests: ["plugins/prompt/test/agents-files-session.stand-ins.test.tsx"],
+		fails: "the nearer setting's line",
+	},
+	{
+		rule: "a skill's row takes its fields: one skill changing draws its row alone",
+		file: `${P}/skills-form.tsx`,
+		find: "const SkillRow = memo(function SkillRow({",
+		replace: "const SkillRow = (function SkillRow({",
+		tests: [`${P}/test/skills-form.stand-ins.test.tsx`],
 	},
 ];
 

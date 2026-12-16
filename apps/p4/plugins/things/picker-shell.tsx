@@ -1,12 +1,10 @@
-// `PickerShell`, behind `/v1/web`'s token: the one frame of a picker a trigger opens (Where, the folder picker, where a session
-// runs): on a wide viewport a popover from the trigger (`usePopup`: closed when the page traverses), on a phone a
-// sheet titled `title` (`useSheet`, its own history entry: Back closes it first), the same choices in both. The sheet
-// stays a sheet while open when the viewport widens, so the person never loses their place. Each opening starts the
-// choices afresh (a picker's step state starts at its first step). A press on an element the choices replaced at that
-// press (a step's row) is inside, not outside: the popover stays.
+// `PickerShell`, behind `/v1/web`'s token: the one frame of a picker (Where, the folder picker, where a session runs).
+// A popover on a wide viewport, a sheet on a phone (its own history entry: Back closes it first). The sheet stays a
+// sheet when the viewport widens, so the person never loses their place; a popover closes when it narrows. A press on
+// an element the choices replaced at that press (a step's row) is inside, not outside: the popover stays.
 
-import { Popover } from "@earendil-works/elanor-react";
-import { type PickerShellProps, SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
+import { Popover, SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
+import type { PickerShellProps } from "@earendil-works/p4/v1/web/kit";
 import { cloneElement, useState } from "react";
 import styles from "./picker-shell.module.css";
 
@@ -20,6 +18,9 @@ export function PickerShell({ trigger, title, align = "start", data, children }:
 	const popup = usePopup();
 	// Each opening's choices are keyed by it: one reopened while its last close still fades starts afresh.
 	const [opening, setOpening] = useState(0);
+	// The popover gone with the width (the phone's form): it closes (its state is this component's), so widening again
+	// doesn't open it unasked.
+	if (narrow && popup.open) popup.onOpenChange(false);
 	const close = () => {
 		if (sheet.isOpen(SHEET)) sheet.close();
 		popup.onOpenChange(false);
@@ -43,14 +44,8 @@ export function PickerShell({ trigger, title, align = "start", data, children }:
 			</>
 		);
 	return (
-		<Popover.Root
-			onOpenChange={(open, details) => {
-				if (open) setOpening((count) => count + 1);
-				if (open || !pressedReplaced(details)) popup.onOpenChange(open);
-			}}
-			open={popup.open}
-		>
-			<Popover.Trigger render={trigger} />
+		<Popover.Root popup={popup}>
+			<Popover.Trigger onClick={() => setOpening((count) => count + 1)} render={trigger} />
 			<Popover.Portal>
 				<Popover.Positioner align={align} sideOffset={4}>
 					<Popover.Popup aria-label={title} className={styles.popup} key={opening} {...data}>
@@ -59,14 +54,6 @@ export function PickerShell({ trigger, title, align = "start", data, children }:
 				</Popover.Positioner>
 			</Popover.Portal>
 		</Popover.Root>
-	);
-}
-
-/** Whether a close is a press "outside" on an element no longer in the page (see the file's head). */
-function pressedReplaced(details: { readonly reason: string; readonly event: Event }): boolean {
-	// A DOM event's target: a trust boundary of the browser's.
-	return (
-		details.reason === "outside-press" && details.event.target instanceof Node && !details.event.target.isConnected
 	);
 }
 

@@ -1,30 +1,26 @@
-// The coding app's piece of the address (target §21, the pieces of the built-in views): none is the main area by the
-// focus, whose hosted view gets every segment; `~settings` is the focus's Settings face in the main area (a place's,
-// the rail's root at the app's start, a session's, a thing's), with nothing after it; `~new/<workspace>` is the start
-// screen with its Where preset to that workspace (every "new session" in the app opens it); `~plugins` is the owner's
-// Plugins page (the chrome's `PluginsPage`, opened by the Plugins chip and Pi's This Pi row), with nothing after it; in
-// a session's area, the focused view: `~side/<part>` a side entry `part` (a name of `SessionParts`, read back as it is:
-// the frame checks it against the registry), `~thing/<thing>` a thing (where it lives is resolved), and what follows is
-// that view's own piece; none, the transcript. A session's area is bound to one of its conversations (target §9
-// "Subagents", §20): the main one without a prefix, a subagent's after `~c/<conversation>`, followed by its own area's
-// focused view (`~c/7`, `~c/7/~side/pi.files.pane/…`). Anything else starting with `~settings`, `~side`, `~thing` or
-// `~c` is malformed: the page replaces it with the main area.
+// The coding app's piece of the address (target §21, the pieces of the built-in views).
+// A `~side/<part>` part is read back as it is: the frame checks it against the registry. Anything else starting with
+// `~settings`, `~side`, `~thing`, `~c` or `~entry` belongs to the app and must use one of its forms.
 
-import { ConversationKey, checkValue, type ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { checkValue, type SessionId, type ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { RouteShape } from "@earendil-works/p4/v1/web";
+import type { Route } from "@earendil-works/p4/v1/web/kit";
+import type { EntryId } from "@earendil-works/pi-durable";
+import { CodingApp } from "./plugin.ts";
 
 /**
- * What the app's main area shows for its focus: its own screen, the focus's Settings face, the start screen, the Plugins
- * page, or in a session's area bound to a conversation (`null`: the main one) its focused view: a side entry, a thing,
- * or a subagent's transcript (`conversation`; the main one's is `main`).
+ * What the app's main area shows for its focus: its own screen, the focus's Settings face, the start screen, or in a
+ * session's area bound to a conversation (`null`: the main one) its focused view: a side entry, a thing, a transcript
+ * (`conversation`; the main one's is `main`), or an exact committed message in a named conversation.
  */
 export type CodingRoute =
 	| { readonly kind: "main" }
 	| { readonly kind: "settings" }
 	| { readonly kind: "start"; readonly place: WorkspaceId }
-	| { readonly kind: "plugins" }
 	| { readonly kind: "side"; readonly part: string; readonly conversation: ConversationKey | null }
 	| { readonly kind: "thing"; readonly thing: ThingId; readonly conversation: ConversationKey | null }
+	| { readonly kind: "message"; readonly conversation: ConversationKey; readonly entry: EntryId }
 	| { readonly kind: "conversation"; readonly conversation: ConversationKey };
 
 /** The main area by the focus. */
@@ -45,21 +41,17 @@ const THING_SEGMENT = "~thing";
 /** A subagent's conversation's segment in a session's area, followed by its key. */
 const CONVERSATION_SEGMENT = "~c";
 
+/** A committed entry in the conversation named by the prefix. */
+const ENTRY_SEGMENT = "~entry";
+
 /** The start screen's segment, followed by the place its Where is preset to. */
 const START_SEGMENT = "~new";
-
-/** The Plugins page's segment. */
-const PLUGINS_SEGMENT = "~plugins";
-
-/** The Plugins page. */
-export const PLUGINS: CodingRoute = { kind: "plugins" };
 
 /** The coding app's route shape (see the file's head). */
 export const codingRoute: RouteShape<CodingRoute> = {
 	parse: (segments) => {
 		const [first, part, ...inner] = segments;
 		if (first === SETTINGS_SEGMENT) return segments.length === 1 ? { value: SETTINGS, inner: [] } : undefined;
-		if (first === PLUGINS_SEGMENT) return segments.length === 1 ? { value: PLUGINS, inner: [] } : undefined;
 		if (first === START_SEGMENT) {
 			// A workspace id, checked: the address is a trust boundary.
 			if (segments.length !== 2 || part === undefined || checkValue(WorkspaceId, part) !== undefined)
@@ -71,8 +63,15 @@ export const codingRoute: RouteShape<CodingRoute> = {
 			if (part === undefined || checkValue(ConversationKey, part) !== undefined) return undefined;
 			const conversation = part as ConversationKey;
 			if (inner.length === 0) return { value: { kind: "conversation", conversation }, inner: [] };
+			if (inner[0] === ENTRY_SEGMENT) {
+				const entry = Number(inner[1]);
+				if (inner.length !== 2 || !Number.isSafeInteger(entry) || entry < 1 || String(entry) !== inner[1])
+					return undefined;
+				return { value: { kind: "message", conversation, entry: entry as EntryId }, inner: [] };
+			}
 			return areaView(inner, conversation);
 		}
+		if (first === ENTRY_SEGMENT) return undefined;
 		if (first === THING_SEGMENT || first === SIDE_SEGMENT) return areaView(segments, null);
 		return { value: MAIN, inner: segments };
 	},
@@ -84,17 +83,34 @@ export const codingRoute: RouteShape<CodingRoute> = {
 				return [SETTINGS_SEGMENT];
 			case "start":
 				return [START_SEGMENT, value.place];
-			case "plugins":
-				return [PLUGINS_SEGMENT];
 			case "side":
 				return [...conversationPrefix(value.conversation), SIDE_SEGMENT, value.part];
 			case "thing":
 				return [...conversationPrefix(value.conversation), THING_SEGMENT, value.thing];
 			case "conversation":
 				return conversationPrefix(value.conversation);
+			case "message":
+				return [...conversationPrefix(value.conversation), ENTRY_SEGMENT, String(value.entry)];
 		}
 	},
 };
+
+/** An entry can be revealed once the address resolves to the same message the session frame is drawing. */
+export function addressedMessage(session: SessionId, drawn: CodingRoute, address: Route): EntryId | undefined {
+	if (
+		drawn.kind !== "message" ||
+		address.kind !== "target" ||
+		address.target.kind !== "workspace" ||
+		address.target.workspace !== session ||
+		address.face.kind !== "app" ||
+		address.face.app !== CodingApp
+	)
+		return undefined;
+	const actual = codingRoute.parse(address.piece)?.value;
+	return actual?.kind === "message" && actual.conversation === drawn.conversation && actual.entry === drawn.entry
+		? drawn.entry
+		: undefined;
+}
 
 /**
  * A session area's focused view in `segments` (`~side/<part>/…` or `~thing/<thing>/…`, the view's own piece after it),

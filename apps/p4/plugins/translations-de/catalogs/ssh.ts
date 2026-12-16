@@ -1,7 +1,7 @@
 // German catalog for pi.ssh.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../ssh/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/ssh";
 
 export const catalog = {
 	namespace: "pi.ssh",
@@ -16,13 +16,14 @@ export const catalog = {
 		aliases: "Aus ~/.ssh/config",
 		port: "Port",
 		user: "Benutzer",
-		signIn: "Anmeldung",
+		signIn: "Wie Pi sich anmeldet",
 		signInPassword: "Passwort",
 		signInManaged: "Pis Schlüssel",
 		signInPasted: "Privaten Schlüssel einfügen",
 		signInSystem: "SSH-Einstellungen dieses Rechners",
 		password: "Passwort",
 		passwordSaved: "Passwort gespeichert.",
+		passwordEntered: "Passwort eingegeben: es wird beim Speichern hinterlegt.",
 		passwordHint: "In Pis Tresor gespeichert; wird nie wieder angezeigt.",
 		replacePassword: "Passwort ersetzen",
 		publicKey: "Öffentlicher Schlüssel",
@@ -56,6 +57,8 @@ export const catalog = {
 		factSystem: "System",
 		factHome: "Benutzerordner",
 		factRoundTrip: "Antwortzeit",
+		addressPort: (address: string, port: string) => `${address}, Port ${port}`,
+		milliseconds: (ms: string) => `${ms} ms`,
 		trust: "Diesem Schlüssel vertrauen",
 		trustNew: "Dem neuen Schlüssel vertrauen",
 		keyNew: "Erster Kontakt. Vergleiche diesen Fingerabdruck mit dem des Hosts, bevor du ihm vertraust:",
@@ -69,12 +72,15 @@ export const catalog = {
 		saveAnyway: "Trotzdem speichern",
 		saveAnywayHint:
 			"Der Test war nicht erfolgreich. Speichere trotzdem, um einen derzeit nicht erreichbaren Host hinzuzufügen.",
+		installAtTest:
+			"Pis Schlüssel wird beim Verbindungstest mit dem Passwort eingerichtet: teste vor dem Speichern, oder schalte das Einrichten aus.",
+		draftUnavailable: "Verbindung testen ist dir hier nicht möglich.",
 		nameFrom: (user: string, host: string) => `${user}@${host}`,
 		scanAgain: "Der Host hat sich geändert: Teste die Verbindung und bestätige seinen Schlüssel vor dem Speichern.",
 		noMake: "Du darfst hier keine SSH-Hosts hinzufügen.",
 		noEdit: "Du darfst diesen SSH-Host nicht ändern.",
 		systemOwnerOnly:
-			"Nur ein Eigentümer darf die SSH-Einstellungen dieses Rechners verwenden; wähle eine andere Anmeldemethode.",
+			"Nur ein Eigentümer darf die SSH-Einstellungen dieses Rechners verwenden; wähle eine andere Art, dich anzumelden.",
 		noPasswordHere:
 			"Dieser Server kann sich nicht mit einem Passwort anmelden (OpenSSH unter Windows hält keine Master-Verbindungen).",
 		notAgent: "Nur der Agent einer Sitzung, der auf diesem Rechner arbeitet, darf sich mit ihm verbinden.",
@@ -87,12 +93,12 @@ export const catalog = {
 		timedOut:
 			"Der Host hat nicht rechtzeitig geantwortet: Prüfe, ob er eingeschaltet und von diesem Rechner erreichbar ist.",
 		unreachable: "Der Host ist von diesem Rechner nicht erreichbar: Prüfe das Netzwerk und den Hostnamen.",
-		throughProxy: "Über einen Proxy erreicht: Mit der Anmeldung geprüft.",
+		throughProxy: "Über einen Proxy erreicht: Beim Anmelden geprüft.",
 		hostKeyUnknown: "Der Hostschlüssel ist noch nicht vertrauenswürdig: Teste die Verbindung und bestätige ihn.",
 		hostKeyChanged:
 			"Der Hostschlüssel hat sich seit der Bestätigung geändert: Teste die Verbindung und vertraue dem neuen Schlüssel nur, wenn du weißt, warum er sich geändert hat.",
 		signInRefused: (methods: string) =>
-			`Der Host hat die Anmeldung abgelehnt: Prüfe den Benutzer und das Passwort oder den Schlüssel. Der Host bietet an: ${methods}.`,
+			`Anmelden beim Host ist fehlgeschlagen: Prüfe den Benutzer und das Passwort oder den Schlüssel. Der Host bietet an: ${methods}.`,
 		noDaemon: (system: string) =>
 			`Pi kann auf dem System dieses Hosts (${system}) nicht laufen: Dieses Pi hat keinen passenden pi-env-Daemon.`,
 		noAgent:
@@ -100,17 +106,19 @@ export const catalog = {
 		connectFailed: "Die Verbindung zum Host ist fehlgeschlagen: Die Details enthalten die Meldung von ssh.",
 		backgrounded: "ssh wechselte in den Hintergrund, statt die Verbindung zu halten: Teste erneut.",
 		needsJump:
-			"Die SSH-Einstellungen dieses Rechners erreichen den Host über einen Jump-Host oder Proxy: Nur ein Eigentümer darf das mit den SSH-Einstellungen dieses Rechners als Anmeldung verwenden.",
+			"Die SSH-Einstellungen dieses Rechners erreichen den Host über einen Jump-Host oder Proxy: Nur ein Eigentümer darf das verwenden und sich dabei mit den SSH-Einstellungen dieses Rechners anmelden.",
 		credentialsAgain:
 			"Ein neuer Host, Port oder Hostschlüssel erfordert das Passwort oder den Schlüssel erneut: Gib es bei der Änderung ein.",
 		savedElsewhere:
-			"Die gespeicherte Anmeldung wird nur am gespeicherten Host und Port getestet: Speichere die neue Adresse mit einer neuen Anmeldung oder gib eine zum Testen ein.",
+			"Das gespeicherte Passwort oder der gespeicherte Schlüssel wird nur am gespeicherten Host und Port getestet: Speichere die neue Adresse mit einem neuen Passwort oder Schlüssel oder gib einen zum Testen ein.",
 		tooManyStaged: "Zu viele geheime Werte warten: Erstelle oder speichere zuerst etwas oder warte ein paar Minuten.",
 		refusedBefore:
-			"Der Host hat diese Anmeldung bereits abgelehnt: Pi versucht es erst wieder, wenn sich die Anmeldung oder Adresse ändert.",
+			"Anmelden beim Host auf diese Weise ist schon einmal fehlgeschlagen: Pi versucht es erst wieder, wenn sich Passwort, Schlüssel oder Adresse ändern.",
 		details: "Details",
 		duplicateKeyType:
 			"Zwei vertrauenswürdige Schlüssel desselben Typs: Bestätige die Schlüssel, die der Host jetzt präsentiert.",
 		testTimedOut: "Der Test hat zu lange gedauert und wurde angehalten: Teste erneut.",
+		notOnWindows:
+			"SSH-Hosts sind unter Windows noch nicht verfügbar: Pi Roam on Windows is in progress (ERNDL-1059).",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

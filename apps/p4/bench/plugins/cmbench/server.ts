@@ -16,12 +16,12 @@ import {
 	type P4Principal,
 	type Reference,
 	type SessionId,
-	SessionWorkspace,
 	type Source,
 	sessionOf,
 	until,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { CmBench } from "./contract.ts";
 import { cmbenchPlugin } from "./plugin.ts";
 

@@ -1,10 +1,10 @@
-// One page attached to a terminal through the attach socket (`socket-protocol.ts`): the screen first (a snapshot),
-// then live output under flow control, the page's input, acknowledgements, resizes and colors. `sent` and `acked`
-// count every binary byte of this socket from 0, snapshots included (`socket-protocol.ts`, "Acks"). A viewer with more than `OUTPUT_WINDOW` unacknowledged output after its
-// latest snapshot is behind: it gets no more output (the headless terminal alone follows the program), and once its
-// acknowledgements catch up it gets a fresh snapshot instead of what it missed, so a flood costs a slow page one screen,
-// never a buffer without bound. A snapshot never counts against the window: a screen with colored scrollback can be
-// larger than it, and counting it would mark the viewer behind at once, every catch-up sending it again.
+// One page attached to a terminal through the attach socket (`socket-protocol.ts`).
+// `sent` and `acked` count every binary byte of this socket from 0, snapshots included (`socket-protocol.ts`, "Acks").
+// A viewer with more than `OUTPUT_WINDOW` unacknowledged output after its latest snapshot is behind: it gets no more
+// output (the headless terminal alone follows the program), and once its acknowledgements catch up it gets a fresh
+// snapshot instead of what it missed, so a flood costs a slow page one screen, never a buffer without bound. A snapshot
+// never counts against the window: a screen with colored scrollback can be larger than it, and counting it would mark
+// the viewer behind at once, every catch-up sending it again.
 
 import { checkValue } from "@earendil-works/p4/v1";
 import type { WebSocketHandle } from "@earendil-works/p4/v1/server";
@@ -38,13 +38,16 @@ export class Viewer implements ViewerSink {
 		this.#terminal = terminal;
 	}
 
-	/** Starts: the screen, then live output (or the end, for an ended program); stops when the socket closes. */
+	/**
+	 * Starts: the screen, then live output (or the end, for an ended program: once its screen came back from the machine
+	 * after a restart, the replay resyncing it); stops when the socket closes.
+	 */
 	start(): void {
 		this.#socket.on("message", (data, binary) => this.#receive(toBytes(data), binary));
 		this.#socket.once("close", () => this.stop());
 		this.resync();
 		const { run } = this.#terminal.row;
-		if (run.kind === "ended") {
+		if (run.kind === "ended" && !this.#terminal.replayPending) {
 			this.end(run.exitCode);
 			return;
 		}
@@ -80,6 +83,8 @@ export class Viewer implements ViewerSink {
 	}
 
 	end(exitCode: number | null): void {
+		// Output skipped while behind would be lost for good: the final screen whole first.
+		if (this.#behind) this.resync();
 		this.stop();
 		this.#send({ type: "ended", exitCode });
 		this.#socket.close(CLOSE_ENDED, "ended");

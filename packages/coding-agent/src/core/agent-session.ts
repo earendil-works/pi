@@ -740,6 +740,34 @@ export class AgentSession {
 	private _installAgentToolHooks(): void {
 		this.agent.beforeToolCall = (context) => this._beforeToolCall(context);
 		this.agent.afterToolCall = (context) => this._afterToolCall(context);
+		this.agent.missingToolError = (toolCall) => this._directCallError(toolCall.name);
+	}
+
+	/**
+	 * The error text of the model's call of `name`, a tool the turn does not have: the first answer of the active tools'
+	 * `directCallError`, with the loadout as it is now. Undefined: the loop's `Tool <name> not found`.
+	 */
+	private _directCallError(name: string): string | undefined {
+		// The registered tools: the agent's carry the descriptions `prepareLoadout` replaced.
+		const tools = this.getActiveToolNames().flatMap((active) => this._toolRegistry.get(active) ?? []);
+		let loadout: ToolLoadout | undefined;
+		for (const tool of tools) {
+			const entry = this._toolDefinitions.get(tool.name);
+			if (!entry?.definition.directCallError) continue;
+			loadout ??= this._toolLoadout(tools);
+			try {
+				const error = entry.definition.directCallError(name, loadout);
+				if (error !== undefined) return error;
+			} catch (error) {
+				this._extensionRunner.emitError({
+					extensionPath: entry.sourceInfo.path,
+					event: "direct_call_error",
+					error: error instanceof Error ? error.message : String(error),
+					stack: error instanceof Error ? error.stack : undefined,
+				});
+			}
+		}
+		return undefined;
 	}
 
 	/** `tool_call` handlers. `parentToolCallId` is set for calls another tool made. */
@@ -1591,6 +1619,16 @@ export class AgentSession {
 		return { id, name, provider };
 	}
 
+	/**
+	 * The live base prompt options, set to name the model the next request goes to. A model switch does not rebuild
+	 * them, so `before_agent_start` and `getSystemPromptOptions()` would otherwise show the model of the last rebuild,
+	 * and a prompt an extension builds from them would send it.
+	 */
+	private _currentBaseSystemPromptOptions(): NormalizedBuildSystemPromptOptions {
+		this._baseSystemPromptOptions.model = this._promptModel();
+		return this._baseSystemPromptOptions;
+	}
+
 	/** Current retry attempt (0 if not retrying) */
 	get retryAttempt(): number {
 		return this._retryAttempt;
@@ -1692,6 +1730,18 @@ export class AgentSession {
 		});
 	}
 
+	/** The session's tools as `prepareLoadout` and `directCallError` see them, with `declared` the active tools. */
+	private _toolLoadout(declared: AgentTool[]): ToolLoadout {
+		return {
+			declared,
+			callable: this._getCallableTools(new Set(declared.map((tool) => tool.name))),
+			registered: [...this._toolRegistry.values()],
+			getExposure: (name) => this._getToolExposure(name),
+			getNamespace: (name) => this._toolDefinitions.get(name)?.definition.namespace,
+			getPromptGuidelines: (name) => this._toolPromptGuidelines.get(name) ?? [],
+		};
+	}
+
 	/**
 	 * Set the agent's tools for the given active tool names and return them. The active tools are
 	 * the registered, non-hidden ones; they are declared to the model. Active tools with a
@@ -1715,14 +1765,7 @@ export class AgentSession {
 		const hidden = new Set<string>();
 		let declared = tools;
 		if (hooks.length > 0) {
-			const loadout: ToolLoadout = {
-				declared: tools,
-				callable: this._getCallableTools(new Set(tools.map((tool) => tool.name))),
-				registered: [...this._toolRegistry.values()],
-				getExposure: (name) => this._getToolExposure(name),
-				getNamespace: (name) => this._toolDefinitions.get(name)?.definition.namespace,
-				getPromptGuidelines: (name) => this._toolPromptGuidelines.get(name) ?? [],
-			};
+			const loadout = this._toolLoadout(tools);
 			const descriptions = new Map<string, string>();
 			for (const { definition, sourceInfo } of hooks) {
 				try {
@@ -2053,7 +2096,7 @@ export class AgentSession {
 		}
 
 		const selectedToolsBefore = this._baseSystemPromptOptions.selectedTools;
-		const result = await this._extensionRunner.emitBeforeAgentStart(trigger, this._baseSystemPromptOptions);
+		const result = await this._extensionRunner.emitBeforeAgentStart(trigger, this._currentBaseSystemPromptOptions());
 		// Handlers may edit event.systemPromptOptions.selectedTools or call setActiveTools(),
 		// which updates the live loadout instead. An explicit edit wins; otherwise the live
 		// loadout is authoritative, so a setActiveTools() call is not undone here.
@@ -3700,7 +3743,7 @@ export class AgentSession {
 					})();
 				},
 				getSystemPrompt: () => this.systemPrompt,
-				getSystemPromptOptions: () => this._baseSystemPromptOptions,
+				getSystemPromptOptions: () => this._currentBaseSystemPromptOptions(),
 				executeTool: (callerId, name, args, options) => this._executeNestedToolCall(callerId, name, args, options),
 				getCallableTools: () => this._getCallableTools(),
 			},

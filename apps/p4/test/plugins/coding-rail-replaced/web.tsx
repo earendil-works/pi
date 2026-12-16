@@ -3,7 +3,8 @@
 // sections over the model it is given (the rows through `RailRowView`, as the built-in Places would).
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { Components, componentOf, type RailModel, RailView } from "@earendil-works/p4/v1/web";
+import { Components, componentOf } from "@earendil-works/p4/v1/web";
+import { type RailModel, RailView } from "@earendil-works/p4/v1/web/coding";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })]);
@@ -13,7 +14,7 @@ export default defineFacet((_host, self) => {
 function MyRail({ model }: { readonly model: RailModel }) {
 	return (
 		<nav data-test-my-rail={model.root}>
-			{model.sections.map(({ id, Section }) => (
+			{model.sections.map(({ id, section: Section }) => (
 				<section data-test-my-section={id} key={id}>
 					<Section model={model} root={model.root} />
 				</section>

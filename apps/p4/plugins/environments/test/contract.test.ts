@@ -2,12 +2,14 @@
 // plain status and two ticks giving no member, Use for people and Work for agents, with Everyone's Use and the Agents'
 // Work as default ticks and nothing for a share's guests; This device implements it with no tick and no data of its
 // own, made only by its plugin as its one thing in Pi; another plugin's machine kind adds its own tick beside the
-// interface's.
+// interface's. The machine picker's list and the keeper change their declaration only with their version.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MachineV1, memberNames, ThisDevice, ticksOf } from "@earendil-works/p4/v1";
-import { TestBox } from "./test-machine.ts";
+import { memberNames, ticksOf } from "@earendil-works/p4/v1";
+import { TestBox } from "../../../test/test-machine.ts";
+import { Machines, MachineV1, ThisDevice } from "../contract.ts";
+import { MachineKeeper } from "../own.server.ts";
 
 /** A contract's ticks: name, label key, audience as the kind records it, what it gives (sorted). */
 const ticks = (Kind: typeof ThisDevice | typeof TestBox) =>
@@ -63,5 +65,20 @@ describe("another plugin's machine kind", () => {
 		]);
 		assert.deepEqual(rungsOf(TestBox.info.atLeast).use, ["participant", "participant"]);
 		assert.deepEqual(rungsOf(TestBox.info.atLeast).work, ["viewer", "viewer"]);
+	});
+});
+
+// The keeper's version 3: a machine's id checked as `MachineId` (1 to 200 characters), where version 2 took any text;
+// its version 4: its `home` a placed folder of either system (`FolderPath`), and `place`. The list's version 4: a list
+// by folded name (a row's `sortName`), where version 3 was a plain array in id order.
+describe("the machine picker's list and the keeper", () => {
+	it("change their declaration only with their version", () => {
+		assert.deepEqual(
+			[Machines, MachineKeeper].map(({ name, version, fingerprint }) => [name, version, fingerprint]),
+			[
+				["pi.environments.machines", 4, "8b5d2d81354f9170"],
+				["pi.environments.keeper", 4, "5c9d4f29f9d9ef78"],
+			],
+		);
 	});
 });

@@ -1,9 +1,8 @@
-// What a conversation is doing right now, kept apart from its committed rows (the performance rule: a token never
-// rebuilds rows): Durable's `pi.live` (the streaming answer, the tool slots with running output, the run, compactions,
-// a failed run) and `pi.inbox` (queued inputs), cut into slices a component subscribes to by key. A new view value
-// marks only the slices whose object changed (the page's replica shares unchanged subtrees, so one identity comparison
-// per slice), and listeners hear of them once per frame, however fast the values come: a token re-renders the streaming
-// answer alone, a slot's output its card alone.
+// What a conversation is doing right now (Durable's `pi.live` and `pi.inbox`), in slices a component subscribes to.
+// Kept apart from the committed rows: a token never rebuilds rows. A new view value marks only the slices whose object
+// changed (the page's replica shares unchanged subtrees: one identity comparison per slice), and listeners hear of them
+// once per frame, however fast the values come: a token re-renders the streaming answer alone, a slot's output its card
+// alone.
 
 import type { LiveState } from "@earendil-works/p4/v1/web";
 
@@ -76,7 +75,7 @@ export class LiveStore {
 	#shown: LiveSlices = IDLE;
 	/** The newest slices, shown at the next flush. */
 	#next: LiveSlices = IDLE;
-	#live: unknown;
+	#live: LiveState | undefined;
 	#inbox: unknown;
 	readonly #dirty = new Set<SliceKey>();
 	readonly #listeners = new Map<SliceKey, Set<() => void>>();
@@ -90,20 +89,27 @@ export class LiveStore {
 	set(docs: Readonly<Record<string, unknown>>): void {
 		const live = docs["pi.live"] as LiveState | undefined;
 		const inbox = docs["pi.inbox"] as { readonly items?: readonly QueuedInput[] } | undefined;
-		if (live === this.#live && inbox === this.#inbox) return;
+		const prior = this.#live;
+		if (live === prior && inbox === this.#inbox) return;
 		this.#live = live;
 		this.#inbox = inbox;
 		const before = this.#next;
 		const tools = live?.tools;
 		const nestedTools = live?.nestedTools;
+		// Slots whose array is the one before (an inbox change, another part of `pi.live`) are not walked again.
 		const next: LiveSlices = {
 			answer: live?.generation?.message,
 			busy: live?.run !== undefined,
 			failure: live?.runFailure,
 			compactions: live?.compactions,
 			queued: inbox?.items ?? NO_QUEUED,
-			slots: tools === undefined ? NO_SLOTS : slotsOf(tools, before.slots),
-			nested: nestedTools === undefined ? NO_NESTED : nestedOf(nestedTools, before.nested),
+			slots: tools === prior?.tools ? before.slots : tools === undefined ? NO_SLOTS : slotsOf(tools, before.slots),
+			nested:
+				nestedTools === prior?.nestedTools
+					? before.nested
+					: nestedTools === undefined
+						? NO_NESTED
+						: nestedOf(nestedTools, before.nested),
 		};
 		this.#next = next;
 		for (const key of ["answer", "busy", "failure", "compactions", "queued", "slots", "nested"] as const) {
@@ -126,18 +132,21 @@ export class LiveStore {
 			listeners = new Set();
 			this.#listeners.set(key, listeners);
 		}
-		listeners.add(listener);
+		// One entry per subscription, so the same function subscribed twice hears until both end.
+		const entry = () => listener();
+		listeners.add(entry);
 		return () => {
-			listeners.delete(listener);
+			if (!listeners.delete(entry)) return;
 			if (listeners.size === 0) this.#listeners.delete(key);
 		};
 	}
 
 	/**
-	 * Settles what is pending at once (the conversation's page parts are gone, the frame is no longer waited for): a
-	 * part that comes back reads the newest slices, even when the next view's documents are the same objects.
+	 * Settles what is pending at once, without waiting for the frame: the first view's slices show with its rows, and
+	 * a part that comes back after the last one went reads the newest slices, even when the next view's documents are
+	 * the same objects.
 	 */
-	close(): void {
+	settle(): void {
 		if (this.#cancel === undefined) return;
 		this.#cancel();
 		this.#flush();
@@ -174,7 +183,10 @@ function slotsOf(tools: readonly LiveSlot[], before: ReadonlyMap<string, LiveSlo
 	return new Map(tools.map((slot) => [slot.callId, slot]));
 }
 
-/** The nested slots by the calling call's id, each group kept as it was when none of its slots changed. */
+/**
+ * The nested slots by the calling call's id, each group kept as it was when none of its slots changed, and `before`
+ * itself when every group was.
+ */
 function nestedOf(
 	slots: readonly LiveNestedSlot[],
 	before: ReadonlyMap<string, readonly LiveNestedSlot[]>,
@@ -186,11 +198,15 @@ function nestedOf(
 		else group.push(slot);
 	}
 	const kept = new Map<string, readonly LiveNestedSlot[]>();
+	let same = grouped.size === before.size;
 	for (const [parent, group] of grouped) {
 		const old = before.get(parent);
-		kept.set(parent, old !== undefined && sameItems(old, group) ? old : group);
+		const groupKept = old !== undefined && sameItems(old, group) ? old : group;
+		if (groupKept !== old) same = false;
+		kept.set(parent, groupKept);
 	}
-	return kept;
+	// Every group kept: the map before itself, so the `nested` slice is unchanged (no listener hears of it).
+	return same ? before : kept;
 }
 
 /** Marks `prefix + id` dirty for every id whose value differs between `before` and `next`. */

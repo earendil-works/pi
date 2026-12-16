@@ -2,8 +2,10 @@
 // `plugins`), of a root of its own, so it reaches p4 only through its API, as a third party's plugin does.
 
 import { spawn } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { constants, type NodeGCPerformanceDetail, type PerformanceEntry, PerformanceObserver } from "node:perf_hooks";
-import { constant, contribute, defineFacet, type Writable } from "@earendil-works/p4/v1";
+import { constant, contribute, defineFacet, sleep, until, type Writable } from "@earendil-works/p4/v1";
 import { CodemodeSandbox, createModels, loadProvider, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { Probe } from "./contract.ts";
 import { bedrockPayload, oauthAsks } from "./late-loads.ts";
@@ -12,8 +14,21 @@ import { probePlugin } from "./plugin.ts";
 export default defineFacet((host) => {
 	let busy: Writable<number> | undefined;
 	contribute(host, probePlugin.id("busy"), (self) => {
+		const runtime = self.registry(WorkerRuntime);
 		busy = self.writable(0);
 		self.contribute(WorkerBusy, busy);
+		// Tell the test when only WorkerBusy kept this process alive past the idle time. An arriving hold
+		// or call changes activity's snapshot, so start counting again if it wasn't quiet throughout.
+		self.on(busy, async ({ value }, ctx) => {
+			if (value === 0) return;
+			const { host, idleMs, dir } = runtime.value;
+			for (;;) {
+				const quiet = await until(host.activity, (a) => a.references + a.calls + a.jobs + a.lingering === 0, ctx);
+				await sleep(2 * idleMs, ctx);
+				if (host.activity.value === quiet) break;
+			}
+			await writeFile(join(dir, `busy-${process.pid}`), "");
+		});
 	});
 	// Whoever reaches the worker passed the route's admission (`SessionAccess`): the probe admits every caller.
 	host.serve(Probe, (_params, _principal, self) => {
@@ -26,6 +41,11 @@ export default defineFacet((host) => {
 			},
 			crash: async () => {
 				setImmediate(() => process.exit(1));
+				return null;
+			},
+			unlink: async () => {
+				// After this call returned: its answer may or may not reach the server before the channel closes.
+				setImmediate(() => process.disconnect());
 				return null;
 			},
 			vanish: async () => {

@@ -1,15 +1,25 @@
-// The machines (target §7, §14): the interface `pi.environments.machine` (`MachineV1`), which every
-// machine kind implements, and this plugin's own kind, This device (`pi.environments.this-device`), the
-// machine p4 runs on. A machine has a plain `status`; people use it with Use (start sessions there, later reach its
-// files and terminals), the agents run commands there with Work, neither giving a member. A new link starts with Use
-// for everyone there and Work for the agents; a share's guests get nothing (things-decisions 126). This device has no
-// data and no tick of its own: the things layer makes its one thing in Pi. `Machines { workspace }` is the machine
-// picker's projection: the machines a caller is let in on there, whole, each with whether the machine rule lets them
-// use it and whether the agents may work there. Data only: every facet imports it, and `/v1` promises it.
+// The machines (target §7, §14): the machine interface (`MachineV1`) and This device, the machine p4 runs on.
+// Use (people) and Work (agents) give no member. A new link starts with Use for everyone there and Work for the agents;
+// a share's guests get nothing.
+// Data only (`@earendil-works/p4/v1/environments`): every facet imports it.
 
-import { arr, bool, type IdOf, obj, oneOf, participant, Server, str, viewer, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	bool,
+	type IdOf,
+	listOf,
+	obj,
+	oneOf,
+	participant,
+	Server,
+	str,
+	viewer,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** Whether a machine can be used now. */
 export const MachineStatus = oneOf("ready", "unavailable");
@@ -35,8 +45,21 @@ export const MachineV1 = environmentsPlugin.interface("machine", {
 	},
 });
 
+/**
+ * A machine's fetch: a standard `fetch` whose requests leave from the machine, so they reach what only the machine
+ * reaches (a server on its `localhost`, one inside a network it is on). This device's is the plain fetch; a machine
+ * reached through pi-env sends them through `pi-env http` there. Generic: it knows HTTP, nothing on top of it.
+ */
+export type MachineFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+/** The plain fetch as a `MachineFetch` (This device's, the server's own), called without a receiver. */
+export const plainFetch: MachineFetch = (input, init) => fetch(input, init);
+
 /** A machine's id: a thing of any kind implementing `pi.environments.machine`. */
 export type MachineId = IdOf<typeof MachineV1>;
+
+/** A machine's id at the wire: what params and arguments naming a machine take. */
+export const MachineId = str<MachineId>({ min: 1, max: 200 });
 
 /** This device: the machine p4 runs on, one per Pi, made by this plugin in Pi (made again if deleted). */
 export const ThisDevice = environmentsPlugin.thing("this-device", {
@@ -49,29 +72,32 @@ export const ThisDevice = environmentsPlugin.thing("this-device", {
 });
 
 /**
- * A machine as the picker shows it: its id (`machine`) and name, whether the machine rule lets the caller use it there
- * (`usable`), whether the agents may work there (`agentsWork`: a new session's own agents' answer there, their rung
- * giving Work), and its status as the keeper last saw it (`unavailable`: offline, after a failed connect).
+ * A machine as the picker shows it: its id (`machine`) and name, the name folded (`sortName`, `foldName`: the list's
+ * order), whether the machine rule lets the caller use it there (`usable`), whether the agents may work there
+ * (`agentsWork`: a new session's own agents' answer there, their rung giving Work), and its status as the keeper last
+ * saw it (`unavailable`: offline, after a failed connect).
  */
 export const MachineRow = obj({
-	machine: str<MachineId>(),
+	machine: MachineId,
 	name: str(),
+	sortName: str(),
 	usable: bool(),
 	agentsWork: bool(),
 	status: MachineStatus,
 });
 
 /**
- * The machines a caller is let in on in `workspace`, of every kind implementing
- * `pi.environments.machine`, whole and live, in id order (`useMachines` sorts them by name). For a
- * person or an agent present in `workspace`.
+ * The machines a caller is let in on in `workspace`, of every kind implementing `pi.environments.machine`: a whole
+ * list, live, by folded name, then id (a machine's status or name changing tells its row alone). For a person or an
+ * agent present in `workspace`.
  */
 export const Machines = environmentsPlugin.remote("machines", {
-	// 2: a row's `status`.
-	version: 2,
+	// 2: a row's `status`. 3: a row's `machine` checked as `MachineId` (1 to 200 characters). 4: `machines` a list by
+	// name, a row's `sortName`.
+	version: 4,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
 	admission: obj({}),
-	state: { machines: arr(MachineRow) },
+	state: { machines: listOf(MachineRow) },
 });

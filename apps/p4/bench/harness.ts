@@ -24,7 +24,7 @@
 //   bench's stand-ins: the real coding tools (ERNDL-1268, landed without joining it) and a subagent tool (ERNDL-1266)
 //   are still to join it.
 // A quick run (`P4_BENCH_QUICK=1`) applies 100 times and starts 3 workers per fleet instead of 1,000 and 10.
-// Run from apps/p4, with Node 26, through heavy.sh bench:
+// Run from apps/p4, with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/harness.ts [--release <dir>]
 
 import { execFile, spawn } from "node:child_process";
@@ -38,14 +38,9 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { agentTool, BACKGROUND_CONTEXT as context, plugin, type TableItem } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	createRegistry,
-	defineTool,
-	type HarnessEffects,
-	type Holding as Held,
-	type HeldThing,
-	type ThingHarness,
-} from "@earendil-works/p4/v1/worker";
+import { createRegistry } from "@earendil-works/p4/v1/worker";
+import type { HarnessEffects, Holding as Held, HeldThing, ThingHarness } from "@earendil-works/p4/v1/worker/harness";
+import { defineTool } from "@earendil-works/p4/v1/worker/harness";
 import { obj } from "@earendil-works/pi-schema";
 import { build } from "esbuild";
 import { AgentParts } from "../plugins/harness/agent-parts.ts";

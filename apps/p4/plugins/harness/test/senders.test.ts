@@ -6,17 +6,12 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, INPUT_ENTRY, obj, plugin, untilAborted } from "@earendil-works/p4/v1";
-import {
-	defineTool,
-	fauxAssistantMessage,
-	fauxText,
-	fauxToolCall,
-	type OpenHarness,
-	type SubmissionId,
-	section,
-} from "@earendil-works/p4/v1/worker";
+import { BACKGROUND_CONTEXT as context, obj, plugin, untilAborted } from "@earendil-works/p4/v1";
+import { fauxAssistantMessage, fauxText, fauxToolCall, type SubmissionId, section } from "@earendil-works/p4/v1/worker";
 import type { EntryRecord } from "@earendil-works/pi-durable";
+import { INPUT_ENTRY } from "../contract.ts";
+import type { OpenHarness } from "../contract.worker.ts";
+import { defineTool } from "../harness-part.ts";
 import { SENDERS_TEXT } from "../senders.ts";
 import {
 	FAUX,
@@ -67,7 +62,7 @@ const heldWorld = () =>
 			partFacet("test.held", Held, () => ({
 				// A namespace, so code mode has a section to order after.
 				description: "Held things.",
-				prompt: section("held", () => "A part's section."),
+				prompt: [section("held", () => "A part's section.")],
 				tools: [waitTool],
 			})),
 		],

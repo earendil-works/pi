@@ -1,7 +1,8 @@
 // The server tests' world (test code): p4's real server with a project and a session working in a folder of the
 // case's own on This device, the owner and other people, `Terminals` held as one of them, the attach socket opened as a
 // browser opens it, and the end of every kept terminal the case left on this machine (they outlive the server). The
-// shells are `/bin/sh`: a prompt the cases can wait for.
+// shells are `/bin/sh`: a prompt the cases can wait for. A file whose cases share one server (`terminalsServer`)
+// gives each case a session of its own there (`sessionOn`), ended by `leave`, the server by `closeServer`.
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -11,35 +12,24 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type MachineId,
+	type FolderPath,
 	type P4Principal,
 	type Reference,
 	type SessionId,
-	SessionWorkspace,
 	type SignInId,
 	sessionOf,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	type ApplyResult,
-	Connection,
-	closeTerminal,
-	listTerminals,
-	OneThing,
-	piEnvDaemons,
-	SignIns,
-	WebSocket,
-} from "@earendil-works/p4/v1/server";
-import { ids, owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { Project } from "../../coding/contract.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY, type Person } from "../../things/test/kind-server.ts";
-import { Terminals, TerminalTools } from "../contract.ts";
-import { terminalsPlugin } from "../plugin.ts";
+import { Project } from "@earendil-works/p4/v1/coding";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { type ApplyResult, OneThing, WebSocket } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ids, owner, person, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { BY, type Person } from "../../../test/things/kind-server.ts";
+import { type TerminalPlace, Terminals, TerminalTools } from "../own.ts";
+import { closeTerminalTest, keptOf } from "./kept-terminals.ts";
 
 /** A server with a session working in `dir` on This device. */
 export type World = {
@@ -62,15 +52,37 @@ const SHELL = "/bin/sh";
  * a copy of the built-in plugins, which `reloadPlugin` edits and applies.
  */
 export async function world(options: { readonly copy?: boolean } = {}): Promise<World> {
-	process.env.SHELL = SHELL;
-	process.env.ENV = "";
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-terminals-")));
+	const dir = await caseFolder();
 	const copy = options.copy === true ? join(dir, "built-in") : undefined;
 	if (copy !== undefined) await cp(PLUGINS, copy, { recursive: true });
-	const server = await testServer(copy === undefined ? {} : { builtIn: copy }, context);
+	return sessionOn(await terminalsServer(copy), { dir, copy });
+}
+
+/** A server whose daemon's shells are `/bin/sh`, on the copy of the built-in plugins at `copy` if given. */
+export function terminalsServer(copy?: string): Promise<TestServer> {
+	process.env.SHELL = SHELL;
+	process.env.ENV = "";
+	return testServer(copy === undefined ? {} : { builtIn: copy }, context);
+}
+
+/** A new folder of a case's own, resolved. */
+async function caseFolder(): Promise<string> {
+	return realpath(await mkdtemp(join(tmpdir(), "p4-terminals-")));
+}
+
+/**
+ * A project and a session on `server` working in a folder of their own on This device: `at.dir`, else a new one; `at.copy`
+ * the copy of the built-in plugins `server` runs, if it runs one.
+ */
+export async function sessionOn(
+	server: TestServer,
+	at: { readonly dir?: string; readonly copy?: string | undefined } = {},
+): Promise<World> {
+	const dir = at.dir ?? (await caseFolder());
+	const copy = at.copy;
 	const made = await server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
-		const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+		const things = await thingsStore(server.host, ctx);
+		const pi = things.pi;
 		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
 		// This device's one thing implements the machine interface.
 		const device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
@@ -106,47 +118,38 @@ export async function reloadPlugin(w: World): Promise<ApplyResult> {
  * closed, its folder removed.
  */
 export async function done(w: World): Promise<void> {
-	const pi = await w.server.host.root(async (ctx) => (await ctx.get(ThingsStore, {})).pi({}, ctx), context);
 	try {
+		await closeTerminalTest(w.pi, w.server);
 		assert.deepEqual(w.server.errors, []);
-		await w.server.close(context);
 	} finally {
-		await killKept(pi);
 		await rm(w.dir, { recursive: true, force: true });
 	}
 }
 
-/** Kills the kept terminals of Pi `pi`'s scope on this machine, through a daemon of the test's own. */
-export async function killKept(pi: WorkspaceId): Promise<void> {
-	const connection = new Connection({ command: [daemon()] });
+/**
+ * Ends a case on a server its file's cases share: nothing reported in the background so far, its folder removed. Its
+ * terminals run on until the server's end (`closeServer`).
+ */
+export async function leave(w: World): Promise<void> {
 	try {
-		const scope = scopeOf(pi);
-		for (const { id } of await listTerminals(connection, scope)) await closeTerminal(connection, scope, id);
+		assert.deepEqual(w.server.errors, []);
 	} finally {
-		connection.close();
+		await rm(w.dir, { recursive: true, force: true });
 	}
 }
 
-/** The kept terminals of Pi `pi` on this machine, as a daemon of the test's own lists them. */
-export async function keptOf(pi: WorkspaceId): Promise<Awaited<ReturnType<typeof listTerminals>>> {
-	const connection = new Connection({ command: [daemon()] });
-	try {
-		return await listTerminals(connection, scopeOf(pi));
-	} finally {
-		connection.close();
-	}
+/** Ends a server its file's cases shared: every kept terminal its Pi left on this machine killed, nothing reported. */
+export async function closeServer(server: TestServer): Promise<void> {
+	const { pi } = await thingsStore(server.host, context);
+	await closeTerminalTest(pi, server);
+	assert.deepEqual(server.errors, []);
 }
 
-/** The kept terminals' scope of Pi `pi` (the host's). */
-export function scopeOf(pi: WorkspaceId): string {
-	return `${terminalsPlugin.id("kept")}:${pi}`;
-}
-
-/** This machine's daemon: the tests need one. */
-function daemon(): string {
-	const found = piEnvDaemons().local;
-	assert.ok(found !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
-	return found;
+/** The kept terminals of `w`'s session (on a shared server, the other cases' run beside them in the Pi's scope). */
+export async function keptIn(w: World): Promise<Awaited<ReturnType<typeof keptOf>>> {
+	const ofSession = (tag: unknown) =>
+		(tag as { readonly owner?: { readonly session?: string } } | null)?.owner?.session === w.session;
+	return (await keptOf(w.pi)).filter(({ tag }) => ofSession(tag));
 }
 
 /** A person put into the project, Editor there (Use on Pi's This device, as a project's Editor has it). */
@@ -160,7 +163,7 @@ export function someone(w: World, name: string): Promise<Person> {
  */
 export async function use(w: World, who: Person, gives: boolean): Promise<void> {
 	await w.server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
+		const things = await thingsStore(w.server.host, ctx);
 		const party = { kind: "person", person: who.person } as const;
 		const role = gives ? "participant" : "viewer";
 		await things.setRole({ workspace: w.session, party, role, source: BY, by: BY }, ctx);
@@ -236,4 +239,9 @@ export async function attachTo(w: World, url: string): Promise<Attached> {
 		socket.once("error", reject);
 	});
 	return { socket, messages, text: () => bytes.join(""), closed };
+}
+
+/** Where `w`'s session works: its folder on This device, a place to open a terminal at. */
+export function here(w: World): TerminalPlace {
+	return { machine: w.device, folder: w.dir as FolderPath };
 }

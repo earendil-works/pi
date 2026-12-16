@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.auth",
+	"title": "Sign-in methods",
+	"description": "Sign-in flows with external services: attempts and their forms, and browser returns caught on Pi's own callback.",
+	"icon": "key",
+	"requires": ["pi.secrets"]
+}

@@ -1,17 +1,13 @@
-// A sign-in link's page (the owner link's and invite links'): its script posts the token from the URL's fragment (never
-// sent to a server by the browser itself) to the provider's route, keeps the sign-in token it answers in `localStorage`
-// (origin-scoped: scheme, host and port; no cookie) and opens the place it answers. An invite link's page asks a
-// newcomer their name first, when the route answers that it asks. Both pages post with the browser's kept sign-in as
-// a bearer token: a refused link answers the name of the person the browser is still signed in as, and the page then
-// says so, names Pi's own address for next time and offers to continue to Pi (`/`), so nobody asks for a fresh link
-// they don't need. The page is plain HTML before any sign-in (no page bundle), so it links the page's own stylesheets
-// (its fonts and the brand's tokens, the stable files every page of p4 links) and the provider's `link.css`
-// (`linkStylesheet`), which sets it in Elanor's tokens: the CSP allows stylesheets only from the origin, no inline
-// style.
+// A sign-in link's page (the owner link's and invite links'): posts the URL fragment's token, keeps the sign-in token.
+// The token rides in the fragment, never sent to a server by the browser itself; the sign-in token is kept in
+// `localStorage` (origin-scoped, no cookie). The page posts with the browser's kept sign-in as a bearer token, so a
+// refused link names the person still signed in and offers Pi (`/`): nobody asks for a fresh link they don't need.
+// It is plain HTML before any sign-in (no page bundle), so it links the page's own stylesheets and the provider's
+// `link.css`: the CSP allows stylesheets only from the origin, no inline style.
 
 import { type Ctx, type P4Principal, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/p4/v1/server";
-import { type RefusalReason, ThingsStore } from "../things/contract.server.ts";
+import { People, type RefusalReason } from "@earendil-works/p4/v1/server";
 import { messages } from "./messages.ts";
 
 /** The page's storage key, as script text. */
@@ -19,14 +15,17 @@ const STORAGE = JSON.stringify(SIGN_IN_STORAGE);
 
 /**
  * The owner link's page at `path`: its script (the response's nonce) posts the fragment's token there, keeps the
- * sign-in token the answer brings and opens the place the answer names.
+ * sign-in token the answer brings and opens the place the answer names; a refusal says the link is used up, a request
+ * that got no answer to read says to try again.
  */
 export function linkPage(path: string, nonce: string): string {
 	return page(nonce, "", [
 		...prelude(path),
 		`const done = (answer) => { if (answer?.token) localStorage.setItem(${STORAGE}, answer.token);`,
 		"  if (answer?.open) { location.replace(answer.open); return; }",
-		`  status.textContent = ${JSON.stringify(messages("linkUsed"))}; still(answer); };`,
+		// No answer: the request failed (the network, the server), so the link may still be good.
+		"  status.textContent = answer === undefined",
+		`    ? ${JSON.stringify(messages("linkFailed"))} : ${JSON.stringify(messages("linkUsed"))}; still(answer); };`,
 		"post({ token }).then(done);",
 	]);
 }
@@ -102,9 +101,7 @@ export async function signedInPerson(ctx: Ctx): Promise<SignedInPerson | undefin
 	// The server authenticated it: a p4 principal (Chord types an HTTP route's principal as any app's).
 	const me = ctx.principal as P4Principal | undefined;
 	if (me?.kind !== "person") return undefined;
-	const store = await ctx.get(ThingsStore, {});
-	const [row] = (await store.persons.one.page({ person: me.person }, 1, ctx)).items;
-	return row === undefined ? undefined : { person: row.person, name: row.name };
+	return (await (await ctx.get(People, {})).named({ person: me.person }, ctx)) ?? undefined;
 }
 
 /**
@@ -120,8 +117,8 @@ export function linkRefused(signedIn: SignedInPerson | undefined, reason?: Refus
 	return { kind: "json", status: 403, value };
 }
 
-/** The stylesheets every page of p4 links (the base serves them at these stable paths): Inter, the brand's tokens. */
-const PAGE_STYLESHEETS = ["/fonts/inter/index.css", "/tokens.css"];
+/** The stylesheets of p4's pages a link page needs (the base serves them at stable paths): Niphra Sans, the tokens. */
+const PAGE_STYLESHEETS = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
 
 /** Where a provider serves the stylesheet, relative to its page (`/_p4/sign-in/<name>/`). */
 const LINK_STYLESHEET = "link.css";
@@ -136,7 +133,7 @@ function page(nonce: string, body: string, script: readonly string[]): string {
 		"<!doctype html>",
 		'<html lang="en">',
 		'<meta charset="utf-8">',
-		'<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">',
+		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">',
 		"<title>Pi</title>",
 		...[...PAGE_STYLESHEETS, LINK_STYLESHEET].map((href) => `<link rel="stylesheet" href="${href}">`),
 		"<main>",
@@ -190,8 +187,8 @@ function prelude(path: string): string[] {
  * least 48 px high, a phone's touch target.
  */
 const STYLESHEET = Buffer.from(`
-/* The page's UI font as the page sets it (src/web/page.css): Inter, served by the base, over the brand's serif. */
-:root { --semantic-font-family-ui: "Inter Variable", var(--primitive-font-family-sans-serif); }
+/* The page's UI font as the page sets it (src/web/page.css): the brand's sans (Niphra Sans) over its serif. */
+:root { --semantic-font-family-ui: var(--primitive-font-family-sans-serif); }
 body {
 	margin: 0;
 	min-block-size: 100dvh;

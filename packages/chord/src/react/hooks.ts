@@ -95,24 +95,29 @@ export function useEvents<T>(
 
 /**
  * Registry `R`'s composed value on the component's host, re-rendering on change; `undefined` until it is usable, and
- * with no registry to read (`R` undefined). A value read for another registry or host is never this one's: a component
- * whose `R` changes sees `undefined` until the new one's value is usable, never the old one's.
+ * with no registry to read (`R` undefined). A value usable when the component renders is there in its first render
+ * (`host.usableRegistry`); otherwise it comes once usable (`host.registry`). A value read for another registry or host
+ * is never this one's: a component whose `R` changes sees `undefined` until the new one's value is usable, never the
+ * old one's.
  */
 export function useRegistry<C, V>(R: Registry<C, V> | undefined): V | undefined {
 	const host = useHost();
+	// Read when `R` or the host changes, not per render: once watched, a value stays watched (a later failure shows
+	// `undefined` through the snapshot, its recovery re-renders), as a value the wait below gave does.
+	const now = useMemo(() => (R === undefined ? undefined : host.usableRegistry(R)), [host, R]);
 	const [read, setRead] = useState<
 		{ readonly host: Host; readonly R: Registry<C, V>; readonly value: NativeWatchable<V> } | undefined
 	>(undefined);
 	useEffect(() => {
-		if (R === undefined) return;
+		if (R === undefined || now !== undefined) return;
 		const abort = new AbortController();
 		host.registry(R, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
 			(value) => setRead({ host, R, value }),
 			() => {},
 		);
 		return () => abort.abort();
-	}, [host, R]);
-	return useWatch(read !== undefined && read.R === R && read.host === host ? read.value : undefined);
+	}, [host, R, now]);
+	return useWatch(now ?? (read !== undefined && read.R === R && read.host === host ? read.value : undefined));
 }
 
 /** The state of `ref` (loading, live, failed, ended), re-rendering on change; `undefined` without a reference. */

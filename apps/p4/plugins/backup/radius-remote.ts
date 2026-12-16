@@ -1,8 +1,7 @@
-// Chord's session-sync remote over Radius's HTTP API (`RadiusSyncRemote`, ported from p2's `radius-remote.ts`): every
-// route under `/v1/servers/{server}/sync/sessions` (radius `packages/gateway/src/session-sync/api.ts`). Radius keeps a
-// user's sessions in one Durable Object per (organization, user) and each slot's body in R2; it stamps every slot with
-// the calling server's id, so the server id is this Pi's backup device (both a lowercase UUIDv4) and the `device`
-// argument is not sent. Radius's answers are wire input: each is checked before use, never cast.
+// Chord's session-sync remote over Radius's HTTP API (`RadiusSyncRemote`).
+// Radius stamps every slot with the calling server's id, so the server id is this Pi's backup device (both lowercase
+// UUIDs) and the `device` argument is not sent. Radius's answers are wire input: each is checked before use, never
+// cast.
 
 import type { Context, JsonObject } from "@earendil-works/p4/v1";
 import {
@@ -164,8 +163,8 @@ type StreamedInit = RequestInit & { readonly duplex: "half" };
 
 /**
  * `body` as a request body that streams: each piece is taken from `body` only when the request reads the next one
- * (`highWaterMark` 0), so the server holds about one piece per upload, never the whole body, and a slow Radius slows the
- * worker that produces the pieces instead of filling memory.
+ * (`highWaterMark` 0), so the server holds about one piece per upload, never the whole body, and a slow Radius slows
+ * the worker that produces the pieces instead of filling memory.
  */
 function streamOf(body: SyncBody): ReadableStream<Uint8Array> {
 	const pieces = body[Symbol.asyncIterator]();
@@ -263,7 +262,18 @@ function changesOf(body: unknown): SessionChanges {
 			throw malformed("list sessions");
 		// Parsed from JSON: a JSON object.
 		const meta = isObject(session.meta) ? (session.meta as JsonObject) : undefined;
-		return { id: session.id, head: session.head, meta };
+		// The server and time of the slot ending its history: absent with none, or from a Radius that does not give
+		// them. The time's range is checked where it is used (`backupsAt`), for every target alike.
+		const { headDevice, headAt } = session;
+		if (headDevice !== undefined && typeof headDevice !== "string") throw malformed("list sessions");
+		if (headAt !== undefined && typeof headAt !== "number") throw malformed("list sessions");
+		return {
+			id: session.id,
+			head: session.head,
+			meta,
+			...(headDevice === undefined ? {} : { headDevice }),
+			...(headAt === undefined ? {} : { headAt }),
+		};
 	});
 	return { sessions, cursor: String(body.cursor), more: body.more };
 }

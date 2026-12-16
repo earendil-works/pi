@@ -1,13 +1,14 @@
-// The rail's foot (`rail-foot.tsx`) at both widths: the person (the chrome's `Account`: on a desktop their account
-// menu opening upward, on a phone the account sheet, Back closing it); ⚙ for a reader present at Pi, opening Pi's
-// Settings face in the app in one push, shown pressed while it shows and then moving nothing; none for a reader inert at
-// Pi (Leo, a member of p3).
+// The rail's foot (`rail-foot.tsx`) in the coding app in a browser, on a phone: ⚙ in the rail's drawer opens Pi's
+// Settings face in the app taking the drawer's entry (one replace); the gear from session settings to Global and back to
+// the session through the real drawer twice. Its rules on page stand-ins, in milliseconds (its controls in order, ⚙ in
+// one push and pressed there, none for a reader inert at Pi; the desktop's gear back to the session):
+// `rail-foot.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { pathTo } from "../../things/test/test-app-page.ts";
-import { codingWorld } from "./world.ts";
+import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { codingWorld } from "../../../test/coding-world.ts";
+import { pathTo } from "../../../test/page-tools.ts";
 
 /** The page's address. */
 const HERE = "location.pathname + location.search";
@@ -18,74 +19,59 @@ const RECORD_NAVS = `void (window.navs = [], navigation.addEventListener("naviga
 const FOOT = "[data-coding-rail-foot]";
 const GEAR = `${FOOT} [data-coding-pi-settings]`;
 
-describe("the rail's foot", { skip: BROWSER_SKIP }, () => {
-	for (const viewport of [DESKTOP, PHONE]) {
-		const form = viewport.phone ? "phone" : "desktop";
-		it(`holds the person and Pi's ⚙, which opens Pi's Settings face in the app, pressed there (${form})`, async () => {
-			const w = await codingWorld(viewport);
-			try {
-				const { browser } = w.page;
-				// The machine's owner, by the name the store gave them.
-				const owner = await w.store((store, ctx) => store.machineOwner({}, ctx));
-				await w.page.open(w.at([w.pi]));
-				const openRail = async () => {
-					if (viewport.phone) await browser.click("[data-coding-rail-open]");
-					await browser.wait(`document.querySelector(${JSON.stringify(GEAR)}) !== null`);
-				};
-				await openRail();
-				await browser.wait(
-					`document.querySelector("${FOOT} [data-account-menu]")?.textContent.endsWith(${JSON.stringify(owner.name)})`,
-				);
-				await browser.click(`${FOOT} [data-account-menu]`);
-				if (viewport.phone) {
-					await browser.wait(`document.querySelector("[data-account-sheet] [data-account-me]") !== null`);
-					await browser.back();
-					await browser.wait(`document.querySelector("[data-account-sheet]") === null`);
-				} else {
-					await browser.wait(`document.querySelector("[data-account-popup] [data-account-me]") !== null`);
-					// Upward: the foot sits at the window's bottom.
-					const popup = await browser.box("[data-account-popup]");
-					const trigger = await browser.box(`${FOOT} [data-account-menu]`);
-					assert.ok(popup.y + popup.height <= trigger.y + 1, "the account menu opens above its trigger");
-					await browser.escape();
-					await browser.wait(`document.querySelector("[data-account-popup]") === null`);
-				}
-				await openRail();
-				assert.equal(
-					await browser.evaluate(`document.querySelector(${JSON.stringify(GEAR)}).dataset.codingPiSettings`),
-					"off",
-				);
-				await browser.evaluate(RECORD_NAVS);
-				await browser.click(GEAR);
-				const settings = pathTo([w.pi], "/-/~settings?app=pi.coding.app");
-				await browser.wait(`${HERE} === ${JSON.stringify(settings)}`);
-				// One move: a push; from a phone's drawer it takes the drawer's entry.
-				const move = viewport.phone ? "replace" : "push";
-				assert.deepEqual(await browser.evaluate("window.navs"), [move], "Pi's Settings in one move");
-				await openRail();
-				await browser.wait(`document.querySelector(${JSON.stringify(GEAR)}).dataset.codingPiSettings === "on"`);
-				await browser.evaluate("void (window.navs = [])");
-				await browser.click(GEAR);
-				await browser.wait(`${HERE} === ${JSON.stringify(settings)}`);
-				assert.deepEqual(await browser.evaluate("window.navs"), [], "pressed, it moves nothing");
-				assert.deepEqual(browser.errors, []);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
-
-	it("has no ⚙ for a reader inert at Pi, the person still there (desktop)", async () => {
-		const w = await codingWorld(DESKTOP, "light", "member");
+describe("the rail's foot, in a browser", { skip: BROWSER_SKIP }, () => {
+	it("the gear goes from session settings to Global, then closes back to the session (phone)", async () => {
+		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.p3]));
-			await browser.wait(`document.querySelector("${FOOT} [data-account-menu]")?.textContent.endsWith("Leo")`);
-			// The rail drew its root: the foot's ⚙ would be there by now.
-			await browser.wait(`document.querySelector("[data-coding-item='${w.p3}']") !== null`);
-			assert.equal(await browser.evaluate(`document.querySelector(${JSON.stringify(GEAR)}) === null`), true);
+			const session = w.at([w.pi, w.p3, w.deployFix]);
+			await w.page.open(session);
+			// The session's Settings from its rail row's ⋯ in the drawer, once the session is drawn for good: its arrival
+			// closes a drawer opened before it.
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+			await browser.settled("[data-coding-rail-open]");
+			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: click its ⋯ once it stopped moving with its rail drawn.
+			await browser.settled("[data-coding-drawer]");
+			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-rail]") !== null`);
+			await browser.settled("[data-coding-drawer]");
+			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
+			await browser.click("[data-coding-action='pi.coding.settings']");
+			await browser.wait(`document.querySelector('[data-coding-place-settings="${w.deployFix}"]') !== null`);
+			for (const pressed of [false, true]) {
+				await browser.click("[data-coding-rail-open]");
+				await browser.settled("[data-coding-drawer]");
+				await browser.click(`${GEAR}[aria-pressed="${pressed}"]`);
+				if (!pressed)
+					await browser.wait(`document.querySelector('[data-coding-place-settings="${w.pi}"]') !== null`);
+			}
+			await browser.wait(
+				`${HERE} === ${JSON.stringify(session)} && document.querySelector("[data-coding-session]") !== null`,
+			);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-drawer]") === null`), true);
 			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens Pi's Settings face from the rail's drawer, taking the drawer's entry (phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi]));
+			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a tap aimed while it moves lands elsewhere.
+			await browser.settled("[data-coding-drawer]");
+			await browser.wait(`document.querySelector(${JSON.stringify(GEAR)}) !== null`);
+			await browser.evaluate(RECORD_NAVS);
+			await browser.click(GEAR);
+			const settings = pathTo([w.pi], "/-/~settings?app=pi.coding.app");
+			await browser.wait(`${HERE} === ${JSON.stringify(settings)}`);
+			assert.deepEqual(await browser.evaluate("window.navs"), ["replace"], "Pi's Settings in one move");
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
 		} finally {
 			await w.close();
 		}

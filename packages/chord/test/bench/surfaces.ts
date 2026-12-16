@@ -12,7 +12,7 @@
 // in the server's process). The page base is example 56's page entry (React, react-dom, Chord's page), kept by using
 // its `start`.
 // One side per process, printed as JSON. A/B: copy this file into the other checkout's `test/bench/` and run, from
-// packages/chord, through heavy.sh (pinned to the bench CPUs):
+// packages/chord, pinned to otherwise idle CPUs (`taskset`):
 //   node --conditions=source --experimental-strip-types --expose-gc --no-flush-bytecode --no-warnings \
 //     test/bench/surfaces.ts --compare <other checkout>/packages/chord [--rounds 4]
 // which runs both sides alternately, `--rounds` processes each, and prints medians (the first of each process apart,
@@ -27,7 +27,8 @@ import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { hostKind } from "../../src/contracts/index.ts";
 import { createHost } from "../../src/host/index.ts";
 import { contentHash } from "../../src/node/plugins/base-inputs.ts";
-import { type BuiltFacet, createPlugins, type Plugins } from "../../src/node/plugins/index.ts";
+import { NO_DISCOVERY } from "../../src/node/plugins/discover.ts";
+import { type BuiltFacet, createPlugins, type Plugin, type Plugins } from "../../src/node/plugins/index.ts";
 import { PluginWatcher } from "../../src/node/plugins/watcher.ts";
 import * as surfaces from "../../src/node/surfaces/index.ts";
 import * as workers from "../../src/node/workers/index.ts";
@@ -220,10 +221,25 @@ async function hold(): Promise<Side["held"]> {
 		links: [],
 		assets: [],
 	};
+	const plugin: Plugin = {
+		name: "@bench/p",
+		dir: "/home/user/app/plugins/p",
+		root: "/home/user/app/plugins",
+		repo: "/home/user/app/plugins/p",
+		required: false,
+		layout: "directory",
+		facets: { web: "/home/user/app/plugins/p/web.ts" },
+		package: undefined,
+	};
 	const before = await settled();
-	watcher.built(built, watcher.building());
+	const discovery = { ...NO_DISCOVERY, plugins: [plugin] };
+	watcher.know(discovery, watcher.discoverySnapshot());
+	await watcher.built(plugin, built, await watcher.building(plugin, context), context);
+	watcher.firstSet("web", [{ plugin, built }]);
 	const kept = await settled();
-	watcher.know({ plugins: [], problems: [] }, watcher.discoverySnapshot());
+	watcher.know({ ...discovery, plugins: [] }, watcher.discoverySnapshot());
+	// Its removal shipped: its record goes.
+	watcher.retired([`${plugin.name}\u0000web`]);
 	const forgotten = await settled();
 	watcher.close();
 	// Alive until here.

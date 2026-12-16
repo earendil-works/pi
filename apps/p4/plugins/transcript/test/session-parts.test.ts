@@ -10,18 +10,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RegistryConflict, RegistryTable } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	DescriptionIcon,
-	plugin,
-	type RouteShape,
-	type SessionPart,
-	type SessionSide,
-	type SidePartProps,
-	sidePart,
-	type ViewRoute,
-} from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, plugin, type RouteShape, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { type SessionPart, type SessionSide, type SidePartProps, sidePart } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import { composedSessionParts } from "../session-parts.ts";
 
@@ -70,7 +62,7 @@ describe("the session parts", () => {
 	it("are every contribution's parts in plugin order", () => {
 		const { parts, reports } = compose(
 			["a", [{ slot: "header", part: "a.chip", component: chip }]],
-			["b", [sidePart({ token: B_PANE, title, Icon: DescriptionIcon, component: Named, route: named })]],
+			["b", [sidePart({ token: B_PANE, title, icon: DescriptionIcon, component: Named, route: named })]],
 			["c", [{ slot: "header", part: "c.chip", component: chip }]],
 		);
 		assert.deepEqual(
@@ -104,10 +96,10 @@ describe("the session parts", () => {
 	});
 
 	it("make a side entry that hosts its component over its piece, parsed by its own shape, for the view's conversation", () => {
-		const entry = sidePart({ token: B_PANE, title, Icon: DescriptionIcon, component: Named, route: named });
+		const entry = sidePart({ token: B_PANE, title, icon: DescriptionIcon, component: Named, route: named });
 		assert.equal(entry.slot, "side");
 		if (entry.slot !== "side") return;
-		assert.deepEqual([entry.part, entry.title, entry.Icon], ["b.pane", title, DescriptionIcon]);
+		assert.deepEqual([entry.part, entry.title, entry.icon], ["b.pane", title, DescriptionIcon]);
 		const host = (part: SessionPart, piece: readonly string[]) =>
 			part.slot === "side"
 				? renderToStaticMarkup(
@@ -129,7 +121,7 @@ describe("the session parts", () => {
 			"the shape's start",
 		);
 		assert.deepEqual(entry.pieceOf("notes"), ["notes"], "a value of the token's type as its piece");
-		const bare = sidePart({ token: C_BARE, title, Icon: DescriptionIcon, component: Bare });
+		const bare = sidePart({ token: C_BARE, title, icon: DescriptionIcon, component: Bare });
 		assert.equal(host(bare, []), '<p data-bare="undefined"></p>', "no shape: no value");
 		assert.deepEqual(bare.slot === "side" ? bare.pieceOf(undefined) : undefined, [], "no shape: no piece");
 	});
@@ -138,13 +130,13 @@ describe("the session parts", () => {
 		// A component and a shape of two route types: the pair doesn't compile.
 		const numbered: RouteShape<number> = { parse: () => ({ value: 0, inner: [] }), format: (n) => [String(n)] };
 		// @ts-expect-error a `SidePartProps<string>` component with a `RouteShape<number>`
-		sidePart({ token: B_PANE, title, Icon: DescriptionIcon, component: Named, route: numbered });
+		sidePart({ token: B_PANE, title, icon: DescriptionIcon, component: Named, route: numbered });
 		const D_PANE = plugin("d").sidePart<number>("pane");
 		// @ts-expect-error a token of `number` with a component and a shape of `string`
-		sidePart({ token: D_PANE, title, Icon: DescriptionIcon, component: Named, route: named });
+		sidePart({ token: D_PANE, title, icon: DescriptionIcon, component: Named, route: named });
 		// @ts-expect-error a component reading a value needs the shape that parses it (none: the value is `undefined`)
-		sidePart({ token: C_BARE, title, Icon: DescriptionIcon, component: Named });
-		const entry = sidePart({ token: B_PANE, title, Icon: DescriptionIcon, component: Named, route: named });
+		sidePart({ token: C_BARE, title, icon: DescriptionIcon, component: Named });
+		const entry = sidePart({ token: B_PANE, title, icon: DescriptionIcon, component: Named, route: named });
 		if (entry.slot !== "side") return;
 		const fed: ViewRoute<number> = { value: 42, inner: [], go: () => undefined, replace: () => undefined };
 		// @ts-expect-error a host passes the piece's segments, never a route value of its own

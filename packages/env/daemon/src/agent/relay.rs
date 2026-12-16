@@ -75,7 +75,7 @@ pub struct Agent {
 
 /// Run the relay host until the process ends: connect, serve, reconnect.
 pub fn run(agent: Arc<Agent>) -> ! {
-    let mut retry = RETRY_INITIAL;
+    let mut retry = super::scaled(RETRY_INITIAL);
     let mut replace = true;
     // A token the gateway answered 401 for, refreshed on the next attempt.
     let mut refused: Option<String> = None;
@@ -111,7 +111,7 @@ pub fn run(agent: Arc<Agent>) -> ! {
                 continue;
             }
         };
-        retry = RETRY_INITIAL;
+        retry = super::scaled(RETRY_INITIAL);
         replace = true;
         log::line("connected to the relay");
         report(&agent, json!({ "relay": "connected" }));
@@ -137,14 +137,14 @@ fn wait(agent: &Agent, message: &str, retry: Duration) -> Duration {
     ));
     report(agent, json!({ "relay": "retrying", "error": message }));
     thread::sleep(retry);
-    (retry * 2).min(RETRY_MAX)
+    (retry * 2).min(super::scaled(RETRY_MAX))
 }
 
 /// Stop the agent: kill the commands of every session, log and report why, and exit with `code`. A service manager
 /// starts it again, with the state as it is then.
 pub fn exit(agent: &Agent, why: &str, code: i32) -> ! {
     for groups in agent.sessions.lock().unwrap().iter() {
-        crate::kill_all(groups);
+        crate::exec::kill_all(groups);
     }
     log::line(&format!("stopping: {why}"));
     report(agent, json!({ "relay": "stopped", "error": why }));
@@ -310,7 +310,7 @@ fn serve(agent: &Arc<Agent>, socket: Arc<Socket>) -> (u16, String) {
 fn heartbeat(host: &Host) {
     let mut last_ping = 0u64;
     while !host.closed.load(Ordering::SeqCst) {
-        thread::sleep(HEARTBEAT_TICK);
+        thread::sleep(super::scaled(HEARTBEAT_TICK));
         let now = log::now_ms();
         let received = host.last_received.load(Ordering::SeqCst);
         // A backward clock step would otherwise stop pings and the timeout until it caught up.

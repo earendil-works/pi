@@ -13,8 +13,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type IdOf,
-	type MachineId,
-	MachineV1,
 	method,
 	obj,
 	type P4Principal,
@@ -23,19 +21,25 @@ import {
 	type PluginFacet,
 	plugin,
 	str,
-	ThisDevice,
+	UNINSTALLED,
 	until,
 	Workspace,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { UNINSTALLED } from "../../things/binding.ts";
-import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
-import { world } from "../../things/test/world.ts";
+import {
+	ids,
+	type KindServer,
+	kindServer,
+	owner as machineOwner,
+	refused,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { BOXES, TestBox } from "../../../test/test-machine.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { world } from "../../../test/things/world.ts";
+import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
-import { BOXES, TestBox } from "./test-machine.ts";
 
 const testNames = plugin("test");
 
@@ -98,16 +102,12 @@ async function thisDevice(host: KindServer<typeof ThisDevice>["host"]): Promise<
 describe("This device", () => {
 	it("is made in Pi at the first start, named This device, by its plugin", async () => {
 		const thing = await thisDevice(n.host);
-		const [row] = (await n.things.things.one.page({ thing }, 1, context)).items;
+		const row = await n.things.thing(thing, context);
 		assert.deepEqual(
 			[row?.kind, row?.name, row?.madeBy],
 			[ThisDevice.name, "This device", { kind: "plugin", plugin: ENVIRONMENTS }],
 		);
-		const places = (await n.things.places.one.page({ thing }, 10, context)).items;
-		assert.deepEqual(
-			places.map(({ workspace }) => workspace),
-			[n.pi],
-		);
+		assert.equal((await n.things.placeOf(thing, context))?.workspace, n.pi);
 	});
 
 	it("is the same thing after a restart", async () => {
@@ -147,7 +147,7 @@ describe("who gets what", () => {
 	it("a person present gets Read and Use, the owner too without being put in, the agents Work", async () => {
 		const device = await thisDevice(n.host);
 		const leo = await n.person("Leo");
-		const owner = await n.things.machineOwner({}, context);
+		const owner = await machineOwner(n, context);
 		const deployFix = await n.workspace(ids.session("s1"));
 		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
 		assert.deepEqual(await n.granted(leo, n.pi, device), ["read", "use"]);
@@ -165,7 +165,7 @@ describe("who gets what", () => {
 		await n.things.setRole({ workspace: n.pi, party: manager, role: "admin", source: BY, by: BY }, context);
 		const { url } = await n.host.root(
 			async (ctx) => {
-				const pi = await ctx.get(Workspace, { workspace: n.pi }, { readyTimeout: 500 });
+				const pi = await ctx.get(Workspace, { workspace: n.pi });
 				await until(pi.state, () => pi.invite !== undefined, within("Share", ctx));
 				return pi.invite!({ note: "Kim", role: "viewer" }, ctx);
 			},

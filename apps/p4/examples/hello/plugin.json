@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "acme.hello",
+	"version": "0.1.0",
+	"title": "Hello",
+	"description": "A starter plugin: a counter with a view."
+}

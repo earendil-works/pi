@@ -1,7 +1,8 @@
 // One session store's uploads (`uploader.ts`), on a real store with its outbox on and a real folder remote: commits go
-// up soon after they are made and the bookmark follows; a failure is retried; the relay's refusals become states (no
-// target: paused `no_target`; an invalid target: stopped `invalid_target`, nothing tried after); a target emptied
-// starts over from the whole store; `stop` uploads nothing more, `close` what is left.
+// up soon after they are made and the bookmark follows; what the store holds at the start goes as an urgent commit; a
+// failure is retried; the relay's refusals become states (no target: paused `no_target`; an invalid target: stopped
+// `invalid_target`, nothing tried after); a target emptied starts over from the whole store; `stop` uploads nothing
+// more, `close` what is left.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
@@ -16,10 +17,12 @@ import {
 	type SessionSyncUploader,
 	uploadSession,
 } from "@earendil-works/p4/v1/worker";
+import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { eventually } from "../../../test/until.ts";
-import { type BackupStatus, type DeviceId, INVALID_TARGET, NO_TARGET, SESSION_GONE } from "../contract.ts";
+import type { BackupStatus } from "../contract.ts";
+import { messages } from "../messages.ts";
+import { type DeviceId, INVALID_TARGET, NO_TARGET, SESSION_GONE, UNREACHABLE } from "../own.ts";
 import { BackupUploader } from "../uploader.ts";
-import { storeWithWriter } from "./store-with-writer.ts";
 
 /** Two Pi servers' device ids: the backup's own brand, made here for the test. */
 const DEV_A = "dev-a" as DeviceId;
@@ -37,8 +40,8 @@ type World = {
 	readonly target: string;
 	readonly bookmark: string;
 	readonly reports: BackupStatus[];
-	/** An uploader of the store to `remote`, with short delays. */
-	uploader(remote: SessionSyncUploader): BackupUploader;
+	/** An uploader of the store to `remote`, with short delays (an ordinary commit's `intervalMs`, unless given). */
+	uploader(remote: SessionSyncUploader, intervalMs?: number): BackupUploader;
 };
 
 /** Runs `test` on a store of its own and a folder of its own, both removed after. */
@@ -70,7 +73,7 @@ async function withStore(test: (world: World) => Promise<void>): Promise<void> {
 			target,
 			bookmark: join(dir, "backup", "t1", "s1.json"),
 			reports,
-			uploader: (remote) => {
+			uploader: (remote, intervalMs = 20) => {
 				const made = new BackupUploader({
 					sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 					store,
@@ -81,7 +84,7 @@ async function withStore(test: (world: World) => Promise<void>): Promise<void> {
 					files,
 					report: (status) => reports.push(status),
 					describe: async () => {},
-					intervalMs: 20,
+					intervalMs,
 					urgentMs: 5,
 				});
 				uploaders.push(made);
@@ -129,6 +132,15 @@ describe("a store's uploads", () => {
 		});
 	});
 
+	it("send what the store holds at its start as an urgent commit, not with the ordinary flush", async () => {
+		await withStore(async (world) => {
+			const head = await world.commit(1);
+			// An hour for an ordinary commit: only the start's urgent catch-up sends it.
+			world.uploader(world.folder().remote, 3_600_000);
+			await reported(world, "synced", head);
+		});
+	});
+
 	it("retry a failure, then report synced", async () => {
 		await withStore(async (world) => {
 			const head = await world.commit(1);
@@ -142,7 +154,10 @@ describe("a store's uploads", () => {
 				},
 			});
 			await reported(world, "synced", head);
-			assert.ok(world.reports.some(({ state }) => state.kind === "retrying" && state.error === "offline"));
+			assert.ok(
+				world.reports.some(({ state }) => state.kind === "retrying" && state.problem.details === "offline"),
+				"retrying, the failure's words its details",
+			);
 		});
 	});
 
@@ -155,16 +170,33 @@ describe("a store's uploads", () => {
 		});
 		await withStore(async (world) => {
 			await world.commit(1);
-			const invalid = failing(new PluginError(INVALID_TARGET, "target unusable"));
+			// The relay's refusal carries the target's own reason (`openOwnersTarget`): it is what the owner reads.
+			const why = messages.message("noAccess", "/backups");
+			const invalid = failing(new PluginError(INVALID_TARGET, "backup: target unusable", { message: why }));
 			const uploader = world.uploader(invalid.remote);
 			const stopped = await reported(world, "stopped");
-			assert.deepEqual(stopped?.state, { kind: "stopped", reason: "invalid_target", error: "target unusable" });
+			assert.deepEqual(stopped?.state, {
+				kind: "stopped",
+				reason: "invalid_target",
+				problem: { message: why, details: "" },
+			});
 			// Nothing is tried after: not on a commit, not on the scheduler's backoff.
 			const calls = invalid.calls();
 			await world.commit(2);
 			uploader.committed(true);
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			assert.equal(invalid.calls(), calls);
+		});
+	});
+
+	it("retry an unreachable target with its own reason, not a sentence of the relay's", async () => {
+		await withStore(async (world) => {
+			// Page audit round 2: a missing drive's "the folder … is not there now" became "backup: target not reachable".
+			await world.commit(1);
+			const why = messages.message("folderMissing", "/Volumes/Backup");
+			world.uploader(failing(new PluginError(UNREACHABLE, "backup: target not reachable", { message: why })).remote);
+			const retrying = await reported(world, "retrying");
+			assert.deepEqual(retrying?.state, { kind: "retrying", problem: { message: why, details: "" } });
 		});
 	});
 

@@ -1,72 +1,73 @@
 // The test app's page (the proof of the route API; test code, plain elements with `data-` hooks; the page's one slot is
 // `test-frame`'s, or the chrome's in the chrome's tests): the app `p4-test-app.unlisted` (registered first, not listed:
-// no switcher, tile or Opens with offers it, nor is it home's first app), the app `p4-test-app.global` (home's first by
+// no app list, tile or Opens with offers it, nor is it home's first app), the app `p4-test-app.global` (home's first by
 // plugin name; `test-home` brings a second), the app `p4-test-app.app`, which its workspace kind `p4-test-app.app`
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
-// (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome: hidden at its piece `hidden`,
-// shown at `shown`, never said at `silent`), the apps `p4-test-app.own-bar`, `p4-test-app.own-account` and
-// `p4-test-app.own-kiosk` (not listed; each draws its own bar, `bar: "own"`, with the chrome's `AppSwitcher` and
-// `ChromeMenu` in it, and throws at its piece `throws`; the first leaves the account to the menu, the second places
-// it itself, `account: "own"`, the third decides on the chrome as the kiosk does), and
+// (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome, `chrome: "app"`:
+// hidden at its piece `hidden`, shown at `shown`, never said at `silent`), the app `p4-test-app.filled` (not listed;
+// it fills the title bar with two items, a title at its pieces `titled` and `second` (a second one after it at
+// `second`); it throws at its piece `throws`), and
 // the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
 // the focus's Settings face), each
-// printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes)
-// for a workspace focus: the app's tab, then the items' focused pane, in one address; each with an opening probe
-// (`openTarget` of an id typed in, naming no choice or the view `p4-test-app.wide`, and `useOpenWorkspace`). The
+// printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes;
+// a title bar item of its own, shown only while it is the page's top view) for a workspace focus: the
+// app's tab, then the items' focused pane, in one address; each with an opening probe
+// (`useLinks().open` of an id typed in, naming no destination, the view `p4-test-app.wide`, the target's defaults or
+// its Settings face; `useLinks().replace` naming none). The
 // child's own view (with the opening probe too); the all-workspace views `p4-test-app.wide`, `p4-test-app.tabs` (a host
 // of tabs by target: the focused tab's piece from the address, the others' from the stored grid), `p4-test-app.solo`
 // (never nests), `p4-test-app.sheets` (two nested sheets and a pick that finishes them, `useSheet`),
 // `p4-test-app.whole` (the whole page), `p4-test-app.throws` (it throws while it renders), and `p4-test-app.kids`,
 // offered on `p4-test-app.child` workspaces only (`kinds`). Persons and groups open in the things plugin's own views
-// (`pi.things.person`, `pi.things.group`). The global app and the tabs host put a marker into the top bar's slot
-// (`TopBarSlot`).
+// (`pi.things.person`, `pi.things.group`). The global app at its piece `bar` fills the title bar with wide items, one
+// of them mounted later though declared first.
 
 import { defineFacet, type PersonId, Translations, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AppCannotShow,
 	type AppProps,
-	AppSwitcher,
-	activatePane,
 	appView,
-	ChromeMenu,
-	closePanes,
+	type Command,
 	FolderIcon,
-	groupOf,
 	HostedView,
 	type OnPiece,
+	type RouteShape,
+	Settings,
+	type Target,
+	useCommand,
+	useLinks,
+	usePageSlot,
+	useSheet,
+	type WorkspaceViewProps,
+	workspacePage,
+	workspaceView,
+} from "@earendil-works/p4/v1/web";
+import { TitleBarItem, TitleBarTitle, useChrome } from "@earendil-works/p4/v1/web/chrome";
+import {
+	activatePane,
+	applyPaneEdit,
+	closePanes,
+	groupOf,
 	type PaneId,
 	PaneLayout,
 	type PaneNode,
 	paneTree,
 	parsePaneTree,
-	type RouteShape,
-	Settings,
 	startPaneDrag,
-	type Target,
-	TopBarSlot,
-	useChrome,
-	useOpenWorkspace,
-	useSheet,
-	useStoredGrid,
-	useViewHost,
-	type WorkspaceViewProps,
-	workspacePage,
-	workspaceView,
-} from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+} from "@earendil-works/p4/v1/web/layout";
+import { type ReactNode, useRef, useState } from "react";
 import {
 	TestApp,
 	TestAppApp,
 	TestChild,
+	TestFilledApp,
 	TestKioskApp,
 	TestNested,
 	TestNestedApp,
 	TestOther,
-	TestOwnAccountApp,
-	TestOwnBarApp,
-	TestOwnKioskApp,
 } from "./contract.ts";
 import { testAppPlugin } from "./plugin.ts";
+import { testAppWeb } from "./web-plugin.ts";
 
 /** The test app's titles, a catalog of its own, so a page that renders them (Settings' Opens with) reports nothing. */
 const messages = testAppPlugin.messages({
@@ -79,9 +80,7 @@ const messages = testAppPlugin.messages({
 		kiosk: "Kiosk",
 		nested: "Nested",
 		other: "Other",
-		ownAccount: "Own account",
-		ownBar: "Own bar",
-		ownKiosk: "Own kiosk",
+		filled: "Filled",
 		sheets: "Sheets",
 		solo: "Solo",
 		tabs: "Tabs",
@@ -97,90 +96,68 @@ const title = (key: Parameters<typeof messages.message>[0]) => messages.message(
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	// An app no switcher, tile or Opens with lists, registered first: home's first app is the first listed one.
+	// An app no app list, tile or Opens with lists, registered first: home's first app is the first listed one.
 	appView(self, {
-		app: testAppPlugin.app("unlisted"),
+		id: testAppPlugin.app("unlisted"),
 		title: title("unlisted"),
-		Icon: FolderIcon,
-		View: UnlistedApp,
+		icon: FolderIcon,
+		component: UnlistedApp,
 		route: ONE,
 		listed: false,
 	});
 	// The global app: home's first app by plugin name.
 	appView(self, {
-		app: testAppPlugin.app("global"),
+		id: testAppPlugin.app("global"),
 		title: title("global"),
-		Icon: FolderIcon,
-		View: GlobalApp,
+		icon: FolderIcon,
+		component: GlobalApp,
 		route: ONE,
 	});
-	appView(self, { app: TestAppApp, title: title("app"), Icon: FolderIcon, View: KindApp, route: ONE });
+	appView(self, { id: TestAppApp, title: title("app"), icon: FolderIcon, component: KindApp, route: ONE });
 	// The nested app shows a Settings face in its own piece (`settings`), so an open of one stays in it.
 	appView(self, {
-		app: TestNestedApp,
+		id: TestNestedApp,
 		title: title("nested"),
-		Icon: FolderIcon,
-		View: NestedApp,
+		icon: FolderIcon,
+		component: NestedApp,
 		route: ONE,
-		settings: "settings",
+		settingsPiece: "settings",
 	});
-	// It decides on the chrome by its piece; not listed, so no switcher or tile of another test shows it.
+	// It decides on the chrome by its piece; not listed, so no app list or tile of another test shows it.
 	appView(self, {
-		app: TestKioskApp,
+		id: TestKioskApp,
 		title: title("kiosk"),
-		Icon: FolderIcon,
-		View: KioskApp,
+		icon: FolderIcon,
+		component: KioskApp,
 		route: ONE,
 		listed: false,
 		chrome: "app",
 	});
-	// They draw their own bar at both widths: the first places no account of its own (the chrome's menu has it), the
-	// second places it itself, the third decides on the chrome too.
+	// It fills the title bar with its items.
 	appView(self, {
-		app: TestOwnBarApp,
-		title: title("ownBar"),
-		Icon: FolderIcon,
-		View: OwnBarApp,
+		id: TestFilledApp,
+		title: title("filled"),
+		icon: FolderIcon,
+		component: FilledApp,
 		route: ONE,
 		listed: false,
-		bar: "own",
 	});
-	appView(self, {
-		app: TestOwnAccountApp,
-		title: title("ownAccount"),
-		Icon: FolderIcon,
-		View: OwnAccountApp,
-		route: ONE,
-		listed: false,
-		bar: "own",
-		account: "own",
-	});
-	appView(self, {
-		app: TestOwnKioskApp,
-		title: title("ownKiosk"),
-		Icon: FolderIcon,
-		View: OwnKioskApp,
-		route: ONE,
-		listed: false,
-		bar: "own",
-		chrome: "app",
-	});
-	workspacePage(self, TestApp, { title: title("app"), Icon: FolderIcon });
-	workspacePage(self, TestNested, { title: title("nested"), Icon: FolderIcon });
+	workspacePage(self, TestApp, { title: title("app"), icon: FolderIcon });
+	workspacePage(self, TestNested, { title: title("nested"), icon: FolderIcon });
 	workspacePage(self, TestChild, {
 		title: title("child"),
-		Icon: FolderIcon,
-		views: [{ view: testAppPlugin.view("child"), title: title("child"), View: ChildOwn }],
+		icon: FolderIcon,
+		views: [{ id: testAppPlugin.view("child"), title: title("child"), component: ChildOwn }],
 	});
-	workspacePage(self, TestOther, { title: title("other"), Icon: FolderIcon });
-	workspaceView(self, { view: testAppPlugin.view("wide"), title: title("wide"), View: Wide });
-	workspaceView(self, { view: testAppPlugin.view("items"), title: title("items"), View: Items, route: ONE });
-	workspaceView(self, { view: testAppPlugin.view("tabs"), title: title("tabs"), View: Tabs, route: TAB });
-	workspaceView(self, { view: testAppPlugin.view("solo"), title: title("solo"), View: Wide, nests: false });
-	workspaceView(self, { view: testAppPlugin.view("sheets"), title: title("sheets"), View: Sheets, route: ONE });
-	workspaceView(self, { view: testAppPlugin.view("whole"), title: title("whole"), View: Whole, area: "page" });
-	workspaceView(self, { view: testAppPlugin.view("throws"), title: title("throws"), View: Throws });
-	workspaceView(self, { view: testAppPlugin.view("kids"), title: title("kids"), View: Kids, kinds: [TestChild] });
+	workspacePage(self, TestOther, { title: title("other"), icon: FolderIcon });
+	workspaceView(self, { id: testAppPlugin.view("wide"), title: title("wide"), component: Wide });
+	workspaceView(self, { id: testAppPlugin.view("items"), title: title("items"), component: Items, route: ONE });
+	workspaceView(self, { id: testAppPlugin.view("tabs"), title: title("tabs"), component: Tabs, route: TAB });
+	workspaceView(self, { id: testAppPlugin.view("solo"), title: title("solo"), component: Wide, nests: false });
+	workspaceView(self, { id: testAppPlugin.view("sheets"), title: title("sheets"), component: Sheets, route: ONE });
+	workspaceView(self, { id: testAppPlugin.view("whole"), title: title("whole"), component: Whole, area: "page" });
+	workspaceView(self, { id: testAppPlugin.view("throws"), title: title("throws"), component: Throws });
+	workspaceView(self, { id: testAppPlugin.view("kids"), title: title("kids"), component: Kids, kinds: [TestChild] });
 });
 
 /** One optional segment of an id's characters: a focused pane, a selected item. */
@@ -232,36 +209,50 @@ function KioskApp(props: AppProps<string | undefined>) {
 	return said === "shown" || said === "hidden" ? <SaysChrome visible={said === "shown"}>{probe}</SaysChrome> : probe;
 }
 
-/** The app with its own bar that leaves the account to the chrome's menu. */
-function OwnBarApp(props: AppProps<string | undefined>) {
-	return <OwnBar {...props} app={TestOwnBarApp} />;
-}
+/** The filled app's command, handled by a title bar item's button at its piece `command`. */
+export const FilledCommand: Command = { id: testAppPlugin.id("filled-command"), title: messages.message("filled") };
 
-/** The app with its own bar that places the account itself. */
-function OwnAccountApp(props: AppProps<string | undefined>) {
-	return <OwnBar {...props} app={TestOwnAccountApp} />;
-}
-
-/** The app with its own bar that decides on the chrome: shown at its piece `shown`, hidden at `hidden`. */
-function OwnKioskApp(props: AppProps<string | undefined>) {
-	const said = props.route.value;
-	const bar = <OwnBar {...props} app={TestOwnKioskApp} />;
-	return said === "shown" || said === "hidden" ? <SaysChrome visible={said === "shown"}>{bar}</SaysChrome> : bar;
+/** A title bar item's button handling `FilledCommand`. */
+function ItemCommand() {
+	useCommand(FilledCommand, () => undefined);
+	return (
+		<button type="button" data-filled-command="">
+			command
+		</button>
+	);
 }
 
 /**
- * An app's own bar: the chrome's switcher and menu in a header of its own, over its probe; it throws while it renders
- * at its piece `throws`.
+ * The app filling the title bar: its first item (`data-filled-bar`, a marker `data-filled-extra` in it at its piece
+ * `extra`), a second item (`data-filled-action`), over its probe; at its piece `command` an item handling
+ * `FilledCommand` between them; a title (`data-filled-title`, its subtitle `data-filled-subtitle`) at its pieces
+ * `titled` and `second`, a second title after it (`data-filled-second`) at `second`; it throws while it renders at its
+ * piece `throws`.
  */
-function OwnBar(props: AppProps<string | undefined> & { readonly app: string }) {
-	if (props.route.value === "throws") throw new Error(`${props.app} threw`);
+function FilledApp(props: AppProps<string | undefined>) {
+	if (props.route.value === "throws") throw new Error(`${TestFilledApp} threw`);
 	return (
 		<>
-			<header data-own-bar="">
-				<AppSwitcher />
-				<ChromeMenu />
-			</header>
-			<AppProbe {...props} />
+			<TitleBarItem>
+				<span data-filled-bar="">first</span>
+				{props.route.value === "extra" ? <span data-filled-extra="">extra</span> : null}
+			</TitleBarItem>
+			{props.route.value === "command" ? (
+				<TitleBarItem>
+					<ItemCommand />
+				</TitleBarItem>
+			) : null}
+			<TitleBarItem>
+				<span data-filled-action="">a</span>
+			</TitleBarItem>
+			{props.route.value === "titled" || props.route.value === "second" ? (
+				<TitleBarTitle
+					subtitle={<span data-filled-subtitle="">place</span>}
+					title={<span data-filled-title="">Filled</span>}
+				/>
+			) : null}
+			{props.route.value === "second" ? <TitleBarTitle title={<span data-filled-second="">Second</span>} /> : null}
+			<AppProbe {...props} app={TestFilledApp} />
 		</>
 	);
 }
@@ -272,30 +263,75 @@ function SaysChrome({ visible, children }: { readonly visible: boolean; readonly
 	return children;
 }
 
-/** The global app, with a marker in the top bar's slot. */
+/** The global app, at its piece `bar` with items in the title bar. */
 function GlobalApp(props: AppProps<string | undefined>) {
 	return (
 		<>
 			<AppProbe {...props} app="p4-test-app.global" />
-			<TopBarSlot>
-				<p data-slot="global" />
-			</TopBarSlot>
+			{props.route.value === "bar" ? <BarItems /> : null}
 		</>
 	);
 }
 
+/** The names of `BarItems`' items, in the order declared. */
+const BAR_ITEMS = ["a", "b", "c", "d", "e", "f"] as const;
+
 /**
- * An app as the tests read it: its id, how the address names it (`app` or `pick`), root, path (inert rows in
- * parentheses), focus and tab as `data-`; the opening probe; two tabs; for a workspace focus, the items view hosted
- * with the rest of the piece.
+ * Wide items (`data-bar-item`, each a button marking itself `data-bar-pressed` when
+ * pressed), one declared first but mounted only once `data-bar-add` is pressed (`late`), the last one deeper
+ * (`f`), and one opening a popup of its own (`data-bar-popup`, `aria-haspopup`).
  */
-function AppProbe({ app, choice, root, path, focus, route }: AppProps<string | undefined> & { readonly app: string }) {
+function BarItems() {
+	const [late, setLate] = useState(false);
+	return (
+		<>
+			{late ? <BarItem name="late" /> : null}
+			{BAR_ITEMS.slice(0, -1).map((name) => (
+				<BarItem key={name} name={name} />
+			))}
+			<TitleBarItem>
+				<button aria-haspopup="menu" data-bar-popup="" type="button">
+					a popup of its own
+				</button>
+			</TitleBarItem>
+			<div>
+				<BarItem name="f" />
+			</div>
+			<button data-bar-add="" onClick={() => setLate(true)} type="button">
+				add
+			</button>
+		</>
+	);
+}
+
+/** One wide item of `BarItems`, named `name`. */
+function BarItem({ name }: { readonly name: string }) {
+	const [pressed, setPressed] = useState(false);
+	return (
+		<TitleBarItem>
+			<button
+				data-bar-item={name}
+				data-bar-pressed={pressed ? "" : undefined}
+				onClick={() => setPressed(true)}
+				style={{ inlineSize: 200 }}
+				type="button"
+			>
+				item {name}
+			</button>
+		</TitleBarItem>
+	);
+}
+
+/**
+ * An app as the tests read it: its id, root, path (inert rows in parentheses), focus and tab as `data-`; the opening
+ * probe; two tabs; for a workspace focus, the items view hosted with the rest of the piece.
+ */
+function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined> & { readonly app: string }) {
 	const tab = route.value;
 	const onItems: OnPiece = (inner, how) => (how === "push" ? route.go(tab, inner) : route.replace(tab, inner));
 	return (
 		<section
 			data-app={app}
-			data-choice={choice.kind}
 			data-focus={focus === null ? "" : keyOf(focus)}
 			data-path={path.map(({ workspace, present }) => (present ? workspace : `(${workspace})`)).join("/")}
 			data-root={root ?? ""}
@@ -334,13 +370,13 @@ function SheetProbe() {
 }
 
 /**
- * The opening probe: the workspace id typed in (`data-open-id`) opened through the view host (`data-open-target`), left
- * for (`data-go-to`, `useOpenWorkspace`), or opened in its Settings face (`data-open-settings`), or that of the person
- * typed in beside it (`data-open-person`) as seen there.
+ * The opening probe: the workspace id typed in (`data-open-id`) opened through the view host (`useLinks().open`) naming
+ * no destination (`data-open-target`), the same in place of the current entry (`data-replace-target`), the view
+ * `p4-test-app.wide` (`data-open-view`), its defaults (`data-go-to`), or its Settings face (`data-open-settings`), or
+ * that of the person typed in beside it (`data-open-person`) as seen there.
  */
 function OpenProbe() {
-	const host = useViewHost();
-	const goTo = useOpenWorkspace();
+	const links = useLinks();
 	// The id typed in the page: made here, as the address's are.
 	const typed = (button: HTMLElement) =>
 		(button.parentElement!.querySelector("[data-open-id]") as HTMLInputElement).value as WorkspaceId;
@@ -350,15 +386,22 @@ function OpenProbe() {
 			<button
 				data-open-target=""
 				type="button"
-				onClick={(event) => host.openTarget({ kind: "workspace", workspace: typed(event.currentTarget) })}
+				onClick={(event) => links.open({ kind: "workspace", workspace: typed(event.currentTarget) })}
 			>
 				open
+			</button>
+			<button
+				data-replace-target=""
+				type="button"
+				onClick={(event) => links.replace({ kind: "workspace", workspace: typed(event.currentTarget) })}
+			>
+				replace
 			</button>
 			<button
 				data-open-view=""
 				type="button"
 				onClick={(event) =>
-					host.openTarget(
+					links.open(
 						{ kind: "workspace", workspace: typed(event.currentTarget) },
 						{ kind: "view", view: testAppPlugin.view("wide") },
 					)
@@ -366,7 +409,13 @@ function OpenProbe() {
 			>
 				open wide
 			</button>
-			<button data-go-to="" type="button" onClick={(event) => goTo(typed(event.currentTarget))}>
+			<button
+				data-go-to=""
+				type="button"
+				onClick={(event) =>
+					links.open({ kind: "workspace", workspace: typed(event.currentTarget) }, { kind: "default" })
+				}
+			>
 				go to
 			</button>
 			<input data-open-person="" />
@@ -378,10 +427,9 @@ function OpenProbe() {
 					const person = (
 						event.currentTarget.parentElement!.querySelector("[data-open-person]") as HTMLInputElement
 					).value as PersonId;
-					host.openTarget(
-						person === "" ? { kind: "workspace", workspace } : { kind: "person", workspace, person },
-						{ kind: "settings" },
-					);
+					links.open(person === "" ? { kind: "workspace", workspace } : { kind: "person", workspace, person }, {
+						kind: "settings",
+					});
 				}}
 			>
 				settings
@@ -419,7 +467,7 @@ function Wide({ workspace }: WorkspaceViewProps) {
 }
 
 /** Two nested sheets over the view, and a pick in the inner one that pops both, then goes to `b`. */
-function Sheets({ route }: WorkspaceViewProps<string | undefined>) {
+function Sheets({ route }: WorkspaceViewProps<readonly [], string | undefined>) {
 	const sheet = useSheet();
 	return (
 		<div data-sheets={route.value ?? ""}>
@@ -468,30 +516,45 @@ const ITEMS = ["p1", "p2"] as PaneId[];
 /** A tab's pane: the tabs host keys its tabs by the address's workspace text, its pane ids made here. */
 const tabPane = (key: string) => key as PaneId;
 
+/** The items' arrangement, per person on this device, a part per workspace. */
+const ItemsGrid = testAppWeb.pageSlot("items", {
+	initial: paneTree(ITEMS),
+	stored: { version: 1, parse: parsePaneTree },
+});
+
 /** A nested pane layout of two panes, the focused one in the route. */
-function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
-	const [tree, setTree] = useStoredGrid<PaneNode>(`${testAppPlugin.id("items")}:${workspace}`, {
-		parse: parsePaneTree,
-		initial: paneTree(ITEMS),
-	});
+function Items({ workspace, route }: WorkspaceViewProps<readonly [], string | undefined>) {
+	const [tree, setTree] = usePageSlot(ItemsGrid, workspace);
 	// p1 with an icon, p2 without: a tab draws both.
 	const panes = ITEMS.map((pane) => ({
 		pane,
 		title: pane,
-		Icon: pane === "p1" ? FolderIcon : undefined,
+		icon: pane === "p1" ? FolderIcon : undefined,
 		closable: true,
-		render: () => <p data-item={pane} />,
+		// Each item's text a selectable region (Select all's), its selection opted in as content's is.
+		content: (
+			<p data-item={pane} data-selectable="" style={{ WebkitUserSelect: "text", userSelect: "text" }}>
+				text of {pane}
+			</p>
+		),
 	}));
 	// The address's piece names one of the items: a pane's id, read back as one.
 	const focused = route.value as PaneId | undefined;
 	return (
 		<div data-items={workspace} data-focused={route.value ?? ""} style={{ height: 300 }}>
+			{/* In the window's title bar only as the page's top view: hosted in an app, nothing. */}
+			<TitleBarItem>
+				<button data-items-trailing={workspace} type="button">
+					items
+				</button>
+			</TitleBarItem>
 			<PaneLayout
 				panes={panes}
 				tree={tree}
-				onChange={setTree}
+				onChange={(edit) => setTree((now) => applyPaneEdit(now, edit))}
 				focused={focused}
-				onFocus={(pane) => route.go(pane)}
+				// A tab is a step, a press inside a pane moves the focus in place.
+				onFocus={(pane, { by }) => (by === "tab" ? route.go(pane) : route.replace(pane))}
 				onClose={(closed) => {
 					const next = closePanes(tree, closed, focused);
 					setTree(next.tree);
@@ -533,12 +596,19 @@ function parseTabs(value: unknown): TabsGrid | undefined {
 		: { tree: parsed, tabs: tabs as TabsGrid["tabs"] };
 }
 
+/** The tabs host's grid, per person on this device, a part per workspace. */
+const TabsGrids = testAppWeb.pageSlot<TabsGrid>("tabs", {
+	initial: { tree: paneTree([]), tabs: {} },
+	stored: { version: 1, parse: parseTabs },
+});
+
 /** A host of tabs by target: the focused tab's piece from the address, the others' from the stored grid. */
-function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
-	const [grid, setGrid] = useStoredGrid<TabsGrid>(`${testAppPlugin.id("tabs")}:${workspace}`, {
-		parse: parseTabs,
-		initial: { tree: paneTree([]), tabs: {} },
-	});
+function Tabs({ workspace, route }: WorkspaceViewProps<readonly [], Focus>) {
+	const [grid, setGrid] = usePageSlot(TabsGrids, workspace);
+	// The grid as the last write left it, ahead of the render that reads it: a press in a nested pane writes its tab's
+	// piece, then focuses the tab, in one event.
+	const kept = useRef(grid);
+	kept.current = grid;
 	const focus = route.value;
 	// A tab's view and piece; the focused one also shown in its group.
 	const withTab = (key: string, view: string, piece: readonly string[], shown: boolean): TabsGrid => {
@@ -557,17 +627,19 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 	const panes = Object.entries(grid.tabs).map(([key, tab]) => {
 		const here = key === focusedKey;
 		const piece = here ? route.inner : tab.piece;
-		const onPiece: OnPiece = (next, how) =>
-			here || how === "push"
-				? how === "push"
-					? route.go({ workspace: key, view: tab.view }, next)
-					: route.replace({ workspace: key, view: tab.view }, next)
-				: setGrid(withTab(key, tab.view, next, false));
+		const onPiece: OnPiece = (next, how) => {
+			if (how === "push") route.go({ workspace: key, view: tab.view }, next);
+			else if (here) route.replace({ workspace: key, view: tab.view }, next);
+			else {
+				kept.current = withTab(key, tab.view, next, false);
+				setGrid(kept.current);
+			}
+		};
 		return {
 			pane: tabPane(key),
 			title: key,
 			closable: true,
-			render: () => (
+			content: (
 				<HostedView
 					target={{ kind: "workspace", workspace: key as WorkspaceId }}
 					view={tab.view as ViewId}
@@ -579,9 +651,6 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 	});
 	return (
 		<div data-tabs={workspace} data-focused={focusedKey ?? ""} style={{ height: 600 }}>
-			<TopBarSlot>
-				<p data-slot="tabs" data-slot-tab={focusedKey ?? ""} />
-			</TopBarSlot>
 			<input data-tab-target="" />
 			<button
 				data-tab-open=""
@@ -607,19 +676,31 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 			<PaneLayout
 				panes={panes}
 				tree={grid.tree}
-				onChange={(tree) => setGrid({ ...grid, tree })}
+				// Edits and closes apply to the grid as the last write left it (`kept`): this host writes it from its tabs'
+				// pieces too.
+				onChange={(edit) => {
+					const tree = applyPaneEdit(kept.current.tree, edit);
+					if (tree === kept.current.tree) return;
+					kept.current = { ...kept.current, tree };
+					setGrid(kept.current);
+				}}
 				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: testAppPlugin.view("items") }, [])}
 				focused={focusedKey === undefined ? undefined : tabPane(focusedKey)}
-				onFocus={(key) => {
-					const tab = grid.tabs[key];
-					if (tab !== undefined) route.go({ workspace: key, view: tab.view }, tab.piece);
+				onFocus={(key, { by }) => {
+					const tab = kept.current.tabs[key];
+					if (tab === undefined) return;
+					// A tab is a step, a press inside a pane moves the focus in place.
+					if (by === "tab") route.go({ workspace: key, view: tab.view }, tab.piece);
+					else route.replace({ workspace: key, view: tab.view }, tab.piece);
 				}}
 				onClose={(closed) => {
-					const next = closePanes(grid.tree, closed, focusedKey === undefined ? undefined : tabPane(focusedKey));
+					const now = kept.current;
+					const next = closePanes(now.tree, closed, focusedKey === undefined ? undefined : tabPane(focusedKey));
 					const tabs = Object.fromEntries(
-						Object.entries(grid.tabs).filter(([key]) => !closed.includes(tabPane(key))),
+						Object.entries(now.tabs).filter(([key]) => !closed.includes(tabPane(key))),
 					);
-					setGrid({ tree: next.tree, tabs });
+					kept.current = { tree: next.tree, tabs };
+					setGrid(kept.current);
 					const tab = next.focus === undefined ? undefined : tabs[next.focus];
 					if (next.focus !== focusedKey)
 						route.replace(

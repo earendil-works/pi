@@ -1,0 +1,22 @@
+/*
+ * The port forward tools' cards (`tool-cards.tsx`): a forward a line, its name then its links, wrapping on a phone;
+ * a muted word where its address isn't known yet. Elanor's tokens only.
+ */
+
+.forwards {
+	min-inline-size: 0;
+}
+
+.line {
+	flex-wrap: wrap;
+	min-inline-size: 0;
+}
+
+.name {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.none {
+	color: var(--semantic-color-text-secondary);
+}

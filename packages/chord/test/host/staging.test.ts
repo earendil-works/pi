@@ -1,10 +1,23 @@
 // Tests of staging (slice 7b §2, per plugin since slice 7c): a reload's setups and recorded factories; each kind of
 // throw keeps the failing plugin on its old code, reported; recorded declarations decide an object's fate; a list's
-// options are checked as an attempt checks them (ERNDL-1411).
+// options are checked as an attempt checks them (ERNDL-1411); a list, a live query and a count take only a named query
+// the object or a reference declares, whatever else the reference has, and refuse anything else (ERNDL-1854).
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { event, hostKind, int, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import {
+	event,
+	hostKind,
+	int,
+	keyed,
+	listOf,
+	local,
+	method,
+	obj,
+	queries,
+	remote,
+	str,
+} from "../../src/contracts/index.ts";
 import { defineDocument } from "../../src/documents/index.ts";
 import {
 	createHost,
@@ -18,11 +31,12 @@ import {
 import { defineJob } from "../../src/jobs/index.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { constant } from "../../src/state/index.ts";
+import { query } from "../../src/store/query.ts";
 import { tableSqlName } from "../../src/store/sql.ts";
 import { defineTable } from "../../src/store/table.ts";
 import { evolveTable } from "../../src/store/table-evolve.ts";
-import { flushed, memoryStore, Server } from "../support.ts";
-import { Runtime, rowsOf, Screen, Source, sourcePlugin } from "./fixtures/ordered.ts";
+import { flushed, following, memoryStore, Server } from "../support.ts";
+import { type Row, Rows, Runtime, rowsOf, Screen, Source, sourcePlugin } from "./fixtures/ordered.ts";
 
 const Store = local("app.store", { version: 1, params: {}, members: { label: str(), bump: method(undefined, int()) } });
 
@@ -327,6 +341,195 @@ describe("staging: a list's options (ERNDL-1411)", () => {
 			["value", "value,more"],
 		]);
 		await host.close(context);
+	});
+});
+
+describe("staging: a reader takes only a declared named query of the object or a reference (ERNDL-1854)", () => {
+	const Name = obj({ name: str() });
+	const Names = defineTable("names", { version: 1, columns: { name: str() }, key: ["name"] });
+	const Note = defineDocument("note", { version: 1, schema: Name, keyed: true, initial: () => ({ name: "key" }) });
+	/** Named queries, some named as the roster's other members (and `then`): a name is looked up in its own member. */
+	// biome-ignore lint/suspicious/noThenProperty: a query named `then` is a name a contract may declare.
+	const NamesQueries = queries(Name, { all: obj({}), people: obj({}), shown: obj({}), then: obj({}) });
+	/** A roster: its names as named queries, beside state, a keyed member, an ordered and a followed member, a method. */
+	const Roster = local("app.roster", {
+		version: 1,
+		params: {},
+		members: {
+			names: NamesQueries,
+			label: str(),
+			notes: keyed(Name),
+			people: Rows,
+			shown: listOf(Name),
+			add: method(str()),
+		},
+	});
+	/** Facades re-exposing the roster's names: beside nothing, a followed member, an ordered member. */
+	const Plain = local("app.plain", { version: 1, params: {}, members: { names: NamesQueries } });
+	const Followed = local("app.followed", {
+		version: 1,
+		params: {},
+		members: { names: NamesQueries, shown: listOf(Name) },
+	});
+	const Ordered = local("app.ordered", { version: 1, params: {}, members: { names: NamesQueries, people: Rows } });
+	/** A screen of the roster's names: a list, a live query and a count, and the code's version (`tag`). */
+	const Shown = local("app.shown", {
+		version: 1,
+		params: {},
+		members: { tag: str(), list: listOf(Name), rows: int(), count: int() },
+	});
+
+	const roster: PluginFacet = {
+		name: "@test/roster",
+		facet: defineFacet((h) => {
+			h.serve(Roster, (_, self) => {
+				const table = self.table(Names);
+				const all = (_args: Record<string, never>) => query(Names);
+				// biome-ignore lint/suspicious/noThenProperty: the builder of the query named `then`.
+				const names = self.queries(table, { map: (row) => row }, { all, people: all, shown: all, then: all });
+				return {
+					names,
+					label: constant("label"),
+					notes: self.document(Note),
+					people: self.ordered<Row>(new Runtime(rowsOf("ab")).attach),
+					shown: self.list("shown", [[names.all, {}]]).value,
+					add: async (name, ctx) => {
+						await self.tx(async (tx) => tx.put(table, { name }), ctx);
+						return null;
+					},
+				};
+			});
+			h.serve(Plain, (_, self) => ({ names: self.get(Roster, {}).names }));
+			h.serve(Followed, (_, self) => {
+				const roster = self.get(Roster, {});
+				return { names: roster.names, shown: roster.shown };
+			});
+			h.serve(Ordered, (_, self) => ({
+				names: self.get(Roster, {}).names,
+				people: self.ordered<Row>(new Runtime(rowsOf("xy")).attach),
+			}));
+		}),
+	};
+	type Reader = "list" | "liveQuery" | "count";
+	type Given = (self: StoreSelf) => unknown;
+	const all = (self: StoreSelf) => self.get(Roster, {}).names.all;
+	/** The screen at version `tag`: its `reader` given what `given` gives, the other two the roster's `all`. */
+	const screen = (tag: string, reader: Reader, given: Given): PluginFacet => ({
+		name: "@test/screen",
+		facet: defineFacet((h) =>
+			h.serve(Shown, (_, self) => {
+				// Plugin code is bundled without type checks: `given` may give anything.
+				const named = (of: Reader) => (of === reader ? given(self) : all(self)) as ReturnType<typeof all>;
+				const list = self.list("names", [[named("list"), {}]], { first: 3 });
+				const live = self.liveQuery(named("liveQuery"), {}, { first: 3 });
+				return {
+					tag: constant(tag),
+					list: list.value,
+					rows: self.derive([live], ([{ rows }]) => rows.length),
+					count: self.count(named("count"), {}),
+				};
+			}),
+		),
+	});
+	/** Named queries declared where a reader finds them. */
+	const declared: Record<string, Given> = {
+		"a reference's with ordered and followed members": all,
+		"a facade's with no ordered or followed member": (self) => self.get(Plain, {}).names.all,
+		"a facade's with a followed member": (self) => self.get(Followed, {}).names.all,
+		"a facade's with an ordered member": (self) => self.get(Ordered, {}).names.all,
+		"one named as an ordered member": (self) => self.get(Roster, {}).names.people,
+		"one named as a followed member": (self) => self.get(Roster, {}).names.shown,
+		"one named then": (self) => self.get(Roster, {}).names.then,
+	};
+	/** What an attempt refuses to read (plugin code is bundled without type checks). */
+	const undeclared: Record<string, Given> = {
+		"the reference itself": (self) => self.get(Roster, {}),
+		"a reference with no ordered or followed member itself": (self) => self.get(Plain, {}),
+		"a table of the screen's own": (self) => self.table(Names),
+		"the queries member (a leaf omitted)": (self) => self.get(Roster, {}).names,
+		"a name the queries member does not declare": (self) => Reflect.get(self.get(Roster, {}).names, "al1"),
+		"a method": (self) => self.get(Roster, {}).add,
+		"a plain state member": (self) => self.get(Roster, {}).label,
+		"a keyed member": (self) => self.get(Roster, {}).notes,
+		"a keyed member's key": (self) => self.get(Roster, {}).notes.at("x"),
+		"an ordered member": (self) => self.get(Roster, {}).people,
+		"a followed member": (self) => self.get(Roster, {}).shown,
+		"a named query's member": (self) => Reflect.get(all(self) as object, "all"),
+		nothing: () => undefined,
+	};
+	const cases = [
+		...Object.entries(declared).map(([what, given]) => ({ what, given, takes: true })),
+		...Object.entries(undeclared).map(([what, given]) => ({ what, given, takes: false })),
+	];
+
+	/** A host with the roster and the screen at "v1" (each reader on `all`), the screen followed, "ada" added. */
+	async function hosted() {
+		const store = await memoryStore();
+		const host = createHost({ store, onError: () => {} });
+		expect((await host.load([roster, screen("v1", "list", all)], context)).failed).toEqual([]);
+		const shown = await following(await host.get(Shown, {}, context), "list");
+		const names = await host.get(Roster, {}, context);
+		await names.add("ada", context);
+		await flushed();
+		const close = async () => {
+			await host.close(context);
+			await store.close(context);
+		};
+		return { host, shown, names, close };
+	}
+
+	for (const reader of ["list", "liveQuery", "count"] as const) {
+		for (const { what, given, takes } of cases) {
+			const outcome = takes ? "applies" : "fails, the old code kept";
+			it(`${reader} given ${what}: the reload ${outcome}`, async () => {
+				const { host, shown, names, close } = await hosted();
+				const report = await host.reload([roster, screen("v2", reader, given)], context);
+				if (takes) expect(report.failed).toEqual([]);
+				else {
+					const declaration = reader === "list" ? 'list "names"' : reader;
+					expect(report.failed.map(({ error }) => String(error))).toEqual([
+						`Error: plugin "@test/screen", app.shown: app.shown: self.${declaration} reads a named query; ` +
+							"a table of this object is read with self.query",
+					]);
+				}
+				await names.add("bob", context);
+				await flushed();
+				expect(shown.state.value.kind).toBe("live");
+				const read = [shown.tag.value, shown.list.value.rows.length, shown.rows.value, shown.count.value];
+				expect(read).toEqual([takes ? "v2" : "v1", 2, 2, 2]);
+				await close();
+			});
+		}
+	}
+
+	it("self.query given a named query, its own or a reference's, fails the reload, the old code kept", async () => {
+		const { host, shown, close } = await hosted();
+		/** The reload's error when the screen's `self.query` is given what `named` picks: a reference's or its own. */
+		const fails = async (named: (self: StoreSelf, own: unknown) => unknown) => {
+			const queried: PluginFacet = {
+				name: "@test/screen",
+				facet: defineFacet((h) =>
+					h.serve(Shown, (_, self) => {
+						const table = self.table(Names);
+						const own = self.queries(
+							table,
+							{ map: (row) => row },
+							{ all: (_args: Record<string, never>) => query(Names) },
+						);
+						// Plugin code is bundled without type checks.
+						self.query(named(self, own.all) as never, query(Names), 3);
+						const list = self.list("names", [[own.all, {}]]);
+						return { tag: constant("v2"), list: list.value, rows: constant(0), count: constant(0) };
+					}),
+				),
+			};
+			return (await failedReload(host, [roster, queried])).message;
+		};
+		const refusal = "self.query reads a table of this object; a named query is read with self.liveQuery";
+		expect(await fails(all)).toContain(refusal);
+		expect(await fails((_self, own) => own)).toContain(refusal);
+		expect(shown.tag.value).toBe("v1");
+		await close();
 	});
 });
 

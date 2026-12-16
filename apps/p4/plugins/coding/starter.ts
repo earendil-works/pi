@@ -1,11 +1,8 @@
-// Pi opens with the coding app (target §20, §21): once per Pi, at the coding plugin's first start there (a fresh Pi, or
-// a Pi in use the plugin is installed into: the same rule), Pi's Opens with is set to the coding app if it is still
-// `null`, so Pi and everything below draw in the coding app unless a place says otherwise; any other view or app, the
-// owner's choice, is kept. At its server facet's start (and again after a failed pass, with backoff) one pass reads its
-// own record; with none, it reads Pi's Opens with through Pi's `Workspace` (held as the server for the pass), sets it
-// where it is `null`, then writes the record in every case, so a later change in Pi's Settings is never undone. The
-// read and the set are two steps: an owner changing Pi's Opens with at the very instant of the plugin's first start
-// could be overwritten, which is out of scope (no conditional write for it).
+// Pi opens with the coding app (target §20, §21): at the coding plugin's first start in a Pi, Pi's Opens with is set
+// to the coding app if it is still `null`; any other view or app, the owner's choice, is kept.
+// The plugin's record is written in every case, so a later change in Pi's Settings is never undone. The read and the
+// set are two steps: an owner changing Opens with at the very instant of the first start could be overwritten, which
+// is out of scope (no conditional write for it).
 
 import {
 	type Ctx,

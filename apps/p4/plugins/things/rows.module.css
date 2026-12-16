@@ -124,9 +124,9 @@ a.row:hover {
 	block-size: 100%;
 }
 
-/* A person's initial in the icon column (`PersonInitial`): a little wider than an icon, centred on it, so names line
- * up with the icon rows' names. */
-.icon > [data-person-initial] {
+/* A person's initial in the icon column (`PersonInitial`, also inside a mark around it: Share's "here now"): a little
+ * wider than an icon, centred on it, so names line up with the icon rows' names. */
+.icon [data-person-initial] {
 	flex: none;
 	inline-size: var(--semantic-dimension-size-small);
 	block-size: var(--semantic-dimension-size-small);
@@ -144,7 +144,7 @@ a.row:hover {
 	white-space: nowrap;
 }
 
-/* A label with its muted line under it (a switch row's `description`). */
+/* A label with its muted line under it (a row's `description`). */
 .labelLines {
 	display: flex;
 	flex-direction: column;
@@ -196,6 +196,11 @@ a.row:hover {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.row:not(button, a) :is(.value, .text) {
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* A text row's text: muted, up to two lines (all of them with `whole`, below). */

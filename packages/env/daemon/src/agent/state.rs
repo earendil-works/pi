@@ -1,5 +1,6 @@
-//! The agent's state directory (`~/.pi/env` by default): its enrollment (`agent.json`), its OAuth credentials
-//! (`credentials.json`, owner-only), the relay status the running agent reports (`status.json`), and atomic writes.
+//! The agent's directories: the data directory with its enrollment (`agent.json`), its OAuth credentials
+//! (`credentials.json`, owner-only) and its binary, the state directory with the relay status the running agent
+//! reports (`status.json`) and its log; and atomic writes. Where they are: docs/agent.md, "Files".
 
 use serde_json::{Value, json};
 use std::fs::{self, File, OpenOptions};
@@ -35,31 +36,59 @@ pub struct Credentials {
     pub expires_at: u64,
 }
 
-/// The state directory and the files in it.
+/// The agent's directories and the files in them.
 #[derive(Clone, Debug)]
 pub struct State {
+    /// The data directory: everything but what is in `state_dir`.
     pub dir: PathBuf,
+    /// `status.json` and `agent.log`: `dir` itself when `one`.
+    pub state_dir: PathBuf,
+    /// Every file is in `dir`, and the service runs the agent with `--state dir`.
+    pub one: bool,
 }
 
 impl State {
-    /// `--state DIR`, else `~/.pi/env` (`%USERPROFILE%\.pi\env` on Windows).
+    /// `--state DIR`; else the platform's data and state directories (`crate::paths`) when the machine is enrolled
+    /// there or nowhere; else `~/.pi/env` (`%USERPROFILE%\.pi\env` on Windows) when it was enrolled there, as if it
+    /// were given. The platform's enrollment wins: an `agent.json` an older pi-env writes to `~/.pi/env` later never
+    /// moves a service of the platform's directories onto another enrollment at its next start.
     pub fn new(dir: Option<&str>) -> State {
+        let old = PathBuf::from(crate::sys::home()).join(".pi").join("env");
+        let dirs = crate::paths::this_machine();
         let dir = match dir {
             Some(dir) => absolute(Path::new(dir)),
-            None => PathBuf::from(crate::sys::home()).join(".pi").join("env"),
+            None if !Path::new(&dirs.data).join("agent.json").exists()
+                && old.join("agent.json").exists() =>
+            {
+                old
+            }
+            None => {
+                return State {
+                    dir: PathBuf::from(dirs.data),
+                    state_dir: PathBuf::from(dirs.state),
+                    one: false,
+                };
+            }
         };
-        State { dir }
+        State {
+            state_dir: dir.clone(),
+            dir,
+            one: true,
+        }
     }
 
-    /// Create the directory, readable by its owner only.
+    /// Create the directories, readable by their owner only.
     pub fn create(&self) -> Result<(), String> {
-        let created = fs::create_dir_all(&self.dir);
-        #[cfg(unix)]
-        let created = created.and_then(|()| {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&self.dir, fs::Permissions::from_mode(0o700))
-        });
-        created.map_err(|error| format!("{}: {error}", self.dir.display()))
+        for dir in [&self.dir, &self.state_dir] {
+            let created = fs::create_dir_all(dir);
+            #[cfg(unix)]
+            let created = created.and_then(|()| {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+            });
+            created.map_err(|error| format!("{}: {error}", dir.display()))?;
+        }
+        Ok(())
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
@@ -145,30 +174,38 @@ impl State {
 
     /// What the running agent last reported (`status.json`), if anything.
     pub fn status(&self) -> Option<Value> {
-        self.read_json("status.json").ok().flatten()
+        read_json(&self.state_dir.join("status.json"))
+            .ok()
+            .flatten()
     }
 
     pub fn write_status(&self, status: &Value) -> Result<(), String> {
-        self.write_json("status.json", status, false)
+        write_json(&self.state_dir.join("status.json"), status, false)
     }
 
     pub fn read_json(&self, name: &str) -> Result<Option<Value>, String> {
-        let path = self.path(name);
-        match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
-                .map_err(|error| format!("{}: {error}", path.display())),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(format!("{}: {error}", path.display())),
-        }
+        read_json(&self.path(name))
     }
 
     pub fn write_json(&self, name: &str, value: &Value, private: bool) -> Result<(), String> {
-        let mut text = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
-        text.push(b'\n');
-        write_atomic(&self.path(name), &text, private)
-            .map_err(|error| format!("{}: {error}", self.path(name).display()))
+        write_json(&self.path(name), value, private)
     }
+}
+
+fn read_json(path: &Path) -> Result<Option<Value>, String> {
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|error| format!("{}: {error}", path.display())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+fn write_json(path: &Path, value: &Value, private: bool) -> Result<(), String> {
+    let mut text = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
+    text.push(b'\n');
+    write_atomic(path, &text, private).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// Write `bytes` to a temporary file beside `path` and rename it over `path`, so readers see the old or the new

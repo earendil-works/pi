@@ -9,12 +9,14 @@
 // the call's carrier (slice 9).
 
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { type Context, withAbortSignal } from "../context/index.ts";
+import { type Context, type ContextKey, withAbortSignal } from "../context/index.ts";
 import { ChordError, type FailureCause, isChordError, type Principal } from "../data/index.ts";
 import { asChordError, stackless } from "../data/internal.ts";
 import {
 	asRemoteOldWork,
+	CALL_CHAIN,
 	type Caller,
+	type CallNode,
 	type EventEntry,
 	type EventFlush,
 	type EventSender,
@@ -44,12 +46,69 @@ import type { HostLink } from "./host-link.ts";
 import { endAll, RelayedCall, type RelayedHold } from "./relay.ts";
 
 /**
- * A call being handled: on a hold served here, with whether its result carries byte segments and the abort of its
- * handler's context; or relayed, waiting for or forwarded to its upstream link, its reply forwarded from there.
+ * A call being handled: on a hold served here (`ServedCall`), or relayed, waiting for or forwarded to its upstream
+ * link, its reply forwarded from there.
  */
-type RunningCall =
-	| { readonly kind: "served"; readonly hold: Hold; readonly bytes: boolean; readonly abort: AbortController }
-	| RelayedCall;
+type RunningCall = ServedCall | RelayedCall;
+
+/**
+ * A call on a hold served here: whether its result carries byte segments, the abort of its handler's context, and
+ * that context itself, which is its node of the call chain (no allocation per call, as a method's ctx): a commit under
+ * the call marks it (`committed`), so an unbind for its object's failure, a denial included, leaves it to answer
+ * from the instance it runs on (`unboundByFailure`).
+ */
+class ServedCall implements CallNode, Context {
+	readonly kind = "served";
+	readonly hold: Hold;
+	readonly bytes: boolean;
+	readonly abort = new AbortController();
+	/** It runs on no attempt here: its handler's ctx does (`CallNode.on`). */
+	readonly on = undefined;
+	/** Its handler's context below the chain: its scope under its abort. */
+	readonly #context: Context;
+	/** Set once a commit under it passed the seal fence. */
+	#committed = false;
+
+	constructor(hold: Hold, bytes: boolean, scope: Context) {
+		this.hold = hold;
+		this.bytes = bytes;
+		this.#context = withAbortSignal(this.abort.signal, scope);
+	}
+
+	get abortSignal(): AbortSignal | undefined {
+		return this.#context.abortSignal;
+	}
+
+	get telemetry(): Context["telemetry"] {
+		return this.#context.telemetry;
+	}
+
+	value<T>(key: ContextKey<T>): T | undefined {
+		// Its own chain node: the key's type is `CallNode`, which this is.
+		if (key.token === CALL_CHAIN.token) return this as unknown as T;
+		return this.#context.value(key);
+	}
+
+	toString(): string {
+		return `${this.#context}.Served`;
+	}
+
+	/** The chain of its scope: another host's old work, or none. */
+	up(): CallNode | undefined {
+		return this.#context.value(CALL_CHAIN);
+	}
+
+	/** Whether a commit under it passed the seal fence. */
+	get committed(): boolean {
+		return this.#committed;
+	}
+
+	commit(): void {
+		if (this.#committed) return;
+		this.#committed = true;
+		this.up()?.commit();
+	}
+}
 
 /**
  * Who sent a `bound` or `state` message in flight: this host, the upstream link a relay forwarded a `state` from, or
@@ -137,7 +196,10 @@ export class ProviderSide implements EventSender {
 	#eventsInFlight = 0;
 	/** The end of a batch that touched its holds (`#flush`): one function for every batch, no closure per batch. */
 	readonly #flushBatch = (context: Context): void => this.#flush(context);
-	/** Whom the holds of a link other than the parent act for: the link's principal and the peer's incarnation. */
+	/**
+	 * Whom the holds of a link other than the parent act for: the link's principal, the peer's incarnation and the web
+	 * origin the link was admitted from.
+	 */
 	#linkCaller: Caller | undefined;
 
 	constructor(link: HostLink, origin: number, limit: number | undefined) {
@@ -526,17 +588,33 @@ export class ProviderSide implements EventSender {
 	}
 
 	/**
-	 * A served hold left its object's binding with `error` (a failure, a removal or a version no longer bound; slice 7b
+	 * A served hold left its object's binding with `error` (its type removed or its version no longer bound; slice 7b
 	 * §6, model §5): as `unbind`, and its calls in flight rejected with `error` (each slot freed once). A hold unbinding
-	 * with `loading` keeps them (`unbind` alone).
+	 * with `loading` keeps them (`unbind` alone); one unbinding with its object's failure, `unboundByFailure`.
 	 */
 	unbound(hold: Hold, error: ChordError): void {
 		this.unbind(hold);
+		for (const [id, call] of this.#calls) if (call.hold === hold) this.#rejectCall(id, call, error);
+	}
+
+	/**
+	 * A served hold left its object's binding with its object's failure (a live failure, a denial: `forbidden/revoked`):
+	 * as `unbound`, except that a call that committed is left to answer from the instance it runs on, as a caller on
+	 * this host's is (§6, "A call that committed answers"): one a readmission spared answers with its result, one on a
+	 * failing instance with that instance's failure. A removal and a link's end reject them all.
+	 */
+	unboundByFailure(hold: Hold, error: ChordError): void {
+		this.unbind(hold);
 		for (const [id, call] of this.#calls) {
-			if (call.hold !== hold) continue;
-			if (call.kind === "served") call.abort.abort(error);
-			this.reply(id, { kind: "error", call: id, error: wireError(error) });
+			if (call.hold !== hold || (call.kind === "served" && call.committed)) continue;
+			this.#rejectCall(id, call, error);
 		}
+	}
+
+	/** Rejects call `id` with `error`: a served one's handler aborted, its slot freed once. */
+	#rejectCall(id: number, call: RunningCall, error: ChordError): void {
+		if (call.kind === "served") call.abort.abort(error);
+		this.reply(id, { kind: "error", call: id, error: wireError(error) });
 	}
 
 	/** A hold's members changed in the current batch; its flush sends or queues it. */
@@ -603,13 +681,19 @@ export class ProviderSide implements EventSender {
 
 	/**
 	 * Whom a hold acts for: on a parent link the hold's own principal and incarnation when it names them, everywhere
-	 * else the link's principal and the peer's incarnation (a child cannot claim to be someone else).
+	 * else the link's principal, the peer's incarnation and its admitted origin (a child cannot claim to be someone else).
+	 * The admitted origin is never sent: a hold relayed here from another host has none.
 	 */
 	#caller(message: Extract<Message, { readonly kind: "hold" }>): Caller {
 		const { link } = this;
 		// One for every hold of the side (the peer's `hello` came before any hold): callers are read, never compared.
 		if (link.role !== "parent") {
-			this.#linkCaller ??= { principal: link.principal, incarnation: link.peer };
+			const { principal, admittedOrigin } = link;
+			this.#linkCaller ??= {
+				principal,
+				incarnation: link.peer,
+				...(admittedOrigin === undefined ? {} : { admittedOrigin }),
+			};
 			return this.#linkCaller;
 		}
 		// The message schema checked a principal's shape on an untrusted link; a trusted parent is believed.
@@ -685,42 +769,33 @@ export class ProviderSide implements EventSender {
 			return;
 		}
 		const args = json === undefined ? null : parsePayload(json, segments);
-		const call = { kind: "served", hold, bytes: method.resultBytes, abort: new AbortController() } as const;
+		const old = message.old === true && this.link.trusted;
+		const scope = old ? asRemoteOldWork(this.link.context) : this.link.context;
+		const call = new ServedCall(hold, method.resultBytes, scope);
 		this.#calls.set(message.call, call);
 		// The caller's span over the link: its carrier with this host's adapter (absent or unknown: the adapter's root).
 		const parent = parentOf(message.trace, this.link.host.telemetry);
 		// Old work of another host's reload (`call.old`), honoured only from a trusted link (decision "Reload restarts
 		// every affected object"): it runs on open old attempts here, and counts as this host's old work while it runs.
-		if (message.old === true && this.link.trusted) {
+		if (old) {
 			const { oldWork } = this.link.host;
 			oldWork.open();
 			const close = (): void => oldWork.close();
-			this.#run(message.call, call, method.name, args, parent, asRemoteOldWork(this.link.context)).then(
-				close,
-				close,
-			);
+			this.#run(message.call, call, method.name, args, parent).then(close, close);
 			return;
 		}
-		this.#run(message.call, call, method.name, args, parent, this.link.context);
+		this.#run(message.call, call, method.name, args, parent);
 	}
 
 	/**
-	 * Runs a call under `scope` (the link's context, marked when it is another host's old work) and sends its result
-	 * (absent when `null`) or error, unless it was aborted, released or gone meanwhile. A result that cannot be encoded
-	 * is sent as its error. Returns the handler's settling.
+	 * Runs a call under its own context (its scope, the link's context marked when it is another host's old work, under
+	 * its abort) and sends its result (absent when `null`) or error, unless it was aborted, released or gone meanwhile.
+	 * A result that cannot be encoded is sent as its error. Returns the handler's settling.
 	 */
-	#run(
-		id: number,
-		call: Extract<RunningCall, { readonly kind: "served" }>,
-		method: string,
-		args: unknown,
-		parent: TelemetryContext,
-		scope: Context,
-	): Promise<unknown> {
-		const context = withAbortSignal(call.abort.signal, scope);
+	#run(id: number, call: ServedCall, method: string, args: unknown, parent: TelemetryContext): Promise<unknown> {
 		let running: Promise<unknown>;
 		try {
-			running = call.hold.call(method, args, parent, context);
+			running = call.hold.call(method, args, parent, call);
 		} catch (error) {
 			running = Promise.reject(error);
 		}

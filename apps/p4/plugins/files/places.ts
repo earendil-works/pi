@@ -1,19 +1,25 @@
-// Where a path is on a machine, as Files acts on it: the machine reached anew for each use (`reached`: a host is valid
-// only until the keeper drops its connection, so none is kept), the path full, resolved through links, never at or
-// below a folder the machine hides (Pi's own data folder) in any of its spellings. A path is checked when it is placed;
-// what reads it right after opens it without following its last component (`noFollow`). A change of an earlier
-// component between the check and the read is a known residual race: whoever can change the machine's files meanwhile
-// has a shell on it already.
+// Where a path is on a machine, as Files acts on it: the machine reached anew for each use, the path full and resolved.
+// No host is kept: one is valid only until the keeper drops its connection. The person's Use on the machine is the only
+// rule: any path its connection reaches is Files' to use (Pi's own data folder too).
+//
+// A path is resolved when placed and read right after without following its last component (`noFollow`), so it reads
+// what was resolved, not what a link names meanwhile. A change of an earlier component between the two is a known
+// residual race: whoever can change the machine's files has a shell on it already.
 
-import { type Context, invalid, type MachineId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
-	type FileError,
-	type MachineHost,
-	type MachineKeep,
-	type Result,
-	reachMachine,
-	type Things,
-} from "@earendil-works/p4/v1/server";
+	appendedPath,
+	type Context,
+	type FolderPath,
+	invalid,
+	isChordError,
+	type MessageData,
+	type Reference,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type FileError, placedFolder, type Result, type Things } from "@earendil-works/p4/v1/server";
+import { type MachineHost, type MachineKeep, reachMachine } from "@earendil-works/p4/v1/server/environments";
+import type { ReadFailure } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /**
@@ -38,16 +44,22 @@ export async function reached(
 	return at;
 }
 
-/** Where full path `path` is on `at`, resolved through links; refused when hidden. */
-export async function placed(at: MachineHost, path: string, context: Context): Promise<string> {
-	const real = must(await at.env.canonicalPath(path, context));
-	if (hiddenIn(at, real)) throw hidden(real);
-	return real;
+/**
+ * Folder `path` on `at` as the machine spells it (`placedFolder`: resolved through links, the on-disk spelling): what
+ * an answer names as a folder (`home`, `complete`'s), so the page's chips and keys hold the machine's spelling.
+ */
+export async function placedFolderOn(at: MachineHost, path: string, context: Context): Promise<FolderPath> {
+	return must(await placedFolder(at.env, path, context));
+}
+
+/** Where full path `path` is on `at`, resolved through links. */
+export async function realPathOn(at: MachineHost, path: string, context: Context): Promise<string> {
+	return must(await at.env.canonicalPath(path, context));
 }
 
 /**
- * Where a new entry `name` goes in folder `folder` on `at`: the folder placed as `placed` places it, the entry's full
- * path in it (refused when hidden: a name of a hidden folder itself).
+ * Where a new entry `name` goes in folder `folder` on `at`: the folder's realpath (`realPathOn`), the entry's full
+ * path in it.
  */
 export async function placedIn(
 	at: MachineHost,
@@ -55,38 +67,17 @@ export async function placedIn(
 	name: string,
 	context: Context,
 ): Promise<{ readonly folder: string; readonly path: string }> {
-	const real = await placed(at, folder, context);
-	const path = joined(real, name);
-	if (hiddenIn(at, path)) throw hidden(path);
-	return { folder: real, path };
+	const real = await realPathOn(at, folder, context);
+	return { folder: real, path: joined(real, name) };
 }
 
 /**
- * Whether `path` (resolved) is at or below one of `at`'s hidden folders, in any spelling a resolved path takes: a
- * resolved path keeps macOS's Data-volume spelling of a firmlinked folder, so both sides are compared without it.
+ * Relative `relative` (a name, or names split by `/`) below placed folder `folder`, by the rules of its machine's
+ * system only (`appendedPath`: a name never reads as a full path).
  */
-export function hiddenIn(at: MachineHost, path: string): boolean {
-	const asked = oneSpelling(path);
-	return at.hidden.some((hidden) => {
-		const folder = oneSpelling(hidden);
-		return asked === folder || asked.startsWith(`${folder}/`);
-	});
-}
-
-/** macOS's Data volume: a firmlinked folder (`/Users`, `/private`) is also below it (`/System/Volumes/Data/Users`). */
-const DATA_VOLUME = "/System/Volumes/Data";
-
-/**
- * `path` without macOS's Data-volume prefix. On any machine: elsewhere a folder of that name is only compared as if it
- * were its firmlinked twin, which hides more, never less.
- */
-function oneSpelling(path: string): string {
-	return path.startsWith(`${DATA_VOLUME}/`) ? path.slice(DATA_VOLUME.length) : path;
-}
-
-/** `name` in `folder`. */
-export function joined(folder: string, name: string): string {
-	return folder === "/" ? `/${name}` : `${folder}/${name}`;
+export function joined(folder: string, relative: string): string {
+	// A placed folder is a full path in its machine's spelling, so it has rules to join by.
+	return appendedPath(folder, relative)!;
 }
 
 /** `result`'s value, or its failure as the caller reads it. */
@@ -95,17 +86,22 @@ export function must<T>(result: Result<T, FileError>): T {
 	throw refusalOf(result.error);
 }
 
+/** `error`, a followed read's failure, as its value: its message where Files' refusals carry one, and its text. */
+export function failureOf(error: unknown): ReadFailure {
+	// Files' refusals (here and the machine rule's) carry `{ message }` as their details.
+	const message = isChordError(error)
+		? (error.details as { readonly message?: MessageData } | undefined)?.message
+		: undefined;
+	const details = error instanceof Error ? error.message : String(error);
+	return message === undefined ? { kind: "failed", details } : { kind: "failed", message, details };
+}
+
 /** The refusal of a machine that can't be reached (`error`: why its connect failed). */
 function unreachable(machine: MachineId, error: unknown) {
 	const why = error instanceof Error ? `: ${error.message}` : "";
 	return invalid("args", `files: machine ${machine} can't be reached${why}`, {
 		message: messages.message("unreachable"),
 	});
-}
-
-/** The refusal of a hidden path. */
-function hidden(path: string) {
-	return invalid("args", `files: ${path} is hidden`, { message: messages.message("hidden") });
 }
 
 /** A machine's file failure as the caller reads it. */

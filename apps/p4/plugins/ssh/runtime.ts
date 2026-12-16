@@ -1,16 +1,18 @@
-// What the server keeps running for its SSH hosts, for one life of the hosts' writer (`SshAccess`): a private folder
-// (short, in the temporary folder: Unix socket paths take about 100 bytes, and ssh adds a suffix while it makes one;
-// derived from the data directory, so the next server finds and replaces it), the askpass broker in it, and one master
-// connection per password host (a fresh socket there for each, its pid in `<dataDir>/ssh/masters/<host>` from its
-// spawn on, so a server starting after a crash stops the masters the crashed one left). A master is made again when
-// its host's revision changed, or when it exited (the host restarted, the network dropped): `master` brings it back
-// before anyone connects; a sign-in the host refused waits for a new revision.
+// What the server keeps running for its SSH hosts, for one life of the hosts' writer (`SshAccess`).
+// The private folder is short, in the temporary folder (Unix socket paths take about 100 bytes, and ssh adds a suffix
+// while it makes one), and derived from the data directory, so the next server finds and replaces it. Each master's pid
+// is in `<dataDir>/ssh/masters/<host>` from its spawn on, so a server starting after a crash stops the masters the
+// crashed one left. A master is made again, before anyone connects, when its host's revision changed or it exited; a
+// sign-in the host refused waits for a new revision.
+//
+// Not on Windows yet (the askpass broker is a Unix socket with a shell script, and Windows' OpenSSH has no master
+// connections): the start refuses there for good (`broken`: nothing retries it).
 
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { invalid } from "@earendil-works/p4/v1";
+import { broken, invalid } from "@earendil-works/p4/v1";
 import type { SshTarget as PiEnvTarget } from "@earendil-works/p4/v1/server";
 import { AskpassBroker } from "./askpass.ts";
 import type { SshHostId } from "./contract.ts";
@@ -38,6 +40,17 @@ export class HostRuntime {
 
 	/** Starts the runtime of the Pi whose data directory is `dataDir`, after stopping what a crashed server left. */
 	static async start(dataDir: string): Promise<HostRuntime> {
+		if (process.platform === "win32") {
+			throw broken(
+				invalid(
+					"args",
+					"ssh: SSH hosts aren't available on Windows yet: Pi Roam on Windows is in progress (ERNDL-1059)",
+					{
+						message: messages.message("notOnWindows"),
+					},
+				),
+			);
+		}
 		const pids = join(dataDir, "ssh", "masters");
 		await mkdir(pids, { recursive: true, mode: 0o700 });
 		for (const name of await readdir(pids)) await stopStale(join(pids, name), "ssh");
@@ -107,6 +120,15 @@ export class HostRuntime {
 		if (kept === undefined) return;
 		this.#masters.delete(machine);
 		await kept.master.close();
+	}
+
+	/**
+	 * Forgets host `machine`'s sign-in state (it changed or is gone): its master ends and a sign-in refused before is
+	 * forgotten, so a deleted host keeps nothing here.
+	 */
+	async forget(machine: SshHostId): Promise<void> {
+		this.#refused.delete(machine);
+		await this.drop(machine);
 	}
 
 	/** Ends every master and the broker, and removes the folder. */

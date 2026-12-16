@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { InputAuthor } from "@earendil-works/p4/v1";
+import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type Senders, sameAuthor, senderOf } from "../senders.ts";
 
@@ -42,15 +42,26 @@ describe("a message's sender", () => {
 	});
 
 	it("names a subagent's report by its name and outcome, another session's agent by its name, pi.user as Agent", () => {
-		assert.deepEqual(senderOf(report, SENDERS), { kind: "subagent", name: "reviewer", intent: "failed" });
+		const three = ids.conversation("3");
+		assert.deepEqual(senderOf(report, SENDERS), {
+			kind: "subagent",
+			name: "reviewer",
+			conversation: three,
+			outcome: "failed",
+		});
 		assert.deepEqual(senderOf(coordinator, SENDERS), { kind: "agent", title: "Deploy fix" });
 		assert.deepEqual(senderOf(undefined, SENDERS), { kind: "agent", title: undefined });
 		assert.deepEqual(senderOf({ ...report, outcome: "stopped" }, SENDERS), {
 			kind: "subagent",
 			name: "reviewer",
-			intent: "stopped",
+			conversation: three,
+			outcome: "stopped",
 		});
-		assert.deepEqual(senderOf(sibling, SENDERS), { kind: "subagent", name: "tests", intent: "message" });
+		assert.deepEqual(senderOf(sibling, SENDERS), {
+			kind: "subagent",
+			name: "tests",
+			conversation: ids.conversation("5"),
+		});
 	});
 });
 

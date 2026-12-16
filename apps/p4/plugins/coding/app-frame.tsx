@@ -1,26 +1,43 @@
-// The coding app's frame (ERNDL-1277, "The frame"): on a desktop (from 48rem of the viewport) the rail is a fixed
-// sidebar beside the main area; on a phone it is a left drawer behind ☰, opened through `useSheet` so Back closes it
-// first, and a pick inside it navigates while it is open, which takes the sheet's history entry; the app's start too
-// (its start composer in the main area). The app draws its one bar itself at both widths (`bar: "own"`), so the chrome
-// draws none over it: the rail's head (`RailHead`) is the chrome's app switcher (`AppSwitcher`: π Home and
-// "Coding ▾"), as the chrome's bar has it elsewhere, at the sidebar's top on a desktop with the chrome's statuses after
-// it (`ChromeMenu`: the Plugins chip, the connection while not connected), at the drawer's top on a phone (there the
-// statuses are the main area's header's, `main-header.tsx`). Under the rail, which scrolls, its foot in both forms
-// (`rail-foot.tsx`: the person, Pi's ⚙). A swipe toward the inline end on the main area drags it open too
-// (`rail-swipe.ts`, p2's rules), through the same sheet. Every main-area header starts with `RailButton`, the ☰
-// (nothing on a desktop). Opening the drawer takes the focus from the main area (a field's caret would float over it).
-// Widening the viewport with the drawer open closes it. The main area keeps its place in the tree across both forms, so
-// what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
+// The coding frame: keeps the main area mounted across desktop and phone layouts.
+// The rail stays mounted at both widths (collapsed, the sidebar only hides it; closed, the drawer keeps it, hidden and
+// inert), so what it holds, its folds and its scroll position wait for its return and reopening sends nothing. The
+// phone drawer is a sheet, so Back closes it before leaving the screen. The app's one title bar item is ☰ on a phone,
+// where the rail has no room beside the main area; on a desktop the sidebar's collapse control is in its foot. While the
+// rail is out of view (a phone, a collapsed sidebar) the main area's screens name themselves in the title bar
+// (`RailHidden`, `screen-title.tsx`); the expanded rail selects what shows, so the bar names nothing then.
 
-import { Drawer, IconButton } from "@earendil-works/elanor-react";
-import { AppSwitcher, ChromeMenu, MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
-import { createContext, type ReactNode, useContext, useEffect } from "react";
+import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
+import { bool } from "@earendil-works/p4/v1";
+import { MenuIcon, useMessages, useNarrowViewport, usePageSlot, useSheet } from "@earendil-works/p4/v1/web";
+import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
+import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
+import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
+import { type CSSProperties, createContext, type ReactNode, useCallback, useEffect, useRef } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { SidebarCommands } from "./pane-commands.tsx";
+import type { RailFootProps } from "./rail-foot.tsx";
 import { useRailSwipe } from "./rail-swipe.ts";
+import { useRailWidth } from "./rail-width.ts";
+import { codingWeb } from "./web-plugin.ts";
 
-/** Opens the phone's rail drawer; absent on a desktop (the sidebar is always there). */
-const RailOpener = createContext<(() => void) | undefined>(undefined);
+/**
+ * Whether the person collapsed the desktop's sidebar, on this device: a stored page slot of its own, apart from the
+ * rail's things switch, since how wide a window is belongs to the device.
+ */
+const Collapsed = codingWeb.pageSlot("sidebar-collapsed", {
+	initial: false,
+	stored: { version: 1, schema: bool() },
+});
+
+/** Where the rail is visible. The drawer has a sheet entry that a same-address navigation first closes. */
+export const RailDisplay = createContext<"sidebar" | "drawer" | "hidden">("sidebar");
+
+/**
+ * Whether the main area shows without the rail beside it (a phone, its drawer open or not; a collapsed sidebar): its
+ * screens then name what they show in the title bar.
+ */
+export const RailHidden = createContext(false);
 
 /** The frame: the rail and the main area by the viewport. */
 export function AppFrame({
@@ -29,10 +46,12 @@ export function AppFrame({
 	children,
 }: {
 	readonly rail: ReactNode;
-	readonly foot: ReactNode;
+	/** The rail's foot, with what the frame gives it: its form, the drawer's close, the sidebar's collapse control. */
+	readonly foot: (frame: RailFootProps["frame"]) => ReactNode;
 	readonly children: ReactNode;
 }) {
 	const narrow = useNarrowViewport();
+	const [collapsed, setCollapsed] = usePageSlot(Collapsed);
 	const sheet = useSheet();
 	const { t } = useMessages(messages);
 	const drawerOpen = sheet.isOpen("rail");
@@ -41,8 +60,9 @@ export function AppFrame({
 	useEffect(() => {
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
-	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: () => sheet.open("rail") });
-	// Opening the drawer (☰ or a swipe) takes the focus from the main area, as p2 does: a field there keeping it (the
+	const openDrawer = useCallback(() => sheet.open("rail"), [sheet]);
+	const swipe = useRailSwipe({ enabled: narrow, open: drawerOpen, onOpen: openDrawer });
+	// Opening the drawer (☰ or a swipe) takes the focus from the main area: a field there keeping it (the
 	// composer) leaves a phone's text caret handle floating over the drawer. Closing it gives the focus nothing back.
 	const opening = drawerOpen || swipe.swiping;
 	useEffect(() => {
@@ -54,35 +74,64 @@ export function AppFrame({
 	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
 		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"}>
-			{narrow ? null : (
-				<aside aria-label={t("rail")} className={styles.sidebar} data-coding-sidebar="">
-					<RailHead menu={<ChromeMenu />} />
-					<div className={styles.railScroll}>{rail}</div>
-					{foot}
-				</aside>
-			)}
-			<RailOpener.Provider value={narrow ? () => sheet.open("rail") : undefined}>
-				<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
-					{children}
-				</main>
-			</RailOpener.Provider>
-			{narrow && (drawerOpen || swipe.swiping) ? (
-				<Drawer.Root onOpenChange={(open) => (open ? undefined : sheet.close())} open swipeDirection="left">
-					<Drawer.Portal>
+			<SidebarCommands
+				collapsed={collapsed}
+				drawerOpen={drawerOpen}
+				narrow={narrow}
+				openDrawer={openDrawer}
+				setCollapsed={setCollapsed}
+			/>
+			{narrow ? null : <DesktopSidebar collapsed={collapsed} setCollapsed={setCollapsed} rail={rail} foot={foot} />}
+			{narrow ? (
+				<TitleBarItem>
+					<IconButton
+						aria-label={t("openRail")}
+						className={styles.railOpen}
+						data-coding-rail-open=""
+						hierarchy="tertiary"
+						onClick={() => sheet.open("rail")}
+					>
+						<MenuIcon />
+					</IconButton>
+				</TitleBarItem>
+			) : null}
+			<main className={styles.main} data-narrow={narrow ? "" : undefined} ref={swipe.main}>
+				<RailHidden.Provider value={narrow || collapsed}>{children}</RailHidden.Provider>
+			</main>
+			{narrow ? (
+				<Drawer.Root
+					onOpenChange={(open) => (open ? undefined : sheet.close())}
+					open={opening}
+					swipeDirection="left"
+				>
+					<Drawer.Portal keepMounted>
 						<Drawer.Backdrop ref={swipe.backdrop} />
 						<Drawer.Viewport>
 							<Drawer.Popup
 								className={styles.drawer}
-								data-coding-drawer=""
+								// The drawer while open; kept, hidden while closed (`data-coding-drawer-kept` either way).
+								data-coding-drawer={opening ? "" : undefined}
+								data-coding-drawer-kept=""
 								// Opened by a swipe, the focus stays where it was (the swipe dropped the keyboard's): a
 								// focus moved after a touch with no click would draw the popup's focus halo.
 								initialFocus={swipe.swiping ? false : undefined}
 								ref={swipe.popup}
 							>
-								<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
-								<RailHead menu={null} />
-								<div className={styles.railScroll}>{rail}</div>
-								{foot}
+								{/* Marked with the frame's command scope: the rail it shows is the app's (target §21). */}
+								<CommandScopeMark>
+									<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
+									<div className={styles.railHead} data-coding-rail-head="">
+										<span className={styles.railSearch}>
+											<CommandMenuButton onPress={sheet.close} />
+										</span>
+									</div>
+									<div className={styles.railScroll}>
+										<RailDisplay.Provider value={drawerOpen ? "drawer" : "hidden"}>
+											{rail}
+										</RailDisplay.Provider>
+									</div>
+									{foot({ kind: "drawer", close: sheet.close })}
+								</CommandScopeMark>
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>
@@ -92,24 +141,71 @@ export function AppFrame({
 	);
 }
 
-/** The rail's head: the app switcher, then `menu` at the end (the chrome's statuses on a desktop). */
-function RailHead({ menu }: { readonly menu: ReactNode }) {
-	return (
-		<div className={styles.railHead} data-coding-rail-head="">
-			<AppSwitcher />
-			{menu === null ? null : <span className={styles.railHeadEnd}>{menu}</span>}
-		</div>
-	);
-}
-
-/** The ☰ at the start of a main-area header on a phone: opens the rail drawer. Nothing on a desktop. */
-export function RailButton() {
-	const open = useContext(RailOpener);
+/** Width changes redraw only the desktop sidebar and its splitter, not the main area. */
+function DesktopSidebar({
+	rail,
+	foot,
+	collapsed,
+	setCollapsed,
+}: {
+	readonly rail: ReactNode;
+	readonly foot: (frame: RailFootProps["frame"]) => ReactNode;
+	readonly collapsed: boolean;
+	readonly setCollapsed: (collapsed: boolean) => void;
+}) {
 	const { t } = useMessages(messages);
-	if (open === undefined) return null;
+	const sidebar = useRef<HTMLElement>(null);
+	const width = useRailWidth(sidebar);
 	return (
-		<IconButton aria-label={t("openRail")} data-coding-rail-open="" hierarchy="tertiary" onClick={open}>
-			<MenuIcon />
-		</IconButton>
+		<>
+			<Sidebar.Root
+				className={styles.sidebar}
+				collapsed={collapsed}
+				onCollapsedChange={setCollapsed}
+				render={<aside aria-label={t("rail")} data-coding-sidebar="" ref={sidebar} />}
+				style={width.width === undefined ? undefined : ({ "--rail-width": `${width.width}px` } as CSSProperties)}
+			>
+				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
+					    scroll position for its return. */}
+				<div className={styles.railContent}>
+					<Sidebar.Content data-coding-rail-scroll="">
+						<RailDisplay.Provider value={collapsed ? "hidden" : "sidebar"}>{rail}</RailDisplay.Provider>
+					</Sidebar.Content>
+				</div>
+				<Sidebar.Footer>
+					{foot({
+						kind: "sidebar",
+						collapsed,
+						// Inside the sidebar, so the control is the sidebar's; the same element in both states, so the focus
+						// stays on it.
+						collapse: (
+							<Sidebar.Trigger
+								aria-expanded={!collapsed}
+								aria-label={t(collapsed ? "expandRail" : "collapseRail")}
+								// biome-ignore lint/a11y/useValidAriaValues: omit Elanor’s default toggle state; this disclosure announces aria-expanded instead.
+								aria-pressed={undefined}
+								className={styles.collapse}
+								data-coding-rail-collapse=""
+							/>
+						),
+					})}
+				</Sidebar.Footer>
+			</Sidebar.Root>
+			{collapsed ? null : (
+				// biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus.
+				<div
+					aria-label={t("resizeRail")}
+					aria-orientation="vertical"
+					aria-valuemin={0}
+					aria-valuenow={width.measured}
+					className={styles.splitter}
+					data-coding-splitter=""
+					onKeyDown={width.onKeyDown}
+					onPointerDown={width.onPointerDown}
+					role="separator"
+					tabIndex={0}
+				/>
+			)}
+		</>
 	);
 }

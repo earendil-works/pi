@@ -1,6 +1,6 @@
-// The signed-out page's bridge (`spec/README.md`, "Signed out"): p4 starts no plugin without a sign-in, so the base runs
-// this as plain script in every page's HTML. It speaks the handshake and says `signedOut` to a host naming `signIn`;
-// it reads only what it uses of the host's messages and carries no schema code, so the HTML stays small.
+// The signed-out page's bridge (`spec/README.md`, "Signed out"): p4 starts no plugin without a sign-in, so the base
+// runs this as plain script in every page's HTML. It speaks the handshake and says `signedOut` to a host naming
+// `signIn`; it reads only what it uses of the host's messages and carries no schema code, so the HTML stays small.
 
 import { Handshake, type NumberedHello, type NumberedValues } from "./handshake.ts";
 import type { Capability } from "./spec/schemas.ts";
@@ -61,7 +61,7 @@ function ofKind(value: unknown, kind: string): boolean {
 	return inThisVersion(value) && "kind" in value && value.kind === kind;
 }
 
-/** Whether `value` is a number a host gives: an integer from 0 to 2^53 - 1 (`spec/schemas.ts`, `Sequence`). */
+/** Whether `value` is a number a host gives: an integer from 1 to 2^53 - 1 (`spec/schemas.ts`, `Sequence`). */
 function isSequence(value: unknown): value is number {
-	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }

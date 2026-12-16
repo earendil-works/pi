@@ -4,17 +4,27 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Provider, until } from "@earendil-works/p4/v1";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { setImmediate } from "node:timers/promises";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type Provider,
+	until,
+	withAbortSignal,
+} from "@earendil-works/p4/v1";
+import { flowOf } from "@earendil-works/p4/v1/auth";
+import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { refused, within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
-import { ModelProviderStore } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf, SessionModels } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, SessionModels } from "../contract.ts";
+import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
-import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
+import { holdProviderSignIn, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 const PLUGIN = "pi.providers";
+const TEST_FLOW = own.flow("test.oauth");
 
 let s: ProvidersServer | undefined;
 
@@ -54,17 +64,20 @@ function slowOAuth() {
 describe("a reload of the providers plugin while used", () => {
 	it("keeps a refresh in flight: its rotated refresh token stored, the next request waiting for it, not refreshing again", async () => {
 		const test = slowOAuth();
-		s = await providersServer([{ flow: own.flow("test.oauth"), provider: test.provider }]);
+		s = await providersServer([{ flow: TEST_FLOW, provider: test.provider }]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		await store.create(
+		const signIn = await holdProviderSignIn(
+			s.host,
 			{
 				provider: thing,
 				providerType: own.providerType("test-oauth"),
+				flow: TEST_FLOW,
 				credential: { type: "oauth", access: "old", refresh: "faux-reload-original-token", expires: 1 },
 			},
 			context,
 		);
+		await store.create(signIn, context);
 		const first = store.authorize({ provider: thing }, context).catch(() => undefined);
 		try {
 			await test.state.started.promise;
@@ -121,30 +134,26 @@ describe("a reload of the providers plugin while used", () => {
 				},
 			},
 		};
-		s = await providersServer([{ flow: own.flow("test.oauth"), provider }]);
+		s = await providersServer([{ flow: TEST_FLOW, provider }]);
 		const { host, w } = s;
 		const store = await host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
-		const providerType = own.providerType(provider.id);
-		await store.create(
-			{
-				provider: thing,
-				providerType,
-				credential: { type: "oauth", access: "old", refresh: "old-refresh", expires: 1 },
-			},
+		const args = { provider: thing, providerType: own.providerType(provider.id), flow: TEST_FLOW };
+		const signIn = await holdProviderSignIn(
+			host,
+			{ ...args, credential: { type: "oauth", access: "old", refresh: "old-refresh", expires: 1 } },
 			context,
 		);
+		await store.create(signIn, context);
 		const first = store.authorize({ provider: thing }, context).catch(() => undefined);
 		try {
 			await old.state.started.promise;
-			await store.replace(
-				{
-					provider: thing,
-					providerType,
-					credential: { type: "oauth", access: "new", refresh: "new-refresh", expires: 1 },
-				},
+			const again = await holdProviderSignIn(
+				host,
+				{ ...args, credential: { type: "oauth", access: "new", refresh: "new-refresh", expires: 1 } },
 				context,
 			);
+			await store.replace(again, context);
 			await w.reload(PLUGIN, context);
 			await first;
 			const next = await host.get(ModelProviderStore, {}, context);
@@ -185,7 +194,7 @@ describe("a reload of the providers plugin while used", () => {
 		const thing = await s.make(ann, session, Anthropic);
 		await s.host.root(
 			async (ctx) => {
-				const list = await ctx.get(SessionModels, { session });
+				const list = await ctx.get(SessionModels, { workspace: session, agents: "own" });
 				await until(list.complete, (complete) => complete, within("the list", context));
 				await s!.w.reload(PLUGIN, context);
 				await until(list.state, (state) => state.kind === "live", within("the list after the reload", context));
@@ -208,8 +217,102 @@ describe("a reload of the providers plugin while used", () => {
 				within("the question", context),
 			);
 			await s!.w.reload(PLUGIN, context);
+			const ended = await until(sign.attempt, (value) => value?.status === "ended", within("interrupted", context));
+			assert.deepEqual(ended?.status === "ended" ? ended.failure.said : undefined, {
+				kind: "known",
+				key: "stopped",
+			});
 		});
-		// The reload ended the person's object with its flows: the page signs in again.
+		// Auth interrupted the attempt using the replaced flow: the page signs in again.
 		assert.ok(await s.signIn(ann, flowOf(Anthropic), "api_key"));
+	});
+
+	it("withdraws a replaced flow's unadopted result, keeping a server hold", async () => {
+		s = await providersServer();
+		const ann = await s.person("Ann");
+		const flow = flowOf(Anthropic);
+		const done = await s.signIn(ann, flow, "api_key");
+		await s.signInAs(ann, async (sign, ctx) => {
+			const local = await ctx.get(CredentialSignIns, { person: ann.person });
+			const held = await local.hold({ flow, credential: "imported-key" }, ctx);
+			await s!.w.reload(PLUGIN, context);
+			const ended = await until(
+				sign.attempt,
+				(value) => value?.attempt === done && value.status === "ended",
+				within("the withdrawn result", ctx),
+			);
+			assert.deepEqual(ended?.status === "ended" ? ended.failure.said : undefined, {
+				kind: "known",
+				key: "stopped",
+			});
+			await refused(local.adopt({ attempt: done }, ctx), "invalid", "noAttempt");
+			assert.deepEqual(await local.adopt({ attempt: held }, ctx), {
+				flow,
+				thing: null,
+				credential: "imported-key",
+			});
+			assert.equal(sign.attempt.value?.attempt, done, "adopting the held one does not touch the shown attempt");
+		});
+	});
+
+	it("starts the current implementation after waiting out a replaced attempt, skipping an aborted queued start", async () => {
+		const gate = Promise.withResolvers<void>();
+		const running = Promise.withResolvers<void>();
+		const replacing = Promise.withResolvers<void>();
+		const slow = own.flow("test.slow");
+		const target = own.flow("test.target");
+		const method = { method: "login", label: { namespace: "test", key: "login", params: [] } };
+		const slowFacet = defineFacet((_host, self) =>
+			self.contribute(CredentialFlows, [
+				{
+					flow: slow,
+					methods: [method],
+					run: async ({ signal }) => {
+						signal.addEventListener("abort", () => replacing.resolve(), { once: true });
+						running.resolve();
+						await gate.promise;
+						return "retired";
+					},
+				},
+			]),
+		);
+		const targetFacet = (credential: string) =>
+			defineFacet((_host, self) =>
+				self.contribute(CredentialFlows, [{ flow: target, methods: [method], run: async () => credential }]),
+			);
+		s = await providersServer(
+			[],
+			[
+				{ name: "test-slow", facet: slowFacet },
+				{ name: "test-target", facet: targetFacet("old") },
+			],
+		);
+		const ann = await s.person("Ann");
+		try {
+			await s.signInAs(ann, async (sign, ctx) => {
+				const local = await ctx.get(CredentialSignIns, { person: ann.person });
+				await local.start({ flow: slow, method: method.method }, ctx);
+				await running.promise;
+				const args = { flow: target, method: method.method };
+				const next = local.start(args, ctx);
+				await replacing.promise;
+				const cancel = new AbortController();
+				const refusedStart = assert.rejects(local.start(args, withAbortSignal(cancel.signal, ctx)));
+				await setImmediate(); // The second start enters the call while the first still waits on the gate.
+				cancel.abort();
+				await s!.w.reload("test-target", context, targetFacet("new"));
+				gate.resolve();
+				const attempt = await next;
+				await refusedStart;
+				await until(
+					sign.attempt,
+					(value) => value?.attempt === attempt && value.status === "done",
+					within("the surviving start's result", ctx),
+				);
+				assert.deepEqual(await local.adopt({ attempt }, ctx), { flow: target, thing: null, credential: "new" });
+			});
+		} finally {
+			gate.resolve();
+		}
 	});
 });

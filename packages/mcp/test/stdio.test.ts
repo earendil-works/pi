@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { McpClient, StdioTransport } from "../src/index.ts";
@@ -6,6 +7,8 @@ const fixture = fileURLToPath(new URL("./fixtures/stdio-server.mjs", import.meta
 const stubborn = fileURLToPath(new URL("./fixtures/stubborn-server.mjs", import.meta.url));
 const exitingParent = fileURLToPath(new URL("./fixtures/exiting-parent-server.mjs", import.meta.url));
 const exitingWrapper = fileURLToPath(new URL("./fixtures/exiting-wrapper-server.mjs", import.meta.url));
+const escapingLauncher = fileURLToPath(new URL("./fixtures/escaping-launcher-server.mjs", import.meta.url));
+const exitingHost = fileURLToPath(new URL("./fixtures/exiting-host.mjs", import.meta.url));
 
 function isAlive(pid: number): boolean {
 	try {
@@ -116,6 +119,56 @@ describe("StdioTransport", () => {
 		},
 		10_000,
 	);
+
+	// #12749: the helper is outside every kill's reach (another process group; on Windows, the server already exited).
+	it("finishes closing at the deadline when an unreachable helper keeps the pipes open", async () => {
+		const transport = new StdioTransport({
+			command: process.execPath,
+			args: [escapingLauncher],
+			closeTimeoutMs: 100,
+		});
+		let closeEvents = 0;
+		transport.onClose(() => closeEvents++);
+		await transport.start();
+		let helper: number | undefined;
+		await waitFor(() => {
+			const match = /helper (\d+)/.exec(transport.stderr);
+			if (match) helper = Number(match[1]);
+			return helper !== undefined;
+		});
+		expect(helper).toBeTypeOf("number");
+		try {
+			const startedAt = Date.now();
+			const closed = await Promise.race([
+				transport.close().then(() => true),
+				new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3_000)),
+			]);
+			expect(closed).toBe(true);
+			// The deadline: the stdin grace (capped at closeTimeoutMs) plus closeTimeoutMs.
+			expect(Date.now() - startedAt).toBeGreaterThanOrEqual(200);
+			expect(closeEvents).toBe(1);
+			expect(isAlive(helper as number)).toBe(true);
+		} finally {
+			try {
+				process.kill(helper as number, "SIGKILL");
+			} catch {}
+		}
+	}, 10_000);
+
+	// #12749: on Windows the host's exit used to leave what the server started running.
+	it("kills the server's tree when the host exits without closing it", async () => {
+		const output = execFileSync(process.execPath, [exitingHost], { encoding: "utf8", timeout: 10_000 });
+		const helper = Number(/helper (\d+)/.exec(output)?.[1]);
+		expect(helper).toBeGreaterThan(0);
+		try {
+			expect(await waitFor(() => !isAlive(helper))).toBe(true);
+		} finally {
+			try {
+				process.kill(helper, "SIGKILL");
+			} catch {}
+		}
+	}, 15_000);
+
 	it.skipIf(process.platform === "win32")(
 		"kills the children of a server that exited on its own, before any close",
 		async () => {

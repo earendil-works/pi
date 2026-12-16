@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRadiusOAuth } from "../src/auth/oauth/radius.ts";
-import type { AuthEvent, ProviderAuthInteraction } from "../src/auth/types.ts";
+import type {
+	AuthEvent,
+	AuthPrompt,
+	AuthRedirect,
+	AuthRedirectRequest,
+	ProviderAuthInteraction,
+} from "../src/auth/types.ts";
 
 const GATEWAY = "https://radius.example";
 const nativeFetch = globalThis.fetch;
@@ -19,11 +25,65 @@ function requestUrl(input: unknown): string {
 	throw new Error(`Unsupported request input: ${String(input)}`);
 }
 
+/** Answers the method choice; the prompt for a pasted redirect URL stays open until the flow closes it. */
 function interaction(loginMethod: "browser" | "device-code", events: AuthEvent[] = []): ProviderAuthInteraction {
 	return {
 		signal: new AbortController().signal,
-		prompt: async () => loginMethod,
+		prompt: async (prompt) => (prompt.type === "select" ? loginMethod : pendingPrompt(prompt)),
 		notify: (event) => events.push(event),
+	};
+}
+
+function pendingPrompt(prompt: AuthPrompt): Promise<string> {
+	return new Promise((_, reject) => {
+		prompt.signal?.addEventListener("abort", () => reject(new Error("prompt aborted")), { once: true });
+	});
+}
+
+/** A stand-in Radius gateway: discovery and the token endpoint, recording each code exchange's form. */
+function stubGateway(): URLSearchParams[] {
+	const exchanges: URLSearchParams[] = [];
+	vi.stubGlobal(
+		"fetch",
+		vi.fn(async (input: unknown, init?: RequestInit) => {
+			const url = requestUrl(input);
+			if (url === `${GATEWAY}/v1/oauth`) return jsonResponse({ authorizationEndpoint: `${GATEWAY}/authorize` });
+			if (url === `${GATEWAY}/v1/oauth/token`) {
+				const form = new URLSearchParams(String(init?.body));
+				exchanges.push(form);
+				return jsonResponse({
+					access_token: `access:${form.get("code")}`,
+					refresh_token: "refresh",
+					expires_in: 3600,
+				});
+			}
+			return nativeFetch(url, init);
+		}),
+	);
+	return exchanges;
+}
+
+/** The authorization request's `redirect_uri` and `state`, from the `auth_url` event. */
+function authorizeParams(events: AuthEvent[]): { redirectUri: string; state: string } {
+	const event = events.find((entry) => entry.type === "auth_url");
+	if (event?.type !== "auth_url") throw new Error("no auth_url event");
+	const params = new URL(event.url).searchParams;
+	return { redirectUri: params.get("redirect_uri") ?? "", state: params.get("state") ?? "" };
+}
+
+/** An app catcher on a fixed address; `deliver` sends the browser's redirect to the flow. */
+function appCatcher(answer: "catch" | "decline" = "catch") {
+	const requests: AuthRedirectRequest[] = [];
+	const caught = Promise.withResolvers<string>();
+	const uri = "http://127.0.0.1:8080/auth/callback";
+	return {
+		uri,
+		requests,
+		deliver: (params: Record<string, string>) => caught.resolve(`${uri}?${new URLSearchParams(params).toString()}`),
+		catchRedirect: async (request: AuthRedirectRequest): Promise<AuthRedirect | undefined> => {
+			requests.push(request);
+			return answer === "catch" ? { uri, wait: () => caught.promise } : undefined;
+		},
 	};
 }
 
@@ -78,6 +138,7 @@ describe("Radius OAuth", () => {
 			refresh: "refresh-token",
 			expires: Date.now() + 3600 * 1000 - 60_000,
 			scope: "gateway offline_access",
+			gateway: GATEWAY,
 		});
 		expect(events).toEqual([
 			{
@@ -89,6 +150,22 @@ describe("Radius OAuth", () => {
 			},
 		]);
 		expect(urls).toEqual([`${GATEWAY}/v1/oauth/device`, `${GATEWAY}/v1/oauth/token`]);
+	});
+
+	it("names the browser login its method choice's default", async () => {
+		const asked: AuthPrompt[] = [];
+		const oauth = createRadiusOAuth({ name: "Radius", gateway: GATEWAY });
+		const login = oauth.login({
+			...interaction("browser"),
+			prompt: async (prompt) => {
+				asked.push(prompt);
+				throw new Error("Login cancelled");
+			},
+		});
+		await expect(login).rejects.toThrow("Login cancelled");
+		expect(asked).toMatchObject([
+			{ type: "select", options: [{ id: "browser" }, { id: "device-code" }], default: "browser" },
+		]);
 	});
 
 	it("refreshes directly through the gateway without discovery", async () => {
@@ -112,8 +189,38 @@ describe("Radius OAuth", () => {
 				{ type: "oauth", access: "old-access", refresh: "old-refresh", expires: 0 },
 				new AbortController().signal,
 			),
-		).resolves.toMatchObject({ access: "new-access", refresh: "new-refresh" });
+		).resolves.toMatchObject({ access: "new-access", refresh: "new-refresh", gateway: GATEWAY });
 		expect(fetchMock).toHaveBeenCalledOnce();
+	});
+
+	it("refuses another gateway's credential without sending it anywhere, and accepts one from before the record", async () => {
+		const fetchMock = vi.fn(async () => jsonResponse({}));
+		vi.stubGlobal("fetch", fetchMock);
+		const oauth = createRadiusOAuth({ name: "Radius", gateway: `${GATEWAY}/` });
+		const credential = {
+			type: "oauth" as const,
+			access: "secret-access",
+			refresh: "secret-refresh",
+			expires: Date.now() + 60_000,
+			gateway: "https://other-radius.example",
+		};
+
+		const refused = [
+			await oauth.refresh(credential, new AbortController().signal).catch((error: Error) => error),
+			await oauth.toAuth(credential).catch((error: Error) => error),
+		];
+		for (const error of refused) {
+			expect(error).toBeInstanceOf(Error);
+			const message = (error as Error).message;
+			expect(message).toBe(
+				`This Radius sign-in is from https://other-radius.example, not ${GATEWAY}. Sign in to Radius again.`,
+			);
+			expect(message).not.toContain("secret");
+		}
+		expect(fetchMock).not.toHaveBeenCalled();
+		await expect(oauth.toAuth({ type: "oauth", access: "old-access", refresh: "r", expires: 0 })).resolves.toEqual({
+			apiKey: "old-access",
+		});
 	});
 
 	it("discovers only the interactive browser authorization endpoint", async () => {
@@ -211,5 +318,118 @@ describe("Radius OAuth", () => {
 		expect("credential" in succeeded && succeeded.credential.access).toBe("access");
 		expect(succeeded.status).toBe(200);
 		expect(succeeded.page).toContain("Signed in to Radius.");
+	});
+
+	it("sends the browser back to the app's catcher when the app has one", async () => {
+		const exchanges = stubGateway();
+		const events: AuthEvent[] = [];
+		const app = appCatcher();
+		const oauth = createRadiusOAuth({ name: "Radius", gateway: GATEWAY });
+		const login = oauth.login({
+			...interaction("browser", events),
+			catchRedirect: app.catchRedirect,
+			notify: (event) => {
+				events.push(event);
+				if (event.type === "auth_url") app.deliver({ code: "app-code", state: authorizeParams(events).state });
+			},
+		});
+
+		await expect(login).resolves.toMatchObject({ access: "access:app-code", gateway: GATEWAY });
+		const { redirectUri, state } = authorizeParams(events);
+		expect(redirectUri).toBe(app.uri);
+		expect(app.requests).toEqual([{ accepts: { type: "loopback" }, state, signal: expect.any(AbortSignal) }]);
+		expect(exchanges.map((form) => form.get("redirect_uri"))).toEqual([app.uri]);
+		// The flow listened on no port of its own, and the app stopped catching.
+		expect(events.some((event) => event.type === "progress" && event.message.startsWith("Listening"))).toBe(false);
+		expect(app.requests[0]?.signal.aborted).toBe(true);
+	});
+
+	it("refuses a caught redirect with another state", async () => {
+		const exchanges = stubGateway();
+		const app = appCatcher();
+		const oauth = createRadiusOAuth({ name: "Radius", gateway: GATEWAY });
+		const login = oauth.login({
+			...interaction("browser"),
+			catchRedirect: app.catchRedirect,
+			notify: (event) => {
+				if (event.type === "auth_url") app.deliver({ code: "app-code", state: "other" });
+			},
+		});
+
+		await expect(login).rejects.toThrow("State mismatch");
+		expect(exchanges).toEqual([]);
+	});
+
+	it("listens itself when the app cannot catch the redirect", async () => {
+		const exchanges = stubGateway();
+		const events: AuthEvent[] = [];
+		const app = appCatcher("decline");
+		const oauth = createRadiusOAuth({ name: "Radius", gateway: GATEWAY });
+		let callbackPage: Promise<Response> | undefined;
+		const login = oauth.login({
+			...interaction("browser", events),
+			catchRedirect: app.catchRedirect,
+			notify: (event) => {
+				events.push(event);
+				if (event.type !== "auth_url") return;
+				const { redirectUri, state } = authorizeParams(events);
+				callbackPage = nativeFetch(`${redirectUri}?code=own-code&state=${state}`);
+			},
+		});
+
+		await expect(login).resolves.toMatchObject({ access: "access:own-code" });
+		expect((await callbackPage)?.status).toBe(200);
+		expect(authorizeParams(events).redirectUri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback$/);
+		expect(app.requests).toHaveLength(1);
+		expect(app.requests[0]?.signal.aborted).toBe(true);
+		expect(exchanges).toHaveLength(1);
+	});
+
+	it("finishes with the pasted redirect URL, refusing another state or the provider's error", async () => {
+		const exchanges = stubGateway();
+		const oauth = createRadiusOAuth({ name: "Radius", gateway: GATEWAY });
+		const paste = (pasted: (redirectUri: string, state: string) => string) => {
+			const events: AuthEvent[] = [];
+			return oauth.login({
+				...interaction("browser", events),
+				prompt: async (prompt) => {
+					if (prompt.type === "select") return "browser";
+					const { redirectUri, state } = authorizeParams(events);
+					return pasted(redirectUri, state);
+				},
+			});
+		};
+
+		await expect(paste((uri) => `${uri}?code=pasted-code&state=other`)).rejects.toThrow("State mismatch");
+		expect(exchanges).toEqual([]);
+		await expect(paste(() => "pasted-code")).rejects.toThrow("Expected the full address");
+		await expect(
+			paste((uri, state) => `${uri}?error=access_denied&error_description=denied&state=${state}`),
+		).rejects.toThrow("Radius authorization failed: denied");
+		expect(exchanges).toEqual([]);
+		await expect(paste((uri, state) => `${uri}?code=pasted-code&state=${state}`)).resolves.toMatchObject({
+			access: "access:pasted-code",
+		});
+		expect(exchanges.map((form) => form.get("redirect_uri"))).toEqual([
+			expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/oauth\/callback$/),
+		]);
+	});
+
+	it("stops the app's catcher when the login is cancelled", async () => {
+		stubGateway();
+		const controller = new AbortController();
+		const app = appCatcher();
+		const oauth = createRadiusOAuth({ name: "Radius", gateway: GATEWAY });
+		const login = oauth.login({
+			...interaction("browser"),
+			signal: controller.signal,
+			catchRedirect: app.catchRedirect,
+			notify: (event) => {
+				if (event.type === "auth_url") controller.abort();
+			},
+		});
+
+		await expect(login).rejects.toThrow("Login cancelled");
+		expect(app.requests[0]?.signal.aborted).toBe(true);
 	});
 });

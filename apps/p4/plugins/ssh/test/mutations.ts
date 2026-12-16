@@ -5,7 +5,7 @@
 // owner's own setup, a new sign-in reconnecting, Test connection's findings, the askpass broker, the old store's
 // migration, the worker's connections, Pi's agent, the route, and another system's daemon. The end-to-end and tester
 // cases need an sshd and `P4_PI_ENV_DAEMONS` (a copy has no cargo build).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/ssh/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -50,7 +50,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a staged secret's handle is used once",
 		file: `${S}/staging.ts`,
-		find: "\t\tclearTimeout(entry.timer);\n\t\tthis.#entries.delete(handle);\n\t\treturn staged;",
+		find: "\t\tthis.#forget(handle);\n\t\treturn staged;",
 		replace: "\t\treturn staged;",
 		tests: SERVER,
 		fails: "a handle used already",
@@ -118,6 +118,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: TESTER,
 		fails: "a changed key fails",
+	},
+	{
+		rule: "a run ended while ssh signs in resolves only once that ssh exited",
+		file: `${S}/tester.ts`,
+		find: "else failure = error;",
+		replace: "else reject(error);",
+		tests: TESTER,
+		fails: "the sign-in's ssh exited before the run resolved",
+	},
+	{
+		rule: "a run ended while Pi starts on the host resolves only once its ssh exited",
+		file: `${S}/tester.ts`,
+		find: "await connection.close();",
+		replace: "void connection.close();",
+		tests: TESTER,
+		fails: "the detection's ssh exited before the run resolved",
+	},
+	{
+		rule: "ssh-add exiting before it reads its input fails by its exit, not the write to its stdin",
+		file: `${S}/agent.ts`,
+		find: 'if (error.code !== "EPIPE") reject(error);',
+		replace: "throw error;",
+		tests: [`${S}/test/agent.test.ts`],
+		fails: "write EPIPE",
 	},
 	{
 		rule: "a refused sign-in names the methods the host offers",

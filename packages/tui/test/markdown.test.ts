@@ -4,6 +4,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import type { Terminal as XtermTerminalType } from "@xterm/headless";
 import { Chalk } from "chalk";
+import { Lexer, type Token } from "marked";
 import { Markdown, type MarkdownTheme } from "../src/components/markdown.ts";
 import { resetCapabilitiesCache, setCapabilities } from "../src/terminal-image.ts";
 import type { Component, TUI } from "../src/tui.ts";
@@ -121,6 +122,61 @@ describe("Markdown component", () => {
 			markdown.render(80);
 			markdown.setText("[a][x]\n\n[x]: https://two.example");
 			assert.ok(stripAnsi(markdown.render(80).join("\n")).includes("https://two.example"));
+		});
+	});
+
+	// #6665: a streaming message re-lexed its whole text on every frame.
+	describe("Streaming lex", () => {
+		afterEach(() => resetCapabilitiesCache());
+
+		function streamed(text: string, step: number): readonly string[] {
+			const markdown = new Markdown("", 1, 0, defaultMarkdownTheme);
+			for (let end = step; end < text.length; end += step) {
+				markdown.setText(text.slice(0, end));
+				const lines = markdown.render(60);
+				const fresh = new Markdown(text.slice(0, end), 1, 0, defaultMarkdownTheme).render(60);
+				assert.deepStrictEqual(lines, fresh, `prefix ${JSON.stringify(text.slice(0, end))}`);
+			}
+			markdown.setText(text);
+			return markdown.render(60);
+		}
+
+		it("runs the inline pass only for blocks that changed", () => {
+			const lexed: string[] = [];
+			const inlineTokens = Lexer.prototype.inlineTokens;
+			Lexer.prototype.inlineTokens = function (this: Lexer, src: string, tokens?: Token[]) {
+				lexed.push(src);
+				return inlineTokens.call(this, src, tokens);
+			};
+			try {
+				const markdown = new Markdown("First **one**.\n\nSecond", 0, 0, defaultMarkdownTheme);
+				markdown.render(80);
+				lexed.length = 0;
+				markdown.setText("First **one**.\n\nSecond grows.\n\nThird");
+				markdown.render(80);
+				assert.deepStrictEqual(lexed, ["Second grows.", "Third"]);
+			} finally {
+				Lexer.prototype.inlineTokens = inlineTokens;
+			}
+		});
+
+		it("renders every streamed prefix as a fresh render does", () => {
+			setCapabilities({ images: null, trueColor: false, hyperlinks: false });
+			const texts = [
+				"# Title\n\nSee issue\n#6665 for details.\n\n- one\n- two\n  - nested *em*\n\n1. Both\n+++ answers\n",
+				"Intro.\n\n```ts\nconst a = 1;\n```\n\n| a | b |\n|---|---|\n| *x* | `y` |\n\n> quote **bold**\n> more\n\nEnd.\n",
+				"One.\n\n<!-- c1 -->\n\n- item\n  <!-- c2 -->\n\nTwo $x^2$.\n\n$$\n\\frac{1}{2}\n$$\n\nThree.\n",
+				// An unclosed inline tag changes how later blocks lex: no autolinks inside <a>, no emphasis inside <pre>.
+				"A <a href=x>open\n\nwww.example.com\n\n</a> www.example.org\n\nB <pre>raw\n\n*not em*\n\n</pre> *em*\n",
+				// Reference definitions resolve links in earlier blocks.
+				"See [foo].\n\nMore [foo].\n\n[foo]: https://a.example\n\nTail [foo].\n",
+				"CRLF **one**\r\n\r\n- a\r\n- b\r\n\r\nTwo\r\n",
+			];
+			for (const text of texts) {
+				for (const step of [1, 5]) {
+					assert.deepStrictEqual(streamed(text, step), new Markdown(text, 1, 0, defaultMarkdownTheme).render(60));
+				}
+			}
 		});
 	});
 
@@ -2009,6 +2065,37 @@ bar`,
 				"Should contain OSC 8 open with mailto URL",
 			);
 			assert.ok(joined.includes("\x1b]8;;\x1b\\"), "Should contain OSC 8 close sequence");
+		});
+
+		it("should render links without an openable target as plain text with the target", () => {
+			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
+			const theme = { ...defaultMarkdownTheme, link: (text: string) => `<${text}>` };
+			const output = new Markdown("[notes](_trash/notes.md) and [\u2026](\u2026)", 0, 0, theme).render(80).join("");
+
+			assert.ok(!output.includes("\x1b]8;;"), "Should not emit a hyperlink");
+			assert.ok(!output.includes("<"), "Should not style as link");
+			assert.strictEqual(stripAnsi(output).trimEnd(), "notes (_trash/notes.md) and \u2026");
+		});
+
+		it("should hyperlink the URL returned by resolveLink", () => {
+			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
+			const theme = { ...defaultMarkdownTheme, resolveLink: (href: string) => `file:///repo/${href}` };
+			const output = new Markdown("[notes](notes.md)", 0, 0, theme).render(80).join("");
+
+			assert.ok(output.includes("\x1b]8;;file:///repo/notes.md\x1b\\"));
+			assert.strictEqual(stripAnsi(output.replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "")).trimEnd(), "notes");
+		});
+
+		it("should print link targets next to clickable links when showLinkUrls is set", () => {
+			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
+			const theme = { ...defaultMarkdownTheme, showLinkUrls: true };
+			const output = new Markdown("[Pi](https://pi.dev/) https://example.com", 0, 0, theme).render(80).join("");
+
+			assert.ok(output.includes("\x1b]8;;https://pi.dev/\x1b\\"));
+			assert.strictEqual(
+				stripAnsi(output.replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "")).trimEnd(),
+				"Pi (https://pi.dev/) https://example.com",
+			);
 		});
 
 		it("should use OSC 8 for bare URLs when terminal supports hyperlinks", () => {

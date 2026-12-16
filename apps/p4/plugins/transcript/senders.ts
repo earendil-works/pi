@@ -1,10 +1,10 @@
-// Who sent a message, as a transcript's reader sees it (target §6 "Who sent an input", §18; Ramiz's 0aadb2233 and
-// c6fedb0e8 in p3, `person-message.tsx`): from the input entry's author, never from its text. The transcript gives its
-// rows one `Senders` (the reader and the people's names now): the names come from the session's people list, held
-// once per page through `useHeld` and looked up by id, so a renamed person shows their new name; a person not in the
-// list (gone, or a list the reader may not see) keeps the name the entry stored. Every reader sees the names.
+// Who sent a message, as a transcript's reader sees it (target §6, §18): from the input entry's author, never its text.
+// The names come from the session's people list, held once per page and looked up by id, so a renamed person shows
+// their new name; a person not in the list (gone, or a list the reader may not see) keeps the name the entry stored.
+// Every reader sees the names.
 
-import type { InputAuthor, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { PersonId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import { useMe, usePeople } from "@earendil-works/p4/v1/web";
 import { createContext, useMemo } from "react";
 import type { MessageSender } from "./contract.web.ts";
@@ -69,15 +69,17 @@ export function senderOf(author: InputAuthor | undefined, senders: Senders): Sen
 		case "agent":
 			return { kind: "agent", title: author.name };
 		case "subagent":
-			return { kind: "subagent", name: author.name, intent: author.outcome };
+			return { kind: "subagent", name: author.name, conversation: author.conversation, outcome: author.outcome };
 		case "conversation":
-			return { kind: "subagent", name: author.name, intent: "message" };
+			return { kind: "subagent", name: author.name, conversation: author.conversation };
+		case "plugin":
+			return { kind: "plugin", name: author.name };
 	}
 }
 
 /**
  * Whether two inputs are one sender's: a person by id, an agent by its session, a subagent's report or an agent of the
- * session's message by its conversation.
+ * session's message by its conversation, a plugin's by the plugin and the name it signs with.
  */
 export function sameAuthor(one: InputAuthor | undefined, other: InputAuthor | undefined): boolean {
 	switch (one?.kind) {
@@ -90,5 +92,7 @@ export function sameAuthor(one: InputAuthor | undefined, other: InputAuthor | un
 		case "subagent":
 		case "conversation":
 			return other?.kind === one.kind && other.conversation === one.conversation;
+		case "plugin":
+			return other?.kind === "plugin" && other.plugin === one.plugin && other.name === one.name;
 	}
 }

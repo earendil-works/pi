@@ -1,22 +1,17 @@
-// A path as crumbs (the folder and file pickers, the Files pane): `~` and the folders below the machine's home, else
-// `/` and each folder, each a tap going there, the last where it is (plain); with the words for a path below the home
-// (`~/code`).
+// A path as crumbs, each a tap going there (the folder and file pickers, the Files pane).
 
 import { Button } from "@earendil-works/elanor-react";
+import { pathBelow, pathOf, pathParts } from "@earendil-works/p4/v1";
 import { ChevronRightIcon } from "@earendil-works/p4/v1/web";
 import styles from "./crumbs.module.css";
 
 /** How the home reads. */
 export const HOME = "~";
 
-/** `folder` as `~` or `~/…` when it is `home` or below it, else as it is. */
-export function shortened(folder: string, home: string | undefined): string {
-	if (home === undefined) return folder;
-	if (folder === home) return HOME;
-	return folder.startsWith(`${home}/`) ? `${HOME}${folder.slice(home.length)}` : folder;
-}
-
-/** The path line: `~` and the folders below the home, else `/` and each folder; a tap goes there, the last is here. */
+/**
+ * The path line: `~` and the folders below the home, else the root and each folder; a tap goes there, the last is
+ * here.
+ */
 export function Crumbs({
 	folder,
 	home,
@@ -53,20 +48,20 @@ export function Crumbs({
 	);
 }
 
-/** Each folder down to resolved folder `folder` with its name: from the home (`~`) below it, else from the root (`/`). */
+/** Each folder down to resolved folder `folder` with its name: from the home (`~`) below it, else from the root. */
 function stepsOf(
 	folder: string,
 	home: string | undefined,
 ): readonly { readonly name: string; readonly path: string }[] {
-	const below = home !== undefined && (folder === home || folder.startsWith(`${home}/`));
-	const first = below ? { name: HOME, path: home } : { name: "/", path: "/" };
-	const names = (below ? folder.slice(home.length) : folder).split("/").filter((name) => name !== "");
+	const parts = pathParts(folder);
+	if (parts === undefined) return [{ name: folder, path: folder }];
+	// Below a home that is no root (one at a root would start every path at `~`), the steps start at `~`.
+	const below = home === undefined ? undefined : pathBelow(home, folder);
+	const from = below === undefined ? 0 : parts.names.length - below.length;
 	// Each a prefix of a resolved full path: resolved too.
-	const steps = [first];
-	let at = first.path;
-	for (const name of names) {
-		at = at === "/" ? `/${name}` : `${at}/${name}`;
-		steps.push({ name, path: at });
-	}
+	const at = (count: number) => pathOf({ ...parts, names: parts.names.slice(0, count) });
+	const steps = [{ name: from === 0 ? parts.root : HOME, path: at(from) }];
+	for (let count = from + 1; count <= parts.names.length; count++)
+		steps.push({ name: parts.names[count - 1]!, path: at(count) });
 	return steps;
 }

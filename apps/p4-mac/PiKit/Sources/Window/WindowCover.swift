@@ -1,0 +1,207 @@
+// The cover over the page while it is not on screen (PiPage.swift): the page's background colour, the window's state
+// and what the person can do about it. While the window waits for its Pi, the cover says why: for the default Pi, which
+// the app starts, where its start is; for another Pi, what the directory of Pis says of it (the app starts no named Pi,
+// it shows the command that does).
+
+import AppKit
+import SwiftUI
+
+/// What the window shows while the page is not on screen: the page's background colour, so nothing flashes, with the
+/// window's state as a plain debug line and a loading indicator while it is on its way to the page.
+///
+/// Signed out, it says so and offers Sign in (owner, 2026-12-04). The fallback, and a page slow to say `ready`, say
+/// what happened and offer Reload, plus Show anyway where a document of the Pi is there (ERNDL-1185, "Recovery"; the
+/// words proposed there). While the window waits for the Pi, it says where the app's start of it is (ERNDL-1198,
+/// decision 4, owner 2026-12-09; the words proposals until ERNDL-1213): the app's move to Applications, the runtime's
+/// copy, the start, and a failed start with its reason, Try Again and Show Log; a Pi that does not answer after a start
+/// or with none under way gets Start Pi; a build that carries no runtime says how to start one. A Pi the app does not
+/// start says what the directory says of its state (`NamedPiLine`), with the command that starts it and Copy while it
+/// is stopped, and Reload, which asks it at once, while it does not answer.
+struct Cover: View {
+	let state: WindowState
+	/// Whether the app is moving itself to Applications.
+	let moving: Bool
+	/// Where the app's start of the Pi is, if the app starts it.
+	let local: LocalPiState?
+	/// Signs in again: the cover's Sign in and Reload.
+	let signIn: () -> Void
+	/// Shows the page as it is: the cover's Show anyway.
+	let showAnyway: () -> Void
+	/// Starts the Pi: the cover's Start Pi and Try Again.
+	let start: () -> Void
+	/// Asks the Pi at once while the window waits for it: the cover's Reload of a Pi that does not answer.
+	let askAgain: () -> Void
+	/// What the cover says of a Pi the app does not start, if anything.
+	var named: NamedPiLine?
+
+	var body: some View {
+		ZStack {
+			Color(nsColor: .piPageBackground)
+			VStack(spacing: 12) {
+				if state.isLoading { ProgressView().controlSize(.small) }
+				if case .signedOut = state {
+					Text("Signed out of Pi", bundle: .module)
+					Button(String(localized: "Sign In", bundle: .module), action: signIn)
+				}
+				if case .waitingForPi = state {
+					if moving {
+						ProgressView().controlSize(.small)
+						Text("Moving Pi to Applications…", bundle: .module)
+					} else if let local {
+						LocalPiLine(state: local, start: start)
+					} else if let named {
+						NamedLine(line: named, reload: askAgain)
+					}
+				}
+				if let trouble = state.trouble {
+					Text(Self.words(for: trouble))
+					HStack {
+						Button(String(localized: "Reload", bundle: .module), action: signIn)
+						if state.offersShowAnyway {
+							Button(String(localized: "Show Anyway", bundle: .module), action: showAnyway)
+						}
+					}
+				}
+				Text(verbatim: state.description)
+					.font(.caption.monospaced())
+					.foregroundStyle(.secondary)
+			}
+		}
+		.accessibilityElement(children: .contain)
+		.accessibilityIdentifier("loading")
+	}
+
+	/// What the cover says happened.
+	private static func words(for trouble: WindowState.Reason) -> String {
+		switch trouble {
+		case .crashed: String(localized: "The page stopped working.", bundle: .module)
+		case .unreachable: String(localized: "Pi isn't reachable.", bundle: .module)
+		case .signInRefused: String(localized: "Couldn't sign in.", bundle: .module)
+		case .notReady: String(localized: "The page isn't responding.", bundle: .module)
+		}
+	}
+}
+
+/// The cover's line about the app's start of the Pi.
+private struct LocalPiLine: View {
+	let state: LocalPiState
+	let start: () -> Void
+
+	var body: some View {
+		switch state {
+		case .idle, .checking:
+			EmptyView()
+		case .copying:
+			ProgressView().controlSize(.small)
+			Text("Setting up Pi…", bundle: .module)
+		case .warming, .starting:
+			ProgressView().controlSize(.small)
+			Text("Starting Pi…", bundle: .module)
+		case .attached, .started:
+			Text("Pi isn't answering.", bundle: .module)
+			Button(String(localized: "Start Pi", bundle: .module), action: start)
+		case .failed(let failure):
+			Text("Pi didn't start.", bundle: .module)
+			Text(verbatim: failure.reason)
+				.font(.caption)
+				.foregroundStyle(.secondary)
+				.textSelection(.enabled)
+				.multilineTextAlignment(.center)
+				.frame(maxWidth: 480)
+			HStack {
+				Button(String(localized: "Try Again", bundle: .module), action: start)
+				if case .p4(_, let log?) = failure {
+					Button(String(localized: "Show Log", bundle: .module)) { Self.show(log) }
+				}
+			}
+		case .unavailable:
+			Text("Start a Pi with p4 to see it here.", bundle: .module)
+		}
+	}
+
+	/// Opens `log` in Console.
+	private static func show(_ log: URL) {
+		NSWorkspace.shared.open(
+			[log], withApplicationAt: URL(filePath: "/System/Applications/Utilities/Console.app"),
+			configuration: NSWorkspace.OpenConfiguration())
+	}
+}
+
+/// What the cover says of a Pi the app does not start while the window waits for it, from what the directory of Pis
+/// says of it (the words proposals until ERNDL-1213).
+enum NamedPiLine: Equatable {
+	/// "Starting dev…"
+	case starting(name: String)
+	/// "dev isn't running.", with the command that starts it and Copy, if p4 takes its name.
+	case stopped(name: String, command: String?)
+	/// "dev isn't answering."
+	case notAnswering(name: String)
+	/// "dev isn't on this Mac any more.": its source answered without it.
+	case gone(name: String)
+
+	/// What the line says.
+	var words: String {
+		switch self {
+		case .starting(let name): String(localized: "Starting \(name)…", bundle: .module)
+		case .stopped(let name, _): String(localized: "\(name) isn't running.", bundle: .module)
+		case .notAnswering(let name): String(localized: "\(name) isn't answering.", bundle: .module)
+		case .gone(let name): String(localized: "\(name) isn't on this Mac any more.", bundle: .module)
+		}
+	}
+
+	/// The cover's Copy: puts `command` on `pasteboard` (the general one, the person's clipboard), alone.
+	static func copy(_ command: String, to pasteboard: NSPasteboard) {
+		pasteboard.clearContents()
+		pasteboard.setString(command, forType: .string)
+	}
+
+	/// The line for the Pi `id` names in `directory`; none while its state says nothing (running, unknown), or while
+	/// no source answered without it (none answered yet, or the last answers failed).
+	@MainActor init?(_ id: Pi.ID, in directory: PiDirectory) {
+		guard let pi = directory.pi(id) else {
+			let answered = directory.sources.contains { if case .loaded = $0.listing { true } else { false } }
+			guard answered else { return nil }
+			self = .gone(name: id.name)
+			return
+		}
+		switch pi.state {
+		case .starting: self = .starting(name: pi.name)
+		case .stopped: self = .stopped(name: pi.name, command: id.command)
+		case .notAnswering: self = .notAnswering(name: pi.name)
+		case .running, .unknown: return nil
+		}
+	}
+}
+
+/// The cover's line about a Pi the app does not start.
+private struct NamedLine: View {
+	let line: NamedPiLine
+	/// The Reload of a Pi that does not answer: the window asks it at once.
+	let reload: () -> Void
+
+	var body: some View {
+		if case .starting = line { ProgressView().controlSize(.small) }
+		Text(line.words)
+		if case .stopped(_, let command?) = line {
+			HStack {
+				Text(verbatim: command)
+					.font(.body.monospaced())
+					.textSelection(.enabled)
+				Button(String(localized: "Copy", bundle: .module)) { NamedPiLine.copy(command, to: .general) }
+			}
+		}
+		if case .notAnswering = line {
+			Button(String(localized: "Reload", bundle: .module), action: reload)
+		}
+	}
+}
+
+extension NSColor {
+	/// The page's background (p4's `--semantic-color-background-canvas`: `pi` tokens, graphite 25 light, graphite 900
+	/// dark), behind the page while it loads.
+	static let piPageBackground = NSColor(name: "piPageBackground") { appearance in
+		appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+			? NSColor(srgbRed: 0.087, green: 0.087, blue: 0.087, alpha: 1)
+			: NSColor(srgbRed: 0.9717, green: 0.9717, blue: 0.9717, alpha: 1)
+	}
+}

@@ -152,7 +152,9 @@ await workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   protocol error, the child closing its own link) starts the stop: the grace (5 s), then the tree is killed. After
   `ready` that exit is no failure (decision "A lost worker link is recovered from", 2026-11-03): `worker_link_lost`
   is reported and the held route resolves again, a new worker; a second within a minute of the address's last
-  recovery fails it (`worker lost its link`), as does one before `ready`. `resolve` of a failed address rejects at once with that error; its holders and new holds see `failed {
+  recovery fails it (`worker lost its link`), as does one before `ready`. (Changed by ERNDL-1786, decision "A running
+  worker's own close of its link is a lost link": a running worker's exit 0 nobody asked for is such a lost link,
+  not a crash.) `resolve` of a failed address rejects at once with that error; its holders and new holds see `failed {
   waiting }` with it as cause (Q1) and stay on the address's path, nothing forks. `workers.retry(address)`
   (`RouteHandle.retry`) or a rollout reaching workers clears it (Q2, §4). An idle stop is no failure: the next hold
   starts the worker on demand.
@@ -277,7 +279,9 @@ channel component (D6); telemetry spans for requests (slice 9).
   (a load longer than the heartbeat's 30 s binds); `started` on `connect`; the start timer covering only the start (a
   slow `load` is not killed); the lock (an old worker's lock waited for without polling); `start` throwing; a crash,
   a `fatal`, a link lost with a live child (killed after the grace), and a failed start each staying failed (no fork for
-  a new hold; holders `failed { waiting }`), `retry` and a rollout clearing them and rebinding the holders; idle stop,
+  a new hold; holders `failed { waiting }`; changed since: a running worker's lost link, also its own close and an
+  exit 0, is recovered from once a minute, decisions "A lost worker link is recovered from" and "A running worker's
+  own close of its link is a lost link"), `retry` and a rollout clearing them and rebinding the holders; idle stop,
   a worker idle from its start, a hold keeping it; `busy`; 1,000 sequential local calls sending no message;
   `stop` with holders (suspended, then forgotten with the last holder); stop during start and start during stop; a
   crash while a resolve is queued; `close` (cancelling a start waiting in `start(address)`, no `worker_failed` at

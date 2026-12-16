@@ -1,11 +1,13 @@
-// `TerminalTools { session }` on the server: the session's terminals for its own agents (the session's worker, while
-// the session is live), the same the people see. Every call checks the machine rule for the agents on the terminal's
-// machine (Work), read anew; a new terminal opens only on a machine one of the session's conversations works on, and
-// at most `MAX_AGENT_TERMINALS` of the agents' run at once. A write (open, send, close) is keyed by the tool call's task
-// id and done once (`TerminalHost.once`, under the host's own context: a worker's restart cutting its caller off
-// doesn't cut it); a rerun with the key waits for it or finds it done, then reads again, its wait included. Keys are tmux names encoded in the terminal's modes; a lone Escape followed by more keys goes alone, a moment
-// before the rest, so the program doesn't read the two as an Alt key. Reads answer the output since the agents' last
-// read as plain text, or a full-screen program's screen.
+// `TerminalTools { session }` on the server: the session's terminals for its own agents, the same the people see.
+// Every call checks the machine rule (Work) on the terminal's machine, read anew; a new terminal opens only on a
+// machine one of the session's conversations works on, and at most `MAX_AGENT_TERMINALS` of the agents' run at once.
+//
+// A write is keyed by the tool call's task id and done once (`TerminalHost.once`, under the host's own context: a
+// worker's restart cutting its caller off doesn't cut it); a rerun with the key waits for it or finds it done, then
+// reads again, its wait included.
+//
+// Keys are tmux names encoded in the terminal's modes; a lone Escape followed by more keys goes alone, a moment before
+// the rest, so the program doesn't read the two as an Alt key.
 
 import {
 	type Admission,
@@ -22,6 +24,11 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { givesTo, Things } from "@earendil-works/p4/v1/server";
+import { liveHost, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
+import { tmuxKey } from "./keys.ts";
+import { sessionLocations, worksOn } from "./locations.ts";
+import { messages } from "./messages.ts";
+import { shellReady, waitFor } from "./output-wait.ts";
 import {
 	TerminalTools,
 	type TerminalWait,
@@ -29,12 +36,7 @@ import {
 	type ToolRead,
 	type ToolWindow,
 	type WindowTarget,
-} from "./contract.ts";
-import { liveHost, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
-import { tmuxKey } from "./keys.ts";
-import { sessionLocations, worksOn } from "./locations.ts";
-import { messages } from "./messages.ts";
-import { shellReady, waitFor } from "./output-wait.ts";
+} from "./own.ts";
 import { plainText } from "./plain-text.ts";
 import type { RunningTerminal } from "./running.ts";
 import { captureScreen } from "./screen-capture.ts";
@@ -65,8 +67,8 @@ export function serveTerminalTools(host: FacetHost<P4Principal>): void {
 				return found;
 			};
 			/**
-			 * The read after a keyed open or send, after `wait`: the terminal's output from `from` when the call names one,
-			 * else from the start of an open's terminal or of what the first send's keys made.
+			 * The read after a keyed open or send, after `wait`: the terminal's output from `from` when the call names
+			 * one, else from the start of an open's terminal or of what the first send's keys made.
 			 */
 			const readAfter = async (
 				done: CallResult,

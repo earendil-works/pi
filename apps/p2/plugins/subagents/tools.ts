@@ -34,6 +34,8 @@ import {
 	InheritedLocation,
 	resolveChoice,
 	resolveTools,
+	type Subagent,
+	type SubagentState,
 	Subagents,
 	stillGiven,
 	TEAM_TOOL,
@@ -293,9 +295,22 @@ export async function ownLocation(
 ): Promise<Location | undefined> {
 	if (conversationId === ROOT_CONVERSATION_ID) return undefined;
 	const registry = await read.snapshot(Subagents, ROOT_CONVERSATION_ID, context);
-	const own = Object.values(registry?.agents ?? {}).find((agent) => agent.conversationId === conversationId)?.location;
+	const own = registry === undefined ? undefined : agentsByConversation(registry).get(conversationId)?.location;
 	return own ?? (await read.snapshot(InheritedLocation, conversationId, context))?.location;
 }
+
+/** The registry's subagents by conversation, built once per registry snapshot (snapshots are immutable). */
+function agentsByConversation(registry: Readonly<SubagentState>): ReadonlyMap<ConversationId, Subagent> {
+	let index = indexes.get(registry);
+	if (index === undefined) {
+		index = new Map(Object.values(registry.agents).map((agent) => [agent.conversationId, agent]));
+		indexes.set(registry, index);
+	}
+	return index;
+}
+
+/** `agentsByConversation`'s indexes, held as long as their snapshot is. */
+const indexes = new WeakMap<Readonly<SubagentState>, ReadonlyMap<ConversationId, Subagent>>();
 
 /** Where the conversation calling a tool works (the session's, or its own), for a spawned subagent's own location. */
 export type Locate = (conversationId: ConversationId, read: DocumentReader, context: Context) => Promise<Location>;
@@ -340,7 +355,10 @@ export async function placeTarget(
 
 /** What archiving needs: a tool call's API, or the worker's Harness. */
 type ArchiveTarget = {
-	conversation(id: ConversationId, context: Context): Promise<{ abort(context: Context): Promise<void> } | undefined>;
+	conversation(
+		id: ConversationId,
+		context: Context,
+	): Promise<{ abort(context: Context): Promise<unknown> } | undefined>;
 	commit<T>(change: (tx: Tx) => T | Promise<T>, context: Context): Promise<T>;
 };
 

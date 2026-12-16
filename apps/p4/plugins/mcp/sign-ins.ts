@@ -1,44 +1,59 @@
 // The MCP servers' sign-ins on the server (`McpSignIns`): the store's one writer, so the Secrets each server's sign-in
-// is kept in follow what the store selects. A transport change (another address drops the sign-in), a kept sign-in
-// (its credential put into Secrets, then selected while the server is still at the address it signed in at; refused,
-// it goes again) and a dropped one each retire the replaced token, which then leaves Secrets and the store's list as
-// best it can (a failure is reported; the next write, or the next activation, tries again). Before it goes live, every
-// secret of a server the store no longer selects is removed: one a sign-in put but never selected (interrupted)
-// included. A server signed in through a sign-in source (`McpSignInSources`) is made only by the source's plugin, at
-// the source's address; its deletion is told to the source. Server code of this plugin only: the server kind
-// (`mcp-server.ts`) checks who may.
+// is kept in follow what the store selects. A kept sign-in's credential is put into Secrets, then selected only while
+// the server is still at the address it signed in at (refused, it goes again). A replaced token (another address,
+// a sign-in again or out) is retired, then leaves Secrets and the store's list as best it can
+// (a failure is reported; the next write, or the next activation, tries again). Before it goes live, every secret of a
+// server the store no longer selects is removed, an interrupted sign-in's included. A server signed in through a
+// sign-in source is made only by the source's plugin, at the source's address; any other is made with its transport
+// (`make`: a person's in Settings, the keeper's of this Pi's mcp.json). Server code of this plugin only: the server kind
+// checks who may.
 
 import {
 	type Ctx,
 	type FacetHost,
 	forbidden,
+	invalid,
 	method,
 	obj,
 	type P4Principal,
+	PersonId,
 	PluginName,
 	reportError,
 	str,
-	unknown,
 } from "@earendil-works/p4/v1";
-import { type McpOAuthState, SecretRecords, Secrets } from "@earendil-works/p4/v1/server";
+import { AttemptId } from "@earendil-works/p4/v1/auth";
+import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
+import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { McpSignInSources } from "./contract.server.ts";
-import { McpServerId, McpTransport } from "./contract.ts";
-import { encodeCredential } from "./credential.ts";
+import { McpAlias, McpServerId, McpTransport } from "./contract.ts";
+import type { McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
+import { MCP_FLOW } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
-import { McpStore } from "./store.ts";
+import { McpStore, McpWriter, SetTransportResult } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
-	// 2: `makeWithSource`, `deleted`.
-	version: 2,
+	// `keep` takes the caller's attempt, not the OAuth state; a folder or path in either system's spelling
+	// (`FolderPath`: a Windows one too); `setAlias`. 6: `make`; `setTransport`'s `writer` and its answer.
+	version: 6,
 	params: {},
 	members: {
-		/** Writes MCP server `server`'s transport (another address drops its sign-in). */
-		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
+		/** Makes MCP server `server` reach `transport`, with no sign-in source: its document written. */
+		make: method(obj({ server: McpServerId, transport: McpTransport })),
 		/**
-		 * Makes MCP server `server` reach `transport` through sign-in source `source`: refused unless the source is there,
-		 * plugin `by` (the make's) is its maker, and `transport` is the source's address.
+		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in; see
+		 * `McpStore.setTransport`): answers what it did.
+		 */
+		setTransport: method(
+			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter }),
+			SetTransportResult,
+		),
+		/** Writes MCP server `server`'s alias (`""`: its name): its tools' names only, its sign-in stays. */
+		setAlias: method(obj({ server: McpServerId, alias: McpAlias })),
+		/**
+		 * Makes MCP server `server` reach `transport` through sign-in source `source`: refused unless the source is
+		 * there, plugin `by` (the make's) is its maker, and `transport` is the source's address.
 		 */
 		makeWithSource: method(
 			obj({ server: McpServerId, transport: McpTransport, source: str({ min: 1, max: 200 }), by: PluginName }),
@@ -48,10 +63,9 @@ export const McpSignIns = mcpPlugin.local("sign-ins", {
 		/** Drops deleted MCP server `server`'s data, telling its source (if it has one) it is gone. Safe to repeat. */
 		deleted: method(obj({ server: McpServerId })),
 		/**
-		 * Keeps sign-in `state` (pi-mcp's OAuth state) of MCP server `server`, signed in at `url`, replacing the last;
-		 * refused when the server is no longer reached there.
+		 * Adopts `person`'s finished sign-in for `server` and selects it only while the server is still at its address.
 		 */
-		keep: method(obj({ server: McpServerId, url: str(), state: unknown() })),
+		keep: method(obj({ server: McpServerId, person: PersonId, attempt: AttemptId })),
 		/** Drops MCP server `server`'s sign-in. Safe to repeat. */
 		drop: method(obj({ server: McpServerId })),
 	},
@@ -62,22 +76,14 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 	host.serve(McpSignIns, (_params, self) => {
 		const store = self.get(McpStore, {});
 		const secrets = self.get(Secrets, {});
-		const records = self.get(SecretRecords, {});
 		const sources = self.registry(McpSignInSources);
 		self.open(
 			async (ctx) => {
-				// Promotions queued by sign-ins cancelled meanwhile land first, then every unselected secret goes.
-				await records.pending({}, ctx);
+				// Every secret of a server but the one it keeps goes (one a sign-in cancelled meanwhile put too).
 				for (const server of await store.ids({}, ctx)) {
+					// The store's token, `""` while the server keeps no sign-in: then none is kept.
 					const token = (await store.servers.get(server, ctx))?.token ?? "";
-					let after: string | undefined;
-					do {
-						const bindings = await records.secrets.ofThing.page({ thing: server }, 50, ctx, { after });
-						for (const binding of bindings.items) {
-							if (binding.token !== token) await secrets.remove(binding, ctx);
-						}
-						after = bindings.next;
-					} while (after !== undefined);
+					await secrets.keepOnly({ thing: server, tokens: token === "" ? [] : [token] }, ctx);
 				}
 			},
 			() => {},
@@ -95,26 +101,36 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			}
 		};
 		return {
-			setTransport: async (args, ctx) => {
-				await store.setTransport(args, ctx);
-				await cleanUp(args.server, ctx);
+			make: async ({ server, transport }, ctx) => {
+				await store.make({ server, transport, source: "" }, ctx);
 				return null;
 			},
-			keep: async ({ server, url, state }, ctx) => {
-				// The MCP server flow's answer: pi-mcp's state (`McpCredential`'s).
-				const value = encodeCredential(state as McpOAuthState);
-				let token: string;
-				try {
-					token = await secrets.put({ thing: server, value }, ctx);
-				} finally {
-					value.fill(0);
-				}
-				try {
-					await store.setToken({ server, token, url }, ctx);
-				} catch (error) {
-					// Refused or failed in its transaction: never selected, so it goes again (the activation's sweep else).
+			setTransport: async (args, ctx) => {
+				const result = await store.setTransport(args, ctx);
+				if (result === "written") await cleanUp(args.server, ctx);
+				return result;
+			},
+			setAlias: async (args, ctx) => {
+				await store.setAlias(args, ctx);
+				return null;
+			},
+			keep: async ({ server, person, attempt }, ctx) => {
+				const { token, metadata: url } = await saveSignInCredential(
+					{ person, attempt, flow: MCP_FLOW, thing: server, binding: "thing" },
+					(credential) => {
+						// Only the matched MCP flow can supply this value. The address gates selection, not storage.
+						const { url, state } = credential as McpCredential;
+						return { value: state, metadata: url };
+					},
+					ctx,
+				);
+				// Delete only on a definite refusal. If the call was interrupted after committing, the next activation
+				// reads which token was selected before cleaning up.
+				if (!(await store.setToken({ server, token, url }, ctx))) {
 					await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);
-					throw error;
+					throw invalid("args", `mcp: ${server}'s address changed during the sign-in`, {
+						message: messages.message("addressChanged"),
+					});
 				}
 				await cleanUp(server, ctx);
 				return null;
@@ -135,7 +151,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				const url =
 					stored === undefined || stored.source === "" ? undefined : sources.value.get(stored.source)?.url();
 				if (url === undefined || (stored?.transport?.kind === "http" && stored.transport.url === url)) return null;
-				await store.setTransport({ server, transport: { kind: "http", url } }, ctx);
+				await store.setTransport({ server, transport: { kind: "http", url }, writer: CALLER }, ctx);
 				return null;
 			},
 			deleted: async ({ server }, ctx) => {
@@ -154,3 +170,6 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		};
 	});
 }
+
+/** A write a caller asks for (a source following its address). */
+const CALLER: McpWriter = { kind: "caller" };

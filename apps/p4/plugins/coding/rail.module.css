@@ -1,5 +1,5 @@
 /* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
- * rail-dialogs.tsx, name-and-confirm.tsx): the top row ("+ New session", ⋯), the sections, a row's one line (icon and
+ * rail-dialogs.tsx, name-and-confirm.tsx): the top row ("+ New"), the sections, a row's one line (icon and
  * name and the app it opens in, the fold after it, the line at the end, "+", ⋯), highlighted whole while selected, the
  * menus and dialogs. Elanor's tokens only. */
 
@@ -9,15 +9,76 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+.browse:not([hidden]),
+.searchResults {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.searchHint {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.searchResults[data-idle] {
+	position: absolute;
+}
+
+.searchFailure {
+	display: grid;
+	justify-items: start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A hit's title and excerpt already limit their own lines. Let the rail link's only label fit both. */
+.match > :only-child {
+	-webkit-line-clamp: unset;
+	line-clamp: none;
+}
+
+.matchBody {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.matchTitle {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.matchTitle,
+.matchPath {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.matchHeading {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.matchTime {
+	flex: none;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.matchSnippet {
+	overflow-wrap: anywhere;
+}
+
 /* Rows stand one under the other, no gap between them: a row is 32 px on a desktop, 40 px on a phone. */
 .rail ul {
 	gap: 0;
 }
 
+/* "+ New" fills the top row, its hover as wide as a row's line. */
 .top {
 	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
 }
 
 .section {
@@ -36,7 +97,7 @@
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
-	padding-inline-end: var(--semantic-dimension-space-padding-x-small);
+	padding-inline-end: var(--rail-row-end, var(--semantic-dimension-space-padding-x-small));
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
@@ -45,7 +106,7 @@
 }
 
 /* The whole line opens its row, not only its name: the link's click area stretches over the line (`.line` is its
- * box), under the line's own controls (the fold, "+", ⋯, a line's end), which stay above it. */
+ * box), under the line's own controls (the fold, ⋯, a line's end), which stay above it. */
 .line .link::after,
 .line .fromAbove::after {
 	content: "";
@@ -71,11 +132,12 @@
 	flex: 1;
 }
 
-.newSession {
-	flex: 1;
+/* A fold line's name (rail-sections.tsx `FoldLine`: a group of things, older sessions, the Archive): drawn as a place's link, it folds instead of opening (no href). */
+.groupName {
+	cursor: pointer;
 }
 
-/* A rail row that is no place or thing ("+ New", Archive): the side navigation link's box (its padding, gap and icon
+/* A rail row that is no place, thing or fold ("+ New"): the side navigation link's box (its padding, gap and icon
  * size), so its icon and name stand in the same columns as every row's. */
 .plainRow {
 	display: flex;
@@ -124,16 +186,64 @@
 	white-space: nowrap;
 }
 
-/* An archived place or session: greyed, its name and where it is ("Fix · in Mono"); each ends in an ellipsis when
- * longer than its room, the place giving way first. */
+/* An archived place or session, laid out as a row's link (Elanor's `SideNavigation.Link`: its padding, its gap, its
+ * icon's box), so its icon and name line up with the live rows': greyed, its name and where it is ("Fix · in Mono");
+ * each ends in an ellipsis when longer than its room, the place giving way first. Not a link: it opens nothing. */
 .archived {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+	padding-block: var(--semantic-dimension-space-control-padding-block-small);
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.archivedIcon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* An archived row's end on a desktop: its time, and in the same place its Delete while the line is hovered or holds
+ * the focus. Both stay laid out (one grid cell), so the line never shifts and Delete stays reachable by Tab. */
+.archivedEnd {
+	display: grid;
+	flex: none;
+	align-items: center;
+	justify-items: end;
+}
+
+.line .archivedEnd > * {
+	grid-area: 1 / 1;
+}
+
+.archivedEnd > button,
+.line:is(:hover, :focus-within) .archivedEnd > :not(button) {
+	opacity: 0;
+}
+
+.line:is(:hover, :focus-within) .archivedEnd > button {
+	opacity: 1;
+}
+
+/* Delete in the danger colour only while pointed at: a column of red bins says nothing. */
+.archivedEnd > button:not(:hover) svg {
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* Its name and place, a "·" apart. */
+.archivedText {
 	display: flex;
 	flex: 1;
 	align-items: baseline;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
-	padding-inline: var(--semantic-dimension-space-padding-medium);
-	color: var(--semantic-color-text-secondary);
 }
 
 .archivedName,

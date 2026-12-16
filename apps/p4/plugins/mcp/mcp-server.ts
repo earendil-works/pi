@@ -1,38 +1,21 @@
-// The MCP server kind on the server (`thingServer`): its object over the store (how it is reached, under Edit) and its
-// connection (`McpConnection`, shared by every holder: status and tools under Read, input schemas and `call` under
-// Use, `reconnect` under Edit), and its hooks. A make and `setTransport` store the transport: an address that parses;
-// a stdio one runs a program on This device, so a person must pass the machine rule there, in the place they make or
-// change it, as the session they start would (`checkMachine`): Use of This device. Server code may. `signIn` adopts the
-// caller's finished sign-in of the MCP server flow (`sign-in-flow.ts`) that `startSignIn` started for this server, and
-// keeps it (`McpSignIns`, the store's one writer, with Secrets); `signOut` drops it. `deleted` drops the stored data
-// (Secrets drops the thing's secrets); the connection ends with its last holder.
+// The MCP server kind on the server (`thingServer`): its object over the store, its connection and its hooks. A stdio
+// transport runs a program on This device, so making or changing one passes the machine rule there, as the session it
+// starts would (`checkMachine`): Use of This device (server code may), and its folder placed there (This device's
+// spelling is stored; a missing folder refuses). `setAlias` stores the alias, which names its tools only: the sign-in
+// stays the thing's. `signIn` adopts only the caller's finished sign-in that `startSignIn` started for this server. A
+// server kept from this Pi's or its administrator's mcp.json (`pi-file.ts`) takes no transport over the wire
+// (`keptField`): its file says it; its sign-in, alias and reconnect work as for any server. The connection is shared
+// by every holder and ends with its last holder.
 
-import {
-	type AttemptId,
-	type Caller,
-	type Ctx,
-	type FacetHost,
-	forbidden,
-	invalid,
-	type P4Principal,
-	type PersonId,
-	ThisDevice,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import {
-	CredentialSignIns,
-	callerOf,
-	machineAnswer,
-	machineAvailable,
-	OneThing,
-	Things,
-	thingServer,
-} from "@earendil-works/p4/v1/server";
+import { type Ctx, type FacetHost, forbidden, invalid, type P4Principal } from "@earendil-works/p4/v1";
+import { callerOf, Things, thingServer } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { McpConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
-import { MCP_FLOW, type McpServerId, McpServerKind, type McpTransport } from "./contract.ts";
-import type { McpCredential } from "./credential.ts";
+import { McpServerKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { placedTransport } from "./own.server.ts";
+import { MCP_FLOW, personOf } from "./own.ts";
 import { McpSignIns } from "./sign-ins.ts";
 import { McpStore } from "./store.ts";
 
@@ -42,19 +25,21 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(McpStore, {});
 			const signIns = self.get(McpSignIns, {});
+			const things = self.get(Things, {});
 			const connection = self.get(McpConnection, { server: thing });
 			const sources = self.registry(McpSignInSources);
 			// Pinned for this object: loaded before it goes live, kept while it lives.
 			const stored = store.servers.at(thing);
 			/** Refuses a change of a server whose address and sign-in its source keeps. */
-			const unsourced = async (ctx: Ctx<P4Principal>) => {
-				if ((await store.servers.get(thing, ctx))?.source === "") return;
+			const unsourced = async (_ctx: Ctx<P4Principal>) => {
+				if (stored.value.source === "") return;
 				throw invalid("args", `mcp: ${thing}'s address and sign-in are its sign-in source's`, {
 					message: messages.message("sourceFixed"),
 				});
 			};
 			return {
 				transport: () => self.derive([stored], ([value]) => value.transport),
+				alias: () => self.derive([stored], ([value]) => value.alias),
 				source: () =>
 					self.derive([stored, sources], ([{ source }, byName]) =>
 						source === "" ? null : { label: byName.get(source)?.label ?? messages.message("sourceGoneLabel") },
@@ -67,20 +52,40 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				instructions: () => connection.instructions,
 				setTransport: async ({ transport }, ctx) => {
 					await unsourced(ctx);
-					await checkTransport(transport, workspace, caller, ctx);
-					await signIns.setTransport({ server: thing, transport }, ctx);
+					// Kept from its first commit and never marked later: nothing marks it between this read and the write.
+					const kept = await things.keptOf({ thing }, ctx);
+					if (kept !== null) {
+						throw invalid("args", `mcp: ${thing}'s address is set in the ${kept.layer} layer's ${kept.file}`, {
+							message: messages.message("keptField", kept.file),
+						});
+					}
+					const placed = await placedTransport(transport, workspace, caller, ctx);
+					await signIns.setTransport({ server: thing, transport: placed, writer: { kind: "caller" } }, ctx);
+					return null;
+				},
+				setAlias: async ({ alias }, ctx) => {
+					await signIns.setAlias({ server: thing, alias }, ctx);
 					return null;
 				},
 				reconnect: (ctx) => connection.reconnect(ctx),
 				startSignIn: async ({ method }, ctx) => {
-					// The flow is started for this server here, behind Edit: a page can't name a thing to sign in for.
 					await unsourced(ctx);
 					const sign = await ctx.get(CredentialSignIns, { person: personOf(caller) });
-					return sign.start({ flow: MCP_FLOW, method, thing }, ctx);
+					// The page's origin is Chord's admission of its link, never the page's input.
+					const { admittedOrigin } = ctx;
+					return sign.start(
+						{
+							flow: MCP_FLOW,
+							method,
+							thing,
+							...(admittedOrigin === undefined ? {} : { browserOrigin: admittedOrigin }),
+						},
+						ctx,
+					);
 				},
 				signIn: async ({ attempt }, ctx) => {
 					await unsourced(ctx);
-					await keepSignIn(thing, personOf(caller), attempt, ctx);
+					await signIns.keep({ server: thing, person: personOf(caller), attempt }, ctx);
 					return null;
 				},
 				signOut: async (_args, ctx) => {
@@ -101,56 +106,16 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 						message: messages.message("sourceFixed"),
 					});
 				}
-				await signIns.makeWithSource({ server: thing, transport, source, by: by.plugin }, ctx);
+				const placed = await placedTransport(transport, workspace, callerOf(by), ctx);
+				await signIns.makeWithSource({ server: thing, transport: placed, source, by: by.plugin }, ctx);
 				return;
 			}
-			await checkTransport(transport, workspace, callerOf(by), ctx);
-			await signIns.setTransport({ server: thing, transport }, ctx);
+			// A new server's document, its transport in it: from Settings, or from this Pi's mcp.json.
+			const placed = await placedTransport(transport, workspace, callerOf(by), ctx);
+			await signIns.make({ server: thing, transport: placed }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(McpSignIns, {})).deleted({ server: thing }, ctx);
 		},
-	});
-}
-
-/** The person `caller` is: Edit, which gives the sign-in, is people's (server code signs in nowhere). */
-function personOf(caller: Caller): PersonId {
-	if (caller.kind !== "person") throw invalid("args", "mcp: only a person signs in at an MCP server");
-	return caller.person;
-}
-
-/**
- * Keeps `person`'s finished sign-in `attempt` as MCP server `thing`'s: adopted (once; only one `startSignIn` started for
- * this server), then kept while the server is still at the address it signed in at (`McpSignIns.keep`).
- */
-async function keepSignIn(thing: McpServerId, person: PersonId, attempt: AttemptId, ctx: Ctx<P4Principal>) {
-	const sign = await ctx.get(CredentialSignIns, { person });
-	const adopted = await sign.adopt({ attempt, flow: MCP_FLOW, thing }, ctx);
-	// The MCP server flow's answer (its flow checked by the adopt).
-	const { url, state } = adopted.credential as McpCredential;
-	await (await ctx.get(McpSignIns, {})).keep({ server: thing, url, state }, ctx);
-}
-
-/**
- * Refuses an HTTP `transport` whose address doesn't parse (the schema checks its shape only), and `caller` a stdio one
- * in `workspace` unless the machine rule lets them use This device there; server code always may.
- */
-async function checkTransport(
-	transport: McpTransport,
-	workspace: WorkspaceId,
-	caller: Caller,
-	ctx: Ctx<P4Principal>,
-): Promise<void> {
-	if (transport.kind === "http") {
-		if (URL.canParse(transport.url)) return;
-		throw invalid("args", "mcp: the server's address is no web address", { message: messages.message("missingUrl") });
-	}
-	if (caller.kind === "server") return;
-	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
-	const answer =
-		device === "" ? undefined : await machineAnswer(await ctx.get(Things, {}), workspace, device, caller, ctx);
-	if (machineAvailable(caller, answer)) return;
-	throw forbidden("mcp: a stdio server runs a program on This device, which the caller may not use here", {
-		message: messages.message("stdioNeedsDevice"),
 	});
 }

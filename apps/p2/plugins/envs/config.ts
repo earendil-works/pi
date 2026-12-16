@@ -39,6 +39,28 @@ function sshField(value: string | undefined): boolean {
 /** Paths p2 uses in a sandbox: where pi-env's daemon is copied, where Gondolin mounts the folders before binding. */
 const RESERVED = ["/opt/pi-env", "/.p2-vfs"];
 
+/**
+ * Host folders of programs and credentials no writable folder may hold or be inside, in their default places: ~/.pi
+ * (p2's launcher) and pi-env's folders (its installed agent, credentials and deployed daemons, pi-env's
+ * docs/paths.md) on macOS and Linux.
+ */
+const PROTECTED = [
+	"~/.pi",
+	"~/Library/Application Support/Pi",
+	"~/Library/Logs/Pi/Env",
+	"~/.local/share/pi/env",
+	"~/.local/share/pi/tools",
+	"~/.local/state/pi/env",
+];
+
+/** The protected folder a host folder holds or is inside, if any; `/` holds them all. */
+function protectedFolder(host: string): string | undefined {
+	const path = host.replace(/(.)\/+$/, "$1");
+	const within = (parent: string, child: string) =>
+		child === parent || child.startsWith(parent === "/" ? "/" : `${parent}/`);
+	return PROTECTED.find((folder) => path === "/" || within(path, folder) || within(folder, path));
+}
+
 /** A path inside a sandbox: absolute, normalized, not the root, without control characters. */
 function guestPath(path: string): boolean {
 	return (
@@ -74,9 +96,11 @@ export function validateEnv(value: unknown): EnvConfig {
 				)
 			)
 				throw new Error(`${mount.guest} is used by p2 in the sandbox (${RESERVED.join(", ")})`);
-			// The launcher refuses these too, after resolving the path on the host; this is the form's early answer.
-			if (!mount.readonly && (mount.host === "~" || mount.host === "/" || /^~\/\.pi(\/|$)/.test(mount.host)))
-				throw new Error(`A writable folder must not contain or be inside ~/.pi: ${mount.host}`);
+			// The launcher refuses these too, after resolving the path on the host (its home, links); this is the form's
+			// early answer.
+			const folder = mount.readonly ? undefined : protectedFolder(mount.host);
+			if (folder !== undefined)
+				throw new Error(`A writable folder must not contain or be inside ${folder}: ${mount.host}`);
 			if (guests.has(mount.guest)) throw new Error(`Two folders at ${mount.guest}`);
 			guests.add(mount.guest);
 		}

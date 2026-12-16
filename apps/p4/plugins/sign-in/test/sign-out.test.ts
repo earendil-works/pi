@@ -7,6 +7,7 @@
 // code built and evaluated again) between a request's authentication and its handler. On p4's real server: the answer,
 // then its links close, another sign-in of the same person staying; a request without a token, or with one ended
 // already, gets Chord's 401, as every route that needs a principal answers.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -22,9 +23,8 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { Authenticators, Http, type HttpRequest, type Router } from "@earendil-works/p4/v1/server";
-import { ids, person, testServer } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { kindE2E } from "../../things/test/kind-e2e.ts";
+import { ids, person, testServer, within } from "@earendil-works/p4/v1/testing";
+import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { SignIns } from "../contract.server.ts";
 import { issuedHere } from "../sign-ins.ts";
 import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
@@ -301,7 +301,7 @@ describe("signing out on p4's server", () => {
 		"answers 204 when an apply rebuilt the plugin between the request's authentication and its handler",
 		BUILDS,
 		async () => {
-			const e = await kindE2E(context);
+			const e = await kindE2E(["sign-in"], context);
 			try {
 				const ada = (await person(e.t, { name: "Ada" }, context)).person;
 				const issued = await e.t.host.root(async (ctx) => {

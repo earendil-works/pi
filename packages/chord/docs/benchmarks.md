@@ -1542,7 +1542,7 @@ wrote, and changes only those rows: splices found by key and placed by a binary 
 commit index's keys and the decoded rows, and its frame is the splices' ops (`design.md` §11 "Lists"). A = origin/main
 `9bc7cc55a` (the pages), B = this change; the same bench file on both sides (copied into a worktree of A), alternating
 A and B over 5 rounds, each run its own process; the median of the rounds' medians (min-max over the rounds). slayer,
-Node 26.11.1, source layout, through `heavy.sh bench` (1-minute load 1.2 to 2.4 during the runs, peak 2.48).
+Node 26.11.1, source layout, pinned to CPUs 0-7 (1-minute load 1.2 to 2.4 during the runs, peak 2.48).
 
 **`test/bench/list-heap.ts`** (Chord, no telemetry): a session's subagents by last touch, `first` 50, every list
 loaded to `loaded` rows and watched by a listener that takes every frame; a message moves the middle loaded child to
@@ -1584,7 +1584,7 @@ The keyed lookup has its limit in the statement's text (`PAIRED_ROWS`) and no `O
 SQLite ran the same lookup on slice-14's sidebar conditions in 11 µs instead of 0.9 µs (a probe measured 0.032 ms
 before the change): it compiled the statement again at every run ("A bound limit, compiled once", below).
 
-**The follow's two thresholds** (round 7, `heavy.sh bench`, load 1.97): a written row that pairs with more than 8 rows,
+**The follow's two thresholds** (round 7, a pinned run, load 1.97): a written row that pairs with more than 8 rows,
 or more written rows in one step than `max(8, rows / 8)`, run the window instead of following it. Measured on a store
 of 5,000 rows (one session's, by time), through the store's guarded read: the keyed lookup (`ReadPlan.paired`, limit in
 the text) 2.0 µs; a run through the end 29.6 µs for 50 rows (0.59 µs a row) and 355 µs for 1,000 (0.36 µs a row). So a
@@ -1596,7 +1596,7 @@ without it a lookup costs what about 5 rows of this table cost ("A bound limit, 
 
 A statement with a bare `LIMIT ?` was compiled again by SQLite at every run: the planner reads the bound value, so each
 bind expires the prepared statement. Every Chord statement that binds a limit now writes it as `BOUND_LIMIT`
-(`LIMIT +?`), prepared once. Measured with `heavy.sh bench` (CPUs 0-7; the machine's 1-minute load 6 to 12.7 from
+(`LIMIT +?`), prepared once. Measured with a pinned run (CPUs 0-7; the machine's 1-minute load 6 to 12.7 from
 other work on CPUs 8-31), A = origin/main 4a5b4a0f0, B = the change (review round 2), the sides alternating over
 three rounds; each cell is the median of the three rounds.
 
@@ -1660,7 +1660,7 @@ A = origin/main `4a5b4a0f0`, B = this change; the same bench files on both sides
 of A), alternating A and B over 3 rounds, each case a process of its own started with `--expose-gc
 --no-flush-bytecode` (bytecode flushing frees megabytes mid-run and hides small growth), no telemetry recorder. Heap
 after repeated collections; the rounds agree to 0.01 KiB, one round shown. slayer, Node 24.4.1, source layout, through
-`heavy.sh bench` (1-minute load 5.6 to 6.3, peak 6.32).
+a pinned run (1-minute load 5.6 to 6.3, peak 6.32).
 
 **`test/bench/follow-heap.ts`** (Chord): 1,000 followed sources, each value 4 KiB of its own (512 numbers), every value
 replaced whole; heap per source over the heap once every source attached (holding its first value), KiB.
@@ -1689,7 +1689,7 @@ observer), A keeps them through the first view, 28 MB for 1,000 readers.
 
 ## Shared entries across plugin roots (2026-11-29; ERNDL-1292, D5, D72, D98)
 
-**`test/bench/plugins.ts`**, one `heavy.sh bench` run (CPUs 0-7, peak 1-minute load 13.66), three alternating rounds:
+**`test/bench/plugins.ts`**, one pinned run (CPUs 0-7, peak 1-minute load 13.66), three alternating rounds:
 A is origin/main `4a5b4a0f0`'s Chord source with the kind imported by relative path within one root (the only way
 there), B the branch (`8b547b4cf`) with the kind imported by package name from another root, and B with the relative
 import. Each shared case: the first run apart, then the median (min-max) of 20. Node 24.4.1.
@@ -1727,7 +1727,7 @@ through a facade over the facade (`chain`).
   of 20 warm writes after a cold one; and the query runs per write (counted by the host's telemetry);
 - **heap per reader:** (H_N − H_0) / N, H_k the settled heap with k readers live and watched.
 
-Measured through `heavy.sh bench` (CPUs 0-7, Node 26.11.1, peak 1-minute load 15.6), three rounds, each A
+Measured pinned (CPUs 0-7, Node 26.11.1, peak 1-minute load 15.6), three rounds, each A
 (origin/main 4a5b4a0f0, `direct` only) then B (b9cac173d); each cell is the median of the rounds, the range after it.
 (Review round 1, Fable: 8 pairs in ABBA order of `direct`, B − A per read median +1.7 µs, mean −1.3 µs; noise.)
 
@@ -1752,7 +1752,7 @@ Measured through `heavy.sh bench` (CPUs 0-7, Node 26.11.1, peak 1-minute load 15
 
 **Round 2 (D115: tagged changes, a facade's end tells `gone`).** The restart path changed: a facade's restart now
 retires its readers at its seal and they read the successor's path, as a direct reader does on its provider's restart.
-`heavy.sh bench` (CPUs 0-7, Node 26.11.1, peak 1-minute load 9.86), three rounds; log
+a pinned run (CPUs 0-7, Node 26.11.1, peak 1-minute load 9.86), three rounds; log
 `/tmp/rework/1290/bench-1aa15b72d.log`.
 
 The direct path, A/B with round 1's bench file (A = origin/main 042616491, B = 1aa15b72d; order A,B / B,A / A,B):
@@ -1785,7 +1785,7 @@ The head's bench with the restart (`query-facade.ts <via> 1000 21`; the facades 
 ## Followed members (2026-11-29; ERNDL-1242)
 
 What a holder that never looks at a list costs, and what followed members cost an object that has none. Review round
-2: A = origin/main `70cfa42bc`, B = rw-1242 `bfff13021` on it. Same machine (slayer, Node 26.11.1), one `heavy.sh bench`
+2: A = origin/main `70cfa42bc`, B = rw-1242 `bfff13021` on it. Same machine (slayer, Node 26.11.1), one pinned run
 run (bench CPUs 0-7, peak 1-minute load 15.0), A and B alternating; the unread-list bench file copied into A's checkout
 for its side. Log: `/tmp/rework/1242/bench-r2.log`.
 
@@ -1832,7 +1832,7 @@ at the admission line of the bench, was not the decision's follow: it is still t
 in the admission's `declare`, which calls that admit callback; an inlining boundary moves the allocation from one side
 to the other, and the totals are equal. (Round 4 also has an admission follow its decision only when it got a
 reference to a contract with followed members, which a decision without one never needed.) Round 4's run (A =
-origin/main `741ea775c`, B = rw-1242 `1fc0e13d2`, ABBA twice in one `heavy.sh bench` run, peak 1-minute load 3.47; log
+origin/main `741ea775c`, B = rw-1242 `1fc0e13d2`, ABBA twice in one pinned run, peak 1-minute load 3.47; log
 `/tmp/rework/1242/bench-r4.log`):
 
 | | A | B |
@@ -1864,7 +1864,7 @@ member source.
 
 ## What a worker runs decides a rollout (2026-11-29; ERNDL-1296, D110, D144, D150)
 
-**`test/bench/workers-rollout.ts`** (new), one `heavy.sh bench` run (CPUs 0-7, peak 1-minute load 17.0), three
+**`test/bench/workers-rollout.ts`** (new), one pinned run (CPUs 0-7, peak 1-minute load 17.0), three
 alternating rounds: A is origin/main `70cfa42bc`, B the branch (`2083ace05`, review round 2). 20 running fixture
 workers with 20 worker plugins each (the fixture's notes and 19 generated ones); 20 rollouts per case, the median
 (min-max) in ms to the microsecond; the heap after 80 rollouts and two GCs. Node 26.11.1. Values per round, A then B;
@@ -1905,7 +1905,7 @@ IPC channel only; a reply stays about 4 % of the request it answers. Nothing on 
 
 What admission, binding and declaration cost with ticks (a decision's names read as closures of ticks, the granted set
 holding the ticks and the members they give, `bound` indexing ticks and given members) against main's grantable
-members and flags. Review round 4, one `heavy.sh bench` run (D84): main `ec4f8c0e3` (its `test/bench/*.ts` as they are
+members and flags. Review round 4, one pinned run (D84): main `ec4f8c0e3` (its `test/bench/*.ts` as they are
 there, granting member names and flags, plus main-API copies of the two benches this range adds and of `hot-paths.ts`'
 rebuild wait: flags where the branch has ticks of their own, grantable methods where it has ticks giving them, and
 where the branch lists `admin` main lists the 100 flags it stands for), branch `5b8a4fa1a` (`hot-paths.ts`' and
@@ -1945,7 +1945,7 @@ trees alternating, the medians (each run's figures in `/tmp/rework/1304/r4/bench
   granted set holds the tick besides its members: one more index in the `bound` the provider writes, in the list the
   consumer decodes and in the names it maps them to, and one more field in a decision (`listed`), some 50-100 B per
   object; the rest is not attributed (no valid listing of the allocations was taken: an attribution run after this
-  bench exceeded heavy.sh's load limit and is not evidence).
+  bench exceeded the bench's load limit and is not evidence).
 - **The wire:** a `bound` of that grant carries three indexes instead of two (`add`, `adder`, `export` in the version's
   sorted grants): one more byte in the binary codec. An older consumer's names (`grantedAt`) are read once per version
   and grant and kept weakly by the history's images; a binding of the current version takes the granted set as it is.
@@ -1977,7 +1977,7 @@ recorded). The read-all rows record 1,000 and 3,000 base files (20 directories) 
 asset rows: one web plugin whose build read a 10 MiB WebAssembly file, no-op applies, and the longest gap of a
 setImmediate chain during each. The heap row: a watcher given one facet's build of 10,000 files, heap after a GC, the
 build's inputs kept alive (and flat strings, as esbuild's metafile gives them) as the plugins component keeps its latest
-build. Medians of the rounds (range in brackets). slayer, Node 24.4.1, source layout, through `heavy.sh bench` (CPUs
+build. Medians of the rounds (range in brackets). slayer, Node 24.4.1, source layout, pinned (CPUs
 0-7, peak 1-minute load 3.56).
 
 | Measurement | A | B |
@@ -2019,8 +2019,8 @@ build. Medians of the rounds (range in brackets). slayer, Node 24.4.1, source la
   record alone: one entry with its reader and hash, the path and hash strings shared with the build), released with the
   facet (1 B: back to where it was).
 - **Discovery at every build** (D191): a build (an apply's, a reload's) runs discovery again in full but over
-  installed roots and takes its result, instead of tracking what discovery read. Measured once through `heavy.sh
-  bench` (`/tmp/rework/1294/work/design-b/measure.ts`, today's `discoverPlugins`, 41 warm runs, peak load 3.18): p3's
+  installed roots and takes its result, instead of tracking what discovery read. Measured once pinned
+  (`/tmp/rework/1294/work/design-b/measure.ts`, today's `discoverPlugins`, 41 warm runs, peak load 3.18): p3's
   plugin root (19 plugins) 1.94 ms (1.78-3.09), p2's built-in root (48 plugins) 4.24 ms (4.07-5.23), a root of 100
   directory plugins 7.96 ms (7.62-9.09); a first discovery 5.2 to 9.0 ms; comparing two results by value 0.01 to
   0.07 ms. The apply rows above include it for the bench's 20 plugins (about 1.5 ms of the no-op apply). Each of its
@@ -2045,7 +2045,7 @@ splices clipped to the window, `more` reads the rows behind the end at its call.
 query on the same rows (the SQL list, design §11 "Lists"), and the SQL list against origin/main after the shared code
 moved (`list-ops.ts`, the generic reader, `list-lifecycle.ts`). After review rounds 1-3 (D241, D250, D254): the source
 reads a change's ops once, touching splices as one and no-op ones dropped, and each window walks the splices only as
-far as the sorted rows can still reach it. slayer, Node 24.4.1, source layout, `heavy.sh bench` (bench CPUs 0-7, peak
+far as the sorted rows can still reach it. slayer, Node 24.4.1, source layout, a pinned run (bench CPUs 0-7, peak
 1-minute load 14.19, other work on the test CPUs); log `/tmp/rework/ordered/r4/bench.log` (earlier rounds:
 `/tmp/rework/ordered/r3/bench.log`, `r2/bench.log`, `bench.log`, `bench-listheap.log`).
 
@@ -2103,7 +2103,7 @@ sample per run with no warm-up list to subtract, too noisy to compare (990.7 to 
 ## Messages in a language (2026-11-30; ERNDL-1320, D281, D282, D286)
 
 Script: `test/bench/messages.ts`, run from `packages/chord` with
-`node --conditions=source --experimental-strip-types --expose-gc test/bench/messages.ts` through `heavy.sh bench`
+`node --conditions=source --experimental-strip-types --expose-gc test/bench/messages.ts` pinned to CPUs 0-7
 (Node 24.4.1, Intel Core i9-13900, pinned to CPUs 0-7, peak 1-minute load 4.89). A German language over a host's
 composed catalogs (the plugin's own and a partial override pack); per case 2,000 warm runs, then 7 bursts of 10,000,
 the median µs per run (min-max). A = origin/main `de5344be5` (the same script; it has no `renderMessage`, so those rows
@@ -2147,7 +2147,7 @@ millisecond timestamps, a JSON summary) with the World's four indexes, cached wh
 links row's heap part by part, each spec adding one part) and `costs` (an update without a cache, the whole uncached
 commit; with the cache but no ordered index; and with the bench's spec: keeping the cache current per row, and the
 ordered index's share amortized over this workload's moves, derived from the medians); the first line of a run names the
-commit measured. Run through `heavy.sh bench`:
+commit measured. Run pinned to CPUs 0-7:
 
 ```
 node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch] [extra]
@@ -2173,7 +2173,7 @@ entry's and the strings' figures are primitives measured alone (`/tmp/rework/138
 | the load of 2,000,000 rows | 6,884 ms, 487 B a row (about 974 MB) | every row read in key order, 1,000 a statement, in one turn of the commit queue; lower a row than at 200,000 rows (518 B), likely where the maps' and arrays' doubling growth lands; not broken down |
 
 One run each, slayer, Node 24.4.1 (`/home/badlogic/node-v24.4.1-linux-x64`, put first on `PATH` by the runs' shell;
-the logs, made before the bench printed its Node version, do not show it), source layout, `heavy.sh bench` (CPUs 0-7;
+the logs, made before the bench printed its Node version, do not show it), source layout, a pinned run (CPUs 0-7;
 peak 1-minute load 14.8 and 17.6, under the limit of 24): A = main `dd3e229c1` (logs
 `/tmp/rework/1380/bench/main-dd3e229c1.log`; arguments `200000 1000 entries,whole`: `map` absent, so no records
 row), B = rw-1380 `8651d6e7f`, landed as `428ab8d4d` (`/tmp/rework/1380/bench/rw-1380-8651d6e7f.log`; no
@@ -2208,7 +2208,7 @@ arguments: 200,000 links rows, batches of 1,000, every section). Times are media
 
 **ERNDL-1382's fixes** (F1: ordered moves by a loop, not `copyWithin`, which V8 runs on its generic path; F3: a
 commit's changed keys read back by one statement per table, bound as one JSON array; F4: a change's key computed
-once). One run each, slayer, Node 24.4.1, source layout, `heavy.sh bench` (CPUs 0-7, peak 1-minute load 3.6 and 13.8),
+once). One run each, slayer, Node 24.4.1, source layout, a pinned run (CPUs 0-7, peak 1-minute load 3.6 and 13.8),
 200,000 links rows, batches of 1,000, every section; each log's first line names its commit: C = main `abd4511f4`
 (`/tmp/rework/1382/bench/final/main-abd4511f4.log`), D = rw-1382 `8dae136d8`, landed as `fd40ff42c`
 (`/tmp/rework/1382/bench/final/rw-1382-8dae136d8.log`). Times are medians (min-max).
@@ -2246,7 +2246,7 @@ once). One run each, slayer, Node 24.4.1, source layout, `heavy.sh bench` (CPUs 
   (`/tmp/rework/1382/bench/D-profile-base-e01162746-spec6.log` and `-spec7.log`, with their `.stages.txt`; a stage's
   share times its run's median, derived).
 - **The load of 2,000,000 rows** (rw-1382 `e1c762262`, landed as `a4789d02d`; a load reads every row, 1,000 a
-  statement, and no read-back, so D's read-back leaves it as it was; `heavy.sh bench`, peak 1-minute load 10.6;
+  statement, and no read-back, so D's read-back leaves it as it was; a pinned run, peak 1-minute load 10.6;
   `node --max-old-space-size=8192 … test/bench/cache.ts 2000000 1000 load`, the first three sections only; log
   `/tmp/rework/1382/bench/final/rw-1382-e1c762262-2M.log`): 6,884 ms, 487 B a row (about 974 MB held).
 
@@ -2254,7 +2254,7 @@ once). One run each, slayer, Node 24.4.1, source layout, `heavy.sh bench` (CPUs 
 their ordered index `recent`, things, links, members, ticks, switches), each with `archivedAt` and a cache keeping
 only `archivedAt = 0` (the flag not cached). The proof's largest project, 10,188 sessions of 12 rows each (122,256
 rows), is archived by one commit of a bulk `updateWhere` per table, beside 122,256 live rows of another project, and
-unarchived by the same update back to 0; 3 rounds. One run, slayer, Node 24.4.1, source layout, `heavy.sh bench`
+unarchived by the same update back to 0; 3 rounds. One run, slayer, Node 24.4.1, source layout, a pinned run
 (CPUs 0-7, peak 1-minute load 13.8), rw-1390 `759795d23` (log `/tmp/rework/1390/bench/rw-1390-759795d23.log`, its
 first line naming the commit and Node; `test/bench/cache.ts 200000 1000 archive`).
 
@@ -2341,7 +2341,7 @@ but over every row of the source.
 object each) read whole, each watched by a listener that takes every frame, on one host. Measured: each screen's first
 value (from `host.get` to its watch's value), a row put in and taken out in front of every list per affected screen
 (frame delivered), a row put in and taken out after the last row (every list takes it: until the last screen's frame,
-all 30), and the heap one more list object adds. Run from `packages/chord` through `heavy.sh bench`:
+all 30), and the heap one more list object adds. Run from `packages/chord` pinned to CPUs 0-7:
 `node --conditions=source --experimental-strip-types --expose-gc test/bench/ordered-list.ts whole 10000 30` (and
 `whole-sql`); its times come from the first daily run on main.
 
@@ -2377,3 +2377,35 @@ bindings, whether their microtask is scheduled, and the function it runs); a rel
 answers it was forwarded downstream). A re-hold's
 `rebind` is a bit of the hold's flags byte: no byte more. Pushes are as before: the throttled tab of `relay.ts` folds
 its commits exactly as it did. Their numbers come from the first daily run on main.
+
+## One file watcher: rescans stat first, an apply verifies (2026-12-13; ERNDL-1781)
+
+The marks are computed by comparing disk with what runs (decision "One file watcher: changed is what differs from what
+runs"). An event asks for a rescan of the tree or directory it concerns, which lists every directory and stats every
+entry, and reads a compared file only when its stamp changed or while it is racy; an apply's verify reads every
+compared file as the sweep of "A base change answers restart needed" above did (its rows stand for that read: about 21
+µs per file, the 64 KiB steps, the event loop's turns). Measured on GitHub Actions runners (2 vCPU; Windows NTFS,
+Ubuntu ext4), over `apps/p4/plugins` (1,663 files, 79 directories, 12.1 MB), with a standalone script, not this
+package's bench harness; the first run, then the median of runs 2 to 5, in ms:
+
+| | Windows, Node 24 | Windows, Node 26 | Linux, Node 24 | Linux, Node 26 |
+| --- | --- | --- | --- | --- |
+| list every directory | 4.2 / 2.3 | 1.7 / 1.3 | 1.7 / 1.4 | 2.9 / 1.7 |
+| stat every file | 290 (cold, once) / 14 | 11.5 / 11.8 | 8.2 / 7.4 | 7.7 / 6.6 |
+| read and hash every file | 72 / 55 | 75 / 45 | 31 / 23 | 43 / 29 |
+| a rescan, stat first, nothing changed | 14 / 13 | 8.7 / 9.4 | 9.5 / 7.6 | 7.5 / 9.4 |
+| a rescan, stat first, one file changed | 11 / 13 | 7.2 / 9.0 | 7.4 / 7.8 | 9.7 / 9.7 |
+
+- **Stat first** costs a rescan about a third of reading everything (Windows) to a quarter (Linux) and reads nothing
+  while nothing changed: a burst of Windows read events (one per file read, with last-access updates on) costs one
+  debounced rescan of stats, nothing read.
+- **The racy rule** is why a file modified within 5 s of its read is read again by every rescan: a rewrite of the same
+  size right after a write kept size, modification time and inode in 19 of 20 tries on Windows and 20 of 20 on Linux.
+  It costs one read per such file per rescan for those 5 s.
+- **A build's end** asks for a rescan of the targets covering what its view looks at (in practice its root's tree): a
+  rescan as in the table, about 10 ms for these plugins, shared by the builds that end while one runs (scans run one at
+  a time, and every call waiting meanwhile takes the next one), so an apply's builds add one or two rescans.
+- **Memory:** one entry per file under the watched trees (its kind, a stamp string, and the hash of a compared file),
+  one set of names per directory; a layout handed out (a build's start) is shared until a commit changes it, and a
+  record keeps only its view of it (the names sets and link targets it compares), not the layout.
+- The daily bench on main measures applies with this watcher (`test/bench/surfaces.ts`).

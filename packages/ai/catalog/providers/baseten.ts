@@ -47,7 +47,7 @@ const GLM_52_LEVELS: ThinkingLevelMap = {
 	xhigh: null,
 	max: "max",
 };
-const GLM_52_MODEL_IDS = new Set(["zai-org/GLM-5.2", "zai-org/GLM-5.2-Fast"]);
+const GLM_52_MODEL_IDS = new Set(["zai-org/GLM-5.2"]);
 
 export default defineProvider({
 	id: "baseten",

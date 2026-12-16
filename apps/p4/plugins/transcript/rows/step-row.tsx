@@ -1,0 +1,63 @@
+// A call as a row of its own (detail 4): its step's line as the steps view shows it, on a Ticker of one item.
+
+import { Ticker } from "@earendil-works/elanor-react";
+import { ChevronRightIcon, useRegistry } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
+import { CallIcon, CallWords, Extra, useFailureWord } from "../call-words.tsx";
+import { callFailed, cardCallOf, toolCallOf } from "../cards.ts";
+import { StepsPane, ToolCards, useSessionSide } from "../contract.web.ts";
+import type { CallRef } from "../rows.ts";
+import { useRunShown } from "../steps-shown.ts";
+import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
+import styles from "./rows.module.css";
+
+/** `call`'s line. */
+export function StepRow({ call }: { readonly call: CallRef }) {
+	const { session, conversation } = useTranscript();
+	const side = useSessionSide();
+	const [slot, nested] = useCallSlots(call);
+	const status = useCallStatus(call);
+	const cards = useRegistry(ToolCards);
+	// A call known only by its result has no arguments its tool's card could read: the generic words.
+	const card = call.kind === "call" ? cards?.get(call.name)?.value.card : undefined;
+	const cardCall = useMemo(() => cardCallOf(call, status, session), [call, status, session]);
+	const running = status === "pending" || status === "running";
+	const failed = callFailed(status);
+	const failure = useFailureWord(
+		status,
+		status === "error" ? card?.failure?.(toolCallOf(call, slot, nested, status, session)) : undefined,
+	);
+	// The steps view names the run by the step pressed; it finds the run holding it.
+	const open = useRunShown(session, conversation, call.toolCall);
+	const press =
+		side === undefined
+			? undefined
+			: () => side.open(StepsPane, { conversation, run: call.toolCall, step: call.toolCall });
+	return (
+		<Ticker.Root active={running} live={false}>
+			<Ticker.Line
+				className={styles.line}
+				data-transcript-step-row={call.name}
+				data-status={status}
+				render={
+					press === undefined
+						? undefined
+						: (line) => <button {...line} type="button" aria-expanded={open} onClick={press} />
+				}
+			>
+				<Ticker.Viewport>
+					<Ticker.Item value={call.toolCall} semantic={failed ? "negative" : "neutral"}>
+						<CallIcon card={card} call={cardCall} />
+						<CallWords card={card} call={cardCall} />
+						{failure === undefined ? null : <Extra negative>{failure}</Extra>}
+					</Ticker.Item>
+				</Ticker.Viewport>
+				{press === undefined ? null : (
+					<Ticker.End aria-hidden>
+						<ChevronRightIcon />
+					</Ticker.End>
+				)}
+			</Ticker.Line>
+		</Ticker.Root>
+	);
+}

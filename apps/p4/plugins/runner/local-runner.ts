@@ -1,10 +1,18 @@
-// The local runner: each session's worker as a process on this machine (`worker-process.ts`), one operation at a time
-// per session (a start waits for the previous worker's exit). A crash fails the session until `retry` or a rollout; a
-// stop suspends it until `retry` (a rollout, a stop and the runner's close recover the route, never lift a stop; the
-// base holds every restart against the session's start the route has not settled). A rollout reaches every
-// running or starting worker, a start that has not forked yet included. `close` refuses new starts, forks nothing for a
-// start under way, stops every worker at once, not after what its session queued (a start queued behind a worker that
-// no longer answers would wait for its exit forever), and recovers every session it retires for the next runner.
+// The local runner: each session's worker as a process on this machine, one operation at a time per session (a start
+// waits for the previous worker's exit).
+//
+// A crash fails the session until `retry` or a rollout. A running worker's lost link (either side's heartbeat, a
+// protocol error) is no crash: the next start forks again, as Chord's workers do, and only a second loss within a
+// minute of that recovery fails it. A stop suspends the session until `retry`: a rollout, a stop and `close` recover
+// the route, never lift a stop (the base holds every restart against a start the route has not settled). A rollout
+// also reaches a start that has not forked yet.
+//
+// `close` refuses new starts, forks nothing for a start under way and stops every worker at once, not after what its
+// session queued: a start queued behind a worker that does not answer would wait for its exit forever. It recovers
+// every session it retires for the next runner. The runner counts as closing from its object's end (`endsWith`), which
+// comes before its close: a server's close ends the workers' links and its objects in one step, then closes the
+// objects' natives one by one, and a worker whose link the close ended may exit before the runner's turn; its exit is
+// the close's, never a lost link.
 
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -23,8 +31,9 @@ import { type RunnerRuntime, WorkerProcess } from "./worker-process.ts";
 
 /**
  * One session's operations, one at a time (`tail`, and how many are `pending`), its worker process, the start under
- * way that has not forked yet (`forking`: its worker, `undefined` when it forked none) and its failure; kept only while
- * it has one of them.
+ * way that has not forked yet (`forking`: its worker, `undefined` when it forked none), its failure and its last
+ * recovery from a lost link (`recovered`: when, on the monotonic clock, and the timer that clears it a minute later);
+ * kept only while it has one of them.
  */
 type WorkerQueue = {
 	readonly session: SessionId;
@@ -33,6 +42,7 @@ type WorkerQueue = {
 	worker: WorkerProcess | undefined;
 	forking: Promise<WorkerProcess | undefined> | undefined;
 	failed: string | undefined;
+	recovered: { readonly at: number; readonly clear: ReturnType<typeof setTimeout> } | undefined;
 };
 
 /** A session's id as the things store makes it (a UUID; a test's short name): one path segment, never `.` or `..`. */
@@ -41,6 +51,9 @@ const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 /** How long a worker may take to be ready before it is killed. */
 export const START_MS = 60_000;
 
+/** How long after a session recovered from a lost link another one fails it (Chord's workers: 1 minute). */
+export const RECOVERY_MS = 60_000;
+
 /**
  * The local runner over `runtime` (read at each use: a reload of the base never happens, a plugin's may); a worker
  * not ready within `START_MS` is killed.
@@ -48,7 +61,7 @@ export const START_MS = 60_000;
 export class LocalRunner implements WorkerRunner {
 	readonly #runtime: () => RunnerRuntime;
 	readonly #queues = new Map<SessionId, WorkerQueue>();
-	/** Set once `close` started: nothing forks after it. */
+	/** Set once its object ended or `close` started: nothing forks after it, and a lost link is the close's. */
 	#closing = false;
 
 	constructor(runtime: () => RunnerRuntime) {
@@ -175,11 +188,27 @@ export class LocalRunner implements WorkerRunner {
 	}
 
 	/**
+	 * From `signal`'s abort (its object's end) the runner counts as closing: it refuses new starts, a start under way
+	 * forks nothing, and a worker's lost link is the close's (nothing reported, nothing armed). Its workers stop at
+	 * `close`.
+	 */
+	endsWith(signal: AbortSignal): void {
+		signal.addEventListener(
+			"abort",
+			() => {
+				this.#closing = true;
+			},
+			{ once: true },
+		);
+	}
+
+	/**
 	 * Refuses new starts (a start under way forks nothing), then stops every worker at once and resolves once each exit
 	 * counted.
 	 */
 	async close(): Promise<void> {
 		this.#closing = true;
+		for (const queue of this.#queues.values()) clearTimeout(queue.recovered?.clear);
 		await Promise.all([...this.#queues.values()].map((queue) => this.#closeWorker(queue)));
 	}
 
@@ -203,10 +232,36 @@ export class LocalRunner implements WorkerRunner {
 			if (exit.kind === "crash") {
 				queue.failed = exit.reason;
 				reportError(`p4 runner: ${session}: worker`, exit.reason, context);
-			}
+			} else if (exit.kind === "lost") this.#lost(queue, exit.reason, context);
 			this.#forget(queue);
 		});
 		return worker;
+	}
+
+	/**
+	 * `queue`'s running worker lost its link (`lost` says how) and exited: its session's next start forks again (the
+	 * route resolves a held session again once its link dropped), unless it recovered less than a minute ago: a worker
+	 * that loses every link then fails its session instead of restarting in a loop. Nothing once the runner closes: its
+	 * sessions are the next runner's.
+	 */
+	#lost(queue: WorkerQueue, lost: string, context: Context): void {
+		if (this.#closing) return;
+		// Measured, not read from whether the clearing timer ran: on a stalled server that timer runs late.
+		const now = performance.now();
+		if (queue.recovered !== undefined && now - queue.recovered.at < RECOVERY_MS) {
+			queue.failed = `${lost} again within ${RECOVERY_MS / 1000} s of the last`;
+			reportError(`p4 runner: ${queue.session}: worker`, queue.failed, context);
+			return;
+		}
+		clearTimeout(queue.recovered?.clear);
+		const clear = setTimeout(() => {
+			queue.recovered = undefined;
+			this.#forget(queue);
+		}, RECOVERY_MS);
+		// It keeps nothing alive: a closing server does not wait for it.
+		clear.unref();
+		queue.recovered = { at: now, clear };
+		reportError(`p4 runner: ${queue.session}: worker`, `${lost}; its next start forks again`, context);
 	}
 
 	/**
@@ -259,6 +314,7 @@ export class LocalRunner implements WorkerRunner {
 				worker: undefined,
 				forking: undefined,
 				failed: undefined,
+				recovered: undefined,
 			};
 			this.#queues.set(session, queue);
 		}
@@ -277,9 +333,10 @@ export class LocalRunner implements WorkerRunner {
 		return run;
 	}
 
-	/** Forgets `queue` once it has no operation, no worker and no failure. */
+	/** Forgets `queue` once it has no operation, no worker, no failure and no recovery within the last minute. */
 	#forget(queue: WorkerQueue): void {
-		if (queue.pending > 0 || queue.worker !== undefined || queue.failed !== undefined) return;
+		const { pending, worker, failed, recovered } = queue;
+		if (pending > 0 || worker !== undefined || failed !== undefined || recovered !== undefined) return;
 		if (this.#queues.get(queue.session) === queue) this.#queues.delete(queue.session);
 	}
 }

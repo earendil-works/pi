@@ -1,0 +1,55 @@
+/*
+ * The steps view's layout (the timeline's look is its stand-in's, a step's code `step-code.module.css`'s): the run's
+ * steps with room around them in the pane, a thought's text as written, quiet notes (a call's description opened,
+ * no output) wrapped anywhere, a call's file chip on a line of its own, how a call failed in the negative colour.
+ * Elanor's tokens only.
+ */
+
+.steps {
+	padding: var(--semantic-dimension-space-padding-medium);
+	min-inline-size: 0;
+}
+
+/* What the view says instead of steps (none, loading, no Read, a failure with Retry), in its middle. */
+.empty {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	align-items: center;
+	justify-content: center;
+	min-block-size: 100%;
+	padding: var(--semantic-dimension-space-padding-large);
+	text-align: center;
+}
+
+.muted {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.thought {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.muted,
+.thought {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* A call's file: its chip alone on its line, never wider than the step. */
+.file {
+	display: flex;
+	min-inline-size: 0;
+}
+
+/* How a call failed, at the end of its title's line. */
+.failure {
+	color: var(--semantic-color-text-negative);
+}

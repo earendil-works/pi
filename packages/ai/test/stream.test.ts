@@ -4,7 +4,7 @@ import { dirname, join } from "path";
 import { Type } from "typebox";
 import { fileURLToPath } from "url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { complete, getModel, stream } from "../src/compat.ts";
+import { complete, getModel, getModels, stream } from "../src/compat.ts";
 import type { Api, Context, ImageContent, Model, StreamOptions, Tool, ToolResultMessage } from "../src/types.ts";
 
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
@@ -699,10 +699,17 @@ describe("Generate E2E Tests", () => {
 		},
 	);
 
-	describe.skipIf(!hasCloudflareAiGatewayCredentials() || !process.env.ANTHROPIC_API_KEY)(
-		"Cloudflare AI Gateway → Anthropic BYOK (claude-sonnet-4-5 via /anthropic messages)",
+	// The gateway's Anthropic route by what the model is, never by a name: a regenerated catalog drops old models. The
+	// cheapest one with thinking (the thinking cases need it).
+	const gatewayAnthropic = getModels("cloudflare-ai-gateway")
+		.filter((model) => model.api === "anthropic-messages" && model.reasoning)
+		.sort((a, b) => a.cost.input - b.cost.input)[0];
+	describe.skipIf(
+		!hasCloudflareAiGatewayCredentials() || !process.env.ANTHROPIC_API_KEY || gatewayAnthropic === undefined,
+	)(
+		`Cloudflare AI Gateway → Anthropic BYOK (${gatewayAnthropic?.id ?? "none listed"} via /anthropic messages)`,
 		() => {
-			const llm = getModel("cloudflare-ai-gateway", "claude-sonnet-4-5");
+			const llm = gatewayAnthropic!;
 			const options = { headers: { Authorization: `Bearer ${process.env.ANTHROPIC_API_KEY}` } };
 			const thinkingOptions = {
 				...options,
@@ -942,8 +949,8 @@ describe("Generate E2E Tests", () => {
 		},
 	);
 
-	describe.skipIf(!process.env.ZAI_API_KEY)("zAI Provider (glm-5.2 via OpenAI Completions)", () => {
-		const llm = getModel("zai", "glm-5.2");
+	describe.skipIf(!process.env.ZAI_API_KEY)("zAI Provider (glm-5.4 via OpenAI Completions)", () => {
+		const llm = getModel("zai", "glm-5.4");
 
 		it("should complete basic text generation", { retry: 3 }, async () => {
 			await basicTextGeneration(llm);

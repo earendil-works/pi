@@ -189,7 +189,7 @@ async function createDisk(disk, config) {
 
 /**
  * `~` and `~/…` are the host user's home; other paths must be absolute. A writable folder must not hold or be inside
- * ~/.pi: p2 runs this launcher and pi-env's daemons from there, on the host.
+ * a folder of the host's own programs and credentials (`protectedFolders`): the VM could change what the host runs.
  */
 function hostPath(path, readonly) {
 	const home = homedir();
@@ -197,10 +197,29 @@ function hostPath(path, readonly) {
 	if (!isAbsolute(expanded)) throw new Error(`Folder must be absolute or start with ~: ${path}`);
 	const resolved = resolve(expanded);
 	const within = (parent, child) => child === parent || child.startsWith(parent === "/" ? "/" : `${parent}/`);
-	const pi = join(home, ".pi");
-	if (!readonly && (within(resolved, pi) || within(pi, resolved)))
-		throw new Error(`A writable folder must not contain or be inside ${pi} (p2's launcher runs from there): ${path}`);
+	for (const folder of readonly ? [] : protectedFolders(home)) {
+		if (within(resolved, folder) || within(folder, resolved))
+			throw new Error(
+				`A writable folder must not contain or be inside ${folder} (the host's p2 launcher, pi-env and its credentials live there): ${path}`,
+			);
+	}
 	return resolved;
+}
+
+/**
+ * The host's folders of programs and credentials: ~/.pi, where p2 runs this launcher from, and pi-env's folders where
+ * the host's system puts them (pi-env's docs/paths.md): its data (the installed agent and its credentials) and state,
+ * and the Tools folder p2 deploys its daemons to. On macOS all of ~/Library/Application Support/Pi, which holds them
+ * and p4's Pis.
+ */
+function protectedFolders(home) {
+	if (process.platform === "darwin") {
+		const library = join(home, "Library");
+		return [join(home, ".pi"), join(library, "Application Support", "Pi"), join(library, "Logs", "Pi", "Env")];
+	}
+	// pi-env follows no XDG variable: its folders are the defaults below the home.
+	const data = join(home, ".local", "share", "pi");
+	return [join(home, ".pi"), join(data, "env"), join(data, "tools"), join(home, ".local", "state", "pi", "env")];
 }
 
 // --- Clients ---------------------------------------------------------------------------------------------------------

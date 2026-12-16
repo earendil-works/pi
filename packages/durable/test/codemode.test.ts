@@ -8,6 +8,8 @@ import {
 	defineExtension,
 	defineTool,
 	type Harness,
+	type JsonObject,
+	MemoryStorage,
 	type TaskId,
 	type ToolRegistration,
 	ToolResultEntry,
@@ -21,11 +23,14 @@ import {
 	CodemodeJournalDoc,
 	CodemodeRunDoc,
 	type CodemodeToolDetails,
+	createCodemodeExtension,
 	createCodemodeTool,
 } from "../src/codemode/codemode.ts";
 import { NodeExecutionEnv } from "../src/env/node.ts";
 import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
+import { createEditTool } from "../src/tools/edit.ts";
 import { createReadTool } from "../src/tools/read.ts";
+import { createWriteTool } from "../src/tools/write.ts";
 import { allEntries, type ChatSetup, chatSetup, openChat } from "./chat-support.ts";
 import { addHooks, addTool } from "./harness-support.ts";
 import { ControlledStorage, context } from "./session-support.ts";
@@ -468,6 +473,69 @@ describe("durable code mode", () => {
 			{ id: 3, name: "hold", args: '{"id":9}', status: "cancelled" },
 		]);
 		expect(details?.calls[0]?.durationMs).toBeGreaterThanOrEqual(0);
+		await harness.close(context);
+	});
+
+	it("keeps each listed call's subject whole where its arguments are cut, also for a failed call", async () => {
+		const chat = codemodeChat();
+		const Filed = obj({ path: opt(str()), content: opt(str()) });
+		const filed = (name: string, isError: boolean) =>
+			defineTool({
+				name,
+				description: name,
+				parameters: Filed,
+				execute: async ({ path }) => ({ output: [{ type: "text", text: `${name} ${path}` }], isError }),
+				subject: ({ path }) => ({ path: path ?? "" }),
+			});
+		addTool(chat.setup.registry, filed("write", false));
+		addTool(chat.setup.registry, filed("refused", true));
+		const long = "x".repeat(400);
+		chat.setup.faux.setResponses([
+			script(
+				`await tools.write({ content: "${long}", path: "notes.md" }); try { await tools.refused({ path: "ro.md" }); } catch {} await tools.echo({ text: "a" }); return 1;`,
+			),
+			DONE,
+		]);
+		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		const entry = (await allEntries(root)).find((candidate) => ToolResultEntry.is(candidate))!;
+		const calls = (entry.model![0] as { details?: CodemodeToolDetails }).details!.calls;
+		expect(calls).toMatchObject([
+			{ id: 1, name: "write", status: "ok", subject: { path: "notes.md" } },
+			{ id: 2, name: "refused", status: "error", subject: { path: "ro.md" } },
+			{ id: 3, name: "echo", status: "ok" },
+		]);
+		expect(calls[0]!.args).toHaveLength(200);
+		expect(calls[0]!.args.endsWith("...")).toBe(true);
+		expect(calls[2]).not.toHaveProperty("subject");
+		await harness.close(context);
+	});
+
+	it("keeps the subject of every one of a script's many calls, in call order", async () => {
+		const chat = codemodeChat();
+		addTool(
+			chat.setup.registry,
+			defineTool({
+				name: "write",
+				description: "write",
+				parameters: obj({ path: str(), content: opt(str()) }),
+				execute: async ({ path }) => ({ output: [{ type: "text", text: `wrote ${path}` }] }),
+				subject: ({ path }) => ({ path }),
+			}),
+		);
+		chat.setup.faux.setResponses([
+			script(
+				`for (let i = 0; i < 300; i++) await tools.write({ content: "y".repeat(300), path: "f" + i + ".txt" }); return 1;`,
+			),
+			DONE,
+		]);
+		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		const entry = (await allEntries(root)).find((candidate) => ToolResultEntry.is(candidate))!;
+		const calls = (entry.model![0] as { details?: CodemodeToolDetails }).details!.calls;
+		expect(calls.map((each) => [each.id, each.subject?.path])).toEqual(
+			Array.from({ length: 300 }, (_, at) => [at + 1, `f${at}.txt`]),
+		);
 		await harness.close(context);
 	});
 
@@ -974,6 +1042,23 @@ describe("durable code mode output and tool search", () => {
 		return { text: message.content.map((item) => item.text ?? `<${item.type}>`).join(""), message };
 	}
 
+	it("lists a script's write and edit with the files they acted on, their contents cut from the arguments", async () => {
+		const chat = codemodeChat();
+		addTool(chat.setup.registry, createWriteTool());
+		addTool(chat.setup.registry, createEditTool());
+		const { message } = await runScript(
+			`await tools.write({ content: "a".repeat(500), path: "from-script.txt" });
+			await tools.edit({ edits: [{ oldText: "a".repeat(400), newText: "b" }], path: "from-script.txt" });
+			return 1;`,
+			chat,
+		);
+		expect(message.details?.calls).toMatchObject([
+			{ name: "write", status: "ok", subject: { path: "from-script.txt" } },
+			{ name: "edit", status: "ok", subject: { path: "from-script.txt" } },
+		]);
+		expect(message.details?.calls.map((each) => each.args.endsWith("..."))).toEqual([true, true]);
+	});
+
 	// Regression for #12594: the VM gets only the retained text; the model gets the warning separately.
 	it("reports schema-less truncation and a supplied spill path outside the script value, also after replay", async () => {
 		const chat = codemodeChat();
@@ -1145,6 +1230,82 @@ describe("durable code mode output and tool search", () => {
 		expect(text).toContain('["later ran",true]');
 	});
 
+	it("waits for a pending namespace's tool, runs it once installed, and fails one the namespace never brings", async () => {
+		const chat = codemodeChat();
+		chat.holds.block = false;
+		const docs = { name: "docs", description: "Docs", pending: true };
+		chat.setup.registry.install(defineExtension({ name: "docs", namespace: docs }));
+		chat.setup.faux.setResponses([
+			script(
+				// Spelled differently: the call names the namespace and the rest as written, which resolves once installed.
+				`return [await tools.Docs.Search({ text: "a" }), await tools.docs__missing({}).catch((error) => error.message)];`,
+			),
+			DONE,
+		]);
+		// Hooks see the call under the tool's name, not as the script spelled it.
+		const hooked: string[] = [];
+		addHooks(chat.setup.registry, ToolTask, {
+			beforeTool: async (call) => {
+				if (call.parent !== undefined) hooked.push(call.name);
+				return undefined;
+			},
+		});
+		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
+		const submission = await root.submit({ type: "input", content: "go" }, context);
+		/** Waits until the nested call to `name` sleeps, waiting for its tool. */
+		const parked = (name: string) =>
+			eventually(async () =>
+				(await harness.inspect(context)).tasks.some((task) => {
+					const input = task.record.input as ToolTaskInput;
+					return task.state.kind === "sleeping" && input.kind === "nested" && input.call.name === name;
+				}),
+			);
+		await parked("docs__Search");
+		const search = tool("docs__search", async (args) => ({ output: [{ type: "text", text: `found ${args.text}` }] }));
+		chat.setup.registry.install(defineExtension({ name: "docs", namespace: docs, tools: [search] }));
+		await parked("docs__missing");
+		chat.setup.registry.install(
+			defineExtension({ name: "docs", namespace: { ...docs, pending: false }, tools: [search] }),
+		);
+		await submission.wait(context);
+		expect(await resultText(chat.setup, root)).toEqual({
+			text: '["found a","Tool docs__missing is not available: docs has no such tool. Its tools: docs__search"]',
+			isError: false,
+		});
+		expect(hooked).toEqual(["docs__search"]);
+		await harness.close(context);
+	});
+
+	it("fails a call to a namespace still connecting after a minute, saying so", async () => {
+		const chat = codemodeChat();
+		chat.holds.block = false;
+		let now = Date.now();
+		chat.setup.now = () => now;
+		const blender = { name: "blender", description: "Blender", pending: true };
+		chat.setup.registry.install(defineExtension({ name: "blender", namespace: blender }));
+		chat.setup.faux.setResponses([
+			script(`return await tools.blender.render({}).catch((error) => error.message);`),
+			DONE,
+		]);
+		const { harness, root } = await openChat(await openNodeSqliteStorage(await sqlitePath()), chat.setup);
+		const submission = await root.submit({ type: "input", content: "go" }, context);
+		await eventually(async () =>
+			(await harness.inspect(context)).tasks.some((task) => {
+				const input = task.record.input as ToolTaskInput;
+				return task.state.kind === "sleeping" && input.kind === "nested" && input.call.name === "blender__render";
+			}),
+		);
+		now += 61_000;
+		// Any registry change wakes the parked call to look again.
+		chat.setup.registry.install(defineExtension({ name: "other" }));
+		await submission.wait(context);
+		expect(await resultText(chat.setup, root)).toEqual({
+			text: "Tool blender__render is not available: blender is still connecting after a minute",
+			isError: false,
+		});
+		await harness.close(context);
+	});
+
 	it("reports a failed script with its error and the calls already made", async () => {
 		const { text, message } = await runScript(`await tools.echo({ text: "a" }); throw new Error("boom");`);
 		expect(message.isError).toBe(true);
@@ -1207,5 +1368,87 @@ describe("durable code mode output and tool search", () => {
 				'// best matches for "issues"\n// list_issues\ntools.list_issues(args: { text?: string; id?: number }): Promise<string>;',
 			].join("\n\n"),
 		});
+	});
+});
+
+describe("durable code mode's hint on direct calls of script-only tools", () => {
+	const HINT =
+		"Tool grep is not available as a direct tool call: call it from a codemode script, as `await tools.grep(args)`";
+
+	/**
+	 * What the model gets for its call `call`, in a chat with the `codemode` extension and `grep`, which only scripts
+	 * may call: the text of its result and its diagnostics. `modelTools` filters what the model is offered; `respond`
+	 * runs as the model answers.
+	 */
+	async function modelCall(
+		call: { name: string; arguments?: JsonObject },
+		options: { modelTools?: readonly ToolRegistration[]; respond?: (setup: ChatSetup) => void } = {},
+	) {
+		const setup = chatSetup();
+		setup.registry.install(createCodemodeExtension({ sandbox: new CodemodeSandbox(), models: false }));
+		addTool(setup.registry, { ...tool("grep", async () => ({ output: [] })), callers: ["tools"] });
+		setup.faux.setResponses([
+			() => {
+				options.respond?.(setup);
+				return fauxAssistantMessage([fauxToolCall(call.name, call.arguments ?? {}, { id: "d1" })], {
+					stopReason: "toolUse",
+				});
+			},
+			DONE,
+		]);
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		if (options.modelTools !== undefined) await root.configure({ modelTools: options.modelTools }, context);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		const entry = (await allEntries(root)).find((candidate) => ToolResultEntry.is(candidate))!;
+		await harness.close(context);
+		const message = entry.model![0]!;
+		return {
+			text:
+				message.role === "toolResult"
+					? message.content.map((item) => (item.type === "text" ? item.text : "")).join("")
+					: "",
+			diagnostics: entry.data.diagnostics.map(({ message }) => message),
+		};
+	}
+
+	it("tells the model to call a tool only scripts may call from a code mode script", async () => {
+		expect(await modelCall({ name: "grep" })).toEqual({
+			text: `<harness>\n[error] ${HINT}\n</harness>`,
+			diagnostics: [HINT],
+		});
+	});
+
+	it("leaves a tool no one may call as it was", async () => {
+		expect((await modelCall({ name: "nope" })).diagnostics).toEqual(["Tool nope is not available"]);
+	});
+
+	it("leaves a script-only tool as it was where the model is not offered code mode", async () => {
+		expect((await modelCall({ name: "grep" }, { modelTools: [] })).diagnostics).toEqual([
+			"Tool grep is not available",
+		]);
+	});
+
+	it("leaves a tool installed during the run as it was: the next request offers it", async () => {
+		const late = tool("late", async () => ({ output: [] }));
+		const { diagnostics } = await modelCall({ name: "late" }, { respond: (setup) => addTool(setup.registry, late) });
+		expect(diagnostics).toEqual(["Tool late is not available"]);
+	});
+
+	it("leaves a script's call that fails tool_unavailable as it was", async () => {
+		// A script-only tool answering as an unavailable one would: only the call being nested keeps the hint away.
+		const unavailable = {
+			severity: "error",
+			code: "tool_unavailable",
+			message: "Tool proxied is not available",
+		} as const;
+		const respond = (setup: ChatSetup) =>
+			addTool(setup.registry, {
+				...tool("proxy", async () => ({ output: [], isError: true, diagnostics: [unavailable] })),
+				callers: ["tools"],
+			});
+		const code = "return await tools.proxy({}).catch((error) => error.message);";
+		const { text } = await modelCall({ name: "codemode", arguments: { code } }, { respond });
+		expect(text).toContain("Tool proxied is not available");
+		expect(text).not.toContain("direct tool call");
 	});
 });

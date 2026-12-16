@@ -5,22 +5,19 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { rename, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import { it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	contribute,
-	defineFacet,
-	FileVaultKind,
-	PluginError,
-	plugin,
-} from "@earendil-works/p4/v1";
-import { OneThing, Secrets, withSecret } from "@earendil-works/p4/v1/server";
-import { providersServer } from "../../providers/test/server-world.ts";
+import { BACKGROUND_CONTEXT as context, contribute, defineFacet, PluginError, plugin } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import { owner as machineOwner } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
+import { Secrets, withSecret } from "../contract.server.ts";
+import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaults, fileVaultKeyPath } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";
 import { VaultBackends } from "../vault-backends.ts";
-import { VaultMigration } from "../vault-migration.ts";
+import { creationLock, VaultMigration } from "../vault-migration.ts";
 import { OnePasswordVault, onePasswordPlugin, TestOnePassword } from "./one-password.ts";
+import { secretsServer } from "./secrets-world.ts";
 
 it("does not route the built-in vault to another plugin's contribution", async () => {
 	const wrongPlugin = plugin("a-test-vault-backend");
@@ -42,7 +39,7 @@ it("does not route the built-in vault to another plugin's contribution", async (
 			});
 		}),
 	);
-	const server = await providersServer([], [{ name: wrongPlugin.name, facet: wrong }]);
+	const server = await secretsServer([{ name: wrongPlugin.name, facet: wrong }]);
 	try {
 		const one = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const vault = one.thing.value;
@@ -62,9 +59,9 @@ it("does not route the built-in vault to another plugin's contribution", async (
 
 it("migrates through an independent 1Password-style backend, without replacing registered or retired keys", async () => {
 	const account = new TestOnePassword();
-	let server = await providersServer([], [{ name: onePasswordPlugin.name, facet: account.facet }]);
+	let server = await secretsServer([{ name: onePasswordPlugin.name, facet: account.facet }]);
 	try {
-		const { person } = await server.things.machineOwner({}, context);
+		const { person } = await machineOwner(server, context);
 		const builtIn = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const source = builtIn.thing.value;
 		assert.ok(source);
@@ -119,6 +116,37 @@ it("migrates through an independent 1Password-style backend, without replacing r
 		} finally {
 			account.items.set(target, originalKey);
 		}
+		const lock = creationLock(dirname(server.w.path));
+		const locked = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const hold = navigator.locks.request(lock, async () => {
+			locked.resolve();
+			await release.promise;
+		});
+		await locked.promise;
+		const switching = migration.switchVault({}, context);
+		const refused = assert.rejects(
+			switching,
+			{ code: "pi.secrets.vault-failed" },
+			"cutover published with no backend",
+		);
+		try {
+			await eventually(
+				async () => (await navigator.locks.query()).pending?.some(({ name }) => name === lock),
+				Boolean,
+			);
+			await server.w.reload(
+				onePasswordPlugin.name,
+				context,
+				defineFacet(() => {}),
+			);
+		} finally {
+			release.resolve();
+			await hold;
+			await refused;
+		}
+		assert.deepEqual(await migration.status({}, context), prepared);
+		await server.w.reload(onePasswordPlugin.name, context, account.facet);
 		const switched = await migration.switchVault({}, context);
 		assert.equal(switched.primaryVault?.vault, target);
 		await assert.rejects(prepareFile(), { code: "pi.secrets.vault-failed" });
@@ -146,6 +174,10 @@ it("migrates through an independent 1Password-style backend, without replacing r
 			onePasswordPlugin.name,
 			context,
 			defineFacet(() => {}),
+		);
+		await assert.rejects(
+			server.things.remove({ workspace: server.pi, thing: target }, context),
+			/fixed in its workspace/,
 		);
 		await checkSaved(saved);
 		await assert.rejects(secrets.get(fresh, context), { code: "pi.secrets.vault-failed" });
@@ -219,9 +251,12 @@ it("migrates through an independent 1Password-style backend, without replacing r
 		assert.equal(account.items.size, 3);
 		assert.equal(account.items.get(target), original);
 		assert.equal(account.items.get(cancelledVault), cancelledKey);
-		const workspace = await server.workspace("Other workspace");
-		await server.things.move({ workspace, from: server.pi, thing: second }, context);
-		await checkSaved(saved);
+		for (const vault of [target, cancelledVault]) {
+			await assert.rejects(
+				server.things.remove({ workspace: server.pi, thing: vault }, context),
+				/fixed in its workspace/,
+			);
+		}
 		assert.ok(account.delivered.length > 0 && account.delivered.every((key) => key.every((byte) => byte === 0)));
 	} finally {
 		await server.close();

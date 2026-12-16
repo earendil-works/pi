@@ -1,68 +1,60 @@
-// The agent's answer (Max's Answer spec; Ramiz's 4d05188c9 in p3): Markdown (the stand-in, by block, in `Prose`) in an
-// article of its own, never a `Message` (Max's Message spec: "For the agent's answer: use Markdown instead"; a Message
-// is what was said to the model), its text only (its thinking is its run's line, `activity-row.tsx`), and below a
-// finished answer the answer's own foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the
-// start, its time at the end; a press on them leaves the focus where it is. A note between steps has no footer. The
-// streaming answer is the same row, keyed as its committed entry will be, its text from the live slice (nothing before
-// its first words): only it re-renders per frame, and its Markdown lexes only its open block.
+// The agent's answer (Max's Answer spec): Elanor's Markdown in an article of its own, never a `Message` (a Message is
+// what was said to the model). The streaming answer is the same row and the same component, keyed as its committed
+// entry will be, so committing it keeps its elements (a code block scrolled sideways, an open `<details>`): only it
+// re-renders per frame.
 
-import { CopyButton, IconButton } from "@earendil-works/elanor-react";
+import { CopyButton, IconButton, TextReveal } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
-import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef } from "react";
-import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
+import { type AssistantMessage, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { answerOf } from "../content.ts";
 import { useMessageTime } from "../message-time.ts";
 import { messages } from "../messages.ts";
-import { answerKey } from "../rows.ts";
+import type { Reveal } from "../reveals.ts";
+import { type AnswerRowOf, answerKey } from "../rows.ts";
 import type { ShownTracker } from "../shown.ts";
-import { Markdown } from "../stand-ins/markdown.tsx";
-import { useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useStreamingAnswer, useTranscript } from "../transcript-context.ts";
+import { WrittenIn } from "../written-in.tsx";
 import styles from "./rows.module.css";
 
-/** A committed answer: `final` when its turn is over (its footer). */
-export function AnswerRow({ entry, final }: { readonly entry: EntryRecord; readonly final: boolean }) {
-	const message = entry.model![0] as AssistantMessage;
-	const { text } = useMemo(() => answerOf(message), [message]);
-	const blocks = useMemo(() => blocksOf(text), [text]);
-	// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
-	const { shown, quote } = useTranscript();
+/**
+ * An answer, committed (`answer`: `final` when its turn is over, its footer) or being written (`streaming`, from the
+ * live slice); `alone`, the key of the run's line it stands in place of. A committed answer that mounts so is written
+ * in only when it came while the transcript showed (its reveal kept since).
+ */
+export function AnswerRow({ row }: { readonly row: AnswerRowOf }) {
+	const partial = useStreamingAnswer(row);
+	const { shown, quote, reveals } = useTranscript();
+	// SAFETY: a committed answer's entry holds its assistant message; the live answer is the JSON form of one.
+	const message =
+		row.kind === "answer" ? (row.entry.model![0] as AssistantMessage) : (partial as AssistantMessage | undefined);
+	const text = useMemo(() => (message === undefined ? "" : answerOf(message).text), [message]);
+	const [reveal] = useState(() => (row.kind === "streaming" ? reveals.of(row.key) : reveals.kept(row.streamingKey)));
+	if (message === undefined || text === "") return null;
 	const key = answerKey(message);
+	const committed = row.kind === "answer";
 	return (
 		<Answer
-			tracker={shown}
-			blocks={blocks}
+			id={key}
+			// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
+			tracker={committed ? shown : undefined}
 			text={text}
+			writing={!committed}
 			answeredAt={answerTime(message.timestamp)}
-			final={final}
-			onQuote={quote === undefined ? undefined : () => quote({ kind: "answer", key, markdown: text })}
-		/>
-	);
-}
-
-/** The answer being written, from the live slice (nothing once it is committed). */
-export function StreamingRow() {
-	const partial = useLiveSlice("answer");
-	const blocks = useRef<StreamingBlocks | undefined>(undefined);
-	blocks.current ??= new StreamingBlocks();
-	if (partial === undefined) return null;
-	const { text } = answerOf(partial as unknown as AssistantMessage);
-	if (text === "") return null;
-	return (
-		<Answer
-			blocks={blocks.current.update(text)}
-			text={text}
-			answeredAt={answerTime(partial.timestamp)}
-			final={false}
+			final={committed && row.final}
+			reveal={reveal}
+			alone={row.alone}
+			onQuote={!committed || quote === undefined ? undefined : () => quote({ kind: "answer", key, markdown: text })}
 		/>
 	);
 }
 
 /**
  * A press on an action of an answer's foot leaves the focus where it is (the composer: on a phone the keyboard stays
- * up, which a copy closed), and the button does not keep it. Both the pointer's press and the mouse's: iOS moves the
- * focus at the mouse event it makes after a tap, which a pointer's leaves alone (Ramiz's 4d05188c9). A key still
- * presses the button when it has the focus.
+ * up, which a copy would close), and the button does not keep it. Both the pointer's press and the mouse's: iOS moves
+ * the focus at the mouse event it makes after a tap, which a pointer's leaves alone. A key still presses the button
+ * when it has the focus.
  */
 const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();
 
@@ -74,18 +66,34 @@ function answerTime(timestamp: number): EpochMs {
 	return epochOf(timestamp);
 }
 
-/** An answer's body and, when `final`, its footer; reports itself on screen to `tracker` when given one. */
+/**
+ * Answer `id`'s body, written in as `reveal` says (none: shown as it is), and, when `final`, its footer once its last
+ * letter shows; in the place of the run's line `alone` when given; reports itself on screen to `tracker` when given
+ * one.
+ */
 function Answer(props: {
+	readonly id: string;
 	readonly tracker?: ShownTracker;
-	readonly blocks: readonly Block[];
 	readonly text: string;
+	/**
+	 * More of the text is on its way (a streaming answer): its block still being written shows its mentions as
+	 * written.
+	 */
+	readonly writing: boolean;
 	readonly answeredAt: EpochMs;
 	readonly final: boolean;
+	readonly reveal: Reveal | undefined;
+	readonly alone: string | undefined;
 	/** Quotes the answer into the host's composer (a finished answer's footer action). */
 	readonly onQuote?: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const { tracker, answeredAt } = props;
+	const { tracker, answeredAt, reveal, alone } = props;
+	const { reveals, waiting } = useTranscript();
+	// What follows the text waits for its last letter (the Text reveal spec).
+	const revealing = TextReveal.useRevealing(reveal?.handle ?? reveals.whole);
+	// The waiting line it takes the place of, as painted now: it is still there in the render that mounts this.
+	const [handover] = useState(() => (alone === undefined ? undefined : waiting.copy(alone)));
 	const root = useRef<HTMLElement>(null);
 	useEffect(
 		() => (root.current === null ? undefined : tracker?.watch(root.current, answeredAt)),
@@ -93,13 +101,27 @@ function Answer(props: {
 	);
 	const format = useMessageTime();
 	// Only a finished answer shows its time: none formatted on a streaming frame. Trust boundary: a stored entry may
-	// lack its time, and an invalid date throws in `toISOString` (Ramiz's).
+	// lack its time, and an invalid date throws in `toISOString`.
 	const time = props.final && Number.isFinite(answeredAt) ? format(answeredAt) : undefined;
+	const markdown = <AnswerMarkdown text={props.text} writing={props.writing} />;
 	return (
-		<article ref={root} className={styles.answer} data-transcript-answer={props.final ? "final" : "note"}>
-			<Markdown blocks={props.blocks} />
-			{props.final ? (
-				<div className={styles.answerFoot}>
+		<article
+			ref={root}
+			className={alone === undefined ? styles.answer : `${styles.answer} ${styles.alone}`}
+			data-transcript-answer={props.final ? "final" : "note"}
+			data-transcript-alone={alone === undefined ? undefined : ""}
+			data-handover={handover === undefined ? undefined : ""}
+		>
+			{handover === undefined ? null : <Handover line={handover} />}
+			{reveal === undefined ? (
+				markdown
+			) : (
+				<WrittenIn id={props.id} reveal={reveal} complete={!props.writing}>
+					{markdown}
+				</WrittenIn>
+			)}
+			{props.final && !revealing ? (
+				<div className={styles.answerFoot} data-arrived={reveal === undefined ? undefined : ""}>
 					<div className={styles.answerActions}>
 						<CopyButton
 							value={props.text}
@@ -129,4 +151,24 @@ function Answer(props: {
 			) : null}
 		</article>
 	);
+}
+
+/**
+ * The copy of the run's line an answer took the place of (`line`), over the answer, fading out as the answer fades in;
+ * gone once it faded. Hidden from screen readers and out of reach: the answer is what is there.
+ */
+function Handover({ line }: { readonly line: HTMLElement }) {
+	const attach = useCallback(
+		(element: HTMLDivElement) => {
+			element.append(line);
+			// Its own fade's end, not one of the copy's (the line's breathing).
+			const faded = (event: AnimationEvent) => {
+				if (event.target === element) element.replaceChildren();
+			};
+			element.addEventListener("animationend", faded);
+			return () => element.removeEventListener("animationend", faded);
+		},
+		[line],
+	);
+	return <div ref={attach} className={styles.handover} aria-hidden="true" inert data-transcript-handover="" />;
 }

@@ -50,9 +50,13 @@ Rules:
   its sources (and on a re-bind of a member it reads) and heals as soon as it computes a value: its watches get it as
   `[["r", value]]`, with `retired` when a source's document was retired during the episode.
 - A watch opened on a failed source starts at its last good value and gets the failure as its first call, then the
-  heal; a source that never had a value (a remote member failed since its binding) rejects `watch` with its error. An
-  `on` routine over a failed source waits for its next good value; a value queued behind its busy call is dropped
-  when a failure follows it.
+  heal. A watch asked for while a source has nothing to start at (no value yet, or failed before its first value: a
+  remote member failed since its binding) waits for its first value, through failures, and rejects only when the
+  source ends (with the end's error) or the context aborts (design §11, "A source with nothing to start a watch at");
+  meanwhile a read of the source throws its failure. Exceptions: a native source (`NativeSource`: a writable, a
+  registry value) rejects with the failure, and so do the direct keyed opens (`ref.member.watch(key, ctx)`,
+  `ref.member.at(key).watch(ctx)`). An `on` routine over a failed source waits for its next good value; a value queued
+  behind its busy call is dropped when a failure follows it.
 - An unwatched derive computes only when read. Reading `.value` once does not make it watched.
 - Inside a commit's adoptions and in any derive compute, `self.tx`, `watch`, `release`, `get`, `load` and `close`
   throw `invalid/reentrant`. A raw `constant(...)` belongs to no host, so its own `watch` is not checked; through a

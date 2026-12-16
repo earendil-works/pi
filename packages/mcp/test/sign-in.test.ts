@@ -107,6 +107,28 @@ describe("start and complete", () => {
 		expect((await options.store.load())?.tokens?.access_token).toBe("access-2");
 	});
 
+	it("sends every request through the given fetch", async () => {
+		const server = await startAuthorizationServer();
+		const requested: string[] = [];
+		const fetch = (input: string | URL, init?: RequestInit) => {
+			requested.push(`${init?.method ?? "GET"} ${new URL(String(input)).pathname}`);
+			return globalThis.fetch(input, init);
+		};
+		const options = signInOptions(server, { fetch });
+		await signIn(options);
+		expect(await startMcpSignIn(options)).toEqual({ kind: "authorized" });
+
+		// Discovery, registration, the code exchange and the refresh: none went around it.
+		expect(requested.filter((line) => line.startsWith("POST "))).toHaveLength(
+			server.registrations.length + server.tokenRequests.length,
+		);
+		expect(requested.some((line) => line.includes("/.well-known/"))).toBe(true);
+		expect(server.tokenRequests.map((request) => request.get("grant_type"))).toEqual([
+			"authorization_code",
+			"refresh_token",
+		]);
+	});
+
 	it("refreshes under the store's refresh lock", async () => {
 		const server = await startAuthorizationServer();
 		const { store, saves } = recordingStore();

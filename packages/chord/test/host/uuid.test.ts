@@ -1,9 +1,12 @@
 // Tests of UUIDv7 ids (§3): the layout pi-ai's generator writes (48 bits of milliseconds, version 7, a 41-bit
-// sequence, variant 10, random bits), ordered within a millisecond and when the clock goes back, and the cost of one.
+// sequence, variant 10, random bits), ordered within a millisecond and when the clock goes back, the cost of one, and
+// that the root exports this generator for apps' ids.
+// vitest: isolated (uuidv7's sequence starts from the first id this process mints, module-level)
 
 import { GCProfiler, getHeapStatistics } from "node:v8";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { uuidv7 } from "../../src/host/uuid.ts";
+import * as chord from "../../src/index.ts";
 
 /** The bytes of an id's text. */
 function bytesOf(id: string): number[] {
@@ -85,6 +88,10 @@ describe("uuidv7", () => {
 		]);
 		expect(fields.map(({ sequence }) => sequence - fields[0]!.sequence)).toEqual([0n, 1n, 2n, 3n]);
 		expect([...ids].sort()).toEqual(ids);
+	});
+
+	it("is the root's uuidv7: apps' ids come from the generator Chord's own ids do", () => {
+		expect(chord.uuidv7).toBe(uuidv7);
 	});
 
 	it("gives ids of random bits apart from the sequence: no two of a thousand share them", () => {

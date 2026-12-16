@@ -25,7 +25,6 @@ const STATIC_HEADERS = {
 // GitHub's "Models with extended capabilities" table lists these Copilot models as supporting
 // the extended 1 million token context window.
 const EXTENDED_CONTEXT_MODEL_IDS = new Set([
-	"claude-fable-5",
 	"claude-opus-4.8",
 	"claude-opus-5.5",
 	"claude-sonnet-4.6",
@@ -36,11 +35,7 @@ const EXTENDED_CONTEXT_MODEL_IDS = new Set([
 	"gpt-6-sol",
 ]);
 
-const EAGER_TOOL_INPUT_STREAMING_UNSUPPORTED_MODEL_IDS = new Set([
-	"claude-haiku-4.5",
-	"claude-sonnet-4",
-	"claude-sonnet-4.5",
-]);
+const EAGER_TOOL_INPUT_STREAMING_UNSUPPORTED_MODEL_IDS = new Set(["claude-haiku-4.5"]);
 
 // Copilot-served Responses models outside OpenAI's verified list that follow a developer message sent
 // mid-conversation and keep the prompt cache with it; folded into the leading prompt, the flash models
@@ -169,10 +164,6 @@ export default defineProvider({
 			if (EAGER_TOOL_INPUT_STREAMING_UNSUPPORTED_MODEL_IDS.has(model.id)) {
 				mergeCompat(messagesModel, { supportsEagerToolInputStreaming: false });
 			}
-		}
-		// Copilot forwards Kimi K3's system text but silently drops its tool-bearing message.
-		if (model.api === "openai-completions" && model.id === "kimi-k3") {
-			mergeCompat(model as Model<"openai-completions">, { supportsMidConvoSystemMessages: true });
 		}
 		// Copilot passes mid-conversation developer messages and `additional_tools`
 		// through to OpenAI unchanged; tool search is not verified through it.

@@ -1,17 +1,11 @@
-// Test connection, run on the server: the chain a connection takes, one step at a time, each reported as it runs
-// (`report` gets every new state of the run). Reach: the host's route, then DNS and TCP with a timeout (refused,
-// timed out, no such host); every sign-in but this machine's own SSH setup goes by the route file alone (`route.ts`:
-// no jump host, proxy command, include or match of the server user's configuration), and the owner's own setup through
-// a proxy is left to the sign-in, never showing the proxy. Host key: the keys the host presents, against the ones
-// trusted for the test (a changed one is a red finding naming both fingerprints, never trusted silently) and, on first
-// contact, the server user's `~/.ssh/known_hosts`; a new key stops the run for the person's Trust. Sign-in: a
-// password through a master connection the test starts (its password through the askpass broker), a key through a
-// throwaway agent, the machine's own setup as ssh has it; a refusal names the methods the host offers. Pi's key may
-// first be installed with the password. Pi on the host: detect the system, deploy the daemon, start it; its system,
-// home and round-trip time. A failed step says in plain words what went wrong and what to do, ssh's own words as its
-// details. The run never rejects: any failure ends it as a failed step. `signal` ends it early (its deadline, a newer
-// test, the server's end): what it started (a known-hosts file of the trusted keys, an agent, a master, ssh
-// processes) lives in a folder of its own and is stopped and gone, awaited, at its end.
+// Test connection, run on the server: the chain a connection takes, one step at a time, each reported as it runs.
+// Every sign-in but this machine's own SSH setup goes by the route file alone (`route.ts`); the owner's own setup
+// through a proxy is left to the sign-in, never showing the proxy. A changed host key is a red finding naming both
+// fingerprints, never trusted silently; a new key stops the run for the person's Trust.
+//
+// The run never rejects: any failure ends it as a failed step. `signal` ends it early (its deadline, a newer test, the
+// server's end): what it started (a known-hosts file, an agent, a master, ssh processes) lives in a folder of its own
+// and is stopped and gone, awaited, at its end.
 
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -20,7 +14,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { Socket } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT, type MessageData } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type MessageData, type Problem } from "@earendil-works/p4/v1";
 import {
 	acceptHostKey,
 	type PiEnvDaemons,
@@ -32,10 +26,11 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { Agent } from "./agent.ts";
 import type { AskpassBroker } from "./askpass.ts";
-import type { Problem, SshAddress, SshHostId, TestRun } from "./contract.ts";
+import type { SshAddress, SshHostId } from "./contract.ts";
 import { fingerprintOf } from "./fingerprint.ts";
 import { type Master, PASSWORD_ASKS, startMaster } from "./master.ts";
 import { messages } from "./messages.ts";
+import type { StepFacts, TestRun } from "./own.ts";
 import { problemOf } from "./problems.ts";
 import { type RouteAuth, routeOf, writeRoute } from "./route.ts";
 import { connectTo } from "./ssh-connection.ts";
@@ -93,7 +88,7 @@ export async function runTest(
 	let run: TestRun = {
 		run: id,
 		status: "running",
-		steps: STEPS.map((step) => ({ step, status: "waiting", message: null, details: "", facts: [] })),
+		steps: STEPS.map((step) => ({ step, status: "waiting", message: null, details: "", facts: NO_FACTS })),
 		hostKey: null,
 	};
 	// Set once the run ended: steps still unwinding after a deadline change nothing shown.
@@ -128,7 +123,9 @@ export async function runTest(
 		work = steps(plan, tools, home, cleanups, signal, step, set, () => run);
 		// The steps' work or the run's end, whichever comes first.
 		await Promise.race([work, ended]);
-		return end(run.steps.some(({ status }) => status === "failed") ? "failed" : finalStatus(run));
+		return end(
+			run.steps.some(({ status }) => status === "failed") ? "failed" : finalStatus(run, plan.signIn !== undefined),
+		);
 	} catch (error) {
 		// Any failure (the deadline too) ends the run as a failed step: the one running, else the first waiting.
 		const failed =
@@ -146,10 +143,17 @@ export async function runTest(
 	}
 }
 
-/** The status of a run whose steps all ended: attention while a key waits for Trust, else passed. */
-function finalStatus(run: TestRun): TestRun["status"] {
-	return run.steps.some(({ status }) => status === "attention") ? "attention" : "passed";
+/**
+ * The status of a run whose steps all ended: attention while a key waits for Trust, else passed when it signed in
+ * (`signedIn`: a sign-in was tested, and Pi on the host with it), checked when it tested the host key only.
+ */
+function finalStatus(run: TestRun, signedIn: boolean): TestRun["status"] {
+	if (run.steps.some(({ status }) => status === "attention")) return "attention";
+	return signedIn ? "passed" : "checked";
 }
+
+/** A step that found nothing (yet). */
+const NO_FACTS: StepFacts = {};
 
 /** The steps of `plan`'s test, in order; a step that fails or waits ends them. */
 async function steps(
@@ -189,7 +193,7 @@ async function steps(
 	if (match !== "trusted") {
 		step("hostKey", {
 			status: match === "changed" ? "failed" : "attention",
-			message: hostKeyMessage(finding.finding),
+			message: hostKeyMessage(finding.finding, plan.hostKeys),
 		});
 		return;
 	}
@@ -224,7 +228,7 @@ type StepOutcome = {
 	readonly status: "passed" | "failed" | "skipped";
 	readonly message: MessageData | null;
 	readonly details: string;
-	readonly facts: TestRun["steps"][number]["facts"];
+	readonly facts: StepFacts;
 };
 
 /**
@@ -235,16 +239,16 @@ async function reach(address: SshAddress, own: boolean): Promise<StepOutcome> {
 	const route = await routeOf(address);
 	if (route.proxy) {
 		return own
-			? { status: "skipped", message: messages.message("throughProxy"), details: "", facts: [] }
-			: { status: "failed", message: messages.message("needsJump"), details: "", facts: [] };
+			? { status: "skipped", message: messages.message("throughProxy"), details: "", facts: NO_FACTS }
+			: { status: "failed", message: messages.message("needsJump"), details: "", facts: NO_FACTS };
 	}
 	let ip: string;
 	try {
 		ip = (await lookup(route.hostname)).address;
 	} catch (error) {
-		return { status: "failed", message: messages.message("noSuchHost"), details: String(error), facts: [] };
+		return { status: "failed", message: messages.message("noSuchHost"), details: String(error), facts: NO_FACTS };
 	}
-	const facts = [{ label: messages.message("factAddress"), value: `${ip} port ${route.port}` }];
+	const facts: StepFacts = { address: ip, port: route.port };
 	const outcome = await new Promise<{ readonly message: MessageData; readonly details: string } | null>((resolve) => {
 		const socket = new Socket();
 		socket.setTimeout(REACH_MS);
@@ -291,10 +295,9 @@ async function hostKeyFinding(address: SshAddress, trusted: readonly string[], s
 		const key = line.trim().split(/\s+/).slice(1, 3).join(" ");
 		return { key, ...fingerprintOf(key) };
 	});
-	const trustedFacts = trusted.map(fingerprintOf);
 	const finding = (match: "trusted" | "known" | "new" | "changed") => ({
 		kind: "found" as const,
-		finding: { match, presented, trusted: trustedFacts },
+		finding: { match, presented },
 	});
 	if (presented.some(({ key }) => trusted.includes(key))) return finding("trusted");
 	if (trusted.length > 0) return finding("changed");
@@ -316,15 +319,18 @@ async function knownToUser(address: SshAddress): Promise<readonly string[]> {
 		.map((line) => line.trim().split(/\s+/).slice(1, 3).join(" "));
 }
 
-/** What the host-key step tells: the new key's fingerprint, a match with known hosts, or both sides of a change. */
-function hostKeyMessage(finding: NonNullable<TestRun["hostKey"]>): MessageData {
+/**
+ * What the host-key step tells: the new key's fingerprint, a match with known hosts, or both sides of a change (the
+ * `trusted` keys' fingerprints and the presented ones).
+ */
+function hostKeyMessage(finding: NonNullable<TestRun["hostKey"]>, trusted: readonly string[]): MessageData {
 	switch (finding.match) {
 		case "known":
 			return messages.message("keyKnown");
 		case "changed":
 			return messages.message(
 				"keyChanged",
-				finding.trusted.map(({ fingerprint }) => fingerprint).join(", "),
+				trusted.map((key) => fingerprintOf(key).fingerprint).join(", "),
 				finding.presented.map(({ fingerprint }) => fingerprint).join(", "),
 			);
 		case "trusted":
@@ -468,14 +474,10 @@ async function piOnHost(target: PiEnvTarget, tools: TestTools, signal: AbortSign
 			status: "passed",
 			message: null,
 			details: "",
-			facts: [
-				{ label: messages.message("factSystem"), value: `${info.os} ${info.arch}` },
-				{ label: messages.message("factHome"), value: info.home },
-				{ label: messages.message("factRoundTrip"), value: `${roundTrip} ms` },
-			],
+			facts: { system: `${info.os} ${info.arch}`, home: info.home, roundTripMs: roundTrip },
 		};
 	} catch (error) {
-		return { status: "failed", ...problemOf(error), facts: [] };
+		return { status: "failed", ...problemOf(error), facts: NO_FACTS };
 	} finally {
 		// Awaited: a detection or deployment under way stops, and its ssh and the daemon's are gone before the run ends.
 		await connection.close();

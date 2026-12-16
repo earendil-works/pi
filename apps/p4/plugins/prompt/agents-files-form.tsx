@@ -1,31 +1,13 @@
-// The AGENTS.md files kind's page parts: its make form (`AgentsFilesMake`: the note and the switches, starting from the
-// AGENTS.md files it overrides when the sheet gives one ("Override here", or "+ New" where one applies from above),
-// else all on; always ready, the frame's Make hands all three on) and its Settings part (`AgentsFilesSettings`: a short
-// note and the switches, shown to a reader and turned by a caller with Edit, each turn saved at once, unless the host
-// shows the part read-only). Seen from a session (the place the part is shown at is a session workspace, as its path
-// says), one row under the switches lists the files the session's main conversation's agent gets now, one path a line,
-// in prompt order, each whole (never cut, the home of the machine it was read on shown as `~`). Read only whatever the
-// reader may edit. That row says instead "Reading…" before the worker's first read, that a read failed, that none
-// apply (no file found, or this thing disabled for the session), or that another AGENTS.md files thing applies there (a
-// nearer one overrides this one: its files are not this thing's); Not available when the session's worker object
-// can't be held.
-// It holds `PromptContext` for that, which wakes the session's worker, as the transcript does. Elsewhere (Global, a
-// project) only the note and the switches. One column, desktop and phone alike.
+// The AGENTS.md files kind's make form (`AgentsFilesMake`) and Settings part (`AgentsFilesSettings`).
+// The make form starts from the switches of the AGENTS.md files it overrides when the sheet gives one, else all on.
+// The files listed under the switches are held as the person (the machine rule decides), and only under the thing in
+// effect at the place as the reader sees it: under another thing (a nearer one overrides it), one line says so.
 
 import { Stack } from "@earendil-works/elanor-react";
-import {
-	type SessionId,
-	SessionWorkspace,
-	sessionOf,
-	type ThingId,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import type { ThingId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
-	NotAvailable,
-	type ReadOf,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -33,19 +15,15 @@ import {
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
-	useLive,
-	useLocate,
-	useMainConversation,
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useRefState,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
-import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
+import { memo, useState } from "react";
+import { AgentsFilesList, applied } from "./agents-files-list.ts";
+import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { PromptContext } from "./prompt-context.ts";
+import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
 
 /** What the make form hands over. */
 type Props = MakeProps<AgentsFilesSwitches>;
@@ -59,22 +37,19 @@ export function AgentsFilesMake({ overrides, ...props }: Props) {
 }
 
 /**
- * The make form starting from `thing`'s switches (the AGENTS.md files it overrides), as `useOverriddenStart` keeps them:
- * the first read, also once they can't be read any more, or every switch on where they can't be read from the start.
+ * The make form starting from `thing`'s switches (the AGENTS.md files it overrides), as `useOverriddenStart` keeps
+ * them: the first read, also once they stop being readable, or every switch on where they can't be read from the start.
  */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
-	const { start } = useOverriddenStart(AgentsFilesKind, props.workspace, thing, useSwitches, ALL_ON);
+	const { start } = useOverriddenStart(
+		AgentsFilesKind,
+		props.workspace,
+		thing,
+		FILE_SWITCHES,
+		({ serverGlobal, machineGlobal, workingFolder }) => ({ serverGlobal, machineGlobal, workingFolder }),
+		ALL_ON,
+	);
 	return start === undefined ? null : <MakeForm {...props} start={start} />;
-}
-
-/** The three switches, as Read gives them; `undefined` until all three are in. */
-function useSwitches(read: ReadOf<typeof AgentsFilesKind> | undefined): AgentsFilesSwitches | undefined {
-	const serverGlobal = useWatch(read?.serverGlobal);
-	const machineGlobal = useWatch(read?.machineGlobal);
-	const workingFolder = useWatch(read?.workingFolder);
-	return serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined
-		? undefined
-		: { serverGlobal, machineGlobal, workingFolder };
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
@@ -91,18 +66,20 @@ function MakeForm({ onState, start }: Props & { readonly start: AgentsFilesSwitc
 	);
 }
 
-/** The Settings part: the note and the switches, turned with Edit where the part isn't read-only; nothing without Read. */
-export function AgentsFilesSettings({ workspace, thing, ref, readOnly }: ThingSettingsProps<typeof AgentsFilesKind>) {
+/**
+ * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the files they
+ * give at the place shown; nothing without Read.
+ */
+export function AgentsFilesSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof AgentsFilesKind, typeof FILE_SWITCHES>) {
+	const action = useAction(held);
 	const { t } = useMessages(messages);
-	const action = useAction();
-	const session = useSessionHere(workspace, thing);
-	// `undefined` without Read (Edit gives it).
-	const read = withTicks(ref, "read");
-	const serverGlobal = useWatch(read?.serverGlobal);
-	const machineGlobal = useWatch(read?.machineGlobal);
-	const workingFolder = useWatch(read?.workingFolder);
-	const edit = readOnly ? undefined : withTicks(ref, "edit");
-	if (serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined) return null;
+	const switches = held.data;
+	const edit = readOnly ? undefined : held.can.edit;
 	const set = edit?.set;
 	return (
 		<Stack gap="xxSmall">
@@ -110,44 +87,56 @@ export function AgentsFilesSettings({ workspace, thing, ref, readOnly }: ThingSe
 			<Switches
 				disabled={action.pending}
 				onTurn={set === undefined ? undefined : (name, on) => action.run((ctx) => set({ [name]: on }, ctx))}
-				values={{ serverGlobal, machineGlobal, workingFolder }}
+				values={switches}
 			/>
 			<ErrorLine text={action.error} />
-			{session === undefined ? null : <SessionFilesRow session={session} thing={thing} />}
+			<PlaceList
+				kind={AgentsFilesKind}
+				Line={Line}
+				list={(at) => <Files {...at} switches={switches} />}
+				thing={thing}
+				workspace={workspace}
+			/>
 		</Stack>
 	);
 }
 
 /**
- * The session the part is shown at, when the place is a session workspace (as its path says); `undefined` elsewhere.
- * No request of its own: every Settings part is drawn by `ThingPart`, which holds this same Locate.
+ * The files the server finds at the location, kept by the switches shown. Memoized: the Settings part's own changes (a
+ * call pending, its refusal) don't draw it again.
  */
-function useSessionHere(workspace: WorkspaceId, thing: AgentsFilesId): SessionId | undefined {
-	const located = useLocate({ workspace, thing });
-	return located.kind === "ready" && located.path.at(-1)?.kind === SessionWorkspace.name
-		? sessionOf(workspace)
-		: undefined;
-}
-
-/** Under the switches in a session: Not available, one line, or the row of the files' paths, in prompt order. */
-function SessionFilesRow({ session, thing }: { readonly session: SessionId; readonly thing: AgentsFilesId }) {
+const Files = memo(function Files({
+	workspace,
+	machine,
+	folder,
+	switches,
+	heading,
+}: ListAt & { readonly switches: AgentsFilesSwitches }) {
 	const { t } = useMessages(messages);
-	const files = useSessionFiles(session, thing);
-	if (files.kind === "denied") return <NotAvailable />;
-	if (files.kind === "line")
-		return <RowNote data={{ "data-agents-files-state": files.line }}>{t(LINES[files.line])}</RowNote>;
+	const hold = useHeld(AgentsFilesList, { workspace, machine, folder }, FILES);
+	if (hold.kind === "unavailable") return <Line line="denied" />;
+	if (hold.kind === "failed") return <Line line="failed" />;
+	if (hold.kind === "loading") return <Line line="reading" />;
+	const { status, files } = hold.held.data;
+	if (status === "reading") return <Line line="reading" />;
+	if (status === "failed") return <Line line="failed" />;
+	const paths = applied(files.rows, switches);
+	if (paths.length === 0) return <Line line="none" />;
 	return (
-		<RowList>
-			<TextRow data={{ "data-agents-files-files": "" }} empty="" text={files.paths.join("\n")} whole />
-		</RowList>
+		<>
+			<RowNote data={{ "data-agents-files-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
+			<RowList>
+				<TextRow data={{ "data-agents-files-files": "" }} empty="" text={paths.join("\n")} whole />
+			</RowList>
+		</>
 	);
-}
+});
 
-/** What the part shows of the files a session's agent gets: Not available, one line, or the files' paths. */
-type SessionFiles =
-	| { readonly kind: "denied" }
-	| { readonly kind: "line"; readonly line: keyof typeof LINES }
-	| { readonly kind: "files"; readonly paths: readonly string[] };
+/** What `Files` reads of the list: how the look stands, and the files found. */
+const FILES = ["status", "files"] as const;
+
+/** Each heading's text. */
+const HEADINGS = { session: "agentsFilesSession", new: "agentsFilesNew" } as const;
 
 /** Each one-line state's text. */
 const LINES = {
@@ -155,31 +144,18 @@ const LINES = {
 	failed: "agentsFilesFailed",
 	other: "agentsFilesOther",
 	none: "agentsFilesNone",
+	denied: "agentsFilesDenied",
+	nowhere: "agentsFilesNowhere",
 } as const;
 
-/** The files session `session`'s main conversation's agent gets now, shown under `thing` (see the file's head). */
-function useSessionFiles(session: SessionId, thing: AgentsFilesId): SessionFiles {
-	// The session's main conversation: its agent thing's `main`, known once that answers.
-	const main = useMainConversation(session);
-	const held = useHeld(PromptContext, main === undefined ? undefined : { session, conversation: main });
-	const live = useLive(held);
-	const state = useRefState(held);
-	const read = withTicks(live, "read");
-	const files = useWatch(read?.agentsFiles);
-	if (state?.kind === "failed" || (live !== undefined && read === undefined)) return DENIED;
-	if (files === undefined || files.kind === "reading") return { kind: "line", line: "reading" };
-	if (files.kind === "failed") return { kind: "line", line: "failed" };
-	// A nearer AGENTS.md files thing applies to the agent: its files are not this thing's to show.
-	if (files.thing !== null && files.thing !== thing) return { kind: "line", line: "other" };
-	if (files.thing === null || files.files.length === 0) return { kind: "line", line: "none" };
-	return { kind: "files", paths: files.files };
+/** One line under the switches instead of the files. */
+function Line({ line }: { readonly line: PlaceLine }) {
+	const { t } = useMessages(messages);
+	return <RowNote data={{ "data-agents-files-state": line }}>{t(LINES[line])}</RowNote>;
 }
 
-/** The session's worker object refused. */
-const DENIED: SessionFiles = { kind: "denied" };
-
-/** The switches, in the order the agent reads their files. */
-const SWITCHES = ["serverGlobal", "machineGlobal", "workingFolder"] as const;
+/** The switches, in the order the agent reads their files: what the part's and the form's holds read. */
+export const FILE_SWITCHES = ["serverGlobal", "machineGlobal", "workingFolder"] as const;
 
 /** The three switch rows showing `values`; without `onTurn` they can't be turned. */
 function Switches({
@@ -194,7 +170,7 @@ function Switches({
 	const { t } = useMessages(messages);
 	return (
 		<RowList>
-			{SWITCHES.map((name) => (
+			{FILE_SWITCHES.map((name) => (
 				<SwitchRow
 					checked={values[name]}
 					data={{ "data-agents-files-switch": name }}

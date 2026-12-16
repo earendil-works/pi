@@ -1,5 +1,5 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the control plugin's rules on `pi.control.plugins` and
-// the agents' apply and restart. Run by hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and
+// the agents' apply and restart. Run by hand (the browser cases with `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/control/test/mutations.ts [--rule=<rule>...]
 
@@ -10,6 +10,74 @@ const C = "plugins/control";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "the chip: a failing plugin comes first",
+		file: `plugins/control/plugin-states.ts`,
+		find: 'if (failed > 0) return { kind: "failed", count: failed };',
+		replace: "",
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+		fails: "the failure first",
+	},
+	{
+		rule: "a refused folder some kind still runs is refused but still running",
+		file: `${C}/plugin-states.ts`,
+		find: 'kind: lookups.recorded.has(runKey(row.plugin, row.root, row.dir)) ? "refused_running" : "refused",',
+		replace: 'kind: "refused",',
+		tests: [`${C}/test/plugin-states.test.ts`],
+		fails: "a kind still records the refused folder: refused_running",
+	},
+	{
+		rule: "a shadowed folder never borrows the state of its winner of the same Chord name",
+		file: `${C}/plugin-states.ts`,
+		find: 'return { kind: "shadowed", by: row.verdict.by };',
+		replace: "return stateIn(row.plugin, lookups.install, lookups.dirty, lookups.failing);",
+		tests: [`${C}/test/plugin-states.test.ts`],
+		fails: "a shadowed folder's own state",
+	},
+	{
+		rule: "one plugin's details, texts and topics are read only for a listed row",
+		file: `${C}/plugins-object.ts`,
+		find: 'if (location === undefined) throw invalid("args", NO_ROW);',
+		replace: "",
+		tests: [`${C}/test/plugins-object.test.ts`],
+		fails: "an unknown row refused",
+	},
+	{
+		rule: "a topic the plugin doesn't list is refused",
+		file: `${C}/plugins-object.ts`,
+		find: 'if (file.kind === "topic" && !(await pluginTopicNames(location)).includes(file.topic))',
+		replace: "if (false)",
+		tests: [`${C}/test/plugins-object.test.ts`],
+		fails: "a topic outside the listing: invalid",
+	},
+	{
+		rule: "the chip: changed base files need a restart",
+		file: `plugins/control/plugin-states.ts`,
+		find: 'if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
+		replace: 'if (policy.change.kind === "changed") return STATUS_RESTART;',
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "the chip: a change of the device policy over plugins needs a restart",
+		file: `plugins/control/plugin-states.ts`,
+		find: 'if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
+		replace: "if (marks.base.length > 0) return STATUS_RESTART;",
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "the chip: a problem in the device policy over plugins comes before a restart needed",
+		file: `plugins/control/plugin-states.ts`,
+		find: 'if (policy.change.kind === "invalid") return STATUS_POLICY;',
+		replace: "",
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "the chip: a plugin changed and needing install counts once",
+		file: `plugins/control/plugin-states.ts`,
+		find: "const changed = new Set([...marks.dirty, ...marks.install]).size;",
+		replace: "const changed = marks.dirty.length + marks.install.length;",
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
 		rule: "a restart is refused where no supervisor would start the server again (the owner's and the agents')",
 		file: `${C}/restart.ts`,
 		find: "if (!runtime.supervised) throw",
@@ -19,6 +87,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/plugins-object.test.ts`, `${C}/test/agent-tools.test.ts`],
 	},
 	{
+		rule: "a restart is refused where the checkout would not start",
+		file: `${C}/restart.ts`,
+		find: 'if (check.kind !== "ready") {',
+		replace: "if (false) {",
+		tests: [`${C}/test/plugins-object.test.ts`],
+	},
+	{
 		rule: "a restart restarts a supervised server",
 		file: `${C}/restart.ts`,
 		find: "setImmediate(() => runtime.restart());",
@@ -26,10 +101,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/plugins-object.test.ts`],
 	},
 	{
-		rule: "version 1 is served: a page from before a restart binds",
+		rule: "the chip's status is the server's rule over the live marks and failures",
 		file: `${C}/plugins-object.ts`,
-		find: "{ admit: admitOwner, accepts: { 1: {} } },",
-		replace: "{ admit: admitOwner },",
+		find: "status: self.derive([marks, failures, policy], ([given, failed, device]) =>\n\t\t\t\t\tpluginsStatus(given, failed, device),\n\t\t\t\t),",
+		replace: 'status: self.derive([marks, failures], () => ({ kind: "none" as const })),',
 		tests: [`${C}/test/plugins-object.test.ts`],
 	},
 	{
@@ -41,9 +116,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the agents apply and restart only while they hold Work on This device",
-		file: `${C}/agent-plugins.ts`,
-		find: "if (!machineAvailable(agents, answer))",
-		replace: "if (false)",
+		file: `${C}/contract.server.ts`,
+		find: "return machineAvailable(agents, await machineAnswer(",
+		replace: "return true || machineAvailable(agents, await machineAnswer(",
 		tests: [`${C}/test/agent-tools.test.ts`],
 		fails: "no Work on This device: refused, saying so",
 	},
@@ -75,15 +150,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a rerun of the agents' restart after the restart asks no second one (in a browser)",
 		file: `${C}/worker.ts`,
-		find: "if ((await api.memo(RESTART_FROM, now, context)) !== now) return true;",
-		replace: "",
+		find: "if ((await api.memo(RESTART_FROM, now, context)) !== now)",
+		replace: "if (false)",
 		tests: [`${C}/test/agent-e2e.test.ts`],
 		// Each rerun restarts the server again: the case fails on the third server, its teardown stops the Pi.
 		fails: "the server restarted again",
 	},
 	{
 		rule: "a test model provider's plain text answer stays a text, also one starting `call `",
-		file: "src/api/v1/faux-model-provider/contract.ts",
+		file: "src/api/v1/testing/faux-model-provider/contract.ts",
 		find: 'export const CALL_PREFIX = "\\u0001call ";',
 		replace: 'export const CALL_PREFIX = "call ";',
 		tests: ["plugins/providers/test/testing.test.ts"],

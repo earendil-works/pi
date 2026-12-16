@@ -1,87 +1,87 @@
-// The Radius thing on the server (`thingServer`): the Pi's one Radius sign-in as Manage shows it, over the sign-in
-// object (`sign-in.ts`), the owner's machines at Radius with where each is in Pi, over the sync (`sync.ts`), and the
-// switches keeping a Radius model provider and Radius's MCP server in Pi, over the provider sync (`provider-sync.ts`)
-// and the MCP sync (`mcp-sync.ts`). Signing in, cancelling, signing out, turning any switch on or off and adding a
-// machine to Pi are an owner's (the sign-in is the owner's); anyone else with Manage sees it all without a device code under way, which they could
-// approve with their own Radius account.
+// The Radius thing on the server (`thingServer`): the Pi's sign-in to Radius, its machines and switches as Manage shows
+// them. Every change (signing in or out, a switch, enrolling or adding a machine) is an owner's, since the sign-in is
+// the owner's; anyone else with Manage sees it all.
 
 import { type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
-import { callerKey, OwnerAccess, thingServer } from "@earendil-works/p4/v1/server";
-import { type AccountState, RadiusAccount } from "./contract.ts";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { RadiusAccountSignIn } from "./account-sign-in.ts";
+import { RadiusAccount } from "./contract.ts";
 import { McpSync } from "./mcp-sync.ts";
 import { messages } from "./messages.ts";
 import { ownerOnly } from "./owner.ts";
 import { ProviderSync } from "./provider-sync.ts";
-import { RadiusSignIn } from "./sign-in.ts";
+import { RadiusApi } from "./radius-api.ts";
+import { RadiusRemote } from "./remote.ts";
 import { RadiusSync } from "./sync.ts";
 
-/** What refusing anyone but an owner says: for the sign-in, the machines in Pi, the model provider and the tools. */
+/** What refusing anyone but an owner says: for the sign-in, the machines in Pi, the tools and remote access. */
 const SIGN_IN_OWNER_ONLY = messages.message("ownerOnly");
 const MACHINES_OWNER_ONLY = messages.message("ownerOnlyMachines");
 const MODELS_OWNER_ONLY = messages.message("ownerOnlyModels");
 const TOOLS_OWNER_ONLY = messages.message("ownerOnlyTools");
+const REMOTE_OWNER_ONLY = messages.message("ownerOnlyRemote");
 
 /** Serves the Radius thing on `host`. */
 export function serveAccount(host: FacetHost<P4Principal>): void {
 	thingServer(host, RadiusAccount, {
 		// Manage gives every member: built only for a caller holding it, a person (Manage is for people).
 		implement: ({ caller, self }) => {
-			const signIn = self.get(RadiusSignIn, {});
+			const signIn = self.get(RadiusAccountSignIn, {});
 			const sync = self.get(RadiusSync, {});
+			const api = self.get(RadiusApi, {});
 			const provider = self.get(ProviderSync, {});
 			const mcp = self.get(McpSync, {});
+			const remote = self.get(RadiusRemote, {});
 			const person = caller.kind === "person" ? caller.person : undefined;
-			const owner = self.get(OwnerAccess, {
-				// A caller key reads the person's id alone (the name is no part of it).
-				callerKey: callerKey(person === undefined ? { kind: "server" } : { kind: "person", person, name: "" }),
-			});
-			/** Refuses the caller unless they are an owner, saying `message`. */
-			const owners = async (message: MessageData, ctx: Ctx<P4Principal>) => {
+			/** The caller, an owner, or a refusal saying `message`. */
+			const owner = async (message: MessageData, ctx: Ctx<P4Principal>) => {
 				if (person === undefined) throw forbidden("radius: only an owner may", { message });
 				await ownerOnly(person, message, ctx);
+				return person;
 			};
 			return {
-				account: () =>
-					self.derive([signIn.account, owner.owner], ([account, isOwner]) => shownTo(account, isOwner)),
+				account: () => signIn.account,
 				sync: () => sync.on,
-				machines: () => sync.machines,
+				listing: () => sync.listing,
+				// Read whole: the owner's machines at Radius are few, and every one is shown.
+				machines: () => self.list("machines", sync.rows).value,
 				models: () => provider.on,
 				tools: () => mcp.on,
-				signIn: async (_args, ctx) => {
-					await owners(SIGN_IN_OWNER_ONLY, ctx);
-					return signIn.start({}, ctx);
-				},
-				cancel: async (_args, ctx) => {
-					await owners(SIGN_IN_OWNER_ONLY, ctx);
-					return signIn.cancel({}, ctx);
-				},
+				remote: () => remote.on,
+				remoteStatus: () => remote.status,
+				signIn: async ({ attempt }, ctx) =>
+					signIn.signIn({ person: await owner(SIGN_IN_OWNER_ONLY, ctx), attempt }, ctx),
 				signOut: async (_args, ctx) => {
-					await owners(SIGN_IN_OWNER_ONLY, ctx);
+					await owner(SIGN_IN_OWNER_ONLY, ctx);
 					return signIn.signOut({}, ctx);
 				},
 				setSync: async (args, ctx) => {
-					await owners(MACHINES_OWNER_ONLY, ctx);
+					await owner(MACHINES_OWNER_ONLY, ctx);
 					return sync.setOn(args, ctx);
 				},
 				addMachine: async (args, ctx) => {
-					await owners(MACHINES_OWNER_ONLY, ctx);
+					await owner(MACHINES_OWNER_ONLY, ctx);
 					return sync.add(args, ctx);
 				},
+				enroll: async (args, ctx) => {
+					await owner(MACHINES_OWNER_ONLY, ctx);
+					const enrollment = await api.enroll(args, ctx);
+					await sync.wake({}, ctx);
+					return enrollment;
+				},
 				setModels: async (args, ctx) => {
-					await owners(MODELS_OWNER_ONLY, ctx);
+					await owner(MODELS_OWNER_ONLY, ctx);
 					return provider.setOn(args, ctx);
 				},
 				setTools: async (args, ctx) => {
-					await owners(TOOLS_OWNER_ONLY, ctx);
+					await owner(TOOLS_OWNER_ONLY, ctx);
 					return mcp.setOn(args, ctx);
+				},
+				setRemote: async (args, ctx) => {
+					await owner(REMOTE_OWNER_ONLY, ctx);
+					return remote.setOn(args, ctx);
 				},
 			};
 		},
 	});
-}
-
-/** `account` as a caller sees it: an owner whole, anyone else without the device code under way. */
-function shownTo(account: AccountState, owner: boolean): AccountState {
-	if (owner || account.status !== "signingIn") return account;
-	return { status: "signingIn", code: null, uri: null, expiresAt: account.expiresAt };
 }

@@ -1,25 +1,27 @@
-// The session's models in use on its worker (target §7, §14): a held model provider's provider holds only the models
-// the session's settings name (the session's model and each conversation's own, `SessionSettings`), fetched one by one
-// (`SessionModels.definition`) and kept for the worker's life (a conversation may still run on an earlier model until
-// its new one is configured; bounded by the distinct models chosen while the worker lives). It holds `SessionModels` as
-// the session's worker in the part's effect context (a plain reference: the part's `ready` is called only when a submit
-// or resume waits, while a changed model's definition must be fetched before any wait, so the next request uses it),
-// with `hold` (released when that context ends).
+// The session's models in use on its worker (target §7, §14): only the models its settings name, fetched one by one.
+// Their definitions are kept for the worker's life (a conversation may still run on an earlier model until its new one
+// is configured), bounded by the distinct models chosen while the worker lives. `SessionModels` is held in the part's
+// effect context: the part's `ready` is called only when a submit or resume waits, while a changed model's definition
+// must be fetched before any wait, so the next request uses it.
 //
-// One reconciliation, from what is known now, never from what an earlier event said: for each listed provider with a
-// named model it follows that provider's `ModelProviderModels` rows (for as long as the provider is listed and named,
-// whether its fetches succeed or not), and each named model the rows offer is defined for the rows it was fetched
-// against: a changed list fetches it again, its current definition kept meanwhile so a running conversation never loses
-// it; a model the rows no longer offer, or a provider no longer listed, is dropped at once, so a request for it is
-// refused, never sent; one that comes back is fetched again. A fetch is fenced by the hold, the provider's state and
-// the rows it started for: a late answer for anything since changed counts for nothing and the reconciliation decides
-// again. Only the server's refusal (not offered) marks a model refused for its rows; any other failure is tried again
-// at the next reconciliation, the model loading meanwhile. Each change of a provider's definitions asks the part to be
-// given again (its providers then compose a new `Models`, and the harness configures a conversation only once those
-// offer its model: definition before configure).
+// One reconciliation, from what is known now, never from what an earlier event said. A model is defined for the rows it
+// was fetched against: a changed list, or a refresh of the provider's models (their definitions may change with no row,
+// their prompt cache tiers say), fetches it again, its current definition kept meanwhile so a running conversation
+// never loses it; a model the rows no longer offer, or a provider no longer listed, is dropped at once, so a request
+// for it is refused, never sent. A fetch is fenced by the hold, the provider's state and its rows: a late answer for
+// anything since changed counts for nothing. Only the server's refusal (not offered) marks a model refused for its
+// rows; any other failure is tried again at the next reconciliation. The harness configures a conversation only once
+// the part's providers offer its model: definition before configure.
+//
+// The providers plugin's own kinds' definitions come with their revisions (`WorkerDefinitions`): a request of them is
+// authorized for the revision it holds. Their catalog headers are kept apart from the model `Models` sees, so no part
+// of pi-ai folds them in; the held provider merges them once at dispatch. A new composition of such a provider's
+// account (`ModelProviderModels.defined`: its configuration changed a definition no row shows) fetches its models in
+// use again, as a new refresh time does.
 
 import {
 	type Api,
+	BACKGROUND_CONTEXT,
 	type Context,
 	type KindName,
 	type Model,
@@ -27,26 +29,28 @@ import {
 	type Provider,
 	type Reference,
 	reportError,
-	sessionOf,
 	type Watchable,
+	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { hold, type InterfaceHeld, type SessionObjects, type SessionSettings } from "@earendil-works/p4/v1/worker";
+import { hold } from "@earendil-works/p4/v1/worker";
+import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { CompatibleStreams } from "./compatible-requests.ts";
 import {
 	type ModelId,
 	type ModelInfo,
-	ModelProviderModels,
-	type ModelProviderV1,
-	NOT_OFFERED,
+	type ModelProviderV5,
+	type ModelsRefreshedAt,
 	type ProviderId,
 	SessionModels,
 } from "./contract.ts";
 import type { ModelProviderRequests } from "./contract.worker.ts";
-import { heldProvider } from "./held-provider.ts";
+import { type Defined, heldProvider, type RequestWarming } from "./held-provider.ts";
+import { accountTypeOf, ModelProviderModels, NOT_OFFERED, WorkerDefinitions } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A model provider held as the interface. */
-type Held = InterfaceHeld<typeof ModelProviderV1>;
+type Held = InterfaceHeld<typeof ModelProviderV5>;
 
 /** No models (a provider none of whose models is held). */
 const NONE: readonly Model<Api>[] = Object.freeze([]);
@@ -57,6 +61,8 @@ const NONE: readonly Model<Api>[] = Object.freeze([]);
  */
 type Attached = {
 	readonly ref: Reference<typeof SessionModels>;
+	/** The definitions of the providers plugin's own kinds, with their revisions. */
+	readonly definitions: Reference<typeof WorkerDefinitions>;
 	readonly context: Context;
 	providers: readonly ProviderId[] | undefined;
 	complete: boolean;
@@ -64,16 +70,21 @@ type Attached = {
 
 /**
  * One listed provider with a named model: its rows as last seen (the model ids it offers, `undefined` until the first
- * frame of the current follow; the rows themselves; their number, counting each change), how to stop following them,
+ * frame of the current follow; the rows themselves; their refresh time; their number, counting each change), how to
+ * stop following them,
  * each named model's definition with the rows it was fetched against, the fetches under way and those refused (each
  * with its rows' number), and its models as one array (made once per change).
  */
 type ProviderState = {
 	offered: ReadonlySet<ModelId> | undefined;
 	seen: readonly ModelInfo[] | undefined;
+	/** The models' refresh time last seen: a change counts as a change of the rows (`rows`). */
+	refreshed: ModelsRefreshedAt | undefined;
+	/** Which composition of its account the definitions are, last seen: a change counts as a change of the rows. */
+	defined: string | undefined;
 	rows: number;
 	stop: (() => void) | undefined;
-	readonly definitions: Map<ModelId, { readonly model: Model<Api>; readonly rows: number }>;
+	readonly definitions: Map<ModelId, { readonly defined: Defined; readonly rows: number }>;
 	readonly fetching: Map<ModelId, number>;
 	readonly refused: Map<ModelId, number>;
 	list: readonly Model<Api>[] | undefined;
@@ -83,6 +94,7 @@ type ProviderState = {
 export class ModelsInUse {
 	readonly #settings: () => SessionSettings | undefined | null;
 	readonly #code: (kind: KindName) => ModelProviderRequests | undefined;
+	readonly #warming: RequestWarming;
 	/** `SessionModels`, held by the part's effect (`undefined`: none now). */
 	#held: Attached | undefined;
 	/** The models the settings named during the worker's life, by provider. */
@@ -93,17 +105,26 @@ export class ModelsInUse {
 	readonly #loaded = new WeakMap<ModelProviderRequests, Promise<Provider>>();
 	/** Each held model provider's pi-ai provider, while its reference is the same. */
 	#providers = new Map<ProviderId, { readonly ref: Held["ref"]; readonly provider: Provider }>();
+	/** Each held model provider's kind, as its provider was asked for (a thing's kind never changes). */
+	readonly #kinds = new Map<ProviderId, KindName>();
+	/** pi-ai's request code of each API a model on an API its provider doesn't stream uses, made at its first use. */
+	readonly #streams = new CompatibleStreams();
 	/** The parts' refreshes (`again`) and the waits for the next change (`ready`). */
 	readonly #listeners = new Set<() => void>();
 	readonly #waiters = new Set<() => void>();
 
-	/** Models in use as `settings` name them, with each kind's request code from `code`. */
+	/**
+	 * Models in use as `settings` name them, with each kind's request code from `code`; each request a provider sends
+	 * through `streamSimple` told to `warming`, which says whether it may still be dispatched.
+	 */
 	constructor(
 		settings: () => SessionSettings | undefined | null,
 		code: (kind: KindName) => ModelProviderRequests | undefined,
+		warming: RequestWarming,
 	) {
 		this.#settings = settings;
 		this.#code = code;
+		this.#warming = warming;
 	}
 
 	/**
@@ -112,9 +133,10 @@ export class ModelsInUse {
 	 * stay until the next hold's reconciliation decides on them.
 	 */
 	attach(objects: SessionObjects, context: Context): void {
-		const session = sessionOf(objects.here.info.value.workspace);
-		const ref = hold(SessionModels, { session }, context);
-		const held: Attached = { ref, context, providers: undefined, complete: false };
+		const workspace = objects.here.info.value.workspace;
+		const ref = hold(SessionModels, { workspace, agents: "own" }, context);
+		const definitions = hold(WorkerDefinitions, { workspace }, context);
+		const held: Attached = { ref, definitions, context, providers: undefined, complete: false };
 		this.#held = held;
 		for (const state of this.#states.values()) this.#unfollow(state);
 		context.abortSignal?.addEventListener(
@@ -163,9 +185,18 @@ export class ModelsInUse {
 
 	/** The provider of held model provider `held` (the same object while its reference is). */
 	provider(held: Held): Provider {
+		this.#kindIs(held.thing, held.kind);
 		const known = this.#providers.get(held.thing);
 		if (known?.ref === held.ref) return known.provider;
-		const provider = heldProvider(held, { models: (thing) => this.models(thing), code: (kind) => this.#load(kind) });
+		const provider = heldProvider(held, {
+			models: (thing) => this.models(thing),
+			definition: (thing, model) => this.#states.get(thing)?.definitions.get(model as ModelId)?.defined,
+			redefined: (thing, model, revision, signal) => this.#redefined(thing, model as ModelId, revision, signal),
+			code: (kind) => this.#load(kind),
+			streams: (api) => this.#streams.of(api),
+			sent: (stream, request) => this.#warming.sent(stream, request),
+			dispatchable: (signal, model, bound) => this.#warming.dispatchable(signal, model, bound),
+		});
 		this.#providers.set(held.thing, { ref: held.ref, provider });
 		return provider;
 	}
@@ -180,11 +211,24 @@ export class ModelsInUse {
 		this.#providers = kept;
 	}
 
+	/**
+	 * Model provider `provider` is of kind `kind`: one whose kind is known only now (or another) fetches its models in use
+	 * again, since whether they come with revisions depends on it.
+	 */
+	#kindIs(provider: ProviderId, kind: KindName): void {
+		if (this.#kinds.get(provider) === kind) return;
+		this.#kinds.set(provider, kind);
+		const state = this.#states.get(provider);
+		if (state === undefined) return;
+		state.rows++;
+		this.sync();
+	}
+
 	/** Model provider `provider`'s models as defined, under its id (the same array while its definitions are unchanged). */
 	models(provider: ProviderId): readonly Model<Api>[] {
 		const state = this.#states.get(provider);
 		if (state === undefined) return NONE;
-		state.list ??= [...state.definitions.values()].map(({ model }) => model);
+		state.list ??= [...state.definitions.values()].map(({ defined }) => defined.model);
 		return state.list;
 	}
 
@@ -230,6 +274,8 @@ export class ModelsInUse {
 			state = {
 				offered: undefined,
 				seen: undefined,
+				refreshed: undefined,
+				defined: undefined,
 				rows: 0,
 				stop: undefined,
 				definitions: new Map(),
@@ -270,14 +316,13 @@ export class ModelsInUse {
 		state.fetching.set(model, rows);
 		const current = () =>
 			this.#held === held && this.#states.get(provider) === state && state.fetching.get(model) === rows;
-		// Granted to the session's own worker (`worker`): the only holder this runs as.
-		void held.ref.definition!({ provider, model }, held.context).then(
+		void this.#definitionOf(held, provider, model).then(
 			(found) => {
 				if (!current()) return;
 				state.fetching.delete(model);
-				// Fetched against these rows, still offered: pi-ai's definition, under the model provider's id here.
+				// Fetched against these rows, still offered.
 				if (state.rows === rows && state.offered?.has(model) === true) {
-					state.definitions.set(model, { model: { ...(found as Model<Api>), provider }, rows });
+					state.definitions.set(model, { defined: found, rows });
 					state.list = undefined;
 					this.#changed();
 				} else this.sync();
@@ -296,19 +341,69 @@ export class ModelsInUse {
 		);
 	}
 
+	/**
+	 * `provider`'s `model` through `held`, under the model provider's id here: of the providers plugin's own kinds with
+	 * its revision and its catalog headers apart (`WorkerDefinitions`), of another kind as `SessionModels` defines it.
+	 */
+	async #definitionOf(held: Attached, provider: ProviderId, model: ModelId): Promise<Defined> {
+		const kind = this.#kinds.get(provider);
+		// Granted to the session's own worker (`worker`): the only holder this runs as.
+		if (kind !== undefined && accountTypeOf(kind) !== undefined) {
+			const found = await held.definitions.definition!({ provider, model }, held.context);
+			// pi-ai's definition (`unknown` in the schema: the account made it from pi-ai's model).
+			const { headers, ...rest } = found.definition as Model<Api>;
+			return { model: { ...rest, provider }, revision: found.revision, headers };
+		}
+		const found = await held.ref.definition!({ provider, model }, held.context);
+		// pi-ai's definition, as the provider's kind gives it.
+		return { model: { ...(found as Model<Api>), provider }, revision: undefined, headers: undefined };
+	}
+
+	/**
+	 * Settles once `provider`'s `model` is no longer defined at `revision` (another definition, none, the provider gone);
+	 * rejects when `signal` ends first.
+	 */
+	async #redefined(
+		provider: ProviderId,
+		model: ModelId,
+		revision: string | undefined,
+		signal: AbortSignal,
+	): Promise<void> {
+		const context = withAbortSignal(signal, BACKGROUND_CONTEXT);
+		for (;;) {
+			const now = this.#states.get(provider)?.definitions.get(model);
+			if (now === undefined || now.defined.revision !== revision) return;
+			await this.#next(context);
+		}
+	}
+
 	/** Follows listed provider `provider`'s rows under `held` until its state stops following them. */
 	#follow(held: Attached, provider: ProviderId, state: ProviderState): void {
 		const { context, cancel } = withCancel(held.context);
 		state.stop = cancel;
 		state.offered = undefined;
-		const rows = hold(ModelProviderModels, { provider: provider }, context).models;
-		this.#watch(rows, context, (value: readonly ModelInfo[]) => {
+		const models = hold(ModelProviderModels, { provider: provider }, context);
+		this.#watch(models.models, context, ({ rows: value }: { readonly rows: readonly ModelInfo[] }) => {
 			// The same rows as before (a new hold's first frame, say) keep the definitions fetched against them.
 			if (state.seen === undefined || !sameRows(state.seen, value)) {
 				state.seen = value;
 				state.rows++;
 			}
 			state.offered = new Set(value.map((info) => info.model));
+		});
+		this.#watch(models.defined, context, (value) => {
+			// A new composition of the account (its configuration or its catalog changed a definition, perhaps one no row
+			// shows): fetched again. Kept across holds like the refresh time.
+			if (state.defined !== undefined && state.defined !== value) state.rows++;
+			state.defined = value;
+		});
+		this.#watch(models.refreshedAt, context, (value) => {
+			// A refresh may change the models' definitions (their prompt cache tiers, say) and no row: fetched again, for a
+			// kind whose compositions aren't told (`defined` `""`: a composition's mark counts its refreshes already).
+			// Kept across holds like the rows, so a refresh while none followed counts at the next one's first frame.
+			const told = state.defined !== undefined && state.defined !== "";
+			if (!told && state.refreshed !== undefined && !sameRefresh(state.refreshed, value)) state.rows++;
+			state.refreshed = value;
 		});
 	}
 
@@ -428,6 +523,11 @@ export class ModelsInUse {
 		}
 		return loading;
 	}
+}
+
+/** Whether `a` and `b` are the same refresh time. */
+function sameRefresh(a: ModelsRefreshedAt, b: ModelsRefreshedAt): boolean {
+	return a.kind === b.kind && (a.kind !== "refreshed" || (b.kind === "refreshed" && a.at === b.at));
 }
 
 /** Whether two frames of rows say the same, model by model and field by field. */

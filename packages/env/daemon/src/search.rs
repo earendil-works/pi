@@ -10,8 +10,11 @@
 //! top. A query naming a directory before its last `/` is answered below it, and the walk reads that part first.
 //!
 //! Ranking follows Codex's file search: nucleo's fzf-like score of the path; above it entries whose name matches well;
-//! above those files named as the query (`README` for `readme`, also `README.md`) and the shallowest folder named so
-//! (more folders of that name would crowd out the files). Ties go to the entry the walk found cheapest. An entry whose
+//! above those files named as the query (`README` for `readme`, also `README.md`) or starting with it (`Development`
+//! for `dev`), and the shallowest folder named so (more folders of that name would crowd out the files). In that top
+//! tier the shallower entry comes first, then a name that is the query before one that only starts with it: a person
+//! typing `@dev` means `Development/` sooner than a `DEV.md` five folders down. Other ties go to the entry the walk
+//! found cheapest. An entry whose
 //! parent's path matches already ranks by its own name only. A query passes the entries once, in walk order (parents
 //! first), carrying each directory's progress through the query's words to its entries; nucleo scores only the few
 //! entries whose own name completes the match.
@@ -40,7 +43,8 @@ const DEFAULT_LIMIT: u64 = 20;
 const MAX_LIMIT: u64 = 200;
 /// Above any score of one nucleo atom (a `u16`): each tier of name matches outranks the tiers below it.
 const TIER: u32 = u16::MAX as u32 + 1;
-/// The score of entries named as the query: all equal, so the cheapest comes first.
+/// The base of the top tier, entries named as the query or starting with it (`top`): above every other tier, also less
+/// the most a depth takes off.
 const EXACT: u32 = 3 * TIER;
 /// A file's name matches well when it scores at least this share of the query matched against itself. Codex lifts
 /// every name match, but a name the query is scattered over (`devpi` in `DataModelVersion.plist`, 66%) then beats a
@@ -798,7 +802,7 @@ impl<'a> Best<'a> {
         }
     }
 
-    /// `candidate` scores `EXACT`, so the cheapest such folder is kept.
+    /// `candidate` is a top-tier folder (`top`), so the best such folder is kept: the shallowest.
     fn offer_folder(&mut self, candidate: Ranked<'a>) {
         if self.folder.is_none_or(|folder| candidate < folder) {
             self.folder = Some(candidate);
@@ -832,6 +836,8 @@ struct Query<'a> {
 /// The word names are matched against.
 struct Name<'a> {
     atom: &'a Atom,
+    /// The word in lower case, for the names that start with it.
+    folded: String,
     /// Its length: a name (or a name's stem) of this length that matches is the word itself.
     length: usize,
     /// The score of a name that matches well: `GOOD_NAME` (a folder's `GOOD_FOLDER_NAME`) of the word matched
@@ -849,6 +855,11 @@ impl<'a> Query<'a> {
                 let perfect = u32::from(atom.score(atom.needle_text(), &mut matcher).unwrap_or(0));
                 Some(Name {
                     atom,
+                    folded: atom
+                        .needle_text()
+                        .chars()
+                        .flat_map(char::to_lowercase)
+                        .collect(),
                     length: atom.needle_text().len(),
                     good: perfect * GOOD_NAME.0 / GOOD_NAME.1,
                     good_folder: perfect * GOOD_FOLDER_NAME.0 / GOOD_FOLDER_NAME.1,
@@ -888,6 +899,8 @@ impl<'a> Query<'a> {
 enum Named {
     /// The name, or its stem before the extension, is the word.
     Exact,
+    /// The name starts with the word, in any case.
+    Starts,
     /// At least `Name::good`.
     Good(u32),
     Weak(u32),
@@ -895,21 +908,36 @@ enum Named {
 }
 
 impl Name<'_> {
-    fn of(&self, name: Utf32Str<'_>, dir: bool, matcher: &mut Matcher) -> Named {
-        let Some(score) = self.atom.score(name, matcher).map(u32::from) else {
+    fn of(&self, name: &str, buffer: &mut Vec<char>, dir: bool, matcher: &mut Matcher) -> Named {
+        let text = Utf32Str::new(name, buffer);
+        let Some(score) = self.atom.score(text, matcher).map(u32::from) else {
             return Named::No;
         };
-        let stem = stem(name);
-        if name.len() == self.length
+        let stem = stem(text);
+        if text.len() == self.length
             || (stem.len() == self.length && self.atom.score(stem, matcher).is_some())
         {
             Named::Exact
+        } else if starts_folded(name, &self.folded) {
+            Named::Starts
         } else if score >= if dir { self.good_folder } else { self.good } {
             Named::Good(score)
         } else {
             Named::Weak(score)
         }
     }
+}
+
+/// Whether `name` starts with `folded` (lower case) in any case.
+fn starts_folded(name: &str, folded: &str) -> bool {
+    let mut name = name.chars().flat_map(char::to_lowercase);
+    folded.chars().all(|char| name.next() == Some(char))
+}
+
+/// The score of a top-tier entry at `cost`: the shallower first, then a name that is the word (`exact`) before one
+/// that starts with it.
+fn top(cost: u8, exact: bool) -> u32 {
+    EXACT - 2 * u32::from(cost) + u32::from(exact)
 }
 
 /// Progress of an entry outside the scope.
@@ -983,20 +1011,18 @@ fn rank(corpus: &Corpus, scope: u32, text: &str, limit: usize) -> Vec<(u32, bool
             candidate.score = score;
         }
         let named = match &query.name {
-            Some(word) => word.of(
-                Utf32Str::new(name, &mut name_buffer),
-                entry.dir,
-                &mut matcher,
-            ),
+            Some(word) => word.of(name, &mut name_buffer, entry.dir, &mut matcher),
             None => Named::No,
         };
         match named {
-            // One folder of the word's name rises (the cheapest): more of them would push out the files named so.
-            Named::Exact if entry.dir => best.offer_folder(Ranked {
-                score: EXACT,
+            // One folder of the word's name rises (the cheapest): more of them would push out the files named so. The
+            // others keep their path's score.
+            Named::Exact | Named::Starts if entry.dir => best.offer_folder(Ranked {
+                score: top(entry.cost, matches!(named, Named::Exact)),
                 ..candidate
             }),
-            Named::Exact => candidate.score = EXACT,
+            Named::Exact => candidate.score = top(entry.cost, true),
+            Named::Starts => candidate.score = top(entry.cost, false),
             Named::Good(score) => candidate.score = TIER + score,
             Named::Weak(score) if !entry.dir && !inherited => {
                 candidate.score = candidate.score.max(score + NAME_MATCH)
@@ -1147,6 +1173,34 @@ mod tests {
         let found = paths(&search, "Development", 3);
         assert_eq!(found[0], "Development/");
         assert_eq!(found[1], "Development/pi/DEVELOPMENT.md");
+    }
+
+    #[test]
+    fn a_shallow_name_starting_with_the_query_comes_before_deeper_ones_named_so() {
+        let tree = Tree::new(&[
+            "Development/pi/apps/p2/DEV.md",
+            "Development/other/src/dev.js",
+            "Documents/notes.txt",
+        ]);
+        let search = tree.open(json!({}));
+        assert_eq!(
+            paths(&search, "Dev", 3),
+            [
+                "Development/",
+                "Development/other/src/dev.js",
+                "Development/pi/apps/p2/DEV.md"
+            ]
+        );
+    }
+
+    #[test]
+    fn at_the_same_depth_a_name_that_is_the_query_comes_before_one_starting_with_it() {
+        let tree = Tree::new(&["src/indexer.ts", "src/index.ts", "src/zindex.ts"]);
+        let search = tree.open(json!({}));
+        assert_eq!(
+            paths(&search, "index", 2),
+            ["src/index.ts", "src/indexer.ts"]
+        );
     }
 
     #[test]

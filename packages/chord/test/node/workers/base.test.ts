@@ -14,7 +14,8 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { buildWorkerBase, type WorkerBase } from "../../../src/node/workers/base.ts";
+import { conditionsOf } from "../../../src/node/surfaces/bundle.ts";
+import { bundleWorkerBase, type WorkerBase, workerBaseOf } from "../../../src/node/workers/base.ts";
 
 const made: string[] = [];
 const bases: WorkerBase[] = [];
@@ -33,6 +34,11 @@ async function project(files: Readonly<Record<string, string>>): Promise<string>
 		await writeFile(join(dir, path), contents);
 	}
 	return dir;
+}
+
+/** `entry`'s base for workers forked with `execArgv`, as Workers builds it, written into `dir` or a temporary one. */
+async function buildWorkerBase(entry: string, execArgv: readonly string[], dir?: string): Promise<WorkerBase> {
+	return workerBaseOf(await bundleWorkerBase({ entry, conditions: conditionsOf(execArgv) }), dir);
 }
 
 /** `entry`'s base, removed after the test. */
@@ -293,5 +299,34 @@ describe("the bundle's file", () => {
 		expect(run(base)).toBe("ran");
 		base.remove();
 		expect(existsSync(named)).toBe(false);
+	});
+});
+
+describe("handles sharing one bundle", () => {
+	it("each writes its own directory and removes only it; both carry the build's inputs", async () => {
+		const dir = await project({
+			"entry.ts": 'const { lazy } = await import("./lazy.ts");\nconsole.log(lazy);\n',
+			"lazy.ts": 'export const lazy = "shared";\n',
+		});
+		const bundle = await bundleWorkerBase({ entry: join(dir, "entry.ts"), conditions: [] });
+		const named = join(dir, "bases", "worker");
+		const [temporary, inNamed] = [workerBaseOf(bundle), workerBaseOf(bundle, named)];
+		bases.push(temporary, inNamed);
+		expect(temporary.inputs).toBe(bundle.inputs);
+		expect(inNamed.inputs).toBe(bundle.inputs);
+		const [first, second] = [temporary.file(), inNamed.file()];
+		expect(dirname(first)).not.toBe(dirname(second));
+		expect(dirname(second)).toBe(named);
+		expect(readdirSync(dirname(first)).sort()).toEqual(readdirSync(named).sort());
+		temporary.remove();
+		expect(existsSync(dirname(first))).toBe(false);
+		expect(run(inNamed)).toBe("shared");
+		// A third handle over the same bundle writes it again, in a new directory of its own.
+		const third = workerBaseOf(bundle);
+		bases.push(third);
+		expect(dirname(third.file())).not.toBe(dirname(first));
+		inNamed.remove();
+		expect(existsSync(named)).toBe(false);
+		expect(run(third)).toBe("shared");
 	});
 });

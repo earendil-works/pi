@@ -87,7 +87,7 @@ export abstract class ListLifecycle extends FramedSource {
 	 * the next `read` does. The `more` calls waiting reject; their requests stay for a window of the same read.
 	 */
 	fail(error: unknown, context: Context): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		this.requests.failed(error);
 		this.closeWindows();
 		// A failure replaces a gap: a `more` from now on is the failed list's (design §11), not a successor's.
@@ -111,7 +111,7 @@ export abstract class ListLifecycle extends FramedSource {
 	 * back as a first page; a sealed attempt's list leaves the end to its successor) and its value goes.
 	 */
 	pause(): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		this.closeWindows();
 		this.requests.ended();
 		this.inGap = false;

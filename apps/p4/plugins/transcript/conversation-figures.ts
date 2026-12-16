@@ -1,22 +1,18 @@
-// The figures below the composer, derived from a conversation's committed state as the page holds it (its
-// transcript's items and its spend ledger, Durable's `pi.usage`): how full the context is, the newest request's usage
-// (its prompt by where it came from, its answer's cost) and what the conversation spent. Committed state only: a
-// streamed token changes neither, so the figures change once per commit, never per token.
+// The figures below the composer, from a conversation's committed state as the page holds it (items, spend ledger).
+// Committed state only: a streamed token changes neither, so the figures change once per commit, never per token.
 //
-// The context's size is Durable's measure: the newest assistant message after the newest head marker (a compaction)
-// whose usage measured its request, plus an estimate of what came after it; without such a message, the head marker's
-// own messages, the entries it keeps and what came after it, all estimated. A mention's expansion, which the feed
-// empties (the sessions plugin's `image-references.ts`), counts as the size it says it held. What the page holds ends
-// at an earlier page or a gap: the walk stops there. Context edits (Durable's `edits`, which the feed leaves out) are
-// not counted: they replace an earlier entry's messages only in the model's context, rarely.
+// The context's size is Durable's measure. A mention's expansion, which the feed empties, counts as the size it says
+// it held. A walk that reaches an earlier page or a gap before a measure or a head marker knows no size (it waits until
+// the reader loads further back), never the part held as if it were all. Context edits (Durable's `edits`, which the
+// feed leaves out) are not counted: they replace an earlier entry's messages only in the model's context, rarely.
 //
 // These are copies, as neither Durable nor pi-ai loads on the page, and they can drift from their originals:
 // - `contextOf` mirrors `estimateContext` (packages/durable/src/harness/compaction.ts), and `contributed` its
 //   `EXCLUDED_STOP_REASONS` (packages/durable/src/harness/context.ts);
 // - `contextTokens` mirrors `calculateContextTokens`, and `estimate` with its helpers `estimateMessageTokens` and
 //   `getSystemMessageText` (packages/ai/src/utils/estimate.ts, packages/ai/src/utils/text.ts).
-// `test/conversation-figures.test.ts` pins them to the originals ("matches Durable's estimateContext"). The clean fix
-// is Durable publishing its measure in the conversation's view, which needs Mario's yes (a Durable change).
+// `test/conversation-figures.test.ts` pins them to the originals. The clean fix is Durable publishing its measure in
+// the conversation's view, which needs Mario's yes (a Durable change).
 
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 
@@ -29,26 +25,20 @@ export type UsageLedger = {
 	readonly tools: Readonly<Record<string, Usage>>;
 };
 
-/** One conversation's figures (see the file's head). */
-export type ConversationFigures = {
-	/** The context's size in tokens: 0 before anything was said. */
-	readonly context: number;
+/** The figures of a conversation's transcript as the page holds it (see the file's head). */
+export type TranscriptFigures = {
+	/**
+	 * The context's size in tokens: 0 before anything was said; `undefined` while what it rests on isn't loaded (an
+	 * earlier page or a gap comes before a measure or a head marker).
+	 */
+	readonly context: number | undefined;
 	/** The newest request's usage; `undefined` before the first answer reported one. */
 	readonly last: Usage | undefined;
-	/** What the conversation spent, every bucket of its ledger summed; `undefined` before its first response. */
-	readonly spent: Usage | undefined;
 };
 
-/** The figures of a conversation whose transcript holds `items` and whose ledger is `ledger` (none: `undefined`). */
-export function conversationFigures(
-	items: readonly TranscriptItem[],
-	ledger: UsageLedger | undefined,
-): ConversationFigures {
-	return {
-		context: contextOf(items),
-		last: newestRequest(items),
-		spent: ledger === undefined ? undefined : spentOf(ledger),
-	};
+/** The figures of a conversation whose transcript holds `items`. */
+export function transcriptFigures(items: readonly TranscriptItem[]): TranscriptFigures {
+	return { context: contextOf(items), last: newestRequest(items) };
 }
 
 /** Of a usage's prompt, the share read from the cache (0 to 1); `undefined` for a prompt of no tokens. */
@@ -74,11 +64,11 @@ const NO_MESSAGES: readonly Message[] = [];
  * The context's size, walking the entries back from the newest: to the measured answer, else through the head marker
  * and the entries it keeps (a measure from before the head marker no longer describes the context).
  */
-function contextOf(items: readonly TranscriptItem[]): number {
+function contextOf(items: readonly TranscriptItem[]): number | undefined {
 	let after = 0;
 	for (let index = items.length - 1; index >= 0; index--) {
 		const item = items[index]!;
-		if (item.kind !== "entry") break;
+		if (item.kind !== "entry") return undefined;
 		const messages = contributed(item.entry.model ?? NO_MESSAGES);
 		if (item.entry.head !== undefined) return after + estimate(messages) + keptOf(items, index, item.entry.head);
 		const measured = messages.findLastIndex(
@@ -216,8 +206,8 @@ function heldChars(block: object): number | undefined {
 	return "chars" in held && typeof held.chars === "number" ? held.chars : undefined;
 }
 
-/** Every bucket of `ledger` summed: tokens and cost by kind. */
-function spentOf(ledger: UsageLedger): Usage {
+/** What a conversation spent: every bucket of its ledger summed, tokens and cost by kind. */
+export function spentOf(ledger: UsageLedger): Usage {
 	const sum = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
 	const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 	for (const bucket of [ledger.models, ledger.tools]) {

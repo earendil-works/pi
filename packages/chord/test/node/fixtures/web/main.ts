@@ -5,8 +5,9 @@
 // (`usePageState`) whose component the "remount" button replaces by another function, as a plugin reload does, a
 // greeting in the page's language (`useMessages`), the core facet contributing its catalogs, the page's beats subscribed
 // while shown (`useEvents`, its member and label switchable), the server's desk as the page is admitted to it
-// (`useLive`, shown on request), and the plugins' parts (components). The page's reports and its client's stop are
-// left on `globalThis` for the tests.
+// (`useLive`, shown on request), the plugins' parts (components), and registry readers mounted on request, each
+// reading `Panels` or `Late` on the page's host or a second host of the page, each render and commit logged
+// (`useRegistry`'s first render). The page's reports and its client's stop are left on `globalThis` for the tests.
 
 import * as React from "react";
 import { createElement as h, useLayoutEffect, useState } from "react";
@@ -18,6 +19,7 @@ import {
 	HostProvider,
 	useEvents,
 	useHold,
+	useHost,
 	useLive,
 	useMessages,
 	usePageState,
@@ -54,11 +56,18 @@ const probe = globalThis as unknown as {
 	/** Each render's registry read of `Switched`, as `which:types` (`none` for no value); switches its registry. */
 	registryRenders: string[];
 	switchRegistry?: (which: "panels" | "parts" | "none") => void;
+	/** Sets the mounted registry readers; each render logs `r <mount> <registry> <host> <value>`, each commit `c <mount>`. */
+	readers?: (readers: readonly ReaderSpec[]) => void;
+	readerLog: string[];
 };
+
+/** A registry reader: its mount (its key), the registry it reads and the host it reads it on. */
+type ReaderSpec = { readonly mount: number; readonly R: "panels" | "late"; readonly host: "page" | "other" };
 probe.loads = (probe.loads ?? 0) + 1;
 probe.errors = [];
 probe.beats = [];
 probe.registryRenders = [];
+probe.readerLog = [];
 
 const core = defineFacet((host, self) => {
 	self.contribute(Translations, greetings.translations);
@@ -164,6 +173,44 @@ function Switched() {
 	return null;
 }
 
+/** A second host of the page serving `Panels` with `Other`: a reader moved to it never shows the page host's value. */
+const otherHost = chord.createHost({ onError: () => {} });
+void otherHost.load(
+	[
+		{
+			name: "@test/other",
+			facet: defineFacet((host, self) => {
+				host.serve(webApi.Panels, { compose: (table) => table.map(({ value }) => value) });
+				self.contribute(webApi.Panels, "Other");
+			}),
+		},
+	],
+	BACKGROUND_CONTEXT,
+);
+
+/** Reads its registry, logging each render's value (`none` for no value) and each commit. */
+function Reader(props: { readonly spec: ReaderSpec }) {
+	const { mount, R, host } = props.spec;
+	const value = useRegistry(R === "panels" ? webApi.Panels : webApi.Late);
+	probe.readerLog.push(`r ${mount} ${R} ${host} ${value === undefined ? "none" : value.join("+")}`);
+	useLayoutEffect(() => void probe.readerLog.push(`c ${mount}`));
+	return null;
+}
+
+/** The readers the test asks for, each under the host it names. */
+function Readers() {
+	const pageHost = useHost();
+	const [readers, setReaders] = useState<readonly ReaderSpec[]>([]);
+	probe.readers = setReaders;
+	return h(
+		"div",
+		null,
+		...readers.map((spec) =>
+			h(HostProvider, { key: spec.mount, host: spec.host === "page" ? pageHost : otherHost }, h(Reader, { spec })),
+		),
+	);
+}
+
 /** The greeting, in the page's language. */
 function Greeting() {
 	const { t, locale } = useMessages(greetings);
@@ -197,6 +244,7 @@ function App() {
 		h(NOTES[note % NOTES.length]!),
 		h(Greeting),
 		h(Switched),
+		h(Readers),
 		beats ? h(Beats) : null,
 		desk ? h(Desk) : null,
 	);

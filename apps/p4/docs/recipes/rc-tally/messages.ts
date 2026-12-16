@@ -4,7 +4,6 @@ import { tallyPlugin } from "./plugin.ts";
 
 export const messages = tallyPlugin.messages({
 	en: {
-		plugin: "Tallies",
 		kindTitle: "Tally",
 		view: "Count",
 		tickRead: "Read",
@@ -17,7 +16,6 @@ export const messages = tallyPlugin.messages({
 		progress: (count: number, goal: number) => `${count} of ${goal}`,
 		noGoal: "No goal",
 		reached: (count: number) => `${count} · goal reached`,
-		loading: "Loading…",
 		readOnly: "You may see this tally, not count.",
 		cardCounted: "Counted",
 		cardCountedTimes: (count: number) => (count === 1 ? "Counted once" : `Counted ${count} times`),

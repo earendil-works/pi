@@ -1,0 +1,73 @@
+/*
+ * The person's settings' rows (setting-row.tsx): one grid of four columns per group, a row's label (its line under it)
+ * over two, its end in the last; the rows stacked with no gap between them, a hairline between two rows where their
+ * text starts and ends, the label and the end centred on each other. In a narrow grid a control stacks under its label
+ * and a value stays beside it, at the row's end; an act stays at the row's end at every width. Elanor's tokens only.
+ */
+.rows.rows {
+	row-gap: 0;
+}
+
+.row.row {
+	position: relative;
+	align-items: center;
+	row-gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	box-sizing: border-box;
+}
+
+.row + .row::before {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: var(--semantic-dimension-space-padding-small);
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	content: "";
+	pointer-events: none;
+}
+
+.start {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.label {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.description {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* The end as tall as a control at least, so a row of a value stands as tall as a row of a control. */
+.end {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+/* A value where a control's text starts: inside its border, by its padding. */
+.value {
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* In a narrow grid a value beside its label stands at the row's end, as a list's does. */
+@container elanor-grid (width < 40rem /* token: semantic.dimension.breakpoint.x-small */) {
+	.beside {
+		align-items: end;
+		text-align: end;
+	}
+}
+
+/* An act at the row's end, beside its thing's name and line at every width. */
+.act {
+	align-items: end;
+}

@@ -1,8 +1,8 @@
-// One link of a host (§3, §22): its channel, its role, the peer's principal, its limits per part, and both sides: a
-// provider side per origin (holds and calls the peer sent, its own or a relay's for one of its downstream links) and
-// the consumer side (holds and calls this host sent). Message kinds are directional, so each goes to its side; a
-// revocation is honoured from the parent only. Parts are made and opened here, with the host's compressor, or inflated
-// asynchronously for their owner when the host has none.
+// One link of a host (§3, §22): its channel, its role, the peer's principal (and the web origin an entry point admitted
+// it from), its limits per part, and both sides: a provider side per relay origin (holds and calls the peer sent, its
+// own or a relay's for one of its downstream links) and the consumer side (holds and calls this host sent). Message
+// kinds are directional, so each goes to its side; a revocation is honoured from the parent only. Parts are made and
+// opened here, with the host's compressor, or inflated asynchronously for their owner when the host has none.
 
 import type { Context } from "../context/index.ts";
 import type { ChordError, Principal } from "../data/index.ts";
@@ -37,6 +37,8 @@ type HostLinkOptions = {
 	readonly role: LinkRole;
 	/** The peer, as this host stamps it. */
 	readonly principal: Principal;
+	/** The web origin an entry point admitted a child link from (`AcceptOptions.admittedOrigin`). */
+	readonly admittedOrigin: string | undefined;
 	/** Skips the message schema check (framing and the owners' checks still run). */
 	readonly trusted: boolean;
 	readonly codec: Codec;
@@ -53,6 +55,8 @@ export class HostLink implements ChannelHandler {
 	readonly host: AnyHost;
 	readonly role: LinkRole;
 	readonly principal: Principal;
+	/** The web origin an entry point admitted it from; its calls read it as `ctx.admittedOrigin`. */
+	readonly admittedOrigin: string | undefined;
 	/** Whether the link is trusted: activation chains on holds arriving on it are honoured (Q5). */
 	readonly trusted: boolean;
 	/** The limits per part of what arrives on this link (Q2). */
@@ -80,6 +84,7 @@ export class HostLink implements ChannelHandler {
 		this.host = host;
 		this.role = options.role;
 		this.principal = options.principal;
+		this.admittedOrigin = options.admittedOrigin;
 		this.trusted = options.trusted;
 		this.limits = options.limits;
 		this.#opened = options.opened;

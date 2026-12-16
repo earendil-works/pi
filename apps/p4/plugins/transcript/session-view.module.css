@@ -1,6 +1,6 @@
 /*
  * The session's own view: the transcript filling the pane above the composer; bound to a subagent, its line above
- * the transcript (its breadcrumb, where it works under it). Elanor's tokens only.
+ * the transcript (its breadcrumb). Elanor's tokens only.
  */
 
 .view {
@@ -19,4 +19,10 @@
 	padding-block-end: var(--semantic-dimension-space-padding-x-small);
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	font: var(--semantic-typography-ui-primary);
+}
+
+/* A refused read mark's notice above the transcript: its words select. */
+.notice {
+	-webkit-user-select: text;
+	user-select: text;
 }

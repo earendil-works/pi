@@ -1,14 +1,11 @@
-// A pi-env connection's byte stream to a Radius machine (ported from p2's `radius-env.ts`): a client channel of the
-// owner's to the machine's Radius server id (`wss://<gateway>/v1/servers/<id>/connect`, subprotocol
-// `pi-server.client.v2`, the owner's bearer). Its first message is the head `{ type: "pi-env", token }`; then the
-// agent's output arrives as binary messages, starting with `PI-ENV <token>\n`, and requests go out as binary messages:
-// exactly the stream `pi-env serve` has on stdio. Closing the channel ends what the agent started for it. A refused
-// upgrade says why from its own status (401: the sign-in refused, 404: the machine removed, 503: it is offline); only
-// the status crosses into a problem: Radius's body goes to the server's log alone, any bearer in it redacted. Server
-// only: the bearer never leaves it.
+// A pi-env connection's byte stream to a Radius machine: the owner's client channel to the machine's Radius server id.
+// It carries exactly the stream `pi-env serve` has on stdio; closing the channel ends what the agent started for it.
+// A refused upgrade says why from its status alone: Radius's body goes only to the server's log, any bearer in it
+// redacted. Server only: the bearer never leaves it.
 
 import type { Context } from "@earendil-works/p4/v1";
-import { type RadiusAccessValue, type Transport, type TransportEvents, WebSocket } from "@earendil-works/p4/v1/server";
+import { type Transport, type TransportEvents, WebSocket } from "@earendil-works/p4/v1/server";
+import type { RadiusAccessValue } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { radiusError, redacted } from "./problems.ts";
 
@@ -93,7 +90,7 @@ function opened(socket: WebSocket, bearer: string): Promise<void> {
 /** A refused upgrade's problem, from its status alone. */
 function refusal(status: number): Error {
 	const details = `Radius answered ${status}`;
-	if (status === 401) return radiusError(messages.message("signInRefused"), details);
+	if (status === 401) return radiusError(messages.message("sessionEnded"), details);
 	if (status === 404) return radiusError(messages.message("machineRemoved"), details);
 	if (status === 503) return radiusError(messages.message("machineOffline"), details);
 	return radiusError(messages.message("connectFailed"), details);

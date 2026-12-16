@@ -1,7 +1,16 @@
-/* The pickers' look (picker.tsx), the sessions plugin's folder picker's (location-picker.module.css): notes muted;
-   its own sheet's padding. Elanor's tokens only; the rows are the choice rows' own, the crumbs crumbs.module.css's. */
+/* The pickers' look (picker.tsx), the sessions plugin's folder picker's (location-picker.module.css): the crumbs with
+   their menu; notes muted; its own sheet's padding. Elanor's tokens only; the rows are the choice rows' own, the crumbs crumbs.module.css's. */
 
 .picker {
+	min-inline-size: 0;
+}
+
+/* The folder's crumbs, its "…" menu at the end. */
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
 }
 
@@ -12,4 +21,6 @@
 .note {
 	padding: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-secondary);
+	-webkit-user-select: text;
+	user-select: text;
 }

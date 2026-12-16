@@ -1,0 +1,6 @@
+/* Test connection's steps (test-panel.tsx): a step's words and the facts it found. */
+
+.content {
+	-webkit-user-select: text;
+	user-select: text;
+}

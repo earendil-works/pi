@@ -6,43 +6,44 @@
 // gate's wait; `cmbench__bench__mark` marks a script's first call), and the bench's object, which submits through
 // `SessionHarness`.
 
-import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
-	AgentKind,
 	type Context,
 	constant,
 	contribute,
-	conversationKey,
 	defineFacet,
 	idOf,
-	type ModelId,
 	obj,
-	type ProviderId,
 	str,
 	type ThingId,
 	ThingsList,
 	until,
+	uuidv7,
 	Workspace,
 } from "@earendil-works/p4/v1";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
+import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
+import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import {
 	type Conversation,
-	defineTool,
 	fauxAssistantMessage,
 	fauxProvider,
 	fauxText,
 	fauxToolCall,
+	ROOT_CONVERSATION_ID,
+	WorkerRuntime,
+} from "@earendil-works/p4/v1/worker";
+import {
+	defineTool,
 	type HeldThing,
 	HeldThings,
 	type Holding,
 	type OpenHarness,
-	ROOT_CONVERSATION_ID,
 	SessionHarness,
 	SessionSettings,
 	thingHarness,
 	thingTools,
-	WorkerRuntime,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import { CmBench } from "./contract.ts";
 import { cmbenchPlugin } from "./plugin.ts";
 import { scriptGave, textOf } from "./result.ts";
@@ -156,7 +157,7 @@ export default defineFacet((host, facet) => {
 		/** Submits `content` to `conversation`, queueing an answer step for each of the `requests` it makes. */
 		const ask = async (conversation: Conversation, content: string, requests: number, ctx: Context) => {
 			faux.appendResponses(Array.from({ length: requests }, () => answer));
-			return conversation.submit({ type: "input", content, requestId: randomUUID() }, ctx);
+			return conversation.submit({ type: "input", content, requestId: uuidv7() }, ctx);
 		};
 		/** Runs `code` in the main conversation until settled; throws unless it answered and its output was `value`. */
 		const run = async (code: string, value: string, ctx: Context) => {

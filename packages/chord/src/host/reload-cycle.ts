@@ -6,8 +6,8 @@
 
 import type { Contract } from "../contracts/index.ts";
 import { ChordError } from "../data/index.ts";
+import type { OldWorkSource } from "./call-chain.ts";
 import type { ChordObject } from "./object.ts";
-import type { OldWorkSource } from "./old-work.ts";
 
 /** One wait of old work: on what, for which version, under which attempts (its call chain's), and how it is cut. */
 type OldWait = {

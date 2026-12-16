@@ -1,10 +1,12 @@
 // The hooks probe's page (the things layer's page hooks' browser tests): the bell's page entry (`thingPage`, one view)
 // and the page's one slot showing one hook, chosen by the address's `?probe=`: `view` (thing `t` in `w` through
-// `ThingPart` with `part=`: its kind's registered view as its holder draws it, the kind from `Locate`), `thing`
+// `ThingPart` with `part=`: its kind's registered view as its holder draws it, the kind from `Locate`; `views`: two of
+// them side by side, as two panes showing one thing), `thing`
 // (`useThing` of the bell `t` in `w`), `workspace` (`useWorkspace(w)`), `names` (`useNames`), `agent` (`n` components
-// naming session `s` with `useAgentName`, and with `watch` that session's `useWorkspace` beside them), `action`
-// (`useAction` on the bell), `texts` (`useMessageText` and `useErrorText`) and `events` (`useEvents` on the bell's
-// `rang`: a listener that can re-render and unmount, and a control that stays). With `lazy` the hook mounts only on a
+// naming session `s` through its own hold, `useWorkspace(s)`, "an agent" until it is ready), `action`
+// (`useAction` on the bell), `texts` (`useMessageText` and `useErrorText`), `events` (`useEvents` on the bell's
+// `rang`: a listener that can re-render and unmount, and a control that stays), and the identity probes `identity`,
+// `loops` and `fresh` (`identity.tsx`, with the bell `t` in `w`; `identity` with the session `s` too). With `lazy` the hook mounts only on a
 // click (`[data-mount]`), so a test can hold back the page's link frames first. What a test counts is kept in
 // `globalThis.hooksProbe`. Test code: plain elements.
 
@@ -16,44 +18,48 @@ import {
 	type IdOf,
 	type KindName,
 	type MessageData,
-	type Reference,
 	type SessionId,
 	type ThingId,
 	Translations,
 	type ViewId,
 	type WorkspaceId,
-	withTicks,
 } from "@earendil-works/p4/v1";
 import {
+	command,
+	type Held,
 	PageConnection,
-	PageRoot,
 	SettingsIcon,
 	ThingPart,
 	type ThingViewProps,
 	thingPage,
 	useAction,
-	useAgentName,
 	useErrorText,
 	useEvents,
 	useMessages,
 	useMessageText,
 	useNames,
-	useRefState,
 	useRegistry,
-	useRoute,
 	useThing,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BellKind, messages, PARTIAL } from "./contract.ts";
+import { FreshProbe, IdentityProbe, LoopsProbe, Ring } from "./identity.tsx";
 import { hooksProbePlugin } from "./plugin.ts";
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
+
+/** What the workspace probe reads. */
+const INFO = ["info"] as const;
 
 /** What the probe counts for a test to read (`globalThis.hooksProbe`). */
 const seen = {
 	/** The bell view's mounts. */
 	mounts: 0,
-	/** Each state the bell view's reference passed through, in order. */
+	/** Each answer the bell view's hold gave (its kind), in order: a new entry per new answer object. */
 	states: [] as string[],
 	/** The page's connection states, in order. */
 	connections: [] as string[],
@@ -70,11 +76,14 @@ const seen = {
 Object.assign(globalThis, { hooksProbe: seen });
 
 export default defineFacet((_host, self) => {
+	command(self, Ring);
 	self.contribute(PageRoot, HooksProbe);
 	thingPage(self, BellKind, {
 		title: messages.message("kindTitle"),
-		Icon: SettingsIcon,
-		views: [{ view: hooksProbePlugin.view("bell"), title: messages.message("view"), area: "main", View: BellView }],
+		icon: SettingsIcon,
+		views: [
+			{ id: hooksProbePlugin.view("bell"), title: messages.message("view"), area: "main", component: BellView },
+		],
 	});
 	self.contribute(Translations, [...messages.translations, ...PARTIAL]);
 });
@@ -110,6 +119,17 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 	switch (query.get("probe")) {
 		case "view":
 			return <ThingPart workspace={w} thing={t} part={(query.get("part") ?? "") as ViewId} />;
+		case "views":
+			return (
+				<div style={{ display: "flex", gap: 8 }}>
+					<div data-pane="1" style={{ flex: 1, height: 300 }}>
+						<ThingPart workspace={w} thing={t} part={(query.get("part") ?? "") as ViewId} />
+					</div>
+					<div data-pane="2" style={{ flex: 1, height: 300 }}>
+						<ThingPart workspace={w} thing={t} part={(query.get("part") ?? "") as ViewId} />
+					</div>
+				</div>
+			);
 		case "thing":
 			return <ThingState workspace={w} thing={t} />;
 		case "workspace":
@@ -117,35 +137,38 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 		case "names":
 			return <NamesProbe />;
 		case "agent":
-			return (
-				<AgentProbe
-					session={(query.get("s") ?? "") as SessionId}
-					count={Number(query.get("n") ?? "1")}
-					watch={query.has("watch")}
-				/>
-			);
+			return <AgentProbe session={(query.get("s") ?? "") as SessionId} count={Number(query.get("n") ?? "1")} />;
 		case "action":
-			return <Held workspace={w} thing={t} render={(ref) => <ActionProbe bell={ref} />} />;
+			return <HeldBell workspace={w} thing={t} render={(ref) => <ActionProbe bell={ref} />} />;
 		case "texts":
 			return <TextsProbe />;
 		case "events":
-			return <Held workspace={w} thing={t} render={(ref) => <EventsProbe bell={ref} />} />;
+			return <HeldBell workspace={w} thing={t} render={(ref) => <EventsProbe bell={ref} />} />;
+		case "identity":
+			return <IdentityProbe w={w} t={t} s={query.get("s")} />;
+		case "loops":
+			return <LoopsProbe w={w} t={t} />;
+		case "fresh":
+			return <FreshProbe w={w} t={t} />;
 		default:
 			return null;
 	}
 }
 
-/** The bell's view: its count and a Ring button; it counts its mounts and the states its reference passed through. */
-function BellView({ ref }: ThingViewProps<typeof BellKind>) {
-	const state = useRefState(ref)?.kind;
+/**
+ * The bell's view: its count and a Ring button; it counts its mounts and the answers its hold gave (its own `useThing`
+ * of the bell, the page's one reference).
+ */
+function BellView({ workspace, thing, held }: ThingViewProps<typeof BellKind>) {
+	const hold = useThing(BellKind, workspace, thing, NO_READ);
 	useEffect(() => {
 		seen.mounts += 1;
 	}, []);
 	useEffect(() => {
-		if (state !== undefined) seen.states.push(state);
-	}, [state]);
-	const rings = useWatch(withTicks(ref, "hear")?.rings);
-	const ring = withTicks(ref, "pull");
+		seen.states.push(hold.kind);
+	}, [hold]);
+	const rings = useWatch(held.can.hear?.rings);
+	const ring = held.can.pull;
 	return (
 		<section data-bell data-rings={rings ?? ""}>
 			{ring && (
@@ -159,14 +182,14 @@ function BellView({ ref }: ThingViewProps<typeof BellKind>) {
 
 /** `useThing` of the bell: its answer, and with a reference what its ticks give and its count. */
 function ThingState({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
-	const hold = useThing(BellKind, workspace, thing as IdOf<typeof BellKind>);
-	const ref = hold.kind === "ready" ? hold.ref : undefined;
-	const rings = useWatch(withTicks(ref, "hear")?.rings);
+	const hold = useThing(BellKind, workspace, thing as IdOf<typeof BellKind>, NO_READ);
+	const can = hold.kind === "ready" ? hold.held.can : undefined;
+	const rings = useWatch(can?.hear?.rings);
 	return (
 		<p
 			data-thing={hold.kind}
-			data-hear={String(withTicks(ref, "hear") !== undefined)}
-			data-pull={String(withTicks(ref, "pull") !== undefined)}
+			data-hear={String(can?.hear !== undefined)}
+			data-pull={String(can?.pull !== undefined)}
 			data-rings={rings ?? ""}
 		/>
 	);
@@ -174,8 +197,8 @@ function ThingState({ workspace, thing }: { readonly workspace: WorkspaceId; rea
 
 /** `useWorkspace`: its answer, and with a reference the workspace's name. */
 function WorkspaceState({ workspace }: { readonly workspace: WorkspaceId }) {
-	const hold = useWorkspace(workspace);
-	const info = useWatch(hold.kind === "ready" ? hold.ref.info : undefined);
+	const hold = useWorkspace(workspace, INFO);
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
 	return <p data-workspace={hold.kind} data-name={info?.name ?? ""} />;
 }
 
@@ -193,16 +216,8 @@ function NamesProbe() {
 	return <p data-names={JSON.stringify(shown)} />;
 }
 
-/** `count` components naming session `session`, one fewer on a click; with `watch` its `useWorkspace` beside them. */
-function AgentProbe({
-	session,
-	count,
-	watch,
-}: {
-	readonly session: SessionId;
-	readonly count: number;
-	readonly watch: boolean;
-}) {
+/** `count` components naming session `session`, one fewer on a click. */
+function AgentProbe({ session, count }: { readonly session: SessionId; readonly count: number }) {
 	const [shown, setShown] = useState(count);
 	return (
 		<section data-agents={shown}>
@@ -213,35 +228,39 @@ function AgentProbe({
 				// biome-ignore lint/suspicious/noArrayIndexKey: the components are alike; the last goes first.
 				<AgentName key={i} session={session} />
 			))}
-			{watch && <WorkspaceState workspace={session} />}
 		</section>
 	);
 }
 
-/** One component naming an agent. */
+/** One component naming an agent: its session's name through the session's hold, "an agent" until it is ready. */
 function AgentName({ session }: { readonly session: SessionId }) {
-	return <span data-agent>{useAgentName(session)}</span>;
+	const hold = useWorkspace(session, INFO);
+	return <span data-agent>{hold.kind === "ready" ? hold.held.data.info.name : "an agent"}</span>;
 }
 
 /** `render` with the bell held (`useThing`) once it is ready. */
-function Held({
+function HeldBell({
 	workspace,
 	thing,
 	render,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
-	readonly render: (ref: Reference<typeof BellKind.contract>) => ReactNode;
+	readonly render: (held: Held<typeof BellKind.contract>) => ReactNode;
 }) {
-	const hold = useThing(BellKind, workspace, thing as IdOf<typeof BellKind>);
-	return hold.kind === "ready" ? render(hold.ref) : <p data-thing={hold.kind} />;
+	const hold = useThing(BellKind, workspace, thing as IdOf<typeof BellKind>, NO_READ);
+	return hold.kind === "ready" ? render(hold.held) : <p data-thing={hold.kind} />;
 }
 
-/** `useAction` ringing the bell, or asking it to refuse: whether a call runs, and the last failure's text. */
-function ActionProbe({ bell }: { readonly bell: Reference<typeof BellKind.contract> }) {
-	const action = useAction();
-	const ring = withTicks(bell, "pull");
+/**
+ * `useAction` ringing the bell, or asking it to refuse, through `run` (one call at a time) or `overlap` (never busy):
+ * whether a call runs, and the last failure's text.
+ */
+function ActionProbe({ bell }: { readonly bell: Held<typeof BellKind.contract> }) {
+	const action = useAction(bell.can.pull);
+	const ring = bell.can.pull;
 	const run = (refuse: boolean) => action.run((ctx: Context) => ring!.ring({ refuse }, ctx));
+	const overlap = (refuse: boolean) => action.overlap((ctx: Context) => ring!.ring({ refuse }, ctx));
 	return (
 		<section data-action data-pending={String(action.pending)} data-error={action.error ?? ""}>
 			<button type="button" data-ring onClick={() => run(false)}>
@@ -249,6 +268,12 @@ function ActionProbe({ bell }: { readonly bell: Reference<typeof BellKind.contra
 			</button>
 			<button type="button" data-refuse onClick={() => run(true)}>
 				refuse
+			</button>
+			<button type="button" data-overlap-ring onClick={() => overlap(false)}>
+				ring, overlapping
+			</button>
+			<button type="button" data-overlap-refuse onClick={() => overlap(true)}>
+				refuse, overlapping
 			</button>
 		</section>
 	);
@@ -288,9 +313,9 @@ function TextsProbe() {
 }
 
 /** `useEvents` on the bell: a Ring button, the listener `a` (re-render, unmount) and the `control` listener. */
-function EventsProbe({ bell }: { readonly bell: Reference<typeof BellKind.contract> }) {
+function EventsProbe({ bell }: { readonly bell: Held<typeof BellKind.contract> }) {
 	const [a, setA] = useState(true);
-	const ring = withTicks(bell, "pull");
+	const ring = bell.can.pull;
 	return (
 		<section data-events>
 			{ring && <RingButton ring={(ctx) => ring.ring({}, ctx)} />}
@@ -325,11 +350,11 @@ function RingButton({ ring }: { readonly ring: (ctx: Context) => Promise<number>
  * One listener of `rang` (`undefined` without Hear): its renders and subscriptions counted, a new listener function
  * every render (it names the render it came from), and a button that re-renders it.
  */
-function Listener({ name, bell }: { readonly name: string; readonly bell: Reference<typeof BellKind.contract> }) {
+function Listener({ name, bell }: { readonly name: string; readonly bell: Held<typeof BellKind.contract> }) {
 	const [renders, setRenders] = useState(0);
 	const render = (seen.renders[name] ?? 0) + 1;
 	seen.renders[name] = render;
-	const member = withTicks(bell, "hear")?.rang;
+	const member = bell.can.hear?.rang;
 	// The member as the hook gets it, its subscriptions counted: one wrapper per member, as the member is one object.
 	const counted = useMemo(
 		(): EventMember<{ n: number }> | undefined =>

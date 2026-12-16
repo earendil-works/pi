@@ -1,15 +1,13 @@
-// New at the top of the pane's list: + opens a terminal where the session works (its tooltip says where), and, when the
-// person may use another machine, its chevron's menu offers every place a terminal may open (`NewItems`: where the
-// session works, then each other machine's home), as a phone's switcher's menu does. The empty pane's "On another machine…" offers the
-// other machines alone (`MachineItems`).
+// New at the top of the Terminals pane's list: + opens a terminal where the session works; when the person may use
+// another machine, its menu offers every place a terminal may open.
 
-import { Menu } from "@earendil-works/elanor-react";
-import { AddIcon, KeyboardArrowDownIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
-import { type MachineRows, type PlaceWords, useLocationWords } from "./location-words.ts";
+import { AddIcon, KeyboardArrowDownIcon, Menu, useMessages, usePopup } from "@earendil-works/p4/v1/web";
+import { memo } from "react";
+import { HOME_WORDS, type MachineRows, type PlaceWords, useLocationWords } from "./location-words.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane.module.css";
 import { PaneButton, PaneIconButton } from "./pane-button.tsx";
-import { type OpenAt, otherMachines, type PaneControls } from "./pane-controls.ts";
+import { otherMachines, type PaneControls } from "./pane-controls.ts";
 
 /** The list's New: + and, with another machine to open on, its menu (see the file's head). */
 export function NewButton({ controls }: { readonly controls: PaneControls }) {
@@ -19,18 +17,18 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 	const popup = usePopup();
 	return (
 		<span className={styles.split}>
-			{controls.where.kind === "nowhere" ? null : (
+			{controls.where.kind === "nowhere" || controls.where.kind === "failed" ? null : (
 				<PaneButton
 					data={{ "data-terminals-new": "" }}
 					disabled={controls.where.kind === "loading" || controls.pending}
 					label={here === undefined ? t("newTerminal") : t("newTerminalAt", here.text)}
-					onClick={() => controls.open(SESSION)}
+					onClick={() => openHere(controls)}
 				>
 					<AddIcon />
 				</PaneButton>
 			)}
 			{others === undefined || others.length === 0 ? null : (
-				<Menu.Root {...popup}>
+				<Menu.Root popup={popup}>
 					<Menu.Trigger
 						render={
 							<PaneIconButton
@@ -55,8 +53,10 @@ export function NewButton({ controls }: { readonly controls: PaneControls }) {
 	);
 }
 
-/** Where the session works. */
-const SESSION: OpenAt = { kind: "session" };
+/** Opens a new terminal where the session works, as the pane says it (New is offered only then). */
+export function openHere(controls: PaneControls): void {
+	if (controls.where.kind === "somewhere") controls.open(controls.where.location);
+}
 
 /** Where the session works, in words (`undefined` while unknown, or nowhere). */
 export function useHereWords(controls: PaneControls): PlaceWords | undefined {
@@ -76,7 +76,7 @@ export function NewItems({ controls }: { readonly controls: PaneControls }) {
 					data-terminals-new-at="session"
 					disabled={controls.pending}
 					icon={<AddIcon />}
-					onClick={() => controls.open(SESSION)}
+					onClick={() => openHere(controls)}
 					title={here.full}
 				>
 					{here.text}
@@ -94,24 +94,25 @@ export function MachineItems({ controls }: { readonly controls: PaneControls }) 
 	));
 }
 
-/** One machine's item (see `MachineItems`): its name and `~`; out of reach, it waits. */
-function MachineItem({
+/** One machine's item (see `MachineItems`): its name and `~` (its home, nothing to look up); out of reach, it waits. */
+const MachineItem = memo(function MachineItem({
 	controls,
 	machine,
 }: {
 	readonly controls: PaneControls;
 	readonly machine: MachineRows[number];
 }) {
-	const words = useLocationWords(controls.session, { machine: machine.machine }, controls.machines);
+	const { t } = useMessages(messages);
+	const words = t("machineFolder", machine.name, HOME_WORDS);
 	return (
 		<Menu.Item
 			data-terminals-new-at={machine.machine}
 			disabled={controls.pending || machine.status === "unavailable"}
 			icon={<AddIcon />}
-			onClick={() => controls.open({ kind: "machine", machine: machine.machine })}
-			title={words?.full}
+			onClick={() => controls.open({ machine: machine.machine })}
+			title={words}
 		>
-			{words?.text ?? machine.name}
+			{words}
 		</Menu.Item>
 	);
-}
+});

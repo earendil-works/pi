@@ -6,6 +6,7 @@ import {
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -820,6 +821,76 @@ function readVersionOnPath(): string | undefined {
 	return result.status === 0 ? result.stdout.trim() || undefined : undefined;
 }
 
+/**
+ * Installed launcher (the package's `bin` entry) of the package `packageName` installed next to
+ * this one, or undefined when its package.json has none.
+ */
+function getInstalledLauncherPath(packageName: string): string | undefined {
+	const currentPackageDir = getPackageDir();
+	// Both packages live under the same node_modules root; scoped names add one directory level.
+	const nodeModulesRoot = resolve(currentPackageDir, ...PACKAGE_NAME.split("/").map(() => ".."));
+	const packageDir =
+		packageName === PACKAGE_NAME ? currentPackageDir : join(nodeModulesRoot, ...packageName.split("/"));
+	// package.json is file input: validate the bin field's shape.
+	const packageJson: { bin?: unknown } = JSON.parse(stripBom(readFileSync(join(packageDir, "package.json"), "utf8")));
+	const bin = packageJson.bin;
+	const relativePath =
+		typeof bin === "string"
+			? bin
+			: bin && typeof bin === "object"
+				? (bin as Record<string, unknown>)[APP_NAME]
+				: undefined;
+	return typeof relativePath === "string" ? join(packageDir, relativePath) : undefined;
+}
+
+/**
+ * The launcher's shebang when the user changed it to run pi on Bun (`#!/usr/bin/env bun`).
+ * A Bun global install keeps the published `#!/usr/bin/env node`, so such users edit it, and
+ * `bun install -g` replaces the file on every update.
+ */
+function readBunLauncherShebang(): string | undefined {
+	try {
+		const launcherPath = getInstalledLauncherPath(PACKAGE_NAME);
+		if (!launcherPath) return undefined;
+		const firstLine = readFileSync(launcherPath, "utf8").split("\n", 1)[0].replace(/\r$/, "");
+		return /^#!.*[/\s]bun(?:\s|$)/.test(firstLine) ? firstLine : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Put `shebang` back as the first line of the freshly installed launcher of `packageName`. */
+function restoreLauncherShebang(packageName: string, shebang: string): void {
+	let launcherPath: string | undefined;
+	try {
+		launcherPath = getInstalledLauncherPath(packageName);
+		if (!launcherPath) return;
+		const content = readFileSync(launcherPath, "utf8");
+		if (!content.startsWith("#!")) return;
+		const newlineIndex = content.indexOf("\n");
+		const firstLine = (newlineIndex === -1 ? content : content.slice(0, newlineIndex)).replace(/\r$/, "");
+		if (firstLine === shebang) return;
+		const rest = newlineIndex === -1 ? "\n" : content.slice(newlineIndex);
+		// Bun links installed files from its cache (hardlinks on Linux), so writing in place would
+		// change the cached copy too. Write a new file and rename it over the launcher instead.
+		const temporaryPath = `${launcherPath}.tmp.${process.pid}-${Date.now()}`;
+		try {
+			writeFileSync(temporaryPath, `${shebang}${rest}`, { mode: statSync(launcherPath).mode & 0o7777 });
+			renameSync(temporaryPath, launcherPath);
+		} finally {
+			rmSync(temporaryPath, { force: true });
+		}
+		console.log(chalk.dim(`Kept ${shebang} in ${launcherPath}`));
+	} catch (error: unknown) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error(
+			chalk.yellow(
+				`Warning: could not restore ${shebang} in ${launcherPath ?? `the ${packageName} launcher`}: ${message}`,
+			),
+		);
+	}
+}
+
 function prepareWindowsNpmSelfUpdate(): void {
 	if (process.platform !== "win32") {
 		return;
@@ -1230,6 +1301,7 @@ export async function handlePackageCommand(
 					if (selfUpdatePlan.note) {
 						printSelfUpdateNote(selfUpdatePlan.note);
 					}
+					const bunLauncherShebang = installMethod === "bun" ? readBunLauncherShebang() : undefined;
 					try {
 						if (installMethod === "npm") {
 							prepareWindowsNpmSelfUpdate();
@@ -1244,6 +1316,9 @@ export async function handlePackageCommand(
 						printSelfUpdateFallback(selfUpdateCommand);
 						process.exitCode = 1;
 						return true;
+					}
+					if (bunLauncherShebang) {
+						restoreLauncherShebang(selfUpdatePlan.packageName, bunLauncherShebang);
 					}
 					console.log(chalk.green(`Updated ${APP_NAME} from ${VERSION} to ${selfUpdatePlan.version}`));
 					// The pi.dev installer migrates global npm installs to a managed install

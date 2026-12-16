@@ -7,7 +7,7 @@
 // sessions across 10 projects), built at their first inert hold and built again by a role given; and the coding rail's
 // tree at team 50 (Coding, a project, its sessions: the levels a member expands), their first values and heap; and a
 // person renamed while 30 Share lists show them (ERNDL-1273: each patched by key), the commit's time and heap. Run
-// from apps/p4 with Node 26, through heavy.sh bench:
+// from apps/p4 with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/lists.ts
 
 import { setFlagsFromString } from "node:v8";
@@ -17,19 +17,19 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type ListOf,
 	type P4Principal,
-	ShareList,
+	type Source,
 	type ThingId,
 	until,
 	type Watchable,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../plugins/things/contract.server.ts";
-import type { Source } from "../plugins/things/contract.ts";
-import { NO_PARENT } from "../plugins/things/tables.ts";
-import { TestArea, TestLeaf } from "../plugins/things/test/kinds.ts";
-import { world } from "../plugins/things/test/world.ts";
-import { Workspace } from "../plugins/things/workspace.ts";
+import { ThingsStore } from "../src/things/contract.server.ts";
+import { ShareList } from "../src/things/lists.ts";
+import { NO_PARENT } from "../src/things/tables.ts";
+import { TestArea, TestLeaf } from "../test/things/kinds.ts";
+import { world } from "../test/things/world.ts";
 import { benchResults } from "./support/result.ts";
 import { plantTeam } from "./support/team.ts";
 

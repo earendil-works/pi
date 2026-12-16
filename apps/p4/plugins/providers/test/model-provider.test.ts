@@ -1,9 +1,10 @@
 // A built-in model provider kind on the server (`model-provider.ts`; target §7, §15): made by a person with their own
 // finished sign-in of the kind's flow, adopted once (another flow's refused, another person's finds nothing); its
-// `info` for everyone let in (provider, its name, how it signed in, status, the account's models), never the
-// credential; `authorize` only for agents with Use (a person and an agent without Use lack it); `signInAgain` only with
-// Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead of the credential;
-// deleting the thing clears provider metadata before Things runs generic Secrets cleanup.
+// `info` for everyone let in (provider, its name, how it signed in, status, whether its models can be listed) and its
+// `models` list, never the credential; `authorize` only for agents with Use (a person and an agent without Use lack
+// it); `signInAgain` only with Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead
+// of the credential; deleting the thing clears provider metadata before Things runs generic Secrets cleanup. A holder
+// of version 1 of the interface (a page from before) reads its info with no models.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -15,17 +16,20 @@ import {
 	type PersonId,
 	type Reference,
 	type ThingId,
+	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Secrets, thingServer, withSecret } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { flowOf } from "@earendil-works/p4/v1/auth";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { refused } from "../../things/test/kind-server.ts";
-import { ModelProviderStore } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ProviderId } from "../contract.ts";
+import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
-import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
+import { holdProviderSignIn, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 /** The Anthropic kind (an API key or OAuth). */
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
@@ -45,7 +49,7 @@ const holding = <T>(
 	principal: P4Principal,
 	workspace: WorkspaceId,
 	thing: ProviderId,
-	fn: (ref: Reference<typeof ModelProviderV1.contract>) => Promise<T>,
+	fn: (ref: Reference<typeof Anthropic.contract>) => Promise<T>,
 ) =>
 	s.host.root(
 		async (ctx) => fn(await ctx.get(Anthropic.contract, { workspace, thing }, { readyTimeout: 2000 })),
@@ -88,22 +92,38 @@ describe("making a model provider", () => {
 		);
 		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing && secret.token === token));
 
-		const info = await holding(ann, s.pi, thing, async (ref) => ref.info.value);
+		const { info, models } = await holding(ann, s.pi, thing, async (ref) => {
+			const watch = await ref.models.watch(context);
+			const read = { info: ref.info.value, models: watch.value.rows };
+			await watch.stop();
+			return read;
+		});
 		assert.equal(info.providerType, "anthropic");
 		assert.equal(info.providerName, "Anthropic");
 		assert.equal(info.method, "api_key");
 		assert.equal(info.status, "signedIn");
-		assert.ok(info.models.length > 0);
-		assert.ok(!JSON.stringify(info).includes(marker) && !JSON.stringify(info).includes(token));
+		assert.ok(models.length > 0);
+		for (const shown of [info, models])
+			assert.ok(!JSON.stringify(shown).includes(marker) && !JSON.stringify(shown).includes(token));
 		const provider = await s.host.get(ModelProviderStore, {}, context);
 		const visible = (await provider.rows.one.page({ provider: thing }, 1, context)).items[0]!;
-		assert.deepEqual(Object.keys(visible).sort(), ["method", "models", "provider", "providerType", "status"]);
+		assert.deepEqual(Object.keys(visible).sort(), [
+			"keyCommand",
+			"keyFrom",
+			"keyVariables",
+			"method",
+			"models",
+			"promptCache",
+			"provider",
+			"providerType",
+			"status",
+		]);
 		for (const path of [s.w.path, `${s.w.path}-wal`]) {
 			assert.equal((await readFile(path)).indexOf(Buffer.from(marker)), -1, "provider plaintext reached SQLite");
 		}
 	});
 
-	it("refuses an attempt used once, another person's, and one of another flow", async () => {
+	it("refuses used, foreign and wrong-flow attempts, leaving a wrong-flow attempt usable", async () => {
 		const ann = await s.person("Ann");
 		const bob = await s.person("Bob");
 		const attempt = await s.signIn(ann, flowOf(Anthropic), "api_key");
@@ -114,7 +134,8 @@ describe("making a model provider", () => {
 		await make(ann.person);
 		await refused(make(ann.person), "invalid", "noAttempt");
 		const openai = await s.signIn(ann, flowOf(OpenAI), "api_key");
-		await refused(make(ann.person, Anthropic.name, { attempt: openai }), "invalid", "otherFlow");
+		await refused(make(ann.person, Anthropic.name, { attempt: openai }), "invalid", "noAttempt");
+		await make(ann.person, OpenAI.name, { attempt: openai });
 	});
 
 	it("cleans provider metadata and its secret when the Thing commit is refused", async () => {
@@ -132,20 +153,23 @@ describe("making a model provider", () => {
 							making: async ({ thing }, ctx) => {
 								const store = await ctx.get(ModelProviderStore, {});
 								// The store keys its rows by any thing's id: this kind's thing stands for a model provider.
-								await store.create(
+								const signIn = await holdProviderSignIn(
+									s.host,
 									{
-										provider: ids.thing(thing, ModelProviderV1),
+										provider: ids.thing(thing, ModelProviderV2),
 										providerType: own.providerType("anthropic"),
+										flow: flowOf(Anthropic),
 										credential: { type: "api_key", key: "sk-faux-refused" },
 									},
 									ctx,
 								);
+								await store.create(signIn, ctx);
 								entered.resolve(thing);
 								await release.promise;
 							},
 							deleted: async (thing, ctx) => {
 								const store = await ctx.get(ModelProviderStore, {});
-								await store.remove({ provider: ids.thing(thing, ModelProviderV1) }, ctx);
+								await store.remove({ provider: ids.thing(thing, ModelProviderV2) }, ctx);
 							},
 						}),
 					),
@@ -163,7 +187,7 @@ describe("making a model provider", () => {
 			},
 			context,
 		);
-		const thing = ids.thing(await entered.promise, ModelProviderV1);
+		const thing = ids.thing(await entered.promise, ModelProviderV2);
 		try {
 			await s.things.setArchived({ parent: s.pi, workspace: workspace, archived: true }, context);
 			release.resolve();
@@ -183,6 +207,51 @@ describe("making a model provider", () => {
 });
 
 describe("ticks", () => {
+	it("refuses a Thing-bound attempt both for Make and for the bound provider's Manage", async () => {
+		const ann = await s.person("Ann");
+		const workspace = await s.workspace("s1");
+		const thing = await s.make(ann, workspace, Anthropic);
+		const flow = flowOf(Anthropic);
+		const sign = await s.host.get(CredentialSignIns, { person: ann.person }, context);
+		try {
+			const attempt = await sign.start({ flow, method: "api_key", thing }, context);
+			const asked = await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && value.status === "working" && value.prompt !== null,
+				within("the bound attempt's prompt", context),
+			);
+			assert.ok(asked?.status === "working" && asked.prompt !== null);
+			await sign.answer({ prompt: asked.prompt.prompt, value: "sk-bound" }, context);
+			await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && value.status === "done",
+				within("the bound attempt finishes", context),
+			);
+			await refused(
+				s.things.make(
+					{
+						kind: Anthropic.name,
+						name: "Another",
+						workspace,
+						input: { attempt },
+						by: { kind: "person", person: ann.person },
+					},
+					context,
+				),
+				"invalid",
+				"noAttempt",
+			);
+			await refused(
+				holding(ann, workspace, thing, (ref) => ref.signInAgain!({ attempt }, context)),
+				"invalid",
+				"noAttempt",
+			);
+			assert.equal((await sign.adopt({ attempt, flow, thing }, context)).thing, thing);
+		} finally {
+			sign.release();
+		}
+	});
+
 	it("gives authorize to agents with Use only: a person lacks it, a withheld Use takes it", async () => {
 		const ann = await s.person("Ann");
 		const ws = await s.workspace("s1");
@@ -237,6 +306,31 @@ describe("ticks", () => {
 			ref.authorize!({}, context),
 		);
 		assert.equal(auth.auth.apiKey, "sk-second");
+	});
+});
+
+describe("a holder of version 1 of the interface", () => {
+	it("binds the kind's older versions and reads their info without models, until it reloads", async () => {
+		const ann = await s.person("Ann");
+		const thing = await s.make(ann, s.pi, Anthropic);
+		await s.host.root(
+			async (ctx) => {
+				// Version 1 (before `source`) and version 4 (the last before ModelProviderV2): a page from before holds one.
+				for (const at of [0, 3]) {
+					const { contract } = Anthropic.info.versions[at]!;
+					const ref = await ctx.get(contract, { workspace: s.pi, thing }, { readyTimeout: 2000 });
+					// The chain's contracts are typed as any version's: these are version 1's interface (`info` with models).
+					const held = ref as unknown as {
+						readonly info: { readonly value: { models: unknown[]; status: string } };
+					};
+					const info = held.info.value;
+					assert.deepEqual(info.models, [], `version ${contract.version} reads no models`);
+					assert.equal(info.status, "signedIn");
+				}
+			},
+			context,
+			{ principal: ann },
+		);
 	});
 });
 

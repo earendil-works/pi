@@ -3,22 +3,27 @@
 // server's user root applies it and gets the record (the plugin applied, its failure's located lines while it is
 // broken, the call then an error result with the record still its value); with This device hidden in the session the
 // agents hold no Work on it, and apply and restart are refused, saying so; on a server no supervisor runs, restart
-// is refused saying why (a restart would only stop it). A supervised server's restart end to end is
-// `agent-e2e.test.ts`'s.
+// is refused saying why (a restart would only stop it); the config tool reads the config files through their display,
+// checked; the list shows each plugin's switch and state, the switch turns a plugin off and on again, and a refused
+// switch is an error result with the refusal its value (a script gets the value). A supervised
+// server's restart end to end is `agent-e2e.test.ts`'s.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, conversationKey, ThisDevice } from "@earendil-works/p4/v1";
-import { OneThing } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
+import { OneThing, ServerCommands } from "@earendil-works/p4/v1/server";
 import {
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import {
 	defineTask,
@@ -27,7 +32,6 @@ import {
 	fauxToolCall,
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/p4/v1/worker";
-import { ThingsStore } from "../../things/contract.server.ts";
 
 /** The control plugin's folder: its worker facet is the session's. */
 const CONTROL = fileURLToPath(new URL("../", import.meta.url));
@@ -82,11 +86,46 @@ async function script(code: string): Promise<unknown> {
 
 /** How the last script's apply call ended, as its result lists it (`ok`, `error`): the card's "Apply failed". */
 async function applyStatus(): Promise<string | undefined> {
+	return (await lastCall("pi__control__plugins__apply"))?.status;
+}
+
+/** The last script's call of tool `name`, as its result lists it: how it ended. */
+async function lastCall(name: string): Promise<{ status: string } | undefined> {
 	const root = (await (await h.harness(context)).durable.conversation(ROOT_CONVERSATION_ID, context))!;
 	const result = (await root.context(context)).messages.filter((message) => message.role === "toolResult").at(-1);
 	// Code mode's result lists its script's calls in its details (the transcript's cards read them alike).
 	const calls = (result?.details as { calls?: { name: string; status: string }[] } | undefined)?.calls ?? [];
-	return calls.find(({ name }) => name === "pi__control__plugins__apply")?.status;
+	return calls.findLast((call) => call.name === name);
+}
+
+/**
+ * Writes a plugin named `name` in the user root's folder `folder`, requiring `requires`: its server facet serves the
+ * command `<folder>-ping` while it runs.
+ */
+async function plugin(folder: string, name: string, requires: readonly string[] = []): Promise<void> {
+	const dir = join(t.userRoot, folder);
+	await mkdir(dir, { recursive: true });
+	await writeFile(
+		join(dir, "plugin.json"),
+		JSON.stringify({ name, version: "1.0.0", title: name, description: `The plugin ${name}.`, requires }),
+	);
+	await writeFile(
+		join(dir, "server.ts"),
+		`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("${name}").id("ping"), (self) => {
+		self.contribute(ServerCommands, { name: "${folder}-ping", run: async () => "pong" });
+	});
+});
+`,
+	);
+}
+
+/** Whether the plugin in folder `folder` runs on the server: its command is served. */
+async function runs(folder: string): Promise<boolean> {
+	return (await t.host.registry(ServerCommands, context)).value.has(`${folder}-ping`);
 }
 
 /** Writes `text` as the user-root plugin `edited`'s server facet. */
@@ -97,7 +136,7 @@ async function edit(text: string): Promise<void> {
 
 /** Shows or hides This device in the session: hidden, the session's agents hold no Work on it. */
 async function showDevice(shown: boolean): Promise<void> {
-	const store = await t.host.get(ThingsStore, {}, context);
+	const store = await thingsStore(t.host, context);
 	const device = await t.host.root(
 		async (ctx) => (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value,
 		context,
@@ -105,7 +144,7 @@ async function showDevice(shown: boolean): Promise<void> {
 	await store.setSwitch({ workspace: h.workspace, item: { kind: "thing", thing: device }, shown }, context);
 }
 
-describe("the agents' apply and restart", () => {
+describe("the agents' apply, restart and config", () => {
 	it("applies an edited plugin and answers the record, a failure with its located lines", async () => {
 		await edit(SERVER_OK);
 		const applied = (await script("return await tools.pi__control__plugins__apply({});")) as {
@@ -139,9 +178,13 @@ describe("the agents' apply and restart", () => {
 			const refused = (await script(`
 				const apply = await tools.pi__control__plugins__apply({}).then(() => "applied", (e) => e.message);
 				const restart = await tools.pi__control__plugins__restart({}).then(() => "restarted", (e) => e.message);
-				return { apply, restart };
-			`)) as { apply: string; restart: string };
-			for (const said of [refused.apply, refused.restart])
+				const config = await tools.pi__control__plugins__config({}).then(() => "read", (e) => e.message);
+				const list = await tools.pi__control__plugins__list({}).then(() => "listed", (e) => e.message);
+				const turned = await tools.pi__control__plugins__switch({ plugins: ["pi.ssh"], on: false })
+					.then(() => "switched", (e) => e.message);
+				return { apply, restart, config, list, turned };
+			`)) as { apply: string; restart: string; config: string; list: string; turned: string };
+			for (const said of [refused.apply, refused.restart, refused.config, refused.list, refused.turned])
 				assert.match(said, /need Work on This device/, "no Work on This device: refused, saying so");
 		} finally {
 			await showDevice(true);
@@ -182,10 +225,89 @@ describe("the agents' apply and restart", () => {
 		);
 	});
 
+	it("reads the config files, checked, showing nothing of a value its file doesn't let show", async () => {
+		const marker = "SECRET-MARKER-c0nf1g";
+		await writeFile(
+			join(t.dataDir, "pi.json"),
+			JSON.stringify({ kinds: { "acme.unregistered": { value: { apiKey: marker }, lock: true } } }),
+		);
+		const read = (await script("return await tools.pi__control__plugins__config({ check: true });")) as {
+			files: {
+				name: string;
+				layers: { layer: string; leaves: { at: string; value?: unknown; present?: true }[] }[];
+			}[];
+			checked: boolean;
+		};
+		assert.equal(read.checked, true, "every file settled and every owner reported");
+		const pi = read.files.find(({ name }) => name === "pi.json")?.layers.find(({ layer }) => layer === "pi");
+		assert.deepEqual(pi?.leaves, [
+			{ at: "/kinds/acme.unregistered/value", present: true },
+			{ at: "/kinds/acme.unregistered/lock", value: true },
+		]);
+		const text = h
+			.results()
+			.filter(({ tool }) => tool === "codemode")
+			.at(-1)!.text;
+		assert.doesNotMatch(
+			`${text}${JSON.stringify(read)}`,
+			new RegExp(marker),
+			"no credential in the answer or its text",
+		);
+	});
+
 	it("refuses a restart where no supervisor runs the server, saying why", async () => {
 		const said = (await script(`
 			return { restart: await tools.pi__control__plugins__restart({}).then(() => "restarted", (e) => e.message) };
 		`)) as { restart: string };
 		assert.match(said.restart, /without a supervisor/, "an unsupervised restart refused, saying why");
+	});
+});
+
+describe("the agents' list and switch", () => {
+	it("lists a plugin with its switch and state, turns it off and on again", async () => {
+		await plugin("polls", "acme.polls");
+		await t.apply(context);
+		const listed = (await script(`
+			const { plugins } = await tools.pi__control__plugins__list({});
+			return { polls: plugins.find(({ name }) => name === "acme.polls") };
+		`)) as { polls?: { switch: unknown; state: string; origin: string } };
+		assert.deepEqual(listed.polls && { switch: listed.polls.switch, state: listed.polls.state }, {
+			switch: { kind: "free", on: true, from: "default" },
+			state: "loaded",
+		});
+		const off = (await script(`
+			return await tools.pi__control__plugins__switch({ plugins: ["acme.polls"], on: false });
+		`)) as { kind: string; switched: unknown };
+		assert.deepEqual(
+			{ kind: off.kind, switched: off.switched },
+			{
+				kind: "delivered",
+				switched: [{ plugin: "acme.polls", on: false }],
+			},
+		);
+		assert.equal((await lastCall("pi__control__plugins__switch"))?.status, "ok", "a delivered switch is no error");
+		assert.equal(await runs("polls"), false, "its code left the server");
+		const on = (await script(`
+			return await tools.pi__control__plugins__switch({ plugins: ["acme.polls"], on: true });
+		`)) as { kind: string };
+		assert.equal(on.kind, "delivered");
+		assert.equal(await runs("polls"), true, "its code runs again");
+	});
+
+	it("answers a refused switch as an error result, its refusal the value", async () => {
+		// Folders no built-in has: the same folder name in two roots is one Chord name, which the built-in's holds.
+		await plugin("acme-files", "acme.files");
+		await plugin("acme-notes", "acme.notes", ["acme.files"]);
+		await t.apply(context);
+		const refused = (await script(`
+			return await tools.pi__control__plugins__switch({ plugins: ["acme.files"], on: false });
+		`)) as { kind: string; refusals: unknown };
+		assert.deepEqual(refused, { kind: "refused", refusals: [{ kind: "also", off: ["acme.notes"], on: [] }] });
+		assert.equal(
+			(await lastCall("pi__control__plugins__switch"))?.status,
+			"error",
+			"a refused switch is an error result",
+		);
+		assert.equal(await runs("acme-files"), true, "nothing written for a refused switch");
 	});
 });

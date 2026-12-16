@@ -2,10 +2,48 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+
+- `Conversation.abort()` and `ConversationHandle.abort()` resolve with `ConversationAbortResult`, `{ withdrawn }` (they resolved with nothing): the queued inputs the abort withdrew (`WithdrawnInput`, each its `pi.inbox` item with its conversation), decided in the commit that marks the run, so a host hands them back to their senders without missing one that arrived while it prepared the abort (inputs kept with `onAbort: "keep"` are not among them). A type that declares a conversation's `abort` structurally as `Promise<void>` no longer matches. Only the abort copies the withdrawn items out of its commit; a failed run's withdrawal and an abort cascade copy nothing.
+
+### Added
+
+- `ToolRegistration.subject(args)`: a tool says what a call of it acts on, for a caller that lists its nested calls: a small object from the call's recorded final arguments, kept whole where the arguments are cut for display. A nested call that reached intent carries it as `NestedToolExecutionResult.subject`, whatever its ending; code mode keeps it in each row of `details.calls` (`CodemodeNestedCall.subject`). `write` and `edit` declare `{ path }`, so a script's writes keep their files after the run. `subject()` is pure and called once per settling attempt; only the committed result keeps a value. At most 1,024 characters of compact JSON: a longer subject, one that is not strict JSON, or a throw is dropped whole with a `subject_dropped` warning in the nested result and a report through `onReport`. Results stored before have none
+- Code mode parks while its script waits on nothing but parked nested calls (a call a gate holds for a person's answer, a call that sleeps on a signal; by the call's `pi.live` slot, `sleeping` or `waiting`): the VM stops, no outcome is written, and the call waits on those calls' tasks (policy `any`), so `wake()` is inactive and the process may exit. A wake replays the script from its journal and reattaches its calls by key; calls that ended while no VM ran are delivered first, in the order they ended (`endedAt`, then call ID). A script with `timeout_ms` parks beside a `pi.codemode.deadline` task, installed by `createCodemodeExtension()`, which ends it at its original deadline and is disarmed when the call decides its outcome; with only the code mode tool installed, a timed script does not park ([#12026](https://github.com/earendil-works/pi/issues/12026))
+- `recordUsage(tx, conversationId, bucket, key, usage)` is exported: a host adds spend that is no entry of its own (a prompt cache refresh) to a conversation's `pi.usage` as Durable records a response's
+- `onRunEnd(end, api, context)`, an observe-only generation hook: called once for every run's end, however it ended (`RunEnd`: `answered` with `answer` or `terminate`, and `cut` when the tasks it waited for after answering were stopped; or `unanswered` with `pi.live.runFailure`'s reason and detail), with the run's `first` and `last` entries and the generation that ended it. The process that published the ending commit calls it one microtask after that publication, before the commit's waits resolve and before any later run asks a hook; never awaited, a throw reported, nothing stored, so a crash right after the end loses the call (spec §8.8). A run held for its `afterRun` tasks keeps how it answered in `pi.live.run.afterRun.summary`
+- `HookApi.agent(context)`: a hook reads the conversation's agent as the asking task's phase resolved it (its offered `tools`, its `callable` tools, its extensions)
+
+### Changed
+
+- The `powershell` tool runs commands with `POWERSHELL_TELEMETRY_OPTOUT=1` unless `prepare` set it: PowerShell 7 (`pwsh`) skips its startup telemetry, which saves ~25 ms of the ~330 ms each `pwsh` command takes to start
+- A code mode script whose deadline passed while it did not run ends with "Script timed out: its deadline passed while it was not running." (was "... while it was interrupted."), followed by the calls it made, as a failed script lists them, and its `details` list them too (they were empty)
+- The `codemode` extension says how to reach a tool only scripts may call when the model calls it directly: such a call failed with the bare "Tool X is not available", and models make it, since the `codemode` section names those tools. Its `tool_unavailable` diagnostic now reads "Tool X is not available as a direct tool call: call it from a codemode script, as `await tools.X(args)`" while the model is offered code mode and not the tool
+- `DEFAULT_HARNESS_IDENTITY` sets `client: "pi-durable"`, so a Harness's model requests end their `User-Agent` in `pi-durable`. It overrides a `client` set on the `Models` identity; pass `HarnessOptions.identity.client` to set your own
+
+### Fixed
+
+- Fixed `ConversationTranscript` handing out new objects for items that did not change, so a UI keying a gap's state by its item lost it. A gap a window reached into across a hole in the entry IDs (its `before` inside the gap) was rebuilt at every later merge, docs-only values included. A range starting below the oldest held ID across a hole, and an empty window whose `before` moved on a transcript without entries, rebuilt the same items
+- Fixed `ConversationTranscript` gaps: an empty window at or before `newest` (an older value) no longer moves the transcript's start or opens gaps, so it can no longer drop the `earlier` marker, duplicate a gap, or put an earlier page after a gap. One run of missing entries is one gap: a gap ending at `newest` widens instead of a second one opening beside it. A gap no longer keeps IDs a window's `before` showed to hold none. A stale gap descriptor loads only a gap overlapping what it stood for, never a neighbour. Concurrent `fillGap()` calls resolving to the same start (`after`) share one load, even if a window changed the gap's upper bound while it was under way (the rest of a widened gap loads next); a gap whose start moved loads on its own. Learning that a gap misses fewer IDs (a window's `before` inside it) keeps its item, the items and the view
+- Fixed the `read`, `edit` and `write` tools dropping a leading `@` from paths, so `@types/global.d.ts` resolved to `types/global.d.ts` ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- Fixed the `read`, `edit` and `write` tools turning Unicode spaces in a path into plain ones, so a file whose name holds one could not be read or written: `会議　メモ.md` (U+3000) became `会議 メモ.md`. Paths are taken as written; `write` never rewrites the name, and `read` and `edit` try the path as written first, then its macOS variants (U+202F before AM/PM, NFD, a curly apostrophe), then the path with plain spaces and its variants, varying only the spelling given (a `file://` URL's decoded path), never the working folder. An entry named as written (also a folder or a dangling link) always wins; on a match by another spelling the messages and `edit`'s patch name it. `edit` now also finds those variants
+
+## [1.10.0] - 2026-12-11
+
+### Added
+
+- Pending namespaces: `ToolNamespace.pending` marks a namespace whose tools may still arrive (an MCP server connecting), and `Extension.namespaces` declares namespaces besides an extension's own and its tools'. Code mode lists a pending namespace without tools as connecting and lets a script call `<namespace>__<tool>` before it is registered, through `executeTool()`'s new `namespace` option (`NestedCallOptions`): the name resolves among the namespace's tools, also spelled otherwise, and the call runs, and hooks see it, under the tool's name; while the namespace is pending the call waits for the tool, a minute at most, then fails `tool_unavailable` saying whether the namespace is still connecting or has no such tool. `pi.tool` is version 5. `NestedToolExecutionResult.structured` says whether a nested result's `structuredOutput` is the tool's value
+
+## [1.9.1] - 2026-12-10
+
 ### Added
 
 - Optional `FileSystem.openFileSearch` (`FileSearch`, `FileSearchOptions`, `FileSearchResult`): a fuzzy search below a directory whose walk runs in the background while queries rank what it found so far, for completion
 - A tool may declare its own code-mode namespace (`ToolRegistration.namespace`), over its extension's: one extension can group its tools in several namespaces, such as one per MCP server
+
+### Changed
+
+- An untagged prompt section's (`tag: false`) key may be any non-empty text, such as a file's path; only a tagged section's key, which becomes its tag, must match `^[a-z][a-z0-9_-]*$`. An empty key is refused
 
 ## [1.9.0] - 2026-12-09
 
@@ -21,7 +59,6 @@
 - The `codemode` section starts with what the tools the model is offered resolve to in scripts when that is not their text (`` `tools.bash()` to `{ output, exitCode, ... }` ``), which their declarations do not say; without it, models guessed the shape and spent a script finding out
 - Code mode scripts that write a tool's name in another case or punctuation (`tools.Bash`) call the one tool it names
 - The `codemode` section lists each namespace in one line and names the other tools scripts can call, leaving out the tools the model is offered; `inlineBudget` defaults to 0, so tool declarations come from `api()` instead of the prompt. The `codemode` tool's description is about a third as long and tells the model to look up APIs with `api()` before first use. Description and section are pi-codemode's, shared with the coding agent
-- An untagged prompt section's (`tag: false`) key may be any non-empty text, such as a file's path; only a tagged section's key, which becomes its tag, must match `^[a-z][a-z0-9_-]*$`. An empty key is refused
 - Only the prompt sections and tools that changed are sent, in one `pi.system` entry, as the coding agent does (tools through pi-ai's `getToolStateChanges()`): a changed section keeps its place, while new sections, sections back after a removal and new or changed tools come after the others. Before, when the result would differ from the extensions' order (a section new before a shown one, a tool installed live and then a restart), preparation removed every section or tool and sent the whole prompt or tool set again (thousands of tokens kept in context, and a full prompt cache miss on providers without mid-conversation system messages). The same sections and tools in another order now send nothing. Between compactions the model may see them in the order they appeared; a compaction's baseline lists them in the extensions' order again ([ERNDL-1609](https://linear.app/earendil/issue/ERNDL-1609))
 
 ### Fixed

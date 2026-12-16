@@ -107,6 +107,15 @@ To hide those second entries, set `dedup-cache-models = true` in the preset file
 
 If the router disconnects, `/llama` shows **Retry** and **Close**. Retry reconnects and refreshes model state without replaying the interrupted operation.
 
+## Thinking levels
+
+Pi reads each model's thinking support from its chat template, through the router's `/props`:
+
+- If the template renders distinct reasoning effort levels, `/thinking` offers exactly those levels. Pi sends the choice as `reasoning_effort` in `chat_template_kwargs`, with `enable_thinking: true`, so a level also turns thinking on when the server or preset sets `reasoning = off`. Qwen3.8, for example, offers `low`, `medium`, and `xhigh`. Off sends `enable_thinking: false`, plus `reasoning_effort: "none"` when the template renders `none` as a level of its own. llama.cpp reports these levels in `chat_template_caps.reasoning_effort_levels` since [ggml-org/llama.cpp#31271](https://github.com/ggml-org/llama.cpp/pull/31271).
+- If the template reads only `enable_thinking`, or the server is too old to report levels, `/thinking` offers off and medium, which turn thinking off and on.
+
+Loaded and sleeping models report their template; asking does not wake a sleeping model. An unloaded model keeps the thinking levels Pi found while it last ran. A model that never ran since Pi first connected has no thinking levels until it is loaded and the catalog refreshes.
+
 ## Classification
 
 Decision models answer typed `choice`, `bool`, and `score` questions about JSON state, like TypeSafe's Jev models. The model reaches them from [`codemode`](cli.md#enable-codemode) scripts, and extensions through `ctx.modelRegistry.classify()`; see [Use decision models](models.md#use-decision-models). Pi lists llama.cpp models under the `classifier` model type in two ways:

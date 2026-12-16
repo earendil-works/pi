@@ -1,14 +1,14 @@
-// A `PickRow` (`rows.tsx`) at both widths, over a place's Opens with: on a desktop a menu of the values, on a phone a
-// small sheet titled by the row's label, one choice per value, the chosen one ✓, its own history entry (Back closes it
-// choosing nothing); a pick applies at once and closes it, the row then reading the value picked.
+// A `PickRow` (`rows.tsx`) in a browser at a phone's width (the desktop's menu on page stand-ins:
+// `pick-row.stand-ins.test.tsx`), over a place's Opens with: a small sheet titled by the row's label, one choice per
+// value, the chosen one ✓, its own history entry (Back closes it choosing nothing); a pick applies at once and closes
+// it, the row then reading the value stored.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
+import { paging } from "../../../test/test-app-page.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
-import { paging } from "./test-app-page.ts";
 
 const ROW = "[data-things-opens-with]";
 
@@ -16,7 +16,8 @@ const ROW = "[data-things-opens-with]";
 const OPTIONS = `[...document.querySelectorAll("[data-pick-option]")].map((option) => option.dataset.pickOption)`;
 
 describe("a pick row", { skip: BROWSER_SKIP }, () => {
-	for (const viewport of [DESKTOP, PHONE]) {
+	// The desktop's run: `pick-row.stand-ins.test.tsx`.
+	for (const viewport of [PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
 		it(`picks a value from ${viewport.phone ? "its sheet" : "its menu"}, applied at once (${form})`, async () => {
 			await paging(
@@ -26,20 +27,18 @@ describe("a pick row", { skip: BROWSER_SKIP }, () => {
 					await page.open(`/w/${pi}/${A}/settings`);
 					await browser.wait(`document.querySelector(${JSON.stringify(ROW)}) !== null`);
 					const opensWith = () =>
-						page.server.host.root(
-							async (ctx) =>
-								(
-									await (
-										await ctx.get(ThingsStore, {})
-									).workspaces.one.page({ workspace: ids.workspace(A) }, 1, ctx)
-								).items[0]?.opensWith,
-							context,
+						thingsStore(page.server.host, context).then(
+							async (store) => (await store.workspace(ids.workspace(A), context))?.opensWith,
 						);
 					const initial = await opensWith();
 					// The Share rows above it come in late, and the row is words alone until the Rename tick is known: pressed
 					// once they are drawn, it is a button and it is still.
 					await browser.wait(`document.querySelector("[data-things-share-row]") !== null`);
 					await browser.wait(`document.querySelector(${JSON.stringify(ROW)})?.tagName === "BUTTON"`);
+					// Below Global's things on a phone: brought into view before it is pressed.
+					await browser.evaluate(
+						`document.querySelector(${JSON.stringify(ROW)}).scrollIntoView({ block: "center" })`,
+					);
 					await browser.settled(ROW);
 					await browser.click(ROW);
 					await browser.wait(`${OPTIONS}.includes("app p4-test-app.global")`);

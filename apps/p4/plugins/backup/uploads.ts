@@ -1,17 +1,13 @@
-// The server's slot uploads for sessions' workers (`Uploads`, once per server), and the one owner of every write of a
-// session's slots at the target. Each session has a lane, one keyed queue: its `begin`s and the deletion's `drain`
-// run in it one at a time, in call order; and at most one current upload, which stays the session's from its `begin`
-// until its write settled, whatever ended it (`finish`, which marks it finishing and returns the target's answer;
-// `abort` or the idle drop, which abort its body and wait for the target's write to fail and clean up). A `begin`, at
-// its turn: refuses a session no longer in the World (`SESSION_GONE`), records it (`track`), ends the current upload's
-// ownership (an abandoned one aborted, a finishing one published) and waits for its write to settle, then opens the
-// owner's target (`openChoice`, checked at every upload) and streams the new slot's body through a `StreamedUpload`. So
-// a replacement worker sees the old finish's slot, and two writes of a session never run at once. The deletion
-// (`deletions.ts`) drains the lane before it deletes at the target: the removal commits before its `workspaceGone`, so
-// every later `begin` is refused, and nothing that began before is still writing. A lane holding nothing leaves the
-// map. `SessionBackup` (`server.ts`) is the door: the session comes from the worker.
+// The server's slot uploads for sessions' workers (`Uploads`, once per server): the one writer of sessions' slots.
+// Each session has a lane, one keyed queue: its `begin`s and the deletion's `drain` run in it one at a time, in call
+// order; and at most one current upload, the session's until its write settled, whatever ended it. A `begin` ends the
+// current upload's ownership and waits for its write to settle before streaming the new slot, so a replacement worker
+// sees the old finish's slot, and two writes of a session never run at once. The target is opened at every upload. A
+// lane holding nothing leaves the map. `SessionBackup` is the door: the session comes from the worker.
+//
+// The deletion drains the lane before it deletes at the target: the removal commits before its `workspaceGone`, so
+// every later `begin` is refused, and nothing that began before is still writing.
 
-import { randomUUID } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
 	bool,
@@ -31,8 +27,11 @@ import {
 	type Static,
 	str,
 	type TableItem,
+	uuidv7,
 } from "@earendil-works/p4/v1";
 import { type PutBatchResult, Things } from "@earendil-works/p4/v1/server";
+import type { TargetChoice } from "./contract.ts";
+import { messages } from "./messages.ts";
 import {
 	Begun,
 	CHUNK_BYTES,
@@ -43,11 +42,9 @@ import {
 	NO_TARGET,
 	PutResult,
 	SESSION_GONE,
-	type TargetChoice,
 	UNREACHABLE,
 	UploadId,
-} from "./contract.ts";
-import { messages } from "./messages.ts";
+} from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 import { StreamedUpload } from "./streamed-upload.ts";
@@ -176,7 +173,7 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 			// Answered without the body (the slot is taken, the history ends elsewhere), or failed before asking for it.
 			if (upload.answered) return { kind: "result", result: putResultOf(await upload.result) };
 			// An upload's id is made here.
-			const current: Current = { upload: randomUUID() as UploadId, streamed: upload, finishing: false };
+			const current: Current = { upload: uuidv7() as UploadId, streamed: upload, finishing: false };
 			lane.current = current;
 			const ended = () => {
 				if (lane.current !== current) return;

@@ -1,0 +1,56 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { envPathsOn, piFoldersOn, remoteToolsDir } from "../src/paths.ts";
+
+/** The layout's shared fixture (docs/paths.md), which the daemon's and p4's tests check too. */
+type Fixture = {
+	cases: {
+		name: string;
+		platform: NodeJS.Platform;
+		home: string;
+		env: Record<string, string>;
+		expect: {
+			pi: { config: string; data: string; state: string; cache: string };
+			env: { data: string; state: string };
+			tools: string;
+		};
+	}[];
+};
+
+const fixture = JSON.parse(readFileSync(new URL("../docs/platform-paths.json", import.meta.url), "utf8")) as Fixture;
+
+// Each case of the fixture: pi-env's folders exactly, and a Pi's folders one name below the family folder of their kind
+// (p4 checks the names below).
+for (const { name, platform, home, env, expect: expected } of fixture.cases)
+	describe(name, () => {
+		it("envPathsOn", () => {
+			expect(envPathsOn(platform, env, home)).toEqual({ ...expected.env, tools: expected.tools });
+		});
+
+		it("piFoldersOn", () => {
+			const folders = piFoldersOn(platform, env, home);
+			const separator = platform === "win32" ? "\\" : "/";
+			for (const kind of ["config", "data", "state", "cache"] as const) {
+				const path = expected.pi[kind];
+				expect(path.slice(0, folders[kind].length), kind).toBe(folders[kind]);
+				// "", the Pis' folder, the Pi's name.
+				expect(path.slice(folders[kind].length).split(separator), kind).toHaveLength(3);
+			}
+		});
+	});
+
+describe("remoteToolsDir", () => {
+	it.each<[string, Parameters<typeof remoteToolsDir>[0], string]>([
+		["macOS", { platform: "darwin", home: "/Users/ada" }, "/Users/ada/Library/Application Support/Pi/Tools"],
+		["Linux", { platform: "linux", home: "/home/ada" }, "/home/ada/.local/share/pi/tools"],
+		["Android", { platform: "android", home: "/h" }, "/h/.local/share/pi/tools"],
+		["Windows", { platform: "windows", home: "C:\\Users\\ada" }, "C:\\Users\\ada\\AppData\\Local\\Pi\\Tools"],
+		[
+			"Windows, LOCALAPPDATA",
+			{ platform: "windows", home: "C:\\Users\\ada", dataHome: "D:\\Local" },
+			"D:\\Local\\Pi\\Tools",
+		],
+	])("%s", (_name, remote, tools) => {
+		expect(remoteToolsDir(remote)).toBe(tools);
+	});
+});

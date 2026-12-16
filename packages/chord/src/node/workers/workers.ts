@@ -1,7 +1,8 @@
 // The workers component (slice 10 §3, §4; decision "Slice 10's points"): a forked worker process per address of one
 // host kind, started on demand by the route it owns, stopped when idle, never restarted by itself (R2): a crash, a
-// `fatal` or a failed start leaves the address failed until `retry` or a rollout. A running worker's lost link is a
-// stop its holders start a new worker after, once a minute (decision "A lost worker link is recovered from"). A stop
+// `fatal` or a failed start leaves the address failed until `retry` or a rollout. A running worker's lost link (this
+// side's close, or the child's own: an exit 0 nobody asked for) is a stop its holders start a new worker after, once
+// a minute (decision "A lost worker link is recovered from"). A stop
 // asked while a start runs is that start's: the link the route refuses for the suspension, or a child that dies before
 // it returned one, ends as the stop, never as a failure.
 // Per address, a child's events are recorded on that child as they happen; starts and stops run one after another.
@@ -9,7 +10,8 @@
 // link's work ended"): no call of an exited worker runs, and no change it made lands, once `state` says it is gone.
 // Every worker is forked from the kind's worker base, bundled once by `build` (the kit: right after the server
 // listens; a start waits for it, and fails when it did not build; decision "Workers start from the base code the server
-// booted with").
+// booted with"), or taken from a test harness's build memo (decision "A build memo for test harnesses": one bundle for
+// every workers component of the process with that entry and those conditions, each writing it into its own directory).
 
 import type { Context } from "../../context/index.ts";
 import { awaitWithContext, BACKGROUND_CONTEXT, withAbortSignal } from "../../context/index.ts";
@@ -24,7 +26,9 @@ import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "../plugins/base-inputs.ts";
 import type { Plugins, RolloutHost, RolloutStep } from "../plugins/plugins.ts";
 import type { PluginScript } from "../plugins/runtime.ts";
-import { buildWorkerBase, type WorkerBase } from "./base.ts";
+import type { BuildMemo } from "../surfaces/build-memo.ts";
+import { conditionsOf } from "../surfaces/bundle.ts";
+import { bundleWorkerBase, type WorkerBase, type WorkerBundle, workerBaseOf } from "./base.ts";
 import {
 	type CrossedError,
 	type CrossedReport,
@@ -53,6 +57,12 @@ export type WorkersOptions<P extends Principal, K extends KindShape> = {
 	 * the same between starts lets Node's compile cache know them; none: a new temporary directory.
 	 */
 	readonly baseDir?: string;
+	/**
+	 * Worker bases kept across the workers components of the process: a test harness's `BuildMemo` (from
+	 * `@earendil-works/chord/surfaces`; decision "A build memo for test harnesses"); none: the base is built for this
+	 * component.
+	 */
+	readonly memo?: BuildMemo;
 	/**
 	 * Node's compile cache for the workers (`NODE_COMPILE_CACHE` in their environment unless `env` sets it): forks load
 	 * the base and the packages it imports from compiled code; none: the server's environment decides.
@@ -314,6 +324,8 @@ type Routed = {
 	recovering: readonly PluginScript[] | undefined;
 	/** When it last recovered from a lost link (`#recovers`). */
 	recovered: number | undefined;
+	/** Keeps it for the minute after that recovery, also with nothing else to keep it for; then it may go. */
+	keep: ReturnType<typeof setTimeout> | undefined;
 };
 
 /** What a start may take from the app's start hook until `started` (the hook, fork, lock, connect): 60 s. */
@@ -404,11 +416,10 @@ class WorkersComponent implements Workers<HostKind> {
 
 	/** The worker base's build, started once. */
 	#built(): Promise<Base> {
-		const { entry, execArgv = [], baseDir } = this.#options;
-		this.#building ??= buildWorkerBase(entry, execArgv, baseDir)
+		this.#building ??= this.#bundle()
 			.then(
 				// Nothing is written until a fork (`file()`): a build that ends after the close touches no file.
-				(base): Base => ({ kind: "built", base }),
+				(bundle): Base => ({ kind: "built", base: workerBaseOf(bundle, this.#options.baseDir) }),
 				(error: unknown): Base => ({ kind: "failed", error }),
 			)
 			.then((outcome) => {
@@ -416,6 +427,15 @@ class WorkersComponent implements Workers<HostKind> {
 				return outcome;
 			});
 		return this.#building;
+	}
+
+	/** The worker base's bundle: a new build, or the harness's memo's (a close ends the wait for another's build). */
+	#bundle(): Promise<WorkerBundle> {
+		const { entry, execArgv = [], memo } = this.#options;
+		// The entry as the app gave it: esbuild resolves it (a directory's `/`, a package specifier), as without a memo.
+		const request = { entry, conditions: conditionsOf(execArgv) };
+		const build = () => bundleWorkerBase(request);
+		return memo === undefined ? build() : memo.workerBase(request, build, this.#closingContext);
 	}
 
 	/**
@@ -483,6 +503,10 @@ class WorkersComponent implements Workers<HostKind> {
 		if (!this.#closing.signal.aborted) this.#closing.abort(closed());
 		clearInterval(this.#idleTimer);
 		this.#idleTimer = undefined;
+		for (const routed of this.#addresses.values()) {
+			clearTimeout(routed.keep);
+			routed.keep = undefined;
+		}
 		// Each stop, then what its address queued behind it.
 		const stops = [...this.#addresses.values()].map((routed) =>
 			this.#enqueue(routed, () => this.#stop(routed)).then(() => routed.queue),
@@ -517,6 +541,7 @@ class WorkersComponent implements Workers<HostKind> {
 				starting: undefined,
 				recovering: undefined,
 				recovered: undefined,
+				keep: undefined,
 			};
 			this.#addresses.set(address.key, routed);
 		}
@@ -545,9 +570,10 @@ class WorkersComponent implements Workers<HostKind> {
 		if (routed.starting === starting) routed.starting = undefined;
 	}
 
-	/** Forgets an address with no operation, no child and no failure. */
+	/** Forgets an address with no operation, no child, no failure and no recovery within the last minute. */
 	#forget(routed: Routed): void {
-		if (routed.pending === 0 && routed.child === undefined && routed.failure === undefined) {
+		const { pending, child, failure, keep } = routed;
+		if (pending === 0 && child === undefined && failure === undefined && keep === undefined) {
 			this.#addresses.delete(routed.address.key);
 		}
 	}
@@ -767,14 +793,20 @@ class WorkersComponent implements Workers<HostKind> {
 	}
 
 	/**
-	 * `child` exited, its link closed before this was told (`WorkerProcess`): what it sent and was not handled yet is
-	 * dropped and the calls it made are aborted, so a transaction of theirs not yet at its commit is refused. Its
-	 * waiters end now; its exit is published (`#left`) once the commits queued in the server's store before now
-	 * settled (the only changes of its calls that can still land: a queued commit ignores its caller's abort). Until
-	 * then `state` still shows it, and its address's next start waits (`gone`).
+	 * `child` exited, its link closed before this was told (`WorkerProcess`); a running child's exit 0 nobody asked for
+	 * is a lost link. What it sent and was not handled yet is dropped and the calls it made are aborted, so a transaction
+	 * of theirs not yet at its commit is refused. Its waiters end now; its exit is published (`#left`) once the commits
+	 * queued in the server's store before now settled (the only changes of its calls that can still land: a queued
+	 * commit ignores its caller's abort). Until then `state` still shows it, and its address's next start waits
+	 * (`gone`).
 	 */
 	#exited(routed: Routed, child: Child, exit: Exit): void {
 		clearTimeout(child.grace);
+		// A running child exits 0 unasked once its link is gone by its own close (its heartbeat found the server silent;
+		// `workerMain` shuts down at its parent's disconnect), whether or not that close was told before its exit (a
+		// stalled server meets both at once): a lost link too. So is any other exit 0 nobody here asked for: a `SIGTERM`
+		// or `SIGINT` someone sent it (`workerMain` handles them and exits 0), the app's own `process.exit(0)`.
+		if (!child.stopping && child.status === "running" && exit.code === 0) child.cause ??= lostLink(child);
 		// Read now: what its events recorded up to its exit.
 		const clean = child.stopping && child.cause === undefined;
 		const cause: Cause = child.cause ?? { error: exitError(routed.address, exit, child) };
@@ -828,6 +860,14 @@ class WorkersComponent implements Workers<HostKind> {
 		const now = Date.now();
 		if (routed.recovered !== undefined && now - routed.recovered < RECOVERY_WINDOW) return false;
 		routed.recovered = now;
+		// Its record stays for the minute, also once nobody holds it: a hold within it is bound by this recovery too.
+		clearTimeout(routed.keep);
+		routed.keep = setTimeout(() => {
+			routed.keep = undefined;
+			this.#forget(routed);
+		}, RECOVERY_WINDOW);
+		// It keeps no process alive.
+		routed.keep.unref();
 		return true;
 	}
 

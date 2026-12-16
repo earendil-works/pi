@@ -1,30 +1,36 @@
-// The corner button (decision 64): a view that takes the whole page (`area: "page"`) keeps one button no view can
-// hide, with Home (no π is drawn there), the app switcher's apps and the account's entries: a menu on a wide viewport (`DesktopCorner`),
-// the apps sheet on a phone (`PhoneCorner`). The frame mounts one of the two by the viewport, so the sheet's history
-// entry goes with the phone's button when the viewport widens (no sheet stays open unseen). A failed Sign out shows
-// under Sign out, in the menu on a wide viewport (it stays open), in the sheet on a phone.
+// The corner button: a whole-page view (`area: "page"`, no bar) keeps one button no view can hide, with Home.
+// The frame mounts the menu or the phone's sheet by the viewport, so the sheet's history entry goes with the phone's
+// button when the viewport widens (no sheet stays open unseen).
 
-import { IconButton, Menu } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import {
+	Apps,
 	CheckIcon,
 	homePath,
+	Menu,
 	MenuIcon,
-	navigate,
-	type PageShown,
+	PersonIcon,
 	PiMark,
-	useAction,
+	ShapesIcon,
+	useLinkHref,
 	useMessages,
 	useMessageText,
 	usePopup,
+	useRegistry,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { AccountItems } from "./account-menu.tsx";
+import { type PageShown, useModalRouteHref } from "@earendil-works/p4/v1/web/kit";
+import { MeModalRoute } from "./contract.web.ts";
 import styles from "./corner-button.module.css";
 import { messages } from "./messages.ts";
 import { AppsSheet } from "./page-sheets.tsx";
-import { useSwitcher } from "./switcher.ts";
+import { PLUGINS_PAGE, useOwner } from "./plugins-chip.tsx";
+import { useSwitcherEntries } from "./switcher.ts";
 
-/** The corner button on a phone: it opens the apps sheet (Home, the apps, the account's entries). */
+/**
+ * The corner button on a phone: it opens the apps sheet (Home, the apps, the person's own modal route, an owner's
+ * Plugins).
+ */
 export function PhoneCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
@@ -46,17 +52,22 @@ export function PhoneCorner({ page }: { readonly page: PageShown }) {
 	);
 }
 
-/** The corner button on a wide viewport: a menu of Home, the apps (the drawing one ✓) and the account's entries. */
+/**
+ * The corner button on a wide viewport: a menu of Home, the apps (the drawing one ✓), the person's own modal route over
+ * the page shown and an owner's Plugins (the Plugins page is no listed app).
+ */
 export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const switcher = useSwitcher(page);
-	const action = useAction();
+	const entries = useSwitcherEntries(page, useRegistry(Apps));
+	const href = useLinkHref();
+	const modalRouteHref = useModalRouteHref();
 	const popup = usePopup();
-	const drawing = page.kind === "app" ? page.app.app : undefined;
+	const drawing = page.kind === "app" ? page.app.id : undefined;
+	const owner = useOwner();
 	return (
 		<div className={styles.corner}>
-			<Menu.Root {...popup}>
+			<Menu.Root popup={popup}>
 				<Menu.Trigger
 					data-corner-button="desktop"
 					render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}
@@ -67,27 +78,47 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 					<Menu.Positioner align="end" sideOffset={4}>
 						<Menu.Popup data-corner-popup="">
 							<Menu.Group>
-								<Menu.Item
+								<Menu.LinkItem
+									closeOnClick
 									data-switcher-home=""
+									href={href(homePath([]))}
 									icon={<PiMark size={16} />}
-									onClick={() => navigate(homePath([]))}
 								>
 									{t("home")}
-								</Menu.Item>
-								{switcher.entries.map((entry) => (
-									<Menu.Item
-										data-switcher-app={entry.app.app}
-										endAdornment={entry.app.app === drawing ? <CheckIcon /> : undefined}
-										icon={<entry.app.Icon />}
-										key={entry.app.app}
-										onClick={() => navigate(entry.path)}
+								</Menu.LinkItem>
+								{entries.map((entry) => (
+									<Menu.LinkItem
+										aria-current={entry.app.id === drawing ? "page" : undefined}
+										closeOnClick
+										data-switcher-app={entry.app.id}
+										endAdornment={entry.app.id === drawing ? <CheckIcon /> : undefined}
+										href={entry.href}
+										icon={<entry.app.icon />}
+										key={entry.app.id}
 									>
 										{text(entry.app.title)}
-									</Menu.Item>
+									</Menu.LinkItem>
 								))}
 							</Menu.Group>
 							<Menu.Separator />
-							<AccountItems action={action} />
+							<Menu.LinkItem
+								closeOnClick
+								data-account-me=""
+								href={modalRouteHref(MeModalRoute)}
+								icon={<PersonIcon />}
+							>
+								{t("me")}
+							</Menu.LinkItem>
+							{owner ? (
+								<Menu.LinkItem
+									closeOnClick
+									data-corner-plugins=""
+									href={href(PLUGINS_PAGE)}
+									icon={<ShapesIcon />}
+								>
+									{t("plugins")}
+								</Menu.LinkItem>
+							) : null}
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>

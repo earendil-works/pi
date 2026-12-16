@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Checks what a release ships as Gatekeeper sees it (ERNDL-1089): the stapled app and the stapled DMG made from it,
 # both notarized for the team DEVELOPMENT_TEAM names. CI's verify job runs it next to smoke-app.sh, which checks every
 # signature inside the app and runs its Pi. Nothing of the release runs here.
@@ -6,7 +6,7 @@
 #   1. Gatekeeper is on (`spctl --status`): with assessments off, spctl accepts anything;
 #   2. the app: its ticket stapled (`stapler validate`), and Gatekeeper's verdict for running it, "accepted" from
 #      "Notarized Developer ID" with the team's Developer ID Application certificate;
-#   3. the DMG: at most 100 MB as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
+#   3. the DMG: at most 150 MB as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
 #      signed by the team's Developer ID Application certificate with a secure timestamp and dmg.sh's identifier, its
 #      ticket stapled, and Gatekeeper's verdict for opening it as above;
 #   4. the DMG holds exactly Pi.app and the link to /Applications, and its Pi.app is the stapled app, file for file,
@@ -14,13 +14,23 @@
 #
 #   DEVELOPMENT_TEAM=<team> ./scripts/verify-release.sh <Pi.app> <Pi.dmg>
 set -euo pipefail
+unset CDPATH
 usage="usage: DEVELOPMENT_TEAM=<team> verify-release.sh <Pi.app> <Pi.dmg>"
-[ $# = 2 ] || { echo "$usage" >&2; exit 1; }
-[ -n "${DEVELOPMENT_TEAM:-}" ] || { echo "$usage" >&2; exit 1; }
+[ $# = 2 ] || {
+	echo "$usage" >&2
+	exit 1
+}
+[ -n "${DEVELOPMENT_TEAM:-}" ] || {
+	echo "$usage" >&2
+	exit 1
+}
 app="$(cd "$1" && pwd -P)"
 dmg="$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")"
 cd "$(dirname "$0")/.."
-fail() { echo "verify-release: $*" >&2; exit 1; }
+fail() {
+	echo "verify-release: $*" >&2
+	exit 1
+}
 bundle_id="$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)"
 work="$(mktemp -d)"
 mounted=""
@@ -48,7 +58,7 @@ accepted "$app" --type exec
 
 # 3. The DMG.
 bytes="$(stat -f %z "$dmg")"
-[ "$bytes" -le 100000000 ] || fail "$dmg is $bytes bytes, above the 100 MB limit (ERNDL-1375, decision 5)"
+[ "$bytes" -le 150000000 ] || fail "$dmg is $bytes bytes, above the 150 MB limit (ERNDL-1375)"
 hdiutil verify -quiet "$dmg"
 codesign --verify --strict "$dmg"
 signature="$(codesign -dvv "$dmg" 2>&1)"

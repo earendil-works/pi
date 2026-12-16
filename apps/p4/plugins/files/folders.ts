@@ -1,99 +1,84 @@
-// The folders the Files pane has listed, by full path (`useFolders`): each folder's entries as the machine answers them
-// through `Files.entries`, a page at a time (folders first, then by name), its later pages appended at More; read
-// again from its first page after an upload landed in it. An answer for a folder read again since (a reload, or the
-// pane gone) is dropped.
+// A folder's entries as a pane or a picker shows them (`useListings`): one `FolderListing` held per folder shown, its
+// hidden entries left out unless the person shows them (`ShowHidden`, one choice for every listing on the page; a
+// change holds each folder anew, which the server reads again). More widens the list's window, no read. A failed read
+// is never an empty folder.
 
-import { BACKGROUND_CONTEXT, type Reference, withAbortSignal } from "@earendil-works/p4/v1";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { FileEntry, Files, FilesCursor } from "./contract.ts";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type Hold, type PlainAccess, useHeldEach, usePageSlot, useScreenId } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
+import { type FolderEntry, FolderListing } from "./contract.ts";
+import { useFailureText } from "./failure-text.ts";
+import { ShowHidden } from "./hidden-files.tsx";
 
-/** A folder's listing as the pane shows it. */
-export type Listing =
+/** What a listing reads: its entries and how its read stands, in its hold's first answer. */
+const READ = ["entries", "status"] as const;
+
+/** What a listing's controls call: `more` and `refresh`. */
+export type ListingCalls = PlainAccess<typeof FolderListing>;
+
+/**
+ * What a folder's listing shows now: loading; why not (`calls` for its Retry, none where reading again can't help: the
+ * reader kept out, the object broken); or its rows, with More while the list goes on.
+ */
+export type FolderView =
 	| { readonly kind: "loading" }
+	| { readonly kind: "failed"; readonly text: string; readonly calls: ListingCalls | undefined }
 	| {
 			readonly kind: "listed";
-			readonly entries: readonly FileEntry[];
-			readonly next?: FilesCursor;
-			/** Whether its next page is being read. */
+			readonly rows: readonly FolderEntry[];
 			readonly more: boolean;
-	  }
-	| { readonly kind: "failed"; readonly error: unknown };
+			readonly calls: ListingCalls;
+	  };
 
-/** The listed folders and how to read them. */
-export type Folders = {
-	readonly listings: ReadonlyMap<string, Listing>;
-	/** Reads folder `path` from its first page unless it is listed or being read. */
-	open(path: string): void;
-	/** Reads folder `path`'s next page. */
-	more(path: string): void;
-	/** Reads folder `path` again from its first page (an upload landed in it; a Retry). */
-	reload(path: string): void;
-};
+/** One folder shown: its full path and what its listing shows. */
+export type Shown = { readonly path: string; readonly view: FolderView };
 
-/** The folders of machine `files` the pane lists (see the file's head). */
-export function useFolders(files: Reference<typeof Files>): Folders {
-	const [listings, setListings] = useState<ReadonlyMap<string, Listing>>(new Map());
-	// Each folder's read: a newer one (or the pane's end) drops an older one's answer.
-	const reads = useRef(new Map<string, AbortController>());
-	useEffect(() => {
-		const all = reads.current;
-		return () => {
-			for (const read of all.values()) read.abort();
-		};
-	}, []);
-	const set = useCallback((path: string, listing: Listing) => {
-		setListings((shown) => new Map(shown).set(path, listing));
-	}, []);
-	const read = useCallback(
-		(path: string, after: FilesCursor | undefined, before: readonly FileEntry[]) => {
-			reads.current.get(path)?.abort();
-			const aborted = new AbortController();
-			reads.current.set(path, aborted);
-			files
-				.entries(
-					{ path, ...(after === undefined ? {} : { after }) },
-					withAbortSignal(aborted.signal, BACKGROUND_CONTEXT),
-				)
-				.then(
-					(page) => {
-						if (aborted.signal.aborted) return;
-						const entries = [...before, ...page.entries];
-						set(
-							path,
-							page.next === undefined
-								? { kind: "listed", entries, more: false }
-								: { kind: "listed", entries, next: page.next, more: false },
-						);
-					},
-					(error: unknown) => {
-						if (!aborted.signal.aborted) set(path, { kind: "failed", error });
-					},
-				);
-		},
-		[files, set],
+/**
+ * Folders `paths` of machine `machine` from `workspace` as this screen lists them (only their folders with `folders`;
+ * hidden entries as the person's `ShowHidden` says), in order: one array while every listing is the same.
+ */
+export function useListings(
+	workspace: WorkspaceId,
+	machine: MachineId,
+	paths: readonly string[],
+	folders: boolean,
+): readonly Shown[] {
+	const screen = useScreenId();
+	const failureText = useFailureText();
+	const [hidden] = usePageSlot(ShowHidden);
+	const params = useMemo(
+		() => paths.map((path) => ({ workspace, machine, path, folders, hidden, screen })),
+		[workspace, machine, paths, folders, hidden, screen],
 	);
-	const reload = useCallback(
-		(path: string) => {
-			set(path, { kind: "loading" });
-			read(path, undefined, []);
-		},
-		[read, set],
+	const listings = useHeldEach(FolderListing, params, READ);
+	return useMemo(
+		() => paths.map((path, at) => ({ path, view: viewOf(listings[at] ?? LOADING, failureText) })),
+		[paths, listings, failureText],
 	);
-	const open = useCallback(
-		(path: string) => {
-			const shown = listings.get(path);
-			if (shown === undefined || shown.kind === "failed") reload(path);
-		},
-		[listings, reload],
-	);
-	const more = useCallback(
-		(path: string) => {
-			const shown = listings.get(path);
-			if (shown?.kind !== "listed" || shown.next === undefined || shown.more) return;
-			set(path, { ...shown, more: true });
-			read(path, shown.next, shown.entries);
-		},
-		[listings, read, set],
-	);
-	return { listings, open, more, reload };
+}
+
+const LOADING = { kind: "loading" } as const;
+
+/** What `listing` shows (see `FolderView`). */
+function viewOf(
+	listing: Hold<typeof FolderListing, typeof READ>,
+	failureText: ReturnType<typeof useFailureText>,
+): FolderView {
+	switch (listing.kind) {
+		case "loading":
+			return LOADING;
+		case "unavailable":
+			return { kind: "failed", text: listing.why ?? "", calls: undefined };
+		case "failed":
+			return { kind: "failed", text: listing.error, calls: undefined };
+		case "ready": {
+			const { entries, status } = listing.held.data;
+			const calls = listing.held.plain;
+			if (status.kind === "failed") return { kind: "failed", text: failureText(status), calls };
+			// Rows in: shown; none yet, read: an empty folder; none yet, reading: loading.
+			if (entries.rows.length === 0 && status.kind === "reading") return LOADING;
+			return { kind: "listed", rows: entries.rows, more: entries.moreAfter, calls };
+		}
+	}
 }

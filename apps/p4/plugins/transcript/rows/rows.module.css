@@ -1,14 +1,16 @@
 /*
- * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height), a run's line around Elanor's Ticker
- * (its words' parts, as Elanor's agent-activity example sets them), an answer's prose and its foot (Ramiz's 4d05188c9,
- * max-roam's `chat.module.css`), a thought and a tool call's card in an open run (its line, its detail). Elanor's
- * tokens only.
+ * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height, a failed load's words and Retry too),
+ * a run's line around Elanor's Ticker (its words' parts, as Elanor's agent-activity example sets them; its working comet), an answer's
+ * prose and its foot (Ramiz's 4d05188c9, max-roam's `chat.module.css`; in its run's line's place when alone), a thought
+ * as a row of its own, a standalone tool call's card (its line, its detail), what calls made for the reader under
+ * their heading. Elanor's tokens only.
  */
 
 .edge {
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
 	block-size: 32px;
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
@@ -16,16 +18,34 @@
 }
 
 /*
- * A run's line (no box of its own: its words start where the transcript's text starts, and the Ticker's fill under the
- * pointer reaches past each end into the column's padding, as p3's hangs out of the text's edge). The fill fills the
- * column's padding (`--column-padding`, the list's) and stops at its edge: Elanor's own hang, 16 px, is wider than the
- * column's 12 px and made the list wider than its pane (a sideways scroll bar on a phone). A step's verb is stressed,
- * as in Elanor's agent-activity example.
+ * A going run's comet (`WorkingMark`), at the start of its line in the place of the steps' icons (hidden while it
+ * shows), as far from the words as an icon: the Line's gap is wider than an item's icon gap, so its end margin takes
+ * back the difference.
  */
-.line::before {
-	inset-inline: calc(-1 * var(--column-padding));
+.working {
+	display: inline-flex;
+	flex: none;
+	margin-inline-end: calc(var(--semantic-dimension-space-gap-small) - var(--semantic-dimension-space-gap-medium));
 }
 
+.working + * :where([data-semantic]) > svg {
+	display: none;
+}
+
+/*
+ * A run's, a step's or a thought's line (Elanor's Ticker): its fill reaches past its text as far as the transcript's
+ * column has room, 16px, 12px in a narrow column (Max's Ticker spec, its narrow reach), an Elanor gap: Elanor's line
+ * always reaches 16px. Outside a column (no `--transcript-column-padding`), Elanor's reach.
+ */
+.line {
+	--line-reach: var(--transcript-column-padding, var(--semantic-dimension-space-padding-x-large));
+}
+
+.line::before {
+	inset-inline: calc(-1 * min(var(--semantic-dimension-space-padding-x-large), var(--line-reach)));
+}
+
+/* A step's verb is stressed, as in Elanor's agent-activity example. */
 .verb {
 	font-weight: var(--semantic-font-weight-ui-selected);
 }
@@ -53,6 +73,23 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* A thought as a row of its own (detail 3 and 4): its line, then the whole of it while open; the chevron points up. */
+.thoughtRow {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.fold {
+	transition: transform var(--semantic-transition-movement-disclosure);
+}
+
+[data-panel-open] .fold {
+	transform: rotate(180deg);
 }
 
 .card {
@@ -61,6 +98,8 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 	padding-inline-start: var(--semantic-dimension-space-padding-large);
 	min-inline-size: 0;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .cardHead {
@@ -96,15 +135,21 @@
 	min-inline-size: 0;
 }
 
-.cardCaption {
-	margin: 0;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
+.failure {
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* No press travel on a message's bubble while a press opens nothing (Ramiz's, p3: the message menu is a later step). */
 .bubble {
 	--semantic-dimension-travel-press: 0;
+}
+
+.saidText,
+.agentText,
+.saidTime {
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* Keeps the message's line breaks; the bubble sets the font and wraps long words. */
@@ -117,10 +162,15 @@
  * The agent's answer (`AnswerRow`), Markdown in an article of its own. Elanor sets paragraphs and headings to
  * `text-wrap: pretty`, which Safari applies to the whole paragraph (lines end early, and a streaming answer's lines
  * shift); Chromium only mends the last lines. `overflow-wrap: anywhere` breaks a long word or address instead of
- * widening the column, also in parts that inherit it (a table's cells).
+ * widening the column. Table cells use normal breaks (including after / or - in paths); a table too wide
+ * for the column scrolls sideways instead.
  */
 .answer {
 	overflow-wrap: anywhere;
+}
+
+.answer :is(th, td) {
+	overflow-wrap: normal;
 }
 
 .answer :is(p, h1, h2, h3, h4, h5, h6) {
@@ -128,8 +178,50 @@
 }
 
 /*
+ * A turn's answer with nothing before it, where its run's line waited (Max's Ticker spec, "An answer in its place"): at
+ * least the line's height, so nothing below moves when the one takes the other's place, its first line in the middle
+ * of that height, where the line's words were (`1lh`: the first block's own line height).
+ */
+.alone {
+	position: relative;
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
+.alone [data-transcript-markdown] > :first-child {
+	padding-block-start: calc((var(--semantic-dimension-size-large) - 1lh) / 2);
+}
+
+/* Arriving while its line was on screen, it fades in over a copy of the line fading out (`Handover`). */
+.alone[data-handover] > :not(.handover) {
+	animation: arrive var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function) backwards;
+}
+
+.handover {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	pointer-events: none;
+	animation: leave var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function) forwards;
+}
+
+@keyframes arrive {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes leave {
+	to {
+		opacity: 0;
+	}
+}
+
+/*
  * Below a finished answer: actions at the start, time at the end. 16px above to the icons, so the line reads as the
- * answer's foot, not its last line (the button is 4px taller than its icon at either end).
+ * answer's foot, not its last line (the button is 4px taller than its icon at either end). After an answer written in,
+ * it fades in once the last letter shows (`data-arrived`).
  */
 .answerFoot {
 	display: flex;
@@ -138,6 +230,11 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	margin-block-start: var(--semantic-dimension-space-padding-large);
 	color: var(--semantic-color-icon-secondary);
+}
+
+.answerFoot[data-arrived] {
+	animation: arrive var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function) backwards;
 }
 
 /* Icons 8px apart, one small group: the gap subtracts what each button adds around its icon, so the buttons touch. */
@@ -155,13 +252,16 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 	white-space: nowrap;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /*
  * On a touch screen each action is a finger's target, 48 px square (Elanor's x-large, as the other bars' buttons), its
  * icon at the interface's size (20 px: a quiet button's 16 px reads too small under a finger). The targets stand side
  * by side, never over each other; the first icon stays at the line's start, the targets overhanging the room before
- * it and above and below.
+ * it and above and below; before it no further than the transcript's column has room (12px in a narrow one, the icon
+ * then 2px in).
  */
 @media (pointer: coarse) {
 	.answerFoot {
@@ -171,10 +271,12 @@
 	.answerActions {
 		--answer-icon: var(--semantic-dimension-size-icon);
 		--answer-overhang: calc((var(--answer-icon) - var(--semantic-dimension-size-x-large)) / 2);
+		/* The room before the line: the column's padding; outside a column, the whole overhang. */
+		--answer-room: var(--transcript-column-padding, calc(-1 * var(--answer-overhang)));
 
 		gap: 0;
 		margin-block: var(--answer-overhang);
-		margin-inline-start: var(--answer-overhang);
+		margin-inline-start: max(var(--answer-overhang), -1 * var(--answer-room));
 	}
 
 	.answerActions > * {
@@ -200,4 +302,25 @@
 
 .agentText[data-truncated]:not([data-expanded]) {
 	max-block-size: 4lh;
+}
+
+/* What calls made for the reader: one below the other, at the start side, as wide as a bubble at most (the spec's). */
+.results {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: min(100%, 32rem);
+}
+
+/* The results' heading: quiet, as the answer's foot and a step's extras are. */
+.resultsHeading {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* A drawn input's body (a page's send): the renderer's own content inside the bubble, as wide as the bubble lets it. */
+.drawnBody {
+	min-inline-size: 0;
 }

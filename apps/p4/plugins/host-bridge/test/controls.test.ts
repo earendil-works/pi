@@ -44,7 +44,7 @@ describe("the control under the pointer", { skip: BROWSER_SKIP }, () => {
 			await app.open(areas(DESKTOP.width));
 			await app.ready();
 			assert.equal(await app.answers(), 0, "nothing before the app's pointer");
-			const menu = await browser.box("[data-account-menu]");
+			const menu = await browser.box("[data-account]");
 			const at = { x: Math.round(menu.x + menu.width / 2), y: Math.round(menu.y + menu.height / 2) };
 			const box = {
 				x: Math.floor(menu.x),

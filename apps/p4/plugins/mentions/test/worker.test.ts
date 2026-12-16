@@ -1,20 +1,24 @@
 // The mentions plugin on a session's worker (ERNDL-1496): a send's mentions expanded as the agent and placed after the
 // said text (`Expansion` through `AgentConversation.submit`), and the composer's `check` (`Mentions`). Pins: a sent
 // input stores each mention's place in the said text, its block count and outcome, and the model reads the sender
-// block, the said text and the expansions in order; a mention the agent can't read expands to no id and no content
-// (the hard rule); a grant withdrawn after `check` expands unavailable; each mention read gets its share of the input's
+// block, the said text and the expansions in order; every block carries its subject's ids, also one the agent can't
+// read, which expands to its ids and no content; a grant withdrawn after `check` expands unavailable; each mention read gets its share of the input's
 // bytes (all cut, the input's total within its budget, the blocks' own text counted); a mention past the first 20 is
-// `over` without ids; a mention not read by the send's deadline (`READY_MS` from the submit) fails and the rest are
+// `over` with its ids; a mention not read by the send's deadline (10 s from the submit) fails and the rest are
 // sent; a type's error is reported and the model reads a fixed reason, a type's `forbidden` is unavailable; text is cut
 // by lines across a mention's blocks and by UTF-8 bytes never inside a character; images: one per mention, four per
 // input; the counters count the types' expansions and the cuts; a retry with one request id places one input; a
 // subject its type refuses refuses the send; a mention of a type the worker doesn't have is `failed` and stored without
-// its subject; more than `MENTIONS_MAX` mentions refuse the send; people and agents expand to who they are; the
+// its subject; more than `MENTIONS_MAX` mentions refuse the send; a said text starting with `/` is placed as the slash
+// rewrite gives it, its mentions at their new places and numbered in that text's order, also without mentions, and is
+// sent as typed when the `/` is not its first character or the rewrite fails (reported); people and agents expand to who they are; the
 // `mentions` section is in the prompt; a reload of the plugin's worker facet loses nothing (between sends; during an
 // expansion the old facet finishes it, one input, or the send is refused and its expansion cancelled when it never
 // ends: nothing placed, nothing left running); `check` answers per mention
 // for a holder of Send and refuses a reader, the session's own worker and the server. Thing kinds' mentions through
-// the real holding: `things-type.test.ts`.
+// the real holding: `things-type.test.ts`. The worker loads the sessions plugin's worker facet as a Pi builds it (its
+// `AgentConversation`, its holding and its settings, followed from the agent thing), and a faux model under a test
+// model provider thing in the session, chosen as the agent's model.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -22,48 +26,43 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineMentionType,
+	epochNow,
 	forbidden,
-	INPUT_ENTRY,
-	inputMentions,
 	isChordError,
-	MENTIONS_MAX,
-	type MentionPart,
-	Mentions,
 	num,
 	obj,
 	type P4Principal,
-	PartyMention,
 	plugin,
-	type SendPart,
 	type SessionId,
 	str,
+	until,
+	uuidv7,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
+import { AgentConversation, type SendPart } from "@earendil-works/p4/v1/sessions";
 import {
-	type EntryRecord,
-	type ExecutionEnv,
-	fauxAssistantMessage,
-	mentionExpander,
+	builtInPlugin,
+	ids,
+	pluginFacet,
+	ROOT_CONVERSATION,
+	testModelProvider,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { type EntryRecord, type ExecutionEnv, fauxAssistantMessage, fauxProvider } from "@earendil-works/p4/v1/worker";
+import {
 	type OpenHarness,
 	type SessionObjects,
-} from "@earendil-works/p4/v1/worker";
+	SessionSettings,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker/harness";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
+import { FAUX_MODELS, FauxModelProvider } from "../../../test/faux-model-provider.ts";
+import { type HarnessWorld, harnessWorld } from "../../../test/harness-world.ts";
+import { type SessionsServer, sessionsServer, withModels } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { READY_MS } from "../../harness/runtime.ts";
-import {
-	FAUX,
-	type HarnessWorld,
-	harnessWorld,
-	holdingOf,
-	ModelProviderKind,
-	PROVIDER,
-	SETTINGS,
-} from "../../harness/test/world.ts";
-import { serveAgentConversation } from "../../sessions/agent-conversation.ts";
-import { AgentConversation } from "../../sessions/contract.ts";
-import { type SessionsServer, sessionsServer } from "../../sessions/test/sessions.ts";
+import { defineMentionType, MENTIONS_MAX, type MentionPart, Mentions, PartyMention } from "../contract.ts";
+import { Expansion, mentionExpander, type Said, type SlashRewrite, SlashRewrites } from "../contract.worker.ts";
 import { cutText, expandAt, INPUT_BUDGET, MENTION_BUDGET } from "../expansion.ts";
 import { MENTIONS_TEXT } from "../section.ts";
 import mentionsWorker from "../worker.ts";
@@ -91,26 +90,41 @@ const BulkMention = defineMentionType(testNames.id("bulk"), obj({ images: num(),
 /** A 1x1 PNG. */
 const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
+/** What the test's slash rewrite does with a send (none: it gives nothing), and the texts it was asked about. */
+let rewrite: ((said: Said) => Said | undefined) | undefined;
+const asked: string[] = [];
+
+/** The test's slash rewrite, as a prompt template's would be. */
+const testRewrite: SlashRewrite = async (said) => {
+	asked.push(said.text);
+	return rewrite?.(said);
+};
+
 const readable = new Set<string>();
 const texts = new Map<string, string>();
 const errors = new Map<string, Error>();
+
+/** A test type naming nothing the agents' tools take. */
+const NO_IDS = () => [];
 
 /** The test types on the worker. */
 const TYPES = {
 	name: "test.mentions",
 	facet: defineFacet((_host, self) => {
 		mentionExpander(self, NoteMention, {
+			ids: ({ id }) => [["note", id]],
 			available: ({ id }) => ({ kind: readable.has(id) ? "readable" : "unavailable" }),
 			expand: async ({ id }) =>
 				readable.has(id)
 					? {
 							kind: "expanded",
-							attributes: [["note", id]],
+							attributes: [],
 							content: [{ type: "text", text: texts.get(id) ?? `note ${id}` }],
 						}
 					: { kind: "unavailable" },
 		});
 		mentionExpander(self, SlowMention, {
+			ids: NO_IDS,
 			available: () => ({ kind: "readable" }),
 			expand: (_subject, _at, _budget, ctx) =>
 				new Promise((_resolve, reject) =>
@@ -118,12 +132,14 @@ const TYPES = {
 				),
 		});
 		mentionExpander(self, ThrowingMention, {
+			ids: NO_IDS,
 			available: () => ({ kind: "readable" }),
 			expand: async ({ id }) => {
 				throw errors.get(id)!;
 			},
 		});
 		mentionExpander(self, GatedMention, {
+			ids: NO_IDS,
 			available: () => ({ kind: "readable" }),
 			expand: (_subject, _at, _budget, ctx) =>
 				new Promise((resolve) => {
@@ -138,7 +154,9 @@ const TYPES = {
 					gated.push(run);
 				}),
 		});
+		self.contribute(SlashRewrites, testRewrite);
 		mentionExpander(self, BulkMention, {
+			ids: NO_IDS,
 			available: () => ({ kind: "readable" }),
 			expand: async ({ images, lines }) => {
 				const text = { type: "text", text: Array(lines).fill("l").join("\n") } as const;
@@ -149,8 +167,8 @@ const TYPES = {
 	}),
 };
 
-/** The sessions plugin's worker facet as far as this file needs it: `AgentConversation`. */
-const CONVERSATIONS = { name: "pi.sessions", facet: defineFacet((host) => serveAgentConversation(host)) };
+/** How long a send waits for its mentions' reads: the harness's readiness bound, `READY_MS` (target-api §6), 10 s. */
+const READY_MS = 10_000;
 
 /** The mentions plugin as a worker loads it. */
 const MENTIONS = { name: "pi.mentions", facet: mentionsWorker };
@@ -159,23 +177,49 @@ let s: SessionsServer;
 let w: HarnessWorld;
 let session: SessionId;
 let telemetry: InMemoryTelemetryContext;
+/** The faux model the agent's model provider thing gives: its answers the test sets. */
+let faux: ReturnType<typeof fauxProvider>;
 
 beforeEach(async () => {
 	readable.clear();
 	texts.clear();
 	errors.clear();
 	gated.length = 0;
-	s = await sessionsServer(context);
+	rewrite = undefined;
+	asked.length = 0;
+	s = await sessionsServer(context, await withModels(context));
 	session = await s.session("Robot");
+	// A test model provider thing in the session (its agents hold it), chosen as the agent's model by an Editor.
+	const ann = await s.n.person("Ann");
+	const provider = await testModelProvider(s.n, { workspace: session, by: ann }, context);
+	faux = fauxProvider({ provider, models: [{ id: FAUX_MODELS[0]!.id, input: ["text", "image"] }] });
+	const model = { provider, model: FAUX_MODELS[0]!.id, thinking: "off" } as const;
+	await s.n.holding(ann, session, await s.agentOf(session), (agent, ctx) => agent.setModel!({ model }, ctx));
+	/** The provider thing's part on the worker: the faux model while the agent holds it. */
+	const models = defineFacet((_host, self) =>
+		thingHarness(self, FauxModelProvider, (things) =>
+			things.some(({ thing }) => thing === provider) ? { providers: [faux.provider] } : {},
+		),
+	);
 	telemetry = new InMemoryTelemetryContext();
 	w = await harnessWorld(context, {
+		standIn: false,
 		session,
 		server: s.n.host,
-		facets: [CONVERSATIONS, MENTIONS, TYPES],
-		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
-		settings: SETTINGS,
+		facets: [
+			await pluginFacet(builtInPlugin("sessions"), "worker", context),
+			{ name: "test.models", facet: models },
+			MENTIONS,
+			TYPES,
+		],
 		telemetry,
 	});
+	// The send waits for the model the agent thing chose to reach the worker's settings.
+	await until(
+		await w.host.registry(SessionSettings, context),
+		(settings) => settings?.known === true && settings.model?.provider === provider,
+		within("the agent's model", context),
+	);
 });
 
 afterEach(async () => {
@@ -198,15 +242,11 @@ const mention = (type: { readonly name: string }, subject: unknown, label: strin
 });
 
 /** Sends `parts` as `principal` with request id `requestId`; the input entry the main conversation got last. */
-async function send(
-	principal: P4Principal,
-	parts: SendPart[],
-	requestId: string = crypto.randomUUID(),
-): Promise<EntryRecord> {
-	FAUX.setResponses([fauxAssistantMessage("ok")]);
+async function send(principal: P4Principal, parts: SendPart[], requestId: string = uuidv7()): Promise<EntryRecord> {
+	faux.setResponses([fauxAssistantMessage("ok")]);
 	await as(principal, async (ctx) => {
 		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION }), "send");
-		await feed!.submit({ parts, requestId }, ctx);
+		await feed!.submit({ parts, whenBusy: "steer", requestId }, ctx);
 	});
 	const harness = await w.harness(context);
 	await harness.durable.waitForIdle(context);
@@ -265,14 +305,14 @@ describe("a send's mentions", () => {
 		);
 	});
 
-	it("a mention the agent can't read carries no id and no content (the hard rule)", async () => {
+	it("a mention the agent can't read carries its ids and no content", async () => {
 		const ann = await s.n.person("Ann");
 		texts.set("secret", "the secret text");
 		const input = await send(ann, ["see ", mention(NoteMention, { id: "secret" }, "Q3 plan")]);
 		assert.deepEqual(blocks(input).slice(2), [
-			'<mention n="1" type="test__note" label="Q3 plan" available="false"/>',
+			'<mention n="1" type="test__note" note="secret" label="Q3 plan" available="false" reason="this session\'s agents may not read it; a person can give them a role where it is"/>',
 		]);
-		assert.ok(!JSON.stringify(input.model).includes("secret"), "neither its id nor its text reaches the model");
+		assert.ok(!JSON.stringify(input.model).includes("the secret text"), "its text never reaches the model");
 		assert.equal(inputMentions(input)[0]?.outcome, "unavailable");
 	});
 
@@ -316,7 +356,7 @@ describe("a send's mentions", () => {
 		assert.equal(counted("cut"), 5, "five cut");
 	});
 
-	it("a mention past the first 20 is over, without ids; the counter counts the 20 expansions", async () => {
+	it("a mention past the first 20 is over, with its ids; the counter counts the 20 expansions", async () => {
 		const ann = await s.n.person("Ann");
 		readable.add("n");
 		const parts = Array.from({ length: 21 }, () => [mention(NoteMention, { id: "n" }, "n"), " "]).flat();
@@ -326,7 +366,7 @@ describe("a send's mentions", () => {
 		assert.equal(outcomes[20], "over", "the 21st not read");
 		assert.equal(
 			blocks(input).at(-1),
-			'<mention n="21" type="test__note" label="n" over="past this message\'s first 20 mentions: not read"/>',
+			'<mention n="21" type="test__note" note="n" label="n" over="past this message\'s first 20 mentions: not read"/>',
 		);
 		assert.equal(counted("expansions"), 20);
 	});
@@ -340,25 +380,62 @@ describe("a send's mentions", () => {
 		await assert.rejects(send(ann, parts), (error) => isChordError(error, "invalid"));
 	});
 
-	it("a mention not read by the send's deadline fails, and the rest are sent", { timeout: 60_000 }, async () => {
-		const ann = await s.n.person("Ann");
-		readable.add("n1");
-		const started = Date.now();
-		const input = await send(ann, [
-			mention(SlowMention, { id: "s" }, "slow"),
-			" ",
-			mention(NoteMention, { id: "n1" }, "Plan"),
-		]);
+	it("fails a mention its type still reads at the deadline the expansion is given", async () => {
+		const expanded = await w.host.root(
+			async (ctx) =>
+				(await ctx.get(Expansion, {})).expand(
+					{
+						conversation: ROOT_CONVERSATION,
+						text: "@slow",
+						mentions: [
+							{
+								type: SlowMention.name as MentionPart["type"],
+								subject: { id: "s" },
+								label: "slow",
+								at: 0,
+								end: 5,
+							},
+						],
+						// Due already: the slow type is cut at once.
+						deadline: epochNow(),
+					},
+					ctx,
+				),
+			context,
+		);
 		assert.deepEqual(
-			inputMentions(input).map(({ outcome }) => outcome),
-			["failed", "expanded"],
+			expanded.mentions.map(({ mention, content }) => [
+				mention.outcome,
+				content.map((block) => block.type === "text" && block.text),
+			]),
+			[["failed", ['<mention n="1" type="test__slow" label="slow" failed="it took too long to read"/>']]],
 		);
-		assert.equal(
-			blocks(input)[2],
-			'<mention n="1" type="test__slow" label="slow" failed="it took too long to read"/>',
-		);
-		assert.ok(Date.now() - started >= READY_MS - 1000, "the deadline is the submit's, `READY_MS` from its start");
 	});
+
+	// Waits out the send's deadline, the harness's `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
+	it(
+		"a mention not read by the send's deadline fails, and the rest are sent (slow)",
+		{ timeout: 60_000 },
+		async () => {
+			const ann = await s.n.person("Ann");
+			readable.add("n1");
+			const started = Date.now();
+			const input = await send(ann, [
+				mention(SlowMention, { id: "s" }, "slow"),
+				" ",
+				mention(NoteMention, { id: "n1" }, "Plan"),
+			]);
+			assert.deepEqual(
+				inputMentions(input).map(({ outcome }) => outcome),
+				["failed", "expanded"],
+			);
+			assert.equal(
+				blocks(input)[2],
+				'<mention n="1" type="test__slow" label="slow" failed="it took too long to read"/>',
+			);
+			assert.ok(Date.now() - started >= READY_MS - 1000, "the deadline is the submit's, `READY_MS` from its start");
+		},
+	);
 
 	it("a type's error is reported and the model reads a fixed reason; a type's forbidden is unavailable", async () => {
 		const ann = await s.n.person("Ann");
@@ -379,7 +456,7 @@ describe("a send's mentions", () => {
 			);
 			assert.equal(
 				text[3],
-				'<mention n="2" type="test__throwing" label="Other" available="false"/>',
+				'<mention n="2" type="test__throwing" label="Other" available="false" reason="this session\'s agents may not read it; a person can give them a role where it is"/>',
 				"a forbidden: unavailable",
 			);
 			assert.ok(!JSON.stringify(input.model).includes("you may not"), "the error's words stay out");
@@ -466,6 +543,87 @@ describe("a send's mentions", () => {
 		);
 		const sections = (systems[0]!.model?.[0] as { sections?: Record<string, string | null> }).sections ?? {};
 		assert.ok(sections.mentions?.includes(MENTIONS_TEXT), sections.mentions ?? "no mentions section");
+	});
+});
+
+describe("a send starting with /", () => {
+	it("is placed as the slash rewrite gives it, its mentions at their new places, numbered in that order", async () => {
+		const ann = await s.n.person("Ann");
+		readable.add("a");
+		readable.add("b");
+		// "/swap @A @B" becomes "B is @B, A is @A": the mentions swap places.
+		rewrite = ({ mentions: [a, b] }) => ({
+			text: "B is @B, A is @A",
+			mentions: [
+				{ ...b!, at: 5, end: 7 },
+				{ ...a!, at: 14, end: 16 },
+			],
+		});
+		const input = await send(ann, [
+			"/swap ",
+			mention(NoteMention, { id: "a" }, "A"),
+			" ",
+			mention(NoteMention, { id: "b" }, "B"),
+		]);
+		assert.deepEqual(asked, ["/swap @A @B"]);
+		assert.deepEqual(blocks(input).slice(1), [
+			"B is @B, A is @A",
+			'<mention n="1" type="test__note" note="b" label="B">',
+			"note b",
+			"</mention>",
+			'<mention n="2" type="test__note" note="a" label="A">',
+			"note a",
+			"</mention>",
+		]);
+		assert.deepEqual(
+			inputMentions(input).map(({ label, at, end }) => [label, at, end]),
+			[
+				["B", 5, 7],
+				["A", 14, 16],
+			],
+		);
+	});
+
+	it("is rewritten when it has no mentions too", async () => {
+		const ann = await s.n.person("Ann");
+		rewrite = () => ({ text: "Hello there.", mentions: [] });
+		const input = await send(ann, ["/hello"]);
+		assert.deepEqual(blocks(input).slice(1), ["Hello there."]);
+	});
+
+	it("is sent as typed when the rewrite gives nothing", async () => {
+		const ann = await s.n.person("Ann");
+		const input = await send(ann, ["/nope something"]);
+		assert.deepEqual(asked, ["/nope something"]);
+		assert.deepEqual(blocks(input).slice(1), ["/nope something"]);
+	});
+
+	it("is not rewritten when the / is not the text's first character", async () => {
+		const ann = await s.n.person("Ann");
+		rewrite = () => ({ text: "Hello there.", mentions: [] });
+		const input = await send(ann, ["say /hello"]);
+		assert.deepEqual(asked, []);
+		assert.deepEqual(blocks(input).slice(1), ["say /hello"]);
+	});
+
+	it("is sent as typed when the rewrite fails, and the error is reported", async () => {
+		const ann = await s.n.person("Ann");
+		readable.add("a");
+		rewrite = () => {
+			throw new Error("templates: the disk is gone");
+		};
+		const reported = mock.method(console, "error", () => undefined);
+		try {
+			const input = await send(ann, ["/review ", mention(NoteMention, { id: "a" }, "A")]);
+			assert.deepEqual(blocks(input).slice(1, 3), [
+				"/review @A",
+				'<mention n="1" type="test__note" note="a" label="A">',
+			]);
+			const lines = reported.mock.calls.map((call) => String(call.arguments[0]));
+			assert.equal(lines.filter((line) => line.includes("rewriting a send")).length, 1, "reported once");
+		} finally {
+			reported.mock.restore();
+		}
 	});
 });
 

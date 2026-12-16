@@ -5,27 +5,14 @@
 // lists give the focus back to a text field (`returnFocus`), and a sheet with a make form holding a picker (a submit is
 // an error). It is the only global app the tests load (they leave Home out), so home draws it. With
 // `localStorage`'s `providers-picker.hooks` set (`{ workspace, session }`) it shows instead what the hooks answer:
-// `useNewSessionModels` of the workspace from two components, and `useSessionModels` of the session.
+// `useSessionModels` of a new session's agents in the workspace from two components, and of the session's own.
 
 import { Button, Fieldset } from "@earendil-works/elanor-react";
-import {
-	defineFacet,
-	type ModelChoice,
-	type ModelId,
-	type ProviderId,
-	type SessionId,
-	Translations,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import {
-	appView,
-	FolderIcon,
-	ModelPicker,
-	SheetFrame,
-	useNewSessionModels,
-	useSessionModels,
-	useSheet,
-} from "@earendil-works/p4/v1/web";
+import { defineFacet, type SessionId, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
+import { appView, FolderIcon, SheetFrame, useSheet } from "@earendil-works/p4/v1/web";
+import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { useRef, useState } from "react";
 import { providersPickerPlugin } from "./plugin.ts";
 
@@ -42,6 +29,7 @@ const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const ROWS = [
 	{
 		provider: providerId("a"),
+		name: "Anthropic",
 		providerName: "Anthropic",
 		models: [
 			{ model: modelId("haiku"), name: "Claude Haiku", reasoning: false, contextWindow: 200_000, cost: COST },
@@ -50,6 +38,7 @@ const ROWS = [
 	},
 	{
 		provider: providerId("b"),
+		name: "OpenAI",
 		providerName: "OpenAI",
 		models: [{ model: modelId("gpt"), name: "GPT", reasoning: false, contextWindow: 128_000, cost: COST }],
 	},
@@ -58,10 +47,10 @@ const ROWS = [
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: providersPickerPlugin.app("home"),
+		id: providersPickerPlugin.app("home"),
 		title: messages.message("home"),
-		Icon: FolderIcon,
-		View: Pickers,
+		icon: FolderIcon,
+		component: Pickers,
 	});
 });
 
@@ -80,7 +69,7 @@ function Pickers() {
 	return <Choosing />;
 }
 
-/** What the hooks answer: a new session's models in `workspace` (twice, as two components ask), a session's. */
+/** What the hooks answer: a new session's models in `workspace` (twice, as two components ask), a session's own. */
 function Hooks({ workspace, session }: { readonly workspace: WorkspaceId; readonly session: SessionId | undefined }) {
 	return (
 		<div>
@@ -91,20 +80,22 @@ function Hooks({ workspace, session }: { readonly workspace: WorkspaceId; readon
 	);
 }
 
-/** `useNewSessionModels(workspace)` as JSON (`undefined` while loading or denied). */
+/** `useSessionModels(workspace, "new")`'s rows as JSON (`undefined` while not ready: loading, denied or failed). */
 function NewRows({ id, workspace }: { readonly id: string; readonly workspace: WorkspaceId }) {
-	const rows = useNewSessionModels(workspace);
+	const models = useSessionModels(workspace, "new");
 	return (
 		<pre data-rows={id}>
-			{rows === undefined ? "undefined" : JSON.stringify(rows.map(({ models }) => models.map((info) => info.model)))}
+			{models.kind !== "ready"
+				? "undefined"
+				: JSON.stringify(models.rows.map((row) => row.models.map((info) => info.model)))}
 		</pre>
 	);
 }
 
-/** `useSessionModels(session)` as JSON. */
+/** `useSessionModels(session, "own")` as JSON. */
 function SessionRows({ session }: { readonly session: SessionId | undefined }) {
-	const rows = useSessionModels(session);
-	return <pre data-rows="session">{rows === undefined ? "undefined" : JSON.stringify(rows)}</pre>;
+	const models = useSessionModels(session, "own");
+	return <pre data-rows="session">{models.kind !== "ready" ? "undefined" : JSON.stringify(models.rows)}</pre>;
 }
 
 /** The pickers in each state. */

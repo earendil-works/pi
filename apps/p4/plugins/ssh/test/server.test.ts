@@ -21,7 +21,6 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	FileVaultKind,
 	isChordError,
 	type P4Principal,
 	type PluginFacet,
@@ -30,15 +29,24 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OneThing, Secrets, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import environmentsServer from "../../environments/server.ts";
-import secretsServer from "../../secrets/server.ts";
-import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { Secrets } from "@earendil-works/p4/v1/server/secrets";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	owner as machineOwner,
+	pluginFacet,
+	standInConfig,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { hostKeyAlias, SshAccess } from "../access.ts";
 import { agentPaths } from "../agent.ts";
-import { type SignInChoice, SshDraft, SshHost, type SshHostId, type SshHostInput, SshTargets } from "../contract.ts";
+import { type SignInChoice, SshHost, type SshHostId, type SshHostInput } from "../contract.ts";
+import { SshDraft, SshTargets } from "../own.ts";
 import { sshPlugin } from "../plugin.ts";
 import sshServer from "../server.ts";
 import { SshStore } from "../store.ts";
@@ -67,14 +75,19 @@ beforeEach(async () => {
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, Secrets and the ssh plugin the data directory.
-				compose: () => ({ machine: { user: "ann", hostname: "test" }, dataDir }) as unknown as ServerRuntime,
+				compose: () =>
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						dataDir,
+					}) as unknown as ServerRuntime,
 			}),
 		),
 	};
 	k = await kindServer({ name: sshPlugin.name, root: ROOT, server: sshServer }, SshHost, context, [
 		runtime,
-		{ name: "pi.secrets", facet: secretsServer },
-		{ name: "pi.environments", facet: environmentsServer },
+		await pluginFacet(builtInPlugin("secrets"), "server", context),
+		await pluginFacet(builtInPlugin("environments"), "server", context),
 	]);
 	const vault = await k.host.get(OneThing, { kind: FileVaultKind.name }, context);
 	await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
@@ -110,20 +123,21 @@ async function stored(thing: SshHostId) {
 
 /** The machine's owner, as a principal. */
 async function owner(): Promise<Extract<P4Principal, { kind: "person" }>> {
-	const { person, name } = await k.things.machineOwner({}, context);
+	const { person, name } = await machineOwner(k, context);
 	return { kind: "person", person, name };
 }
 
 /** A reference to a person's `SshDraft`. */
 type Draft = Reference<typeof SshDraft>;
 
-/** Runs `fn` with `person`'s own `SshDraft` in `where` (Pi by default). */
+/** Runs `fn` with `person`'s own `SshDraft` in `where` (Pi by default), of a make or of host `machine`'s Settings. */
 function drafting<T>(
 	person: P4Principal,
 	fn: (draft: Draft, ctx: Ctx<P4Principal>) => Promise<T>,
 	where: WorkspaceId = k.pi,
+	machine: SshHostId | "" = "",
 ): Promise<T> {
-	return k.host.root(async (ctx) => fn(await ctx.get(SshDraft, { workspace: where }), ctx), context, {
+	return k.host.root(async (ctx) => fn(await ctx.get(SshDraft, { workspace: where, machine }), ctx), context, {
 		principal: person,
 	});
 }
@@ -229,7 +243,9 @@ describe("secrets come staged", () => {
 
 	it("a password and a pasted key with its passphrase go into the vault; the view shows no secret", async () => {
 		const ann = await k.person("Ann");
-		const password = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "s3cret pass" }, ctx));
+		const password = await drafting(ann, (draft, ctx) =>
+			draft.stagePassword({ password: "s3cret pass", use: "signIn" }, ctx),
+		);
 		const byPassword = await makeAs(ann, { kind: "password", handle: password });
 		const passwordRow = (await stored(byPassword))!;
 		assert.ok(passwordRow.signIn.kind === "password");
@@ -271,7 +287,7 @@ describe("secrets come staged", () => {
 	it("a handle is the person's who staged it, and is used once", async () => {
 		const ann = await k.person("Ann");
 		const bob = await k.person("Bob");
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx));
 		assert.equal(await refusal(makeAs(bob, { kind: "password", handle })), "staleHandle", "another's handle");
 		await makeAs(ann, { kind: "password", handle });
 		assert.equal(await refusal(makeAs(ann, { kind: "password", handle })), "staleHandle", "a handle used already");
@@ -284,7 +300,7 @@ describe("this machine's SSH setup", () => {
 		assert.equal(await refusal(makeAs(ann, { kind: "system" })), "systemOwnerOnly", "a maker who is no owner");
 		const box = await makeAs(await owner(), { kind: "system", identityFile: "/keys/id" });
 		assert.deepEqual((await stored(box))?.signIn, { kind: "system", identityFile: "/keys/id" });
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx));
 		const other = await makeAs(ann, { kind: "password", handle });
 		await k.holding(ann, k.pi, other, async (ref, ctx) => {
 			assert.equal(
@@ -301,11 +317,11 @@ describe("Edit", () => {
 		const ann = await k.person("Ann");
 		const bob = await k.person("Bob");
 		await k.role(k.pi, k.pi, { kind: "person", person: bob.person }, "participant");
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx));
 		const box = await makeAs(ann, { kind: "password", handle });
 		await k.holding(ann, k.pi, box, async (ref, ctx) => {
 			assert.deepEqual(ref.address!.value, ADDRESS);
-			assert.equal(ref.hostKey!.value[0]?.type, "ssh-ed25519");
+			await until(ref.hostKey!, (keys) => keys.rows[0]?.type === "ssh-ed25519", within("the trusted key", ctx));
 			await ref.setAddress!({ address: { ...ADDRESS, user: "root" }, hostKeys: [] }, ctx);
 			await until(ref.address!, (address) => address.user === "root", within("the new user", ctx));
 		});
@@ -348,7 +364,11 @@ describe("Edit", () => {
 		const before = (await stored(box))!;
 		const target = await targetOf(session, workspace, box);
 		assert.ok(agentKeys(target.identityAgent!).includes(blobOf(staged.publicKey)), "the agent holds Pi's key");
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx), workspace);
+		const handle = await drafting(
+			ann,
+			(draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx),
+			workspace,
+		);
 		await k.holding(ann, workspace, box, async (ref, ctx) => {
 			await ref.setSignIn!({ signIn: { kind: "password", handle } }, ctx);
 			await until(ref.signIn!, (signIn) => signIn.kind === "password", within("the new sign-in", ctx));
@@ -366,7 +386,7 @@ describe("Edit", () => {
 describe("one write at a time per host", () => {
 	it("the pins end as the store's after concurrent saves of new keys", async () => {
 		const ann = await k.person("Ann");
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx));
 		const box = await makeAs(ann, { kind: "password", handle });
 		const access = await k.host.get(SshAccess, {}, context);
 		await Promise.allSettled([
@@ -379,9 +399,9 @@ describe("one write at a time per host", () => {
 
 	it("an address change and a sign-in change at once both hold, and the token kept has its secret", async () => {
 		const ann = await k.person("Ann");
-		const first = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "one" }, ctx));
+		const first = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "one", use: "signIn" }, ctx));
 		const box = await makeAs(ann, { kind: "password", handle: first });
-		const second = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "two" }, ctx));
+		const second = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "two", use: "signIn" }, ctx));
 		const access = await k.host.get(SshAccess, {}, context);
 		await Promise.all([
 			access.changeSignIn(
@@ -406,7 +426,7 @@ describe("Test connection's rights", () => {
 		const ann = await k.person("Ann");
 		const bob = await k.person("Bob");
 		await k.role(k.pi, k.pi, { kind: "person", person: bob.person }, "participant");
-		const { person: owned } = await k.things.machineOwner({}, context);
+		const { person: owned } = await machineOwner(k, context);
 		const { link } = await k.things.createInvite(
 			{ workspace: k.pi, role: "viewer", by: { kind: "person", person: owned } },
 			context,
@@ -417,16 +437,19 @@ describe("Test connection's rights", () => {
 		const elsewhere = await k.workspace(ids.session("s9"));
 		const theirs = await makeAs(await owner(), { kind: "system" }, elsewhere);
 		const test = (person: P4Principal, machine: SshHostId | undefined, signIn: SignInChoice | undefined) =>
-			drafting(person, (draft, ctx) =>
-				draft.test(
-					{
-						address: { host: "127.0.0.1", port: 1 },
-						hostKeys: [],
-						...(machine === undefined ? {} : { machine }),
-						...(signIn === undefined ? {} : { signIn }),
-					},
-					ctx,
-				),
+			drafting(
+				person,
+				(draft, ctx) =>
+					draft.test(
+						{
+							address: { host: "127.0.0.1", port: 1 },
+							hostKeys: [],
+							...(signIn === undefined ? {} : { signIn }),
+						},
+						ctx,
+					),
+				k.pi,
+				machine ?? "",
 			);
 		assert.equal(await refusal(test(gus, undefined, undefined)), "noMake", "a guest can't draft");
 		assert.equal(await refusal(test(bob, undefined, undefined)), "noMake", "a person without Make can't draft");
@@ -437,40 +460,62 @@ describe("Test connection's rights", () => {
 
 	it("tests asked at once start in the order they came: the last one asked is the person's run", async () => {
 		const ann = await k.person("Ann");
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx));
 		const box = await makeAs(ann, { kind: "password", handle });
 		// The first has more to check before it starts (the saved sign-in, the host's own pins) than the second.
-		const slow = { machine: box, address: ADDRESS, hostKeys: [], signIn: { kind: "saved" as const } };
+		const slow = { address: ADDRESS, hostKeys: [], signIn: { kind: "saved" as const } };
 		const fast = { address: { host: "127.0.0.1", port: 1 }, hostKeys: [HOST_KEY] };
-		const last = await drafting(ann, async (draft, ctx) => {
-			const [, second] = await Promise.all([draft.test(slow, ctx), draft.test(fast, ctx)]);
-			// The run that wasn't ended by a newer one, once it ended.
-			return until(
-				draft.run,
-				(run) =>
-					run !== null &&
-					run.status !== "running" &&
-					!run.steps.some(({ message }) => message?.key === "testTimedOut"),
-				within("the last run's end", ctx),
-			).then((run) => ({ second, run: run?.run }));
-		});
+		const last = await drafting(
+			ann,
+			async (draft, ctx) => {
+				const [, second] = await Promise.all([draft.test(slow, ctx), draft.test(fast, ctx)]);
+				// A run a newer one ended reports nothing more: the end shown is the last run's.
+				return until(
+					draft.run,
+					(run) => run !== null && run.status !== "running",
+					within("the last run's end", ctx),
+				).then((run) => ({ second, run: run?.run }));
+			},
+			k.pi,
+			box,
+		);
 		assert.equal(last.run, last.second, "the test asked last is the one that ran");
 	});
 
-	it("staged secrets are capped per person", async () => {
+	it("staged secrets are capped per person, across their drafts", async () => {
 		const ann = await k.person("Ann");
-		for (let staged = 0; staged < 5; staged++)
-			await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
-		assert.equal(
-			await refusal(drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx))),
-			"tooManyStaged",
-			"a sixth waiting secret is refused",
-		);
+		const drafts = [k.pi, await k.workspace(ids.session("s1")), await k.workspace(ids.session("s2"))];
+		const stage = (where: WorkspaceId, use: "signIn" | "install") =>
+			drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use }, ctx), where);
+		for (const where of drafts.slice(0, 2)) {
+			await stage(where, "signIn");
+			await stage(where, "install");
+		}
+		await stage(drafts[2]!, "signIn");
+		assert.equal(await refusal(stage(drafts[2]!, "install")), "tooManyStaged", "a sixth waiting secret is refused");
+		// Staging again for a use replaces its secret: no room taken.
+		await stage(drafts[2]!, "signIn");
+	});
+
+	it("a draft keeps one secret per use: a form opened again finds Pi's key, staging again replaces", async () => {
+		const ann = await k.person("Ann");
+		// Five forms opened and closed without a make leave one Pi's key waiting, handed out again to the sixth.
+		const keys = [];
+		for (let opened = 0; opened < 6; opened++)
+			keys.push(await drafting(ann, (draft, ctx) => draft.stageManagedKey(ctx)));
+		assert.equal(new Set(keys.map(({ handle }) => handle)).size, 1, "one key, the same each time");
+		const first = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "one", use: "signIn" }, ctx));
+		const second = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "two", use: "signIn" }, ctx));
+		assert.equal(await refusal(makeAs(ann, { kind: "password", handle: first })), "staleHandle", "replaced");
+		const box = await makeAs(ann, { kind: "password", handle: second });
+		const row = (await stored(box))!;
+		assert.ok(row.signIn.kind === "password");
+		assert.equal(await vaulted(box, row.signIn.token), "two");
 	});
 
 	it("two trusted keys of one type are refused, in a make and in a test", async () => {
 		const ann = await k.person("Ann");
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx));
 		const twice = { address: ADDRESS, hostKeys: [HOST_KEY, OTHER_KEY] };
 		assert.equal(await refusal(makeAs(ann, { kind: "password", handle }, k.pi, twice)), "duplicateKeyType");
 		assert.equal(
@@ -496,8 +541,11 @@ describe("saved credentials stay bound to their destination", () => {
 		});
 		assert.equal(
 			await refusal(
-				drafting(ann, (draft, ctx) =>
-					draft.test({ machine: box, address: ADDRESS, hostKeys: [], signIn: { kind: "saved" } }, ctx),
+				drafting(
+					ann,
+					(draft, ctx) => draft.test({ address: ADDRESS, hostKeys: [], signIn: { kind: "saved" } }, ctx),
+					k.pi,
+					box,
 				),
 			),
 			"systemOwnerOnly",
@@ -507,10 +555,10 @@ describe("saved credentials stay bound to their destination", () => {
 
 	it("a saved password is tested only at its own host, port and keys", async () => {
 		const ann = await k.person("Ann");
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx));
 		const box = await makeAs(ann, { kind: "password", handle });
 		const test = (address: typeof ADDRESS, hostKeys: string[]) =>
-			drafting(ann, (draft, ctx) => draft.test({ machine: box, address, hostKeys, signIn: { kind: "saved" } }, ctx));
+			drafting(ann, (draft, ctx) => draft.test({ address, hostKeys, signIn: { kind: "saved" } }, ctx), k.pi, box);
 		assert.equal(await refusal(test({ ...ADDRESS, host: "evil.example" }, [])), "savedElsewhere", "another host");
 		assert.equal(await refusal(test({ ...ADDRESS, port: 2223 }, [])), "savedElsewhere", "another port");
 		assert.equal(await refusal(test(ADDRESS, [OTHER_KEY])), "savedElsewhere", "a host presenting other keys");
@@ -519,7 +567,7 @@ describe("saved credentials stay bound to their destination", () => {
 
 	it("a password host moved or given new keys needs the password again", async () => {
 		const ann = await k.person("Ann");
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx));
+		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx));
 		const box = await makeAs(ann, { kind: "password", handle });
 		const before = (await stored(box))!;
 		await k.holding(ann, k.pi, box, async (ref, ctx) => {
@@ -534,7 +582,9 @@ describe("saved credentials stay bound to their destination", () => {
 				"credentialsAgain",
 				"nor to a host presenting a new key",
 			);
-			const again = await drafting(ann, (draft, inner) => draft.stagePassword({ password: "pw2" }, inner));
+			const again = await drafting(ann, (draft, inner) =>
+				draft.stagePassword({ password: "pw2", use: "signIn" }, inner),
+			);
 			await ref.setAddress!(
 				{ address: moved, hostKeys: [OTHER_KEY], signIn: { kind: "password", handle: again } },
 				ctx,
@@ -558,7 +608,11 @@ describe("a pasted key shared by two hosts", () => {
 		const b = await makeAs(ann, { kind: "pasted", handle: (await stage()).handle }, workspace);
 		await targetOf(session, workspace, a);
 		const target = await targetOf(session, workspace, b);
-		const handle = await drafting(ann, (draft, ctx) => draft.stagePassword({ password: "pw" }, ctx), workspace);
+		const handle = await drafting(
+			ann,
+			(draft, ctx) => draft.stagePassword({ password: "pw", use: "signIn" }, ctx),
+			workspace,
+		);
 		await k.holding(ann, workspace, a, async (ref, ctx) => {
 			await ref.setSignIn!({ signIn: { kind: "password", handle } }, ctx);
 		});
@@ -607,6 +661,55 @@ describe("Pi's agent", () => {
 		} finally {
 			process.env.PATH = path;
 		}
+	});
+});
+
+describe("a host's last problem", () => {
+	it("from a connection prepared before the host changed is dropped: the newer connection's word stands", async () => {
+		const ann = await k.person("Ann");
+		const box = await makeAs(ann, {
+			kind: "managed",
+			handle: (await drafting(ann, (d, ctx) => d.stageManagedKey(ctx))).handle,
+		});
+		const access = await k.host.get(SshAccess, {}, context);
+		const old = (await stored(box))!.revision;
+		await access.change({ machine: box, address: { ...ADDRESS, user: "root" }, hostKeys: [OTHER_KEY] }, context);
+		const now = (await stored(box))!.revision;
+		const problem = { message: { namespace: "pi.ssh", key: "refused", params: [] }, details: "refused" };
+		await access.report({ machine: box, revision: now, problem }, context);
+		// The connection made before the change ends late, and well.
+		await access.report({ machine: box, revision: old, problem: null }, context);
+		assert.deepEqual((await access.problems.get(box, context))?.problem, problem, "the newer problem stays");
+		await access.forget({ machine: box }, context);
+		await access.report({ machine: box, revision: now, problem }, context);
+		assert.equal((await access.problems.get(box, context))?.problem ?? null, null, "nothing kept for a host gone");
+	});
+});
+
+describe("a person's draft", () => {
+	it("is one host's or a make's: Edit admits the host's alone, and a run shows only in its own draft", async () => {
+		const ann = await k.person("Ann");
+		const box = await makeAs(ann, {
+			kind: "managed",
+			handle: (await drafting(ann, (d, ctx) => d.stageManagedKey(ctx))).handle,
+		});
+		const elsewhere = await k.workspace(ids.session("s9"));
+		const theirs = await makeAs(await owner(), { kind: "system" }, elsewhere);
+		assert.equal(
+			await refusal(drafting(ann, async (draft) => draft.release(), k.pi, theirs)),
+			"noEdit",
+			"a host she doesn't edit",
+		);
+		const fast = { address: { host: "127.0.0.1", port: 1 }, hostKeys: [HOST_KEY] };
+		const id = await drafting(ann, (draft, ctx) => draft.test(fast, ctx), k.pi, box);
+		await drafting(
+			ann,
+			(draft, ctx) => until(draft.run, (run) => run?.run === id && run.status !== "running", within("the run", ctx)),
+			k.pi,
+			box,
+		);
+		const shown = await drafting(ann, (draft, ctx) => until(draft.run, () => true, within("the make's draft", ctx)));
+		assert.equal(shown, null, "the make's draft shows none of it");
 	});
 });
 

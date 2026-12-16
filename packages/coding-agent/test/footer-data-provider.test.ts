@@ -1,10 +1,32 @@
 import { execFile, spawnSync } from "child_process";
+import { EventEmitter } from "events";
+import type * as FsModule from "fs";
 import { existsSync, type FSWatcher, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let resolvedBranch = "main";
+// Tests that drive watcher events by hand turn native watchers off: macOS FSEvents can deliver the fixture's own
+// writes after the watch starts, which schedules an extra refresh the test did not emit.
+let nativeWatchers = true;
+
+async function mockFs(importOriginal: () => Promise<typeof FsModule>): Promise<typeof FsModule> {
+	const actual = await importOriginal();
+	const watch = ((path: string, listener: (eventType: string, filename: string | null) => void) => {
+		if (nativeWatchers) return actual.watch(path, listener);
+		const watcher = new EventEmitter() as FSWatcher;
+		watcher.on("change", listener);
+		watcher.close = () => {};
+		return watcher;
+	}) as typeof actual.watch;
+	const watchFile = ((...args: Parameters<typeof actual.watchFile>) => {
+		if (nativeWatchers) return actual.watchFile(...args);
+	}) as typeof actual.watchFile;
+	return { ...actual, watch, watchFile };
+}
+
+vi.mock("fs", mockFs);
 
 vi.mock("child_process", () => ({
 	execFile: vi.fn(
@@ -101,6 +123,7 @@ describe("FooterDataProvider reftable branch detection", () => {
 		originalCwd = process.cwd();
 		tempDir = mkdtempSync(join(tmpdir(), "footer-data-provider-"));
 		resolvedBranch = "main";
+		nativeWatchers = true;
 		vi.mocked(spawnSync).mockClear();
 		vi.mocked(execFile).mockClear();
 	});
@@ -176,6 +199,7 @@ describe("FooterDataProvider reftable branch detection", () => {
 	// Drive debounce behavior explicitly; native fs.watch delivery can race watcher startup.
 	it("does not notify listeners when reftable updates keep the same branch", async () => {
 		vi.useFakeTimers();
+		nativeWatchers = false;
 		const { worktreeDir } = createReftableWorktree(tempDir);
 		process.chdir(worktreeDir);
 
@@ -201,6 +225,7 @@ describe("FooterDataProvider reftable branch detection", () => {
 
 	it("debounces rapid reftable updates into a single async refresh", async () => {
 		vi.useFakeTimers();
+		nativeWatchers = false;
 		const { worktreeDir } = createReftableWorktree(tempDir);
 		process.chdir(worktreeDir);
 
@@ -235,12 +260,16 @@ describe("FooterDataProvider reftable branch detection", () => {
 			const onBranchChange = vi.fn();
 			provider.onBranchChange(onBranchChange);
 
-			writeFileSync(join(reftableDir, "tables.list"), "1\n");
-			// Real fs watcher events can arrive late under full-suite load.
-			await waitFor(() => vi.mocked(execFile).mock.calls.length === 1, 10_000);
+			// Real fs watcher events can arrive late under full-suite load, and macOS FSEvents drops a change made
+			// before its stream runs (it starts asynchronously after fs.watch returns): change the file again until a
+			// refresh starts.
+			for (let change = 1; vi.mocked(execFile).mock.calls.length === 0; change++) {
+				expect(change, "no refresh after 10 changes of tables.list").toBeLessThanOrEqual(10);
+				writeFileSync(join(reftableDir, "tables.list"), `${change}\n`);
+				await waitFor(() => vi.mocked(execFile).mock.calls.length > 0, 2_000).catch(() => {});
+			}
 			await waitFor(() => provider.getGitBranch() === "foo", 10_000);
 
-			expect(vi.mocked(execFile)).toHaveBeenCalledTimes(1);
 			expect(provider.getGitBranch()).toBe("foo");
 			expect(onBranchChange).toHaveBeenCalledTimes(1);
 		} finally {

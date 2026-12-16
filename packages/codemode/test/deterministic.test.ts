@@ -233,6 +233,14 @@ for (const [backend, create] of Object.entries(BACKENDS)) {
 			expect(result.calls).toMatchObject([{ name: "echo", status: "error" }]);
 		});
 
+		it("hands a pending namespace's calls to onCall by their full names", async () => {
+			const recorded = start(create(), `return await tools.mcp.docs.search({ q: 1 });`, {
+				pendingNamespaces: ["mcp__docs"],
+			});
+			expect(await recorded.run.result).toMatchObject({ ok: true, value: { q: 1 } });
+			expect(recorded.calls).toEqual([{ id: 1, target: "tool", name: "mcp__docs__search", args: { q: 1 } }]);
+		});
+
 		it("keeps the clock monotonic and rejects a clock value that is not finite", async () => {
 			const sandbox = create();
 			const recorded = start(

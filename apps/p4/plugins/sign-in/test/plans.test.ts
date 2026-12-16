@@ -18,10 +18,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, createHttp } from "@earendil-works/p4/v1/server";
 import { person } from "@earendil-works/p4/v1/testing";
-import { serverCoreFacet } from "../../../src/server.ts";
+import { serverCoreFacet } from "../../../test/base.ts";
+import { assertPlans, pages, recorded } from "../../../test/things/plans.ts";
+import { THINGS } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
-import { assertPlans, pages, recorded } from "../../things/test/plans.ts";
-import { THINGS } from "../../things/test/world.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
 import { runtime, SIGN_IN } from "./support.ts";
 
@@ -133,7 +133,11 @@ describe("the plans of the sign-in plugin's reads", () => {
 					),
 			]) {
 				for (const plan of await plansOf(write)) {
-					for (const step of plan.filter((each) => !/^(LIST SUBQUERY|SCAN json_each)/.test(each))) {
+					// The count by person's cache reads its written rows back with their keys bound as one JSON array
+					// (`json_each`, aliased `j`): a scan of that array only, each row searched by the key.
+					for (const step of plan.filter(
+						(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE)/.test(each),
+					)) {
 						// A completion's issue wakes the idle check: its ordered walk of `by_last_used` from the start.
 						const walk = step.startsWith(`SCAN t USING INDEX ${S}:by_last_used`);
 						assert.ok(

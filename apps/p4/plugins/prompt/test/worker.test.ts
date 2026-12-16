@@ -1,10 +1,11 @@
 // The instructions kind's harness part, given the instructions things an agent holds (real references, held as the
 // session's worker on a server with the things plugin, `kindServer`): one prompt section, the preface and then each
-// thing's text tagged with its id and name (escaped), in held order (nearest last); no tools and no namespace; none
-// held, or none left with a text, the section is left out; a text set or a
-// thing renamed since the part was given changes what the same section renders; the agents taken out of a thing (a
-// None row on it), the section given keeps the thing's last text (a reference keeps its last state) and the part given
-// again without it leaves it out. Instructions are one per place, so several come from several places on the path.
+// thing's text tagged with its id and name (escaped), the farthest place's first and each place's by name (several at
+// one place: instructions are any number per place), a rename reordering them at the next render; no tools and no
+// namespace; none held, or none left with a text, the section is left out; a text set or a thing renamed since the part
+// was given changes what the same section renders; the agents taken out of a thing (a None row on it), the section
+// given keeps the thing's last text (a reference keeps its last state) and the part given again without it leaves it
+// out.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -16,13 +17,11 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import type { HarnessPart, HeldThing, PromptSection } from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
-import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
-import { ThingHarnessParts } from "../../things/thing-harness.ts";
-import { AgentsFilesKind, type InstructionsId, InstructionsKind } from "../contract.ts";
+import { ids, type KindServer, kindServer, Place, refused, within } from "@earendil-works/p4/v1/testing";
+import type { PromptSection } from "@earendil-works/p4/v1/worker";
+import { type HarnessPart, type HeldThing, ThingHarnessParts } from "@earendil-works/p4/v1/worker/harness";
+import { BY } from "../../../test/things/kind-server.ts";
+import { AgentsFilesKind, type InstructionsId, InstructionsKind, SkillsKind, TemplatesKind } from "../contract.ts";
 import promptServer from "../server.ts";
 
 /** The prompt plugin's root. */
@@ -51,9 +50,8 @@ const giving = <T>(
 	workspace: WorkspaceId = s1,
 ) => n.giving({ session: S1, workspace }, things, fn);
 
-/** The part's sections, as a list (`Array.isArray` narrows a readonly array to `any[]`, so the single one is cast). */
-const sections = (part: HarnessPart): readonly PromptSection[] =>
-	part.prompt === undefined ? [] : Array.isArray(part.prompt) ? part.prompt : [part.prompt as PromptSection];
+/** The part's sections (none: an empty list). */
+const sections = (part: HarnessPart): readonly PromptSection[] => part.prompt ?? [];
 
 /** What `section` renders now (it reads no field of Durable's input). */
 const render = (section: PromptSection | undefined) => section?.render({} as never, context);
@@ -63,7 +61,7 @@ describe("the instructions kind's harness part", () => {
 		const contributed = (await n.worker(S1)).contributions(ThingHarnessParts);
 		assert.deepEqual(
 			contributed.flatMap(({ value }) => value.map(({ kind }) => kind)),
-			[AgentsFilesKind.name, InstructionsKind.name],
+			[AgentsFilesKind.name, InstructionsKind.name, SkillsKind.name, TemplatesKind.name],
 		);
 		await giving([], async (part) => {
 			assert.deepEqual([part.tools, part.description], [undefined, undefined]);
@@ -72,10 +70,10 @@ describe("the instructions kind's harness part", () => {
 	});
 
 	it("puts all instructions in one prompt section, nearest last, skipping empty ones", async () => {
-		// One per place: Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too (s1 stands in
-		// for a session: a workspace where its agents are Editors).
+		// Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too (s1 stands in for a session: a
+		// workspace where its agents are Editors).
 		const inner = await n.things.makeWorkspace(
-			{ kind: TestArea.name, workspace: s1, name: "Inner", input: {}, by: BY },
+			{ kind: Place.name, workspace: s1, name: "Inner", input: {}, by: BY },
 			context,
 		);
 		const base = await n.thingIn(n.pi, "Base instructions", { text: "Run the tests first." });
@@ -100,6 +98,24 @@ describe("the instructions kind's harness part", () => {
 			},
 			inner,
 		);
+	});
+
+	// Mario, 2026-12-14: a set of rules at one place all apply, each place's in name order, the nearest place last.
+	it("puts several at one place by name, after the places above; a rename reorders them", async () => {
+		const base = await n.thingIn(n.pi, "Zebra base", { text: "From Pi." });
+		const beta = await n.thingIn(s1, "beta rules", { text: "Second." });
+		const alpha = await n.thingIn(s1, "Alpha rules", { text: "First." });
+		// Given in no order the section keeps: it orders them itself.
+		await giving([beta, alpha, base], async (part, ctx, held) => {
+			const [section] = sections(part);
+			const order = async () =>
+				[...String(await render(section)).matchAll(/<instructions id="([^"]+)"/g)].map(([, id]) => id);
+			assert.deepEqual(await order(), [base, alpha, beta], "Pi's first, then s1's by name");
+			await n.things.rename({ thing: alpha, name: "gamma rules" }, context);
+			const renamed = held.find(({ thing }) => thing === alpha)!;
+			await until(renamed.ref.name, (name) => name === "gamma rules", within("the new name", ctx));
+			assert.deepEqual(await order(), [base, beta, alpha], "reordered by the new name");
+		});
 	});
 
 	it("leaves the section out when every text is empty", async () => {
@@ -146,5 +162,66 @@ describe("the instructions kind's harness part", () => {
 			assert.match(text, /Run the tests first\./);
 			assert.doesNotMatch(text, /Use pnpm/);
 		});
+	});
+});
+
+// Astra's review: the fixture's depths were read place by place and a missing one taken as 0, so a move between the
+// reads gave an order no holding ever gives. Now one server answer for the session's agents decides them.
+describe("what the part is given (`kindServer`'s giving)", () => {
+	const depths = (held: readonly HeldThing<typeof InstructionsKind>[]) => held.map(({ depth }) => depth);
+
+	it("gives each thing its depth from the server's answer for the session's agents, after a move too", async () => {
+		const inner = await n.things.makeWorkspace(
+			{ kind: Place.name, workspace: s1, name: "Inner", input: {}, by: BY },
+			context,
+		);
+		const zebra = await n.thingIn(n.pi, "Zebra", { text: "Zebra" });
+		const alpha = await n.thingIn(inner, "Alpha", { text: "Alpha" });
+		await giving([alpha, zebra], async (_part, _ctx, held) => assert.deepEqual(depths(held), [0, 2]), inner);
+		await n.things.move({ from: n.pi, workspace: s1, thing: zebra }, context);
+		await giving(
+			[alpha, zebra],
+			async (part, _ctx, held) => {
+				assert.deepEqual(depths(held), [0, 1], "moved one place down");
+				assert.match(String(await render(sections(part)[0])), /Zebra[\s\S]*Alpha/, "the place above first");
+			},
+			inner,
+		);
+	});
+
+	// Astra's round-2 probe: a thing that comes into reach after the snapshot is read and before the worker holds it
+	// (moved onto the path in between) is refused, never given a guessed depth.
+	it("refuses a thing given only after its answers were read; the next give has its depth", async (t) => {
+		const away = await n.things.makeWorkspace(
+			{ kind: Place.name, workspace: n.pi, name: "Away", input: {}, by: BY },
+			context,
+		);
+		const zebra = await n.thingIn(away, "Zebra", { text: "Zebra" });
+		await n.worker(S1);
+		const root = n.host.root.bind(n.host);
+		// The give's worker root, right after its snapshot: the thing moves onto the session's path first.
+		t.mock.method(
+			n.host,
+			"root",
+			async (...args: Parameters<typeof root>) => {
+				await n.things.move({ from: away, workspace: n.pi, thing: zebra }, context);
+				return root(...args);
+			},
+			{ times: 1 },
+		);
+		await assert.rejects(
+			giving([zebra], async () => assert.fail("given with no depth from the snapshot")),
+			/isn't given to the session's agents there/,
+		);
+		await giving([zebra], async (_part, _ctx, held) => assert.deepEqual(depths(held), [1]));
+	});
+
+	it("refuses a thing the session's agents aren't given there", async () => {
+		const elsewhere = await n.things.makeWorkspace(
+			{ kind: Place.name, workspace: n.pi, name: "Elsewhere", input: {}, by: BY },
+			context,
+		);
+		const away = await n.thingIn(elsewhere, "Away", { text: "Not on the path." });
+		await refused(giving([away], async () => {}));
 	});
 });

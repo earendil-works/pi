@@ -8,6 +8,7 @@ export {
 	invalid,
 	PROTOCOL_VERSION,
 	stackless,
+	thrownMessage,
 } from "./errors.ts";
 export { openFailure, sameCause, waitingFor } from "./failure.ts";
 export { checkAddress, checkParams, identityKey } from "./params.ts";

@@ -1,11 +1,10 @@
-// The transcript's cards of the agents' terminal tools: a call as one short line after the verb ("Terminal send 1:
-// C-c", `call-line.ts`), its output in the detail, and, for a call that used a terminal still there (open, send, read,
-// capture), "Open terminal N", which opens it in the session's side pane (`TerminalsPane`). The link needs the
-// terminal's id, which the call's `details` carry: a top-level call and a running script's call have them; a settled
-// script keeps only its calls' cut arguments, so its calls show their line alone.
+// The transcript's cards of the agents' terminal tools, with "Open terminal N" for a call that used a terminal still
+// there. The link needs the terminal's id, which the call's `details` carry: a settled script keeps only its calls' cut
+// arguments, so its calls show their line alone.
 
 import { Button, CodeSnippet, Text } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/p4/v1";
+import { useMessages } from "@earendil-works/p4/v1/web";
 import {
 	type CardCall,
 	type Label,
@@ -13,9 +12,8 @@ import {
 	type ToolCall,
 	type ToolCard,
 	toolCard,
-	useMessages,
 	useSessionSide,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/transcript";
 import { CALL_LINES, callLine, type LineOf, type UsedTerminal, usedTerminal } from "./call-line.ts";
 import { TerminalsPane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -33,8 +31,8 @@ function linkedCard(line: LineOf): ToolCard {
 	return {
 		...plainCard(line),
 		hasResult: (call) => (usedTerminal(call.details) === undefined ? false : "after"),
-		Result: ({ call }) => <OpenLink used={usedTerminal(call.details)} />,
-		CallDetail: ({ call }) => (
+		result: ({ call }) => <OpenLink used={usedTerminal(call.details)} />,
+		callDetail: ({ call }) => (
 			<>
 				<NestedOutput call={call} />
 				<OpenLink used={usedTerminal(call.details)} />
@@ -51,11 +49,11 @@ function plainCard(line: LineOf): ToolCard {
 		object: callLine(line, call.args),
 	});
 	return {
-		describe: (call) => ({ label: label(call) }),
+		describe: (call) => label(call),
 		running: label,
 		summary: (count) => ({ message: messages.message("cardTerminals", count), count }),
-		Detail: Output,
-		CallDetail: NestedOutput,
+		detail: Output,
+		callDetail: NestedOutput,
 	};
 }
 
@@ -76,9 +74,20 @@ function OpenLink({ used }: { readonly used: UsedTerminal | undefined }) {
 	);
 }
 
-/** A call's output, none while empty. */
+/**
+ * A call's output; for a failed call without any, why it failed (Durable's error diagnostics' words: the output leaves
+ * them out); none while empty.
+ */
 function Output({ call }: { readonly call: ToolCall }) {
-	return call.output === "" ? null : <CodeSnippet>{call.output}</CodeSnippet>;
+	const failed = call.status === "error" || call.status === "interrupted";
+	const shown =
+		call.output !== "" || !failed
+			? call.output
+			: call.diagnostics
+					.filter((each) => each.severity === "error")
+					.map((each) => each.message)
+					.join("\n");
+	return shown === "" ? null : <CodeSnippet data-terminals-failed={failed ? "" : undefined}>{shown}</CodeSnippet>;
 }
 
 /** A script's call's output while its script runs, else its error. */

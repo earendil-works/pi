@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.transcript",
+	"title": "Transcript",
+	"description": "A conversation's transcript and the composer, with its buttons, completions and attachments.",
+	"icon": "forum",
+	"requires": ["pi.sessions", "pi.mentions"]
+}

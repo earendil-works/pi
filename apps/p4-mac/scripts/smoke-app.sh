@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Checks that a packaged Pi.app runs its own Pi (ERNDL-1375): every p4 process runs in a bare environment (`env -i`: no
 # Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the builder's.
 # CI's verify job runs it on the signed (and stapled) app with the team it expects (ERNDL-1089), from DEVELOPMENT_TEAM
@@ -6,15 +6,16 @@
 # app's own commit, installed and built (`npm ci --ignore-scripts`, `npm run hydrate:model-data`, `npm run build`): the
 # probe, p4's socket client and the release test come from the checkout, so a checkout of another commit (by
 # build.json) is refused, and for a release (a team) also one with changes, or an app built with them; the release test
-# reaches pi-ai's built `dist/utils/` through Durable, which has no source export (payload.sh's release build leaves it
-# behind locally, a fresh checkout lacks it).
+# reaches pi-ai's built `dist/utils/` through Durable, which has no source export (the release build of p4's build,
+# `pieces:p4:local`, leaves it behind locally, a fresh checkout lacks it).
 #
 #   0. the app's seal is valid and its bundle id is Config/App.xcconfig's; each file of the payload's code
-#      (scripts/payload-code.txt, exactly) is valid, with sign-app.sh's identifier and the app's Team ID, never the
-#      linker's signature alone; when the app has a team, it and every such file have the hardened runtime; given a
-#      team (a release), that is the app's team and every signature is its Developer ID Application certificate's with
-#      a secure timestamp (notarization's requirements, ERNDL-1326); the entitlements are exactly App/Pi.entitlements
-#      for the app, node.entitlements for Node and none for the rest, so no get-task-allow anywhere;
+#      (scripts/pins/payload-code.txt's, each there and of its one architecture) is valid, with sign-app.sh's identifier
+#      and the app's Team ID, never the linker's signature alone; when the app has a team, it and every such file have
+#      the hardened runtime; given a team (a release), that is the app's team and every signature is its Developer ID
+#      Application certificate's with a secure timestamp (notarization's requirements, ERNDL-1326); the entitlements are
+#      exactly App/Pi.entitlements for the app, node.entitlements for Node and none for the rest, so no get-task-allow
+#      anywhere; Sparkle's code (ERNDL-1383) is signed as the payload's is, every architecture, with no entitlements;
 #   1. the payload is copied out of the bundle by the app's own code (Runtime.swift's `copyRuntime`, compiled here), and
 #      the copy is checked against every hash of its manifest;
 #   2. the copy's Node starts the copy's p4 in the background on a throwaway data directory, twice (cold and warm):
@@ -29,7 +30,11 @@
 # Exit 0 when every check passed; otherwise non-zero, most failures with "smoke: …" on stderr (a tool's own status
 # where it fails by itself), and 124 when a step ran past its scripts/bounded deadline.
 set -euo pipefail
-[ $# = 1 ] || { echo "usage: smoke-app.sh <Pi.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2; exit 1; }
+unset CDPATH
+[ $# = 1 ] || {
+	echo "usage: smoke-app.sh <Pi.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2
+	exit 1
+}
 app="$(cd "$1" && pwd -P)"
 cd "$(dirname "$0")/.."
 source scripts/release-env.sh
@@ -46,16 +51,25 @@ head="$(git rev-parse --verify HEAD)"
 changes="$(git status --porcelain --untracked-files=normal)"
 if [ -n "$expected_team" ]; then
 	[ "$built" = "$head" ] && [ -z "$changes" ] ||
-		{ echo "smoke: a release is tested from a clean checkout of its commit: built $built, checkout $head" >&2; exit 1; }
+		{
+			echo "smoke: a release is tested from a clean checkout of its commit: built $built, checkout $head" >&2
+			exit 1
+		}
 else
 	[ "${built%-dirty}" = "$head" ] ||
-		{ echo "smoke: the app was built from $built, this checkout is $head" >&2; exit 1; }
+		{
+			echo "smoke: the app was built from $built, this checkout is $head" >&2
+			exit 1
+		}
 fi
 # Short paths: a Pi's socket paths must fit macOS's 103 bytes, and the release test makes data directories in $TMPDIR.
 work="$(mktemp -d /tmp/p4s-XXXXXX)"
 bare=(env -i HOME="$work/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp")
 mkdir -p "$work/home" "$work/tmp"
-fail() { echo "smoke: $*" >&2; exit 1; }
+fail() {
+	echo "smoke: $*" >&2
+	exit 1
+}
 # What runs p4, its processes or the network has a hard deadline: a hang fails the test (scripts/bounded; curl's own
 # --max-time). The local checks of steps 0 and 1 (codesign, shasum) have none.
 bounded() { "$scripts/bounded" "$@"; }
@@ -79,9 +93,11 @@ trap cleanup EXIT
 local_curl() { "${bare[@]}" curl -q --noproxy '*' --max-time 30 -sS "$@"; }
 
 # 0. The signatures: the app's seal over every resource, its bundle id and, given one, its team; then each file of the
-# payload's code (exactly those of scripts/payload-code.txt, every one there) valid, with the identifier sign-app.sh
+# payload's code (those of scripts/pins/payload-code.txt, every one there) valid, with the identifier sign-app.sh
 # gives it, the app's Team ID, the hardened runtime when the app has a team, never the linker's signature alone; with a
-# team, the Developer ID certificate and a secure timestamp on each; every entitlement as listed.
+# team, the Developer ID certificate and a secure timestamp on each; every entitlement as listed. Sparkle's code is
+# checked the same way, every architecture, before the payload's (scripts/sparkle-signatures.sh: its own identifiers,
+# and no entitlements).
 codesign --verify --deep --strict "$app"
 signature() { codesign -dv "$1" 2>&1; }
 field() { sed -n "s/^$1=//p"; }
@@ -121,7 +137,18 @@ if [ -n "$expected_team" ]; then
 	release_signature "$app"
 fi
 entitled "$app" App/Pi.entitlements
-./scripts/payload-code.sh "$runtime" >"$work/code"
+sparkle_signed="$(./scripts/sparkle-signatures.sh "$app")"
+echo "smoke: $sparkle_signed"
+# The payload's code as scripts/pins/payload-code.txt lists it, each file there and a Mach-O file of its one
+# architecture. No scan for other Mach-O files (scripts/payload-code.sh's, a minute and more): sign-app.sh refused any
+# before its first signature, and the app's seal, checked above, covers every file since.
+grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt >"$work/listed"
+while IFS=$'\t' read -r file suffix architecture; do
+	[ -f "$runtime/$file" ] || fail "$file is missing"
+	[ "$(lipo -archs "$runtime/$file" 2>/dev/null)" = "$architecture" ] ||
+		fail "$file is no Mach-O file of $architecture alone"
+	printf '%s\t%s\n' "$file" "$suffix"
+done <"$work/listed" >"$work/code"
 while IFS=$'\t' read -r file suffix; do
 	codesign --verify --strict "$runtime/$file" || fail "$file has no valid signature"
 	found="$(signature "$runtime/$file")"
@@ -135,7 +162,7 @@ while IFS=$'\t' read -r file suffix; do
 	fi
 	if [ -n "$expected_team" ]; then release_signature "$runtime/$file"; fi
 	if [ "$file" = node/bin/node ]; then
-		entitled "$runtime/$file" scripts/node.entitlements
+		entitled "$runtime/$file" scripts/pins/node.entitlements
 	else
 		entitled "$runtime/$file"
 	fi
@@ -143,7 +170,8 @@ done <"$work/code"
 echo "smoke: the payload's $(wc -l <"$work/code" | tr -d ' ') Mach-O files are signed as the app is"
 
 # 1. The copy, made by the app's code, then checked against every hash of the manifest.
-bounded 600 swiftc -O scripts/copy-runtime.swift PiKit/Sources/PiKit/Runtime.swift -o "$work/copy-runtime"
+bounded 600 swiftc -O scripts/copy-runtime.swift PiKit/Sources/Pi/Runtime.swift PiKit/Sources/Pi/Quarantine.swift \
+	-o "$work/copy-runtime"
 copied="$(bounded 300 "$work/copy-runtime" "$runtime" "$work/Runtime")"
 copy="$(echo "$copied" | sed -n 2p)"
 copy="${copy%/}"
@@ -163,7 +191,7 @@ milliseconds() { perl -MTime::HiRes=time -e 'printf "%d\n", time * 1000'; }
 on_the_copy() {
 	local status pid pids="" runs
 	status="$(p4 status --dir "$1")"
-	echo "$status" | grep -q '^running' || fail "p4 status: $status"
+	grep -q '^running' <<<"$status" || fail "p4 status: $status"
 	for role in pid supervisor; do
 		pid="$(echo "$status" | awk -v role="$role" '$1 == role { print $2 }')"
 		case "$pid" in '' | *[!0-9]*) fail "p4 status names no $role: $status" ;; esac
@@ -225,25 +253,30 @@ p4 start --dir "$probed" >/dev/null
 on_the_copy "$probed"
 # Asks the command $1 over the Pi's socket with p4's own client (`askServer`, the checkout's) and prints its answer's
 # value; with $2, fails unless the value equals that JSON.
+ask_script=$(
+	cat <<'JS'
+import { isDeepStrictEqual } from "node:util";
+import { askServer } from "./src/local-socket.ts";
+const [, dir, name, expected] = process.argv;
+const reply = await askServer(dir, { kind: "command", name }, 120_000);
+const value = reply.kind === "answered" && reply.answer.kind === "answer" ? reply.answer.value : undefined;
+if (value === undefined || (expected !== undefined && !isDeepStrictEqual(value, JSON.parse(expected)))) {
+	console.error(`smoke: ${name} answered ${JSON.stringify(reply)}`);
+	process.exit(1);
+}
+console.log(JSON.stringify(value));
+JS
+)
 ask() {
 	(cd "$p4_dir" && bounded 180 "${bare[@]}" "$node" --conditions=source --disable-warning=ExperimentalWarning \
-		--input-type=module -e '
-		import { isDeepStrictEqual } from "node:util";
-		import { askServer } from "./src/local-socket.ts";
-		const [, dir, name, expected] = process.argv;
-		const reply = await askServer(dir, { kind: "command", name }, 120_000);
-		const value = reply.kind === "answered" && reply.answer.kind === "answer" ? reply.answer.value : undefined;
-		if (value === undefined || (expected !== undefined && !isDeepStrictEqual(value, JSON.parse(expected)))) {
-			console.error(`smoke: ${name} answered ${JSON.stringify(reply)}`);
-			process.exit(1);
-		}
-		console.log(JSON.stringify(value));' "$probed" "$@")
+		--input-type=module -e "$ask_script" "$probed" "$@")
 }
 worker="$(ask probe.start | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p')"
 [ -n "$worker" ] || fail "probe.start named no worker"
 [ "$(realpath "$(ps -o comm= -p "$worker")")" = "$(realpath "$node")" ] || fail "the worker ($worker) runs another Node"
-ps -o args= -p "$worker" | grep -qF -- "$copy/p4/node_modules/@earendil-works/p4/dist/worker.js" ||
-	fail "the worker ($worker) runs no worker bundle of the copy: $(ps -o args= -p "$worker")"
+worker_args="$(ps -o args= -p "$worker")" || fail "the worker ($worker) is gone"
+grep -qF -- "$copy/p4/node_modules/@earendil-works/p4/dist/worker.js" <<<"$worker_args" ||
+	fail "the worker ($worker) runs no worker bundle of the copy: $worker_args"
 ask probe.image '{"width":1,"height":1,"collected":true}' >/dev/null
 ask probe.script '{"ok":true,"text":"2,4,6"}' >/dev/null
 [ "$(p4 stop --dir "$probed")" = stopped ] || fail "p4 stop did not stop the probed Pi"
@@ -256,8 +289,8 @@ echo "smoke: a session's worker ran the copy's worker bundle on its Node, fitted
 #   which macOS lacks, until the test support finds them on macOS too (written up for Mario on ERNDL-1376). Step 3
 #   checks what it checks.
 # - "under a nested install too" installs the release again from its tarballs with npm: a test of npm's layouts, not
-#   of this install. Neither is here: the tarballs are removed after the build (payload.sh), and the bare PATH has no
-#   npm.
+#   of this install. Neither is here: the tarballs are removed after the build (install-pieces.ts), and the bare PATH
+#   has no npm.
 (cd "$p4_dir" && bounded 1800 env -i HOME="$work/home" PATH="$(dirname "$node"):/usr/bin:/bin:/usr/sbin:/sbin" \
 	TMPDIR="$work/tmp" P4_RELEASE="$copy/p4" "$node" --conditions=source --disable-warning=ExperimentalWarning --test \
 	--test-concurrency=1 --test-timeout=900000 --test-force-exit \

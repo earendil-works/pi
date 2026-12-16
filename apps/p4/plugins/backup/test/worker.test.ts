@@ -19,7 +19,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	INPUT_ENTRY,
 	int,
 	method,
 	nul,
@@ -30,10 +29,13 @@ import {
 	Server,
 	union,
 } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
-import { type OpenHarness, SessionHarness, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { eventually } from "../../../test/until.ts";
-import { BackupStatus, BackupTargetId, type DeviceId, SessionBackup } from "../contract.ts";
+import { BackupStatus, BackupTargetId } from "../contract.ts";
+import { type DeviceId, SessionBackup } from "../own.ts";
 import { MAX_PAUSE_MS } from "../pause.ts";
 import { followUrgent, isUrgentCommit } from "../worker.ts";
 
@@ -294,7 +296,9 @@ describe("the session's uploads", () => {
 		});
 	});
 
-	it("upload a commit made while running, within the ordinary flush", async () => {
+	// Waits out the ordinary flush (5 s, Chord's `FlushScheduler`) for its second commit: a slow case, every gate runs it
+	// in a lane of its own.
+	it("upload a commit made while running, within the ordinary flush (slow)", async () => {
 		await withWorkerFacet(async (t) => {
 			const { dir, store } = (await t.host.registry(WorkerRuntime, context)).value;
 			await t.root(async (ctx) => (await ctx.get(Switch, {})).setTarget(T1, ctx), context);

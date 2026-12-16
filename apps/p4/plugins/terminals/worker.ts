@@ -1,9 +1,11 @@
-// The terminals plugin on a session's worker: the agents' terminal tools (`tools.ts`), one always-installed extension
-// whose namespace `terminal` code mode lists in every request. A terminal opens where the calling conversation works,
-// read from the open harness (`SessionHarness`) at the call.
+// The terminals plugin on a session's worker: the agents' terminal tools, one always-installed extension whose
+// namespace `terminal` code mode lists in every request. A terminal opens where the calling conversation works, read
+// from the open harness at the call.
 
-import { contribute, conversationKey, defineFacet } from "@earendil-works/p4/v1";
-import { defineExtension, HarnessPlugins, SessionHarness, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
+import { defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { HarnessPlugins, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { terminalsPlugin } from "./plugin.ts";
 import { TERMINAL_TOOLS } from "./tool-names.ts";
 import { terminalTools } from "./tools.ts";

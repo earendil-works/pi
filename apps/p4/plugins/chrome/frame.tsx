@@ -1,74 +1,75 @@
-// The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): what the page shows comes from the page host,
-// asked once (`usePageView`), so the frame knows the view's area before the view renders; `PageView` renders it. Around
-// it the top bar (the desktop's or the phone's, by the viewport), or for a whole-page view (`area: "page"`) only the
-// corner button no view can hide; an app drawing its own bar (`bar: "own"`) gets none at either width, only an empty
-// strip as tall as a host window's titlebar area (none in a browser), so the window's controls cover nothing of the app
-// and the window still drags: it places the chrome's `AppSwitcher` (which draws the page the frame gives it,
-// `ShownPage`) and `ChromeMenu` (the statuses and the account, `OwnBar`) itself, drawn only while that bar is (not
-// while the chrome is hidden); when its view fails (`ViewBoundary`), the frame draws its own bar with the account
-// (`OwnAccount` off), so the way Home stays with the app's own controls gone; an app that decides on the chrome
-// (`chrome: "app"`) gets the whole page without it until it says, with `useChrome`, that the chrome shows
-// (`ChromeChoice`). A page no app draws gets its title row above its view (`TargetTitle`). The view keeps one place in
-// the tree whatever the frame shows around it, so it keeps its state. The document stays at the window's height and
-// the main area below the bar scrolls (frame.module.css): its position is kept per history entry, and it takes the
-// focus where the page arrives with nothing focused (`entry-scroll.ts`). `/me` and an unknown path are the chrome's
-// own; home without an app says there is nothing yet. The page's holds (`pageHold`) render here, outside every view,
-// for the page's life.
+// The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): the bar and the chrome's items around the view.
+// The page host is asked once (`usePageView`), so the frame knows the view's area before the view renders. The view
+// keeps one place in the tree whatever the frame shows around it, so it keeps its state. The bar holds the chrome's
+// statuses and the account at its end, the same for every app, and the items the page puts in it (`TitleBarItem`).
+// An app draws the main area to its edges and insets what it draws itself; a view and an app whose view failed are
+// inset by the main area's padding. The page's holds (`pageHold`) render here, outside every view, for the page's life,
+// inside the title bar's state and after the chrome: a hold's `TitleBarItem` shows in the bar on every page, after the
+// app's and the screen's items in tree order, so it folds into ⋯ before them. The modal route the address names
+// (`ModalRouteHost`) is drawn over whatever the frame shows, from the page's start; the frame reads only the page's part
+// of the address and keeps the main area's history entries apart (`EntryScroll`), so a modal route opened, changed or
+// closed renders nothing of the frame or the page.
 
-import { EmptyState, Layout } from "@earendil-works/elanor-react";
+import { ButtonLink, EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
-	ChromeChoice,
 	Components,
-	PageHolds,
-	type PageShown,
 	PageView,
+	useLinkHref,
 	useMessages,
 	useNarrowViewport,
+	usePageCommands,
 	usePageView,
 	useRegistry,
-	useRoute,
 } from "@earendil-works/p4/v1/web";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	CommandScopeProvider,
+	PageHolds,
+	type PageShown,
+	useDrawnPage,
+	useMainCommandScope,
+	useRoute,
+} from "@earendil-works/p4/v1/web/kit";
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { ChromeChoice } from "./chrome-choice.ts";
+import { PageCommands } from "./commands.tsx";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
-import { useEntryScroll } from "./entry-scroll.ts";
+import { type MainShows, useEntryScroll } from "./entry-scroll.ts";
 import styles from "./frame.module.css";
 import { HoldBoundary } from "./hold-boundary.tsx";
-import { MePage } from "./me-page.tsx";
 import { messages } from "./messages.ts";
-import { PhoneBar } from "./phone-bar.tsx";
-import { usePluginsChip } from "./plugins-chip.tsx";
-import { OwnAccount, OwnBar, ShownPage } from "./shown-page.ts";
-import { TargetTitle } from "./target-title.tsx";
-import { TopBar } from "./top-bar.tsx";
-import { SlotProvider, useSlotFilled } from "./top-bar-slot.tsx";
+import { ModalRouteHost } from "./modal-route-host.tsx";
+import { PhoneBarActions } from "./phone-bar.tsx";
+import { PLUGINS_PAGE, useOwner, usePluginsChip } from "./plugins-chip.tsx";
+import { ShownPage } from "./shown-page.ts";
+import { TitleBar, TitleBarProvider } from "./title-bar.tsx";
+import { TopBarActions } from "./top-bar.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
-/** The frame: the page's holds, the slot for the top view's controls, the chrome and the view. */
+/** The frame: the page's holds, the chrome and the view. */
 export function Frame() {
 	const holds = useRegistry(PageHolds) ?? [];
-	const [slot, setSlot] = useState<HTMLElement | null>(null);
-	// The document as wide as the window, however narrow (frame.module.css's `.document`). Kept when the frame goes: at an
-	// apply of the chrome the main area's position is taken after this frame's effects end, and a wider document would
-	// rewrap the content first (the frame mounted next puts its own on); with the chrome gone, so is its style sheet.
+	// The document as wide as the window, however narrow (frame.module.css's `.document`). Kept when the frame goes: at
+	// an apply of the chrome the main area's position is taken after this frame's effects end, and a wider document
+	// would rewrap the content first (the frame mounted next puts its own on); with the chrome gone, so is its style
+	// sheet.
 	useLayoutEffect(() => document.documentElement.classList.add(styles.document), []);
 	return (
-		<SlotProvider target={slot}>
-			{holds.map(({ key, plugin, Hold }) => (
-				<HoldBoundary Hold={Hold} key={key} plugin={plugin} />
+		<TitleBarProvider>
+			<Chrome />
+			{holds.map(({ key, plugin, component }) => (
+				<HoldBoundary Hold={component} key={key} plugin={plugin} />
 			))}
-			<Chrome onSlot={setSlot} />
-		</SlotProvider>
+		</TitleBarProvider>
 	);
 }
 
 /** The chrome around the page's view. */
-function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => void }) {
+function Chrome() {
 	const { t } = useMessages(messages);
 	const next = usePageView();
 	const page = useDrawnPage(next);
 	const narrow = useNarrowViewport();
 	const chip = usePluginsChip();
-	const slot = useSlotFilled();
 	const route = useRoute();
 	const components = useRegistry(Components);
 	const main = useRef<HTMLElement>(null);
@@ -76,88 +77,94 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	// first address loads, nothing is known of what draws it: no chrome yet either, so an app keeping a reader in never
 	// shows it for a moment (a later address keeps the page drawn before it, chrome and all, until it is decided).
 	const [said, setSaid] = useState<boolean | undefined>(undefined);
-	const bare = page.kind === "loading" || (page.kind === "app" && page.app.chrome === "app" && said !== true);
-	const whole = (page.kind === "target" && page.area === "page") || bare;
-	useEntryScroll(main, next.kind === "loading" ? "loading" : whole ? "page" : "main");
-	// Whether the page's view failed (`ViewBoundary`): an app that draws its own bar and places the account itself drew
-	// them in that view, so the frame draws its bar with the account while the failure shows.
-	const [failed, setFailed] = useState(false);
-	const own = !whole && !failed && page.kind === "app" && page.app.bar === "own";
-	const ownAccount = !failed && page.kind === "app" && page.app.account === "own";
-	// What an app's own bar gets: one object while the chip's state is the same, so its menu renders only for a change.
-	const ownBar = useMemo(() => ({ chip }), [chip]);
-	const bar = narrow ? (
-		<PhoneBar chip={chip} onSlot={onSlot} slot={slot} shown={shownView(page)} />
-	) : (
-		<TopBar chip={chip} />
+	// Whether a page was decided yet: only the first address's load draws no chrome. A later one keeps it, also once
+	// nothing is left to draw meanwhile (the app drawn before was removed), so what the bar holds (⋯'s open sheet)
+	// stays.
+	const [decided, setDecided] = useState(false);
+	if (!decided && page.kind !== "loading") setDecided(true);
+	const keptIn = page.kind === "app" && page.app.chrome === "app" && said !== true;
+	const bare = (page.kind === "loading" && !decided) || keptIn;
+	// An app keeping the reader in (no chrome) gets no page-level commands either: no Cmd+K, no text size.
+	usePageCommands(!keptIn);
+	// The main area is the main command scope, on its own element: where a press starts with nothing focused (or with
+	// the focus on the main area, which takes it where the page arrives with none), whatever it shows.
+	const mainScope = useMainCommandScope();
+	// A ref callback answering a cleanup is never called with `null`: the cleanup lets the element go.
+	const mainRef = useCallback(
+		(element: HTMLElement | null) => {
+			main.current = element;
+			const unmark = mainScope.ref(element);
+			return () => {
+				if (main.current === element) main.current = null;
+				unmark?.();
+			};
+		},
+		[mainScope],
 	);
+	const whole = (page.kind === "target" && page.area === "page") || bare;
+	// Whether the page's view failed (`ViewBoundary`): the failure is said in the main area's padding, an app's too.
+	const [failed, setFailed] = useState(false);
+	const inset = failed || page.kind !== "app";
 	return (
 		<ShownPage.Provider value={page}>
-			<OwnAccount.Provider value={ownAccount}>
-				<Layout.Root className={styles.frame} data-area={whole ? "page" : "main"} data-frame={page.kind}>
-					{whole ? null : own ? <div className={styles.titlebarStrip} data-titlebar-strip="" /> : bar}
-					<Layout.Main className={styles.main} ref={main}>
+			{/* Outside the main area: the page-level commands that read the shown page (Switch app). */}
+			<PageCommands page={page} />
+			<Layout.Root
+				className={styles.frame}
+				data-area={whole ? "page" : "main"}
+				data-frame={page.kind}
+				data-inset={inset ? "" : undefined}
+			>
+				{whole ? null : (
+					<TitleBar
+						end={narrow ? <PhoneBarActions chip={chip} /> : <TopBarActions chip={chip} />}
+						form={narrow ? "phone" : "desktop"}
+					/>
+				)}
+				<Layout.Main className={styles.main} ref={mainRef}>
+					<CommandScopeProvider scope={mainScope}>
 						<ChromeChoice.Provider value={setSaid}>
-							<OwnBar.Provider value={own ? ownBar : undefined}>
-								{page.kind === "target" && !whole ? <TargetTitle page={page} /> : null}
-								<ViewBoundary
-									code={[route, codeOf(page), components]}
-									details={t("details")}
-									onFailed={setFailed}
-									title={t("stopped")}
-								>
-									<Shown page={page} />
-								</ViewBoundary>
-							</OwnBar.Provider>
+							<ViewBoundary
+								code={[route, codeOf(page), components]}
+								details={t("details")}
+								onFailed={setFailed}
+								title={t("stopped")}
+								what="the page's view"
+							>
+								<Shown current={page === next} page={page} />
+							</ViewBoundary>
 						</ChromeChoice.Provider>
-					</Layout.Main>
-					{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
-				</Layout.Root>
-			</OwnAccount.Provider>
+					</CommandScopeProvider>
+				</Layout.Main>
+				{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
+				<EntryScroll main={main} shows={next.kind === "loading" ? "loading" : whole ? "page" : "main"} />
+			</Layout.Root>
+			<ModalRouteHost main={main} />
 		</ShownPage.Provider>
 	);
 }
 
 /**
- * The page the frame draws: `page`, or while the next address loads the one it drew last, so an app's bar and view
- * stay up until the next page is decided (no frame of the bar an app hides, no empty main area between two screens).
- * Loading at the first address: nothing drawn yet.
+ * The main area's position and focus per history entry (`useEntryScroll`), apart from the frame: a step between
+ * entries renders it alone. After the main area in the tree, so its effects find the main area there.
  */
-function useDrawnPage(page: PageShown): PageShown {
-	const drawn = useRef(page);
-	useLayoutEffect(() => {
-		if (page.kind !== "loading") drawn.current = page;
-	});
-	return page.kind === "loading" ? drawn.current : page;
+function EntryScroll({ main, shows }: { readonly main: RefObject<HTMLElement | null>; readonly shows: MainShows }) {
+	useEntryScroll(main, shows);
+	return null;
 }
 
-/** What the main area shows for `page`: `/me`, a note, or the page host's rendering. */
-function Shown({ page }: { readonly page: PageShown }) {
+/**
+ * What the main area shows for `page`: a note, or the page host's rendering (`current`: `page` is the page decided for
+ * the address now, not one only still drawn).
+ */
+function Shown({ page, current }: { readonly page: PageShown; readonly current: boolean }) {
 	switch (page.kind) {
-		case "me":
-			return <MePage />;
 		case "unknown":
 			return <Note text="notFound" />;
 		case "nothing":
 			return <Note text="nothingToShow" />;
 		default:
-			return <PageView page={page} />;
-	}
-}
-
-/** The view or app `page` shows by id (an app's tagged apart); none while it shows none (Settings, loading, denied). */
-function shownView(page: PageShown): string | undefined {
-	switch (page.kind) {
-		case "app":
-			return `app:${page.app.app}`;
-		case "target":
-			return page.face.kind === "view" ? page.face.view : undefined;
-		case "me":
-		case "unknown":
-		case "loading":
-		case "denied":
-		case "nothing":
-			return undefined;
+			return <PageView current={current} page={page} />;
 	}
 }
 
@@ -168,15 +175,27 @@ function codeOf(page: PageShown): unknown {
 	return page.content.kind === "view" ? page.content.shown.entry : undefined;
 }
 
-/** A sentence the chrome says in the main area. */
+/**
+ * A sentence the chrome says in the main area; with nothing to show, an owner's way to the Plugins page too (no app is
+ * there to reach it from).
+ */
 function Note({ text }: { readonly text: "notFound" | "nothingToShow" }) {
 	const { t } = useMessages(messages);
+	const owner = useOwner();
+	const linkHref = useLinkHref();
 	return (
 		<EmptyState.Root data-note={text}>
 			<EmptyState.Body>
 				<EmptyState.Copy>
 					<EmptyState.Title level={2}>{t(text)}</EmptyState.Title>
 				</EmptyState.Copy>
+				{owner && text === "nothingToShow" ? (
+					<EmptyState.Actions>
+						<ButtonLink data-open-plugins="" hierarchy="secondary" href={linkHref(PLUGINS_PAGE)}>
+							{t("openPlugins")}
+						</ButtonLink>
+					</EmptyState.Actions>
+				) : null}
 			</EmptyState.Body>
 		</EmptyState.Root>
 	);

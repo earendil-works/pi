@@ -1,0 +1,16 @@
+// The sessions plugin's contract for server facets (`@earendil-works/p4/v1/server/sessions`): what other plugins'
+// server code uses of sessions, including optional cleanup after permanent session removal (`SessionRemoved`).
+
+import type { Ctx, P4Principal, SessionId } from "@earendil-works/p4/v1";
+import { sessionsPlugin } from "./plugin.ts";
+
+/** A repeatable cleanup after worker removal and before the agent thing's rows are deleted. */
+export type SessionRemovedStep = (session: SessionId, context: Ctx<P4Principal>) => Promise<void>;
+
+/** Cleanup steps in plugin order. A failure keeps the agent thing's rows and retries its deletion hook. */
+export const SessionRemoved = sessionsPlugin.registry<SessionRemovedStep, readonly SessionRemovedStep[]>("removed", {
+	version: 1,
+});
+
+export { modelOfferedCheck } from "./choice-checks.ts";
+export { nearestDefaults } from "./defaults.ts";

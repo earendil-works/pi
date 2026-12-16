@@ -1,0 +1,970 @@
+// The one ordering point for what runs (`src/plugin-changes.ts`): source changes and Apply one at a time, each to
+// settlement; a caller aborted before its turn drops its change, one aborted later only stops waiting; turns start once
+// the plugins loaded, and none once the server closed; a publication's repositories owed until a rollout delivers them
+// (no step stopped; each of their facets it built a script that reached every host of its kind, also where no host of
+// it runs; each of their plugins it removed gone everywhere), paid by any later rollout. Then on p4's real server: a
+// published plugin rolled out and delivered; one that fails on the server owed until an Apply delivers it; one whose
+// worker facet fails to build with no worker running owed.
+
+import assert from "node:assert/strict";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { type Context, withCancel } from "@earendil-works/chord/context";
+import type { AppliedChanges, Built, BuiltFacet, Plugin, RolloutHost } from "@earendil-works/chord/plugins";
+import {
+	type AppliedHost,
+	type ApplyRecord,
+	type ApplyScope,
+	BACKGROUND_CONTEXT as context,
+	type PluginOnOff,
+	type PluginRow,
+	type PluginSourceKey,
+} from "@earendil-works/p4/v1";
+import {
+	type OwedState,
+	type PublishChange,
+	ServerCommands,
+	ServerRuntime,
+	type SourcePublished,
+} from "@earendil-works/p4/v1/server";
+import { ids, testServer } from "@earendil-works/p4/v1/testing";
+import type { AppliedFolder, AppliedIdentity } from "../src/applied-plugins.ts";
+import type { AppliedRollout } from "../src/applying.ts";
+import { INSTALLED_BASES } from "../src/base-code.ts";
+import { deliveryOf } from "../src/delivery.ts";
+import { type Loaded, PluginChanges } from "../src/plugin-changes.ts";
+import type { PluginRows } from "../src/plugin-rows.ts";
+import type { SelectionInputs } from "../src/selection-hook.ts";
+import { recording } from "./observer.ts";
+import { onlyBuiltIns } from "./support.ts";
+import { collected } from "./until.ts";
+
+/** A source and the repository it publishes. */
+const POLLS = { source: "npm:@acme/polls" as PluginSourceKey, repository: "npm-polls" };
+
+/** What `POLLS`' publication answers when it changed the link. */
+const PUBLISHED: SourcePublished = {
+	published: [POLLS.repository],
+	outcomes: [
+		{
+			source: POLLS.source,
+			outcome: { kind: "installed", artifact: { kind: "npm", name: "@acme/polls", version: "1.0.0" } },
+		},
+	],
+};
+
+/** The facet kinds of p4's rollout steps. */
+const KINDS = new Map([
+	["server", ["server"]],
+	["workers", ["worker"]],
+	["web", ["web"]],
+]);
+
+/** The row of the plugin at `path` named `name` with `facets`, chosen, on or off by its default. */
+function row(path: string, name: string, facets: string[], on: "on" | "off" = "on"): PluginRow {
+	return {
+		plugin: ids.pluginPath(path),
+		root: "/plugins",
+		rootRequired: false,
+		dir: `/plugins/${path}`,
+		facets,
+		origin: "yours",
+		manifest: {
+			name: ids.plugin(name),
+			version: "1.0.0",
+			title: name,
+			description: "",
+			icon: null,
+			requires: [],
+			default: on,
+		},
+		warnings: [],
+		docs: { readme: false, changelog: false },
+		verdict: { kind: "chosen" },
+		switch: { kind: "free", on: on === "on", from: "default" },
+	};
+}
+
+/** No kind runs anything: the applied record before any baseline. */
+const NOTHING_RUNS: AppliedIdentity = { kinds: {} };
+
+/** A folder of the user root as the applied record keeps it. */
+function folder(plugin: string, name: string | null = null): AppliedFolder {
+	return {
+		plugin: ids.pluginPath(plugin),
+		root: "/plugins",
+		dir: `/plugins/${plugin}`,
+		name: name === null ? null : ids.plugin(name),
+	};
+}
+
+/** The server reloaded with nothing failing. */
+const CLEAN_SERVER: AppliedHost = { kind: "reloaded", host: "server", failed: [] };
+
+/** A rollout whose server reloaded with nothing failing, that built nothing. */
+const CLEAN = result(record([["server", [CLEAN_SERVER]]]));
+
+describe("the order of changes", () => {
+	it("runs no turn before the plugins loaded, then one change at a time, each to its rollout's end", async () => {
+		const { changes, applies, loaded } = queue();
+		const log: string[] = [];
+		const first = changes.change(
+			source(async () => {
+				log.push("publish 1");
+				return PUBLISHED;
+			}),
+			context,
+		);
+		const second = changes.change(
+			source(async () => {
+				log.push("publish 2");
+				return PUBLISHED;
+			}),
+			context,
+		);
+		await Promise.resolve();
+		assert.deepEqual(log, [], "nothing before bind");
+		changes.bind(loaded);
+		const rollout = await applies.next();
+		assert.deepEqual(log, ["publish 1"], "the second waits for the first's rollout");
+		rollout.resolve(CLEAN);
+		assert.equal((await first).kind, "delivered");
+		(await applies.next()).resolve(CLEAN);
+		assert.equal((await second).kind, "delivered");
+		assert.deepEqual(log, ["publish 1", "publish 2"]);
+	});
+
+	it("drops a change whose caller aborted before its turn: nothing published, nothing rolled out", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const held = Promise.withResolvers<SourcePublished>();
+		const first = changes.change(
+			source(() => held.promise),
+			context,
+		);
+		const caller = withCancel(context);
+		let published = false;
+		const dropped = changes.change(
+			source(async () => {
+				published = true;
+				return PUBLISHED;
+			}),
+			caller.context,
+		);
+		caller.cancel(new Error("gone"));
+		await assert.rejects(dropped, /gone/);
+		held.resolve({ published: [], outcomes: [] });
+		assert.deepEqual(await first, { kind: "delivered", switched: [], sources: [], record: null });
+		// The next rollout is an Apply queued after it: the dropped change held no turn.
+		const apply = changes.apply(context);
+		const next = await applies.next();
+		assert.equal(published, false, "nothing published before its turn");
+		next.resolve(CLEAN);
+		await apply;
+	});
+
+	for (let depth = 0; depth < 8; depth++) {
+		it(`starts no change once the server closed, ${depth} microtasks after the plugins loaded`, async () => {
+			const own = withCancel(context);
+			const changes = new PluginChanges(own.context);
+			let published = false;
+			const answer = changes.change(
+				{
+					kind: "source",
+					sources: [],
+					publish: async (ctx) => {
+						published = ctx.abortSignal?.aborted === true;
+						return { published: [], outcomes: [] };
+					},
+				},
+				context,
+			);
+			changes.bind(loadedWith({ apply: () => assert.fail("no apply"), applyOnly: () => assert.fail("no apply") }));
+			const later = (left: number): void => {
+				if (left === 0) own.cancel(new Error("server closed"));
+				else queueMicrotask(() => later(left - 1));
+			};
+			later(depth);
+			await Promise.allSettled([answer]);
+			assert.equal(published, false, "nothing published on a closed server");
+		});
+	}
+
+	it("an idle queue keeps nothing of the last rollout's outcome", async () => {
+		const changes = new PluginChanges(withCancel(context).context);
+		// Each rollout made anew: its failed host's error is the result's alone.
+		const failing = async () =>
+			result(record([["workers", [{ kind: "failed", host: "s1", lines: ["lost worker"] }]]]));
+		changes.bind(loadedWith({ apply: failing, applyOnly: failing }));
+		const error = await changes.apply(context).then((applied) => {
+			const host = applied.steps[0]!.hosts[0]!;
+			assert.ok(host.kind === "failed");
+			return new WeakRef(host.error as object);
+		});
+		assert.equal(await collected([error]), true, "the rollout's error collected");
+	});
+
+	it("runs a change to its end once its turn came, its caller aborted meanwhile: the rollout runs, the debt is paid", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const caller = withCancel(context);
+		const answer = changes.change(
+			source(async () => PUBLISHED),
+			caller.context,
+		);
+		const rollout = await applies.next();
+		assert.equal(rollout.context, applies.own, "the rollout runs in the server's own context");
+		caller.cancel(new Error("gone"));
+		await assert.rejects(answer, /gone/);
+		assert.deepEqual(owed(changes), [POLLS]);
+		rollout.resolve(CLEAN);
+		// The next turn starts once the change settled: by then its own rollout paid what it owed.
+		const apply = changes.apply(context);
+		const next = await applies.next();
+		assert.deepEqual(owed(changes), []);
+		next.resolve(CLEAN);
+		await apply;
+	});
+
+	it("Apply's requester gone during its rollout stops waiting; the rollout settles and pays before the next turn", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const published = changes.change(
+			source(async () => PUBLISHED),
+			context,
+		);
+		(await applies.next()).reject(new Error("discovery refused"));
+		await published;
+		const requester = withCancel(context);
+		const apply = changes.apply(requester.context);
+		const rollout = await applies.next();
+		requester.cancel(new Error("the owner left"));
+		await assert.rejects(apply, /the owner left/);
+		rollout.resolve(CLEAN);
+		const next = changes.apply(context);
+		const after = await applies.next();
+		assert.deepEqual(owed(changes), [], "Apply's rollout paid what it delivered");
+		after.resolve(CLEAN);
+		await next;
+	});
+
+	it("Apply takes its turn behind a change, and the next change waits for Apply's rollout", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const apply = changes.apply(context);
+		const applying = await applies.next();
+		assert.equal(applying.context, context, "Apply runs for its requester");
+		let published = false;
+		const after = changes.change(
+			source(async () => {
+				published = true;
+				return { published: [], outcomes: [] };
+			}),
+			context,
+		);
+		await Promise.resolve();
+		assert.equal(published, false);
+		applying.resolve(CLEAN);
+		await apply;
+		await after;
+		assert.equal(published, true);
+	});
+});
+
+describe("what a source change owes", () => {
+	it("a publication that throws: the change rejects, nothing owed, nothing rolled out", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		await assert.rejects(
+			changes.change(
+				source(async () => {
+					throw new Error("every change refused");
+				}),
+				context,
+			),
+			/every change refused/,
+		);
+		assert.deepEqual(owed(changes), []);
+		assert.equal(applies.started, 0);
+	});
+
+	it("nothing published and nothing owed: delivered with no record and the outcomes, no rollout", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const outcomes: SourcePublished["outcomes"] = [
+			{ source: POLLS.source, outcome: { kind: "refused", why: "pinned by pi.json" } },
+		];
+		assert.deepEqual(
+			await changes.change(
+				source(async () => ({ published: [], outcomes })),
+				context,
+			),
+			{
+				kind: "delivered",
+				switched: [],
+				sources: outcomes,
+				record: null,
+			},
+		);
+		assert.equal(applies.started, 0);
+	});
+
+	for (const [title, failed, why, after = NOTHING_RUNS] of [
+		[
+			"a host of a kind it built failed",
+			result(record([["server", [{ kind: "failed", host: "server", lines: ["exited"] }]]]), [
+				[POLLS.repository, "server", "script"],
+			]),
+			"server failed",
+		],
+		[
+			"one of its plugins failed on a host",
+			result(
+				record([
+					[
+						"server",
+						[
+							{
+								kind: "reloaded",
+								host: "server",
+								failed: [{ plugin: ids.pluginPath("npm-polls/votes"), lines: ["x"] }],
+							},
+						],
+					],
+				]),
+				[["npm-polls/votes", "server", "script"]],
+			),
+			"npm-polls/votes failed on server",
+		],
+		[
+			"a repository whose facet failed its build stays owed, no worker running",
+			result(
+				record([
+					["server", [CLEAN_SERVER]],
+					["workers", []],
+				]),
+				[[POLLS.repository, "worker", "failed"]],
+			),
+			"npm-polls's worker facet failed to build",
+		],
+		[
+			"one of its plugins removed, a worker it ran on failing",
+			result(
+				record([
+					["server", [CLEAN_SERVER]],
+					["workers", [{ kind: "failed", host: "session:s1", lines: ["exited"] }]],
+				]),
+				[],
+				[POLLS.repository],
+			),
+			"npm-polls is not removed from every worker host yet",
+			{ kinds: { server: [], worker: [folder(POLLS.repository)] } },
+		],
+		[
+			"a plugin of its own whose new manifest dropped its worker facet, the workers step failing",
+			result(
+				record([
+					["server", [CLEAN_SERVER]],
+					["workers", [{ kind: "failed", host: "session:s1", lines: ["exited"] }]],
+				]),
+				[[POLLS.repository, "server", "script"]],
+			),
+			"npm-polls is not removed from every worker host yet",
+			{ kinds: { server: [folder(POLLS.repository)], worker: [folder(POLLS.repository)] } },
+		],
+		[
+			"the rollout stopped",
+			result({ ...record([["server", [CLEAN_SERVER]]]), stopped: { step: "workers", lines: ["x"] } }),
+			"the rollout stopped at its workers step",
+		],
+	] satisfies [string, AppliedRollout, string, AppliedIdentity?][]) {
+		it(`${title}: owed with the record and why, until a later rollout delivers it`, async () => {
+			const { changes, applies, applied, loaded } = queue();
+			changes.bind(loaded);
+			const answer = changes.change(
+				source(async () => PUBLISHED),
+				context,
+			);
+			applied.value = after;
+			(await applies.next()).resolve(failed);
+			assert.deepEqual(
+				await answer,
+				{ kind: "owed", switched: [], sources: PUBLISHED.outcomes, record: failed.record, why },
+				"owed until a rollout delivers it",
+			);
+			assert.deepEqual(owed(changes), [POLLS]);
+			// A later change with nothing of its own rolls out what is still owed, and pays it.
+			const retry = changes.change(
+				source(async () => ({ published: [], outcomes: [] })),
+				context,
+			);
+			// The retry delivered: no kind runs an old facet of it any more.
+			applied.value = NOTHING_RUNS;
+			(await applies.next()).resolve(CLEAN);
+			assert.deepEqual(await retry, { kind: "delivered", switched: [], sources: [], record: CLEAN.record });
+			assert.deepEqual(owed(changes), []);
+		});
+	}
+
+	it("a server-only plugin removed while a worker host fails is delivered: no worker ran it", async () => {
+		const { changes, applies, applied, loaded } = queue();
+		changes.bind(loaded);
+		const answer = changes.change(
+			source(async () => PUBLISHED),
+			context,
+		);
+		applied.value = { kinds: { server: [], worker: [] } };
+		(await applies.next()).resolve(
+			result(
+				record([
+					["server", [CLEAN_SERVER]],
+					["workers", [{ kind: "failed", host: "session:s1", lines: ["exited"] }]],
+				]),
+				[],
+				[POLLS.repository],
+			),
+		);
+		assert.equal((await answer).kind, "delivered");
+		assert.deepEqual(owed(changes), []);
+	});
+
+	it("rolls out only what is owed: the published repositories' plugins, recorded as a source change", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const answer = changes.change(
+			source(async () => PUBLISHED),
+			context,
+		);
+		const rollout = await applies.next();
+		assert.deepEqual(rollout.scope, { kind: "source", sources: [POLLS.source] });
+		assert.deepEqual(
+			["npm-polls", "npm-polls/votes", "npm-pollster", "ports"].map((name) => rollout.taken?.(name)),
+			[true, true, false, false],
+			"only the owed repository's plugins",
+		);
+		rollout.resolve(CLEAN);
+		await answer;
+	});
+
+	it("a plugin of its own removed from every host, and another plugin failing, leave nothing owed", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const other = result(
+			record([
+				[
+					"server",
+					[
+						{
+							kind: "reloaded",
+							host: "server",
+							failed: [{ plugin: ids.pluginPath("npm-pollster"), lines: ["x"] }],
+						},
+					],
+				],
+				["workers", []],
+				["web", [{ kind: "reloaded", host: "web", failed: [] }]],
+			]),
+			[
+				["npm-polls/votes", "server", "script"],
+				["npm-pollster", "server", "script"],
+			],
+			["npm-polls/old"],
+		);
+		const answer = changes.change(
+			source(async () => PUBLISHED),
+			context,
+		);
+		(await applies.next()).resolve(other);
+		assert.equal((await answer).kind, "delivered");
+		assert.deepEqual(owed(changes), []);
+	});
+
+	it("a rollout that rejects (a build that threw): owed with no record and its words", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const answer = changes.change(
+			source(async () => PUBLISHED),
+			context,
+		);
+		(await applies.next()).reject(new Error("discovery refused"));
+		assert.deepEqual(await answer, {
+			kind: "owed",
+			switched: [],
+			sources: PUBLISHED.outcomes,
+			record: null,
+			why: "discovery refused",
+		});
+		assert.deepEqual(owed(changes), [POLLS]);
+	});
+
+	it("Apply pays what its rollout delivered", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const answer = changes.change(
+			source(async () => PUBLISHED),
+			context,
+		);
+		(await applies.next()).reject(new Error("discovery refused"));
+		await answer;
+		const apply = changes.apply(context);
+		(await applies.next()).resolve(CLEAN);
+		await apply;
+		assert.deepEqual(owed(changes), []);
+	});
+});
+
+/** The published plugin's server facet, which loads. */
+const FACET = 'import { defineFacet } from "@earendil-works/p4/v1";\n\nexport default defineFacet(() => {});\n';
+
+describe("a switch", () => {
+	/** Polls, running on the server and in workers, on by default. */
+	const POLLS_ROW = row("polls", "acme.polls", ["server", "worker"]);
+	/** Polls as each kind runs it. */
+	const RUNNING: AppliedIdentity = {
+		kinds: { server: [folder("polls", "acme.polls")], worker: [folder("polls", "acme.polls")] },
+	};
+
+	it("refuses a name no plugin has: nothing written, nothing rolled out", async () => {
+		const { changes, applies, loaded, writes } = queue([POLLS_ROW]);
+		changes.bind(loaded);
+		const answer = await changes.change({ kind: "switch", request: { plugins: ["acme.gone"], on: false } }, context);
+		assert.deepEqual(
+			answer,
+			{ kind: "refused", refusals: [{ kind: "unknown", name: "acme.gone", why: "no plugin has it" }] },
+			"nothing written for a refused switch",
+		);
+		assert.deepEqual([writes, applies.started], [[], 0], "nothing written for a refused switch");
+	});
+
+	it("refuses a plugin whose folder moved since it was applied: nothing written", async () => {
+		const { changes, applies, loaded, writes } = queue([POLLS_ROW]);
+		const rows = loaded.rows();
+		changes.bind({
+			...loaded,
+			rows: () => ({
+				...rows,
+				scopeOf: () => ({ kind: "refused", why: "moved", plugins: [ids.pluginPath("polls")] }),
+			}),
+		});
+		const answer = await changes.change({ kind: "switch", request: { plugins: ["acme.polls"], on: false } }, context);
+		assert.deepEqual(answer, {
+			kind: "refused",
+			refusals: [
+				{
+					kind: "identity",
+					plugin: "acme.polls",
+					words: "acme.polls moved to another folder since it was applied: Apply delivers both",
+				},
+			],
+		});
+		assert.deepEqual([writes, applies.started], [[], 0]);
+	});
+
+	it("turns a running plugin off: written, its removal owed and rolled out, paid once no kind runs it", async () => {
+		const { changes, applies, applied, loaded, writes, selection } = queue([POLLS_ROW]);
+		changes.bind(loaded);
+		applied.value = RUNNING;
+		const answer = changes.change({ kind: "switch", request: { plugins: ["acme.polls"], on: false } }, context);
+		// Its rollout starts, or (owing nothing) the change answers at once.
+		const rollout = await Promise.race([applies.next(), answer.then(() => undefined)]);
+		assert.deepEqual(changes.owed.value.plugins, { "acme.polls": "off" }, "the switch owes the removal");
+		assert.ok(rollout !== undefined);
+		assert.deepEqual(rollout.scope, { kind: "switch", plugins: ["acme.polls"] }, "a targeted apply of the switch");
+		assert.deepEqual(
+			[rollout.taken?.("polls"), rollout.taken?.("ports")],
+			[true, false],
+			"it takes the switched plugin's folder alone",
+		);
+		assert.deepEqual(writes, [[{ plugin: "acme.polls", on: false }]]);
+		assert.equal(selection.inputs.switches.get(ids.plugin("acme.polls")), false, "the next discovery chooses by it");
+		applied.value = { kinds: { server: [], worker: [] } };
+		rollout.resolve(CLEAN);
+		assert.deepEqual(await answer, {
+			kind: "delivered",
+			switched: [{ plugin: "acme.polls", on: false }],
+			sources: [],
+			record: CLEAN.record,
+		});
+		assert.deepEqual(changes.owed.value.plugins, {});
+	});
+
+	it("a kind still running the plugin keeps its removal owed until a later rollout removes it", async () => {
+		const { changes, applies, applied, loaded } = queue([POLLS_ROW]);
+		changes.bind(loaded);
+		applied.value = RUNNING;
+		const answer = changes.change({ kind: "switch", request: { plugins: ["acme.polls"], on: false } }, context);
+		const rollout = await applies.next();
+		applied.value = { kinds: { server: [], worker: [folder("polls", "acme.polls")] } };
+		rollout.resolve(CLEAN);
+		const owedAnswer = await answer;
+		assert.deepEqual(
+			owedAnswer.kind === "owed" ? owedAnswer.why : owedAnswer.kind,
+			"acme.polls is not removed from every worker host yet",
+			"owed while a worker runs it",
+		);
+		const apply = changes.apply(context);
+		const next = await applies.next();
+		applied.value = { kinds: { server: [], worker: [] } };
+		next.resolve(CLEAN);
+		await apply;
+		assert.deepEqual(changes.owed.value.plugins, {}, "Apply's rollout paid it");
+	});
+
+	it("a switch that changes nothing that runs owes nothing: written, nothing rolled out", async () => {
+		const { changes, applies, loaded, writes } = queue([row("ports", "acme.ports", ["server"], "off")]);
+		changes.bind(loaded);
+		const answer = await changes.change({ kind: "switch", request: { plugins: ["acme.ports"], on: false } }, context);
+		assert.deepEqual(answer, {
+			kind: "delivered",
+			switched: [{ plugin: "acme.ports", on: false }],
+			sources: [],
+			record: null,
+		});
+		assert.deepEqual([writes.length, applies.started], [1, 0]);
+	});
+
+	it("turning on a plugin whose worker facet fails to build stays owed, no worker running", async () => {
+		const { changes, applies, applied, loaded } = queue([row("polls", "acme.polls", ["server", "worker"], "off")]);
+		changes.bind(loaded);
+		applied.value = { kinds: { server: [] } };
+		const answer = changes.change({ kind: "switch", request: { plugins: ["acme.polls"], on: true } }, context);
+		const rollout = await applies.next();
+		assert.deepEqual(changes.owed.value.plugins, { "acme.polls": "on" });
+		applied.value = { kinds: { server: [folder("polls", "acme.polls")] } };
+		rollout.resolve(
+			result(
+				record([
+					["server", [CLEAN_SERVER]],
+					["workers", []],
+				]),
+				[
+					["polls", "server", "script"],
+					["polls", "worker", "failed"],
+				],
+			),
+		);
+		const owedAnswer = await answer;
+		assert.deepEqual(
+			owedAnswer.kind === "owed" ? owedAnswer.why : owedAnswer.kind,
+			"acme.polls's worker facet failed to build",
+			"a failed build is never paid",
+		);
+	});
+});
+
+describe("source changes on p4's server", () => {
+	it("delivers a published plugin; one failing on the server stays owed until an Apply delivers it", async (t) => {
+		const server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		const runtime = (await server.host.registry(ServerRuntime, context)).value;
+		const publishing = (text: string) =>
+			source(async () => {
+				await writeFile(join(server.userRoot, `${POLLS.repository}.server.ts`), text);
+				return PUBLISHED;
+			});
+		const delivered = await runtime.plugins.change(publishing(FACET), context);
+		assert.equal(delivered.kind, "delivered", JSON.stringify(delivered));
+		assert.deepEqual(delivered.kind === "delivered" ? delivered.sources : [], PUBLISHED.outcomes);
+		const broken = await runtime.plugins.change(publishing('throw new Error("polls: broken");\n'), context);
+		assert.equal(broken.kind, "owed", JSON.stringify(broken));
+		assert.match(broken.kind === "owed" ? broken.why : "", /^npm-polls failed on server/);
+		assert.deepEqual(await owedOn(runtime), { plugins: {}, repositories: [POLLS] });
+		await writeFile(join(server.userRoot, `${POLLS.repository}.server.ts`), FACET);
+		await server.apply(context);
+		assert.deepEqual(await owedOn(runtime), { plugins: {}, repositories: [] });
+	});
+
+	it("a repository whose worker facet fails to build, no worker running, stays owed", async (t) => {
+		const server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		const runtime = (await server.host.registry(ServerRuntime, context)).value;
+		const answer = await runtime.plugins.change(
+			source(async () => {
+				await writeFile(join(server.userRoot, `${POLLS.repository}.worker.ts`), "export default {{{ syntax error");
+				return PUBLISHED;
+			}),
+			context,
+		);
+		assert.equal(answer.kind, "owed", JSON.stringify(answer));
+		assert.equal(answer.kind === "owed" ? answer.why : "", "npm-polls's worker facet failed to build");
+		assert.deepEqual(await owedOn(runtime), { plugins: {}, repositories: [POLLS] });
+	});
+
+	it("a plugin that drops its web facet stays owed while the page step, refused, keeps the old one", async (t) => {
+		const server = await testServer({ leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		const view = (await server.host.registry(ServerRuntime, context)).value.plugins;
+		const repository = POLLS.repository;
+		const dir = join(server.userRoot, repository);
+		await mkdir(dir);
+		await writeFile(
+			join(dir, "plugin.json"),
+			JSON.stringify({ name: "acme.polls", title: "X", description: "X", version: "1.0.0" }),
+		);
+		await writeFile(join(dir, "server.ts"), FACET);
+		await writeFile(join(dir, "web.ts"), FACET);
+		await server.apply(context);
+		const web = () =>
+			view
+				.rows()
+				.applied()
+				.kinds.web?.find(({ plugin }) => plugin === repository)?.name;
+		assert.equal(web(), "acme.polls");
+		// The page step refuses once: a base file the page read changed.
+		t.mock.method(INSTALLED_BASES, "pageRead", () => ["base.ts"], { times: 1 });
+		const answer = await view.change(
+			source(async () => {
+				await rm(join(dir, "web.ts"));
+				await writeFile(join(dir, "server.ts"), `${FACET}export const version = 2;\n`);
+				return { published: [repository], outcomes: [] };
+			}),
+			context,
+		);
+		assert.equal(answer.record?.steps.at(-1)?.hosts[0]?.kind, "failed");
+		assert.equal(web(), "acme.polls", "the page still runs its old web facet");
+		assert.equal(answer.kind, "owed", "owed while a kind runs a facet the plugin dropped");
+	});
+});
+
+describe("switches on p4's server", () => {
+	it("turns a plugin off and on: its code leaves and comes back, its row says so, and a restart keeps it off", async (t) => {
+		let server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		const dir = join(server.userRoot, "polls");
+		await mkdir(dir);
+		await writeFile(
+			join(dir, "plugin.json"),
+			JSON.stringify({ name: "acme.polls", version: "1.0.0", title: "Polls", description: "Polls." }),
+		);
+		await writeFile(
+			join(dir, "server.ts"),
+			`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("acme.polls").id("ping"), (self) => {
+		self.contribute(ServerCommands, { name: "polls-ping", run: async () => "pong" });
+	});
+});
+`,
+		);
+		await server.apply(context);
+		const runs = async () => (await server.host.registry(ServerCommands, context)).value.has("polls-ping");
+		const switchOf = async () => {
+			const runtime = (await server.host.registry(ServerRuntime, context)).value;
+			return runtime.plugins.rows().byName(ids.plugin("acme.polls"))?.switch;
+		};
+		const switching = async (on: boolean) => {
+			const runtime = (await server.host.registry(ServerRuntime, context)).value;
+			return runtime.plugins.change({ kind: "switch", request: { plugins: ["acme.polls"], on } }, context);
+		};
+		assert.equal(await runs(), true);
+		const off = await switching(false);
+		assert.equal(off.kind, "delivered", JSON.stringify(off));
+		assert.equal(await runs(), false, "its code left the server");
+		assert.deepEqual(await switchOf(), { kind: "free", on: false, from: "app" });
+		server = await server.restart(context);
+		assert.equal(await runs(), false, "off after a restart: the start read the stored switch");
+		const on = await switching(true);
+		assert.equal(on.kind, "delivered", JSON.stringify(on));
+		assert.equal(await runs(), true, "its code came back");
+		assert.deepEqual(await switchOf(), { kind: "free", on: true, from: "app" });
+	});
+});
+
+/** A source change of `POLLS` whose publication is `publish`. */
+function source(publish: (context: Context) => Promise<SourcePublished>): PublishChange {
+	return { kind: "source", sources: [POLLS], publish };
+}
+
+/** What `changes` owes now, by repository. */
+function owed(changes: PluginChanges): OwedState["repositories"] {
+	return changes.owed.value.repositories;
+}
+
+/** What the server's runtime says it owes now. */
+async function owedOn(runtime: ServerRuntime): Promise<OwedState | undefined> {
+	return (await runtime.plugins.owed(recording(), context))?.value;
+}
+
+/** A rollout the stand-in apply path started: its requester, what a targeted one took, and how the test settles it. */
+type Rollout = {
+	readonly context: Context;
+	/** A targeted apply's scope and predicate; Apply's are `undefined`. */
+	readonly scope: ApplyScope | undefined;
+	readonly taken: ((name: string) => boolean) | undefined;
+	resolve(result: AppliedRollout): void;
+	reject(error: Error): void;
+};
+
+/** A queue over a stand-in apply path whose rollouts the test settles, taken in the order they start. */
+function queue(listed: readonly PluginRow[] = []) {
+	const own = withCancel(context).context;
+	const rollouts: Rollout[] = [];
+	let taken = 0;
+	let wake: (() => void) | undefined;
+	const start = (requester: Context, scope?: ApplyScope, which?: (name: string) => boolean) => {
+		const settled = Promise.withResolvers<AppliedRollout>();
+		rollouts.push({ context: requester, scope, taken: which, resolve: settled.resolve, reject: settled.reject });
+		wake?.();
+		return settled.promise;
+	};
+	const applies = {
+		own,
+		/** How many rollouts started. */
+		get started() {
+			return rollouts.length;
+		},
+		apply: (requester: Context) => start(requester),
+		applyOnly: (scope: ApplyScope, which: (name: string) => boolean, requester: Context) =>
+			start(requester, scope, which),
+		/** The next rollout not taken yet, once it started. */
+		async next(): Promise<Rollout> {
+			while (taken === rollouts.length) {
+				const woken = Promise.withResolvers<void>();
+				wake = woken.resolve;
+				await woken.promise;
+			}
+			return rollouts[taken++]!;
+		},
+	};
+	const loaded = loadedWith(applies, listed);
+	return { changes: new PluginChanges(own), applies, ...loaded, loaded };
+}
+
+/**
+ * What the queue gets once the plugins loaded, over `applying`: the record of what each kind runs (the test sets it
+ * after a rollout, as A's record would), `listed`'s rows, the selection's inputs, and the switches written.
+ */
+function loadedWith(applying: Loaded["applying"], listed: readonly PluginRow[] = []) {
+	const applied: { value: AppliedIdentity } = { value: NOTHING_RUNS };
+	const writes: PluginOnOff[][] = [];
+	let inputs: SelectionInputs = { denied: new Map(), file: { off: new Map(), on: new Map() }, switches: new Map() };
+	const selection = {
+		get inputs() {
+			return inputs;
+		},
+		switched: (switches: readonly PluginOnOff[]) => {
+			const stored = new Map(inputs.switches);
+			for (const { plugin, on } of switches) stored.set(plugin, on);
+			inputs = { ...inputs, switches: stored };
+		},
+	};
+	const loaded: Loaded = {
+		applying,
+		applied,
+		rows: () => rowsOf(listed),
+		selection,
+		write: async (switches) => {
+			writes.push([...switches]);
+		},
+	};
+	return { ...loaded, applied, writes };
+}
+
+/** `rows`' lookups as the base makes them, each name held by its one folder, nothing moved. */
+function rowsOf(rows: readonly PluginRow[]): PluginRows {
+	const byName = new Map(rows.flatMap((row) => (row.manifest === null ? [] : [[row.manifest.name, row] as const])));
+	const folder = (row: PluginRow) => ({
+		plugin: row.plugin,
+		root: row.root,
+		dir: row.dir,
+		name: row.manifest?.name ?? null,
+	});
+	return {
+		all: rows,
+		byName: (name) => byName.get(name),
+		byPath: (plugin) => rows.find((row) => row.plugin === plugin),
+		neededBy: () => [],
+		location: () => undefined,
+		applied: () => NOTHING_RUNS,
+		scopeOf: (name) => {
+			const row = byName.get(name)!;
+			return { kind: "scope", winner: folder(row), claimants: [] };
+		},
+		folderScope: () => undefined,
+	};
+}
+
+/**
+ * An apply's result with `record`, and, when it built anything, its evidence: each facet built (a Chord name, its
+ * kind, a script or a failure), the plugins removed, delivered as the record's hosts say.
+ */
+function result(
+	record: ApplyRecord,
+	facets?: readonly (readonly [string, string, "script" | "failed"])[],
+	removed: readonly string[] = [],
+): AppliedRollout {
+	const rolled: AppliedChanges = {
+		steps: record.steps.map(({ name, hosts }) => ({ name, hosts: hosts.map(rolloutHost) })),
+		stopped: record.stopped === null ? undefined : { step: record.stopped.step, error: new Error("stopped") },
+		restartNeeded: [],
+	};
+	const built: Built | undefined =
+		facets === undefined
+			? undefined
+			: {
+					// The payment reads a facet's plugin, kind and build outcome only; the delivery reads each built plugin's
+					// facet kinds (a kind it declares none of is removed from that kind's hosts).
+					facets: facets.map(([plugin, facet, kind]) => ({ kind, plugin, facet }) as unknown as BuiltFacet),
+					plugins: Object.fromEntries(
+						facets.map(([plugin]) => [
+							plugin,
+							{
+								name: plugin,
+								facets: Object.fromEntries(
+									facets.filter(([of]) => of === plugin).map(([, facet]) => [facet, ""]),
+								),
+							} as unknown as Plugin,
+						]),
+					),
+					removed,
+				};
+	return {
+		...rolled,
+		comparison: { kind: "compared" },
+		record,
+		evidence:
+			built === undefined
+				? undefined
+				: {
+						// Every step shipped the same build: nothing superseded during the rollout.
+						delivery: deliveryOf(rolled, new Map(rolled.steps.map(({ name }) => [name, built])), KINDS),
+						built,
+						kinds: KINDS,
+					},
+	};
+}
+
+/** A host as Chord's rollout answered it, from the record's form. */
+function rolloutHost(host: AppliedHost): RolloutHost {
+	switch (host.kind) {
+		case "reloaded":
+			return {
+				kind: "reloaded",
+				host: host.host,
+				report: {
+					plugins: { added: [], changed: [], removed: [] },
+					failed: host.failed.map(({ plugin, lines }) => ({ plugin, error: new Error(lines[0]) })),
+					objects: [],
+				},
+			};
+		case "stopped":
+			return host;
+		case "failed":
+			return { kind: "failed", host: host.host, error: new Error(host.lines[0]) };
+	}
+}
+
+/** A settled apply's record with `steps`, each named, with its hosts. */
+function record(steps: readonly (readonly [string, AppliedHost[]])[]): ApplyRecord {
+	return {
+		seq: 1,
+		appliedAt: ids.epochMs(1),
+		steps: steps.map(([name, hosts]) => ({ name, hosts })),
+		stopped: null,
+		restartNeeded: [],
+		comparison: { kind: "compared" },
+	};
+}

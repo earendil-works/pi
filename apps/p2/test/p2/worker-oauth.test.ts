@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { buildWorkerBase } from "../../../../packages/chord/src/node/workers/base.ts";
+import { conditionsOf } from "../../../../packages/chord/src/node/surfaces/bundle.ts";
+import { bundleWorkerBase, workerBaseOf } from "../../../../packages/chord/src/node/workers/base.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -58,7 +59,7 @@ process.on("exit", () => writeFileSync(${JSON.stringify(loadedFile)}, JSON.strin
 `,
 		);
 		const execArgv = ["--import", new URL("../../src/source.ts", import.meta.url).href];
-		const base = await buildWorkerBase(entry, execArgv);
+		const base = workerBaseOf(await bundleWorkerBase({ entry, conditions: conditionsOf(execArgv) }));
 		try {
 			const { stdout } = await execFileAsync(
 				process.execPath,

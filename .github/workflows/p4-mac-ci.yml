@@ -1,0 +1,207 @@
+# Checks the macOS app of p4 (apps/p4-mac) without any key: its tests, the unsigned build (p4-mac-build.yml) and that
+# app signed ad hoc and smoke-tested (ERNDL-1089). No environment, no secret. p4-mac-release.yml signs only a commit
+# whose run of this workflow passed.
+#
+# It checks the run's own commit: a pull request's, a push's, or the dispatched ref's (the automatic triggers are paused
+# for now: see `on:`). Each job runs on a fresh runner:
+#   test      the scripts linted (shellcheck, shfmt), PiKit's tests (scripts/test-pikit.sh, which also fails on any
+#             swift-format finding; the checkout installed and built first, for its real p4 on the payload's Node),
+#             the app, its UI tests and the packaged app's tests compiled (xcodebuild build-for-testing: every test plan
+#             of the scheme), contents.ts checked (scripts/check-ts.sh) and the release scripts' tests
+#             (scripts/test-scripts.sh)
+#   p4-build  p4-build.yml, on Ubuntu: the commit's p4, the one build the app and the command-line install ship,
+#             tried as installed (p4's release test against it), uploaded as one tar
+#   build     p4-mac-build.yml, after p4-build: the unsigned app of that build, without an updater, its contents
+#             report and diff against the last signed build (any channel), uploaded as scripts/app-zip.sh's zip
+#   smoke     the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. The zip is downloaded as it is
+#             (`skip-decompress`) and checked by its sha256, then every entry, before it is unpacked.
+
+name: p4-mac-ci
+
+on:
+  # Paused (owner, 2026-12-10, ERNDL-1089): no automatic runs until the Mac app's CI is fully working and robust. Only a
+  # dispatch runs it. To re-enable, restore these triggers.
+  # pull_request:
+  #   branches: [main]
+  #   paths: ["apps/p4-mac/**", "apps/p4/**", "packages/**", "package.json", "package-lock.json", ".github/workflows/p4-mac-*.yml"]
+  # push:
+  #   branches: [main]
+  #   paths: ["apps/p4-mac/**", "apps/p4/**", "packages/**", "package.json", "package-lock.json", ".github/workflows/p4-mac-*.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: p4-mac-ci-${{ github.event_name }}-${{ github.ref }}
+  # A pull request checks its newest commit only. A running push run is never cut off (its success makes a commit
+  # signable); a waiting one gives way to a newer push, whose run pick prefers: GitHub keeps one waiting run per group.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
+  # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. Every macOS job runs on macOS 27 only; a second
+  # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746). p4-mac-build.yml
+  # names its own, the same.
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/p4-mac
+
+jobs:
+  test:
+    runs-on: xcode-27
+    # The release scripts' tests make and mount a few dozen small DMGs (scripts/test/appcast.sh): about 9 minutes on an
+    # M-series Mac, more on the runner's 3 cores.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The scripts as .shellcheckrc and .editorconfig say. Neither tool is on the runner image: the releases pinned here,
+      # each checked by its sha256, which is GitHub's digest of the release asset (`gh api
+      # repos/koalaman/shellcheck/releases/tags/v<version>`, and `repos/mvdan/sh/…` for shfmt: the asset's `digest`).
+      - name: Lint the scripts
+        env:
+          SHELLCHECK_VERSION: 0.12.0
+          SHELLCHECK_SHA256: 4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a
+          SHFMT_VERSION: 3.15.0
+          SHFMT_SHA256: f47c095e05b61181986ae2043ff5025b6b7232ac194a75f519ab3f8e364653a9
+        run: |
+          bin="$RUNNER_TEMP/lint-bin"
+          mkdir -p "$bin"
+          shellcheck="shellcheck-v$SHELLCHECK_VERSION.darwin.aarch64.tar.xz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$shellcheck" \
+            "https://github.com/koalaman/shellcheck/releases/download/v$SHELLCHECK_VERSION/$shellcheck"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$shellcheck" | shasum -a 256 -c -
+          tar -xJf "$RUNNER_TEMP/$shellcheck" -C "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/shellcheck-v$SHELLCHECK_VERSION/shellcheck" "$bin/shellcheck"
+          curl -fsSL --retry 3 -o "$bin/shfmt" \
+            "https://github.com/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_darwin_arm64"
+          echo "$SHFMT_SHA256  $bin/shfmt" | shasum -a 256 -c -
+          chmod +x "$bin/shfmt"
+          "$bin/shellcheck" scripts/*.sh scripts/test/*.sh
+          "$bin/shfmt" -d scripts
+
+      # The payload's Node, which p4 accepts: PiKit's test of the checkout's real p4 runs on it (`P4_NODE`), and
+      # contents.ts's checks and tests below. The runner's login shell has an older one.
+      - name: Read the payload's Node version
+        id: node
+        run: |
+          source scripts/pins/pins.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      # p4 from source needs the checkout installed and built, as the smoke job's does.
+      - name: Install and build the checkout
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+          npm run build:offline
+
+      # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
+      - name: PiKit's tests
+        run: P4_NODE="$(command -v node)" ./scripts/test-pikit.sh
+
+      # The app, its UI tests and the packaged app's tests (every test plan of the scheme), compiled as the scheme's
+      # Test action builds them (Debug), without running them: they take the screen, and each UI test class starts its
+      # own p4 (UITests/Support/P4.swift).
+      - name: Build the app and its tests
+        run: |
+          xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+            -destination 'platform=macOS,arch=arm64'
+
+      # contents.ts's types, lint and format, with the checkout's tsc and Biome. It goes when F4 moves contents.ts to
+      # Swift.
+      - name: Check contents.ts
+        run: ./scripts/check-ts.sh
+
+      - name: The release scripts' tests
+        run: ./scripts/test-scripts.sh
+
+  p4-build:
+    uses: ./.github/workflows/p4-build.yml # zizmor: ignore[self-repository]
+    with:
+      sha: ${{ github.sha }}
+      retention-days: 7
+    permissions:
+      contents: read
+
+  build:
+    needs: p4-build
+    uses: ./.github/workflows/p4-mac-build.yml # zizmor: ignore[self-repository]
+    with:
+      sha: ${{ github.sha }}
+      p4-build: ${{ needs.p4-build.outputs.artifact }}
+      p4-build-sha256: ${{ needs.p4-build.outputs.sha256 }}
+    permissions:
+      contents: read
+      actions: read # the last signed build's contents report
+
+  # The check that the app runs: signed ad hoc (no key), the smoke test without a team, the DMG's size.
+  # p4-mac-release.yml runs the same checks on the signed app in verify.
+  smoke:
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Unpack the app
+        env:
+          ZIP: ${{ needs.build.outputs.artifact }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/$ZIP" "$SHA256" "$RUNNER_TEMP/app"
+
+      - name: Sign the app ad hoc
+        run: ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi.app"
+
+      - name: Read the payload's Node version
+        id: node
+        run: |
+          source scripts/pins/pins.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      # As in p4-mac-release.yml's verify: the release test needs the packages' `dist/`, built offline so the checkout
+      # stays unchanged.
+      - name: Install and build the checkout
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+          npm run build:offline
+
+      - name: Run the app's Pi
+        run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi.app"
+
+      - name: Make the DMG
+        run: ./scripts/dmg.sh "$RUNNER_TEMP/app/Pi.app"

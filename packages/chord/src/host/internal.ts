@@ -4,6 +4,7 @@
 export { revoked } from "./admission.ts";
 export type { Attempt, PinnedKey } from "./attempt.ts";
 export { nextDelay } from "./backoff.ts";
+export { CALL_CHAIN, type CallNode } from "./call-chain.ts";
 export { CallContext, type Caller, SpanCtx } from "./ctx.ts";
 export { type EventEntry, type EventFlush, EventNode, type EventSender, type Tap } from "./events.ts";
 export type { AnyHost, ChordHost, Serving } from "./host.ts";

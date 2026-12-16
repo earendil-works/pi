@@ -210,6 +210,8 @@ export interface CodemodeRunOptions {
 	seed: number;
 	tools?: CodemodeDeclaredTool[];
 	globals?: CodemodeDeclaredGlobal[];
+	/** Namespaces whose tools may arrive while the script runs, as {@link CodemodeExecuteOptions.pendingNamespaces}; their calls go to `onCall`. */
+	pendingNamespaces?: readonly string[];
 	store?: Readonly<Record<string, unknown>>;
 	signal?: AbortSignal;
 	/** Deadline of this run in ms. Default: none (not the sandbox's default). */
@@ -244,6 +246,20 @@ export interface CodemodeRun {
 
 export interface CodemodeExecuteOptions {
 	signal?: AbortSignal;
+	/**
+	 * Namespaces whose tools may arrive while the script runs, such as those of an MCP server that is still connecting.
+	 * A member under one that the script's tools lack (`tools.mcp__docs__search`, `tools.mcp__docs.search`,
+	 * `tools.mcp.docs.search` or `tools.MCP.Docs.Search` for `mcp__docs`; the namespace's segments compared as
+	 * {@link comparableName}s) calls `executePending` with the namespace's name and the rest as written
+	 * (`mcp__docs__search`, `mcp__docs__Search`) instead of throwing that it does not exist. Under nested pending
+	 * namespaces the longest wins ({@link pendingNamespaceOf}).
+	 */
+	pendingNamespaces?: readonly string[];
+	/**
+	 * Runs a call to a pending namespace's tool: the host waits for the namespace's tools if need be, then runs the tool
+	 * the name names among them ({@link findToolNamed}), or fails the call. Without it, such calls fail as unknown tools.
+	 */
+	executePending?(name: string, args: unknown, context: CodemodeToolContext): Promise<unknown>;
 	/** Overrides the sandbox default for this execution. */
 	timeoutMs?: number;
 	/**
