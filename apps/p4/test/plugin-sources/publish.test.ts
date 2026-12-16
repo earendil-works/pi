@@ -729,3 +729,47 @@ describe("one staging given twice", () => {
 		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
 	});
 });
+
+describe("a follow staged for a file's entry", () => {
+	/** A git source the app installed at its first commit, a second commit made, and pi.json listing it or not. */
+	async function installed(name: string) {
+		const repository = await gitRepository(name, plugin(`ana.${name}`), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await repository.commit(plugin(`ana.${name}`, "2.0.0"));
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const file = join(server.dataDir, "pi.json");
+		const listed = async (on: boolean) => {
+			if (on) await writeFile(file, JSON.stringify({ plugins: { sources: [repository.source] } }));
+			else await unlink(file);
+			await config.reconcile(context);
+		};
+		return { server, sources, repository, first, listed };
+	}
+
+	it("is refused once the file dropped the entry: the app's approved artifact stays", async () => {
+		const { sources, repository, first, listed } = await installed("layer");
+		await listed(true);
+		const second = staged(await sources.stage(repository.source, undefined, context));
+		assert.notEqual(second.against.generation, undefined);
+		await listed(false);
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, revision: 1, staged: second }],
+			context,
+		);
+		assert.equal(result.changes[0]?.outcome.kind, "refused", "a stale file stage is refused");
+		assert.deepEqual((await listing(sources)).sources[0]?.running, first.artifact);
+	});
+
+	it("never updates a source that is current already", async () => {
+		const { sources, repository, first } = await installed("current");
+		const second = staged(await sources.stage(repository.source, undefined, context));
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, revision: 1, staged: second }],
+			context,
+		);
+		assert.equal(result.changes[0]?.outcome.kind, "refused");
+		assert.deepEqual((await listing(sources)).sources[0]?.running, first.artifact);
+	});
+});

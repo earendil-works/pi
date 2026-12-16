@@ -1125,8 +1125,12 @@ export class SourcesBase implements PluginSources {
 				if (staged === undefined) return await this.#followWithout(each, view, before, deferring);
 				if (staged.request !== view.request)
 					return refused(`${label}'s request changed since it was looked at: look it up again`);
-				if (view.layer === "file" && staged.against.generation !== view.generation)
+				// The entry it was staged for, in both directions: a file's entry gone (the app's row back) or come.
+				if (staged.against.generation !== view.generation)
 					return refused(`${label}: pi.json changed since it was looked at`);
+				// A follow makes a source match the list: one that does already takes nothing staged meanwhile.
+				if (change.kind === "follow" && view.case === "current")
+					return refused(`${label} is current already: nothing to follow`);
 				// A case that names its artifact (exact recovery, an unshadowing) takes that one exactly, never a newer.
 				if (change.kind === "follow" && view.wanted !== undefined && !sameArtifact(staged.artifact, view.wanted))
 					return refused(`${label}: ${shownVersion(view.wanted)} is wanted, not ${shownVersion(staged.artifact)}`);

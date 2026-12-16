@@ -366,7 +366,8 @@ dependencies Chord marks for install is listed `deps_changed` without a change o
 the first keeps): a staged copy's dependencies installed first (never a folder source's),
 then at its turn of `ServerRuntime.plugins.change` its `publish` checks each change again against one snapshot of the
 list then (still listed or not, the record's revision, the request, admission, the `pi.json` generation, the staging's
-`against` as the staging began; a folder source read again in place, refused when it no longer reads as its preview
+`against` as the staging began, its `pi.json` generation the entry's now in both directions (a file's entry gone or
+come); a follow of a source current already takes nothing staged; a folder source read again in place, refused when it no longer reads as its preview
 showed: its plugins, their manifests, its peers; a copy refused unless still whole, `copyHolds`) and judges the batch's plugins with the plugins
 found now by the selection's rules (`candidates.ts`: each changed source's old plugins left out, its staged ones in
 under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
