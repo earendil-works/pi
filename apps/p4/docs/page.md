@@ -700,10 +700,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   (`plugins/things/sheet-frame.tsx`). **A question before an act**: a row's act asks in place, `ConfirmPopover {
   trigger, title, text, act, onConfirm, data? }`, a popover beside the row's act button (`trigger`) at its start, at
   every width, so it covers its own row's words and never another row's act (`plugins/things/confirm-popover.tsx`; a
-  sign-in's Sign out, `plugins/chrome/me-sign-ins.tsx`). Closing the question returns focus to the button without
-  opening its tooltip, so the next Escape closes the surrounding dialog. Tab to the button or hover over it to see
-  the tooltip. Where the act takes the row away, its owner moves the focus on (the next row's act, else a heading)
-  and the popover leaves it there. An act with no row to anchor to (Restart server from the command menu) asks in
+  sign-in's Sign out, `plugins/chrome/me-sign-ins.tsx`). Closing the question returns focus without running the
+  trigger's own Base UI focus handlers: its tooltip stays closed, so the next Escape reaches the surrounding dialog.
+  Tab and hover still open the tooltip. Where the act takes the row away, its owner moves the focus on (the next
+  row's act, else a heading) and the popover leaves it there. An act with no row to anchor to (Restart server from
+  the command menu) asks in
   `ConfirmSheet { title, text, act, danger?, onConfirm, onClose }`, rendered while it asks (it opens as it mounts, its
   own history entry; `plugins/things/row-sheet.tsx`). Both: Cancel `[data-things-confirm-cancel]`, the act
   `[data-things-confirm-go]`, a refusal inside, only the act's outcome closing it while it is out, Back aborting its

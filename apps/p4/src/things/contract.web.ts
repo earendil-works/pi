@@ -277,7 +277,8 @@ export type ConfirmPopoverProps = {
  * opens) and the act in the danger colour, a refusal above them. While the act is out only its outcome closes it (Back
  * still does, the act's context then aborted, as a `ConfirmSheet`'s); refused, it stays open saying why; done, it
  * closes. Closed, the focus goes back to the trigger, unless the act took the row away or the owner moved the focus on
- * (to the next row): then the focus is the owner's.
+ * (to the next row): then the focus is the owner's. The return skips the trigger's own Base UI focus handlers,
+ * so its tooltip stays closed. Tab and hover still open it.
  */
 export const ConfirmPopover = thingsWeb.component<ConfirmPopoverProps>("confirm-popover");
 

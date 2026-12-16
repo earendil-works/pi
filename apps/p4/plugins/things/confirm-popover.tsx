@@ -6,7 +6,8 @@
 // closes and the act's context is aborted, so the code after its call does nothing off-screen; the popover gone with its
 // row (the act took the row away) aborts nothing. Refused, it says why and stays open; done, it closes. Each opening
 // asks afresh, with no refusal of an earlier one. Closed, the focus goes back to the trigger, unless the act took the
-// row away or the owner moved the focus on (to the next row's act): then the focus is the owner's.
+// row away or the owner moved the focus on (to the next row's act): then the focus is the owner's. The return skips
+// the trigger's own Base UI focus handlers, so its tooltip stays closed. Tab and hover still open it.
 
 import { Button } from "@earendil-works/elanor-react";
 import { type Context, withAbortSignal } from "@earendil-works/p4/v1";
@@ -26,6 +27,19 @@ export function ConfirmPopover({ trigger, title, text, act, onConfirm, data }: C
 	// Returning focus must not open the trigger's tooltip: it would take the next Escape from the enclosing dialog.
 	const returning = useRef(false);
 	const frame = useRef<HTMLDivElement>(null);
+	const finalFocus = (): HTMLElement | false => {
+		const target = backTo(anchor.current, frame.current);
+		if (target === false) return false;
+		// Base UI queues its focus microtask just after finalFocus returns. Bracket that job so even a skipped
+		// return (a disabled trigger, a cancelled job) leaves the person's next Tab alone.
+		queueMicrotask(() => {
+			returning.current = true;
+			queueMicrotask(() => {
+				returning.current = false;
+			});
+		});
+		return target;
+	};
 	const cancel = useRef<HTMLButtonElement>(null);
 	// Each opening's question is keyed by it: one reopened while its last close still fades asks afresh.
 	const [opening, setOpening] = useState(0);
@@ -59,11 +73,7 @@ export function ConfirmPopover({ trigger, title, text, act, onConfirm, data }: C
 					<Popover.Popup
 						className={styles.popup}
 						data-things-confirm-popover=""
-						finalFocus={() => {
-							const target = backTo(anchor.current, frame.current);
-							returning.current = target !== false;
-							return target;
-						}}
+						finalFocus={finalFocus}
 						initialFocus={cancel}
 						key={opening}
 						ref={frame}
