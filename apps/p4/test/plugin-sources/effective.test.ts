@@ -210,6 +210,7 @@ describe("effectiveSources: the cases", () => {
 		assert.deepEqual(
 			caseOf(OPEN, file("npm:@acme/polls@^1"), [], [record("file", "npm:@acme/polls@^1")], NONE_COMPLETE),
 			{ case: "exact_recovery", wanted: V1, mayRun: undefined },
+			"a gone copy is fetched again exactly",
 		);
 	});
 
@@ -241,11 +242,11 @@ describe("effectiveSources: the cases", () => {
 		// The startup commit's recovery of an owner's pending update to 2 whose copy a restore lost: the request (latest)
 		// unchanged, the target kept, 1 serving meanwhile.
 		const recovered = record("app", "npm:@acme/polls", { ...targetColumns(V2) });
-		assert.deepEqual(caseOf(OPEN, NO_FILE, [appRow("npm:@acme/polls", "2.0.0")], [recovered]), {
-			case: "exact_recovery",
-			wanted: V2,
-			mayRun: V1,
-		});
+		assert.deepEqual(
+			caseOf(OPEN, NO_FILE, [appRow("npm:@acme/polls", "2.0.0")], [recovered]),
+			{ case: "exact_recovery", wanted: V2, mayRun: V1 },
+			"the committed target is wanted, not the fallback",
+		);
 	});
 
 	it("another layer's record under the same request is a changed request of this layer, never current", () => {
@@ -259,11 +260,11 @@ describe("effectiveSources: the cases", () => {
 
 	it("an owner's copy never serves as the admin's: promoted, it must be fetched for the admin", () => {
 		const admin = { admin: [spec("npm:@acme/polls@1.0.0")], admits: () => true };
-		assert.deepEqual(caseOf(admin, NO_FILE, [], [record("file", "npm:@acme/polls@1.0.0")]), {
-			case: "changed",
-			wanted: undefined,
-			mayRun: undefined,
-		});
+		assert.deepEqual(
+			caseOf(admin, NO_FILE, [], [record("file", "npm:@acme/polls@1.0.0")]),
+			{ case: "changed", wanted: undefined, mayRun: undefined },
+			"an owner's copy is no admin's",
+		);
 	});
 
 	it("dropped: no layer lists a record's key", () => {

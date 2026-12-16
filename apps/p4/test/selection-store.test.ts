@@ -211,6 +211,7 @@ describe("publishSources: a revision is never given twice", () => {
 				assert.deepEqual(
 					again.records.map((record) => record.revision),
 					[2],
+					"a revision given before is not given again",
 				);
 			});
 		});

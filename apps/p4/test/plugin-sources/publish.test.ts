@@ -242,7 +242,7 @@ describe("the turn owns what it publishes", () => {
 			await assert.rejects(sources.submit([{ kind: "add", staged: first, turnOn: [] }], caller.context), /left/);
 			const link = join(server.dataDir, "plugin-sources", first.link);
 			assert.equal(await readlink(link), join(server.dataDir, "plugin-copies", first.copy ?? "", "package"));
-			assert.ok((await stat(link)).isDirectory(), "the committed copy is there");
+			assert.ok((await stat(link).catch(() => undefined))?.isDirectory() === true, "the committed copy is there");
 		} finally {
 			watch?.detach();
 		}
@@ -385,7 +385,7 @@ describe("a dropped source", () => {
 			[{ kind: "follow", source: first.source, revision: 0, staged: undefined }],
 			context,
 		);
-		assert.equal(result.changes[0]?.outcome.kind, "refused");
+		assert.equal(result.changes[0]?.outcome.kind, "refused", "a drop against another revision is refused");
 		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [first.link]);
 	});
 
@@ -471,6 +471,7 @@ describe("a failed flip", () => {
 		assert.deepEqual(
 			[row?.running, row?.wanted, row?.pending?.kind, row?.case],
 			[first.artifact, second.artifact, "install", "exact_recovery"],
+			"what ran before still runs, the committed one its target",
 		);
 	});
 
@@ -539,7 +540,11 @@ describe("a folder source's identity", () => {
 		await symlink(real, alias);
 		const { server, sources } = await serve();
 		const key = `dir:${real}` as PluginSourceKey;
-		assert.deepEqual(sources.request(alias, undefined), { kind: "request", source: key, label: real, request: key });
+		assert.deepEqual(
+			sources.request(alias, undefined),
+			{ kind: "request", source: key, label: real, request: key },
+			"the alias's key is its real path",
+		);
 		const first = staged(await sources.stage(`dir:${alias}`, undefined, context));
 		assert.deepEqual([first.source, first.request], [key, key]);
 		const result = await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
@@ -580,6 +585,7 @@ describe("a folder source's identity", () => {
 		assert.match(
 			result.changes[0]?.outcome.kind === "refused" ? result.changes[0].outcome.why : "",
 			/folder changed/,
+			"a changed folder is refused",
 		);
 		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
 	});

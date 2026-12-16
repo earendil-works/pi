@@ -116,7 +116,7 @@ describe("the sweep and staging", () => {
 			const copies = await readdir(join(base, "copies"));
 			assert.equal(copies.length, 1);
 			await sources.startupChange().publish(context);
-			assert.deepEqual(await readdir(join(base, "copies")), copies);
+			assert.deepEqual(await readdir(join(base, "copies")), copies, "the staging's copy survives the sweep");
 		} finally {
 			await writeFile(resume, "");
 			await work;
@@ -180,6 +180,7 @@ describe("the pi.json fence", () => {
 		assert.deepEqual(
 			[result.changes[0]?.outcome.kind, (await store.readSources({}, context)).app.length],
 			["refused", 0],
+			"the app's change is refused, nothing written",
 		);
 	});
 

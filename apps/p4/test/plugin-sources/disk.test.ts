@@ -88,7 +88,11 @@ describe("links", () => {
 	it("never replaces or removes something at a link's name that is no link", async () => {
 		const { root, copies } = await place();
 		await writeFile(join(root, POLLS), "not p4's");
-		await assert.rejects(publishLink(root, POLLS, await copy(copies, "one")), LinkOccupied);
+		await assert.rejects(
+			publishLink(root, POLLS, await copy(copies, "one")),
+			LinkOccupied,
+			"a non-link is never replaced",
+		);
 		await removeLink(root, POLLS);
 		assert.equal(await readFile(join(root, POLLS), "utf8"), "not p4's");
 	});
@@ -195,7 +199,11 @@ describe("the sweep's inventory", () => {
 		// A file where the links root should be: listing it fails (ENOTDIR), so which copies are linked is unknown.
 		const unreadable = join(base, "unreadable");
 		await writeFile(unreadable, "");
-		await assert.rejects(sweepCopies(unreadable, copies, new Set(), BACKGROUND_CONTEXT), /ENOTDIR/);
+		await assert.rejects(
+			sweepCopies(unreadable, copies, new Set(), BACKGROUND_CONTEXT),
+			/ENOTDIR/,
+			"the sweep refuses an incomplete inventory",
+		);
 		assert.deepEqual((await readdir(copies)).sort(), ["linked", "replaced"]);
 	});
 });
