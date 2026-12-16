@@ -1,0 +1,343 @@
+// The canvas plugin on the server (`kindServer`: its server facet beside the things plugin's): the kind (made from
+// Editor by people and agents, empty; its items dropped when it goes, also when its `deleted` runs again), who gets
+// what (a Viewer looks and changes nothing; a Participant draws; clearing is an Admin's, never an agent's; a None row
+// denies live; an outsider is not let in; the session's agents look and draw on theirs), the items (the whole board for
+// every holder, live, each change only what it names, across a reload of the plugin), what moves (a cursor and a sketch
+// reach every holder, stamped with who sent them, never what the call says), the cost of a change for its holders, and
+// a released board collected. Who has a board open is `here.test.ts`'s; a send end to end `send.test.ts`'s.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, type Reference, until } from "@earendil-works/p4/v1";
+import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
+import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
+import { kindHooks } from "../../../test/things/kind-hooks.ts";
+import { collected, eventually } from "../../../test/until.ts";
+import { type BoardId, BoardKind, type ItemId, type Motion, type NewItem } from "../contract.ts";
+import canvasServer from "../server.ts";
+import { CanvasStore } from "../store.ts";
+
+/** The canvas plugin's root. */
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+/** The canvas plugin's name. */
+const CANVAS = "pi.canvas";
+
+/** What Read grants: the tick and the members it gives. */
+const READ = ["here", "items", "motion", "point", "read", "send"];
+
+/** What Draw grants besides Read: the tick and the members it gives. */
+const DRAW = ["add", "draw", "erase", "reorder", "restyle", "retext", "sketch", "transform"];
+
+/** What Wipe grants besides Read: the tick and the member it gives. */
+const WIPE = ["clear", "wipe"];
+
+let n: KindServer<typeof BoardKind>;
+
+beforeEach(async () => {
+	n = await kindServer({ name: CANVAS, root: ROOT, server: canvasServer }, BoardKind, context);
+});
+
+afterEach(() => n.close());
+
+/** An item id as a page mints one: the test names its own. */
+const item = (name: string) => name as ItemId;
+
+/** A rectangle item `id` at `x`. */
+function rect(id: string, x = 0): NewItem {
+	return {
+		id: item(id),
+		x,
+		y: 0,
+		w: 10,
+		h: 10,
+		rotation: 0,
+		style: { color: "blue", stroke: "thin", fill: "none" },
+		body: { kind: "rect" },
+	};
+}
+
+/** Board `board`'s items as stored: their ids, by `z`. */
+async function stored(board: BoardId): Promise<string[]> {
+	const store = await n.host.get(CanvasStore, {}, context);
+	return (await store.items.ofBoard.page({ board }, 100, context)).items.map(({ id }) => id);
+}
+
+/** Runs `fn` with board `board` held in Pi by a new Editor there. */
+async function asEditor<T>(
+	board: BoardId,
+	fn: (ref: Reference<typeof BoardKind.contract>, ctx: Parameters<Parameters<typeof n.holding>[3]>[1]) => Promise<T>,
+) {
+	return n.holding(await n.person("Ann"), n.pi, board, fn);
+}
+
+describe("the kind", () => {
+	it("is registered by the canvas plugin, made from Editor by people and agents", async () => {
+		const entry = (await n.host.registry(ThingKinds, context)).value.get(BoardKind.name);
+		assert.deepEqual(
+			[entry?.plugin, entry?.value.make],
+			[CANVAS, { atLeast: { people: "editor", agents: "editor" }, for: "all" }],
+		);
+	});
+
+	it("starts a board empty", async () => {
+		const ann = await n.person("Ann");
+		const { thing } = await makeThing(
+			await n.host.get(Things, {}, context),
+			BoardKind,
+			{ workspace: n.pi, name: "Sketch", input: {}, by: { kind: "person", person: ann.person } },
+			context,
+		);
+		await n.holding(ann, n.pi, thing, async (ref) => {
+			assert.deepEqual(ref.items!.value, { rows: [], moreAfter: false });
+		});
+	});
+
+	it("drops a board's items when it goes, and only its; its `deleted` may run again", async () => {
+		const [board, other] = [await n.thingIn(n.pi), await n.thingIn(n.pi, "Other")];
+		await asEditor(board, (ref, ctx) => ref.add!({ items: [rect("a")] }, ctx));
+		await asEditor(other, (ref, ctx) => ref.add!({ items: [rect("x")] }, ctx));
+		await n.things.remove({ workspace: n.pi, thing: board }, context);
+		await eventually(
+			() => stored(board),
+			(items) => items.length === 0,
+		);
+		const { deleted } = await kindHooks(n.host, BoardKind.name, context);
+		await n.host.root((ctx) => deleted!(board, ctx), context);
+		assert.deepEqual(await stored(other), ["x"]);
+	});
+});
+
+describe("who gets what on a board", () => {
+	it("leaves Leo, a Viewer of the board, looking: the items, who is here, what moves, his cursor; no drawing member", async () => {
+		const leo = await n.person("Leo");
+		const board = await n.thingIn(n.pi);
+		await n.role(n.pi, board, { kind: "person", person: leo.person }, "viewer");
+		await n.holding(leo, n.pi, board, async (ref) => {
+			assert.deepEqual([...ref.granted].sort(), READ);
+			assert.deepEqual([ref.add, ref.sketch, ref.erase, ref.clear], [undefined, undefined, undefined, undefined]);
+		});
+	});
+
+	it("gives a Participant of the board Draw and Read with it", async () => {
+		const ben = await n.person("Ben");
+		const board = await n.thingIn(n.pi);
+		await n.role(n.pi, board, { kind: "person", person: ben.person }, "participant");
+		assert.deepEqual(await n.granted(ben, n.pi, board), [...READ, ...DRAW].sort());
+	});
+
+	it("gives an Editor of Pi Draw, and clearing only to an Admin", async () => {
+		const [ann, cy] = [await n.person("Ann"), await n.person("Cy")];
+		const board = await n.thingIn(n.pi);
+		assert.deepEqual(await n.granted(ann, n.pi, board), [...READ, ...DRAW].sort());
+		await n.role(n.pi, board, { kind: "person", person: cy.person }, "admin");
+		assert.deepEqual(await n.granted(cy, n.pi, board), [...READ, ...DRAW, ...WIPE].sort());
+	});
+
+	it("gives the session's agents Read and Draw on a board in their session, and never Wipe", async () => {
+		const session = ids.session("s1");
+		const s1 = await n.workspace(session);
+		const board = await n.thingIn(s1, "Theirs");
+		const agents = { kind: "worker", session } as const;
+		assert.deepEqual(await n.granted(agents, s1, board), [...READ, ...DRAW].sort());
+		await n.role(s1, board, { kind: "agent", session }, "admin");
+		assert.deepEqual(await n.granted(agents, s1, board), [...READ, ...DRAW].sort(), "an Admin agent clears nothing");
+	});
+
+	it("lets in no one without a role where the board is: an outsider is refused", async () => {
+		const other = await n.workspace(ids.session("elsewhere"));
+		const zed = await n.person("Zed", other);
+		const board = await n.thingIn(n.pi);
+		await refused(n.holding(zed, n.pi, board, async () => {}));
+	});
+
+	it("denies Leo once his None row on the board lands: live on the same hold", async () => {
+		const leo = await n.person("Leo");
+		const board = await n.thingIn(n.pi);
+		await n.holding(leo, n.pi, board, async (ref, ctx) => {
+			assert.notEqual(ref.items, undefined);
+			await n.role(n.pi, board, { kind: "person", person: leo.person }, "none");
+			await until(
+				ref.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("Leo denied", ctx),
+			);
+		});
+	});
+});
+
+describe("a board's items", () => {
+	it("are the whole board for every holder, live: another's add, move and erase arrive", async () => {
+		const [ann, ben] = [await n.person("Ann"), await n.person("Ben")];
+		const board = await n.thingIn(n.pi);
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			await n.holding(ben, n.pi, board, async (theirs, bctx) => {
+				await theirs.add!({ items: [rect("a"), rect("b")] }, bctx);
+				await until(mine.items!, ({ rows }) => rows.length === 2, within("Ben's items", ctx));
+				await theirs.transform!(
+					{ placements: [{ item: item("a"), x: 50, y: 5, w: 10, h: 10, rotation: 0 }] },
+					bctx,
+				);
+				await until(mine.items!, ({ rows }) => rows[0]?.x === 50, within("a moved", ctx));
+				await theirs.erase!({ items: [item("b")] }, bctx);
+				const { rows } = await until(mine.items!, ({ rows }) => rows.length === 1, within("b erased", ctx));
+				assert.deepEqual(rows[0]?.author, { kind: "person", person: ben.person }, "the author as admitted");
+			});
+		});
+	});
+
+	it("keep their stacking order for a holder across a reload of the plugin", async () => {
+		const board = await n.thingIn(n.pi);
+		await asEditor(board, async (ref, ctx) => {
+			await ref.add!({ items: [rect("a")] }, ctx);
+			await n.reload();
+			await ref.add!({ items: [rect("b")] }, ctx);
+			const { rows } = await until(ref.items!, ({ rows }) => rows.length === 2, within("after the reload", ctx));
+			assert.deepEqual(
+				rows.map(({ id }) => id),
+				["a", "b"],
+			);
+		});
+	});
+
+	it("are cleared whole by an Admin", async () => {
+		const cy = await n.person("Cy");
+		const board = await n.thingIn(n.pi);
+		await n.role(n.pi, board, { kind: "person", person: cy.person }, "admin");
+		await n.holding(cy, n.pi, board, async (ref, ctx) => {
+			await ref.add!({ items: [rect("a"), rect("b")] }, ctx);
+			await ref.clear!(ctx);
+			await until(ref.items!, ({ rows }) => rows.length === 0, within("cleared", ctx));
+		});
+	});
+});
+
+describe("what moves on a board", () => {
+	it("reaches every holder: a cursor and a sketch, each stamped with who sent it", async () => {
+		const [ann, leo] = [await n.person("Ann"), await n.person("Leo")];
+		const board = await n.thingIn(n.pi);
+		await n.role(n.pi, board, { kind: "person", person: leo.person }, "viewer");
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			const heard: Motion[] = [];
+			await mine.motion!.on(({ value }) => heard.push(value), ctx);
+			await n.holding(leo, n.pi, board, async (theirs, lctx) => {
+				await theirs.point!({ x: 3, y: 4 }, lctx);
+				await eventually(
+					async () => heard.length,
+					(count) => count === 1,
+				);
+			});
+			await mine.sketch!({ kind: "stroke", item: item("s"), style: rect("s").style, points: [1, 2, 3, 4] }, ctx);
+			await eventually(
+				async () => heard.length,
+				(count) => count === 2,
+			);
+			assert.deepEqual(heard, [
+				{ kind: "cursor", who: { kind: "person", person: leo.person }, x: 3, y: 4 },
+				{
+					kind: "stroke",
+					who: { kind: "person", person: ann.person },
+					item: "s",
+					style: rect("s").style,
+					points: [1, 2, 3, 4],
+				},
+			]);
+		});
+	});
+
+	it("takes no `who` from the call: the caller's own is stamped", async () => {
+		const [ann, ben] = [await n.person("Ann"), await n.person("Ben")];
+		const board = await n.thingIn(n.pi);
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			const heard: Motion[] = [];
+			await mine.motion!.on(({ value }) => heard.push(value), ctx);
+			await n.holding(ben, n.pi, board, async (theirs, bctx) => {
+				// A forged `who` is no field of a sketch: the schema drops it, or the server overwrites it.
+				const forged = { kind: "end", item: item("s"), who: { kind: "person", person: ann.person } } as never;
+				await theirs.sketch!(forged, bctx).catch(() => null);
+				await theirs.sketch!({ kind: "cancel", item: item("s") }, bctx);
+			});
+			await eventually(
+				async () => heard.length,
+				(count) => count >= 1,
+			);
+			assert.ok(
+				heard.every((motion) => motion.who.kind === "person" && motion.who.person === ben.person),
+				"every motion Ben's",
+			);
+		});
+	});
+});
+
+describe("the cost of a change", () => {
+	it("runs no query: every holder's list follows the commit by the rows it wrote", async () => {
+		const persons = [await n.person("Ann"), await n.person("Ben"), await n.person("Cy")];
+		const board = await n.thingIn(n.pi);
+		const holders = await n.holders(persons, n.pi, board);
+		try {
+			const [ann] = holders.held;
+			await ann!.ref.add!({ items: [rect("a"), rect("b"), rect("c")] }, ann!.ctx);
+			await Promise.all(
+				holders.held.map(({ ref, ctx }) =>
+					until(ref.items!, ({ rows }) => rows.length === 3, within("three items", ctx)),
+				),
+			);
+			const before = n.count("chord.query.runs");
+			await ann!.ref.transform!(
+				{ placements: [{ item: item("b"), x: 9, y: 9, w: 1, h: 1, rotation: 0 }] },
+				ann!.ctx,
+			);
+			await Promise.all(
+				holders.held.map(({ ref, ctx }) =>
+					until(ref.items!, ({ rows }) => rows[1]?.x === 9, within("b moved", ctx)),
+				),
+			);
+			assert.equal(
+				n.count("chord.query.runs") - before,
+				0,
+				"each holder's list follows the commit by the rows it wrote",
+			);
+		} finally {
+			await holders.release();
+		}
+	});
+});
+
+describe("a released board", () => {
+	it("is collected", async () => {
+		const ann = await n.person("Ann");
+		const board = await n.thingIn(n.pi);
+		const refs: WeakRef<object>[] = [];
+		await n.holding(ann, n.pi, board, async (ref) => {
+			refs.push(new WeakRef(ref), new WeakRef(ref.items!));
+		});
+		assert.ok(await collected(refs));
+	});
+});
+
+describe("a send", () => {
+	it("is refused for a board living in no session, with words for people", async () => {
+		const board = await n.thingIn(n.pi);
+		await asEditor(board, async (ref, ctx) => {
+			await ref.add!({ items: [rect("a")] }, ctx);
+			await refused(
+				ref.send!({ selection: { kind: "items", items: [item("a")] }, requestId: "r1" }, ctx),
+				"invalid",
+				"noSession",
+			);
+		});
+	});
+
+	it("is refused for anyone but a person", async () => {
+		const session = ids.session("s1");
+		const s1 = await n.workspace(session);
+		const theirs = await n.thingIn(s1, "Theirs");
+		await n.holding({ kind: "worker", session }, s1, theirs, (ref, ctx) =>
+			refused(
+				ref.send!({ selection: { kind: "region", region: { x: 0, y: 0, w: 1, h: 1 } }, requestId: "r2" }, ctx),
+				"forbidden",
+			),
+		);
+	});
+});
