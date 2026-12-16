@@ -4,7 +4,8 @@
 // an erase gives its room back; a stroke's coordinates pair up; each change names what it changes and answers what it
 // applied (a box, a look's given fields, a text's words, the stacking order to the front or the back), an item that
 // isn't there skipped; a snapshot keeps the items as they were (the list reading none of them), `SNAPSHOTS_MAX` a
-// board, the oldest first; a clear keeps the stacking order going and the snapshots, a drop forgets the board and its
+// board, the oldest first; `TEXT_TOTAL_MAX` characters of text and `SNAPSHOT_BYTES_MAX` bytes of snapshots a board,
+// each refused past and given back; a clear keeps the stacking order going and the snapshots, a drop forgets the board and its
 // snapshots, and both are safe to repeat;
 // one board's writes leave another's items alone.
 //
@@ -26,6 +27,8 @@ import {
 	POINTS_MAX,
 	SNAPSHOTS_MAX,
 	STROKE_POINTS_MAX,
+	TEXT_MAX,
+	TEXT_TOTAL_MAX,
 } from "../contract.ts";
 import canvasServer from "../server.ts";
 import { CanvasStore } from "../store.ts";
@@ -159,6 +162,55 @@ describe("a board's bounds", () => {
 		);
 		await store.erase({ board: b, items: [item("s0")] }, context);
 		assert.deepEqual(await store.add({ board: b, items: [stroke("fits", 2)], author: ANN }, context), ["fits"]);
+	});
+});
+
+describe("a board's text and snapshot budgets", () => {
+	/** A text item `id` of `chars` characters. */
+	const text = (id: string, chars: number): NewItem => ({
+		...rect(id),
+		body: { kind: "text", text: "a".repeat(chars), size: 20 },
+	});
+
+	it("hold `TEXT_TOTAL_MAX` characters of text: an add or a retext past them refused, an erase gives room back", async () => {
+		const b = board();
+		const count = TEXT_TOTAL_MAX / TEXT_MAX;
+		await store.add(
+			{ board: b, items: Array.from({ length: count }, (_, i) => text(`t${i}`, TEXT_MAX)), author: ANN },
+			context,
+		);
+		await refused(store.add({ board: b, items: [text("over", 1)], author: ANN }, context), "invalid", "fullText");
+		await store.erase({ board: b, items: [item("t0")] }, context);
+		await store.add({ board: b, items: [text("short", 10), text("fill", TEXT_MAX - 10)], author: ANN }, context);
+		await refused(
+			store.retext({ board: b, item: item("short"), text: "a".repeat(11) }, context),
+			"invalid",
+			"fullText",
+		);
+		assert.equal(await store.retext({ board: b, item: item("short"), text: "b".repeat(5) }, context), true);
+	});
+
+	it("keep `SNAPSHOT_BYTES_MAX` bytes of snapshots: one more refused, a removal gives room back", async () => {
+		const b = board();
+		const strokes = POINTS_MAX / STROKE_POINTS_MAX;
+		for (let at = 0; at < strokes; at += 10) {
+			const items = Array.from({ length: 10 }, (_, i) => stroke(`s${at + i}`, STROKE_POINTS_MAX));
+			await store.add({ board: b, items, author: ANN }, context);
+		}
+		const taken = [];
+		for (;;) {
+			const next = await store
+				.takeSnapshot({ board: b, name: "full", by: ANN }, context)
+				.catch((error: unknown) => error);
+			if (typeof next !== "string") {
+				await refused(Promise.reject(next), "invalid", "fullSnapshotBytes");
+				break;
+			}
+			taken.push(next);
+		}
+		assert.ok(taken.length > 1 && taken.length < SNAPSHOTS_MAX, `${taken.length} full boards fit`);
+		await store.removeSnapshot({ board: b, snapshot: taken[0]! as never }, context);
+		await store.takeSnapshot({ board: b, name: "again", by: ANN }, context);
 	});
 });
 

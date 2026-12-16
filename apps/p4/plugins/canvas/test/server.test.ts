@@ -35,10 +35,21 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const CANVAS = "pi.canvas";
 
 /** What Read grants: the tick and the members it gives. */
-const READ = ["here", "items", "motion", "point", "read", "readSnapshot", "send", "snapshots"];
+const READ = [
+	"here",
+	"items",
+	"listSnapshots",
+	"motion",
+	"point",
+	"read",
+	"readItems",
+	"readSnapshot",
+	"send",
+	"snapshots",
+];
 
 /** What Draw grants besides Read: the tick and the members it gives. */
-const DRAW = ["add", "draw", "erase", "reorder", "restyle", "retext", "sketch", "transform"];
+const DRAW = ["add", "change", "draw", "erase", "reorder", "restyle", "retext", "sketch", "transform"];
 
 /** What Wipe grants besides Read: the tick and the member it gives. */
 const WIPE = ["clear", "wipe"];
@@ -285,7 +296,7 @@ describe("a board's snapshots", () => {
 });
 
 describe("what moves on a board", () => {
-	/** Listens to `ref`'s motion until `count` events came; resolves with them. */
+	/** Listens to `ref`'s motion from now; `heard` resolves with the first `count` events. */
 	async function hearing(ref: Reference<typeof BoardKind.contract>, count: number, ctx: Ctx<P4Principal>) {
 		const heard: Motion[] = [];
 		const all = Promise.withResolvers<Motion[]>();
@@ -293,7 +304,8 @@ describe("what moves on a board", () => {
 			heard.push(value);
 			if (heard.length === count) all.resolve(heard);
 		}, ctx);
-		return all.promise;
+		// Wrapped: an async function's promise would wait for this one, and the caller's sends with it.
+		return { heard: all.promise };
 	}
 
 	it("reaches every holder: a cursor and a sketch, each stamped with who sent it", async () => {
@@ -301,7 +313,7 @@ describe("what moves on a board", () => {
 		const board = await n.thingIn(n.pi);
 		await n.role(n.pi, board, { kind: "person", person: leo.person }, "viewer");
 		await n.holding(ann, n.pi, board, async (mine, ctx) => {
-			const heard = await hearing(mine, 2, ctx);
+			const { heard } = await hearing(mine, 2, ctx);
 			await n.holding(leo, n.pi, board, (theirs, lctx) => theirs.point!({ x: 3, y: 4 }, lctx));
 			await mine.sketch!({ kind: "stroke", item: item("s"), style: rect("s").style, points: [1, 2, 3, 4] }, ctx);
 			assert.deepEqual(await heard, [
@@ -317,6 +329,21 @@ describe("what moves on a board", () => {
 		});
 	});
 
+	it("sends at most 60 of one caller's motions a second: a flood is cut", async () => {
+		const [ann, ben] = [await n.person("Ann"), await n.person("Ben")];
+		const board = await n.thingIn(n.pi);
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			let heard = 0;
+			await mine.motion!.on(() => heard++, ctx);
+			await n.holding(ben, n.pi, board, async (theirs, bctx) => {
+				for (let i = 0; i < 200; i++) await theirs.point!({ x: i, y: i }, bctx);
+			});
+			// Sent within one or two seconds of the clock: at most two seconds' budgets.
+			await theirsSettled(mine, ctx);
+			assert.ok(heard > 0 && heard <= 121, `${heard} of 200 sent, with Ann's own`);
+		});
+	});
+
 	it("takes no `who` from the call: a sketch naming one is refused", async () => {
 		const [ann, ben] = [await n.person("Ann"), await n.person("Ben")];
 		const board = await n.thingIn(n.pi);
@@ -327,6 +354,14 @@ describe("what moves on a board", () => {
 		});
 	});
 });
+
+/** Waits until every motion sent before it has reached `ref`: a motion of `ref`'s own caller round-trips after them. */
+async function theirsSettled(ref: Reference<typeof BoardKind.contract>, ctx: Ctx<P4Principal>) {
+	const back = Promise.withResolvers<void>();
+	await ref.motion!.on(({ value }) => value.kind === "cancel" && value.item === "settle" && back.resolve(), ctx);
+	await ref.sketch!({ kind: "cancel", item: item("settle") }, ctx);
+	await back.promise;
+}
 
 describe("the cost of a change", () => {
 	it("runs no query: every holder's list follows the commit by the rows it wrote", async () => {

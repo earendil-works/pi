@@ -190,7 +190,7 @@ The contracts' names (each described in its section):
 |---|---|---|---|---|
 | auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
-| canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `Unit`, `Viewer` |  |  |  |
+| canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemChange`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `REACH`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_BYTES_MAX`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `TEXT_TOTAL_MAX`, `Unit`, `Viewer` |  |  |  |
 | chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginRowKey`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
@@ -5724,12 +5724,14 @@ accepted from no one (no released Pi had it).
 
 The canvas plugin's kind (`BoardKind`, `pi.canvas.board`, `/v1/canvas`): a shared board, live for everyone who has it
 open, people and agents alike. Its items are rows; who has it open is Chord's presence; what moves travels as events,
-never stored.
+never stored. Version 2 of the kind adds Read's `readItems` and `listSnapshots`, the board and its snapshots read now
+(what an agent's tool reads without following the lists), and Draw's `change` (any of a box's fields, a look's and a
+text's words, by item, in one transaction); version 1's holders are accepted from no one (no released Pi had it).
 
 | Tick (`atLeast`) | Gives |
 |---|---|
-| Read (Viewer) | `items`, `here`, `motion`, `point`, `send`, `snapshots`, `readSnapshot` |
-| Draw (Participant) | Read, `add`, `transform`, `restyle`, `retext`, `reorder`, `erase`, `sketch` |
+| Read (Viewer) | `items`, `here`, `motion`, `point`, `send`, `snapshots`, `readSnapshot`, `readItems`, `listSnapshots` |
+| Draw (Participant) | Read, `add`, `transform`, `change`, `restyle`, `retext`, `reorder`, `erase`, `sketch` |
 | Wipe (people, Admin's) | Read, `clear` |
 | Snapshot (Admin's) | Read, `takeSnapshot`, `removeSnapshot` |
 
@@ -5738,28 +5740,34 @@ never stored.
   never hex), a stroke and a fill; `body` a pencil stroke (its points in units of the box, so a resize scales it), a
   rectangle, an ellipse, a line with its arrowheads, or a text wrapped at the box's width. The caller mints an item's id
   (`uuidv7()`): a retried add is taken once, and an item being drawn shares its id with its row. `z` is the board's own
-  counter, never a clock. A board holds 5,000 items and 200,000 pencil points (a stroke 2,000), an add past either
-  refused whole: the view reads a board whole (`items`, one list without pages), and the bounds keep that list small.
+  counter, never a clock. A board holds 5,000 items, 200,000 pencil points (a stroke 2,000) and 500,000 characters of
+  text (a text 2,000), an add or a retext past any refused whole: the view reads a board whole (`items`, one list
+  without pages), and the bounds keep that list, the agent's picture and its context small.
 - **Changes** name what they change, on the rows as stored in the store's transaction, and answer what they applied:
-  `add`, `transform` (a box), `restyle` (only the look's fields given), `retext` (a text's words), `reorder` (to the
-  front or the back, in the order given), `erase` (anyone's: a shared sketch), `clear`; an item erased meanwhile is
-  skipped, never a failure of the rest. Two people working on one board never undo each other.
+  `add`, `transform` (a box), `change` (only the fields each change names, a field left out never written back, words
+  for an item that is no text refusing the whole call), `restyle` (only the look's fields given), `retext` (a text's
+  words), `reorder` (to the front or the back, in the order given), `erase` (anyone's: a shared sketch), `clear`; an
+  item erased meanwhile is skipped, never a failure of the rest. Two people working on one board never undo each
+  other.
 - **Snapshots:** copies of the board kept at a moment people want to remember, read only, never restored onto it.
   `takeSnapshot({ name })` copies the items as they are into one row (their ids, by `z`), `removeSnapshot` drops one;
-  `snapshots` lists them whole, the oldest first, without their items (50 a board at most: one more is refused until
-  one is removed, none dropped behind the keepers' back); `readSnapshot` reads one whole. A clear keeps them; they go
-  with the board.
+  `snapshots` lists them whole, the oldest first, without their items (50 a board and 50 MiB of their items as JSON at
+  most: one more is refused until one is removed, none dropped behind the keepers' back); `readSnapshot` reads one
+  whole. A clear keeps them; they go with the board.
 - **Who has it open** (`here`): one `BoardViewer { workspace, board, tab }` per open view (a page's mount, an agent's
   tool), admitted for a person or a session's agents with Read; its holds, through `host.references`, are the rows, so
   a closed tab or a dropped link leaves at once, with no timer. A view is listed from its first `look({ viewport, cursor
   })` (at most a few a second) and says `leave` as it unmounts. A row carries the view's last cursor only so that
   someone opening the board draws everyone's at once; a person's last cursor on a board is kept in memory after their
   view goes, so their next view starts there (a server restart forgets it). Per workspace: a board linked in two shows
-  each workspace's people only to that workspace's.
+  each workspace's people only to that workspace's. A view's first look and its leaving publish at once; later looks
+  are joined and published within 100 ms, so however often views look, the rows are rebuilt at most ten times a
+  second.
 - **What moves** (`motion`, about 30 a second, one person each): `point` (a cursor) and `sketch` (a stroke's points
   added since the last, a shape as it stands, its end or cancel, items being moved, resized or rotated), each stamped
   by the server with who sent it, through one `BoardMotion { workspace, board }` local whose events every holder's
-  object hands out. Every presence change rebuilds the rows for every holder, so fast motion never goes through it.
+  object hands out, at most 60 a second from one caller (the rest of that second dropped: a flood can't reach every
+  holder). Every presence change rebuilds the rows for every holder, so fast motion never goes through it.
 - **`send({ selection, note?, requestId })`**: a person's selection (items, or a region) and a note go to the main
   agent of the session the board lives in, as a widget's send and a document's comments do: refused, each with words
   for people, for anyone but a person, a board living in no session (or seen there from above), a person without Send
@@ -5767,8 +5775,23 @@ never stored.
   dropped). Placed through `SessionInputs` as a drawn input of `CanvasSend` (`pi.canvas.send`, data `{ board, name,
   selection, note }`), its request id `<board>:<requestId>`; the model reads `<canvas-send board="…" name="…">` with
   `<items>` or `<region>` and `<note>`, escaped.
-- The agents' tools, the board's mention and its image (ERNDL-1864, planned); the view (ERNDL-1865, planned); cursors,
-  live drawing, follow and the send's row (ERNDL-1866, planned).
+- **The agents' tools** (`pi__canvas__board__*`, `worker.ts`): `make`; `view` (the board, a `region` of it or a
+  `snapshot`, as a PNG with a coordinate grid labelled in board units, and the items in it as JSON); `read` (the items
+  alone); `draw` (rect, ellipse, line, pencil, text in board coordinates, made into items whose strokes and lines are
+  in units of their box); `change` (the kind's `change`: only the fields given, all at once); `erase`; `snapshots`. `view` and `read` answer at most 50 KiB of items by stacking order, with
+  `more` and `next` (into `after`) past it, as the coding tools' read pages a file: a full board would fill the agent's
+  context. While `draw` runs and a person has the board open in the session, the agents hold a view of it there and
+  walk their cursor over the first 20 items they add, each sketched first, pausing 2 s at most in all, then end the
+  sketches (or cancel them when the add failed, also after a Stop); nobody watching, the add goes at once. No prompt section: a person mentions a board or sends a
+  selection. A mentioned board expands to its picture and its items as JSON within the mention's budget, the rest
+  named in `cut` with `read`.
+- **The picture** (`raster.ts`, `png.ts`, `stroke-font.ts`): drawn on the worker with no dependency, items through
+  their box and rotation as anti-aliased lines and filled polygons in the palette's light theme, text in the Hershey
+  simplex stroke font (any size and rotation; accented letters as their base, other characters a box, their words in
+  the JSON anyway), at most 1,600 px a side and 2 px a unit, encoded with Node's zlib; the worker's image processor
+  fits it to the model. Its work is bounded: a line costs the band around it, and past 40 million blended pixels the
+  rest of the items are left out (`view`'s `left` counts them), so no board holds the session's worker.
+- The view (ERNDL-1865, planned); cursors, live drawing, follow and the send's row (ERNDL-1866, planned).
 
 ### Built-in kinds an app makes
 

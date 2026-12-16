@@ -55,6 +55,9 @@ export const BoardsHere = canvasPlugin.local("here", {
 	},
 });
 
+/** How long a look waits at most before the hub publishes it, with the looks that came meanwhile: 100 ms. */
+const PUBLISH_MS = 100;
+
 /** Who made a view's row: its tab and its caller. */
 type Owner = { readonly tab: TabId; readonly owner: CallerKey };
 
@@ -81,7 +84,29 @@ export function serveHere(host: FacetHost<P4Principal>): void {
 		const changed = self.writable(0);
 		const references = host.references(BoardViewer);
 		let last: ByBoard = {};
-		const touch = () => changed.set(changed.value + 1);
+		// Set as the hub's attempt ends: its writables are sealed then, so a publish due later does nothing.
+		let ended = false;
+		let due: ReturnType<typeof setTimeout> | undefined;
+		/** Publishes what views said now (a view gone: at once). */
+		const touch = () => {
+			if (due !== undefined) clearTimeout(due);
+			due = undefined;
+			if (!ended) changed.set(changed.value + 1);
+		};
+		/**
+		 * Publishes a look within `PUBLISH_MS`, looks meanwhile joined: every publish rebuilds the rows of every board and
+		 * reaches every holder, so however often views look, the hub publishes at most `1000 / PUBLISH_MS` times a second.
+		 */
+		const soon = () => {
+			due ??= setTimeout(touch, PUBLISH_MS);
+		};
+		self.open(
+			async () => null,
+			() => {
+				ended = true;
+				if (due !== undefined) clearTimeout(due);
+			},
+		);
 		const lookOf = ({ tab, owner }: Owner) => looks.get(tab)?.get(owner);
 		/** Forgets view `who`'s look, keeping its cursor for its caller's next view of the board. */
 		const forget = (who: Owner) => {
@@ -96,10 +121,21 @@ export function serveHere(host: FacetHost<P4Principal>): void {
 		// A hold that went (a closed tab, a dropped link, Read withdrawn) is forgotten at once: the listing alone would
 		// only leave it out when next read, and keep its look in memory.
 		self.on(references, ({ value: held }) => {
+			// The holds by tab, then caller: one pass over them, then a lookup per look.
+			const byTab = new Map<TabId, Map<CallerKey, Presence<typeof BoardViewer, P4Principal>[]>>();
+			for (const one of held) {
+				if (one.principal === undefined) continue;
+				const byOwner =
+					byTab.get(one.params.tab) ?? new Map<CallerKey, Presence<typeof BoardViewer, P4Principal>[]>();
+				const owner = callerKey(one.principal);
+				byOwner.set(owner, [...(byOwner.get(owner) ?? []), one]);
+				byTab.set(one.params.tab, byOwner);
+			}
 			let dropped = false;
 			for (const [tab, byOwner] of [...looks]) {
 				for (const [owner, look] of [...byOwner]) {
-					if (held.some((one) => heldBy(one, { tab, owner }, look))) continue;
+					const holds = byTab.get(tab)?.get(owner) ?? [];
+					if (holds.some((one) => heldBy(one, { tab, owner }, look))) continue;
 					dropped = forget({ tab, owner }) || dropped;
 				}
 			}
@@ -118,7 +154,9 @@ export function serveHere(host: FacetHost<P4Principal>): void {
 				const byOwner = looks.get(tab) ?? new Map<CallerKey, Look>();
 				byOwner.set(owner, { board, workspace, viewport, cursor: shown, since });
 				looks.set(tab, byOwner);
-				touch();
+				// A view's first look lists it at once; later ones are joined.
+				if (before === undefined) touch();
+				else soon();
 				return null;
 			},
 			leave: async ({ tab, owner }) => {

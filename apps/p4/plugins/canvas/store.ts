@@ -12,6 +12,7 @@ import {
 	EpochMs,
 	epochNow,
 	eq,
+	evolveTable,
 	type FacetHost,
 	int,
 	invalid,
@@ -32,12 +33,14 @@ import {
 	ITEMS_MAX,
 	Item,
 	ItemBody,
+	ItemChange,
 	ItemId,
 	ItemStyle,
 	NewItem,
 	type StylePatch as Patch,
 	Placement,
 	POINTS_MAX,
+	SNAPSHOT_BYTES_MAX,
 	SNAPSHOTS_MAX,
 	Snapshot,
 	SnapshotId,
@@ -45,6 +48,7 @@ import {
 	type ItemStyle as Style,
 	StylePatch,
 	TEXT_MAX,
+	TEXT_TOTAL_MAX,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { canvasPlugin } from "./plugin.ts";
@@ -67,6 +71,11 @@ export const CanvasStore = canvasPlugin.local("store", {
 		transform: method(obj({ board: BoardId, placements: arr(Placement) }), arr(ItemId)),
 		/** Changes items' look, only the fields `style` gives; answers the ids applied. */
 		restyle: method(obj({ board: BoardId, items: arr(ItemId), style: StylePatch }), arr(ItemId)),
+		/**
+		 * Applies `changes`, each only what it names, in one transaction; answers the ids changed (one not there skipped).
+		 * Refused whole, changing nothing, for words given to an item that is no text, or past `TEXT_TOTAL_MAX`.
+		 */
+		change: method(obj({ board: BoardId, changes: arr(ItemChange) }), arr(ItemId)),
 		/** Changes text `item`'s words; answers whether it was there. Refused for an item that is no text. */
 		retext: method(obj({ board: BoardId, item: ItemId, text: str({ min: 1, max: TEXT_MAX }) }), bool()),
 		/** Brings items above every other, or below, in the order given; answers the ids applied. */
@@ -136,16 +145,25 @@ const Snapshots = canvasPlugin.table("snapshots", {
 
 /**
  * One row per board that was ever added to: its next stacking number, and how many items, points and snapshots it
- * holds.
+ * holds (exported for the test that opens a version 1 store).
  */
-const Boards = canvasPlugin.table("boards", {
+export const BoardsV1 = canvasPlugin.table("boards", {
 	version: 1,
 	columns: { board: BoardId, nextZ: int(), items: int(), points: int(), snapshots: int() },
 	key: ["board"],
 });
 
+/**
+ * Version 2: how many characters the board's texts hold (`TEXT_TOTAL_MAX`) and how many bytes its snapshots take
+ * (`SNAPSHOT_BYTES_MAX`). A board from version 1 starts at 0 for both, counted from its next change on: a version 1
+ * board is a few hours old at most, its texts and snapshots far below either bound.
+ */
+const Boards = evolveTable(BoardsV1, (t) =>
+	t.add("chars", int({ default: 0 })).add("snapshotBytes", int({ default: 0 })),
+);
+
 /** A board's row as it starts, before its first add. */
-const NEW_BOARD = { nextZ: 0, items: 0, points: 0, snapshots: 0 };
+const NEW_BOARD = { nextZ: 0, items: 0, points: 0, snapshots: 0, chars: 0, snapshotBytes: 0 };
 
 /** Serves `CanvasStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
@@ -206,18 +224,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						if ((await tx.get(items, { board, item: item.id })) === undefined) fresh.push(item);
 					}
 					const points = fresh.reduce((sum, item) => sum + pointsOf(item.body), 0);
+					const chars = fresh.reduce((sum, item) => sum + charsOf(item.body), 0);
 					if (row.items + fresh.length > ITEMS_MAX) throw fullItems(board);
 					if (row.points + points > POINTS_MAX) throw fullPoints(board);
+					if (row.chars + chars > TEXT_TOTAL_MAX) throw fullText(board);
 					let z = row.nextZ;
 					for (const { id, body, ...box } of fresh) {
 						tx.put(items, { board, item: id, z: z++, author, ...box, body, points: pointsOf(body) });
 					}
 					tx.put(boards, {
-						board,
+						...row,
 						nextZ: z,
 						items: row.items + fresh.length,
 						points: row.points + points,
-						snapshots: row.snapshots,
+						chars: row.chars + chars,
 					});
 					return [...seen];
 				}, ctx),
@@ -238,12 +258,47 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						tx.update(items, { board, item: row.item }, { style: patched(row.style, style) });
 					return found.map(({ item }) => item);
 				}, ctx),
+			change: ({ board, changes }, ctx) =>
+				self.tx(async (tx) => {
+					const counts = await boardIn(tx, board);
+					let chars = counts.chars;
+					const changed: ItemId[] = [];
+					for (const one of changes) {
+						const row = await tx.get(items, { board, item: one.item });
+						if (row === undefined) continue;
+						if (one.text !== undefined && row.body.kind !== "text") throw notText(board, one.item);
+						const body =
+							one.text !== undefined && row.body.kind === "text" ? { ...row.body, text: one.text } : row.body;
+						chars += charsOf(body) - charsOf(row.body);
+						tx.update(
+							items,
+							{ board, item: one.item },
+							{
+								x: one.x ?? row.x,
+								y: one.y ?? row.y,
+								w: one.w ?? row.w,
+								h: one.h ?? row.h,
+								rotation: one.rotation ?? row.rotation,
+								style: patched(row.style, one),
+								body,
+							},
+						);
+						changed.push(one.item);
+					}
+					if (chars > TEXT_TOTAL_MAX) throw fullText(board);
+					if (chars !== counts.chars) tx.update(boards, { board }, { chars: Math.max(0, chars) });
+					return changed;
+				}, ctx),
 			retext: ({ board, item, text }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(items, { board, item });
 					if (row === undefined) return false;
 					if (row.body.kind !== "text") throw notText(board, item);
+					const counts = await boardIn(tx, board);
+					const chars = Math.max(0, counts.chars - charsOf(row.body) + [...text].length);
+					if (chars > TEXT_TOTAL_MAX) throw fullText(board);
 					tx.update(items, { board, item }, { body: { ...row.body, text } });
+					tx.update(boards, { board }, { chars });
 					return true;
 				}, ctx),
 			reorder: ({ board, items: ids, to }, ctx) =>
@@ -270,7 +325,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					for (const { item } of found) tx.delete(items, { board, item });
 					const row = await boardIn(tx, board);
 					const points = found.reduce((sum, { points }) => sum + points, 0);
-					tx.update(boards, { board }, { items: row.items - found.length, points: row.points - points });
+					const chars = found.reduce((sum, { body }) => sum + charsOf(body), 0);
+					tx.update(
+						boards,
+						{ board },
+						{
+							items: row.items - found.length,
+							points: row.points - points,
+							chars: Math.max(0, row.chars - chars),
+						},
+					);
 					return found.map(({ item }) => item);
 				}, ctx),
 			present: ({ board, items: ids }, ctx) =>
@@ -288,9 +352,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						kept.push({ id: item, z, author, x, y, w, h, rotation, style, body });
 					}
 					// Minted here, its one cast: a snapshot's id is the server's.
+					const bytes = Buffer.byteLength(JSON.stringify(kept));
+					if (row.snapshotBytes + bytes > SNAPSHOT_BYTES_MAX) throw fullSnapshotBytes(board);
 					const snapshot = uuidv7() as SnapshotId;
 					tx.put(snapshots, { board, snapshot, name, takenAt: epochNow(), by, count: kept.length, items: kept });
-					tx.put(boards, { ...row, snapshots: row.snapshots + 1 });
+					// A board without a row (never added to) gets one: an update would match none.
+					tx.put(boards, { ...row, snapshots: row.snapshots + 1, snapshotBytes: row.snapshotBytes + bytes });
 					return snapshot;
 				}, ctx),
 			readSnapshot: ({ board, snapshot }, ctx) =>
@@ -301,17 +368,23 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				}, ctx),
 			removeSnapshot: ({ board, snapshot }, ctx) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(snapshots, { board, snapshot })) === undefined) return null;
+					const kept = await tx.get(snapshots, { board, snapshot });
+					if (kept === undefined) return null;
 					tx.delete(snapshots, { board, snapshot });
 					const row = await boardIn(tx, board);
-					tx.update(boards, { board }, { snapshots: row.snapshots - 1 });
+					const bytes = Buffer.byteLength(JSON.stringify(kept.items));
+					tx.update(
+						boards,
+						{ board },
+						{ snapshots: row.snapshots - 1, snapshotBytes: Math.max(0, row.snapshotBytes - bytes) },
+					);
 					return null;
 				}, ctx),
 			clear: ({ board }, ctx) =>
 				self.tx(async (tx) => {
 					// The key's prefix: one statement.
 					tx.deleteWhere(items, (row) => eq(row.board, board));
-					tx.update(boards, { board }, { items: 0, points: 0 });
+					tx.update(boards, { board }, { items: 0, points: 0, chars: 0 });
 					return null;
 				}, ctx),
 			drop: ({ board }, ctx) =>
@@ -351,7 +424,12 @@ function pointsOf(body: ItemBody): number {
 	return body.points.length / 2;
 }
 
-/** `style` with the fields `patch` gives changed. */
+/** How many characters `body` holds (0 for any item but a text), as the schema counts them: code points. */
+function charsOf(body: ItemBody): number {
+	return body.kind === "text" ? [...body.text].length : 0;
+}
+
+/** `style` with the fields `patch` gives changed (a change's own look fields too). */
 function patched(style: Style, patch: Patch): Style {
 	return {
 		color: patch.color ?? style.color,
@@ -362,21 +440,35 @@ function patched(style: Style, patch: Patch): Style {
 
 /** The refusal of an add past `ITEMS_MAX`. */
 function fullItems(board: BoardId) {
-	return invalid("args", `canvas: ${board} holds ${ITEMS_MAX} items at most`, {
+	return invalid("args", `canvas: ${board} holds ${ITEMS_MAX} items at most; erase some to add more`, {
 		message: messages.message("fullItems", ITEMS_MAX),
 	});
 }
 
 /** The refusal of an add past `POINTS_MAX`. */
 function fullPoints(board: BoardId) {
-	return invalid("args", `canvas: ${board} holds ${POINTS_MAX} pencil points at most`, {
-		message: messages.message("fullPoints"),
+	return invalid("args", `canvas: ${board}'s pencil strokes hold ${POINTS_MAX} points at most; erase some strokes`, {
+		message: messages.message("fullPoints", POINTS_MAX),
+	});
+}
+
+/** The refusal of a text past `TEXT_TOTAL_MAX`. */
+function fullText(board: BoardId) {
+	return invalid("args", `canvas: ${board}'s texts hold ${TEXT_TOTAL_MAX} characters at most; shorten or erase some`, {
+		message: messages.message("fullText", TEXT_TOTAL_MAX),
+	});
+}
+
+/** The refusal of a snapshot past `SNAPSHOT_BYTES_MAX`. */
+function fullSnapshotBytes(board: BoardId) {
+	return invalid("args", `canvas: ${board}'s snapshots take ${SNAPSHOT_BYTES_MAX} bytes at most; remove one first`, {
+		message: messages.message("fullSnapshotBytes", SNAPSHOT_BYTES_MAX / (1024 * 1024)),
 	});
 }
 
 /** The refusal of a snapshot past `SNAPSHOTS_MAX`. */
 function fullSnapshots(board: BoardId) {
-	return invalid("args", `canvas: ${board} keeps ${SNAPSHOTS_MAX} snapshots at most`, {
+	return invalid("args", `canvas: ${board} keeps ${SNAPSHOTS_MAX} snapshots at most; remove one first`, {
 		message: messages.message("fullSnapshots", SNAPSHOTS_MAX),
 	});
 }

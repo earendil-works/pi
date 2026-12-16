@@ -11,9 +11,16 @@ export const messages = canvasPlugin.messages({
 		tickDraw: "Draw",
 		tickWipe: "Clear the board",
 		tickSnapshot: "Keep snapshots",
-		fullItems: (max: number) => `This board holds ${max.toLocaleString("en")} items at most: erase some first.`,
-		fullPoints: "This board holds no more pencil strokes: erase some first.",
-		fullSnapshots: (max: number) => `This board keeps ${max} snapshots at most: remove one first.`,
+		fullItems: (max: number) =>
+			`This board is full: it holds ${max.toLocaleString("en")} items at most. Erase some items to add more.`,
+		fullPoints: (max: number) =>
+			`This board holds no more pencil strokes: its strokes have ${max.toLocaleString("en")} points at most together. Erase some strokes to draw more.`,
+		fullText: (max: number) =>
+			`This board holds no more text: its texts have ${max.toLocaleString("en")} characters at most together. Shorten or erase some texts first.`,
+		textTooLong: (max: number) => `A text holds ${max.toLocaleString("en")} characters at most.`,
+		fullSnapshotBytes: (mib: number) =>
+			`This snapshot doesn't fit: a board's snapshots take ${mib} MB at most together. Remove an older snapshot first.`,
+		fullSnapshots: (max: number) => `This board keeps ${max} snapshots at most. Remove an older snapshot first.`,
 		noSnapshot: "This snapshot is no longer kept.",
 		notText: "Only a text's words can be changed.",
 		noSession: "A board's selection goes to the agent of the session the board is in: this one is in none.",

@@ -53,6 +53,13 @@ export const STROKE_POINTS_MAX = 2_000;
 /** The longest text an item holds, in characters. */
 export const TEXT_MAX = 2_000;
 
+/**
+ * The most characters a board's texts hold together: far above any board people write (5,000 sticky notes of 50
+ * characters are 250,000), and a stop before a pasted or generated flood fills the board's list, the agent's picture
+ * and its context.
+ */
+export const TEXT_TOTAL_MAX = 500_000;
+
 /** The most items one call names (an add, a move, an erase, a send's selection). */
 export const ITEMS_PER_CALL = 500;
 
@@ -60,13 +67,19 @@ export const ITEMS_PER_CALL = 500;
 export const NOTE_MAX = 4_000;
 
 /** How far from the origin a board's coordinates go, either way: a board has no edge people meet. */
-const REACH = 1_000_000;
+export const REACH = 1_000_000;
 
 /**
  * The most snapshots a board keeps: a snapshot past it is refused until one is removed (no oldest dropped behind the
  * keeper's back). Small, so the board's list of them is read whole.
  */
 export const SNAPSHOTS_MAX = 50;
+
+/**
+ * The most bytes a board's snapshots take together (their items as JSON, 50 MiB): an ordinary board's snapshot is a
+ * few hundred kilobytes at most, so this only stops copies of full boards from filling the store.
+ */
+export const SNAPSHOT_BYTES_MAX = 50 * 1024 * 1024;
 
 /** The longest name a snapshot takes, in characters. */
 export const SNAPSHOT_NAME_MAX = 200;
@@ -156,6 +169,26 @@ export const Placement = obj({ item: ItemId, ...Box });
 
 /** An item's new box (see `Placement`). */
 export type Placement = Static<typeof Placement>;
+
+/**
+ * A change of one item: its id, and only what changes (its box's fields, its look's, a text's words); what it leaves
+ * out stays as the item has it when the change commits.
+ */
+export const ItemChange = obj({
+	item: ItemId,
+	x: opt(Coordinate),
+	y: opt(Coordinate),
+	w: opt(Extent),
+	h: opt(Extent),
+	rotation: opt(Rotation),
+	color: opt(Palette),
+	stroke: opt(StrokeWidth),
+	fill: opt(Fill),
+	text: opt(str({ min: 1, max: TEXT_MAX })),
+});
+
+/** A change of one item (see `ItemChange`). */
+export type ItemChange = Static<typeof ItemChange>;
 
 /** A point on the board. */
 export const Point = obj({ x: Coordinate, y: Coordinate });
@@ -306,7 +339,7 @@ export type CanvasSendData = {
 export const CanvasSend = canvasPlugin.entry<CanvasSendData>("send");
 
 /**
- * A board. Read looks: the items (`items`, the whole board), who has it open (`here`), what moves (`motion`), one's
+ * A board (version 1; `BoardKind` below is the current version). Read looks: the items (`items`, the whole board), who has it open (`here`), what moves (`motion`), one's
  * own cursor shown to the others (`point`), and a selection sent to the agent of the session the board lives in
  * (`send`, by the calling person). Draw includes Read and changes the board: `add`, then `transform`, `restyle`,
  * `retext`, `reorder` and `erase` (anyone's items: a shared sketch), each changing only what it names on the rows as
@@ -315,7 +348,7 @@ export const CanvasSend = canvasPlugin.entry<CanvasSendData>("send");
  * remember, read only: Read lists them and reads one whole; Snapshot, Admin's, takes and removes them. Nothing restores
  * one onto the board.
  */
-export const BoardKind = canvasPlugin.thing("board", {
+const BoardKindV1 = canvasPlugin.thing("board", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {
@@ -379,6 +412,25 @@ export const BoardKind = canvasPlugin.thing("board", {
 	},
 	input: obj({}),
 });
+
+/**
+ * Version 2 of the board kind: Read reads the board now (`readItems`) and lists its snapshots now (`listSnapshots`),
+ * what an agent's tool reads without following the lists; Draw changes items by what each change names (`change`:
+ * any of a box's fields, a look's, a text's words, all in one transaction, so a field left out is never written back
+ * over someone's change). Version 1's holders are refused (`server.ts` accepts none): no released Pi had it.
+ */
+export const BoardKind = BoardKindV1.evolve((e) =>
+	e
+		.addMethod("readItems", obj({}), arr(Item))
+		.addMethod("listSnapshots", obj({}), arr(Snapshot))
+		.addMethod("change", obj({ changes: arr(ItemChange, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId))
+		.changeTick("read", {
+			gives: ["items", "here", "motion", "point", "send", "snapshots", "readSnapshot", "readItems", "listSnapshots"],
+		})
+		.changeTick("draw", {
+			gives: ["read", "add", "transform", "restyle", "retext", "reorder", "erase", "sketch", "change"],
+		}),
+);
 
 /** A board's id: a thing of `BoardKind`. */
 export type BoardId = IdOf<typeof BoardKind>;
