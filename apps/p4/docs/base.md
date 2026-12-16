@@ -398,10 +398,11 @@ its target, and a `follow` without a stage flips it again while that
 change still stands (the record's layer and request the effective ones). On Windows a replaced or removed link (a
 removal, a drop, a relink) waits for the next start, recorded as the pending change with the layer it is for. A link
 already pointing where it should is no change. Only repositories whose link changed are owed; the queue's rollout
-delivers them. The owner's way to them is the control plugin's `pi.control.sources` (target-api §21, "Plugin sources"). The rest
-(the required plugins' part of the candidate check, the selection's part, the start's device-policy installs, and the
-page's, command's and agents' surfaces): [ERNDL-1737 Install plugins from npm, git or a
-local folder](https://linear.app/earendil/issue/ERNDL-1737), planned.
+delivers them. The owner's way to them is the control plugin's `pi.control.sources` (target-api §21, "Plugin
+sources"), with `p4 plugin install|remove|update|retry|check-updates|sources` and the agents' tools on top. The rest
+(the required plugins' part of the candidate check, the selection's part, the start's device-policy installs and the
+Plugins page's source parts): [ERNDL-1737 Install plugins from npm, git or a local
+folder](https://linear.app/earendil/issue/ERNDL-1737), planned.
 
 ## The API surface
 
