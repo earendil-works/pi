@@ -27,6 +27,7 @@ import type { ComponentType } from "react";
 import { ConfigRows } from "./config-sheets.tsx";
 import { type CompatibleKind, NO_CONFIG, type ProviderConfigView } from "./contract.ts";
 import type { ModelsRefreshedRowProps, ModelsRowProps } from "./contract.web.ts";
+import { KeyRow } from "./key-sheet.tsx";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import { ConfiguredModelsRow, ModelList } from "./model-sheet.tsx";
@@ -170,7 +171,18 @@ function ModelProviderSettings({
 			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
 			<PromptCacheSettingsView promptCache={held.data.promptCache} provider={thing} set={manage?.setPromptCache} />
 			<ErrorLine text={refreshing.error} />
-			{config === undefined ? null : <ConfigRows compatible={compatible} config={config} configure={configure} />}
+			{config === undefined ? null : (
+				<>
+					<RowList>
+						<KeyRow
+							provider={thing}
+							revision={configure === undefined ? undefined : config.revision}
+							source={held.data.source}
+						/>
+					</RowList>
+					<ConfigRows compatible={compatible} config={config} configure={configure} />
+				</>
+			)}
 		</Stack>
 	);
 }

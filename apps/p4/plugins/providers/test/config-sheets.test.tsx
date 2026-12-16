@@ -5,7 +5,8 @@
 // never a file's value; the JSON editor round-trips a custom model's plain headers, refuses a key as typed and saves at
 // the revision it opened at; the status line says the last request's problem; a compatible endpoint shows its API. A
 // model's sheet shows its values with the catalog's under an override, resets a field, removes a custom model and
-// adds one; read only for a kept provider.
+// adds one; read only for a kept provider. The Key row says where the key comes from; an owner sets the key value and
+// header values in its sheet at the revision they saw; read only for others and for a kept provider.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -50,6 +51,7 @@ import {
 	type RequestProblem,
 } from "../contract.ts";
 import { ModelRows } from "../model-rows.ts";
+import { ProviderKeys } from "../own.ts";
 import { own } from "./own-ids.ts";
 
 const pi = ids.workspace("pi");
@@ -150,6 +152,34 @@ const NO_TIERS: StandIn = {
 		}),
 };
 
+/** Owners' key values: Anna's key value and header value as `values` answers them; each set recorded and answered. */
+const KEYS: StandIn = {
+	serve: (host, calls) =>
+		host.serve(
+			ProviderKeys,
+			() => {
+				/** Records the call `method` with `args`. */
+				const record = (method: string, args: unknown) =>
+					calls.record({ contract: ProviderKeys.name, params: {}, method, args });
+				return {
+					values: async (args) => {
+						record("values", args);
+						return { key: "$OLD_KEY", headers: { "x-token": "!cat token" } };
+					},
+					setKey: async (args) => {
+						record("setKey", args);
+						return null;
+					},
+					setHeader: async (args) => {
+						record("setHeader", args);
+						return null;
+					},
+				};
+			},
+			{ admit: () => constant(allow({})) },
+		),
+};
+
 /** The case's values as a stand-in's object `self` follows them. */
 function watched(self: Parameters<Parameters<typeof standIn>[1]>[0]["self"]) {
 	return {
@@ -161,9 +191,10 @@ function watched(self: Parameters<Parameters<typeof standIn>[1]>[0]["self"]) {
 }
 
 /** The page with Anthropic's `proxy` and the compatible `local`, the reader's ticks `ticks`, `proxy` kept or not. */
-async function opened(ticks: string[], kept: KeptFrom | null = null): Promise<PageStandIns> {
+async function opened(ticks: string[], kept: KeptFrom | null = null, owner = false): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
+			as: { person: ids.person("anna"), name: "Anna", owner },
 			tree: {
 				workspace: pi,
 				kind: Pi.name,
@@ -179,6 +210,7 @@ async function opened(ticks: string[], kept: KeptFrom | null = null): Promise<Pa
 			serve: [
 				models,
 				NO_TIERS,
+				KEYS,
 				standIn(Anthropic, ({ self, answer }) => members(watched(self), answer, "Anthropic")),
 				standIn(CompatibleKind, ({ self, answer }) => members(watched(self), answer, "Compatible endpoint")),
 			],
@@ -439,6 +471,49 @@ describe("the sign-in row", () => {
 		p.render(<Provider thing={proxy} />);
 		await shown("[data-providers-config]");
 		assert.ok(document.querySelector("[data-providers-sign-in-again]") === null, "no sign-in");
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("the Key row", () => {
+	it("says where the key comes from, never a value; read only for anyone but an owner", async () => {
+		source.set({ kind: "config-value", where: "app", variables: ["PROXY_KEY"], command: false });
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		assert.match((await shown('[data-providers-key="config-value"]')).textContent ?? "", /From \$PROXY_KEY/);
+		await p.user.click(await shown("[data-providers-key]"));
+		assert.ok(document.querySelector("[data-providers-key-sheet]") === null, "no sheet for a non-owner");
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("lets an owner set the key value and a header value at the revision they saw", async () => {
+		const p = await opened(["read", "configure"], null, true);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-key-opens]"));
+		const field = (await shown("[data-providers-key-value]")) as HTMLInputElement;
+		await waitFor(() => assert.equal(field.value, "$OLD_KEY"));
+		await p.user.clear(field);
+		await p.user.type(field, "!pass anthropic");
+		await p.user.click(await shown("[data-providers-key-save]"));
+		await waitFor(() =>
+			assert.deepEqual(callsOf("setKey"), [{ provider: "proxy", value: "!pass anthropic", revision: "r1" }]),
+		);
+		await p.user.click(await shown('[data-providers-header-value-row="x-token"]'));
+		await p.user.click(await shown("[data-providers-header-value-remove]"));
+		await waitFor(() =>
+			assert.deepEqual(callsOf("setHeader"), [{ provider: "proxy", name: "x-token", value: null, revision: "r1" }]),
+		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("opens nothing for a kept provider, even to an owner", async () => {
+		source.set({ kind: "config-value", where: "file", variables: [], command: true });
+		const p = await opened(["read", "configure"], KEPT, true);
+		p.render(<Provider thing={proxy} />);
+		assert.match((await shown("[data-providers-key]")).textContent ?? "", /From a command \(models\.json\)/);
+		await p.user.click(await shown("[data-providers-key]"));
+		assert.ok(document.querySelector("[data-providers-key-sheet]") === null, "no sheet");
+		assert.deepEqual(callsOf("values"), []);
 		assert.deepEqual(p.errors, []);
 	});
 });
