@@ -1,10 +1,10 @@
 // What a change needs tested (`scripts/test-changes.ts`): every browser file for a change of the base, Chord, Durable,
 // shared test code or p4's dependencies; else a changed plugin's own browser files and their importers, found through
-// the import graph; and whether Chord's suite runs.
+// the import graph; never the hot-swap probe's (the whole suite runs them); and whether Chord's suite runs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { browserSelection, chordSuite, importsOf } from "../scripts/test-changes.ts";
+import { browserSelection, chordSuite, importsOf, perChange } from "../scripts/test-changes.ts";
 
 /** A small p4: the files' sources by path. */
 const SOURCES: Readonly<Record<string, string>> = {
@@ -55,17 +55,18 @@ describe("the browser files a change runs", () => {
 				"imports plugins/markdown-documents/contract.ts (plugin markdown-documents changed)",
 			"plugins/chrome/test/menu.test.ts": "imports plugins/layout/contract.web.ts (plugin layout changed)",
 			"plugins/files/test/drop.test.ts": "changed",
-			"test/hot-swap-idle.test.ts": "loads every built-in plugin (plugin files changed)",
 		});
 	});
 
-	it("are the files loading every built-in plugin for any plugin's change, which no import shows", () => {
-		const selection = browserSelection(["apps/p4/plugins/markdown-documents/server.ts"], BROWSER, source);
-		assert.ok(selection.kind === "some");
-		assert.equal(
-			selection.files.get("test/hot-swap-idle.test.ts"),
-			"loads every built-in plugin (plugin markdown-documents changed)",
+	it("never take the hot-swap probe's: a plugin's change or their own edit leaves them to the whole suite", () => {
+		const selection = browserSelection(
+			["apps/p4/plugins/markdown-documents/server.ts", "apps/p4/test/hot-swap-idle.test.ts"],
+			BROWSER,
+			source,
 		);
+		assert.ok(selection.kind === "some");
+		assert.equal(selection.files.has("test/hot-swap-idle.test.ts"), false);
+		assert.equal(perChange("test/hot-swap-idle.test.ts"), false, "nor every browser file's run");
 	});
 
 	it("are none for a change outside p4's code", () => {

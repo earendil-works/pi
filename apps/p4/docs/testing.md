@@ -55,7 +55,8 @@ file except for slow cases and grouped stand-ins. What it does:
   or p4's dependencies (`package.json`, the lockfile); else each changed plugin's own browser files
   (`plugins/<p>/test/`), every browser file that imports that plugin's code (through a relative path or
   `@earendil-works/p4/v1/<p>`, followed through the helpers it imports: the import graph, not names), and a browser
-  file the change edits itself. A browser file left out still runs its other cases. The change is `--range <a..b>`,
+  file the change edits itself; never the hot-swap probe's (`test/hot-swap-*.test.ts`, "Hot swap"), which only the
+  whole suite runs. A browser file left out still runs its other cases. The change is `--range <a..b>`,
   else the merge base with origin/main to the working tree; the run prints which browser files it picked and why. A
   plugin's page also shows other plugins' code that no import names (the chrome, a kind's row in another app), so a
   round ends with one run of every browser file (`npm test` without `--changed`).
@@ -754,17 +755,18 @@ const report = await hotSwapProbe({ lane: "idle", plugins: [PLUGIN] }, context);
 assert.deepEqual([...report.retained, ...report.applyFailures], [], report.text);
 ```
 
-Run it as a browser test; it collects garbage on the server, in the test's process, without a flag. The built-ins run
-under it in four browser files the runner takes like any other, and runs whenever a range changes any plugin, the
-base, Chord or Durable (the files load every built-in without importing one, so `--changed` names them for any plugin;
-`scripts/test-changes.ts`): `test/hot-swap-together.test.ts` and `test/hot-swap-idle.test.ts` (every built-in, all
-kinds), `test/hot-swap-alone.test.ts` (one case per built-in, one job), and its controls in
-`test/hot-swap-controls.test.ts` (a leak that keeps every generation for good, which it must report on every host with
+Run it as a browser test on your plugin; it collects garbage on the server, in the test's process, without a flag. The
+built-ins run under it in four browser files that only the whole suite runs (`npm test` with browser tests: in the
+background after a push to the base, `/v1*`, the things layer, the harness, Chord or Durable, and in a round's run of
+every browser file), never a change's selection (`--changed`, `scripts/test-changes.ts`), for their minutes:
+`test/hot-swap-together.test.ts` and `test/hot-swap-idle.test.ts` (every built-in, all kinds),
+`test/hot-swap-alone.test.ts` (one case per built-in, one job), and its controls in `test/hot-swap-controls.test.ts` (a
+leak that keeps every generation for good, which it must report on every host with
 its holder, a plugin in `src/`, a removal naming no folder or every marked plugin, a run applying fewer than twice, a
 failed first load, a kept-old failed staging on the server and on the page (and a rejected generation that leaked,
 reported with its path), a removal, a late contribution of a restarted object, a memoized child given another plugin's
 handler as a prop next to one reading it itself (both within the bar), a hand-over waited out within its bound and
-reported past it, nothing left behind). Their cost in a gate, measured on a 32-CPU machine through `scripts/test.ts`
+reported past it, nothing left behind). Their cost in a run, measured on a 32-CPU machine through `scripts/test.ts`
 (Chromium's own CPU not counted): the controls about 3 minutes wall and 4 minutes CPU, `together` and `idle` about 30 s
 wall and a minute CPU each, `alone` about 8 minutes wall and 14 minutes CPU in one job (13 s a built-in).
 What a plugin must do to pass is the plugin guide's rule on what outlives its owner (`plugins.md` §7).

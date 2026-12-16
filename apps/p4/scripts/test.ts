@@ -56,7 +56,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
-import { browserSelection, changedFiles } from "./test-changes.ts";
+import { browserSelection, changedFiles, perChange } from "./test-changes.ts";
 import {
 	type Concurrency,
 	concurrencyFor,
@@ -289,8 +289,9 @@ function selectBrowserFiles(): string[] {
 	};
 	const selection = browserSelection(changedFiles(values.range), browserFiles, read);
 	if (selection.kind === "all") {
-		console.log(`p4 tests: every browser file (${browserFiles.length}): ${selection.why}`);
-		return browserFiles;
+		const every = browserFiles.filter(perChange);
+		console.log(`p4 tests: every browser file but the hot-swap probe's (${every.length}): ${selection.why}`);
+		return every;
 	}
 	console.log(
 		`p4 tests: ${selection.files.size} of ${browserFiles.length} browser files, for the plugins the range changes:`,

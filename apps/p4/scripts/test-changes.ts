@@ -5,8 +5,8 @@
 //   Chord, Durable, p4's shared test code (`test/` but its test files, `test/plugins/`) or p4's dependencies (its
 //   `package.json`, the lockfile); else the browser files of each plugin the range changes, its own (`plugins/<p>/test/`)
 //   and every one that imports that plugin's code (through relative imports or `@earendil-works/p4/v1/<p>`, followed
-//   through the files they import), the files that load every built-in plugin (`test/hot-swap-*.test.ts`) for any
-//   plugin's change, and a browser file the range changes itself.
+//   through the files they import), and a browser file the range changes itself. Never the hot-swap probe's files
+//   (`test/hot-swap-*.test.ts`, minutes each): the whole suite runs them (testing.md "Hot swap").
 // - Chord's suite: when the range changes `packages/chord`, a workspace package Chord depends on (its `package.json`'s
 //   dependencies, peer and dev dependencies, followed through theirs), or the lockfile.
 //
@@ -22,7 +22,10 @@ import { parseArgs } from "node:util";
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const P4 = join(REPO, "apps", "p4");
 
-/** Which browser files a range runs: all of them, or some, each with why; `why` names what decided. */
+/**
+ * Which browser files a range runs: all of them (but the hot-swap probe's, `perChange`), or some, each with why; `why`
+ * names what decided.
+ */
 export type BrowserSelection =
 	| { readonly kind: "all"; readonly why: string }
 	| { readonly kind: "some"; readonly files: ReadonlyMap<string, string> };
@@ -53,11 +56,13 @@ const EVERYTHING = [
 	/^package-lock\.json$/,
 ];
 
-/**
- * Browser files that load every built-in plugin without importing one (the hot-swap probe's lanes and controls): a
- * change of any plugin runs them, which the import graph can't see.
- */
-const EVERY_PLUGIN = /^test\/hot-swap-[^/]*\.test\.ts$/;
+/** The hot-swap probe's browser files (its lanes and controls, minutes each): only the whole suite runs them. */
+const WHOLE_SUITE_ONLY = /^test\/hot-swap-[^/]*\.test\.ts$/;
+
+/** Whether a change's selection may take browser file `file` (a path relative to apps/p4): all but the probe's. */
+export function perChange(file: string): boolean {
+	return !WHOLE_SUITE_ONLY.test(file);
+}
 
 /**
  * The browser files (paths relative to apps/p4) that `changed` (repository paths) runs, with why; `source` reads a file
@@ -75,13 +80,11 @@ export function browserSelection(
 	);
 	const files = new Map<string, string>();
 	const direct = new Map<string, readonly string[]>();
-	for (const file of browserFiles) {
+	for (const file of browserFiles.filter(perChange)) {
 		const own = /^plugins\/([^/]+)\/test\//.exec(file)?.[1];
 		if (changed.includes(`apps/p4/${file}`)) files.set(file, "changed");
 		else if (own !== undefined && plugins.has(own)) files.set(file, `its plugin ${own} changed`);
-		else if (plugins.size > 0 && EVERY_PLUGIN.test(file)) {
-			files.set(file, `loads every built-in plugin (plugin ${[...plugins].sort()[0]} changed)`);
-		} else {
+		else {
 			const via = importsOf(file, source, direct).find((imported) => plugins.has(pluginOf(imported) ?? ""));
 			if (via !== undefined) files.set(file, `imports ${via} (plugin ${pluginOf(via)} changed)`);
 		}
