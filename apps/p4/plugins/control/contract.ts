@@ -23,6 +23,7 @@ import {
 	PluginManifestFields,
 	PluginMarks,
 	PluginName,
+	PluginOnOff,
 	PluginOrigin,
 	PluginPath,
 	PluginSourceKey,
@@ -37,7 +38,9 @@ import {
 	SOURCE_TEXT_MAX,
 	SourceLayer,
 	SourceOutcome,
+	SourceOutcomeEntry,
 	type Static,
+	SwitchRefusal,
 	SwitchRequest,
 	str,
 	UnshownWhy,
@@ -102,6 +105,52 @@ export const PluginEntry = obj({
 	state: PluginEntryState,
 	switch: union([nul(), PluginSwitch]),
 });
+
+/** A plugin's state's kind (see `PluginEntryState`): what a switch's answer and `p4 plugin list` say of it. */
+export const PluginEntryStateKind = oneOf(
+	"refused",
+	"refused_running",
+	"shadowed",
+	"off",
+	"off_pending",
+	"on_pending",
+	"needs_install",
+	"failed",
+	"changed",
+	"loaded",
+);
+
+/** A plugin's state's kind (see `PluginEntryStateKind`). */
+export type PluginEntryStateKind = Static<typeof PluginEntryStateKind>;
+
+/** Each switched plugin's state after a change, by the page's one rule. */
+const SwitchedStates = arr(obj({ plugin: PluginName, state: PluginEntryStateKind }));
+
+/**
+ * A switch as the control plugin answers it (`ChangeAnswer`, the base's): refused, nothing written; or delivered or
+ * owed, with each switched plugin's state after the change (`states`, by the page's one rule).
+ */
+export const SwitchedAnswer = union([
+	obj({ kind: lit("refused"), refusals: arr(SwitchRefusal) }),
+	obj({
+		kind: lit("delivered"),
+		switched: arr(PluginOnOff),
+		sources: arr(SourceOutcomeEntry),
+		record: union([nul(), ApplyRecord]),
+		states: SwitchedStates,
+	}),
+	obj({
+		kind: lit("owed"),
+		switched: arr(PluginOnOff),
+		sources: arr(SourceOutcomeEntry),
+		record: union([nul(), ApplyRecord]),
+		why: str(),
+		states: SwitchedStates,
+	}),
+]);
+
+/** A switch as the control plugin answers it (see `SwitchedAnswer`). */
+export type SwitchedAnswer = Static<typeof SwitchedAnswer>;
 
 /** A plugin folder as the page lists it (see `PluginEntry`). */
 export type PluginEntry = Static<typeof PluginEntry>;
@@ -405,7 +454,7 @@ const ControlPluginsV6 = evolve(ControlPluginsV5, (e) => e.addMethod("switch", S
  * Version 7 adds the plugin sources: `sources` (each as `SourceRow`, whole), `updates` (the update checks' schedule) and
  * the source methods (`SOURCE_METHODS`), each passed to the sources object's.
  */
-export const ControlPlugins = evolve(ControlPluginsV6, (e) =>
+const ControlPluginsV7 = evolve(ControlPluginsV6, (e) =>
 	e
 		.addState("sources", listOf(SourceRow))
 		.addState("updates", UpdatesState)
@@ -416,4 +465,13 @@ export const ControlPlugins = evolve(ControlPluginsV6, (e) =>
 		.addMethod("retrySource", SOURCE_METHODS.retrySource.args, SOURCE_METHODS.retrySource.result)
 		.addMethod("checkUpdates", SOURCE_METHODS.checkUpdates.args, SOURCE_METHODS.checkUpdates.result)
 		.addMethod("setAutomatic", SOURCE_METHODS.setAutomatic.args, SOURCE_METHODS.setAutomatic.result),
+);
+
+/**
+ * Version 8: `switch` answers each switched plugin's state after the change too (`SwitchedAnswer`, by the page's one
+ * rule), and `toApply` says how many changes an Apply would take now, over every row (`toApplyOf`): the Apply button
+ * and its count, also for owed work no row shows.
+ */
+export const ControlPlugins = evolve(ControlPluginsV7, (e) =>
+	e.result("switch", SwitchedAnswer).addState("toApply", int({ min: 0 })),
 );

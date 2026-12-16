@@ -1736,8 +1736,8 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
 - **Turning plugins off and on** ([ERNDL-1666 Turn any plugin off and on in Pi's
   Settings](https://linear.app/earendil/issue/ERNDL-1666)): `pi__control__plugins__list({})` answers `{ plugins:
   AgentPluginRow[] }` (name, title, description, origin, switch, state, `requires`, `needs`: what `p4 plugin list
-  --json` prints) and `pi__control__plugins__switch({ plugins, on, others? })` answers a `ChangeAnswer` (section 21,
-  "On and off"), under the same Work on This device rule. A refusal (nothing written) and an `owed` answer (written,
+  --json` prints) and `pi__control__plugins__switch({ plugins, on, others? })` answers a `SwitchedAnswer` (the base's
+  `ChangeAnswer` with each switched plugin's state after it, `states`; section 21, "On and off"), under the same Work on This device rule. A refusal (nothing written) and an `owed` answer (written,
   not on or off everywhere yet) are error results, the answer still their value (a script's call resolves with it);
   the text says what to send instead ("acme.files is needed by acme.notes: name them too (send plugins:
   ["acme.files","acme.notes"]), or switch acme.files alone (send others: "leave")"). Not replay safe: a call cut
@@ -8435,7 +8435,7 @@ owner sees nothing there and never holds `pi.control.plugins`. A failed build ke
 its last good code; the owner sees the error on the page and in the title bar's chip ("Apply failed"). The state is the
 base's (`ServerRuntime.plugins`, read only for server code; its shapes `ApplyRecord`, `HostFailures`, `PluginRow`, ...
 in `/v1`); the control plugin only shows it to the owner. The data is the owner's remote object `pi.control.plugins`
-(the control plugin's contract, version 6, admitted for the owner only with `admitOwner`, section 10): `plugins` (each
+(the control plugin's contract, version 8, admitted for the owner only with `admitOwner`, section 10): `plugins` (each
 plugin folder the selection judged as a `PluginEntry`: its Chord name and root, origin, its manifest's display fields,
 how many warnings, how many of its requirements are off, its state by `entryState`, the one rule
 (`/v1/server/control`: refused, refused but still running, shadowed, off, off or on while a switch still owes it, else
@@ -8598,8 +8598,11 @@ planned). Any plugin that isn't required can be turned off and on again, without
   (section 6); the Plugins page's groups and switches (`plugins/chrome/plugins-page.tsx`: a free switch turning at once
   while its call is out, a required row without one, a locked one disabled with what locks it, the one confirm for the
   plugins a switch needs, a refusal's words in the row's line, each switch's ⋯ apart through `SwitchRow`'s `more`,
-  opening the plugin's view). Not yet: `ChangeAnswer`'s per-plugin states, `ControlPlugins.toApply` (Apply counts the
-  marks).
+  opening the plugin's view); each switched plugin's state after a switch (`SwitchedAnswer`, the control plugin's:
+  `ControlPlugins.switch`, the agents' tool and `p4 plugin on|off` answer the base's `ChangeAnswer` with `states` by the
+  page's one rule, `judgedRows`); Apply's count (`ControlPlugins.toApply`, `toApplyOf` over every row: the plugins
+  changed or needing install, each plugin owed, each owed repository's plugins or the repository itself with none; the
+  chip's "changed" count is the same).
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).

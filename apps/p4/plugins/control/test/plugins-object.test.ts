@@ -220,14 +220,15 @@ describe("pi.control.plugins", () => {
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(ControlPlugins, {});
-				// The lists' values only while a list is watched; the discovery once, for the plugin sources' rows (each
-				// source's plugins: their object is live from the start).
+				// The lists' values only while a list is watched; the discovery and what is owed for `toApply` (over every
+				// row), the discovery once more for the plugin sources' rows (each source's plugins: their object is live
+				// from the start).
 				assert.deepEqual(observers(), {
 					marks: 1,
-					discovery: 1,
+					discovery: 2,
 					failures: 1,
 					applied: 0,
-					owed: 0,
+					owed: 1,
 					// The details' switches, from the start.
 					projection: 1,
 					lastApply: 1,

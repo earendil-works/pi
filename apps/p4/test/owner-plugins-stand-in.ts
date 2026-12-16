@@ -73,6 +73,7 @@ export function ownerPluginsStandIn(
 						problems: problems.list(self, "problems").value,
 						failing: failing.list(self, "failing").value,
 						marks: constant({ dirty: [], install: [], set: true, base: [] }),
+						toApply: constant(0),
 						lastApply: constant(null),
 						supervised: constant(false),
 						policy: constant({ ownFolder: { on: true, origin: null }, change: { kind: "same" } }),

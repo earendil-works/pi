@@ -26,7 +26,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
-import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged } from "./contract.ts";
+import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 
 /** An apply's fields as the agents get them (`AgentApplied`; the apply tool's answer adds its kind). */
@@ -117,7 +117,7 @@ const AgentPluginsV4 = evolve(AgentPluginsV3, (e) =>
  * `removeSource`, `update` (one source, or every source with an update), `retrySource` and `checkUpdates` (reads
  * only; the rows after).
  */
-export const AgentPlugins = evolve(AgentPluginsV4, (e) =>
+const AgentPluginsV5 = evolve(AgentPluginsV4, (e) =>
 	e
 		.addMethod("sources", obj({}), arr(SourceRow))
 		.addMethod("install", obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }), InstallAnswer)
@@ -126,3 +126,6 @@ export const AgentPlugins = evolve(AgentPluginsV4, (e) =>
 		.addMethod("retrySource", obj({ source: PluginSourceKey }), SourcesChanged)
 		.addMethod("checkUpdates", obj({}), arr(SourceRow)),
 );
+
+/** Version 6: `switch` answers each switched plugin's state after the change too (`SwitchedAnswer`). */
+export const AgentPlugins = evolve(AgentPluginsV5, (e) => e.result("switch", SwitchedAnswer));

@@ -228,23 +228,44 @@ function compare(a: string, b: string): number {
 }
 
 /**
- * What the chip says over the marks, each running host's failures, the device policy and how many plugin sources have
- * an update now (see the file's head): a problem in the device policy over plugins before a restart, and a change of it
- * needs one.
+ * What the chip says over the marks, each running host's failures, the device policy, what an Apply would take now
+ * (`toApply`) and how many plugin sources have an update (see the file's head): a problem in the device policy over
+ * plugins before a restart, and a change of it needs one.
  */
 export function pluginsStatus(
-	marks: PluginMarks,
 	failures: readonly HostFailures[],
+	marks: PluginMarks,
 	policy: PluginsPolicy,
+	toApply: number,
 	updates: number,
 ): PluginsStatus {
 	const failed = failingPlugins(failures).size;
 	if (failed > 0) return { kind: "failed", count: failed };
 	if (policy.change.kind === "invalid") return STATUS_POLICY;
 	if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;
-	const changed = new Set([...marks.dirty, ...marks.install]).size;
-	if (changed > 0) return { kind: "changed", count: changed };
+	if (toApply > 0) return { kind: "changed", count: toApply };
 	return updates > 0 ? { kind: "updates", count: updates } : STATUS_NONE;
+}
+
+/**
+ * How many changes an Apply would take now, over every row (never only the rows a page loaded): each plugin changed or
+ * needing install (its Chord name, by the marks: a failed build Chord keeps changed among them), each plugin a committed
+ * change still owes (its row's Chord name; by its name when no row shows it), and each owed repository (its rows'
+ * Chord names; the repository itself when no row is under it: a source published and never installed). Each counted
+ * once.
+ */
+export function toApplyOf(rows: readonly PluginRow[], marks: PluginMarks, owed: OwedState): number {
+	const changes = new Set<string>([...marks.dirty, ...marks.install]);
+	const byName = new Map<string, PluginRow>();
+	for (const row of rows)
+		if (row.verdict.kind === "chosen" && row.manifest !== null) byName.set(row.manifest.name, row);
+	for (const name of Object.keys(owed.plugins)) changes.add(byName.get(name)?.plugin ?? `name:${name}`);
+	for (const { repository } of owed.repositories) {
+		const under = rows.filter(({ plugin }) => plugin === repository || plugin.startsWith(`${repository}/`));
+		if (under.length === 0) changes.add(`repository:${repository}`);
+		for (const { plugin } of under) changes.add(plugin);
+	}
+	return changes.size;
 }
 
 // One object per status without data.

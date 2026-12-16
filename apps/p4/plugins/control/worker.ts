@@ -13,7 +13,6 @@
 import {
 	arr,
 	bool,
-	ChangeAnswer,
 	type Context,
 	type Ctx,
 	configReportLines,
@@ -46,7 +45,7 @@ import {
 	sourceRowLines,
 	switchAnswer,
 } from "./answer.ts";
-import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged } from "./contract.ts";
+import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import {
 	APPLY_TOOL,
@@ -285,12 +284,13 @@ function switchTool(session: SessionId) {
 			"plugin required, locked (pi.json, the device policy, the base) or unknown refuses it, and so does a " +
 			"plugin other plugins need (turning off) or one needing plugins that are off (turning on): name them too, " +
 			'or send `others: "leave"` to switch the named plugins alone. Answers `{ kind: "delivered", switched, ' +
-			'sources, record }`; `{ kind: "refused", refusals }` (nothing written) and `{ kind: "owed", …, why }` ' +
+			'sources, record, states }` (each switched plugin\'s state after); `{ kind: "refused", refusals }` (nothing ' +
+			'written) and `{ kind: "owed", …, why }` ' +
 			"(written, not on or off on every host yet: apply, or the same switch again, retries) are error results. " +
 			"Turning off a plugin this session runs on (sessions, the harness) ends this run: the call is cut off and " +
 			`never run again; ${LIST_TOOL} says where the change stands. Needs Work on This device.`,
 		parameters: SwitchRequest,
-		structuredOutputSchema: ChangeAnswer,
+		structuredOutputSchema: SwitchedAnswer,
 		execute: async (request, _api, context) => {
 			const answer = await chord(
 				async (ctx) => (await ctx.get(AgentPlugins, { session })).switch(request, ctx),
@@ -298,8 +298,8 @@ function switchTool(session: SessionId) {
 			);
 			const said = switchAnswer(request, answer, TOOL_HINTS);
 			return {
-				// An answer is JSON by its schema (`ChangeAnswer`); its optional fields' `undefined` is TypeScript's alone.
-				structuredOutput: answer as ChangeAnswer & { [key: string]: JsonValue },
+				// An answer is JSON by its schema (`SwitchedAnswer`); its optional fields' `undefined` is TypeScript's alone.
+				structuredOutput: answer as SwitchedAnswer & { [key: string]: JsonValue },
 				output: [{ type: "text" as const, text: said.lines.join("\n") }],
 				isError: !said.ok,
 			};

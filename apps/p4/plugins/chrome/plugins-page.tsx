@@ -18,7 +18,6 @@ import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor
 import {
 	type ApplyRecord,
 	type Blocker,
-	type ChangeAnswer,
 	type Context,
 	configSourceText,
 	NO_TIME,
@@ -38,6 +37,7 @@ import type {
 	PluginEntryState,
 	PluginsStatus,
 	SourceRow,
+	SwitchedAnswer,
 	UpdatesState,
 } from "@earendil-works/p4/v1/control";
 import {
@@ -140,6 +140,7 @@ const PLUGINS = [
 	"plugins",
 	"problems",
 	"marks",
+	"toApply",
 	"lastApply",
 	"supervised",
 	"policy",
@@ -185,7 +186,7 @@ type Listed = {
 function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof PLUGINS> }) {
 	const { t } = useMessages(messages);
 	const words = usePluginWords();
-	const { status, plugins, problems, marks, lastApply, supervised, policy, sources, updates } = held.data;
+	const { status, plugins, problems, marks, toApply, lastApply, supervised, policy, sources, updates } = held.data;
 	const action = useAction(held);
 	const more = useAction(held);
 	const sheet = useSheet();
@@ -205,9 +206,9 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 			};
 		})
 		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || a.title.localeCompare(b.title));
-	// What an apply would take, counted over the whole marks, never over the rows loaded so far or their verdicts: the
-	// plugins changed or needing install (a failed build Chord keeps changed among them).
-	const changes = new Set([...marks.dirty, ...marks.install]).size;
+	// What an apply would take, as the server counts it over every row and debt (`toApply`), never over the rows a page
+	// loaded: also owed work no row shows (a source published and never installed).
+	const changes = toApply;
 	// The device policy over plugins: a change applies at the next start; a problem makes the next start refuse, so no
 	// restart is offered while it stands.
 	const { change } = policy;
@@ -686,7 +687,7 @@ function SwitchedRow({
 	const [asked, setAsked] = useState<Asked | undefined>(undefined);
 	const [said, setSaid] = useState<string | undefined>(undefined);
 	/** What `answer` says on this row: the confirm for a proposal, else its words (none when delivered). */
-	const take = (request: SwitchRequest, answer: ChangeAnswer) => {
+	const take = (request: SwitchRequest, answer: SwitchedAnswer) => {
 		if (answer.kind === "delivered") return setSaid(undefined);
 		if (answer.kind === "owed") return setSaid(t("switchOwed", answer.why));
 		const [only, ...rest] = answer.refusals;
@@ -748,8 +749,8 @@ function AlsoConfirm({
 	readonly asked: Asked;
 	readonly title: string;
 	readonly titleOf: (name: string) => string;
-	readonly switchPlugins: (request: SwitchRequest, ctx: Context) => Promise<ChangeAnswer>;
-	readonly onAnswer: (request: SwitchRequest, answer: ChangeAnswer) => void;
+	readonly switchPlugins: (request: SwitchRequest, ctx: Context) => Promise<SwitchedAnswer>;
+	readonly onAnswer: (request: SwitchRequest, answer: SwitchedAnswer) => void;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);

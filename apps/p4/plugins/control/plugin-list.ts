@@ -1,8 +1,10 @@
 // The plugins as `p4 plugin list` and the agents' `list` tool show them (target §21, "On and off"): each listed plugin
 // by its name, with its switch and its state by the Plugins page's one rule (`judgedRows`), what it requires and which
-// of those are off; and the lines the command prints. Read once per call from the base's views.
+// of those are off; and the lines the command prints. Read once per call from the base's views. And a switch's answer
+// with each switched plugin's state after it (`switchedAnswer`), by the same rule.
 
 import {
+	type ChangeAnswer,
 	type Context,
 	configSourceText,
 	type FollowAttach,
@@ -10,27 +12,13 @@ import {
 	type PluginSwitch,
 } from "@earendil-works/p4/v1";
 import type { PluginListAnswer, PluginListRow, ServerRuntime } from "@earendil-works/p4/v1/server";
-import type { PluginEntryState } from "./contract.ts";
-import { judgedRows } from "./plugin-states.ts";
+import type { PluginEntryState, SwitchedAnswer } from "./contract.ts";
+import { type JudgedRow, judgedRows } from "./plugin-states.ts";
 
 /** Every listed plugin (a row with a manifest) as the command and the tool show it, by name, with its lines. */
 export async function pluginList(runtime: ServerRuntime, context: Context): Promise<PluginListAnswer> {
-	const view = runtime.plugins;
-	const [marks, failures, applied, owed, projection] = await Promise.all([
-		now(view.marks, context),
-		now(view.failures, context),
-		now(view.applied, context),
-		now(view.owed, context),
-		now(view.projection, context),
-	]);
 	const listed: { readonly row: PluginListRow; readonly state: PluginEntryState }[] = [];
-	for (const { row, state, switch: current, needs } of judgedRows(view.rows().all, {
-		marks,
-		failures,
-		applied,
-		owed,
-		projection,
-	})) {
+	for (const { row, state, switch: current, needs } of await judgedNow(runtime, context)) {
 		if (row.manifest === null) continue;
 		const { name, title, description, requires } = row.manifest;
 		listed.push({
@@ -49,6 +37,38 @@ export async function pluginList(runtime: ServerRuntime, context: Context): Prom
 	}
 	listed.sort((a, b) => (a.row.name < b.row.name ? -1 : a.row.name > b.row.name ? 1 : 0));
 	return { plugins: listed.map(({ row }) => row), lines: listed.map(({ row, state }) => lineOf(row, state)) };
+}
+
+/**
+ * `answer` (`ServerRuntime.plugins.change`'s to a switch) with each plugin it switched in its state now, by the page's
+ * one rule; a refusal as it is.
+ */
+export async function switchedAnswer(
+	runtime: ServerRuntime,
+	answer: ChangeAnswer,
+	context: Context,
+): Promise<SwitchedAnswer> {
+	if (answer.kind === "refused") return answer;
+	const switched = new Set<string>(answer.switched.map(({ plugin }) => plugin));
+	const states = (await judgedNow(runtime, context)).flatMap(({ row, state }) =>
+		row.verdict.kind === "chosen" && row.manifest !== null && switched.has(row.manifest.name)
+			? [{ plugin: row.manifest.name, state: state.kind }]
+			: [],
+	);
+	return { ...answer, states };
+}
+
+/** Every row judged by the page's one rule over the base's values now. */
+async function judgedNow(runtime: ServerRuntime, context: Context): Promise<JudgedRow[]> {
+	const view = runtime.plugins;
+	const [marks, failures, applied, owed, projection] = await Promise.all([
+		now(view.marks, context),
+		now(view.failures, context),
+		now(view.applied, context),
+		now(view.owed, context),
+		now(view.projection, context),
+	]);
+	return judgedRows(view.rows().all, { marks, failures, applied, owed, projection });
 }
 
 /** The value `attach` follows now, read once. */

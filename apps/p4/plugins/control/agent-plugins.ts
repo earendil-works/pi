@@ -17,7 +17,7 @@ import { type ApplyResult, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { AgentPlugins } from "./agent-contract.ts";
 import { agentsHoldWork } from "./contract.server.ts";
 import { messages } from "./messages.ts";
-import { pluginList } from "./plugin-list.ts";
+import { pluginList, switchedAnswer } from "./plugin-list.ts";
 import { restartSupervised } from "./restart.ts";
 import { SourcesObject } from "./sources-object.ts";
 
@@ -96,7 +96,11 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 				},
 				switch: async (request, ctx) => {
 					await mayControl(ctx);
-					return runtime.value.plugins.change({ kind: "switch", request }, ctx);
+					return switchedAnswer(
+						runtime.value,
+						await runtime.value.plugins.change({ kind: "switch", request }, ctx),
+						ctx,
+					);
 				},
 			};
 		},

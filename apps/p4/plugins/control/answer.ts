@@ -9,7 +9,6 @@ import {
 	type AppliedHost,
 	type ApplyRecord,
 	type Blocker,
-	type ChangeAnswer,
 	type Context,
 	configSourceText,
 	type JsonValue,
@@ -25,7 +24,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ApplyAnswer, ConfigCheck, SwitchAnswer } from "@earendil-works/p4/v1/server";
 import type { FailedStart } from "./agent-contract.ts";
-import type { InstallAnswer, SourceRow, SourcesChanged } from "./contract.ts";
+import type { InstallAnswer, PluginEntryStateKind, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 
 /** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
 const RESTART_READY = "once the checkout is installed and built";
@@ -60,15 +59,21 @@ export type SwitchHints = {
 
 /**
  * What a switch's `answer` to `request` says, one line each: a refusal's reasons (`hints` saying what to send instead);
- * else each plugin switched with its position, the rollout's lines (a restart needed naming `hints.restartBy`), and
+ * else each plugin switched with its position and its state after where that says more, the rollout's lines (a restart needed naming `hints.restartBy`), and
  * what is still owed. `ok` only for `delivered`.
  */
-export function switchAnswer(request: SwitchRequest, answer: ChangeAnswer, hints: SwitchHints): SwitchAnswer {
+export function switchAnswer(request: SwitchRequest, answer: SwitchedAnswer, hints: SwitchHints): SwitchAnswer {
 	if (answer.kind === "refused") {
 		return { ok: false, lines: answer.refusals.map((refusal) => refusalText(request, refusal, hints)) };
 	}
+	const states = new Map(answer.states.map(({ plugin, state }) => [plugin, state] as const));
 	const lines = [
-		...answer.switched.map(({ plugin, on }) => `${plugin}  ${on ? "on" : "off"}`),
+		...answer.switched.map(({ plugin, on }) => {
+			const state = states.get(plugin);
+			// Its state after, where it says more than its position.
+			const said = state === undefined || state === "off" || state === "loaded" ? "" : `  ${STATE_WORDS[state]}`;
+			return `${plugin}  ${on ? "on" : "off"}${said}`;
+		}),
 		...(answer.record === null ? [] : applyAnswer(answer.record, hints.restartBy).lines),
 	];
 	if (answer.kind === "delivered") return { ok: true, lines };
@@ -77,6 +82,20 @@ export function switchAnswer(request: SwitchRequest, answer: ChangeAnswer, hints
 		lines: [...lines, `not delivered everywhere yet: ${answer.why} (Apply, or the same switch again)`],
 	};
 }
+
+/** A plugin's state after a switch, in a few words. */
+const STATE_WORDS: Readonly<Record<PluginEntryStateKind, string>> = {
+	refused: "refused",
+	refused_running: "refused, still running",
+	shadowed: "shadowed",
+	off: "off",
+	off_pending: "not removed everywhere yet",
+	on_pending: "not running everywhere yet",
+	needs_install: "needs install",
+	failed: "failed",
+	changed: "changed",
+	loaded: "running",
+};
 
 /** One refusal of `request` in words, `hints` saying what to send instead of a request that needs more names. */
 export function refusalText(request: SwitchRequest, refusal: SwitchRefusal, hints: SwitchHints): string {

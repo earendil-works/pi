@@ -42,7 +42,8 @@ import {
 	type TopicRow,
 } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
-import { entryRows, failingRows, needsOf, pluginsStatus } from "./plugin-states.ts";
+import { switchedAnswer } from "./plugin-list.ts";
+import { entryRows, failingRows, needsOf, pluginsStatus, toApplyOf } from "./plugin-states.ts";
 import { restartSupervised } from "./restart.ts";
 import { SourcesObject } from "./sources-object.ts";
 
@@ -106,13 +107,21 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 			const failures = self.follow((observer, ctx) => view().failures(observer, ctx));
 			const policy = self.follow((observer, ctx) => view().policy(observer, ctx));
 			const projection = self.follow((observer, ctx) => view().projection(observer, ctx));
+			const discovery = self.follow((observer, ctx) => view().discovery(observer, ctx));
+			const owed = self.follow((observer, ctx) => view().owed(observer, ctx));
 			self.onLive(async () => view().recordBases());
 			const plugins = self.list("plugins", lists.plugins, { first: PLUGIN_ROWS_WINDOW });
+			// Over every row, never only the window a page loaded.
+			const toApply = self.derive([discovery, marks, owed], ([rows, given, debts]) =>
+				toApplyOf(rows.plugins, given, debts),
+			);
 			return {
 				// A derive's equal value sends nothing: a worker starting or stopping changes the chip only when it says so.
-				status: self.derive([marks, failures, policy, sources.available], ([given, failed, device, updates]) =>
-					pluginsStatus(given, failed, device, updates),
+				status: self.derive(
+					[failures, marks, policy, toApply, sources.available],
+					([failed, given, device, changes, updates]) => pluginsStatus(failed, given, device, changes, updates),
 				),
+				toApply,
 				plugins: plugins.value,
 				problems: self.list("problems", lists.problems).value,
 				failing: self.list("failing", lists.failing).value,
@@ -122,7 +131,8 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				policy,
 				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
 				restart: async (_args, ctx) => restartSupervised(runtime.value, NO_SUPERVISOR, ctx),
-				switch: (request, ctx) => runtime.value.plugins.change({ kind: "switch", request }, ctx),
+				switch: async (request, ctx) =>
+					switchedAnswer(runtime.value, await runtime.value.plugins.change({ kind: "switch", request }, ctx), ctx),
 				more: (ctx) => plugins.more(ctx),
 				details: async (key) => detailsOf(view().rows(), key, projection.value),
 				file: async ({ file, ...key }, ctx) => {

@@ -2,14 +2,15 @@
 // `plugin-switch` and `plugin-list`, `answer.ts`, `plugin-list.ts`) on p4's real server: the owner's switch delivered
 // and its plugin's code gone; a refusal answered with its words, saying what to send instead (the plugins needing it,
 // or `--only`), nothing written; `others: "leave"` switching a needed plugin alone; a command's arguments that are no
-// switch refused at the socket's boundary; the list with each plugin's switch, state, requirements and what of them is
+// switch refused at the socket's boundary; the answer with each switched plugin's state after; how many changes an
+// Apply would take (`toApply`); the list with each plugin's switch, state, requirements and what of them is
 // off (a requirement no plugin has among them, by the same rule as the page's details and count), and its lines; a
 // plugin turned off whose registry another plugin contributes to is not reported for it (the
 // server's reporter filters what concerns the plugins excluded on purpose). One server for the file: each case switches
 // plugins of its own.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type JsonValue, until } from "@earendil-works/p4/v1";
@@ -45,7 +46,28 @@ describe("the owner's switch", () => {
 		const answer = await plugins.switch({ plugins: ["acme.polls"], on: false }, context);
 		assert.equal(answer.kind, "delivered", JSON.stringify(answer));
 		assert.deepEqual(answer.kind === "delivered" ? answer.switched : [], [{ plugin: "acme.polls", on: false }]);
+		assert.deepEqual(
+			answer.kind === "delivered" ? answer.states : [],
+			[{ plugin: "acme.polls", state: "off" }],
+			"each switched plugin's state after",
+		);
 		assert.equal(await runs("polls"), false, "its command is gone");
+	});
+
+	it("counts what an Apply would take: an edited plugin's change, none once applied", async () => {
+		const plugins = await (await server.client(await owner(server, context), context)).get(
+			ControlPlugins,
+			{},
+			context,
+		);
+		await until(plugins.toApply, (count) => count === 0, within("nothing to apply", context));
+		await writeFile(
+			join(server.userRoot, "ports", "server.ts"),
+			`${await readFile(join(server.userRoot, "ports", "server.ts"), "utf8")}// edited\n`,
+		);
+		await until(plugins.toApply, (count) => count === 1, within("one change to apply", context));
+		await server.apply(context);
+		await until(plugins.toApply, (count) => count === 0, within("applied: nothing to apply", context));
 	});
 
 	it("refuses a name no plugin has, nothing written", async () => {

@@ -73,8 +73,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip: a plugin changed and needing install counts once",
 		file: `plugins/control/plugin-states.ts`,
-		find: "const changed = new Set([...marks.dirty, ...marks.install]).size;",
-		replace: "const changed = marks.dirty.length + marks.install.length;",
+		find: "return changes.size;",
+		replace:
+			"return changes.size + marks.dirty.length + marks.install.length - new Set([...marks.dirty, ...marks.install]).size;",
 		tests: [`plugins/control/test/plugin-states.test.ts`],
 	},
 	{
@@ -103,7 +104,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip's status is the server's rule over the live marks and failures",
 		file: `${C}/plugins-object.ts`,
-		find: "pluginsStatus(given, failed, device, updates),",
+		find: "pluginsStatus(failed, given, device, changes, updates),",
 		replace: '({ kind: "none" as const }),',
 		tests: [`${C}/test/plugins-object.test.ts`],
 	},
@@ -171,6 +172,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'if (owed === "on") return ON_PENDING;',
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "the owed repository's plugin pending",
+	},
+	{
+		rule: "ERNDL-1666: a switch's answer says each switched plugin's state after it",
+		file: "plugins/control/plugin-list.ts",
+		find: "? [{ plugin: row.manifest.name, state: state.kind }]",
+		replace: "? []",
+		tests: ["plugins/control/test/switches.test.ts"],
+		fails: "each switched plugin's state after",
+	},
+	{
+		rule: "ERNDL-1666: Apply's count is what an apply would take over every row",
+		file: "plugins/control/plugins-object.ts",
+		find: "toApplyOf(rows.plugins, given, debts),",
+		replace: "0,",
+		tests: ["plugins/control/test/switches.test.ts"],
+		fails: "one change to apply",
 	},
 ];
 

@@ -8,7 +8,7 @@ import { checkValue, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1
 import { serveAgentPlugins } from "./agent-plugins.ts";
 import { applyAnswer, configAnswer, type SwitchHints, switchAnswer } from "./answer.ts";
 import { controlPlugin } from "./plugin.ts";
-import { pluginList } from "./plugin-list.ts";
+import { pluginList, switchedAnswer } from "./plugin-list.ts";
 import { servePluginsObject } from "./plugins-object.ts";
 import { serveSourceCommands } from "./source-commands.ts";
 import { SourcesObject, serveSourcesObject } from "./sources-object.ts";
@@ -72,7 +72,7 @@ export default defineFacet((host) => {
 				// Checked above.
 				const request = args as SwitchRequest;
 				const answer = await runtime.value.plugins.change({ kind: "switch", request }, ctx);
-				return switchAnswer(request, answer, COMMAND_HINTS);
+				return switchAnswer(request, await switchedAnswer(runtime.value, answer, ctx), COMMAND_HINTS);
 			},
 		});
 	});

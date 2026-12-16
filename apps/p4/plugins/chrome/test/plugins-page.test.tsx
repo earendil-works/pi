@@ -8,8 +8,8 @@
 // named by its
 // manifest's title, in German through `PluginTexts` (a refused copy saying another plugin's name keeps its own English),
 // a folder without a manifest by its name in words; a refused folder says it still runs and why it is refused, a
-// shadowed one what shadows it; two folders of one Chord name in two roots are two rows; Apply counts every change in
-// the marks, whatever rows are loaded and whatever their verdicts. The device policy over plugins: the owner's folders
+// shadowed one what shadows it; two folders of one Chord name in two roots are two rows; Apply shows the server's count
+// of what it would take (`toApply`), whatever rows are loaded and whatever their verdicts. The device policy over plugins: the owner's folders
 // left out say so and why; a change of it needs a restart (listed apart from base files, Restart offered where a
 // supervisor runs the server); a problem in it says the next start would refuse, and no Restart is offered. Switches:
 // the rows grouped by where they come from (Earendil, Installed, Yours), a free switch turning at once while its call
@@ -21,7 +21,6 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	allow,
-	type ChangeAnswer,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -44,6 +43,7 @@ import {
 	type PluginRowKey,
 	type PluginsStatus,
 	ProblemOrder,
+	type SwitchedAnswer,
 	type TopicRow,
 } from "@earendil-works/p4/v1/control";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
@@ -141,7 +141,7 @@ const listed = (
 const free = (on: boolean): PluginSwitch => ({ kind: "free", on, from: "default" });
 
 /** A switch's answer: delivered. */
-const DELIVERED: ChangeAnswer = { kind: "delivered", switched: [], sources: [], record: null };
+const DELIVERED: SwitchedAnswer = { kind: "delivered", switched: [], sources: [], record: null, states: [] };
 
 /** A plugin's details where no case asks for them. */
 const NO_DETAILS: PluginDetails = {
@@ -168,6 +168,8 @@ describe("the owner's Plugins page", () => {
 	const marks = standInValue<PluginMarks>(MARKS);
 	const policy = standInValue<PluginsPolicy>(NO_POLICY);
 	const supervised = standInValue<boolean>(false);
+	// What an Apply would take, as the server counts it (`toApplyOf`): MARKS' one change.
+	const toApply = standInValue<number>(1);
 	// What the view's reads answer, per case; each read recorded as `<method> <Chord name> <what>`.
 	let reads: string[] = [];
 	let details: (key: PluginRowKey) => Promise<PluginDetails> = async () => NO_DETAILS;
@@ -179,7 +181,7 @@ describe("the owner's Plugins page", () => {
 		});
 	// The switches asked, and how the stand-in answers the next one.
 	let sent: SwitchRequest[] = [];
-	let answer: (request: SwitchRequest) => Promise<ChangeAnswer> = async () => DELIVERED;
+	let answer: (request: SwitchRequest) => Promise<SwitchedAnswer> = async () => DELIVERED;
 
 	beforeEach(() => {
 		status.set({ kind: "changed", count: 1 });
@@ -187,6 +189,7 @@ describe("the owner's Plugins page", () => {
 		marks.set(MARKS);
 		policy.set(NO_POLICY);
 		supervised.set(false);
+		toApply.set(1);
 		reads = [];
 		details = async () => NO_DETAILS;
 		file = async () => ({ kind: "none" });
@@ -209,6 +212,7 @@ describe("the owner's Plugins page", () => {
 							problems: problems.list(self, "problems").value,
 							failing: failing.list(self, "failing").value,
 							marks: marks.watch(self),
+							toApply: toApply.watch(self),
 							lastApply: constant(null),
 							supervised: supervised.watch(self),
 							policy: policy.watch(self),
@@ -599,27 +603,16 @@ describe("the owner's Plugins page", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("offers Apply for every change, also one past the rows loaded so far", async () => {
-		plugins.set(
-			Array.from({ length: 201 }, (_, i) =>
-				row(`p${String(i).padStart(3, "0")}`, i === 200 ? { kind: "changed" } : { kind: "loaded" }),
-			),
-		);
-		await open();
-		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-more]") !== null));
-		assert.ok(
-			document.querySelector("[data-chrome-plugins-apply]") !== null,
-			document.querySelector("[data-chrome-plugins-status]")?.textContent ?? "no status",
-		);
-	});
-	it("offers Apply for a changed folder whatever its verdict: a refused one that still runs", async () => {
+	it("offers Apply with the server's count of what it would take, none when nothing is", async () => {
+		// The count is the server's over every row and debt (`toApplyOf`): a page counts nothing of the rows it loaded.
+		toApply.set(2);
 		plugins.set([row("p200", { kind: "refused_running", reason: "no plugin.json" })]);
 		await open();
-		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugin]") !== null));
-		assert.ok(
-			document.querySelector("[data-chrome-plugins-apply]") !== null,
-			document.querySelector("[data-chrome-plugins-status]")?.textContent ?? "no status",
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-chrome-plugins-apply]")?.textContent, "Apply 2 changes"),
 		);
+		toApply.set(0);
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-apply]") === null, "no Apply"));
 	});
 	it("says the owner's folders aren't loaded, and the device policy's file that says so", async () => {
 		policy.set({ ownFolder: { on: false, origin: "/etc/pi/pi.json" }, change: { kind: "same" } });
@@ -744,14 +737,9 @@ describe("the owner's Plugins page", () => {
 			document.querySelector("[data-chrome-plugin]")?.textContent ?? "no row",
 		);
 	});
-	it("says the server's status, and counts Apply over the marks: each plugin changed or needing install once", async () => {
+	it("says the server's status", async () => {
 		status.set({ kind: "failed", count: 3 });
-		marks.set({
-			dirty: [ids.pluginPath("a"), ids.pluginPath("b")],
-			install: [ids.pluginPath("b")],
-			set: true,
-			base: [],
-		});
+		toApply.set(2);
 		await open();
 		await waitFor(() =>
 			assert.equal(document.querySelector("[data-chrome-plugins-status]")?.textContent, "3 plugins failed"),
@@ -822,7 +810,7 @@ describe("the owner's Plugins page", () => {
 
 		it("turns at once, Turning off… while its call is out, then the server's position", async () => {
 			plugins.set([listed("polls", "Polls", free(true))]);
-			let release: (answered: ChangeAnswer) => void = () => {};
+			let release: (answered: SwitchedAnswer) => void = () => {};
 			answer = () =>
 				new Promise((resolve) => {
 					release = resolve;

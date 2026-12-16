@@ -13,11 +13,16 @@ import type {
 	PluginMarks,
 	PluginName,
 	PluginRow,
+	PluginSourceKey,
 	PluginsPolicy,
 	PluginVerdict,
 } from "@earendil-works/p4/v1";
+import type { OwedState } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { entryRows, entryState, failingPlugins, pluginState, pluginsStatus } from "../plugin-states.ts";
+import { entryRows, entryState, failingPlugins, pluginState, pluginsStatus, toApplyOf } from "../plugin-states.ts";
+
+/** Nothing owed. */
+const NO_DEBT: OwedState = { plugins: {}, repositories: [] };
 
 /** One failure of `plugin`. */
 const failed = (name: string) => ({ plugin: ids.pluginPath(name), lines: [`${name}: broken`] });
@@ -112,13 +117,17 @@ const POLICY_INVALID: PluginsPolicy = {
 };
 
 describe("the chip's status", () => {
+	/** The status over `marks` (also what an Apply would take, no debt owed), `failures`, `policy` and `updates`. */
+	const status = (marks: PluginMarks, failures: readonly HostFailures[], policy: PluginsPolicy, updates: number) =>
+		pluginsStatus(failures, marks, policy, toApplyOf([], marks, NO_DEBT), updates);
+
 	it("is none when nothing changed, failed or needs a restart", () => {
-		assert.deepEqual(pluginsStatus(MARKS, CLEAN, POLICY, 0), { kind: "none" });
+		assert.deepEqual(status(MARKS, CLEAN, POLICY, 0), { kind: "none" });
 	});
 
 	it("counts changed plugins and those needing install, each once", () => {
 		assert.deepEqual(
-			pluginsStatus(
+			status(
 				{
 					...MARKS,
 					dirty: [ids.pluginPath("a"), ids.pluginPath("b")],
@@ -136,48 +145,62 @@ describe("the chip's status", () => {
 	});
 
 	it("says a restart is needed over changed plugins", () => {
-		assert.deepEqual(
-			pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("a")], base: ["src/server.ts"] }, CLEAN, POLICY, 0),
-			{
-				kind: "restart",
-			},
-		);
+		assert.deepEqual(status({ ...MARKS, dirty: [ids.pluginPath("a")], base: ["src/server.ts"] }, CLEAN, POLICY, 0), {
+			kind: "restart",
+		});
 	});
 
 	it("says the apply failed while a running host has a failing plugin, over a restart needed and changes", () => {
 		assert.deepEqual(
-			pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("coding")], base: ["src/server.ts"] }, FAILING, POLICY, 0),
+			status({ ...MARKS, dirty: [ids.pluginPath("coding")], base: ["src/server.ts"] }, FAILING, POLICY, 0),
 			{
 				kind: "failed",
 				count: 1,
 			},
 			"the failure first",
 		);
-		assert.deepEqual(pluginsStatus(MARKS, RUNNING, POLICY, 0), { kind: "failed", count: 3 });
-		assert.deepEqual(pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("coding")] }, CLEAN, POLICY, 0), {
+		assert.deepEqual(status(MARKS, RUNNING, POLICY, 0), { kind: "failed", count: 3 });
+		assert.deepEqual(status({ ...MARKS, dirty: [ids.pluginPath("coding")] }, CLEAN, POLICY, 0), {
 			kind: "changed",
 			count: 1,
 		});
 	});
 
 	it("counts plugin sources with an update last, after every other status", () => {
-		assert.deepEqual(pluginsStatus(MARKS, CLEAN, POLICY, 2), { kind: "updates", count: 2 });
-		assert.deepEqual(pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("a")] }, CLEAN, POLICY, 2), {
+		assert.deepEqual(status(MARKS, CLEAN, POLICY, 2), { kind: "updates", count: 2 });
+		assert.deepEqual(status({ ...MARKS, dirty: [ids.pluginPath("a")] }, CLEAN, POLICY, 2), {
 			kind: "changed",
 			count: 1,
 		});
 	});
 
 	it("says a restart is needed when the device policy over plugins changed, over changed plugins", () => {
-		assert.deepEqual(pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("a")] }, CLEAN, POLICY_CHANGED, 0), {
+		assert.deepEqual(status({ ...MARKS, dirty: [ids.pluginPath("a")] }, CLEAN, POLICY_CHANGED, 0), {
 			kind: "restart",
 		});
 	});
 
 	it("says the device policy has a problem over a restart needed, below a failure", () => {
 		const restart = { ...MARKS, base: ["src/server.ts"] };
-		assert.deepEqual(pluginsStatus(restart, CLEAN, POLICY_INVALID, 0), { kind: "policy" });
-		assert.deepEqual(pluginsStatus(restart, FAILING, POLICY_INVALID, 0), { kind: "failed", count: 1 });
+		assert.deepEqual(status(restart, CLEAN, POLICY_INVALID, 0), { kind: "policy" });
+		assert.deepEqual(status(restart, FAILING, POLICY_INVALID, 0), { kind: "failed", count: 1 });
+	});
+
+	it("counts what an Apply would take: each plugin owed by name (its row's, or its name with no row) and each owed repository's plugins (the repository itself with none)", () => {
+		const owed: OwedState = {
+			plugins: { "acme.a": "on", "acme.gone": "off" },
+			repositories: [
+				{ repository: "npm-polls", source: "npm:polls" as PluginSourceKey },
+				{ repository: "npm-new", source: "npm:new" as PluginSourceKey },
+			],
+		};
+		const rows = [
+			folder("a", "/own", { kind: "chosen" }),
+			folder("npm-polls/polls", "/links", { kind: "chosen" }),
+			folder("npm-polls/votes", "/links", { kind: "chosen" }),
+		];
+		// a (owed by name, also dirty: once), npm-polls/polls and /votes, acme.gone, npm-new.
+		assert.equal(toApplyOf(rows, { ...MARKS, dirty: [ids.pluginPath("a")] }, owed), 5);
 	});
 });
 
