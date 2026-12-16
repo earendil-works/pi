@@ -133,6 +133,10 @@ function builtInRefusal(
 /** The rules of the compatible kind's configuration. */
 function compatibleRefusal(entry: FileProviderValue, from: CheckFrom): MessageData | undefined {
 	const models = entry.models ?? [];
+	const addresses = [entry.baseUrl, ...models.map((model) => model.baseUrl)];
+	if (addresses.some((address) => address !== undefined && !isHttpAddress(address))) {
+		return messages.message("checkAddress");
+	}
 	if (from.kind === "file" && models.length === 0) return messages.message("checkNoModels");
 	if (entry.api !== undefined && !isCompatibleApi(entry.api)) return messages.message("checkCompatibleApi");
 	for (const model of models) {
@@ -150,4 +154,10 @@ function compatibleRefusal(entry: FileProviderValue, from: CheckFrom): MessageDa
 /** Whether `name` may name a provider in models.json: 1 to 200 characters, none a control character. */
 function isProviderName(name: string): boolean {
 	return name.length > 0 && name.length <= NAME_MAX && !/\p{Cc}/u.test(name);
+}
+
+/** Whether `address` is an http or https URL. */
+function isHttpAddress(address: string): boolean {
+	const url = URL.parse(address);
+	return url !== null && (url.protocol === "http:" || url.protocol === "https:");
 }

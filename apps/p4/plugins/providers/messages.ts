@@ -121,6 +121,10 @@ export const messages = providersPlugin.messages({
 		checkCompatibleApi:
 			"Speaks one of openai-completions, openai-responses, anthropic-messages, google-generative-ai, mistral-conversations.",
 		checkNoAddress: "Needs an address (baseUrl), on the provider or each model.",
+		checkAddress: "An address starts with http:// or https://.",
+		compatibleName: "Compatible endpoint",
+		compatibleKey: "API key",
+		noModelsRefresh: "This endpoint's models are its configuration's: add them in its settings.",
 		composeNoApi: (model: string) => `Model ${model}: no "api", on the provider or the model.`,
 		composeNoAddress: (model: string) => `Model ${model}: no "baseUrl", on the provider or the model.`,
 		// A request's key or header that couldn't be resolved, and the refusals of configuration writes.

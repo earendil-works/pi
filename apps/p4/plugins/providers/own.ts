@@ -5,6 +5,8 @@ import { type KindName, listOf, method, obj, Server, str, unknown, WorkspaceId }
 import {
 	type BUILT_IN_MODEL_PROVIDERS,
 	builtInKindOf,
+	COMPATIBLE_TYPE,
+	CompatibleKind,
 	ModelId,
 	ModelInfo,
 	ModelsRefreshedAt,
@@ -64,9 +66,10 @@ export const WorkerDefinitions = providersPlugin.remote("worker-definitions", {
 
 /**
  * The pi-ai provider type whose accounts a model provider of kind `kind` has, for this plugin's own kinds (a built-in
- * kind's provider); `undefined` for another plugin's kind.
+ * kind's provider, `COMPATIBLE_TYPE` for a compatible endpoint); `undefined` for another plugin's kind.
  */
 export function accountTypeOf(kind: KindName): ProviderTypeId | undefined {
+	if (kind === CompatibleKind.name) return COMPATIBLE_TYPE;
 	const prefix = `${providersPlugin.name}.`;
 	if (!kind.startsWith(prefix)) return undefined;
 	const found = builtInKindOf(kind.slice(prefix.length));

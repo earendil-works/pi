@@ -22,7 +22,8 @@ import {
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
 import { CacheWarming } from "./cache-warming.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV5, type ProviderTypeId } from "./contract.ts";
+import { CompatibleStreams, compatibleProvider } from "./compatible-requests.ts";
+import { BUILT_IN_MODEL_PROVIDERS, CompatibleKind, ModelProviderV5, type ProviderTypeId } from "./contract.ts";
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 import { modelMentionWorker } from "./model-expansion.ts";
@@ -34,14 +35,16 @@ import { modelsTool } from "./tools.ts";
 export default defineFacet((host, self) => {
 	host.serve(ModelProviderCode, { compose: firstByKey((entry: ModelProviderRequests) => entry.kind) });
 	for (const Kind of BUILT_IN_MODEL_PROVIDERS) thingHarness(self, Kind);
+	thingHarness(self, CompatibleKind);
 	modelMentionWorker(self);
-	self.contribute(
-		ModelProviderCode,
-		BUILT_IN_MODEL_PROVIDERS.map((Kind, at) => ({
+	self.contribute(ModelProviderCode, [
+		...BUILT_IN_MODEL_PROVIDERS.map((Kind, at) => ({
 			kind: Kind.name,
 			load: () => builtIn(providerTypeOf(BUILT_IN_PROVIDERS[at]!)),
 		})),
-	);
+		// A compatible endpoint's requests go through the code of their model's API, each made at its first request.
+		{ kind: CompatibleKind.name, load: async () => compatibleProvider(new CompatibleStreams()) },
+	]);
 	contribute(host, providersPlugin.id("worker"), (object) => {
 		const code = object.registry(ModelProviderCode);
 		// The models chosen: the harness's registry, which the sessions plugin contributes.

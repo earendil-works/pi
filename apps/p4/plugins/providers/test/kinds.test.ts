@@ -1,10 +1,11 @@
 // The built-in provider list (`kinds.ts`): pi-ai's built-in providers, ids, names and sign-in labels, both ways, so
 // the page, the worker and the server declare the kinds and list their flows without loading pi-ai's providers; and the
-// providers whose OAuth shows a device code only.
+// providers whose OAuth shows a device code only; none named as a compatible endpoint's provider type.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
+import { COMPATIBLE_TYPE } from "../contract.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider } from "../kinds.ts";
 import { signInLabels } from "./server-world.ts";
 
@@ -18,6 +19,13 @@ describe("the built-in provider list", () => {
 				name: provider.name,
 				...signInLabels(provider),
 			})),
+		);
+	});
+
+	it("has no provider named as a compatible endpoint's provider type: its rows never meet a pi-ai provider's", () => {
+		assert.equal(
+			builtinProviders().some((provider) => provider.id === COMPATIBLE_TYPE),
+			false,
 		);
 	});
 

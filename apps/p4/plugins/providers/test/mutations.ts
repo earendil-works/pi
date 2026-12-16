@@ -246,8 +246,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a configured provider refuses a request that names no model (a version 4 holder)",
 		file: `${P}/model-provider.ts`,
-		find: 'if (setup.value.kind !== "none") {',
-		replace: "if (false) {",
+		find: 'if (setup.value.kind !== "none") throw refusal("needs-model", provider, messages.message("needsModel"));',
+		replace: "",
 		tests: [`${P}/test/configured-provider.test.ts`],
 	},
 	{
@@ -277,6 +277,20 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (state.defined !== undefined && state.defined !== value) state.rows++;",
 		replace: "",
 		tests: [`${P}/test/models-in-use.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a compatible endpoint is made with its connection, its key for the route that connection gives",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (made !== undefined) tx.put(configs, { ...config, hasValues: false });",
+		replace: "",
+		tests: [`${P}/test/compatible.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a compatible endpoint's address is an http or https one",
+		file: `${P}/check-config.ts`,
+		find: "if (addresses.some((address) => address !== undefined && !isHttpAddress(address))) {",
+		replace: "if (false) {",
+		tests: [`${P}/test/check-config.test.ts`],
 	},
 	{
 		rule: "activation removes unselected credentials (the secrets plugin's keepOnly)",

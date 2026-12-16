@@ -554,6 +554,27 @@ export const BUILT_IN_MODEL_PROVIDERS = BUILT_IN_PROVIDERS.map(({ providerType }
 );
 
 /**
+ * A compatible endpoint (`pi.providers.compatible`): a model provider for any server speaking one of
+ * `COMPATIBLE_APIS` at an address (a local Ollama or vLLM, a company gateway), its models the configuration's own
+ * (no catalog), its key a typed one in Secrets or an owner's key value (a local server takes any key). Configurable as
+ * the built-in kinds are (`CONFIG_STATE`); who sees its address: Configure only. A person makes one with its
+ * connection (`api`, `baseUrl`, an http(s) address checked on the server) and a finished sign-in of its own flow (one
+ * method, a typed key); one kept from a file (ERNDL-1422, planned) passes neither.
+ */
+export const CompatibleKind = providersPlugin.thing("compatible", {
+	implements: ModelProviderV5,
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
+	methods: CONFIG_METHODS,
+	ticks: CONFIG_TICKS,
+	input: obj({
+		connection: opt(obj({ api: CompatibleApi, baseUrl: str({ min: 1, max: 2000 }) })),
+		attempt: opt(AttemptId),
+	}),
+});
+
+/**
  * The model provider kind of pi-ai's built-in provider `providerType` (its entry of `BUILT_IN_MODEL_PROVIDERS`, named
  * `<plugin>.<providerType>`); `undefined` for an id pi-ai has no built-in provider of.
  */

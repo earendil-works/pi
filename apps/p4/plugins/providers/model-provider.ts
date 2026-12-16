@@ -1,5 +1,6 @@
-// A built-in model provider kind on the server (`serveBuiltInKind`): its object over the model providers' store, its
-// account and its configuration (`ProviderSetup`). `authorize` needs Use; `signInAgain` and `refreshModels` need Manage;
+// The configurable model provider kinds on the server: a built-in kind (`serveBuiltInKind`) and the compatible kind
+// (`serveCompatibleKind`), each object over the model providers' store, its account and its configuration
+// (`ProviderSetup`), their members shared (`providerMembers`). `authorize` needs Use; `signInAgain` and `refreshModels` need Manage;
 // the configuration's members need Configure, `signInAt` Sign in. Its `making` hook has the store keep the maker's own
 // finished sign-in through Auth before the make commits.
 //
@@ -13,6 +14,7 @@
 import {
 	type Caller,
 	type Ctx,
+	constant,
 	type FacetHost,
 	invalid,
 	type JsonValue,
@@ -22,12 +24,16 @@ import {
 	type Self,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
+import { type AttemptId, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
 import { callerKey, OwnerAccess, thingServer } from "@earendil-works/p4/v1/server";
 import { schemaProblem } from "./check-config.ts";
 import { parseConfigValue, variablesOf } from "./config-value.ts";
 import type { ModelProviderType } from "./contract.server.ts";
 import {
+	COMPATIBLE_TYPE,
+	CompatibleKind,
+	type ConfigRevision,
+	type ConnectionPatch,
 	DEFAULT_PROMPT_CACHE,
 	type HeaderShown,
 	type LoginSourceInfo,
@@ -35,9 +41,13 @@ import {
 	type ModelCatalog,
 	type ModelId,
 	type ModelProviderInfo,
+	type ModelsRefreshedAt,
+	type ModelView,
 	NO_CONFIG,
+	type PromptCacheChange,
 	type ProviderConfigView,
 	type ProviderId,
+	type RequestAuth,
 	type RequestProblem,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -67,81 +77,16 @@ export function serveBuiltInKind(
 	const flow = flowOf(Kind);
 	thingServer(host, Kind, {
 		implement: ({ thing: provider, caller, self }) => {
-			const store = self.get(ModelProviderStore, {});
-			const account = self.get(ModelProviderAccount, { provider, providerType: type.providerType });
-			const setup = self.get(ProviderSetup, { provider }).setup;
-			const row = self.liveQuery(store.rows.one, { provider }, { first: 1 });
-			/** The caller's configuration change through `change`, as an owner or not; answers it as Configure shows it. */
-			const configure = async (
-				change: (owner: boolean) => Promise<StoredConfig>,
-				ctx: Ctx<P4Principal>,
-			): Promise<ProviderConfigView> => configView(await change(await isOwner(caller, ctx)));
+			const { store, account, members } = providerMembers(provider, caller, type, flow, self);
 			return {
-				info: infoOf(self, row, account.catalog, setup, type),
-				// Read whole: a model list shows every model of its provider.
-				models: self.list("models", account.rows).value,
-				// A thing whose row is gone (removed with it a moment ago) has no source left: its stored one.
-				source: self.derive([row, store.notFollowed], ([{ rows }, notFollowed]) =>
-					sourceInfo(rows[0], notFollowed),
-				),
-				// The last request's problem while the configuration it met is the one now.
-				problem: self.derive([store.problems, setup], ([problems, now]): RequestProblem => {
-					const found = Object.hasOwn(problems, provider) ? problems[provider] : undefined;
-					return found !== undefined && found.revision === revisionOf(now) ? found.problem : null;
-				}),
-				// The view of a stored configuration is JSON (`unknown` in its schema).
-				config: () =>
-					self.derive(
-						[setup],
-						([now]) => configView(now.kind === "app" ? now.config : undefined) as ProviderConfigView & JsonValue,
-					),
+				...members,
 				// Its account's: its own catalog's (OpenRouter, Radius) or its provider's, shared by its provider's accounts.
 				modelsRefreshedAt: account.refreshedAt,
-				// A thing whose row is gone has the defaults left.
-				promptCache: self.derive([row], ([{ rows }]) => rows[0]?.promptCache ?? DEFAULT_PROMPT_CACHE),
 				refreshModels: (_args, ctx) => account.refresh({}, ctx),
-				setPromptCache: (change, ctx) => store.setPromptCache({ provider, change }, ctx),
-				authorize: async ({ model, revision }, ctx) => {
-					// A holder of version 4, or one that names no model: today's request, while there is no configuration.
-					if (model === undefined || revision === undefined) {
-						if (setup.value.kind !== "none") {
-							throw refusal("needs-model", provider, messages.message("needsModel"));
-						}
-						return store.authorize({ provider }, ctx);
-					}
-					const before = checked(await account.bound({ model }, ctx), provider, model, revision);
-					// The configuration the definition was composed from binds the key's resolution.
-					const auth = await store.request({ provider, model, revision: before.setup }, ctx);
-					checked(await account.bound({ model }, ctx), provider, model, revision);
-					return auth;
-				},
 				signInAgain: async ({ attempt }, ctx) => {
 					// A person's own sign-in comes with no source: its credential is used as stored from now on.
 					await store.replace(
 						{ provider, providerType: type.providerType, person: personOf(caller, flow), flow, attempt },
-						ctx,
-					);
-					return null;
-				},
-				model: async ({ model }, ctx) => {
-					const found = await account.model({ model }, ctx);
-					if (found === null) throw notOffered(provider, model);
-					return found;
-				},
-				setConnection: (patch, ctx) =>
-					configure((owner) => store.setConnection({ provider, owner, patch }, ctx), ctx),
-				setHeader: ({ name, value }, ctx) =>
-					configure((owner) => store.setHeader({ provider, owner, name, value }, ctx), ctx),
-				setModel: ({ model, definition }, ctx) =>
-					configure((owner) => store.setModel({ provider, owner, model, definition }, ctx), ctx),
-				setOverride: ({ model, patch }, ctx) =>
-					configure((owner) => store.setOverride({ provider, owner, model, patch }, ctx), ctx),
-				replaceConfig: ({ config, revision }, ctx) =>
-					configure((owner) => store.replaceConfig({ provider, owner, config, revision }, ctx), ctx),
-				signInAt: async ({ attempt, revision }, ctx) => {
-					const person = personOf(caller, flow);
-					await store.signInAt(
-						{ signIn: { provider, providerType: type.providerType, person, flow, attempt }, revision },
 						ctx,
 					);
 					return null;
@@ -171,6 +116,163 @@ export function serveBuiltInKind(
 			5: { state: { source: sourceV7 } },
 			6: { state: { source: sourceV7 } },
 			7: { state: { source: sourceV7 } },
+		},
+	});
+}
+
+/** The pi-ai provider a configurable kind's object answers for: its id (`COMPATIBLE_TYPE` for a compatible endpoint) and name. */
+type ProviderOf = Pick<ModelProviderType, "providerType" | "name">;
+
+/**
+ * The members every configurable model provider kind has (the built-in kinds' version 8, the compatible kind's 1) for
+ * `caller`'s object of model provider `provider` of pi-ai provider `type`, signing in through `flow`: its `info`,
+ * models, source, last request's problem, configuration and its setters, prompt cache, `authorize` bound to a model's
+ * definition and `signInAt` (`members`); and the store, account and setup they read, for each kind's own refresh and
+ * sign-in again.
+ */
+function providerMembers(
+	provider: ProviderId,
+	caller: Caller,
+	type: ProviderOf,
+	flow: FlowName,
+	self: Self<P4Principal>,
+) {
+	const store = self.get(ModelProviderStore, {});
+	const account = self.get(ModelProviderAccount, { provider, providerType: type.providerType });
+	const setup = self.get(ProviderSetup, { provider }).setup;
+	const row = self.liveQuery(store.rows.one, { provider }, { first: 1 });
+	/** The caller's configuration change through `change`, as an owner or not; answers it as Configure shows it. */
+	const configure = async (
+		change: (owner: boolean) => Promise<StoredConfig>,
+		ctx: Ctx<P4Principal>,
+	): Promise<ProviderConfigView> => configView(await change(await isOwner(caller, ctx)));
+	const members = {
+		info: infoOf(self, row, account.catalog, setup, type),
+		// Read whole: a model list shows every model of its provider.
+		models: self.list("models", account.rows).value,
+		// A thing whose row is gone (removed with it a moment ago) has no source left: its stored one.
+		source: self.derive([row, store.notFollowed], ([{ rows }, notFollowed]) => sourceInfo(rows[0], notFollowed)),
+		// The last request's problem while the configuration it met is the one now.
+		problem: self.derive([store.problems, setup], ([problems, now]): RequestProblem => {
+			const found = Object.hasOwn(problems, provider) ? problems[provider] : undefined;
+			return found !== undefined && found.revision === revisionOf(now) ? found.problem : null;
+		}),
+		// The view of a stored configuration is JSON (`unknown` in its schema).
+		config: () =>
+			self.derive(
+				[setup],
+				([now]) => configView(now.kind === "app" ? now.config : undefined) as ProviderConfigView & JsonValue,
+			),
+		// A thing whose row is gone has the defaults left.
+		promptCache: self.derive([row], ([{ rows }]) => rows[0]?.promptCache ?? DEFAULT_PROMPT_CACHE),
+		setPromptCache: (change: PromptCacheChange, ctx: Ctx<P4Principal>) =>
+			store.setPromptCache({ provider, change }, ctx),
+		authorize: async (
+			{ model, revision }: { readonly model?: ModelId; readonly revision?: string },
+			ctx: Ctx<P4Principal>,
+		): Promise<RequestAuth> => {
+			// A holder of version 4, or one that names no model: today's request, while there is no configuration.
+			if (model === undefined || revision === undefined) {
+				if (setup.value.kind !== "none") throw refusal("needs-model", provider, messages.message("needsModel"));
+				return store.authorize({ provider }, ctx);
+			}
+			const before = checked(await account.bound({ model }, ctx), provider, model, revision);
+			// The configuration the definition was composed from binds the key's resolution.
+			const auth = await store.request({ provider, model, revision: before.setup }, ctx);
+			checked(await account.bound({ model }, ctx), provider, model, revision);
+			return auth;
+		},
+		model: async ({ model }: { readonly model: ModelId }, ctx: Ctx<P4Principal>): Promise<ModelView> => {
+			const found = await account.model({ model }, ctx);
+			if (found === null) throw notOffered(provider, model);
+			return found;
+		},
+		setConnection: (patch: ConnectionPatch, ctx: Ctx<P4Principal>) =>
+			configure((owner) => store.setConnection({ provider, owner, patch }, ctx), ctx),
+		setHeader: ({ name, value }: { readonly name: string; readonly value: string | null }, ctx: Ctx<P4Principal>) =>
+			configure((owner) => store.setHeader({ provider, owner, name, value }, ctx), ctx),
+		setModel: (
+			{ model, definition }: { readonly model: ModelId; readonly definition: Record<string, unknown> | null },
+			ctx: Ctx<P4Principal>,
+		) => configure((owner) => store.setModel({ provider, owner, model, definition }, ctx), ctx),
+		setOverride: (
+			{ model, patch }: { readonly model: ModelId; readonly patch: Record<string, unknown> },
+			ctx: Ctx<P4Principal>,
+		) => configure((owner) => store.setOverride({ provider, owner, model, patch }, ctx), ctx),
+		replaceConfig: (
+			{ config, revision }: { readonly config: Record<string, unknown>; readonly revision: ConfigRevision },
+			ctx: Ctx<P4Principal>,
+		) => configure((owner) => store.replaceConfig({ provider, owner, config, revision }, ctx), ctx),
+		signInAt: async (
+			{ attempt, revision }: { readonly attempt: AttemptId; readonly revision: ConfigRevision },
+			ctx: Ctx<P4Principal>,
+		) => {
+			const person = personOf(caller, flow);
+			await store.signInAt(
+				{ signIn: { provider, providerType: type.providerType, person, flow, attempt }, revision },
+				ctx,
+			);
+			return null;
+		},
+	};
+	return { store, account, setup, members };
+}
+
+/** The compatible kind's pi-ai provider id and the name everyone let in sees: a stable label, never its address. */
+const COMPATIBLE: ProviderOf = { providerType: COMPATIBLE_TYPE, name: "Compatible endpoint" };
+
+/** A compatible endpoint's models have no live catalog: nothing to refresh. Never changed. */
+const NO_CATALOG: ModelsRefreshedAt = { kind: "none" };
+
+/**
+ * Serves the compatible kind (`CompatibleKind`) on `host`: the members every configurable kind has, no catalog to
+ * refresh, a sign-in again for the configuration's address now; made with its connection and the maker's key.
+ */
+export function serveCompatibleKind(host: FacetHost<P4Principal>): void {
+	const flow = flowOf(CompatibleKind);
+	thingServer(host, CompatibleKind, {
+		implement: ({ thing: provider, caller, self }) => {
+			const { store, setup, members } = providerMembers(provider, caller, COMPATIBLE, flow, self);
+			return {
+				...members,
+				modelsRefreshedAt: constant(NO_CATALOG),
+				refreshModels: async () => {
+					throw invalid("args", `providers: ${provider} has no catalog to refresh`, {
+						message: messages.message("noModelsRefresh"),
+					});
+				},
+				// Its key is always for its configured address: signed in at the configuration as it is now.
+				signInAgain: async ({ attempt }, ctx) => {
+					const signIn = {
+						provider,
+						providerType: COMPATIBLE_TYPE,
+						person: personOf(caller, flow),
+						flow,
+						attempt,
+					};
+					await store.signInAt({ signIn, revision: revisionOf(setup.value) }, ctx);
+					return null;
+				},
+			};
+		},
+		/** Writes its connection, its first configuration, with the maker's key for it, before the make commits. */
+		making: async ({ thing: provider, input, by }, ctx) => {
+			const person = personOf(by, flow);
+			const { connection, attempt } = input;
+			if (connection === undefined || attempt === undefined) {
+				throw invalid("args", `providers: a compatible endpoint is made with its address and a key`, {
+					message: messages.message("noAttempt"),
+				});
+			}
+			const store = await ctx.get(ModelProviderStore, {});
+			await store.createConnected(
+				{ signIn: { provider, providerType: COMPATIBLE_TYPE, person, flow, attempt }, connection },
+				ctx,
+			);
+		},
+		/** Removes its row and configuration; the credential follows the Thing's lifecycle. */
+		deleted: async (provider, ctx) => {
+			await (await ctx.get(ModelProviderStore, {})).remove({ provider }, ctx);
 		},
 	});
 }
@@ -292,7 +394,7 @@ function infoOf(
 	row: Watchable<{ readonly rows: readonly ModelProviderRow[] }>,
 	catalog: Watchable<ModelCatalog>,
 	setup: Watchable<EffectiveSetup>,
-	type: ModelProviderType,
+	type: ProviderOf,
 ): Watchable<ModelProviderInfo> {
 	return self.derive([row, catalog, setup], ([{ rows }, models, now]): ModelProviderInfo => {
 		const found = rows[0];

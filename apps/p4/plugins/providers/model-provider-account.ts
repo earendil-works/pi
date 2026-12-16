@@ -43,6 +43,7 @@ import type { AccountCatalog } from "./catalog-models.ts";
 import { schemaProblem } from "./check-config.ts";
 import { composeModels, type ModelsConfig } from "./compose.ts";
 import {
+	COMPATIBLE_TYPE,
 	type ConfigRevision,
 	type ModelCatalog,
 	type ModelFields,
@@ -109,6 +110,8 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 			const found = rows[0];
 			if (found === undefined || found.providerType !== providerType) return undefined;
 			if (saved !== null) return { listed: listedOfSaved(saved), has: null };
+			// A compatible endpoint has no catalog: its models are its configuration's alone.
+			if (providerType === COMPATIBLE_TYPE) return NO_CATALOG_CUT;
 			if (now.kind !== "listed") return undefined;
 			// The catalog's models are pi-ai's `Model`s (`unknown` in its schema: `ProviderCatalog` puts them there).
 			return { listed: now.models as Listed, has: hasOf(found.models) };
@@ -356,6 +359,9 @@ type Composition = {
 		  }
 		| { readonly kind: "failed"; readonly reason: MessageData };
 };
+
+/** A compatible endpoint's cut: no catalog models, every one of its configuration's. Never changed. */
+const NO_CATALOG_CUT: Cut = { listed: [], has: null };
 
 /** No account (no row of the provider, its catalog not listed): no models. Never changed. */
 const NO_COMPOSITION: Composition = {

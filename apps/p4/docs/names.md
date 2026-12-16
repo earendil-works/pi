@@ -58,6 +58,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | tool | one thing the agent can call | |
 | model, provider | a language model; who offers models and signs the owner in to them | |
 | Configure, Sign in | a model provider's two ticks (Admin's) over its configuration (connection, headers, custom models, overrides) and its key: Configure for all, Sign in for people | Edit, Settings, Login |
+| compatible endpoint | a model provider for any server speaking an API pi-ai knows at an address (`pi.providers.compatible`: a local Ollama, a company gateway), its models its configuration's | custom provider, OpenAI-compatible |
 | key value | a provider's key or header given as pi's `models.json` writes it, `"$NAME"` (a variable of the login shell) or `"!command"` (its output), resolved per request; an owner's in the app, or a file's | reference (a thing's in another place), secret, env key |
 | machine | a thing implementing `MachineV1`: This device, an SSH host | environment, host |
 | This device | the machine p4's server runs on | local machine, localhost |

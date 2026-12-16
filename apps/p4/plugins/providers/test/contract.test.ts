@@ -4,7 +4,7 @@
 // people giving `signInAgain`, `refreshModels` and `setPromptCache`), its own plain `source` and `problem`, and its
 // configuration (Configure, Admin's for all, giving `config`, `model` and the setters; Sign in, Admin's for people,
 // giving `signInAt`), at version 8, made by people with the make input `{ attempt? }`. Version 5 of the interface
-// loads with its mapping of version 4's `authorize` arguments. The provider and sign-in ids have their
+// loads with its mapping of version 4's `authorize` arguments. The compatible kind has the same members and ticks. The provider and sign-in ids have their
 // own brands, so another plugin's id of the same noun (backup's device id) never passes for one of them.
 
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import { type Brand, memberNames } from "@earendil-works/p4/v1";
 import type { AttemptId, FlowName, PromptId } from "@earendil-works/p4/v1/auth";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
+	CompatibleKind,
 	type ModelId,
 	ModelProviderV2,
 	ModelProviderV4,
@@ -72,6 +73,20 @@ describe("the built-in kinds", () => {
 				["viewer", "viewer", "admin", "admin", "admin", "admin"],
 			);
 		}
+	});
+
+	it("leave the compatible kind as configurable as they are: the same members and ticks at its version 1", () => {
+		const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
+		assert.equal(CompatibleKind.name, "pi.providers.compatible");
+		assert.equal(CompatibleKind.info.interface?.version, 5);
+		assert.equal(CompatibleKind.contract.version, 1);
+		const own = memberNames(CompatibleKind.contract);
+		const builtIn = memberNames(Anthropic.contract);
+		assert.deepEqual(
+			{ state: own.state.toSorted(), methods: own.methods.toSorted() },
+			{ state: builtIn.state.toSorted(), methods: builtIn.methods.toSorted() },
+		);
+		assert.deepEqual(CompatibleKind.info.for, Anthropic.info.for);
 	});
 
 	it("are made on version 5 of the interface, which maps version 4's authorize arguments as they are", () => {

@@ -110,6 +110,11 @@ export const catalog = {
 		checkCompatibleApi:
 			"Spricht eine von openai-completions, openai-responses, anthropic-messages, google-generative-ai, mistral-conversations.",
 		checkNoAddress: "Braucht eine Adresse (baseUrl), beim Anbieter oder bei jedem Modell.",
+		checkAddress: "Eine Adresse beginnt mit http:// oder https://.",
+		compatibleName: "Kompatibler Endpunkt",
+		compatibleKey: "API-Schlüssel",
+		noModelsRefresh:
+			"Die Modelle dieses Endpunkts sind die seiner Konfiguration: füge sie in seinen Einstellungen hinzu.",
 		composeNoApi: (model: string) => `Modell ${model}: keine "api", weder beim Anbieter noch beim Modell.`,
 		composeNoAddress: (model: string) => `Modell ${model}: keine "baseUrl", weder beim Anbieter noch beim Modell.`,
 		keyMissing: (names: string) => `Sein Schlüssel liest ${names}, das in der Login-Shell nicht gesetzt ist.`,

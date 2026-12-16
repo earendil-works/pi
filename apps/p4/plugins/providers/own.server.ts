@@ -273,6 +273,11 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		/** Selects the maker's finished sign-in for a new model provider. */
 		create: method(ProviderSignInInput),
 		/**
+		 * Selects the maker's finished sign-in for a new compatible endpoint with its connection (`connection`, checked
+		 * whole: its first configuration), the credential for the route that connection gives.
+		 */
+		createConnected: method(obj({ signIn: ProviderSignInInput, connection: map(unknown()) })),
+		/**
 		 * Selects a finished sign-in of the same provider type, replacing the old secret and its source: while the key
 		 * source is still the one read before it was saved, and the provider has the default route (no configuration of
 		 * its address: a sign-in is for one destination, `signInAt`).

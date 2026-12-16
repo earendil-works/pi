@@ -33,19 +33,10 @@ import {
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import {
-	anthropicMessagesApi,
-	googleGenerativeAIApi,
-	hold,
-	mistralConversationsApi,
-	openAICompletionsApi,
-	openAIResponsesApi,
-	type ProviderStreams,
-} from "@earendil-works/p4/v1/worker";
+import { hold } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { CompatibleStreams } from "./compatible-requests.ts";
 import {
-	type CompatibleApi,
-	isCompatibleApi,
 	type ModelId,
 	type ModelInfo,
 	type ModelProviderV5,
@@ -117,7 +108,7 @@ export class ModelsInUse {
 	/** Each held model provider's kind, as its provider was asked for (a thing's kind never changes). */
 	readonly #kinds = new Map<ProviderId, KindName>();
 	/** pi-ai's request code of each API a model on an API its provider doesn't stream uses, made at its first use. */
-	readonly #streams = new Map<CompatibleApi, ProviderStreams>();
+	readonly #streams = new CompatibleStreams();
 	/** The parts' refreshes (`again`) and the waits for the next change (`ready`). */
 	readonly #listeners = new Set<() => void>();
 	readonly #waiters = new Set<() => void>();
@@ -202,7 +193,7 @@ export class ModelsInUse {
 			definition: (thing, model) => this.#states.get(thing)?.definitions.get(model as ModelId)?.defined,
 			redefined: (thing, model, revision, signal) => this.#redefined(thing, model as ModelId, revision, signal),
 			code: (kind) => this.#load(kind),
-			streams: (api) => this.#streamsOf(api),
+			streams: (api) => this.#streams.of(api),
 			sent: (stream, request) => this.#warming.sent(stream, request),
 			dispatchable: (signal, model, bound) => this.#warming.dispatchable(signal, model, bound),
 		});
@@ -384,19 +375,6 @@ export class ModelsInUse {
 			if (now === undefined || now.defined.revision !== revision) return;
 			await this.#next(context);
 		}
-	}
-
-	/** pi-ai's request code of API `api` (one a compatible endpoint speaks), made at its first use. */
-	#streamsOf(api: Api): ProviderStreams {
-		if (!isCompatibleApi(api)) {
-			throw new PluginError(providersPlugin.id("no-code"), `providers: no request code for the API ${api}`);
-		}
-		let made = this.#streams.get(api);
-		if (made === undefined) {
-			made = COMPATIBLE_STREAMS[api]();
-			this.#streams.set(api, made);
-		}
-		return made;
 	}
 
 	/** Follows listed provider `provider`'s rows under `held` until its state stops following them. */
@@ -581,12 +559,3 @@ function choicesOf(settings: SessionSettings | undefined | null): { provider: Pr
 		if (own.model !== undefined && own.model !== null) choices.push(own.model);
 	return choices;
 }
-
-/** pi-ai's request code of each API a compatible endpoint speaks, made by a worker at its first use (`#streamsOf`). */
-const COMPATIBLE_STREAMS: Record<CompatibleApi, () => ProviderStreams> = {
-	"openai-completions": openAICompletionsApi,
-	"openai-responses": openAIResponsesApi,
-	"anthropic-messages": () => anthropicMessagesApi(),
-	"google-generative-ai": googleGenerativeAIApi,
-	"mistral-conversations": mistralConversationsApi,
-};
