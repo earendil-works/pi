@@ -26,10 +26,9 @@ import { VaultSettingsKind } from "../vault-settings.ts";
 const SCREEN = "[data-vault-settings]";
 const BACK = "[data-things-settings-up]";
 const INVENTORY = "[data-secrets-inventory]";
-const ACTIVE = "[data-secrets-active]";
-const PICKER = "[data-secrets-destination]";
-const NOTICE = "[data-secrets-vault-notice]";
-const MIGRATE = "[data-secrets-migrate]";
+const PICKER = "[data-secrets-current-vault]";
+const CONFIRM = "[data-secrets-confirm-vault]";
+const CONFIRM_GO = `${CONFIRM} [data-things-confirm-go]`;
 const FILE = `[data-pick-option="${FileVaultKind.name}"]`;
 const KEYCHAIN = `[data-pick-option="${MacKeychainKind.name}"]`;
 
@@ -109,38 +108,39 @@ describe("Vault settings in a browser", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`offers Keychain only when the server runs on macOS (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`asks before changing the vault (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const page = await openPage({ plugins: [], as: owner, viewport }, context);
 			const { browser } = page;
 			try {
 				await openVault(page);
 				assert.match(await browser.text("[data-things-thing-settings] [data-things-head]"), /Vault/);
 				await browser.wait(`document.querySelector('${PICKER}') !== null`);
-				assert.equal(await browser.evaluate(`document.querySelector('${ACTIVE}').textContent`), "File vault");
-				assert.equal(await browser.evaluate(`document.querySelector('${NOTICE}') === null`), true);
+				assert.match(await browser.text(PICKER), /File vault/);
+				assert.equal(await browser.evaluate(`document.querySelector('${CONFIRM}') === null`), true);
 				await press({ page }, PICKER);
 				await browser.wait(`document.querySelector('${FILE}') !== null`);
 				if (process.platform === "darwin") {
-					await browser.wait(`document.querySelector('${KEYCHAIN}')?.textContent?.trim() === 'macOS Keychain'`);
 					await press({ page }, KEYCHAIN);
-					await browser.wait(`document.querySelector('${MIGRATE}')?.textContent?.trim() === 'Migrate vault'`);
+					await browser.wait(`document.querySelector('${CONFIRM_GO}')?.textContent?.trim() === 'Migrate vault'`);
+					assert.match(await browser.text(CONFIRM), /create a new key in macOS Keychain/);
 					assert.match(
-						await browser.evaluate<string>(`document.querySelector('${SCREEN}').textContent`),
-						/If macOS asks.*Keep the Keychain item for restores/s,
+						await browser.text(CONFIRM),
+						/old key for existing backups and the Keychain item for future restores/,
 					);
 				} else {
 					assert.equal(await browser.evaluate(`document.querySelector('${KEYCHAIN}') === null`), true);
 					await press({ page }, FILE);
-					await browser.wait(`document.querySelector('${MIGRATE}')?.textContent?.trim() === 'Rotate key'`);
+					await browser.wait(`document.querySelector('${CONFIRM_GO}')?.textContent?.trim() === 'Rotate key'`);
 				}
-				assert.equal(await browser.text(ACTIVE), "File vault", "picking a vault does not start migration");
-				assert.match(await browser.text(NOTICE), /re-encrypts all saved secrets/);
+				assert.match(await browser.text(PICKER), /File vault/, "picking a vault does not start migration");
+				assert.match(await browser.text(CONFIRM), /re-encrypt all saved secrets/);
 				if (!viewport.phone) {
-					if (process.platform === "darwin") {
-						await press({ page }, PICKER);
-						await press({ page }, FILE);
-					}
-					await press({ page }, MIGRATE);
+					await press({ page }, `${CONFIRM} [data-things-confirm-cancel]`);
+					await browser.wait(`document.querySelector('${CONFIRM}') === null`);
+					await press({ page }, PICKER);
+					await press({ page }, FILE);
+					await browser.wait(`document.querySelector('${CONFIRM_GO}')?.textContent?.trim() === 'Rotate key'`);
+					await press({ page }, CONFIRM_GO);
 					await browser.wait(
 						"document.querySelector('[data-sheet-frame] h2')?.textContent?.trim() === 'Key rotated'",
 					);
@@ -151,7 +151,11 @@ describe("Vault settings in a browser", { skip: BROWSER_SKIP }, () => {
 					await browser.back();
 					await browser.wait("document.querySelector('[data-sheet-frame]') === null");
 					assert.equal(await browser.evaluate(`document.querySelector('${key}') === null`), true);
+				} else {
+					await browser.back();
+					await browser.wait(`document.querySelector('${CONFIRM}') === null`);
 				}
+				assert.match(await browser.text(PICKER), /File vault/);
 				await browser.back();
 				await browser.wait(
 					`document.querySelector('[data-things-settings="workspace"] [data-things-list]') !== null`,

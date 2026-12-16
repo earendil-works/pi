@@ -2520,7 +2520,8 @@ See: target [§15](target-api.md#15-secrets-the-vault).
 ### I want to keep Pi's vault key in macOS Keychain
 
 When the Pi server itself runs on macOS, open **Settings → Things → Vault** and choose **macOS Keychain** under
-**Alternate vaults**. Select **Migrate vault**. If macOS prompts for access, respond on the Mac that runs the server.
+**Current vault**. Review the confirmation and select **Migrate vault**. To rotate the key in the same backend,
+choose the current vault and select **Rotate key**. If macOS prompts for access, respond on the Mac that runs the server.
 Opening Settings does not read the key. Pi creates a fresh key and moves the saved secrets without changing their
 bindings. If migration stops before the switch, you can resume or cancel it; after the switch, resume to move the
 remaining secrets.

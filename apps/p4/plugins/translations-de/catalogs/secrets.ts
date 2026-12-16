@@ -39,18 +39,19 @@ export const catalog = {
 		macKeychainUnavailable:
 			"Dieser Server kann den macOS-Schlüsselbund mit dem Schlüssel dieses Tresors nicht lesen.",
 		macKeychainBackup:
-			"Bewahre den Schlüsselbundeintrag für die Wiederherstellung auf. Pi sichert diesen Schlüssel nie und zeigt ihn nie an.",
+			"Bewahre den alten Schlüssel für bestehende Sicherungen und den Schlüsselbundeintrag für künftige Wiederherstellungen auf.",
 		restoreNeedsFileVault:
 			"Schließe einen laufenden Tresorwechsel ab und wechsle auf diesem Pi zum Dateitresor, bevor du eine Sicherung wiederherstellst.",
 		vaultUnavailable: "Der aktuelle Tresor ist nicht verfügbar.",
 		vaultLoading: "Tresoreinstellungen werden geladen …",
 		vaultChanged:
 			"Der Tresor wurde in einem anderen Fenster geändert. Prüfe den aktuellen Tresor und versuche es erneut.",
-		vaultChoices: "Alternative Tresore",
-		vaultPluginHelp:
-			"Erstelle ein kompatibles Tresor-Plugin und lade P4 neu. Sein Tresor erscheint automatisch hier.",
-		vaultRotationNotice:
-			"Pi erstellt einen neuen Schlüssel und verschlüsselt alle gespeicherten Zugangsdaten neu. Bewahre den ursprünglichen Schlüssel für bestehende Sicherungen auf.",
+		vaultPluginHelp: "Erstelle ein kompatibles Tresor-Plugin und lade P4 neu. Der Tresor erscheint dann hier.",
+		vaultChangeNotice: (destination: string) =>
+			`Pi erstellt einen neuen Schlüssel in ${destination} und verschlüsselt alle gespeicherten Zugangsdaten neu.`,
+		vaultBackupNotice: "Bewahre den alten Schlüssel für bestehende Sicherungen auf.",
+		migrateQuestion: "Tresor wechseln?",
+		rotateQuestion: "Schlüssel erneuern?",
 		migrate: "Tresor wechseln",
 		rotate: "Schlüssel erneuern",
 		resumeMigration: "Wechsel fortsetzen",

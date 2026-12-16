@@ -18,6 +18,7 @@ import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	ActionRow,
 	ChevronRightIcon,
+	ConfirmSheet,
 	ErrorLine,
 	type Held,
 	PageConnection,
@@ -33,18 +34,23 @@ import {
 	useMe,
 	useMessages,
 	useNames,
-	useNarrowViewport,
 	useRegistry,
 	useSheet,
 	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileVaultKind } from "./contract.ts";
 import { MacKeychainKind } from "./keychain-kind.ts";
 import { messages } from "./messages.ts";
 import styles from "./vault-settings.module.css";
-import { type VaultAction, type VaultChange, VaultSettings, type VaultSettingsKind } from "./vault-settings.ts";
+import {
+	type VaultAction,
+	type VaultChange,
+	type VaultPosition,
+	VaultSettings,
+	type VaultSettingsKind,
+} from "./vault-settings.ts";
 
 const READ = ["backends", "status"] as const;
 const SETTINGS = { kind: "settings" } as const;
@@ -153,14 +159,19 @@ const MIGRATION_STATUS = {
 	transferring: "migrationTransferring",
 } as const;
 
+type VaultConfirmation = {
+	readonly at: VaultPosition;
+	readonly primaryKind: KindName;
+	readonly destination: KindName;
+};
+
 function CurrentVault({ held, readOnly }: { readonly held: SettingsHold; readonly readOnly: boolean }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
-	const narrow = useNarrowViewport();
 	const connection = useRegistry(PageConnection);
-	const notice = useId();
 	const action = useAction(held);
-	const [picked, setPicked] = useState<KindName | "">("");
+	const [confirmation, setConfirmation] = useState<VaultConfirmation>();
+	const confirmed = useRef<VaultChange | null>(null);
 	const [complete, setComplete] = useState<VaultChange>();
 	const { backends, status } = held.data;
 	if (status === null) return <ErrorLine text={t("vaultUnavailable")} />;
@@ -171,66 +182,46 @@ function CurrentVault({ held, readOnly }: { readonly held: SettingsHold; readonl
 		if (kind === MacKeychainKind.name) return t("macKeychainVault");
 		return backends.find((backend) => backend.kind === kind)?.label ?? kind;
 	};
-	const activeVault = (
-		<RowList>
-			<ValueRow label={t("currentVault")} value={<span data-secrets-active="">{labelOf(primaryKind)}</span>} />
-		</RowList>
-	);
-	if (readOnly) return activeVault;
 	const items = backends
 		.filter(({ selectable }) => selectable)
 		.map(({ kind }) => ({ value: kind, label: labelOf(kind) }))
 		.sort((a, b) => a.label.localeCompare(b.label));
-	const selected = items.find(({ value }) => value === picked)?.value;
 	const phase = action.pending ? "working" : at.kind;
 	const available = backends.some(({ kind }) => kind === primaryKind);
 	const online = connection === undefined || connection === "connected";
 	const canChange = online && available;
-	const toKeychain = selected === MacKeychainKind.name;
-	const usesKeychain = available && (primaryKind === MacKeychainKind.name || toKeychain);
+	const current = t("currentVault");
+	const activeVault = (
+		<RowList>
+			{!readOnly && phase === "idle" && canChange && items.length > 0 ? (
+				<PickRow
+					data={{ "data-secrets-current-vault": "" }}
+					description={items.some(({ value }) => value === primaryKind) ? undefined : labelOf(primaryKind)}
+					label={current}
+					onPick={(destination) => setConfirmation({ at, primaryKind, destination })}
+					options={items}
+					value={primaryKind}
+				/>
+			) : (
+				<ValueRow data={{ "data-secrets-current-vault": "" }} label={current} value={labelOf(primaryKind)} />
+			)}
+		</RowList>
+	);
+	if (readOnly) return activeVault;
+	const rotating = confirmation !== undefined && confirmation.primaryKind === confirmation.destination;
+	const toKeychain = confirmation?.destination === MacKeychainKind.name;
+	const showCompletion = (result: VaultChange) => {
+		setComplete(result);
+		sheet.open(COMPLETION, { ended: () => setComplete(undefined) });
+	};
 	const change = async (request: VaultAction) => {
 		const result = await action.run((ctx) => held.plain.change({ at, action: request }, ctx));
-		if (result.kind !== "done") return;
-		setPicked("");
-		if (result.value === null) return;
-		setComplete(result.value);
-		sheet.open(COMPLETION, { ended: () => setComplete(undefined) });
+		if (result.kind === "done" && result.value !== null) showCompletion(result.value);
 	};
 	return (
 		<>
 			<Stack align="stretch" gap="xSmall">
-				<div>
-					{activeVault}
-					{phase === "idle" ? (
-						<Stack
-							align={narrow ? "end" : "center"}
-							className={styles.destination}
-							direction={narrow ? "column" : "row"}
-							gap="xSmall"
-						>
-							<RowList>
-								<PickRow
-									data={{ "data-secrets-destination": "" }}
-									label={t("vaultChoices")}
-									onPick={canChange && items.length > 0 ? setPicked : undefined}
-									options={items}
-									value={selected ?? ""}
-								/>
-							</RowList>
-							{selected === undefined ? null : (
-								<Button
-									aria-describedby={notice}
-									data-secrets-migrate=""
-									density={narrow ? "default" : "compact"}
-									disabled={!canChange}
-									onClick={() => void change({ kind: "start", destination: selected })}
-								>
-									{t(selected === primaryKind ? "rotate" : "migrate")}
-								</Button>
-							)}
-						</Stack>
-					) : null}
-				</div>
+				{activeVault}
 				{available ? null : (
 					<ErrorLine
 						text={t(primaryKind === MacKeychainKind.name ? "macKeychainUnavailable" : "vaultUnavailable")}
@@ -253,22 +244,32 @@ function CurrentVault({ held, readOnly }: { readonly held: SettingsHold; readonl
 						) : null}
 					</RowList>
 				) : null}
-				{phase !== "idle" || selected !== undefined ? (
-					<div id={notice}>
-						<Notice.Root data-secrets-vault-notice="" live={false} semantic="information">
-							<Notice.Icon />
-							<Notice.Title>{t("vaultRotationNotice")}</Notice.Title>
-						</Notice.Root>
-						{usesKeychain || toKeychain ? (
-							<RowNote>
-								{usesKeychain ? t("macKeychainPrompt") : null} {toKeychain ? t("macKeychainBackup") : null}
-							</RowNote>
-						) : null}
-					</div>
+				{phase !== "idle" && available && primaryKind === MacKeychainKind.name ? (
+					<RowNote>{t("macKeychainPrompt")}</RowNote>
 				) : null}
 				<RowNote>{t("vaultPluginHelp")}</RowNote>
 				<ErrorLine text={action.error} />
 			</Stack>
+			{confirmation === undefined ? null : (
+				<ConfirmSheet
+					act={t(rotating ? "rotate" : "migrate")}
+					danger={false}
+					data={{ "data-secrets-confirm-vault": "" }}
+					onClose={() => {
+						setConfirmation(undefined);
+						const result = confirmed.current;
+						confirmed.current = null;
+						if (result !== null) showCompletion(result);
+					}}
+					onConfirm={async (ctx) => {
+						const { at, destination } = confirmation;
+						const result = await held.plain.change({ at, action: { kind: "start", destination } }, ctx);
+						if (!ctx.abortSignal?.aborted) confirmed.current = result;
+					}}
+					text={`${t("vaultChangeNotice", labelOf(confirmation.destination))} ${t(toKeychain ? "macKeychainBackup" : "vaultBackupNotice")}`}
+					title={t(rotating ? "rotateQuestion" : "migrateQuestion")}
+				/>
+			)}
 			{complete === undefined || !sheet.isOpen(COMPLETION) ? null : (
 				<SheetFrame onClose={sheet.close} title={t(complete.rotated ? "keyRotated" : "migrationComplete")}>
 					<VaultCompletion
