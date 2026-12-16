@@ -13,7 +13,8 @@ import {
 	openAIResponsesApi,
 	type ProviderStreams,
 } from "@earendil-works/p4/v1/worker";
-import { COMPATIBLE_APIS, COMPATIBLE_TYPE, type CompatibleApi, isCompatibleApi } from "./contract.ts";
+import { COMPATIBLE_APIS, COMPATIBLE_TYPE, type CompatibleApi } from "./contract.ts";
+import { isCompatibleApi } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** pi-ai's request code of each API a compatible endpoint speaks. */

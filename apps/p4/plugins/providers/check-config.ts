@@ -5,9 +5,9 @@
 
 import { checkValue, type MessageData } from "@earendil-works/p4/v1";
 import { isReference } from "./config-value.ts";
-import { isCompatibleApi } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { FileProvider, type FileProviderValue } from "./models-file-schema.ts";
+import { isCompatibleApi } from "./own.ts";
 
 /**
  * Whose configuration it is: a built-in kind's (its pi-ai provider `providerType` and the APIs that provider streams),

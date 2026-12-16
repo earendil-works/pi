@@ -4,6 +4,7 @@
 import {
 	type KindName,
 	listOf,
+	type MessageData,
 	map,
 	method,
 	nul,
@@ -18,16 +19,20 @@ import {
 import {
 	type BUILT_IN_MODEL_PROVIDERS,
 	builtInKindOf,
+	COMPATIBLE_APIS,
 	COMPATIBLE_TYPE,
+	type CompatibleApi,
 	CompatibleKind,
 	ConfigRevision,
 	HeaderName,
+	type KeyProblem,
 	ModelId,
 	ModelInfo,
 	ModelsRefreshedAt,
 	ProviderId,
 	type ProviderTypeId,
 } from "./contract.ts";
+import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A built-in model provider kind (see `BUILT_IN_MODEL_PROVIDERS`). */
@@ -131,3 +136,21 @@ export function configurableKindOf(kind: KindName) {
  * credential's refresh, and the worker's one retry with a newer definition (decision 4).
  */
 export const REQUEST_BUDGET_MS = 15_000;
+
+/** Whether `api` is one a compatible endpoint speaks. */
+export function isCompatibleApi(api: string): api is CompatibleApi {
+	return (COMPATIBLE_APIS as readonly string[]).includes(api);
+}
+
+/** What `problem` says to people and agents, value-free: the variables it misses by name, never a value or a command. */
+export function problemMessage(problem: KeyProblem): MessageData {
+	const names = problem.variables.map((name) => `$${name}`).join(", ");
+	if (problem.kind === "stopped") return messages.message("keyStopped");
+	if (problem.in === "key") {
+		return problem.kind === "missing" ? messages.message("keyMissing", names) : messages.message("keyFailed");
+	}
+	const header = problem.header ?? "";
+	return problem.kind === "missing"
+		? messages.message("headerMissing", header, names)
+		: messages.message("headerFailed", header);
+}

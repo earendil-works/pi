@@ -12,7 +12,6 @@ import {
 	int,
 	listOf,
 	lit,
-	type MessageData,
 	MessageSchema,
 	map,
 	method,
@@ -64,11 +63,6 @@ export const CompatibleApi = oneOf(...COMPATIBLE_APIS);
 /** An API a compatible endpoint speaks (see `COMPATIBLE_APIS`). */
 export type CompatibleApi = Static<typeof CompatibleApi>;
 
-/** Whether `api` is one a compatible endpoint speaks. */
-export function isCompatibleApi(api: string): api is CompatibleApi {
-	return (COMPATIBLE_APIS as readonly string[]).includes(api);
-}
-
 /** The provider type of a compatible endpoint's rows: no pi-ai provider has this id (a test pins it). */
 export const COMPATIBLE_TYPE = "compatible" as ProviderTypeId;
 
@@ -107,19 +101,6 @@ export const KeyProblem = obj({
 
 /** What went wrong when a request resolved a provider's key or one of its headers (see `KeyProblem`). */
 export type KeyProblem = Static<typeof KeyProblem>;
-
-/** What `problem` says to people and agents, value-free: the variables it misses by name, never a value or a command. */
-export function problemMessage(problem: KeyProblem): MessageData {
-	const names = problem.variables.map((name) => `$${name}`).join(", ");
-	if (problem.kind === "stopped") return messages.message("keyStopped");
-	if (problem.in === "key") {
-		return problem.kind === "missing" ? messages.message("keyMissing", names) : messages.message("keyFailed");
-	}
-	const header = problem.header ?? "";
-	return problem.kind === "missing"
-		? messages.message("headerMissing", header, names)
-		: messages.message("headerFailed", header);
-}
 
 /**
  * What went wrong when the last request resolved a provider's key or one of its headers (`KeyProblem`; in memory, never
@@ -415,7 +396,7 @@ export const ModelProviderPromptCache = providersPlugin.remote("model-provider-p
 export const ModelProviderInput = obj({ attempt: AttemptId });
 
 /** A make's input: a person's finished sign-in (none only for a provider kept from a file: the server sets that). */
-export const ModelProviderInputV8 = obj({ attempt: opt(AttemptId) });
+const ModelProviderInputV8 = obj({ attempt: opt(AttemptId) });
 
 /** A model's fields as Settings and the `config` tool show them (pi-ai's `Model`, the parts the model sheet draws). */
 export const ModelFields = obj({
@@ -493,10 +474,10 @@ const SignInAtArgs = obj({ attempt: AttemptId, revision: ConfigRevision });
  * Configure (Admin's, for all: its maker, owners, agents a person gave Admin) gives `config`, `model` and the setters;
  * Sign in (Admin's, people) gives `signInAt`.
  */
-export const CONFIG_STATE = { config: ProviderConfigView };
+const CONFIG_STATE = { config: ProviderConfigView };
 
 /** A configurable model provider's methods (see `CONFIG_STATE`). */
-export const CONFIG_METHODS = {
+const CONFIG_METHODS = {
 	/** One model's effective and default values. */
 	model: method(obj({ model: ModelId }), ModelView),
 	/** Changes the connection's fields given (`null` clears one); answers the configuration as committed. */
@@ -510,7 +491,7 @@ export const CONFIG_METHODS = {
 };
 
 /** A configurable model provider's ticks (see `CONFIG_STATE`), whole: both Admin's (no `atLeast`). */
-export const CONFIG_TICKS = {
+const CONFIG_TICKS = {
 	configure: {
 		label: messages.message("tickConfigure"),
 		gives: ["config", "model", "setConnection", "setHeader", "setModel", "setOverride", "replaceConfig"],

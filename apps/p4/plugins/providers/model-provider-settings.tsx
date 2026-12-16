@@ -25,12 +25,12 @@ import {
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import type { ComponentType } from "react";
 import { ConfigRows } from "./config-sheets.tsx";
-import { type CompatibleKind, NO_CONFIG, type ProviderConfigView, problemMessage } from "./contract.ts";
+import { type CompatibleKind, NO_CONFIG, type ProviderConfigView } from "./contract.ts";
 import type { ModelsRefreshedRowProps, ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import { ConfiguredModelsRow, ModelList } from "./model-sheet.tsx";
-import type { BuiltInModelProvider } from "./own.ts";
+import { type BuiltInModelProvider, problemMessage } from "./own.ts";
 import { PromptCacheSettingsView } from "./prompt-cache-settings.tsx";
 
 /** The models' list's sheet. */

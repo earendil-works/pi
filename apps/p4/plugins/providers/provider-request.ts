@@ -15,10 +15,11 @@ import {
 } from "@earendil-works/p4/v1";
 import { mergeHeaders } from "@earendil-works/p4/v1/server";
 import { parseConfigValue, resolveTemplate, variablesOf } from "./config-value.ts";
-import { type KeyProblem, problemMessage, type RequestAuth } from "./contract.ts";
+import type { KeyProblem, RequestAuth } from "./contract.ts";
 import { runKeyCommand } from "./key-commands.ts";
 import { messages } from "./messages.ts";
 import type { ProviderVariables, StoredConfig, StoredHeader } from "./own.server.ts";
+import { problemMessage } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 import { NO_AMBIENT, nameOf, requestAuth } from "./stored-credential.ts";
 
