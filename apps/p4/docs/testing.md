@@ -206,7 +206,12 @@ plugin's contract.
 ## The rules
 
 1. **One case per rule, named after the rule.** The file header lists what it pins; one `describe` per
-   mechanism; each case sets up in `beforeEach` (a server per case), never in an earlier case.
+   mechanism; each case sets up what is its own in `beforeEach`, never in an earlier case. **One server per file**
+   (`before`/`after`) when no case changes what the others share: each case makes its own people, things and
+   folders, and none changes the server's settings, owner, plugins (an edit, an apply) or runs (a restart). A server
+   start costs about half a second, the cases of such a file a few milliseconds each (`plugins/files/test/server.test.ts`:
+   31 cases, 17 s with a server each, 2.4 s with one). The header says why sharing is safe; a case that changes what
+   is shared gets a server of its own (`beforeEach`), in a `describe` or a file of its own.
 2. **Wait on the effect.** Use `until` for a change made elsewhere, `eventually` only for what no watchable shows. No
    sleeps, no frame counts. **Click what is drawn for good:** `click` aims at the element's box, then clicks; a row or
    line drawn later above it (a list's late rows, a loading line's final text, a menu completing) moves it, and the
@@ -691,7 +696,6 @@ await browser.click("[data-pane-close]");
 - `readyTimeout` on holds (`test/things/world.ts`, `test/topology.ts`
   (`READY`), `test/things/make.test.ts`, and per-test ones in sessions, backup, coding, environments,
   control): deadlines.
-- `plugins/transcript/test/transcript-view.test.ts`: one world shared by many cases in a `before`.
 - `plugins/coding/test/mutations.ts` (and sessions', providers'): rules without `fails`, so a page that never loads
   counts as caught.
 

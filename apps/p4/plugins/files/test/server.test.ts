@@ -12,12 +12,15 @@
 // bytes, its 400 and 404; the page route: an HTML file inline under a CSP of its own (sandboxed, its styles only,
 // framed by the page's origin), signed in by the address `page` answers for every request within the hour, `page`
 // refused for a file that isn't HTML and the route's 404 for one.
+//
+// One server for the file's cases: each case works in a folder of its own and with people of its own (Use given or
+// withheld per person), and what they share (Pi, This device, Pi's data folder) none of them changes.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
@@ -60,7 +63,7 @@ let device: MachineId;
 /** A folder of the case's own on This device, resolved. */
 let dir: string;
 
-beforeEach(async () => {
+before(async () => {
 	server = await testServer({ plugins: [RELAY_PROBE] }, context);
 	await server.host.root(async (ctx) => {
 		const things = await thingsStore(server.host, ctx);
@@ -69,11 +72,17 @@ beforeEach(async () => {
 		// This device's one thing implements the machine interface.
 		device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
 	}, context);
+});
+
+after(async () => {
+	await server?.close(context);
+});
+
+beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-")));
 });
 
 afterEach(async () => {
-	await server.close(context);
 	await rm(dir, { recursive: true, force: true });
 });
 
