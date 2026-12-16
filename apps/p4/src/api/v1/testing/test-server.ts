@@ -394,6 +394,11 @@ export type TestServer = {
 	readonly host: Host<P4Principal>;
 	/** The data directory's user root (`<data directory>/plugins`), where a test writes plugins of its own to apply. */
 	readonly userRoot: string;
+	/**
+	 * The root of Pi's own plugins beside the built-in one (`shipped`'s links): a copy of a built-in a test puts here
+	 * while the server runs loads, at the next apply, as one of Pi's own.
+	 */
+	readonly shippedRoot: string;
 	/** The plugins' marks: what an apply would build (`dirty`); a test waits on them before it applies an edit. */
 	readonly plugins: Watchable<PluginsState>;
 	/**
@@ -490,8 +495,10 @@ async function startTestServer(
 	const dataDir = options.dataDir ?? join(root, "data");
 	const home = await homeIn(root);
 	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
-	// The copies of built-ins and the test model provider: Pi's own plugins, from a root of links of their own.
-	const shippedLinks = await mkdtemp(join(tmpdir(), "p4-shipped-"));
+	// The copies of built-ins and the test model provider: Pi's own plugins, from a root of links of their own, kept with
+	// the server's own folder across a restart (what a test put there still loads), removed with it.
+	const shippedLinks = join(root, "shipped");
+	await mkdir(shippedLinks, { recursive: true });
 	const builtIn = options.builtIn ?? PLUGINS;
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
@@ -500,18 +507,12 @@ async function startTestServer(
 	const signIns = testSignIns();
 	try {
 		const ours = new Set(await Promise.all(BASE_TEST_PLUGINS.map((dir) => realpath(dir))));
-		let shippedLinked = false;
 		for (const plugin of options.plugins ?? []) {
 			const dir = await pluginDirectory(plugin);
-			const shipped = ours.has(await realpath(dir));
-			await symlink(dir, join(shipped ? shippedLinks : tested, basename(dir)), "dir");
-			shippedLinked ||= shipped;
+			if (ours.has(await realpath(dir))) await linkShipped(dir, shippedLinks);
+			else await symlink(dir, join(tested, basename(dir)), "dir");
 		}
-		for (const plugin of options.shipped ?? []) {
-			const dir = await pluginDirectory(plugin);
-			await symlink(dir, join(shippedLinks, basename(dir)), "dir");
-			shippedLinked = true;
-		}
+		for (const plugin of options.shipped ?? []) await linkShipped(await pluginDirectory(plugin), shippedLinks);
 		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
 		const omitted = await omittedNames(builtIn, options.leaveOut ?? []);
 		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
@@ -534,7 +535,7 @@ async function startTestServer(
 				home,
 				policy,
 				// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
-				shipped: shippedLinked ? [plugins, { path: shippedLinks }] : [plugins],
+				shipped: [plugins, { path: shippedLinks }],
 				...(options.builtIn === undefined && INSTALLED ? { installed: true } : {}),
 				tested: [tested],
 				omitted,
@@ -584,7 +585,6 @@ async function startTestServer(
 			} finally {
 				signIns.close();
 				await rm(tested, { recursive: true, force: true });
-				await rm(shippedLinks, { recursive: true, force: true });
 			}
 			if (failed.length > 0) throw new AggregateError(failed, "testServer: a client's close failed");
 		};
@@ -599,6 +599,7 @@ async function startTestServer(
 			port: server.port,
 			host,
 			userRoot,
+			shippedRoot: shippedLinks,
 			plugins: server.plugins,
 			errors,
 			waiting,
@@ -635,10 +636,16 @@ async function startTestServer(
 		};
 	} catch (error) {
 		await rm(tested, { recursive: true, force: true });
-		await rm(shippedLinks, { recursive: true, force: true });
 		if (owned === undefined) await rm(root, { recursive: true, force: true });
 		throw error;
 	}
+}
+
+/** Links `dir` into the shipped root `root` (again at a restart: the link made before is replaced). */
+async function linkShipped(dir: string, root: string): Promise<void> {
+	const link = join(root, basename(dir));
+	await rm(link, { force: true });
+	await symlink(dir, link, "dir");
 }
 
 /**

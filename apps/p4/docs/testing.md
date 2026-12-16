@@ -696,7 +696,8 @@ direction and the phone's real drawer), at the one width its browser-only step n
   (no dirty mark comes: `plugins/chrome/test/plugins-chip.test.ts`). A built-in: copy its folder (it imports other
   plugins only through their contracts, `@earendil-works/p4/v1/<plugin>`, so it builds alone), `leaveOut` the original
   and pass the copy in `shipped` (`plugins/host-bridge/test/test-pi.ts`; each copy passed is a repository of its own in
-  a root of Pi's own plugins; `kindE2E(["backup"], ctx)` does it for the folders it names). Copy only what the case edits: the
+  a root of Pi's own plugins, `server.shippedRoot`, where a copy put while the server runs loads at the next apply:
+  `plugins/search/test/server-install.test.ts`; `kindE2E(["backup"], ctx)` does it for the folders it names). Copy only what the case edits: the
   other built-ins then load from the checkout, whose builds the run's facet cache serves (a copy builds every time,
   every part of every plugin in it). `testServer({ builtIn })` on a copy of the whole `plugins/` is for a case that
   needs the built-in root itself to change. Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each
