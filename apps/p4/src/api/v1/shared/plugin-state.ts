@@ -401,3 +401,23 @@ export const ChangeAnswer = union([
 
 /** A change of what runs, answered (see `ChangeAnswer`). */
 export type ChangeAnswer = Static<typeof ChangeAnswer>;
+
+/** A plugin folder's row by its key: its Chord name and its root (two owner roots may share a Chord name). */
+export const PluginRowKey = obj({ plugin: PluginPath, root: str() });
+
+/** A row's key (see `PluginRowKey`). */
+export type PluginRowKey = Static<typeof PluginRowKey>;
+
+/**
+ * Check again on one plugin folder, answered: applied (a targeted apply of that folder and the folders claiming its
+ * name, its record's number), or refused, nothing built: the name moved to another folder since it was applied or
+ * moved while it was checked, two folders claim it, only a copy the Pi's own shadows holds it, or the folder is no
+ * longer listed. Each of those is a full Apply's.
+ */
+export const RecheckAnswer = union([
+	obj({ kind: lit("applied"), seq: int() }),
+	obj({ kind: lit("refused"), why: oneOf("moved", "ambiguous", "shadowed", "gone"), plugins: arr(PluginPath) }),
+]);
+
+/** Check again, answered (see `RecheckAnswer`). */
+export type RecheckAnswer = Static<typeof RecheckAnswer>;

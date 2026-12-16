@@ -27,9 +27,11 @@ import {
 	type PluginMarks,
 	type PluginOrigin,
 	type PluginPath,
+	type PluginRowKey,
 	type PluginSwitch,
 	type PluginsPolicy,
 	type PluginText,
+	type RecheckAnswer,
 	type SwitchRequest,
 } from "@earendil-works/p4/v1";
 import {
@@ -40,7 +42,6 @@ import {
 	PluginEntryOrder,
 	type PluginEntryState,
 	type PluginFileRef,
-	type PluginRowKey,
 	type PluginsStatus,
 	ProblemOrder,
 	type SwitchedAnswer,
@@ -174,6 +175,7 @@ describe("the owner's Plugins page", () => {
 	let reads: string[] = [];
 	let details: (key: PluginRowKey) => Promise<PluginDetails> = async () => NO_DETAILS;
 	let file: (key: PluginRowKey, file: PluginFileRef) => Promise<PluginText> = async () => ({ kind: "none" });
+	let rechecked: RecheckAnswer = { kind: "applied", seq: 1 };
 	let topics: (key: PluginRowKey, after: string | null) => Promise<{ topics: TopicRow[]; more: boolean }> =
 		async () => ({
 			topics: [],
@@ -196,6 +198,7 @@ describe("the owner's Plugins page", () => {
 		topics = async () => ({ topics: [], more: false });
 		sent = [];
 		answer = async () => DELIVERED;
+		rechecked = { kind: "applied", seq: 1 };
 	});
 
 	/** The page opened at `address` (the list by default), drawing it. */
@@ -221,6 +224,10 @@ describe("the owner's Plugins page", () => {
 							switch: async (request) => {
 								sent.push(request);
 								return answer(request);
+							},
+							recheck: async (key) => {
+								reads.push(`recheck ${key.plugin}`);
+								return rechecked;
 							},
 							more: (ctx) => listed.more(ctx),
 							details: async (key) => {
@@ -500,6 +507,41 @@ describe("the owner's Plugins page", () => {
 		await open(LIST, DESKTOP, false);
 		await waitFor(() => assert.ok(document.querySelector("[data-things-not-available]") !== null));
 		assert.ok(document.querySelector("[data-chrome-plugins]") === null);
+	});
+
+	it("checks a plugin again from its view: its texts read again once applied, a refusal in words with Apply", async () => {
+		plugins.set([row("polls", { kind: "refused", reason: "plugin.json: version: missing" }, "/own", "Polls")]);
+		const page = await open(pluginsPath({ kind: "view", id: { kind: "folder", path: ids.pluginPath("polls") } }));
+		await waitFor(() => assert.ok(reads.includes("details polls")));
+		const before = reads.filter((each) => each === "details polls").length;
+		await page.user.click(document.querySelector<HTMLElement>("[data-chrome-plugin-check-again]")!);
+		await waitFor(() => assert.ok(reads.filter((each) => each === "details polls").length > before, "read again"));
+		assert.ok(reads.includes("recheck polls"));
+		rechecked = { kind: "refused", why: "moved", plugins: [ids.pluginPath("polls")] };
+		await page.user.click(document.querySelector<HTMLElement>("[data-chrome-plugin-check-again]")!);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector('[data-chrome-plugin-check-refused="moved"]')?.textContent,
+				"This plugin moved to another folder since it was applied: Apply delivers both.",
+			),
+		);
+		assert.ok(document.querySelector("[data-chrome-plugin-check-apply]") !== null, "Apply offered");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("offers no Check again on a copy Chord shadowed", async () => {
+		plugins.set([
+			row(
+				"tally",
+				{ kind: "shadowed", by: { kind: "row", plugin: ids.pluginPath("tally"), root: "/own" } },
+				"/shared",
+				"Tally",
+			),
+			named("tally", "acme.tally"),
+		]);
+		await open(pluginsPath({ kind: "view", id: { kind: "shadowed", path: ids.pluginPath("tally") } }));
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugin-shadowed]") !== null));
+		assert.ok(document.querySelector("[data-chrome-plugin-check-again]") === null);
 	});
 
 	it("moves a folder's address to its plugin's name in place once its row holds the name", async () => {

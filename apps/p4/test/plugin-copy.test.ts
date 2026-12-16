@@ -1,7 +1,9 @@
 // A copied built-in, judged by the manifest's rules on p4's real server (plugins.md §1, "The manifest"; the design's
 // trace): a copy of `plugins/shell-env` in the owner's folder, as it is (its maker with its doc comment, no
 // `version`), is refused for the reserved name; renamed in its manifest only, for its maker naming the other; its maker
-// renamed too, for the missing version; with one, chosen, and only then built and run. A refused folder is never
+// renamed too, for the missing version; with one, Check again (`ServerRuntime.plugins.recheck`) ships it alone (another
+// plugin's pending edit left for Apply): chosen, and only then built and run. A Check again of a folder no longer listed
+// is answered refused, nothing built. A refused folder is never
 // built or run on any kind (the applied record holds it nowhere). A refused folder of a test's tested root (required
 // as a whole) fails the start, naming it. A broken repository in the Pi's own folder shadows the shared copy of its
 // name, which says so by the broken folder's path.
@@ -12,10 +14,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type PluginRow } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PluginRow, until } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { onlyBuiltIns } from "./support.ts";
+import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { manifestOf, onlyBuiltIns, written } from "./support.ts";
 
 /** The built-in copied: a server-only plugin of a few files. */
 const BUILT_IN = fileURLToPath(new URL("../plugins/shell-env/", import.meta.url));
@@ -63,13 +65,33 @@ describe("a copied built-in", () => {
 		now = await applied();
 		assert.match(reason(now.row) ?? "", /^plugin\.json: version: /);
 		assert.equal(now.runs, false);
+		// Fixed, and another plugin of the owner's edited meanwhile: Check again ships the fixed folder alone.
+		await written(join(t.userRoot, "other", "plugin.json"), manifestOf("acme.other"));
+		await written(join(t.userRoot, "other", "server.ts"), "export default {};\n");
+		await t.apply(context);
+		await writeFile(join(t.userRoot, "other", "server.ts"), "export default {};\n// edited\n");
+		await until(t.plugins, ({ dirty }) => dirty.includes(ids.pluginPath("other")), within("other edited", context));
 		await edit("plugin.json", (text) =>
 			text.replace('"name": "ana.shell-env",', '"name": "ana.shell-env",\n\t"version": "0.1.0",'),
 		);
-		now = await applied();
-		assert.equal(now.row?.verdict.kind, "chosen");
-		assert.equal(now.runs, true, "chosen, it is built and runs");
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		const root = runtime.plugins.rows().byPath(ids.pluginPath("my-env"))!.root;
+		const answer = await runtime.plugins.recheck({ plugin: ids.pluginPath("my-env"), root }, context);
+		assert.equal(answer.kind, "applied", JSON.stringify(answer));
+		const rows = runtime.plugins.rows();
+		assert.equal(rows.byPath(ids.pluginPath("my-env"))?.verdict.kind, "chosen");
+		const runs = Object.values(rows.applied().kinds).some((folders) =>
+			folders.some(({ plugin }) => plugin === "my-env"),
+		);
+		assert.equal(runs, true, "chosen, it is built and runs");
+		assert.ok(t.plugins.value.dirty.includes(ids.pluginPath("other")), "the other plugin's edit is left for Apply");
 		assert.deepEqual(t.errors, []);
+	});
+
+	it("answers a refused Check again in words, nothing built: a folder no longer listed", async () => {
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		const answer = await runtime.plugins.recheck({ plugin: ids.pluginPath("gone"), root: t.userRoot }, context);
+		assert.deepEqual(answer, { kind: "refused", why: "gone", plugins: ["gone"] });
 	});
 });
 

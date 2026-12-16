@@ -34,10 +34,12 @@ import type {
 	HostFailures,
 	PluginMarks,
 	PluginRow,
+	PluginRowKey,
 	PluginSourceKey,
 	PluginSwitch,
 	PluginsPolicy,
 	ProblemRow,
+	RecheckAnswer,
 	SourceOutcomeEntry,
 	SwitchRequest,
 } from "./shared/plugin-state.ts";
@@ -411,6 +413,13 @@ export type ServerRuntime = {
 			(change: PluginChange, context: Context): Promise<ChangeAnswer>;
 		};
 		/**
+		 * Check again on plugin folder `key` (`ControlPlugins.recheck`): at its turn among the changes, a targeted apply
+		 * of the folder and the folders claiming its name, with no other pending edit; refused with why, nothing built,
+		 * where its name moved to another folder (also while it was checked), two folders claim it, only a copy the Pi's
+		 * own shadows holds it, or it is no longer listed.
+		 */
+		recheck(key: PluginRowKey, context: Context): Promise<RecheckAnswer>;
+		/**
 		 * The plugin sources (target §21, "Plugin sources"): the effective list followed, a request read from text, the
 		 * inert preview, and every change of a source after the start through `submit`, at its turn of `change`.
 		 */
@@ -593,8 +602,8 @@ export type WorkerPluginsReport =
 // Version 6: `config`; version 7: `plugins.change` and `plugins.owed`; version 8: `plugins.rows`, `plugins.applied` and the
 // judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
 // config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`; version 13:
-// `plugins.projection`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 13 });
+// `plugins.projection`; version 14: `plugins.recheck`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 14 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

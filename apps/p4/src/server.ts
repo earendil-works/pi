@@ -653,6 +653,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				policy: policyView.attach,
 				recordBases: () => bases.record(),
 				change: changes.change.bind(changes),
+				recheck: changes.recheck.bind(changes),
 				sources,
 			},
 			workerReported: (session, report) => failures.worker(session, report),

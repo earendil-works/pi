@@ -10,6 +10,8 @@
 // rollout, no kind runs its folder (off), or every kind of its facets runs its folder and none of them failed to build
 // (on: a kind no host runs yet starts with it).
 //
+// Check again (`recheck`) takes its turn too: a targeted apply of one folder and the folders claiming its name.
+//
 // A change's rollout is a targeted apply (`Applying.applyOnly`, recorded as `ApplyRecord.scope`): it builds and removes
 // only what is owed (the owed plugins' folders, every plugin under an owed repository), no other pending edit; Apply
 // ships everything and pays what it delivered too. A published repository is paid by a rollout that stopped at no
@@ -27,8 +29,10 @@ import type {
 	PluginOnOff,
 	PluginPath,
 	PluginRow,
+	PluginRowKey,
 	PluginSourceKey,
 	PluginSwitch,
+	RecheckAnswer,
 	SourceOutcomeEntry,
 	SwitchRefusal,
 	SwitchRequest,
@@ -58,6 +62,7 @@ import {
 	selected,
 	selectionOf,
 } from "./plugin-switches.ts";
+import { recheck } from "./recheck.ts";
 import type { SelectionHook } from "./selection-hook.ts";
 
 /**
@@ -165,6 +170,21 @@ export class PluginChanges {
 	config(take: () => FileTurn | undefined, context: Context): Promise<void> {
 		return awaitWithContext(
 			this.#turn((loaded) => this.#config(take, loaded), context),
+			context,
+		);
+	}
+
+	/**
+	 * Checks plugin folder `key` again at its turn (`ServerRuntime.plugins.recheck`, `recheck.ts`): a targeted apply of
+	 * it, and pays what its rollout delivered of what is owed.
+	 */
+	recheck(key: PluginRowKey, context: Context): Promise<RecheckAnswer> {
+		return awaitWithContext(
+			this.#turn(async (loaded) => {
+				const { answer, rollout } = await recheck(key, loaded, this.#own);
+				if (rollout !== undefined) this.#pay(rollout, loaded);
+				return answer;
+			}, context),
 			context,
 		);
 	}

@@ -17,6 +17,7 @@ import {
 	type OrderedMember,
 	type P4Principal,
 	type PluginRow,
+	type PluginRowKey,
 	type Schema,
 	type Static,
 	sortedSplices,
@@ -36,7 +37,6 @@ import {
 	FailingOrder,
 	type PluginDetails,
 	PluginEntryOrder,
-	type PluginRowKey,
 	ProblemOrder,
 	TOPICS_PAGE,
 	type TopicRow,
@@ -133,6 +133,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				restart: async (_args, ctx) => restartSupervised(runtime.value, NO_SUPERVISOR, ctx),
 				switch: async (request, ctx) =>
 					switchedAnswer(runtime.value, await runtime.value.plugins.change({ kind: "switch", request }, ctx), ctx),
+				recheck: (key, ctx) => runtime.value.plugins.recheck(key, ctx),
 				more: (ctx) => plugins.more(ctx),
 				details: async (key) => detailsOf(view().rows(), key, projection.value),
 				file: async ({ file, ...key }, ctx) => {

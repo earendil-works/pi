@@ -26,11 +26,13 @@ import {
 	PluginOnOff,
 	PluginOrigin,
 	PluginPath,
+	PluginRowKey,
 	PluginSourceKey,
 	PluginSwitch,
 	PluginsPolicy,
 	PluginText,
 	ProblemRow,
+	RecheckAnswer,
 	Rollout,
 	RunningHost,
 	Server,
@@ -155,14 +157,8 @@ export type SwitchedAnswer = Static<typeof SwitchedAnswer>;
 /** A plugin folder as the page lists it (see `PluginEntry`). */
 export type PluginEntry = Static<typeof PluginEntry>;
 
-/** A row's key's fields, which the methods' arguments start with. */
+/** A row's key's fields (as `PluginRowKey`, `/v1`'s), which the methods' arguments start with. */
 const ROW_KEY = { plugin: PluginPath, root: str() };
-
-/** A row of the Plugins page by its key: its Chord name and its root's real path. */
-export const PluginRowKey = obj(ROW_KEY);
-
-/** A row's key (see `PluginRowKey`). */
-export type PluginRowKey = Static<typeof PluginRowKey>;
 
 /** One of a plugin's texts, by what it is: its README, its CHANGELOG, or a topic of its `docs/`. */
 export const PluginFileRef = union([
@@ -472,6 +468,12 @@ const ControlPluginsV7 = evolve(ControlPluginsV6, (e) =>
  * rule), and `toApply` says how many changes an Apply would take now, over every row (`toApplyOf`): the Apply button
  * and its count, also for owed work no row shows.
  */
-export const ControlPlugins = evolve(ControlPluginsV7, (e) =>
+const ControlPluginsV8 = evolve(ControlPluginsV7, (e) =>
 	e.result("switch", SwitchedAnswer).addState("toApply", int({ min: 0 })),
 );
+
+/**
+ * Version 9 adds `recheck`: Check again on one plugin folder (`ServerRuntime.plugins.recheck`), a targeted apply of it
+ * and the folders claiming its name, answered applied or refused with why (`RecheckAnswer`: nothing built).
+ */
+export const ControlPlugins = evolve(ControlPluginsV8, (e) => e.addMethod("recheck", PluginRowKey, RecheckAnswer));

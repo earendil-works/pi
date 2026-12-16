@@ -17,6 +17,7 @@ import {
 	formatBytes,
 	type PluginOrigin,
 	type PluginText,
+	type RecheckAnswer,
 	type RunningHost,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
@@ -196,6 +197,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 				<ValueRow label={t("pluginOrigin")} value={originWords(row.origin, t)} />
 			</RowList>
 			<Standing row={row} />
+			{row.state.kind === "shadowed" ? null : <CheckAgain held={held} onApplied={read.retry} row={row} />}
 			{row.manifest === null || !holdsName(row) ? null : (
 				<PluginSource changelog={docs?.changelog} plugin={row.manifest.name} />
 			)}
@@ -407,6 +409,82 @@ function Standing({ row }: { readonly row: PluginEntry }) {
 		}
 		default:
 			return null;
+	}
+}
+
+/**
+ * Check again: a targeted apply of this folder (`recheck`), its texts read again once applied (a docs-only edit leaves
+ * the row as it was); a refusal said in words, with Apply where Apply delivers it.
+ */
+function CheckAgain({
+	held,
+	row,
+	onApplied,
+}: {
+	readonly held: ViewHeld;
+	readonly row: PluginEntry;
+	readonly onApplied: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	const apply = useAction(held);
+	// The last refusal, for the row it was asked for (another row's view never shows it).
+	const [refusal, setRefusal] = useState<{ readonly row: PluginEntry; readonly why: RefusedWhy }>();
+	const shown = refusal !== undefined && refusal.row.plugin === row.plugin && refusal.row.root === row.root;
+	return (
+		<div className={styles.apply} data-chrome-plugin-check="">
+			<Button
+				data-chrome-plugin-check-again=""
+				disabled={action.pending}
+				hierarchy="secondary"
+				onClick={() =>
+					void action
+						.run((ctx) => held.plain.recheck({ plugin: row.plugin, root: row.root }, ctx))
+						.then((result) => {
+							if (result.kind !== "done") return;
+							if (result.value.kind === "applied") {
+								setRefusal(undefined);
+								onApplied();
+							} else setRefusal({ row, why: result.value.why });
+						})
+				}
+			>
+				{action.pending ? t("checkingAgain") : t("checkAgain")}
+			</Button>
+			<ErrorLine text={action.error} />
+			{shown ? (
+				<>
+					<Text data-chrome-plugin-check-refused={refusal.why}>{refusedWords(refusal.why, t)}</Text>
+					{refusal.why === "moved" || refusal.why === "ambiguous" ? (
+						<Button
+							data-chrome-plugin-check-apply=""
+							disabled={apply.pending}
+							onClick={() => apply.run((ctx) => held.plain.apply({}, ctx))}
+						>
+							{apply.pending ? t("applying") : t("applyAll")}
+						</Button>
+					) : null}
+					<ErrorLine text={apply.error} />
+				</>
+			) : null}
+		</div>
+	);
+}
+
+/** Why Check again was refused (`RecheckAnswer`). */
+type RefusedWhy = Extract<RecheckAnswer, { kind: "refused" }>["why"];
+
+/** A refused Check again, in words. */
+function refusedWords(why: RefusedWhy, t: ChromeWords): string {
+	switch (why) {
+		case "moved":
+			return t("recheckMoved");
+		case "ambiguous":
+			return t("recheckAmbiguous");
+		case "shadowed":
+			return t("recheckShadowed");
+		case "gone":
+			return t("recheckGone");
 	}
 }
 

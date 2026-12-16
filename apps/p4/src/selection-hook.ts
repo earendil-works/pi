@@ -9,6 +9,7 @@
 //      with what it takes and the installed discovery's required set;
 //   4. the identity a targeted apply captured (`captured-identity.ts`): a name it owes held or claimed otherwise now
 //      refuses the discovery;
+//   4b. the folders Check again took (`CAPTURED`, `src/recheck.ts`): moved since, the discovery is refused;
 //   5. the switches (`selectionOf`): which listed plugins are on.
 //
 // A place nobody filled does nothing, as its doc says. Every refused folder and every copy shadowed by the Pi's own is
@@ -16,7 +17,7 @@
 // choices it answered (Chord pairs them with the discovery it installs, `discovery.choices`), so the rows the base
 // publishes are the ones Chord ran.
 
-import { type Context, createContextKey } from "@earendil-works/chord/context";
+import { type Context, type ContextKey, createContextKey } from "@earendil-works/chord/context";
 import type { Discovery, PluginChoice } from "@earendil-works/chord/plugins";
 import {
 	appendedPath,
@@ -50,6 +51,18 @@ export const TARGETED_APPLY = createContextKey<(name: string) => boolean>("p4.ta
 
 /** No kind runs anything: a fresh discovery's scopes judged by its claims alone. */
 const NOTHING_RUN: AppliedIdentity = { kinds: {} };
+
+/**
+ * A targeted apply's capture, checked on the discovery it judges (`CAPTURED`): why the folders it took moved since
+ * (words), or `undefined` while they stand.
+ */
+export type CaptureCheck = (snapshot: SelectionSnapshot) => string | undefined;
+
+/** Where a targeted apply's context carries its capture to the selection's hook. */
+export const CAPTURED: ContextKey<CaptureCheck> = createContextKey("pi.selection.captured");
+
+/** A discovery refused because a targeted apply's capture moved: nothing is built; a full Apply delivers it. */
+export class CaptureMoved extends Error {}
 
 /** What the switches read besides the required set: the device policy's deny, the Pi's file, the app's switches. */
 export type SelectionInputs = Omit<SwitchInputs, "required">;
@@ -138,6 +151,9 @@ export class SelectionHook {
 			throw new Error(
 				`p4: ${changed} is not in the folder the change was made for any more: Apply delivers what the folders hold now`,
 			);
+		// The folders Check again took, checked the same way on this discovery (`src/recheck.ts`).
+		const moved = context.value(CAPTURED)?.(sourced);
+		if (moved !== undefined) throw new CaptureMoved(moved);
 		const switches = selectionOf(claimedPlugins(sourced), { ...this.#inputs, required });
 		const snapshot = { ...sourced, rows: sourced.rows.map((row) => withSwitch(row, switches)) };
 		const choices = choicesOf(snapshot.rows);
