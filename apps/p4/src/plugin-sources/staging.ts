@@ -6,7 +6,7 @@
 import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
-import { fetchPlugin, type Plugin } from "@earendil-works/chord/plugins";
+import { FetchRefused, fetchPlugin, type Plugin } from "@earendil-works/chord/plugins";
 import {
 	type Artifact,
 	type PluginManifest,
@@ -403,12 +403,8 @@ function withDeadline(ms: number, context: Context): Context {
 /** A fetch's failure as p4 tells it: an npm package over the bound refused; else a failed command, its text for the log. */
 function fetchFailure(error: unknown, what: string, context: Context): Error {
 	context.abortSignal?.throwIfAborted();
+	if (error instanceof FetchRefused) return new Refusal(`unpacks to more than ${MAX_BYTES / 1024 / 1024} MiB`);
 	const message = error instanceof Error ? error.message : String(error);
-	// Chord's text for an npm package over `maxUnpackedBytes` (it has no typed error for it; staging.test.ts pins the
-	// text: "refuses a package that unpacks past the bound before extracting it").
-	if (/: unpacks to more than \d+ bytes$/.test(message)) {
-		return new Refusal(`unpacks to more than ${MAX_BYTES / 1024 / 1024} MiB`);
-	}
 	if (error instanceof Error && error.name === "AbortError")
 		return new CommandFailed(`${what} took longer than ${FETCH_MS / 60_000} minutes`, "");
 	return new CommandFailed(`${what} failed`, message);

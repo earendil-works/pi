@@ -326,8 +326,8 @@ describe("stage: npm", () => {
 	});
 
 	it("refuses a package that unpacks past the bound before extracting it", async () => {
-		// Also pins Chord's text for the refusal (`fetchFailure` tells it apart from a failure by it): a changed text makes
-		// this a failure, not a refusal. 257 MiB of zeros, gzipped as a stream (a quarter MiB on disk): the bound is the archive's bytes decompressed.
+		// Chord's `FetchRefused` tells the refusal apart from a failed command. 257 MiB of zeros, gzipped as a stream (a
+		// quarter MiB on disk): the bound is the archive's bytes decompressed.
 		const dir = await temp();
 		const chunk = Buffer.alloc(1024 * 1024);
 		await pipeline(
