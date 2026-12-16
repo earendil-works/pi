@@ -26,7 +26,7 @@ it("starts one Chromium for every page, and a new one once it died", async () =>
 	assert.equal(await c.evaluate("1 + 1"), 2);
 	assert.equal((await launches()).length, 1, "one Chromium for three pages");
 	const [first] = await launches();
-	// Its wrapper killed: the wrapper's watchdog stops Chromium, whose sockets close.
+	// Killed: `chromium.sh` runs Chromium in its own place (`exec`), so this is Chromium, whose sockets close.
 	process.kill(Number(first), "SIGKILL");
 	// A call under way (a promise that never settles) fails once the socket closes.
 	await assert.rejects(c.evaluate("new Promise(() => {})"), /DevTools socket closed/);

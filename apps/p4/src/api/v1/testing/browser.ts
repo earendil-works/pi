@@ -18,7 +18,8 @@ import { WARNING_LINE } from "./warning-line.ts";
 
 /**
  * The Chromium binary the tests use, or `undefined`: Chromium, or a wrapper that exits only once its Chromium did (it
- * passes a SIGTERM on and waits), so a profile removed after its exit stays removed.
+ * passes a SIGTERM on and waits). A profile is removed once no process runs on it (`removeProfile`), which this machine
+ * sees of a Chromium it runs, not of one in a VM: there the wrapper's exit is what says it ended.
  */
 export const CHROMIUM = process.env.CHROMIUM_BIN;
 
@@ -616,15 +617,13 @@ class Chromium {
 				"--disable-gpu",
 				"--disable-dev-shm-usage",
 				"--hide-scrollbars",
-				// No OS keychain for the throwaway profile: on macOS it would prompt "Keychain Not Found".
+				// No OS keychain for the throwaway profile: on macOS it would prompt "Keychain Not Found", also for a test
+				// that points HOME elsewhere.
 				"--use-mock-keychain",
 				"--password-store=basic",
 				"--remote-debugging-address=127.0.0.1",
 				"--remote-debugging-port=0",
 				`--user-data-dir=${profile}`,
-				// No system keychain: a test that points HOME elsewhere would otherwise make macOS ask for a missing one.
-				"--use-mock-keychain",
-				"--password-store=basic",
 				"about:blank",
 			],
 			{ stdio: "ignore" },
@@ -819,20 +818,19 @@ async function poll<T>(read: () => T | Promise<T>, done: (value: T) => boolean, 
 }
 
 /**
- * Removes a stopped Chromium's `profile`, once no process of it is left. Chromium's own process ending is not enough:
+ * Removes a stopped Chromium's `profile` once no process runs on it. Chromium's own process ending is not enough:
  * killed (a crash, a SIGKILL), it leaves its helpers (renderer, network, storage) running for a moment, and one of them
- * writing into the profile then makes its folder again after the removal. They are found by the profile, which
- * Chromium passes every helper (`--user-data-dir`), and killed: a browser that ended has nothing left for them to
- * finish.
+ * writing into the profile then makes its folder again after the removal. They end by themselves once their browser is
+ * gone, so this waits for them, up to `CLOSE_GRACE`, and signals none: they are found by a pattern, and nothing found
+ * by a pattern is killed (process.md "Check"). One still running then is reported, and the profile removed all the
+ * same.
  */
 async function removeProfile(profile: string): Promise<void> {
-	for (let helpers = await helpersOf(profile); helpers.length > 0; helpers = await helpersOf(profile)) {
-		for (const pid of helpers) {
-			try {
-				process.kill(pid, "SIGKILL");
-			} catch {
-				// Gone meanwhile.
-			}
+	const until = Date.now() + CLOSE_GRACE;
+	for (let running = await helpersOf(profile); running.length > 0; running = await helpersOf(profile)) {
+		if (Date.now() >= until) {
+			console.error(`Browser: processes ${running.join(", ")} still run on ${profile}: it is removed all the same`);
+			break;
 		}
 		await new Promise((resolve) => setTimeout(resolve, 10));
 	}
@@ -840,23 +838,31 @@ async function removeProfile(profile: string): Promise<void> {
 }
 
 /**
- * The pids of the processes running on `profile` (`pgrep -f`, macOS and Linux); none on Windows, where Chromium ends
- * its helpers with it, and none where Chromium runs elsewhere (`chromium-docker`: no process here names the profile).
+ * The pids of the processes running on `profile`: those whose command line has `--user-data-dir=<profile>` as a whole
+ * argument (`pgrep -f`, macOS and Linux; Chromium passes it to every helper). None on Windows, which has no pgrep, nor
+ * where Chromium runs in a VM (Docker Desktop: no process here names the profile); a container on Linux shows its
+ * processes here, and they are waited for as any. A pgrep that fails (missing, refused) is reported, and answers none:
+ * the profile is removed without waiting.
  */
 function helpersOf(profile: string): Promise<number[]> {
 	if (process.platform === "win32") return Promise.resolve([]);
-	// The profile's path as a pattern: its own characters, none read as an operator.
-	const pattern = `--user-data-dir=${profile.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`;
+	// The profile's path as a pattern, its own characters none read as an operator, ending the argument: never another
+	// profile whose path starts with it.
+	const pattern = `--user-data-dir=${profile.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}( |$)`;
 	return new Promise((resolve) => {
-		// pgrep exits 1 when nothing matches: no pids either way.
-		execFile("pgrep", ["-f", "--", pattern], (_error, stdout) =>
+		execFile("pgrep", ["-f", "--", pattern], (error, stdout) => {
+			// pgrep exits 1 when nothing matches: none running. Any other failure says nothing of them.
+			if (error !== null && error.code !== 1)
+				console.error(
+					`Browser: pgrep failed (${error.message}): ${profile} is removed without waiting for its processes`,
+				);
 			resolve(
 				stdout
 					.split("\n")
 					.filter((line) => line !== "")
 					.map(Number),
-			),
-		);
+			);
+		});
 	});
 }
 
