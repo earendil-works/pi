@@ -1665,6 +1665,14 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: ["test/things/override-state.test.ts"],
 	},
 	{
+		rule: "inEffectOf: the one in effect is of the kind asked, among rows of other kinds",
+		file: "src/things/override-state.ts",
+		find: "return rows.findLast((row) => row.kind === kind && applies(row));",
+		replace: "return rows.findLast((row) => applies(row));",
+		tests: ["test/things/override-state.test.ts"],
+		fails: "nearest shown, let in",
+	},
+	{
 		rule: "4a the run: a row naming another app ends it",
 		file: "src/things/app-order.ts",
 		find: "if (found !== undefined && named !== found.app) break;",

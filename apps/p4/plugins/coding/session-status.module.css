@@ -1,0 +1,10 @@
+/* A session's status mark while its agent works (session-status.tsx): the comet, centred in the slot it stands in (the
+ * rail's `.status`, the header's `.titleMark`). A box of its own laying the comet out as a flex item: as a plain span,
+ * a flex item of the slot, it would hold the comet (an inline block) on a line of the slot's text, its foot on the
+ * text's baseline, lower than the slot's middle. */
+
+.working {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}

@@ -265,7 +265,7 @@ describe("a place opening with another app in the rail", () => {
 		assert.equal(page.log.moves[before]?.kind, "push", "one step");
 		page.back();
 		await waitFor(() => assert.equal(page!.history.url, start));
-		await page.user.click(await present(`[data-coding-row='${below}'] ~ [data-coding-more]`));
+		await page.user.click(await present(`[data-coding-item='${below}'] [data-coding-more]`));
 		await present("[data-coding-action='pi.coding.rename']");
 		assert.ok(document.querySelector("[data-coding-action='pi.coding.open-in']") === null, "no Open in");
 		assert.deepEqual(page.errors, []);

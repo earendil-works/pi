@@ -2,13 +2,13 @@
 // let in on (one they only manage keeps its management: Use the one above again on the one here); the one in effect
 // from above as what a make here starts from (never a hidden one: a quiet place starts from the kind's defaults); the
 // hidden ones with Show for a Hide holder; Override here by `makes`; Use the one above again only for one here that
-// isn't fixed, with Move; what applies once the one here goes.
+// isn't fixed, with Move; what applies once the one here goes; the one in effect alone (`inEffectOf`), the same rule.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { KindName, ThingListRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { overrideStateOf } from "@earendil-works/p4/v1/web";
+import { inEffectOf, overrideStateOf } from "@earendil-works/p4/v1/web";
 
 const DEFAULTS = ids.kind("pi.sessions.defaults");
 const DOCUMENT = ids.kind("pi.markdown-documents.document");
@@ -124,5 +124,13 @@ describe("an override kind at a place", () => {
 		assert.equal(state.changeHere, true);
 		assert.equal(state.show, false);
 		assert.equal(overrideStateOf([], DEFAULTS, [], NONE).changeHere, false);
+	});
+
+	it("the one in effect alone (`inEffectOf`): the same row, of the kind asked among others", () => {
+		const document = row("n", "webshop", {}, DOCUMENT);
+		const rows = [pi, { ...webshop, hidden: true }, document, row("d-bare", null, { letIn: false })];
+		assert.equal(inEffectOf(rows, DEFAULTS), pi, "nearest shown, let in");
+		assert.equal(inEffectOf(rows, DEFAULTS), overrideStateOf(rows, DEFAULTS, [], NONE).inEffect);
+		assert.equal(inEffectOf([{ ...pi, hidden: true }], DEFAULTS), undefined);
 	});
 });

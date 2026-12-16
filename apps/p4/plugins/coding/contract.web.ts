@@ -52,6 +52,11 @@ export type RailRow =
 			readonly thing: ThingId;
 			readonly thingKind: KindName;
 			readonly name: string;
+			/**
+			 * Its kind's own title (not its group's heading), shown at its end where another of its level's things has
+			 * the same name (the rail's model sets it); left out: none.
+			 */
+			readonly kindTitle?: string;
 			readonly from: WorkspaceId | null;
 			readonly letIn: boolean;
 			readonly fixed: boolean;
@@ -110,9 +115,15 @@ export type RailAction = {
 /** How rows of one kind (a workspace kind, or a thing kind in the things view) look and what their menu adds. */
 export type CodingRailRow = {
 	readonly kind: KindName;
-	/** Its icon; left out: the kind's own (`workspacePage` / `thingPage`). */
+	/** Its icon (its lead, its sheet's head); left out: the kind's own (`workspacePage` / `thingPage`). */
 	readonly icon?: ComponentType<{ readonly row: RailRow }>;
-	/** The row's end: a count, a status, a time. */
+	/**
+	 * Its status mark (nothing while it has none): given, every row of the kind keeps a box for it last at its end,
+	 * after its line, empty or not, so the marks stand in one column; and a row that doesn't fold (a session's) has no
+	 * lead, starting with its name, where a present place keeps its fold as its lead (a fold needs one).
+	 */
+	readonly mark?: ComponentType<{ readonly row: RailRow }>;
+	/** The row's end: a count, a time. */
 	readonly line?: ComponentType<{ readonly row: RailRow }>;
 	/** Menu items for rows of this kind. */
 	readonly actions?: readonly RailAction[];

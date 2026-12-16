@@ -116,7 +116,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-rail]") !== null`);
 			await browser.settled("[data-coding-drawer]");
-			await browser.click(`[data-coding-drawer] [data-coding-row='${w.deployFix}'] ~ [data-coding-more]`);
+			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
 			await browser.click("[data-coding-action='pi.coding.settings']");
 			const face = `[data-coding-hosted-settings] [data-things-workspace-settings="${w.deployFix}"]`;
 			await browser.wait(

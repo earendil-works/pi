@@ -89,6 +89,7 @@ export {
 	SmartToyIcon,
 	StepsIcon,
 	StopCircleIcon,
+	SubdirectoryArrowRightIcon,
 	TerminalIcon,
 	TitleIcon,
 	UnarchiveIcon,
@@ -209,7 +210,7 @@ export {
 } from "../../things/kind-groups.ts";
 export { type TargetNamesAnswer, useTargetNames } from "../../things/lists-page.ts";
 export { locatedThing } from "../../things/locate.ts";
-export { overrideStateOf } from "../../things/override-state.ts";
+export { inEffectOf, overrideStateOf } from "../../things/override-state.ts";
 export { usePerson } from "../../things/people-page.ts";
 export { CheckRow } from "../../things/row-tokens.ts";
 // Other languages' titles and descriptions of plugins, which a translation plugin contributes.

@@ -95,7 +95,7 @@ describe("the rail's expansion", () => {
 });
 
 describe("the rail's holds", () => {
-	it("holds a level's things only while it is expanded and things are on, a session's only while expanded (desktop)", async () => {
+	it("holds a level's things only while it is expanded and things are on, never a session's (desktop)", async () => {
 		page = await codingStandIns(
 			{
 				address: at([PI]),
@@ -128,18 +128,13 @@ describe("the rail's holds", () => {
 		await present(`[data-coding-level='${PI}'] [data-coding-thing]`);
 		await effectsRun();
 		assert.deepEqual(listings(), [PI]);
-		// p3 expanded: its listing; its session folded: nothing of the session's.
+		// p3 expanded: its listing; its session has no fold and nothing of it is held (its things are its header's).
 		await page.user.click(await present(`[data-coding-fold='${P3}']`));
-		await present(`[data-coding-fold='${DEPLOY_FIX}']`);
+		await present(`[data-coding-row='${DEPLOY_FIX}']`);
 		await effectsRun();
 		assert.deepEqual(listings(), [PI, P3]);
-		assert.deepEqual(holdsOf(DEPLOY_FIX), [], "nothing of a folded session's");
-		// The session expanded: its listing alone (its agent thing listed).
-		await page.user.click(await present(`[data-coding-fold='${DEPLOY_FIX}']`));
-		await present(`[data-coding-level='${DEPLOY_FIX}'] [data-coding-thing]`);
-		await effectsRun();
-		assert.deepEqual(listings(), [PI, P3, DEPLOY_FIX]);
-		assert.deepEqual(holdsOf(DEPLOY_FIX), [ManagedThingsList.name], "the session's listing alone");
+		assert.ok(document.querySelector(`[data-coding-fold='${DEPLOY_FIX}']`) === null, "a session has no fold");
+		assert.deepEqual(holdsOf(DEPLOY_FIX), [], "nothing of a session's");
 		assert.deepEqual(page.errors, []);
 	});
 

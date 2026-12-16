@@ -72,12 +72,17 @@ async function report(w: CodingWorld, session: WorkspaceId): Promise<void> {
 	}, context);
 }
 
-/** What a session's own report may draw again: its rail row (level, item, row, its mark, time and ⋯). */
+/**
+ * What a session's own report may draw again: its rail row (level, item, row, its mark's box, mark and comet, time and
+ * ⋯).
+ */
 const RAIL_ROW: ReadonlySet<string> = new Set([
 	"data-coding-level",
 	"data-coding-item",
 	"data-coding-row",
+	"data-coding-status",
 	"data-session-mark",
+	"data-working",
 	"data-coding-session-time",
 	"data-coding-more",
 ]);
@@ -96,7 +101,7 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 			await reset(w);
 			await report(w, w.loose);
 			await browser.wait(
-				`document.querySelector("[data-coding-row='${w.loose}'] [data-session-mark='working']") !== null`,
+				`document.querySelector("[data-coding-item='${w.loose}'] [data-session-mark='working']") !== null`,
 			);
 			await frames(browser, 4);
 			const items = await rendersOf(w, "data-coding-item");
@@ -110,7 +115,7 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 			await reset(w);
 			await report(w, w.deployFix);
 			await browser.wait(
-				`document.querySelector("[data-coding-row='${w.deployFix}'] [data-session-mark='working']") !== null`,
+				`document.querySelector("[data-coding-item='${w.deployFix}'] [data-session-mark='working']") !== null`,
 			);
 			await frames(browser, 4);
 			const drawn = await w.page.browser.evaluate<Record<string, Record<string, number>>>("window.renders");

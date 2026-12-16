@@ -76,7 +76,7 @@ async function closeDrawer(w: CodingWorld, viewport: Viewport): Promise<void> {
 /** Runs item `item` of the row `row`'s menu (its ⋯; a sheet on a phone). */
 async function menu(w: CodingWorld, viewport: Viewport, row: string, item: string): Promise<void> {
 	await rail(w, viewport);
-	await w.page.browser.click(`[data-coding-row='${row}'] ~ [data-coding-more]`);
+	await w.page.browser.click(`[data-coding-item='${row}'] [data-coding-more]`);
 	await w.page.browser.click(`[data-coding-action='${item}']`);
 }
 

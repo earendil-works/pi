@@ -56,12 +56,16 @@ export const messages = codingPlugin.messages({
 		showThings: "Show things",
 		hideThings: "Hide things",
 		nothingArchived: "Nothing archived.",
+		// An open place with nothing to show, where its rows would start.
+		nothingHere: "Nothing here yet.",
 		moreArchived: "More",
 		restore: "Restore",
 		archivedIn: (place: string) => `in ${place}`,
 		deleteArchived: (name: string) => `Delete ${name}`,
-		hiddenCount: (count: number) => `${count} disabled`,
-		fromAboveCount: (count: number) => `${count} inherited`,
+		// The rail's things (things on): a level's group's name below the root, for assistive technology (the root's
+		// label is its word, "Global"), the fold of the disabled ones (the inherited ones': `fromAbove`).
+		things: "Things",
+		disabled: "Disabled",
 		loadingThings: "Loading…",
 		thingsFailed: "The things here couldn't be loaded.",
 		fixed: "Fixed: it comes with this place",

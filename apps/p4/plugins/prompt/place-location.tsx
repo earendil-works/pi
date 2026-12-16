@@ -3,18 +3,11 @@
 // its home isn't theirs to look at. `PlaceList` shows only under the thing in effect at the place as the reader sees
 // it; under another thing, one line says a nearer one applies.
 
-import {
-	type KindName,
-	type SessionId,
-	sessionOf,
-	type ThingId,
-	type ThingListRow,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { type SessionId, sessionOf, type ThingId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { overrideStateOf, useErrorText, useLocate, useThings } from "@earendil-works/p4/v1/web";
+import { inEffectOf, useErrorText, useLocate, useThings } from "@earendil-works/p4/v1/web";
 import { useConversationLocation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 import { type ComponentType, type ReactNode, useMemo } from "react";
 import type { AgentsFilesKind, SkillsKind, TemplatesKind } from "./contract.ts";
@@ -180,10 +173,7 @@ export function useInEffect(workspace: WorkspaceId, kind: ListedKind): InEffect 
 			case "failed":
 				return listed;
 			case "ready":
-				return {
-					kind: "ready",
-					row: overrideStateOf(listed.rows, kind.name, NO_KINDS, NO_ACTIONS).inEffect ?? null,
-				};
+				return { kind: "ready", row: inEffectOf(listed.rows, kind.name) ?? null };
 		}
 	}, [listed, kind]);
 }
@@ -191,10 +181,6 @@ export function useInEffect(workspace: WorkspaceId, kind: ListedKind): InEffect 
 const LOADING = { kind: "loading" } as const;
 
 const NONE_IN_EFFECT = { kind: "ready", row: null } as const;
-
-/** No kinds to make and no actions: only what is in effect is asked of `overrideStateOf`. */
-const NO_KINDS: readonly KindName[] = [];
-const NO_ACTIONS = { move: false, hide: false };
 
 /**
  * The list at `location` under `heading`, when the thing shown is the one in effect at the place as the reader sees it;

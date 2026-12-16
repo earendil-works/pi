@@ -161,6 +161,7 @@ export function useRailModel(
 				apps,
 				mentionTypes,
 				thingName: names.thing,
+				kindTitle: names.kind,
 				appTitle,
 				switches,
 				state,
@@ -261,7 +262,10 @@ const NO_ACTIONS: readonly never[] = [];
 /** What an open level no row holds reads: its info (whether the reader is present there) and its children. */
 const INFO_CHILDREN = ["info", "children"] as const;
 
-/** What a workspace's facts read (a place row's own, an open menu's levels): its info; its `makes` watched. */
+/**
+ * What a workspace's facts read (a place row's own, an open menu's levels): its info; its `makes` watched. A place's
+ * name reads its info alone.
+ */
 const INFO = ["info"] as const;
 
 /** The frame's level source (see the file's head): every rail component holds what it draws through it. */
@@ -289,6 +293,12 @@ export const FRAME_LEVELS: LevelSource = {
 		const held = hold.kind === "ready" ? hold.held : undefined;
 		// An inert reader has no `makes` (Present gives it): read only where granted, the hold stays ready without it.
 		return useAnswer(hold, useFactsOf(held, useWatch(held?.can.present?.makes)));
+	},
+	useName: (workspace) => {
+		const hold = useWorkspace(workspace, INFO);
+		const info = hold.kind === "ready" ? hold.held.data.info : undefined;
+		const names = useNames();
+		return useAnswer(hold, info === undefined ? undefined : names.place(info.kind, info.name));
 	},
 	useThings: useManagedThings,
 	useGrouping: useKindGrouping,

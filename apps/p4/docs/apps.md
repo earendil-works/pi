@@ -135,8 +135,16 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   again (its name and tooltip say what it will do, its expanded state says what is shown): the rail keeps that control
   and ⚙ one above the other, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position
   wait for its return), so the main area takes the room; nothing animates, and nothing is a history step. In the
-  expanded sidebar, New takes the rail's top row and follows the session rows: plus and status mark share a centre; the
-  labels start together. When expanded, the border is a splitter: drag it or use the arrow keys to resize. Reopening
+  expanded sidebar, New takes the rail's top row, its "+" where the root's rows start, its label where a place's name
+  does. Every row is one grid at every depth (its lead: its icon or a place's fold, its chevron always shown on a device
+  without hover, a session none, starting with its name; its name; its end: a time, an origin or a count, ⋯ shown in the
+  words' place while the row is hovered or focused, then last a session's status mark in a box of its own, kept while
+  idle, so the marks and the times before them stand in columns), a level nesting one icon and its gap (28 px), so a
+  place's sessions, folders and things start under its name, its lead and its end 12 px from the rail's edges alike,
+  with no lines inside the rail (`coding/rail.module.css`); an open place with nothing to show (no sessions, no places,
+  with things on no things) says "Nothing here yet" there, as the empty Archive says so; a session's things are its
+  header's, not the rail's; inherited and disabled things are muted a step, and an inherited one names where it comes
+  from only below Global. When expanded, the border is a splitter: drag it or use the arrow keys to resize. Reopening
   restores that width, kept per person on the device (`coding/rail-width.ts`, a stored page slot set as a drag ends; a
   width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact rail has no splitter. The collapse
   choice is kept per person on the device (a stored page slot of its own beside the things switch: a window's width is
@@ -252,7 +260,8 @@ coding app's place faces, `codingManage`: every place has its rail row's ⋯, a 
 thing's face keeps Move and Delete), so the face doesn't repeat them; an app with no other way to archive or delete (a game
 lab, a page no app draws) passes nothing and gets every row the kind's face allows (target §5 `face`, §8). Never a
 choice of what makes sense for a kind: that is the kind's `face`. An app that draws a settings screen of its own applies the face's rules below through
-the things layer's rule set, `overrideStateOf` (`/v1/web`; the add sheet's offers use it):
+the things layer's rule set, `overrideStateOf` (`/v1/web`; the add sheet's offers use it; `inEffectOf` for the one in
+effect alone, as the coding rail lists things):
 1. **Read the effective value:** one whole management listing of the level (nearest last); per `override` kind
    (`ThingKindsView`), the last row the reader is let in on and not hidden there applies, labelled with `FromLabel`.
 2. **Write only at the level.** A thing from above shows its Settings part read-only (`ThingPart`'s `readOnly`).
@@ -281,26 +290,26 @@ Settings face"). Install-wide settings use `PiSettings` in This Pi, or in Pi's T
 
 The coding app's rail keeps every rule in a headless model and draws it with replaceable views, so a
 redesign changes views and CSS only, never the rules, the data or a plugin's contribution:
-- **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web/coding`, the function the coding plugin's),
-  pure functions of plain inputs (the composed registries, the frame's state: the things switch and which levels are
-  open, the page's lookups, callbacks); the frame's hook (`coding/rail-data.tsx`, `useRailModel`) feeds it. What it
-  shows of each level comes from its level source (`model.source`, a `LevelSource`): hooks a view calls where it draws,
-  each holding what it reads (`useLevel` for an open level no row holds, the root's and an inert one's; `usePathLevel`
-  for a place its row holds that the address opened, its children read; `useRowLevel` for one the person opened, its
-  children watched; `useFacts` for a place row's own facts and an open menu's levels; `useThings`, `useGrouping` with
-  things on), each answering its hold's states (`LevelAnswer`: loading, unavailable, failed, ready), so a level refused
-  or failed says so and only one on its way draws as loading; an open level reads only what it draws (`HeldLevel`:
-  its path, whether the reader is present there, its children). The rail is plain recursion: a component per open
-  level, a fold unmounting it. What the main area shows (`RailSelection`: a workspace, or a thing at the place it is
-  shown in) and how each level stands (page slots per root and level, `coding/rail-folds.ts`: the person's own folds
-  and expansions stored per person on the device, a level the address's path opened page state alone) is the
-  model's `state` (`RailState`), hooks each row reads on its own, so a click or a fold renders only the rows whose
-  answer changed. The
-  model turns their answers into everything a view needs: sections in order, a level's rows (`level(held)`), its
-  things (`things(...)`), looks, links (`linkOf`: the row's target by id, `useLinks().href`), the mention a row's link drags
-  (`mentionOf`: the composed `MentionTypes` decide which, target §18, "Mentions on a drag"), the app a place opens in
-  (`opensIn(row, facts)`), `newIn`, `settingsOf`, and the menus (`model.menus`: `levelsOf(row)` names what an open
-  menu holds, `menu(row, levels)` its items, each call the granted tick's own, a move to a target a link item).
+- **Model:** `railModelOf(inputs)` (`coding/rail-model.ts`; its types in `/v1/web/coding`, the function the coding
+  plugin's), pure functions of plain inputs (the composed registries, the frame's state: the things switch and which
+  levels are open, the page's lookups, callbacks); the frame's hook (`coding/rail-data.tsx`, `useRailModel`) feeds it.
+  What it shows of each level comes from its level source (`model.source`, a `LevelSource`): hooks a view calls where it
+  draws, each holding what it reads (`useLevel` for an open level no row holds, the root's and an inert one's;
+  `usePathLevel` for a place its row holds that the address opened, its children read; `useRowLevel` for one the person
+  opened, its children watched; `useFacts` for a place row's own facts and an open menu's levels; `useName` for an
+  inherited thing's origin, its name alone; `useThings`, `useGrouping` with things on), each answering its hold's states
+  (`LevelAnswer`: loading, unavailable, failed, ready), so a level refused or failed says so and only one on its way
+  draws as loading; an open level reads only what it draws (`HeldLevel`: its path, whether the reader is present there,
+  its children). The rail is plain recursion: a component per open level, a fold unmounting it. What the main area shows
+  (`RailSelection`: a workspace, or a thing at the place it is shown in) and how each level stands (page slots per root
+  and level, `coding/rail-folds.ts`: the person's own folds and expansions stored per person on the device, a level the
+  address's path opened page state alone) is the model's `state` (`RailState`), hooks each row reads on its own, so a
+  click or a fold renders only the rows whose answer changed. The model turns their answers into everything a view
+  needs: sections in order, a level's rows (`level(held)`), its things (`things(...)`), looks, links (`linkOf`: the
+  row's target by id, `useLinks().href`), the mention a row's link drags (`mentionOf`: the composed `MentionTypes` decide
+  which, target §18, "Mentions on a drag"), the app a place opens in (`opensIn(row, facts)`), `newIn`, `settingsOf`, and
+  the menus (`model.menus`: `levelsOf(row)` names what an open menu holds, `menu(row, levels)` its items, each call the
+  granted tick's own, a move to a target a link item).
 - **Views:** `RailView`, `RailRowView`, component tokens; a plugin replaces one
   with `self.contribute(Components, [componentOf(RailView, MyRail, { replaces: true })])` (a declared replacement wins
   over the built-in one, the first in plugin order among replacements; without `replaces` the coding plugin's own,
@@ -311,8 +320,8 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   only, texts from `messages.ts`, a CSS module per view; desktop and phone are two layouts of one model by
   `useNarrowViewport()`.
 - **Fixtures:** `railFixtures` (`coding/fixtures/rail.ts`, the coding plugin's) are named states of the inputs
-  (`freshPi`, `empty`, `loading`, `denied`, `tree`, `manyRows`, `longNames`, `inert`, `things`, `managedRow`,
-  `thingsLoading`, `pluginSection`, `noSections`). The model's tests read them; the fixture page
+  (`freshPi`, `empty`, `emptyPlace`, `loading`, `denied`, `tree`, `manyRows`, `longNames`, `inert`, `things`,
+  `managedRow`, `thingsLoading`, `pluginSection`, `noSections`). The model's tests read them; the fixture page
   (`coding/test/fixture-page.tsx`) draws the rail over one state (`/?view=rail&fixture=things`), putting the
   registered sections in place of the fixtures' stand-ins: `coding/test/fixture-world.ts` runs it as a page plugin
   beside a copy of the built-ins, so it reads the model and fixtures by path as the built-ins import each other
@@ -340,8 +349,10 @@ The transcript opens with ordinary Read admission and says when a message cannot
 - **A group of your own:** `CodingRailSections`, `{ id, title?, order, section }`; Active is 10, Places 50. Its
   `section` gets `{ root, model }`, holds what it draws (the rail stays mounted for the app's life, a phone's drawer
   keeping it while closed, so its holds stay) and draws rows through `RailRowView` (so they open and have the menu).
-- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, line?, actions? }` (the first in plugin order wins
-  a kind).
+- **How your kind's rows look:** `CodingRailRows`, `{ kind, icon?, mark?, line?, actions? }` (the first in plugin order
+  wins a kind). A kind giving `mark` (a status, as sessions' rows do) keeps a box for it last at each row's end, after
+  the line, empty while there is no mark, and its rows have no lead (they start with their name), but for a present
+  place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** `CodingRailActions`, `{ id, title, order, icon?, appliesTo?, run }` on rows of any kind (among the
   base items by `order`, 70-89 between Share and Settings), or a kind's own in its `CodingRailRows` entry.
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).

@@ -8,12 +8,13 @@
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { ChatBubbleIcon, TitleRow, useWorkspace } from "@earendil-works/p4/v1/web";
-import { markOf, type RowStatus, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { markOf, type RowStatus, reasonOf } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
 import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart } from "./session-parts.ts";
+import { SessionStatusMark } from "./session-status.tsx";
 
 /** No marks: the frame shows the session, so its header never says unread. */
 const NO_MARKS = {};
@@ -80,9 +81,10 @@ export function SessionHeader({
 const ACTIVITY = ["activity"] as const;
 
 /**
- * Session `session`'s status mark in the header's slot (also the coding app's title in the title bar, `SessionTitle`), from its row facts: the mark while it has one, else the
- * session's own icon. Until the facts are in, the slot stays empty (it keeps its size, so the name never moves): no
- * status is shown that wasn't read.
+ * Session `session`'s status mark in the header's slot (also the coding app's title in the title bar, `SessionTitle`),
+ * from its row facts: the mark while it has one (the rail row's, `SessionStatusMark`), else the session's own icon.
+ * Until the facts are in, the slot stays empty (it keeps its size, so the name never moves): no status is shown that
+ * wasn't read.
  */
 export function HeaderMark({ session }: { readonly session: SessionId }) {
 	const hold = useWorkspace(session, ACTIVITY);
@@ -92,7 +94,7 @@ export function HeaderMark({ session }: { readonly session: SessionId }) {
 	const shown = markOf(mark);
 	return (
 		<span className={styles.titleMark} data-coding-title-mark={shown}>
-			{shown === "idle" ? <ChatBubbleIcon /> : <SessionMark reason={reasonOf(mark)} status={shown} />}
+			{shown === "idle" ? <ChatBubbleIcon /> : <SessionStatusMark reason={reasonOf(mark)} status={shown} />}
 		</span>
 	);
 }

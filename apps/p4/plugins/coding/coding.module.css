@@ -14,9 +14,11 @@
 	min-block-size: 0;
 }
 
+/* The rows' fills stand `--rail-inset` from the sidebar's edges, on both sides alike, so a row's icon, its end's words
+ * and its ⋯'s glyph stand 12 px from their edge (the inset and a row's own padding, rail.module.css's `.line`). The
+ * foot's controls stand in the same columns (`.railFoot`). */
 .sidebar {
-	--rail-start: var(--semantic-dimension-space-padding-x-large);
-	--rail-end: var(--semantic-dimension-space-padding-medium);
+	--rail-inset: var(--semantic-dimension-space-padding-x-small);
 	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
 	gap: 0;
 	/* Its first row (the search field, in a row padded for its focus halo) as far below the sidebar's top as the rail's
@@ -26,9 +28,8 @@
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-/* Equal insets centre the icon column without moving the controls away from the expanded rail's leading edge. */
+/* Collapsed, the sidebar is as wide as its foot's column. */
 .sidebar[data-collapsed] {
-	--rail-end: var(--rail-start);
 	inline-size: auto;
 	/* In a short window, reaching the footer must scroll the rail, not the main area beside it. */
 	overflow-y: auto;
@@ -72,7 +73,7 @@
 }
 
 :where(.sidebar) .railContent {
-	margin-inline: var(--rail-start) var(--rail-end);
+	margin-inline: var(--rail-inset);
 }
 
 /* The list's place, above the foot. Collapsed, the list is hidden but kept with its rendering state
@@ -120,7 +121,9 @@
 }
 
 /* The rail's foot (rail-foot.tsx): the sidebar's collapse control at the start, the things switch and Pi's ⚙ at the
- * end, over a thin line. */
+ * end, over a thin line. Its controls are icon buttons whose glyphs stand where the rows' icon and end do, 12 px from
+ * the edge: the rows' inset (a drawer's own padding is its inset: none here) and a row's padding, less the half of a
+ * button's box its glyph leaves. */
 .railFoot {
 	display: flex;
 	flex: none;
@@ -128,16 +131,23 @@
 	justify-content: flex-end;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: calc(
+		var(--rail-inset, 0px) +
+		var(--semantic-dimension-space-control-padding-inline-small) -
+		(var(--semantic-dimension-size-small) - var(--semantic-dimension-size-icon)) /
+		2
+	);
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
 /* The desktop footer's rule spans the rail like the header's; only its controls are inset. */
 .sidebar .railFoot {
 	padding-block-start: var(--semantic-dimension-space-padding-large);
-	padding-inline: var(--rail-start) var(--rail-end);
 }
 
-/* The compact rail's foot: Pi's ⚙ over the expand control, which stays at the foot's bottom start. */
+/* The compact rail's foot: Pi's ⚙ over the expand control, which stays at the foot's bottom start. The foot's insets,
+ * equal on both sides, centre the icon column without moving the controls from where they stand in the expanded
+ * rail. */
 .sidebar[data-collapsed] .railFoot {
 	flex-direction: column;
 }
@@ -339,12 +349,14 @@
 }
 
 /* The drawer reaches the window's top; in an app its content starts below the top inset and the titlebar area, so the
- * window's own buttons never cover its head (as the chrome's sheets: things/sheet-frame.module.css). */
+ * window's own buttons never cover its head (as the chrome's sheets: things/sheet-frame.module.css). Its rows' fills
+ * stand as the sidebar's do, a row's icon 12 px from its edge. */
 .drawer {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
 	padding-block-start: max(
 		var(--semantic-dimension-space-padding-medium),
 		var(--safe-area-inset-top, 0px),
@@ -380,7 +392,6 @@
 }
 
 .sidebar:not([data-collapsed]) {
-	--rail-row-end: var(--semantic-dimension-space-padding-x-small);
 	min-inline-size: calc(14rem + var(--semantic-dimension-space-padding-x-large));
 	max-inline-size: 50%;
 }

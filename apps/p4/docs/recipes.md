@@ -1247,8 +1247,9 @@ screens"](apps.md#settings-screens).
 A contribution to the coding app's registries (this recipe and the two after it) needs the coding plugin installed:
 on a Pi without it, it is reported (`registry_undeclared`) and ignored.
 
-The coding rail draws a row's icon and its line (its end: a count, a status, a time) from `CodingRailRows`
-(`/v1/web/coding`), one entry per kind, the first in plugin order winning a kind; without one, the kind's own icon and no line.
+The coding rail draws a row's icon, its line (its end's words: a count, a time) and its mark (a status) from
+`CodingRailRows` (`/v1/web/coding`), one entry per kind, the first in plugin order winning a kind; without one, the
+kind's own icon, no line and no mark.
 
 ```tsx
 // rc-team/coding.tsx
@@ -1257,8 +1258,11 @@ export const TEAM_ROWS: CodingRailRow = { kind: Team.name, icon: () => <GroupIco
 	self.contribute(CodingRailRows, [TEAM_ROWS]);
 ```
 
-- `icon` and `line` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's entry styles
-  its rows in the things view.
+- `icon`, `line` and `mark` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's
+  entry styles its rows in the things view.
+- `mark` draws in a box of its own, last at the row's end after the line, kept empty where the mark draws nothing, so
+  the marks of a level stand in one column. A kind with a mark has no lead: its rows start with their name, as a
+  session's do; only a row that folds (a present place) keeps its fold as its lead.
 - A line that holds something holds per row while the row shows, for the rail's whole life: draw it from the row's own
   facts (a session's time is the coding plugin's own entry; the teams' line says "On the way" for a team the reader is
   only on the path through), never from a hold per row (a team's whole children list, to count it).

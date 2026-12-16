@@ -1,7 +1,8 @@
 // The rail's top "+ New" (target §20, "The rail"): a press starts a session at the rail's root (the start screen; the
-// add sheet where the root makes no session), and its ⋯ lists "New <kind>" for each kind the `Recommended` registry
-// puts first at the root in the coding app (a session: the start screen; another: the add sheet on its make form),
-// then "New thing…", the add sheet at the root. A menu on a desktop (Back closes it), the row sheet on a phone.
+// add sheet where the root makes no session), and its ⋯ (shown as a row's is: rail.module.css's `.reveal`) lists
+// "New <kind>" for each kind the `Recommended` registry puts first at the root in the coding app (a session: the start
+// screen; another: the add sheet on its make form), then "New thing…", the add sheet at the root. A menu on a desktop
+// (Back closes it), the row sheet on a phone.
 // The start opener is read here alone: it changes with each move in the app, and the rail around would render with it.
 
 import { IconButton, Menu } from "@earendil-works/elanor-react";
@@ -71,11 +72,13 @@ export function RailNew({ model }: { readonly model: RailModel }) {
 				<AddIcon />
 				<span className={styles.name}>{t("new")}</span>
 			</button>
-			{narrow ? (
-				<PhoneMore entries={entries} onChoose={choose} />
-			) : (
-				<DesktopMore entries={entries} onChoose={choose} />
-			)}
+			<span className={styles.reveal}>
+				{narrow ? (
+					<PhoneMore entries={entries} onChoose={choose} />
+				) : (
+					<DesktopMore entries={entries} onChoose={choose} />
+				)}
+			</span>
 			{adding === undefined ? null : (
 				<AddThing
 					instead={newSession}
