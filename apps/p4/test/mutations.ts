@@ -3225,6 +3225,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no report about the excluded plugin's registry",
 	},
 	{
+		rule: "ERNDL-1666: a switch holds the selection store for its write alone",
+		file: "src/server.ts",
+		find: "await host.root(\n\t\t\t\t\tasync (scope) => (await scope.get(PluginStateStore, {})).switch({ switches: [...switches] }, scope),\n\t\t\t\t\tctx,\n\t\t\t\t);",
+		replace: "await (await host.get(PluginStateStore, {}, ctx)).switch({ switches: [...switches] }, ctx);",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "no store reference left by the switches",
+	},
+	{
 		rule: "ERNDL-1666: the page reports nothing about a plugin excluded on purpose",
 		file: "src/web/quiet-reports.ts",
 		find: "else if (!aboutExcluded(error.error, this.#names)) this.#report(error);",

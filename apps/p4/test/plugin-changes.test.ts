@@ -36,6 +36,7 @@ import { deliveryOf } from "../src/delivery.ts";
 import { type Loaded, PluginChanges } from "../src/plugin-changes.ts";
 import type { PluginRows } from "../src/plugin-rows.ts";
 import type { SelectionInputs } from "../src/selection-hook.ts";
+import { PluginStateStore } from "../src/selection-store.ts";
 import { recording } from "./observer.ts";
 import { onlyBuiltIns } from "./support.ts";
 import { collected } from "./until.ts";
@@ -771,7 +772,49 @@ export default defineFacet((host) => {
 		assert.equal(await runs(), true, "its code came back");
 		assert.deepEqual(await switchOf(), { kind: "free", on: true, from: "app" });
 	});
+
+	it("holds the selection store for a switch's write alone: no reference outlives its turn", async (t) => {
+		const { server, change } = await switchFixture(t, "server.ts", GOOD);
+		const references = server.host.references(PluginStateStore);
+		const before = references.value.length;
+		for (let i = 0; i < 5; i++) assert.equal((await change(true)).kind, "delivered");
+		assert.equal(references.value.length, before, "no store reference left by the switches");
+	});
 });
+
+/** A facet that builds and does nothing. */
+const GOOD = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
+
+/** The plugin the switch fixtures turn on and off. */
+const X = "acme.x";
+
+/** Writes plugin `name` in folder `dir` of `root`: its manifest (on or off by default) and its facet file `file`. */
+async function putPlugin(root: string, dir: string, name: string, file: string, body: string, initial = "on") {
+	const path = join(root, dir);
+	await mkdir(path, { recursive: true });
+	await writeFile(
+		join(path, "plugin.json"),
+		JSON.stringify({ name, version: "1.0.0", title: name, description: name, default: initial }),
+	);
+	await writeFile(join(path, file), body);
+}
+
+/**
+ * A server with the control and runner plugins and `acme.x` in the user root's folder `one` (its facet `file`, on or off
+ * by default), started with it; its runtime and the switch of `acme.x`.
+ */
+async function switchFixture(t: { after(fn: () => Promise<void>): void }, file: string, body: string, initial = "on") {
+	let server = await testServer(
+		{ plugins: [], leaveOut: onlyBuiltIns("control", "runner"), bases: "installed" },
+		context,
+	);
+	t.after(() => server.close(context));
+	await putPlugin(server.userRoot, "one", X, file, body, initial);
+	server = await server.restart(context);
+	const runtime = (await server.host.registry(ServerRuntime, context)).value;
+	const change = (on: boolean) => runtime.plugins.change({ kind: "switch", request: { plugins: [X], on } }, context);
+	return { server, runtime, change };
+}
 
 /** A source change of `POLLS` whose publication is `publish`. */
 function source(publish: (context: Context) => Promise<SourcePublished>): PublishChange {

@@ -690,8 +690,12 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			applied: plugins.applied,
 			rows: () => plugins.rows(),
 			selection: hook,
+			// The store held for the write alone (a root scope): no reference outlives the turn.
 			write: async (switches, ctx) => {
-				await (await host.get(PluginStateStore, {}, ctx)).switch({ switches: [...switches] }, ctx);
+				await host.root(
+					async (scope) => (await scope.get(PluginStateStore, {})).switch({ switches: [...switches] }, scope),
+					ctx,
+				);
 			},
 		});
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
