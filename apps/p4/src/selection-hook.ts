@@ -6,7 +6,8 @@
 //   2. the plugin sources' verdict and reserved names (`sources`): ERNDL-1737's place;
 //   3. the required set (`required`, `required-plugins.ts`): for a targeted apply (`TARGETED_APPLY` in its context)
 //      with what it takes and the installed discovery's required set;
-//   4. the identity a targeted apply captured: the switch change's place, with the targeted apply;
+//   4. the identity a targeted apply captured (`captured-identity.ts`): a name it owes held or claimed otherwise now
+//      refuses the discovery;
 //   5. the switches (`selectionOf`): which listed plugins are on.
 //
 // A place nobody filled does nothing, as its doc says. An off name never runs through a second copy: every folder
@@ -16,7 +17,10 @@
 import { type Context, createContextKey } from "@earendil-works/chord/context";
 import type { Discovery, PluginChoice } from "@earendil-works/chord/plugins";
 import type { PluginName, PluginOnOff, PluginRow, PluginSwitch, RequiredWhy } from "@earendil-works/p4/v1";
+import type { AppliedIdentity } from "./applied-plugins.ts";
+import { capturedIn, changedIdentity } from "./captured-identity.ts";
 import { unread } from "./observed-plugins.ts";
+import { pluginRows } from "./plugin-rows.ts";
 import { type PluginSelection, type SelectionSnapshot, shadowedByChord } from "./plugin-selection.ts";
 import { type ListedPlugin, type SwitchInputs, selected, selectionOf } from "./plugin-switches.ts";
 import type { RequiredScope } from "./required-plugins.ts";
@@ -26,6 +30,9 @@ import type { RequiredScope } from "./required-plugins.ts";
  * The required set's check reads it.
  */
 export const TARGETED_APPLY = createContextKey<(name: string) => boolean>("p4.targeted-apply");
+
+/** No kind runs anything: a fresh discovery's scopes judged by its claims alone. */
+const NOTHING_RUN: AppliedIdentity = { kinds: {} };
 
 /** What the switches read besides the required set: the device policy's deny, the Pi's file, the app's switches. */
 export type SelectionInputs = Omit<SwitchInputs, "required">;
@@ -96,7 +103,14 @@ export class SelectionHook {
 		const taken = context.value(TARGETED_APPLY);
 		const scope: RequiredScope = taken === undefined ? ALL : { kind: "only", taken, installed: this.#installed };
 		const required = (await this.#steps.required?.(sourced, scope, context)) ?? requiredByRoot(sourced);
-		// The place of the identity a targeted apply captured: the switch change fills it with the targeted apply.
+		// The identity a change's targeted apply was made for: any name it owes now held or claimed otherwise refuses the
+		// discovery before anything is built (`captured-identity.ts`).
+		const captured = capturedIn(context);
+		const changed = captured === undefined ? undefined : changedIdentity(captured, pluginRows(sourced, NOTHING_RUN));
+		if (changed !== undefined)
+			throw new Error(
+				`p4: ${changed} is not in the folder the change was made for any more: Apply delivers what the folders hold now`,
+			);
 		const switches = selectionOf(listedOf(sourced), { ...this.#inputs, required });
 		const snapshot = { ...sourced, rows: sourced.rows.map((row) => withSwitch(row, switches)) };
 		const choices = choicesOf(snapshot.rows, switches);

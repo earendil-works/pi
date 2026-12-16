@@ -3377,6 +3377,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the committed switch shown, its start owed",
 	},
 	{
+		rule: "ERNDL-1666: a targeted apply's discovery is refused when a name it owes is held otherwise now",
+		file: "src/selection-hook.ts",
+		find: "const changed = captured === undefined ? undefined : changedIdentity(captured, pluginRows(sourced, NOTHING_RUN));",
+		replace: "const changed = captured === undefined ? undefined : undefined;",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "the folder's other plugin never built",
+	},
+	{
 		rule: "ERNDL-1666: the page reports nothing about a plugin excluded on purpose",
 		file: "src/web/quiet-reports.ts",
 		find: "else if (!aboutExcluded(error.error, this.#names)) this.#report(error);",

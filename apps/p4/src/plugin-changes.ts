@@ -45,6 +45,7 @@ import type {
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import type { AppliedIdentity, AppliedPlugins } from "./applied-plugins.ts";
 import type { AppliedRollout, Applying, RolloutEvidence } from "./applying.ts";
+import { capture, withCaptured } from "./captured-identity.ts";
 import { FollowedValue } from "./followed-value.ts";
 import type { PluginRows } from "./plugin-rows.ts";
 import { type ListedPlugin, proposalFor, selected, selectionOf } from "./plugin-switches.ts";
@@ -248,9 +249,17 @@ export class PluginChanges {
 			kind === "switch"
 				? { kind: "switch", plugins: names }
 				: { kind: "source", sources: repositories.map(({ source }) => source) };
+		// The folders the owed plugins hold now, after the write: a discovery finding them otherwise ships nothing.
+		const identity = capture(names, loaded.rows());
+		if (identity.kind === "refused")
+			return { kind: "owed", ...answered, record: null, why: identityWords(identity.name, identity.why) };
 		let rollout: AppliedRollout;
 		try {
-			rollout = await loaded.applying.applyOnly(scope, this.#owedScope(loaded), this.#own);
+			rollout = await loaded.applying.applyOnly(
+				scope,
+				this.#owedScope(loaded),
+				withCaptured(identity.identity, this.#own),
+			);
 		} catch (error) {
 			return {
 				kind: "owed",

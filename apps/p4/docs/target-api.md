@@ -8582,7 +8582,8 @@ planned). Any plugin that isn't required can be turned off and on again, without
   (`ServerRuntime.plugins.projection`, published at each commit and installed discovery); `ChangeAnswer` `refused`,
   `delivered` or `owed` (each named plugin's state comes with the surfaces); the rule and a switch's check (`selectionOf`, `proposalFor`,
   `ALWAYS_ON` in `src/plugin-switches.ts`; the shapes in `/v1`) in discovery's hook (`src/selection-hook.ts`) over the
-  stored switches, the Pi's `pi.json` as the start read it (an edit of the file applies at the next start, not live
+  stored switches, the identity a change's targeted apply was made for checked in the hook before anything is built
+  (`src/captured-identity.ts`), the Pi's `pi.json` as the start read it (an edit of the file applies at the next start, not live
   yet) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`) in the server's
   reporter (the names from the installed discovery's rows, `excludedNames`, at each report) and each worker's (the
   runner sends them with its start and, when a rollout finds them changed, apart from any reload:
@@ -8590,8 +8591,8 @@ planned). Any plugin that isn't required can be turned off and on again, without
   reports held until its first value after the start and after each loss of the link); `ControlPlugins.switch`
   (version 6), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]` (the control plugin's commands
   `plugin-switch` and `plugin-list`); the agents' `pi__control__plugins__list` and `pi__control__plugins__switch`
-  (section 6). Not yet: the page's switch, a live `pi.json`, the identity a targeted apply captured checked again in
-  the hook, `ChangeAnswer`'s per-plugin states, `ControlPlugins.toApply` (Apply counts the marks).
+  (section 6). Not yet: the page's switch, a live `pi.json`, `ChangeAnswer`'s per-plugin states,
+  `ControlPlugins.toApply` (Apply counts the marks).
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).

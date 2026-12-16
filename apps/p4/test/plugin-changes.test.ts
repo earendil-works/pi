@@ -217,7 +217,12 @@ describe("the order of changes", () => {
 			caller.context,
 		);
 		const rollout = await applies.next();
-		assert.equal(rollout.context, applies.own, "the rollout runs in the server's own context");
+		// The server's own context, carrying the identity the change was made for.
+		assert.equal(
+			rollout.context.abortSignal,
+			applies.own.abortSignal,
+			"the rollout runs in the server's own context",
+		);
 		caller.cancel(new Error("gone"));
 		await assert.rejects(answer, /gone/);
 		assert.deepEqual(owed(changes), [POLLS]);
@@ -898,6 +903,32 @@ export default defineFacet((host) => {
 		);
 		assert.equal(answer.kind, "owed");
 		assert.equal((await listed(server))?.state, "on_pending", "the owed repository's plugin pending");
+	});
+
+	it("ships nothing for a switch whose plugin's folder now holds another plugin: owed, the other never loaded", async (t) => {
+		const { server, change } = await switchFixture(t, "server.ts", GOOD);
+		await putPlugin(
+			server.userRoot,
+			"one",
+			"acme.y",
+			"server.ts",
+			`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("acme.y").id("ping"), (self) => {
+		self.contribute(ServerCommands, { name: "y-ping", run: async () => "pong" });
+	});
+});
+`,
+		);
+		const answer = await change(false);
+		const loaded = (await server.host.registry(ServerCommands, context)).value.has("y-ping");
+		assert.deepEqual(
+			[loaded, answer.kind, answer.kind === "owed" ? answer.record : undefined],
+			[false, "owed", null],
+			"the folder's other plugin never built: the captured identity refused the discovery",
+		);
 	});
 });
 

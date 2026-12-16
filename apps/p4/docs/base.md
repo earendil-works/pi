@@ -316,7 +316,10 @@ Settings](https://linear.app/earendil/issue/ERNDL-1666), planned.
 in one order: the manifest's rules (`PluginSelection.judge`), the plugin sources' verdict (ERNDL-1737's place), the
 required set (`requiredVerdict`, `src/required-plugins.ts`, target §21 "Required plugins": its refusal fails the
 discovery; a targeted apply's scope reaches it in its discovery's context, `TARGETED_APPLY`), the
-identity a targeted apply captured (the switch's place), then the switches (`selectionOf`, `src/plugin-switches.ts`:
+identity a change's targeted apply was made for (`src/captured-identity.ts`: each owed plugin's folder and the other
+folders claiming its name, captured after the change's write and carried in that apply's context alone; a name held or
+claimed otherwise now refuses the discovery, nothing built; a scope refused at the capture rolls nothing out), then the
+switches (`selectionOf`, `src/plugin-switches.ts`:
 the start's stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on`, the device policy's deny: all as the
 start read them, so an edit of the file applies at the next start until the queue takes `pi.json`'s changes). A chosen
 plugin that isn't selected is excluded: listed, never built or loaded on any host, its row's switch saying why. A
