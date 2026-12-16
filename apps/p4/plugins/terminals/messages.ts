@@ -44,7 +44,8 @@ export const messages = terminalsPlugin.messages({
 		/** The question before killing a terminal whose shell runs a job. */
 		killTitle: (number: number) => `Kill terminal ${number}?`,
 		killText: (program: string) => `${program} is running in this terminal. Killing the terminal ends it.`,
-		killUnknown: "A program is running in this terminal. Killing the terminal ends it.",
+		/** Kill where the machine can't tell whether a program runs in front of the shell (Windows). */
+		killUnknown: "A program might be running in this terminal. Killing the terminal ends it.",
 		killAct: "Kill",
 		/** A kill the machine didn't carry out: the program may still run. */
 		killRefused: "The machine didn't end the program; it may still run. Try again.",
@@ -97,7 +98,6 @@ export const messages = terminalsPlugin.messages({
 		/** The server's refusals. */
 		restarting: "Terminals are restarting. Try again in a moment.",
 		noKeptTerminals: "This machine can't keep terminals: it needs a newer pi-env daemon.",
-		noWindowsTerminals: "Terminals aren't available on Windows yet.",
 		/** A folder to open at that its machine can't place. */
 		folderMissing: (path: string) => `There is no folder ${path} on this machine.`,
 		notAFolder: (path: string) => `${path} is a file, not a folder.`,

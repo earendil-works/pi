@@ -84,6 +84,8 @@ lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows'
   pi-env's rule: no `XDG_*` variable moves them, and on Windows `LOCALAPPDATA` comes from that machine (its daemon's
   `hello`, [protocol.md](protocol.md)). They belong to no one Pi: a session's id names its folder (a start screen's
   files, its workspace's id), and every Pi working on the machine shares the uploads folder.
+- **The console host** a Windows daemon runs terminals with (`conpty.dll` and `OpenConsole.exe`, embedded in the
+  daemon) is written on first use to `conpty-<content hash>` in the Tools folder, the daemon's own or a deployed one's.
 - **Not in the layout yet:** the coding agent's `~/.pi/agent`.
 - On macOS everything but the settings, logs and caches is one tree, `~/Library/Application Support/Pi/`. Time
   Machine skips `~/Library/Logs` and `~/Library/Caches`.

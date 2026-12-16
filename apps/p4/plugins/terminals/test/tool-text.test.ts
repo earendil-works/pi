@@ -1,5 +1,5 @@
-// What the terminal tools tell the model (`tool-text.ts`): a read is the window and its state, what was left out, the
-// output, and on a timed-out wait what still runs; a full-screen program's screen says so; a capture is the state and
+// What the terminal tools tell the model (`tool-text.ts`): a read is the window and its state (never "at the prompt"
+// where the machine can't tell), what was left out, the output, and on a timed-out wait what still runs; a full-screen program's screen says so; a capture is the state and
 // the screen; a list a line per window (or "No terminals."); a close says which window closed.
 
 import assert from "node:assert/strict";
@@ -26,6 +26,13 @@ describe("a read's text", () => {
 		assert.equal(
 			readText({ ...AT_PROMPT, foreground: "npm", output: "tick 82", skipped: 1200, waited: "timeout" }),
 			"window 1 · running npm\n… 1200 characters left out before this\ntick 82\n(the wait timed out; still running npm)",
+		);
+	});
+
+	it("never says a shell whose machine can't tell what is in front of it is at its prompt", () => {
+		assert.equal(
+			readText({ ...AT_PROMPT, foregroundUnknown: true, output: "C:\\>", waited: "quiet" }),
+			"window 1 · running (this machine can't tell whether a program is in front)\nC:\\>",
 		);
 	});
 

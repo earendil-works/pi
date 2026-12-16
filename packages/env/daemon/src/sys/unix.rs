@@ -351,6 +351,20 @@ pub fn spawn(
     Ok((child, group))
 }
 
+/// Start `program` outside every group of the daemon's, for a process that outlives it (a kept terminal's holder): a
+/// session of its own (`configure`), so neither the daemon's exit nor its killing of what it started reaches it. Its
+/// stdin and stdout are pipes, its stderr the null device; it runs in `/`, which is never removed.
+pub fn spawn_detached(program: &str, args: &[String]) -> io::Result<Child> {
+    let mut command = Command::new(program);
+    command
+        .current_dir("/")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    configure(&mut command, args, &Map::new(), true);
+    command.spawn()
+}
+
 /// Run `on_signal` with the signal on its own thread when `SIGTERM`, `SIGINT` or `SIGHUP` arrives, instead of dying
 /// at once. Call before starting any other thread: threads inherit the blocked signals, so only this one receives
 /// them. Commands reset their signal mask before they run.

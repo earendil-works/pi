@@ -34,7 +34,8 @@ export const catalog = {
 		killTitle: (number: number) => `Terminal ${number} beenden?`,
 		killText: (program: string) =>
 			`In diesem Terminal läuft ${program}. Wird das Terminal beendet, endet auch das Programm.`,
-		killUnknown: "In diesem Terminal läuft ein Programm. Wird das Terminal beendet, endet auch das Programm.",
+		killUnknown:
+			"In diesem Terminal läuft möglicherweise ein Programm. Wird das Terminal beendet, endet auch das Programm.",
 		killAct: "Beenden",
 		killRefused: "Der Rechner hat das Programm nicht beendet; es läuft vielleicht noch. Versuch es noch einmal.",
 		exited: (code: number) => `Mit Code ${code} beendet`,
@@ -75,7 +76,6 @@ export const catalog = {
 		cardOpenTerminal: (window: number) => `Terminal ${window} öffnen`,
 		restarting: "Die Terminals starten neu. Versuche es gleich erneut.",
 		noKeptTerminals: "Dieser Rechner kann keine Terminals halten: Er braucht einen neueren pi-env-Daemon.",
-		noWindowsTerminals: "Terminals gibt es unter Windows noch nicht.",
 		folderMissing: (path: string) => `Auf diesem Rechner gibt es keinen Ordner ${path}.`,
 		notAFolder: (path: string) => `${path} ist eine Datei, kein Ordner.`,
 		folderUnreadable: (path: string, why: string) => `Der Ordner ${path} kann nicht gelesen werden: ${why}`,

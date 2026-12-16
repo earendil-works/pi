@@ -14,7 +14,10 @@ export interface TerminalKeep {
 export interface TerminalOptions {
 	/** Working directory of the program; it must exist. */
 	cwd: string;
-	/** Program and arguments. Default: the user's shell (`SHELL` in `env` or the daemon's environment) as a login shell. */
+	/**
+	 * Program and arguments. Default: the user's shell, on Unix `SHELL` (in `env` or the daemon's environment) as a login
+	 * shell; on Windows OpenSSH's `DefaultShell`, else PowerShell 7 on `PATH`, Windows PowerShell, then `ComSpec`.
+	 */
 	argv?: readonly string[];
 	/** Added to the daemon's environment, or the whole environment with `inheritEnv: false`. Set `TERM` here. */
 	env?: Record<string, string>;
@@ -22,7 +25,7 @@ export interface TerminalOptions {
 	cols: number;
 	rows: number;
 	/**
-	 * Keep the program running when the connection ends (Unix daemons with feature `keptPty`); the terminal's `kept` is
+	 * Keep the program running when the connection ends (daemons with feature `keptPty`); the terminal's `kept` is
 	 * its id.
 	 */
 	keep?: TerminalKeep;
@@ -68,11 +71,15 @@ export interface KeptTerminal {
 	exitCode: number | null;
 }
 
-/** The foreground job of a terminal: its process group id, and its leader's name if the system tells. */
-export interface TerminalForeground {
-	pid: number;
-	name?: string;
-}
+/**
+ * What is in front of a terminal: its program itself (a shell at its prompt), a job the program started (its process
+ * group id, and its leader's name if the system tells), or `unknown` where the system can't tell (Windows, which has no
+ * process groups): a job may be running there.
+ */
+export type TerminalForeground =
+	| { kind: "program" }
+	| { kind: "job"; pid: number; name?: string }
+	| { kind: "unknown" };
 
 /** Where a terminal's request runs, for its follow-up requests. */
 interface TerminalRequest {
@@ -119,7 +126,7 @@ export class RemoteTerminal {
 		}
 	}
 
-	/** Change the size; the program receives `SIGWINCH`. */
+	/** Change the size; the program receives `SIGWINCH` (on Windows, a console buffer size event). */
 	resize(cols: number, rows: number): void {
 		this.#send("ptyResize", { cols, rows });
 	}
@@ -141,15 +148,16 @@ export class RemoteTerminal {
 	}
 
 	/**
-	 * The job in the terminal's foreground when it is not the program itself: what a shell runs, such as an editor.
-	 * Undefined while the program is in front (a shell at its prompt). Rejects once the terminal has ended.
+	 * What is in the terminal's foreground: the program itself, a job it started (what a shell runs, such as an
+	 * editor), or `unknown` (Windows). Rejects once the terminal has ended.
 	 */
-	async foreground(): Promise<TerminalForeground | undefined> {
+	async foreground(): Promise<TerminalForeground> {
 		const { connection, id, session } = this.#request;
 		const reply = await connection.request("ptyForeground", { target: id }, { session });
-		const foreground = reply.json.foreground as { pid: number; name: string | null } | null;
-		if (!foreground) return undefined;
-		return { pid: foreground.pid, ...(foreground.name ? { name: foreground.name } : {}) };
+		// Wire input, as docs/protocol.md has it.
+		const front = reply.json as { kind: "program" | "unknown" } | { kind: "job"; pid: number; name: string | null };
+		if (front.kind !== "job") return { kind: front.kind };
+		return { kind: "job", pid: front.pid, ...(front.name ? { name: front.name } : {}) };
 	}
 
 	#send(op: string, json: Json, payload?: Uint8Array): void {
@@ -161,12 +169,26 @@ export class RemoteTerminal {
 	}
 }
 
-/** Fails with `not_supported` when the daemon was released before kept terminals or runs on Windows. */
+/**
+ * Fails with `not_supported` when the daemon cannot run terminals: a Windows daemon released before them (feature
+ * `pty`; Unix daemons always could).
+ */
+async function requireTerminals(connection: Connection): Promise<void> {
+	const info = await connection.info();
+	if (info.os === "windows" && !info.features?.includes("pty")) {
+		throw new RemoteError({
+			code: "not_supported",
+			message: "The pi-env daemon cannot run terminals on Windows; update it",
+		});
+	}
+}
+
+/** Fails with `not_supported` when the daemon was released before kept terminals (on Windows, before Windows' ones). */
 async function requireKept(connection: Connection): Promise<void> {
 	if (!(await connection.info()).features?.includes("keptPty")) {
 		throw new RemoteError({
 			code: "not_supported",
-			message: "The pi-env daemon cannot keep terminals; update it (or it runs on Windows)",
+			message: "The pi-env daemon cannot keep terminals; update it",
 		});
 	}
 }
@@ -227,11 +249,12 @@ function follow(
 }
 
 /**
- * Start a program in a new pseudo-terminal of the daemon behind `connection`. With `keep`, it fails with
- * `not_supported` when the daemon cannot keep terminals.
+ * Start a program in a new pseudo-terminal of the daemon behind `connection`. Fails with `not_supported` when the
+ * daemon cannot run terminals (a Windows daemon released before them) or, with `keep`, cannot keep them.
  */
 export async function openTerminal(connection: Connection, options: TerminalOptions): Promise<RemoteTerminal> {
 	if (options.keep) await requireKept(connection);
+	else await requireTerminals(connection);
 	const json: Json = {
 		cwd: options.cwd,
 		...(options.argv === undefined ? {} : { argv: options.argv }),

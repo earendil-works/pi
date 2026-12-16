@@ -100,7 +100,10 @@ export const ColorScheme = oneOf("light", "dark");
 /** A terminal's name as it is opened with one: short, one line. */
 export const TerminalName = str({ min: 1, max: 60, pattern: "^[^\\n\\r]+$" });
 
-/** What closing a terminal did: closed, or not yet because a job runs in front of its shell (`program`, if known). */
+/**
+ * What closing a terminal did: closed, or not yet because a job runs in front of its shell (`program`), or may (`""`:
+ * the machine can't tell, as on Windows).
+ */
 export const Closed = union([obj({ kind: lit("closed") }), obj({ kind: lit("busy"), program: str() })]);
 
 /** What closing a terminal did (see `Closed`). */
@@ -174,13 +177,15 @@ export const Waited = oneOf("quiet", "exit", "match", "timeout", "closed");
 
 /**
  * A terminal as the agents' tools answer it: its number, whether its program runs, the job in front of its shell
- * (`foreground`, while one runs), its exit code once ended. Its fields, which the tools' answers share.
+ * (`foreground`, while one runs; `foregroundUnknown` where the machine can't tell), its exit code once ended. Its
+ * fields, which the tools' answers share.
  */
 const WINDOW = {
 	window: int({ min: 1 }),
 	terminal: TerminalId,
 	running: bool(),
 	foreground: opt(str()),
+	foregroundUnknown: opt(lit(true)),
 	exitCode: opt(int()),
 };
 
