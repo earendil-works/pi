@@ -1,8 +1,9 @@
 // Hot swap of each built-in plugin alone (`hotSwapRun` lane `alone`, testing.md "Hot swap"): every facet of a copy of
 // the built-in plugins marked, one plugin applied twice, the others untouched; after each apply every host keeps at
 // most the current and the previous generation of any plugin (an unchanged plugin or the base keeping a reloaded one's
-// values shows only here). One case per built-in plugin, so the runner shards the file by case. Skipped without
+// values shows only here). One case per built-in plugin, one job (about 9 minutes). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// p4-test: heavy (applies with builds, once per built-in plugin: a few at once, scripts/test-plan.ts)
 
 import { readdirSync } from "node:fs";
 import { describe, it } from "node:test";
