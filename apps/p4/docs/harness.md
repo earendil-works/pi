@@ -463,7 +463,11 @@ conversations.
 ### Models and environments
 
 `providers` and `env` come from the providers plugin (`plugins/providers/worker.ts`) and the environments plugin
-(`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). A secret's
+(`plugins/environments/worker.ts`); who chooses is in [sessions.md](sessions.md#models-and-locations). Every model
+request through the harness names Pi Roam: `runtime.ts` opens Durable with `identity: { client: "pi-roam" }` (pi-ai's
+`ClientIdentity`), so its `User-Agent` ends in `pi-roam`. The provider attribution is pi's on purpose (Durable's default,
+`PI_ATTRIBUTION`): OpenRouter groups apps by the origin of `HTTP-Referer` and takes the app's title from
+`X-OpenRouter-Title`, so Roam's requests count in pi's app and leave its name as it is. A secret's
 value never reaches the worker; a login gives it request auth, in memory, for model requests only. A program with
 plain pipes (a stdio MCP server) starts where the agents work through `MachineProcesses` (`/v1/worker/environments`):
 `start(env, options, ctx)` with an environment `OpenHarness.env` just gave; the environments plugin refuses one it did
