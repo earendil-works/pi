@@ -75,6 +75,7 @@ async function page(
 		"./engines.ts": { pageEngines: () => ({}) },
 		"../api/v1/web/code-colors.ts": { CodeTokenizerContext: "CodeTokenizerContext" },
 		"./page-facet.ts": { pageFacet: () => ({}) },
+		"./page-plugins.ts": { pagePluginReports: () => ({ failed: () => {}, started: () => {} }) },
 		"./web-modules.ts": { WEB_MODULES: {} },
 		"./signed-out.tsx": { SignedOut: "SignedOut" },
 		"./too-old.tsx": { TooOld: "TooOld" },
