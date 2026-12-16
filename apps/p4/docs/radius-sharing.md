@@ -260,7 +260,8 @@ Both sides build against this; a change here changes both.
 - **Access report:** `PUT /v1/servers/:serverId/access`, owner bearer, body `{ users: string[], admissions: string[] }`
   (`users`: Radius user IDs as the principals carry them, opaque strings of 1 to 128 characters, not UUIDs;
   `admissions`: UUIDs minted by Radius; at most 1,000 users and 10,000 admissions), whole set; `204` once
-  committed.
+  committed. Radius keeps the set as given, ids it has not recorded from an admit yet included (the report may
+  overtake the answer that admits), so an unknown id never fails a report.
 - **Leaving:** `GET https://<label>.rdtun.com/__leave` clears the cortex cookie and redirects to the shell.
 - **Join link:** `https://<shell>/j/<handle>/<id>.<secret>`; Radius redirects to `<origin><join_prefix><token>`, for
   an account through `/__grant?token=<join grant>&path=<join_prefix><token>`.
