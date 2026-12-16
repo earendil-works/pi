@@ -211,7 +211,7 @@ The contracts' names (each described in its section):
 | secrets | `FileVaultKind`, `messages`, `VaultRecovery`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `Sealed`, `secretError`, `Secrets`, `valueDamaged`, `valueUnavailable`, `VaultBackend`, `VaultBackends`, `withSecret` |  | `RecoveryKeyRow` |
 | shell-env |  | `ProgramFailed`, `ProgramFailure`, `ProgramOptions`, `ProgramOutput`, `ProgramTexts`, `runProgram`, `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
 | sessions | `AddAgent`, `AddAgentInput`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentKindV4`, `AgentKindV5`, `AgentThingId`, `Compact`, `COMPACT_COMMAND`, `CompactionOrNull`, `CompactionSettings`, `ConversationChoice`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationChoice`, `LocationChoiceInput`, `LocationChoiceInputOrNull`, `LocationChoiceOrNull`, `LocationInputOrNull`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `Returned`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionDefaultsKindV1`, `SessionHere`, `SessionMention`, `SessionPresence`, `SessionStart`, `SessionSubject`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `SubagentRow`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `emptyQueue`, `PlaceInput`, `placeOf`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `LocationPickerValue`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
-| sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns`, `signInOf` | `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
+| sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns`, `signInOf` | `RelayedIdentities`, `RelayedIdentity`, `RelayedIdentitySource`, `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
 | ssh | `KeyFacts`, `messages`, `SecretHandle`, `SignInChoice`, `SignInView`, `SshAddress`, `SshHost`, `SshHostId`, `SshHostInput`, `SshHostKey`, `SshHostKeys`, `SshHostName` |  |  |  |
 | subagents | `messages`, `SubagentToolsId`, `SubagentToolsKind` |  |  | `SubagentsBar`, `SubagentTitle` |
 | terminals | `messages`, `TerminalId` |  |  | `TerminalsPane` |
@@ -4551,8 +4551,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   sign the page in again whenever it shows signed out) the page offers no Sign out of its own sign-in: not in this
   browser's row, not in the modal route, not as a command; the other rows keep theirs. **Signing out** is `signOut(ctx)` (`/v1/web/sign-in`): a `POST` to
   `SIGN_OUT_PATH` (`/_p4/sign-out`), authenticated as every route that needs a principal is (Chord's 401 without one),
-  ends the sign-in it is authenticated as and answers 204 (also when a request just before ended it); then the page
-  forgets its token, only while it is still the one stored, and loads again: signed out, or, when another tab stored
+  ends the sign-in it is authenticated as and answers 204 (also when a request just before ended it; on a request a
+  relay with identities verified, `RelayedIdentities` below, 200 `{ leave }`, the relay's path the page goes to instead
+  of loading again, since the relay's own sign-in would sign it in again); then the page forgets its token, only while it is still the one stored, and loads again: signed out, or, when another tab stored
   another sign-in meanwhile, signed in with that one (whoever it signs in, another person included). The sign-in it ends
   is the one the page started with (its link's; the page keeps that token in this tab's `sessionStorage`), never
   whatever the origin's storage holds at the click: another tab may have stored another token, or none. It goes over
@@ -4590,8 +4591,17 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `complete({ provider, subject, name, makes, groups?, label, kind })` maps the identity to its person (making one for a
   new subject when `makes` is `"person"`), replaces the provider's groups of that person, and issues a sign-in, ended
   again when a removal took the person meanwhile; `identify` maps an identity to a person the provider knows (the
-  owner's), `revokeIdentity` ends its sign-ins. `SignInProviders` holds one value per provider (its name, title and
-  routes), served under `/_p4/sign-in/<name>/` (a base path, as `/_p4/sign-out` is), public. The `owner` provider is
+  owner's), `revokeIdentity` ends its sign-ins; `identities.ofProvider({ provider })` lists one provider's identities,
+  each with its person, live (version 3). `SignInProviders` holds one value per provider (its name, title and
+  routes), served under `/_p4/sign-in/<name>/` (a base path, as `/_p4/sign-out` is), public. `RelayedIdentities`
+  (`/v1/server/sign-in`, one value per relay by its name, `radius-sharing.md`) says who stands behind a request a relay
+  (Chord's `HttpRelay`) verified: the owner, an identity (`provider`, `subject`) or one that may only join
+  (`RelayedIdentity`), with the name of the relay's sign-in route and the path a page signed out leaves to
+  (`RelayedIdentitySource`). On such a request a token is honoured only when its sign-in is of that identity (Rule 2;
+  a relay with no identities, and a request not relayed, keep every token); the route (`/_p4/sign-in/<route>/`, its
+  page and the page's post, refused to anything else) signs in the owner as the machine's owner, an identity as the
+  person who has it when they have a role (`RolePersons { workspace }`, `/v1/server`: the persons with a role at a
+  live place at or below the workspace, or the owner flag, live; computed only while held), and answers anyone else known or not 403 `{ refused: "no-access", owner }`. The `owner` provider is
   built in: `p4` asks the server for a one-time owner link (10 minutes, a fresh one drops the previous) over the data
   directory's socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts that user); the
   link's page posts the fragment's token, which never reaches a server log.
@@ -5618,18 +5628,22 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   principal and organization, `RadiusAccess`; Radius derives the Pi's origin from them). Channels go to p4 on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
   the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL`
   for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the
-  owner's channels (principal id and organization) to p4's own page are opened; members, guests, streams and Pi
-  clients' channels are refused (1008). A channel naming one of This device's forwards (the ports plugin's, below)
+  owner's channels (principal id and organization) and Radius users' (of any organization; a user's join grant, guests,
+  joiners, service accounts, streams and Pi clients' channels are refused, 1008) to p4's own page are opened, each
+  marked with its principal. A channel naming one of This device's forwards (the ports plugin's, below)
   goes to its program on `localhost:<port>` as pi-env's forward proxy sends a Radius machine's (never p4's own port):
   the owner's to any forward, no principal's only to a public one, anything else answered as unknown (404, 1008). The
   relay's upgrade answer names the forward origins' templates (`x-radius-forward-origin`,
   `x-radius-public-forward-origin`, a literal `{forward}`), which p4 fills with a forward's id. The `radius` sign-in provider (`/_p4/sign-in/radius/`, where the shell
-  sends a signed-out frame) checks the relayed principal against the registration and issues a sign-in directly for
-  the machine's owner (`SignIns.issue`, provider `pi.radius.remote-owner`). It does not map that principal to a person
-  in the roster. Previously issued sign-ins still work. When a verified roster includes the subject again, it can
-  repair an old owner mapping without replacing the enrolled person. Turning the switch off, signing out or another
-  account's sign-in closes the link; Radius has no way for a Pi to remove its registration (it drops a Pi offline for
-  30 days).
+  sends a signed-out frame) is the sign-in plugin's route of the plugin's `RelayedIdentities` (`remote-identities.ts`):
+  the owner as the machine's owner (identity `("pi.radius.remote-owner", <principal id>)`, not mapped to a person in
+  the roster; when a verified roster includes the subject again, it can repair an old owner mapping without replacing
+  the enrolled person), a Radius user as the person with their roster identity (`("radius", <user id>)`,
+  `radius:<gateway>` for another gateway) when they have a role. While the link is kept the plugin reports who may
+  reach the Pi (`PUT /v1/servers/<server id>/access`, `access-report.ts`: the roster identities with a role, the
+  owner's left out) at every connect and change; a failure is logged and repaired by the next. Turning the switch off
+  reports no one first; it, signing out or another account's sign-in closes the link; Radius has no way for a Pi to
+  remove its registration (it drops a Pi offline for 30 days). Signing out through Radius leaves through `/__leave`.
 - **Backup separation:** ordinary Chord backup carries records, recovery metadata, authenticated ciphertext and key
   fingerprints, but no keys. Restoring saved secrets requires the original keys. Keep a file vault's recovery key or
   keep the original Keychain items readable by the macOS account that runs the restored Pi. A backup during migration

@@ -4,13 +4,15 @@
 // how many. Whole and live: one of the World's Pi-wide lists, asked again by any change of role rows, presence, names
 // (persons made, renamed or gone) or workspaces (`world.ts`). Read from the caches: one pass over the persons and keyed
 // reads of each one's rows, no walk of anything else. One person's every row (`PersonRoles`, an owner's sheet of
-// them): the same rows, keyed by where each is set; their groups are `Person.groups`.
-import type { PersonId, ThingOrWorkspaceId } from "@earendil-works/p4/v1";
+// them): the same rows, keyed by where each is set; their groups are `Person.groups`. The persons with a role at or
+// below a workspace (`RolePersons`, server code): from the same rows, a group's counted for its members.
+import type { GroupId, PartyKey, PersonId, ThingOrWorkspaceId, WorkspaceId } from "@earendil-works/p4/v1";
 import { asThing, asWorkspace, type Caller, partyKey } from "./contract.ts";
 import { comparePersonRoles } from "./fold.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { PersonRoleRow, PiPersonRow } from "./lists.ts";
 import { enrollmentPlugin } from "./people.ts";
+import { NO_PARENT } from "./tables.ts";
 import { isLive } from "./tree.ts";
 import type { Computed } from "./world-rows.ts";
 
@@ -43,6 +45,57 @@ export function allPeople(r: ListReads, _source: AllPeopleSource): Computed<PiPe
 	}
 	// Not patched by key: asked again whole (`world.ts`).
 	return { rows, rowOf: () => undefined };
+}
+
+/**
+ * The persons who have a role at a live place at or below workspace `root`, by id (`RolePersons`): a role row giving a
+ * rung there (on a workspace or on a thing) naming them or a group they are in, or the owner flag (an owner reaches
+ * every place). Every person and group is read once.
+ */
+export function rolePersons(r: ListReads, root: WorkspaceId): PersonId[] {
+	const persons: PersonId[] = [];
+	// Whether a group has a row at a live place, by group: a group's members share it.
+	const groups = new Map<GroupId, boolean>();
+	const groupPlaced = (group: GroupId): boolean => {
+		let placed = groups.get(group);
+		if (placed === undefined) {
+			placed = hasPlacedRow(r, partyKey({ kind: "group", group }), root);
+			groups.set(group, placed);
+		}
+		return placed;
+	};
+	const inPlacedGroup = (person: PersonId): boolean => {
+		for (const { group } of r.c.groupMembers.index("byPerson").get(person).values())
+			if (groupPlaced(group)) return true;
+		return false;
+	};
+	for (const { person, owner } of r.c.persons.rows()) {
+		if (owner === 1 || hasPlacedRow(r, partyKey({ kind: "person", person }), root) || inPlacedGroup(person))
+			persons.push(person);
+	}
+	return persons.sort();
+}
+
+/**
+ * Whether party `key` has a role row giving a rung at a live place at or below `root` (index `byParty`); a `none` row
+ * gives none.
+ */
+function hasPlacedRow(r: ListReads, key: PartyKey, root: WorkspaceId): boolean {
+	for (const { at, role } of r.c.roles.index("byParty").get(key).values()) {
+		if (role === "none") continue;
+		const placed = placeOf(r, at);
+		if (placed !== undefined && isAtOrBelow(r, placed.workspace, root)) return true;
+	}
+	return false;
+}
+
+/** Whether live workspace `workspace` is `root` or below it: a walk up its parents. */
+function isAtOrBelow(r: ListReads, workspace: WorkspaceId, root: WorkspaceId): boolean {
+	for (let at = workspace; at !== NO_PARENT; ) {
+		if (at === root) return true;
+		at = r.c.workspaces.get({ workspace: at })?.parent ?? NO_PARENT;
+	}
+	return false;
 }
 
 /** The role rows naming `person` at live places, each with where it is set (index `byParty`). */

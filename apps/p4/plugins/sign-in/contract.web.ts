@@ -2,7 +2,8 @@
 // It ends the sign-in this page started with (kept in this tab's `PAGE_SIGN_IN_STORAGE`), not what the origin's storage
 // keeps now: another tab may have kept a new token since, or forgotten it. The sign-in ends on the server first, over
 // HTTP (ending it closes the page's link, so an answer over that link would be lost); then the page forgets its token,
-// only while it is still the one kept. A 401 is as good as ended. Browser only.
+// only while it is still the one kept. A 401 is as good as ended. An answer naming where to leave to (a relay's path,
+// `sign-out.ts`) is followed instead of a reload. Browser only.
 
 import {
 	type Context,
@@ -16,11 +17,12 @@ import { signInOf } from "./contract.ts";
 
 /**
  * Ends the page's sign-in on the server, then forgets its token (unless another tab kept a new one) and loads the page
- * signed out. Rejects, the page still signed in, with Chord's `forbidden` when the server refuses to end it (a
+ * signed out, or the path the server names to leave by. Rejects, the page still signed in, with Chord's `forbidden` when the server refuses to end it (a
  * sign-in another authenticator issued), else with an error when the server could not be reached or failed.
  */
 export async function signOut(context: Context): Promise<void> {
 	const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);
+	let leave: string | undefined;
 	if (token !== null) {
 		const response = await fetch(SIGN_OUT_PATH, {
 			method: "POST",
@@ -29,9 +31,18 @@ export async function signOut(context: Context): Promise<void> {
 		});
 		if (response.status === 403) throw forbidden("p4: the server can't end this sign-in");
 		if (!response.ok && response.status !== 401) throw new Error(`p4: signing out failed (${response.status})`);
+		if (response.status === 200) leave = leaveOf(await response.json().catch(() => undefined));
 		forgetSignIn(token);
 	}
-	location.reload();
+	if (leave === undefined) location.reload();
+	else location.assign(leave);
+}
+
+/** The path a sign-out's answer names to leave by: a path on this origin only (no other origin, at a trust boundary). */
+function leaveOf(answer: unknown): string | undefined {
+	const leave = (answer as { readonly leave?: unknown } | undefined)?.leave;
+	// `//` and `/\` start another origin's address.
+	return typeof leave === "string" && /^\/(?![/\\])/.test(leave) ? leave : undefined;
 }
 
 /**

@@ -1,0 +1,185 @@
+// The relays' identities (`RelayedIdentities`, target §10): who stands behind a request a relay verified, and the
+// relay's sign-in route that signs that person in. p4's page starts only with a sign-in token in its origin's storage,
+// and a relay may carry no cookie, so the route's page posts back to it and keeps the token the answer brings.
+//
+// The route signs in the owner as the machine's owner; an identity as the person who has it (made by its provider
+// before: the route makes no one), when they have a role (`RolePersons`); anything else is refused, a known identity
+// without a role told whom to ask. A joining identity is the invite page's alone.
+
+import {
+	type Ctx,
+	type FacetHost,
+	keyedEntries,
+	type P4Principal,
+	PI_WORKSPACE,
+	SIGN_IN_STORAGE,
+	until,
+} from "@earendil-works/p4/v1";
+import { type HttpRequest, type HttpResponse, People, RolePersons } from "@earendil-works/p4/v1/server";
+import { browserLabel } from "./browser-label.ts";
+import {
+	RelayedIdentities,
+	type RelayedIdentity,
+	type RelayedIdentitySource,
+	SIGN_IN_PREFIX,
+	SignInFlow,
+	type SignInRoute,
+	SignIns,
+} from "./contract.server.ts";
+import { messages } from "./messages.ts";
+
+/**
+ * What stands behind a request as the relays say: no relay with identities verified it (`unrelayed`), or one did
+ * (`relayed`), with the identity it names (`undefined`: no one).
+ */
+export type Relayed =
+	| { readonly kind: "unrelayed" }
+	| {
+			readonly kind: "relayed";
+			readonly source: RelayedIdentitySource;
+			readonly identity: RelayedIdentity | undefined;
+	  };
+
+/** Serves `RelayedIdentities` on `host`: one source per relay, a second of one relay reported, the first kept. */
+export function serveRelayed(host: FacetHost<P4Principal>): void {
+	host.serve(RelayedIdentities, {
+		compose: (table, { report }) => {
+			const byRelay = keyedEntries(table, (source) => ({ [source.relay]: source }), report);
+			return new Map([...byRelay].map(([relay, { value }]) => [relay, value] as const));
+		},
+	});
+}
+
+/** What `relays` (the registry's value) say stands behind `request` (see `Relayed`). */
+export function relayedOf(relays: ReadonlyMap<string, RelayedIdentitySource>, request: HttpRequest): Relayed {
+	if (request.provenance.kind !== "relayed") return UNRELAYED;
+	const source = relays.get(request.provenance.relay);
+	return source === undefined ? UNRELAYED : { kind: "relayed", source, identity: source.identityOf(request) };
+}
+
+const UNRELAYED: Relayed = { kind: "unrelayed" };
+
+/**
+ * Route `key` (`"<METHOD> <path>"`) of the relay in `relays` whose route is named `name`: its page (`GET /`) or the
+ * page's post (`POST /`), which signs in (see the file's head); `undefined` for any other.
+ */
+export function relayedRoute(
+	relays: ReadonlyMap<string, RelayedIdentitySource>,
+	name: string,
+	key: string,
+): SignInRoute | undefined {
+	for (const source of relays.values()) {
+		if (source.route !== name) continue;
+		if (key === "GET /") return async (request) => pageOf(source, request);
+		if (key === "POST /") return (request, ctx) => signIn(source, request, ctx);
+	}
+	return undefined;
+}
+
+/** The page's headers: never cached (its answer depends on who the relay says is asking). */
+const NO_STORE = { "Cache-Control": "no-store" } as const;
+
+/** Who relay `source` says stands behind `request`, when it verified it and names one who may sign in here. */
+function identityOf(source: RelayedIdentitySource, request: HttpRequest): RelayedIdentity | undefined {
+	if (request.provenance.kind !== "relayed" || request.provenance.relay !== source.relay) return undefined;
+	const identity = source.identityOf(request);
+	return identity?.kind === "joining" ? undefined : identity;
+}
+
+/** The route's page for `request`: refused (403) unless `source` names someone who may sign in here. */
+function pageOf(source: RelayedIdentitySource, request: HttpRequest): HttpResponse {
+	return identityOf(source, request) === undefined
+		? { kind: "error", status: 403 }
+		: { kind: "html", body: page(`${SIGN_IN_PREFIX}${source.route}/`, request.nonce), headers: NO_STORE };
+}
+
+/**
+ * The page's post: a sign-in of whom `source` names behind `request`, its token; no one known with a role is told
+ * whom to ask (403 `no-access` with the owner's name); anyone else is refused (403).
+ */
+async function signIn(source: RelayedIdentitySource, request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
+	const identity = identityOf(source, request);
+	if (identity === undefined) return { kind: "error", status: 403 };
+	const label = browserLabel(request.headers.get("user-agent"));
+	const token =
+		identity.kind === "owner" ? await ownerSignIn(identity, label, ctx) : await identitySignIn(identity, label, ctx);
+	if (token !== undefined) return { kind: "json", value: { token, open: "/" }, headers: NO_STORE };
+	const owner = await (await ctx.get(People, {})).owner({}, ctx);
+	return { kind: "json", status: 403, value: { refused: "no-access", owner: owner.name }, headers: NO_STORE };
+}
+
+/**
+ * A sign-in of the machine's owner as relayed identity `identity`: its token. The owner is never removed, so the
+ * identity needs no person of its own.
+ */
+async function ownerSignIn(identity: RelayedIdentity, label: string, ctx: Ctx): Promise<string> {
+	const owner = await (await ctx.get(People, {})).owner({}, ctx);
+	const { provider, subject } = identity;
+	const { token } = await (await ctx.get(SignIns, {})).issue(
+		{ ...owner, provider, subject, label, kind: "browser" },
+		ctx,
+	);
+	return token;
+}
+
+/**
+ * A sign-in of the person who has identity `identity`, when they have a role (`RolePersons`, held for this sign-in
+ * alone: nothing computes it between sign-ins): its token, or `undefined` (no such person, or no role: a sign-in made
+ * meanwhile is ended at once).
+ */
+async function identitySignIn(identity: RelayedIdentity, label: string, ctx: Ctx): Promise<string | undefined> {
+	const { provider, subject } = identity;
+	const done = await (await ctx.get(SignInFlow, {})).complete(
+		{ provider, subject, name: subject, makes: "none", label, kind: "browser" },
+		ctx,
+	);
+	if (done.kind !== "signed-in") return undefined;
+	const roles = await ctx.get(RolePersons, { workspace: PI_WORKSPACE });
+	const now = await until(roles.persons, () => true, ctx);
+	if (now.includes(done.person)) return done.issued.token;
+	await (await ctx.get(SignIns, {})).revoke({ person: done.person, signIn: done.issued.signIn }, ctx);
+	return undefined;
+}
+
+/** The stylesheets of p4's pages the page links (the base serves them at stable paths): Niphra Sans, the tokens. */
+const STYLESHEETS = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
+
+/** Where the owner's name goes in the no-access words: a text no name or translation holds. */
+const SLOT = "\u0000";
+
+/**
+ * The route's page at `path`: "Signing in…" while its script (the response's `nonce`) posts to the route, keeps the
+ * token the answer brings and opens the held route directly, saving a page load and a second connection; no access
+ * says whom to ask, another failure says to reload. In English (the first catalog): no server-made page picks a
+ * language yet.
+ */
+function page(path: string, nonce: string): string {
+	return [
+		"<!doctype html>",
+		'<html lang="en">',
+		'<meta charset="utf-8">',
+		'<meta name="viewport" content="width=device-width, initial-scale=1">',
+		"<title>Pi</title>",
+		`<p id=status>${messages("signingIn")}</p>`,
+		`<script nonce="${nonce}">`,
+		"const status = document.getElementById('status');",
+		`fetch(${JSON.stringify(path)}, { method: 'POST' })`,
+		"  .then((r) => (r.ok || r.status === 403 ? r.json().catch(() => undefined) : undefined), () => undefined)",
+		"  .then((answer) => {",
+		`    if (typeof answer?.token === 'string') { localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, answer.token);`,
+		// A fragment is untrusted. Keep the origin fixed and take only a path and query that round-trip unchanged
+		// (no dot segments, backslashes or fragment), never a protocol-relative URL or a service route like sign-in.
+		"      const route = new URLSearchParams(location.hash.slice(1)).get('route');",
+		"      if (route?.startsWith('/') && route.length <= 2048 && !route.startsWith('//') && !route.startsWith('/_')) {",
+		"        const url = new URL(location.origin + route);",
+		"        if (url.pathname + url.search === route) { location.replace(url.href); return; }",
+		"      }",
+		"      location.replace(answer.open); return; }",
+		"    if (answer?.refused === 'no-access' && typeof answer.owner === 'string') {",
+		`      status.textContent = ${JSON.stringify(messages("noAccess", SLOT))}.split('\\u0000').join(answer.owner); return; }`,
+		`    status.textContent = ${JSON.stringify(messages("relayedSignInFailed"))}; });`,
+		"</script>",
+		// Start the post without waiting for either stylesheet over the relay.
+		...STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
+	].join("\n");
+}

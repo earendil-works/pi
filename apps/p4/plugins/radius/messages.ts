@@ -129,8 +129,6 @@ export const messages = radiusPlugin.messages({
 		remoteRateLimited: "This Pi tried to reach Radius too often. It tries again in a minute.",
 		remoteLost: "This Pi lost its connection to Radius. It tries again.",
 		remoteSignIn: "Radius",
-		remoteSigningIn: "Signing in…",
-		remoteSignInFailed: "Radius couldn't sign you in to this Pi. Reload to try again.",
 		// This device's port forwards, carried on the link.
 		forwardsSignedOut:
 			"This Pi isn't signed in to Radius, so it can't forward ports. An owner signs it in at Settings → Radius.",

@@ -56,6 +56,38 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/owner.test.ts`],
 		fails: "a refused owner link names the person still signed in",
 	},
+	{
+		rule: "a token on a relayed request is honoured only under the identity its sign-in is of",
+		file: `${S}/sign-ins.ts`,
+		find: "return identity !== undefined && identity.provider === signedIn.provider && identity.subject === signedIn.subject;",
+		replace: "return true;",
+		tests: [`${S}/test/relayed.test.ts`],
+		fails: "the owner's token under Cy's identity",
+	},
+	{
+		rule: "a relay's route signs in only a person with a role",
+		file: `${S}/relayed.ts`,
+		find: "if (now.includes(done.person)) return done.issued.token;",
+		replace: "return done.issued.token;",
+		tests: [`${S}/test/relayed.test.ts`],
+		fails: "status: 200",
+	},
+	{
+		rule: "a joining identity does not sign in at a relay's route",
+		file: `${S}/relayed.ts`,
+		find: 'return identity?.kind === "joining" ? undefined : identity;',
+		replace: "return identity;",
+		tests: [`${S}/test/relayed.test.ts`],
+		fails: '"identity":"joining"',
+	},
+	{
+		rule: "signing out through a relay with identities names where the page leaves to",
+		file: `${S}/sign-out.ts`,
+		find: 'if (relayed.kind === "relayed") return { kind: "json", value: { leave: relayed.source.leave } };',
+		replace: "",
+		tests: [`${S}/test/relayed.test.ts`],
+		fails: "204 !== 200",
+	},
 ];
 
 await mutate(MUTATIONS);

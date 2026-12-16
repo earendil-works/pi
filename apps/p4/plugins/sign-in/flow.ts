@@ -65,6 +65,17 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 		const personOf = async (provider: string, subject: string, ctx: Ctx<P4Principal>) =>
 			self.tx(async (tx) => (await tx.get(identities, { provider, subject }))?.person, ctx);
 		return {
+			identities: self.queries(
+				identities,
+				{ map: ({ provider, subject, person }) => ({ provider, subject, person }) },
+				{
+					// The key, one provider's range.
+					ofProvider: ({ provider }: { provider: string }) =>
+						query(Identities)
+							.where((r) => eq(r.provider, provider))
+							.orderBy((r) => r.subject, "asc"),
+				},
+			),
 			complete: ({ provider, subject, name, makes, groups, label, kind }, ctx) =>
 				one(`${provider}\n${subject}`, async () => {
 					const mapped = await personOf(provider, subject, ctx);

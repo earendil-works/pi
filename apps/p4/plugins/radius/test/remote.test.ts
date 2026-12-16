@@ -5,19 +5,30 @@
 // reconnects, a restart and a reload of the plugin, a new one made for another account; `radius-status` names it from
 // the first link on, also once the switch is off; each connect has a fresh bearer. The Pi's addresses the relay names
 // are its public addresses while remote access is on: invite links start at its join URL, also after a restart before
-// the link is up; turned off, they are the Pi's own again.
+// the link is up; turned off, they are the Pi's own again. Who may reach the Pi is reported at every connect and
+// change (the roster identities with a role, the owner's left out), no one once turned off; a failed report is logged
+// and repaired by the next change.
 
 import assert from "node:assert/strict";
 import { hostname } from "node:os";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, INVITE_PATH, until, Workspace, withTicks } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	INVITE_PATH,
+	type PersonId,
+	until,
+	Workspace,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { ServerCommands, Things } from "@earendil-works/p4/v1/server";
-import { owner, person, within } from "@earendil-works/p4/v1/testing";
+import { SignInFlow } from "@earendil-works/p4/v1/server/sign-in";
+import { ids, owner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
-import { type FakeRelay, JOIN_URL, SHELL, startRelay } from "./fake-relay.ts";
+import { rosterProvider } from "../remote-identities.ts";
+import { type FakeRelay, JOIN_URL, OWNER, SHELL, startRelay } from "./fake-relay.ts";
 import { RADIUS_BUILT_INS } from "./radius-world.ts";
 import { managing, type RemoteWorld, remoteWorld, serverOf } from "./remote-world.ts";
 
@@ -166,6 +177,104 @@ describe("the Pi's addresses at Radius", () => {
 		w.relay.refusing = { status: 403 };
 		w.t = await w.t.restart(context);
 		assert.ok((await invite()).startsWith(`${JOIN_URL}/`), "the join URL kept");
+	});
+});
+
+describe("the access report", () => {
+	eachCase();
+
+	/**
+	 * Enrolls a person for each `[subject, name]` with that roster identity (the fake gateway's provider), in a scope of
+	 * its own (the plugin's roster sync of the organization would take them out again); their ids by subject.
+	 */
+	async function enroll(members: readonly (readonly [string, string])[]): Promise<Map<string, PersonId>> {
+		const flow = await w.t.host.get(SignInFlow, {}, context);
+		const provider = rosterProvider(w.relay.gateway);
+		const source = { plugin: ids.plugin("pi.radius"), provider, scope: "test-roster" };
+		await flow.syncPeople({ source, members: members.map(([subject, name]) => ({ subject, name })) }, context);
+		const store = await thingsStore(w.t.host, context);
+		const persons = await store.persons(context);
+		return new Map(members.map(([subject, name]) => [subject, persons.find((row) => row.name === name)!.person]));
+	}
+
+	/** Gives `person` role `role` at Pi (`undefined`: takes it). */
+	async function roleAtPi(person: PersonId, role: "viewer" | "editor" | undefined): Promise<void> {
+		const store = await thingsStore(w.t.host, context);
+		const party = { kind: "person", person } as const;
+		if (role === undefined) {
+			await store.unsetRole({ workspace: store.pi, party }, context);
+			return;
+		}
+		const by = { kind: "person", person: (await owner(w.t, context)).person } as const;
+		await store.setRole({ workspace: store.pi, party, role, source: by, by }, context);
+	}
+
+	it("names the roster identities with a role, the owner's left out, at each connect and each change (slow)", async () => {
+		const people = await enroll([
+			["usr_ada", "Ada"],
+			["usr_bob", "Bob"],
+			[OWNER.id, "The owner's roster identity"],
+		]);
+		await roleAtPi(people.get("usr_ada")!, "viewer");
+		await roleAtPi(people.get(OWNER.id)!, "viewer");
+		await w.online();
+		const server = serverOf((await w.relay.attempt(0)).url);
+		const first = await w.relay.report(0);
+		assert.deepEqual(
+			first,
+			{ server, bearer: first.bearer, users: ["usr_ada"], admissions: [] },
+			"reported: the identities with a role but the owner's",
+		);
+		assert.ok(w.relay.oauth.valid.has(first.bearer), "the sign-in's bearer");
+		const changed = (users: readonly string[]) =>
+			eventually(
+				() => w.relay.reports.at(-1)!.users,
+				(now) => now.length === users.length && now.every((id, at) => id === users[at]),
+			);
+		await roleAtPi(people.get("usr_bob")!, "viewer");
+		await changed(["usr_ada", "usr_bob"]);
+		// Another role of one who had one: the same people, no report.
+		await roleAtPi(people.get("usr_ada")!, "editor");
+		await roleAtPi(people.get("usr_bob")!, undefined);
+		await changed(["usr_ada"]);
+		assert.deepEqual(
+			w.relay.reports.map(({ users }) => users),
+			[["usr_ada"], ["usr_ada", "usr_bob"], ["usr_ada"]],
+			"one report per change of the set",
+		);
+		// A reconnect waits out RETRY_MIN_MS (1 s).
+		w.relay.drop();
+		const again = await w.relay.report(3);
+		assert.deepEqual([again.server, again.users, again.admissions], [server, ["usr_ada"], []], "after a reconnect");
+	});
+
+	it("names no one once turned off", async () => {
+		const people = await enroll([["usr_ada", "Ada"]]);
+		await roleAtPi(people.get("usr_ada")!, "viewer");
+		await w.online();
+		assert.deepEqual((await w.relay.report(0)).users, ["usr_ada"]);
+		await w.setRemote(false);
+		const off = await w.relay.report(1);
+		assert.deepEqual([off.users, off.admissions], [[], []]);
+	});
+
+	it("logs a failed report and repairs it with the next change", async (t) => {
+		const logged = t.mock.method(console, "error", () => {});
+		const people = await enroll([
+			["usr_ada", "Ada"],
+			["usr_bob", "Bob"],
+		]);
+		await roleAtPi(people.get("usr_ada")!, "viewer");
+		w.relay.reportStatus = 500;
+		await w.online();
+		await w.relay.report(0);
+		const failed = () =>
+			logged.mock.calls.filter(({ arguments: [line] }) => String(line).includes("reporting who may reach this Pi"));
+		await eventually(failed, (calls) => calls.length > 0);
+		assert.equal(failed().length, 1);
+		w.relay.reportStatus = 204;
+		await roleAtPi(people.get("usr_bob")!, "viewer");
+		assert.deepEqual((await w.relay.report(1)).users, ["usr_ada", "usr_bob"]);
 	});
 });
 

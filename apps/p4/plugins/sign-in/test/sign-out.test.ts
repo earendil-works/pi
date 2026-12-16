@@ -98,7 +98,14 @@ function foreignAuthenticator(token: string, principal: P4Principal): PluginFace
 /** A request as the HTTP component hands it to the authenticators and the route (the fields they read). */
 function asHttp(sent: Request): HttpRequest {
 	const url = new URL(sent.url);
-	return { method: sent.method, path: url.pathname, query: url.searchParams, headers: sent.headers } as HttpRequest;
+	const provenance = { kind: "local" } as const;
+	return {
+		method: sent.method,
+		path: url.pathname,
+		query: url.searchParams,
+		headers: sent.headers,
+		provenance,
+	} as HttpRequest;
 }
 
 /** The principal `w`'s authenticators sign `sent` in as, asked in order as the HTTP component asks them. */

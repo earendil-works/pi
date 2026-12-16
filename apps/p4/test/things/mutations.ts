@@ -8441,6 +8441,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/things/plugin-info-object.test.ts"],
 		fails: "an agent refused",
 	},
+	{
+		rule: "a group's role counts for its members among the persons with a role",
+		file: "src/things/all-people.ts",
+		find: " || inPlacedGroup(person))",
+		replace: ")",
+		tests: ["test/things/role-persons.test.ts"],
+		fails: "the group's member",
+	},
+	{
+		rule: "a none row gives no role among the persons with a role",
+		file: "src/things/all-people.ts",
+		find: 'if (role === "none") continue;',
+		replace: "",
+		tests: ["test/things/role-persons.test.ts"],
+		fails: "no row for the group yet",
+	},
 ];
 
 await mutate(MUTATIONS);

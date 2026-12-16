@@ -131,13 +131,17 @@ const Completed = union([
  * subject) to a person (making one for a new subject with `makes: "person"`, refusing it with `"none"`), replaces the
  * provider's groups of that person when it names them, and issues a sign-in; `identify` maps an identity to a person
  * the provider already knows (the owner link's: the machine's owner); `revokeIdentity` ends every sign-in of an
- * identity.
+ * identity; `identities` lists them.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins.
-	version: 2,
+	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities`.
+	version: 3,
 	params: {},
 	members: {
+		/** The identities, each with its person: `ofProvider`, one provider's, by subject (the table's key). */
+		identities: queries(obj({ provider: str(), subject: str(), person: PersonId }), {
+			ofProvider: obj({ provider: str() }),
+		}),
 		complete: method(
 			obj({
 				provider: str({ min: 1 }),
@@ -180,3 +184,35 @@ export type SignInProvider = {
 export const SignInProviders = signInPlugin.registry<SignInProvider, ReadonlyMap<string, SignInProvider>>("providers", {
 	version: 1,
 });
+
+/**
+ * Who stands behind a request a relay verified, as a relay names them: the Pi's owner (signed in as the machine's
+ * owner, as identity `provider`, `subject`); an identity (`provider`, `subject`), signed in as the person who has it;
+ * or an identity that may only join (`joining`: allowed the invite page alone, which redeems for it).
+ */
+export type RelayedIdentity =
+	| { readonly kind: "owner"; readonly provider: string; readonly subject: string }
+	| { readonly kind: "identity"; readonly provider: string; readonly subject: string }
+	| { readonly kind: "joining"; readonly provider: string; readonly subject: string };
+
+/**
+ * One relay's identities: the relay (Chord's provenance name of the requests it verified), the name of its sign-in
+ * route (`/_p4/sign-in/<route>/`, where a page signs in the person behind its request), the path on the request's
+ * origin a page signed out goes to (`leave`), and who stands behind a request it verified (`undefined`: no one).
+ */
+export type RelayedIdentitySource = {
+	readonly relay: string;
+	readonly route: string;
+	readonly leave: string;
+	identityOf(request: HttpRequest): RelayedIdentity | undefined;
+};
+
+/**
+ * The relays' identities by relay (target §10, Rule 2): on a request one verified, a sign-in token is honoured only
+ * when its sign-in is of the identity it names; its route signs that identity's person in. A second of one relay is
+ * reported, the first kept.
+ */
+export const RelayedIdentities = signInPlugin.registry<
+	RelayedIdentitySource,
+	ReadonlyMap<string, RelayedIdentitySource>
+>("relayed-identities", { version: 1 });

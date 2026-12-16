@@ -457,8 +457,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Sign out ends the sign-in the page started with",
 		file: "plugins/sign-in/contract.web.ts",
-		find: "const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);\n\tif (token !== null) {",
-		replace: "const token = localStorage.getItem(SIGN_IN_STORAGE);\n\tif (token !== null) {",
+		find: "const token = sessionStorage.getItem(PAGE_SIGN_IN_STORAGE);\n\tlet leave",
+		replace: "const token = localStorage.getItem(SIGN_IN_STORAGE);\n\tlet leave",
 		tests: ["test/sign-out.test.ts"],
 	},
 	{
@@ -499,8 +499,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the bearer path marks its principals",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: "return principal === undefined ? undefined : issued(principal);",
-		replace: "return principal;",
+		find: "!honoured(relayed, signedIn) ? undefined : issued(signedIn.principal);",
+		replace: "!honoured(relayed, signedIn) ? undefined : signedIn.principal;",
 		tests: ["plugins/sign-in/test/sign-out.test.ts"],
 	},
 	{

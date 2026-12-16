@@ -26,7 +26,8 @@ const RelayPrincipal = union([
 	open(
 		obj({
 			kind: lit("user"),
-			id: str({ min: 1 }),
+			// A Radius user id: an opaque tagged string (`usr_…`), up to 128 characters.
+			id: str({ min: 1, max: 128 }),
 			organization_id: str({ min: 1 }),
 			email: opt(str()),
 			joining: opt(lit(true)),

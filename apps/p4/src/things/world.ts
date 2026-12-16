@@ -62,6 +62,7 @@ import {
 	type RoleMemo,
 	type Who,
 } from "./access-rules.ts";
+import { rolePersons } from "./all-people.ts";
 import type { ArchivedRead, ArchivedSource } from "./archived-lists.ts";
 import type { Caches, PlaceLine, RoleLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
@@ -414,10 +415,11 @@ export class World {
 	 */
 	readonly #links = new Set<RowsSource>();
 	/**
-	 * The Pi-wide lists among them (the owners' `AllInviteLinks`, `AllGroups` and `AllPeople`), filed at Pi: asked again whole by any
-	 * change of links, role rows, presence (groups and their members), names or workspaces anywhere.
+	 * The Pi-wide lists among them (the owners' `AllInviteLinks`, `AllGroups` and `AllPeople`; the server's
+	 * `RolePersons`), filed at Pi: asked again whole by any change of links, role rows, presence (groups and their
+	 * members), names or workspaces anywhere.
 	 */
-	readonly #everywhere = new Set<RowsSource>();
+	readonly #everywhere = new Set<AskedSource>();
 	/**
 	 * The selected links' people lists among them (`InviteLink`), with their link: asked again as the links lists are
 	 * (`#showsLinks`), and at their link's expiry.
@@ -1622,6 +1624,7 @@ export class World {
 		if (source.kind === "place") return this.#attachPlaced(source, observer);
 		if (source.kind === "inherited") return this.#attachInherited(source, observer);
 		if (source.kind === "roles") return this.#attachRoles(source, observer);
+		if (source.kind === "rolePersons") return this.#attachRolePersons(source, observer);
 		const reads = this.listReads();
 		const { workspace, asker } = source;
 		const spec = {
@@ -1648,6 +1651,23 @@ export class World {
 		const value = this.#fileList(
 			new ValueSource({ workspace: source.workspace, asker: source.asker, compute, ...UNKEYED }, observer),
 		);
+		const answer = value.start();
+		return { value: answer, detach: () => this.#detachList(value) };
+	}
+
+	/**
+	 * Attaches the persons with a role at a live place at or below the source's workspace (`RolePersons`,
+	 * `rolePersons`), filed there and asked again as the Pi-wide lists are (`#everywhere`).
+	 */
+	#attachRolePersons(
+		source: KeyedSource & { readonly kind: "rolePersons" },
+		observer: FollowObserver<unknown>,
+	): FollowAttachment<unknown> {
+		const reads = this.listReads();
+		const workspace = this.#resolved(source.workspace);
+		const compute = () => ({ value: rolePersons(reads, workspace), named: [] });
+		const value = this.#fileList(new ValueSource({ workspace, asker: source.asker, compute, ...UNKEYED }, observer));
+		this.#everywhere.add(value);
 		const answer = value.start();
 		return { value: answer, detach: () => this.#detachList(value) };
 	}
@@ -2095,7 +2115,7 @@ export class World {
 		this.#newestFirst.delete(list);
 		if (list instanceof RowsSource && (this.#links.delete(list) || this.#linkPeople.delete(list)))
 			this.#linkExpiries.dropOwner(list);
-		if (list instanceof RowsSource) this.#everywhere.delete(list);
+		this.#everywhere.delete(list);
 		this.#previews.delete(list);
 		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
 		this.#shown.delete(list);

@@ -1,6 +1,7 @@
-// The host link (`remote-link.ts`) on p4's real server against a fake relay (`remote-world.ts`): only the owner's
-// channels to p4's page are opened (a user or service account by principal id and organization, not with a join
-// grant), every other refused with 1008 (an anonymous joiner and the owner with a join grant too)
+// The host link (`remote-link.ts`) on p4's real server against a fake relay (`remote-world.ts`): the owner's channels
+// to p4's page are opened (a user or service account by principal id and organization, not with a join grant), and a
+// Radius user's (p4 decides what they reach), every other refused with 1008 (another service account, an anonymous
+// joiner, a guest, and a user with a join grant too)
 // (forwards' channels: `remote-forward.test.ts`); replaced by another host (1012) it connects without `replace=1`
 // (refused with 409) until it is the host again, then replaces again; a refused handshake says why (401, 403, 429
 // waiting out `Retry-After`); the heartbeat pings after 20 s of silence and gives up after 60 s.
@@ -28,12 +29,12 @@ function eachCase(): void {
 describe("whose channels", () => {
 	eachCase();
 
-	it("refuses no principal, another, a guest, a joiner, a join grant, a stream and a Pi client's with 1008", async () => {
+	it("refuses no principal, another service account, a guest, a joiner, a join grant, a stream and a Pi client's with 1008", async () => {
 		await w.online();
 		const opens: Readonly<Record<string, unknown>>[] = [
 			{ principal: undefined },
-			{ principal: { kind: "user", id: "principal-2", organization_id: ORGANIZATION, email: "b@example.com" } },
-			{ principal: { kind: OWNER.kind, id: OWNER.id, organization_id: "org-other" } },
+			{ principal: { kind: "service_account", id: "principal-2", organization_id: ORGANIZATION } },
+			{ principal: { kind: "user", id: "usr_2", organization_id: ORGANIZATION, joining: true } },
 			{ principal: { kind: "guest", id: "0b6f0b52-6f0c-4b55-8a8e-0f1f6b7e9c11" } },
 			{ principal: { kind: "joining", id: "0b6f0b52-6f0c-4b55-8a8e-0f1f6b7e9c12" } },
 			{ principal: { ...OWNER, joining: true } },
@@ -56,6 +57,14 @@ describe("whose channels", () => {
 			{ open: { principal: { ...OWNER, kind: "service_account" } } },
 		);
 		assert.equal(kind.kind === "response" && kind.status, 200, "the owner as a service account");
+		// A Radius user of any organization is let through to p4's page, which decides what they reach.
+		for (const organization_id of [ORGANIZATION, "org-other"]) {
+			const user = await w.relay.http(
+				{ method: "GET", path: "/" },
+				{ open: { principal: { kind: "user", id: "usr_2", organization_id, email: "b@example.com" } } },
+			);
+			assert.equal(user.kind === "response" && user.status, 200, `a Radius user (${organization_id})`);
+		}
 	});
 });
 

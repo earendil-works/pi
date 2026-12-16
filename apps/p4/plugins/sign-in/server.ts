@@ -7,6 +7,7 @@ import { serveMine } from "./mine.ts";
 import { serveOwner } from "./owner.ts";
 import { servePeople } from "./people.ts";
 import { serveProviders } from "./providers.ts";
+import { serveRelayed } from "./relayed.ts";
 import { serveSignIns } from "./sign-ins.ts";
 import { serveSignOut } from "./sign-out.ts";
 
@@ -14,6 +15,7 @@ export default defineFacet((host) => {
 	serveSignIns(host);
 	serveFlow(host);
 	serveProviders(host);
+	serveRelayed(host);
 	serveOwner(host);
 	serveInvite(host);
 	serveMine(host);

@@ -247,6 +247,7 @@ export {
 	Redeemed,
 	RefusalReason,
 	RestoreId,
+	RolePersons,
 	Spent,
 	ThingBlocks,
 	type ThingCleanup,

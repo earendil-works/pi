@@ -142,7 +142,11 @@ describe("a sign-in's token", () => {
 		/** A link's request as the server sees it: authenticated by the plugin first, then checked at the open. */
 		const opened = async () => {
 			const sent = request("/chord", { token: ada.token, carried: "subprotocol" });
-			const asHttp = { headers: sent.headers, query: new URLSearchParams() } as Parameters<typeof hook>[0];
+			const asHttp = {
+				headers: sent.headers,
+				query: new URLSearchParams(),
+				provenance: { kind: "local" },
+			} as Parameters<typeof hook>[0];
 			for (const { authenticate } of authenticators) await authenticate(asHttp, context);
 			return asHttp;
 		};
@@ -164,7 +168,12 @@ describe("a sign-in's token", () => {
 		const hook = (await w.host.registry(LinkOpened, context)).value;
 		const sent = request("/chord", { token: "not-ours", carried: "subprotocol" });
 		let closed = 0;
-		hook({ headers: sent.headers, query: new URLSearchParams() } as Parameters<typeof hook>[0], () => closed++);
+		hook(
+			{ headers: sent.headers, query: new URLSearchParams(), provenance: { kind: "local" } } as Parameters<
+				typeof hook
+			>[0],
+			() => closed++,
+		);
 		assert.equal(closed, 0);
 	});
 
@@ -300,7 +309,7 @@ describe("a sign-in's token", () => {
 		it("closes a revoked sign-in's link at its open also when a reload of the plugin came between its authentication and its open (Opus)", async () => {
 			const ada = await signedIn();
 			const sent = request("/chord", { token: ada.token, carried: "subprotocol" });
-			const asHttp = { headers: sent.headers, query: new URLSearchParams() } as never;
+			const asHttp = { headers: sent.headers, query: new URLSearchParams(), provenance: { kind: "local" } } as never;
 			// Authenticated by the plugin as it runs now, then the plugin reloads and the sign-in is revoked.
 			for (const { authenticate } of (await w.host.registry(Authenticators, context)).value) {
 				await authenticate(asHttp, context);

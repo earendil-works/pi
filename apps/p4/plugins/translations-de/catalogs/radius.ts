@@ -134,9 +134,6 @@ export const catalog = {
 		remoteRateLimited: "Dieses Pi hat Radius zu oft zu erreichen versucht. Es versucht es in einer Minute erneut.",
 		remoteLost: "Dieses Pi hat die Verbindung zu Radius verloren. Es versucht es erneut.",
 		remoteSignIn: "Radius",
-		remoteSigningIn: "Anmeldung…",
-		remoteSignInFailed:
-			"Radius konnte dich nicht bei diesem Pi anmelden. Lade die Seite neu, um es erneut zu versuchen.",
 		forwardsSignedOut:
 			"Dieses Pi ist nicht bei Radius angemeldet und kann daher keine Ports weiterleiten. Ein Eigentümer meldet es unter Einstellungen → Radius an.",
 		forwardsRemoteOff:

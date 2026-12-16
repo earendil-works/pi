@@ -1027,6 +1027,17 @@ export const OnPath = thingsPlugin.local("on-path", {
 });
 
 /**
+ * The persons who have a role at a live place at or below `workspace` (directly, through a group, on a thing there;
+ * `""`: Pi, anywhere) or are owners, by id, sorted, live, whole: whom a plugin that lets people in from elsewhere lets
+ * in. Server code only. Held, not host-lifetime: with no holder nothing computes it.
+ */
+export const RolePersons = thingsPlugin.local("role-persons", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	members: { persons: arr(PersonId) },
+});
+
+/**
  * Pi's id, for an object held as `""` (`Workspace`, `SelectionList`, `ThingsList`'s admission): one object for every holder, the World's (Pi is
  * made before the World first opens and never goes, so its id is fixed for the store's life). Served with `Workspace`'s
  * sources (`workspace-object.ts`).

@@ -632,7 +632,8 @@ export type KeyedSource =
 	| ({ readonly kind: "locate" } & LocateSource)
 	| ({ readonly kind: "place" } & PlaceSource)
 	| ({ readonly kind: "inherited" } & InheritedSource)
-	| { readonly kind: "roles"; readonly workspace: WorkspaceId; readonly asker: Caller };
+	| { readonly kind: "roles"; readonly workspace: WorkspaceId; readonly asker: Caller }
+	| { readonly kind: "rolePersons"; readonly workspace: WorkspaceId; readonly asker: Caller };
 
 /** A computed list's source as its object names it: which list, where, for whom, filtered how. */
 export type ComputedSource =

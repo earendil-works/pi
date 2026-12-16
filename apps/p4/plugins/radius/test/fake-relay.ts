@@ -9,8 +9,9 @@
 // `channel_tickets=1`, the bearer otherwise or when a case turns tickets off). Its upgrade answer names the
 // forwards' origin templates (`x-radius-forward-origin`, `x-radius-public-forward-origin`) unless a case clears them,
 // as an older gateway, and the Pi's own addresses (`x-radius-origin`, `x-radius-join-url`) unless a case clears them; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no
-// principal for a visitor) in `open`. What the cases check is kept: every connect attempt, the most unacknowledged
-// response bytes of a channel. Every wait is named (`within`), with no deadline of its own, and a reply pending when
+// principal for a visitor) in `open`. It takes the Pi's access reports (`PUT /v1/servers/<id>/access`, 204 unless a
+// case sets another status). What the cases check is kept: every connect attempt, every access report, the most
+// unacknowledged response bytes of a channel. Every wait is named (`within`), with no deadline of its own, and a reply pending when
 // the host socket closes fails.
 
 import { randomUUID } from "node:crypto";
@@ -55,6 +56,14 @@ export type Attempt = {
 	readonly protocols: string;
 	readonly refused: number | undefined;
 	readonly at: number;
+};
+
+/** An access report the Pi sent: the server id, the bearer, the body's users and admissions. */
+export type AccessReport = {
+	readonly server: string;
+	readonly bearer: string;
+	readonly users: readonly string[];
+	readonly admissions: readonly string[];
 };
 
 /** What a relayed HTTP channel gave back: the response head and body, or the Pi's close with its code. */
@@ -109,6 +118,10 @@ export class FakeRelay {
 		origin: PUBLIC_ORIGIN,
 		joinUrl: JOIN_URL,
 	};
+	/** The access reports the Pi sent, in order. */
+	readonly reports: AccessReport[] = [];
+	/** The status access reports are answered with. */
+	reportStatus = 204;
 	/** The next connects' refusal (a status, and `Retry-After` for 429), until a case clears it. */
 	refusing: { readonly status: number; readonly retryAfter?: string } | undefined;
 	gateway = "";
@@ -119,6 +132,7 @@ export class FakeRelay {
 	readonly #pending = new Map<string, { ticket: string | undefined; resolve(answer: SocketAnswer): void }>();
 	#tickets = false;
 	#attempted: (() => void)[] = [];
+	#reported: (() => void)[] = [];
 	#host: WebSocket | undefined;
 	#connected = Promise.withResolvers<WebSocket>();
 	#hostClosed = Promise.withResolvers<{ code: number }>();
@@ -133,6 +147,15 @@ export class FakeRelay {
 			});
 			request.on("end", () => {
 				if (this.oauth.handle(request, body, response)) return;
+				const access = /^\/v1\/servers\/([^/]+)\/access$/.exec(request.url ?? "");
+				if (access !== null && request.method === "PUT") {
+					const { users, admissions } = JSON.parse(body) as Pick<AccessReport, "users" | "admissions">;
+					const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
+					this.reports.push({ server: decodeURIComponent(access[1]!), bearer, users, admissions });
+					for (const resolve of this.#reported.splice(0)) resolve();
+					response.writeHead(this.reportStatus).end();
+					return;
+				}
 				// The owner's machines, which the machines' sync lists: none here.
 				if (request.url === "/v1/pi/servers?kind=env") {
 					response.writeHead(200, { "content-type": "application/json" }).end('{"servers":[]}');
@@ -170,6 +193,14 @@ export class FakeRelay {
 	/** The host socket's close, once it closed (the one connected now, or the next). */
 	hostClosed(): Promise<{ code: number }> {
 		return named(this.#hostClosed.promise, "the host socket's close");
+	}
+
+	/** Access report `index` (counted from the first), once the Pi sent it. */
+	async report(index: number): Promise<AccessReport> {
+		while (this.reports.length <= index) {
+			await named(new Promise<void>((resolve) => this.#reported.push(resolve)), `access report ${index}`);
+		}
+		return this.reports[index]!;
 	}
 
 	/** Connect attempt `index` (counted from the first), once the Pi made it. */

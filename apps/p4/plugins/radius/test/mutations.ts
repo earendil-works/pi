@@ -38,7 +38,7 @@ const E2E = [`${R}/test/e2e.test.ts`];
 const REMOTE = [`${R}/test/remote.test.ts`];
 const LINK = [`${R}/test/remote-link.test.ts`];
 const HTTP = [`${R}/test/remote-http.test.ts`];
-const SIGN_IN = [`${R}/test/remote-sign-in.test.ts`];
+const SIGN_IN = [`${R}/test/remote-identities.test.ts`];
 const FORWARD = [`${R}/test/remote-forward.test.ts`];
 const CARRIER = [`${R}/test/device-carrier.test.ts`];
 const MACHINE_FORWARDS = [`${R}/test/machine-forwards.test.ts`];
@@ -448,12 +448,20 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a reconnect",
 	},
 	{
-		rule: "only the owner's channels are opened",
+		rule: "only the owner's and Radius users' channels are opened",
 		file: `${R}/remote-link.ts`,
-		find: "if (!this.#isOwner(message.principal)) {",
-		replace: "if (false) {",
+		find: 'return { kind: "user", user: principal.id };\n\t\treturn undefined;',
+		replace: 'return { kind: "user", user: principal.id };\n\t\treturn { kind: "user", user: "anyone" };',
 		tests: LINK,
 		fails: "refused: {}",
+	},
+	{
+		rule: "a Radius user's join grant opens no page but the invite's",
+		file: `${R}/remote-link.ts`,
+		find: 'if (principal?.kind === "user" && principal.joining !== true)',
+		replace: 'if (principal?.kind === "user")',
+		tests: LINK,
+		fails: '"joining":true',
 	},
 	{
 		rule: "the owner is told by principal id and organization, a user or a service account",
@@ -513,9 +521,41 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "framed by no other shell",
 	},
 	{
+		rule: "the access report leaves the owner's own identity out",
+		file: `${R}/access-report.ts`,
+		find: "if (subject !== owner && withRole.has(person)) users.push(subject);",
+		replace: "if (withRole.has(person)) users.push(subject);",
+		tests: REMOTE,
+		fails: "reported: the identities with a role but the owner's",
+	},
+	{
+		rule: "the access report is sent after each connect",
+		file: `${R}/remote.ts`,
+		find: "connected: (server) => connects.set({ count: connects.value.count + 1, server }),",
+		replace: "connected: () => {},",
+		tests: REMOTE,
+		fails: "access report 0",
+	},
+	{
+		rule: "the access report is sent again only when the set changed",
+		file: `${R}/access-report.ts`,
+		find: "sent.connects.count !== connects.count || !sameSet(sent.set, set)",
+		replace: "sent.connects.count !== connects.count || sent.set !== set",
+		// Any failure: a duplicate report shifts every later wait of the file's cases.
+		tests: REMOTE,
+	},
+	{
+		rule: "turning remote access off reports no one first",
+		file: `${R}/remote.ts`,
+		find: "await putAccess(current, registration.server, NO_ACCESS, ctx).catch(",
+		replace: "await Promise.resolve().catch(",
+		tests: REMOTE,
+		fails: "access report 1",
+	},
+	{
 		rule: "the sign-in route trusts the marks only on a request this relay admitted",
-		file: `${R}/remote-mark.ts`,
-		find: 'if (request.provenance.kind !== "relayed" || request.provenance.relay !== RELAY) return undefined;',
+		file: "plugins/sign-in/relayed.ts",
+		find: 'if (request.provenance.kind !== "relayed" || request.provenance.relay !== source.relay) return undefined;',
 		replace: "",
 		tests: SIGN_IN,
 		fails: 'GET {"x-pi-radius-principal"',

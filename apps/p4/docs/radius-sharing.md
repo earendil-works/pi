@@ -6,8 +6,9 @@ optional: without it everything here falls back to the Pi's own address, as toda
 `plans/plan-pi-sharing.md` in the Radius repository; the two are built and landed together. p4 connects with a new host protocol, `pi-server.host.v6`, which selects this
 model at Radius; p2 stays on v5 and keeps Radius's email shares and Radius-held invites.
 
-Built: step 1 of "Build order" (the Pi's Radius addresses, `PublicAddresses`, absolute invite links and Copy link, the
-invite sheet's note). The rest is planned. Names of new contracts and registries below are proposals for Mario
+Built: steps 1 and 2 of "Build order" (the Pi's Radius addresses, `PublicAddresses`, absolute invite links and Copy
+link, the invite sheet's note; Radius identities: `RelayedIdentities`, Rule 2, the relay's sign-in route for users,
+`RolePersons` and the `users` half of the access report, leaving through `__leave`). The rest is planned. Names of new contracts and registries below are proposals for Mario
 (`process.md`, "Who decides").
 
 ## The problem today
@@ -55,9 +56,11 @@ leaving the set: a role taken, a person removed, `revokeDirectAccess`, a revoked
 ended. A failed report is repaired by the next change or connect; nothing retries on its own.
 
 **Rule 2: a relayed sign-in belongs to its channel.** On a request the host link relayed, p4's sign-in token is honoured
-only when its person is the one the channel's Radius principal maps to: the registered owner to the machine's owner, a
-Radius user to the person with that identity, an admission to the person whose sign-in it carries. Otherwise the
-request is treated as not signed in, and the Radius sign-in page signs in the right person (or says there is none).
+only when its sign-in was made for the identity the channel's Radius principal maps to (provider and subject, read off
+the sign-in's row the check reads anyway): the registered owner to the owner identity `("pi.radius.remote-owner",
+<principal id>)`, signed in as the machine's owner; a Radius user to `("radius…", <user id>)`; an admission to
+`("pi.radius.admission", <admission id>)`. Otherwise the request is treated as not signed in, and the Radius sign-in
+page signs in the right person (or says there is none).
 This closes a token of one person used under another's Radius cookie (two people on one browser, a token copied), and
 it is what makes signing out and revoking agree at both layers.
 
@@ -103,12 +106,15 @@ token, only carries it.
    channel's principal as a tagged value instead of always the owner's: `{ kind: "owner" } | { kind: "user", user } |
    { kind: "admission", admission } | { kind: "joining", admission } | { kind: "joiningUser", user }` (the last two
    below).
-3. The Radius sign-in route (`remote-sign-in.ts`) resolves the principal: the owner as today; a user through
+3. The relay's sign-in route (`/_p4/sign-in/radius/`, served by the sign-in plugin from `RelayedIdentities`,
+   `plugins/sign-in/relayed.ts`) resolves the principal: the owner as the machine's owner; a user through
    `SignInFlow.complete({ provider: "radius" | "radius:<gateway>", subject: user, makes: "none", … })`, the identity
-   roster sync wrote. No identity, or no role: a page saying the person has no access here and whom to ask.
+   roster sync wrote, kept only when the person is in `RolePersons`. No identity, or no role: a page saying the person
+   has no access here and whom to ask (the post answers 403 `{ refused: "no-access", owner }`).
 4. Signing out of the Pi from a browser that came this way ends the p4 sign-in and leaves through Radius
    (`https://<label>.rdtun.com/__leave`), which clears the view cookie and opens the Radius shell; without it the next
-   page load would sign the person in again from the cookie.
+   page load would sign the person in again from the cookie. The sign-out route answers a relayed request with
+   `{ leave: "/__leave" }` (the relay's path), and the page goes there.
 
 Taking the person's role ends their access at once: p4 answers every request from the role, and the next report
 drops them from `users`, which ends the listing and new view cookies. A view cookie already issued (up to 12 hours)
@@ -128,7 +134,7 @@ keeps no invite records and checks no token: the Pi redeems.
 2. **Without an account.** Radius sends the browser to `https://<label>.rdtun.com/_p4/invite/<id>.<secret>`: the
    Pi's join prefix (`INVITE_PATH`), which the Pi names when it connects, so Radius knows no p4 path and p4 rewrites
    none. Cortex lets requests under that prefix through without a cookie, rate limited as public forwards are, with
-   the principal `{ kind: "joining", id }`, `id` an admission id the relay made for this channel. The Pi serves its
+   the principal `{ kind: "joining", id }`, `id` an admission id Radius made for this request. The Pi serves its
    invite page there (reading the token from the path when there is no fragment) and nothing else to a joining
    principal.
    - The page asks a newcomer's name and posts, as today (`plugins/sign-in/invite.ts`, `redeem`).
@@ -184,15 +190,23 @@ work.
 | --- | --- | --- |
 | things layer (`src/things`) | invites, persons, roles | the invite address from `PublicAddresses` when one is contributed; a server-side live query of the persons who have a role at a live place |
 | sign-in plugin | the invite page, redemption, identities, sign-ins | `RelayedIdentities`: Rule 2, signing in a relayed identity's person, redeeming for a relayed identity; the invite page takes its token from the path too |
-| radius plugin | host link, cortex protocol, roster sync, access report | contributes to both registries; follows its providers' identities and the role query for the report; adds `x-radius-admit`; `remote-sign-in.ts` goes |
+| radius plugin | host link, cortex protocol, roster sync, access report | contributes to both registries (`remote-identities.ts`); follows its provider's identities (`SignInFlow.identities`) and `RolePersons` for the report (`access-report.ts`); adds `x-radius-admit`; `remote-sign-in.ts` went |
 | Chord | `HttpRelay` (which relay verified a request, its origin) | nothing |
 
 **`PublicAddresses`** (base registry, at most one contribution): `{ origin, joinUrl }`, where others reach this Pi and
 where its invite links start.
 
-**`RelayedIdentities`** (sign-in plugin registry): given a request a relay verified, who stands behind it:
-`{ kind: "owner" } | { kind: "identity", provider, subject } | { kind: "joining", provider, subject }` (`joining`:
-the same, allowed only the invite page). The radius plugin maps its principals: owner to `owner`, a Radius user to
+**`RolePersons`** (`/v1/server`, a local object of the things layer, `{ workspace }`, Pi for all): the persons with a
+role at a live place at or below the workspace (directly, through a group, on a thing there) or the owner flag, live
+and whole; a `none` row gives no role. Computed only while held: the radius plugin holds it for the report, the
+sign-in plugin only for one relayed sign-in.
+
+**`RelayedIdentities`** (sign-in plugin registry, `/v1/server/sign-in`): per relay (by its name), its sign-in route's
+name (`/_p4/sign-in/<route>/`), where a page signed out leaves to, and, given a request it verified, who stands behind
+it: `{ kind: "owner", provider, subject } | { kind: "identity", provider, subject } | { kind: "joining", provider,
+subject }` (`owner`: signed in as the machine's owner, its sign-ins of that identity; `joining`: allowed only the
+invite page). The radius plugin maps its principals: owner to `owner ("pi.radius.remote-owner", <principal id>)`, a
+Radius user to
 `identity ("radius…", <user id>)`, an admission to `identity ("pi.radius.admission", <admission id>)`, an anonymous
 joiner to `joining ("pi.radius.admission", <the relay's id>)`, a joining user to `joining ("radius…", <user id>)`. With
 that the sign-in plugin does Rule 2, signs a page in as the identity's person, and redeems an invite on a joining
@@ -221,12 +235,14 @@ Both sides build against this; a change here changes both.
   `x-radius-join-url` and the forward templates.
 - **Channel principals** (`connection_open`): `{ kind: "user", id, organization_id, email?, joining?: true }`,
   `{ kind: "service_account", id, organization_id }`, `{ kind: "guest", id }` (an admission),
-  `{ kind: "joining", id }` (an anonymous request under the join prefix; `id` the admission it may become).
-- **Admitting:** the Pi's answer to a joining channel may carry `x-radius-admit: <id>`, the channel's own `id` only;
-  the relay strips it from every answer.
+  `{ kind: "joining", id }` (an anonymous request under the join prefix; `id` the admission it may become). Only
+  requests under the join prefix pass without a cookie: everything the invite page needs before admission (scripts,
+  styles, the redeem request) lives under it or is inlined. Each request is its own channel with its own `id`.
+- **Admitting:** the Pi's answer to a joining channel may carry `x-radius-admit: <id>`, the channel's own `id` only
+  (the redeem request's, not the page load's); the relay strips it from every answer.
 - **Access report:** `PUT /v1/servers/:serverId/access`, owner bearer, body `{ users: string[], admissions: string[] }`
   (`users`: Radius user IDs as the principals carry them, opaque strings of 1 to 128 characters, not UUIDs;
-  `admissions`: UUIDs minted by the relay; at most 1,000 users and 10,000 admissions), whole set; `204` once
+  `admissions`: UUIDs minted by Radius; at most 1,000 users and 10,000 admissions), whole set; `204` once
   committed.
 - **Leaving:** `GET https://<label>.rdtun.com/__leave` clears the cortex cookie and redirects to the shell.
 - **Join link:** `https://<shell>/j/<handle>/<id>.<secret>`; Radius redirects to `<origin><join_prefix><token>`, for
@@ -238,7 +254,7 @@ Each step lands on its own, with the Radius step it needs.
 
 1. **Public addresses** (built). Keep `x-radius-origin` and `x-radius-join-url`; the public address registry; absolute invite
    links and Copy link; the invite sheet's loopback note. Radius: host v6 with the two headers and the handle.
-2. **Radius identities.** Tagged principals in the marks; `HostLink` admits non-owners; Rule 2 in the sign-in check;
+2. **Radius identities** (built). Tagged principals in the marks; `HostLink` admits non-owners; Rule 2 in the sign-in check;
    the Radius sign-in route for users; the `users` half of the access report; `__leave` on sign-out. Radius: the access
    report keyed by user id, grants and listing across organizations, `/pi/forward` for viewers, names in the listing,
    the email, `/__leave`.

@@ -8,9 +8,9 @@
 //
 // Its heartbeat runs on the wall clock, so a machine that slept finds its socket stale at once.
 //
-// Channels: the owner's to p4's own page, marked as relayed (`remote-mark.ts`); one naming a forward of this device to
-// that forward's program, a visitor's ended once the forward is closed or private; every other is refused
-// with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
+// Channels: the owner's and a Radius user's to p4's own page, marked as relayed with their principal
+// (`remote-mark.ts`; p4 decides what a user may reach); one naming a forward of this device to that forward's program,
+// a visitor's ended once the forward is closed or private; every other is refused with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
 // pairing it need not authenticate the owner again. `join_prefix` names the base's invite address, where Radius sends
 // a link's visitor with the link's token after it. The upgrade's answer names the Pi's addresses at Radius
 // (`relay-origins.ts`), kept by the remote object across reconnects.
@@ -35,7 +35,7 @@ import { addressesOf, originsOf, type RemoteOrigins } from "./relay-origins.ts";
 import type { Channel, ChannelSink } from "./remote-channel.ts";
 import { type ForwardCaller, forwardRoute, type LinkForward } from "./remote-forward.ts";
 import { httpChannel, textAnswer } from "./remote-http.ts";
-import type { RemoteMark } from "./remote-mark.ts";
+import type { MarkedPrincipal, RemoteMark } from "./remote-mark.ts";
 import {
 	type ChannelOpen,
 	controlText,
@@ -72,6 +72,8 @@ export type LinkParts = {
 	origins(origins: RemoteOrigins): void;
 	/** Takes the Pi's addresses at Radius the relay named at a connect (none named: none taken). */
 	addresses(addresses: PublicAddress): void;
+	/** Told at each connect, once the host socket is open, with the server id it connected as. */
+	connected(server: string): void;
 };
 
 const RETRY_MIN_MS = 1_000;
@@ -220,6 +222,7 @@ class HostLink implements ChannelSink {
 			this.#heard = Date.now();
 			beat = setInterval(() => this.#beat(), BEAT_MS);
 			parts.show({ status: "online", url: this.#shellUrl() });
+			parts.connected(connected.server);
 		});
 		// With this listener `ws` leaves a refused handshake open: its status says why, its body goes to the log.
 		socket.on("unexpected-response", (_request, response) => {
@@ -336,8 +339,8 @@ class HostLink implements ChannelSink {
 	}
 
 	/**
-	 * Opens the owner's channel to p4's own page, or a forward's (`#openForward`); refuses every other with 1008, one p4
-	 * can't take now with 1011.
+	 * Opens the owner's or a Radius user's channel to p4's own page, or a forward's (`#openForward`); refuses every
+	 * other with 1008, one p4 can't take now with 1011.
 	 */
 	#open(message: ChannelOpen): void {
 		const id = message.connection_id;
@@ -359,7 +362,8 @@ class HostLink implements ChannelSink {
 			);
 			return;
 		}
-		if (!this.#isOwner(message.principal)) {
+		const principal = this.#markOf(message.principal);
+		if (principal === undefined) {
 			this.#refuse(id, 1008);
 			return;
 		}
@@ -368,8 +372,7 @@ class HostLink implements ChannelSink {
 			this.#refuse(id, 1011);
 			return;
 		}
-		const { owner } = this.#connected;
-		const marks = { publicOrigin: origin, principal: owner.principal, organization: owner.organization };
+		const marks = { publicOrigin: origin, principal };
 		const headers = this.#parts.mark.headers(head, marks, `127.0.0.1:${port}`, this.#parts.shell);
 		const target = { host: "127.0.0.1", port } as const;
 		try {
@@ -466,6 +469,16 @@ class HostLink implements ChannelSink {
 	}
 
 	/**
+	 * The mark of a channel to p4's page opened by `principal`: the owner, a Radius user (by their id alone: the
+	 * organization Radius names is the Pi's), or `undefined` for anyone else (refused).
+	 */
+	#markOf(principal: RelayPrincipal | undefined): MarkedPrincipal | undefined {
+		if (this.#isOwner(principal)) return OWNER_MARK;
+		if (principal?.kind === "user" && principal.joining !== true) return { kind: "user", user: principal.id };
+		return undefined;
+	}
+
+	/**
 	 * Whether `principal` is the owner: a user or service account by principal id and organization, not with a join
 	 * grant (valid only under the join prefix).
 	 */
@@ -492,6 +505,9 @@ class HostLink implements ChannelSink {
 		return shell === undefined ? null : `${shell}/pi/${encodeURIComponent(owner.organization)}/${server}`;
 	}
 }
+
+/** The owner's mark (`remote-mark.ts`). */
+const OWNER_MARK: MarkedPrincipal = { kind: "owner" };
 
 /** A channel naming a forward: its id, kind, head, public origin, the forward's id and the relay's window or ticket. */
 type ForwardOpen = {

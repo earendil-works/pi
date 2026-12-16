@@ -296,7 +296,7 @@ const REQUEST_MS = 30_000;
 export async function radiusRequest(
 	gateway: string,
 	bearer: string,
-	method: "GET" | "POST" | "DELETE",
+	method: "GET" | "POST" | "PUT" | "DELETE",
 	path: string,
 	context: Context,
 	body?: object,

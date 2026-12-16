@@ -383,6 +383,7 @@ describe("the entry points", () => {
 			"RefusalReason",
 			"RemoteExecutionEnv",
 			"RestoreId",
+			"RolePersons",
 			"SHIPPED_DOCS",
 			"STATELESS_PROTOCOL_VERSION",
 			"SYNC_PROTOCOL",

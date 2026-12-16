@@ -20,9 +20,9 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { SignInFlow } from "@earendil-works/p4/v1/server/sign-in";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
-import { DEFAULT_GATEWAY } from "./gateway.ts";
 import { RosterReadError, readGroups, readRoster } from "./organization-roster.ts";
-import { RADIUS_SIGN_IN_PROVIDER, radiusPlugin } from "./plugin.ts";
+import { radiusPlugin } from "./plugin.ts";
+import { rosterProvider } from "./remote-identities.ts";
 
 type RosterSync = {
 	readonly flow: Reference<typeof SignInFlow>;
@@ -63,9 +63,7 @@ export function serveRosterSync(host: FacetHost<P4Principal>): void {
 async function syncWhileConnected(access: RadiusAccessValue, sync: RosterSync, signal: AbortSignal, ctx: Context) {
 	const source: PluginRosterScope = {
 		plugin: radiusPlugin.name,
-		// The default namespace is unchanged. Another deployment does not vouch for the same user IDs.
-		provider:
-			access.gateway === DEFAULT_GATEWAY ? RADIUS_SIGN_IN_PROVIDER : `${RADIUS_SIGN_IN_PROVIDER}:${access.gateway}`,
+		provider: rosterProvider(access.gateway),
 		scope: access.organization,
 	};
 	const connected = withAbortSignal(signal, ctx);
