@@ -143,12 +143,18 @@ function pluginTs(name: string, maker: string): string {
 	].join("\n");
 }
 
+/**
+ * The maker's module as the plugin's files import it. A constant, never spelled inside an import's text here: the
+ * release build reads such text in a compiled module as an import of a file it must ship.
+ */
+const MAKER_MODULE = "./plugin.ts";
+
 /** `messages.ts`: the recipe's keys, in English and German (a third party's plugin has no translations entry). */
 function messages(maker: string): string {
 	return [
 		"// The plugin's texts people read: its ticks' labels, its kind's and view's titles, its button.",
 		"",
-		`import { ${maker} } from "./plugin.ts";`,
+		`import { ${maker} } from ${JSON.stringify(MAKER_MODULE)};`,
 		"",
 		`export const messages = ${maker}.messages({`,
 		"\ten: {",
