@@ -1,5 +1,5 @@
 // The commands plugin sources run (`src/plugin-sources/commands.ts`): a failure told in p4's words with the output kept
-// for the log only (terminal controls stripped), the deadline and the output bound killing the command, an abort
+// for the log only (its end, bounded in bytes; terminal controls stripped), the deadline and the output bound killing the command, an abort
 // rejecting with the context's reason; npm found in the running Node's distribution.
 
 import assert from "node:assert/strict";
@@ -70,6 +70,13 @@ describe("runCommand", () => {
 			),
 		);
 		assert.equal(error.message, "the step could not start (is no-such-command-p4 installed?)");
+	});
+
+	it("keeps at most 64 KiB of its output's end, counted in bytes, each character whole", async () => {
+		// 65,000 two-byte characters: 130,000 bytes printed.
+		const error = await failure(node("process.stderr.write('é'.repeat(65000)); process.exitCode = 1"));
+		assert.ok(Buffer.byteLength(error.output) <= 64 * 1024, `${Buffer.byteLength(error.output)} bytes kept`);
+		assert.match(error.output, /^é+$/);
 	});
 });
 

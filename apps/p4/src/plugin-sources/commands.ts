@@ -7,6 +7,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
+import { OutputBuffer } from "@earendil-works/chord/output";
 
 /** A command's failure: why, in p4's words; and the end of what it printed, for the log. */
 export class CommandFailed extends Error {
@@ -53,24 +54,25 @@ export async function runCommand(
 			npm_config_update_notifier: "false",
 		},
 	});
-	const out: Buffer[] = [];
+	const out: string[] = [];
 	let outBytes = 0;
-	let tail = "";
+	const tail = new OutputBuffer({ retain: "tail", maxBytes: OUTPUT_TAIL, maxLines: Number.POSITIVE_INFINITY });
 	let failure: string | undefined;
+	let killing: Promise<void> | undefined;
 	const stop = (why: string) => {
 		failure ??= why;
-		killTree(child);
+		killing ??= killTree(child);
 	};
-	const keep = (chunk: Buffer) => {
-		tail = (tail + chunk.toString()).slice(-OUTPUT_TAIL);
-	};
-	child.stdout.on("data", (chunk: Buffer) => {
-		outBytes += chunk.length;
+	// Each pipe decodes its own bytes (a character split across chunks stays whole); the texts share one tail.
+	child.stdout.setEncoding("utf8");
+	child.stderr.setEncoding("utf8");
+	child.stdout.on("data", (text: string) => {
+		outBytes += Buffer.byteLength(text);
 		if (outBytes > bounds.maxBytes) stop(`${what} printed more than ${bounds.maxBytes} bytes`);
-		else out.push(chunk);
-		keep(chunk);
+		else out.push(text);
+		tail.push(text);
 	});
-	child.stderr.on("data", keep);
+	child.stderr.on("data", (text: string) => tail.push(text));
 	const timer = setTimeout(() => stop(`${what} took longer than ${bounds.timeoutMs / 1000} s`), bounds.timeoutMs);
 	const aborted = () => stop(`${what} was stopped`);
 	signal?.addEventListener("abort", aborted, { once: true });
@@ -82,35 +84,57 @@ export async function runCommand(
 			});
 			child.on("close", resolve);
 		});
+		// The killer too is done before the call settles (a caller deletes the folder the command wrote into).
+		await killing;
 		signal?.throwIfAborted();
-		if (failure !== undefined) throw new CommandFailed(failure, shown(tail));
-		if (code !== 0) throw new CommandFailed(`${what} failed (exit ${code})`, shown(tail));
-		return Buffer.concat(out).toString("utf8");
+		const output = () => shown(tail.snapshot().text);
+		if (failure !== undefined) throw new CommandFailed(failure, output());
+		if (code !== 0) throw new CommandFailed(`${what} failed (exit ${code})`, output());
+		return out.join("");
 	} finally {
 		clearTimeout(timer);
 		signal?.removeEventListener("abort", aborted);
 	}
 }
 
-/** The most characters of a command's output kept for the log: its end, where a tool says what went wrong. */
+/** The most bytes of a command's output kept for the log: its end, where a tool says what went wrong. */
 const OUTPUT_TAIL = 64 * 1024;
 
-/** Kills `child`'s process group (its process tree on Windows); `close` follows once nothing holds its output. */
-function killTree(child: ChildProcess): void {
-	if (child.pid === undefined) return;
-	if (process.platform === "win32") {
-		spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }).on(
-			"error",
-			() => child.kill("SIGKILL"),
-		);
-		return;
+/** How long Windows' `taskkill` may take before the command is killed alone. */
+const TASKKILL_MS = 10_000;
+
+/**
+ * Kills `child`'s process group, or on Windows its process tree through the system's `taskkill` (bounded); when that
+ * fails to start, fails or runs past its bound while the command still lives, the command alone is killed. Settles
+ * once the killer is done.
+ */
+function killTree(child: ChildProcess): Promise<void> {
+	if (child.pid === undefined) return Promise.resolve();
+	if (process.platform !== "win32") {
+		try {
+			// A negative pid names the group.
+			process.kill(-child.pid, "SIGKILL");
+		} catch {
+			// The group is gone already.
+		}
+		return Promise.resolve();
 	}
-	try {
-		// A negative pid names the group.
-		process.kill(-child.pid, "SIGKILL");
-	} catch {
-		// The group is gone already.
-	}
+	// The trusted System32 executable: the kill does not depend on PATH.
+	const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+	return new Promise((resolve) => {
+		const killer = spawn(taskkill, ["/F", "/T", "/PID", String(child.pid)], {
+			stdio: "ignore",
+			windowsHide: true,
+			timeout: TASKKILL_MS,
+		});
+		// The command alone, while it lives: the killer failed to start, failed, or ran past its bound.
+		const fallback = () => {
+			if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+			resolve();
+		};
+		killer.once("error", fallback);
+		killer.once("close", (code) => (code === 0 ? resolve() : fallback()));
+	});
 }
 
 /** `text` without terminal controls (escape sequences and control characters but newlines and tabs). */

@@ -14,12 +14,15 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { after, describe, it } from "node:test";
 import { createGzip } from "node:zlib";
-import { BACKGROUND_CONTEXT, type PluginName, type PluginSourceKey } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type PluginName, type PluginSourceKey, withCancel } from "@earendil-works/p4/v1";
 import { KINDS } from "../../src/app.ts";
 import { symlinkName } from "../../src/plugin-sources/source.ts";
 import { type Staged, type StageResult, type StagingContext, stage } from "../../src/plugin-sources/staging.ts";
 
 const P4 = "1.12.0";
+
+/** How long a fixture's git or tar may take: a local repository or a small archive answers at once. */
+const FIXTURE_MS = 30_000;
 
 /** Folders made by this file, removed after. */
 const made: string[] = [];
@@ -60,7 +63,7 @@ function pluginFiles(
 async function tarball(files: Readonly<Record<string, string>>): Promise<string> {
 	const dir = await temp();
 	await write(join(dir, "package"), files);
-	execFileSync("tar", ["-czf", "out.tgz", "package"], { cwd: dir });
+	execFileSync("tar", ["-czf", "out.tgz", "package"], { cwd: dir, timeout: FIXTURE_MS });
 	return join(dir, "out.tgz");
 }
 
@@ -115,6 +118,7 @@ async function context(overrides: Partial<StagingContext> = {}): Promise<Staging
 		against: { generation: 3, revision: 0 },
 		stateOf: (name: PluginName) => (name === "pi.files" ? "off" : "missing"),
 		log: (line: string) => lines.push(line),
+		tools: new Map(),
 		copyMade: () => {},
 		copyGone: () => {},
 		...overrides,
@@ -144,15 +148,19 @@ async function gitRepository(name: string, files: Readonly<Record<string, string
 		execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], {
 			cwd: work,
 			encoding: "utf8",
+			timeout: FIXTURE_MS,
 		}).trim();
 	git("init", "--quiet", "--initial-branch=main");
 	await write(work, files);
 	git("add", "--all");
 	git("commit", "--quiet", "--message", "one");
 	const served = await temp();
-	execFileSync("git", ["clone", "--quiet", "--bare", work, join(served, name)]);
+	execFileSync("git", ["clone", "--quiet", "--bare", work, join(served, name)], { timeout: FIXTURE_MS });
 	// As GitHub does: a commit that is no branch's tip may be fetched by itself (a recorded artifact).
-	execFileSync("git", ["config", "uploadpack.allowReachableSHA1InWant", "true"], { cwd: join(served, name) });
+	execFileSync("git", ["config", "uploadpack.allowReachableSHA1InWant", "true"], {
+		cwd: join(served, name),
+		timeout: FIXTURE_MS,
+	});
 	const index = Number(process.env.GIT_CONFIG_COUNT ?? "0");
 	process.env[`GIT_CONFIG_KEY_${index}`] = `url.file://${join(served, name)}.insteadOf`;
 	process.env[`GIT_CONFIG_VALUE_${index}`] = `https://git.test/acme/${name}`;
@@ -307,7 +315,7 @@ describe("stage: npm", () => {
 		const dir = await temp();
 		await write(join(dir, "package"), pluginFiles());
 		await symlink("/etc/passwd", join(dir, "package", "secrets"));
-		execFileSync("tar", ["-czf", "out.tgz", "package"], { cwd: dir });
+		execFileSync("tar", ["-czf", "out.tgz", "package"], { cwd: dir, timeout: FIXTURE_MS });
 		const npm = await standInNpm({}, { "@acme/polls@1.2.0": join(dir, "out.tgz") });
 		const pi = await context({ npm: npm.command });
 		assert.match(
@@ -318,7 +326,8 @@ describe("stage: npm", () => {
 	});
 
 	it("refuses a package that unpacks past the bound before extracting it", async () => {
-		// 257 MiB of zeros, gzipped as a stream (a quarter MiB on disk): the bound is the archive's bytes decompressed.
+		// Also pins Chord's text for the refusal (`fetchFailure` tells it apart from a failure by it): a changed text makes
+		// this a failure, not a refusal. 257 MiB of zeros, gzipped as a stream (a quarter MiB on disk): the bound is the archive's bytes decompressed.
 		const dir = await temp();
 		const chunk = Buffer.alloc(1024 * 1024);
 		await pipeline(
@@ -461,6 +470,22 @@ describe("stage: a folder", () => {
 			/is in a plugin folder/,
 		);
 		assert.match(refusal(await stage(`dir:${join(dir, "gone")}`, undefined, pi, BACKGROUND_CONTEXT)), /isn't there/);
+	});
+
+	it("shows no control character of a manifest's text in its preview", async () => {
+		const dir = await temp();
+		await write(dir, pluginFiles("ana.mine", undefined, { title: "Mine\u0007", description: "One\u001b[1m two" }));
+		const result = staged(await stage(`dir:${dir}`, undefined, await context(), BACKGROUND_CONTEXT));
+		const manifest = result.plugins[0]?.manifest;
+		assert.deepEqual([manifest?.title, manifest?.description], ["Mine", "One[1m two"]);
+	});
+
+	it("keeps no tool check the caller stopped: the next staging checks again", async () => {
+		const pi = await context();
+		const caller = withCancel(BACKGROUND_CONTEXT);
+		caller.cancel(new Error("stopped"));
+		await assert.rejects(stage("git:git.test/acme/none", undefined, pi, caller.context), /stopped/);
+		assert.equal(pi.tools.has("git"), false);
 	});
 
 	it("refuses a workspace whose install top names a host package, though no plugin's package does", async () => {

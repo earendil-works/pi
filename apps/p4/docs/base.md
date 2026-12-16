@@ -321,11 +321,13 @@ fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` writte
 `package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000 entries
 and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the selection
 reads them, each package's p4 peer range and dependencies (no host package, at any install top either), no `.npmrc`
-at an install top. Nothing of
-the package runs and no dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside
-`process.execPath`; git and tar from the system, each checked once per process. The commands (`commands.ts`) run in
-their own process group, killed and awaited at their deadline (30 s for metadata, 10 minutes for a fetch) or on abort;
-their output goes to the server's log only. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
+at an install top; the preview's text from the package holds no control character. Nothing of the package runs and no
+dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside `process.execPath`; git
+and tar from the system, each checked once per server (a check its caller stopped is not kept). The commands
+(`commands.ts`) run in their own process group (on Windows their process tree, through a bounded `taskkill`), killed
+and awaited, the killer too, at their deadline (30 s for metadata, 10 minutes for a fetch) or on abort; their output
+goes to the server's log only, its last 64 KiB, terminal controls stripped, as everything the sources log. A staging
+that throws is a failed attempt like any other, one its caller stopped none. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
 one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
 one; the copies under `<data>/plugin-copies/`; p4 deletes only a link with a reserved name (never its target) and a copy
 holding `.p4-copy`, and never replaces or removes something at a link's name that is no link (the start leaves it and

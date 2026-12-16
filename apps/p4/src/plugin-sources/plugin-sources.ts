@@ -45,7 +45,7 @@ import {
 	type SourceRecordBootstrap,
 } from "../selection-store.ts";
 import { judgeCandidates } from "./candidates.ts";
-import { CommandFailed } from "./commands.ts";
+import { CommandFailed, shown } from "./commands.ts";
 import {
 	convergeLinks,
 	copyPackage,
@@ -268,6 +268,10 @@ export class SourcesBase implements PluginSources {
 	readonly #needsP4 = new Map<PluginSourceKey, string>();
 	/** Copies staged and not yet submitted or discarded: the start's sweep keeps them. */
 	readonly #staging = new Set<string>();
+	/** Whether each tool a staging runs is installed: told once per server. */
+	readonly #tools = new Map<string, boolean>();
+	/** Writes `line` to the server's log, terminal controls stripped (it may hold a command's or Chord's text). */
+	readonly #log = (line: string): void => this.#options.log(shown(line));
 	/** The Chord names marked for install now (a folder source among them: its dependencies changed). */
 	#installMarks: readonly string[] = [];
 	readonly #listing = new FollowedValue<SourcesListing & ReadonlyJson>({ kind: "starting" });
@@ -314,7 +318,7 @@ export class SourcesBase implements PluginSources {
 		const plan = await planStart(this.#list, copies);
 		const converged = await convergeLinks(root, plan.links, context);
 		for (const name of converged.occupied)
-			this.#options.log(`plugin sources: ${join(root, name)} is no link of p4's: its source isn't linked`);
+			this.#log(`plugin sources: ${join(root, name)} is no link of p4's: its source isn't linked`);
 		for (const [link, target] of plan.links) {
 			const view = this.#list.byLink(link);
 			if (view !== undefined) await this.#readPeer(view.source, target);
@@ -399,7 +403,18 @@ export class SourcesBase implements PluginSources {
 		const inputs = this.#inputsOf(source, requestOf(spec));
 		const against = { generation: inputs.generation ?? undefined, revision: inputs.revision };
 		const pi = await this.#stagingContext(symlinkName(source), against, context);
-		const result = await stage(requestOf(spec), target, pi, context);
+		let result: StageResult;
+		try {
+			result = await stage(requestOf(spec), target, pi, context);
+		} catch (error) {
+			if (context.abortSignal?.aborted === true) throw error;
+			// A failure no check names (the disk, a bug): told as failed, its text for the log only.
+			const label = sourceLabel(spec, this.#options.home);
+			this.#log(
+				`plugin sources: staging ${label} failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+			result = { kind: "failed", why: `${label}: staging it failed` };
+		}
 		if (result.kind !== "staged") this.#fail(source, inputs, result.why);
 		return result;
 	}
@@ -424,7 +439,14 @@ export class SourcesBase implements PluginSources {
 				continue;
 			}
 			seen.add(source);
-			const installed = await this.#installed(change, context);
+			let installed: Installed;
+			try {
+				installed = await this.#installed(change, context);
+			} catch (error) {
+				// Stopped before the turn: the copies prepared so far go too.
+				await this.#discardAll(prepared);
+				throw error;
+			}
 			if (installed.kind === "failed") early.push(installed.entry);
 			else prepared.push(installed.prepared);
 		}
@@ -493,7 +515,7 @@ export class SourcesBase implements PluginSources {
 			return { kind: "current" };
 		} catch (error) {
 			if (!(error instanceof CommandFailed)) throw error;
-			this.#options.log(`plugin sources: ${view.label}: ${error.message}\n${error.output}`);
+			this.#log(`plugin sources: ${view.label}: ${error.message}\n${error.output}`);
 			return { kind: "failed", why: error.message };
 		}
 	}
@@ -732,11 +754,11 @@ export class SourcesBase implements PluginSources {
 			}
 			const swept = await sweepCopies(this.#options.root, this.#options.copies, this.#staging, own);
 			for (const { copy, why } of swept.deferred)
-				this.#options.log(`plugin sources: copy ${copy} left for the next start: ${why}`);
+				this.#log(`plugin sources: copy ${copy} left for the next start: ${why}`);
 		} catch (error) {
 			// The server's close cancelled it: no failure, and nothing to list on a server that is going.
 			if (own.abortSignal?.aborted === true) return { published: [], outcomes: [] };
-			this.#options.log(
+			this.#log(
 				`plugin sources: the startup commit failed: ${error instanceof Error ? error.message : String(error)}`,
 			);
 			return { published: [...published], outcomes: [] };
@@ -802,7 +824,7 @@ export class SourcesBase implements PluginSources {
 	 * folder: a folder source is read again in place).
 	 */
 	async #stagingContext(link: string, against: StagingContext["against"], context: Context): Promise<StagingContext> {
-		const { version, kinds, hostPackages, copies, npm, roots, home, policy, log } = this.#options;
+		const { version, kinds, hostPackages, copies, npm, roots, home, policy } = this.#options;
 		const running = (await this.#binding?.runningNames(context)) ?? new Set<PluginName>();
 		return {
 			version,
@@ -819,7 +841,8 @@ export class SourcesBase implements PluginSources {
 			against,
 			// Every plugin found runs until the selection turns plugins off (target §21, "On and off", planned).
 			stateOf: (name) => (running.has(name) ? "on" : "missing"),
-			log,
+			log: this.#log,
+			tools: this.#tools,
 			// The sweep keeps a copy from the moment its folder is made until it is submitted or discarded.
 			copyMade: (id) => this.#staging.add(id),
 			copyGone: (id) => this.#staging.delete(id),
@@ -830,13 +853,7 @@ export class SourcesBase implements PluginSources {
 	 * A change prepared before its turn: its staged copy's dependencies installed (never a folder source's: the author
 	 * installs those). A failed install discards the copy and answers `failed`.
 	 */
-	async #installed(
-		change: SourceChange,
-		context: Context,
-	): Promise<
-		| { readonly kind: "prepared"; readonly prepared: Prepared }
-		| { readonly kind: "failed"; readonly entry: Submitted["changes"][number] }
-	> {
+	async #installed(change: SourceChange, context: Context): Promise<Installed> {
 		const staged = changeStaged(change);
 		const source = changeSource(change);
 		const label = this.#labelOf(source, staged);
@@ -846,8 +863,13 @@ export class SourcesBase implements PluginSources {
 			await this.#installDependencies(staged, context);
 			return { kind: "prepared", prepared };
 		} catch (error) {
+			// Stopped by its caller: no failed attempt, nothing to remember; the copy goes all the same.
+			if (context.abortSignal?.aborted === true) {
+				await this.discard(staged, context);
+				throw error;
+			}
 			const why = `${label}: installing its dependencies failed`;
-			this.#options.log(`plugin sources: ${why}: ${error instanceof Error ? error.message : String(error)}`);
+			this.#log(`plugin sources: ${why}: ${error instanceof Error ? error.message : String(error)}`);
 			await this.discard(staged, context);
 			this.#fail(source, this.#inputsOf(source, staged.request), why);
 			return { kind: "failed", entry: { source, label, outcome: { kind: "failed", why } } };
@@ -1026,7 +1048,7 @@ export class SourcesBase implements PluginSources {
 					await store.publishSources({ app: [], appRemoved: [], records: flipFailed, recordsRemoved: [] }, own)
 				).records;
 			} catch (error) {
-				this.#options.log(
+				this.#log(
 					`plugin sources: a failed link change could not be recorded: ${error instanceof Error ? error.message : String(error)}`,
 				);
 			}
@@ -1367,6 +1389,11 @@ function changeSource(change: SourceChange): PluginSourceKey {
 function changeStaged(change: SourceChange): Staged | undefined {
 	return change.kind === "remove" ? undefined : change.staged;
 }
+
+/** A change prepared for its turn, or its failure (its copy discarded). */
+type Installed =
+	| { readonly kind: "prepared"; readonly prepared: Prepared }
+	| { readonly kind: "failed"; readonly entry: Submitted["changes"][number] };
 
 /** A change ready for its turn: its source, label and link. */
 type Prepared = {

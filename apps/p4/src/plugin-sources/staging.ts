@@ -108,6 +108,8 @@ export type StagingContext = {
 	stateOf(name: PluginName): "on" | "off" | "missing";
 	/** Writes a line to the server's log (a command's output; never an answer). */
 	log(line: string): void;
+	/** Whether each tool a staging runs (`git`, `tar`) is installed, as told once per server. */
+	readonly tools: Map<string, boolean>;
 	/** A copy folder is made (before anything is fetched into it), and one a failed staging removed. */
 	copyMade(id: string): void;
 	copyGone(id: string): void;
@@ -201,7 +203,7 @@ async function stageNpm(
 	const { pi, context } = at;
 	const npm = pi.npm;
 	if (npm === undefined) throw new Refusal("npm isn't available in this p4");
-	await requireTool("tar", context);
+	await requireTool("tar", pi, context);
 	const version = recorded ?? (spec.want.kind === "version" ? spec.want.version : await resolveNpm(at, spec, npm));
 	const dir = await newCopy(at);
 	try {
@@ -243,7 +245,7 @@ async function stageGit(
 	recorded: Extract<Artifact, { kind: "git" }> | undefined,
 ): Promise<Staged> {
 	const { context } = at;
-	await requireTool("git", context);
+	await requireTool("git", at.pi, context);
 	const url = gitAddress(spec);
 	let resolved = recorded ?? (await resolveGit(url, spec.want, at));
 	// A recorded artifact is fetched by its commit; a resolved ref by its full name (a commit is fetched as itself).
@@ -395,7 +397,8 @@ function withDeadline(ms: number, context: Context): Context {
 function fetchFailure(error: unknown, what: string, context: Context): Error {
 	context.abortSignal?.throwIfAborted();
 	const message = error instanceof Error ? error.message : String(error);
-	// Chord's text for an npm package over `maxUnpackedBytes`.
+	// Chord's text for an npm package over `maxUnpackedBytes` (it has no typed error for it; staging.test.ts pins the
+	// text: "refuses a package that unpacks past the bound before extracting it").
 	if (/: unpacks to more than \d+ bytes$/.test(message)) {
 		return new Refusal(`unpacks to more than ${MAX_BYTES / 1024 / 1024} MiB`);
 	}
@@ -533,10 +536,17 @@ async function readPlugin(
 		chordName: plugin.name,
 		dir: plugin.dir,
 		facets: Object.keys(plugin.facets).sort(),
-		manifest,
+		// Text from the package as the preview shows it: no control character survives.
+		manifest: { ...manifest, title: plainText(manifest.title), description: plainText(manifest.description) },
 		requires: manifest.requires,
 		plugin,
 	};
+}
+
+/** `text` (from a package) without control characters: what a preview may show of it. */
+function plainText(text: string): string {
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: the controls are what is stripped.
+	return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
 }
 
 /**
@@ -596,24 +606,22 @@ function hostDependency(fields: Record<string, unknown>, name: string, at: Stagi
 	}
 }
 
-/** The tools checked present in this process (`git`, `tar`): checked once each. */
-const TOOLS = new Map<string, Promise<boolean>>();
-
-/** Refuses when `tool` isn't installed on this computer (`<tool> --version`, under the metadata deadline). */
-async function requireTool(tool: string, context: Context): Promise<void> {
-	let present = TOOLS.get(tool);
+/**
+ * Refuses when `tool` isn't installed on this computer (`<tool> --version`, under the metadata deadline): told once per
+ * server in `pi.tools`; a check the caller stopped tells nothing and is not kept.
+ */
+async function requireTool(tool: string, pi: StagingContext, context: Context): Promise<void> {
+	let present = pi.tools.get(tool);
 	if (present === undefined) {
-		present = runCommand(
-			tool,
-			["--version"],
-			`${tool} --version`,
-			{ cwd: dirname(process.execPath), timeoutMs: METADATA_MS, maxBytes: 64 * 1024 },
-			context,
-		).then(
-			() => true,
-			() => false,
-		);
-		TOOLS.set(tool, present);
+		try {
+			const bounds = { cwd: dirname(process.execPath), timeoutMs: METADATA_MS, maxBytes: 64 * 1024 };
+			await runCommand(tool, ["--version"], `${tool} --version`, bounds, context);
+			present = true;
+		} catch (error) {
+			if (!(error instanceof CommandFailed)) throw error;
+			present = false;
+		}
+		pi.tools.set(tool, present);
 	}
-	if (!(await present)) throw new Refusal(`${tool} isn't installed on this computer`);
+	if (!present) throw new Refusal(`${tool} isn't installed on this computer`);
 }
