@@ -386,16 +386,16 @@ export function protects(now: PolicyNow, thing: ThingId): LockedKeep["lock"] | u
 }
 
 /**
- * The refusal of removing thing `thing` while a locked switch keeps it (`protects`), or of removing or archiving a
- * workspace holding it (`inside`); `undefined`: nothing keeps it now.
+ * The refusal of a removal while a locked switch keeps thing `thing` (`protects`), `what` the removal removes: the
+ * thing itself, or a workspace holding it (removed or archived); `undefined`: nothing keeps it now.
  */
-export function keptRefusal(now: PolicyNow, thing: ThingId, inside: boolean): ChordError | undefined {
+export function keptRefusal(now: PolicyNow, thing: ThingId, what: "thing" | "inside"): ChordError | undefined {
 	const lock = protects(now, thing);
 	if (lock === undefined) return undefined;
 	// `protects` found the lock's entry, requested or in force.
 	const by = (now.gates.get(lock.kind) ?? now.locked.get(lock.kind))!.by;
 	return forbidden(`things: ${thing} is kept while ${lock.kind}'s ${lock.field} is locked by ${by}`, {
-		message: messages.message(inside ? "policyKeptInside" : "policyKept", by),
+		message: messages.message(what === "thing" ? "policyKept" : "policyKeptInside", by),
 	});
 }
 

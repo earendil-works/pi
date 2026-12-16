@@ -341,14 +341,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		/**
 		 * After an install (`change`: what it changed; none: nothing installed): the snapshot published, the World told,
-		 * the report kept beside `pi.json`'s state (every installed generation reports, an empty one too).
+		 * a new report kept beside `pi.json`'s state (every installed generation reports, an empty one too, and again when
+		 * the kinds change; a change of declarations alone reports nothing new).
 		 */
 		const applyPolicy = (change: PolicyChange | undefined) => {
 			const now = policy.now;
 			if (change === undefined || now === undefined) return;
 			snapshot.set(now);
-			report.set(policy.report!);
 			world?.policyChanged(now, change);
+			if (policy.report === report.value) return;
+			report.set(policy.report!);
 			runtime.value.config.report(PiConfigFile.name, {
 				generation: now.compiled.generation,
 				reporter: POLICY_REPORTER,
@@ -720,15 +722,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(kinds, (_kinds, ctx) => {
 			const summariesChanged = notifySummaries(ctx);
 			if (!installKinds()) world?.views.redeclaredFor(summariesChanged);
-			applyPolicy(policy.kindsChanged());
+			applyPolicy(policy.resolveAgain());
 			if (live !== undefined) seedAsked.set(seedAsked.value + 1);
 		});
 		// A kind's hooks changed (what its things run): the declarations resolved again.
-		self.on(hooks, () => applyPolicy(policy.kindsChanged()));
+		self.on(hooks, () => applyPolicy(policy.resolveAgain()));
 		// A keeper's declarations, or a switch's locked keeps, changed: resolved and installed at once (a withdrawn
 		// declaration blocks in the change that withdraws it).
-		self.on(declarations, () => applyPolicy(policy.declarationsChanged()));
-		self.on(lockedKeeps, () => applyPolicy(policy.declarationsChanged()));
+		self.on(declarations, () => applyPolicy(policy.resolveAgain()));
+		self.on(lockedKeeps, () => applyPolicy(policy.resolveAgain()));
 		// An interface's owner registered, gone or replaced: what each kind is listed as implementing (answers, the
 		// interfaces' Make offers) follows it, installed as the kinds are.
 		self.on(interfaces, () => {
@@ -756,7 +758,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(workspaceKinds, (_kinds, ctx) => {
 			const summariesChanged = notifySummaries(ctx);
 			world?.catalogChanged(summariesChanged);
-			applyPolicy(policy.kindsChanged());
+			applyPolicy(policy.resolveAgain());
 		});
 		return {
 			...q,
@@ -807,7 +809,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							}
 							removeRefusal(asks.reads, args, caller);
 							// Every removal, server code's too: a thing a locked switch keeps stays (target §4, "Policy").
-							const held = keptRefusal(policy.now!, args.thing, false);
+							const held = keptRefusal(policy.now!, args.thing, "thing");
 							if (held !== undefined) throw held;
 						},
 					),
@@ -830,7 +832,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const kept = (things: readonly ThingId[]) => {
 					if (permission === undefined) return;
 					for (const thing of things) {
-						const refusal = keptRefusal(policy.now!, thing, true);
+						const refusal = keptRefusal(policy.now!, thing, "inside");
 						if (refusal !== undefined) throw refusal;
 					}
 				};
@@ -949,7 +951,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							if (refusal !== null) throw refusal;
 							for (const { thing, path } of kept) {
 								if (!path.includes(workspace)) continue;
-								const held = keptRefusal(policy.now!, thing, true);
+								const held = keptRefusal(policy.now!, thing, "inside");
 								if (held !== undefined) throw held;
 							}
 						},

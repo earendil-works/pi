@@ -223,7 +223,7 @@ export function policyChangesOf(a: MakeCatalog, b: MakeCatalog): ReadonlySet<Kin
 
 /** Whether two catalogs say the same of what `makes` reads: field by field. */
 export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
-	return policyChangesOf(a, b)?.size === 0;
+	return a === b || policyChangesOf(a, b)?.size === 0;
 }
 
 /** Whether two `make`s say the same: both absent, or the same `for` and rung per party kind. */

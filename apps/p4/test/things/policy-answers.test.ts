@@ -5,7 +5,8 @@
 // judged against `allow` at once; the report says what applied. What a thing's answer gives elsewhere (a Viewer's Share
 // list of it, an open invite preview) follows its judgement: withdrawn while it is blocked, back once it is let in. A
 // make refusal changing asks again only each workspace's own offer and the role places asking for that kind. A registration change (a kind uninstalled, or reloaded
-// to take restrictions) is judged at once, also while another kind's seeding holds the kinds' seeding open.
+// to take restrictions) is judged at once, also while another kind's seeding holds the kinds' seeding open. The
+// judgements' memo lets a superseded snapshot go while the rows it judged live.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -38,12 +39,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { Gives, ServerRuntime, ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../src/things/contract.server.ts";
+import { PolicySnapshots, ThingsStore } from "../../src/things/contract.server.ts";
 import { ShareList } from "../../src/things/lists.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
+import type { PolicyReport } from "../../src/things/policy-report.ts";
 import { ROLE_PLACES_LINES } from "../../src/things/role-places.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { eventually } from "../until.ts";
+import { collected, eventually } from "../until.ts";
 import { BOARD_PATH, Board, TestArea } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
@@ -164,6 +166,29 @@ describe("a blocked thing", () => {
 		blocks.release();
 	});
 });
+
+describe("the judgements' memo", () => {
+	it("lets a superseded snapshot go while a row it judged lives, unread since", async () => {
+		const thing = await server();
+		const owner = await store.machineOwner({}, context);
+		const callerKey = callerKeyOf({ kind: "person", person: owner.person });
+		await policy({ [Server.name]: { allow: [{ url: "https://b.test/" }] } });
+		await until(store.policyReport, (r) => allowed(r, 1), within("allow b.test installed", context));
+		// Read through a handle of its own, not kept: a registry keeps the table it last read until it is read again.
+		const snapshot = async () => (await w.host.registry(PolicySnapshots, context)).value;
+		const was = new WeakRef((await snapshot())!);
+		assert.equal(await things.answerOf({ workspace: pi, thing, callerKey }, context), null, "judged under it");
+		await policy({ [Server.name]: { allow: [{ url: "https://b.test/" }, { url: A.url }] } });
+		await until(store.policyReport, (r) => allowed(r, 2), within("the relaxed policy installed", context));
+		assert.notEqual(await snapshot(), was.deref(), "a new snapshot installed");
+		assert.equal(await collected([was]), true, "the superseded snapshot collected");
+	});
+});
+
+/** Whether report `report` has `Server` restricted to `count` allowed matchers. */
+function allowed(report: PolicyReport | null, count: number): boolean {
+	return report?.kinds.find(({ name }) => name === Server.name)?.restriction?.allow === count;
+}
 
 /** A seeded kind whose seed's `making` waits for `seeding.gate`: a kinds change's seeding held open. */
 const Seed = testNames.thing("policed-seed", {

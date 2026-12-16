@@ -52,8 +52,11 @@ export class InstalledPolicy {
 	#layers: readonly LayerTaken[] = [];
 	#now: PolicyNow | undefined;
 	#report: PolicyReport | undefined;
+	#entries: readonly ConfigEntryReport[] = [];
 	/** The registered kinds the installed snapshot was judged against: what a registration change compares. */
 	#kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>> = new Map();
+	/** The workspace kinds the report was built for. */
+	#workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>> | undefined;
 
 	constructor(sources: PolicySources) {
 		this.#sources = sources;
@@ -64,7 +67,10 @@ export class InstalledPolicy {
 		return this.#now;
 	}
 
-	/** The installed snapshot's report; `undefined` before the first config state. */
+	/**
+	 * The installed snapshot's report; `undefined` before the first config state. The same object until the compile,
+	 * the kinds or the workspace kinds change (what it is built from): a new one is a new report to give.
+	 */
 	get report(): PolicyReport | undefined {
 		return this.#report;
 	}
@@ -72,25 +78,10 @@ export class InstalledPolicy {
 	/**
 	 * The report of the installed policy's device-policy entries for `pi.json`'s owners' reports (`p4 config`): each
 	 * restricting layer's `make`, `allow` and `deny` of each `kinds` key, applied to the kinds registered now, waiting
-	 * for one, or not applied (with why, value-free).
+	 * for one, or not applied (with why, value-free). Built with `report`.
 	 */
 	entries(): readonly ConfigEntryReport[] {
-		const now = this.#now;
-		if (now === undefined) return [];
-		const kinds = this.#sources.kinds();
-		const workspaceKinds = this.#sources.workspaceKinds();
-		const entries: ConfigEntryReport[] = [];
-		for (const { input } of this.#layers) {
-			// The Pi's own file restricts nothing; an unreadable layer has no entries (the reader reports it itself).
-			if (input.layer === "pi" || input.unreadable !== undefined) continue;
-			for (const [key, entry] of Object.entries(input.kinds)) {
-				const fields = (["make", "allow", "deny"] as const).filter((field) => entry[field] !== undefined);
-				if (fields.length === 0) continue;
-				const { status, text } = entryOutcome(key, input.layer, now, kinds, workspaceKinds);
-				for (const field of fields) entries.push({ at: kindPointer(key, field), layer: input.layer, status, text });
-			}
-		}
-		return entries;
+		return this.#entries;
 	}
 
 	/** Installs `pi.json`'s state `state` when it is newer than the installed one; answers what changed (else none). */
@@ -102,17 +93,12 @@ export class InstalledPolicy {
 	}
 
 	/**
-	 * The registered kinds or their hooks changed (a plugin loaded, reloaded or went): the declarations resolved again
-	 * (what a kind's things run), the kinds whose registration changed judged again; none before the first state.
+	 * Installed again at the installed compile, for a change of what it is judged against: the registered kinds or their
+	 * hooks (a plugin loaded, reloaded or went), the keepers' declarations or the locked keeps. The declarations are
+	 * resolved again (what a kind's things run), the kinds whose registration changed judged again; none before the
+	 * first state.
 	 */
-	kindsChanged(): PolicyChange | undefined {
-		const now = this.#now;
-		if (now === undefined) return undefined;
-		return this.#install(now.compiled, this.#declared());
-	}
-
-	/** The keepers' declarations or the locked keeps changed: resolved again; none before the first state. */
-	declarationsChanged(): PolicyChange | undefined {
+	resolveAgain(): PolicyChange | undefined {
 		const now = this.#now;
 		if (now === undefined) return undefined;
 		return this.#install(now.compiled, this.#declared());
@@ -142,9 +128,15 @@ export class InstalledPolicy {
 		// install's turn, so a reader asking late keeps the identity (`compilePolicy`'s precondition).
 		for (const { value } of kinds.values()) compiled.of(value.policy);
 		const change = before === undefined ? NOTHING_CHANGED : this.#changed(before, now, kinds);
+		const workspaceKinds = this.#sources.workspaceKinds();
+		// The report reads neither the declarations nor the keeps: built again only when what it reads changed.
+		if (before?.compiled !== compiled || this.#kinds !== kinds || this.#workspaceKinds !== workspaceKinds) {
+			this.#report = reportOf(compiled, this.#layers, kinds, workspaceKinds);
+			this.#entries = entriesOf(this.#layers, compiled, kinds, workspaceKinds);
+		}
 		this.#now = now;
 		this.#kinds = kinds;
-		this.#report = reportOf(compiled, this.#layers, kinds, this.#sources.workspaceKinds());
+		this.#workspaceKinds = workspaceKinds;
 		return change;
 	}
 
@@ -209,24 +201,70 @@ export class InstalledPolicy {
 	}
 }
 
+/** The device-policy entries of `layers` under `compiled` (see `InstalledPolicy.entries`). */
+function entriesOf(
+	layers: readonly LayerTaken[],
+	compiled: CompiledPolicy,
+	kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>,
+	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
+): readonly ConfigEntryReport[] {
+	// The kinds each key binds, grouped once: by their own name and by the interface they implement.
+	let bound: Map<string, RegisteredKind[]> | undefined;
+	const boundBy = (key: string): readonly RegisteredKind[] => {
+		if (bound === undefined) {
+			bound = new Map();
+			const add = (name: string, kind: RegisteredKind) => {
+				const list = bound!.get(name);
+				if (list === undefined) bound!.set(name, [kind]);
+				else list.push(kind);
+			};
+			for (const { value } of kinds.values()) {
+				add(value.name, value);
+				if (value.policy.implements !== "" && value.policy.implements !== value.name)
+					add(value.policy.implements, value);
+			}
+		}
+		return bound.get(key) ?? NO_REGISTERED;
+	};
+	const entries: ConfigEntryReport[] = [];
+	for (const { input } of layers) {
+		// The Pi's own file restricts nothing; an unreadable layer has no entries (the reader reports it itself).
+		if (input.layer === "pi" || input.unreadable !== undefined) continue;
+		for (const [key, entry] of Object.entries(input.kinds)) {
+			const fields = (["make", "allow", "deny"] as const).filter((field) => entry[field] !== undefined);
+			if (fields.length === 0) continue;
+			const { status, text } = workspaceKinds.has(key as KindName)
+				? WORKSPACE_KIND_ENTRY
+				: entryOutcome(key, input.layer, compiled, boundBy(key));
+			for (const field of fields) entries.push({ at: kindPointer(key, field), layer: input.layer, status, text });
+		}
+	}
+	return entries;
+}
+
+/** No registered kinds. */
+const NO_REGISTERED: readonly RegisteredKind[] = [];
+
+/** An entry on a workspace kind: never applied. */
+const WORKSPACE_KIND_ENTRY: Pick<ConfigEntryReport, "status" | "text"> = {
+	status: "not-applied",
+	text: "workspace kinds can't be restricted",
+};
+
 /**
- * What came of `layer`'s entry for `kinds` key `key` under `now`: applied to a kind (or the kinds of an interface)
- * registered now, waiting for one to register, or not applied (a workspace kind, a kind that can't be restricted, a
- * restriction that can't be applied: the kind is then blocked whole).
+ * What came of `layer`'s entry for `kinds` key `key` under `compiled`, `bound` the kinds registered now it names (the
+ * kind of that name, the kinds implementing that interface): applied, waiting for one to register, or not applied (a
+ * kind that can't be restricted, a restriction that can't be applied: the kind is then blocked whole).
  */
 function entryOutcome(
 	key: string,
 	layer: ConfigLayer,
-	now: PolicyNow,
-	kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>,
-	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
+	compiled: CompiledPolicy,
+	bound: readonly RegisteredKind[],
 ): Pick<ConfigEntryReport, "status" | "text"> {
-	if (workspaceKinds.has(key as KindName))
-		return { status: "not-applied", text: "workspace kinds can't be restricted" };
-	const bound = [...kinds.values()].filter(({ value }) => value.name === key || value.policy.implements === key);
 	if (bound.length === 0) return { status: "waiting", text: "applies once a kind of this name registers" };
-	for (const { value } of bound) {
-		const p = now.compiled.of(value.policy);
+	for (const value of bound) {
+		const p = compiled.of(value.policy);
 		if (p?.invalid !== undefined && p.invalid.by === layer)
 			return { status: "applied", text: `${value.name} is unavailable: ${p.invalid.reason}` };
 		if (p?.problems.some((problem) => problem.layer === layer && problem.at === kindPointer(key)))

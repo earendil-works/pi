@@ -701,7 +701,7 @@ export class Views implements WorldReads {
 			});
 		}
 		this.#expiries.batch(() => {
-			for (const view of touched) view.settle(NO_BEFORES);
+			for (const view of touched) view.settle(NO_CHANGES);
 		});
 	}
 
@@ -1018,13 +1018,13 @@ function sameShown(before: WorkspaceLine, after: WorkspaceLine): boolean {
 	);
 }
 
-/** A settle's befores when no commit changed anything (rows aged out of a time window): every row is as it is. */
+/**
+ * A settle's befores when no commit changed anything (rows aged out of a time window, touches of things judged again):
+ * every row is as it is.
+ */
 const NO_CHANGES: Befores = { lines: new Map(), places: new Map(), things: new Map(), marks: new Map() };
 
 /** The rows and marks of commit `b` as they were before it. */
-/** What nothing changed before: a settle of touches no commit made (`judged`). */
-const NO_BEFORES: Befores = { lines: new Map(), places: new Map(), things: new Map(), marks: new Map() };
-
 function beforesOf(b: ViewsCommit): Befores {
 	const lines = new Map<WorkspaceId, WorkspaceLine | undefined>();
 	for (const { before, after } of b.lines.values()) lines.set((before ?? after)!.workspace, before);

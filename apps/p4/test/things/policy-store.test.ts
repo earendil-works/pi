@@ -3,7 +3,8 @@
 // changed, a kind that went, the things whose declaration changed, whether a make refusal of the catalog changed); the
 // keepers' declarations resolve per id to the strongest layer with what its value runs (a value its kind's schema
 // refuses lists nothing); the report counts each kind's restriction and says what came of each entry (by its escaped
-// pointer), and an allow or deny on a kind whose things run nothing is a problem told its owners.
+// pointer), and an allow or deny on a kind whose things run nothing is a problem told its owners; the report is built
+// again only when the compile or the kinds change.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -71,6 +72,9 @@ const PROVIDER_FACTS = () => kinds.get(PROVIDER.kind)!.value.policy;
 let declarations: KeptDeclaration[];
 let policy: InstalledPolicy;
 
+/** No workspace kinds registered: one map, as a registry's value is until it changes. */
+const NO_WORKSPACE_KINDS: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>> = new Map();
+
 beforeEach(() => {
 	kinds = new Map([
 		[SERVER.kind, registered(SERVER)],
@@ -81,7 +85,7 @@ beforeEach(() => {
 		home: "/home/ana",
 		pi: () => PI,
 		kinds: () => kinds,
-		workspaceKinds: () => new Map<KindName, TableItem<WorkspaceKindInfo>>(),
+		workspaceKinds: () => NO_WORKSPACE_KINDS,
 		hooks: () => new Map([[SERVER.kind, SERVER_HOOKS]]),
 		declarations: () => declarations,
 		keeps: () => [],
@@ -130,10 +134,10 @@ describe("installing a config state", () => {
 		// The registry's value is a new map at each change.
 		kinds = new Map(kinds);
 		kinds.delete(PROVIDER.kind);
-		const went = policy.kindsChanged()!;
+		const went = policy.resolveAgain()!;
 		assert.deepEqual([...went.kinds], [PROVIDER.kind], "a kind that went is judged again");
 		kinds = new Map([...kinds, [PROVIDER.kind, registered({ ...PROVIDER })]]);
-		const back = policy.kindsChanged()!;
+		const back = policy.resolveAgain()!;
 		assert.deepEqual([...back.kinds], [PROVIDER.kind]);
 		assert.equal(back.catalog, true);
 	});
@@ -165,17 +169,17 @@ describe("the keepers' declarations", () => {
 		declarations = [declaration("docs", "admin", { url: "https://a/" })];
 		policy.config(state(1));
 		const before = policy.now?.declared;
-		assert.deepEqual([...policy.declarationsChanged()!.things], [], "an unchanged declaration judges nothing again");
+		assert.deepEqual([...policy.resolveAgain()!.things], [], "an unchanged declaration judges nothing again");
 		assert.equal(policy.now?.declared, before);
 		declarations = [declaration("docs", "pi", { url: "https://a/" })];
-		const lowered = policy.declarationsChanged()!;
+		const lowered = policy.resolveAgain()!;
 		assert.deepEqual(
 			[...lowered.things],
 			[derivedId(PI, SERVER.kind, "docs")],
 			"a lowered declaration is judged again",
 		);
 		declarations = [];
-		assert.deepEqual([...policy.declarationsChanged()!.things], [derivedId(PI, SERVER.kind, "docs")]);
+		assert.deepEqual([...policy.resolveAgain()!.things], [derivedId(PI, SERVER.kind, "docs")]);
 	});
 });
 
@@ -225,6 +229,19 @@ describe("the report", () => {
 			policy.entries().map(({ at }) => at),
 			["/kinds/acme~1odd~0kind/make"],
 		);
+	});
+
+	it("is built again only when what it reads changes: a declarations change keeps it, a kinds change doesn't", () => {
+		policy.config(state(1, { kinds: { [SERVER.kind]: { make: "none" } } }));
+		const report = policy.report;
+		const entries = policy.entries();
+		declarations = [declaration("docs", "admin", { url: "https://a/" })];
+		policy.resolveAgain();
+		assert.equal(policy.report, report, "the same report after a declarations change");
+		assert.equal(policy.entries(), entries, "the same entries after a declarations change");
+		kinds = new Map(kinds);
+		policy.resolveAgain();
+		assert.notEqual(policy.report, report, "a new report after a kinds change");
 	});
 
 	it("reports no entry of an unreadable layer, nothing applied from it", () => {

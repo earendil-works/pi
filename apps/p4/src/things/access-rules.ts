@@ -187,10 +187,13 @@ export type AccessRulesSources = {
 	readonly context: Context;
 };
 
-/** Each cached row's restrictions' judgement, with the snapshot and registration it was made under. */
+/**
+ * Each cached row's restrictions' judgement under a snapshot, with the registration it was made under: keyed by the
+ * snapshot first, so a superseded one goes with its judgements, however long the rows it judged live.
+ */
 const BLOCKED = new WeakMap<
-	ThingLine,
-	{ readonly now: PolicyNow; readonly facts: KindFacts; readonly block: Block | undefined }
+	PolicyNow,
+	WeakMap<ThingLine, { readonly facts: KindFacts; readonly block: Block | undefined }>
 >();
 
 /** The server's role: Admin everywhere (trusted server code). */
@@ -414,7 +417,7 @@ export class AccessRules implements Asks {
 
 	/**
 	 * Why `row`'s thing gives nothing now (`undefined`: admitted; `policy.ts` `rowBlock`): a lock's part read on every
-	 * call (two map reads), the rest memoized per row, snapshot and registration (one map read for an unrestricted kind).
+	 * call (two map reads), the rest memoized per snapshot, row and registration (two map reads once judged).
 	 */
 	blocked(row: ThingLine): Block | undefined {
 		const now = this.#s.policy();
@@ -423,10 +426,15 @@ export class AccessRules implements Asks {
 		if (judged.runsState === CHANGING || facts === undefined) return rowBlock(now, facts, judged);
 		const lock = lockBlock(now, facts.kind, row.thing);
 		if (lock !== undefined) return lock;
-		const memo = BLOCKED.get(row);
-		if (memo !== undefined && memo.now === now && memo.facts === facts) return memo.block;
+		let judgedUnder = BLOCKED.get(now);
+		if (judgedUnder === undefined) {
+			judgedUnder = new WeakMap();
+			BLOCKED.set(now, judgedUnder);
+		}
+		const memo = judgedUnder.get(row);
+		if (memo !== undefined && memo.facts === facts) return memo.block;
 		const block = restrictionBlock(now, facts, judged);
-		BLOCKED.set(row, { now, facts, block });
+		judgedUnder.set(row, { facts, block });
 		return block;
 	}
 
