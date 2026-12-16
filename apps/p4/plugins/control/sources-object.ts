@@ -378,12 +378,12 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 			},
 			update: async ({ source }, ctx) => {
 				// Every source with an update its last check found; one named source also without one, resolved now (a
-				// check may be older than its registry or branch), unless it is pinned or runs nothing to update from.
+				// check may be older than its registry or branch; a lost copy is left behind this way), unless pinned.
 				const targets = (source === undefined ? listed() : [listedOf(source)]).flatMap(
 					(each): { readonly each: ListedSource; readonly to: Artifact | undefined }[] => {
 						const update = shownUpdate(each, results.value);
 						if (update?.result.kind === "available") return [{ each, to: update.result.to }];
-						return source === undefined || each.pinned || each.running === null ? [] : [{ each, to: undefined }];
+						return source === undefined || each.pinned ? [] : [{ each, to: undefined }];
 					},
 				);
 				const early: Submitted["changes"][number][] = [];
