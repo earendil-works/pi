@@ -77,6 +77,11 @@ export function usePeopleTexts(plugins: readonly PluginName[]): PeopleTexts {
 	}, [t, shown]);
 }
 
+/** The texts of a group's own lines: those of its one manager `managedBy` (none while it isn't known). */
+export function useManagerTexts(managedBy: ManagedBy | undefined): PeopleTexts {
+	return usePeopleTexts(useMemo(() => (managedBy === undefined ? [] : pluginsNamedBy([managedBy], [])), [managedBy]));
+}
+
 /** The plugins that `managers` and `sources` name (a plugin, or a provider's plugin), each once, sorted. */
 export function pluginsNamedBy(managers: readonly ManagedBy[], sources: readonly Source[]): PluginName[] {
 	const names = new Set<PluginName>();

@@ -199,7 +199,7 @@ describe("the owner's Plugins page", () => {
 	});
 
 	/** The page opened at `address` (the list by default), drawing it. */
-	const open = async (address = LIST, viewport = DESKTOP): Promise<PageStandIns> => {
+	const open = async (address = LIST, viewport = DESKTOP, owner = true): Promise<PageStandIns> => {
 		const served: StandIn = {
 			serve: (host) =>
 				host.serve(
@@ -243,7 +243,7 @@ describe("the owner's Plugins page", () => {
 		};
 		page = await pageStandIns(
 			{
-				as: { person: ids.person("anna"), name: "Anna", owner: true },
+				as: { person: ids.person("anna"), name: "Anna", owner },
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 				// German texts of the page's own words and of the built-ins, for a reader asking for German.
 				builtIns: ["things", "translations-de"],
@@ -482,6 +482,25 @@ describe("the owner's Plugins page", () => {
 			await waitFor(() => assert.equal(page.history.url, LIST));
 			assert.deepEqual(page.errors, []);
 		});
+
+	// Opus, post-landing review of 1c-3a: on a phone's home screen the app had no way out.
+	it("goes up from the list to Home, a link, at both widths", async () => {
+		for (const viewport of [DESKTOP, PHONE]) {
+			const shown = await open(LIST, viewport);
+			await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-list]") !== null));
+			assert.equal(document.querySelector("[data-chrome-plugin-up]")?.getAttribute("href"), "/");
+			assert.equal(document.querySelector("[data-chrome-plugin-up]")?.textContent, "Home");
+			assert.deepEqual(shown.errors, []);
+			page = undefined;
+			await shown.close(context);
+		}
+	});
+
+	it("tells anyone but an owner the app isn't available to them", async () => {
+		await open(LIST, DESKTOP, false);
+		await waitFor(() => assert.ok(document.querySelector("[data-things-not-available]") !== null));
+		assert.ok(document.querySelector("[data-chrome-plugins]") === null);
+	});
 
 	it("moves a folder's address to its plugin's name in place once its row holds the name", async () => {
 		const polls = ids.pluginPath("polls");

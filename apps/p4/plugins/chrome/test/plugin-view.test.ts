@@ -1,8 +1,9 @@
 // A plugin's view in the owner's Plugins app (`plugin-view.tsx`) in a browser, on p4's real `pi.control.plugins`: a
 // plugin of the tested root with a long README, a Changelog and a topic, its view opened at its address. At a phone's
 // width and a desktop's the README scrolls in the main area down to the topics, a topic opens its own address and the
-// browser's Back returns to the plugin's view. What the view draws and reads is pinned on stand-ins
-// (`plugins-page.test.tsx`); this is what only a browser has: the layout, the scroller and the real history.
+// browser's Back returns to the plugin's view. A target the Plugins app's address focuses (⌘K's Go to from it keeps the
+// drawing app) goes where its defaults show it, Plugins no longer drawn. What the view draws and reads is pinned on
+// stand-ins (`plugins-page.test.tsx`); this is what only a browser has: the layout, the scroller and the real history.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -11,7 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PluginName } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE } from "@earendil-works/p4/v1/testing";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
+import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
 import { pluginsPath } from "../plugins-route.ts";
 
 /** The plugin's name, as its manifest and maker say. */
@@ -91,4 +94,33 @@ describe("a plugin's view", { skip: BROWSER_SKIP }, () => {
 				await page.close(context);
 			}
 		});
+
+	it("sends a target its address focuses where its defaults show it: Go to a document from Plugins leaves Plugins", async () => {
+		const page = await openPage({ plugins: [], as: owner, viewport: DESKTOP }, context);
+		try {
+			const store = await thingsStore(page.server.host, context);
+			const input = { kind: DocumentKind.name, workspace: store.pi, name: "Deploy checklist", input: {}, by: BY };
+			const thing = await store.make(input, context);
+			await page.open("/?app=pi.chrome.plugins");
+			const { browser } = page;
+			await browser.wait('document.querySelector("[data-chrome-plugins-list]") !== null');
+			const key = { key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 };
+			await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+			await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+			await browser.wait('document.querySelector("[data-command-menu] input") === document.activeElement');
+			await browser.type("[data-command-menu] input", "deploy");
+			await browser.wait(`document.querySelector('[data-command-row="Deploy checklist"]') !== null`);
+			await browser.settled("[data-command-menu]");
+			await browser.click('[data-command-row="Deploy checklist"]');
+			await browser.wait(
+				`location.pathname.endsWith("/t/${thing}") && !location.pathname.includes("/at/") && !location.search.includes("pi.chrome.plugins")`,
+			);
+			await browser.settled("main");
+			assert.equal(await browser.evaluate('document.querySelector("[data-chrome-plugins-list]") === null'), true);
+			assert.deepEqual(page.browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
 });

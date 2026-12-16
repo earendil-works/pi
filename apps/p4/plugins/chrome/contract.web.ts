@@ -1,7 +1,8 @@
 // The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, its
-// Plugins app (its id, so another plugin links to it), the person's own modal route (its id and its piece's shape, so another plugin links to one of its sections), and whether
-// the page's host keeps its sign-in (`HostKeepsSignIn`). The components are tokens; their implementations come with
-// the chrome's web facet (`Components`), as the modal route's does (`modalRouteView`).
+// Plugins app (its id, so another plugin links to it), the person's own modal route (its id and its piece's shape, so
+// another plugin links to one of its sections), and whether the page's host keeps its sign-in (`HostKeepsSignIn`). The
+// components are tokens; their implementations come with the chrome's web facet (`Components`), as the modal route's
+// does (`modalRouteView`).
 
 import { plugin, type RouteShape } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useContext, useLayoutEffect } from "react";
@@ -59,7 +60,8 @@ export const meRoute: RouteShape<MeRoute> = {
 	parse: (segments) => {
 		const [segment, ...rest] = segments;
 		if (segment === undefined) return { value: { kind: "start" }, inner: [] };
-		// A segment read back from the address (a trust boundary): one of the own sections', alone, or a section's name.
+		// A segment read back from the address (a trust boundary): one of the own sections', alone, or a section's
+		// name.
 		const kind = OWN.find((each) => each === segment);
 		if (kind !== undefined) return rest.length > 0 ? undefined : { value: { kind }, inner: [] };
 		return SECTION_NAME.test(segment) ? { value: { kind: "section", name: segment }, inner: rest } : undefined;
@@ -79,11 +81,11 @@ export const TitleBarItem = chromeWeb.component<{ readonly children: ReactNode }
 
 /**
  * What the page shows, named in the title bar after its items: its `icon`, its `title` (a heading) on the bar's text
- * baseline, centred on the bar as the host's controls are, whatever the subtitle, and a `subtitle` under it in a smaller
- * type and the secondary colour, within the bar; any content (a link to another place, a control). It takes only the
- * room the items and the chrome's end items leave, never making an item fold: truncated, without its icon below 8rem of
- * that room, gone below 4rem.
- * The latest mounted shows; with none mounted the bar has no title. Not inside a hosted view, as `TitleBarItem`.
+ * baseline, centred on the bar as the host's controls are, whatever the subtitle, and a `subtitle` under it in a
+ * smaller type and the secondary colour, within the bar; any content (a link to another place, a control). It takes
+ * only the room the items and the chrome's end items leave, never making an item fold: truncated, without its icon
+ * below 8rem of that room, gone below 4rem. The latest mounted shows; with none mounted the bar has no title. Not
+ * inside a hosted view, as `TitleBarItem`.
  */
 export const TitleBarTitle = chromeWeb.component<{
 	readonly title: ReactNode;

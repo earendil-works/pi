@@ -4,9 +4,10 @@
 // it is made (the coding app's start screen, `MakeElsewhere`), no make step, the sheet closed; a kind's make step's All
 // kinds goes back to the list; Back closes the sheet whatever step it shows. A make form whose kind leaves `makes`
 // meanwhile keeps its form and shows the make's refusal. Each kind's row names its plugin by its manifest's title
-// (`PluginInfo`, held once per plugin the list shows), in German through the plugins' texts. In a browser (`add-thing.test.ts`): what the World lets each
-// page person make, the make itself on the real store, an interface's one row (no interface owner on stand-ins), the
-// fold in a session, focus and history across documents (ERNDL-1768).
+// (`PluginInfo`, held once per plugin the list shows, none for a folded Configuration's), in German through the
+// plugins' texts. In a browser (`add-thing.test.ts`): what the World lets each page person make, the make itself on the
+// real store, an interface's one row (no interface owner on stand-ins), the fold in a session, focus and history across
+// documents (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -16,6 +17,7 @@ import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandIn, StandInPlace } from "@earendil-works/p4/v1/testing/page";
+import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { waitFor } from "@testing-library/dom";
 import { PLACES_PAGE } from "../../../test/places-page.ts";
 import { infoOf, pluginInfoStandIn } from "../../../test/plugin-info-stand-in.ts";
@@ -101,7 +103,8 @@ describe("the add sheet's steps on stand-ins", () => {
 		await opened("add");
 		await present("[data-things-recommended] [data-things-make]");
 		assert.deepEqual(listed("[data-things-recommended]"), [DocumentKind.name, SessionWorkspace.name, PLACE]);
-		// Places and Things: what else the Editor may make here, each kind once (what Recommended shows, they leave out).
+		// Places and Things: what else the Editor may make here, each kind once (what Recommended shows, they leave
+		// out).
 		const places = listed("[data-things-places]");
 		assert.ok(places.includes(Project.name) && !places.includes(PLACE), places.join());
 		assert.ok(!listed("[data-things-things]").includes(DocumentKind.name), "documents once, in Recommended");
@@ -159,7 +162,8 @@ describe("the add sheet's steps on stand-ins", () => {
 				`the plugin's German title: ${text}`,
 			);
 		});
-		// The places test plugin has no German texts: its fallbacks are the only errors; closed here, not checked after.
+		// The places test plugin has no German texts: its fallbacks are the only errors; closed here, not checked
+		// after.
 		const german = page!;
 		page = undefined;
 		try {
@@ -178,5 +182,41 @@ describe("the add sheet's steps on stand-ins", () => {
 		} finally {
 			await german.close(context);
 		}
+	});
+
+	// Astra, post-landing review of 1c-2: a session folds Configuration, and the folded tools' plugin was held anyway.
+	it("holds the plugin info of the rows that name their plugin only: none for a folded Configuration", async () => {
+		page = await thingsProbe(
+			"add",
+			{},
+			{
+				tree: {
+					workspace: PI,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					children: [
+						{
+							workspace: TEAM,
+							kind: SessionWorkspace.name,
+							name: "Team",
+							ticks: ["move", "rename", "hide"],
+							makes: [DocumentKind.name, CodingToolsKind.name],
+						},
+					],
+				},
+				kinds: [DocumentKind, CodingToolsKind],
+				workspaceKinds: [SessionWorkspace],
+				builtIns: ["coding", "sessions", "transcript", "mentions", "preferences", "tools"],
+				serve: [pluginInfoStandIn([infoOf("pi.markdown-documents", "Writing"), infoOf("pi.tools", "Tooling")])],
+			},
+		);
+		await waitFor(() => assert.ok(document.querySelector('[data-things-configuration-fold="folded"]') !== null));
+		await waitFor(() => assert.ok(document.body.textContent?.includes("Writing")));
+		assert.equal(document.body.textContent?.includes("Tooling"), false);
+		const held = page.frames
+			.holds()
+			.filter(({ contract }) => contract === "pi.things.plugin-info")
+			.map(({ params }) => params);
+		assert.deepEqual(held, ['{"name":"pi.markdown-documents"}']);
 	});
 });

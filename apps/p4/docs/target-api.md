@@ -8397,7 +8397,9 @@ eviction bounds the rest (a session never opened again).
 The owner's Plugins page, the chrome's own Plugins app (`PluginsApp`, `pi.chrome.plugins`, unlisted: no Switch app, tile
 or Opens with offers it; `/?app=pi.chrome.plugins`; opened by the Plugins chip, Pi's Settings ("This Pi → Plugins"),
 ⌘K's Plugins, and, for an owner, Plugins in the corner button's menu and the phone's apps sheet, and "Open Plugins" on
-home with nothing to show): the rows grouped by where they come from (Earendil, Installed, Yours), one row per plugin
+home with nothing to show; "‹ Home" at its top goes up to home, as an app on a phone's home screen has no Back of its
+own; it shows no target: an address focusing one in it, as ⌘K's Go to from it makes, goes in place to where the
+target's defaults show it): the rows grouped by where they come from (Earendil, Installed, Yours), one row per plugin
 by its manifest's title (in the reader's language through `PluginTexts`, `usePluginWords`; a folder without a manifest
 its name in words), failed first, then by title. A plugin with a switch shows it with a muted line (its state when it
 isn't simply on or off, else what locks it, how many of its requirements are off, or its description) and a ⋯ apart
@@ -8431,7 +8433,7 @@ the page is back on the new server (a page whose base changed reloads, Chord's r
 the row is gone with the changed files). Session workers resume through Durable. A session's agents holding Work on This
 device apply and restart the same way through their tools (section 6, "The control plugin's tools"). After it,
 discovery's problems and the last apply's outcome per host (the server, each worker, the page build). Anyone but an
-owner sees nothing there and never holds `pi.control.plugins`. A failed build keeps the old code, so every view keeps
+owner is told it isn't available ("Not available") and never holds `pi.control.plugins`. A failed build keeps the old code, so every view keeps
 its last good code; the owner sees the error on the page and in the title bar's chip ("Apply failed"). The state is the
 base's (`ServerRuntime.plugins`, read only for server code; its shapes `ApplyRecord`, `HostFailures`, `PluginRow`, ...
 in `/v1`); the control plugin only shows it to the owner. The data is the owner's remote object `pi.control.plugins`
@@ -8526,7 +8528,11 @@ a plugin's files are, and what a by-name action may take: `scopeOf`, refused `mo
 scoped action moves a name to another folder); `plugins.applied` follows which folder each host kind runs under each
 Chord name (`AppliedIdentity`: each kind's first set, then what each rollout delivered there). Every signed-in person
 reads one chosen plugin's manifest fields by name (`PluginInfo`, the things layer's) and the names of the plugins that
-are off (`OffPlugins`). Refused and shadowed folders still load (but for a folder claiming a name turned off, which
+are off (`OffPlugins`). A list showing plugins holds the info of the ones its rows name, once for the list
+(`usePluginInfo(names)`, `/v1/web/kit`): a map by name of each one's info, title and description in the reader's
+language (`PluginTexts`) and icon (`ShownPlugin`), `undefined` until every hold answered, so a list sorted or grouped by
+the titles draws once they are known and no row moves under a pointer; a name with no chosen plugin, or whose hold
+failed, has no entry. Refused and shadowed folders still load (but for a folder claiming a name turned off, which
 never runs) until the manifest's rules exclude them in the selection's hook ([ERNDL-1838 Plugin
 manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2; Chord's hook is [ERNDL-1839 Chord: load a
 selection](https://linear.app/earendil/issue/ERNDL-1839)).

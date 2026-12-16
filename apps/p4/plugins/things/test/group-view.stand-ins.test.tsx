@@ -1,8 +1,8 @@
 // A group's page (`group-view.tsx`, the view `pi.things.group`) on page stand-ins (`things-stand-ins.tsx`: the things
-// probe's `group`, Kids with a row in Team's Share), counted from the frames the page sends: its `Group` hold names the group's members, so its first
-// answer carries them and the page sends no follow of its own for them; a member a plugin's roster added says so by
-// the plugin's manifest title (`PluginInfo`). In a browser (`group-view.test.ts`): the page
-// for each page person on the real store (ERNDL-1768).
+// probe's `group`, Kids with a row in Team's Share), counted from the frames the page sends: its `Group` hold names the
+// group's members, so its first answer carries them and the page sends no follow of its own for them; a member a
+// plugin's roster added says so by the plugin's manifest title (`PluginInfo`). In a browser (`group-view.test.ts`): the
+// page for each page person on the real store (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

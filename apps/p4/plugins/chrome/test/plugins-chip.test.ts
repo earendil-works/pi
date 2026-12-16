@@ -35,7 +35,7 @@ const CHIP = `document.querySelector("[data-plugins-chip]")`;
 /** A framing host's link base (`LINK_BASE`), as the host bridge gives one. */
 const FRAMING_HOST = fileURLToPath(new URL("../../../test/plugins/framing-host/", import.meta.url));
 
-/** The Plugins page in the coding app, where the chip links. */
+/** The Plugins page, the chrome's Plugins app at home, where the chip links. */
 const PLUGINS_TAB = "/?app=pi.chrome.plugins";
 
 /** Whether the page's links sent a hold of `pi.control.plugins` (since `recordFrames`). */

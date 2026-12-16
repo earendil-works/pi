@@ -7,7 +7,7 @@
 // row under the finger: failed first, then by title, whatever its switch.
 // The Restart button shows only where a supervisor runs the server (`p4 start`): a foreground `p4 server` only stops on
 // a restart. After a restart the page comes back on the new base: Chord reloads a page whose base changed.
-// Anyone but an owner sees nothing: the object admits only an owner, so nobody else holds it.
+// Anyone but an owner is told it is not available: the object admits only an owner, so nobody else holds it.
 // The plugin sources (target §21, "Plugin sources"): a plugin's row says when its source has an update; a source with no
 // plugin to show it (installing, failed, missing, refused, needing another p4) has a row of its own at the list's top,
 // opening its Source section; Update all (while updates exist) sits beside Apply; Add plugin, Check for updates and
@@ -49,6 +49,8 @@ import {
 	navigate,
 	type PlainAccess,
 	RefreshIcon,
+	homePath,
+	NotAvailable,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -57,6 +59,8 @@ import {
 	SwitchRow,
 	useAction,
 	useLinkHref,
+	useLinks,
+	useMe,
 	useMessages,
 	usePageSlot,
 	useSheet,
@@ -64,10 +68,10 @@ import {
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
 import { type More, pluginIcon, useDialog, usePluginWords } from "@earendil-works/p4/v1/web/kit";
-import { type ComponentType, useCallback, useMemo, useState } from "react";
+import { type ComponentType, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { AddPluginRow } from "./add-plugin.tsx";
 import { type ChromeWords, messages } from "./messages.ts";
-import { Lines, PluginShown, rowWords } from "./plugin-view.tsx";
+import { Lines, PluginShown, rowWords, Up } from "./plugin-view.tsx";
 import { chipShort, PLUGINS_PAGE, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
 import { idOfRow, type PluginsRoute, pluginsPath } from "./plugins-route.ts";
@@ -82,14 +86,32 @@ import {
 } from "./source-section.tsx";
 import { StateWord } from "./state-word.tsx";
 
-/** The chrome's Plugins app (`PluginsApp`, unlisted): the page (see the file's head) below the title bar. */
-export function PluginsAppView({ route }: AppProps<PluginsRoute>) {
+/**
+ * The chrome's Plugins app (`PluginsApp`, unlisted): the page (see the file's head) below the title bar. It shows no
+ * target: an address focusing one here (a link made in the app keeps the drawing app, ⌘K's Go to among them) goes in
+ * place to where the target's defaults show it.
+ */
+export function PluginsAppView({ route, focus }: AppProps<PluginsRoute>) {
+	const links = useLinks();
+	const me = useMe();
+	useLayoutEffect(() => {
+		if (focus !== null) links.replace(focus, DEFAULTS);
+	}, [focus, links]);
+	if (focus !== null) return null;
+	// Only an owner's: anyone else is told it isn't theirs, never shown an empty page.
+	if (me?.kind === "person" && !me.owner) return <NotAvailable />;
 	return (
 		<div className={styles.app} data-chrome-plugins-app="">
 			<PluginsPage route={route} />
 		</div>
 	);
 }
+
+/** Home's address: where the list goes up to. */
+const HOME = homePath([]);
+
+/** Where a target focused in the app goes: its own defaults, whatever draws. */
+const DEFAULTS = { kind: "default" } as const;
 
 /** The page at its address: the list, a plugin's view or one of its topics (see the file's head). */
 export function PluginsPage({ route }: { readonly route: AppProps<PluginsRoute>["route"] }) {
@@ -224,6 +246,8 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 	const titleOf = (name: string) => byName.get(name) ?? name;
 	return (
 		<div className={styles.page} data-chrome-plugins="">
+			{/* Up to Home: the app has no rail, and an app on a phone's home screen has no Back of its own. */}
+			<Up href={href(HOME)} label={t("home")} />
 			<div className={styles.head}>
 				<span className={styles.icon}>
 					<ShapesIcon />
@@ -470,9 +494,9 @@ const LAST_APPLY = "last-apply";
 
 /**
  * "Restart needed" while there is a reason (base files changed, the device policy over plugins changed): its row and
- * the sheet listing each reason apart, and Restart while one is offered (`restart`: a supervisor runs the server and the
- * next start wouldn't refuse). Each part is mounted only while it applies, so a sheet or a confirm whose reason went
- * goes with its history entry, and a Restart withdrawn and offered again asks afresh.
+ * the sheet listing each reason apart, and Restart while one is offered (`restart`: a supervisor runs the server and
+ * the next start wouldn't refuse). Each part is mounted only while it applies, so a sheet or a confirm whose reason
+ * went goes with its history entry, and a Restart withdrawn and offered again asks afresh.
  */
 function RestartNeeded({
 	change,

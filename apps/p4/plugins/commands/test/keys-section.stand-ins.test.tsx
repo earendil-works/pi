@@ -137,6 +137,12 @@ describe("the keys editor's section", () => {
 		assert.ok(document.querySelector("[data-command-menu]") === null, "the menu closed");
 		await present(`[data-keys-only="${NewTerminal.id}"]`);
 		await waitFor(() => assert.deepEqual(listed(), [NewTerminal.id]));
+		// One command shown: only its plugin's info held (Astra, post-landing review of 1c-2).
+		const infos = () => open.frames.holds().filter(({ contract }) => contract === "pi.things.plugin-info");
+		assert.deepEqual(
+			infos().map(({ params }) => params),
+			[JSON.stringify({ name: NewTerminal.id.slice(0, NewTerminal.id.lastIndexOf(".")) })],
+		);
 		const shown = open.log.moves.length;
 		await open.user.click(await present("[data-keys-show-all]"));
 		await waitFor(() => assert.equal(open.history.url, at("keys")));

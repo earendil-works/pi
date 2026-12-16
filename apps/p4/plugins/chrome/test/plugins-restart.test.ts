@@ -1,6 +1,6 @@
 // The Plugins page's Restart (`plugins-page.tsx`, `pi.control.plugins`' `restart()`) end to end: a copy of p4
-// (`test/copied.ts`) whose base files a case edits, its owner signed in in a browser through the owner link, the coding
-// app's Plugins page open. Under `p4 server` (no supervisor: a restart would only stop it) an edited base file is named
+// (`test/copied.ts`) whose base files a case edits, its owner signed in in a browser through the owner link, the
+// chrome's Plugins app open. Under `p4 server` (no supervisor: a restart would only stop it) an edited base file is named
 // in the "Restart needed" row before any apply, and no Restart is offered. Under `p4 start` (its supervisor) the row
 // has Restart, which asks first in the one confirm; confirmed, the server answers and restarts (a new server pid), and
 // the page comes back on the new base: reloaded (the page's base changed), the row gone. Phone (400 px) and desktop
@@ -35,7 +35,7 @@ const DESKTOP: Viewport = { width: 1300, height: 900, phone: false };
 /** Where the shots go: `P4_SHOTS`, else `/tmp/p4-shots/`. */
 const SHOTS = process.env.P4_SHOTS ?? "/tmp/p4-shots";
 
-/** The Plugins page, in the coding app at home. */
+/** The Plugins page, the chrome's Plugins app at home. */
 const PLUGINS_PAGE = "/?app=pi.chrome.plugins";
 
 /** The page's base file a case edits: an edit is "restart needed", and a restart reloads open pages. */

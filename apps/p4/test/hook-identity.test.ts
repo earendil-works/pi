@@ -20,6 +20,7 @@ import { exportedHooks } from "./web-hooks.ts";
 const EXEMPT: Readonly<Record<string, string>> = {
 	useChrome: "answers nothing",
 	useCommand: "answers nothing",
+	useCommandMenuChip: "answers nothing",
 	useDefaultCommandScope: "answers nothing",
 	useEvents: "answers nothing",
 	useMakeState: "answers nothing",

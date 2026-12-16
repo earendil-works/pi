@@ -37,7 +37,14 @@ import { Invite } from "./invite-dialog.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PartyPicker } from "./party-picker.tsx";
-import { type Joined, joinedBy, type PeopleTexts, pluginsNamedBy, usePeopleTexts } from "./people-lines.ts";
+import {
+	type Joined,
+	joinedBy,
+	type PeopleTexts,
+	pluginsNamedBy,
+	useManagerTexts,
+	usePeopleTexts,
+} from "./people-lines.ts";
 import { PersonRow } from "./person-row.tsx";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { SETTINGS } from "./settings-up.tsx";
@@ -65,9 +72,7 @@ export function GroupScreen({ workspace, group, located }: GroupViewProps) {
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
 	const managedBy = info?.managedBy;
-	const texts = usePeopleTexts(
-		useMemo(() => (managedBy === undefined ? [] : pluginsNamedBy([managedBy], [])), [managedBy]),
-	);
+	const texts = useManagerTexts(managedBy);
 	const change = ready?.can.change;
 	return (
 		<div className={styles.face} data-things-group={group}>
@@ -105,9 +110,7 @@ function GroupParts({
 	const { t } = useMessages(page);
 	const held = useHeld(Group, { group }, GROUP);
 	const managedBy = held.kind === "ready" ? held.held.data.info.managedBy : undefined;
-	const texts = usePeopleTexts(
-		useMemo(() => (managedBy === undefined ? [] : pluginsNamedBy([managedBy], [])), [managedBy]),
-	);
+	const texts = useManagerTexts(managedBy);
 	// Not let in: its members are hidden; a read that broke says why, never that they are hidden.
 	if (held.kind === "failed") return <ErrorLine text={held.error} />;
 	if (held.kind === "unavailable")

@@ -361,8 +361,8 @@ function useRead<T, P extends string | undefined>(
 	};
 }
 
-/** "‹ <label>": the view's way up, a link. */
-function Up({ href, label }: { readonly href: string; readonly label: string }) {
+/** "‹ <label>": a page's way up, a link (the Plugins app's list up to Home, a view up to the list). */
+export function Up({ href, label }: { readonly href: string; readonly label: string }) {
 	return (
 		<ButtonLink
 			className={styles.up}

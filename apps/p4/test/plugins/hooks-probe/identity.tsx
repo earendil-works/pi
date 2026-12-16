@@ -15,6 +15,7 @@ import {
 	type IdOf,
 	type LinkRow,
 	type PersonId,
+	type PluginName,
 	type SessionId,
 	type ThingId,
 	Workspace,
@@ -68,7 +69,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useCommandMenuQuery } from "@earendil-works/p4/v1/web/commands";
+import { useCommandMenuInput, useCommandMenuQuery, useOpenCommandMenu } from "@earendil-works/p4/v1/web/commands";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useFileLink } from "@earendil-works/p4/v1/web/files";
 import {
@@ -98,6 +99,8 @@ import {
 	usePersonRoles,
 	usePicker,
 	usePlaceAt,
+	usePluginInfo,
+	usePluginWords,
 	usePrivatePreview,
 	useRoute,
 	useThingFaces,
@@ -120,6 +123,9 @@ import { BellKind, Flag, messages, Places } from "./contract.ts";
 import { hooksProbePlugin } from "./plugin.ts";
 
 /** What the identity probes count, for a test to read. */
+/** The plugins `usePluginInfo`'s fixture shows: a list's names, one array for the page's life. */
+const SHOWN_PLUGINS: readonly PluginName[] = ["pi.things" as PluginName, "pi.chrome" as PluginName];
+
 const counts = {
 	identity: {
 		/** Whether commits are counted (`arm` starts a round afresh). */
@@ -249,7 +255,9 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useCodeColors: () => useCodeColors(CODE, "txt", SHOWN),
 	useCollabText: () => useCollabText(TEXT, undefined, undefined),
 	useCommandKeys: () => useCommandKeys(Ring),
+	useCommandMenuInput: () => useCommandMenuInput(),
 	useCommandMenuQuery: () => useCommandMenuQuery(),
+	useOpenCommandMenu: () => useOpenCommandMenu(),
 	useCommandTakes: () => useCommandTakes(),
 	useComponent: () => useComponent(PageView),
 	useConversationLocation: ({ session }) => useConversationLocation(session, undefined),
@@ -305,6 +313,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	},
 	usePageView: () => usePageView(),
 	usePeople: ({ w }) => usePeople(w),
+	usePluginInfo: () => usePluginInfo(SHOWN_PLUGINS),
+	usePluginWords: () => usePluginWords(),
 	usePerson: () => {
 		const me = useMe();
 		return usePerson(me?.kind === "person" ? me.person : undefined, NO_READ);

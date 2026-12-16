@@ -474,6 +474,8 @@ describe("the things plugin's web facet", () => {
 	it("draws every icon of the manifests' set as its own, anything else as the shapes icon", () => {
 		for (const name of PLUGIN_ICONS) if (name !== "shapes") assert.notEqual(pluginIcon(name), pluginIcon(null), name);
 		assert.equal(pluginIcon("rocket_launch"), pluginIcon("shapes"));
+		// An inherited property of the set is no icon of it.
+		assert.equal(pluginIcon("constructor"), pluginIcon("shapes"));
 	});
 
 	it("composes Recommended by the place's workspace kind, each facet's array whole, in plugin order", async () => {

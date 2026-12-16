@@ -56,7 +56,7 @@ export function KeysEditor({ only, onShowAll }: { readonly only: string | undefi
 	const [apple] = useState(appleDevice);
 	const [entries, setEntries] = usePreference(Keys);
 	const bindings = bindingsOf(commands, useRules(rules, entries), apple);
-	const titles = useTitles(commands);
+	const titles = useTitles(commands, only);
 	const rows = useMemo(() => editorRows(commands, bindings, entries, titles), [commands, bindings, entries, titles]);
 	const [search, setSearch] = useState<Search>(WORDS);
 	const query = useMemo(
@@ -105,10 +105,12 @@ export function KeysEditor({ only, onShowAll }: { readonly only: string | undefi
 				</RowNote>
 			)}
 			<PiFileNote titleOf={titles.command} />
-			{!titles.known ? null : groups.length === 0 ? <RowNote>{t("editorNoMatch")}</RowNote> : null}
-			{!titles.known ? null : (
-				<List apple={apple} groups={groups} owner={owner} titleOf={titles.command} write={write} />
-			)}
+			{titles.known ? (
+				<>
+					{groups.length === 0 ? <RowNote>{t("editorNoMatch")}</RowNote> : null}
+					<List apple={apple} groups={groups} owner={owner} titleOf={titles.command} write={write} />
+				</>
+			) : null}
 		</div>
 	);
 }
@@ -235,14 +237,19 @@ function SearchRow({
 }
 
 /**
- * A command's title and its plugin's, for the rows: one object while the commands, the plugins' titles and the
- * language stay. A command's plugin is the one whose maker made its id (`<plugin>.<short>`), titled by its manifest (held
- * once for each plugin with commands), by its name when it has none; `known` once every title answered (the groups are
- * sorted by them, so the list draws then: no row moves under a pointer).
+ * A command's title and its plugin's, for the rows: one object while the commands, the plugins' titles and the language
+ * stay. A command's plugin is the one whose maker made its id (`<plugin>.<short>`), titled by its manifest (held once
+ * for each plugin with commands), by its name when it has none; `known` once every title answered (the groups are
+ * sorted by them, so the list draws then: no row moves under a pointer). With `only` (one command shown) just its
+ * plugin's title is held; the whole editor holds every plugin's, which its search matches.
  */
-function useTitles(commands: DeclaredCommands) {
+function useTitles(commands: DeclaredCommands, only: string | undefined) {
 	const text = useMessageText();
-	const names = useMemo(() => [...new Set([...commands.keys()].map(pluginOfCommand))].sort(), [commands]);
+	const names = useMemo(
+		() =>
+			only === undefined ? [...new Set([...commands.keys()].map(pluginOfCommand))].sort() : [pluginOfCommand(only)],
+		[commands, only],
+	);
 	const plugins = usePluginInfo(names);
 	return useMemo(
 		() => ({

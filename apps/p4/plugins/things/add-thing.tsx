@@ -39,7 +39,7 @@ import {
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import { interfaceOffers, isFolded, type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
+import { interfaceOffers, isFolded, type Offer, type Offered, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import makeStyles from "./make-step.module.css";
@@ -109,7 +109,7 @@ export function AddThing({
 	return (
 		<SheetFrame onClose={sheet.close} title={t("newIn", info === undefined ? "" : names.place(info.kind, info.name))}>
 			<OffersHold kind={kind} workspace={workspace}>
-				{(offers, elsewhere) => (
+				{(offers, elsewhere, planned) => (
 					<div
 						className={styles.fields}
 						data-things-add-thing={workspace}
@@ -123,6 +123,7 @@ export function AddThing({
 							kind={kind}
 							offers={offers}
 							onAdded={added}
+							planned={planned}
 							start={start}
 							workspace={workspace}
 						/>
@@ -142,6 +143,7 @@ function Steps({
 	workspace,
 	kind,
 	offers,
+	planned,
 	start,
 	instead,
 	elsewhere,
@@ -151,6 +153,8 @@ function Steps({
 	readonly workspace: WorkspaceId;
 	readonly kind: ListKind | undefined;
 	readonly offers: readonly Offer[] | undefined;
+	/** The offers planned (`OffersHold`): known a moment before `offers` while the things list loads. */
+	readonly planned: readonly Offer[] | undefined;
 	readonly start: AddStart | undefined;
 	readonly instead: AddInstead | undefined;
 	readonly elsewhere: ReadonlyMap<KindName, MakeElsewhereEntry> | undefined;
@@ -226,6 +230,7 @@ function Steps({
 		<Choices
 			kind={kind}
 			offers={offers}
+			planned={planned}
 			onChoose={choose}
 			onFold={() => setUnfolded(!unfolded)}
 			onGroup={setGroup}
@@ -245,6 +250,7 @@ function Choices({
 	workspace,
 	kind,
 	offers,
+	planned,
 	query,
 	setQuery,
 	unfolded,
@@ -255,6 +261,7 @@ function Choices({
 	readonly workspace: WorkspaceId;
 	readonly kind: ListKind | undefined;
 	readonly offers: readonly Offer[] | undefined;
+	readonly planned: readonly Offer[] | undefined;
 	readonly query: string;
 	readonly setQuery: (query: string) => void;
 	readonly unfolded: boolean;
@@ -265,9 +272,7 @@ function Choices({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const recommended = useRecommended(workspace, kind);
-	const folded = useFolded(workspace, kind, offers);
-	// Held once for the list, not per row: the plugins the offers come from.
-	const plugins = usePluginInfo(usePluginsOf(offers));
+	const folded = useFolded(workspace, kind, planned);
 	const icon = useKindIcon();
 	const headings = useRegistry(InterfaceHeadings);
 	const interfaces = useKindsData(["interfaces"])?.interfaces;
@@ -282,7 +287,13 @@ function Choices({
 	};
 	// A sheet narrowed to one kind or interface groups nothing: its kinds are what was asked for.
 	const foldedHere = folded ?? NONE_FOLDED;
-	const shown = offersOf(offers ?? [], recommended ?? [], foldedHere, query, kind === undefined ? titleOf : undefined);
+	const interfaceTitle = kind === undefined ? titleOf : undefined;
+	const shown = offersOf(offers ?? [], recommended ?? [], foldedHere, query, interfaceTitle);
+	// Held once for the list, not per row: the plugins of the rows that name theirs (never a folded Configuration's),
+	// asked as soon as the offers are planned, so in the sheet's first wave.
+	const plugins = usePluginInfo(
+		pluginsNamed(offersOf(planned ?? [], recommended ?? [], foldedHere, query, interfaceTitle), unfolded),
+	);
 	// `marked`: a folded kind a search shows in Things.
 	const row = (offer: Offer, marked: boolean) => {
 		const plugin = plugins?.get(offer.plugin)?.title;
@@ -417,13 +428,14 @@ function GroupStep({
 	readonly onChoose: (offer: Offer) => void;
 }) {
 	const { t } = useMessages(page);
-	const plugins = usePluginInfo(usePluginsOf(offers));
 	const icon = useKindIcon();
 	const recommended = useRecommended(workspace, kind);
 	const kinds = useMemo(
 		() => interfaceOffers(offers ?? [], recommended ?? [], group.name),
 		[offers, recommended, group.name],
 	);
+	// The plugins of the step's own rows, held once for it.
+	const plugins = usePluginInfo(useMemo(() => pluginsOf(kinds), [kinds]));
 	return (
 		<Stack align="stretch" data-things-interface-step={group.name} gap="medium">
 			<div>
@@ -714,7 +726,22 @@ const INFO_MAKES = ["info", "makes"] as const;
 /** The sheet's own hold of the workspace reads nothing: Make is a grant, in `held.can`. */
 const NO_READ = [] as const;
 
-/** The plugins `offers` come from, each once: one array while the offers stay. */
-function usePluginsOf(offers: readonly Offer[] | undefined): readonly PluginName[] {
-	return useMemo(() => [...new Set((offers ?? []).map((offer) => offer.plugin))], [offers]);
+/** The plugins `offers` name at their rows, each once: none for one saying "Override here". */
+function pluginsOf(offers: readonly Offer[]): readonly PluginName[] {
+	return [...new Set(offers.filter((offer) => !offer.overriding).map((offer) => offer.plugin))];
+}
+
+/**
+ * The plugins the rows of `shown` name: each offer drawn (Configuration's only while `unfolded`), but one saying
+ * "Override here"; an interface's row names none.
+ */
+function pluginsNamed(shown: Offered, unfolded: boolean): readonly PluginName[] {
+	const offers = (choices: readonly ThingChoice[]) =>
+		choices.flatMap((choice) => (choice.kind === "offer" ? [choice.offer] : []));
+	return pluginsOf([
+		...shown.recommended,
+		...shown.places,
+		...offers(shown.things),
+		...(unfolded ? offers(shown.configuration) : []),
+	]);
 }
