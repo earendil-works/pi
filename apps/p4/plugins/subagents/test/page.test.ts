@@ -4,8 +4,9 @@
 // first, newest activity, a filter past eight; in a subagent's view Main first and the shown one's row selected), a row
 // of it opening its subagent's view (`~c/<conversation>`, one history step: Back returns to the main one, also for a
 // view opened by its address), in the session's own view under its breadcrumb (‹, the session › the subagent); in the
-// coding app (no header: Main in the list returns) that view is the session view bound to it (Files at its folder, its
-// own area kept across switches and reloads); its report in the main transcript a message under its sender line, its
+// coding app a row opens its subagent's tab beside the main transcript, its Open in full view that view (no header:
+// Main in the list returns), the session view bound to it (Files at its folder, its own area kept across switches and
+// reloads); its report in the main transcript a message under its sender line, its
 // words as Markdown cut at about four lines, no word widening a phone's column; the main agent's message to it plain in
 // its own transcript, as written; its composer names it; a spawn renders no row of the main transcript again; only the
 // main conversation's answers mark the session read. On page stand-ins (`page.stand-ins.test.tsx`, ERNDL-1768): the
@@ -409,10 +410,12 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`[...document.querySelectorAll("[data-subagents-list] [data-subagents-rows] [data-subagents-row]")].map((r) => r.dataset.subagentsRow).join() === "agent-39,agent-38,agent-37,agent-36,agent-35,agent-34,agent-33,agent-32,agent-31,agent-30"`,
 				);
-				// A row opens its subagent's transcript in place, once the popover, shorter now, has settled at its new place.
+				// A row of the filtered list takes the press once the popover, shorter now, has settled at its new place: in the
+				// coding app's frame it opens its subagent's tab beside the main transcript.
 				await browser.settled("[data-subagents-list]");
 				await browser.click('[data-subagents-list] [data-subagents-row="agent-39"] button');
-				await browser.wait(`location.pathname.endsWith("/-/~c/${made[38]}")`);
+				await browser.wait(`location.pathname.endsWith("/-/~side/pi.subagents.pane/${made[38]}")`);
+				await browser.wait(shown(`${host.root} [data-subagents-pane="${made[38]}"]`));
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
