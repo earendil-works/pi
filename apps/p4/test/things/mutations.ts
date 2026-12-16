@@ -7283,8 +7283,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a write's check reads an uninstalled kind's recorded ticks through its step",
 		file: "src/things/checks.ts",
-		find: "(this.#s.interfaces())((kind) => reads.forms.get({ kind })?.ticks);",
-		replace: "(this.#s.interfaces())(() => undefined);",
+		find: "(this.#s.interfaces())(policy)((kind) => reads.forms.get({ kind })?.ticks);",
+		replace: "(this.#s.interfaces())(policy)(() => undefined);",
 		tests: ["test/things/admission.test.ts"],
 		fails: "no mark test",
 	},
