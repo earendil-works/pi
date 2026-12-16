@@ -876,11 +876,16 @@ thingServer(host, McpServerKind, {
   `work` is `storeWork(ctx, live)`: the call's chain with the store object's lifetime signal, so a cancelled caller
   still settles what committed. A second mark replaces a leftover one (the row never reopens); a settle of an older
   token is dropped; `Things.judgedRow` reads the row as the judgements do. Rows a crash or an older version left
-  unjudged are handed to the kind's `recover` by the things store's pass, as it goes live, on each kinds change and at
-  a restore's end.
+  unjudged are handed to the kind's `recover` by the things store's pass, as it goes live, on each kinds change, at
+  a restore's end and after a workspace's restore (archived rows wait for it). A settle opens only a row changing
+  under its token.
 - **Live gates.** `ThingBlocks { thing, kind }` (`/v1/server`) is a thing's judgement, live: `{ block, runs }`, `gone`
-  without a live row. A connection holds it and runs an attempt only while `runBlock(judged, captured)` admits what
-  the attempt captured; a change ends a denied attempt.
+  without a live row (an archived thing among them, so server code loses it too while archived). A connection holds it
+  and runs an attempt only while `runBlock(judged, captured)` admits what the attempt captured; a change ends a denied
+  attempt. A registration change is judged at once, by the kinds the World installed.
+- **What follows a judgement.** A thing judged again is re-answered by key where it is available, and what its answer
+  gave elsewhere follows: its Share lists, the open invite and move previews, an owner's Selections (a blocked thing is
+  in none). A make refusal changing asks only each workspace's own offer and the role places asking for that kind.
 - **The snapshot.** `policySnapshot(self)` (a factory's) is the installed policy, read synchronously anywhere, a
   transaction's check included; `policyNow(handle)` refuses `unavailable` while the things store isn't open. A
   listener follows `PolicySnapshots` and compares `policySlice(now, facts)` with `sameSlice`.
