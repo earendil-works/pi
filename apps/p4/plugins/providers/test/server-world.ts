@@ -30,14 +30,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	type Attempt,
-	AttemptId,
-	CredentialSignIn,
-	type FlowName,
-	flowOf,
-	type LoginSource,
-} from "@earendil-works/p4/v1/auth";
+import { type Attempt, AttemptId, CredentialSignIn, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
 import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore, within } from "@earendil-works/p4/v1/testing";
@@ -48,7 +41,6 @@ import type { World } from "../../../test/things/world.ts";
 import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
 import {
-	LoginSourceInfo,
 	ModelInfo,
 	ModelProviderInput,
 	ModelProviderV1,
@@ -64,6 +56,12 @@ import { providersPlugin } from "../plugin.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
 
+/** The built-in kinds' `source` state from version 2 to 7. */
+const SOURCE_V2 = union([
+	obj({ kind: lit("stored") }),
+	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
+]);
+
 /** A test provider with the built-in kinds' member history, served the same way. */
 export function testProviderKind(name: string) {
 	return providersPlugin
@@ -74,22 +72,15 @@ export function testProviderKind(name: string) {
 			ticks: {},
 			input: obj({ attempt: AttemptId }),
 		})
-		.evolve((e) =>
-			e.addState(
-				"source",
-				union([
-					obj({ kind: lit("stored") }),
-					obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
-				]),
-			),
-		)
-		.evolve((e) => e.state("source", union([LoginSourceInfo, obj({ kind: lit("radius") })])), {
+		.evolve((e) => e.addState("source", SOURCE_V2))
+		.evolve((e) => e.state("source", union([SOURCE_V2, obj({ kind: lit("radius") })])), {
 			input: obj({ attempt: opt(AttemptId), source: opt(lit("radius")) }),
 		})
-		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput })
+		.evolve((e) => e.state("source", SOURCE_V2), { input: ModelProviderInput })
 		.evolve((e) => e, { implements: ModelProviderV2 })
 		.evolve((e) => e, { implements: ModelProviderV3 })
-		.evolve((e) => e, { implements: ModelProviderV4 });
+		.evolve((e) => e, { implements: ModelProviderV4 })
+		.evolve((e) => e.removeState("source"));
 }
 
 /** A person's principal. */
@@ -264,19 +255,17 @@ export async function holdProviderSignIn(
 		person = ids.person("test-provider"),
 		flow,
 		credential,
-		source,
 		provider,
 		providerType,
 	}: Omit<ProviderSignIn, "attempt" | "person"> & {
 		readonly person?: Person["person"];
 		readonly credential: Credential;
-		readonly source?: LoginSource;
 	},
 	ctx: Context,
 ): Promise<ProviderSignIn> {
 	const signIns = await host.get(CredentialSignIns, { person }, ctx);
 	try {
-		const attempt = await signIns.hold({ flow, credential, source }, ctx);
+		const attempt = await signIns.hold({ flow, credential }, ctx);
 		return { provider, providerType, person, flow, attempt };
 	} finally {
 		signIns.release();

@@ -33,8 +33,6 @@ import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
 
-/** Where a model provider's credential comes from: stored, or a key the server follows from the login shell. */
-export { LoginSource } from "@earendil-works/p4/v1/auth";
 export { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
@@ -120,23 +118,16 @@ export const SignInMethod = oneOf("api_key", "oauth");
 export type SignInMethod = Static<typeof SignInMethod>;
 
 /**
- * Where a model provider's credential comes from, as everyone let in on it sees it: `LoginSource`, and for a key from
- * a variable whether the server follows it now (`followed` false: its watch of the login shell failed, so changes there
- * are not picked up until the shell environment plugin starts again, a reload or the server's start; the login keeps
- * its last key).
+ * Where a model provider's credential came from, the kinds' `source` state from version 2 to 7: stored, or a key
+ * followed from a variable of the login shell. Kept for the kinds' history.
  */
-export const LoginSourceInfo = union([
+const SourceV2 = union([
 	obj({ kind: lit("stored") }),
 	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
 ]);
 
-/**
- * Version 3's sources: also the Pi's own Radius sign-in (the Radius plugin's provider over it). Kept for its history.
- */
-const LoginSourceInfoV3 = union([LoginSourceInfo, obj({ kind: lit("radius") })]);
-
-/** Where a model provider's credential comes from, as everyone let in on it sees it (see `LoginSourceInfo`). */
-export type LoginSourceInfo = Static<typeof LoginSourceInfo>;
+/** Version 3's sources: also the Pi's own Radius sign-in (the Radius plugin's provider over it). Kept for its history. */
+const SourceV3 = union([SourceV2, obj({ kind: lit("radius") })]);
 
 /** A model's prices per million tokens: input, output, cache reads and writes. */
 export const ModelCost = obj({ input: num(), output: num(), cacheRead: num(), cacheWrite: num() });
@@ -362,12 +353,13 @@ const ModelProviderInputV3 = obj({ attempt: opt(AttemptId), source: opt(lit("rad
 
 /**
  * The kind of pi-ai's built-in provider `providerType`, `<plugin>.<id>`: a model provider people make by signing in.
- * Version 2 adds `source` (where its credential comes from, `LoginSourceInfo`), plain: everyone let in sees it, as
+ * Version 2 adds `source` (where its credential comes from, `SourceV2`), plain: everyone let in sees it, as
  * `info`. Version 3 adds the Radius plugin's link (a source and a make input); version 4 drops it (the Radius
  * plugin's models are its own kind's; version 3's holders are refused, an older page reloads); version 5
  * implements `ModelProviderV2` (its models a list of their own: a holder of an older version sees none until it
  * reloads); version 6 implements `ModelProviderV3` (`modelsRefreshedAt`, `refreshModels`); version 7 implements
- * `ModelProviderV4` (`promptCache`, `setPromptCache`).
+ * `ModelProviderV4` (`promptCache`, `setPromptCache`); version 8 drops `source` (every login's credential is used as
+ * stored; a holder of an older version, an older page, reloads).
  */
 function builtInModelProvider(providerType: string) {
 	return providersPlugin
@@ -380,12 +372,13 @@ function builtInModelProvider(providerType: string) {
 			ticks: {},
 			input: ModelProviderInput,
 		})
-		.evolve((e) => e.addState("source", LoginSourceInfo))
-		.evolve((e) => e.state("source", LoginSourceInfoV3), { input: ModelProviderInputV3 })
-		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput })
+		.evolve((e) => e.addState("source", SourceV2))
+		.evolve((e) => e.state("source", SourceV3), { input: ModelProviderInputV3 })
+		.evolve((e) => e.state("source", SourceV2), { input: ModelProviderInput })
 		.evolve((e) => e, { implements: ModelProviderV2 })
 		.evolve((e) => e, { implements: ModelProviderV3 })
-		.evolve((e) => e, { implements: ModelProviderV4 });
+		.evolve((e) => e, { implements: ModelProviderV4 })
+		.evolve((e) => e.removeState("source"));
 }
 
 /** One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test). */

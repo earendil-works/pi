@@ -185,7 +185,7 @@ The contracts' names (each described in its section):
 
 | Plugin | `/v1/<plugin>` (every host) | `/v1/server/<plugin>` | `/v1/worker/<plugin>` | `/v1/web/<plugin>` |
 |---|---|---|---|---|
-| auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
+| auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
 | chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
@@ -201,7 +201,7 @@ The contracts' names (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `ChoiceOption`, `PreferenceChoice`, `PreferenceChoiceProps`, `PreferenceControlProps`, `PreferenceSection`, `preferenceSection`, `PreferenceSectionProps`, `PreferenceSections`, `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `AccountCatalog`, `authorizeStored`, `CheckSchedule`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `redactedAnswer`, `setPromptCache`, `settleStored`, `StoredCredential`, `usableModels` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRefreshedRow`, `ModelsRefreshedRowProps`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ModelProviderV3`, `ModelProviderV4`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `AccountCatalog`, `authorizeStored`, `CheckSchedule`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `redactedAnswer`, `setPromptCache`, `settleStored`, `StoredCredential`, `usableModels` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRefreshedRow`, `ModelsRefreshedRowProps`, `ModelsRow`, `ModelsRowProps`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultRecovery`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `Sealed`, `secretError`, `Secrets`, `valueDamaged`, `valueUnavailable`, `VaultBackend`, `VaultBackends`, `withSecret` |  | `RecoveryKeyRow` |
 | shell-env |  | `ProgramOptions`, `ProgramOutput`, `ProgramTexts`, `runProgram`, `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -2177,15 +2177,15 @@ for agents, gives `authorize` (one request's `RequestAuth`, refreshed on the ser
 time per model provider); Manage, for people, gives `signInAgain({ attempt })` (the caller's finished sign-in of the
 kind's flow replaces the credential); Use at Viewer (agents use a login that comes down at any rung), Manage Admin's
 (its maker is Admin of it). One kind per pi-ai built-in provider (`pi.providers.<id>`, `make: { atLeast: editor, for:
-"people" }`, input `{ attempt }`, no ticks of its own; version 2 adds one plain member, `source`, `LoginSourceInfo`:
-`{ kind: "stored" }`, or `{ kind: "env", variable, followed }` for a login whose API key follows environment variable
-`variable` of the login shell, `followed` false while its changes are not picked up: the shell environment plugin's
-last read failed, until a read succeeds, or its watch failed twice, until that plugin's object starts again, a reload or
-the server's start; Settings show the login "not followed" meanwhile), made with the maker's own
-finished sign-in (section 15). Version 3 adds a link to the Pi's Radius sign-in (`{ kind: "radius" }`, a make input
+"people" }`, input `{ attempt }`, no ticks of its own), made with the maker's own finished sign-in (section 15).
+Version 2 added one plain member, `source` (`{ kind: "stored" }`, or a login whose API key followed a variable of the
+login shell). Version 3 adds a link to the Pi's Radius sign-in (`{ kind: "radius" }`, a make input
 `{ source: "radius" }`); version 4 drops it again (version 3's holders are refused, a page holding version 3 reloads):
 the Radius plugin's models are a kind of its own, `pi.radius.models` (section 15), and the providers plugin knows no
-Radius; version 5 implements `ModelProviderV2`, version 6 `ModelProviderV3`, version 7 `ModelProviderV4`. **Version 2 of the interface** takes
+Radius; version 5 implements `ModelProviderV2`, version 6 `ModelProviderV3`, version 7 `ModelProviderV4`; version 8
+drops `source` (no login follows a variable: the store's version 7 drops the `variable` column, a login that followed
+one keeping its last key as a stored one; holders of older versions, an older page, reload). **Version 2 of the
+interface** takes
 the models out of `info` into their own list
 (`evolveInterface(ModelProviderV1, (e) => e.state("info", ModelProviderInfo).addState("models", listOf(ModelInfo)),
 …)`): a kind born on version 1 keeps `implements: ModelProviderV1` in its first declaration and
@@ -2254,9 +2254,8 @@ The credential comes through the store's `authorize`; a fetch's request has up t
 (OpenRouter's `/models/user` pi-ai's own 15 s), its save not included; a Refresh's steps run under the account's life,
 not its caller's; a failed one keeps the list and is tried again after a quarter of an hour while the row selects the
 same secret (one under a secret no longer selected is no failure); models p4 can't use are left out
-(`usableModels`), a non-empty list with none usable is a failed fetch. Server code hands a finished sign-in with a source (`CredentialSignIns.hold({ flow,
-credential, source })`, `LoginSource`: `stored` or `{ kind: "env", variable }`, a variable never empty (the store's column for a key used as stored): the login
-import's keys from a variable of the login shell); a sign-in again makes it `stored`. A sign-in is selected only over
+(`usableModels`), a non-empty list with none usable is a failed fetch. Server code hands a finished sign-in of its own
+(`CredentialSignIns.hold({ flow, credential })`: a restore's carried logins, Radius's account). A sign-in is selected only over
 the key source it read before it was saved (a sign-in or an owner's key value that landed meanwhile refuses it,
 `pi.providers.changed-meanwhile`), and only for the route the provider's configuration gives then (its address and
 API, `signedFor`): a change of the route clears the stored credential, so it never goes to another destination. Besides
@@ -2265,18 +2264,13 @@ as its text and resolved per request on the server (a command run once per reque
 the server user's home folder, 10 s at most; a variable read from the login shell), every wait of one request within
 15 s; what failed is the provider's problem until its inputs change or a request works, never a cooldown of its login
 (ERNDL-1422; the configuration's setters on the kinds and the request bound to a model's definition are planned). The
-providers plugin follows the variables of its logins, owners' key values and header values itself, from each login's commit on (a login removed or signed in again stops it when it was
-the variable's last), through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`,
+providers plugin follows the variables of owners' key values and header values itself, from each value's commit on, through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`,
 `/v1/server/shell-env`), which reads the login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a
 startup file it traced changes (it tells its followers when a read fails and when values can be trusted again, never
 handing a follower added meanwhile an older value; it runs programs through its one runner, `runProgram(file, args, {
 env, cwd, timeoutMs, maxBytes, signal?, texts })`, exported for other server code that reads what a program prints: the
 program's input closed, both outputs bounded, its own process group killed at the deadline or the signal, rejecting
-with the caller's texts only): every login following a variable that holds another key takes its new value as a new
-secret, selected only while the login still selects the one it compared, so a sign-in again meanwhile keeps its own (a
-new secret, unlike a rotation: the login's own model list, if it has one, is fetched again with the new key); one whose
-stored key can't be read (a restored Pi's) takes it the same way and works again; a value that failed for a login (the vault) is tried again;
-keys are compared on the server, never logged. On a session's
+with the caller's texts only); values stay in the server's memory, never logged. On a session's
 worker the providers plugin's one interface-wide part gives a provider per held model provider with Use whose kind has request
 code, registered under the thing's id (two model providers of one pi-ai provider are two providers; a `ModelChoice`'s
 `provider` names the thing), holding only the models in use, each fetched as its definition (`SessionModels.definition`,

@@ -13,13 +13,16 @@ import {
 import { type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import type { ModelProviderType } from "./contract.server.ts";
-import { DEFAULT_PROMPT_CACHE, type LoginSourceInfo, type ModelCatalog, type ModelProviderInfo } from "./contract.ts";
+import { DEFAULT_PROMPT_CACHE, type ModelCatalog, type ModelProviderInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { ModelProviderAccount, type ModelProviderRow, ModelProviderStore, STORED } from "./own.server.ts";
+import { ModelProviderAccount, type ModelProviderRow, ModelProviderStore } from "./own.server.ts";
 import type { BuiltInModelProvider } from "./own.ts";
 
 /** Who makes or signs in again: a person (a credential is a person's decision), by their id. */
 type By = { readonly kind: string; readonly person?: PersonId };
+
+/** An older version's `source`, removed since: stored, as every login's credential is. */
+const STORED_SOURCE = { state: { source: () => ({ kind: "stored" as const }) } };
 
 /** Serves built-in model provider kind `Kind`, of pi-ai's provider `type` (its flow is named as the kind). */
 export function serveBuiltInKind(
@@ -38,10 +41,6 @@ export function serveBuiltInKind(
 				info: infoOf(self, row, account.catalog, type),
 				// Read whole: a model list shows every model of its provider.
 				models: self.list("models", account.rows).value,
-				// A thing whose row is gone (removed with it a moment ago) has no source left: its stored one.
-				source: self.derive([row, store.notFollowed], ([{ rows }, notFollowed]) =>
-					sourceInfo(rows[0]?.source ?? STORED, notFollowed),
-				),
 				// Its account's: its own catalog's (OpenRouter, Radius) or its provider's, shared by its provider's accounts.
 				modelsRefreshedAt: account.refreshedAt,
 				// A thing whose row is gone has the defaults left.
@@ -50,7 +49,6 @@ export function serveBuiltInKind(
 				setPromptCache: (change, ctx) => store.setPromptCache({ provider, change }, ctx),
 				authorize: (_args, ctx) => store.authorize({ provider }, ctx),
 				signInAgain: async ({ attempt }, ctx) => {
-					// A person's own sign-in comes with no source: its credential is used as stored from now on.
 					await store.replace(
 						{ provider, providerType: type.providerType, person: personOf(caller, flow), flow, attempt },
 						ctx,
@@ -69,8 +67,12 @@ export function serveBuiltInKind(
 		deleted: async (provider, ctx) => {
 			await (await ctx.get(ModelProviderStore, {})).remove({ provider }, ctx);
 		},
+		// Versions 2 and 4 to 7 read `source`: every login's credential is used as stored now. Version 3 stays
+		// unserved (its source and input were the Radius plugin's link).
+		accepts: { 2: STORED_SOURCE, 4: STORED_SOURCE, 5: STORED_SOURCE, 6: STORED_SOURCE, 7: STORED_SOURCE },
 	});
 }
+
 
 /** Only a person supplies or replaces a model provider's credential. */
 function personOf(by: By, flow: FlowName): PersonId {
@@ -78,12 +80,6 @@ function personOf(by: By, flow: FlowName): PersonId {
 		throw invalid("args", `providers: a person signs in to ${flow}`, { message: messages.message("noAttempt") });
 	}
 	return by.person;
-}
-
-/** `source` as everyone let in sees it: a variable's with whether it is followed now (none of `notFollowed`). */
-function sourceInfo(source: ModelProviderRow["source"], notFollowed: readonly string[]): LoginSourceInfo {
-	if (source.kind !== "env") return source;
-	return { ...source, followed: !notFollowed.includes(source.variable) };
 }
 
 /**

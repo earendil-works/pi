@@ -40,8 +40,8 @@ const MODELS_SHEET = "models";
  */
 export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt", "promptCache"] as const;
 
-/** The status line shows its sign-in status and where its sign-in comes from. */
-export const STATUS_READ = ["info", "source"] as const;
+/** The status line shows its sign-in status and how it signed in. */
+export const STATUS_READ = ["info"] as const;
 
 /** The Settings part of the model provider kind whose flow is `flow` (its kind's name). */
 export function modelProviderSettings(
@@ -52,30 +52,16 @@ export function modelProviderSettings(
 	};
 }
 
-/**
- * The status line under a model provider's name: signed in and how (from an environment variable, its name: what it
- * holds may be any long-lived token; and that its changes aren't picked up while the server doesn't follow it), or
- * that it needs signing in again.
- */
+/** The status line under a model provider's name: signed in and how, or that it needs signing in again. */
 export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelProvider, typeof STATUS_READ>) {
 	const { t } = useMessages(messages);
-	const { info, source } = held.data;
-	let status: string;
-	if (info.status === "signInAgain") {
-		status = t("signInAgain");
-	} else {
-		const how =
-			source.kind === "env"
-				? t(source.followed ? "fromVariable" : "fromVariableNotFollowed", source.variable)
-				: t(info.method === "oauth" ? "methodSubscription" : "methodApiKey");
-		status = t("signedInHow", how);
-	}
+	const { info } = held.data;
+	const status =
+		info.status === "signInAgain"
+			? t("signInAgain")
+			: t("signedInHow", t(info.method === "oauth" ? "methodSubscription" : "methodApiKey"));
 	return (
-		<Text
-			data-providers-followed={source.kind === "env" ? String(source.followed) : undefined}
-			data-providers-source={source.kind}
-			data-providers-status={info.status}
-		>
+		<Text data-providers-status={info.status}>
 			<span className={styles.dot} data-ok={info.status === "signedIn" ? "" : undefined} />
 			{status}
 		</Text>

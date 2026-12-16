@@ -178,9 +178,9 @@ first apply; a release records none, its code changes by an upgrade).
   carriers of This device, its forwards kept in the plugin's store and carried on that link, and of the Radius
   machines); `ports` (port forwards: a program on a port of a machine reached at an address of its own, private to the
   owner or public; the carriers registry by machine kind, which knows no relay); `providers`
-  (the model provider interface and its kinds, a login's source); `shell-env` (the login shell's environment on the
-  server's machine, read and followed as its startup files change); `secrets` (encrypted and sealed values, the
-  default file vault and migration to macOS Keychain or a plugin vault); `backup` (backup targets, uploads, restore, and what a restore carries over on top of
+  (the model provider interface and its kinds); `shell-env` (the login shell's environment on the server's machine,
+  read and followed as its startup files change, for owners' `$NAME` key and header values); `secrets` (encrypted and
+  sealed values, the default file vault and migration to macOS Keychain or a plugin vault); `backup` (backup targets, uploads, restore, and what a restore carries over on top of
   the restored Pi);
   `search` (the derived transcript index in `server/search.sqlite` under the data directory, created or replaced only
   at server startup and kept out of Radius backups);
