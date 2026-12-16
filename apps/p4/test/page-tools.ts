@@ -2,13 +2,15 @@
 // (`/v1/testing`'s `pageWorld` records with it too), every value an attribute takes, the history calls a page makes, a
 // target's address and the wait for it, Pi's Settings face (a page that passes through) and the person's own modal
 // route over a page, a click on what is drawn for good, a pick from a session area's "+" menu, the looks a page can be
-// drawn in, and a component's browser runs on the things probe (`onPages`).
+// drawn in, a component's browser runs on the things probe (`onPages`), and picks in the folder picker's location page
+// (its machine's home, a folder under Browse…).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import {
+	type Browser,
 	DESKTOP,
 	type OpenedPage,
 	type PageWorld,
@@ -239,4 +241,46 @@ export async function floodHeld(page: Paged): Promise<void> {
 	await page.browser.evaluate(
 		`void window.dispatchEvent(new CustomEvent("held-flood.run", { detail: ${HELD_LINGER_CAP} }))`,
 	);
+}
+
+/** The open command menu's row titled `title`. */
+export function commandRow(title: string): string {
+	return `[data-command-menu] [data-command-row=${JSON.stringify(title)}]`;
+}
+
+/** Waits until the command menu is closed. */
+export function menuClosed(browser: Browser): Promise<void> {
+	return browser.wait(`document.querySelector("[data-command-menu]") === null`);
+}
+
+/**
+ * Opens the folder picker `picker` finds (its location page in the command menu) and picks its machine's home once
+ * known (the Home row's hint its full path), the menu closed after.
+ */
+export async function pickHome(browser: Browser, picker: string): Promise<void> {
+	await browser.click(picker);
+	const row = commandRow("Home");
+	await browser.wait(`document.querySelector(${JSON.stringify(row)})?.textContent.startsWith("Home/") === true`);
+	await browser.settled(row);
+	await browser.click(row);
+	await menuClosed(browser);
+}
+
+/**
+ * Opens the folder picker `picker` finds, presses Browse… (the current folder's subfolders) and picks the one shown as
+ * `folder` (`~/code`), `listed` run between its listing and the press, the menu closed after.
+ */
+export async function browseTo(
+	browser: Browser,
+	picker: string,
+	folder: string,
+	listed?: () => Promise<void>,
+): Promise<void> {
+	await browser.click(picker);
+	await browser.settled(commandRow("Browse…"));
+	await browser.click(commandRow("Browse…"));
+	await browser.settled(commandRow(folder));
+	await listed?.();
+	await browser.click(commandRow(folder));
+	await menuClosed(browser);
 }

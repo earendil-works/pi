@@ -74,10 +74,12 @@ export function serveFiles(host: FacetHost<P4Principal>): void {
 					const at = await reach(ctx);
 					return entryOf(must(await at.env.fileInfo(await realPathOn(at, path, ctx), ctx)));
 				},
-				search: async ({ folder, query }, ctx) => {
+				search: async ({ folder, query, only }, ctx) => {
 					const at = await reach(ctx);
 					const where = await realPathOn(at, folder, ctx);
-					return (await index.value.search(at, where, query, ctx)) ?? searchFiles(at, where, query, ctx);
+					return (
+						(await index.value.search(at, where, query, ctx, only)) ?? searchFiles(at, where, query, ctx, only)
+					);
 				},
 				complete: async ({ folder, prefix }, ctx) => {
 					const at = await reach(ctx);

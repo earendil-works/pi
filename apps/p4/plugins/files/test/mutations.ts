@@ -440,6 +440,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "asked within the bounds",
 	},
 	{
+		rule: "a search for folders answers folders alone",
+		file: `${F}/search.ts`,
+		find: 'if (only === "folders" && kind !== "directory") continue;',
+		replace: "",
+		tests: SEARCH,
+		fails: "directory:deploys",
+	},
+	{
+		rule: "a daemon search for folders answers the folders above its matches too",
+		file: `${F}/file-index.ts`,
+		find: "candidates.add(match.path.slice(0, end));",
+		replace: "continue;",
+		tests: [`${F}/test/file-index.test.ts`],
+		fails: "the folder holding the files it matched",
+	},
+	{
 		rule: "ERNDL-710: the walk counts every entry it reads, skipped ones too",
 		file: `${F}/search.ts`,
 		find: "read += batch.value.entries.length;",

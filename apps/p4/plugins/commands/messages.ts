@@ -18,6 +18,7 @@ export const messages = commandsPlugin.messages({
 		searching: "Searching…",
 		more: (title: string) => `More for ${title}`,
 		changeKeys: "Change keys…",
+		removeChip: (label: string) => `Back from ${label}`,
 		// A command that failed (`failure-notices.tsx`): its title, then why.
 		failed: (title: string, why: string) => `${title} didn't work: ${why}`,
 		// The keys editor (`keys-section.tsx`, `keys-editor.tsx`, `command-list.tsx`, `command-keys.tsx`,

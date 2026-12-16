@@ -1,11 +1,10 @@
 // The backup plugin's page side (`web.tsx`, `backup-settings.tsx`) in a browser on the real store, on a phone: the
-// owner opens the backup thing's Settings (its Settings part in the generic
-// Settings view, as any app's settings screen embeds it; a fixed thing of Pi, so no Remove or Delete), turns the Pi's
-// backup on, picks a folder of This device in the folder picker (Browse… and Use), the pick saved at once; a folder
-// that does not open (gone between the listing and the pick) is refused with why, nothing chosen; the counts by state
-// show, a state folds open its sessions, each by its name, Back closing them; Clear chooses nowhere. Read only (seen
-// from a place below Pi) is page stand-ins' (`backup-settings.test.tsx`, ERNDL-1768). Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// owner opens the backup thing's Settings (its Settings part in the generic Settings view, as any app's settings screen
+// embeds it; a fixed thing of Pi, so no Remove or Delete), turns the Pi's backup on, picks a folder of This device in
+// the folder picker (Browse… and a subfolder), the pick saved at once; a folder that does not open (gone between the
+// listing and the pick) is refused with why (a notice), nothing chosen; the counts by state show, a state folds open its
+// sessions, each by its name, Back closing them; Clear chooses nowhere. Read only (seen from a place below Pi) is page
+// stand-ins' (`backup-settings.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
@@ -30,20 +29,14 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/p4/v1/testing";
-import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { browseTo, LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { eventually } from "../../../test/until.ts";
 import { BackupKind } from "../contract.ts";
 import { SessionBackup } from "../own.ts";
 import { BackupStore } from "../store.ts";
 
 /** The where-backups-go row's picker. */
 const PICKER = "[data-backup-target] [data-sessions-location]";
-
-/** An expression for `Browser.wait`: the folder picker shows the listing of `path`, drawn. */
-function listed(path: string): string {
-	return `document.querySelector('[data-files-picker-at=${JSON.stringify(path)}] [data-files-rows]') !== null`;
-}
 
 /** The one thing of `kind` in `w`'s Pi, once made. */
 async function one(w: PageWorld, kind: KindName): Promise<ThingId> {
@@ -70,21 +63,15 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.querySelector(${JSON.stringify(PICKER)}).textContent`),
 				"Choose",
 			);
-			// A folder gone between its listing and the pick: its machine refuses to place it, the sheet says why under the
-			// picker, nothing chosen.
+			// A folder gone between its listing and the pick: its machine refuses to place it, the menu closed with the
+			// pick says why in a notice, nothing chosen.
 			await mkdir(folder);
-			await browser.click(PICKER);
-			await browser.click("[data-sessions-location-browse]");
-			await browser.wait(listed(w.page.server.home));
-			await browser.click('[data-files-entry="backups"]');
-			await browser.wait(listed(folder));
-			await rm(folder, { recursive: true });
-			await browser.click("[data-files-use]");
-			await w.shows("[data-sessions-location-browsing] [data-error-line]");
+			await browseTo(browser, PICKER, "~/backups", () => rm(folder, { recursive: true }));
+			await w.shows("[data-command-failures] [data-command-failure]");
 			assert.equal(store.target.value, null);
-			// The folder there again, picked from the same listing: saved at once.
+			// The folder there again, picked anew: saved at once.
 			await mkdir(folder);
-			await browser.click("[data-files-use]");
+			await browseTo(browser, PICKER, "~/backups");
 			const chosen = await until(store.target, (target) => target !== null, within("the target", context));
 			assert.deepEqual(chosen?.settings, { machine: device, path: folder });
 			// A session backed up: its fold opens on its name, read through the session's own hold.
@@ -125,11 +112,6 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 			assert.equal(
 				await browser.evaluate(`document.querySelector(${JSON.stringify(PICKER)}).textContent`),
 				"~/backups · This device",
-			);
-			// The refusal goes with the next good pick (the sheet closes with it).
-			await eventually(
-				() => w.gone("[data-sessions-location-browsing] [data-error-line]"),
-				(gone) => gone,
 			);
 			// Back closes the sessions' sheet; Clear chooses nowhere.
 			await browser.back();

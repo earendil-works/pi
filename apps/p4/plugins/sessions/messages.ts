@@ -49,23 +49,21 @@ export const messages = sessionsPlugin.messages({
 		noModel: "No model",
 		defaultsNote: "What new sessions here start with.",
 		folderRow: "Folder",
-		// The folder picker (`location-picker.tsx`, `location-sheet.tsx`, `location-words.tsx`).
+		// The folder picker and the location page (`location-picker.tsx`, `location-page.tsx`, `location-words.tsx`).
 		whereItWorks: "Where it works",
 		thisDevice: "This device",
 		machineFolder: (first: string, second: string) => `${first} · ${second}`,
 		/** A location in a sentence: "webshop on build-box", the word between the folder and the machine. */
 		onJoiner: "on",
 		machineHeading: "Machine",
+		otherMachines: "Other machines",
 		folderOnMachine: (machine: string) => `Folder on ${machine}`,
 		machineOffline: "offline",
 		machineGone: "a machine no longer here",
 		home: "Home",
 		connecting: "Connecting…",
-		homeUnknown: "can't be read",
 		noMachine: "No machine you may work on here is online.",
-		machineUnusable: "This machine can't be used now. Go back to choose another.",
 		browse: "Browse…",
-		back: "Back",
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",
 		// The agents' edit of their session's card (`web.tsx`): a move, or the settings it changes.

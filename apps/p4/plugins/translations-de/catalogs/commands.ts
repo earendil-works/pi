@@ -19,6 +19,7 @@ export const catalog = {
 		searching: "Suche läuft…",
 		more: (title: string) => `Mehr zu ${title}`,
 		changeKeys: "Tasten ändern…",
+		removeChip: (label: string) => `Zurück von ${label}`,
 		failed: (title: string, why: string) => `${title} hat nicht geklappt: ${why}`,
 		editorTitle: "Tastenkürzel",
 		editorSummary: (count: number) =>

@@ -1,7 +1,20 @@
 /*
  * The command menu's dialog: Elanor's search dialog, the whole screen on a phone (below 48rem, `useNarrowViewport`'s
- * line), its content clear of the window's top and bottom insets; a command's row beside its ⋯. Elanor's tokens only.
+ * line), its content clear of the window's top and bottom insets; the field's chips; a command's row beside its ⋯. Elanor's tokens only.
  */
+
+/* Its one column as wide as the dialog, never its content's least width: the field's chips shrink within it. */
+.popup {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* A chip of the field gives way to the field down to a few letters (its label cut with an ellipsis), so a phone's
+ * narrow field never pushes the query out of view. */
+.chip {
+	flex: 0 1 auto;
+	min-inline-size: 3rem;
+	max-inline-size: 12rem;
+}
 
 /* A command's row takes the line, its ⋯ beside it. */
 .line {

@@ -174,8 +174,7 @@ export function fileViewer(self: FacetSelf, viewer: FileViewer): void {
  * (resolved first; else the machine's home), what a pick hands back (a full path, resolved) and how it closes. It
  * draws its own sheet (`frame` `"sheet"`, the default): the caller renders it while its `useSheet` has the picker
  * open, and closes that sheet in `onClose` and after `onPick`. With `frame` `"inline"` it draws only its body, inside
- * the caller's own popover or sheet (the sessions plugin's `LocationPicker`: its Browse…), and `onClose` is never
- * called.
+ * the caller's own popover or sheet, and `onClose` is never called.
  */
 export type PickerProps = {
 	readonly workspace: WorkspaceId;

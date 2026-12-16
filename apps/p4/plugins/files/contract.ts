@@ -197,8 +197,9 @@ export const FILES_PAGE = 200;
 export const Files = filesPlugin.remote("files", {
 	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
 	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too), `folder`,
-	// `complete`'s placed folder. An older holder gets `contract_mismatch` (a page from before reloads).
-	version: 7,
+	// `complete`'s placed folder; 8: `search`'s `only` (folders alone, a location picker's search). An older holder gets
+	// `contract_mismatch` (a page from before reloads).
+	version: 8,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -220,9 +221,10 @@ export const Files = filesPlugin.remote("files", {
 		/**
 		 * The files and folders below folder `folder` best matching `query` on their paths relative to it (the
 		 * machine's daemon search where it has one, else the composer's ranking within the search's bounds): the
-		 * `file` mention type's source.
+		 * `file` mention type's source. With `only: "folders"`, the folders alone, ranked on their own paths (a
+		 * location's search).
 		 */
-		search: method(obj({ folder: FilePath, query: str({ max: 200 }) }), FilesFound),
+		search: method(obj({ folder: FilePath, query: str({ max: 200 }), only: opt(lit("folders")) }), FilesFound),
 		/**
 		 * Folder `folder`'s entries whose names best match `prefix` (all for an empty one), read once within a bound,
 		 * folders first: the `@` path completion's one step.
