@@ -5,9 +5,12 @@
 // workspace's holders see only the views held there; a view moving on another board leaves this board's rows the same
 // array; a view is listed again after a reload of the plugin once it looks again; and only a person or an agent who may
 // look at the board holds a view of it.
+//
+// One server for the file: every case makes its own people, places and boards, and none changes the server's plugins.
+// The reload case, which renews the plugin's facet under every holder, has a server of its own.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
@@ -23,12 +26,24 @@ import canvasServer from "../server.ts";
 
 let n: KindServer<typeof BoardKind>;
 
-beforeEach(async () => {
-	const root = fileURLToPath(new URL("../", import.meta.url));
-	n = await kindServer({ name: "pi.canvas", root, server: canvasServer }, BoardKind, context);
+/** Starts the canvas plugin's server facet beside the things plugin's. */
+const start = () =>
+	kindServer(
+		{ name: "pi.canvas", root: fileURLToPath(new URL("../", import.meta.url)), server: canvasServer },
+		BoardKind,
+		context,
+	);
+
+before(async () => {
+	n = await start();
 });
 
-afterEach(() => n.close());
+after(() => n?.close());
+
+let sessions = 0;
+
+/** A session id of the case's own: the file's cases share a server. */
+const session = () => ids.session(`s${++sessions}`);
 
 /** A tab id as a page mints one: the test names its own. */
 const tab = (name: string) => name as TabId;
@@ -38,7 +53,7 @@ const VIEWPORT: Rect = { x: 0, y: 0, w: 800, h: 600 };
 
 /**
  * Runs `fn` as `who` with a view `view` of board `board` held in `where` (Pi by default), and the board held there
- * too.
+ * too, on server `on` (the file's by default).
  */
 function viewing<T>(
 	who: P4Principal,
@@ -50,8 +65,9 @@ function viewing<T>(
 		ctx: Ctx<P4Principal>,
 	) => Promise<T>,
 	where: WorkspaceId = n.pi,
+	on: KindServer<typeof BoardKind> = n,
 ) {
-	return n.host.root(
+	return on.host.root(
 		async (ctx) => {
 			const viewer = await ctx.get(BoardViewer, { workspace: where, board, tab: view });
 			const ref = await ctx.get(BoardKind.contract, { workspace: where, thing: board });
@@ -129,17 +145,17 @@ describe("who has a board open", () => {
 	});
 
 	it("lists a session's agents' view of a board in their session, nameless", async () => {
-		const session = ids.session("s1");
-		const s1 = await n.workspace(session);
+		const own = session();
+		const s1 = await n.workspace(own);
 		const board = await n.thingIn(s1, "Theirs");
 		await viewing(
-			{ kind: "worker", session },
+			{ kind: "worker", session: own },
 			board,
 			tab("agent"),
 			async (viewer, ref, ctx) => {
 				await viewer.look({ viewport: VIEWPORT, cursor: { x: 5, y: 5 } }, ctx);
 				const [row] = await until(ref.here!, (rows) => rows.length === 1, within("the agents' view", ctx));
-				assert.deepEqual([row?.by, row?.name], [{ kind: "agent", session }, ""]);
+				assert.deepEqual([row?.by, row?.name], [{ kind: "agent", session: own }, ""]);
 			},
 			s1,
 		);
@@ -147,7 +163,7 @@ describe("who has a board open", () => {
 
 	it("shows each workspace's holders only the views held there", async () => {
 		const ann = await n.person("Ann");
-		const below = await n.workspace(ids.session("s1"));
+		const below = await n.workspace(session());
 		const board = await n.thingIn(n.pi);
 		await viewing(ann, board, tab("up"), async (up, ref, ctx) => {
 			await up.look({ viewport: VIEWPORT, cursor: null }, ctx);
@@ -185,18 +201,6 @@ describe("who has a board open", () => {
 		});
 	});
 
-	it("lists a view again after a reload of the plugin, once it looks again: what views said lives in memory", async () => {
-		const ann = await n.person("Ann");
-		const board = await n.thingIn(n.pi);
-		await viewing(ann, board, tab("t1"), async (viewer, ref, ctx) => {
-			await viewer.look({ viewport: VIEWPORT, cursor: { x: 1, y: 1 } }, ctx);
-			await until(ref.here!, (rows) => rows.length === 1, within("listed", ctx));
-			await n.reload();
-			await viewer.look({ viewport: VIEWPORT, cursor: { x: 2, y: 2 } }, ctx);
-			await until(ref.here!, (rows) => rows[0]?.cursor?.x === 2, within("listed after the reload", ctx));
-		});
-	});
-
 	it("lets no one hold a view who may not look at the board, nor the server, nor for a thing of another kind", async () => {
 		const leo = await n.person("Leo");
 		const board = await n.thingIn(n.pi);
@@ -211,6 +215,36 @@ describe("who has a board open", () => {
 				context,
 				{ principal: ann },
 			),
+		);
+	});
+});
+
+describe("who has a board open across a reload of the plugin", () => {
+	// The reload renews the facet under every holder of the file's server: a server of its own.
+	let own: KindServer<typeof BoardKind>;
+
+	beforeEach(async () => {
+		own = await start();
+	});
+
+	afterEach(() => own.close());
+
+	it("lists a view again after a reload of the plugin, once it looks again: what views said lives in memory", async () => {
+		const ann = await own.person("Ann");
+		const board = await own.thingIn(own.pi);
+		await viewing(
+			ann,
+			board,
+			tab("t1"),
+			async (viewer, ref, ctx) => {
+				await viewer.look({ viewport: VIEWPORT, cursor: { x: 1, y: 1 } }, ctx);
+				await until(ref.here!, (rows) => rows.length === 1, within("listed", ctx));
+				await own.reload();
+				await viewer.look({ viewport: VIEWPORT, cursor: { x: 2, y: 2 } }, ctx);
+				await until(ref.here!, (rows) => rows[0]?.cursor?.x === 2, within("listed after the reload", ctx));
+			},
+			own.pi,
+			own,
 		);
 	});
 });

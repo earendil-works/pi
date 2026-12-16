@@ -38,6 +38,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/web";
+import { harnessBuiltIns } from "../../../test/support.ts";
 import {
 	type BoardId,
 	BoardKind,
@@ -54,7 +55,10 @@ let session: SessionId;
 let place: WorkspaceId;
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	t = await testServer(
+		{ plugins: [TEST_MODEL_PROVIDER], leaveOut: harnessBuiltIns("canvas", "harness", "runner") },
+		context,
+	);
 	anna = await machineOwner(t, context);
 	const pi = (await thingsStore(t.host, context)).pi;
 	const provider = await testModelProvider(t, { workspace: pi, by: anna, script: ["Seen."], name: "Main" }, context);
