@@ -92,6 +92,16 @@ export const pluginTexts: PluginTextsEntry = {
 			description:
 				"Erwähnungen im Eingabefeld: @ Personen, Agenten und andere Erwähnungsarten, für den Agenten beim Senden aufgelöst.",
 		},
+		"pi.onboarding": {
+			title: "Einstieg",
+			description:
+				"Die ersten Schritte eines neuen Besitzers: eine Programmiersitzung, die Pi zeigt, oder eine Anleitung zum Bauen einer App.",
+		},
+		"pi.onboarding-tour": {
+			title: "Bau dein Pi",
+			description:
+				"Eine Tour durch Pi in der Einstiegssitzung: deine echten Dinge, eine Sitzung, ein Projekt und Plugins, Schritt für Schritt.",
+		},
 		"pi.ports": {
 			title: "Portweiterleitungen",
 			description:

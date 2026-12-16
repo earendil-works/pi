@@ -1,0 +1,48 @@
+/* The paths (paths-card.tsx): a label over the rows, as Home's groups; each row the icon, the title over its line, then
+ * Start at the row's end in the link's colour, as the app list's rows (chrome's app-tiles). Elanor's tokens only. */
+
+.paths {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+}
+
+.path {
+	flex-direction: row;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+.icon {
+	color: var(--semantic-color-text-secondary);
+	display: flex;
+	font-size: var(--semantic-dimension-size-icon);
+}
+
+.words {
+	flex: 1;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.title {
+	font: var(--semantic-typography-ui-label);
+}
+
+.why {
+	color: var(--semantic-color-text-secondary);
+}
+
+.start {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-label);
+}

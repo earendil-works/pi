@@ -1,5 +1,6 @@
 // The home app (target §21, "Home"): a global app, the install's default, drawing home as a launcher. At the top, the
-// reader welcomed by their initial and name. Then "Set up this Pi", the owner's setup cards while they apply, each in a
+// reader welcomed by their initial and name, then the onboarding plugin's paths for the owner (`OnboardingPaths`, here
+// until a launcher of its own replaces home). Then "Set up this Pi", the owner's setup cards while they apply, each in a
 // box: Models (`FirstLogin`), Radius (`RadiusSetup`; without the Radius plugin, the
 // About Radius card at the end instead), restoring a new Pi from a backup (`RestoreBackup`) and a new Pi's machines
 // (`MachinesCard`). A box whose card draws nothing hides, the group once none draws. And "Apps": the chrome's
@@ -21,6 +22,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
 import { AppTiles, PersonInitial } from "@earendil-works/p4/v1/web/chrome";
+import { OnboardingPaths } from "@earendil-works/p4/v1/web/onboarding";
 import { RadiusSetup } from "@earendil-works/p4/v1/web/radius";
 import { FirstLogin } from "@earendil-works/p4/v1/web/sessions";
 import { useState } from "react";
@@ -53,6 +55,7 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 	const Tiles = useComponent(AppTiles);
 	const Restore = useComponent(RestoreBackup);
 	const Radius = useComponent(RadiusSetup);
+	const Paths = useComponent(OnboardingPaths);
 	const held = useWorkspace(PI_WORKSPACE, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	// Setup first only once it is known that no model works for an owner (no one else has setup to do). While that is
@@ -85,6 +88,8 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 						</Heading>
 					</Stack>
 				) : null}
+				{/* The onboarding plugin's two paths for the owner, here until a launcher of its own replaces home. */}
+				{Paths === undefined ? null : <Paths />}
 				{appsFirst ? apps : null}
 				{/* A box whose card draws nothing hides, the group with its last box. */}
 				<section className={styles.setup} data-home-setup="">

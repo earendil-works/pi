@@ -1,0 +1,15 @@
+/* The app building guide (builder-app.tsx): the main area to its edges, a column the session frame or the start
+ * composer fills; the start padded above and below as the coding app's start screen. Elanor's tokens only. */
+
+.app {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.start {
+	overflow: auto;
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+}
