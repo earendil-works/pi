@@ -20,8 +20,9 @@ export const shared = defineConfig({
 		// under a loaded machine (ERNDL-1412: vitest's 5 s default failed such cases in the gates with nothing wrong).
 		testTimeout: 120_000,
 		hookTimeout: 120_000,
-		// A failed case prints the waits it was stuck in.
-		setupFiles: ["./test/pending-setup.ts"],
+		// A failed case prints the waits it was stuck in; the second runs the support modules' hooks for each file (the
+		// isolated files import those modules too) and resets the process between files sharing a worker.
+		setupFiles: ["./test/pending-setup.ts", SHARED_WORKER_SETUP],
 		// Fixtures and esbuild must name the same files when macOS's temporary directory is a symlink.
 		env: { TMPDIR: realpathSync(tmpdir()) },
 	},
@@ -35,7 +36,6 @@ export default mergeConfig(
 		test: {
 			isolate: false,
 			exclude: [...configDefaults.exclude, ...ISOLATED],
-			setupFiles: [SHARED_WORKER_SETUP],
 			restoreMocks: true,
 			unstubGlobals: true,
 			unstubEnvs: true,

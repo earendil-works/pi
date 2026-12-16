@@ -1,6 +1,7 @@
 // The grantable model's runner: runs a case against Chord and, after every step, compares each reference with the
 // model and checks the invariants (state identity and notification, objects' lives, the unbound clock).
 
+import { afterAll } from "vitest";
 import { BACKGROUND_CONTEXT as ctx } from "../../../src/context/index.ts";
 import type { Contract, EventMember } from "../../../src/contracts/index.ts";
 import { ChordError, type MessageData } from "../../../src/data/index.ts";
@@ -11,7 +12,7 @@ import { UnboundClock } from "../../../src/host/unbound-clock.ts";
 import type { JsonValue } from "../../../src/json.ts";
 import { memoryLinkPair } from "../../../src/link/index.ts";
 import type { NativeWatchHandle, WatchHandle } from "../../../src/watch.ts";
-import { failLive, instancesOf, Server, type TestPrincipal, testCodec } from "../../support.ts";
+import { failLive, patchMethod, Server, type TestPrincipal, testCodec } from "../../support.ts";
 import { type Case, encode, KEYS, keyedMembersAt, membersAt, poolOf, type Step, type Who } from "./case.ts";
 import {
 	ABSENT,
@@ -100,25 +101,52 @@ export type Failure = { readonly step: number; readonly category: string; readon
 export const SETTLE_MIN = 12;
 export const SETTLE_MAX = 600;
 
-/** The provider's objects, to see a restart's open old attempt and to fail one live (test support's wrapping). */
-export const objects = instancesOf(ChordObject, "hold");
+/** The provider's objects, to see a restart's open old attempt and to fail one live (`followRuns`). */
+export const objects: WeakRef<ChordObject>[] = [];
 
 /**
  * Every request waiting unbound on a host's clock, reported or not: Chord keeps no count, so the clock's `start` and
- * `stop` are wrapped (as `instancesOf` wraps methods). Cleared at each run: a closed host's clock stops nothing.
+ * `stop` are wrapped (`followRuns`). Cleared at each run: a closed host's clock stops nothing.
  */
 export const unboundWaits = new Set<object>();
-{
-	const clock = UnboundClock.prototype;
-	const { start, stop } = clock;
-	clock.start = function (this: UnboundClock, request, waitingFor, error) {
-		unboundWaits.add(request);
-		start.call(this, request, waitingFor, error);
-	};
-	clock.stop = function (this: UnboundClock, request) {
-		unboundWaits.delete(request);
-		stop.call(this, request);
-	};
+
+/**
+ * Wraps the methods `run` follows (`ChordObject`'s `hold`, the unbound clock's `start` and `stop`) for the calling test
+ * file; call it at its top level. Its end puts them back and drops what the last run left (test files sharing a worker
+ * share these classes).
+ */
+export function followRuns(): void {
+	patchMethod(
+		ChordObject.prototype,
+		"hold",
+		(hold) =>
+			function (this: ChordObject, ...args: Parameters<ChordObject["hold"]>) {
+				objects.push(new WeakRef(this));
+				return hold.apply(this, args);
+			},
+	);
+	patchMethod(
+		UnboundClock.prototype,
+		"start",
+		(start) =>
+			function (this: UnboundClock, request, waitingFor, error) {
+				unboundWaits.add(request);
+				start.call(this, request, waitingFor, error);
+			},
+	);
+	patchMethod(
+		UnboundClock.prototype,
+		"stop",
+		(stop) =>
+			function (this: UnboundClock, request) {
+				unboundWaits.delete(request);
+				stop.call(this, request);
+			},
+	);
+	afterAll(() => {
+		objects.length = 0;
+		unboundWaits.clear();
+	});
 }
 
 /** Everything a run follows. */

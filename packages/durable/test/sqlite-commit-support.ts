@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { SqliteDatabase } from "@earendil-works/chord/sqlite";
-import { afterEach, expect } from "vitest";
+import { expect } from "vitest";
+import { afterEachTest } from "../../../vitest.support-hooks.ts";
 import { idFromNumber } from "../src/ids.ts";
 import { MemoryStorage } from "../src/storage/memory.ts";
 import { openNodeSqliteDatabase } from "../src/storage/sqlite/node.ts";
@@ -34,7 +35,7 @@ export const context = BACKGROUND_CONTEXT;
 export const openStorages = new Set<Storage>();
 const directories = new Set<string>();
 
-afterEach(async () => {
+afterEachTest(async () => {
 	for (const storage of openStorages) await storage.close(context);
 	openStorages.clear();
 	for (const directory of directories) await rm(directory, { recursive: true, force: true });

@@ -20,8 +20,9 @@ export const shared = defineConfig({
 		hookTimeout: 120_000,
 		// Run in workerd by their own config: `npm run test:workers`.
 		exclude: [...configDefaults.exclude, "test-workers/**"],
-		// The second prints the waits a failed case was stuck in.
-		setupFiles: ["./test/setup-document-retention.ts", "./test/pending-setup.ts"],
+		// The second prints the waits a failed case was stuck in; the third runs the support modules' hooks for each file
+		// (the isolated files may import those modules too) and resets the process between files sharing a worker.
+		setupFiles: ["./test/setup-document-retention.ts", "./test/pending-setup.ts", SHARED_WORKER_SETUP],
 	},
 	resolve: {
 		conditions: ["source"],
@@ -39,7 +40,6 @@ export default mergeConfig(
 		test: {
 			isolate: false,
 			exclude: ISOLATED,
-			setupFiles: [SHARED_WORKER_SETUP],
 			restoreMocks: true,
 			unstubGlobals: true,
 			unstubEnvs: true,
