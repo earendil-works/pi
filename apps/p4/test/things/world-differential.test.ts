@@ -533,7 +533,7 @@ function callersOf(all: Everything): RefCaller[] {
 type Hold = {
 	readonly what: string;
 	readonly now: () => unknown;
-	readonly fresh: () => unknown;
+	readonly fresh: (all: Everything) => unknown;
 	readonly detach: () => void;
 };
 
@@ -578,6 +578,7 @@ const sortedEntries = (record: Readonly<Record<string, unknown>>) =>
 /** The first difference between the World and the reference now, or none. */
 async function compare(sequence: Sequence, holds: readonly Hold[]): Promise<Mismatch | undefined> {
 	const { engine, w } = sequence;
+	// No writes during a comparison: every hold checks the same fresh read of the file after the write.
 	const all = readEverything(w.path);
 	// One moment for both sides: a link's expiry is read against it.
 	const now = engine.listReads().now();
@@ -662,7 +663,7 @@ async function compare(sequence: Sequence, holds: readonly Hold[]): Promise<Mism
 		}
 	}
 	for (const hold of holds) {
-		const found = diff(`held ${hold.what}`, hold.now(), hold.fresh());
+		const found = diff(`held ${hold.what}`, hold.now(), hold.fresh(all));
 		if (found !== undefined) return found;
 	}
 	return undefined;
@@ -670,7 +671,7 @@ async function compare(sequence: Sequence, holds: readonly Hold[]): Promise<Mism
 
 /** Opens the holds a sequence keeps: each person's lists, `Locate`s, `Gives`, `ThingPlace`s and `RolePlaces`. */
 async function holdsOf(sequence: Sequence): Promise<Hold[]> {
-	const { engine, made, w } = sequence;
+	const { engine, made } = sequence;
 	const holds: Hold[] = [];
 	const reads = () => engine.listReads();
 	const places = made.workspaces.slice(0, 5);
@@ -739,8 +740,7 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 			holds.push({
 				what: `Gives: ${what}`,
 				now: () => sortedEntries((gives.value() ?? firstGives) as Record<string, unknown>),
-				fresh: () =>
-					sortedEntries(answersFrom(readEverything(w.path), KINDS, MAKE_KINDS, workspace, caller as RefCaller)),
+				fresh: (all) => sortedEntries(answersFrom(all, KINDS, MAKE_KINDS, workspace, caller as RefCaller)),
 				detach: attached.detach,
 			});
 			for (const thing of made.things.slice(0, 2)) {
@@ -765,7 +765,7 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 			holds.push({
 				what: `ThingPlace ${thing}: ${JSON.stringify(caller)}`,
 				now: () => placed.value() ?? firstPlaced,
-				fresh: () => placedFrom(readEverything(w.path), KINDS, thing, caller as RefCaller),
+				fresh: (all) => placedFrom(all, KINDS, thing, caller as RefCaller),
 				detach: value.detach,
 			});
 		}
@@ -787,7 +787,7 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 			holds.push({
 				what: `RolePlaces under ${under}: ${JSON.stringify(caller)}`,
 				now: shownNow,
-				fresh: () => rolePlacesFrom(readEverything(w.path), under, caller as RefCaller),
+				fresh: (all) => rolePlacesFrom(all, under, caller as RefCaller),
 				detach: attached.detach,
 			});
 		}
