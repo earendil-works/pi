@@ -8,7 +8,7 @@
 // case's timeout is the hang guard, and a case that times out names the wait it stopped in, with the page's address,
 // its console and a screenshot. A closed socket fails every call waiting.
 
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -656,7 +656,7 @@ class Chromium {
 		} catch (error) {
 			// A Chromium that never answered has nothing to finish: no grace before its signals.
 			await stop(child, 0);
-			await rm(profile, { recursive: true, force: true });
+			await removeProfile(profile);
 			throw error;
 		}
 	}
@@ -696,7 +696,7 @@ class Chromium {
 			if (this.devtools.open) this.devtools.call("Browser.close", {}).catch(() => {});
 			await stopped;
 			this.devtools.close();
-			await rm(this.#profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+			await removeProfile(this.#profile);
 			running.delete(this);
 		})();
 		return this.#closing;
@@ -816,6 +816,48 @@ async function poll<T>(read: () => T | Promise<T>, done: (value: T) => boolean, 
 		}
 		await new Promise((resolve) => setTimeout(resolve, 10));
 	}
+}
+
+/**
+ * Removes a stopped Chromium's `profile`, once no process of it is left. Chromium's own process ending is not enough:
+ * killed (a crash, a SIGKILL), it leaves its helpers (renderer, network, storage) running for a moment, and one of them
+ * writing into the profile then makes its folder again after the removal. They are found by the profile, which
+ * Chromium passes every helper (`--user-data-dir`), and killed: a browser that ended has nothing left for them to
+ * finish.
+ */
+async function removeProfile(profile: string): Promise<void> {
+	for (let helpers = await helpersOf(profile); helpers.length > 0; helpers = await helpersOf(profile)) {
+		for (const pid of helpers) {
+			try {
+				process.kill(pid, "SIGKILL");
+			} catch {
+				// Gone meanwhile.
+			}
+		}
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+/**
+ * The pids of the processes running on `profile` (`pgrep -f`, macOS and Linux); none on Windows, where Chromium ends
+ * its helpers with it, and none where Chromium runs elsewhere (`chromium-docker`: no process here names the profile).
+ */
+function helpersOf(profile: string): Promise<number[]> {
+	if (process.platform === "win32") return Promise.resolve([]);
+	// The profile's path as a pattern: its own characters, none read as an operator.
+	const pattern = `--user-data-dir=${profile.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`;
+	return new Promise((resolve) => {
+		// pgrep exits 1 when nothing matches: no pids either way.
+		execFile("pgrep", ["-f", "--", pattern], (_error, stdout) =>
+			resolve(
+				stdout
+					.split("\n")
+					.filter((line) => line !== "")
+					.map(Number),
+			),
+		);
+	});
 }
 
 /** The grace a closing Chromium gets to exit by itself after `Browser.close`, and a SIGTERMed one before SIGKILL. */
