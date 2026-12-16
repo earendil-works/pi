@@ -3,10 +3,10 @@
 // entry will be, so committing it keeps its elements (a code block scrolled sideways, an open `<details>`): only it
 // re-renders per frame.
 
-import { CopyButton, IconButton, TextReveal } from "@earendil-works/elanor-react";
+import { CopyButton, IconButton, TextReveal, Tooltip } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
-import { type AssistantMessage, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type AssistantMessage, ReplyIcon, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { answerOf } from "../content.ts";
 import { useMessageTime } from "../message-time.ts";
@@ -123,23 +123,27 @@ function Answer(props: {
 			{props.final && !revealing ? (
 				<div className={styles.answerFoot} data-arrived={reveal === undefined ? undefined : ""}>
 					<div className={styles.answerActions}>
-						<CopyButton
-							value={props.text}
-							aria-label={t("copyAnswer")}
-							copiedLabel={t("copied")}
-							onPointerDown={keepFocus}
-							onMouseDown={keepFocus}
-						/>
-						{props.onQuote === undefined ? null : (
-							<IconButton
-								aria-label={t("quote")}
-								data-transcript-quote=""
+						<ActionTip label={t("copyAnswer")}>
+							<CopyButton
+								value={props.text}
+								aria-label={t("copyAnswer")}
+								copiedLabel={t("copied")}
 								onPointerDown={keepFocus}
 								onMouseDown={keepFocus}
-								onClick={props.onQuote}
-							>
-								<ReplyIcon />
-							</IconButton>
+							/>
+						</ActionTip>
+						{props.onQuote === undefined ? null : (
+							<ActionTip label={t("quote")}>
+								<IconButton
+									aria-label={t("quote")}
+									data-transcript-quote=""
+									onPointerDown={keepFocus}
+									onMouseDown={keepFocus}
+									onClick={props.onQuote}
+								>
+									<ReplyIcon />
+								</IconButton>
+							</ActionTip>
 						)}
 					</div>
 					{time === undefined ? null : (
@@ -150,6 +154,24 @@ function Answer(props: {
 				</div>
 			) : null}
 		</article>
+	);
+}
+
+/**
+ * An action of an answer's foot, `children`, with `label` as its tooltip on a desktop (a pointer resting on it); none
+ * on a phone, where there is no pointer to rest.
+ */
+function ActionTip({ label, children }: { readonly label: string; readonly children: ReactElement }) {
+	const narrow = useNarrowViewport();
+	return (
+		<Tooltip.Root disabled={narrow}>
+			<Tooltip.Trigger render={children} />
+			<Tooltip.Portal>
+				<Tooltip.Positioner>
+					<Tooltip.Popup>{label}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
 	);
 }
 
