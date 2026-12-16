@@ -1,7 +1,7 @@
 // What the tests of the whole share besides `/v1/testing`'s `testServer`: the probe's directory (a plugin under test
 // that drives a session's worker), the agents probe's (the route's `SessionAccess` as a test sets it, in the sessions
-// plugin's place), which built-ins to leave out (`onlyBuiltIns`, `harnessBuiltIns`, `WITHOUT_APPS`), a test person and letting a
-// principal in on a session (`letIn`), a single-file worker plugin serving one value (`constantPlugin`), a single-file
+// plugin's place), which built-ins to leave out (`onlyBuiltIns`, `signInBuiltIns`, `harnessBuiltIns`, `WITHOUT_APPS`),
+// a test person, letting a principal in on a session (`letIn`), a worker plugin serving one value (`constantPlugin`), a single-file
 // server plugin contributing a script of a page with no sign-in (`scriptPlugin`) and the page's HTML (`pageHtml`), a
 // server starting in the test's process with the server's own facets (`starting`) and a facet holding its start
 // (`held`), and for launched processes (the command's and the release's tests, the bench) a foreground `p4 server`
@@ -155,16 +155,15 @@ export function onlyBuiltIns(...keep: string[]): string[] {
 }
 
 /**
- * `testServer`'s `leaveOut` for `testHarness` with `TEST_MODEL_PROVIDER` and the built-ins under test.
- * - sessions makes the harness's workspace; providers serves the faux provider's interface and `ModelDefinitions`.
- * - providers needs auth (`CredentialFlows`), backup (`RestoreCarryOvers`), secrets (`Secrets`) and shell-env
- *   (`ShellVariableFollowers`).
- * - backup's targets read environments (`MachineConnections`) and radius (`RadiusAccess`).
- * - radius contributes to ports (`ForwardCarriers`), mcp (`McpSignInSources`) and sign-in (`SignInProviders`).
+ * `testServer`'s `leaveOut` for a real sign-in and the built-ins under test.
+ * - sign-in contributes to backup (`RestoreCarryOvers`), whose targets read environments (`MachineConnections`)
+ *   and radius (`RadiusAccess`).
+ * - radius contributes to ports (`ForwardCarriers`), mcp (`McpSignInSources`), sign-in (`SignInProviders`),
+ *   auth (`CredentialFlows`) and providers (`ModelDefinitions`).
+ * - providers needs auth, backup, secrets (`Secrets`) and shell-env (`ShellVariableFollowers`).
  */
-export function harnessBuiltIns(...tested: string[]): string[] {
+export function signInBuiltIns(...tested: string[]): string[] {
 	return onlyBuiltIns(
-		"sessions",
 		"providers",
 		"auth",
 		"backup",
@@ -177,6 +176,14 @@ export function harnessBuiltIns(...tested: string[]): string[] {
 		"sign-in",
 		...tested,
 	);
+}
+
+/**
+ * `testServer`'s `leaveOut` for `testHarness` with `TEST_MODEL_PROVIDER` and the built-ins under test.
+ * Providers serves the faux provider's interface; sessions makes the harness's workspace.
+ */
+export function harnessBuiltIns(...tested: string[]): string[] {
+	return signInBuiltIns("sessions", ...tested);
 }
 
 /** A person the tests sign in as. */
