@@ -14,11 +14,12 @@ import {
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
 import { type CardCall, type Label, toolCard } from "@earendil-works/p4/v1/web/transcript";
-import { LocationCommandView, locationCommand } from "./change-location.tsx";
+import { LocationCommandView, LocationPageView, locationCommand } from "./change-location.tsx";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import {
 	FirstLogin,
 	LocationCommand,
+	LocationPage,
 	LocationPicker,
 	MakeDefaultCommand,
 	PlaceDefaultsCommands,
@@ -72,6 +73,7 @@ export default defineFacet((_host, self) => {
 		componentOf(PlacePage, PlacePageView),
 		componentOf(MakeDefaultCommand, MakeDefaultCommandView),
 		componentOf(LocationCommand, LocationCommandView),
+		componentOf(LocationPage, LocationPageView),
 		componentOf(PlaceDefaultsCommands, DefaultsCommandsView),
 	]);
 	moveOption(self, followFolder);

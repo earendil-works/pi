@@ -15,18 +15,19 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { pickHome } from "../../../test/page-tools.ts";
+import { commandRow, pickHome } from "../../../test/page-tools.ts";
 import { dragFile, PNG, pasteFiles, plainFile, pngFile, uploadsIn } from "../../../test/page-uploads.ts";
 import { eventually } from "../../../test/until.ts";
 import {
 	BLOCK,
+	CHANGE_FOLDER,
 	children,
 	chip,
 	count,
 	FIELD,
-	LOCATION,
 	locationOf,
 	madeSince,
+	PICK_FOLDER,
 	q,
 	SEND,
 	SENT,
@@ -54,7 +55,7 @@ describe("files attached on the start screen", { skip: BROWSER_SKIP }, () => {
 				);
 				await shot(w, "01-pending", form);
 				// The location changes after the files are attached: p3's folder to Home.
-				await pickHome(browser, `${BLOCK} [data-sessions-location]`);
+				await pickHome(browser, PICK_FOLDER);
 				await browser.wait(
 					`document.querySelector(${JSON.stringify(`${BLOCK} [data-sessions-location]`)})?.textContent.includes("p3") === false`,
 				);
@@ -161,8 +162,10 @@ describe("files attached on the start screen", { skip: BROWSER_SKIP }, () => {
 			const before = await children(w, w.pi);
 			await uploadsIn(browser, "hold");
 			await browser.click("[data-coding-where]");
-			await browser.click(`[data-coding-where-place="${w.pi}"]`);
-			await browser.wait(`${q(`[data-coding-where="${w.pi}"]`)} !== null && ${q(LOCATION)} !== null`);
+			await browser.settled(commandRow("No project"));
+			await browser.click(commandRow("No project"));
+			// No project, a scratch folder: Where's trigger says "without a project", no pill of its own.
+			await browser.wait(`${q(`[data-coding-where="${w.pi}"] [data-coding-start-scratch]`)} !== null`);
 			await browser.settled(FIELD);
 			await browser.click(SEND);
 			await browser.wait("window.heldUploads.length === 1");
@@ -171,8 +174,10 @@ describe("files attached on the start screen", { skip: BROWSER_SKIP }, () => {
 				(rows) => rows.length === before.length + 1,
 			).then((rows) => rows.find((each) => !before.includes(each)) as SessionId);
 			await browser.click("[data-coding-where]");
-			await browser.click(`[data-coding-where-place="${w.p3}"]`);
-			await browser.wait(`${q(LOCATION)}?.textContent.includes("p3") === true`);
+			await browser.settled(commandRow("p3"));
+			await browser.click(commandRow("p3"));
+			// p3 again: its own folder, "Change folder" beside it.
+			await browser.wait(`${q(CHANGE_FOLDER)} !== null`);
 			await browser.evaluate("window.releaseUploads()");
 			await browser.wait(`${count(SENT)} === 1`);
 			assert.equal((await uploaded(w, session)).names.length, 1);

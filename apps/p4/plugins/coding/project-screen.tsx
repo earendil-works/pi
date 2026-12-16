@@ -10,7 +10,7 @@ import { StartComposer } from "./contract.web.ts";
 /** The view of project `workspace`. */
 export function ProjectScreen({ workspace }: WorkspaceViewProps) {
 	return (
-		<div className={styles.screen} data-coding-project={workspace}>
+		<div className={`${styles.screen} ${styles.projectScreen}`} data-coding-project={workspace}>
 			<StartComposer place={workspace} />
 			<ProjectCommands project={workspace} />
 		</div>

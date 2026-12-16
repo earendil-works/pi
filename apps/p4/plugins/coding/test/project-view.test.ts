@@ -37,9 +37,9 @@ describe("the project's own view", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate<boolean>(`document.querySelector("[data-coding-hosted]") === null`),
 				"no app",
 			);
-			// This device is the only machine, so the start composer names just the project's folder.
+			// The project's own folder: the start composer names none, "Change folder" beside the project.
 			await browser.wait(
-				`document.querySelector('[data-coding-project="${web}"] [data-sessions-location]')?.textContent === "web"`,
+				`document.querySelector('[data-coding-project="${web}"] [data-coding-start-change-folder]') !== null`,
 			);
 			// In the coding app (named by the address): hosted under its header.
 			await w.page.open(w.at([w.pi, w.p3]));

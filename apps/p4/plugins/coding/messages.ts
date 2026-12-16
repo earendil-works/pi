@@ -13,13 +13,34 @@ export const messages = codingPlugin.messages({
 		whatToDo: "What do you want to do?",
 		startApp: "Start app",
 		startAppLine: "What everyone sees first, at home.",
-		/** The start screen's sentence: "Start a session in <place> that works in <folder on machine>". */
-		startIn: "Start a session in",
-		startWorkingIn: "that works in",
+		/**
+		 * The start screen's sentence: "Work without a project" (a scratch folder: "… on 🖥 build-box" off This device) or
+		 * "Work in <folder on machine>" with no project, "Work on <place> in <folder on machine>" at a project or another
+		 * place.
+		 */
+		work: "Work",
+		withoutProject: "without a project",
+		onMachine: "on",
+		workIn: "Work in",
+		workOn: "Work on",
+		workOnIn: "in",
+		/** Beside a project working in its default folder: the location page, another folder there. */
+		changeFolder: "Change folder",
+		/** The location page's group of a project's own folder, the way back to it. */
+		projectFolder: (name: string) => `${name}'s folder`,
+		/** The sentence's ×: back to no project and the location its Defaults give. */
+		resetWhere: "Start over with no project",
 		whereTitle: "Where the session is made",
-		findPlace: "Find a place",
+		/** The command menu's chip over Where's page. */
+		changeProject: "Change project",
+		/** A failure's own words, as a menu group's title. */
+		errorText: (text: string) => `${text}`,
+		/** Global in Where's list: where a session with no project is made. */
+		noProject: "No project",
 		/** The end of Where's list: a project made at the root, chosen at once. */
 		newProject: "New project…",
+		/** The last row of Where's list with no project: the location page, a folder without a project. */
+		chooseAFolder: "Choose a folder…",
 		sessionName: "Session",
 		cantStartHere: "A session can't be started here.",
 		chooseModelFirst: "Choose a model first.",

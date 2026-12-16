@@ -1,22 +1,25 @@
 // The folder picker (`location-picker.tsx`) and its location page in the command menu (`location-page.tsx`) in a
-// browser on the real server, at the phone's and the desktop's widths (one scheme: the looks assert the same): the
-// start screen's pill names just the folder ("a scratch folder", the first choice, then "code") while This device is
-// the only machine, its full path (a scratch folder: what it is) its description and, on a desktop, its tooltip; a press
-// opens the command menu on the location page (its one history entry), the field focused, its chips the page's title
-// and the machine: New scratch folder, Home with the home's full path, the person's recent folders there and Browse…; words search the machine's folders (Backspace editing the
-// query, the chips kept); a path typed lists its folder's subfolders under "Use", the arrows and Tab going into the
-// highlighted one (its path typed), Enter on "Use ~/code/" picking it and closing the menu (its entry traversed back),
-// the pill then reading "code"; Browse… lists the subfolders of the folder shown; Backspace in the empty
-// field takes the machine's chip away (the machines), then the page (the root page, the field focused again), Escape
-// closing the menu whole; a recent folder picks at a press, and so does New scratch folder; on a phone Back closes the
-// menu, the address kept.
+// browser on the real server, at the phone's and the desktop's widths (one scheme: the looks assert the same), on the
+// start screen of a project working in `~/notes`: no pill while the project's own folder is chosen, its "Change folder"
+// opening the command menu on the location page (its one history entry), the field focused, its chips its title
+// ("Change folder") and the machine: the project's folder in a group of its own, then Scratch folder, Home with the
+// home's full path, the person's recent folders there and Browse…; words search the machine's folders (Backspace editing the query, the
+// chips kept); a path typed lists its folder's subfolders under "Use", the arrows and Tab going into the highlighted
+// one (its path typed), Enter on "Use ~/code/" picking it and closing the menu (its entry traversed back), the pill
+// then naming the folder below the home ("~/code", no machine on This device), its full path its description and, on
+// a desktop, its tooltip; Browse… lists the subfolders of the folder shown; Backspace in the empty field takes the
+// machine's chip away (the machines), then the page (the root page, the field focused again), Escape closing the menu
+// whole; a recent folder picks at a press, and so does Scratch folder ("a scratch folder"); the project's own folder,
+// offered first in a group of its own, picks it back ("Change folder" again); on a phone Back closes the menu, the
+// address kept.
 // Screenshots of each state go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
 import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
@@ -36,10 +39,10 @@ import { type HistoryMove, historyMoves, recordHistory } from "../../../test/pag
 import { SessionWorkspace } from "../contract.ts";
 
 /** The start screen's pill. */
-const PILL = "[data-coding-start] [data-sessions-location]";
+const PILL = "[data-coding-project] [data-sessions-location]";
 
-/** What the pill says of a scratch folder where it would say a folder's full path. */
-const SCRATCH_NOTE = "A new empty folder, made for each session";
+/** "Change folder" beside the project while it works in its own folder. */
+const CHANGE = "[data-coding-project] [data-coding-start-change-folder]";
 
 /** The pill's words. */
 const PILL_TEXT = `document.querySelector(${JSON.stringify(PILL)})?.textContent`;
@@ -51,14 +54,18 @@ async function moved(page: OpenedPage, since: number, calls: readonly HistoryMov
 	return moves.length;
 }
 
-/** A page signed in as the owner, at `viewport` in `scheme`, its home holding `code/pi` and `code/webshop`. */
+/**
+ * A page signed in as the owner, at `viewport` in `scheme`, its home holding `code/pi`, `code/webshop` and `notes`, on
+ * the start screen of a project working in `~/notes`.
+ */
 async function picking(viewport: Viewport, scheme: "light" | "dark", test: (page: OpenedPage) => Promise<void>) {
 	const page = await openPage({ plugins: [], as: owner, viewport, colorScheme: scheme }, context);
 	try {
 		for (const folder of ["code/pi", "code/webshop", "notes"])
 			await mkdir(join(page.server.home, folder), { recursive: true });
+		const project = await madeProject(page, "notes");
 		await recordHistory(page);
-		await page.open("/?app=pi.coding.app");
+		await page.open(`/at/w/${project}?app=pi.coding.app`);
 		await test(page);
 		assert.deepEqual(page.browser.errors, []);
 		assert.deepEqual(page.server.errors, []);
@@ -128,6 +135,23 @@ async function tipShows(page: OpenedPage, path: string): Promise<void> {
 	);
 }
 
+/** A project the owner made in Pi working in `folder` of This device. */
+async function madeProject(page: OpenedPage, folder: string): Promise<WorkspaceId> {
+	const { host, home } = page.server;
+	return await host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const pi = await things.pi({}, ctx);
+		const by = (await owner(page.server, ctx)).person;
+		const { workspace } = await makeWorkspace(
+			things,
+			Project,
+			{ workspace: pi, name: "Notes", input: { folder: join(home, folder) }, by: { kind: "person", person: by } },
+			ctx,
+		);
+		return workspace;
+	}, context);
+}
+
 /** A session the owner made in Pi at `folder` of This device: its folder is their recent one there. */
 async function madeAt(page: OpenedPage, folder: string): Promise<void> {
 	const { host, home } = page.server;
@@ -167,20 +191,20 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				const { home } = page.server;
 				await madeAt(page, "code/webshop");
 				const name = `${viewport.phone ? "phone" : "desktop"}-${scheme}`;
+				// The project's own folder: no pill, "Change folder" beside the project.
+				await textOf(page, CHANGE);
 				assert.equal(
-					await textOf(page, PILL),
-					"a scratch folder",
-					"the pill names only the folder on a one-machine Pi: a scratch folder, the first choice",
+					await browser.evaluate<boolean>(`document.querySelector(${JSON.stringify(PILL)}) === null`),
+					true,
 				);
 				await browser.screenshot(join(SHOTS, `location-${name}-1-pill.png`));
-				await describedAs(page, SCRATCH_NOTE);
-				if (!viewport.phone) await tipShows(page, SCRATCH_NOTE);
 				const before = await browser.history();
 				let seen = (await historyMoves(page)).length;
-				await browser.click(PILL);
+				await browser.click(CHANGE);
 				await browser.wait(OPEN);
-				await is(page, CHIPS, "page:Change location|own:This device");
-				await is(page, ROWS, "New scratch folder|Home|~/code/webshop|Browse…");
+				await is(page, CHIPS, "page:Change folder|own:This device");
+				// The project's own folder first, in a group of its own (checked: chosen now), then the machine's.
+				await is(page, ROWS, "~/notes|Scratch folder|Home|~/code/webshop|Browse…");
 				seen = await moved(page, seen, ["pushState"], "the menu opened, one entry");
 				assert.match(
 					await textOf(page, '[data-command-row="Home"]'),
@@ -194,7 +218,7 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await press(browser, BACKSPACE);
 				await press(browser, BACKSPACE);
 				await is(page, QUERY, "");
-				await is(page, CHIPS, "page:Change location|own:This device");
+				await is(page, CHIPS, "page:Change folder|own:This device");
 				await browser.type("[data-command-menu] input", "~/co");
 				await is(page, ROWS, "Use ~/co|~/code");
 				await is(page, HIGHLIGHTED, "Use ~/co");
@@ -211,7 +235,9 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(CLOSED);
 				seen = await moved(page, seen, ["traverseTo"], "a pick closes the menu");
 				// The pick runs once the menu's close landed, and places the folder first: the pill reads it after.
-				await is(page, PILL_TEXT, "code");
+				await is(page, PILL_TEXT, "~/code");
+				await describedAs(page, join(home, "code"));
+				if (!viewport.phone) await tipShows(page, join(home, "code"));
 				await browser.screenshot(join(SHOTS, `location-${name}-5-picked.png`));
 				// Browse… lists the subfolders of the folder shown; Backspace then takes the chips away, one by one.
 				await browser.click(PILL);
@@ -224,7 +250,7 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await is(page, QUERY, "");
 				await press(browser, BACKSPACE);
 				await is(page, CHIPS, "page:Change location");
-				await is(page, ROWS, "This device");
+				await is(page, ROWS, "~/notes|This device");
 				await press(browser, BACKSPACE);
 				await is(page, CHIPS, "");
 				await browser.wait(OPEN);
@@ -236,16 +262,24 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await browser.settled('[data-command-row="~/code/webshop"]');
 				await browser.click('[data-command-row="~/code/webshop"]');
 				await browser.wait(CLOSED);
-				await is(page, PILL_TEXT, "webshop");
+				await is(page, PILL_TEXT, "~/code/webshop");
 				await describedAs(page, join(home, "code", "webshop"));
 				if (!viewport.phone) await tipShows(page, join(home, "code", "webshop"));
 				// A new scratch folder again: the first row on the machine.
 				await browser.click(PILL);
 				await browser.wait(OPEN);
-				await browser.settled('[data-command-row="New scratch folder"]');
-				await browser.click('[data-command-row="New scratch folder"]');
+				await browser.settled('[data-command-row="Scratch folder"]');
+				await browser.click('[data-command-row="Scratch folder"]');
 				await browser.wait(CLOSED);
 				await is(page, PILL_TEXT, "a scratch folder");
+				// The project's own folder again, from its group: no pill, "Change folder" back.
+				await browser.click(PILL);
+				await browser.wait(OPEN);
+				await browser.settled('[data-command-row="~/notes"]');
+				await browser.click('[data-command-row="~/notes"]');
+				await browser.wait(CLOSED);
+				await textOf(page, CHANGE);
+				assert.equal(await browser.evaluate<boolean>(`${PILL_TEXT} === undefined`), true, "no pill");
 			});
 		});
 	}
@@ -253,9 +287,9 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 	it("closes on the phone's Back, the address kept (phone)", async () => {
 		await picking(PHONE, "light", async (page) => {
 			const { browser } = page;
-			await textOf(page, PILL);
+			await textOf(page, CHANGE);
 			const address = await browser.evaluate<string>("location.pathname + location.search");
-			await browser.click(PILL);
+			await browser.click(CHANGE);
 			await browser.wait(OPEN);
 			await browser.back();
 			await browser.wait(CLOSED);

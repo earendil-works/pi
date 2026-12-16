@@ -25,6 +25,7 @@ import { type ComponentProps, memo, useMemo } from "react";
 import { LocationPicker, type SessionLocation } from "./contract.web.ts";
 import { useConversationLocation } from "./conversation-location.ts";
 import { LocationIcon } from "./location-picker.tsx";
+import { useSessionPreset } from "./location-preset.ts";
 import { HOME, type Home, shortened, useHome } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { type SessionAgent, useSessionAgent } from "./session-agent.ts";
@@ -78,18 +79,20 @@ const Movable = memo(function Movable({
 		() => (location: Location) => void overlap((ctx) => configure.moveLocation({ conversation, location }, ctx)),
 		[configure, conversation, overlap],
 	);
+	// The way back to the place's default folder, first on the page.
+	const preset = useSessionPreset(session, move);
 	// The icon is its row's item itself, no wrapper: the row (a composer's footer) places it.
 	if (look === "icon")
 		return (
 			<>
-				<LocationPicker look="icon" onChange={move} value={value} workspace={session} />
+				<LocationPicker look="icon" onChange={move} preset={preset} value={value} workspace={session} />
 				<ErrorLine text={error} />
 			</>
 		);
 	return (
 		<div className={styles.picked}>
 			<span className={styles.where}>
-				<LocationPicker look="line" onChange={move} value={value} workspace={session} />
+				<LocationPicker look="line" onChange={move} preset={preset} value={value} workspace={session} />
 			</span>
 			<ErrorLine text={error} />
 		</div>

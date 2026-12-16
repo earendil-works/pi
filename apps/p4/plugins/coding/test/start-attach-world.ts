@@ -66,7 +66,7 @@ export async function startWorld(
 	await testModelProvider(w.page.server, { workspace: w.pi, by: await owner(w.page.server, context) }, context);
 	await recordFrames(w.page);
 	await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
-	await w.page.browser.wait(`document.querySelector(${JSON.stringify(`${BLOCK} [data-sessions-location]`)}) !== null`);
+	await w.page.browser.wait(`document.querySelector(${JSON.stringify(PICK_FOLDER)}) !== null`);
 	await w.page.browser.settled(FIELD);
 	return w;
 }
@@ -130,9 +130,14 @@ export const chip = (state: string) => `${FIELD} [data-chip-kind="upload"][data-
 /** A page expression: how many elements `selector` selects. */
 export const count = (selector: string) => `document.querySelectorAll(${JSON.stringify(selector)}).length`;
 
-/** The pill showing where the session works, and where it shows, as the pill or read only (a kept session's). */
+/** The pill showing where the session works (a folder other than the project's own). */
 export const LOCATION = `${BLOCK} [data-sessions-location]`;
-export const SHOWN = `${LOCATION}, ${BLOCK} [data-sessions-location-words]`;
+/** "Change folder" beside a project working in its own folder (no folder named). */
+export const CHANGE_FOLDER = `${BLOCK} [data-coding-start-change-folder]`;
+/** What opens the location page at a project: the pill, or "Change folder" at its own folder. */
+export const PICK_FOLDER = `${LOCATION}, ${CHANGE_FOLDER}`;
+/** Where it shows the session works: the pill, "Change folder", or read only (a kept session's). */
+export const SHOWN = `${PICK_FOLDER}, ${BLOCK} [data-sessions-location-words]`;
 
 /** A page expression: the element `selector` selects (or `null`). */
 export const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;

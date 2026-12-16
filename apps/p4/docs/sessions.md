@@ -490,12 +490,14 @@ carried page by page to the conversation's start.
   app's frame wrap their conversation in it, the start screen its block (`attach-drop.tsx`).
 
 **The folder picker** (`LocationPicker`, target §18; its words `LocationWords`): one component wherever a machine and
-folder are chosen, the start screen (`look="phrase"`: "webshop on 🖥 build-box", the folder by its name, "Home" for a
-home, its full path in a tooltip and the words' description; picked for one session's make only: a pick never changes
+folder are chosen, the start screen (`look="phrase"`: the folder's path below the home, the machine before it off This device,
+"~/code/webshop" or "build-box:~/code/webshop", its full path in a tooltip and the words' description; picked for one session's make only: a pick never changes
 the Defaults it starts from), a project's make step, the session defaults' rows
 and where backups go (settings rows). The start screen and the session defaults pick a `LocationChoice`
-(`takes: "choice"`): the location page offers "New scratch folder" first on the machine shown, and the words say
-"Scratch folder" ("a scratch folder" in a phrase; `null` one on This device); a project's folder, where backups go and
+(`takes: "choice"`): the location page offers "Scratch folder" first on the machine shown, and the words say
+"Scratch folder" ("a scratch folder" in a phrase, "on build-box" after it off This device; `null` one on This device);
+the place's own location (`preset`: the start screen's project folder; for a session's moves the nearest defaults'
+folder, `location-preset.ts`) comes first in a group of its own, the way back to it; a project's folder, where backups go and
 a session's move pick folders only. A move's dialog offers no folder where the destination's default is a scratch
 folder (`follow-folder.ts`). A press opens the command menu (the commands plugin's `useOpenCommandMenu`) on
 the location page, the one Change location… and Change default location… answer: the machine a chip in the menu's

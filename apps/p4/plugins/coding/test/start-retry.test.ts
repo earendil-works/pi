@@ -22,6 +22,7 @@ import {
 	LOCATION,
 	locationOf,
 	madeSince,
+	PICK_FOLDER,
 	q,
 	SEND,
 	SENT,
@@ -64,7 +65,7 @@ describe("a retry into the kept session", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const before = await children(w, w.p3);
 			await uploadsIn(browser, "fail");
-			await pickHome(browser, LOCATION);
+			await pickHome(browser, PICK_FOLDER);
 			await browser.wait(`${q(LOCATION)}?.textContent.includes("p3") === false`);
 			await browser.settled(FIELD);
 			await browser.click(SEND);
@@ -112,7 +113,7 @@ describe("a retry into the kept session", { skip: BROWSER_SKIP }, () => {
 			const kept = await madeSince(w, before);
 			await browser.wait(`${q("[data-composer-state]")} !== null`);
 			await w.store((store, ctx) => store.removeWorkspace({ workspace: kept }, ctx));
-			await browser.wait(`${q(LOCATION)} !== null && ${q("[data-composer-state]")} === null`);
+			await browser.wait(`${q(PICK_FOLDER)} !== null && ${q("[data-composer-state]")} === null`);
 			await browser.settled(FIELD);
 			await browser.evaluate(`window.uploadMode = "pass"`);
 			await browser.click("[data-upload-retry]");

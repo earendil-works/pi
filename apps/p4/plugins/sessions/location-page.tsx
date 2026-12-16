@@ -46,8 +46,9 @@ import {
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { LocationChoice, LocationChoiceOrNull } from "./contract.ts";
+import type { LocationPreset } from "./contract.web.ts";
 import { continuedQuery, type LocationAsk, locationAsk } from "./location-query.ts";
-import { shortened, useHome, useThisDevice } from "./location-words.tsx";
+import { shortened, useChoiceText, useHome, useThisDevice } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { RecentFolders } from "./own.ts";
 
@@ -64,12 +65,16 @@ export type Holder =
 			readonly value: Location | null;
 			readonly nullIsHome: boolean;
 			readonly onChange: (location: Location) => CommandResult;
+			/** The place's own folder, offered first (`LocationPreset`, a folder's). */
+			readonly preset?: LocationPreset | undefined;
 	  }
 	| {
 			readonly takes: "choice";
 			readonly workspace: WorkspaceId;
 			readonly value: LocationChoiceOrNull;
 			readonly onChange: (choice: LocationChoice) => CommandResult;
+			/** The place's own location, offered first (`LocationPreset`). */
+			readonly preset?: LocationPreset | undefined;
 	  };
 
 /**
@@ -156,13 +161,67 @@ export function LocationPage({ holder }: { readonly holder: Holder }) {
 		setShown({ kind: "picked", machine: row.machine });
 		input.setQuery("");
 	};
-	if (machine === undefined) return <Machines choose={choose} current={on ?? device} kind="choosing" rows={rows} />;
+	const preset =
+		holder.preset === undefined ? null : (
+			<Preset current={chosenOf(holder)} device={device} preset={holder.preset} workspace={workspace} />
+		);
+	if (machine === undefined)
+		return (
+			<>
+				{preset}
+				<Machines choose={choose} current={on ?? device} kind="choosing" rows={rows} />
+			</>
+		);
 	return (
 		<>
-			<Folders device={device} holder={picking} machine={machine} />
+			{preset}
+			<Folders device={device} holder={picking} listed={presetFolder(holder)} machine={machine} />
 			<Machines choose={choose} current={undefined} kind="others" rows={rows.filter((row) => row !== machine)} />
 		</>
 	);
+}
+
+/**
+ * The place's own location (`preset`), first and in a group of its own, by its words ("~/code/pi",
+ * "build-box:~/code/pi", "Scratch folder", "Scratch folder on build-box"), checked while it is `current`; shown for no
+ * query or words it matches, never for a path typed.
+ */
+function Preset({
+	preset,
+	current,
+	workspace,
+	device,
+}: {
+	readonly preset: LocationPreset;
+	readonly current: LocationChoiceOrNull | undefined;
+	readonly workspace: WorkspaceId;
+	readonly device: MachineId | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const query = useCommandMenuQuery();
+	const title = useChoiceText(workspace, preset.value, device);
+	// As the machines: a path typed asks for folders, the preset stays out of its way.
+	const words = locationAsk(query, undefined).kind === "search" ? query : "";
+	if (title === undefined || (words === "" && query.trim() !== "")) return null;
+	if (rankLabel(words, title) === 0) return null;
+	const chosen = current !== undefined && sameChoice(preset.value, current);
+	return (
+		<CommandGroup title={preset.title}>
+			<CommandItem
+				hint={chosen ? t("current") : undefined}
+				icon={chosen ? CheckIcon : FolderIcon}
+				onPick={preset.onPick}
+				title={title}
+			/>
+		</CommandGroup>
+	);
+}
+
+/** Whether location choices `a` and `b` are the same (`null`: a scratch folder on This device), field by field. */
+function sameChoice(a: LocationChoiceOrNull, b: LocationChoiceOrNull): boolean {
+	if (a === null || b === null) return a === b;
+	if (a.kind === "scratch") return b.kind === "scratch" && a.machine === b.machine;
+	return b.kind === "folder" && a.location.machine === b.location.machine && a.location.folder === b.location.folder;
 }
 
 /**
@@ -226,15 +285,32 @@ const NO_FOLDERS: readonly FolderPath[] = [];
 /** `Files`' hold for the searches and the placing: no member read. */
 const NO_FILES_READ = [] as const;
 
-/** `machine`'s folders as the query asks for them (see the file's head); `device` is This device's machine. */
+/** The folder of `holder`'s preset, listed above the machine's folders (never again among them); none for no folder. */
+function presetFolder(holder: Holder): Location | undefined {
+	const preset = holder.preset?.value;
+	return preset?.kind === "folder" ? preset.location : undefined;
+}
+
+/** What `holder` has chosen, as a choice (a folder holder's `null`, nothing chosen or the home: none). */
+function chosenOf(holder: Holder): LocationChoiceOrNull | undefined {
+	if (holder.takes === "choice") return holder.value;
+	return holder.value === null ? undefined : { kind: "folder", location: holder.value };
+}
+
+/**
+ * `machine`'s folders as the query asks for them (see the file's head), but `listed` (the preset's, shown above);
+ * `device` is This device's machine.
+ */
 function Folders({
 	holder,
 	machine,
 	device,
+	listed,
 }: {
 	readonly holder: Picking;
 	readonly machine: MachineRow;
 	readonly device: MachineId | undefined;
+	readonly listed: Location | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const query = useCommandMenuQuery();
@@ -298,12 +374,17 @@ function Folders({
 	const words = ask.kind === "search" ? ask.words : "";
 	// Nothing typed: the location's own folder on this machine is the first row (Home when it is the home), so the
 	// person sees where it works first, wherever they opened the page from.
+	const above = listed?.machine === at ? listed.folder : undefined;
 	const here =
-		ask.kind === "empty" && value !== null && value.machine === at && value.folder !== homeFolder
+		ask.kind === "empty" &&
+		value !== null &&
+		value.machine === at &&
+		value.folder !== homeFolder &&
+		value.folder !== above
 			? value.folder
 			: undefined;
 	const recentShown = recent.filter(
-		(folder) => folder !== homeFolder && folder !== here && rankLabel(words, said(folder)) > 0,
+		(folder) => folder !== homeFolder && folder !== here && folder !== above && rankLabel(words, said(folder)) > 0,
 	);
 	const searched = (found?.folders ?? NO_PATHS).filter((folder) => !recentShown.some((each) => each === folder));
 	// Browse… lists the subfolders of the folder the location is in on this machine, else of its home.
@@ -311,12 +392,12 @@ function Folders({
 	const { scratch } = holder;
 	return (
 		<CommandGroup title={title}>
-			{scratch === undefined || rankLabel(words, t("newScratchFolder")) === 0 ? null : (
+			{scratch === undefined || rankLabel(words, t("scratchFolder")) === 0 ? null : (
 				<CommandItem
 					hint={scratch.on === at ? t("current") : t("scratchNote")}
 					icon={scratch.on === at ? CheckIcon : AddIcon}
 					onPick={() => scratch.pick(at)}
-					title={t("newScratchFolder")}
+					title={t("scratchFolder")}
 				/>
 			)}
 			{here === undefined ? null : (

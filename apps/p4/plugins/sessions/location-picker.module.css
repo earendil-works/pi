@@ -26,14 +26,6 @@
 	block-size: 1.2em;
 }
 
-/* The phrase look's computer icon, inline before the machine's name, as tall as the text. */
-.machineIcon {
-	inline-size: 1.2em;
-	block-size: 1.2em;
-	margin-inline-end: 0.2em;
-	vertical-align: -0.25em;
-}
-
 .read {
 	min-inline-size: 0;
 	overflow: hidden;

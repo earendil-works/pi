@@ -77,12 +77,25 @@ function holderOf(props: LocationPickerProps): Holder | undefined {
 	if (props.takes === "choice") {
 		const { onChange } = props;
 		if (onChange === undefined) return undefined;
-		return { takes: "choice", workspace, value: props.value, onChange: (choice) => onChange(choice) };
+		return {
+			takes: "choice",
+			workspace,
+			value: props.value,
+			onChange: (choice) => onChange(choice),
+			preset: props.preset,
+		};
 	}
 	const { onChange } = props;
 	if (onChange === undefined) return undefined;
 	const nullIsHome = props.empty === undefined;
-	return { takes: "folder", workspace, value: props.value, nullIsHome, onChange: (location) => onChange(location) };
+	return {
+		takes: "folder",
+		workspace,
+		value: props.value,
+		nullIsHome,
+		onChange: (location) => onChange(location),
+		preset: props.preset,
+	};
 }
 
 /**

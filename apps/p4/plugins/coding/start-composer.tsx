@@ -63,8 +63,6 @@ import {
 } from "@earendil-works/p4/v1/web/providers";
 import {
 	FirstLogin,
-	LocationCommand,
-	LocationPicker,
 	MakeDefaultCommand,
 	type NearestDefaults,
 	useMainConversation,
@@ -91,8 +89,8 @@ import {
 import styles from "./coding.module.css";
 import type { StartComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { PlacePicker } from "./place-picker.tsx";
 import { useRailRoot, useStartPlace } from "./rail-data.tsx";
+import { type StartLocation, type StartPicks, StartWhere } from "./start-where.tsx";
 
 /**
  * How a first message ended: sent; not sent because its session takes no message from the reader (gone, archived, no
@@ -361,19 +359,40 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	// The folder the completions read there: a scratch folder has none yet (`null`: This device's home).
 	const shownFolder =
 		shownLocation?.kind === "folder" ? shownLocation.location : shownLocation === undefined ? undefined : null;
-	// Where it works, the sentence's second half: the kept session's location read only; else, once known, a pick.
-	const locationPicker =
-		kept.kind === "ready" ? (
-			<LocationPicker look="phrase" value={kept.location} workspace={where} />
-		) : kept.kind !== "none" || shownLocation === undefined ? null : (
-			<LocationPicker
-				look="phrase"
-				onChange={(next) => setPicked({ at: where, location: next })}
-				takes="choice"
-				value={shownLocation}
-				workspace={where}
-			/>
-		);
+	// Where it works, in the sentence: the kept session's location read only; else, once known, the place's default (a
+	// pick the same as it too) or the person's pick.
+	const sentenceLocation: StartLocation | undefined =
+		kept.kind === "ready"
+			? { kind: "kept", value: kept.location }
+			: kept.kind !== "none" || shownLocation === undefined
+				? undefined
+				: location === undefined || sameChoice(location, defaults?.location ?? null)
+					? { kind: "default", value: shownLocation }
+					: { kind: "picked", value: shownLocation, preset: defaults?.location ?? null };
+	// A place picked starts at its default location; a folder instead of a project is one at the rail's root.
+	const picks = useMemo<StartPicks>(
+		() => ({
+			onWhere: (place) => {
+				setWhere(place);
+				setPicked(undefined);
+			},
+			onLocation: (choice) => setPicked({ at: where, location: choice }),
+			onDefault: () => setPicked(undefined),
+			onFolder: (choice) => {
+				setWhere(root);
+				setPicked({ at: root, location: choice });
+			},
+		}),
+		[where, root],
+	);
+	// Away from where the screen starts over (the rail's root, its Defaults' location): the sentence's × puts both back.
+	const reset =
+		where === root && sentenceLocation?.kind !== "picked"
+			? undefined
+			: () => {
+					setWhere(root);
+					setPicked(undefined);
+				};
 	const footer = (
 		<ModelPicker addProvidersAt={where} models={models} onChange={setModel} value={shownModel} variant="ghost" />
 	);
@@ -402,31 +421,20 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 					<div className={styles.startComposer} data-coding-start-composer={place}>
 						<ModelCommands models={models} onChange={setModel} value={shownModel ?? null} />
 						<MakeDefaultCommand models={models} value={shownModel} workspace={where} />
-						{kept.kind !== "none" || shownLocation === undefined ? null : (
-							<LocationCommand
-								kind="start"
-								onChange={(next) => setPicked({ at: where, location: next })}
-								value={shownLocation}
-								workspace={where}
-							/>
-						)}
 						<div className={styles.startHead}>
 							{/* 52px: the start screen's placement counts it (`coding.module.css`, `.startPlace`). */}
 							<PiMark size={52} />
 							<Heading level={2}>{t("whatToDo")}</Heading>
-							{/* One sentence: "Start a session in <place> that works in <folder on machine>", wrapping between its halves. */}
+							{/* One sentence, "Work in <folder>" or "Work on <place> in <folder>", wrapping between its parts. */}
 							<span className={styles.startPlaces} data-coding-start-places="">
-								<span className={styles.startPart}>
-									<span className={styles.startWords}>{t("startIn")}</span>
-									<PlacePicker onChange={setWhere} root={root} value={where} />
-								</span>
+								<StartWhere
+									location={sentenceLocation}
+									onReset={reset}
+									picks={picks}
+									root={root}
+									where={where}
+								/>
 								{keptSession === undefined ? null : <KeptRead onReport={setKeptReport} session={keptSession} />}
-								{locationPicker === null ? null : (
-									<span className={styles.startPart}>
-										<span className={styles.startWords}>{t("startWorkingIn")}</span>
-										{locationPicker}
-									</span>
-								)}
 							</span>
 							{/* Why no session starts at this place (Where stays, to pick another). */}
 							<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
@@ -470,6 +478,13 @@ function keptOf(kept: SessionId | undefined, report: KeptReport | undefined): Ke
 		case "loading":
 			return KEPT_LOADING;
 	}
+}
+
+/** Whether location choices `a` and `b` are the same (`null`: a scratch folder on This device), field by field. */
+function sameChoice(a: LocationChoiceOrNull, b: LocationChoiceOrNull): boolean {
+	if (a === null || b === null) return a === b;
+	if (a.kind === "scratch") return b.kind === "scratch" && a.machine === b.machine;
+	return b.kind === "folder" && a.location.machine === b.location.machine && a.location.folder === b.location.folder;
 }
 
 /** The screen's life, one controller per mount: aborted once it closes (see `deliver`). */

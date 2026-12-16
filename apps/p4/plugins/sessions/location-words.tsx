@@ -8,11 +8,11 @@ import { type FolderPath, fromHome, lastName, type WorkspaceId } from "@earendil
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import type { Location } from "@earendil-works/p4/v1/harness";
-import { ComputerIcon, useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
+import { useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
+import type { LocationChoiceOrNull } from "./contract.ts";
 import type { LocationPickerProps, LocationPickerValue } from "./contract.web.ts";
-import styles from "./location-picker.module.css";
 import { messages } from "./messages.ts";
 
 /**
@@ -34,12 +34,13 @@ export function saidOf(value: LocationPickerValue): Said {
 }
 
 /**
- * A location in plain words: the machine and the folder (a pill and an icon's tooltip: machine first; a phrase:
- * "webshop on 🖥 build-box", the folder's name alone, the home "Home", "on" marked `data-sessions-location-joiner` for
- * the sentence's quiet words, on This device while it is the only machine the folder alone; a row: folder first; a
- * header's line: machine first, on This device the folder alone, as the session's read-only line), the folder as `~/…`
- * below the machine's home once known (`useLocationFolder`); a folder `null` This device's home (`~`, "Home" in a
- * phrase), or `empty`'s words; a scratch folder as "Scratch folder" ("a scratch folder" in a phrase).
+ * A location in plain words: the machine and the folder (a pill and an icon's tooltip: machine first; a phrase: the
+ * folder's path below the home, "build-box:" before it off This device, "~/code/pi" or "build-box:~/code/pi", a scratch
+ * folder "a scratch folder", "on build-box" after it off This device, "on" marked `data-sessions-location-joiner` for the
+ * sentence's quiet words; a row: folder first; a header's line: machine first, on This device the folder alone, as the
+ * session's read-only line), the folder as `~/…` below the machine's home once known (`useLocationFolder`); a folder
+ * `null` This device's home (`~`), or `empty`'s words; a scratch folder as "Scratch folder" ("a scratch folder" in a
+ * phrase).
  */
 export function LocationWords({
 	workspace,
@@ -71,20 +72,26 @@ function Words({ workspace, said, look }: Pick<LocationPickerProps, "workspace" 
 			? t("thisDevice")
 			: (machines?.find((row) => row.machine === at)?.name ?? (machines === undefined ? "" : t("machineGone")));
 	if (look === "row") return <>{t("machineFolder", folder.short, machine)}</>;
-	// This device is where p4 runs: on a header's line, and in a phrase while no other machine is there to pick, its
-	// folder alone says where (a phrase names no machine before the machines are known: most Pis have one).
+	// This device is where p4 runs: on a header's line, and in a phrase, its folder alone says where (a phrase names no
+	// machine before This device is known: most Pis have one).
 	const here = at === null || at === device;
-	if (look === "phrase" && here && (machines === undefined || machines.length <= 1)) return <>{folder.name}</>;
-	// The folder by its name, the computer icon marking the machine: "webshop on 🖥 build-box".
 	if (look === "phrase")
-		return (
-			<>
-				{folder.name} <span data-sessions-location-joiner="">{t("onJoiner")}</span>{" "}
-				<ComputerIcon className={styles.machineIcon} />
-				{machine}
-			</>
-		);
+		return <>{phraseOf(said.kind, folder, here || device === undefined ? undefined : machine, t("onJoiner"))}</>;
 	return <>{look === "line" && here ? folder.short : t("machineFolder", machine, folder.short)}</>;
+}
+
+/**
+ * A phrase's words (see `LocationWords`): a folder as its path below the home (`~/code/pi`), `machine:` before it off
+ * This device (`build-box:~/code/pi`); a scratch folder as "a scratch folder", "on <machine>" after it off This device.
+ */
+function phraseOf(kind: Said["kind"], folder: LocationFolder, machine: string | undefined, joiner: string): ReactNode {
+	if (kind === "folder") return machine === undefined ? folder.short : `${machine}:${folder.short}`;
+	if (machine === undefined) return folder.name;
+	return (
+		<>
+			{folder.name} <span data-sessions-location-joiner="">{joiner}</span> {machine}
+		</>
+	);
 }
 
 /**
@@ -102,6 +109,28 @@ export function useLocationFolder(workspace: WorkspaceId, value: Location | null
 	if (value === null) return { short: HOME, name: t("home"), path: home.kind === "known" ? home.home : t("home") };
 	const short = shortened(value.folder, home);
 	return { short, name: short === HOME ? t("home") : lastName(value.folder) || value.folder, path: value.folder };
+}
+
+/**
+ * Location choice `choice` as one line of text, as a phrase says it but for a scratch folder's capital (a menu row's
+ * title): "~/code/pi", "build-box:~/code/pi", "Scratch folder", "Scratch folder on build-box" (`device` This device's
+ * machine, a choice's `null`); none until the machines are known.
+ */
+export function useChoiceText(
+	workspace: WorkspaceId,
+	choice: LocationChoiceOrNull,
+	device: MachineId | undefined,
+): string | undefined {
+	const { t } = useMessages(messages);
+	const machinesHold = useMachines(workspace);
+	const folder = useLocationFolder(workspace, choice?.kind === "folder" ? choice.location : null);
+	if (machinesHold.kind !== "ready" || device === undefined) return undefined;
+	const at = choice === null ? device : choice.kind === "scratch" ? choice.machine : choice.location.machine;
+	const name =
+		at === device ? undefined : (machinesHold.rows.find((row) => row.machine === at)?.name ?? t("machineGone"));
+	if (choice === null || choice.kind === "scratch")
+		return name === undefined ? t("scratchFolder") : `${t("scratchFolder")} ${t("onJoiner")} ${name}`;
+	return name === undefined ? folder.short : `${name}:${folder.short}`;
 }
 
 /** This device's machine where `workspace` is, once its row is known. */

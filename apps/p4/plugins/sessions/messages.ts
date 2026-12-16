@@ -70,9 +70,10 @@ export const messages = sessionsPlugin.messages({
 		noMachine: "No machine you may work on here is online.",
 		browse: "Browse…",
 		// A scratch folder (`location-words.tsx`, `location-page.tsx`): a new empty folder made for each session.
-		newScratchFolder: "New scratch folder",
 		scratchFolder: "Scratch folder",
-		/** A scratch folder in a sentence: "that works in a scratch folder on build-box". */
+		/** The location page's group of a place's own folder, the way back to it. */
+		placeFolder: (name: string) => `${name}'s folder`,
+		/** A scratch folder in a sentence: "Work on Pi in a scratch folder on build-box". */
 		aScratchFolder: "a scratch folder",
 		scratchNote: "A new empty folder, made for each session",
 		// Where a session runs (`session-location.tsx`).

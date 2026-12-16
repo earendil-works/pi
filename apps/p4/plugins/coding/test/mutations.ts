@@ -924,8 +924,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1810: a kept session's location is shown read only until the retry",
 		file: `${C}/start-composer.tsx`,
-		find: 'kept.kind === "ready" ? (',
-		replace: "false ? (",
+		find: 'kept.kind === "ready"\n\t\t\t? { kind: "kept", value: kept.location }',
+		replace: 'false\n\t\t\t? { kind: "kept", value: kept.location }',
 		tests: [`${C}/test/start-retry.test.ts`],
 		fails: '[data-sessions-location-words]")?.textContent.includes("p3")',
 	},

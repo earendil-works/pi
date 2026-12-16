@@ -587,8 +587,7 @@ server. And for these, each kept as one browser run:
   (`plugins/chrome/test/history-moves.test.ts`, "a sheet's open is a push, its close a traversal, a pick from it a
   replace, on a phone"; `page-sheets`, `corner-button`, `share-back`, `manage-dialog`);
 - focus a component sets where CSS may hide the target: jsdom makes an input in a `visibility: hidden` box the
-  active element, Chromium doesn't (`plugins/coding/test/place-picker.test.ts`, "opens with its search focused on a
-  desktop only"); the list, search, pick and history steps around it move, the focus step stays;
+  active element, Chromium doesn't; the list, search, pick and history steps around it move, the focus step stays;
 - the stored result where it is itself the rule, one real run (`plugins/tools/test/web.test.ts`, "an Editor of Pi
   switches bash off at once"; the other splits' one run on the real store);
 - a grant change in the middle of an edit, through the real server (`plugins/sessions/test/defaults-form.test.ts`,

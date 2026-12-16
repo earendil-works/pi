@@ -295,11 +295,12 @@
 
 /*
  * Where the start's block stands: on a desktop with the field's middle about 40% down the screen, near the eye's centre
- * rather than under the title bar: 40% of the screen's height less the block's height down to that middle, never above
- * the screen's top. That height is the block's parts (`.startComposer`, `.startHead`, `.startPlaces`, the composer's
- * panel): its padding, the mark (`PiMark`'s 52px), the gaps between mark, question, sentence and field, the panel's
- * padding; and 5.25rem for what has no token: the question's line, the sentence's line and half an empty field (a
- * sentence wrapping onto two lines, or a heading of another size, moves the field off 40% by that much). Placed from
+ * rather than under the title bar: 40% of the screen's height less the block's height down to that middle, never
+ * closer to the screen's top than the widest padding. That height is the block's parts (`.startComposer`,
+ * `.startHead`, `.startPlaces`, the composer's panel): its padding, the mark (`PiMark`'s 52px), the gaps between
+ * mark, question, sentence and field, the panel's padding; and 5.25rem for what has no token: the question's line,
+ * the sentence's line and half an empty field (a sentence wrapping onto two lines, or a heading of another size, moves
+ * the field off 40% by that much). Placed from
  * the screen's height, not centred: what grows inside the block grows it downwards, so the mark and the question never
  * move under a pointer (what comes above the field, the first-login card or a refusal, moves the field down with it).
  * On a device worked by touch alone at the top, where the on-screen keyboard takes the lower half (the condition of the
@@ -317,7 +318,16 @@
 			5.25rem
 		);
 
-		padding-block-start: max(0px, 40cqb - var(--start-to-field-middle));
+		/* Never closer to the bar than a wide gap: a short window keeps the mark clear of it. */
+		padding-block-start: max(var(--semantic-dimension-space-padding-xxx-large), 40cqb - var(--start-to-field-middle));
+	}
+}
+
+/* A project's screen (project-screen.tsx) under its header: on a desktop its mark stands clear of the header, as the
+ * start screen's never comes closer to the bar; on a phone it stays as close as every screen's content. */
+@media not ((pointer: coarse) and (not (any-pointer: fine))) {
+	.projectScreen {
+		padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
 	}
 }
 
@@ -637,9 +647,10 @@
 }
 
 /*
- * The start screen's sentence under the question, "Start a session in <place> that works in <folder on machine>":
- * centred, in the secondary type, its words quiet and its pickers in the text colour. Too narrow for one line, it wraps
- * between its halves (each a no-wrap group), the place's name truncating past 16rem, the machine › folder past the row.
+ * The start screen's sentence under the question, "Work in <folder on machine>" or "Work on <place> in <folder on
+ * machine>" (`start-where.tsx`): centred, in the secondary type, its words quiet and its pickers in the text colour.
+ * Too narrow for one line, it wraps between its parts (each a no-wrap group), the place's name truncating past 16rem,
+ * the machine › folder past the row.
  */
 .startPlaces {
 	display: flex;
@@ -710,6 +721,52 @@
 	color: var(--semantic-color-text-primary);
 }
 
+/* Where read only (the commands plugin off): its icon at the sentence's type, as the trigger's. */
+.whereRead {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.whereRead > svg {
+	flex: none;
+	inline-size: 1.2em;
+	block-size: 1.2em;
+}
+
+/* The location's words as Where's own (no project): the trigger's padding and colour, not the words' own. */
+.startPart .whereTrigger [data-sessions-location-words] {
+	padding-inline: 0;
+	color: inherit;
+}
+
+/* "without a project on build-box": "on" quiet as the sentence's words. */
+.startJoiner {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* "Change folder" beside a project at its default folder: quiet, smaller than the sentence's pickers. */
+.startChangeFolder {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.startPlaces .startChangeFolder > [aria-hidden="true"] {
+	inline-size: 1.2em;
+	block-size: 1.2em;
+}
+
+/* The sentence's ×: quiet, as its words; overhanging the line, so showing it moves nothing. */
+.startReset {
+	flex: none;
+	margin-block: calc(-1 * var(--semantic-dimension-space-padding-xx-small));
+	color: var(--semantic-color-icon-secondary);
+}
+
 /* Only the name gives way (its icons hang into the button's padding: nothing is clipped). */
 .whereName {
 	min-inline-size: 0;
@@ -718,7 +775,6 @@
 	white-space: nowrap;
 }
 
-/* The start screen's Where: its popover's width, and room for the search field's focus ring. */
 /* Things · N's popover in a session's header (session-things.tsx). */
 .thingsPopup {
 	inline-size: min(22rem, 90vw);
