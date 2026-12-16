@@ -110,6 +110,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				policy,
 				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
 				restart: async (_args, ctx) => restartSupervised(runtime.value, NO_SUPERVISOR, ctx),
+				switch: (request, ctx) => runtime.value.plugins.change({ kind: "switch", request }, ctx),
 				more: (ctx) => plugins.more(ctx),
 				details: async (key) => detailsOf(view().rows(), key),
 				file: async ({ file, ...key }, ctx) => {

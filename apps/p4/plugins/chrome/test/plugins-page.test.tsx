@@ -118,6 +118,7 @@ describe("the owner's Plugins page", () => {
 						policy: policy.watch(self),
 						apply: async () => ({ seq: 1 }),
 						restart: async () => ({}),
+						switch: async () => ({ kind: "delivered", switched: [], sources: [], record: null }),
 						more: async () => null,
 						details: async () => NO_DETAILS,
 						file: async () => ({ kind: "none" }) as const,

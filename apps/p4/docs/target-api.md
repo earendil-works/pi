@@ -8164,7 +8164,9 @@ planned). Any plugin that isn't required can be turned off and on again, without
   `ALWAYS_ON` in `src/plugin-switches.ts`; the shapes in `/v1`) in discovery's hook (`src/selection-hook.ts`) over the
   stored switches, the Pi's `pi.json` as the start read it (an edit of the file applies at the next start, not live
   yet) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`), not yet in the
-  reporters. Not yet: the page's switch, `p4 plugin on|off|list`, the agents' tools, a live `pi.json`.
+  reporters; `ControlPlugins.switch` (version 6), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]`
+  (the control plugin's commands `plugin-switch` and `plugin-list`). Not yet: the page's switch, the agents' tools, a
+  live `pi.json`.
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).

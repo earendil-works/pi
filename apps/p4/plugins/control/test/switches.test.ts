@@ -1,0 +1,139 @@
+// Turning plugins off and on through the control plugin (`plugins-object.ts`'s `switch`, `server.ts`'s commands
+// `plugin-switch` and `plugin-list`, `answer.ts`, `plugin-list.ts`) on p4's real server: the owner's switch delivered
+// and its plugin's code gone; a refusal answered with its words, saying what to send instead (the plugins needing it,
+// or `--only`), nothing written; `others: "leave"` switching a needed plugin alone; a command's arguments that are no
+// switch refused at the socket's boundary; the list with each plugin's switch, state, requirements and what of them is
+// off, and its lines. One server for the file: each case switches plugins of its own.
+
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, type JsonValue } from "@earendil-works/p4/v1";
+import { type PluginListAnswer, ServerCommands, type SwitchAnswer } from "@earendil-works/p4/v1/server";
+import { owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { onlyBuiltIns } from "../../../test/support.ts";
+import { ControlPlugins } from "../contract.ts";
+
+let server: TestServer;
+
+before(async () => {
+	server = await testServer({ plugins: [], leaveOut: onlyBuiltIns("control"), bases: "installed" }, context);
+	await plugin("polls", "acme.polls");
+	await plugin("ports", "acme.ports");
+	await plugin("files", "acme.files");
+	await plugin("notes", "acme.notes", ["acme.files"]);
+	await plugin("folders", "acme.folders");
+	await plugin("search", "acme.search", ["acme.folders"]);
+	await server.apply(context);
+});
+
+after(() => server?.close(context));
+
+describe("the owner's switch", () => {
+	it("turns a plugin off: delivered, and its code leaves the server", async () => {
+		const plugins = await (await server.client(await owner(server, context), context)).get(
+			ControlPlugins,
+			{},
+			context,
+		);
+		const answer = await plugins.switch({ plugins: ["acme.polls"], on: false }, context);
+		assert.equal(answer.kind, "delivered", JSON.stringify(answer));
+		assert.deepEqual(answer.kind === "delivered" ? answer.switched : [], [{ plugin: "acme.polls", on: false }]);
+		assert.equal(await runs("polls"), false, "its command is gone");
+	});
+
+	it("refuses a name no plugin has, nothing written", async () => {
+		const plugins = await (await server.client(await owner(server, context), context)).get(
+			ControlPlugins,
+			{},
+			context,
+		);
+		assert.deepEqual(await plugins.switch({ plugins: ["acme.gone"], on: false }, context), {
+			kind: "refused",
+			refusals: [{ kind: "unknown", name: "acme.gone", why: "no plugin has it" }],
+		});
+	});
+});
+
+describe("p4 plugin's commands", () => {
+	it("refuses a plugin others need, saying what to send; --only switches it alone", async () => {
+		const refused = await command<SwitchAnswer>("plugin-switch", { plugins: ["acme.files"], on: false });
+		assert.deepEqual(refused, {
+			ok: false,
+			lines: [
+				"acme.files is needed by acme.notes: name them too (p4 plugin off acme.files acme.notes), or switch acme.files alone (p4 plugin off acme.files --only)",
+			],
+		});
+		assert.equal(await runs("files"), true, "nothing written for a refused switch");
+		const alone = await command<SwitchAnswer>("plugin-switch", {
+			plugins: ["acme.files"],
+			on: false,
+			others: "leave",
+		});
+		assert.equal(alone.ok, true, alone.lines.join("\n"));
+		assert.equal(alone.lines[0], "acme.files  off");
+		assert.deepEqual([await runs("files"), await runs("notes")], [false, true], "its dependent runs without it");
+	});
+
+	it("refuses arguments that are no switch at the socket's boundary", async () => {
+		const answer = await command<SwitchAnswer>("plugin-switch", { plugins: [], on: false });
+		assert.equal(answer.ok, false, "refused at the socket's boundary");
+		assert.match(answer.lines[0] ?? "", /^p4: not a switch: /);
+	});
+
+	it("lists each plugin with its switch, its state, what it requires and what of that is off", async () => {
+		await command<SwitchAnswer>("plugin-switch", { plugins: ["acme.folders"], on: false, others: "leave" });
+		const { plugins, lines } = await command<PluginListAnswer>("plugin-list", null);
+		const search = plugins.find(({ name }) => name === "acme.search");
+		assert.deepEqual(search && { requires: search.requires, needs: search.needs, state: search.state }, {
+			requires: ["acme.folders"],
+			needs: ["acme.folders"],
+			state: "loaded",
+		});
+		const folders = plugins.find(({ name }) => name === "acme.folders");
+		assert.deepEqual(folders && { switch: folders.switch, state: folders.state }, {
+			switch: { kind: "free", on: false, from: "app" },
+			state: "off",
+		});
+		assert.ok(
+			lines.some((line) => /^yours\s+acme\.folders\s+off$/.test(line)),
+			`the line of an off plugin: ${lines.join("\n")}`,
+		);
+	});
+});
+
+/** Whether the plugin in folder `folder` runs on the server: its command is served. */
+async function runs(folder: string): Promise<boolean> {
+	return (await server.host.registry(ServerCommands, context)).value.has(`${folder}-ping`);
+}
+
+/** Runs the server's command `name` with `args`, as the socket does: its answer. */
+async function command<T>(name: string, args: JsonValue): Promise<T> {
+	const found = (await server.host.registry(ServerCommands, context)).value.get(name);
+	assert.ok(found !== undefined, `the command ${name}`);
+	// The control plugin's answer to its own command.
+	return (await found.run(context, args)) as T;
+}
+
+/** Writes a plugin named `name` in the user root's folder `folder`, requiring `requires`, its command `<folder>-ping`. */
+async function plugin(folder: string, name: string, requires: readonly string[] = []): Promise<void> {
+	const dir = join(server.userRoot, folder);
+	await mkdir(dir, { recursive: true });
+	await writeFile(
+		join(dir, "plugin.json"),
+		JSON.stringify({ name, version: "1.0.0", title: name, description: `The plugin ${name}.`, requires }),
+	);
+	await writeFile(
+		join(dir, "server.ts"),
+		`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("${name}").id("ping"), (self) => {
+		self.contribute(ServerCommands, { name: "${folder}-ping", run: async () => "pong" });
+	});
+});
+`,
+	);
+}

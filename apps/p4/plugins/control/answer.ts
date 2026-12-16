@@ -1,16 +1,25 @@
 // The control plugin's answers: to `apply` (`ApplyAnswer`, `/v1/server`), the apply's record and its lines, a record's
-// one text (what `p4 apply` prints and the agents' apply tool's text); to `config` and `config-check` (the report, or
-// a failure's own words: no error's text crosses the socket); and the agents' restart tool's text.
+// one text (what `p4 apply` prints and the agents' apply tool's text); to a switch (`SwitchAnswer`: what `p4 plugin
+// on|off` prints, the agents' switch tool's text), a refusal in words that say what to send instead; to `config` and
+// `config-check` (the report, or a failure's own words: no error's text crosses the socket); and the agents' restart
+// tool's text.
 
 import {
 	type AppliedHost,
 	type ApplyRecord,
+	type Blocker,
+	type ChangeAnswer,
 	type Context,
+	configSourceText,
 	type JsonValue,
+	type RequiredWhy,
 	reportError,
 	type Static,
+	type SwitchLock,
+	type SwitchRefusal,
+	type SwitchRequest,
 } from "@earendil-works/p4/v1";
-import type { ApplyAnswer, ConfigCheck } from "@earendil-works/p4/v1/server";
+import type { ApplyAnswer, ConfigCheck, SwitchAnswer } from "@earendil-works/p4/v1/server";
 import type { FailedStart } from "./agent-contract.ts";
 
 /** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
@@ -32,6 +41,92 @@ export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer
 				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
 		],
 	};
+}
+
+/** How a refusal says what to send instead: the switch naming `names`, and the switch of the named plugins alone. */
+export type SwitchHints = { all(names: readonly string[]): string; readonly alone: string };
+
+/**
+ * What a switch's `answer` to `request` says, one line each: a refusal's reasons (`hints` saying what to send instead);
+ * else each plugin switched with its position, the rollout's lines, and what is still owed. `ok` only for `delivered`.
+ */
+export function switchAnswer(request: SwitchRequest, answer: ChangeAnswer, hints: SwitchHints): SwitchAnswer {
+	if (answer.kind === "refused") {
+		return { ok: false, lines: answer.refusals.map((refusal) => refusalText(request, refusal, hints)) };
+	}
+	const lines = [
+		...answer.switched.map(({ plugin, on }) => `${plugin}  ${on ? "on" : "off"}`),
+		...(answer.record === null ? [] : applyAnswer(answer.record, "p4 restart").lines),
+	];
+	if (answer.kind === "delivered") return { ok: true, lines };
+	return {
+		ok: false,
+		lines: [...lines, `not delivered everywhere yet: ${answer.why} (Apply, or the same switch again)`],
+	};
+}
+
+/** One refusal of `request` in words, `hints` saying what to send instead of a request that needs more names. */
+export function refusalText(request: SwitchRequest, refusal: SwitchRefusal, hints: SwitchHints): string {
+	switch (refusal.kind) {
+		case "unknown":
+			return `${refusal.name}: ${refusal.why}`;
+		case "required":
+			return `${refusal.plugin} is required: ${requiredText(refusal.why)}`;
+		case "locked":
+			return `${refusal.plugin} is locked: ${lockText(refusal.by)}`;
+		case "also": {
+			const named = request.plugins.join(", ");
+			const more = request.on ? refusal.on : refusal.off;
+			const how = `name them too (${hints.all([...request.plugins, ...more])}), or switch ${named} alone (${hints.alone})`;
+			return request.on
+				? `${named} needs ${more.join(", ")}: ${how}`
+				: `${named} is needed by ${more.join(", ")}: ${how}`;
+		}
+		case "blocked":
+			return `${refusal.plugin} can't be switched: ${refusal.through.at(-1)} ${blockerText(refusal.reason)} (through ${[refusal.plugin, ...refusal.through].join(" → ")})`;
+		case "identity":
+			return refusal.words;
+	}
+}
+
+/** Why a plugin is required, in words. */
+function requiredText(why: RequiredWhy): string {
+	switch (why.kind) {
+		case "base":
+			return "Pi needs it";
+		case "admin":
+			return `the device policy requires it (${configSourceText(why.origin)})`;
+		case "admin_source":
+			return `it comes from ${why.source}, which the device policy lists (${configSourceText(why.origin)})`;
+		case "required_by":
+			return `${why.parent} needs it, required by ${why.seed}`;
+	}
+}
+
+/** What locks a switch, in words. */
+function lockText(by: SwitchLock): string {
+	switch (by.kind) {
+		case "file":
+			return `set in ${configSourceText(by.origin)}`;
+		case "denied":
+			return `denied by the device policy (${configSourceText(by.origin)})`;
+		case "base":
+			return `always on: ${by.reason}`;
+	}
+}
+
+/** What blocks a plugin a switch would need, in words. */
+function blockerText(reason: Blocker): string {
+	switch (reason.kind) {
+		case "denied":
+			return `is denied by the device policy (${configSourceText(reason.origin)})`;
+		case "locked":
+			return `is locked: ${lockText(reason.by)}`;
+		case "required":
+			return `is required: ${requiredText(reason.why)}`;
+		case "missing":
+			return "is not installed";
+	}
 }
 
 /** One host's lines: `<step>  <host>  <outcome>`, then what failed there, indented. */

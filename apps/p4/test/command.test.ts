@@ -834,6 +834,43 @@ export default defineFacet((host) => {
 		assert.equal(json.out, '{"v":1,"pis":[]}\n');
 	});
 
+	it("turns a plugin off and on with `p4 plugin`, lists the plugins, and says a stopped Pi switches nothing", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const dir = join(piDirsIn(home, "default").plugins[0]!, "polls");
+		await mkdir(dir, { recursive: true });
+		await writeFile(
+			join(dir, "plugin.json"),
+			JSON.stringify({ name: "acme.polls", version: "1.0.0", title: "Polls", description: "Polls." }),
+		);
+		await writeFile(
+			join(dir, "server.ts"),
+			'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',
+		);
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		assert.match((await p4("plugin", "list")).out, /^yours\s+acme\.polls\s+on$/m);
+		const off = await p4("plugin", "off", "acme.polls");
+		assert.equal(off.code, 0, off.out);
+		assert.match(off.out, /^acme\.polls {2}off$/m);
+		const listed = JSON.parse((await p4("plugin", "list", "--json")).out) as {
+			v: number;
+			plugins: { name: string; switch: unknown }[];
+		};
+		assert.deepEqual(listed.plugins.find(({ name }) => name === "acme.polls")?.switch, {
+			kind: "free",
+			on: false,
+			from: "app",
+		});
+		assert.deepEqual(await p4("plugin", "on", "acme.gone"), { code: 1, out: "acme.gone: no plugin has it\n" });
+		assert.equal((await p4("plugin", "off", "Not A Name")).code, 1);
+		assert.equal((await p4("plugin", "on", "acme.polls")).code, 0);
+		await p4("stop");
+		assert.deepEqual(await p4("plugin", "off", "acme.polls"), {
+			code: 1,
+			out: "p4: not running: start it, or set it in pi.json's plugins.off\n",
+		});
+	});
+
 	it("refuses a command line it does not understand", async (t) => {
 		const { p4 } = await homeOf(t);
 		assert.equal((await p4("bogus")).code, 2);
@@ -856,6 +893,8 @@ export default defineFacet((host) => {
 		assert.equal((await p4("plugin", "check", hello, "two")).code, 2);
 		assert.equal((await p4("plugin", "check", hello, "--pi", "two")).code, 2);
 		assert.equal((await p4("plugin", "check", hello, "--wait", "1")).code, 2);
+		assert.equal((await p4("plugin", "list", "extra")).code, 2);
+		assert.equal((await p4("status", "--only")).code, 2, "only plugin's verbs take --only");
 		assert.equal((await p4("status", "extra")).code, 2, "only plugin takes words");
 		assert.deepEqual(await readdir(home), [], "no Pi made");
 	});

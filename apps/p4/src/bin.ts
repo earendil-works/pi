@@ -13,8 +13,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { type ConfigFileReport, configReportLines, type JsonValue, reportError } from "@earendil-works/p4/v1";
-import type { ApplyAnswer, ConfigCheck, LayerRead } from "@earendil-works/p4/v1/server";
+import type { ApplyAnswer, ConfigCheck, LayerRead, PluginListAnswer, SwitchAnswer } from "@earendil-works/p4/v1/server";
 import { configSourceText } from "./api/v1/shared/config-layer.ts";
+import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
 import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
 import { type PiConfig, shownPiPointer } from "./config/pi-config.ts";
@@ -91,6 +92,13 @@ Commands:
   plugin check [<folder>] [--json]
              Check a plugin's repository (the working folder by default) as p4 would load it: one line per finding,
              or the findings as JSON; exit 1 on an error
+  plugin off|on <names…> [--only]
+             Turn plugins off or on in the running Pi (only its server writes its switches; a stopped Pi takes
+             pi.json's plugins.off and plugins.on): refused with why when another plugin needs one turned off or one
+             turned on needs another (name them too, or --only to switch the named ones alone); exit 1 when refused
+             or not done on every host yet
+  plugin list [--json]
+             The running Pi's plugins: where each comes from, its name, whether it is on, what locks it, how it stands
   restore    Make a new Pi from a backup and start it, as plain p4 does (its port and the restored owner's sign-in
              link). Without --from it starts the new Pi and asks: a folder on this computer, your Radius account
              (--radius: without asking; signs this Pi in to Radius, printing a code to approve, when it isn't), or a
@@ -104,7 +112,8 @@ Options:
   --port <n>    The port for this start (also restore's), on 127.0.0.1 (0: a free one). Without it a Pi listens on its own port:
                 ${DEFAULT_PORT} for the default Pi, else a free one taken at its first start and kept
   --wait <s>    For stop and restart: how long the server gets to stop before it is killed (at least 1; default 10)
-  --json        For paths, list and plugin check: print JSON
+  --json        For paths, list, plugin check and plugin list: print JSON
+  --only        For plugin off|on: switch the named plugins alone, none that needs them or that they need
   --from <path> For restore: a backup folder on this computer
   --radius      For restore: your Radius account
   --device <id> For restore: whose backup, when the folder holds several Pis'
@@ -191,6 +200,7 @@ type Flags = {
 	readonly from?: string;
 	readonly radius?: boolean;
 	readonly device?: string;
+	readonly only?: boolean;
 };
 
 const { values, positionals } = commandLine();
@@ -208,6 +218,7 @@ function commandLine() {
 				port: { type: "string" },
 				wait: { type: "string" },
 				json: { type: "boolean" },
+				only: { type: "boolean" },
 				from: { type: "string" },
 				radius: { type: "boolean" },
 				device: { type: "string" },
@@ -238,6 +249,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	if (command === "list" && (flags.pi !== undefined || flags.dir !== undefined)) usage();
 	// `plugin`'s verbs say whether they take it.
 	if (flags.json === true && !["paths", "list", "plugin", "config"].includes(command)) usage();
+	if (flags.only === true && command !== "plugin") usage();
 	const restores = command === "restore";
 	const restoreFlags = flags.from !== undefined || flags.radius === true || flags.device !== undefined;
 	if ((restoreFlags && !restores) || (flags.from !== undefined && flags.radius === true)) usage();
@@ -755,9 +767,74 @@ function pluginVerb(name: string | undefined): PluginVerb | undefined {
 				flags: ["json"],
 				run: ([folder = "."], flags) => pluginCheckCommand(folder, flags.json === true, version(), context),
 			};
+		case "on":
+		case "off":
+			return {
+				args: { min: 1, max: Number.POSITIVE_INFINITY },
+				flags: ["only", "pi", "dir"],
+				run: (names, flags) => pluginSwitch(names, name === "on", flags),
+			};
+		case "list":
+			return { args: { min: 0, max: 0 }, flags: ["json", "pi", "dir"], run: (_args, flags) => pluginList(flags) };
 		default:
 			return undefined;
 	}
+}
+
+/**
+ * `p4 plugin on|off <names…> [--only]`: the switch through the Pi's server (only the server writes its store), what it
+ * answered printed; exit 1 when refused, not delivered everywhere, or no server runs. A name that is no plugin name is
+ * refused before anything is asked.
+ */
+async function pluginSwitch(names: readonly string[], on: boolean, flags: Flags): Promise<CommandRun> {
+	for (const name of names) {
+		const problem = pluginNameProblem(name);
+		if (problem !== undefined) return { output: `p4: ${name}: ${problem}\n`, code: 1 };
+	}
+	const args = { plugins: [...names], on, ...(flags.only === true ? { others: "leave" } : {}) };
+	// As long as an apply: its rollout builds what turns on and reloads every running worker.
+	const reply = await askPlugins(flags, "plugin-switch", args, APPLY_MS);
+	if (reply.kind === "none")
+		return { output: `p4: not running: start it, or set it in pi.json's plugins.${on ? "on" : "off"}\n`, code: 1 };
+	// The control plugin's answer (`SwitchAnswer`), from the server of this install on the owner's own socket.
+	const answer = reply.value as SwitchAnswer;
+	return { output: lines(answer.lines), code: answer.ok ? 0 : 1 };
+}
+
+/** `p4 plugin list [--json]`: the Pi's plugins as its server lists them; `--json` one object for programs, version 1. */
+async function pluginList(flags: Flags): Promise<CommandRun> {
+	const reply = await askPlugins(flags, "plugin-list", null, ASK_MS);
+	if (reply.kind === "none") return { output: "p4: not running: start it to list its plugins\n", code: 1 };
+	// The control plugin's answer (`PluginListAnswer`), from the server of this install on the owner's own socket.
+	const answer = reply.value as PluginListAnswer;
+	return {
+		output: flags.json === true ? `${JSON.stringify({ v: 1, plugins: answer.plugins })}\n` : lines(answer.lines),
+		code: 0,
+	};
+}
+
+/**
+ * Asks the server of the Pi `flags` names to run the control plugin's command `name` with `args`: its answer, or
+ * `none` when no server runs there; any other reply fails the command saying why.
+ */
+async function askPlugins(
+	flags: Flags,
+	name: string,
+	args: JsonValue,
+	waitMs: number,
+): Promise<{ readonly kind: "answer"; readonly value: unknown } | { readonly kind: "none" }> {
+	const dataDir = await existingDataDir(dirsOf(flags).data);
+	const reply = dataDir === undefined ? NONE : await askServer(dataDir, { kind: "command", name, args }, waitMs);
+	if (reply.kind === "none") return NONE;
+	if (reply.kind !== "answered" || reply.answer.kind !== "answer") {
+		throw new Error(`p4: no answer to ${name} on ${dataDir}: ${described(reply)}`);
+	}
+	return { kind: "answer", value: reply.answer.value };
+}
+
+/** `texts`, a line each. */
+function lines(texts: readonly string[]): string {
+	return texts.map((text) => `${text}\n`).join("");
 }
 
 /**

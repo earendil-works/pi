@@ -22,6 +22,9 @@ p4 config [check]  its config files: each layer's sources, what they may show, p
                    each entry; check reads everything again and waits for the owners (exit 1 on a problem); --json
 p4 plugin check    check a plugin's repository (the working folder by default) as p4 would load it, no Pi asked: one
                    line per finding (--json: the findings), exit 1 on an error
+p4 plugin off|on   turn plugins off or on in the running Pi (--only: the named ones alone); refused with why when
+                   another plugin needs one or one needs another; a stopped Pi takes pi.json's plugins.off and plugins.on
+p4 plugin list     the running Pi's plugins: where each comes from, on or off, what locks it (--json: for programs)
 ```
 
 `--pi <name>` names a Pi; without an option it is the default Pi, named `default`, on port 8799. A Pi keeps each kind

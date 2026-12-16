@@ -25,7 +25,8 @@ import type { NameScope, PluginRows } from "../../plugin-rows.ts";
 import type { PluginSources } from "../../plugin-sources/plugin-sources.ts";
 import type { StartCheck } from "../../start-check.ts";
 import type { Session } from "./index.ts";
-import type { FolderPath, SessionId, SignInId } from "./shared/ids.ts";
+import type { FolderPath, PluginName, SessionId, SignInId } from "./shared/ids.ts";
+import type { PluginOrigin } from "./shared/plugin-manifest.ts";
 import type {
 	ApplyRecord,
 	BaseComparison,
@@ -34,6 +35,7 @@ import type {
 	PluginMarks,
 	PluginRow,
 	PluginSourceKey,
+	PluginSwitch,
 	PluginsPolicy,
 	ProblemRow,
 	SourceOutcomeEntry,
@@ -706,6 +708,31 @@ export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, 
  * JSON as it crosses the data directory's socket.
  */
 export type ApplyAnswer = ApplyRecord & { lines: string[] };
+
+/**
+ * The control plugin's answer to the command `plugin-switch` (`p4 plugin on|off`): what it prints, a line each, and
+ * whether the switch was delivered (`ok`; refused or owed: exit 1). JSON as it crosses the socket.
+ */
+export type SwitchAnswer = { readonly ok: boolean; readonly lines: string[] };
+
+/**
+ * One plugin as `p4 plugin list` lists it (and the agents' `list` tool): its name, title and description, where it
+ * comes from, its switch (`null`: refused or shadowed), its state on the Plugins page (its kind), the plugins it
+ * requires and those of them that are off.
+ */
+export type PluginListRow = {
+	readonly name: PluginName;
+	readonly title: string;
+	readonly description: string;
+	readonly origin: PluginOrigin;
+	readonly switch: PluginSwitch | null;
+	readonly state: string;
+	readonly requires: PluginName[];
+	readonly needs: PluginName[];
+};
+
+/** The control plugin's answer to the command `plugin-list`: the rows (`--json`) and the lines it prints. */
+export type PluginListAnswer = { readonly plugins: PluginListRow[]; readonly lines: string[] };
 
 /** A fresh random token of `bytes` bytes, base64url. */
 export function newToken(bytes = 32): string {

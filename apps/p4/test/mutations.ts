@@ -3136,6 +3136,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "it takes the switched plugin's folder alone",
 	},
+	{
+		rule: "ERNDL-1666: the plugin-switch command checks its arguments at the socket's boundary",
+		file: "plugins/control/server.ts",
+		find: "const problem = checkValue(SwitchRequest, args);",
+		replace: "const problem = undefined;",
+		tests: ["plugins/control/test/switches.test.ts"],
+		fails: "refused at the socket's boundary",
+	},
 ];
 
 await mutate(MUTATIONS);

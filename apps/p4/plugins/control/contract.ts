@@ -7,6 +7,7 @@ import {
 	ApplyRecord,
 	arr,
 	bool,
+	ChangeAnswer,
 	evolve,
 	int,
 	listOf,
@@ -28,6 +29,7 @@ import {
 	Server,
 	ShadowedBy,
 	type Static,
+	SwitchRequest,
 	str,
 	UnshownWhy,
 	union,
@@ -220,4 +222,10 @@ const ControlPluginsV4 = controlPlugin.remote("plugins", {
  * Version 5 adds `policy`: the device policy over plugins (`ServerRuntime.plugins.policy`): whether the owner's plugin
  * roots load, and what the device policy's files now would change at the next start.
  */
-export const ControlPlugins = evolve(ControlPluginsV4, (e) => e.addState("policy", PluginsPolicy));
+const ControlPluginsV5 = evolve(ControlPluginsV4, (e) => e.addState("policy", PluginsPolicy));
+
+/**
+ * Version 6 adds `switch`: plugins turned on or off (`ServerRuntime.plugins.change`), answered refused (with why,
+ * nothing written), delivered, or owed (written, not on or off on every host yet: Apply or the same switch retries).
+ */
+export const ControlPlugins = evolve(ControlPluginsV5, (e) => e.addMethod("switch", SwitchRequest, ChangeAnswer));
