@@ -15,7 +15,17 @@ import { BACKGROUND_CONTEXT as context, type PluginSourceKey, withCancel } from 
 import { type PluginSources, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
 import type { TestServer } from "@earendil-works/p4/v1/testing";
 import { symlinkName } from "../../src/plugin-sources/source.ts";
-import { folders, followed, gitRepository, listing, plugin, serveSources, staged, write } from "./sources-server.ts";
+import {
+	folders,
+	followed,
+	gitRepository,
+	listing,
+	plugin,
+	serveSources,
+	sourcesOf,
+	staged,
+	write,
+} from "./sources-server.ts";
 
 const { temp, clean } = folders();
 after(clean);
@@ -502,5 +512,59 @@ describe("a failed flip", () => {
 		);
 		assert.deepEqual(result.changes[0]?.outcome, { kind: "retried", artifact: null });
 		assert.deepEqual(result.rollout, { kind: "applied", record: null });
+	});
+});
+
+describe("a folder source's identity", () => {
+	it("a folder reached through a symlinked path is requested, keyed, listed and linked by its real path", async () => {
+		const real = await temp();
+		await write(real, plugin("ana.mine"));
+		const alias = join(await temp(), "alias");
+		await symlink(real, alias);
+		const { server, sources } = await serve();
+		const key = `dir:${real}` as PluginSourceKey;
+		assert.deepEqual(sources.request(alias, undefined), { kind: "request", source: key, label: real, request: key });
+		const first = staged(await sources.stage(`dir:${alias}`, undefined, context));
+		assert.deepEqual([first.source, first.request], [key, key]);
+		const result = await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		assert.equal(result.changes[0]?.outcome.kind, "installed");
+		const list = await listing(sources);
+		assert.deepEqual(
+			list.sources.map((row) => [row.source, row.case, row.revision]),
+			[[key, "current", 1]],
+		);
+		t = await server.restart(context);
+		const [row] = (await listing(await sourcesOf(t))).sources;
+		assert.deepEqual([row?.source, row?.case], [key, "current"]);
+		assert.equal(await readlink(join(t.dataDir, "plugin-sources", first.link)), real);
+	});
+
+	it("a pi.json entry written through a symlinked path is keyed by the real path", async () => {
+		const real = await temp();
+		await write(real, plugin("ana.mine"));
+		const alias = join(await temp(), "alias");
+		await symlink(real, alias);
+		const { server, sources } = await serve();
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { sources: [alias] } }));
+		const key = `dir:${real}` as PluginSourceKey;
+		const list = await listing(sources, (each) => each.sources.length > 0);
+		assert.deepEqual(
+			list.sources.map((row) => [row.source, row.request, row.layer]),
+			[[key, key, "file"]],
+		);
+	});
+
+	it("a folder changed after its preview is refused at the turn: look it up again", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.mine"));
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		await write(folder, plugin("ana.other"));
+		const result = await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		assert.match(
+			result.changes[0]?.outcome.kind === "refused" ? result.changes[0].outcome.why : "",
+			/folder changed/,
+		);
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
 	});
 });

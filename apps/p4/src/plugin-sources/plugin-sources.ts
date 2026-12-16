@@ -65,8 +65,15 @@ import {
 } from "./effective.ts";
 import { artifactColumns, runningColumns, runningOf, sameArtifact, targetColumns, targetOf } from "./records.ts";
 import { lsRemote, npmView } from "./registry.ts";
-import { parseSource, requestOf, sourceKey, sourceLabel, symlinkName } from "./source.ts";
-import { discardStaged, type Staged, type StageResult, type StagingContext, stage } from "./staging.ts";
+import { parseSource, placeSource, requestOf, sourceKey, sourceLabel, symlinkName } from "./source.ts";
+import {
+	discardStaged,
+	type Staged,
+	type StagedPlugin,
+	type StageResult,
+	type StagingContext,
+	stage,
+} from "./staging.ts";
 import { completeRecords, planStart, type StartPlan, type StartupChange } from "./start.ts";
 import { npmUpdate, p4PeerRange, peerRangeFits } from "./versions.ts";
 
@@ -345,8 +352,9 @@ export class SourcesBase implements PluginSources {
 	}
 
 	request(text: string, base: string | undefined): RequestRead {
-		const spec = parseSource(text, base);
-		if (spec.kind === "refused") return spec;
+		const parsed = parseSource(text, base);
+		if (parsed.kind === "refused") return parsed;
+		const spec = placeSource(parsed);
 		return {
 			kind: "request",
 			source: sourceKey(spec),
@@ -356,14 +364,16 @@ export class SourcesBase implements PluginSources {
 	}
 
 	async stage(request: string, target: Artifact | undefined, context: Context): Promise<StageResult> {
-		const spec = parseSource(request, undefined);
-		if (spec.kind === "refused") return spec;
+		const parsed = parseSource(request, undefined);
+		if (parsed.kind === "refused") return parsed;
+		// Keyed as it is placed: a folder by its real path.
+		const spec = placeSource(parsed);
 		const source = sourceKey(spec);
 		// Judged against the list as the staging begins, never as its fetch ends: a change meanwhile makes it stale.
 		const inputs = this.#inputsOf(source, requestOf(spec));
 		const against = { generation: inputs.generation ?? undefined, revision: inputs.revision };
 		const pi = await this.#stagingContext(symlinkName(source), against, context);
-		const result = await stage(request, target, pi, context);
+		const result = await stage(requestOf(spec), target, pi, context);
 		if (result.kind !== "staged") this.#fail(source, inputs, result.why);
 		return result;
 	}
@@ -485,10 +495,9 @@ export class SourcesBase implements PluginSources {
 		if (layer.kind === "absent") this.#file = { kind: "absent", generation };
 		else if (pi === undefined) this.#file = { kind: "unreadable", generation, held: undefined };
 		else {
-			const read = {
-				file: fileSetting(pi.sources, (value) => value.plugins?.sources) ?? this.#options.piFile,
-				entries: pi.value.plugins?.sources ?? [],
-			};
+			const file = fileSetting(pi.sources, (value) => value.plugins?.sources) ?? this.#options.piFile;
+			const entries = pi.value.plugins?.sources ?? [];
+			const read = { file, entries, places: places(entries, file) };
 			this.#file =
 				layer.kind === "read"
 					? { kind: "read", generation, ...read }
@@ -913,7 +922,8 @@ export class SourcesBase implements PluginSources {
 			for (const { link } of prepared) if (await linkExists(this.#options.root, link)) deferring.add(link);
 		}
 		for (const each of prepared) {
-			const result = await this.#planned(each, list, stored, boundaries.get(each.source), deferring.has(each.link));
+			const boundary = boundaries.get(each.source);
+			const result = await this.#planned(each, list, stored, boundary, deferring.has(each.link), own);
 			const staged = changeStaged(each.change);
 			if (result.kind === "planned") {
 				passing.push(result);
@@ -1007,8 +1017,13 @@ export class SourcesBase implements PluginSources {
 		stored: { readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] },
 		boundary: SourceRecord["boundary"],
 		deferring: boolean,
+		own: Context,
 	): Promise<Planned | Refused> {
 		const { change, source, label } = each;
+		// A folder source is read again in place: what the preview promised must still hold.
+		const staged = changeStaged(change);
+		if (staged?.copy === undefined && staged !== undefined && !(await this.#asPreviewed(staged, own)))
+			return refused(`${label}: the folder changed since it was looked at: look it up again`);
 		const view = list.sources.find((entry) => entry.source === source);
 		const before = stored.records.find((entry) => entry.source === source);
 		const now = epochNow();
@@ -1031,7 +1046,6 @@ export class SourcesBase implements PluginSources {
 			}
 			case "update":
 			case "follow": {
-				const staged = change.staged;
 				if (view === undefined) {
 					// Staged for an entry no layer lists any more: stale (its copy goes with the refusal).
 					if (staged !== undefined || change.kind === "update" || before === undefined)
@@ -1156,6 +1170,13 @@ export class SourcesBase implements PluginSources {
 			boundaries.set(source, versions);
 		}
 		return boundaries;
+	}
+
+	/** Whether folder source `staged` reads now as its preview showed it: its plugins, their manifests, its peers. */
+	async #asPreviewed(staged: Staged, own: Context): Promise<boolean> {
+		const pi = await this.#stagingContext(staged.link, staged.against, own);
+		const again = await stage(staged.request, undefined, pi, own);
+		return again.kind === "staged" && samePreview(staged, again);
 	}
 
 	/**
@@ -1325,6 +1346,37 @@ type Prepared = {
 	readonly label: string;
 	readonly link: string;
 };
+
+/** Whether two stagings of one folder show the same: its plugins (path, final name, facets, manifest), peers, offers. */
+function samePreview(a: Staged, b: Staged): boolean {
+	return (
+		sameList(a.plugins, b.plugins, samePlugin) &&
+		sameList(a.peers, b.peers, (x, y) => x.package === y.package && x.range === y.range) &&
+		sameList(a.offered, b.offered, (x, y) => x === y)
+	);
+}
+
+/** Whether two staged plugins show the same. */
+function samePlugin(a: StagedPlugin, b: StagedPlugin): boolean {
+	const [x, y] = [a.manifest, b.manifest];
+	return (
+		a.path === b.path &&
+		a.chordName === b.chordName &&
+		sameList(a.facets, b.facets, (f, g) => f === g) &&
+		x.name === y.name &&
+		x.version === y.version &&
+		x.title === y.title &&
+		x.description === y.description &&
+		x.icon === y.icon &&
+		x.default === y.default &&
+		sameList(x.requires, y.requires, (f, g) => f === g)
+	);
+}
+
+/** Whether `a` and `b` hold the same items in the same order, by `same`. */
+function sameList<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean): boolean {
+	return a.length === b.length && a.every((item, index) => same(item, b[index] as T));
+}
 
 /** What a publication does to a source's link. */
 type LinkAction =
@@ -1567,6 +1619,18 @@ function entryReport(
 function requestOfEntry(entry: string, file: string): string | undefined {
 	const spec = parseSource(entry, join(file, ".."));
 	return spec.kind === "refused" ? undefined : requestOf(spec);
+}
+
+/** The real path of each folder entry of `entries` (a trust boundary: `pi.json`'s), by its written path from `file`. */
+function places(entries: readonly unknown[], file: string): ReadonlyMap<string, string> {
+	const real = new Map<string, string>();
+	for (const entry of entries) {
+		const spec = typeof entry === "string" ? parseSource(entry, dirname(file)) : undefined;
+		if (spec?.kind !== "dir") continue;
+		const placed = placeSource(spec);
+		if (placed.kind === "dir" && placed.path !== spec.path) real.set(spec.path, placed.path);
+	}
+	return real;
 }
 
 /** The file of the last of `sources` setting what `field` reads (a later source wins), if a file set it. */

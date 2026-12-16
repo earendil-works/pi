@@ -357,7 +357,16 @@ async function stageFolder(at: Staging, path: string): Promise<Staged> {
 	for (const dir of at.pi.pluginDirs) {
 		if (within(dir, real) || within(real, dir)) throw new Refusal(`lies in or around the plugin in ${dir}`);
 	}
-	return finish({ ...at, source: `dir:${real}` as PluginSourceKey }, real, { kind: "dir", path: real }, "yours");
+	// Keyed, requested and labelled by its real path, whatever path it was written with.
+	const placed = { kind: "dir", path: real } as const;
+	const source = sourceKey(placed);
+	const request = requestOf(placed);
+	return finish(
+		{ ...at, spec: placed, source, request, label: sourceLabel(placed, at.pi.home) },
+		real,
+		placed,
+		"yours",
+	);
 }
 
 /** Whether `path` is `dir` or lies inside it (real paths). */
@@ -552,12 +561,7 @@ async function readPackages(
 		if (pkg.external.length > 0) external = true;
 		const fields = await packageJson(pkg.dir);
 		const name = typeof fields.name === "string" ? fields.name : relative(dirname(plugin.dir), pkg.dir) || ".";
-		for (const field of ["dependencies", "optionalDependencies"]) {
-			const deps = fields[field];
-			if (typeof deps !== "object" || deps === null) continue;
-			const host = Object.keys(deps).find((each) => each === P4_PACKAGE || at.pi.hostPackages.has(each));
-			if (host !== undefined) throw new Refusal(`${name} lists ${host} in its ${field}: the host gives it`);
-		}
+		hostDependency(fields, name, at);
 		const range = p4PeerRange(fields);
 		if (typeof range === "object") throw new Refusal(`${name}: ${range.why}`);
 		if (range === undefined) warnings.push(`${name} declares no ${P4_PACKAGE} peer range`);
@@ -565,6 +569,12 @@ async function readPackages(
 			throw new Refusal(`${name} needs p4 ${range}; this is ${at.pi.version}`);
 		}
 		peers.push({ package: name, range });
+	}
+	// An install top (a workspace's root) installs its own dependencies too: no host package there either.
+	for (const top of tops) {
+		if (read.has(top)) continue;
+		const fields = await packageJson(top);
+		hostDependency(fields, typeof fields.name === "string" ? fields.name : "the workspace", at);
 	}
 	if (copy) {
 		for (const top of tops) {
@@ -574,6 +584,16 @@ async function readPackages(
 		}
 	}
 	return { peers, external };
+}
+
+/** Refuses a package (`fields`, its `package.json`: a trust boundary) naming p4 or a host package as a dependency. */
+function hostDependency(fields: Record<string, unknown>, name: string, at: Staging): void {
+	for (const field of ["dependencies", "optionalDependencies"]) {
+		const deps = fields[field];
+		if (typeof deps !== "object" || deps === null) continue;
+		const host = Object.keys(deps).find((each) => each === P4_PACKAGE || at.pi.hostPackages.has(each));
+		if (host !== undefined) throw new Refusal(`${name} lists ${host} in its ${field}: the host gives it`);
+	}
 }
 
 /** The tools checked present in this process (`git`, `tar`): checked once each. */

@@ -303,13 +303,16 @@ so the rows (`ObservedPlugins`) are the judgement of the discovery Chord install
 choice: it loads as its root says.
 
 **Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless
-request, keys, labels, symlink names), versions (`versions.ts`, semver in the base, which facets can't import), and the
+request, keys, labels, symlink names; `placeSource`: a folder source placed at its real path, the one its key,
+request and label are made of, for a request, a staging and each `pi.json` generation's entries alike, a folder that
+isn't there keeping its written path), versions (`versions.ts`, semver in the base, which facets can't import), and the
 inert preview (`staging.ts`, `stage`): a source's target resolved (npm's newest version within the want whose
 `@earendil-works/p4` peer range admits this p4; a git ref exactly, through `git ls-remote` with full ref names) and
 fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's `fetchPlugin` writes
 `package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000 entries
 and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the selection
-reads them, each package's p4 peer range and dependencies (no host package), no `.npmrc` at an install top. Nothing of
+reads them, each package's p4 peer range and dependencies (no host package, at any install top either), no `.npmrc`
+at an install top. Nothing of
 the package runs and no dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside
 `process.execPath`; git and tar from the system, each checked once per process. The commands (`commands.ts`) run in
 their own process group, killed and awaited at their deadline (30 s for metadata, 10 minutes for a fetch) or on abort;
@@ -346,7 +349,8 @@ followed: each generation makes the list again, republished and reported (`pi.pl
 `submit` (one change per source in a batch): a staged copy's dependencies installed first (never a folder source's),
 then at its turn of `ServerRuntime.plugins.change` its `publish` checks each change again against one snapshot of the
 list then (still listed or not, the record's revision, the request, admission, the `pi.json` generation, the staging's
-`against` as the staging began) and judges the batch's plugins with the plugins
+`against` as the staging began; a folder source read again in place, refused when it no longer reads as its preview
+showed: its plugins, their manifests, its peers) and judges the batch's plugins with the plugins
 found now by the selection's rules (`candidates.ts`: each changed source's old plugins left out, its staged ones in
 under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
 more drops), commits the passing ones in one transaction (`publishSources`, fenced by the snapshot's generation in the
