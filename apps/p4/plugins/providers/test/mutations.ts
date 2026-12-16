@@ -924,6 +924,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const from = row.keyFrom;",
 		tests: [`${P}/test/models-file.test.ts`],
 	},
+	{
+		rule: "ERNDL-1422: a bound request's error message carries no key or header value",
+		file: `${P}/held-provider.ts`,
+		find: "return withoutSecrets(run(code, sent, authed), secrets);",
+		replace: "return run(code, sent, authed);",
+		tests: [`${P}/test/held-provider.test.ts`],
+		fails: "no value in the error message",
+	},
+	{
+		rule: "ERNDL-1422: a key or header with a control character is refused before the request code",
+		file: `${P}/held-provider.ts`,
+		find: "if (UNSENDABLE.test(value)) throw new Error(UNSENDABLE_TEXT);",
+		replace: "",
+		tests: [`${P}/test/held-provider.test.ts`],
+		fails: "refused before the request code",
+	},
 ];
 
 await mutate(MUTATIONS);

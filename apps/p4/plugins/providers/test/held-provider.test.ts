@@ -19,7 +19,8 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/p4/v1/worker/harness";
 import type { SentRequest } from "../cache-warming.ts";
-import type { ModelProviderV5, PromptCache } from "../contract.ts";
+import { CompatibleStreams, compatibleProvider } from "../compatible-requests.ts";
+import { COMPATIBLE_APIS, type ModelProviderV5, type PromptCache } from "../contract.ts";
 import { type Defined, heldProvider } from "../held-provider.ts";
 import { modelsSource } from "./provider-source.ts";
 
@@ -259,4 +260,44 @@ describe("a bound request (the providers plugin's own kinds)", () => {
 		assert.deepEqual(await check(signedIn), { type: "api_key" });
 		assert.equal(await check(out), undefined);
 	});
+});
+
+describe("a bound request's errors", () => {
+	// A reviewer's reproduction: a transport validating headers, and a server echoing one, quote its value.
+	for (const api of COMPATIBLE_APIS) {
+		for (const reason of ["a line break", "an echo"] as const) {
+			it(`keeps a key or header value out of the error message: ${api}, ${reason}`, async () => {
+				const streams = new CompatibleStreams();
+				const value = reason === "a line break" ? "TEST-SENTINEL\nwrong" : "TEST-SENTINEL";
+				const h = {
+					...held({ apiKey: "dummy-test-key", headers: { "X-Service": value } }),
+					kind: "pi.providers.compatible",
+				} as InterfaceHeld<typeof ModelProviderV5>;
+				const model = { ...faux.provider.getModels()[0]!, provider: "P", api, baseUrl: "http://127.0.0.1:1/v1" };
+				const provider = heldProvider(h, {
+					...modelsSource(() => [model]),
+					definition: () => ({ model, revision: "r1", headers: undefined }),
+					code: async () => compatibleProvider(streams),
+					sent: unheard,
+					dispatchable: () => true,
+				});
+				const models = createModels();
+				models.setProvider(provider);
+				const answer = await models.completeSimple(
+					model,
+					{ messages: HI },
+					{
+						maxRetries: 0,
+						fetch: async () =>
+							Response.json({ error: { message: "unrecognized X-Service TEST-SENTINEL" } }, { status: 400 }),
+					},
+				);
+				assert.equal(answer.stopReason, "error");
+				assert.ok(answer.errorMessage?.includes("TEST-SENTINEL") === false, "no value in the error message");
+				if (reason === "a line break") {
+					assert.ok(answer.errorMessage?.includes("nothing was sent") === true, "refused before the request code");
+				}
+			});
+		}
+	}
 });

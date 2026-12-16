@@ -13,7 +13,9 @@
 // goes out with that definition (its catalog headers kept off the model, so the request code spreads none of them),
 // the auth's address over the definition's, and the headers merged once: the definition's catalog headers, then the
 // auth's, then the request's own, names compared case-insensitively. A custom model on an API its pi-ai provider
-// doesn't stream goes through pi-ai's request code of that API.
+// doesn't stream goes through pi-ai's request code of that API. Its key and header values never reach an error the
+// conversation keeps: a value with a control character is refused before any request code sees it, and every value is
+// taken out of an error's message (a transport or a server may echo one).
 // A request asks for the thing's prompt cache retention unless it asked for its own (a compaction's none), so the
 // setting rules and pi-ai's `PI_CACHE_RETENTION` fallback never applies in a session; each request is told to `sent`
 // for cache warming, a bound one with where it went.
@@ -28,6 +30,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import {
+	type AssistantMessageEvent,
 	type AssistantMessageEventStream,
 	lazyStream,
 	mergeHeaders,
@@ -165,7 +168,9 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV5>, source
 				binding.at = at;
 				const code = apisOf(provider).has(defined.model.api) ? provider : source.streams(defined.model.api);
 				const sent = { ...defined.model, baseUrl: at.destination, provider: provider.id };
-				return run(code, sent, withAuth(options, defined, auth));
+				const authed = withAuth(options, defined, auth);
+				const secrets = secretsOf(authed);
+				return withoutSecrets(run(code, sent, authed), secrets);
 			},
 			undefined,
 			options?.signal,
@@ -212,6 +217,53 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV5>, source
 			return stream;
 		},
 	};
+}
+
+/**
+ * The key and header values a bound request carries (`options`, its auth laid over), checked sendable first: a value
+ * with a control character (a line break a key command printed) is refused with a fixed text before any request code
+ * sees it, since a transport's own error would quote it.
+ */
+function secretsOf(options: StreamOptions): string[] {
+	const values = [
+		...(options.apiKey === undefined ? [] : [options.apiKey]),
+		...Object.values(options.headers ?? {}).filter((value): value is string => typeof value === "string"),
+	];
+	for (const value of values) {
+		if (UNSENDABLE.test(value)) throw new Error(UNSENDABLE_TEXT);
+	}
+	// A value this short says nothing of a secret, and taking it out of a text would cut ordinary words.
+	return values.filter((value) => value.length >= SECRET_MIN);
+}
+
+/** A character no header can carry: a control character other than a tab, or one outside Latin-1. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it finds.
+const UNSENDABLE = /[\u0000-\u0008\u000a-\u001f\u007f]|[^\u0000-\u00ff]/;
+
+/** Why a request wasn't sent, value-free. */
+const UNSENDABLE_TEXT = "A configured key or header holds a character a request can't carry: nothing was sent.";
+
+/** The shortest value taken out of an error text. */
+const SECRET_MIN = 4;
+
+/**
+ * Request code's events with every value of `secrets` taken out of an error's message: a transport or a server may
+ * echo a key or a header, and the message is kept in the conversation.
+ */
+async function* withoutSecrets(
+	events: AsyncIterable<AssistantMessageEvent>,
+	secrets: readonly string[],
+): AsyncGenerator<AssistantMessageEvent> {
+	for await (const event of events) {
+		const text = event.type === "error" ? event.error.errorMessage : undefined;
+		if (event.type !== "error" || text === undefined || secrets.length === 0) {
+			yield event;
+			continue;
+		}
+		let clean = text;
+		for (const secret of secrets) clean = clean.replaceAll(secret, "[redacted]");
+		yield clean === text ? event : { ...event, error: { ...event.error, errorMessage: clean } };
+	}
 }
 
 /** The refusal of a request whose model's definition changed meanwhile (the server's `pi.providers.stale`). */
