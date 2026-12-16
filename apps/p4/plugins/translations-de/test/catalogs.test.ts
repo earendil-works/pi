@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { messages as auth } from "@earendil-works/p4/v1/auth";
 import { messages as backup } from "@earendil-works/p4/v1/backup";
+import { messages as canvas } from "@earendil-works/p4/v1/canvas";
 import { messages as coding } from "@earendil-works/p4/v1/coding";
 import { messages as commands } from "@earendil-works/p4/v1/commands";
 import { messages as control } from "@earendil-works/p4/v1/control";
@@ -57,6 +58,7 @@ import german from "../web.ts";
 const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"auth/messages.ts": auth,
 	"backup/messages.ts": backup,
+	"canvas/messages.ts": canvas,
 	"chrome/messages.ts": chrome,
 	"coding/messages.ts": coding,
 	"commands/messages.ts": commands,

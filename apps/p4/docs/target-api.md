@@ -190,6 +190,7 @@ The contracts' names (each described in its section):
 |---|---|---|---|---|
 | auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
+| canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `Unit`, `Viewer` |  |  |  |
 | chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginRowKey`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
@@ -5670,6 +5671,56 @@ accepted from no one (no released Pi had it).
   keeps them with its words. Send shows for every reader: whether the person may send to the session's agent is the
   server's answer. The transcript draws the input (`entryRenderer`): the document's chip, the version, each quote with
   its words.
+
+### Canvas: boards people and agents sketch on together
+
+The canvas plugin's kind (`BoardKind`, `pi.canvas.board`, `/v1/canvas`): a shared board, live for everyone who has it
+open, people and agents alike. Its items are rows; who has it open is Chord's presence; what moves travels as events,
+never stored.
+
+| Tick (`atLeast`) | Gives |
+|---|---|
+| Read (Viewer) | `items`, `here`, `motion`, `point`, `send`, `snapshots`, `readSnapshot` |
+| Draw (Participant) | Read, `add`, `transform`, `restyle`, `retext`, `reorder`, `erase`, `sketch` |
+| Wipe (people, Admin's) | Read, `clear` |
+| Snapshot (Admin's) | Read, `takeSnapshot`, `removeSnapshot` |
+
+- **Items** (`CanvasStore`, keyed by the board): each `{ id, z, author, x, y, w, h, rotation, style, body }`, a box in
+  board units (x right, y down, no edge) rotated in radians about its centre; `style` a palette name (drawn per theme,
+  never hex), a stroke and a fill; `body` a pencil stroke (its points in units of the box, so a resize scales it), a
+  rectangle, an ellipse, a line with its arrowheads, or a text wrapped at the box's width. The caller mints an item's id
+  (`uuidv7()`): a retried add is taken once, and an item being drawn shares its id with its row. `z` is the board's own
+  counter, never a clock. A board holds 5,000 items and 200,000 pencil points (a stroke 2,000), an add past either
+  refused whole: the view reads a board whole (`items`, one list without pages), and the bounds keep that list small.
+- **Changes** name what they change, on the rows as stored in the store's transaction, and answer what they applied:
+  `add`, `transform` (a box), `restyle` (only the look's fields given), `retext` (a text's words), `reorder` (to the
+  front or the back, in the order given), `erase` (anyone's: a shared sketch), `clear`; an item erased meanwhile is
+  skipped, never a failure of the rest. Two people working on one board never undo each other.
+- **Snapshots:** copies of the board kept at a moment people want to remember, read only, never restored onto it.
+  `takeSnapshot({ name })` copies the items as they are into one row (their ids, by `z`), `removeSnapshot` drops one;
+  `snapshots` lists them whole, the oldest first, without their items (50 a board at most: one more is refused until
+  one is removed, none dropped behind the keepers' back); `readSnapshot` reads one whole. A clear keeps them; they go
+  with the board.
+- **Who has it open** (`here`): one `BoardViewer { workspace, board, tab }` per open view (a page's mount, an agent's
+  tool), admitted for a person or a session's agents with Read; its holds, through `host.references`, are the rows, so
+  a closed tab or a dropped link leaves at once, with no timer. A view is listed from its first `look({ viewport, cursor
+  })` (at most a few a second) and says `leave` as it unmounts. A row carries the view's last cursor only so that
+  someone opening the board draws everyone's at once; a person's last cursor on a board is kept in memory after their
+  view goes, so their next view starts there (a server restart forgets it). Per workspace: a board linked in two shows
+  each workspace's people only to that workspace's.
+- **What moves** (`motion`, about 30 a second, one person each): `point` (a cursor) and `sketch` (a stroke's points
+  added since the last, a shape as it stands, its end or cancel, items being moved, resized or rotated), each stamped
+  by the server with who sent it, through one `BoardMotion { workspace, board }` local whose events every holder's
+  object hands out. Every presence change rebuilds the rows for every holder, so fast motion never goes through it.
+- **`send({ selection, note?, requestId })`**: a person's selection (items, or a region) and a note go to the main
+  agent of the session the board lives in, as a widget's send and a document's comments do: refused, each with words
+  for people, for anyone but a person, a board living in no session (or seen there from above), a person without Send
+  on that session's agents (held through the delivery), and items none of which is on the board any more (the rest are
+  dropped). Placed through `SessionInputs` as a drawn input of `CanvasSend` (`pi.canvas.send`, data `{ board, name,
+  selection, note }`), its request id `<board>:<requestId>`; the model reads `<canvas-send board="…" name="…">` with
+  `<items>` or `<region>` and `<note>`, escaped.
+- The agents' tools, the board's mention and its image (ERNDL-1864, planned); the view (ERNDL-1865, planned); cursors,
+  live drawing, follow and the send's row (ERNDL-1866, planned).
 
 ### Built-in kinds an app makes
 
