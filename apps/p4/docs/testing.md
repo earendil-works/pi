@@ -39,11 +39,6 @@ server's start itself.
   them with `--concurrency`, `--browser-concurrency`, `--heavy-concurrency`, `--groups` or `P4_TEST_CONCURRENCY`.
 - **Longest first**, by the seconds `test/timings.json` records for each file (a file it doesn't know first), so no long
   file starts last. The file is each checkout's own (gitignored); `npm run test:timings` records a run's into it.
-- **A long file split:** a file recorded past 60 s (`--split-above`, `--no-split`) runs as several processes at once
-  (at most six), each a share of its cases chosen by name (`--test-name-pattern`), from the parts the timings keep
-  for each file of 30 s or more (its top-level tests and suites, a suite's children). The first shard skips what the
-  others run (`--test-skip-pattern`), so a case added since the timings were recorded still runs, and every case runs once. Each
-  shard runs the file's root and suite hooks again: a case never relies on another case of its file (rule 1).
 - **Slow cases** (rule 3, "Slow cases": a title ending in ` (slow)`, a case that waits out a real product bound) run
   in a lane of their own that starts with the run, all at once, one process per file (`--test-name-pattern`); the rest
   of the file skips them (`--test-skip-pattern`). Their waits are idle time beside the other files, so they never
@@ -105,7 +100,7 @@ scripts/test-changes.ts chord --range <a..b>` says whether, and why. p2's tests 
 
 When a grouped file fails and passes alone, a file before it in its group left something behind: `npm test --
 --ungrouped <files>` runs them one per process. `npm test -- --serial` is the serial run (one process at a time, each
-file whole: nothing split, grouped or moved to the slow lane; rule 9).
+file whole: nothing grouped or moved to the slow lane; rule 9).
 
 ## What runs where: the tiers
 
@@ -222,13 +217,15 @@ plugin's contract.
      and to need over 120 s under the whole suite's load, runs as `it(name, BUILDS, fn)` with `const BUILDS = {
      timeout: 600_000 }` and a comment giving the measured times; its socket asks use `BUILDS.timeout`
      (`plugins/runner/test/runner-e2e.test.ts`, `BUILDS`).
-   - **Slow cases.** A case that waits out a real product bound (the harness's ready bound, 10 s; the Radius sync's
-     minute between passes; the backup's ordinary flush) ends its title in ` (slow)`, with a comment naming the bound:
-     every gate runs it, in a lane of its own beside the main pool, started first, so it never lengthens the gate.
-     Nothing is skipped. Each bound keeps one such case at its real value; every other case reaches the effect without
-     waiting it out: it wakes what it waits for (`syncNow`), passes a bound where the code takes one (a deadline
-     argument, an option), or answers and ends the calls it holds, so no close drains them for its bound
-     (`plugins/tools/test/agent-tools.test.ts`, "say not yet for a make a quiet session hides").
+   - **Slow cases.** A case that waits out a real product bound (the harness's ready bound, 10 s; the backup's ordinary
+     flush) ends its title in ` (slow)`, with a comment naming the bound: every gate runs it, in a lane of its own
+     beside the main pool, started first, so it never lengthens the gate. Nothing is skipped. Each such bound keeps one
+     case at its real value; every other case reaches the effect without waiting it out: it wakes what it waits for
+     (`syncNow`), passes a bound where the code takes one (a deadline argument, an option), or answers and ends the
+     calls it holds, so no close drains them for its bound (`plugins/tools/test/agent-tools.test.ts`, "say not yet for
+     a make a quiet session hides"). A bound the object is built with needs no slow case: the server hands in its real
+     value, a constant, and the case a short one (the Radius sync's minute between passes, `passMs`:
+     `plugins/radius/test/sync.test.ts`, "passes again once its interval passed, unwoken, not sooner").
 4. **Access.** Every object refuses whom it does not serve (`refused(p, "forbidden")`): each tick alone, the owner,
    the agent, an outsider, and a grant changed while held.
 5. **Reload** every facet you touch while in use (a list open, a worker held): nothing lost, no error.

@@ -127,6 +127,7 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 			access,
 			api: self.get(RadiusApi, {}),
 			things: self.get(Things, {}),
+			passMs: PASS_MS,
 		});
 		// The listing's rows, each with where its machine is in Pi, in the list's order.
 		const shown = self.derive([listing, synced], ([last, { machines }]) => rowsOf(last, machines));
@@ -197,7 +198,9 @@ export function serveSync(host: FacetHost<P4Principal>): void {
  * What a sync works with: the object's document, its listing, the Radius access, Radius's API, and the things layer
  * (the things it makes, renames and deletes wherever they live).
  */
-type SyncParts = {
+export type SyncParts = {
+	/** How long it waits between two passes, unless woken (`PASS_MS`; a test hands in a short one). */
+	readonly passMs: number;
 	readonly synced: HandleOf<typeof Synced>;
 	readonly listing: Writable<LastListing>;
 	readonly access: NativeWatchable<RadiusAccessValue | undefined>;
@@ -212,7 +215,7 @@ const FAILED = messages.message("radiusFailed");
 const DELETED: Static<typeof Place> = { kind: "deleted" };
 
 /** The sync's moves, one object per `RadiusSync` object: see the file's head. */
-class MachineSync {
+export class MachineSync {
 	readonly #parts: SyncParts;
 	/** The wait between two passes: aborted to wake the sync (a pass under way is followed by another at once). */
 	#round = new AbortController();
@@ -253,7 +256,7 @@ class MachineSync {
 	/** Waits until the next pass is due, or the sync is woken; rejects when the object ends. */
 	async #rest(ctx: Ctx<P4Principal>): Promise<void> {
 		try {
-			await sleep(PASS_MS, withAbortSignal(this.#round.signal, ctx));
+			await sleep(this.#parts.passMs, withAbortSignal(this.#round.signal, ctx));
 		} catch (error) {
 			if (ctx.abortSignal?.aborted === true) throw error;
 		}
