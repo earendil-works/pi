@@ -168,7 +168,7 @@ export type StandInLink = LinkRow & { readonly people?: readonly LinkPerson[] };
 
 /**
  * A thing living at a place, as its rows show it (`ThingListRow`'s fields, each left out as a plain thing has it: no
- * interface, no Opens with, shown, available, not fixed, not kept, no Share), the person's ticks on it (what its row carries and
+ * interface, no Opens with, shown, available, not fixed, not kept, not blocked, no Share), the person's ticks on it (what its row carries and
  * what a stand-in of its kind is granted, `standIn`; none: not let in, so the things list leaves it out and the
  * management listing shows it bare, `letIn: false`), its facts and the person's marks.
  */
@@ -183,6 +183,8 @@ export type StandInThing = {
 	readonly fixed?: boolean;
 	/** Who keeps it from which config file (target §8, "Kept things"); none: nobody. */
 	readonly kept?: KeptFrom | null;
+	/** Why device policy holds it back (target §4, "Device policy"); none: it doesn't. */
+	readonly blocked?: ThingListRow["blocked"];
 	readonly shares?: boolean;
 	readonly ticks?: readonly string[];
 	readonly facts?: StandInFacts;
@@ -1053,7 +1055,7 @@ export class StandInModel {
 					letIn: (thing.ticks ?? NO_TICKS).length > 0,
 					fixed: thing.fixed ?? false,
 					kept: thing.kept ?? null,
-					blocked: null,
+					blocked: thing.blocked ?? null,
 					shares: thing.shares ?? false,
 					ticks: [...(thing.ticks ?? NO_TICKS)].sort(),
 				}),

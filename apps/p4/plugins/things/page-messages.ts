@@ -55,6 +55,14 @@ export const page = thingsPlugin.messages(
 			keptPi: (file: string) => `Set in this Pi's ${file}. Edit the file to change or remove it.`,
 			keptAdmin: (file: string) => `Set by this machine's administrator in ${file}.`,
 			keptOrganization: (file: string) => `Set by your organization in ${file}.`,
+			// A thing device policy holds back (target §4, "Device policy"): a manager's row says why, beside Delete.
+			blockedByPolicy: (by: string): string =>
+				by === "organization" ? "Not allowed by your organization's policy" : "Not allowed by device policy",
+			blockedChecking: "Being checked",
+			blockedApplying: "Being applied",
+			blockedUnapplied: (by: string): string =>
+				by === "organization" ? "Your organization's policy can't be applied" : "Device policy can't be applied",
+			blockedNotAppliedHere: "Not applied here",
 			notAvailable: "Not available",
 			// An app drawing a place it can't show (`app-cannot-show.tsx`): its line and the ways on.
 			appCannotShow: (app: string, place: string) => `${app} can't show ${place}.`,

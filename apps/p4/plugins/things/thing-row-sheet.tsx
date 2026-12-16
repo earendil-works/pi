@@ -72,19 +72,22 @@ export function ThingRowSheet({
 	const fixedLine = useFixedLine(workspace);
 	const text = useMessageText();
 	const hiddenLine = pageOfKind?.hiddenLine === undefined ? t("hiddenOverride") : text(pageOfKind.hiddenLine);
-	const note = here
-		? row.fixed
-			? fixedLine?.line
-			: row.kept !== null
-				? text(keptLine(row.kept))
-				: move === undefined
+	const note =
+		row.blocked !== null
+			? text(blockedLine(row.blocked))
+			: here
+				? row.fixed
+					? fixedLine?.line
+					: row.kept !== null
+						? text(keptLine(row.kept))
+						: move === undefined
+							? undefined
+							: t("deleteNote")
+				: hide === undefined
 					? undefined
-					: t("deleteNote")
-		: hide === undefined
-			? undefined
-			: overrides
-				? hiddenLine
-				: t("hideNote", from);
+					: overrides
+						? hiddenLine
+						: t("hideNote", from);
 	return (
 		<RowSheet
 			data={{ "data-things-thing-sheet": row.thing }}
@@ -236,6 +239,36 @@ export function useFixedLine(workspace: WorkspaceId): { readonly kind: KindName;
  */
 export function keptLine(kept: KeptFrom): MessageData {
 	return page.message(KEPT_LINE[kept.layer], kept.file);
+}
+
+/** Why device policy holds a row's thing back (a list row's `blocked`). */
+export type RowBlock = NonNullable<ManagedRow["blocked"]>;
+
+/**
+ * Why device policy holds a thing back (target §4, "Device policy"), as a manager's row and its Settings face say it:
+ * not allowed by a layer, being checked or applied, a lock that can't be applied or that keeps another thing, or its
+ * plugin missing.
+ */
+export function blockedLine(block: RowBlock): MessageData {
+	const by = block.by ?? "";
+	switch (block.reason) {
+		case "noMake":
+		case "notListed":
+		case "notAllowed":
+		case "invalid":
+			return page.message("blockedByPolicy", by);
+		case "checking":
+			return page.message("blockedChecking");
+		case "applying":
+			return page.message("blockedApplying");
+		case "unapplied":
+			return page.message("blockedUnapplied", by);
+		case "locked":
+			return page.message("blockedNotAppliedHere");
+		case "unregistered":
+		case "gone":
+			return page.message("notAvailable");
+	}
 }
 
 /** A kept thing's line, by its layer. */

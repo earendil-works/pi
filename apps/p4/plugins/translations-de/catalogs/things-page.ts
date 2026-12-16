@@ -44,6 +44,17 @@ export const catalog = {
 			`Festgelegt in der Datei ${file} dieses Pi. Bearbeite die Datei, um es zu ändern oder zu entfernen.`,
 		keptAdmin: (file: string) => `Vom Administrator dieses Rechners in ${file} festgelegt.`,
 		keptOrganization: (file: string) => `Von deiner Organisation in ${file} festgelegt.`,
+		blockedByPolicy: (by: string) =>
+			by === "organization"
+				? "Von der Richtlinie deiner Organisation nicht erlaubt"
+				: "Von der Geräterichtlinie nicht erlaubt",
+		blockedChecking: "Wird geprüft",
+		blockedApplying: "Wird angewendet",
+		blockedUnapplied: (by: string) =>
+			by === "organization"
+				? "Die Richtlinie deiner Organisation kann nicht angewendet werden"
+				: "Die Geräterichtlinie kann nicht angewendet werden",
+		blockedNotAppliedHere: "Hier nicht angewendet",
 		notAvailable: "Nicht verfügbar",
 		appCannotShow: (app: string, place: string) => `${app} kann ${place} nicht anzeigen.`,
 		openDefault: "Mit Standardansicht öffnen",

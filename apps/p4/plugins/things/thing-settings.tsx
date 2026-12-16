@@ -48,7 +48,7 @@ import { OpensWithRow, useOpensWithChoices, viewOpensWith } from "./opens-with-c
 import { page } from "./page-messages.ts";
 import { SETTINGS, SettingsUp } from "./settings-up.tsx";
 import { ShareRows } from "./share-rows.tsx";
-import { keptLine, useFixedLine } from "./thing-row-sheet.tsx";
+import { blockedLine, keptLine, type RowBlock, useFixedLine } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import { Name } from "./thing-title.tsx";
 import { ThingTitleScope, useRenameStart, useThingTitleScope } from "./title-scope.ts";
@@ -134,6 +134,7 @@ function FaceRows({
 			)}
 			{here && row.fixed ? <FixedLine workspace={workspace} /> : null}
 			{here && row.kept !== null ? <KeptLine kept={row.kept} /> : null}
+			{row.blocked === null ? null : <BlockedLine block={row.blocked} />}
 			{here ? null : <FromLine path={path} row={row} workspace={workspace} />}
 			{row.letIn ? (
 				<div className={styles.part} data-things-awaits={page?.settings === undefined ? undefined : ""}>
@@ -483,6 +484,16 @@ function KeptLine({ kept }: { readonly kept: KeptFrom }) {
 	return (
 		<RowNote data={{ "data-things-kept-line": kept.layer }} Icon={LockIcon}>
 			{text(keptLine(kept))}
+		</RowNote>
+	);
+}
+
+/** Why device policy holds the thing back (`blockedLine`): a manager reaching it can only delete it. */
+function BlockedLine({ block }: { readonly block: RowBlock }) {
+	const text = useMessageText();
+	return (
+		<RowNote data={{ "data-things-blocked-line": block.reason }} Icon={LockIcon}>
+			{text(blockedLine(block))}
 		</RowNote>
 	);
 }
