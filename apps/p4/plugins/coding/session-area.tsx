@@ -2,9 +2,10 @@
 // opened in it (a side entry of `SessionParts`, a thing by its id), from the area's moves (`area-moves.ts`). On a
 // desktop it is the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as
 // tabs and panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view from that group
-// (`add-view.tsx`). On a phone one view shows at a time under the session's strip (`session-strip.tsx`), its views
-// followed by a "+" chip. A side entry renders over its piece; a thing is shown where it lives where the reader is let
-// in there, else seen from the session (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view,
+// (`add-view.tsx`); in the coding app's own session screen its top bands draw in the window's title row (`titleRow`).
+// On a phone one view shows at a time under the session's strip (`session-strip.tsx`), its views followed by a "+"
+// chip. A side entry renders over its piece; a thing is shown where it lives where the reader is let in there, else
+// seen from the session (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view,
 // else its Settings face), "Not available" (naming nothing) while the reader may not see it. A view's title is its
 // entry's name for it from what the page holds (its `tabName`: a subagent's name) once reported, else its entry's own
 // for its piece (an open file's name), else its entry's, or the thing's name (its path rows' last); its tab's icon the
@@ -44,7 +45,8 @@ import { useThingPlace } from "./thing-place.ts";
 /**
  * Session `session`'s area of `conversation` (`undefined` until the main one is known: its side entries wait for it)
  * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), `transcript` the transcript with
- * its composer, and `stripEnd` what the phone's strip ends with (Things · N).
+ * its composer, `stripEnd` what the phone's strip ends with (Things · N), and `titleRow` set where the grid's top bands
+ * draw in the window's title row (the coding app's own session screen).
  */
 export const SessionArea = memo(function SessionArea({
 	session,
@@ -54,6 +56,7 @@ export const SessionArea = memo(function SessionArea({
 	menu,
 	transcript,
 	stripEnd,
+	titleRow,
 }: {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey | undefined;
@@ -62,6 +65,7 @@ export const SessionArea = memo(function SessionArea({
 	readonly menu: readonly SidePart[];
 	readonly transcript: ReactNode;
 	readonly stripEnd?: ReactNode;
+	readonly titleRow?: true;
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
@@ -144,6 +148,7 @@ export const SessionArea = memo(function SessionArea({
 					onClose={act.close}
 					onFocus={act.focus}
 					panes={panes}
+					titleRow={titleRow}
 					tree={grid.tree}
 				/>
 			)}

@@ -10,7 +10,9 @@
 // keeps the width it had.
 // Measured again when the bar or the chrome's items change size (a resize, at once, before the frame is drawn), and in
 // the next frame when an item's own size changes (measuring and moving the items from inside their own observation
-// would leave the observer a loop). A bar not laid out (no width) folds nothing.
+// would leave the observer a loop). A bar not laid out (no width) folds nothing. After each layout the caller may
+// measure what the layout placed (`laid`): every change to the slots' sizes passes through a layout, so it needs no
+// observer of its own, which would watch elements this one's callback moves.
 
 import { useLayoutEffect, useRef, useState } from "react";
 
@@ -28,20 +30,28 @@ export type FoldElements = {
 	readonly panel: HTMLElement | null;
 };
 
-/** Lays out `items` in the bar's `elements` (see the file's head). Answers how many items are folded. */
+/**
+ * Lays out `items` in the bar's `elements` (see the file's head), then calls `laid`. Answers how many items are folded.
+ */
 export function useFold({
 	elements,
 	items,
+	laid,
 }: {
 	readonly elements: FoldElements;
 	readonly items: readonly BarItem[];
+	/** Called after each layout, the items in place. */
+	readonly laid?: () => void;
 }): number {
 	const [folded, setFolded] = useState(0);
 	// Each container's width when it last showed in the row.
 	const widths = useRef(new WeakMap<HTMLElement, number>());
 	// The latest layout, for the observer's calls.
 	const lay = useRef(() => {});
-	lay.current = () => setFolded(layOut(elements, items, widths.current));
+	lay.current = () => {
+		setFolded(layOut(elements, items, widths.current));
+		laid?.();
+	};
 	const { header, end } = elements;
 	useLayoutEffect(() => lay.current());
 	useLayoutEffect(() => {

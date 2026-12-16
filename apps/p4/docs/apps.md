@@ -50,6 +50,11 @@ the app says, live; unmounted, the app's choice is forgotten. While the page's f
 anyone (what draws it isn't known yet). The lab says `useChrome(editor && !viewAsChild)`: its child gets the robot
 alone, its parent the chrome around it.
 
+An app whose top belongs in the window's top row (the coding app: a session's tabs there) registers with
+`frame: "shared"`: on a desktop, while its view has not failed, the bar draws no row of its own and lays its items over
+the app's top at the row's end, and the app draws the row ("The chrome around an app"). On a phone the bar is as for
+any app. ⌘K and the page's other commands stay on.
+
 An install's default home app (`DefaultApp`) that isn't registered (its plugin removed) is passed over: home
 draws the first listed app (`pickHomeApp`); nothing to migrate.
 
@@ -134,14 +139,19 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   sidebar's control (`Sidebar.Trigger`), at the start of the rail's foot, collapses it to a narrow rail and opens it
   again (its name and tooltip say what it will do, its expanded state says what is shown): the rail keeps that control
   and ⚙ one above the other, each named in a tooltip, the list hidden but kept mounted (its folds and scroll position
-  wait for its return), so the main area takes the room; nothing animates, and nothing is a history step. In the
-  expanded sidebar, New takes the rail's top row and follows the session rows: plus and status mark share a centre; the
-  labels start together. When expanded, the border is a splitter: drag it or use the arrow keys to resize. Reopening
-  restores that width, kept per person on the device (`coding/rail-width.ts`, a stored page slot set as a drag ends; a
-  width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact rail has no splitter. The collapse
-  choice is kept per person on the device (a stored page slot of its own beside the things switch: a window's width is
-  the device's). A phone has no collapse: the drawer is already out of the way, behind ☰, the coding app's one title bar
-  item (a `TitleBarItem`, starting the bar's row).
+  wait for its return), so the main area takes the room; nothing animates, and nothing is a history step. The sidebar's
+  background reaches the window's top; expanded or collapsed, its content starts below the window's top row, whose room
+  holds no control (the window's buttons and the host's controls lie over the rail there, and the window drags from
+  it): in a browser's page only Pi's mark, where the rail's rows start their icons, which an app's window leaves out
+  (the host bridge's `--host-bridge: on`, a style query);
+  the compact rail, which scrolls in a short window, scrolls below that room, never through it. In the expanded sidebar,
+  New is the first row below that room and follows the session rows: plus and status mark share a centre; the labels
+  start together. When expanded, the border below that room is a splitter: drag it or use the arrow keys to resize.
+  Reopening restores that width, kept per person on the device (`coding/rail-width.ts`, a stored page slot set as a drag
+  ends; a width dragged to 0 is kept as 0, the stylesheet's minimum showing); the compact rail has no splitter. The
+  collapse choice is kept per person on the device (a stored page slot of its own beside the things switch: a window's
+  width is the device's). A phone has no collapse: the drawer is already out of the way, behind ☰, the coding app's one
+  title bar item (a `TitleBarItem`, starting the bar's row).
 - **The rail's foot** (`coding/rail-foot.tsx`; on a phone the drawer's): on a desktop the sidebar's control, then the
   things switch, then ⚙. The person is the chrome's account in the title bar, as in every app.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
@@ -150,15 +160,17 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
-  `pi.coding.area` (`area-grid.ts`), the focused view
-  and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of chips,
-  Back from a view landing on Chat (target §20, "The session's area"). The area hands the grid its whole stored tree
-  (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id
-  (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays mounted, hidden,
-  while another view shows, in the grid and on the strip alike, from its first drawing on: its view, once the order
-  picked it, tells the area (`session-area.tsx`, `PlacedThing`), which hands its pane `keepMounted: true`. Another app keeps its own grids the same way: a stored page slot of its own, a part
-  per what it shows (read back with `parsePaneTree`), its whole tree to the grid and the grid's edits applied to it,
-  removing a part whose target it meets denied.
+  `pi.coding.area` (`area-grid.ts`), the focused view and its piece in the app's piece (`~side/<part>/…`,
+  `~thing/<thing>/…`); on a phone one view under a strip of chips, Back from a view landing on Chat (target §20, "The
+  session's area"). In the coding app's own session screen, on a desktop, the grid's top bands of tabs rise into the
+  window's top row (`PaneLayout`'s `titleRow`); a session frame another app places never does. The area hands the grid
+  its whole stored tree (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid
+  hands to it by id (`arranged`, `applyPaneEdit`). A thing whose view declares `keepMounted` ([page.md](page.md)) stays
+  mounted, hidden, while another view shows, in the grid and on the strip alike, from its first drawing on: its view,
+  once the order picked it, tells the area (`session-area.tsx`, `PlacedThing`), which hands its pane `keepMounted:
+  true`. Another app keeps its own grids the same way: a stored page slot of its own, a part per what it shows (read
+  back with `parsePaneTree`), its whole tree to the grid and the grid's edits applied to it, removing a part whose
+  target it meets denied.
 
 ### Where a move goes
 
@@ -187,17 +199,34 @@ it until one reaches a workspace that opens with another app. Home is ⌘K's Hom
 
 ### The chrome around an app
 
-The chrome draws the window's one title bar above every app ([page.md "Phone and desktop"](page.md#phone-and-desktop)),
-holding its own items at the bar's end, the same for every app, never folded: the owner's Plugins chip, the connection
-while not connected, the account. It names no app and no screen. An app may put a control there that must stay in
-reach while its main area changes, a `TitleBarItem` (the coding app: ☰ on a phone, its drawer behind it); the bar has no
-title. It shows the items at its start in tree order (the app frame's first, then the screen's) and folds what doesn't
-fit into ⋯ from the end, the same rule at both widths.
+The chrome draws the window's one title bar above every app, or over the top of an app sharing the row (below; [page.md
+"Phone and desktop"](page.md#phone-and-desktop)), holding its own items at the bar's end, the same for every app, never
+folded: the owner's Plugins chip, the connection while not connected, the account. It names no app and no screen. An
+app may put a control there that must stay in reach while its main area changes, a `TitleBarItem` (the coding app: ☰
+on a phone, its drawer behind it); the bar has no title. It shows the items at its start (sharing the row, right before
+its own) in tree order (the app frame's first, then the screen's) and folds what doesn't fit into ⋯ from the end, the
+same rule at both widths.
 
-An app draws the main area to its edges below the bar: no padding, so the app insets what it draws itself (the coding
-app's sidebar and screens; home's `Container`). A view and an app whose view failed are inset by the chrome.
+An app draws the main area to its edges below the bar (from the row's top when it shares the row, below): no padding,
+so the app insets what it draws itself (the coding app's sidebar and screens; home's `Container`). A view and an app whose view failed are inset by the chrome.
 `appView`'s `frame: "app"` lets the app decide at run time with `useChrome(visible)` whether the chrome, bar included,
 shows (the game lab hides it from a child) (target §21).
+
+`appView`'s `frame: "shared"` gives the app the window's top row on a desktop, while its view has not failed: its main
+area starts at the titlebar area's top, the bar lies over it with no canvas, hairline or drag region of its own, and
+only the bar's items (the app's `TitleBarItem`s, then the chrome's) take presses, packed at the row's end. The app draws
+the row's background, keeps its controls in the row's free span, from `--title-row-start` (after the host's controls)
+to `--title-row-end` (before the bar's items), each from the window's edge, and marks where the window drags
+(`--app-region`); the row's height is `--title-row-block-size`. The frame sets these on its root in this form only, so
+a fallback in each read gives the look below a bar, on a phone and for a failed view ([page.md "Phone and
+desktop"](page.md#phone-and-desktop), "The row an app shares"). The coding app shares the row: a session's top bands of
+tabs rise into it (`PaneLayout`'s `titleRow`) and drag the window from their empty parts; the rail and every other
+screen (`Inset`: the start, Settings, the Plugins page, a hosted view) start with an empty room of the row's height
+that the window drags from (`TitleRowSpacer`, `coding/app-frame.tsx`), and so does a session loading, refused or
+failed and Pi refused or failed at home, each keeping its look below it (`BelowTitleRow`); while the app's root is
+unknown (Pi loading at home) it draws nothing. The main area still scrolls in this form, from the row's top: an app
+sharing the row keeps its content from scrolling under the host's controls and the bar's items by filling the main area
+and scrolling its own parts (the coding app: the rail, each screen, each pane).
 
 Its test hooks: [testing.md "UI tests"](testing.md#ui-tests).
 
@@ -410,8 +439,9 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   there).
 - Route shapes: `coding/app-route.ts` (a tagged piece with a section id checked at the boundary, `parse` as trust
   boundary).
-- The frame: `coding/app-frame.tsx` (the drawer kept mounted); `coding/rail-data.tsx` (`useRailModel`: the frame's
-  state and the model; `FRAME_LEVELS`: the level source, each hook a hold of what its caller draws).
+- The frame: `coding/app-frame.tsx` (the drawer kept mounted; `Inset`, `BelowTitleRow` and `TitleRowSpacer`, the row's room kept empty);
+  `coding/rail-data.tsx` (`useRailModel`: the frame's state and the model; `FRAME_LEVELS`: the level source, each hook a
+  hold of what its caller draws).
 - Models and views: `coding/rail-model.ts` (rules as pure functions per level; rows kept by their held level, so
   memoized lines draw again only for their change), `coding/rail-row-view.tsx` (`RowLine`: the model's derived values
   as memo props, the menus apart so a fold or a move renders no line), `coding/rail-menu.tsx` (an open menu holding

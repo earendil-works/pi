@@ -2917,6 +2917,9 @@ import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 - In a hosted view (a pane's view) an item renders nothing: only the page's top view fills the bar.
 - The built-in apps put in the bar only what must stay in reach (the coding app's ☰ on a phone); their rails say where
   the page is.
+- In an app sharing the row (`appView`'s `frame: "shared"`, on a desktop) the bar draws no row of its own: your items
+  sit at the row's end, right before the chrome's, over the app's top, and the rest of the row is the app's
+  ([`page.md`](page.md) "Phone and desktop").
 - A control on every page, not one screen's, is a `TitleBarItem` your page hold renders ([`page.md`](page.md) "Phone
   and desktop"): it shows after the app's and the screen's items and folds first.
 

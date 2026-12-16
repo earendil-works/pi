@@ -3,12 +3,13 @@
 // keeps one place in the tree whatever the frame shows around it, so it keeps its state. The bar holds the chrome's
 // statuses and the account at its end, the same for every app, and the items the page puts in it (`TitleBarItem`).
 // An app draws the main area to its edges and insets what it draws itself; a view and an app whose view failed are
-// inset by the main area's padding. The page's holds (`pageHold`) render here, outside every view, for the page's life,
-// inside the title bar's state and after the chrome: a hold's `TitleBarItem` shows in the bar on every page, after the
-// app's and the screen's items in tree order, so it folds into ⋯ before them. The modal route the address names
-// (`ModalRouteHost`) is drawn over whatever the frame shows, from the page's start; the frame reads only the page's part
-// of the address and keeps the main area's history entries apart (`EntryScroll`), so a modal route opened, changed or
-// closed renders nothing of the frame or the page.
+// inset by the main area's padding. An app sharing the window's top row (`frame: "shared"`) gets it on a desktop: the
+// bar takes the row's form, the chrome's items over the app's top at the row's end and no row of its own. The page's
+// holds (`pageHold`) render here, outside every view, for the page's life, inside the title bar's state and after the
+// chrome: a hold's `TitleBarItem` shows in the bar on every page, after the app's and the screen's items in tree order,
+// so it folds into ⋯ before them. The modal route the address names (`ModalRouteHost`) is drawn over whatever the frame
+// shows, from the page's start; the frame reads only the page's part of the address and keeps the main area's history
+// entries apart (`EntryScroll`), so a modal route opened, changed or closed renders nothing of the frame or the page.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
@@ -40,7 +41,7 @@ import { ModalRouteHost } from "./modal-route-host.tsx";
 import { PhoneBarActions } from "./phone-bar.tsx";
 import { usePluginsChip } from "./plugins-chip.tsx";
 import { ShownPage } from "./shown-page.ts";
-import { TitleBar, TitleBarProvider } from "./title-bar.tsx";
+import { type BarForm, TitleBar, TitleBarProvider } from "./title-bar.tsx";
 import { TopBarActions } from "./top-bar.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
@@ -101,9 +102,15 @@ function Chrome() {
 		[mainScope],
 	);
 	const whole = (page.kind === "target" && page.area === "page") || bare;
-	// Whether the page's view failed (`ViewBoundary`): the failure is said in the main area's padding, an app's too.
+	// Whether the page's view failed (`ViewBoundary`): the failure is said in the main area's padding, an app's too, under
+	// a row of the bar's own (an app that shared the row draws none of it now).
 	const [failed, setFailed] = useState(false);
 	const inset = failed || page.kind !== "app";
+	const bar: BarForm = narrow
+		? "phone"
+		: page.kind === "app" && page.app.frame === "shared" && !failed
+			? "row"
+			: "desktop";
 	return (
 		<ShownPage.Provider value={page}>
 			{/* Outside the main area: the page-level commands that read the shown page (Switch app). */}
@@ -111,13 +118,14 @@ function Chrome() {
 			<Layout.Root
 				className={styles.frame}
 				data-area={whole ? "page" : "main"}
+				data-bar={bar === "row" ? "row" : undefined}
 				data-frame={page.kind}
 				data-inset={inset ? "" : undefined}
 			>
 				{whole ? null : (
 					<TitleBar
-						end={narrow ? <PhoneBarActions chip={chip} /> : <TopBarActions chip={chip} />}
-						form={narrow ? "phone" : "desktop"}
+						end={bar === "phone" ? <PhoneBarActions chip={chip} /> : <TopBarActions chip={chip} />}
+						form={bar}
 					/>
 				)}
 				<Layout.Main className={styles.main} ref={mainRef}>

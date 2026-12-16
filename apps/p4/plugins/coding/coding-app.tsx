@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { AppFrame } from "./app-frame.tsx";
+import { AppFrame, BelowTitleRow, Inset } from "./app-frame.tsx";
 import { type CodingRoute, MAIN } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { AppCommands } from "./commands.tsx";
@@ -40,8 +40,18 @@ export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute
 	// Going up to Global can change the rail's root. The return from Settings belongs to the app, not the rail.
 	const main = useMainArea(railRoot, path, focus, route);
 	// At home with Pi's hold refused or failed: said, never a blank screen.
-	if (pi.kind === "unavailable") return <NotAvailable />;
-	if (pi.kind === "failed") return <ErrorLine text={pi.error} />;
+	if (pi.kind === "unavailable")
+		return (
+			<BelowTitleRow>
+				<NotAvailable />
+			</BelowTitleRow>
+		);
+	if (pi.kind === "failed")
+		return (
+			<BelowTitleRow>
+				<ErrorLine text={pi.error} />
+			</BelowTitleRow>
+		);
 	if (railRoot === undefined || main === null) return null;
 	// One rail per root: another root starts it afresh.
 	return (
@@ -166,7 +176,12 @@ function OrdinaryArea({
 	readonly pick: ViewPick;
 }) {
 	// A message destination that no longer names a session must say so at the requested address.
-	if (route.value.kind === "message" && session === undefined) return <NotAvailable />;
+	if (route.value.kind === "message" && session === undefined)
+		return (
+			<BelowTitleRow>
+				<NotAvailable />
+			</BelowTitleRow>
+		);
 	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
 	if (route.value.kind === "start")
 		return (
@@ -193,11 +208,6 @@ function OrdinaryArea({
 			<HostedFocus pick={pick} route={route} target={focus} />
 		</Inset>
 	);
-}
-
-/** A screen of the main area inset from the frame's edges, as the chrome insets a view under its bar. */
-function Inset({ children }: { readonly children: ReactNode }) {
-	return <div className={styles.inset}>{children}</div>;
 }
 
 /** The focus's ordinary view in the main area. */

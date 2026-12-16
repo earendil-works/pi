@@ -2,18 +2,22 @@
    Elanor's frame (its top navigation, its sidebar), with a hairline at its foot that parts it from the content. Each
    tab is its icon, title and × with round upper corners, the others quiet; the tab in use stands on the content below,
    curving out at its lower corners, the foot's hairline tracing its edge: up each curve, along its sides and over its
-   top, a shape that says what each group shows. Only in the group holding the focused pane (`data-focused`) does it
-   also take Elanor's fill for a subtle selected state (`fill-secondary`, near the coding rail's selected row) and its
-   title at full strength, as an editor marks its active group: one group at a time reads as selected. The host's end
+   top, a shape that says what each group shows, on no fill of its own (the canvas, as its pane). Only in the group
+   holding the focused pane (`data-focused`) do its icon and title take full strength, as an editor marks its active
+   group: one group at a time reads as selected. The host's end
    (a "+") right after the tabs, "+n" and ⋯ at the band's end; the drop's insertion mark while dragging; a new pane's
    dot. Elanor has only underlined tabs and no view tabs: this approximates them over Elanor's `Tabs` (its tablist and
    keyboard kept, its underline and spacing replaced), with semantic tokens only, until Elanor has a view-tabs
-   component, where it moves. */
+   component, where it moves. A top band in the window's title row or below it: below, `.band[data-title-row]`. */
 .band {
 	--tab-height: calc(var(--semantic-dimension-size-large) - 2 * var(--semantic-dimension-space-padding-x-small));
+	/* A tab's room below its content: its shape is `--tab-height` and this tall, its icon, title and × in its top
+	   `--tab-height`, so its content sits this far above the band's foot (none but in the title row). */
+	--tab-foot: 0px;
 	--tab-radius: var(--semantic-dimension-radius-large);
 	--tab-line: var(--semantic-dimension-border-width-default);
-	/* The tab in use's fill, its curves' too: the page's canvas, Elanor's selected fill where the focus is. */
+	/* The tab in use's fill, its curves' too: the page's canvas, as the band and the pane it opens into, so it shows no
+	   fill of its own and only covers the foot's hairline where it opens. */
 	--tab-fill: var(--semantic-color-background-canvas);
 	/* The one line of the band: its foot's hairline and the tab in use's edge and curves, which continue it. */
 	--tab-edge: var(--semantic-color-border-secondary);
@@ -27,6 +31,57 @@
 	isolation: isolate;
 	min-inline-size: 0;
 	position: relative;
+}
+
+/* A top band (`data-title-row`, the layout's `titleRow`; the chrome's frame gives the row's measures, `--title-row-*`,
+   in its row form) draws in the window's title row where the row's free span over its group holds at least
+   `--band-least-span` (`in`), else below it (`below`). The free span over the group is what its clearances leave:
+   after the host's controls at the row's start (`--title-row-start`) and before the chrome's items at its end
+   (`--title-row-end`), each from the viewport's edge, less the group's own distance from it (`--band-left`,
+   `--band-right`, written by the layout as the group moves); physical sides, as the host's area is the window's. Each
+   clearance is at most what the group has left (a padding's percentage is of the group's width), so the band never
+   grows past its group. The probe (`.probe`) spans that free span less `--band-least-span`, the same in either place,
+   and the layout places the band by whether it has a width, so placing it never moves the probe. The window drags from
+   the band's empty parts (`--app-region`, the host bridge's), never from a tab. Every measure falls back to the band
+   as it is elsewhere, so a band marked outside the row form draws as any. */
+.band[data-title-row] {
+	--app-region: drag;
+	/* The least free span a band draws in the row with, six control heights (15rem at 100 %): the scroller's inset at
+	   both ends (`--pane-inset`, 2rem), the "+" and ⋯ (a small size each, ⋯ with its margins: 3.5rem) and "+n" (about
+	   3rem), which leaves one usable tab about 6.5rem (its icon, a few characters of its title, its ×). Below it the
+	   band draws under the row; a group narrower than its band's own controls overflows there as it does outside the
+	   row form, which this leaves as is. */
+	--band-least-span: calc(6 * var(--semantic-dimension-size-large));
+	--band-clear-left: clamp(0px, var(--title-row-start, 0px) - var(--band-left, 0px), 100%);
+	--band-clear-right: clamp(0px, var(--title-row-end, 0px) - var(--band-right, 0px), 100% - var(--band-clear-left));
+}
+
+/* In the row: the row's height, the tabs still standing on the band's foot with their contents on the row's midline,
+   which is the window buttons' centre line, as are the host's end, "+n" and ⋯ (centred on the band); the tabs and the
+   controls in the free span. */
+.band[data-title-row="in"] {
+	/* The one place for the tabs' height in the row: centred on its midline, never below the tab's own. */
+	--tab-foot: max(0px, (var(--title-row-block-size, var(--tab-height)) - var(--tab-height)) / 2);
+
+	block-size: var(--title-row-block-size, auto);
+	padding-left: var(--band-clear-left);
+	padding-right: var(--band-clear-right);
+}
+
+/* Below the row: an empty strip of the row's height, from which the window drags, then the band as any. */
+.band[data-title-row="below"] {
+	padding-block-start: var(--title-row-block-size, 0px);
+}
+
+/* No box to see or press: its width alone is read. */
+.probe {
+	block-size: 0;
+	inset-block-start: 0;
+	left: var(--band-clear-left);
+	pointer-events: none;
+	position: absolute;
+	right: calc(var(--band-clear-right) + var(--band-least-span));
+	visibility: hidden;
 }
 
 .band::after {
@@ -76,10 +131,12 @@
 
 /* A tab grows with its title up to six control heights (15rem: about 25 characters), then cuts it with an ellipsis;
    Elanor has no width token for a tab. Every tab has the edge of the tab in use, transparent but there, so choosing
-   one moves no title. */
+   one moves no title. The whole tab is a control to the host (`--app-region`), its foot and dot too, not only its
+   button: in the title row the band around it drags the window. */
 .tab {
+	--app-region: no-drag;
 	align-items: center;
-	block-size: var(--tab-height);
+	block-size: calc(var(--tab-height) + var(--tab-foot));
 	border: var(--tab-line) solid transparent;
 	border-block-end: 0;
 	border-start-end-radius: var(--tab-radius);
@@ -88,6 +145,7 @@
 	display: inline-flex;
 	flex: none;
 	max-inline-size: calc(6 * var(--semantic-dimension-size-large));
+	padding-block-end: var(--tab-foot);
 	position: relative;
 	touch-action: none;
 	transition:
@@ -105,10 +163,6 @@
 .tab[data-active] {
 	background: var(--tab-fill);
 	border-color: var(--tab-edge);
-}
-
-.band[data-focused] {
-	--tab-fill: var(--semantic-color-background-fill-secondary);
 }
 
 .band[data-focused] .tab[data-active] {
@@ -156,7 +210,8 @@
 	--curve-center: 0;
 }
 
-/* Elanor's tab as the tab's press area: its icon and title, no underline, the tab's colour. */
+/* Elanor's tab as the tab's press area: its icon and title, no underline, the tab's colour. It reaches down over the
+   tab's foot, so a press there shows the tab too, its content kept in the tab's top. */
 .tabButton {
 	align-items: center;
 	align-self: stretch;
@@ -165,8 +220,9 @@
 	display: flex;
 	font: var(--semantic-typography-ui-secondary);
 	gap: var(--semantic-dimension-space-gap-small);
+	margin-block-end: calc(-1 * var(--tab-foot));
 	min-inline-size: 0;
-	padding-block: 0;
+	padding-block: 0 var(--tab-foot);
 	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-small);
 }
 
@@ -231,6 +287,8 @@
 	border-radius: var(--semantic-dimension-radius-full);
 	flex: none;
 	inline-size: var(--semantic-dimension-border-width-medium);
+	/* Centred on the tabs' contents, above their foot. */
+	margin-block-end: var(--tab-foot);
 }
 
 /* The host's end right after the tabs; "+n" and ⋯ pushed to the band's end. */

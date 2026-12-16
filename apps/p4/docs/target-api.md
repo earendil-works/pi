@@ -6166,7 +6166,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   mark and never holds an agent thing or a transcript, so it never starts a worker. Rows are 32 px on a desktop and 40
   px on a phone, one under the other. The person is the chrome's account in the title bar, as in every app; the title
   bar holds nothing of the app's on a desktop. On a desktop (from 48rem of the viewport) it is a resizable sidebar from
-  the main area's top, below the window's title bar (18rem by default, Elanor's `Sidebar`); its collapse control
+  the window's top, the app sharing the title bar's row (`frame: "shared"`): its content starts below the row's empty
+  room, which the window drags from (18rem by default, Elanor's `Sidebar`); its collapse control
   (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while collapsed) starts its foot, the same
   element in both states; ⌘K's Show sidebar and Hide sidebar do the same. Collapsed, it is a narrow rail keeping the
   open sidebar's inset: the expand control and ⚙, one above the other, each named in a tooltip at its inline end (no
@@ -6294,8 +6295,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     "+" opens a menu of the side entries `opens: "menu"` (the Files pane, Terminals), each by its icon and title: an
     entry with one tab only while it isn't open anywhere in the area (a pick never closes one), one with a tab per piece
     always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step). Nothing to offer, no "+". Closing the last view gives the
-    transcript the whole area. The window's title bar, the rail, the bands of tabs and the views are on the page's
-    canvas, parted by hairlines: under the title bar, at the rail's edge, at each band's foot, between panes.
+    transcript the whole area. The top bands of tabs lie in the window's title row, beside the chrome's items at its
+    end. The rail, the bands of tabs and the views are on the page's canvas, parted by hairlines: at the rail's edge,
+    at each band's foot, between panes.
   - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
     start, Things · N pinned at the end, and between them every open view in a row that scrolls sideways, followed by
     a "+" chip always in sight (the desktop's menu, a pick placed by the rule above) (no
@@ -6746,7 +6748,11 @@ chrome"). **`frame`** says how the page's frame goes with the app. **`frame: "ap
 chrome shows around it (the bar with its statuses and account, the corner button): it calls `useChrome(visible)`
 (`/v1/web/chrome`) while it renders, and the frame follows each call at once; until the first call the chrome stays
 hidden, so a reader the app keeps in never sees it flash (a game lab shows its child the robot alone, `useChrome(editor
-&& !viewAsChild)`, and its parent the chrome around it); an app without the option keeps the chrome. While the page's
+&& !viewAsChild)`, and its parent the chrome around it); an app without the option keeps the chrome. **`frame:
+"shared"`**: on a desktop, while the app's view has not failed, the bar shares the window's top row with the app's top:
+the chrome draws no row of its own, only its items at the row's end, and the app draws the row's background and keeps
+clear of the items and the host's controls by the row's measures ("The chrome", "In an app's window"); on a phone the
+bar as always (the coding app shares the row, a session's top bands of tabs in it). While the page's
 first address loads (nothing decided yet), the frame draws no chrome for anyone, so it can't show before such an app; a
 later address keeps the page drawn before it, chrome and all, until it is decided. Every app is **global**: it draws
 where the address names it (`?app=`), where a place on the path opens with it (Opens with, `{ kind: "app", app }`,
@@ -7403,8 +7409,8 @@ rules follow its pane's width, not the grid's. **Grids nest:** a view in a tab k
 absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their layout). Each
 group has a band of tabs along its top, a group of one pane its one tab too, also a pane alone in its layout that can't
 close; groups are set apart by hairlines. A tab is the pane's icon (`Pane`'s `icon`, if it has one), its title and its ×
-where it closes; the tab in use stands on its content, the band's foot hairline tracing its edge, and only in the group
-holding the focused pane also has Elanor's subtle selected fill and its title at full strength (no other mark of the
+where it closes; the tab in use stands on its content with no fill of its own, the band's foot hairline tracing its
+edge, and only in the group holding the focused pane has its icon and title at full strength (no other mark of the
 focus). The person focuses a pane by its tab
 (on a phone its chip or a swipe to it) or by a press inside it with the primary button (a middle or right press moves
 no focus), its header or its body (a grid nested in it included); the grid tells its host
@@ -7438,6 +7444,16 @@ other side of its split closed, a split made around it) stays mounted, its view'
 first drawing) stays mounted while another tab of its group shows (on a phone, another chip), hidden and left in place in
 the document (a frame moved there would load anew), until it closes: for a view whose state lives only in the page (an
 HTML widget's frame keeps its document), at the cost of what it costs while hidden. Its header mounts only while it shows.
+A host whose grid is the page's top view's, at the window's top, in an app sharing the row (`frame: "shared"`) passes
+`titleRow`: on a desktop the bands of its top groups (at the grid's top edge: the first shown child of every stacked
+split on the way from the root, every child of a side-by-side one, or the zoomed group) draw in the window's top row:
+the row's height, the tabs standing on the band's foot with their icon, title and × on the row's midline (the window
+buttons' centre line), as the band's "+", "+n" and ⋯ are, the tabs and controls kept in the row's free span (after the
+host's controls, before the chrome's items), the window dragging from the band's empty parts, never from a tab. A
+band whose group leaves too little of the free span for a tab and its controls draws below the row instead, under an
+empty strip of the row's height; a stacked split's first child keeps at least a band's room, so the next band never
+starts in the row. The chips ignore it. A pane's body takes the row's measures away, so nothing in a pane, a nested
+grid included, reads the row (the coding app's own session screen passes it, a session frame another app places never).
 
 **Edits by ids.** The host hands the grid its whole tree, also where it doesn't give a pane the tree names (a view
 whose plugin is away): the grid draws no tab or chip for such a pane, a group none of whose panes it is given takes no
@@ -7702,9 +7718,12 @@ chrome knows nothing of apps beyond the routes and views above.
   as it opens, so they keep their state, and a press of a button or link there closes ⋯ first, but for one opening a
   popup of its own (`aria-haspopup`). One rule at both widths: no slot, order or priority; an app gives the same items
   at both. Only the page's top view fills the bar: an item in a hosted view renders nothing. A whole-page view and an
-  app hiding the chrome get no bar. Open ([ERNDL-1749 p4 title bar: follow-ups and open
-  points](https://linear.app/earendil/issue/ERNDL-1749), planned): the Radius shell's own switcher takes the area's left
-  180 px (an app's items at the row's start go right of it, or Radius gets a design of its own); in macOS full screen
+  app hiding the chrome get no bar. An app sharing the row (`appView`'s `frame: "shared"`, on a desktop, its view not
+  failed) gets the bar over its top: no canvas, no hairline, no drag region of its own, its items, then the chrome's,
+  packed at the row's end and taking presses, the rest of the row the app's ("In an app's window" below). Open
+  ([ERNDL-1749 p4 title bar: follow-ups and open points](https://linear.app/earendil/issue/ERNDL-1749), planned): the
+  Radius shell's own switcher takes the area's left 180 px (an app's items at the row's start go right of it, or Radius
+  gets a design of its own); in macOS full screen
   with the transparent bar the bar's buttons get no hover or tooltip (a native limit); a folded item shows in ⋯ as in
   the bar (an icon button with no label), not as a menu row.
 
@@ -7750,10 +7769,15 @@ chrome knows nothing of apps beyond the routes and views above.
 - **The main area** of a view and an app whose view failed is inset by the bar's own padding (an app's titlebar
   area moves only the bar's content; a whole-page view draws to the window's edges). An app gets the main area below
   the bar to the window's edges, no padding, and insets what it draws itself (the coding app: its screens as the chrome
-  would, a session's tabs to the edges on a desktop; the home app with Elanor's `Container`).
+  would, a session's tabs to the edges on a desktop; the home app with Elanor's `Container`). An app sharing the row
+  gets it from the titlebar area's top, under the bar's items (the coding app: its rail and screens below an empty
+  room of the row's height, a session's top bands of tabs in the row).
 - **Scrolling:** the document stays at the window's height and never scrolls; the main area below the bar does, so its
   scrollbar starts at the bar's end and never runs under an app's window controls (a document's scrollbar runs the
-  window's whole height, and no CSS moves it), the same in a browser and in the apps, on a desktop and on a phone. The
+  window's whole height, and no CSS moves it), the same in a browser and in the apps, on a desktop and on a phone. An
+  app sharing the row is the exception: its main area starts at the titlebar area's top, under the bar's items, and
+  still scrolls, so the app keeps its content from scrolling under the host's controls and the chrome's items by
+  filling the main area and scrolling its own parts (the coding app: the rail, each screen, each pane). The
   main area is a flex column of that height: a view's root fills it with `flex: 1; min-block-size: 0`. In a short window
   each of its block paddings is at most a quarter of the height below the bar, the view keeping at least half. It is the
   containing block of what a view positions absolutely and the scroller its sticky elements stick in; the bar stays
@@ -7802,9 +7826,14 @@ chrome knows nothing of apps beyond the routes and views above.
   buttons, before the Windows caption buttons), so an app's top row, its items, lies beside the window's controls. A
   whole-page view's area starts at the area's
   top, the corner button keeps to its top and end, and a sheet's phone drawer (`SheetFrame`, the chrome's sheets among
-  them) keeps out of the top inset and the area. The window drags only where the page marks it, `--app-region: drag`
-  (the bar marks itself), `no-drag` taking a part out again; inside a marked region a control (a link, a button, a
-  field, an element with a role a person clicks, anything editable) stays the page's. A view's own CSS reads a
+  them) keeps out of the top inset and the area. In an app sharing the row the frame publishes the row's measures on its
+  root, in that form only (each read with a fallback giving the look below a bar): `--title-row-block-size`, the row's
+  height (the area's, at least 44 px and a control's, Elanor's `size-large`); `--title-row-start`, where its free span
+  starts, from the window's left edge (the area's left); `--title-row-end`, where it ends, from the window's right edge
+  (the bar's right padding, its items' width and a gap); physical sides, as the area's. The window drags only where the page marks it, `--app-region: drag`
+  (the bar marks itself, but over an app sharing the row, which marks its own), `no-drag` taking a part out again;
+  inside a marked region a control (a link, a button, a field, an element with a role a person clicks, anything
+  editable) stays the page's. A view's own CSS reads a
   property with its fallback, never `env()` alone: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
   A link to a page of the Pi's own takes its `href` from `useLinkHref()` (`/v1/web`, the base's; the host bridge
   contributes the link base): under the link base a framing host gives (the Radius shell's page of that address,

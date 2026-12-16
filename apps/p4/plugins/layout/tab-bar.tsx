@@ -9,7 +9,11 @@
 // tab Close others, Close to the right, Close all. A band wider than its group scrolls, with "+n" listing the tabs out
 // of sight (Elanor's menu) to show one. Right after the tabs, kept in sight however many there are, what the host shows
 // at the group's end (`PaneLayoutProps.groupEnd`: a "+" adding a view). Closing asks the host (`onClose`), which closes
-// them and moves the history; the menus close when the page traverses (`usePopup`).
+// them and moves the history; the menus close when the page traverses (`usePopup`). A top band of a layout drawing in
+// the window's title row (`topBand`) holds a probe, an empty element spanning the row's free span over its group less
+// the least a band needs there, by which the layout marks it (`data-title-row`): in the row, it takes the row's height,
+// its tabs' contents and its controls on the row's midline; with too little room, it draws below the row, under an
+// empty strip of the row's height. The window drags from its empty parts, never from a tab (tab-bar.module.css).
 
 import { Button, IconButton, Tabs } from "@earendil-works/elanor-react";
 import {
@@ -25,6 +29,7 @@ import {
 	Fragment,
 	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
+	type RefCallback,
 	useEffect,
 	useMemo,
 	useRef,
@@ -51,6 +56,11 @@ export type TabBarProps = {
 	readonly onDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 	/** What the host shows right after the tabs (`PaneLayoutProps.groupEnd`). */
 	readonly end: ReactNode;
+	/**
+	 * A top band's (`PaneLayoutProps.titleRow`): the ref of its probe, by which the layout places the band in the
+	 * window's title row or below it (the file's head). `undefined`: a band as any, no probe.
+	 */
+	readonly topBand: RefCallback<HTMLElement> | undefined;
 };
 
 /** A group's band (see the file's head). */
@@ -65,6 +75,7 @@ export function TabBar({
 	onKeep,
 	onDrag,
 	end,
+	topBand,
 }: TabBarProps) {
 	const { t } = useMessages(messages);
 	const scroller = useRef<HTMLDivElement>(null);
@@ -124,6 +135,7 @@ export function TabBar({
 					onClose={onClose}
 				/>
 			)}
+			{topBand === undefined ? null : <span aria-hidden="true" className={styles.probe} ref={topBand} />}
 		</div>
 	);
 }

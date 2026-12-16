@@ -1,7 +1,9 @@
 /* The window's title bar (title-bar.tsx, title-bar-items.tsx, title-bar-more.tsx): one row, never wrapped; the page's
  * items and ⋯ at its start, the chrome's end items at its end; every button keeps its size, and what doesn't fit folds
  * into ⋯ (title-bar-fold.ts) before anything is cut. On a desktop the chrome's end items keep to half the bar, the
- * statuses whole, the account's name (capped itself) truncating.
+ * statuses whole, the account's name (capped itself) truncating. In the row's form (an app sharing the window's top
+ * row) both slots sit at the row's right end whatever the writing direction, the items left of the end items, the rest
+ * of the row the app's.
  * Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
 
 .bar {
@@ -26,6 +28,21 @@
 /* The chrome's end items at the row's end. */
 .slot[data-title-bar-slot="end"] {
 	margin-inline-start: auto;
+}
+
+/* In the row's form, the end items keep to the end, the items packed beside them. */
+.bar[data-top-bar="row"] {
+	justify-content: flex-end;
+}
+
+.bar[data-top-bar="row"] > .slot[data-title-bar-slot="end"] {
+	margin-inline-start: 0;
+}
+
+/* Right to left too, the slots keep to the window's right edge in the same order: the room the app keeps clear for them
+ * is on the right (`--title-row-end`, physical as the titlebar area). */
+.bar[data-top-bar="row"]:dir(rtl) {
+	flex-direction: row-reverse;
 }
 
 /* The page's items: laid out as the slot's own children. */

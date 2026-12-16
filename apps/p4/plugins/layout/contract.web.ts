@@ -99,7 +99,8 @@ export type PaneDropAt = { readonly paneGroup: PaneGroupId; readonly edge: PaneE
  * person chose another pane, by its tab or by a press in it, `PaneFocus`), the panes the person closes (`onClose`: by
  * ×, middle click or the close menu; the host closes them with `closePanes` and replaces its address when the focus
  * moved), where the host accepts them, drops from outside the layout (`onExternalDrop`, a payload
- * `startPaneDrag` began), and what the host shows at a group's end (`groupEnd`).
+ * `startPaneDrag` began), what the host shows at a group's end (`groupEnd`), and whether its top bands draw in the
+ * window's title row (`titleRow`).
  */
 export type PaneLayoutProps = {
 	readonly panes: readonly Pane[];
@@ -114,6 +115,15 @@ export type PaneLayoutProps = {
 	 * group); on a phone the shown pane's group's, after the chips. Left out, or `null` for a group: nothing.
 	 */
 	readonly groupEnd?: (paneGroup: PaneGroupId) => ReactNode;
+	/**
+	 * Its top bands draw in the window's title row: only the page's top view's layout, in an app with `frame: "shared"`
+	 * (`appView`). A top band is the band of a group at the layout's top edge (the first shown child of every stacked
+	 * split on its way from the root, or the zoomed group); it takes the row's height, keeps clear of the window's
+	 * controls and the chrome's items, and the window drags from its empty parts. Where that leaves its group too little
+	 * room, the band draws below the row instead, under an empty strip of the row's height. From 48rem only: the chips
+	 * ignore it.
+	 */
+	readonly titleRow?: true;
 };
 
 /**

@@ -17,6 +17,16 @@
 // tab still mounts the other, and unmounts the one left but where the host keeps it mounted (`Pane.keepMounted`): its
 // element stays in the group's body, hidden and never moved there, so its view keeps its state (an iframe its
 // document). The divider, the preview and the ghost's placement are design tokens over plain elements (not in Elanor).
+//
+// With `titleRow` the top groups' bands draw in the window's title row (`TabBar`'s `topBand`). A top group is one at
+// the layout's top edge: the first shown child of every stacked split on its way from the root (a zoomed group, shown
+// alone, is one too). A top band's padding keeps it clear of the window's controls and the chrome's items, from its
+// group's edges in the viewport (never the band's own, which its padding would move), which one observer per layout
+// writes on the band as the layout or a top group resizes; the same observer watches each band's probe, the row's free
+// span over its group less the least a band needs there, and draws the band below the row where it is empty. The row's
+// own measures (`--title-row-*`, the chrome's) change through CSS alone, and the probe with them. A stacked split's
+// first child keeps a top band's room (pane-splits.module.css), so the next band never starts in the row. A pane's
+// body takes the row's measures away, so nothing in a pane, a nested layout included, reads the row.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/p4/v1/web";
@@ -29,6 +39,7 @@ import {
 import {
 	Fragment,
 	type PointerEvent as ReactPointerEvent,
+	type RefCallback,
 	type RefObject,
 	useEffect,
 	useLayoutEffect,
@@ -85,6 +96,8 @@ type Shared = {
 	readonly follow: typeof followDrag;
 	/** The zoomed group, where it shows: drawn alone, the others kept mounted out of sight. */
 	readonly zoomed: PaneGroupId | undefined;
+	/** With the layout's `titleRow`, the ref of a top band's probe (`useTopBands`); without it, `undefined`. */
+	readonly topBand: RefCallback<HTMLElement> | undefined;
 };
 
 /** The split form of the layout, `root` being the layout's root element (its drops' scope). */
@@ -101,6 +114,8 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 	// The divider drag's edit, shown applied to the host's tree as it is at each render until the drag ends.
 	const [resized, setResized] = useState<ResizeEdit | undefined>(undefined);
 	const follow = useFollow();
+	const splits = useRef<HTMLDivElement>(null);
+	const topBand = useTopBands(splits, props.titleRow === true);
 	const { root } = props;
 	const accepts = props.onExternalDrop !== undefined;
 	useEffect(() => {
@@ -175,17 +190,19 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 		resizing: setResized,
 		follow,
 		zoomed,
+		topBand,
 	};
 	return (
 		<div
 			className={styles.root}
 			data-dragging={drag === undefined ? undefined : ""}
 			data-zoomed={zoomed === undefined ? undefined : ""}
+			ref={splits}
 		>
 			{/* A tree with no tab at all is its one empty group (an outside drop may land there); one whose panes are all
 			hidden draws nothing. */}
 			{shows(tree, panes) || (tree.kind === "group" && tree.tabs.length === 0) ? (
-				<NodeView node={tree} path={[]} shared={shared} />
+				<NodeView node={tree} path={[]} shared={shared} top />
 			) : null}
 			{/* After the tree: a group's body holds its panes' elements before the panes' own effects run. */}
 			{mounted.map((id) =>
@@ -218,6 +235,90 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 }
 
 const NONE = { target: undefined, ghost: undefined } as const;
+
+/** A top band's elements: its probe (tab-bar.tsx), the band, its parent, and its group, the band's parent. */
+type TopBand = { readonly probe: HTMLElement; readonly band: HTMLElement; readonly group: HTMLElement };
+
+/**
+ * With `titleRow`, the ref of each top band's probe (else `undefined`): for as long as the band is one, its group's
+ * edges in the viewport (`--band-left` from the viewport's left, `--band-right` from its right), which its clearance in
+ * the title row reads (tab-bar.module.css), and its place (`data-title-row`: `in` the row where its probe has a width,
+ * else `below` it) are written on it whenever the layout (`splits`, its root), a top group or a probe resizes; gone
+ * once it is no longer one. One observer for all of them, made once the layout is laid out; a band met before then is
+ * observed as it is made.
+ */
+function useTopBands(
+	splits: RefObject<HTMLDivElement | null>,
+	titleRow: boolean,
+): RefCallback<HTMLElement> | undefined {
+	const [bands] = useState(() => new Set<TopBand>());
+	const observer = useRef<ResizeObserver | undefined>(undefined);
+	// A layout effect: the observer's first measure lands before the first paint, so no band is drawn once under the
+	// window's controls. The splits' own root, not the layout's: a parent's ref is not set yet when this runs.
+	useLayoutEffect(() => {
+		if (!titleRow) return;
+		const resized = new ResizeObserver(() => placeBands(bands));
+		resized.observe(splits.current!);
+		for (const top of bands) observeBand(resized, top);
+		observer.current = resized;
+		return () => {
+			resized.disconnect();
+			observer.current = undefined;
+		};
+	}, [splits, titleRow, bands]);
+	// One function for the layout's life: a probe's ref that changed would leave and join again at every render. It
+	// answers its cleanup, so React never calls it with `null`.
+	const [join] = useState(() => (probe: HTMLElement) => {
+		const band = probe.parentElement!;
+		const top: TopBand = { probe, band, group: band.parentElement! };
+		bands.add(top);
+		if (observer.current !== undefined) observeBand(observer.current, top);
+		return () => {
+			bands.delete(top);
+			observer.current?.unobserve(top.group);
+			observer.current?.unobserve(probe);
+			band.style.removeProperty("--band-left");
+			band.style.removeProperty("--band-right");
+			band.removeAttribute("data-title-row");
+		};
+	});
+	return titleRow ? join : undefined;
+}
+
+/**
+ * Observes a top band's group and probe. Neither one's size follows what is written on the band: the group's is its
+ * split's share, and the probe's the row's free span over the group, the same in and below the row.
+ */
+function observeBand(observer: ResizeObserver, top: TopBand): void {
+	observer.observe(top.group);
+	observer.observe(top.probe);
+}
+
+/**
+ * Writes each of `bands`' group's edges in the viewport and its place (`useTopBands`), all measured first, then written
+ * where changed. A probe may be measured before the edges it follows are written: its resize then calls the observer
+ * again in the same frame (it lies deeper than a group and the layout), so the place is right before the band paints.
+ */
+function placeBands(bands: ReadonlySet<TopBand>): void {
+	const width = document.documentElement.clientWidth;
+	const measured = [...bands].map((top) => ({
+		top,
+		group: top.group.getBoundingClientRect(),
+		fits: top.probe.getBoundingClientRect().width > 0,
+	}));
+	for (const { top, group, fits } of measured) {
+		setLength(top.band, "--band-left", group.left);
+		setLength(top.band, "--band-right", width - group.right);
+		const place = fits ? "in" : "below";
+		if (top.band.getAttribute("data-title-row") !== place) top.band.setAttribute("data-title-row", place);
+	}
+}
+
+/** Sets `element`'s custom property `name` to `px` pixels where its text changes: each write restyles the band. */
+function setLength(element: HTMLElement, name: string, px: number): void {
+	const text = `${px}px`;
+	if (element.style.getPropertyValue(name) !== text) element.style.setProperty(name, text);
+}
 
 /**
  * `followDrag` for drags this layout begins: each drag's detach is kept while it runs, and every one still running is
@@ -320,13 +421,18 @@ function dropEdit(tree: PaneNode, pane: PaneId, target: DropTarget): PaneEdit | 
 	return { kind: "move", pane, paneGroup, before: null };
 }
 
-/** A node of the tree that shows: a split, or a group. */
-function NodeView(props: { readonly node: PaneNode; readonly path: readonly number[]; readonly shared: Shared }) {
-	const { node } = props;
+/** A node of the tree that shows: a split, or a group; `top`: its top edge is the layout's. */
+function NodeView(props: {
+	readonly node: PaneNode;
+	readonly path: readonly number[];
+	readonly shared: Shared;
+	readonly top: boolean;
+}) {
+	const { node, top } = props;
 	return node.kind === "group" ? (
-		<GroupView group={node} shared={props.shared} />
+		<GroupView group={node} shared={props.shared} top={top} />
 	) : (
-		<SplitView path={props.path} shared={props.shared} split={node} />
+		<SplitView path={props.path} shared={props.shared} split={node} top={top} />
 	);
 }
 
@@ -334,7 +440,12 @@ function NodeView(props: { readonly node: PaneNode; readonly path: readonly numb
  * A split: the children that show with their shares (one that doesn't takes no room), a divider between each two shown
  * neighbours.
  */
-function SplitView(props: { readonly split: PaneSplit; readonly path: readonly number[]; readonly shared: Shared }) {
+function SplitView(props: {
+	readonly split: PaneSplit;
+	readonly path: readonly number[];
+	readonly shared: Shared;
+	readonly top: boolean;
+}) {
 	const { split, path, shared } = props;
 	const shown = split.children.flatMap((child, index) => (shows(child, shared.panes) ? [index] : []));
 	// The shown children's room: each is drawn at its share of it (grow factors under 1 in all would leave the rest of
@@ -348,6 +459,11 @@ function SplitView(props: { readonly split: PaneSplit; readonly path: readonly n
 				// Zoomed: the child holding the zoomed group takes the whole split, the others stay mounted out of sight
 				// (their views keep their state) and no divider shows.
 				const out = zoomed !== undefined && !groupsOf(child).some((group) => group.paneGroup === zoomed);
+				// The split's top edge is every child's side by side, the first shown child's stacked, and zoomed the one
+				// shown alone.
+				const top = props.top && !out && (split.direction === "row" || zoomed !== undefined || at === 0);
+				// A top child keeps a top band's room where the layout draws them in the row (pane-splits.module.css).
+				const keepsBand = top && shared.topBand !== undefined;
 				return (
 					// A child keeps its identity by its first group while the tree around it changes.
 					<Fragment key={groupsOf(child)[0]!.paneGroup}>
@@ -364,6 +480,7 @@ function SplitView(props: { readonly split: PaneSplit; readonly path: readonly n
 						<div
 							className={styles.cell}
 							data-share={split.sizes[index]!.toFixed(3)}
+							data-top-band={keepsBand ? "" : undefined}
 							style={
 								zoomed === undefined
 									? { flexGrow: split.sizes[index]! / room }
@@ -372,7 +489,7 @@ function SplitView(props: { readonly split: PaneSplit; readonly path: readonly n
 										: { flexGrow: 1 }
 							}
 						>
-							<NodeView node={child} path={[...path, index]} shared={shared} />
+							<NodeView node={child} path={[...path, index]} shared={shared} top={top} />
 						</div>
 					</Fragment>
 				);
@@ -512,8 +629,11 @@ const FOCUSABLE = [
  */
 const pressed = new WeakMap<Event, (() => void)[]>();
 
-/** A group: its band of tabs, its active pane's header and body, the drop's preview while something is dragged over. */
-function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }) {
+/**
+ * A group: its band of tabs (a top band where the layout draws its top bands in the window's title row and `top`, its
+ * top edge being the layout's), its active pane's header and body, the drop's preview while something is dragged over.
+ */
+function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared; readonly top: boolean }) {
 	const { group, shared } = props;
 	const target = shared.target?.paneGroup === group.paneGroup ? shared.target : undefined;
 	const activePane = shownActive(group, shared.panes);
@@ -627,6 +747,7 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 				onKeep={(pane) => shared.latest.current.onChange({ kind: "keep", pane })}
 				onShow={show}
 				panes={shared.panes}
+				topBand={props.top ? shared.topBand : undefined}
 			/>
 			{active?.header === undefined ? null : (
 				// Keyed by its pane: another pane's header is another mount, so no header's state reaches the next pane.

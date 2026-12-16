@@ -3,10 +3,13 @@
 // inert), so what it holds, its folds and its scroll position wait for its return and reopening sends nothing. The
 // phone drawer is a sheet, so Back closes it before leaving the screen. The app's one title bar item is ☰ on a phone,
 // where the rail has no room beside the main area; on a desktop the sidebar's collapse control is in its foot.
+// On a desktop the app shares the window's title row with the chrome (`frame: "shared"`): the chrome lays only its
+// items over the row's end, a session's top bands of tabs rise into it, and the rail and every other screen keep its
+// room empty, the window dragging from it (`TitleRowSpacer`).
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
-import { MenuIcon, useMessages, useNarrowViewport, usePageSlot, useSheet } from "@earendil-works/p4/v1/web";
+import { MenuIcon, PiMark, useMessages, useNarrowViewport, usePageSlot, useSheet } from "@earendil-works/p4/v1/web";
 import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
@@ -157,6 +160,14 @@ function DesktopSidebar({
 				render={<aside aria-label={t("rail")} data-coding-sidebar="" ref={sidebar} />}
 				style={width.width === undefined ? undefined : ({ "--rail-width": `${width.width}px` } as CSSProperties)}
 			>
+				{/* The rail's background reaches the window's top; its content starts below the title row, where the host's
+				    controls sit over the rail, and the compact rail scrolls below it (coding.module.css). */}
+				<TitleRowSpacer>
+					{/* Pi's mark starts the rail in a browser's page; an app's window keeps the room for its own controls. */}
+					<span className={styles.railMark}>
+						<PiMark size={22} />
+					</span>
+				</TitleRowSpacer>
 				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
 					    scroll position for its return. */}
 				<div className={styles.railContent}>
@@ -199,5 +210,40 @@ function DesktopSidebar({
 				/>
 			)}
 		</>
+	);
+}
+
+/** A screen of the main area: below the window's title row, inset from the frame's edges as the chrome insets a view. */
+export function Inset({ children }: { readonly children: ReactNode }) {
+	return (
+		<BelowTitleRow>
+			<div className={styles.inset}>{children}</div>
+		</BelowTitleRow>
+	);
+}
+
+/**
+ * What the main area shows below the window's title row, drawn as it is: a screen (`Inset`), or a state said in place
+ * of one (loading, refused, failed), which keeps its own look, on a phone too.
+ */
+export function BelowTitleRow({ children }: { readonly children: ReactNode }) {
+	return (
+		<div className={styles.belowTitleRow}>
+			<TitleRowSpacer />
+			{children}
+		</div>
+	);
+}
+
+/**
+ * The window's title row's room at the top of a screen or the rail, holding no control (the rail's: Pi's mark, in a
+ * browser's page), and the window drags from it. An element of its own, since `--app-region` inherits: marking the
+ * screen would make its content drag. No room where the chrome draws its own bar (a phone): then it publishes no row.
+ */
+function TitleRowSpacer({ children }: { readonly children?: ReactNode }) {
+	return (
+		<div className={styles.titleRow} data-coding-title-row="">
+			{children}
+		</div>
 	);
 }

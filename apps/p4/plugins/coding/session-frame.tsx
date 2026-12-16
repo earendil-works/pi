@@ -6,7 +6,9 @@
 //
 // Placed by another app (`PlacedSessionFrame`), it keeps its focused view and conversation in its own state, never the
 // address: no history step, Back is the placing app's; there it has a header of its own (`SessionHeader`), which the
-// coding app's own session screen has not: the window's title bar names no screen and the rail shows where it is.
+// coding app's own session screen has not: the window's title bar names no screen and the rail shows where it is. On a
+// desktop the app's own screen draws its area's top bands of tabs in the window's title row (`titleRow`), a placed
+// frame never.
 
 import { Notice, Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -43,7 +45,8 @@ import {
 	TranscriptDock,
 	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { BelowTitleRow } from "./app-frame.tsx";
 import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts";
 import { Areas, areaPart, type StoredArea } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
@@ -116,16 +119,49 @@ export function RoutedSessionFrame({
 	useEffect(() => {
 		if (denied) remove();
 	}, [denied, remove]);
-	if (denied) return <NotAvailable />;
-	if (held.kind === "failed") return <ErrorLine text={held.error} />;
+	if (denied)
+		return (
+			<FrameState>
+				<NotAvailable />
+			</FrameState>
+		);
+	if (held.kind === "failed")
+		return (
+			<FrameState>
+				<ErrorLine text={held.error} />
+			</FrameState>
+		);
 	// The session's agent thing refused or failed: no conversation to show, said so instead of loading for good.
-	if (mainHold.kind === "unavailable") return <NotAvailable />;
-	if (mainHold.kind === "failed") return <ErrorLine text={mainHold.error} />;
+	if (mainHold.kind === "unavailable")
+		return (
+			<FrameState>
+				<NotAvailable />
+			</FrameState>
+		);
+	if (mainHold.kind === "failed")
+		return (
+			<FrameState>
+				<ErrorLine text={mainHold.error} />
+			</FrameState>
+		);
 	// Wait for the main key before a reveal, so the first frame uses the conversation's current role.
-	if (parts === undefined || (reveal && mainHold.kind === "loading")) return <Skeleton data-coding-frame-loading="" />;
+	if (parts === undefined || (reveal && mainHold.kind === "loading"))
+		return (
+			<FrameState>
+				<Skeleton data-coding-frame-loading="" />
+			</FrameState>
+		);
 	return (
 		<FrameBody area={area} bound={bound} key={frame.key} main={main} parts={parts} route={route} session={session} />
 	);
+}
+
+/**
+ * What the frame draws in place of its session (loading, refused, failed), as it is: in the coding app below the
+ * window's title row (only a session's bands of tabs rise into it); placed, in the placing app's pane alone.
+ */
+function FrameState({ children }: { readonly children: ReactNode }) {
+	return useContext(FramePlace) === "placed" ? children : <BelowTitleRow>{children}</BelowTitleRow>;
 }
 
 /** The conversation the app's route binds the session view to: a subagent's, else `null` (the main one). */
@@ -255,6 +291,7 @@ function FrameBody({
 						moves={moves}
 						session={session}
 						stripEnd={thingsButton}
+						titleRow={placed ? undefined : true}
 						transcript={conversation}
 					/>
 					<SessionPlaceCommands session={session} />

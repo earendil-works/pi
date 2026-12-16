@@ -60,12 +60,15 @@ export type AppView<R = undefined> = (
 	readonly icon: ComponentType;
 	readonly listed?: boolean;
 	/**
-	 * How the page's frame (the title bar with the statuses and the account) goes with the app: `"app"`, the app decides
+	 * How the page's frame (the title bar with the statuses and the account) goes with the app. `"app"`: the app decides
 	 * whether the frame shows, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, and until its first call
-	 * the frame stays hidden (a reader the app keeps in never sees it flash). Without it the frame shows above the app as
-	 * always.
+	 * the frame stays hidden (a reader the app keeps in never sees it flash). `"shared"`: on a desktop, while the app's
+	 * view has not failed, the bar shares the window's top row with the app's top: the chrome draws no row of its own,
+	 * only its items at the row's end; the app draws the row's background and keeps clear of them and of the host's
+	 * controls, by the frame's `--title-row-block-size`, `--title-row-start` and `--title-row-end` (absent otherwise); on
+	 * a phone the bar as always. Without it the frame shows above the app as always.
 	 */
-	readonly frame?: "app";
+	readonly frame?: "app" | "shared";
 };
 
 /** What the page hands a registered app: `AppProps` with its route erased (`ErasedRoute`), as its shape is. */
@@ -81,7 +84,7 @@ export type RegisteredApp = {
 	/** Its piece showing the focus's Settings face (`AppView.settingsPiece` formatted), if it has one. */
 	readonly settingsPiece: readonly string[] | undefined;
 	readonly listed: boolean;
-	readonly frame: "app" | undefined;
+	readonly frame: "app" | "shared" | undefined;
 };
 
 /**

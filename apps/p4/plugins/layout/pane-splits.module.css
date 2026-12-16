@@ -27,6 +27,14 @@
 	min-width: 0;
 }
 
+/* A stacked split's first child holding top bands in the window's title row (`data-top-band`, the layout's `titleRow`)
+   is never shorter than such a band, so the next band never starts in the row: twice the row's height, a top band's
+   in either place (in the row, the row's; below it, the row's and its own, never taller than the row, which is at least
+   a control's height). Outside the row's form: no least height, as any. */
+.split[data-direction="column"] > .cell[data-top-band] {
+	min-height: calc(2 * var(--title-row-block-size, 0px));
+}
+
 .divider {
 	background: var(--semantic-color-border-secondary);
 	flex: none;
@@ -103,8 +111,14 @@
 	display: none;
 }
 
-/* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. */
+/* A pane's body is the query container of the view in it: a view's `@container` rule follows its pane's width. It takes
+   the window's title row's measures away (the chrome's, in its row form; `initial`: every reader's fallback), so
+   nothing in a pane reads the row: a layout or an app's screen placed there lies below it. */
 .body {
+	--title-row-block-size: initial;
+	--title-row-end: initial;
+	--title-row-start: initial;
+
 	container-type: inline-size;
 	flex: 1;
 	min-height: 0;

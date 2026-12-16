@@ -1,5 +1,7 @@
 // The host's values as CSS custom properties on `:root`, named after the environment variables they stand in for
-// (`--safe-area-inset-*`, `--titlebar-area-*`): no app's web view reports safe areas or a titlebar area itself.
+// (`--safe-area-inset-*`, `--titlebar-area-*`): no app's web view reports safe areas or a titlebar area itself. Beside
+// them `--host-bridge: on` says the page is in a host's window, for a look only a browser's page has (a style query:
+// `@container style(--host-bridge: on)`).
 // A reload of the plugin leaves them for the next code's `hello`, so the layout does not jump; a removal takes them
 // off.
 //
@@ -20,6 +22,7 @@ const PROPERTIES: ReadonlyArray<readonly [string, (values: Values) => string]> =
 	["--titlebar-area-y", (values) => `${values.titlebarArea.y}px`],
 	["--titlebar-area-width", titlebarAreaWidth],
 	["--titlebar-area-height", (values) => `${values.titlebarArea.height}px`],
+	["--host-bridge", () => "on"],
 ];
 
 /** Sets the properties to `values`; one whose text stays the same changes nothing on the page. */
