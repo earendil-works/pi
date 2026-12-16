@@ -336,7 +336,8 @@ folder holds the cases' times. To find the slowest files, sort the run's output 
 
 ```sh
 npm test -- test/skeleton.test.ts
-npm test -- test/skeleton.test.ts --name 'a worker starts' --node-arg=--cpu-prof
+npm test -- test/skeleton.test.ts --name 'a worker starts' --node-arg=--cpu-prof --node-arg=--cpu-prof-dir=<a folder outside the checkout>
+npm test -- --no-page > run.log
 grep -E '\.test\.ts(\.slow)? \([0-9.]+ s' run.log | sort -t '(' -k2,2nr | head
 ```
 
