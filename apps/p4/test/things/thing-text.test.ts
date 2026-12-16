@@ -1,7 +1,8 @@
 // A shared text per thing on a server (`thing-text.ts`, `text-source.ts`, `text-session.ts`; target §4 "A text per
 // thing"): people typing at once through real holds converge on the owner's text, their editors patched with the change
 // sets they're handed; an agent's replacement racing a person's typing keeps both; a source's outside change merges
-// with typing; an agent's edit shows as its cursor, named by its session, and fades; a reader sees cursors and edits
+// with typing; an agent's edit shows as its cursor, by its session (each page names it for its reader), and fades; a
+// person's server edit and an outside change show none; a reader sees cursors and edits
 // nothing; a client's number belongs to its caller; the log is checkpointed into the snapshot and a joiner still
 // converges; a fold makes the ids anew while people type; the text survives its owner and the plugin's reload; deleting a thing
 // retires its text; a batch of typing costs tens of bytes on the wire whatever the text's length; the owner's state
@@ -16,6 +17,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	int,
+	invalid,
 	isChordError,
 	method,
 	obj,
@@ -277,9 +279,10 @@ describe("people typing at once", () => {
 		});
 	});
 
-	it("shows an agent's edit as its cursor, named by its session, until it fades", async () => {
+	it("shows an agent's edit as its cursor, by its session, until it fades", async () => {
 		const thing = await padOfBoth();
 		const agent = await agentOn(thing, "Research");
+		assert.ok(agent.kind === "worker");
 		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
 			const editor = await editorOn(ref, ctx);
 			await k.holding(agent, k.pi, thing, (held, actx) =>
@@ -288,8 +291,8 @@ describe("people typing at once", () => {
 			await eventually(() => editor.cursors.length === 1, Boolean);
 			// The replaced range selected, where the agent wrote: its insert's characters.
 			assert.deepEqual(
-				editor.cursors.map(({ name, anchor, head, agent }) => ({ name, anchor, head, agent })),
-				[{ name: "Research", anchor: 0, head: "seeded by an agent".length, agent: true }],
+				editor.cursors.map(({ client: _, ...cursor }) => cursor),
+				[{ kind: "agent", session: agent.session, anchor: 0, head: "seeded by an agent".length }],
 			);
 			const shown = Date.now();
 			await eventually(() => editor.cursors.length === 0, Boolean);
@@ -327,8 +330,8 @@ describe("who edits and who is shown", () => {
 			reader.session.select(2, 4);
 			await eventually(() => writer.cursors.length === 1, Boolean);
 			assert.deepEqual(
-				writer.cursors.map(({ name, anchor, head }) => ({ name, anchor, head })),
-				[{ name: "Leo", anchor: 2, head: 4 }],
+				writer.cursors.map(({ client: _, ...cursor }) => cursor),
+				[{ kind: "person", name: "Leo", anchor: 2, head: 4 }],
 			);
 			await reader.session.close();
 			await eventually(() => writer.cursors.length === 0, Boolean);
@@ -744,7 +747,7 @@ describe("retries, folds and leaving (Astra's probes)", () => {
 			);
 			await k.holding(agent, k.pi, thing, (held, actx) => held.replace!({ edits }, actx));
 			assert.notEqual(ref.text!.value.lineage, old);
-			await eventually(() => b.session.cursors().filter((cursor) => !cursor.agent).length === 1, Boolean);
+			await eventually(() => b.session.cursors().filter((cursor) => cursor.kind === "person").length === 1, Boolean);
 		});
 	});
 });
@@ -983,6 +986,252 @@ describe("a present writer forgotten by the members' bound", () => {
 				{ flush, owner, editor: e.doc.toString(), session: e.session.text.toString(), refused: e.refused.length },
 				{ flush: "done", owner: "seeded!", editor: "seeded!", session: "seeded!", refused: 0 },
 			);
+		});
+	});
+});
+
+describe("an agent's cursor and hidden names", () => {
+	it("carries the agent's session, never a name read for the writer: each page names it as its reader may see it", async () => {
+		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
+		assert.ok(agent.kind === "worker");
+		await k.role(agent.session, agent.session, { kind: "person", person: ann.person }, "none");
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const editor = await editorOn(ref, ctx);
+			await k.holding(agent, k.pi, thing, (held, c) => held.replace!({ edits: [{ old: "seeded", new: "new" }] }, c));
+			await eventually(() => editor.cursors.some((cursor) => cursor.kind === "agent"), Boolean);
+			const cursor = editor.cursors.find((shown) => shown.kind === "agent");
+			assert.deepEqual(
+				cursor === undefined ? undefined : { kind: cursor.kind, session: cursor.session, named: "name" in cursor },
+				{ kind: "agent", session: agent.session, named: false },
+				"no name the reader may not see travels with it",
+			);
+		});
+	});
+
+	it("shows no cursor for a person's server edit or an outside change", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const heard: unknown[] = [];
+			const sub = await ref.textCursors!.on(({ value }) => void heard.push(value), ctx);
+			await ref.replace!({ edits: [{ old: "seeded", new: "replaced" }] }, ctx);
+			await eventually(() => OUTSIDE.has(thing), Boolean);
+			await OUTSIDE.get(thing)!.setText("from disk", ctx);
+			await new Promise((resolve) => setImmediate(resolve));
+			sub.stop();
+			assert.deepEqual(heard, []);
+		});
+	});
+});
+
+describe("a session's close and failures", () => {
+	it("calls nobody after its close for a cursor heard while it drained", async (t) => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const gate = Promise.withResolvers<void>();
+			let calls = 0;
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					select: (args, c) => ref.textSelect!(args, c),
+					open: (args, c) => ref.textOpen!(args, c),
+					edit: async (args, c) => {
+						await gate.promise;
+						return ref.textEdit!(args, c);
+					},
+				},
+				{
+					changes() {},
+					refused() {},
+					cursors() {
+						calls++;
+					},
+				},
+				() => () => {},
+				ctx,
+			);
+			t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+			const other = await ref.textOpen!({}, ctx);
+			session.edit(ChangeSet.of({ from: 0, insert: "!" }, 6));
+			const closing = session.close();
+			await ref.textSelect!(
+				{ client: other.client, lineage: other.snapshot.lineage, selection: [null, 0, null, 0] },
+				ctx,
+			);
+			gate.resolve();
+			await closing;
+			const atClose = calls;
+			t.mock.timers.tick(CURSOR_GONE_MS + 1);
+			assert.equal(calls, atClose, "timer still called after close");
+		});
+	});
+	it("drains a whole paste at its close without animation frames, a batch right after each answer", async (t) => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const reopened = Promise.withResolvers<void>();
+			let sends = 0;
+			// A hidden tab: animation frames are suspended. Only flush/close can push the edits through.
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					select: (args, c) => ref.textSelect!(args, c),
+					open: async (args, c) => {
+						const result = await ref.textOpen!(args, c);
+						if (args.client !== undefined) reopened.resolve();
+						return result;
+					},
+					edit: (args, c) => {
+						sends++;
+						return ref.textEdit!(args, c);
+					},
+				},
+				undefined,
+				() => () => {},
+				ctx,
+			);
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const paste = `${"x".repeat(256 * 1024)}!`;
+			session.edit(ChangeSet.of({ from: 6, insert: paste }, 6));
+			const closing = session.close();
+			// The large batch checkpointed. Let the session process the snapshot; if the next batch has started,
+			// let the owner finish it. Otherwise expire the drain: no animation frame will come.
+			await reopened.promise;
+			await new Promise((resolve) => setImmediate(resolve));
+			if (sends < 2) t.mock.timers.tick(10001);
+			await closing;
+			assert.deepEqual({ sends, end: (await textNow(ref, ctx)).slice(-1) }, { sends: 2, end: "!" });
+		});
+	});
+	it("ends a clean close whose last leave gets no answer, within its bound", async (t) => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const leave = Promise.withResolvers<null>(),
+				started = Promise.withResolvers<void>();
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					select: () => {
+						started.resolve();
+						return leave.promise;
+					},
+					open: (args, c) => ref.textOpen!(args, c),
+				},
+				undefined,
+				() => () => {},
+				ctx,
+			);
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			let released = false;
+			const closing = session.close().finally(() => {
+				released = true;
+			});
+			try {
+				await started.promise;
+				t.mock.timers.tick(120001);
+				await new Promise((resolve) => setImmediate(resolve));
+				assert.equal(released, true, "still held after two minutes offline");
+			} finally {
+				leave.resolve(null);
+				await closing;
+			}
+		});
+	});
+	it("reads the snapshot a log gap asked for while an edit was out, once that edit's call failed", async (t) => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const answer = Promise.withResolvers<never>();
+			let reopens = 0;
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					select: (args, c) => ref.textSelect!(args, c),
+					open: (args, c) => {
+						if (args.client !== undefined) reopens++;
+						return ref.textOpen!(args, c);
+					},
+					edit: () => answer.promise,
+				},
+				undefined,
+				() => () => {},
+				ctx,
+			);
+			session.edit(ChangeSet.of({ from: 6, insert: "!" }, 6));
+			void session.flush().catch(() => {});
+			await ref.replace!({ edits: [{ old: "seeded", new: "x".repeat(80000) }] }, ctx);
+			assert.ok(ref.text!.value.first > 0);
+			answer.reject(new Error("lost answer"));
+			await new Promise((resolve) => setImmediate(resolve));
+			const readsAfterFailure = reopens;
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			const closing = session.close();
+			t.mock.timers.tick(10001);
+			await closing;
+			assert.equal(readsAfterFailure, 1, "the earlier log gap still needs a snapshot");
+		});
+	});
+});
+
+describe("what the owner has, beside what is shown", () => {
+	it("tells the followers when an own row arrives, also when nothing shown changes", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const editor = await editorOn(ref, ctx);
+			let told = 0;
+			editor.session.follow(() => told++);
+			type(editor, 6, 6, "!");
+			const typed = editor.session.anchor(6, 7);
+			assert.equal(told, 1, "told of the own edit");
+			assert.equal(editor.session.committedRangeOf(typed).kind, "lost", "no owner's character yet");
+			await eventually(() => told === 2, Boolean);
+			assert.deepEqual(editor.session.committedRangeOf(typed), { kind: "range", from: 6, to: 7, anchor: typed });
+			await editor.session.close();
+		});
+	});
+
+	it("keeps a refused own delete's stretch the owner's: deleted only as shown while held, a range again after", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const gate = Promise.withResolvers<void>();
+			const refusals: unknown[] = [];
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					select: (args, c) => ref.textSelect!(args, c),
+					open: (args, c) => ref.textOpen!(args, c),
+					edit: async () => {
+						await gate.promise;
+						throw invalid("args", "text: refused");
+					},
+				},
+				{ changes() {}, cursors() {}, refused: (error) => refusals.push(error) },
+				(fn) => {
+					const at = setImmediate(fn);
+					return () => clearImmediate(at);
+				},
+				ctx,
+			);
+			const seed = session.anchor(0, 4);
+			const range = { kind: "range", from: 0, to: 4, anchor: seed };
+			session.edit(ChangeSet.of({ from: 0, to: 6 }, 6));
+			assert.deepEqual(session.rangeOf(seed), { kind: "deleted" });
+			assert.deepEqual(session.committedRangeOf(seed), range);
+			await new Promise((resolve) => setImmediate(resolve));
+			assert.deepEqual(session.committedRangeOf(seed), range, "while the batch is out");
+			gate.resolve();
+			await eventually(() => refusals.length === 1, Boolean);
+			assert.deepEqual([session.rangeOf(seed), session.committedRangeOf(seed)], [range, range]);
+			assert.equal(session.text.toString(), "seeded");
+			await session.close();
 		});
 	});
 });

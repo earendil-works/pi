@@ -4,13 +4,13 @@
 // this module only moves things between the editor, the client and the owner, and decides when.
 //
 // When: the editor's edits are taken at once (they show at once) and sent once per `schedule` tick (an animation frame
-// on the page: typing within a frame is one batch), at most one batch out; the next goes when the answer comes. A
-// batch whose call failed (the link went, the owner restarted) goes again when the next log value arrives, which is
-// when the link is back: no timers. Cursors: the own one is sent at most once per tick, when it moved, and at once
-// after a fold (its ids made anew); a cursor not heard from for `CURSOR_GONE_MS` is dropped (an agent's after
-// `AGENT_CURSOR_MS`: it shows where an edit just wrote), and each client sends its cursor again every
-// `CURSOR_AGAIN_MS` while it is open, so a page closed without a word (a crash, a lost link) leaves no cursor behind
-// for long.
+// on the page: typing within a frame is one batch), at most one batch out; the next goes when the answer comes (at once
+// while a `flush` or a close waits for the edits: a hidden tab gives no frames). A batch whose call failed (the link
+// went, the owner restarted) goes again when the next log value arrives, which is when the link is back: no timers.
+// Cursors: the own one is sent at most once per tick, when it moved, and at once after a fold (its ids made anew); a
+// cursor not heard from for `CURSOR_GONE_MS` is dropped (an agent's after `AGENT_CURSOR_MS`: it shows where an edit
+// just wrote), and each client sends its cursor again every `CURSOR_AGAIN_MS` while it is open, so a page closed
+// without a word (a crash, a lost link) leaves no cursor behind for long.
 
 import type { ChangeSet } from "@codemirror/state";
 import {
@@ -26,7 +26,7 @@ import { messages } from "./messages.ts";
 import type { AnchorRange, TextAnchor } from "./text-anchor.ts";
 import { TextClient } from "./text-client.ts";
 import type { TextLog, TextOpened } from "./text-log.ts";
-import type { TextCursor, TextEditArgs, TextEdited, TextSelection } from "./thing-text.ts";
+import type { CursorOwner, TextCursor, TextEditArgs, TextEdited, TextSelection } from "./thing-text.ts";
 
 /** What a session reaches of a text's members, as a holder of the kind's object has them. */
 export type TextPort = {
@@ -43,24 +43,20 @@ export type TextPort = {
 	readonly edit?: (args: TextEditArgs, ctx: Context) => Promise<TextEdited>;
 };
 
-/** Someone else's cursor as an editor draws it: their name, their selection's positions in the text shown, an agent's? */
-export type ShownCursor = {
-	readonly client: number;
-	readonly name: string;
-	readonly anchor: number;
-	readonly head: number;
-	readonly agent: boolean;
-};
+/**
+ * Someone else's cursor as an editor draws it: whose (a person by name; an agent by its session, which the page names
+ * as its reader may see it) and their selection's positions in the text shown.
+ */
+export type ShownCursor = CursorOwner & { readonly client: number; readonly anchor: number; readonly head: number };
 
 /** The own selection's positions in the text shown. */
 type SelectionAt = { readonly anchor: number; readonly head: number };
 
-/** Someone else's cursor as heard: their name, selection, its lineage, whether an agent's, and when it was heard. */
+/** Someone else's cursor as heard: whose, their selection, its lineage, and when it was heard. */
 type Other = {
-	readonly name: string;
+	readonly owner: CursorOwner;
 	readonly selection: TextSelection;
 	readonly lineage: string;
-	readonly agent: boolean;
 	readonly heard: number;
 };
 
@@ -115,8 +111,10 @@ export class TextSession {
 	/** Who waits for the pending edits to be taken (`flush`). */
 	readonly #flushes: { resolve(): void; reject(error: unknown): void }[] = [];
 	#closed = false;
-	/** A close gave up its drain: nothing is sent any more. */
+	/** The session closed (its drain done or given up): nothing is sent any more. */
 	#ended = false;
+	/** Cancels the send queued for the next tick, while one is. */
+	#cancelSend: (() => void) | undefined;
 	#selection: TextSelection | null = null;
 	#sentSelection: TextSelection | null | undefined;
 	readonly #others = new Map<number, Other>();
@@ -158,8 +156,9 @@ export class TextSession {
 
 	/**
 	 * Calls `onChange` after every change of the text shown (the person's own edits, others' rows, a correction, a
-	 * reopen, a fold), beside the editor's listener: a view rendering the text, a list of what is anchored in it.
-	 * Answers the stop.
+	 * reopen, a fold), and when one of this client's own rows arrives (an acknowledgement: what `committedRangeOf`
+	 * answers may change while the text shown doesn't), beside the editor's listener: a view rendering the text, a list
+	 * of what is anchored in it. Answers the stop.
 	 */
 	follow(onChange: () => void): () => void {
 		this.#followers.add(onChange);
@@ -189,8 +188,7 @@ export class TextSession {
 			if (other.lineage !== this.#client.lineage) continue;
 			const anchor = this.#client.positionOf([other.selection[0], other.selection[1]]);
 			const head = this.#client.positionOf([other.selection[2], other.selection[3]]);
-			if (anchor !== undefined && head !== undefined)
-				shown.push({ client, name: other.name, anchor, head, agent: other.agent });
+			if (anchor !== undefined && head !== undefined) shown.push({ ...other.owner, client, anchor, head });
 		}
 		return shown;
 	}
@@ -201,7 +199,7 @@ export class TextSession {
 	 */
 	edit(changes: ChangeSet): ChangeSet | undefined {
 		const correction = this.#client.edit(changes);
-		this.#changed();
+		this.#changed(true);
 		this.#sendSoon();
 		return correction;
 	}
@@ -212,6 +210,14 @@ export class TextSession {
 	 */
 	anchor(from: number, to: number): TextAnchor {
 		return this.#client.anchor(from, to);
+	}
+
+	/**
+	 * Where `anchor` is in the owner's text as this session last received it, its own pending edits left out
+	 * (`TextClient.committedRangeOf`): what a comment sent now may name, and the only word on a deletion that counts.
+	 */
+	committedRangeOf(anchor: TextAnchor): AnchorRange {
+		return this.#client.committedRangeOf(anchor);
 	}
 
 	/**
@@ -257,21 +263,28 @@ export class TextSession {
 		this.#closed = true;
 		this.#cancelSelect?.();
 		clearInterval(this.#again);
-		clearTimeout(this.#fade);
-		const drained = await this.#drained(CLOSE_DRAIN_MS);
+		// No cursor matters any more: none is heard, and no fade is pending.
 		this.#stopCursors?.();
+		clearTimeout(this.#fade);
+		const drained = await within(this.#drained(), CLOSE_DRAIN_MS);
 		this.#stopState?.();
 		await this.#watch?.stop();
 		this.#followers.clear();
+		// Ended either way: no queued send runs any more.
+		this.#ended = true;
+		this.#cancelSend?.();
 		if (!drained) {
-			// Ended: nothing is sent any more, and whoever still waits for the edits hears they were not.
-			this.#ended = true;
+			// Whoever still waits for the edits hears they were not sent.
 			for (const flush of this.#flushes.splice(0)) flush.reject(notSent());
 			return;
 		}
-		await this.#port
-			.select({ lineage: this.#client.lineage, client: this.#client.client, selection: null }, this.#context)
-			.catch(() => null);
+		// Its last word, best effort and bounded too: an owner out of reach keeps the membership, which a reopen confirms.
+		await within(
+			this.#port
+				.select({ lineage: this.#client.lineage, client: this.#client.client, selection: null }, this.#context)
+				.catch(() => null),
+			CLOSE_DRAIN_MS,
+		);
 	}
 
 	async #start(): Promise<void> {
@@ -287,7 +300,7 @@ export class TextSession {
 			if (call.kind !== "value" || call.value.kind !== "live") return;
 			// Back after a drop: what failed meanwhile goes again.
 			if (this.#resync) await this.#resyncNow();
-			else this.#sendSoon();
+			else this.#sendNext();
 		});
 		const subscription = await this.#port.cursors.on(({ value }) => this.#heard(value), this.#context);
 		this.#stopCursors = () => subscription.stop();
@@ -310,10 +323,10 @@ export class TextSession {
 		}
 		if (received.changes !== undefined) this.#listener?.changes(received.changes);
 		if (this.#client.lineage !== lineage) this.#refolded(at, received.changes);
-		if (received.changes !== undefined || this.#client.lineage !== lineage) this.#changed();
+		this.#changed(received.changes !== undefined || received.own || this.#client.lineage !== lineage);
 		this.#settled();
 		// The link is back, or the owner moved on: a batch whose call failed goes again.
-		this.#sendSoon();
+		this.#sendNext();
 	}
 
 	/**
@@ -327,8 +340,9 @@ export class TextSession {
 		this.#listener?.cursors();
 	}
 
-	/** Tells the followers the text shown changed. */
-	#changed(): void {
+	/** Tells the followers, once, when something they follow `changed` (see `follow`). */
+	#changed(changed: boolean): void {
+		if (!changed) return;
 		for (const onChange of this.#followers) onChange();
 	}
 
@@ -357,10 +371,11 @@ export class TextSession {
 	}
 
 	#heard(cursor: TextCursor): void {
+		if (this.#closed) return;
 		if (cursor.client === this.#client.client) return;
-		const { client, name, selection, lineage, agent } = cursor;
+		const { client, selection, lineage } = cursor;
 		if (selection === null) this.#others.delete(client);
-		else this.#others.set(client, { name, selection, lineage, agent, heard: Date.now() });
+		else this.#others.set(client, { owner: ownerOf(cursor), selection, lineage, heard: Date.now() });
 		this.#listener?.cursors();
 		this.#fadeNext();
 	}
@@ -388,32 +403,29 @@ export class TextSession {
 	}
 
 	/**
-	 * Whether every edit went out within `ms`: flushed again after a refusal (a refusal settles one batch, not those after
-	 * it), until nothing is pending or the time is up.
+	 * Resolves once every edit went out (flushed again after a refusal: a refusal settles one batch, not those after it);
+	 * `close` bounds it.
 	 */
-	async #drained(ms: number): Promise<boolean> {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		let over = false;
-		const late = new Promise<void>((resolve) => {
-			timer = setTimeout(() => {
-				over = true;
-				resolve();
-			}, ms);
-		});
-		try {
-			while (this.#client.pending && !over) await Promise.race([this.flush().catch(() => undefined), late]);
-			return !this.#client.pending;
-		} finally {
-			clearTimeout(timer);
-		}
+	async #drained(): Promise<void> {
+		while (this.#client.pending && !this.#ended) await this.flush().catch(() => undefined);
+	}
+
+	/**
+	 * Sends the next batch: at once while someone waits for the edits (`flush`, a close's drain: one batch after the
+	 * other, never waiting on an animation frame a hidden tab doesn't give), else on the next tick (typing coalesced).
+	 */
+	#sendNext(): void {
+		if (this.#flushes.length > 0) void this.#send();
+		else this.#sendSoon();
 	}
 
 	#sendSoon(): void {
 		if (!this.#client.pending || this.#ended) return;
 		if (this.#sendQueued) return;
 		this.#sendQueued = true;
-		this.#schedule(() => {
+		this.#cancelSend = this.#schedule(() => {
 			this.#sendQueued = false;
+			this.#cancelSend = undefined;
 			void this.#send();
 		});
 	}
@@ -440,21 +452,21 @@ export class TextSession {
 			// Refused for good: an edit the owner won't take (past the text's bound), or Write withdrawn meanwhile.
 			if (isChordError(error) && (error.code === "invalid" || error.code === "forbidden")) {
 				const changes = this.#client.refused(batch.seq);
-				if (changes !== undefined) {
-					this.#listener?.changes(changes);
-					this.#changed();
-				}
+				if (changes !== undefined) this.#listener?.changes(changes);
+				this.#changed(changes !== undefined);
 				this.#listener?.refused(error);
 				for (const flush of this.#flushes.splice(0)) flush.reject(error);
 			} else {
-				// Sent again with the next log value, once the link is back.
+				// Sent again with the next log value, once the link is back. A reopen asked for while it was out goes now; a
+				// read that fails waits for the next event too.
 				this.#client.failed(batch.seq);
+				if (this.#resync) await this.#resyncNow();
 				return;
 			}
 		}
 		// A resync asked for while the batch was out waited for its answer.
 		if (this.#resync) await this.#resyncNow();
-		else this.#sendSoon();
+		else this.#sendNext();
 	}
 
 	/**
@@ -488,7 +500,7 @@ export class TextSession {
 		if (changes !== undefined) this.#listener?.changes(changes);
 		this.#sentSelection = undefined;
 		if (this.#client.lineage !== lineage) this.#refolded(at, changes);
-		if (changes !== undefined || this.#client.lineage !== lineage) this.#changed();
+		this.#changed(changes !== undefined || this.#client.lineage !== lineage);
 		if (unconfirmed > 0) {
 			// Work was given up: whoever waits for the edits to be the owner's hears so.
 			this.#listener?.refused(unconfirmedEdits());
@@ -496,7 +508,7 @@ export class TextSession {
 		}
 		if (this.#watch !== undefined) this.#receive(this.#watch.value);
 		this.#settled();
-		this.#sendSoon();
+		this.#sendNext();
 		return true;
 	}
 
@@ -515,7 +527,25 @@ export class TextSession {
 
 /** When `other`'s cursor fades: an agent's a moment after its edit, anyone's once not heard from for long. */
 function expiryOf(other: Other): number {
-	return other.heard + (other.agent ? AGENT_CURSOR_MS : CURSOR_GONE_MS);
+	return other.heard + (other.owner.kind === "agent" ? AGENT_CURSOR_MS : CURSOR_GONE_MS);
+}
+
+/** Whose `cursor` is. */
+function ownerOf(cursor: TextCursor): CursorOwner {
+	return cursor.kind === "person" ? { kind: "person", name: cursor.name } : { kind: "agent", session: cursor.session };
+}
+
+/** Whether `work` settled within `ms` (it goes on, unawaited, past that). */
+async function within(work: Promise<unknown>, ms: number): Promise<boolean> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<false>((resolve) => {
+		timer = setTimeout(() => resolve(false), ms);
+	});
+	try {
+		return await Promise.race([work.then(() => true), late]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /** What a flush of an ended session hears: its edits were not sent. */

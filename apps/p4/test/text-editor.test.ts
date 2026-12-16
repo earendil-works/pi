@@ -1,7 +1,8 @@
 // A shared text in two browsers (`TextEditor`, `useCollabText`; target §4 "A text per thing", §5): Anna and Ben open
 // the same pad (the `rc-pad` recipe) and type into it at once, keystroke by keystroke; both end on the same text with
 // every word each typed, and each sees the other's cursor with their name; an agent's replacement shows on both pages
-// as its caret, named by its session, until it fades; Anna's edits made while her link is down reach Ben once it is
+// as its caret until it fades, named by its session for Anna, present in it, and "Agent" for Ben, who isn't (the
+// hidden-names rule); Anna's edits made while her link is down reach Ben once it is
 // back. The latency of a remote keystroke (Anna's insert to its showing on Ben's page) is
 // measured and printed, on a short text and on a 1 MB one. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -66,12 +67,13 @@ describe("a shared text in two browsers", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(`${CONTENT}?.querySelector('[data-text-caret="Ben"]') != null`);
 			await other.wait(`${CONTENT}?.querySelector('[data-text-caret="Anna"]') != null`);
 
-			// An agent of session Research replaces words: both pages show its caret, named, and lose it once it fades.
+			// An agent of session Research replaces words: both pages show its caret, by the session's name where the reader
+			// is present in it (Anna), else as "Agent" (Ben), and lose it once it fades.
 			await agentReplaces(w, pad, "Research", { old: "Ben too!", new: "Ben too, says Research." });
-			const agent = `${CONTENT}?.querySelector('[data-text-caret="Research"]') != null`;
-			await Promise.all([w.page.browser.wait(agent), other.wait(agent)]);
+			const caret = (name: string) => `${CONTENT}?.querySelector('[data-text-caret="${name}"]') != null`;
+			await Promise.all([w.page.browser.wait(caret("Research")), other.wait(caret("Agent"))]);
 			const shown = Date.now();
-			await Promise.all([w.page.browser.wait(`!(${agent})`), other.wait(`!(${agent})`)]);
+			await Promise.all([w.page.browser.wait(`!(${caret("Research")})`), other.wait(`!(${caret("Agent")})`)]);
 			assert.ok(Date.now() - shown >= AGENT_CURSOR_MS - 1_000, "it showed for about `AGENT_CURSOR_MS`");
 			await other.wait(`(${SHOWN}).includes("Ben too, says Research.")`);
 
@@ -131,7 +133,10 @@ function padIn(w: HooksWorld): Promise<ThingId> {
 	);
 }
 
-/** Session `name`'s agents (Participants on `pad`, their session a place in Team) replace `edit` in `pad`, as their tool would. */
+/**
+ * Session `name`'s agents (Participants on `pad`, their session a place in Team, where Anna is a Viewer and Ben has no
+ * role) replace `edit` in `pad`, as their tool would.
+ */
 async function agentReplaces(
 	w: HooksWorld,
 	pad: ThingId,
@@ -145,6 +150,10 @@ async function agentReplaces(
 		);
 		const agents = { kind: "agent", session: sessionOf(workspace) } as const;
 		await store.setRole({ workspace, party: agents, role: "editor", source: BY, by: BY }, ctx);
+		await store.setRole(
+			{ workspace, party: { kind: "person", person: w.anna }, role: "viewer", source: BY, by: BY },
+			ctx,
+		);
 		// Given the pad, as a person shares a thing with a session.
 		await store.setRole(
 			{ workspace: ids.workspace(w.team), thing: pad, party: agents, role: "participant", source: BY, by: BY },

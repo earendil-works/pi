@@ -10,8 +10,8 @@
 // snapshot once (`textOpen`); their batches (`textEdit`) carry the lineage they were made on, their client's number
 // (a member of the text, given to the caller at its open, its caller kept with it) and their sequence. The owner takes
 // a member's batches in order, each once: a batch it took already (a retry whose answer was lost) changes nothing,
-// whatever happened since (a checkpoint, a fold, a restart), and every batch taken is a row, the client's evidence. The mutations' rules: `text-mutations.ts`; the client's:
-// `text-client.ts`.
+// whatever happened since (a checkpoint, a fold, a restart), and every batch taken is a row, the client's evidence.
+// The mutations' rules: `text-mutations.ts`; the client's: `text-client.ts`.
 
 import {
 	arr,
@@ -32,6 +32,7 @@ import {
 	opt,
 	type P4Principal,
 	type Self,
+	SessionId,
 	type Static,
 	str,
 	ThingId,
@@ -39,7 +40,6 @@ import {
 	union,
 	uuidv7,
 	type Watchable,
-	Workspace,
 } from "@earendil-works/p4/v1";
 import type { DocumentDefiner, Local } from "../api/v1/shared/plugin.ts";
 import type { Caller } from "./contract.ts";
@@ -55,7 +55,7 @@ import {
 	joined,
 	type LogState,
 	left,
-	ownersMembers,
+	type OwnerState,
 	snapshotOf,
 	TextLog,
 	TextOpened,
@@ -87,22 +87,34 @@ export const TextSelection = tuple([nullable(str()), int({ min: 0 }), nullable(s
 /** A selection as ids (see `TextSelection`). */
 export type TextSelection = Static<typeof TextSelection>;
 
-/**
- * Someone's cursor on a text: their client's number, their name (a person's, or an agent's session's), their selection
- * (`null`: gone), the lineage its ids are of, and whether it is an agent's.
- */
-export const TextCursor = obj({
+/** Where a cursor is: its client's number, its selection (`null`: gone), and the lineage its ids are of. */
+const CursorPlace = {
 	client: ClientNumber,
-	name: str(),
 	selection: nullable(TextSelection),
 	/** The lineage its ids are of: ids name characters within one lineage only (`text-fold.ts`). */
 	lineage: str(),
-	/** An agent's: shown for a moment after its edit (`AGENT_CURSOR_MS`), then gone. */
-	agent: bool(),
-});
+};
+
+/** A person's cursor: their name. */
+const PersonCursor = { kind: lit("person"), name: str() };
+
+/**
+ * A session's agents' cursor: their session, which each page names as its reader may see it (target §8, "Hidden
+ * names": its name only to a reader present in the session). Shown for a moment after an edit (`AGENT_CURSOR_MS`).
+ */
+const AgentCursor = { kind: lit("agent"), session: SessionId };
+
+/** Someone's cursor on a text: a person's or an agent's (see `PersonCursor`, `AgentCursor`), and where it is. */
+export const TextCursor = union([obj({ ...PersonCursor, ...CursorPlace }), obj({ ...AgentCursor, ...CursorPlace })]);
 
 /** Someone's cursor (see `TextCursor`). */
 export type TextCursor = Static<typeof TextCursor>;
+
+/** Whose a cursor is: a person (by name) or a session's agents (by session). */
+const CursorOwner = union([obj(PersonCursor), obj(AgentCursor)]);
+
+/** Whose a cursor is (see `CursorOwner`). */
+export type CursorOwner = Static<typeof CursorOwner>;
 
 /** `textOpen`'s arguments: a client reopening (behind the window, after a fold or a restart) names its number. */
 export const TextOpenArgs = obj({ client: opt(ClientNumber) });
@@ -119,14 +131,10 @@ export const TextEditArgs = obj({
 export type TextEditArgs = Static<typeof TextEditArgs>;
 
 /**
- * What a batch came to: applied (the owner's counter after it, for a caller's logs; the client goes by its own row), or
- * declined, a resync to do first (the text has another lineage now, or the client is no member of the caller's): the
- * owner took nothing of it.
+ * What a batch came to: applied (taken, now or before: the client goes by its own row), or declined, a resync to do
+ * first (the text has another lineage now, or the client is no member of the caller's): the owner took nothing of it.
  */
-export const TextEdited = union([
-	obj({ kind: lit("applied"), counter: int({ min: 0 }) }),
-	obj({ kind: lit("resync") }),
-]);
+export const TextEdited = union([obj({ kind: lit("applied") }), obj({ kind: lit("resync") })]);
 
 /** What a batch came to (see `TextEdited`). */
 export type TextEdited = Static<typeof TextEdited>;
@@ -300,48 +308,42 @@ export function defineThingText<K extends ThingKind, S extends string>(
 		},
 		at: (self, thing, caller) => {
 			const owner = self.get(Owner, { thing });
-			const who = callerKeyOf(caller);
+			// The caller's mark, made once for this object: the owner knows its members by it, never by the caller key.
+			const marked = markOf(callerKeyOf(caller));
+			// Whose a server edit's cursor is: an agent's shows where it wrote; a person's and the server's own none.
+			const session = caller.kind === "agent" ? caller.session : null;
 			// Keys made of `short` are the mapped type's: TypeScript can't follow a computed key to them.
 			const implementation = {
 				[short]: () => owner.log,
 				[`${short}Cursors`]: () => owner.cursors,
-				[`${short}Open`]: (args: Static<typeof TextOpenArgs>, ctx: Ctx<P4Principal>) =>
-					owner.open({ ...args, who }, ctx),
-				[`${short}Edit`]: (args: TextEditArgs, ctx: Ctx<P4Principal>) => owner.edit({ ...args, who }, ctx),
-				[`${short}Select`]: (args: Static<typeof TextSelectArgs>, ctx: Ctx<P4Principal>) =>
-					owner.select({ ...args, who, name: nameOf(ctx.principal) }, ctx),
+				[`${short}Open`]: async (args: Static<typeof TextOpenArgs>, ctx: Ctx<P4Principal>) =>
+					owner.open({ ...args, mark: await marked }, ctx),
+				[`${short}Edit`]: async (args: TextEditArgs, ctx: Ctx<P4Principal>) =>
+					owner.edit({ ...args, mark: await marked }, ctx),
+				[`${short}Select`]: async (args: Static<typeof TextSelectArgs>, ctx: Ctx<P4Principal>) =>
+					owner.select({ ...args, mark: await marked, by: cursorOwnerOf(caller, ctx.principal) }, ctx),
 			} as unknown as TextImplementation<S>;
 			return {
 				members: implementation,
 				read: (ctx) => owner.read(ctx),
 				quote: (anchors, ctx) => owner.quote({ anchors: [...anchors] }, ctx),
-				replace: async (edits, ctx) =>
-					owner.replace({ edits: [...edits], who, name: await shownName(caller, ctx) }, ctx),
+				replace: async (edits, ctx) => owner.replace({ edits: [...edits], mark: await marked, session }, ctx),
 				setText: async (text, ctx, options = {}) =>
-					owner.setText({ text, ...options, who, name: await shownName(caller, ctx) }, ctx),
+					owner.setText({ text, ...options, mark: await marked, session }, ctx),
 			};
 		},
 	};
 }
 
-/** The name a cursor shows: a person's; an agent's or the server's is empty (the page names it). */
-function nameOf(principal: P4Principal | undefined): string {
-	return principal?.kind === "person" ? principal.name : "";
-}
-
-/**
- * The name a server edit's cursor shows for `caller`: a session's agents by their session's name (as the transcript
- * names another session's agent), read as they see it; a person's own; empty for the server (the page names it).
- */
-async function shownName(caller: Caller, ctx: Ctx<P4Principal>): Promise<string> {
-	if (caller.kind === "person") return nameOf(ctx.principal);
-	if (caller.kind === "server") return "";
-	const session = await ctx.get(Workspace, { workspace: caller.session });
-	try {
-		const info = session.info?.value;
-		return info?.present === true ? info.name : "";
-	} finally {
-		session.release();
+/** Whose `caller`'s cursor is: a person's by their name, a session's agents' by the session; the server shows none. */
+function cursorOwnerOf(caller: Caller, principal: P4Principal | undefined): CursorOwner | null {
+	switch (caller.kind) {
+		case "person":
+			return { kind: "person", name: principal?.kind === "person" ? principal.name : "" };
+		case "agent":
+			return { kind: "agent", session: caller.session };
+		case "server":
+			return null;
 	}
 }
 
@@ -349,7 +351,10 @@ async function shownName(caller: Caller, ctx: Ctx<P4Principal>): Promise<string>
 const Written = obj({ counter: int({ min: 0 }), text: str() });
 
 function makeOwner(name: string, local: Local) {
-	const Who = str({ min: 1 });
+	/** A caller's mark (`markOf`): who a member is. */
+	const Mark = str({ min: 1 });
+	/** The session of the agent whose server edit shows as its cursor; `null`: none shows. */
+	const ShownSession = nullable(SessionId);
 	return local(name, {
 		version: 1,
 		params: { thing: ThingId },
@@ -359,17 +364,20 @@ function makeOwner(name: string, local: Local) {
 			/** The cursors clients show, each as its client last selected. */
 			cursors: event(TextCursor),
 			/** A snapshot of the text now, the caller's client number on it, and the last batch of that client taken. */
-			open: method(obj({ who: Who, client: opt(ClientNumber) }), TextOpened),
+			open: method(obj({ mark: Mark, client: opt(ClientNumber) }), TextOpened),
 			/** Applies a batch of the caller's client. */
 			edit: method(
-				obj({ who: Who, lineage: str(), client: ClientNumber, seq: BatchSeq, mutations: arr(MutationSchema) }),
+				obj({ mark: Mark, lineage: str(), client: ClientNumber, seq: BatchSeq, mutations: arr(MutationSchema) }),
 				TextEdited,
 			),
-			/** Shows the caller's client's selection to the others; `null`: it leaves (nothing of it pending). */
+			/**
+			 * Shows the caller's client's selection to the others (as `by`'s; `null`: shown to nobody); `null`: it leaves
+			 * (nothing of it pending).
+			 */
 			select: method(
 				obj({
-					who: Who,
-					name: str(),
+					mark: Mark,
+					by: nullable(CursorOwner),
 					lineage: str(),
 					client: ClientNumber,
 					selection: nullable(TextSelection),
@@ -383,9 +391,9 @@ function makeOwner(name: string, local: Local) {
 			/** What each anchor names in the text now; refused for an anchor of a lineage the text has left. */
 			quote: method(obj({ anchors: arr(TextAnchor) }), arr(TextQuote)),
 			/** The server's exact replacements in the text now; answers what it committed. */
-			replace: method(obj({ edits: arr(TextReplacement), who: Who, name: str() }), Written),
+			replace: method(obj({ edits: arr(TextReplacement), mark: Mark, session: ShownSession }), Written),
 			/** The server's whole new text (three-way from `base` when given); answers what it committed. */
-			setText: method(obj({ text: str(), base: opt(str()), who: Who, name: str() }), Written),
+			setText: method(obj({ text: str(), base: opt(str()), mark: Mark, session: ShownSession }), Written),
 		},
 	});
 }
@@ -406,10 +414,12 @@ function serveOwner(
 	const cursors = self.events<TextCursor>();
 	// When the ids are due a fold (`text-fold.ts`): checked after each batch, measured every so many mutations.
 	const watch = foldWatch();
-	// The server's own clients, one per caller (each agent its own: its own colour and caret), each its number, next
-	// bunch and batch, joined at the caller's first edit (an agent's replacement, an outside change) since the last fold
-	// on this owner: a fold forgets them (they join again), so they never outgrow what one lineage saw.
+	// The server's own clients, one per caller's mark (each agent its own: its own colour and caret), each its number,
+	// next bunch and batch, joined at the caller's first edit (an agent's replacement, an outside change) since the last
+	// fold on this owner: a fold forgets them (they join again), so they never outgrow what one lineage saw.
 	const own = new Map<string, Promise<{ readonly client: number; bunches: number; seq: number }>>();
+	// The server's own mark: outside changes are its edits.
+	const serverMark = markOf(callerKeyOf({ kind: "server" }));
 	/**
 	 * Folds the ids of lineage `lineage` into a new one: a commit of its own, its row telling every client. Two steps
 	 * finding a fold due at once fold once: the second finds the lineage left.
@@ -424,9 +434,9 @@ function serveOwner(
 		);
 		if (folded) own.clear();
 	};
-	/** Caller `who`'s server client, joined at its first edit. */
-	const ownClient = (who: string, ctx: Ctx<P4Principal>) => {
-		let joining = own.get(who);
+	/** The server client of the caller marked `mark`, joined at its first edit. */
+	const ownClient = (mark: string, ctx: Ctx<P4Principal>) => {
+		let joining = own.get(mark);
 		if (joining === undefined) {
 			joining = source
 				.commit((current) => {
@@ -436,25 +446,26 @@ function serveOwner(
 				}, ctx)
 				.catch((error: unknown) => {
 					// A join that failed is tried again by the next edit.
-					own.delete(who);
+					own.delete(mark);
 					throw error;
 				});
-			own.set(who, joining);
+			own.set(mark, joining);
 		}
 		return joining;
 	};
 	/**
-	 * Applies caller `who`'s server edit (`made` on the state now, in bunches it gets from `bunch`; every mutation it makes
-	 * must apply), refused before anything is written when `check` refuses the text it leaves; shows where it wrote as a
-	 * cursor named `shown` (`agent`, it fades: `AGENT_CURSOR_MS`); answers what it committed.
+	 * Applies the server edit of the caller marked `mark` (`made` on the state now, in bunches it gets from `bunch`; every
+	 * mutation it makes must apply), refused before anything is written when `check` refuses the text it leaves; shows
+	 * where it wrote as the cursor of session `session`'s agents (it fades: `AGENT_CURSOR_MS`), unless `null`; answers
+	 * what it committed.
 	 */
 	const serverEdit = async (
-		who: string,
-		shown: string,
-		made: (current: LogState, bunch: () => string) => Mutation[],
+		mark: string,
+		session: SessionId | null,
+		made: (current: OwnerState, bunch: () => string) => Mutation[],
 		ctx: Ctx<P4Principal>,
 	): Promise<TextWritten> => {
-		const me = await ownClient(who, ctx);
+		const me = await ownClient(mark, ctx);
 		const { written, due, lineage, selection } = await source.commit((current) => {
 			const bunch = () => `${me.client.toString(36)}.${(me.bunches++).toString(36)}`;
 			const mutations = made(current, bunch);
@@ -472,31 +483,37 @@ function serveOwner(
 			};
 			return { state, row, result };
 		}, ctx);
-		if (selection !== undefined) cursors.emit({ client: me.client, name: shown, selection, lineage, agent: true });
+		if (selection !== undefined && session !== null)
+			cursors.emit({ kind: "agent", session, client: me.client, selection, lineage });
 		if (due) await fold(lineage, ctx);
 		return written;
 	};
-	const setText = (who: string, shown: string, text: string, base: string | undefined, ctx: Ctx<P4Principal>) =>
-		serverEdit(who, shown, (current, bunch) => textAsMutations(current, text, base, bunch), ctx);
+	const setText = (
+		mark: string,
+		session: SessionId | null,
+		text: string,
+		base: string | undefined,
+		ctx: Ctx<P4Principal>,
+	) => serverEdit(mark, session, (current, bunch) => textAsMutations(current, text, base, bunch), ctx);
 	const follow = source.follow;
 	if (follow !== undefined)
 		self.open(
-			// Outside changes are the server's own, shown under no name (the page names them).
+			// Outside changes are the server's own: no cursor shows them.
 			async () =>
 				follow({
-					setText: async (text, ctx, options = {}) => void (await setText("server", "", text, options.base, ctx)),
+					setText: async (text, ctx, options = {}) =>
+						void (await setText(await serverMark, null, text, options.base, ctx)),
 				}),
 			(stop) => stop(),
 		);
 	return {
 		log: source.log,
 		cursors,
-		open: async ({ who, client }, ctx) => {
-			const mark = await markOf(who);
+		open: async ({ mark, client }, ctx) => {
 			const opened = await source.commit((current) => {
 				// A member reopening (behind the window, after a fold or the owner's restart) keeps its number and learns
 				// the last batch of it taken; no row: nothing changed.
-				const member = client === undefined ? undefined : ownersMembers(current).get(client);
+				const member = client === undefined ? undefined : current.members.get(client);
 				if (client !== undefined && member?.mark === mark)
 					return { state: current, row: undefined, result: { state: current, client, taken: member.seq } };
 				const join = joined(current, mark);
@@ -505,58 +522,46 @@ function serveOwner(
 			// Made whole outside the line: O(n), and nothing else waits for it.
 			return { snapshot: snapshotOf(opened.state), client: opened.client, taken: opened.taken };
 		},
-		edit: async ({ who, lineage, client, seq, mutations }, ctx) => {
+		edit: async ({ mark, lineage, client, seq, mutations }, ctx) => {
 			// Wire input: a client makes ids only in its own bunches.
 			const prefix = `${client.toString(36)}.`;
 			if (!mutations.every((mutation) => ownsIds(mutation, prefix)))
 				throw invalid("args", `${name}: a mutation makes ids outside client ${client}'s bunches`);
-			const mark = await markOf(who);
 			const { edited, due } = await source.commit((current): TextStep<{ edited: TextEdited; due: boolean }> => {
-				const member = ownersMembers(current).get(client);
+				const member = current.members.get(client);
 				// Not this caller's client (or one the text forgot), or made on ids the text has left: it reopens first. The
 				// answer is the owner's word that nothing of the batch was taken.
 				if (member === undefined || member.mark !== mark || lineage !== current.lineage)
 					return { state: current, row: undefined, result: { edited: RESYNC, due: false } };
 				// Taken already (its answer was lost): its row is in the log or the snapshot; nothing changes twice.
-				if (seq <= member.seq)
-					return {
-						state: current,
-						row: undefined,
-						result: { edited: { kind: "applied", counter: current.counter }, due: false },
-					};
+				if (seq <= member.seq) return { state: current, row: undefined, result: { edited: APPLIED, due: false } };
 				const { state, row } = applyBatch(current, client, seq, mutations);
 				checkLength(state, current, maxLength, name);
 				take(state, client, seq, state.counter);
-				const result = {
-					edited: { kind: "applied", counter: state.counter } as const,
-					due: foldDue(state, mutations.length, watch),
-				};
-				return { state, row, result };
+				return { state, row, result: { edited: APPLIED, due: foldDue(state, mutations.length, watch) } };
 			}, ctx);
 			// The fold after the batch's own commit: its answer names the batch's counter, which the fold's row follows.
 			if (due) await fold(lineage, ctx);
 			return edited;
 		},
-		select: async ({ who, name: shown, client, selection, lineage }, ctx) => {
-			const mark = await markOf(who);
+		select: async ({ mark, by, client, selection, lineage }, ctx) => {
 			// Checked against the members as committed: a select from a caller that isn't the client's member changes
 			// nothing.
 			if (selection !== null) {
 				// On a lineage the text has left, it names nothing here.
 				const shows = await source.read(
-					(current) => ownersMembers(current).get(client)?.mark === mark && current.lineage === lineage,
+					(current) => current.members.get(client)?.mark === mark && current.lineage === lineage,
 					ctx,
 				);
-				if (shows) cursors.emit({ client, name: shown, selection, lineage, agent: false });
+				if (shows && by !== null) cursors.emit({ ...by, client, selection, lineage });
 				return null;
 			}
 			// It leaves: its membership goes (its session sends this once nothing of it is pending), and its cursor.
 			const leaves = await source.commit((current) => {
-				if (ownersMembers(current).get(client)?.mark !== mark)
-					return { state: current, row: undefined, result: false };
+				if (current.members.get(client)?.mark !== mark) return { state: current, row: undefined, result: false };
 				return { ...left(current, client), result: true };
 			}, ctx);
-			if (leaves) cursors.emit({ client, name: shown, selection: null, lineage, agent: false });
+			if (leaves && by !== null) cursors.emit({ ...by, client, selection: null, lineage });
 			return null;
 		},
 		read: (ctx) =>
@@ -577,11 +582,13 @@ function serveOwner(
 		},
 		quote: ({ anchors }, ctx) =>
 			source.commit((current) => ({ state: current, row: undefined, result: quoted(current, anchors, name) }), ctx),
-		replace: ({ edits, who, name: shown }, ctx) =>
-			serverEdit(who, shown, (current, bunch) => replacementsAsMutations(current, edits, bunch), ctx),
-		setText: ({ text, base, who, name: shown }, ctx) => setText(who, shown, text, base, ctx),
+		replace: ({ edits, mark, session }, ctx) =>
+			serverEdit(mark, session, (current, bunch) => replacementsAsMutations(current, edits, bunch), ctx),
+		setText: ({ text, base, mark, session }, ctx) => setText(mark, session, text, base, ctx),
 	};
 }
+
+const APPLIED: TextEdited = { kind: "applied" };
 
 const RESYNC: TextEdited = { kind: "resync" };
 
@@ -589,8 +596,8 @@ const RESYNC: TextEdited = { kind: "resync" };
  * The mark a member's caller is known by on the log every reader follows: a digest of its caller key, so the key itself
  * (a person's id) never goes out with the text. 128 bits of SHA-256, base64url.
  */
-async function markOf(who: string): Promise<string> {
-	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(who)));
+async function markOf(key: string): Promise<string> {
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
 	let bytes = "";
 	for (const byte of digest.subarray(0, 16)) bytes += String.fromCharCode(byte);
 	return btoa(bytes).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");

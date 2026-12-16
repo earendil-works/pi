@@ -2,7 +2,8 @@
 // the pad whose text is the owner's rules run in the test (`text-log.ts`: joins and batches, the log a stand-in value).
 // The editor draws the text; a row the owner commits (another's typing) patches the same editor in place; the person's
 // edits go out as one batch a frame and come back as the owner's text; another's cursor shows, named, and an agent's
-// fades; a reader's editor is read-only and sends nothing. Run with `cd apps/p4 && npm test --
+// by its session's name where the reader is present in that session (else "Agent"), and fades; a reader's editor is
+// read-only and sends nothing. Run with `cd apps/p4 && npm test --
 // ./test/text-editor.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
@@ -34,7 +35,10 @@ afterEach(async () => {
 	page = undefined;
 });
 
-/** The pad's view on stand-ins, the person granted `ticks` on it. */
+/**
+ * The pad's view on stand-ins, the person granted `ticks` on it; two sessions in Pi, the person present in "Deploy fix"
+ * only.
+ */
 async function opened(owner: TextOwnerStandIn, ticks: readonly ("read" | "write")[]): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
@@ -43,6 +47,16 @@ async function opened(owner: TextOwnerStandIn, ticks: readonly ("read" | "write"
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
 				things: [{ thing: pad, kind: PadKind.name, name: "Notes", ticks: [...ticks] }],
+				children: [
+					{ workspace: ids.workspace("s1"), kind: ids.kind("pi.sessions.session"), name: "Deploy fix" },
+					// A session the reader isn't present in (an inert crumb): its name never names its agents.
+					{
+						workspace: ids.workspace("s2"),
+						kind: ids.kind("pi.sessions.session"),
+						name: "Secret run",
+						ticks: "inert",
+					},
+				],
 			},
 			// The view never calls `replace` (an agent's).
 			serve: [
@@ -104,11 +118,11 @@ describe("the shared text's editor", () => {
 		await editor();
 		const id = owner.state.text.ids.at(1);
 		owner.cursors!.emit({
+			kind: "person",
 			client: 9,
 			name: "Ben",
 			selection: [id.bunchId, id.counter, id.bunchId, id.counter],
 			lineage: owner.state.lineage,
-			agent: false,
 		});
 		await waitFor(() =>
 			assert.ok(
@@ -119,22 +133,33 @@ describe("the shared text's editor", () => {
 		assert.deepEqual(page!.errors, []);
 	});
 
-	it("shows an agent's cursor with its session's name, and lets it fade", async () => {
+	it("shows an agent's cursor by its session's name where the reader is present in it, else Agent, and lets it fade", async () => {
 		const owner = new TextOwnerStandIn("Hello");
 		await opened(owner, ["read", "write"]);
 		await editor();
 		const id = owner.state.text.ids.at(4);
-		owner.cursors!.emit({
-			client: 7,
-			name: "Research",
-			selection: [null, 0, id.bunchId, id.counter],
-			lineage: owner.state.lineage,
-			agent: true,
-		});
-		const caret = '[data-text-caret="Research"]';
-		const shown = () => document.querySelector("[data-text-editor]")?.shadowRoot?.querySelector(caret) != null;
-		await waitFor(() => assert.ok(shown(), "the agent's caret"));
-		await waitFor(() => assert.ok(!shown(), "faded"), { timeout: AGENT_CURSOR_MS + 2_000 });
+		const agentIn = (client: number, session: string) =>
+			owner.cursors!.emit({
+				kind: "agent",
+				client,
+				session: ids.session(session),
+				selection: [null, 0, id.bunchId, id.counter],
+				lineage: owner.state.lineage,
+			});
+		agentIn(7, "s1");
+		agentIn(8, "s2");
+		const carets = () =>
+			[
+				...(document
+					.querySelector("[data-text-editor]")
+					?.shadowRoot?.querySelectorAll<HTMLElement>("[data-text-caret]") ?? []),
+			]
+				.map((caret) => caret.dataset.textCaret)
+				.sort();
+		await waitFor(() =>
+			assert.deepEqual(carets(), ["Agent", "Deploy fix"], "named only where the reader is present"),
+		);
+		await waitFor(() => assert.deepEqual(carets(), [], "faded"), { timeout: AGENT_CURSOR_MS + 2_000 });
 		assert.deepEqual(page!.errors, []);
 	});
 
@@ -172,6 +197,70 @@ describe("the shared text's editor", () => {
 		await waitFor(async () => assert.equal((await editor()).state.readOnly, true));
 		assert.deepEqual(owner.batches, []);
 		assert.deepEqual(page!.errors, []);
+	});
+});
+
+describe("a visit to a held reference", () => {
+	it("returning to a held reference after none opens a new session, never the closed one", async () => {
+		const owner = new TextOwnerStandIn("aaa");
+		const left = Promise.withResolvers<void>(),
+			opening = Promise.withResolvers<void>(),
+			gate = Promise.withResolvers<void>();
+		let opens = 0;
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					things: [{ thing: pad, kind: PadKind.name, name: "pad", ticks: ["read", "write"] }],
+				},
+				serve: [
+					standIn(PadKind, ({ self }) => {
+						const own = owner.members(self);
+						return {
+							...own,
+							replace: async () => 0,
+							textSelect: async (args) => {
+								if (args.selection === null) left.resolve();
+								return null;
+							},
+							textOpen: async () => {
+								if (++opens === 2) {
+									opening.resolve();
+									await gate.promise;
+								}
+								return own.textOpen();
+							},
+						};
+					}),
+				],
+				builtIns: ["things"],
+			},
+			context,
+		);
+		function View({ shown }: { shown: boolean }) {
+			const a = useThing(PadKind, pi, pad, []);
+			const ready = a.kind === "ready" && shown ? a.held.can : undefined;
+			const text = useCollabText(PadText, ready?.read, ready?.write);
+			return text.kind === "open" ? <TextEditor label="test" language="plain" text={text} /> : null;
+		}
+		page.render(<View shown />);
+		await editor();
+		page.render(<View shown={false} />);
+		await left.promise;
+		owner.type("new");
+		page.render(<View shown />);
+		try {
+			await opening.promise;
+			assert.equal(
+				document.querySelector("[data-text-editor]") === null,
+				true,
+				"still loading, no writable stale editor",
+			);
+		} finally {
+			gate.resolve();
+		}
 	});
 });
 

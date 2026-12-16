@@ -35,9 +35,12 @@ export type OutgoingBatch = {
 	readonly mutations: Mutation[];
 };
 
-/** What a log value means to the client: changes for the editor (none: `undefined`), or a resync to do first. */
+/**
+ * What a log value means to the client: changes for the editor (none: `undefined`) and whether one of its own rows
+ * came (an acknowledgement, which may change nothing shown), or a resync to do first.
+ */
 export type Received =
-	| { readonly kind: "changes"; readonly changes: ChangeSet | undefined }
+	| { readonly kind: "changes"; readonly changes: ChangeSet | undefined; readonly own: boolean }
 	| { readonly kind: "resync" };
 
 /** A cursor as ids: the id to its left (`null` bunch: the start), so text typed at it by others goes to its right. */
@@ -56,10 +59,11 @@ type BatchState =
 	| { readonly kind: "taken" };
 
 /**
- * A pending batch: its number, its mutations in order, the text they insert (UTF-16 code units), whether it was ever
- * sent (the owner may have taken it), and where it is.
+ * A pending batch: its number, its mutations in order, the text they insert (UTF-16 code units), whether an attempt of
+ * it may have been taken (`uncertain`: a call whose answer never came; a later attempt the owner declines proves only
+ * that one didn't land), and where it is.
  */
-type Batch = { readonly seq: number; mutations: Mutation[]; inserted: number; sent: boolean; state: BatchState };
+type Batch = { readonly seq: number; mutations: Mutation[]; inserted: number; uncertain: boolean; state: BatchState };
 
 /** What a reopen did: the editor's changes, and how many batches it gave up because nobody can say they were taken. */
 export type Resynced = { readonly changes: ChangeSet | undefined; readonly unconfirmed: number };
@@ -77,6 +81,8 @@ type From = { readonly before: Text; readonly undo: ChangeSet };
 
 /** The client's own run of ids it is typing into: its bunch and the next counter. */
 type OwnRun = { readonly bunch: string; next: number };
+
+const NOTHING_RECEIVED: Received = { kind: "changes", changes: undefined, own: false };
 
 const LOST: AnchorRange = { kind: "lost" };
 
@@ -96,8 +102,11 @@ export class TextClient {
 	#nextSeq = 1;
 	#bunches = 0;
 	#run: OwnRun | undefined;
-	/** The last fold seen, so anchors made before it are still found (`rangeOf`). */
-	#bridge: FoldBridge | undefined;
+	/**
+	 * The last fold seen, so anchors made before it are still found: through the text shown (`rangeOf`) and through the
+	 * owner's (`committedRangeOf`).
+	 */
+	#bridge: { readonly shown: FoldBridge; readonly committed: FoldBridge } | undefined;
 
 	/** A client of the text `opened` describes (the owner's state at a counter and this client's number). */
 	constructor(opened: TextOpened) {
@@ -177,7 +186,6 @@ export class TextClient {
 		const batch = this.#pending.find((pending) => pending.state.kind === "open" || pending.state.kind === "ready");
 		if (batch === undefined) return undefined;
 		batch.state = { kind: "out" };
-		batch.sent = true;
 		return { lineage: this.#server.lineage, client: this.#client, seq: batch.seq, mutations: batch.mutations };
 	}
 
@@ -188,20 +196,23 @@ export class TextClient {
 	}
 
 	/**
-	 * Batch `seq` was declined: the owner answered that it took nothing of it (another lineage, or it no longer knows
-	 * this client). It goes again after the reopen, never given up as one whose answer was lost.
+	 * Batch `seq` was declined: the owner answered that it took nothing of this attempt (another lineage, or it no
+	 * longer knows this client). It goes again after the reopen, unless an earlier attempt's answer was lost.
 	 */
 	declined(seq: number): void {
 		const batch = this.#pending.find((pending) => pending.seq === seq);
-		if (batch === undefined) return;
-		batch.state = { kind: "ready" };
-		batch.sent = false;
+		if (batch !== undefined) batch.state = { kind: "ready" };
 	}
 
-	/** Batch `seq`'s call failed (the link went, the owner restarted): it is sent again, as it was. */
+	/**
+	 * Batch `seq`'s call failed (the link went, the owner restarted): it is sent again, as it was, and the owner may have
+	 * taken it already (`uncertain`).
+	 */
 	failed(seq: number): void {
 		const batch = this.#pending.find((pending) => pending.seq === seq);
-		if (batch !== undefined) batch.state = { kind: "ready" };
+		if (batch === undefined) return;
+		batch.state = { kind: "ready" };
+		batch.uncertain = true;
 	}
 
 	/**
@@ -219,16 +230,20 @@ export class TextClient {
 	receive(log: TextLog): Received {
 		const server = this.#server;
 		// Nothing stored yet when this value was made: the snapshot read since is newer.
-		if (log.lineage === "") return { kind: "changes", changes: undefined };
+		if (log.lineage === "") return NOTHING_RECEIVED;
 		if (log.first > server.counter) return { kind: "resync" };
 		const from = this.#from();
 		let state = server;
 		const changes: TextChange[] = [];
+		let own = false;
 		for (let at = server.counter - log.first; at < log.rows.length; at++) {
 			const row = log.rows[at]!;
 			// The client's own batch, as the owner took it: it leaves the pending ones before anything replays them, so a
 			// delete that committed never runs twice (it would take what others typed into its range since).
-			if (row[0] === 0 && row[2] === this.#client) this.#dropSeq(row[3]);
+			if (row[0] === 0 && row[2] === this.#client) {
+				this.#dropSeq(row[3]);
+				own = true;
+			}
 			// A fold: the pending edits are mapped by position onto the fresh ids, exactly, before it applies.
 			if (row[0] === 2) this.#refold(state, row);
 			const applied = applyRow(state, row);
@@ -237,10 +252,11 @@ export class TextClient {
 		}
 		// Another lineage with no fold among the rows taken: the window lost it.
 		if (state.lineage !== log.lineage) return { kind: "resync" };
-		if (state === server) return { kind: "changes", changes: undefined };
+		if (state === server) return NOTHING_RECEIVED;
 		return {
 			kind: "changes",
 			changes: this.#replayed(state, sequential(changes, server.text.text.length), from),
+			own,
 		};
 	}
 
@@ -257,10 +273,15 @@ export class TextClient {
 		const positional = sequential(shown.changes, state.text.text.length);
 		this.#pending.splice(0, this.#pending.length);
 		this.#run = undefined;
-		this.#shown = applyRow(state, row).state.text;
+		const folded = applyRow(state, row).state.text;
+		this.#shown = folded;
 		this.#pendingChanges = ChangeSet.empty(state.text.text.length);
 		this.edit(positional);
-		this.#bridge = { from: state.lineage, into: row[2], before, after: this.#shown.ids };
+		const across = { from: state.lineage, into: row[2] };
+		this.#bridge = {
+			shown: { ...across, before, after: this.#shown.ids },
+			committed: { ...across, before: state.text.ids, after: folded.ids },
+		};
 	}
 
 	/** The stretch from `from` to `to` (excluded; `to > from`) of the text shown, as an anchor. */
@@ -273,7 +294,23 @@ export class TextClient {
 	 * (its range names it anew); one from before an older fold, or after a reopen onto another lineage, is `lost`.
 	 */
 	rangeOf(anchor: TextAnchor): AnchorRange {
-		const bridge = this.#bridge;
+		return this.#rangeIn(this.#shown.ids, this.#bridge?.shown, anchor);
+	}
+
+	/**
+	 * Where `anchor` is in the owner's text as this client last received it, its pending edits left out: what the owner
+	 * has (a stretch only this client's pending edits deleted is still a range here; one only they typed is `lost`).
+	 * The same answers and renaming across the last fold as `rangeOf`; `from` and `to` are offsets in that text.
+	 */
+	committedRangeOf(anchor: TextAnchor): AnchorRange {
+		return this.#rangeIn(this.#server.text.ids, this.#bridge?.committed, anchor);
+	}
+
+	/**
+	 * Where `anchor` is among `ids` (the text shown's, or the owner's): renamed across the last fold first, through
+	 * `bridge`, the same text's.
+	 */
+	#rangeIn(ids: IdList, bridge: FoldBridge | undefined, anchor: TextAnchor): AnchorRange {
 		const now =
 			anchor.lineage === this.#server.lineage
 				? anchor
@@ -282,7 +319,7 @@ export class TextClient {
 					: undefined;
 		if (now === undefined) return LOST;
 		if (now === "deleted") return DELETED;
-		const stretch = placeOf(this.#shown.ids, now);
+		const stretch = placeOf(ids, now);
 		if (stretch === undefined) return LOST;
 		if (stretch === "deleted") return DELETED;
 		return { kind: "range", from: stretch.from, to: stretch.to, anchor: now };
@@ -302,10 +339,11 @@ export class TextClient {
 		if (opened.client !== this.#client) {
 			// An answer is the owner's word that it took a batch: those are in the snapshot.
 			const answered = this.#pending.filter((batch) => batch.state.kind === "taken");
-			const unconfirmed = this.#pending.filter((batch) => batch.sent).length - answered.length;
+			// One that may have landed, the owner's evidence of it gone with the membership: never written twice.
+			const givenUp = (batch: Batch) => batch.uncertain && batch.state.kind !== "taken";
+			const unconfirmed = this.#pending.filter(givenUp).length;
 			this.#client = opened.client;
 			this.#bunches = 0;
-			const givenUp = (batch: Batch) => batch.sent && batch.state.kind !== "taken";
 			return { changes: this.#remapped(server, answered, givenUp), unconfirmed };
 		}
 		const taken = (batch: Batch) => batch.seq <= opened.taken;
@@ -411,7 +449,13 @@ export class TextClient {
 	#openBatch(): Batch {
 		const last = this.#pending.at(-1);
 		if (last?.state.kind === "open") return last;
-		const batch: Batch = { seq: this.#nextSeq++, mutations: [], inserted: 0, sent: false, state: { kind: "open" } };
+		const batch: Batch = {
+			seq: this.#nextSeq++,
+			mutations: [],
+			inserted: 0,
+			uncertain: false,
+			state: { kind: "open" },
+		};
 		this.#pending.push(batch);
 		return batch;
 	}

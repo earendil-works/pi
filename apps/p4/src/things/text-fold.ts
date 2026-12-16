@@ -10,7 +10,7 @@
 // runs' worth of mutations, so its cost per mutation stays constant.
 
 import { IdList } from "articulated";
-import type { LogState, Step } from "./text-log.ts";
+import type { LogState, OwnerState, Step } from "./text-log.ts";
 
 /**
  * A fold is due once the saved id list weighs more than a quarter of the text plus this: an open then carries at most
@@ -72,7 +72,7 @@ export function foldDue(state: LogState, mutations: number, watch: FoldWatch): b
  * `state` folded into lineage `lineage`: the same text (the same rope, shared) and counter, its ids one fresh run, no
  * tombstones. O(1): one run of ids is one leaf.
  */
-export function folded(state: LogState, lineage: string): LogState {
+export function folded<S extends LogState>(state: S, lineage: string): S {
 	const { text } = state.text;
 	const ids =
 		text.length === 0 ? IdList.new() : IdList.new().insertAfter(null, { bunchId: "0.0", counter: 0 }, text.length);
@@ -80,7 +80,7 @@ export function folded(state: LogState, lineage: string): LogState {
 }
 
 /** The fold of `state` into lineage `lineage` as a step of the owner: the folded state at the next counter and its row. */
-export function foldStep(state: LogState, lineage: string): Step {
+export function foldStep(state: OwnerState, lineage: string): Step {
 	const counter = state.counter + 1;
 	return { state: { ...folded(state, lineage), counter }, row: [2, counter, lineage] };
 }

@@ -8,7 +8,7 @@ import { standInValue } from "@earendil-works/p4/v1/testing/page";
 import {
 	applyBatch,
 	joined,
-	type LogState,
+	type OwnerState,
 	snapshotOf,
 	type TextLog,
 	type TextOpened,
@@ -20,7 +20,7 @@ import type { TextCursor, TextEditArgs, TextEdited } from "../src/things/thing-t
 
 /** A shared text's owner played by a test (see the file's head). */
 export class TextOwnerStandIn {
-	state: LogState;
+	state: OwnerState;
 	readonly #rows: TextRow[] = [];
 	readonly log = standInValue<TextLog>({ lineage: "l1", first: 0, rows: [] });
 	/** The cursors' source of the object last held, once held. */
@@ -49,7 +49,7 @@ export class TextOwnerStandIn {
 				const applied = applyBatch(this.state, batch.client, batch.seq, batch.mutations);
 				take(applied.state, batch.client, batch.seq, applied.state.counter);
 				this.#commit(applied.state, applied.row);
-				return { kind: "applied", counter: this.state.counter };
+				return { kind: "applied" };
 			},
 			textSelect: async () => null,
 		};
@@ -67,7 +67,7 @@ export class TextOwnerStandIn {
 		this.#commit(typed.state, typed.row);
 	}
 
-	#commit(state: LogState, row: TextRow | undefined): void {
+	#commit(state: OwnerState, row: TextRow | undefined): void {
 		this.state = state;
 		if (row === undefined) return;
 		this.#rows.push(row);

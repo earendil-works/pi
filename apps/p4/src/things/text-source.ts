@@ -28,7 +28,7 @@ import type { DocumentDefiner, Local } from "../api/v1/shared/plugin.ts";
 import { thingsPlugin } from "./plugin.ts";
 import {
 	applyRow,
-	type LogState,
+	type OwnerState,
 	StoredSnapshot,
 	stateOfStored,
 	storedOf,
@@ -39,7 +39,7 @@ import {
 import { type Mutation, stateOf } from "./text-mutations.ts";
 
 /** What a step of the owner answers: the state after it, the row it commits (none: it changed nothing), its result. */
-export type TextStep<R> = { readonly state: LogState; readonly row: TextRow | undefined; readonly result: R };
+export type TextStep<R> = { readonly state: OwnerState; readonly row: TextRow | undefined; readonly result: R };
 
 /** The owner's own edits, for a source's outside changes. */
 export type SourceEdits = {
@@ -58,12 +58,12 @@ export type TextSource = {
 	/** The log window clients follow (the kind's text member). */
 	readonly log: Watchable<TextLog>;
 	/** Runs `step` in the source's transaction on the state as committed; its row is published and persisted in it. */
-	commit<R>(step: (current: LogState) => TextStep<R>, ctx: Ctx<P4Principal>): Promise<R>;
+	commit<R>(step: (current: OwnerState) => TextStep<R>, ctx: Ctx<P4Principal>): Promise<R>;
 	/**
 	 * Answers `look` on the state as committed, writing nothing: at once from the state the source keeps when the log it
 	 * publishes is that state's (a cursor's check of its client), else in its transaction. `look` changes nothing.
 	 */
-	read<R>(look: (current: LogState) => R, ctx: Ctx<P4Principal>): Promise<R>;
+	read<R>(look: (current: OwnerState) => R, ctx: Ctx<P4Principal>): Promise<R>;
 	/**
 	 * Gives a text nothing was stored for yet its first state, `text` (a new thing's, from its make's input): answers
 	 * whether it did (`false`: one is stored already, which stays). After it, every read finds `text`, never the seed.
@@ -148,7 +148,7 @@ export function documentSource(
 }
 
 /** The state as committed and the weight of the stored rows after its snapshot. */
-type Kept = { readonly state: LogState; readonly weight: number };
+type Kept = { readonly state: OwnerState; readonly weight: number };
 
 /**
  * The state as committed: `kept` while it is at the stored counter, else rebuilt from the stored snapshot and rows
@@ -170,12 +170,12 @@ function keptOf(kept: Kept | undefined, log: TextLog, snapshot: StoredSnapshot, 
 }
 
 /** A text's first state, `text`, before any row: a lineage of its own, its ids one run, no members. */
-function freshState(text: string): LogState {
+function freshState(text: string): OwnerState {
 	return { lineage: uuidv7(), counter: 0, clients: 0, text: stateOf(text, "0.0"), members: new Map() };
 }
 
 /** A text's first stored state: its lineage and seed as the snapshot, the log empty after it. */
-function start(log: TextLog, snapshot: StoredSnapshot, seeded: LogState): void {
+function start(log: TextLog, snapshot: StoredSnapshot, seeded: OwnerState): void {
 	Object.assign(snapshot, storedOf(seeded));
 	log.lineage = seeded.lineage;
 	log.first = 0;
@@ -190,7 +190,7 @@ function start(log: TextLog, snapshot: StoredSnapshot, seeded: LogState): void {
 export function appended(
 	log: TextLog,
 	snapshot: StoredSnapshot,
-	state: LogState,
+	state: OwnerState,
 	row: TextRow,
 	weight: number,
 ): number {
@@ -205,7 +205,7 @@ export function appended(
  * Writes a checkpoint once the rows (weighing `weight`) weigh as much as the snapshot, and at least
  * `CHECKPOINT_AT_LEAST` (`checkpointed`). Answers the weight of the rows kept after it, or `undefined`: none written.
  */
-function checkpoint(log: TextLog, snapshot: StoredSnapshot, state: LogState, weight: number): number | undefined {
+function checkpoint(log: TextLog, snapshot: StoredSnapshot, state: OwnerState, weight: number): number | undefined {
 	if (weight < Math.max(CHECKPOINT_AT_LEAST, state.text.text.length)) return undefined;
 	return checkpointed(log, snapshot, state);
 }
@@ -214,7 +214,7 @@ function checkpoint(log: TextLog, snapshot: StoredSnapshot, state: LogState, wei
  * The snapshot becomes `state` (its members with it: the evidence of every batch taken stays), and the log keeps its
  * newest rows up to `KEPT_AFTER_CHECKPOINT` for clients a moment behind. Answers the kept rows' weight.
  */
-function checkpointed(log: TextLog, snapshot: StoredSnapshot, state: LogState): number {
+function checkpointed(log: TextLog, snapshot: StoredSnapshot, state: OwnerState): number {
 	Object.assign(snapshot, storedOf(state));
 	let kept = 0;
 	let keep = log.rows.length;
@@ -225,8 +225,9 @@ function checkpointed(log: TextLog, snapshot: StoredSnapshot, state: LogState): 
 	return kept;
 }
 
-/** About what a row costs stored or sent: its inserted text and a few bytes per mutation and row. */
+/** About what a row costs stored or sent: its inserted text (a join's mark) and a few bytes per mutation and row. */
 function weightOf(row: TextRow): number {
+	if (row[0] === 1) return 16 + row[3].length;
 	if (row[0] !== 0) return 16;
 	let weight = 16;
 	for (const mutation of row[4]) weight += 24 + insertedOf(mutation).length;

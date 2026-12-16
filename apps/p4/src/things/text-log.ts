@@ -113,9 +113,7 @@ export const KEEP_MEMBERS = 1024;
 
 /**
  * A text's state at a counter, as both sides keep it. The text is persistent (rows answer new states sharing the
- * rest). `members` is the one mutable part, the owner's alone (a client keeps none: `undefined`): a map shared along a
- * state's line, changed only as the last act of a step (after every check that can refuse it) and by `applyRow`; a
- * source whose commit failed rebuilds its state from storage.
+ * rest). A client's has no members; the owner's has them (`OwnerState`).
  */
 export type LogState = {
 	readonly lineage: string;
@@ -123,14 +121,21 @@ export type LogState = {
 	/** The last client number given. */
 	readonly clients: number;
 	readonly text: TextState;
-	readonly members: Map<number, Member> | undefined;
+	readonly members?: Map<number, Member>;
 };
 
-/** What applying a row did: the new state and the changes it made to the text, in order. */
-export type RowApplied = { readonly state: LogState; readonly changes: readonly TextChange[] };
+/**
+ * The owner's state: with its members, the one mutable part, a map shared along a state's line, changed only as the
+ * last act of a step (after every check that can refuse it) and by `applyRow`; a source whose commit failed rebuilds
+ * its state from storage.
+ */
+export type OwnerState = LogState & { readonly members: Map<number, Member> };
 
-/** `row` applied to `state` (its counter is the next one: rows apply in order). */
-export function applyRow(state: LogState, row: TextRow): RowApplied {
+/** What applying a row did: the new state and the changes it made to the text, in order. */
+export type RowApplied<S extends LogState> = { readonly state: S; readonly changes: readonly TextChange[] };
+
+/** `row` applied to `state` (its counter is the next one: rows apply in order), the owner's or a client's. */
+export function applyRow<S extends LogState>(state: S, row: TextRow): RowApplied<S> {
 	switch (row[0]) {
 		case 0: {
 			let text = state.text;
@@ -142,7 +147,7 @@ export function applyRow(state: LogState, row: TextRow): RowApplied {
 				text = applied.state;
 				changes.push(applied.change);
 			}
-			taken(state, row[2], row[3], row[1]);
+			take(state, row[2], row[3], row[1]);
 			return { state: { ...state, counter: row[1], text }, changes };
 		}
 		case 1:
@@ -165,12 +170,11 @@ export function stateOfSnapshot(snapshot: TextSnapshot): LogState {
 		clients: snapshot.clients,
 		// The schema's arrays are readonly; `loadCompact` only reads them.
 		text: { ids: IdList.loadCompact(snapshot.ids as CompactSavedIdList), text: textOf(snapshot.text) },
-		members: undefined,
 	};
 }
 
 /** `stored` as the owner's state, its members in the order they joined: O(n) once, on a load. */
-export function stateOfStored(stored: StoredSnapshot): LogState {
+export function stateOfStored(stored: StoredSnapshot): OwnerState {
 	const members = new Map<number, Member>();
 	for (const [client, mark, seq, seen] of stored.members) members.set(client, { mark, seq, seen });
 	return { ...stateOfSnapshot(stored), members };
@@ -188,9 +192,9 @@ export function snapshotOf(state: LogState): TextSnapshot {
 }
 
 /** `state` as a source stores it: O(n) once, at a checkpoint or a fold. */
-export function storedOf(state: LogState): StoredSnapshot {
+export function storedOf(state: OwnerState): StoredSnapshot {
 	const members: [number, string, number, number][] = [];
-	for (const [client, { mark, seq, seen }] of ownersMembers(state)) members.push([client, mark, seq, seen]);
+	for (const [client, { mark, seq, seen }] of state.members) members.push([client, mark, seq, seen]);
 	return { ...snapshotOf(state), members };
 }
 
@@ -200,14 +204,14 @@ export function counterOf(row: TextRow): number {
 }
 
 /** What the owner made of a step: its new state and the row it commits. */
-export type Step = { readonly state: LogState; readonly row: TextRow };
+export type Step = { readonly state: OwnerState; readonly row: TextRow };
 
 /**
  * Batch `seq` of client `client` applied by the owner to `state`: its mutations in order, those it can't anchor
  * dropped, and the row recording them (an empty one when it dropped all). Its member's evidence is `take`'s, the
  * step's last act.
  */
-export function applyBatch(state: LogState, client: number, seq: number, mutations: readonly Mutation[]): Step {
+export function applyBatch(state: OwnerState, client: number, seq: number, mutations: readonly Mutation[]): Step {
 	let text = state.text;
 	const applied: Mutation[] = [];
 	for (const mutation of mutations) {
@@ -220,16 +224,11 @@ export function applyBatch(state: LogState, client: number, seq: number, mutatio
 	return { state: { ...state, counter, text }, row: [0, counter, client, seq, applied] };
 }
 
-/** Records batch `seq` of `client` as taken in `state` (its row at `counter`): a step's last act (see `LogState`). */
-export function take(state: LogState, client: number, seq: number, counter: number): void {
-	taken(state, client, seq, counter);
-}
-
 /**
  * A new client of `state`, a member for the caller marked `mark` (`""`: a number only, the server's own): its number,
  * never given before, and the row that records it.
  */
-export function joined(state: LogState, mark: string): Step & { readonly client: number } {
+export function joined(state: OwnerState, mark: string): Step & { readonly client: number } {
 	const counter = state.counter + 1;
 	const client = state.clients + 1;
 	if (mark !== "") admit(state, client, mark, counter);
@@ -237,20 +236,17 @@ export function joined(state: LogState, mark: string): Step & { readonly client:
 }
 
 /** Member `client` of `state` gone, and the row that records it. */
-export function left(state: LogState, client: number): Step {
+export function left(state: OwnerState, client: number): Step {
 	const counter = state.counter + 1;
-	ownersMembers(state).delete(client);
+	state.members.delete(client);
 	return { state: { ...state, counter }, row: [3, counter, client] };
 }
 
-/** The members of the owner's `state` (a client's has none). */
-export function ownersMembers(state: LogState): Map<number, Member> {
-	// Only the owner reads its members, and its states are made from storage, with them.
-	return state.members as Map<number, Member>;
-}
-
-/** Member `client` took batch `seq` at `counter`: heard from then. A client keeps no members. */
-function taken(state: LogState, client: number, seq: number, counter: number): void {
+/**
+ * Member `client` took batch `seq` at `counter` (its row): heard from then. A step's last act on the owner (see
+ * `OwnerState`), and every copy's at the row; a client keeps no members.
+ */
+export function take(state: LogState, client: number, seq: number, counter: number): void {
 	const member = state.members?.get(client);
 	if (member !== undefined) state.members?.set(client, { mark: member.mark, seq, seen: counter });
 }

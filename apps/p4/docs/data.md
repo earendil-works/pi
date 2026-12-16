@@ -297,11 +297,14 @@ the publication was judged against; `readSources` reads both whole); it never wr
 
 - A shared text (`textServer`) stores per thing a log and a snapshot of the text and its ids. Its ids stay bounded by
   folds (target-api §4, "A text per thing", "Folds"): once the deleted runs outnumber the present ones, or the saved
-  ids weigh more than a quarter of the text plus 16 KiB, the owner makes them anew as one run, so a stored snapshot
-  stays at most about a quarter above the text however long the history (a 100 KB document after 100,000 edits: 89 KB
-  stored, not 1-2 MB). A fold is also a checkpoint, so the log beside it stays at most about the text's weight (at
-  least 64 KiB) plus 16 KiB. The snapshot keeps the text's members (a caller key and a batch number each), the evidence
-  that each batch is taken once. A fold is a row, not a stored-data change: it bumps no version.
+  ids weigh more than a quarter of the text plus 16 KiB, the owner makes them anew as one run, so a stored snapshot's
+  text and ids stay at most about a quarter above the text however long the history (a 100 KB document after 100,000
+  edits: 89 KB stored, not 1-2 MB). A fold is also a checkpoint, so the log beside it stays at most about the text's
+  weight (at least 64 KiB) plus 16 KiB, a join row counted with its mark. Beside the text and ids the snapshot keeps
+  the text's members, the evidence that each batch is taken once: each a client number, its caller's mark (a
+  22-character digest of the caller key), the last batch taken and the counter it was last heard at, about 50 bytes;
+  at most 1,024 of them (`KEEP_MEMBERS`, bounded at joins, the one heard from least recently going first), so at most
+  about 50 KiB whatever the text. A fold is a row, not a stored-data change: it bumps no version.
 
 - A data step (`rows`, `update`) runs while the object activates, in chunks of 100 rows. Every other commit of the
   store waits for each chunk. Prefer `add` with a default (no data step), and `update` over `rows` where SQL can say it.

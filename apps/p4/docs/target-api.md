@@ -860,16 +860,18 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   mutation it can't anchor: an unknown anchor, ids it knows already (a resend), an in-word insert whose left neighbour
   was deleted (no half words), a delete whose range others typed more than 10 characters into (their text isn't
   deleted along), one that would split a surrogate pair. The client keeps the owner's state and its own pending batches
-  and shows them replayed over it: its own edits at once, the others' as rows arrive; a batch is dropped once answered
-  and its row is in. Replay is idempotent, so a batch sent again after a lost answer changes nothing twice.
+  and shows them replayed over it: its own edits at once, the others' as rows arrive; a batch is dropped at its own
+  row, answered or not. Replay is idempotent, so a batch sent again after a lost answer changes nothing twice.
 - **The members** (named after `short`): `text`, the log window clients follow, each batch one small row on the wire,
   never the text; `textOpen`, a snapshot (the text, its ids, the counter, the lineage), the caller's client number and
   the last batch of that client the owner took (`taken`), read once at a join, and again by a client behind the window
-  (a member keeps its number, on any lineage); `textEdit`, a batch, made on a lineage, its sequence the client's next;
-  `textSelect`, the caller's selection (`{ lineage, client, selection }`; `null` when it leaves), shown to the others
-  through the event `textCursors` (`{ client, name, selection, lineage, agent }`: a person's name, an agent's
-  session's name; `lineage` the ids' lineage, below). `reads` gives a reader the log, a snapshot and a cursor of their
-  own; `writes` adds the edits. Ids made outside the client's own bunches refuse the batch.
+  (a member keeps its number, on any lineage); `textEdit`, a batch, made on a lineage, its sequence the client's next,
+  answered `{ kind: "applied" }` (taken, now or before) or `{ kind: "resync" }`; `textSelect`, the caller's selection
+  (`{ lineage, client, selection }`; `null` when it leaves), shown to the others through the event `textCursors`
+  (`{ kind: "person", name, client, selection, lineage }` or `{ kind: "agent", session, client, selection, lineage }`:
+  a person by their name, a session's agents by their session, which each page names for its reader, below;
+  `lineage` the ids' lineage, below). `reads` gives a reader the log, a snapshot and a cursor of their own; `writes`
+  adds the edits. Ids made outside the client's own bunches refuse the batch.
 - **Members, each batch taken once:** a client is a member of the text, committed state: its join is a row with its
   caller's mark (a digest of the caller key: every reader follows the log, and a person's id is not theirs to see), so
   an edit, select or leave under another caller's number changes nothing (an edit is answered `resync`), and the
@@ -879,11 +881,12 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   replays it, so a delete that committed never runs again over what others typed into its range since; a reopen
   learns `taken` and drops what it covers. A member whose session closes with nothing pending leaves (a row); one gone
   without a word stays as evidence until a join finds more than `KEEP_MEMBERS` (1,024), the member heard from least
-  recently going first. A `resync` answer is the owner's word that it took nothing of the batch: the client reopens and
-  sends it again. A client the owner no longer knows reopens as a new member and gives up only the batches whose answer
-  it never had (they can't be told apart from taken ones), its other edits kept by position: its editor says so
-  (`textUnconfirmed`), and a `flush` waiting for them is refused. The server's own clients (agents' and outside edits)
-  get a number, never a membership: they don't retry.
+  recently going first. A `resync` answer is the owner's word that it took nothing of that attempt: the client reopens
+  and sends the batch again. A client the owner no longer knows reopens as a new member and gives up only the batches
+  an attempt of which may have landed (a call whose answer never came: it can't be told apart from a taken one; a
+  later attempt declined proves only that one didn't land), never sending them again; its other edits are kept by
+  position: its editor says so (`textUnconfirmed`), and a `flush` waiting for them is refused. The server's own clients
+  (agents' and outside edits) get a number, never a membership: they don't retry.
 - **Server writers:** `Text.at(self, thing, caller)` (factory only, as `Value.at`) gives `members` and the server's own
   edits, each answering what it committed, `{ counter, text }` (the text as that commit left it):
   - `read(ctx)`, the text now;
@@ -900,27 +903,34 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   `making: async ({ thing, input }, ctx) => { await Text.start(thing, input.markdown ?? "", ctx); }`): from its first
   read on the text is `text`, never the source's seed nor empty; no row, no cursor; `false` when one is stored already
   (it stays). Checked as a server edit is (`maxLength`, `check`, a well-formed text).
-  Each caller's edits come from a client of its own on the owner (its own number, colour and caret). `maxLength`
+  Each caller's edits come from a client of its own on the owner (its own number, colour and caret). The owner knows
+  a caller by its mark only, made once per `Text.at` (a hash per object, not per call). `maxLength`
   refuses a batch that would leave the text longer (`textTooLong`): the client takes that batch back. `check(text)`
   refuses a server edit by throwing, given the text it would leave, before anything is written: a bound of the text's
   own data (a document's 2 MiB of UTF-8), O(n) once per server edit, never per person's batch.
-- **Anchors** (`text-anchor.ts`): a stretch named by its characters' ids, `TextAnchor` (`{ lineage, start, end }`,
-  the ids of its first and last character), plain data a page keeps (a comment) and sends. `session.anchor(from, to)`
-  makes one; `session.rangeOf(anchor)` finds it in the text shown, O(log n): its range (moved with every edit around
-  and inside it, and the anchor as the text names it now, to keep instead), `deleted` once every character of it was,
-  or `lost`. Ids name characters within one lineage: a session keeps the last fold it saw (the ids shown right before
-  and right after it) and finds an anchor made before it by position, exactly; one from before an older fold, or kept
-  by a page that reopened onto another lineage, is `lost` (a page keeps a fallback, the words it selected). On the
-  server, `Text.at(...).quote(anchors, ctx)` answers each anchor's text and place now, or `deleted`; one of a lineage
-  the text has left is refused (`textMoved`): the page finds it again and retries; one whose stretch would end inside a
-  character (half a surrogate pair) is refused (`textSplitsCharacter`). The anchors across a fold delivered together
-  with other rows are found through the text shown right before the fold, those rows taken.
-- **An agent's cursor:** a server edit shows where it wrote as a cursor of its caller (`agent: true`): the last insert's
-  characters selected, or a caret where its last delete was; named by the agent's session's name, as the transcript
-  names another session's agent (the server's own and a source's outside changes unnamed: the page says "Agent"). Every
-  page drops it `AGENT_CURSOR_MS` (4 s) after the edit: an agent's edit is a moment, not a presence, so its caret marks
-  where it just wrote and a finished agent leaves none behind; 4 s is long enough to see a run of its edits as one
-  presence. Any kind's `replace` or `setText` shows it the same way (the recipe's `replace`).
+- **Anchors** (`text-anchor.ts`): a stretch named by its characters' ids, `TextAnchor` (`{ lineage, start, end }`, the
+  ids of its first and last character), plain data a page keeps (a comment) and sends. `session.anchor(from, to)` makes
+  one; `session.rangeOf(anchor)` finds it in the text shown, O(log n): its range (moved with every edit around and
+  inside it, and the anchor as the text names it now, to keep instead), `deleted` once every character of it was, or
+  `lost`. `session.committedRangeOf(anchor)` answers the same against the owner's text as the session last received it,
+  its own pending edits left out (offsets in that text): what a comment sent now may name, and the only word on a
+  deletion that counts (a pending delete the owner refuses comes back; until its row arrives a stretch only the session
+  typed is `lost` there). Ids name characters within one lineage: a session keeps the last fold it saw (the ids shown,
+  and the owner's, right before and right after it) and finds an anchor made before it by position, exactly; one from
+  before an older fold, or kept by a page that reopened onto another lineage, is `lost` (a page keeps a fallback, the
+  words it selected). On the server, `Text.at(...).quote(anchors, ctx)` answers each anchor's text and place now, or
+  `deleted`; one of a lineage the text has left is refused (`textMoved`): the page finds it again and retries; one whose
+  stretch would end inside a character (half a surrogate pair) is refused (`textSplitsCharacter`). The anchors across a
+  fold delivered together with other rows are found through the text shown right before the fold, those rows taken.
+- **An agent's cursor:** an agent's server edit shows where it wrote as a cursor of its session's agents (`{ kind:
+  "agent", session }`): the last insert's characters selected, or a caret where its last delete was. The cursor
+  carries no name: each page names it as its reader may see it (§8, "Hidden names", as the notes view names its
+  authors): `TextEditor` names the shown carets' sessions together (`useTargetNames`, one names hold), by the
+  session's name where the reader is present in it, else "Agent" (`textAgent`). A person's server edit and the
+  server's own (a source's outside change) show no cursor. Every page drops an agent's cursor `AGENT_CURSOR_MS` (4 s)
+  after the edit: an agent's edit is a moment, not a presence, so its caret marks where it just wrote and a finished
+  agent leaves none behind; 4 s is long enough to see a run of its edits as one presence. Any kind's `replace` or
+  `setText` shows it the same way (the recipe's `replace`).
 - **The source** (`source`, `/v1/server`'s `TextSource`) owns loading, persisting and outside changes. Each step of the
   owner (an open, a batch, a server edit, a fold) runs in the source's transaction on the state as committed, and
   answers the row the source appends: published and persisted in one commit (`commit`); a check that writes nothing
@@ -975,11 +985,14 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
     memory from 24.5 MB to about nothing. A client's remap at a fold's row takes under 1 ms; rows stay a median of 85
     bytes (99th percentile 511), the fold's row a few dozen.
 - **The page:** `useCollabText(text, read, write)` (`/v1/web`) opens a session (`none` without `read`, `loading`,
-  `open`, `failed`) while the component is mounted, one per held reference (a grant change keeps it, another reference
-  shows `loading` at once; `writable` follows Write, and an edit made after Write went is refused `forbidden`); a
+  `open`, `failed`) while the component is mounted, one per visit to a held reference (a grant change keeps it;
+  another reference, or the same one again after none, shows `loading` at once and only that opening's answer, never
+  a session of a visit before; `writable` follows Write, and an edit made after Write went is refused `forbidden`); a
   reader gets a session too: a view rendering the text, or a list of what is anchored in it, reads `session.text` and
   follows it with `session.follow(onChange)` (called after every change of the text shown: the person's own, others'
-  rows, a correction, a reopen, a fold; answers the stop), beside the editor's one listener. `TextEditor` (`/v1/web`) is CodeMirror 6
+  rows, a correction, a reopen, a fold; and when one of the session's own rows arrives, its acknowledgement, which
+  may change what `committedRangeOf` answers while the text shown stays; answers the stop), beside the editor's one
+  listener. `TextEditor` (`/v1/web`) is CodeMirror 6
   over it, in a shadow root of its own (CodeMirror's styles are adopted style sheets there: as a `<style>` in the page
   the CSP, `style-src 'self'`, would refuse them), filling its box (height 100% unless the class sets one) and
   scrolling in it. The person's edits go out a batch per animation frame (typing "hello" fast is one insert), at most
@@ -991,12 +1004,17 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   reader's editor is read-only; an edit refused for good (past `maxLength`, Write gone, `textUnconfirmed`) is taken
   back and its words show under the editor until the person types again. `session.flush()` resolves once every edit
   made so far is the owner's (sent at once, not on the next frame; across split batches, reopens and a dropped link)
-  and rejects with a refusal: what a "Done" waits for. A session's close drains its edits first, for at most
-  `CLOSE_DRAIN_MS` (10 s, a dropped link's time to come back), its reference and context kept for that (the hook keeps
-  the reference held, and its calls go through that reference's snapshots, also once the component shows another
-  thing), then leaves (one that couldn't drain ends without leaving: it stays a member, sends nothing more, and every
-  `flush` still waiting is refused). One reopen at a time, however many log values ask for one; a log taken after it
-  that needs another is read once the first is done. One timer
+  and rejects with a refusal: what a "Done" waits for. While a `flush` or a close waits, each next batch goes right
+  after the answer, reopen or reconnect before it, one at a time, never waiting for an animation frame (a hidden tab
+  gives none); otherwise typing goes a batch per frame. A session's close stops hearing cursors at once, then drains
+  its edits, for at most `CLOSE_DRAIN_MS` (10 s, a dropped link's time to come back), its reference and context kept
+  for that (the hook keeps the reference held, and its calls go through that reference's snapshots, also once the
+  component shows another thing), then leaves, that last call bounded by `CLOSE_DRAIN_MS` too (an owner out of reach
+  keeps the membership; the hold is given back either way). One that couldn't drain ends without leaving: it stays a
+  member, sends nothing more (a send queued for the next frame is cancelled), and every `flush` still waiting is
+  refused. One reopen at a time, however many log values ask for one; a log taken after it that needs another is read
+  once the first is done, and one asked for while a batch was out is read once that batch's call ends, answered or
+  failed (a read that fails waits for the next log value or the link). One timer
   fades every cursor: an agent's `AGENT_CURSOR_MS` after its edit, anyone's `CURSOR_GONE_MS` (a minute) after it was
   last heard, also on an idle text; an open session sends its own again every 20 s.
 - **A text on an existing kind:** a kind that exists already adds the text's members in its next version with

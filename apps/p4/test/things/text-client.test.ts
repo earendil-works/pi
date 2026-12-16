@@ -2,9 +2,11 @@
 // `text-mutations.ts`; target §4 "A text per thing"): a seeded fuzz of 2 to 8 clients typing at once over a network
 // that delays calls, folds and holds back log values and loses answers, every client ending on the owner's text with
 // nothing pending and its editor's document equal to its text; a client alone loses nothing; replay after answers and
-// after lost answers (a resend changes nothing); anchors unknown or deleted; in-word inserts; the delete's length guard;
-// surrogate pairs never split; a client behind the window resyncs from a snapshot; typing coalesces into one insert;
-// the change sets handed to the editor stay small on a 1 MB text.
+// after lost answers (a resend changes nothing; a retry declined after a lost answer is never written twice); mutations
+// after unknown or deleted ids; in-word inserts; the delete's length guard; surrogate pairs never split; a client
+// behind the window resyncs from a snapshot; typing coalesces into one insert; anchors found in the text shown and in
+// the owner's, across a fold; a join's mark weighed in the log; the change sets handed to the editor stay small on a
+// 1 MB text.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -18,8 +20,7 @@ import { type FoldWatch, foldDue, foldStep, foldWatch, measureIds } from "../../
 import {
 	applyBatch,
 	joined,
-	type LogState,
-	ownersMembers,
+	type OwnerState,
 	type StoredSnapshot,
 	snapshotOf,
 	stateOfSnapshot,
@@ -46,7 +47,7 @@ function random(seed: number): () => number {
 
 /** The owner, as the server's keeps it: its state, the rows it committed, and the window it shows. */
 class Owner {
-	state: LogState;
+	state: OwnerState;
 	readonly rows: TextRow[] = [];
 	readonly window: number;
 	/** Each log value published, in order: a client sees them in order, some skipped (folded). */
@@ -67,7 +68,7 @@ class Owner {
 
 	/** A member reopening keeps its number and learns its last batch taken; anyone else joins. */
 	open(again?: { client: number }): TextOpened {
-		const member = again === undefined ? undefined : ownersMembers(this.state).get(again.client);
+		const member = again === undefined ? undefined : this.state.members.get(again.client);
 		if (again !== undefined && member !== undefined)
 			return { snapshot: snapshotOf(this.state), client: again.client, taken: member.seq };
 		const { state, row, client } = joined(this.state, "page");
@@ -77,7 +78,7 @@ class Owner {
 
 	/** Takes a member's batch once, in order, as the server's owner does; another lineage or a stranger: resync. */
 	edit(lineage: string, client: number, seq: number, mutations: readonly Mutation[]): number | "resync" {
-		const member = ownersMembers(this.state).get(client);
+		const member = this.state.members.get(client);
 		if (member === undefined || lineage !== this.state.lineage) return "resync";
 		if (seq <= member.seq) return this.state.counter;
 		const { state, row } = applyBatch(this.state, client, seq, mutations);
@@ -99,7 +100,7 @@ class Owner {
 		return this.logs.at(-1)!;
 	}
 
-	private commit(state: LogState, row: TextRow): void {
+	private commit(state: OwnerState, row: TextRow): void {
 		this.state = state;
 		this.rows.push(row);
 		this.stored.weight = appended(this.stored.log, this.stored.snapshot, state, row, this.stored.weight);
@@ -210,7 +211,9 @@ function step(owner: Owner, page: Page, rand: () => number, lose: number, folds 
  */
 function resyncAnswered(owner: Owner, page: Page, lineage: string, seq: number): void {
 	if (lineage !== page.client.lineage) return;
-	page.client.failed(seq);
+	// The owner's word that this attempt took nothing: resent after the reopen, unless an earlier attempt's answer was
+	// lost.
+	page.client.declined(seq);
 	page.seen = owner.logs.length - 1;
 	const received = page.client.receive(owner.log());
 	if (received.kind === "resync") page.resync = true;
@@ -392,7 +395,7 @@ describe("the client", () => {
 		assert.deepEqual(page.client.send()!.mutations, [[4, "0.0", 3, "0.0", 5, 3]]);
 	});
 
-	it("hands the editor nothing for its own batch coming back as a row", () => {
+	it("hands the editor nothing for its own batch coming back as a row, and says an own row came", () => {
 		const owner = new Owner("ab", 10);
 		const page = open(owner);
 		page.client.edit(ChangeSet.of({ from: 1, insert: "X" }, 2));
@@ -400,9 +403,16 @@ describe("the client", () => {
 		const batch = page.client.send()!;
 		owner.edit(batch.lineage, batch.client, batch.seq, batch.mutations);
 		const received = page.client.receive(owner.log());
-		assert.deepEqual(received, { kind: "changes", changes: undefined });
+		assert.deepEqual(received, { kind: "changes", changes: undefined, own: true });
 		page.client.answered(batch.seq);
 		assert.equal(page.client.pending, false);
+		// Another's row is not its own.
+		const other = open(owner);
+		other.client.edit(ChangeSet.of({ from: 0, insert: "?" }, 3));
+		const theirs = other.client.send()!;
+		owner.edit(theirs.lineage, theirs.client, theirs.seq, theirs.mutations);
+		const next = page.client.receive(owner.log());
+		assert.ok(next.kind === "changes" && next.changes !== undefined && !next.own);
 	});
 
 	it("keeps a batch whose answer was lost and sends it again; the owner changes nothing the second time", () => {
@@ -518,7 +528,7 @@ describe("a long history", () => {
 	const REMAPS: number[] = [];
 
 	/** A fold of `before` measured: its time (measure, fold, snapshot), the open's size and the memory, before and after. */
-	function foldCosts(name: string, before: LogState): string {
+	function foldCosts(name: string, before: OwnerState): string {
 		const started = performance.now();
 		const measure = measureIds(before);
 		const { state: after } = foldStep(before, "next");
@@ -536,8 +546,8 @@ describe("a long history", () => {
 	});
 
 	/** A text of `length` characters whose ids are `runs` runs, as many edits leave them. */
-	function manyRuns(length: number, runs: number): LogState {
-		let state: LogState = {
+	function manyRuns(length: number, runs: number): OwnerState {
+		let state: OwnerState = {
 			lineage: "l",
 			counter: 0,
 			clients: 1,
@@ -557,7 +567,7 @@ describe("a long history", () => {
 	}
 
 	/** About the heap `state` holds alone (its text's string shared): four copies loaded from its snapshot, measured between collections. */
-	function heapOf(state: LogState): number {
+	function heapOf(state: OwnerState): number {
 		setFlagsFromString("--expose-gc");
 		const gc = runInNewContext("gc") as () => void;
 		const snapshot = snapshotOf(state);
@@ -869,7 +879,7 @@ describe("a batch taken once", () => {
 		a.client.failed(batch.seq);
 		a.client.edit(ChangeSet.of({ from: 0, insert: "kept " }, 6));
 		// The owner forgot the client (it left, or was evicted at a fold): the reopen gives it a new number.
-		ownersMembers(owner.state).delete(a.client.client);
+		owner.state.members.delete(a.client.client);
 		const { unconfirmed } = a.client.resync(owner.open(a.client));
 		assert.equal(unconfirmed, 1);
 		a.doc = a.client.text;
@@ -925,6 +935,44 @@ describe("anchors", () => {
 			range.kind === "range" && named(a, a.client.rangeOf(range.anchor)) === "twwo",
 			"the renamed one is found",
 		);
+	});
+
+	it("are found in the owner's text as received too, the own pending edits left out", () => {
+		const owner = new Owner("one two three", 64);
+		const a = open(owner);
+		const two = a.client.anchor(4, 7);
+		// A deletes it, not sent yet: gone from the text shown, still the owner's.
+		type(a, 4, 8, "");
+		assert.equal(a.client.rangeOf(two).kind, "deleted");
+		assert.deepEqual(a.client.committedRangeOf(two), { kind: "range", from: 4, to: 7, anchor: two });
+		// What only A typed is no owner's yet: lost there until its row comes.
+		type(a, 0, 0, "new ");
+		const fresh = a.client.anchor(0, 3);
+		assert.equal(a.client.committedRangeOf(fresh).kind, "lost");
+		settle(owner, [a]);
+		assert.equal(a.client.committedRangeOf(two).kind, "deleted", "deleted once the owner took the delete");
+		assert.deepEqual(a.client.committedRangeOf(fresh), a.client.rangeOf(fresh), "the owner's once its row came");
+	});
+
+	it("are found in the owner's text across the last fold, through the owner's text before it", () => {
+		const owner = new Owner("one two three", 64);
+		const [a, b] = [open(owner), open(owner)];
+		const two = a.client.anchor(4, 7);
+		type(a, 4, 8, "");
+		// Another's row and a fold while A's delete is pending.
+		type(b, 0, 0, "zero ");
+		const sent = b.client.send()!;
+		owner.edit(sent.lineage, sent.client, sent.seq, sent.mutations);
+		owner.fold();
+		const received = a.client.receive(owner.log());
+		show(a, received.kind === "changes" ? received.changes : undefined);
+		a.seen = owner.logs.length - 1;
+		assert.equal(a.client.rangeOf(two).kind, "deleted");
+		const moved = a.client.committedRangeOf(two);
+		assert.ok(moved.kind === "range" && moved.anchor.lineage === owner.state.lineage, "named anew");
+		assert.equal(owner.state.text.text.sliceString(moved.from, moved.to), "two");
+		settle(owner, [a, b]);
+		assert.equal(a.client.committedRangeOf(two).kind, "deleted");
 	});
 });
 
@@ -1016,7 +1064,7 @@ describe("a fold's bridge, and a client the owner forgot", () => {
 		a.client.edit(ChangeSet.of({ from: 1, insert: "sent" }, 2));
 		a.doc = a.client.text;
 		a.client.failed(a.client.send()!.seq);
-		ownersMembers(owner.state).delete(a.client.client);
+		owner.state.members.delete(a.client.client);
 		const result = a.client.resync(owner.open(a.client));
 		assert.equal(result.unconfirmed, 1);
 		show(a, result.changes);
@@ -1027,10 +1075,47 @@ describe("a fold's bridge, and a client the owner forgot", () => {
 		a.client.edit(ChangeSet.of({ from: 1, insert: "sent" }, 2));
 		a.client.failed(a.client.send()!.seq);
 		a.client.edit(ChangeSet.of({ from: 5, insert: "more" }, 6));
-		ownersMembers(owner.state).delete(a.client.client);
+		owner.state.members.delete(a.client.client);
 		const result = a.client.resync(owner.open(a.client));
 		assert.equal(result.unconfirmed, 1);
 		assert.ok(a.client.text.toString().includes("more"), a.client.text.toString());
+	});
+
+	it("never writes a batch twice: a declined retry keeps the lost answer of an attempt before it", () => {
+		const owner = new Owner("ab", 4);
+		const a = open(owner);
+		a.client.edit(ChangeSet.of({ from: 1, insert: "mine" }, 2));
+		a.doc = a.client.text;
+		const first = a.client.send()!;
+		owner.edit(first.lineage, first.client, first.seq, first.mutations);
+		a.client.failed(first.seq);
+		for (let i = 0; i < 4097; i++) owner.open();
+		assert.ok(owner.stored.log.first > 2, "the evidence row left documentSource's window too");
+		const retry = a.client.send()!;
+		assert.equal(owner.edit(retry.lineage, retry.client, retry.seq, retry.mutations), "resync");
+		a.client.declined(retry.seq);
+		assert.equal(a.client.receive(owner.stored.log).kind, "resync");
+		const result = a.client.resync(owner.open(a.client));
+		show(a, result.changes);
+		settle(owner, [a]);
+		assert.deepEqual(
+			{ text: owner.state.text.text.toString(), unconfirmed: result.unconfirmed },
+			{ text: "amineb", unconfirmed: 1 },
+		);
+	});
+});
+
+describe("a join's weight", () => {
+	it("counts its mark: a small text's log stays within its bound with real-sized marks", () => {
+		const owner = new Owner("abc", 1);
+		for (let i = 0; i < 4095; i++) {
+			const { state, row } = joined(owner.state, "x".repeat(22));
+			owner.state = state;
+			const s = owner.stored;
+			s.weight = appended(s.log, s.snapshot, state, row, s.weight);
+		}
+		const bytes = Buffer.byteLength(JSON.stringify(owner.stored.log));
+		assert.ok(bytes < CHECKPOINT_AT_LEAST + KEPT_AFTER_CHECKPOINT + 4096, `log ${bytes} bytes`);
 	});
 });
 

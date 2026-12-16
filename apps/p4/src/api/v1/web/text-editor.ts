@@ -1,6 +1,7 @@
 // `TextEditor` (target §4, "A text per thing", "The page"): CodeMirror 6 over an open `CollabText`. The person's edits
 // go to the session at once (they show at once); the session's changes (others' edits, a correction) are applied as
-// change sets, never by setting the whole text; others' cursors and selections show in their colours with their names.
+// change sets, never by setting the whole text; others' cursors and selections show in their colours with their names
+// (an agent's by its session's name where the reader is present in it, else "Agent": target §8, "Hidden names").
 // CodeMirror is the base's own copy: its documents and change sets are the session's, so no plugin bundles another.
 //
 // A `.ts` module (React's `createElement`): `/v1/web` loads in Node too, which takes no JSX.
@@ -27,9 +28,11 @@ import { useMessages } from "@earendil-works/chord/react";
 import { tags } from "@lezer/highlight";
 import { createElement, Fragment, Suspense, useLayoutEffect, useRef, useState } from "react";
 import { ErrorLine } from "../../../things/contract.web.ts";
+import { useTargetNames } from "../../../things/lists-page.ts";
 import { messages } from "../../../things/messages.ts";
 import type { ShownCursor } from "../../../things/text-session.ts";
 import { useErrorText } from "../../../things/texts.ts";
+import type { SessionId } from "../shared/ids.ts";
 import type { CollabText } from "./collab-text.ts";
 
 /** What `TextEditor` takes: an open text (`useCollabText`'s), its language, and the label a screen reader names it by. */
@@ -56,6 +59,8 @@ const setCursors = StateEffect.define<readonly ShownCursor[]>();
 /** The colours cursors take, by client number: the design tokens' message senders'. */
 const COLOURS = 6;
 
+const NO_SESSIONS: readonly SessionId[] = [];
+
 /** CodeMirror over an open shared text (see the file's head). */
 export function TextEditor({ text, language, label, className }: TextEditorProps) {
 	const { session, writable } = text;
@@ -66,13 +71,22 @@ export function TextEditor({ text, language, label, className }: TextEditorProps
 	// under the editor until the person types again. A ref beside it, so typing clears it without a render a keystroke.
 	const [refusal, setRefusal] = useState<{ readonly error: unknown }>();
 	const refused = useRef(false);
-	// The word naming an unnamed agent's caret, as the latest render has it: carets drawn from now on take it.
+	// The sessions whose agents' carets show, named together (one names hold, never one per caret): by name where this
+	// reader is present in the session, else by the word for an agent (target §8, "Hidden names").
+	const [sessions, setSessions] = useState<readonly SessionId[]>(NO_SESSIONS);
+	const agents = useTargetNames({ workspaces: sessions }).workspaces;
 	const agentWord = t("textAgent");
-	const agentName = useRef(agentWord);
-	// After render, as the other latest-value refs: carets drawn from now on take it.
+	// A caret's name, as the latest render has it: carets drawn from now on take it.
+	const nameOf = useRef<(cursor: ShownCursor) => string>(() => "");
 	useLayoutEffect(() => {
-		agentName.current = agentWord;
-	}, [agentWord]);
+		nameOf.current = (cursor) => {
+			if (cursor.kind === "person") return cursor.name;
+			const named = agents.get(cursor.session);
+			return named?.present === true ? named.name : agentWord;
+		};
+		// Drawn again: a session's name came, changed or went.
+		views.current?.dispatch({ effects: setCursors.of(session.cursors()) });
+	}, [agents, agentWord, session]);
 	// Whether the person may type, as the latest render has it: a new editor starts with it.
 	const writing = useRef(writable);
 	// Before the effect making the editor: a grant change reconfigures the editor there is (keeping its history and
@@ -112,7 +126,7 @@ export function TextEditor({ text, language, label, className }: TextEditorProps
 					history(),
 					keymap.of([...defaultKeymap, ...historyKeymap]),
 					language === "markdown" ? [markdown(), syntaxHighlighting(MARKDOWN_COLOURS)] : [],
-					cursorsField(() => agentName.current),
+					cursorsField((cursor) => nameOf.current(cursor)),
 					THEME,
 					EditorView.updateListener.of((update) => {
 						for (const transaction of update.transactions) {
@@ -133,19 +147,25 @@ export function TextEditor({ text, language, label, className }: TextEditorProps
 				],
 			}),
 		});
+		// Others' cursors placed now, and their agents' sessions named.
+		const placeCursors = () => {
+			const cursors = session.cursors();
+			setSessions((now) => sessionsOf(cursors, now));
+			view.dispatch({ effects: setCursors.of(cursors) });
+		};
 		session.listen({
 			changes: (changes) => {
 				apply(view, changes);
-				view.dispatch({ effects: setCursors.of(session.cursors()) });
+				placeCursors();
 			},
-			cursors: () => view.dispatch({ effects: setCursors.of(session.cursors()) }),
+			cursors: placeCursors,
 			// The view shows the text as the owner kept it (the refused edit taken back); the words say why.
 			refused: (error) => {
 				refused.current = true;
 				setRefusal({ error });
 			},
 		});
-		view.dispatch({ effects: setCursors.of(session.cursors()) });
+		placeCursors();
 		views.current = view;
 		return () => {
 			views.current = undefined;
@@ -197,13 +217,22 @@ function apply(view: EditorView, changes: ChangeSet): void {
 	view.dispatch({ changes, annotations: [FromSession.of(true), Transaction.addToHistory.of(false)] });
 }
 
-/** Others' cursors as decorations: a selection's stretch tinted, a caret with the name above it; `agent` names an agent's. */
-function cursorsField(agent: () => string): StateField<DecorationSet> {
+/**
+ * The agents' sessions among `cursors`, once each in order: `now` while they are the same (no render, no new names
+ * hold).
+ */
+function sessionsOf(cursors: readonly ShownCursor[], now: readonly SessionId[]): readonly SessionId[] {
+	const sessions = [...new Set(cursors.flatMap((cursor) => (cursor.kind === "agent" ? [cursor.session] : [])))].sort();
+	return sessions.length === now.length && sessions.every((session, i) => session === now[i]) ? now : sessions;
+}
+
+/** Others' cursors as decorations: a selection's stretch tinted, a caret with its name (`nameOf`) above it. */
+function cursorsField(nameOf: (cursor: ShownCursor) => string): StateField<DecorationSet> {
 	return StateField.define<DecorationSet>({
 		create: () => Decoration.none,
 		update: (cursors, transaction) => {
 			for (const effect of transaction.effects)
-				if (effect.is(setCursors)) return decorationsOf(effect.value, agent());
+				if (effect.is(setCursors)) return decorationsOf(effect.value, nameOf);
 			// The person's own edits move them until the session places them again.
 			return transaction.docChanged ? cursors.map(transaction.changes) : cursors;
 		},
@@ -212,7 +241,7 @@ function cursorsField(agent: () => string): StateField<DecorationSet> {
 }
 
 /** `cursors` as decorations, sorted as CodeMirror takes them. */
-function decorationsOf(cursors: readonly ShownCursor[], agent: string): DecorationSet {
+function decorationsOf(cursors: readonly ShownCursor[], nameOf: (cursor: ShownCursor) => string): DecorationSet {
 	const ranges: Range<Decoration>[] = [];
 	for (const cursor of cursors) {
 		const colour = (cursor.client % COLOURS) + 1;
@@ -220,11 +249,7 @@ function decorationsOf(cursors: readonly ShownCursor[], agent: string): Decorati
 		const to = Math.max(cursor.anchor, cursor.head);
 		// Classes, not style attributes: the page's CSP refuses those.
 		if (to > from) ranges.push(Decoration.mark({ class: `p4-text-tint p4-text-colour-${colour}` }).range(from, to));
-		ranges.push(
-			Decoration.widget({ widget: new Caret(cursor.name === "" ? agent : cursor.name, colour), side: 1 }).range(
-				cursor.head,
-			),
-		);
+		ranges.push(Decoration.widget({ widget: new Caret(nameOf(cursor), colour), side: 1 }).range(cursor.head));
 	}
 	return Decoration.set(ranges, true);
 }
