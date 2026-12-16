@@ -382,7 +382,9 @@ export class ConfigReader implements ServerConfig {
 	/** Follows `ConfigFiles`: the declarations now, and each composition after (in a microtask: an observer only records). */
 	declarations(registry: RegistryValue<ConfigCandidates>, context: Context): void {
 		this.#sync(registry.value);
-		const observation = registry.observe(
+		// Only the detach is kept: the observation's `value` is the first composition, which would keep its
+		// declarations (and the plugin generations that made them) for the reader's life.
+		const { detach } = registry.observe(
 			{
 				advance: (call) => {
 					if (call.kind === "value") queueMicrotask(() => this.#sync(call.value));
@@ -391,7 +393,7 @@ export class ConfigReader implements ServerConfig {
 			},
 			context,
 		);
-		this.#detach = () => observation.detach();
+		this.#detach = detach;
 	}
 
 	async reconcile(context: Context): Promise<void> {

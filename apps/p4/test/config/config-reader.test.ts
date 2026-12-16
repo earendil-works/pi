@@ -3,7 +3,8 @@
 // write), live edits through the watcher, a reconciliation that finds what watching can't (a `chmod`), the base's
 // report of `pi.json`, its reporters that only a running server reports (offline each answered empty and what it covers
 // said unchecked; a running reader's check waits for them), and declarations: the incumbent keeps a name, a newcomer's
-// attach is refused, a winner change is a fresh publication.
+// attach is refused, a winner change is a fresh publication, and a declaration the registry moved past is collected
+// while the reader lives.
 
 import assert from "node:assert/strict";
 import { chmod, chown, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
@@ -17,6 +18,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type FollowObserver,
 	map,
+	type NativeObserver,
+	type RegistryValue,
 	unknown,
 } from "@earendil-works/p4/v1";
 import { within } from "@earendil-works/p4/v1/testing";
@@ -45,6 +48,38 @@ import type { Publisher } from "../../src/config/publisher.ts";
 import { type ConfigIo, NODE_IO } from "../../src/config/walk.ts";
 import { WatchPlan } from "../../src/config/watch-plan.ts";
 import { recording } from "../observer.ts";
+import { collected } from "../until.ts";
+
+/**
+ * A stand-in for `ConfigFiles`' registry value as the reader follows it (`value`, `observe`), moved by `move`. Like
+ * Chord's, its observation carries the value it starts at, and its detach keeps nothing of it.
+ */
+function followed(start: ConfigCandidates): {
+	readonly value: RegistryValue<ConfigCandidates>;
+	move(next: ConfigCandidates): void;
+} {
+	let observer: NativeObserver<ConfigCandidates> | undefined;
+	const value = {
+		value: start,
+		observe: (each: NativeObserver<ConfigCandidates>) => {
+			observer = each;
+			return {
+				value: value.value,
+				detach: () => {
+					observer = undefined;
+				},
+			};
+		},
+	};
+	return {
+		// The reader reads `value` and calls `observe` only: a stand-in for the rest of a registry value.
+		value: value as unknown as RegistryValue<ConfigCandidates>,
+		move: (next) => {
+			value.value = next;
+			observer?.advance({ kind: "value", value: next }, context);
+		},
+	};
+}
 
 // Windows has no uid: the module still loads there.
 const ME = { kind: "posix", owners: [process.getuid?.() ?? -1, 0], groups: [process.getgid?.() ?? -1, 0] } as const;
@@ -614,6 +649,18 @@ describe("declarations", () => {
 		await assert.rejects(reader.boot(context));
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		assert.deepEqual(escaped, []);
+	});
+
+	it("keep no declaration the registry moved past: a reloaded plugin's old one is collected while the reader lives", async (t) => {
+		const { places: at } = await places(t);
+		const { reader } = await opened(t, at);
+		const registry = followed(candidates([declared("acme.json"), "acme"]));
+		reader.declarations(registry.value, context);
+		const first = new WeakRef(registry.value.value.get("acme.json")![0]!.token);
+		// The plugin applied anew: a declaration of its own takes the name, the first retired.
+		registry.move(candidates([declared("acme.json"), "acme"]));
+		await new Promise<void>((resolve) => queueMicrotask(resolve));
+		assert.ok(await collected([first]), "the retired declaration collected");
 	});
 
 	it("refuse pi.json to a plugin: the base holds it", async (t) => {
