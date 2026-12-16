@@ -2,19 +2,21 @@
 // `source-range.ts`, `rendered-text.ts`, `highlights.ts`) on page stand-ins over a stand-in of the text's owner
 // (`view-stand-in.tsx`): no Comment without a selection; a selection inside one block gets Comment, its form quotes the
 // words, Add lists the comment, and Send sends its anchor in the live text (just the words, the bold the reader doesn't
-// see included; the blocks whole where the words can't be found), then clears them; the anchor follows another's
-// typing before it and inside it, and across a fold the page saw; a comment whose words another deleted says so, goes
-// without an anchor, and stays deleted across later folds whatever words the text has; one made on ids this page never
-// saw folded (stored before a reload) is found again by its words; a text with `\r\n` line breaks anchors the words
-// selected; while their send is out they can't change; a refused send keeps them to change and says why, and only a
-// `textMoved` refusal is sent again; one out when the page was loaded again is sent again with the same id; a comment
-// that can't be added any more keeps its form and words; Remove and Clear; comments not sent are still there when the
-// view mounts again; their highlights are the view's own, on the copy of the words the comment is on. In a browser:
-// `documents.test.ts`. Run with `npm test -- ./plugins/markdown-documents/test/comments.stand-ins.test.tsx` (in
-// `apps/p4`).
+// see included; the blocks whole where the words can't be found), then clears them; the anchor follows another's typing
+// before it and inside it, and across a fold the page saw; a comment whose words another deleted says so, goes without
+// an anchor, and stays deleted across later folds whatever words the text has, while one deleted only by the person's
+// own edit that the owner refuses keeps its anchor; one made on ids this page never saw folded (stored before a reload)
+// is found again by its words; one on the second of overlapping matches is anchored on its own characters; a text with
+// `\r\n` line breaks anchors the words selected; while their send is out they can't change; a refused send keeps them
+// to change and says why, and only a `textMoved` refusal is sent again; one out when the page was loaded again is sent
+// again with the same id; a comment that can't be added any more keeps its form and words; Remove and Clear; comments
+// not sent are still there when the view mounts again; their highlights are the view's own, on the copy of the words
+// the comment is on, never past its anchor. In a browser: `documents.test.ts`. Run with `npm test --
+// ./plugins/markdown-documents/test/comments.stand-ins.test.tsx` (in `apps/p4`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { EditorView } from "@codemirror/view";
 import { BACKGROUND_CONTEXT as context, invalid, thingsMessages } from "@earendil-works/p4/v1";
 import { slotOf } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
@@ -239,6 +241,48 @@ describe("a comment", () => {
 		assert.deepEqual(v.page.errors, []);
 	});
 
+	it('made on the second of overlapping matches (the last "ana" of "banana") is anchored on its own characters', async () => {
+		const v = await opened({ text: "banana\n\ntwo words" });
+		select(0, 3, 6);
+		await comment(v.page, "The second ana");
+		await send(v);
+		await waitFor(() => assert.equal(v.sent.length, 1));
+		assert.equal(v.sent[0]?.comments[0]?.anchor?.start[1], 3, "the seed's id of the fourth character");
+		assert.deepEqual(v.page.errors, []);
+	});
+
+	it("deleted only by the person's own edit, which the owner refuses, keeps its anchor: shown deleted meanwhile, sent on its words", async () => {
+		const gate = Promise.withResolvers<never>(),
+			start = Promise.withResolvers<void>();
+		const v = await opened({
+			editAnswer: () => {
+				start.resolve();
+				return gate.promise;
+			},
+		});
+		select(0, 0, 4);
+		await comment(v.page, "This word");
+		await v.page.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-edit]")!);
+		const cm = await waitFor(() => {
+			const element = document
+				.querySelector("[data-text-editor]")
+				?.shadowRoot?.querySelector<HTMLElement>(".cm-content");
+			assert.ok(element !== null && element !== undefined, "the editor is drawn");
+			return EditorView.findFromDOM(element)!;
+		});
+		cm.dispatch({ changes: { from: 0, to: 4, insert: "replacement" } });
+		await start.promise;
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-markdown-documents-draft-deleted]") !== null, "shown deleted"),
+		);
+		gate.reject(invalid("args", "too long", { message: thingsMessages.message("textTooLong") }));
+		await waitFor(() => assert.equal(cm.state.doc.toString(), PLAN));
+		await send(v);
+		await waitFor(() => assert.equal(v.sent.length, 1));
+		assert.deepEqual(sentWords(v), [{ words: "Ship", text: "This word" }]);
+		assert.deepEqual(v.page.errors, []);
+	});
+
 	it("refused `textMoved` (a fold this page hadn't seen) are sent again once, anchored as the text names them now", async () => {
 		let calls = 0;
 		const v = await opened({
@@ -411,6 +455,31 @@ describe("the highlights of comments not sent", () => {
 			};
 			await waitFor(() => assert.equal(before(), "first one "));
 			assert.equal(painted()?.toString(), "first");
+			assert.deepEqual(v.page.errors, []);
+		} finally {
+			Reflect.deleteProperty(globalThis.CSS, "highlights");
+			Reflect.deleteProperty(globalThis, "Highlight");
+		}
+	});
+
+	it("never extend past the comment's anchor onto other words once part of its words was deleted", async () => {
+		const v = await opened({ text: "one firstst\n\ntwo words" });
+		const highlights = new Map<string, Set<Range>>();
+		try {
+			Object.defineProperty(globalThis.CSS, "highlights", { value: highlights, configurable: true });
+			Object.defineProperty(globalThis, "Highlight", { value: Set, configurable: true, writable: true });
+			select(0, 4, 9);
+			await comment(v.page, "Only the first");
+			const painted = () => [...(highlights.get("pi-markdown-documents-comments") ?? [])][0];
+			await waitFor(() => assert.equal(painted()?.toString(), "first"));
+			v.owner.replace(7, 9, "");
+			await waitFor(() =>
+				assert.equal(document.querySelector("[data-markdown-documents-text] p")?.textContent, "one first"),
+			);
+			const word = painted()?.toString();
+			await send(v);
+			await waitFor(() => assert.equal(v.sent.length, 1));
+			assert.deepEqual({ word, quoted: sentWords(v)[0]?.words }, { word: undefined, quoted: "fir" });
 			assert.deepEqual(v.page.errors, []);
 		} finally {
 			Reflect.deleteProperty(globalThis.CSS, "highlights");

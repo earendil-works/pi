@@ -1,10 +1,10 @@
 // A person's comments on a document not sent yet, per document: the request id their send goes with, and each
-// comment's anchor in the live text (it moves with the edits around it and inside it; `null` once every character of
-// it was seen deleted, for good: a deleted id never comes back, and a deletion kept only as an anchor would turn into a
-// lost one after a fold, found again on other words), the words selected for it (at most `QUOTE_MAX`: what the
-// highlight paints, the panel shows a start of, and what finds the comment again when its anchor can't be: a page
-// loaded after the text's ids were folded), and what it says. A stored page slot: a switch of tabs or a reload finds them, given up last when storage is full
-// (`evict: "last"`: the person's own words).
+// comment's anchor in the live text (it moves with the edits around it and inside it; `null` once the owner's text has
+// every character of it deleted, for good: a deleted id never comes back, and a deletion kept only as an anchor would
+// turn into a lost one after a fold, found again on other words), the words selected for it (at most `QUOTE_MAX`: what
+// the highlight paints, the panel shows a start of, and what finds the comment again when its anchor can't be: a page
+// loaded after the text's ids were folded), and what it says. A stored page slot: a switch of tabs or a reload finds
+// them, given up last when storage is full (`evict: "last"`: the person's own words).
 //
 // The request id is made anew whenever the comments change, so a send retried with the same comments (its answer lost,
 // the page loaded again) is placed once, and changed comments are a send of their own. While a send of them is out

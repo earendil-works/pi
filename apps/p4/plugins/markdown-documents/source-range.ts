@@ -60,14 +60,18 @@ export function sourceRange(content: HTMLElement, selection: Selection, markdown
 	if (first === undefined || last === undefined) return undefined;
 	const start = first.start;
 	const end = Math.max(first.end, last.end);
-	// The reader's words before the selection in its first block: as many matches come before the selected one.
+	// The reader's words from its first block's start to the selection's end: as many matches start before the
+	// selection's start as come before the selected one, overlapping ones too (in "banana", the second "ana" has one
+	// before it, which ends inside it).
 	const before = content.ownerDocument.createRange();
 	before.setStart(first.element, 0);
 	before.setEnd(range.startContainer, range.startOffset);
-	const prefix = spaced(before.toString());
+	const upTo = content.ownerDocument.createRange();
+	upTo.setStart(first.element, 0);
+	upTo.setEnd(range.endContainer, range.endOffset);
+	const occurrence = countStarting(spaced(upTo.toString()), selected, spaced(before.toString()).length);
 	const kept = cut(selected, QUOTE_MAX);
-	const found =
-		end - start > SEARCH_MAX ? undefined : wordsIn(markdown.slice(start, end), selected, count(prefix, selected));
+	const found = end - start > SEARCH_MAX ? undefined : wordsIn(markdown.slice(start, end), selected, occurrence);
 	return found === undefined
 		? { start, end, selected: kept }
 		: { start: start + found.start, end: start + found.end, selected: kept };
@@ -78,10 +82,10 @@ export function spaced(text: string): string {
 	return text.replace(/\s+/g, " ");
 }
 
-/** How many times `words` start in `text`, overlapping ones too (in "banana", "ana" twice). */
-export function count(text: string, words: string): number {
+/** How many times `words` start in `text` before offset `before`, overlapping ones too (in "banana", "ana" twice). */
+export function countStarting(text: string, words: string, before: number): number {
 	let found = 0;
-	for (let at = text.indexOf(words); at >= 0; at = text.indexOf(words, at + 1)) found++;
+	for (let at = text.indexOf(words); at >= 0 && at < before; at = text.indexOf(words, at + 1)) found++;
 	return found;
 }
 
@@ -136,14 +140,19 @@ export function wordsIn(
 }
 
 /**
- * Which match of `words` in `source` (from 0, counted as `wordsIn` counts them) starts at `at`; `undefined` where none
- * does: the reader's words there are no longer the comment's (or finding them would examine past `STEPS_MAX`).
+ * The match of `words` in `source` (counted from 0 as `wordsIn` counts them) that starts at `at`, and where it ends;
+ * `undefined` where none does: the reader's words there are no longer the comment's (or finding them would examine
+ * past `STEPS_MAX`).
  */
-export function occurrenceAt(source: string, words: string, at: number): number | undefined {
+export function matchAt(
+	source: string,
+	words: string,
+	at: number,
+): { readonly occurrence: number; readonly end: number } | undefined {
 	let seen = 0;
 	for (const match of matchesIn(source, words)) {
 		if (match.start > at) return undefined;
-		if (match.start === at) return seen;
+		if (match.start === at) return { occurrence: seen, end: match.end };
 		seen++;
 	}
 	return undefined;

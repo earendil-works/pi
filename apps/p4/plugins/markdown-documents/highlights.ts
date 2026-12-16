@@ -2,12 +2,14 @@
 // highlights: the page's DOM stays as React made it). The page has one highlight of that name, shared by every document
 // view open on it (two panes, two documents): each view adds its own ranges and takes back only those. Each comment's
 // words are found in the text of its own blocks only (from the block its place now starts in to the one it ends in),
-// the match its place is now: which match of its words in the Markdown of those blocks starts where its anchor does,
-// so a copy of the words written before it takes nothing. One whose words don't start there any more (edited since)
-// or aren't drawn as such (a selection across blocks) shows no highlight and is still listed with its words.
+// the match its place is now: which match of its words in the Markdown of those blocks starts where its anchor does
+// and ends where it ends, so a copy of the words written before it takes nothing, and words after it never extend it.
+// One whose words don't fill its place any more (edited since) or aren't drawn as such (a selection across blocks)
+// shows no highlight and is still listed with its words.
 
 import { type RefObject, useLayoutEffect } from "react";
-import { BLOCK, BLOCK_END, occurrenceAt, spaced } from "./source-range.ts";
+import { QUOTE_MAX } from "./contract.ts";
+import { BLOCK, BLOCK_END, matchAt, spaced } from "./source-range.ts";
 
 /** A comment as highlighted: its place in the rendered Markdown now and its words. */
 export type Mark = { readonly start: number; readonly end: number; readonly selected: string };
@@ -50,7 +52,7 @@ export function useCommentHighlights(
 /**
  * The DOM range of `comment`'s words in `content` (its blocks' `markers`, drawn from `markdown`), in the text of the
  * blocks from the one its place starts in to the one it ends in: the match of its words its place is in the Markdown
- * (overlapping matches counted as the selection counted them); `undefined` where none starts at its place.
+ * (overlapping matches counted as the selection counted them); `undefined` where none fills its place.
  */
 function rangeOf(
 	content: HTMLElement,
@@ -63,8 +65,13 @@ function rangeOf(
 	if (first < 0 || last < first) return undefined;
 	const from = Number(markers[first]!.getAttribute(BLOCK));
 	const to = Number(markers[last]!.getAttribute(BLOCK_END));
-	const occurrence = occurrenceAt(markdown.slice(from, to), comment.selected, comment.start - from);
-	if (occurrence === undefined) return undefined;
+	const match = matchAt(markdown.slice(from, to), comment.selected, comment.start - from);
+	// Its words must end where its anchor does (before it, where the words kept are the first `QUOTE_MAX` of a longer
+	// selection): never painted past the anchor, onto words after a partial deletion left it shorter.
+	if (match === undefined) return undefined;
+	const matchEnd = from + match.end;
+	if (matchEnd > comment.end || (matchEnd < comment.end && comment.selected.length < QUOTE_MAX - 1)) return undefined;
+	const { occurrence } = match;
 	// The text nodes from the first block's marker to the marker after the last block, with where each starts in their
 	// joined text.
 	const stop = markers[last + 1];

@@ -1,9 +1,10 @@
 // A document in two browsers (`document-view.tsx` over the shared text; skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`): Anna and Ben open the same document, both Edit and type at once, keystroke by keystroke, and both
 // end on the same text with every word each typed, each seeing the other's named cursor; an agent's edit shows on both
-// editors as its caret, named by its session; back to reading, Anna comments on the second of two alike words, and
-// the comment stays on them (its highlight in that paragraph, not the first) while Ben types before it and the owner
-// folds the text's ids; once the agent deletes its words, Anna's comment says so.
+// editors as its caret, named by its session for Anna, present in it, and "Agent" for Ben; back to reading, Anna
+// comments on the second of two alike words, and the comment stays on them (its highlight in that paragraph, not the
+// first) while Ben types before it and the owner folds the text's ids; once the agent deletes its words, Anna's comment
+// says so.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -77,11 +78,12 @@ describe("a document in two browsers", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(`${CONTENT}?.querySelector('[data-text-caret="Ben"]') != null`);
 			await other.wait(`${CONTENT}?.querySelector('[data-text-caret="Anna"]') != null`);
 
-			// An agent of session Research edits: both editors show its caret, named.
+			// An agent of session Research edits: both editors show its caret, by the session's name where the reader is
+			// present in it (Anna), else as "Agent" (Ben).
 			const research = await agentsOf(w, document, "Research");
 			await agentEdits(w, document, research, [{ old: "Ship the", new: "Ship, says Research, the" }]);
-			const caret = `${CONTENT}?.querySelector('[data-text-caret="Research"]') != null`;
-			await Promise.all(browsers.map((browser) => browser.wait(caret)));
+			const caret = (name: string) => `${CONTENT}?.querySelector('[data-text-caret="${name}"]') != null`;
+			await Promise.all([w.page.browser.wait(caret("Research")), other.wait(caret("Agent"))]);
 
 			// Anna reads again and comments on the second paragraph's "first".
 			await w.page.browser.click("[data-markdown-documents-done]");
@@ -162,6 +164,11 @@ async function agentsOf(w: HooksWorld, document: DocumentId, name: string): Prom
 		);
 		const agents = { kind: "agent", session: sessionOf(workspace) } as const;
 		await store.setRole({ workspace, party: agents, role: "editor", source: BY, by: BY }, ctx);
+		// Anna is present in the session (she reads its agent by its name); Ben is not.
+		await store.setRole(
+			{ workspace, party: { kind: "person", person: w.anna }, role: "viewer", source: BY, by: BY },
+			ctx,
+		);
 		await store.setRole(
 			{ workspace: ids.workspace(w.team), thing: document, party: agents, role: "participant", source: BY, by: BY },
 			ctx,

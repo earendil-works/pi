@@ -26,11 +26,16 @@ export type ViewStandIn = {
 	readonly sent: SendArgs[];
 };
 
-/** What a case opens: the text, the person's ticks, how a send is answered, slots set before the view draws. */
+/**
+ * What a case opens: the text, the person's ticks, how a send is answered (and the person's batches, where a case
+ * holds or refuses them), slots set before the view draws.
+ */
 export type ViewOptions = {
 	readonly text: string;
 	readonly ticks?: readonly ("read" | "write")[];
 	readonly answer?: (args: SendArgs) => Promise<null>;
+	/** How the person's batches are answered instead of the owner's rules (a batch held, then refused). */
+	readonly editAnswer?: () => Promise<never>;
 	readonly before?: (page: PageStandIns) => void;
 };
 
@@ -44,6 +49,7 @@ export async function openView({
 	text,
 	ticks = ["read", "write"],
 	answer = async () => null,
+	editAnswer,
 	before,
 }: ViewOptions): Promise<ViewStandIn> {
 	const owner = new TextOwnerStandIn(text);
@@ -59,6 +65,7 @@ export async function openView({
 			serve: [
 				standIn(DocumentKind, ({ self }) => ({
 					...owner.members(self),
+					...(editAnswer ? { textEdit: editAnswer } : {}),
 					readText: async () => ({ markdown: owner.state.text.text.toString() }),
 					// The view never writes a whole text or replaces words: the agents' tools do.
 					writeText: async () => null,
