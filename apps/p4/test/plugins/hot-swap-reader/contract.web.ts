@@ -5,8 +5,8 @@
 import type { ComponentType } from "react";
 import { readerPlugin } from "./plugin.ts";
 
-/** Components drawn in the session header, contributed by a facet. */
+/** Components the reader draws on every page, contributed by a facet. */
 export const Plain = readerPlugin.registry<ComponentType, readonly ComponentType[]>("plain", { version: 1 });
 
-/** Components drawn in the session header, contributed by an object. */
+/** Components the reader draws on every page, contributed by an object. */
 export const Late = readerPlugin.registry<ComponentType, readonly ComponentType[]>("late", { version: 1 });

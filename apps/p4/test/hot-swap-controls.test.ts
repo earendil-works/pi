@@ -449,6 +449,8 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 		async () => {
 			// The bar: a memoized child keeping the handler it was given until it renders again keeps at most the previous
 			// generation (the page remounts after an apply); a generation kept for good fails (the leak controls).
+			// Whether the reader drew both buttons at each step: a clean run over a reader drawn nowhere proves nothing.
+			const undrawn: string[] = [];
 			const report = await hotSwapRun(
 				{
 					lane: "idle",
@@ -460,10 +462,15 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 						testPlugin("hot-swap-handler-id"),
 					],
 					unmarked: { "hot-swap-memo/web": "the reader, never reloaded" },
+					afterStep: async (page, step) => {
+						const both = `document.querySelectorAll('[data-hot-swap-memo="prop"], [data-hot-swap-memo="id"]').length === 2`;
+						if (!(await page.browser.evaluate<boolean>(both))) undrawn.push(step);
+					},
 				},
 				context,
 			);
 			assertClean(report);
+			assert.deepEqual(undrawn, [], "the steps whose page drew no reader");
 		},
 	);
 

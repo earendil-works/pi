@@ -1,9 +1,9 @@
-// The memo control's reader, never reloaded in the control: a session header part drawing a memoized button given
-// `ByProp`'s handler as a prop, and a button reading `ById`'s handler itself (`contract.web.ts`).
+// The memo control's reader, never reloaded in the control: a page hold (the chrome's frame draws it on every page)
+// drawing a memoized button given `ByProp`'s handler as a prop, and a button reading `ById`'s handler itself
+// (`contract.web.ts`).
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { useRegistry } from "@earendil-works/p4/v1/web";
-import { SessionParts } from "@earendil-works/p4/v1/web/transcript";
+import { pageHold, useRegistry } from "@earendil-works/p4/v1/web";
 import { memo } from "react";
 import { ById, ByProp } from "./contract.web.ts";
 
@@ -32,5 +32,5 @@ function Reader() {
 export default defineFacet((host, self) => {
 	host.serve(ByProp, { compose: (table) => table.map((entry) => entry.value) });
 	host.serve(ById, { compose: (table) => table.map((entry) => entry.value) });
-	self.contribute(SessionParts, [{ slot: "header", part: "hot-swap.memo", component: Reader }]);
+	pageHold(self, Reader);
 });
