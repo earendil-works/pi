@@ -1,6 +1,7 @@
-// The published schemas of p4's own config files (target §28; `npm run generate:schemas`): `p4.schema.json` for a Pi's
-// own `pi.json`, `p4-admin.schema.json` for the device policy's, generated from the schemas the config reader checks
-// with, as pi's own (`packages/coding-agent/scripts/generate-schemas.ts`): draft 2020-12, `$id` on pi.dev, a
+// The published schemas of p4's own files (target §28; `npm run generate:schemas`): `p4.schema.json` for a Pi's own
+// `pi.json`, `p4-admin.schema.json` for the device policy's, generated from the schemas the config reader checks with,
+// and `p4-plugin.schema.json` for a plugin's `plugin.json` (the manifest as written, `src/plugin-manifest.ts`), as pi's
+// own (`packages/coding-agent/scripts/generate-schemas.ts`): draft 2020-12, `$id` on pi.dev, a
 // "generated" comment. Committed in `schemas/` and shipped in the package; `test/schemas.test.ts` keeps them equal to
 // what this renders.
 
@@ -9,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Schema } from "@earendil-works/chord";
 import { AdminPiConfig, PiConfig } from "../src/config/pi-config.ts";
+import { PluginManifestFile } from "../src/plugin-manifest.ts";
 
 const SCHEMA_BASE = "https://pi.dev/schemas";
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
@@ -22,6 +24,7 @@ const GENERATED =
 const SCHEMAS: Readonly<Record<string, Schema>> = {
 	"p4.schema.json": withSchemaKey(PiConfig),
 	"p4-admin.schema.json": withSchemaKey(withoutProperty(AdminPiConfig, "radius")),
+	"p4-plugin.schema.json": withSchemaKey(PluginManifestFile),
 };
 
 /** The schemas' files, by name, as this script writes them. */

@@ -67,7 +67,8 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 
 The file is at most 16 KiB (read for every folder of every root before anything about it is trusted); a field past its
 bound is refused, never cut; an unknown field warns. `MANIFEST_BOUNDS` (`/v1`) holds the bounds, one definition for
-p4's reader and the scaffold's check. The manifest sits at the plugin's folder (beside `package.json` in layouts A
+p4's reader and the scaffold's check. Its `$schema`, `p4-plugin.schema.json` (generated with p4's other schemas,
+`npm run generate:schemas`), lets an editor flag what the reader refuses or warns on, but for a missing `version`. The manifest sits at the plugin's folder (beside `package.json` in layouts A
 and B below, in each plugin's folder in C to E), with `README.md`, `CHANGELOG.md` and `docs/`; the maker `plugin.ts`
 sits beside the facet files (`src/` in layout B). A built-in's is `pi.<folder>`, with no version. Pi's shipped plugins
 are the only ones that may take a name under `pi` or `earendil`. p4 judges every folder at each discovery, before
