@@ -50,14 +50,22 @@ export const BaseComparison = union([
 /** Whether an apply compared every base (see `BaseComparison`). */
 export type BaseComparison = Static<typeof BaseComparison>;
 
+/** A plugin source's key: the repository it names, without transport, account or what it asks for. */
+export type PluginSourceKey = Brand<string, "pi.plugin-source">;
+
+/** A plugin source's key (see the type). */
+export const PluginSourceKey = str<PluginSourceKey>();
+
 /**
- * What a targeted apply rolled out (an apply without one is Apply: every pending edit): the plugins a switch or a
- * `pi.json` change owed, the plugin sources a publication owed, the plugins of one row's "Check again".
+ * What a targeted apply rolled out (an apply without one is Apply: every pending edit), named by the change that
+ * started it: the plugins a switch or a `pi.json` change owes, the plugin sources a publication owes, the plugins of one
+ * row's "Check again". The rollout takes everything owed then, of either kind: a switch's rollout also ships the
+ * sources still owed, a publication's the plugins still owed, which its scope doesn't name.
  */
 export const ApplyScope = union([
 	obj({ kind: lit("switch"), plugins: arr(PluginName) }),
 	obj({ kind: lit("config"), plugins: arr(PluginName) }),
-	obj({ kind: lit("source"), sources: arr(str<PluginSourceKey>()) }),
+	obj({ kind: lit("source"), sources: arr(PluginSourceKey) }),
 	obj({ kind: lit("recheck"), plugins: arr(PluginName) }),
 ]);
 
@@ -272,12 +280,6 @@ export type PluginOnOff = Static<typeof PluginOnOff>;
  * command, a scaffold's folder): a URL's or a path's bound.
  */
 export const SOURCE_TEXT_MAX = 4096;
-
-/** A plugin source's key: the repository it names, without transport, account or what it asks for. */
-export type PluginSourceKey = Brand<string, "pi.plugin-source">;
-
-/** A plugin source's key (see the type). */
-export const PluginSourceKey = str<PluginSourceKey>();
 
 /** What a plugin source resolved to: the exact thing installed (an npm version, a git commit, a folder). */
 export const Artifact = union([

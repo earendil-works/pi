@@ -29,7 +29,6 @@ import type {
 	PluginRow,
 	PluginSourceKey,
 	PluginSwitch,
-	RequiredWhy,
 	SourceOutcomeEntry,
 	SwitchRefusal,
 	SwitchRequest,
@@ -50,9 +49,11 @@ import { capture, withCaptured } from "./captured-identity.ts";
 import { FollowedValue } from "./followed-value.ts";
 import type { PluginRows } from "./plugin-rows.ts";
 import {
+	chosenPlugins,
 	type FileSwitches,
 	type ListedPlugin,
 	proposalFor,
+	requiredOfRows,
 	type SwitchInputs,
 	selected,
 	selectionOf,
@@ -215,8 +216,8 @@ export class PluginChanges {
 	async #switch(request: SwitchRequest, loaded: Loaded): Promise<ChangeAnswer> {
 		const rows = loaded.rows();
 		const named = [...new Set(request.plugins)];
-		const listed = listedOf(rows.all);
-		const inputs = { ...loaded.selection.inputs, required: requiredOf(rows.all) };
+		const listed = chosenPlugins(rows.all);
+		const inputs = { ...loaded.selection.inputs, required: requiredOfRows(rows.all) };
 		// A name only folders the rows can't settle claim (two of them, a moved one) is an identity refusal alone, never
 		// also an unknown name: the proposal checks the rest.
 		const identity = identityRefusals(named, rows);
@@ -253,8 +254,8 @@ export class PluginChanges {
 		if (turn === undefined || turn.generation === this.#generation) return;
 		this.#generation = turn.generation;
 		const rows = loaded.rows();
-		const listed = listedOf(rows.all);
-		const required = requiredOf(rows.all);
+		const listed = chosenPlugins(rows.all);
+		const required = requiredOfRows(rows.all);
 		const before = selectionOf(listed, { ...loaded.selection.inputs, required });
 		loaded.selection.filed(turn.file);
 		this.#project(loaded);
@@ -272,7 +273,7 @@ export class PluginChanges {
 	/** Publishes each listed plugin's switch from the selection's inputs now (`projection`). */
 	#project(loaded: Loaded): void {
 		const rows = loaded.rows().all;
-		const switches = selectionOf(listedOf(rows), { ...loaded.selection.inputs, required: requiredOf(rows) });
+		const switches = selectionOf(chosenPlugins(rows), { ...loaded.selection.inputs, required: requiredOfRows(rows) });
 		this.projection.set([...switches].map(([plugin, current]) => ({ plugin, switch: current })));
 	}
 
@@ -382,23 +383,6 @@ export class PluginChanges {
 		this.owed.set({ plugins, repositories });
 		return reasons[0];
 	}
-}
-
-/** The chosen rows' plugins, by their manifests: what a switch is checked against. */
-function listedOf(rows: readonly PluginRow[]): ListedPlugin[] {
-	return rows.flatMap((row) =>
-		row.verdict.kind === "chosen" && row.manifest !== null
-			? [{ name: row.manifest.name, manifest: row.manifest }]
-			: [],
-	);
-}
-
-/** The required set as the installed discovery judged it: each row whose switch is required, with why. */
-function requiredOf(rows: readonly PluginRow[]): ReadonlyMap<PluginName, RequiredWhy> {
-	const required = new Map<PluginName, RequiredWhy>();
-	for (const row of rows)
-		if (row.manifest !== null && row.switch?.kind === "required") required.set(row.manifest.name, row.switch.why);
-	return required;
 }
 
 /**

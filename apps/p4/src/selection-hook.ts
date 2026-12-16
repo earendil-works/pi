@@ -22,7 +22,14 @@ import { capturedIn, changedIdentity } from "./captured-identity.ts";
 import { unread } from "./observed-plugins.ts";
 import { pluginRows } from "./plugin-rows.ts";
 import { type PluginSelection, type SelectionSnapshot, shadowedByChord } from "./plugin-selection.ts";
-import { type FileSwitches, type ListedPlugin, type SwitchInputs, selected, selectionOf } from "./plugin-switches.ts";
+import {
+	type FileSwitches,
+	type ListedPlugin,
+	requiredOfRows,
+	type SwitchInputs,
+	selected,
+	selectionOf,
+} from "./plugin-switches.ts";
 import type { RequiredScope } from "./required-plugins.ts";
 
 /**
@@ -108,7 +115,7 @@ export class SelectionHook {
 		const sourced = (await this.#steps.sources?.(judged, context)) ?? judged;
 		const taken = context.value(TARGETED_APPLY);
 		const scope: RequiredScope = taken === undefined ? ALL : { kind: "only", taken, installed: this.#installed };
-		const required = (await this.#steps.required?.(sourced, scope, context)) ?? requiredByRoot(sourced);
+		const required = (await this.#steps.required?.(sourced, scope, context)) ?? requiredOfRows(sourced.rows);
 		// The identity a change's targeted apply was made for: any name it owes now held or claimed otherwise refuses the
 		// discovery before anything is built (`captured-identity.ts`).
 		const captured = capturedIn(context);
@@ -117,7 +124,7 @@ export class SelectionHook {
 			throw new Error(
 				`p4: ${changed} is not in the folder the change was made for any more: Apply delivers what the folders hold now`,
 			);
-		const switches = selectionOf(listedOf(sourced), { ...this.#inputs, required });
+		const switches = selectionOf(claimedPlugins(sourced), { ...this.#inputs, required });
 		const snapshot = { ...sourced, rows: sourced.rows.map((row) => withSwitch(row, switches)) };
 		const choices = choicesOf(snapshot.rows, switches);
 		this.#judged.set(choices, snapshot);
@@ -132,7 +139,7 @@ export class SelectionHook {
 	/** Takes `snapshot`'s claims as the folders' last (`PluginSelection.adopt`): its discovery is the installed one. */
 	adopt(snapshot: SelectionSnapshot): void {
 		this.#selection.adopt(snapshot);
-		this.#installed = requiredByRoot(snapshot);
+		this.#installed = requiredOfRows(snapshot.rows);
 	}
 }
 
@@ -141,7 +148,7 @@ export class SelectionHook {
  * (by their manifests: a refused duplicate's) so that turning it off reaches them too. A folder whose manifest can't be
  * read claims no name here, nor does a copy Chord shadowed.
  */
-function listedOf(snapshot: SelectionSnapshot): ListedPlugin[] {
+function claimedPlugins(snapshot: SelectionSnapshot): ListedPlugin[] {
 	const listed = new Map<PluginName, ListedPlugin>();
 	for (const row of snapshot.rows) {
 		const { verdict, manifest } = row;
@@ -155,19 +162,6 @@ function listedOf(snapshot: SelectionSnapshot): ListedPlugin[] {
 
 /** Every plugin in the required set's scope: one value. */
 const ALL: RequiredScope = { kind: "all" };
-
-/**
- * The chosen rows of `snapshot` whose switch says required: before the switches decide, the required set while no step
- * gives one (`PluginSelection`'s row switch: a plugin of a required root, by the base); after, the set they decided.
- */
-function requiredByRoot(snapshot: SelectionSnapshot): ReadonlyMap<PluginName, RequiredWhy> {
-	const required = new Map<PluginName, RequiredWhy>();
-	for (const { verdict, manifest, switch: current } of snapshot.rows) {
-		if (verdict.kind === "chosen" && manifest !== null && current?.kind === "required")
-			required.set(manifest.name, current.why);
-	}
-	return required;
-}
 
 /** `row` with its switch from `switches` (a chosen row's), else as it is (a refused or shadowed row has none). */
 function withSwitch(row: PluginRow, switches: ReadonlyMap<PluginName, PluginSwitch>): PluginRow {
