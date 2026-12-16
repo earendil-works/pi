@@ -8,31 +8,74 @@
 // and their rows deleted; a Windows machine is refused a terminal in words, before its daemon is asked (its PTY is
 // Unix only); a terminal opened at a typed folder works and is stored at the folder as the machine spells it, a missing
 // one or a file refused in words.
+//
+// One server for the cases that change nothing the others share: each works in a session, project and folder of its
+// own (its rows, screens and kept terminals the session's). A case that changes what they share (This device's host,
+// mocked or made Windows; a restart; a reload) has a server of its own.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { attachTerminal, closeTerminal, type TerminalOptions } from "@earendil-works/p4/v1/server";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
-import { refused, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { refused, type TestServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { daemonConnection } from "../../../test/kept-terminals.ts";
 import { eventually } from "../../../test/until.ts";
 import type { TerminalId } from "../contract.ts";
 import type { TerminalRow } from "../own.ts";
 import { TerminalsStore } from "../store.ts";
 import { keptOf, scopeOf } from "./kept-terminals.ts";
-import { as, attachTo, done, here, reloadPlugin, signedIn, type World, world } from "./server-world.ts";
+import {
+	as,
+	attachTo,
+	closeServer,
+	done,
+	here,
+	keptIn,
+	leave,
+	reloadPlugin,
+	sessionOn,
+	signedIn,
+	terminalsServer,
+	type World,
+	world,
+} from "./server-world.ts";
 
 let w: World;
 
-beforeEach(async () => {
-	w = await world();
+/** The file's one server, for the cases that change nothing the others share. */
+let shared: TestServer | undefined;
+
+before(async () => {
+	shared = await terminalsServer();
 });
 
-afterEach(() => done(w));
+after(async () => {
+	if (shared !== undefined) await closeServer(shared);
+});
+
+/** Each case of the `describe` a session and folder of its own on the file's server. */
+function onSharedServer(): void {
+	beforeEach(async () => {
+		assert.ok(shared !== undefined, "the file's server");
+		w = await sessionOn(shared);
+	});
+	afterEach(() => leave(w));
+}
+
+/**
+ * Each case of the `describe` a server of its own (with `copy`, on a copy of the built-in plugins): a case that changes
+ * what the file's cases share.
+ */
+function onOwnServer(options: { readonly copy?: boolean } = {}): void {
+	beforeEach(async () => {
+		w = await world(options);
+	});
+	afterEach(() => done(w));
+}
 
 /** Opens a terminal in `w`'s session as the owner. */
 async function open(): Promise<TerminalId> {
@@ -74,76 +117,86 @@ async function typed(terminal: TerminalId, line: string, shown: string): Promise
 }
 
 describe("opening", () => {
-	it("refuses a terminal on a Windows machine in words, its daemon never asked", async (t) => {
-		const keep = (await w.server.host.registry(MachineConnections, context)).value;
-		const machine = await keep.reach(w.device, ThisDevice.name, context);
-		assert.ok(machine?.terminals);
-		// This device as a Windows machine's host, for this case: the keeper hands the same host to the terminals plugin.
-		const host: { platform: string } = machine;
-		host.platform = "windows";
-		t.after(() => {
-			host.platform = "posix";
-		});
-		const opened = t.mock.method(machine.terminals, "open");
-		await refused(open(), "invalid", "noWindowsTerminals");
-		assert.equal(opened.mock.callCount(), 0);
-	});
+	describe("on the file's server", () => {
+		onSharedServer();
 
-	it("closes a kept program that arrives after its row was closed", async (t) => {
-		const keep = (await w.server.host.registry(MachineConnections, context)).value;
-		const machine = await keep.reach(w.device, ThisDevice.name, context);
-		assert.ok(machine?.terminals);
-		const start = machine.terminals.open;
-		t.mock.method(machine.terminals, "open", async (options: TerminalOptions) => {
-			const remote = await start(options);
-			const [row] = await rowsWhen((rows) => rows.length === 1, "opening");
-			await as(w, w.owner, (terminals, ctx) => terminals.close({ terminal: row!.terminal, force: true }, ctx));
-			return remote;
-		});
-		await assert.rejects(open(), /has no terminal/);
-		assert.deepEqual(await keptOf(w.pi), []);
-	});
-
-	it("starts a kept terminal of the Pi's scope at the session's location, numbered, its screen shown", async () => {
-		const terminal = await open();
-		const [kept] = await keptOf(w.pi);
-		assert.deepEqual(kept?.tag, {
-			owner: { kind: "session", session: w.session },
-			terminal,
-			number: 1,
-			name: "",
-			folder: w.dir,
-		});
-		const [row] = await rowsWhen((rows) => rows.length === 1, "the row");
-		assert.equal(row?.number, 1);
-		assert.deepEqual(row?.location, { machine: w.device, folder: w.dir });
-		assert.deepEqual(row?.run, { kind: "running" });
-		await as(w, w.owner, (terminals, ctx) =>
-			until(terminals.screens, (screens) => screens?.rows[0]?.terminal === terminal, within("its screen", ctx)),
-		);
-		assert.equal((await open()) === terminal, false);
-		const numbers = (await rowsWhen((rows) => rows.length === 2, "two rows")).map(({ number }) => number);
-		assert.deepEqual(numbers, [1, 2]);
-	});
-
-	it("opens at the folder as the machine spells it: a typed spelling is placed before its row is written", async () => {
-		await mkdir(join(w.dir, "src"));
-		const at = { machine: w.device, folder: `${w.dir}/./src/` };
-		await as(w, w.owner, (terminals, ctx) => terminals.open({ at, size: { cols: 80, rows: 24 } }, ctx));
-		const [row] = await rowsWhen((rows) => rows.length === 1, "the row");
-		assert.deepEqual(row?.location, { machine: w.device, folder: join(w.dir, "src") });
-		// Placed through the machine the host reached for its terminals, refused in the terminals' own words.
-		const openAt = (folder: string) =>
-			as(w, w.owner, (terminals, ctx) =>
-				terminals.open({ at: { machine: w.device, folder }, size: { cols: 80, rows: 24 } }, ctx),
+		it("starts a kept terminal of the Pi's scope at the session's location, numbered, its screen shown", async () => {
+			const terminal = await open();
+			const [kept] = await keptIn(w);
+			assert.deepEqual(kept?.tag, {
+				owner: { kind: "session", session: w.session },
+				terminal,
+				number: 1,
+				name: "",
+				folder: w.dir,
+			});
+			const [row] = await rowsWhen((rows) => rows.length === 1, "the row");
+			assert.equal(row?.number, 1);
+			assert.deepEqual(row?.location, { machine: w.device, folder: w.dir });
+			assert.deepEqual(row?.run, { kind: "running" });
+			await as(w, w.owner, (terminals, ctx) =>
+				until(terminals.screens, (screens) => screens?.rows[0]?.terminal === terminal, within("its screen", ctx)),
 			);
-		await refused(openAt(join(w.dir, "missing")), "invalid", "folderMissing");
-		await writeFile(join(w.dir, "a.txt"), "");
-		await refused(openAt(join(w.dir, "a.txt")), "invalid", "notAFolder");
+			assert.equal((await open()) === terminal, false);
+			const numbers = (await rowsWhen((rows) => rows.length === 2, "two rows")).map(({ number }) => number);
+			assert.deepEqual(numbers, [1, 2]);
+		});
+
+		it("opens at the folder as the machine spells it: a typed spelling is placed before its row is written", async () => {
+			await mkdir(join(w.dir, "src"));
+			const at = { machine: w.device, folder: `${w.dir}/./src/` };
+			await as(w, w.owner, (terminals, ctx) => terminals.open({ at, size: { cols: 80, rows: 24 } }, ctx));
+			const [row] = await rowsWhen((rows) => rows.length === 1, "the row");
+			assert.deepEqual(row?.location, { machine: w.device, folder: join(w.dir, "src") });
+			// Placed through the machine the host reached for its terminals, refused in the terminals' own words.
+			const openAt = (folder: string) =>
+				as(w, w.owner, (terminals, ctx) =>
+					terminals.open({ at: { machine: w.device, folder }, size: { cols: 80, rows: 24 } }, ctx),
+				);
+			await refused(openAt(join(w.dir, "missing")), "invalid", "folderMissing");
+			await writeFile(join(w.dir, "a.txt"), "");
+			await refused(openAt(join(w.dir, "a.txt")), "invalid", "notAFolder");
+		});
+	});
+
+	describe("with This device's host changed, on a server of its own", () => {
+		onOwnServer();
+
+		it("refuses a terminal on a Windows machine in words, its daemon never asked", async (t) => {
+			const keep = (await w.server.host.registry(MachineConnections, context)).value;
+			const machine = await keep.reach(w.device, ThisDevice.name, context);
+			assert.ok(machine?.terminals);
+			// This device as a Windows machine's host, for this case: the keeper hands the same host to the terminals plugin.
+			const host: { platform: string } = machine;
+			host.platform = "windows";
+			t.after(() => {
+				host.platform = "posix";
+			});
+			const opened = t.mock.method(machine.terminals, "open");
+			await refused(open(), "invalid", "noWindowsTerminals");
+			assert.equal(opened.mock.callCount(), 0);
+		});
+
+		it("closes a kept program that arrives after its row was closed", async (t) => {
+			const keep = (await w.server.host.registry(MachineConnections, context)).value;
+			const machine = await keep.reach(w.device, ThisDevice.name, context);
+			assert.ok(machine?.terminals);
+			const start = machine.terminals.open;
+			t.mock.method(machine.terminals, "open", async (options: TerminalOptions) => {
+				const remote = await start(options);
+				const [row] = await rowsWhen((rows) => rows.length === 1, "opening");
+				await as(w, w.owner, (terminals, ctx) => terminals.close({ terminal: row!.terminal, force: true }, ctx));
+				return remote;
+			});
+			await assert.rejects(open(), /has no terminal/);
+			assert.deepEqual(await keptOf(w.pi), []);
+		});
 	});
 });
 
 describe("a page attaching", () => {
+	onSharedServer();
+
 	it("gets the screen as a snapshot, then live output, and types into the program", async () => {
 		const terminal = await open();
 		await typed(terminal, "echo one-$((40+2))", "one-42");
@@ -166,6 +219,8 @@ describe("a page attaching", () => {
 });
 
 describe("a restart of the server", () => {
+	onOwnServer();
+
 	it("keeps the program running: the same screen, reattached from the start", async () => {
 		const terminal = await open();
 		await typed(terminal, "MARK=kept-$((1+1)); echo $MARK", "kept-2");
@@ -218,6 +273,8 @@ describe("a restart of the server", () => {
 });
 
 describe("an ended program", () => {
+	onSharedServer();
+
 	// Page audit (round 2): the host dropped an ended terminal's screen, so each page kept titles itself and two
 	// devices (or a reload) named it differently.
 	it("keeps its screen, with the title it had last, until its row goes", async () => {
@@ -246,6 +303,8 @@ describe("an ended program", () => {
 });
 
 describe("closing", () => {
+	onOwnServer();
+
 	// Page audit (round 2): a close whose kill the machine refused was only logged, and the row went: Kill said done
 	// while the program ran on.
 	it("refuses a close whose kill the machine refuses, keeping the program and its row", async (t) => {
@@ -268,9 +327,9 @@ describe("closing", () => {
 });
 
 describe("a reload of the plugin", () => {
+	onOwnServer({ copy: true });
+
 	it("keeps the program running and the screen: the new host reattaches it", async () => {
-		await done(w);
-		w = await world({ copy: true });
 		const terminal = await open();
 		await typed(terminal, "MARK=reloaded-$((2+2)); echo $MARK", "reloaded-4");
 		const [before] = await keptOf(w.pi);
@@ -298,6 +357,8 @@ describe("a reload of the plugin", () => {
 });
 
 describe("archiving the session", () => {
+	onSharedServer();
+
 	it("kills its programs, forgets ended ones and deletes their rows", async () => {
 		await open();
 		const ended = await open();
@@ -305,13 +366,13 @@ describe("archiving the session", () => {
 		page.socket.send(new TextEncoder().encode("exit 0\r"));
 		await page.closed;
 		await rowsWhen((rows) => rows.some((row) => row.terminal === ended && row.run.kind === "ended"), "ended");
-		assert.equal((await keptOf(w.pi)).length, 2);
+		assert.equal((await keptIn(w)).length, 2);
 		await w.server.host.root(async (ctx) => {
 			const things = await thingsStore(w.server.host, ctx);
 			await things.setArchived({ parent: w.project, workspace: w.session, archived: true }, ctx);
 		}, context);
 		await eventually(
-			() => keptOf(w.pi),
+			() => keptIn(w),
 			(kept) => kept.length === 0,
 		);
 		const left = await w.server.host.root(
