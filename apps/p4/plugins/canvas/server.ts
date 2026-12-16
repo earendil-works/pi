@@ -51,6 +51,7 @@ export default defineFacet((host) => {
 				retext: ({ item, text }, ctx) => store.retext({ ...board, item, text }, ctx),
 				reorder: ({ items, to }, ctx) => store.reorder({ ...board, items, to }, ctx),
 				erase: ({ items }, ctx) => store.erase({ ...board, items }, ctx),
+				restore: ({ items }, ctx) => store.restore({ ...board, items }, ctx),
 				clear: (ctx) => store.clear(board, ctx),
 				// Read now, not followed: what an agent's tool reads. The bounds make one page the whole of each.
 				readItems: ({ region, after, first }, ctx) => itemsRead(store, thing, { region, after, first }, ctx),

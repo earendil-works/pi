@@ -424,7 +424,7 @@ const BoardKindV1 = canvasPlugin.thing("board", {
  * field left out is never written back over someone's change). Version 1's holders are refused (`server.ts` accepts
  * none): no released Pi had it.
  */
-export const BoardKind = BoardKindV1.evolve((e) =>
+const BoardKindV2 = BoardKindV1.evolve((e) =>
 	e
 		.addMethod(
 			"readItems",
@@ -444,6 +444,23 @@ export const BoardKind = BoardKindV1.evolve((e) =>
 			gives: ["read", "add", "transform", "restyle", "retext", "reorder", "erase", "sketch", "change"],
 		}),
 );
+
+/**
+ * Version 3 of the board kind: Draw puts erased items back (`restore`): each exactly as it was before its erase (its
+ * author, its place in the stacking order), and only while it is still gone, so two people undoing one erase restore it
+ * once, and an item someone added again under its id stays theirs. A clear keeps nothing to restore. Version 2's
+ * holders are refused: the page and the worker ship with the server.
+ */
+export const BoardKind = BoardKindV2.evolve((e) =>
+	e
+		.addMethod("restore", obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId))
+		.changeTick("draw", {
+			gives: ["read", "add", "transform", "restyle", "retext", "reorder", "erase", "sketch", "change", "restore"],
+		}),
+);
+
+/** How many erased items a board keeps to restore: the oldest erased goes first past it. */
+export const ERASED_MAX = 1_000;
 
 /** A board's id: a thing of `BoardKind`. */
 export type BoardId = IdOf<typeof BoardKind>;

@@ -1,8 +1,9 @@
-// A person's undo and redo on a board: their own strokes, texts and erases, each kept with what takes it back. A
-// stored page slot per person and board (page.md "page slots"), so a reload, an apply and others' changes keep it; per
-// device. Bounded at `UNDO_MAX` entries and `UNDO_BYTES_MAX` of JSON, the oldest dropped first: undoing an erase keeps
-// the items whole (a long stroke is tens of kilobytes), so the byte bound keeps a few large erases from filling the
-// device's storage. An item someone erased meanwhile is skipped by every change.
+// A person's undo and redo on a board: their own strokes, texts and erases, each kept with what takes it back. A stored
+// page slot per person and board (page.md "page slots"), so a reload, an apply and others' changes keep it; per device;
+// an erase is undone by restoring its items as they were (`restore`). Bounded at `UNDO_MAX` entries and
+// `UNDO_BYTES_MAX` of JSON, the oldest dropped first: undoing an erase keeps the items whole (a long stroke is tens of
+// kilobytes), so the byte bound keeps a few large erases from filling the device's storage. An item someone erased
+// meanwhile is skipped by every change.
 
 import { arr, lit, nullable, obj, type Static, union } from "@earendil-works/p4/v1";
 import { ItemChange, type ItemId, NewItem } from "./contract.ts";
@@ -69,6 +70,8 @@ function bytesOf(entries: readonly UndoEntry[]): number {
 export type Undoer = {
 	add(items: readonly NewItem[]): Promise<readonly ItemId[]>;
 	erase(ids: readonly ItemId[]): Promise<readonly ItemId[]>;
+	/** Puts erased items back as they were (author, stacking position), each only while it is still gone. */
+	restore(ids: readonly ItemId[]): Promise<readonly ItemId[]>;
 	change(changes: readonly ItemChange[]): Promise<readonly ItemId[]>;
 };
 
@@ -92,23 +95,38 @@ export function asApplied(entry: UndoEntry, applied: readonly ItemId[]): UndoEnt
 	}
 }
 
-/** Takes `entry` back through `board`; answers what it applied to. */
+/** Does `entry` for the first time through `board`; answers what it applied to. */
+export function done(entry: UndoEntry, board: Undoer): Promise<readonly ItemId[]> {
+	switch (entry.kind) {
+		case "add":
+			return board.add(entry.items);
+		case "erase":
+			return board.erase(entry.items.map(({ id }) => id));
+		case "change":
+			return board.change(entry.after);
+	}
+}
+
+/**
+ * Takes `entry` back through `board`; answers what it applied to. An erase is taken back by restoring its items as
+ * they were, by whoever drew them and where they were stacked, never added anew as the person's own.
+ */
 export function undo(entry: UndoEntry, board: Undoer): Promise<readonly ItemId[]> {
 	switch (entry.kind) {
 		case "add":
 			return board.erase(entry.items.map(({ id }) => id));
 		case "erase":
-			return board.add(entry.items);
+			return board.restore(entry.items.map(({ id }) => id));
 		case "change":
 			return board.change(entry.before);
 	}
 }
 
-/** Does `entry` again through `board`; answers what it applied to. */
+/** Does `entry` again through `board` after its undo; answers what it applied to. An add comes back by restoring. */
 export function redo(entry: UndoEntry, board: Undoer): Promise<readonly ItemId[]> {
 	switch (entry.kind) {
 		case "add":
-			return board.add(entry.items);
+			return board.restore(entry.items.map(({ id }) => id));
 		case "erase":
 			return board.erase(entry.items.map(({ id }) => id));
 		case "change":

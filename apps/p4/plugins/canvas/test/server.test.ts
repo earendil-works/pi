@@ -49,7 +49,7 @@ const READ = [
 ];
 
 /** What Draw grants besides Read: the tick and the members it gives. */
-const DRAW = ["add", "change", "draw", "erase", "reorder", "restyle", "retext", "sketch", "transform"];
+const DRAW = ["add", "change", "draw", "erase", "reorder", "restore", "restyle", "retext", "sketch", "transform"];
 
 /** What Wipe grants besides Read: the tick and the member it gives. */
 const WIPE = ["clear", "wipe"];

@@ -6,7 +6,8 @@
 // isn't there skipped; a snapshot keeps the items as they were (the list reading none of them), `SNAPSHOTS_MAX` a
 // board, the oldest first; `TEXT_TOTAL_MAX` characters of text and `SNAPSHOT_BYTES_MAX` bytes of snapshots a board,
 // each refused past and given back; a clear keeps the stacking order going and the snapshots, a drop forgets the board and its
-// snapshots, and both are safe to repeat;
+// snapshots, and both are safe to repeat; an erased item restored as it was (author, stacking position), once, never
+// after a clear, the newest `ERASED_MAX` erased kept;
 // one board's writes leave another's items alone.
 //
 // One server for the file: every case works on boards of its own.
@@ -19,6 +20,7 @@ import { ids, type KindServer, kindServer, refused } from "@earendil-works/p4/v1
 import {
 	type BoardId,
 	BoardKind,
+	ERASED_MAX,
 	ITEMS_MAX,
 	ITEMS_PER_CALL,
 	type ItemBody,
@@ -280,6 +282,48 @@ describe("a change", () => {
 			"b",
 		]);
 		assert.deepEqual(await onBoard(b), []);
+	});
+});
+
+describe("an erased item", () => {
+	it("comes back as it was: its author and its place in the stacking order", async () => {
+		const b = board();
+		await store.add({ board: b, items: [rect("a"), rect("b"), rect("c")], author: ANN }, context);
+		await store.erase({ board: b, items: [item("b")] }, context);
+		await store.add({ board: b, items: [rect("d")], author: { kind: "server" } }, context);
+		assert.deepEqual(await store.restore({ board: b, items: [item("b")] }, context), ["b"]);
+		const back = (await rows(b)).find(({ id }) => id === "b");
+		assert.deepEqual([back?.z, back?.author], [1, ANN]);
+		assert.deepEqual(await onBoard(b), ["a", "b", "c", "d"], "under the item added after its erase");
+	});
+
+	it("comes back once for two restores, and not at all while it is on the board again", async () => {
+		const b = board();
+		await store.add({ board: b, items: [rect("a")], author: ANN }, context);
+		await store.erase({ board: b, items: [item("a")] }, context);
+		assert.deepEqual(await store.restore({ board: b, items: [item("a")] }, context), ["a"]);
+		assert.deepEqual(await store.restore({ board: b, items: [item("a")] }, context), [], "the second does nothing");
+		assert.deepEqual(await onBoard(b), ["a"]);
+	});
+
+	it("is not kept by a clear: nothing comes back after it", async () => {
+		const b = board();
+		await store.add({ board: b, items: [rect("a")], author: ANN }, context);
+		await store.erase({ board: b, items: [item("a")] }, context);
+		await store.clear({ board: b }, context);
+		assert.deepEqual(await store.restore({ board: b, items: [item("a")] }, context), []);
+	});
+
+	it("is kept for the newest erased only: past the bound the oldest erased goes", async () => {
+		const b = board();
+		const many = Array.from({ length: ERASED_MAX + 1 }, (_, i) => rect(`r${i}`));
+		for (let at = 0; at < many.length; at += ITEMS_PER_CALL) {
+			const part = many.slice(at, at + ITEMS_PER_CALL);
+			await store.add({ board: b, items: part, author: ANN }, context);
+			await store.erase({ board: b, items: part.map(({ id }) => id) }, context);
+		}
+		assert.deepEqual(await store.restore({ board: b, items: [item("r0")] }, context), [], "the oldest went");
+		assert.deepEqual(await store.restore({ board: b, items: [item(`r${ERASED_MAX}`)] }, context), [`r${ERASED_MAX}`]);
 	});
 });
 

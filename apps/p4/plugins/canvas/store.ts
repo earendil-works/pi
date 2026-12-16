@@ -32,6 +32,7 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	BoardId,
+	ERASED_MAX,
 	ITEMS_MAX,
 	Item,
 	ItemBody,
@@ -57,7 +58,8 @@ import { canvasPlugin } from "./plugin.ts";
 
 /** Every board's items, keyed by the board's thing id; its named query and every write. */
 export const CanvasStore = canvasPlugin.local("store", {
-	version: 1,
+	// 2: `restore`.
+	version: 2,
 	params: {},
 	members: {
 		/** Board `board`'s items, by `z` (the lowest first); those above stacking position `after` (`above`). */
@@ -82,8 +84,16 @@ export const CanvasStore = canvasPlugin.local("store", {
 		retext: method(obj({ board: BoardId, item: ItemId, text: str({ min: 1, max: TEXT_MAX }) }), bool()),
 		/** Brings items above every other, or below, in the order given; answers the ids applied. */
 		reorder: method(obj({ board: BoardId, items: arr(ItemId), to: oneOf("front", "back") }), arr(ItemId)),
-		/** Removes items; answers the ids removed. */
+		/**
+		 * Removes items; answers the ids removed. Each is kept to restore (its row as it was), the board's
+		 * `ERASED_MAX` newest erased at most.
+		 */
 		erase: method(obj({ board: BoardId, items: arr(ItemId) }), arr(ItemId)),
+		/**
+		 * Puts erased items back as they were (author, stacking position); answers the ids restored. One on the board
+		 * again, or not kept (cleared, past the bound), is skipped. Refused past the board's bounds, restoring nothing.
+		 */
+		restore: method(obj({ board: BoardId, items: arr(ItemId) }), arr(ItemId)),
 		/** Which of `items` are on board `board`, in the order given. */
 		present: method(obj({ board: BoardId, items: arr(ItemId) }), arr(ItemId)),
 		/** Keeps board `board`'s items as they are now as snapshot `name`, by `by`; answers its id. Bounded. */
@@ -92,7 +102,10 @@ export const CanvasStore = canvasPlugin.local("store", {
 		readSnapshot: method(obj({ board: BoardId, snapshot: SnapshotId }), SnapshotRead),
 		/** Removes snapshot `snapshot` of board `board` (nothing for one already gone). */
 		removeSnapshot: method(obj({ board: BoardId, snapshot: SnapshotId })),
-		/** Removes every item of board `board`, keeping its snapshots; its stacking order goes on from where it was. */
+		/**
+		 * Removes every item of board `board`, keeping its snapshots, and nothing to restore; its stacking order goes on
+		 * from where it was.
+		 */
 		clear: method(obj({ board: BoardId })),
 		/** Removes board `board`'s items, snapshots and row: the board is gone. Safe to repeat. */
 		drop: method(obj({ board: BoardId })),
@@ -160,12 +173,43 @@ export const BoardsV1 = canvasPlugin.table("boards", {
  * (`SNAPSHOT_BYTES_MAX`). A board from version 1 starts at 0 for both, counted from its next change on: a version 1
  * board is a few hours old at most, its texts and snapshots far below either bound.
  */
-const Boards = evolveTable(BoardsV1, (t) =>
+const BoardsV2 = evolveTable(BoardsV1, (t) =>
 	t.add("chars", int({ default: 0 })).add("snapshotBytes", int({ default: 0 })),
 );
 
+/**
+ * Version 3: how many erased items the board keeps to restore (`ERASED_MAX`). A board from version 2 starts at 0, as
+ * it kept none.
+ */
+const Boards = evolveTable(BoardsV2, (t) => t.add("erased", int({ default: 0 })));
+
+/**
+ * One row per erased item a board keeps to restore: its row as it was, and when it went. Index `by_erased`: a board's
+ * erased by when, the oldest first, for the bound.
+ */
+const Erased = canvasPlugin.table("erased", {
+	version: 1,
+	columns: {
+		board: BoardId,
+		item: ItemColumn,
+		z: int(),
+		author: json(Caller, { version: 1 }),
+		x: num(),
+		y: num(),
+		w: num(),
+		h: num(),
+		rotation: num(),
+		style: json(ItemStyle, { version: 1 }),
+		body: json(ItemBody, { version: 1 }),
+		points: int(),
+		erasedAt: EpochMs,
+	},
+	key: ["board", "item"],
+	indexes: { by_erased: ["board", "erasedAt", "item"] },
+});
+
 /** A board's row as it starts, before its first add. */
-const NEW_BOARD = { nextZ: 0, items: 0, points: 0, snapshots: 0, chars: 0, snapshotBytes: 0 };
+const NEW_BOARD = { nextZ: 0, items: 0, points: 0, snapshots: 0, chars: 0, snapshotBytes: 0, erased: 0 };
 
 /** Serves `CanvasStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
@@ -173,6 +217,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const items = self.table(Items);
 		const snapshots = self.table(Snapshots);
 		const boards = self.table(Boards);
+		const erased = self.table(Erased);
 		/** Board `board`'s row, read in `tx`: its start before its first add. */
 		const boardIn = async (tx: Tx, board: BoardId) => (await tx.get(boards, { board })) ?? { board, ...NEW_BOARD };
 		/** The rows of `ids` on board `board` that are there, read in `tx` by key, each once, in the order given. */
@@ -331,7 +376,23 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				self.tx(async (tx) => {
 					const found = await rowsIn(tx, board, ids);
 					if (found.length === 0) return [];
-					for (const { item } of found) tx.delete(items, { board, item });
+					const erasedAt = epochNow();
+					let kept = (await boardIn(tx, board)).erased;
+					for (const row of found) {
+						tx.delete(items, { board, item: row.item });
+						// Kept to restore as it was; an older erase of the same id (re-added since) is replaced.
+						if ((await tx.get(erased, { board, item: row.item })) === undefined) kept++;
+						tx.put(erased, { ...row, erasedAt });
+					}
+					// Past the bound, the oldest erased go: index `by_erased`, the board fixed.
+					if (kept > ERASED_MAX) {
+						let over = kept - ERASED_MAX;
+						for await (const { item } of tx.rows(erased, erasedOf(board))) {
+							if (over-- <= 0) break;
+							tx.delete(erased, { board, item });
+						}
+						kept = ERASED_MAX;
+					}
 					const row = await boardIn(tx, board);
 					const points = found.reduce((sum, { points }) => sum + points, 0);
 					const chars = found.reduce((sum, { body }) => sum + charsOf(body), 0);
@@ -342,9 +403,38 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							items: row.items - found.length,
 							points: row.points - points,
 							chars: Math.max(0, row.chars - chars),
+							erased: kept,
 						},
 					);
 					return found.map(({ item }) => item);
+				}, ctx),
+			restore: ({ board, items: ids }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await boardIn(tx, board);
+					const back = [];
+					for (const item of new Set(ids)) {
+						if ((await tx.get(items, { board, item })) !== undefined) continue;
+						const was = await tx.get(erased, { board, item });
+						if (was !== undefined) back.push(was);
+					}
+					if (back.length === 0) return [];
+					const points = back.reduce((sum, { points }) => sum + points, 0);
+					const chars = back.reduce((sum, { body }) => sum + charsOf(body), 0);
+					if (row.items + back.length > ITEMS_MAX) throw fullItems(board);
+					if (row.points + points > POINTS_MAX) throw fullPoints(board);
+					if (row.chars + chars > TEXT_TOTAL_MAX) throw fullText(board);
+					for (const { erasedAt: _erasedAt, ...was } of back) {
+						tx.put(items, was);
+						tx.delete(erased, { board, item: was.item });
+					}
+					tx.put(boards, {
+						...row,
+						items: row.items + back.length,
+						points: row.points + points,
+						chars: row.chars + chars,
+						erased: Math.max(0, row.erased - back.length),
+					});
+					return back.map(({ item }) => item);
 				}, ctx),
 			present: ({ board, items: ids }, ctx) =>
 				self.tx(async (tx) => (await rowsIn(tx, board, ids)).map(({ item }) => item), ctx),
@@ -393,18 +483,28 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				self.tx(async (tx) => {
 					// The key's prefix: one statement.
 					tx.deleteWhere(items, (row) => eq(row.board, board));
-					tx.update(boards, { board }, { items: 0, points: 0, chars: 0 });
+					// A clear is no one's erase: nothing of it is restored.
+					tx.deleteWhere(erased, (row) => eq(row.board, board));
+					tx.update(boards, { board }, { items: 0, points: 0, chars: 0, erased: 0 });
 					return null;
 				}, ctx),
 			drop: ({ board }, ctx) =>
 				self.tx(async (tx) => {
 					tx.deleteWhere(items, (row) => eq(row.board, board));
+					tx.deleteWhere(erased, (row) => eq(row.board, board));
 					tx.deleteWhere(snapshots, (row) => eq(row.board, board));
 					tx.delete(boards, { board });
 					return null;
 				}, ctx),
 		};
 	});
+}
+
+/** Board `board`'s erased items, the oldest erased first: index `by_erased`, the board fixed. */
+function erasedOf(board: BoardId) {
+	return query(Erased)
+		.where((row) => eq(row.board, board))
+		.orderBy((row) => row.erasedAt, "asc");
 }
 
 /** Board `board`'s items by `z`: index `by_z`, the board fixed. */
