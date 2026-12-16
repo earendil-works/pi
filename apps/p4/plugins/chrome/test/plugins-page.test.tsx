@@ -1,8 +1,9 @@
 // The owner's Plugins page on page stand-ins (`plugins-page.tsx`), the owner's `pi.control.plugins` served by the test:
 // a plugin's sheet is its row's own, so a discovery without that plugin closes the sheet and leaves its history entry
 // (Back then goes where it should, and the plugin found again opens nothing by itself); a plugin is named by the title
-// it gives (`pluginTitle`), found by its folder, else by its manifest's title; a refused folder says it still runs and
-// why it is refused, a shadowed one what shadows it; two folders of one Chord name in two roots are two rows.
+// it gives (`pluginTitle`), found by its folder, only while it is chosen, else by its manifest's title; a refused folder
+// says it still runs and why it is refused, a shadowed one what shadows it; two folders of one Chord name in two roots
+// are two rows; Apply counts every change in the marks, whatever rows are loaded and whatever their verdicts.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -45,7 +46,13 @@ const row = (
 	manifest:
 		title === undefined
 			? null
-			: { name: ids.plugin(`acme.${plugin}`), version: "1.0.0", title, description: "x", icon: null },
+			: {
+					name: ids.plugin(plugin === "team/notes" ? "pi.notes" : `acme.${plugin}`),
+					version: "1.0.0",
+					title,
+					description: "x",
+					icon: null,
+				},
 	warnings: 0,
 	needs: 0,
 	state,
@@ -75,11 +82,11 @@ describe("the owner's Plugins page", () => {
 				host.serve(
 					ControlPlugins,
 					(_params, _principal, _admitted, self) => ({
-						status: constant({ kind: "none" }),
-						plugins: plugins.list(self, "plugins").value,
+						status: constant({ kind: "changed", count: 1 }),
+						plugins: plugins.list(self, "plugins", { first: 200 }).value,
 						problems: problems.list(self, "problems").value,
 						failing: failing.list(self, "failing").value,
-						marks: constant({ dirty: [], install: [], set: true, base: [] }),
+						marks: constant({ dirty: [ids.pluginPath("p200")], install: [], set: true, base: [] }),
 						lastApply: constant(null),
 						supervised: constant(false),
 						apply: async () => ({ seq: 1 }),
@@ -194,5 +201,37 @@ describe("the owner's Plugins page", () => {
 		assert.ok(sheetOf("polls") === null);
 		assert.equal(page.history.index, at);
 		assert.deepEqual(page.errors, []);
+	});
+
+	it("offers Apply for every change, also one past the rows loaded so far", async () => {
+		plugins.set(
+			Array.from({ length: 201 }, (_, i) =>
+				row(`p${String(i).padStart(3, "0")}`, i === 200 ? { kind: "changed" } : { kind: "loaded" }),
+			),
+		);
+		page.render(<PluginsPage />);
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-more]") !== null));
+		assert.ok(
+			document.querySelector("[data-chrome-plugins-apply]") !== null,
+			document.querySelector("[data-chrome-plugins-status]")?.textContent ?? "no status",
+		);
+	});
+	it("offers Apply for a changed folder whatever its verdict: a refused one that still runs", async () => {
+		plugins.set([row("p200", { kind: "refused_running", reason: "no plugin.json" })]);
+		page.render(<PluginsPage />);
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugin]") !== null));
+		assert.ok(
+			document.querySelector("[data-chrome-plugins-apply]") !== null,
+			document.querySelector("[data-chrome-plugins-status]")?.textContent ?? "no status",
+		);
+	});
+	it("titles a refused folder by its own manifest, also while its old code runs, never by the running page's title", async () => {
+		plugins.set([row("team/notes", { kind: "refused_running", reason: "name reserved" }, "/own", "My copy")]);
+		page.render(<PluginsPage />);
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugin]") !== null));
+		assert.ok(
+			document.querySelector("[data-chrome-plugin]")?.textContent?.includes("My copy"),
+			document.querySelector("[data-chrome-plugin]")?.textContent ?? "no row",
+		);
 	});
 });

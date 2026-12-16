@@ -107,9 +107,11 @@ function Plugins({
 	const closeShown = useCallback(() => setShown(undefined), []);
 	const listed: Listed[] = plugins.rows
 		.map((row) => {
-			// A chosen plugin's own page titles it; else its manifest's title, else its folder in words.
-			const titled =
-				row.state.kind === "refused" || row.state.kind === "shadowed" ? undefined : titles?.byPath.get(row.plugin);
+			// A chosen plugin's own page titles it; a refused or shadowed folder (also one whose old code still runs, which
+			// that page's title would name) its manifest's title; else its folder in words.
+			const chosen =
+				row.state.kind !== "refused" && row.state.kind !== "refused_running" && row.state.kind !== "shadowed";
+			const titled = chosen ? titles?.byPath.get(row.plugin) : undefined;
 			return {
 				row,
 				state: row.state,
@@ -118,9 +120,10 @@ function Plugins({
 			};
 		})
 		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || a.title.localeCompare(b.title));
-	// What an apply would take: the plugins changed, needing install, or failed and changed since.
-	const changes = listed.filter(({ state }) => applies(state)).length;
-	const failed = listed.filter(({ state }) => state.kind === "failed").length;
+	// Counted over the whole marks and failures, never over the rows loaded so far or their verdicts: what an apply would
+	// take (the plugins changed or needing install, a failed build Chord keeps changed among them), and what fails now.
+	const changes = new Set([...marks.dirty, ...marks.install]).size;
+	const failed = new Set(failing.rows.map(({ plugin }) => plugin)).size;
 	const status =
 		failed > 0
 			? t("pluginsFailed", failed)
@@ -291,11 +294,6 @@ const STATE_ORDER: Record<PluginEntryState["kind"], number> = {
 	off: 4,
 	shadowed: 5,
 };
-
-/** Whether an apply takes a plugin in `state`. */
-function applies(state: PluginEntryState): boolean {
-	return state.kind === "changed" || state.kind === "needs_install" || (state.kind === "failed" && state.changedSince);
-}
 
 /** A folder's name in words, for a plugin without a title: "host-bridge" is "Host bridge". */
 function inWords(path: string): string {
