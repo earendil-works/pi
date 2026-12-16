@@ -264,10 +264,13 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
 					await crowd(w, w.deployFix, 3, 1);
 					const summary = `${host.root} [data-subagents-summary]`;
-					await browser.wait(`document.querySelector("${summary}")?.dataset.subagentsSummaryState === "running"`);
+					// Starting agents count as running until their worker reports them: wait for the count, not just the mark.
+					await browser.wait(
+						`document.querySelector("${summary}")?.getAttribute("aria-label") === "Subagents: 1 running"`,
+					);
 					assert.equal(
-						await browser.evaluate(`document.querySelector("${summary}").getAttribute("aria-label")`),
-						"Subagents: 1 running",
+						await browser.evaluate(`document.querySelector("${summary}").dataset.subagentsSummaryState`),
+						"running",
 					);
 					assert.ok(
 						await browser.evaluate(`document.querySelector("${summary} [data-working]") !== null`),
