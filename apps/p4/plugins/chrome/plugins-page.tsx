@@ -1,6 +1,10 @@
 // The owner's Plugins page, the chrome's Plugins app (`PluginsApp`, target §21, "Plugins"): the plugins of
-// `pi.control.plugins`, each row a link to its plugin's view (`plugin-view.tsx`) at its own address
-// (`plugins-route.ts`).
+// `pi.control.plugins`, grouped by where they come from (Earendil, Installed, Yours). A plugin with a switch shows it
+// (a disabled one for a locked plugin), its ⋯ opening its plugin's view (`plugin-view.tsx`) at its own address
+// (`plugins-route.ts`); a required plugin's row, and a refused or shadowed folder's, is a link to its view. A switch
+// shows its new position at once while its call is out ("Turning off…"); a switch others depend on asks once, offering
+// to switch them too (checked) or the plugin alone; a refusal's words stand in the row's line. The order never moves a
+// row under the finger: failed first, then by title, whatever its switch.
 // The Restart button shows only where a supervisor runs the server (`p4 start`): a foreground `p4 server` only stops on
 // a restart. After a restart the page comes back on the new base: Chord reloads a page whose base changed.
 // Anyone but an owner sees nothing: the object admits only an owner, so nobody else holds it.
@@ -13,11 +17,20 @@
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	type ApplyRecord,
+	type Blocker,
+	type ChangeAnswer,
 	type Context,
+	configSourceText,
 	NO_TIME,
 	type PluginMarks,
 	type PluginName,
+	type PluginOrigin,
+	type PluginSwitch,
 	type PluginsPolicy,
+	type RequiredWhy,
+	type SwitchLock,
+	type SwitchRefusal,
+	type SwitchRequest,
 } from "@earendil-works/p4/v1";
 import type {
 	ControlPlugins,
@@ -29,9 +42,11 @@ import type {
 } from "@earendil-works/p4/v1/control";
 import {
 	type AppProps,
+	CheckRow,
 	ConfirmSheet,
 	ErrorLine,
 	type Held,
+	navigate,
 	type PlainAccess,
 	RefreshIcon,
 	RowHeading,
@@ -48,7 +63,7 @@ import {
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { pluginIcon, useDialog, usePluginWords } from "@earendil-works/p4/v1/web/kit";
+import { type More, pluginIcon, useDialog, usePluginWords } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, useCallback, useMemo, useState } from "react";
 import { AddPluginRow } from "./add-plugin.tsx";
 import { type ChromeWords, messages } from "./messages.ts";
@@ -115,7 +130,7 @@ function statusText(status: PluginsStatus, base: readonly string[], t: ChromeWor
 		case "updates":
 			return t("updatesAvailable", status.count);
 		case "none":
-			return t("allRunning");
+			return t("noChanges");
 	}
 }
 
@@ -152,12 +167,17 @@ export function PluginsSettingRow() {
 	);
 }
 
-/** One plugin folder as the list shows it: its row, state, title, icon and its view's address. */
+/**
+ * One plugin folder as the list shows it: its row, state, title, description, icon and its view's address (a page path,
+ * and as a link).
+ */
 type Listed = {
 	readonly row: PluginEntry;
 	readonly state: PluginEntryState;
 	readonly title: string;
+	readonly description: string;
 	readonly Icon: ComponentType;
+	readonly path: string;
 	readonly href: string;
 };
 
@@ -171,13 +191,19 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 	const sheet = useSheet();
 	const href = useLinkHref();
 	const listed: Listed[] = plugins.rows
-		.map((row) => ({
-			row,
-			state: row.state,
-			title: rowWords(row, words).title,
-			Icon: pluginIcon(row.manifest?.icon ?? null),
-			href: href(pluginsPath({ kind: "view", id: idOfRow(row) })),
-		}))
+		.map((row) => {
+			const { title, description } = rowWords(row, words);
+			const path = pluginsPath({ kind: "view", id: idOfRow(row) });
+			return {
+				row,
+				state: row.state,
+				title,
+				description,
+				Icon: pluginIcon(row.manifest?.icon ?? null),
+				path,
+				href: href(path),
+			};
+		})
 		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || a.title.localeCompare(b.title));
 	// What an apply would take, counted over the whole marks, never over the rows loaded so far or their verdicts: the
 	// plugins changed or needing install (a failed build Chord keeps changed among them).
@@ -191,6 +217,10 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 	const bySource = useMemo(() => sourcesByPlugin(sources.rows), [sources.rows]);
 	const pluginless = sources.rows.filter((source) => source.plugins.length === 0);
 	const updatable = sources.rows.filter((source) => source.update?.result.kind === "available").length;
+	// A plugin's title by its declared name (a proposal's names), its name where no loaded row has it.
+	const byName = new Map<string, string>();
+	for (const { row, title } of listed) if (row.manifest !== null) byName.set(row.manifest.name, title);
+	const titleOf = (name: string) => byName.get(name) ?? name;
 	return (
 		<div className={styles.page} data-chrome-plugins="">
 			<div className={styles.head}>
@@ -243,22 +273,35 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 					{t("ownFolderOff", policy.ownFolder.origin ?? "")}
 				</RowNote>
 			)}
-			<RowList data={{ "data-chrome-plugins-list": "" }}>
-				{pluginless.map((source) => (
-					<SourceListRow key={source.source} plugins={held.plain} row={source} />
-				))}
-				{listed.map(({ row, state, title, Icon, href: to }) => (
-					<ValueRow
-						data={{ "data-chrome-plugin": row.plugin, "data-chrome-plugin-state": state.kind }}
-						description={updateLine(row.manifest === null ? undefined : bySource.get(row.manifest.name), t)}
-						href={to}
-						Icon={Icon}
-						key={`${row.plugin}\0${row.root}`}
-						label={title}
-						value={state.kind === "loaded" ? undefined : <StateWord state={state} />}
-					/>
-				))}
-			</RowList>
+			{pluginless.length === 0 ? null : (
+				<RowList data={{ "data-chrome-plugins-sources": "" }}>
+					{pluginless.map((source) => (
+						<SourceListRow key={source.source} plugins={held.plain} row={source} />
+					))}
+				</RowList>
+			)}
+			{ORIGINS.map((origin) => {
+				const group = listed.filter(({ row }) => row.origin === origin);
+				return group.length === 0 ? null : (
+					<div data-chrome-plugins-group={origin} key={origin}>
+						<RowHeading>{t(GROUP_WORDS[origin])}</RowHeading>
+						<RowList data={{ "data-chrome-plugins-list": "" }}>
+							{group.map((each) => (
+								<PluginRow
+									held={held}
+									key={`${each.row.plugin}\0${each.row.root}`}
+									listed={each}
+									titleOf={titleOf}
+									update={updateLine(
+										each.row.manifest === null ? undefined : bySource.get(each.row.manifest.name),
+										t,
+									)}
+								/>
+							))}
+						</RowList>
+					</div>
+				);
+			})}
 			{plugins.moreAfter ? (
 				<div className={styles.apply}>
 					<Button
@@ -521,8 +564,8 @@ function RestartControl({
 }
 
 /**
- * The order of the rows by state: failed first, then refused, needing install and changed, running (on or off), shadowed
- * last.
+ * The order of the rows by state: failed first, then refused, needing install, the rest (on, off, changed or pending:
+ * one rank, so a switched row never moves under the finger), shadowed last.
  */
 const STATE_ORDER: Record<PluginEntryState["kind"], number> = {
 	failed: 0,
@@ -532,10 +575,313 @@ const STATE_ORDER: Record<PluginEntryState["kind"], number> = {
 	changed: 3,
 	on_pending: 3,
 	off_pending: 3,
-	loaded: 4,
-	off: 4,
-	shadowed: 5,
+	loaded: 3,
+	off: 3,
+	shadowed: 4,
 };
+
+/** The groups in their order: where a plugin comes from, by its root. */
+const ORIGINS: readonly PluginOrigin[] = ["earendil", "installed", "yours"];
+
+/** Each group's heading. */
+const GROUP_WORDS = { earendil: "groupEarendil", installed: "groupInstalled", yours: "groupYours" } as const;
+
+/**
+ * A plugin folder's row: its switch with its ⋯ opening the plugin's view (free, or locked: disabled); a required
+ * plugin's, or a refused or shadowed folder's, the whole row a link to its view.
+ */
+function PluginRow({
+	listed,
+	held,
+	titleOf,
+	update,
+}: {
+	readonly listed: Listed;
+	readonly held: Held<typeof ControlPlugins, typeof PLUGINS>;
+	readonly titleOf: (name: string) => string;
+	/** Its source's update in words, when one is available. */
+	readonly update: string | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const { row, state, title, Icon, href } = listed;
+	const data = { "data-chrome-plugin": row.plugin, "data-chrome-plugin-state": state.kind };
+	const current = row.switch;
+	if (current === null || row.manifest === null)
+		return (
+			<ValueRow
+				data={data}
+				description={update}
+				href={href}
+				Icon={Icon}
+				label={title}
+				value={state.kind === "loaded" ? undefined : <StateWord state={state} />}
+			/>
+		);
+	if (current.kind === "required")
+		return (
+			<ValueRow
+				data={data}
+				description={lineOf(listed, current, update, t, titleOf)}
+				href={href}
+				Icon={Icon}
+				label={title}
+			/>
+		);
+	// The row's press turns its switch: its view opens from its ⋯, a target of its own.
+	const more: More = {
+		label: t("aboutPlugin", title),
+		onChoose: () => navigate(listed.path),
+		data: { "data-chrome-plugin-more": row.plugin },
+	};
+	return (
+		<SwitchedRow
+			current={current}
+			data={data}
+			held={held}
+			listed={listed}
+			more={more}
+			name={row.manifest.name}
+			titleOf={titleOf}
+			update={update}
+		/>
+	);
+}
+
+/** A switch that isn't required's: on or off by the app, the manifest, pi.json, the device policy or the base. */
+type Switchable = Exclude<PluginSwitch, { readonly kind: "required" }>;
+
+/** A proposal the switch asked about: the request and the plugins it would switch with it. */
+type Asked = { readonly request: SwitchRequest; readonly also: readonly PluginName[] };
+
+/**
+ * A plugin's switch: its new position shown at once while its call is out (its own guess, dropped once the call answered), "Turning off…" in its line; an answer that
+ * asks to switch others too opens the one confirm; a refusal's or an owed answer's words stand in its line until the
+ * next switch.
+ */
+function SwitchedRow({
+	listed,
+	current,
+	name,
+	held,
+	more,
+	data,
+	titleOf,
+	update,
+}: {
+	readonly listed: Listed;
+	readonly current: Switchable;
+	readonly name: PluginName;
+	readonly held: Held<typeof ControlPlugins, typeof PLUGINS>;
+	readonly more: More;
+	readonly data: Record<`data-${string}`, string>;
+	readonly titleOf: (name: string) => string;
+	readonly update: string | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const action = useAction(held);
+	// The position asked while its call is out; the server's once it answered (a call settles after its changes
+	// reached the page).
+	const [guess, setGuess] = useState<boolean | undefined>(undefined);
+	const on = guess ?? current.on;
+	const [asked, setAsked] = useState<Asked | undefined>(undefined);
+	const [said, setSaid] = useState<string | undefined>(undefined);
+	/** What `answer` says on this row: the confirm for a proposal, else its words (none when delivered). */
+	const take = (request: SwitchRequest, answer: ChangeAnswer) => {
+		if (answer.kind === "delivered") return setSaid(undefined);
+		if (answer.kind === "owed") return setSaid(t("switchOwed", answer.why));
+		const [only, ...rest] = answer.refusals;
+		// A proposal alone is asked; with a blocker beside it, it can't succeed: both are said.
+		if (only?.kind === "also" && rest.length === 0)
+			return setAsked({ request, also: request.on ? only.on : only.off });
+		setSaid(answer.refusals.map((refusal) => refusalWords(refusal, t, titleOf)).join(" "));
+	};
+	const send = async (next: boolean) => {
+		setGuess(next);
+		setSaid(undefined);
+		const request: SwitchRequest = { plugins: [name], on: next };
+		const answered = await action.run((ctx) => held.plain.switch(request, ctx));
+		setGuess(undefined);
+		if (answered.kind === "done") take(request, answered.value);
+	};
+	const turning = guess !== undefined;
+	const line = turning
+		? t(on ? "turningOn" : "turningOff")
+		: (said ?? action.error ?? lineOf(listed, current, update, t, titleOf));
+	return (
+		<>
+			<SwitchRow
+				checked={on}
+				data={data}
+				description={line}
+				disabled={current.kind === "locked" || turning}
+				Icon={listed.Icon}
+				label={listed.title}
+				more={more}
+				onChange={send}
+			/>
+			{asked === undefined ? null : (
+				<AlsoConfirm
+					asked={asked}
+					onAnswer={take}
+					onClose={() => setAsked(undefined)}
+					switchPlugins={(request, ctx) => held.plain.switch(request, ctx)}
+					title={listed.title}
+					titleOf={titleOf}
+				/>
+			)}
+		</>
+	);
+}
+
+/**
+ * The one confirm of a switch others depend on (turning off) or that needs plugins that are off (turning on): its
+ * checked row switches them too; unchecked, the plugin alone (`others: "leave"`).
+ */
+function AlsoConfirm({
+	asked,
+	title,
+	titleOf,
+	switchPlugins,
+	onAnswer,
+	onClose,
+}: {
+	readonly asked: Asked;
+	readonly title: string;
+	readonly titleOf: (name: string) => string;
+	readonly switchPlugins: (request: SwitchRequest, ctx: Context) => Promise<ChangeAnswer>;
+	readonly onAnswer: (request: SwitchRequest, answer: ChangeAnswer) => void;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const [all, setAll] = useState(true);
+	const { request, also } = asked;
+	const others = also.map(titleOf).join(", ");
+	const count = request.plugins.length + also.length;
+	const act = request.on
+		? all
+			? t("onAct", count)
+			: t("onOne", title)
+		: all
+			? t("offAct", count)
+			: t("offOne", title);
+	return (
+		<ConfirmSheet
+			act={act}
+			danger={!request.on}
+			data={{ "data-chrome-plugins-also": "" }}
+			onClose={onClose}
+			onConfirm={async (ctx) => {
+				const sent: SwitchRequest = all
+					? { plugins: [...request.plugins, ...also], on: request.on }
+					: { ...request, others: "leave" };
+				onAnswer(sent, await switchPlugins(sent, ctx));
+			}}
+			text={request.on ? t("alsoOnWhat") : t("alsoOffWhat")}
+			title={request.on ? t("alsoOnAsk", title) : t("alsoOffAsk", title)}
+		>
+			<CheckRow
+				checked={all}
+				data={{ "data-chrome-plugins-also-row": "" }}
+				label={request.on ? t("alsoOnRow", others) : t("alsoOffRow", others)}
+				onChange={setAll}
+			/>
+		</ConfirmSheet>
+	);
+}
+
+/**
+ * A plugin's muted line, the first that applies: its state when not simply on or off, its source's update, what locks
+ * or requires it, how many of its requirements are off while it is on, else its description.
+ */
+function lineOf(
+	{ row, state, description }: Listed,
+	current: PluginSwitch,
+	update: string | undefined,
+	t: ChromeWords,
+	titleOf: (name: string) => string,
+): string {
+	switch (state.kind) {
+		case "failed":
+			return t("lineFailed");
+		case "changed":
+			return t("lineChanged");
+		case "needs_install":
+			return t("lineInstall");
+		case "off_pending":
+			return t("lineOffPending");
+		case "on_pending":
+			return t("lineOnPending");
+		default:
+			break;
+	}
+	if (update !== undefined) return update;
+	if (current.kind === "required") return requiredLine(current.why, t, titleOf);
+	if (current.kind === "locked") return lockLine(current.by, t);
+	if (current.on && row.needs > 0) return t("needs", row.needs);
+	return description;
+}
+
+/** Why a plugin is required, in its line's words. */
+function requiredLine(why: RequiredWhy, t: ChromeWords, titleOf: (name: string) => string): string {
+	switch (why.kind) {
+		case "base":
+			return t("required");
+		case "admin":
+			return t("requiredByPolicy", configSourceText(why.origin));
+		case "admin_source":
+			return t("requiredBySource", why.source, configSourceText(why.origin));
+		case "required_by":
+			return t("requiredBy", titleOf(why.parent));
+	}
+}
+
+/** What locks a switch, in its line's words. */
+function lockLine(by: SwitchLock, t: ChromeWords): string {
+	switch (by.kind) {
+		case "file":
+			return t("setInFile");
+		case "denied":
+			return t("offPolicy", configSourceText(by.origin));
+		case "base":
+			return t("lockedByBase", by.reason);
+	}
+}
+
+/** Why a plugin a switch reaches can't be switched, in a line's words. */
+function blockerLine(reason: Blocker, t: ChromeWords, titleOf: (name: string) => string): string {
+	switch (reason.kind) {
+		case "denied":
+			return t("offPolicy", configSourceText(reason.origin));
+		case "locked":
+			return lockLine(reason.by, t);
+		case "required":
+			return requiredLine(reason.why, t, titleOf);
+		case "missing":
+			return t("notInstalled");
+	}
+}
+
+/** A refusal in the row's words (a proposal alone is asked instead: `AlsoConfirm`). */
+function refusalWords(refusal: SwitchRefusal, t: ChromeWords, titleOf: (name: string) => string): string {
+	switch (refusal.kind) {
+		case "unknown":
+			return t("refusedUnknown", refusal.name);
+		case "required":
+			return t("cantSwitch", titleOf(refusal.plugin), requiredLine(refusal.why, t, titleOf));
+		case "locked":
+			return t("cantSwitch", titleOf(refusal.plugin), lockLine(refusal.by, t));
+		case "also":
+			return t("refusedAlso", [...refusal.off, ...refusal.on].map(titleOf).join(", "));
+		case "blocked":
+			return t(
+				"cantSwitch",
+				titleOf(refusal.through.at(-1) ?? refusal.plugin),
+				blockerLine(refusal.reason, t, titleOf),
+			);
+		case "identity":
+			return refusal.words;
+	}
+}
 
 /** Why a restart is needed: the one base file changed, or the first and how many more. */
 function restartWhy(files: readonly string[]): string {

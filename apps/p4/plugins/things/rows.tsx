@@ -152,12 +152,12 @@ function MoreButton({ more }: { readonly more: More }) {
 }
 
 /** A label and a switch; read only without `onChange` (or while `disabled`: a write out). */
-export function SwitchRow({ label, description, checked, onChange, disabled, Icon, data }: SwitchRowProps) {
+export function SwitchRow({ label, description, checked, onChange, disabled, more, Icon, data }: SwitchRowProps) {
 	const off = onChange === undefined || disabled === true;
 	const id = useId();
 	return (
-		// The whole row is the switch's label: a press anywhere on it turns it.
-		<Item as="div" disabled={onChange === undefined} Icon={Icon}>
+		// The whole row is the switch's label: a press anywhere on it turns it; its ⋯ stands apart, after it.
+		<Item as="div" disabled={onChange === undefined} Icon={Icon} more={more}>
 			<label className={styles.switchLabel} htmlFor={id}>
 				<Label description={description} label={label} />
 				<Switch.Root checked={checked} disabled={off} id={id} onCheckedChange={(on) => onChange?.(on)} {...data}>

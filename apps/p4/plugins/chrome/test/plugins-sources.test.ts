@@ -32,7 +32,7 @@ const absent = (selector: string) => `document.querySelector(${JSON.stringify(se
 
 /** Whether a plugin row says `title`. */
 const rowSays = (title: string) =>
-	`[...document.querySelectorAll("[data-chrome-plugin]")].some((row) => row.textContent.includes(${JSON.stringify(title)}))`;
+	`[...document.querySelectorAll("[data-chrome-plugin]")].some((row) => row.closest("li").textContent.includes(${JSON.stringify(title)}))`;
 
 describe("the Plugins page's plugin sources", { skip: BROWSER_SKIP }, () => {
 	for (const [width, viewport] of [
@@ -74,7 +74,8 @@ describe("the Plugins page's plugin sources", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(absent("[data-chrome-add-plugin-sheet]"));
 				await page.browser.wait(rowSays("Polls"));
 				// Its row by its Chord name: the source's link, `dir-<the folder's name>-<hash>`.
-				await page.browser.click(`[data-chrome-plugin^="dir-polls-${width}-"]`);
+				// The row's press turns its switch: its view opens from its ⋯.
+				await page.browser.click(`[data-chrome-plugin-more^="dir-polls-${width}-"]`);
 				await page.browser.wait(present("[data-chrome-source]"));
 				assert.ok((await page.browser.text("[data-chrome-source]")).includes("Added here"));
 				await page.browser.click('[data-chrome-source-act="remove"]');

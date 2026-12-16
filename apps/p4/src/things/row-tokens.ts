@@ -3,7 +3,8 @@
 // full-width separator under each, on one grid (the icon column, the label at the start, the end).
 // - `RowList`: the list a group of rows sits in; `RowHeading`, a group's small heading ("Share", "Manage").
 // - `SwitchRow`: a label (a muted line under it with `description`) and a switch at the end; read only without
-//   `onChange`.
+//   `onChange`; with `more`, a ⋯ of its own after the switch (its one sheet), apart from the row's press, which turns
+//   the switch.
 // - `CheckRow`: a label and a checkbox at the end (a make step's "Start with").
 // - `ValueRow`: a label (a muted line under it with `description`) and its value at the end; with `onChoose`, the whole
 //   row its button with a › (it opens a picker, a sheet), with `href` its link; with `control`, a control of the
@@ -71,6 +72,8 @@ export type SwitchRowProps = {
 	readonly checked: boolean;
 	readonly onChange?: (checked: boolean) => void;
 	readonly disabled?: boolean;
+	/** A ⋯ of its own after the switch (its one sheet), a target apart from the row's press. */
+	readonly more?: More;
 	readonly Icon?: ComponentType;
 	readonly data?: RowData;
 };
