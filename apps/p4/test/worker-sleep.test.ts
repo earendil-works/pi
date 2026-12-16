@@ -61,6 +61,7 @@ before(async () => {
 				"providers",
 				"auth",
 				"secrets",
+				"shell-env",
 				// Providers and Secrets contribute restore steps. Keep Backup's targets and their registries.
 				"backup",
 				"environments",

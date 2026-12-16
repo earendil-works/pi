@@ -52,6 +52,7 @@ export const RADIUS_BUILT_INS = [
 	"mcp",
 	"backup",
 	"ports",
+	"shell-env",
 ];
 
 /** A person's principal. */

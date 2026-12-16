@@ -59,6 +59,7 @@ before(async () => {
 		"ports",
 		"mcp",
 		"secrets",
+		"shell-env",
 		"sign-in",
 	);
 	t = await testServer({ plugins: [TEST_MODEL_PROVIDER], bases: "installed", leaveOut }, context);
