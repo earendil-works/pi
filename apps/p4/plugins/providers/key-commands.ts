@@ -5,7 +5,7 @@
 // single-use output stays right). Its output never leaves memory and no failure says the command or what it printed.
 
 import { homedir } from "node:os";
-import { type ProgramTexts, runProgram } from "@earendil-works/p4/v1/server/shell-env";
+import { type ProgramFailed, type ProgramTexts, runProgram } from "@earendil-works/p4/v1/server/shell-env";
 
 /** What a command's run came to: its output, why it gave none, or that the request ended first. */
 export type CommandResult =
@@ -49,16 +49,8 @@ export async function runKeyCommand(command: string, signal: AbortSignal): Promi
 		const value = output.stdout.toString("utf8").trim();
 		return value === "" ? { kind: "failed", why: { kind: "empty" } } : { kind: "value", value };
 	} catch (error) {
-		// The runner rejects with one of `TEXTS` only.
-		switch ((error as Error).message) {
-			case TEXTS.stopped:
-				return { kind: "stopped" };
-			case TEXTS.long:
-				return { kind: "failed", why: { kind: "long" } };
-			case TEXTS.much:
-				return { kind: "failed", why: { kind: "much" } };
-			default:
-				return { kind: "failed", why: { kind: "start" } };
-		}
+		// The runner rejects with a `ProgramFailed` only.
+		const { reason } = error as ProgramFailed;
+		return reason === "stopped" ? { kind: "stopped" } : { kind: "failed", why: { kind: reason } };
 	}
 }

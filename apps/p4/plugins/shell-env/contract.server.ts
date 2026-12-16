@@ -7,7 +7,14 @@
 import type { Ctx, NativeWatchable, P4Principal, TableItem } from "@earendil-works/p4/v1";
 import { shellEnvPlugin } from "./plugin.ts";
 
-export { type ProgramOptions, type ProgramOutput, type ProgramTexts, runProgram } from "./run-program.ts";
+export {
+	ProgramFailed,
+	type ProgramFailure,
+	type ProgramOptions,
+	type ProgramOutput,
+	type ProgramTexts,
+	runProgram,
+} from "./run-program.ts";
 
 /**
  * Server code following variables: its name (`follower`, one of its plugin's: `<plugin>Plugin.id(short)`), the
