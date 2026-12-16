@@ -109,18 +109,13 @@ for (const viewport of [DESKTOP, PHONE])
 			await opened("share", {}, false, viewport);
 			await openAddAccess();
 			await page!.user.click(await present(AGENTS));
-			await waitFor(() =>
-				assert.ok(
-					document
-						.querySelector("[data-things-add-agent-private]")
-						?.textContent?.includes(
-							"Pi makes this session private to limit who can use the agents’ new access. Only admins keep inherited access.",
-						),
-					"the privacy warning explains inherited access",
-				),
+			const grant = await present("[data-things-add-go]:not([disabled])");
+			const note = document.querySelector("[data-things-add-agent-private]");
+			assert.ok(note, "shows the session privacy notice");
+			assert.equal(
+				note.textContent,
+				"Pi makes this session private to limit who can use the agents’ new access. Only admins keep inherited access.",
 			);
-			const note = await present("[data-things-add-agent-private]");
-			const grant = await present("[data-things-add-go]");
 			assert.ok(grant.getAttribute("aria-describedby")?.split(" ").includes(note.id));
 		});
 
@@ -156,7 +151,8 @@ describe("adding a session's agents to a thing's Share on stand-ins (desktop)", 
 		await opened("share-thing", { w: chat, t: plan }, false, DESKTOP);
 		await openAddAccess();
 		await page!.user.click(await present(AGENTS));
-		await present("[data-things-add-agent-private]");
+		await waitFor(() => assert.ok(sheet().adds, "Add offered"));
+		assert.equal(sheet().warns, true, "shows the session privacy notice");
 	});
 });
 

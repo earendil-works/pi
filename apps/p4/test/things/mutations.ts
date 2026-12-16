@@ -2452,7 +2452,7 @@ const SHARE: readonly Mutation[] = [
 		find: "{warns ? (",
 		replace: "{false ? (",
 		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
-		fails: "the privacy warning explains inherited access",
+		fails: "shows the session privacy notice",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a link to one thing with a group previews what the group gives elsewhere",
