@@ -202,13 +202,12 @@ While a `pty` request runs, `ptyWrite { target }` writes its payload to the term
 request. Both return `{}` at once; input is queued and written in order, waiting while the program does not read it.
 Once the terminal has ended, they fail with `EBADF`.
 
-`ptyForeground { target }` reports the terminal's foreground process group when it is not the program's own:
-`{ foreground: { pid, name } }`, where `pid` is the group's id and `name` its leader's process name (`null` if unknown),
-or `{ foreground: null }` while the program itself is in front. For a shell this tells a running job (an editor, a
+`ptyForeground { target }` reports what is in the terminal's foreground: `{ kind: "program" }` while the program itself
+is in front, `{ kind: "job", pid, name }` for another process group, where `pid` is the group's id and `name` its
+leader's process name (`null` if unknown), or `{ kind: "unknown" }`. For a shell this tells a running job (an editor, a
 build) from the prompt; background jobs are not reported. It fails with `EBADF` once the terminal has ended. Windows has
-no process groups, so a Windows daemon can't tell a job from the prompt: it always answers
-`{ foreground: null, unknown: true }`, and a client treats the terminal as possibly busy (asks before killing it). A
-client that predates `unknown` reads it as the prompt.
+no process groups, so a Windows daemon can't tell a job from the prompt: it always answers `{ kind: "unknown" }`, and a
+client treats the terminal as possibly busy (asks before killing it).
 
 ## Kept terminals
 

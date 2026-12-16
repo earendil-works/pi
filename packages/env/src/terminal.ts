@@ -154,11 +154,10 @@ export class RemoteTerminal {
 	async foreground(): Promise<TerminalForeground> {
 		const { connection, id, session } = this.#request;
 		const reply = await connection.request("ptyForeground", { target: id }, { session });
-		// Wire input: `unknown` came with Windows' terminals; daemons before it never send it.
-		if (reply.json.unknown === true) return { kind: "unknown" };
-		const job = reply.json.foreground as { pid: number; name: string | null } | null;
-		if (!job) return { kind: "program" };
-		return { kind: "job", pid: job.pid, ...(job.name ? { name: job.name } : {}) };
+		// Wire input, as docs/protocol.md has it.
+		const front = reply.json as { kind: "program" | "unknown" } | { kind: "job"; pid: number; name: string | null };
+		if (front.kind !== "job") return { kind: front.kind };
+		return { kind: "job", pid: front.pid, ...(front.name ? { name: front.name } : {}) };
 	}
 
 	#send(op: string, json: Json, payload?: Uint8Array): void {

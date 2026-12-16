@@ -4,7 +4,7 @@
 
 ### Breaking Changes
 
-- `RemoteTerminal.foreground()` answers a tagged `TerminalForeground`: `{ kind: "program" }` (a shell at its prompt; before, `undefined`), `{ kind: "job", pid, name? }` (before, `{ pid, name? }`) or `{ kind: "unknown" }`, which a Windows daemon answers since Windows has no process groups. Treat `unknown` as possibly busy. The daemon's `ptyForeground` adds `unknown: true` to `{ foreground: null }` then.
+- `RemoteTerminal.foreground()` answers a tagged `TerminalForeground`: `{ kind: "program" }` (a shell at its prompt; before, `undefined`), `{ kind: "job", pid, name? }` (before, `{ pid, name? }`) or `{ kind: "unknown" }`, which a Windows daemon answers since Windows has no process groups. Treat `unknown` as possibly busy. The daemon's `ptyForeground` answers the same tagged shape (`{ kind, pid?, name? }`) instead of `{ foreground }`.
 
 ### Added
 

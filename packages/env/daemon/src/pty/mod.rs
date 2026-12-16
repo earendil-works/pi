@@ -81,13 +81,12 @@ pub enum Foreground {
     Unknown,
 }
 
-/// `ptyForeground`'s answer: `{ foreground: null }` for the program, `{ foreground: { pid, name } }` for a job, and
-/// `{ foreground: null, unknown: true }` when the system cannot tell (clients before `unknown` read the program).
+/// `ptyForeground`'s answer: `{ kind: "program" }`, `{ kind: "job", pid, name }` or `{ kind: "unknown" }`.
 pub fn foreground_json(foreground: Foreground) -> Value {
     match foreground {
-        Foreground::Program => json!({ "foreground": null }),
-        Foreground::Job { pid, name } => json!({ "foreground": { "pid": pid, "name": name } }),
-        Foreground::Unknown => json!({ "foreground": null, "unknown": true }),
+        Foreground::Program => json!({ "kind": "program" }),
+        Foreground::Job { pid, name } => json!({ "kind": "job", "pid": pid, "name": name }),
+        Foreground::Unknown => json!({ "kind": "unknown" }),
     }
 }
 
@@ -148,9 +147,8 @@ pub fn resize(terminals: &Terminals, json: &Value) -> Result<Value, Failure> {
     }
 }
 
-/// The job in the terminal's foreground when it is not the program itself: one a shell started, such as an editor.
-/// `{ foreground: null }` while the program itself is in front (a shell at its prompt). `None` when the holder of a
-/// kept terminal answers request `id` itself, later.
+/// What is in the terminal's foreground (`foreground_json`): the program itself (a shell at its prompt), a job it
+/// started (an editor), or unknown. `None` when the holder of a kept terminal answers request `id` itself, later.
 pub fn foreground(terminals: &Terminals, json: &Value, id: u32) -> Result<Option<Value>, Failure> {
     let terminal = find(terminals, json)?;
     match &*terminal {
@@ -510,9 +508,9 @@ mod tests {
         let target = running.target();
         let answer = foreground(&running.terminals, &target, 2).unwrap().unwrap();
         let expected = if cfg!(windows) {
-            json!({ "foreground": null, "unknown": true })
+            json!({ "kind": "unknown" })
         } else {
-            json!({ "foreground": null })
+            json!({ "kind": "program" })
         };
         assert_eq!(answer, expected);
         write(&running.terminals, &target, b"exit\r".to_vec()).unwrap();
