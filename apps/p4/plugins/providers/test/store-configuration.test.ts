@@ -647,3 +647,53 @@ describe("a request's configured headers", () => {
 		assert.deepEqual(answer.auth.headers, { "x-ordinary": "o" });
 	});
 });
+
+describe("the review's smaller cases", () => {
+	// A reviewer's reproduction: the second of two pending names was never seen, so its withdrawal kept the wait.
+	it("ends a wait for two pending variables when both are withdrawn", async () => {
+		const provider = await login();
+		const vars = await s.host.get(ProviderVariables, {}, context);
+		shell.pause();
+		await setKeyValue(provider, "$ONE$TWO");
+		await followed("TWO");
+		const { context: cancelable, cancel } = withCancel(context);
+		let result: unknown;
+		const pending = vars.read({ names: ["ONE", "TWO"] }, cancelable).then(
+			(value) => {
+				result = value;
+			},
+			() => {},
+		);
+		try {
+			await store.remove({ provider }, context);
+			await eventually(
+				async () => shell.followed.get(VARIABLES_FOLLOWER) ?? [],
+				(names) => !names.includes("TWO"),
+			);
+			await eventually(
+				async () => result,
+				(now) => now !== undefined,
+			);
+			assert.deepEqual(result, { values: {}, missing: ["ONE", "TWO"], stopped: [] });
+		} finally {
+			cancel();
+			await pending;
+		}
+	});
+
+	// A reviewer's reproduction: `models: null` was read as no models and cleared the stored list.
+	it("refuses a replacement whose pieces aren't pi's entry, before it is converted", async () => {
+		const provider = await login();
+		await store.setModel({ provider, owner: true, model: own.model("mine"), definition: { id: "mine" } }, context);
+		await assert.rejects(
+			store.replaceConfig(
+				{ provider, owner: true, config: { models: null }, revision: await revisionOf(provider) },
+				context,
+			),
+		);
+		assert.deepEqual(
+			(await store.configs.one.page({ provider }, 1, context)).items[0]?.models.map(({ id }) => id),
+			["mine"],
+		);
+	});
+});

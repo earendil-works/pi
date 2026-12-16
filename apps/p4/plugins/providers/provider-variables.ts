@@ -102,6 +102,9 @@ export function serveProviderVariables(host: FacetHost<P4Principal>): void {
 			 */
 			const answer = (wanted: readonly string[], seen: Set<string>): ReadAnswer | undefined => {
 				const found: ReadAnswer = { values: {}, missing: [], stopped: [] };
+				// Every name is looked at, also after one still pending: each named now counts as seen, so its later
+				// withdrawal ends the wait as missing.
+				let waiting = false;
 				for (const name of wanted) {
 					const state = states.get(name);
 					if (state !== undefined) seen.add(name);
@@ -109,12 +112,12 @@ export function serveProviderVariables(host: FacetHost<P4Principal>): void {
 						found.missing.push(name);
 						continue;
 					}
-					if (state === undefined || state.kind === "pending") return undefined;
-					if (state.kind === "present") found.values[name] = state.value;
+					if (state === undefined || state.kind === "pending") waiting = true;
+					else if (state.kind === "present") found.values[name] = state.value;
 					else if (state.kind === "missing") found.missing.push(name);
 					else found.stopped.push(name);
 				}
-				return found;
+				return waiting ? undefined : found;
 			};
 			return {
 				read: async ({ names: wanted }, ctx) => {

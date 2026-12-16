@@ -829,8 +829,21 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						},
 						ctx,
 					),
-				replaceConfig: ({ provider, owner, config: entry, revision }, ctx) =>
-					configure(provider, { owner, expected: revision, change: (config) => piecesOf(config, entry) }, ctx),
+				replaceConfig: async ({ provider, owner, config: entry, revision }, ctx) => {
+					// The entry as given is checked first: a piece the conversion would read as none (`models: null`) is
+					// refused, never taken for an empty one.
+					const checked = checkConfig(await checkKindOf(provider, ctx), entry, { kind: "app" });
+					if (checked.kind === "refused") {
+						throw invalid("args", `providers: ${provider}: its configuration is refused`, {
+							message: checked.reason,
+						});
+					}
+					return configure(
+						provider,
+						{ owner, expected: revision, change: (config) => piecesOf(config, entry) },
+						ctx,
+					);
+				},
 				setKeyValue: ({ provider, keyValue, revision }, ctx) => {
 					// A literal key is typed with Sign in (into Secrets): a key value reads a variable or runs a command.
 					if (!isReference(keyValue)) {
