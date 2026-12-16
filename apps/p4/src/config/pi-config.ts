@@ -16,7 +16,7 @@ import {
 	declaredFile,
 	type Refined,
 } from "./config-file.ts";
-import { type ConfigDisplay, segmentsOf, shownValue } from "./display.ts";
+import { type ConfigDisplay, segmentsOf, shownPointer, shownValue } from "./display.ts";
 import { codeOf } from "./walk.ts";
 
 /** A device policy matcher in the file's shape: an address prefix, or a program with its arguments and folder. */
@@ -81,12 +81,25 @@ const PI_DISPLAY: ConfigDisplay = {
 	"/plugins/off": "value",
 	"/plugins/updateChecks": "value",
 	"/plugins/sources": "present",
+	// The device policy's plugins section: names, a switch and patterns, no secret.
+	"/plugins/ownFolder": "value",
+	"/plugins/allowSources": "value",
+	"/plugins/required": "value",
+	"/plugins/deny": "value",
 	"/kinds/*/value": "present",
 	"/kinds/*/lock": "value",
 	"/kinds/*/make": "value",
 	"/kinds/*/allow": "present",
 	"/kinds/*/deny": "present",
 };
+
+/**
+ * `pointer` into `pi.json` as an owner reads it (target §28, "What may be shown"): cut back to the deepest part the
+ * file's display shows; none (`""`, a whole file's problem) stays none.
+ */
+export function shownPiPointer(pointer: string): string {
+	return pointer === "" ? pointer : shownPointer(pointer, PI_DISPLAY);
+}
 
 /** The base's reporter of `pi.json`: the port, and keys the Pi's file may not set. */
 export const PI_CONFIG_REPORTER = "pi.config";

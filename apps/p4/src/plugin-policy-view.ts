@@ -9,7 +9,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { type FollowObserver, type PluginsPolicy, reportError } from "@earendil-works/p4/v1";
 import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import type { ServerConfig } from "./config/config-file.ts";
-import { PiConfigFile } from "./config/pi-config.ts";
+import { PiConfigFile, shownPiPointer } from "./config/pi-config.ts";
 import type { AdminPlaces } from "./config/places.ts";
 import { FollowedValue } from "./followed-value.ts";
 import {
@@ -54,16 +54,16 @@ export class PluginsPolicyView {
 
 	/** Follows pi.json from its state now on; every generation is judged and reported. */
 	async start(context: Context): Promise<void> {
-		const observer: FollowObserver<unknown> = {
+		const observer: FollowObserver<PluginsConfigState> = {
 			advance: (call) => {
-				// pi.json's state, as the reader checked it against its schemas.
-				if (call.kind === "value") this.#changed(call.value as PluginsConfigState, context);
+				if (call.kind === "value") this.#changed(call.value, context);
 			},
 			end: () => {},
 		};
 		const attached = await this.#options.config.attach(PiConfigFile)(observer, context);
 		if (attached === undefined) return;
 		this.#detach = attached.detach;
+		// A generation may have come before the attachment answered: its value then is older, and taken only if newer.
 		this.#changed(attached.value, context);
 	}
 
@@ -78,8 +78,12 @@ export class PluginsPolicyView {
 		this.#detach = undefined;
 	}
 
-	/** Takes `state` as the newest and judges it, unless a compile runs: that one judges the newest when it ends. */
+	/**
+	 * Takes `state` as the newest and judges it, unless a compile runs: that one judges the newest when it ends. A state no
+	 * newer than the newest taken is dropped: generations rise with every state, and the view never goes back.
+	 */
 	#changed(state: PluginsConfigState, context: Context): void {
+		if (this.#latest !== undefined && state.generation <= this.#latest.generation) return;
 		this.#latest = state;
 		if (this.#judging) return;
 		this.#judging = true;
@@ -132,7 +136,11 @@ function shownChange(change: PluginPolicyChange): PluginsPolicy["change"] {
 		case "changed":
 			return { kind: "changed", fields: [...change.fields], origins: [...change.origins] };
 		case "invalid":
-			return { kind: "invalid", problems: change.problems.map(problemText) };
+			// Each problem's place cut back as `p4 config` shows it: the pointer kept inside names what an owner may not see.
+			return {
+				kind: "invalid",
+				problems: change.problems.map((problem) => problemText({ ...problem, at: shownPiPointer(problem.at) })),
+			};
 	}
 }
 

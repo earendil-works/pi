@@ -74,7 +74,7 @@ describe("the start's read of pi.json", () => {
 			report?.entries.map(({ at, status, text }) => [at, status, text]),
 			[
 				["/", "not-applied", "unknown key, ignored"],
-				["/plugins", "not-applied", "only device policy may restrict"],
+				["/plugins/deny", "not-applied", "only device policy may restrict"],
 				["/port", "applied", "the port"],
 			],
 		);

@@ -264,8 +264,10 @@ const ADMITTED = { kind: "admitted" } as const;
 
 /** One problem as a line: its file, its pointer, and why. */
 export function problemText(problem: PluginPolicyProblem): string {
-	const source = problem.source === undefined ? "" : `${configSourceText(problem.source)} `;
-	return `${source}${problem.at}: ${problem.text}`;
+	const where = [problem.source === undefined ? "" : configSourceText(problem.source), problem.at].filter(
+		(part) => part !== "",
+	);
+	return where.length === 0 ? problem.text : `${where.join(" ")}: ${problem.text}`;
 }
 
 /** The admin layer's section compiled entry by entry: what compiled (entries with a problem left out), and the problems. */

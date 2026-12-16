@@ -134,6 +134,27 @@ describe("the reports", () => {
 		view.close();
 	});
 
+	// Astra, W1 review: a generation delivered before the attachment answered was rolled back to the attachment's value.
+	it("keeps a generation delivered while its attachment answers, never going back to the older value", async () => {
+		const read = reader(stateOf(1));
+		const view = new PluginsPolicyView({
+			policy: NO_PLUGIN_POLICY,
+			places: NO_ADMIN,
+			home: "/home/ana",
+			config: read.config,
+			listed: { has: () => false },
+		});
+		const starting = view.start(context);
+		read.state.set(json(stateOf(2, { deny: ["pi.ssh"] })));
+		await starting;
+		await read.reported(2);
+		assert.deepEqual(
+			read.reports.map(({ generation }) => generation),
+			[2],
+		);
+		view.close();
+	});
+
 	it("reports the last generation again at an installed discovery", async () => {
 		const { reports, reported, view } = await viewOf(NO_PLUGIN_POLICY, stateOf(1, { deny: ["pi.ssh"] }));
 		await reported(1);

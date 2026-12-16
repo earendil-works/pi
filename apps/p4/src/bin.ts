@@ -18,7 +18,7 @@ import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
 import { ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
 import { parseConfigText } from "./config/formats.ts";
-import type { PiConfig } from "./config/pi-config.ts";
+import { type PiConfig, shownPiPointer } from "./config/pi-config.ts";
 import { configPlaces } from "./config/places.ts";
 import {
 	DEFAULT_PI,
@@ -430,7 +430,8 @@ function startFailureOf(error: unknown): StartFailure {
 			code: "policy",
 			problems: error.problems.map(({ source, at, text }) => ({
 				...(source === undefined ? {} : { path: configSourceText(source) }),
-				...(at === "" ? {} : { at }),
+				// Cut back as `p4 config` shows a place in pi.json.
+				...(at === "" ? {} : { at: shownPiPointer(at) }),
 				text,
 			})),
 		};

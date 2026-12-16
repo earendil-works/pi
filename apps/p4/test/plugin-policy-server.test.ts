@@ -36,6 +36,17 @@ describe("the device policy over plugins on a running server", () => {
 			(change) => change?.kind === "invalid",
 		);
 		assert.equal(invalid?.kind === "invalid" && invalid.problems.every((text) => text.includes(admin)), true);
+		// Astra, W1 review: a problem's place reached the page past the file's display. It is cut back as `p4 config`
+		// shows it: an unknown key's name is no part of it.
+		await writeFile(join(admin, "pi.json"), '{ "not-for-display": 1 }');
+		const shown = `${join(admin, "pi.json")} /: unknown key`;
+		await eventually(
+			() => policy.values.at(-1)?.change,
+			(change) => change?.kind === "invalid" && change.problems.includes(shown),
+		);
+		assert.doesNotMatch(JSON.stringify(policy.values.at(-1)), /not-for-display/);
+		const file = (await runtime.config.reports(context)).find(({ name }) => name === "pi.json");
+		assert.equal(file?.problems[0]?.at, "/", "where `p4 config` says it too");
 		await writeFile(join(admin, "pi.json"), "{}");
 		await eventually(
 			() => policy.values.at(-1)?.change,
