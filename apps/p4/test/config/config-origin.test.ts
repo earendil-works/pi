@@ -1,5 +1,6 @@
 // Where a config value comes from (`src/config/config-origin.ts`): the strongest layer setting a pointer and its last
-// source setting it (a drop-in after the file), a held value while a layer is unreadable, none where nothing sets it.
+// source setting it (a drop-in after the file; an array a later source replaced is that source's), a held value while a
+// layer is unreadable, none where nothing sets it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -40,5 +41,28 @@ describe("a config value's origin", () => {
 		assert.deepEqual(configOrigin(STATE, "/port"), { layer: "pi", source: file("/c/pi.json") });
 		assert.equal(configOrigin(STATE, "/kinds/b"), undefined);
 		assert.deepEqual(configOrigin(STATE, "/port", ["pi", "admin"]), { layer: "pi", source: file("/c/pi.json") });
+	});
+
+	// Astra, code review: an item of an array a later source replaced was ascribed to the source that had it.
+	it("is the source whose array replaced the one before, and none for an item no array has now", () => {
+		const replaced = (later: JsonValue): ConfigState<JsonValue, JsonValue> => ({
+			...STATE,
+			layers: {
+				admin: {
+					kind: "read",
+					value: { keys: later },
+					sources: [
+						{ source: file("/etc/pi/a.json"), value: { keys: ["f1"] }, kept: false },
+						{ source: file("/etc/pi/pi.d/b.json"), value: { keys: later }, kept: false },
+					],
+				},
+				pi: { kind: "absent" },
+			},
+		});
+		assert.equal(configOrigin(replaced([]), "/keys/0"), undefined, "the item is gone");
+		assert.deepEqual(configOrigin(replaced(["f2"]), "/keys/0"), {
+			layer: "admin",
+			source: file("/etc/pi/pi.d/b.json"),
+		});
 	});
 });

@@ -21,6 +21,7 @@ import type {
 	LayerRead,
 	SourceRead,
 } from "./config-file.ts";
+import { schemaErrors } from "./display.ts";
 import { type LayerSeen, type Observation, sameObservation } from "./observation.ts";
 
 /** How long a result that may be passing waits for the next observation to agree. */
@@ -365,6 +366,25 @@ export class Publisher {
 			return { kind: "unreadable", problems: layerProblems, ...(held === undefined ? {} : { held }) };
 		}
 		const value = reads.map(({ value }) => value).reduce(merged);
+		// Each source fits the schema; merged they may not (two branches of a union): a layer handed out as typed fits.
+		const misfit =
+			reads.length > 1 ? schemaErrors(layer === "admin" ? this.file.adminSchema : this.file.schema, value) : [];
+		if (misfit.length > 0) {
+			const source = reads.at(-1)!.source;
+			const merging = misfit.map(
+				({ at, text }): ConfigProblem => ({
+					layer,
+					source,
+					at,
+					kind: "schema",
+					text: `the layer's files together: ${text}`,
+					applied: this.#held.has(layer) ? "held" : "left-out",
+				}),
+			);
+			problems.push(...merging);
+			const held = this.#held.get(layer);
+			return { kind: "unreadable", problems: merging, ...(held === undefined ? {} : { held }) };
+		}
 		this.#held.set(layer, { value, sources: reads });
 		return { kind: "read", value, sources: reads };
 	}

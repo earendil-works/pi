@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
 import type { JsonValue } from "@earendil-works/chord/json";
-import { BACKGROUND_CONTEXT as context, map, unknown } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, lit, map, obj, str, union, unknown } from "@earendil-works/p4/v1";
 import { CONFIG_FILE, declaredFile } from "../../src/config/config-file.ts";
 import type { Observation, SourceSeen } from "../../src/config/observation.ts";
 import { type AnyState, Publisher, SETTLE_MS } from "../../src/config/publisher.ts";
@@ -303,6 +303,38 @@ describe("a config file's publisher", () => {
 		t.mock.timers.tick(SETTLE_MS);
 		await settled();
 		assert.equal(p.published.length, 1);
+	});
+
+	// Astra, code review: a file of one union branch and a drop-in of another merged into a value neither fits.
+	it("hands out a layer only as its schema fits it: sources that fit alone but not merged are a problem", async (t) => {
+		const schema = union([obj({ kind: lit("a"), a: str() }), obj({ kind: lit("b"), b: str() })]);
+		const shaped = declaredFile({
+			name: "acme.json",
+			format: "json",
+			schema,
+			adminSchema: schema,
+			display: {},
+			reporters: [],
+		});
+		const made = new Publisher(shaped[CONFIG_FILE], {
+			observe: async () => ({
+				observation: stable(
+					[],
+					[
+						source(good({ kind: "a", a: "apple" }), "/etc/acme.json"),
+						source(good({ kind: "b", b: "boat" }), "/etc/acme.d/10.json"),
+					],
+				),
+				armed: false,
+			}),
+			extraProblems: () => NO_PROBLEMS,
+			piSource: { kind: "file", path: PI },
+			published: () => {},
+		});
+		t.after(() => made.close());
+		const first = await made.first();
+		assert.equal(first.layers.admin.kind, "unreadable", "the merged layer doesn't fit: not handed out");
+		assert.equal(first.problems[0]?.kind, "schema");
 	});
 
 	it("closes at once: its generation no longer current, its followers ended, no report kept", async (t) => {

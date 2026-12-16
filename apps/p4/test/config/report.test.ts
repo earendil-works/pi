@@ -20,6 +20,7 @@ import { CONFIG_FILE, type ConfigCheck } from "../../src/config/config-file.ts";
 import { type ConfigReader, openConfig } from "../../src/config/config-reader.ts";
 import { PI_CONFIG_REPORTER, PiConfigFile } from "../../src/config/pi-config.ts";
 import { type ConfigPlaces, UNCHECKED } from "../../src/config/places.ts";
+import { Publisher } from "../../src/config/publisher.ts";
 import { type ConfigIo, NODE_IO } from "../../src/config/walk.ts";
 import { WatchPlan } from "../../src/config/watch-plan.ts";
 import { recording } from "../observer.ts";
@@ -71,8 +72,16 @@ describe("check", () => {
 	it("answers the settled result, never a generation the settle is replacing", async (t) => {
 		const { reader, pi } = await opened(t);
 		const starting = reader.piConfig.generation;
+		const waiting = Promise.withResolvers<void>();
+		const onChange = Publisher.prototype.onChange;
+		t.mock.method(Publisher.prototype, "onChange", function (this: Publisher, ...args: Parameters<typeof onChange>) {
+			waiting.resolve();
+			return onChange.apply(this, args);
+		});
 		const check = reader.check(context);
 		const result = answered(check);
+		// The check waits for the reports of the generation it read: only then does the malformed edit come.
+		await waiting.promise;
 		await writeFile(pi, "{");
 		const observed = Promise.withResolvers<void>();
 		const update = WatchPlan.prototype.update;

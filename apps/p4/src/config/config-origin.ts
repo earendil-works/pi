@@ -22,21 +22,38 @@ export function configOrigin<T, A>(
 		// Both layers' values are JSON; the pointer is read whatever their types.
 		const read = state.layers[layer] as LayerRead<JsonValue>;
 		const applied = read.kind === "read" ? read : read.kind === "unreadable" ? read.held : undefined;
-		if (applied === undefined) continue;
-		for (const { source, value } of [...applied.sources].reverse()) {
-			if (sets(value, segments)) return { layer, source };
+		// The layer as applied must set it: an item a later source's array replaced is set by nobody now.
+		if (applied === undefined || at(applied.value, segments) === undefined) continue;
+		for (let i = applied.sources.length - 1; i >= 0; i--) {
+			const { source, value } = applied.sources[i]!;
+			if (decides(value, segments)) return { layer, source };
 		}
 	}
 	return undefined;
 }
 
-/** Whether `value` has a value at the pointer `segments`. */
-function sets(value: JsonValue, segments: readonly string[]): boolean {
-	let at: JsonValue | undefined = value;
+/** The value at the pointer `segments` in `value` (own fields, array items by index); `undefined` when none. */
+function at(value: JsonValue, segments: readonly string[]): JsonValue | undefined {
+	let here: JsonValue | undefined = value;
 	for (const segment of segments) {
-		if (at === null || typeof at !== "object") return false;
-		at = Array.isArray(at) ? at[Number(segment)] : at[segment];
-		if (at === undefined) return false;
+		if (here === null || typeof here !== "object") return undefined;
+		if (Array.isArray(here)) here = /^(0|[1-9]\d*)$/.test(segment) ? here[Number(segment)] : undefined;
+		else here = Object.hasOwn(here, segment) ? here[segment] : undefined;
+		if (here === undefined) return undefined;
+	}
+	return here;
+}
+
+/**
+ * Whether a source's `value` decides the pointer `segments` in its layer's merge: it sets it, or replaces a part on
+ * the way there (an array or a scalar replaces; only objects merge).
+ */
+function decides(value: JsonValue, segments: readonly string[]): boolean {
+	let here: JsonValue = value;
+	for (const segment of segments) {
+		if (here === null || typeof here !== "object" || Array.isArray(here)) return true;
+		if (!Object.hasOwn(here, segment)) return false;
+		here = here[segment]!;
 	}
 	return true;
 }
