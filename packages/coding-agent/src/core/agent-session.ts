@@ -921,6 +921,9 @@ export class AgentSession {
 				);
 				if (entry) this._emit({ type: "entry_appended", entry });
 			}
+			if (route.stream) {
+				return { ...previous, context, model, thinkingLevel: route.thinkingLevel, stream: route.stream };
+			}
 			// The route stands: the router already decided this request. The state entry does not change
 			// the projection.
 			if (this._exceedsCompactionThreshold(route.model, projection)) {
@@ -1107,6 +1110,13 @@ export class AgentSession {
 					? this.agent.hasQueuedMessages()
 					: finalRole === "assistant" && this.agent.hasQueuedMessages()),
 		};
+	}
+
+	/** Apply extension drafts through the same projection and events as a turn boundary. */
+	commitIdleBoundary(drafts: SessionBoundaryDraft[]): boolean {
+		if (!this.isIdle || this._promptPreflightCount > 0 || this._isBeforeSettle) return false;
+		if (drafts.length > 0) this._commitBoundaryDrafts(drafts);
+		return true;
 	}
 
 	private _commitBoundaryDrafts(drafts: SessionBoundaryDraft[]): void {
@@ -3192,7 +3202,7 @@ export class AgentSession {
 	 */
 	private async _checkCompaction(assistantMessage: AssistantMessage, skipAbortedCheck = true): Promise<boolean> {
 		const settings = this.settingsManager.getCompactionSettings(this.model);
-		if (!settings.enabled) return false;
+		if (!settings.enabled || assistantMessage.retryable === false) return false;
 
 		// Skip if message was aborted (user cancelled) - unless skipAbortedCheck is false
 		if (skipAbortedCheck && assistantMessage.stopReason === "aborted") return false;
@@ -3709,6 +3719,7 @@ export class AgentSession {
 						}
 					})();
 				},
+				commitIdleBoundary: (entries) => this.commitIdleBoundary(entries),
 				getSystemPrompt: () => this.systemPrompt,
 				getSystemPromptOptions: () => this._currentBaseSystemPromptOptions(),
 				executeTool: (callerId, name, args, options) => this._executeNestedToolCall(callerId, name, args, options),

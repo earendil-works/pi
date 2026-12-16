@@ -1061,9 +1061,9 @@ export class ModelRuntime implements Models {
 	}
 
 	/**
-	 * Ask a virtual model's router for the model and thinking level of one request. The router must
-	 * return a physical catalog model whose provider has credentials; the thinking level is clamped
-	 * to that model. Throws when routing fails.
+	 * Resolve one request to a physical model with credentials, or to the selection itself
+	 * with a conversational stream. Direct requests require a physical target. Clamp the
+	 * thinking level to the chosen model. Throws when routing fails.
 	 *
 	 * `previous` reports the latest successful response in `messages`. A retry passes the failed
 	 * response as `options.failed`; `messages` no longer contains it. `options.state` is the router
@@ -1095,6 +1095,12 @@ export class ModelRuntime implements Models {
 			failed: failedModel && failed && { model: failedModel, thinkingLevel: failed.thinkingLevel, message: failed },
 			messages,
 		});
+		if (route.stream) {
+			if (request.reason === "direct")
+				throw new Error(`${name} cannot run a conversational stream for a direct request.`);
+			if (route.model !== model) throw new Error(`${name} must use the selected model for its own stream.`);
+			return { ...route, thinkingLevel: clampThinkingLevel(model, route.thinkingLevel) };
+		}
 		const target = this.getPhysicalModel(route.model.provider, route.model.id);
 		const routed = `${name} routed to ${route.model.provider}/${route.model.id}`;
 		if (!target) throw new Error(`${routed}, which is not a physical model.`);

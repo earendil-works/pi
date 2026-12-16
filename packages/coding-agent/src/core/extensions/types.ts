@@ -391,6 +391,8 @@ export interface ExtensionContext {
 	getContextUsage(): ContextUsage | undefined;
 	/** Trigger compaction without awaiting completion. */
 	compact(options?: CompactOptions): void;
+	/** Commit drafts without starting a run. Returns false during a run, prompt preflight, or compaction. */
+	commitIdleBoundary?(entries: SessionBoundaryDraft[]): boolean;
 	/** Get the current effective system prompt. */
 	getSystemPrompt(): string;
 }
@@ -1995,9 +1997,9 @@ export interface ExtensionAPI {
 	getMcpServers(): RegisteredMcpServer[];
 
 	/**
-	 * Register a virtual model: a selectable catalog entry that routes each request to a physical
-	 * model. The selection (`ctx.model`, `model_change` entries) names the virtual model; assistant
-	 * messages record the physical model and thinking level the router picked.
+	 * Register a selectable entry that routes to a physical model or supplies its own stream.
+	 * The selection names the virtual model. Assistant messages name the physical target or,
+	 * for a custom stream, the virtual model itself.
 	 *
 	 * `provider` may be any provider id, including one with physical models, and may list several
 	 * virtual models. Registering the same provider and id again replaces the virtual model. See
@@ -2279,6 +2281,7 @@ export interface ExtensionContextActions {
 	shutdown: () => void;
 	getContextUsage: () => ContextUsage | undefined;
 	compact: (options?: CompactOptions) => void;
+	commitIdleBoundary?: (entries: SessionBoundaryDraft[]) => boolean;
 	getSystemPrompt: () => string;
 	getSystemPromptOptions?: () => BuildSystemPromptOptions;
 	/** Backs `ExtensionToolContext.executeTool()`. Without it, nested calls fail. */

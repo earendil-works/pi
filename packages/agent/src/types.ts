@@ -177,7 +177,13 @@ export interface PrepareRequestContext {
 }
 
 /** Replacement runtime state for the provider request being prepared. */
-export type AgentRequestUpdate = Omit<AgentLoopTurnUpdate, "messages">;
+export type AgentRequestUpdate = Omit<AgentLoopTurnUpdate, "messages"> & {
+	/**
+	 * Execute this request after context transforms but before provider conversion, so custom
+	 * messages remain distinguishable from user input. No provider credentials are resolved.
+	 */
+	stream?: (messages: readonly AgentMessage[], signal?: AbortSignal) => AssistantMessageEventStream;
+};
 
 /**
  * Called immediately before every conversational provider request, including the first.

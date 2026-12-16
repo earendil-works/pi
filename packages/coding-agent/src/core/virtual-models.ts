@@ -1,15 +1,14 @@
 /**
- * Virtual models are catalog entries that route each request to a physical model.
+ * Virtual models route each request to a physical model or supply their own conversational stream.
  *
  * The selection (`model_change`, `agent.state.model`, `ctx.model`) may name a virtual model.
- * Everything below the routing step only sees physical models: providers stream them and
- * assistant messages record them. A virtual model never reaches a provider.
+ * Only physical models reach providers. An extension-owned stream records the virtual selection itself.
  *
  * Virtual models belong to a provider id but are not provider models. `ModelRuntime` keeps them
  * separately and adds them to the provider's catalog with `withVirtualModels()`, so any provider,
  * including one with physical models, can list several virtual models.
  */
-import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import type { AgentMessage, AgentRequestUpdate } from "@earendil-works/pi-agent-core";
 import {
 	type AnyModel,
 	type Api,
@@ -69,8 +68,10 @@ export interface ModelRouteRequest<TState = unknown> {
 	signal?: AbortSignal;
 }
 
-/** Physical model and thinking level for one request. */
+/** Target and thinking level for one request. */
 export interface ModelRoute<TState = unknown> {
+	/** Use the selected model itself and execute this conversational request without a physical provider. */
+	stream?: AgentRequestUpdate["stream"];
 	model: Model<Api>;
 	thinkingLevel: ModelThinkingLevel;
 	/**
@@ -97,7 +98,7 @@ export interface VirtualModelDefinition<TState = unknown> {
 	maxTokens?: number;
 	/** Input types accepted for selection. Defaults to text and images; routed models without image support get placeholders. */
 	input?: ("text" | "image")[];
-	/** Pick the physical model, which must have credentials, and thinking level for one request. */
+	/** Pick a physical model or return the selected model with a request-local stream. */
 	route(request: ModelRouteRequest<TState>): ModelRoute<TState> | Promise<ModelRoute<TState>>;
 }
 
@@ -106,7 +107,7 @@ export function isVirtualModel(model: { api: string }): boolean {
 	return model.api === VIRTUAL_MODEL_API;
 }
 
-/** Latest successful response. Its model is physical: failed or aborted requests, including failed routing, are skipped. */
+/** Latest successful response, skipping failed or aborted requests, including failed routing. */
 export function findLatestResponse(messages: readonly AgentMessage[]): AssistantMessage | undefined {
 	for (let i = messages.length - 1; i >= 0; i--) {
 		const message = messages[i];
