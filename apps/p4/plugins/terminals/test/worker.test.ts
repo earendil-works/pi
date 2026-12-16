@@ -8,11 +8,14 @@
 // session the agents hold no Work on it and open is refused, saying the machine is not available; a `match` that is no
 // JavaScript regular expression is refused before anything opens.
 // The commands print their markers through the shell (`re''ady`), so the typed command line's echo never matches.
+//
+// One server: each case has its own session, worker, switches and windows. Only the cwd case makes folders.
+// Kept terminals outlive each worker; final teardown checks that none outlive the test.
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, uuidv7 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -30,7 +33,8 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { eventually } from "../../../test/until.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
+import { liveHost, RunningTerminalsRegistry } from "../host.ts";
 import { TerminalTools, type ToolRead } from "../own.ts";
 import { closeTerminalTest, keptOf } from "./kept-terminals.ts";
 
@@ -42,23 +46,42 @@ let h: TestHarness;
 let location: Location;
 let close: (() => Promise<void>) | undefined;
 
-beforeEach(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+before(async () => {
+	const leaveOut = onlyBuiltIns(
+		"terminals",
+		"sessions",
+		"environments",
+		// The faux model needs the providers plugin and the registries its server facet uses.
+		"providers",
+		"auth",
+		"backup",
+		"radius",
+		"ports",
+		"mcp",
+		"secrets",
+		"shell-env",
+		"sign-in",
+	);
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER], bases: "installed", leaveOut }, context);
 	close = () => t.close(context);
+	const { pi } = await thingsStore(t.host, context);
+	close = async () => {
+		await closeTerminalTest(pi, t);
+		assert.deepEqual(await keptOf(pi), [], "test teardown closes all remaining windows");
+	};
 	const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
 	// `OneThing` answers any kind's id: this one is This device's.
 	const machine = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), ThisDevice);
 	location = { machine, folder: ids.folder(t.home) };
-	const { pi } = await thingsStore(t.host, context);
-	h = await testHarness(t, { plugins: [TERMINALS], location }, context);
-	close = () => closeTerminalTest(pi, h, t);
 });
 
-afterEach(async () => {
-	const end = close;
-	close = undefined;
-	await end?.();
+after(() => close?.());
+
+beforeEach(async () => {
+	h = await testHarness(t, { plugins: [TERMINALS], location }, context);
 });
+
+afterEach(() => h?.close(context));
 
 /** The model's turn running `code` as a script, then its answer. */
 function respondWith(code: string): void {
@@ -136,14 +159,10 @@ describe("the terminal tools", () => {
 		assert.match(result.capture.output, /^FULL-SCREEN/);
 	});
 
-	it("list the session's windows, and close one", async (test) => {
-		const { pi } = await thingsStore(t.host, context);
-		test.after(async () => {
-			assert.deepEqual(await keptOf(pi), [], "test teardown closes the other window");
-		});
+	it("list the session's windows, and close one", async () => {
 		const result = (await script(`
-			const one = await tools.terminal__open({ name: "one" });
-			const two = await tools.terminal__open({ name: "two" });
+			const one = await tools.terminal__open({ name: "one", wait: "none" });
+			const two = await tools.terminal__open({ name: "two", wait: "none" });
 			const before = await tools.terminal__list({});
 			const closed = await tools.terminal__close({ window: "one" });
 			const after = await tools.terminal__list({});
@@ -160,23 +179,34 @@ describe("the terminal tools", () => {
 });
 
 describe("a replayed open", () => {
-	it("opens one terminal when a restart cuts the call off and the next worker runs it again", async () => {
+	it("opens one terminal when a restart cuts the call off and the next worker runs it again", async (test) => {
+		// The host publishes the screen before the daemon answers the open, so the restart cuts the call off
+		// before the match wait can even start. Only the replay needs to wait for a timeout.
+		const registry = await t.host.registry(RunningTerminalsRegistry, context);
+		const host = liveHost(await until(registry, (state) => state.kind === "live", within("terminal host", context)));
+		const opening = Promise.withResolvers<void>();
+		test.after(host.watchScreens(h.session, opening.resolve));
 		respondWith(`
-			const opened = await tools.terminal__open({ name: "once", command: "sleep 1000", match: "never-printed", timeout: 10 })
-				.then((read) => ({ window: read.window, waited: read.waited }), (error) => error.message);
+			const opened = await tools.terminal__open({ name: "once", command: "sleep 1000", match: "never-printed", timeout: 0.01 })
+				.then(({ window, terminal, waited }) => ({ window, terminal, waited }), (error) => error.message);
 			return { opened, list: (await tools.terminal__list({})).windows.map((w) => w.name) };
 		`);
 		const { person, name } = await machineOwner(t, context);
 		const open = await h.harness(context);
 		const author = { kind: "person", person, name } as const;
 		const id = await open.submit(undefined, { text: "go", requestId: uuidv7(), author }, context);
-		// The open reached the server: its terminal is there while the call still waits.
-		await eventually(windows, (listed) => listed.some((window) => window.name === "once"));
+		await opening.promise;
+		const { row } = host.ofSession(h.session)[0]!;
+		assert.equal(row.name, "once");
+		assert.equal(row.kept, "", "the daemon has not answered the first open yet");
 		await h.restart(context);
 		const durable = (await h.harness(context)).durable;
 		assert.equal((await (await durable.submission(id, context))!.wait(context)).status, "done");
-		// The rerun finds the first open done and reads again with its own wait, which times out: no error.
-		assert.deepEqual(scriptResult(), { opened: { window: 1, waited: "timeout" }, list: ["once"] });
+		// The rerun reads the first terminal with its own wait, which times out: no error.
+		assert.deepEqual(scriptResult(), {
+			opened: { window: 1, terminal: row.terminal, waited: "timeout" },
+			list: ["once"],
+		});
 	});
 });
 
