@@ -454,17 +454,20 @@ export type SessionSubject = Static<typeof SessionSubject>;
  */
 export const SessionMention = defineMentionType(sessionsPlugin.id("session"), SessionSubject);
 
+/** The session defaults' fields (`SessionDefaults`'): also what Pi's take from the config files, as stored. */
+export const SESSION_DEFAULTS_FIELDS = {
+	model: ModelChoiceOrNull,
+	location: LocationChoiceOrNull,
+	shared: bool(),
+	opensWith: ViewOrNull,
+};
+
 /**
  * What a new session starts with where nothing else is chosen: its model, its location (`LocationChoice`; `null`: a
  * scratch folder on This device), whether it is shared (people from above see it), the view it opens with (`null`: its
  * kind's first).
  */
-export const SessionDefaults = obj({
-	model: ModelChoiceOrNull,
-	location: LocationChoiceOrNull,
-	shared: bool(),
-	opensWith: ViewOrNull,
-});
+export const SessionDefaults = obj(SESSION_DEFAULTS_FIELDS);
 
 /** What a new session starts with (see `SessionDefaults`). */
 export type SessionDefaults = Static<typeof SessionDefaults>;

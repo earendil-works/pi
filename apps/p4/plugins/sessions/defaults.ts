@@ -4,7 +4,8 @@
 // folder as the machine spells it). A stored location has no pattern or bounds (a Windows folder too); version 1's
 // cells, a POSIX folder only, are read as they are. From version 3 a location is a choice (`LocationChoice`): a folder,
 // or a scratch folder made for each session; an older cell's folder is a folder choice, and its `null` (This device's
-// home then) is read as the first choice, a scratch folder on This device.
+// home then) is read as the first choice, a scratch folder on This device. Pi's defaults take values from the config
+// files (`defaults-policy.ts`).
 
 import {
 	arr,
@@ -35,18 +36,20 @@ import {
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
-import { thingServer } from "@earendil-works/p4/v1/server";
+import { type Applied, thingServer } from "@earendil-works/p4/v1/server";
 import { placedLocation } from "@earendil-works/p4/v1/server/environments";
 import {
 	DefaultsFields,
 	FIRST_DEFAULTS,
 	LocationChoiceOrNull,
 	ModelChoiceOrNull,
+	SESSION_DEFAULTS_FIELDS,
 	SessionDefaults,
 	SessionDefaultsId,
 	SessionDefaultsKind,
 	ViewOrNull,
 } from "./contract.ts";
+import { convertDefaults, DEFAULTS_FILE_FIELDS } from "./defaults-policy.ts";
 import { withPlacedChoice } from "./placed-fields.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { LocationOrNullV1, NO_MACHINE, providerOf, StoredLocation, StoredLocationOrNull } from "./tables.ts";
@@ -239,8 +242,33 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 		deleted: async (sessionDefaults, ctx) => {
 			await (await ctx.get(DefaultsStore, {})).remove({ sessionDefaults }, ctx);
 		},
+		// Pi's defaults from the config files (`defaults-policy.ts`); no lock: a person's change stands.
+		policy: {
+			value: {
+				fields: SESSION_DEFAULTS_FIELDS,
+				file: DEFAULTS_FILE_FIELDS,
+				convert: (_sessionDefaults, inputs, ctx) => convertDefaults(inputs, ctx),
+				read: async (sessionDefaults, ctx) => {
+					const store = await ctx.get(DefaultsStore, {});
+					return (
+						(await store.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, ctx)).items[0] ?? FIRST_DEFAULTS
+					);
+				},
+				apply: async (sessionDefaults, fields, ctx) => {
+					// Each field given is in its stored form (`convert` placed a folder): one commit writes them all, each
+					// answered written.
+					await (await ctx.get(DefaultsStore, {})).setFields({ sessionDefaults, fields }, ctx);
+					return Object.fromEntries(Object.keys(fields).map((field) => [field, WRITTEN])) as {
+						readonly [K in keyof typeof SESSION_DEFAULTS_FIELDS]?: Applied;
+					};
+				},
+			},
+		},
 	});
 }
+
+/** That `apply` wrote a field. */
+const WRITTEN: Applied = { kind: "written" };
 
 /** The machine a location choice names, its row's `machine` (`NO_MACHINE`: the first choice, This device's found later). */
 function chosenMachine(location: LocationChoiceOrNull): MachineId {

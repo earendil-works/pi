@@ -1140,8 +1140,12 @@ thingServer(host, McpServerKind, {
 
 ### Device policy: a seeded kind's values and locks
 
-A seeded kind's thing in Pi (one per Pi: coding tools, the prompt's and MCP files' switches) takes values from the
-config layers' `kinds` entries, and a layer may lock them:
+A seeded kind's thing in Pi (one per Pi: coding tools, the prompt's and MCP files' switches, the Radius account's,
+session defaults) takes values from the config layers' `kinds` entries, and a layer may lock them (not session
+defaults: they take values only). A file names a thing a value refers to by key (`{ "thing":
+"pi.providers.anthropic:anthropic" }`, a seeded one as `{ "thing": "pi.environments.this-device" }`): the kind's
+`convert` resolves it, and places a folder on its machine. Session defaults from a file reach Pi's thing only; a project
+made later takes them as the nearest defaults:
 
 ```jsonc
 // ~/.config/pi/server/<name>/pi.json (the Pi's own) or /etc/pi/pi.json (device policy)

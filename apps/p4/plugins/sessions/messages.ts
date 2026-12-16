@@ -7,6 +7,9 @@ export const messages = sessionsPlugin.messages({
 	en: {
 		agentTitle: "Agent",
 		defaultsTitle: "Session defaults",
+		// A session defaults value from the config files left out (`defaults-policy.ts`).
+		defaultsNotAThing: 'Not a thing\'s name: write "<kind>:<key>" or "<kind>".',
+		defaultsFolderNotPlaced: "The folder couldn't be found on its machine.",
 		// What hiding the session defaults from above means at a place (`thingPage`'s `hiddenLine`).
 		defaultsHidden:
 			"Disabled here: new sessions here start from the built-in defaults (no model chosen, your home folder, shared).",
