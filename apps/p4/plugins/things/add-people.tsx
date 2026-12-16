@@ -1,12 +1,12 @@
 // Share's Add access step: one recipient and one role, saved with one `setRole`. Picking a recipient closes its list
-// and shows the chosen name. Change clears that choice and returns to search. A party Share lists
+// and shows the chosen name. Back returns to the previous step. A party Share lists
 // already keeps the plugin roles a row here may hold (`keptExtras`): only the rung changes. Add waits for Share's
 // list, whose failure or refusal it shows: only the list read can say the one picked has no row. A session's agents
 // given a role outside their session make that session Private in the same commit (target §11, "A setup agent"), so
 // the sheet says so before Add; while that is unknown, Add waits.
 
 import { Button, Heading, Stack } from "@earendil-works/elanor-react";
-import type { PickerRow, Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { RUNGS } from "@earendil-works/p4/v1";
 import {
 	ArrowBackIcon,
@@ -28,7 +28,7 @@ import { HoldError } from "./hold-error.tsx";
 import makeStyles from "./make-step.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { partyIcon, usePartyLabel } from "./party-label.ts";
-import { PartyPicker } from "./party-picker.tsx";
+import { RECIPIENT_TABS, type Recipient, RecipientPicker, START_RECIPIENT_BROWSE } from "./recipient-picker.tsx";
 import { keptExtras } from "./share.ts";
 import styles from "./share-rows.module.css";
 import type { PluginRoles, ShareTicks } from "./share-ticks.ts";
@@ -74,31 +74,30 @@ export function AddPeople({
 	const label = usePartyLabel();
 	const narrow = useNarrowViewport();
 	const action = useAction(share);
-	const [picked, setPicked] = useState<PickerRow | undefined>(undefined);
+	const [picked, setPicked] = useState<Recipient | undefined>();
+	const [browse, setBrowse] = useState(START_RECIPIENT_BROWSE);
 	const [role, setRole] = useState<Rung>("viewer");
 	const backButton = useRef<HTMLButtonElement>(null);
-	const changeButton = useRef<HTMLButtonElement>(null);
-	const recipientHeading = useRef<HTMLHeadingElement>(null);
-	useEffect(() => backButton.current?.focus(), []);
+	const backStep = picked !== undefined ? "recipient" : browse.place !== undefined ? "workspace" : "share";
 	useEffect(() => {
-		if (picked !== undefined) changeButton.current?.focus();
-	}, [picked]);
-	const recipient = picked === undefined ? "" : label(picked.party, picked.name);
-	const session = picked?.party.kind === "agent" && picked.party.session !== home ? picked.party.session : undefined;
+		if (inSheet || backStep !== "share") backButton.current?.focus();
+	}, [backStep, inSheet]);
+	const row = picked?.row;
+	const recipient = row === undefined ? "" : label(row.party, row.name);
+	const session = row?.party.kind === "agent" && row.party.session !== home ? row.party.session : undefined;
 	const privacy = useWorkspace(session, INFO);
 	const info = privacy.kind === "ready" ? privacy.held.data.info : undefined;
 	// No extra hold for people or groups. If the reader can't see the session, warn that it may go Private.
 	const warns = session !== undefined && !(info?.present === true && info.private);
 	const privacyUnknown = session !== undefined && (privacy.kind === "loading" || privacy.kind === "failed");
-	const canSave = picked !== undefined && people.kind === "ready";
 	const save = () => {
-		if (!canSave) return;
+		if (row === undefined || people.kind !== "ready") return;
 		return action.run(async (ctx) => {
-			const listed = people.rows.find((row) => row.partyKey === picked.partyKey);
-			const offered = picked.party.kind === "agent" ? roles.agents : roles.people;
+			const listed = people.rows.find((each) => each.partyKey === row.partyKey);
+			const offered = row.party.kind === "agent" ? roles.agents : roles.people;
 			await share.setRole(
 				{
-					party: picked.party,
+					party: row.party,
 					role,
 					extras: listed === undefined ? [] : keptExtras(listed, offered),
 					...(thing === undefined ? {} : { thing }),
@@ -108,59 +107,57 @@ export function AddPeople({
 			onClose();
 		});
 	};
+	const back = () => {
+		if (backStep === "recipient") setPicked(undefined);
+		else if (backStep === "workspace") setBrowse({ ...browse, place: undefined });
+		else onClose();
+	};
+	const backText =
+		backStep === "recipient"
+			? browse.place === undefined
+				? t("pickerBackToTab", t(RECIPIENT_TABS[browse.tab]))
+				: t("pickerBackSessions")
+			: backStep === "workspace"
+				? t("pickerBackWorkspaces")
+				: t("addPeopleBack");
 	return (
 		<Stack align="stretch" data-things-add-people-sheet="">
-			{inSheet ? (
-				<Stack gap="xSmall">
-					<Button
-						className={styles.touchTarget}
-						data-things-add-back=""
-						disabled={action.pending}
-						hierarchy="tertiary"
-						iconStart={<ArrowBackIcon />}
-						onClick={onClose}
-						ref={backButton}
-					>
-						{t("addPeopleBack")}
-					</Button>
+			<Stack gap="xSmall">
+				<Button
+					className={styles.touchTarget}
+					data-things-add-back=""
+					disabled={action.pending}
+					hierarchy="tertiary"
+					iconStart={<ArrowBackIcon />}
+					onClick={back}
+					ref={backButton}
+				>
+					{backText}
+				</Button>
+				{inSheet ? (
 					<Heading level={3} size={5}>
 						{t("addPeople")}
 					</Heading>
-				</Stack>
-			) : null}
-			<Stack align="stretch" gap="xSmall">
-				<Heading level={4} ref={recipientHeading} size={6} tabIndex={-1}>
-					{t("addPeopleRecipient")}
-				</Heading>
-				{picked === undefined ? (
-					<PartyPicker
-						autoFocus={!inSheet}
-						label={t("addPeopleFind")}
-						onPick={setPicked}
-						purpose="recipients"
-						workspace={workspace}
-					/>
-				) : (
+				) : null}
+			</Stack>
+			{picked === undefined ? (
+				<RecipientPicker
+					autoFocus={!inSheet}
+					browse={browse}
+					onBrowse={setBrowse}
+					onPick={setPicked}
+					workspace={workspace}
+				/>
+			) : (
+				<Stack align="stretch" gap="xSmall">
+					<Heading level={4} size={6}>
+						{t("addPeopleRecipient")}
+					</Heading>
 					<RowList>
 						<ValueRow
-							control={
-								<Button
-									aria-label={t("addPeopleChangeNamed", recipient)}
-									className={styles.touchTarget}
-									data-things-add-change=""
-									disabled={action.pending}
-									hierarchy="tertiary"
-									onClick={() => {
-										setPicked(undefined);
-										recipientHeading.current?.focus();
-									}}
-									ref={changeButton}
-								>
-									{t("addPeopleChange")}
-								</Button>
-							}
 							data={{ "data-things-add-recipient": "" }}
-							Icon={partyIcon(picked.party)}
+							description={picked.description}
+							Icon={partyIcon(picked.row.party)}
 							label={recipient}
 						/>
 						<PickRow
@@ -171,8 +168,9 @@ export function AddPeople({
 							value={role}
 						/>
 					</RowList>
-				)}
-			</Stack>
+					{picked.row.party.kind === "agent" ? <RowNote>{t("pickerAgentScope")}</RowNote> : null}
+				</Stack>
+			)}
 			<ErrorLine text={privacy.kind === "failed" ? privacy.error : undefined} />
 			{warns ? (
 				<RowNote data={{ "data-things-add-agent-private": "" }}>{t("addAgentPrivate", recipient)}</RowNote>
@@ -180,15 +178,19 @@ export function AddPeople({
 			<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
 				<ErrorLine text={action.error} />
 				<HoldError hold={people} />
-				<Button
-					className={`${styles.submit} ${styles.touchTarget}`}
-					data-things-add-go=""
-					disabled={!canSave || privacyUnknown}
-					onClick={save}
-					pending={action.pending}
-				>
-					{picked === undefined ? t("addPeople") : t("addPeopleAs", recipient, t(RUNG_WORD[role]))}
-				</Button>
+				{row === undefined ? null : (
+					<Button
+						className={`${styles.submit} ${styles.touchTarget}`}
+						data-things-add-go=""
+						disabled={people.kind !== "ready" || privacyUnknown}
+						onClick={save}
+						pending={action.pending}
+					>
+						{row.party.kind === "agent" && !row.unnamed
+							? t("pickerAddSessionAgents", recipient, t(RUNG_WORD[role]))
+							: t("addPeopleAs", recipient, t(RUNG_WORD[role]))}
+					</Button>
+				)}
 			</div>
 		</Stack>
 	);

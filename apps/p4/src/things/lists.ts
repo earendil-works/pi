@@ -319,7 +319,7 @@ export type PiPersonRow = Static<typeof PiPersonRow>;
 
 /**
  * A party the picker offers: its key (`partyKey`), the party, its name and the plugin syncing it if it is a roster
- * group. The page sorts the whole list by name. Agents have their own row, `AgentPickRow`.
+ * group. Where the reader can see a group's membership, its distinct member count. Agents have their own row.
  */
 export const PickerRow = obj({
 	partyKey: PartyKey,
@@ -327,6 +327,7 @@ export const PickerRow = obj({
 	name: str(),
 	unnamed: bool(),
 	rosterPlugin: opt(PluginName),
+	members: opt(int({ min: 0 })),
 });
 
 /** A party the picker offers (see `PickerRow`). */
@@ -334,7 +335,7 @@ export type PickerRow = Static<typeof PickerRow>;
 
 /**
  * A session's agents the agents picker offers (`AgentsPicker`): its key, the party, its name (`""` and `unnamed` for an
- * agent the caller may not name), and its place in the list's order: newest first (no query: `rank` the session's
+ * agent the caller may not name), creation time and parent when named, and its order: newest first (no query: `rank` the session's
  * activity negated, `sort` empty), or by folded name (`rank` 0, `sort` the session's folded name).
  */
 export const AgentPickRow = obj({
@@ -342,6 +343,8 @@ export const AgentPickRow = obj({
 	party: Party,
 	name: str(),
 	unnamed: bool(),
+	madeAt: opt(EpochMs),
+	place: opt(obj({ workspace: WorkspaceId, name: str() })),
 	rank: num(),
 	sort: str(),
 });
@@ -662,8 +665,7 @@ export const AllPeople = thingsPlugin.remote("all-people", {
  * write.
  */
 export const PickerList = thingsPlugin.remote("picker-list", {
-	// 3: a roster group's row names the plugin syncing it.
-	version: 3,
+	version: 4,
 	params: { workspace: WorkspaceId, purpose: oneOf("people", "inviteGroup") },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -673,13 +675,12 @@ export const PickerList = thingsPlugin.remote("picker-list", {
 /**
  * The agents picker (`useAgentsPicker`), one per workspace, caller and screen, for a Share holder (Admin) in
  * `workspace`: the sessions' agents the caller is offered there (`offers`), never a whole list on the wire (tens of
- * thousands in a team) but a paged window (`more`) over the World's live view of them, newest first, or by folded name
- * whose name starts with what `search` set (the view taken again from its first page); a renamed, made, removed or
- * active session changes it live.
+ * thousands in a team) but a paged window (`more`) over the World's live view of them. `parent` narrows it to named
+ * sessions directly in one workspace. The search matches title prefixes and, without `parent`, workspace prefixes.
  */
 export const AgentsPicker = thingsPlugin.remote("agents-picker", {
-	version: 2,
-	params: { workspace: WorkspaceId, screen: str() },
+	version: 3,
+	params: { workspace: WorkspaceId, screen: str(), parent: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(AgentPickRow) },

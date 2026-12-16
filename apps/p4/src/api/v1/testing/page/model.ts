@@ -54,7 +54,7 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NO_KIND, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
+import { NO_KIND, NO_WORKSPACE, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
 import type { GroupInfo } from "../../../../things/group.ts";
 import {
 	type AgentPickRow,
@@ -227,7 +227,12 @@ export type StandInSeed = {
 };
 
 /** A session's agents the agents picker offers (`AgentsPicker`): the session, its name, when it was last active. */
-export type StandInAgent = { readonly session: SessionId; readonly name: string; readonly touchedAt: number };
+export type StandInAgent = {
+	readonly session: SessionId;
+	readonly name: string;
+	readonly touchedAt: number;
+	readonly madeAt?: EpochMs;
+};
 
 /** A person of the Pi as All people lists them, and their role rows as their sheet lists them (`PersonRoles`). */
 export type StandInPiPerson = PiPersonRow & { readonly roles?: readonly PersonRoleRow[] };
@@ -704,17 +709,29 @@ export class StandInModel {
 
 	/**
 	 * The seeded agents the agents picker offers for `query` (`AgentsPicker`, as the server's view orders them): newest
-	 * first, or those whose folded name starts with it, by folded name. The seed never changes: rows made per question,
-	 * kept by nobody here.
+	 * first, or by folded name after matching the session title or its workspace. A parent filter limits the rows to
+	 * sessions in that workspace. The seed never changes: rows made per question, kept by nobody here.
 	 */
-	agents(query: string): AgentPickRow[] {
+	agents(query: string, parent: WorkspaceId): AgentPickRow[] {
 		const prefix = foldName(query.trim());
-		return this.#agents.flatMap(({ session, name, touchedAt }): AgentPickRow[] => {
+		return this.#agents.flatMap(({ session, name, touchedAt, madeAt }): AgentPickRow[] => {
 			const party = { kind: "agent" as const, session };
-			const shown = { partyKey: partyKey(party), party, name, unnamed: false };
+			const container = this.#places.get(session)?.parent;
+			const place = container == null ? undefined : this.#places.get(container);
+			if (parent !== NO_WORKSPACE && place?.workspace !== parent) return [];
+			const placeName = place === undefined || place.parent === null ? "" : place.name;
+			const shown = {
+				partyKey: partyKey(party),
+				party,
+				name,
+				unnamed: false,
+				...(madeAt === undefined ? {} : { madeAt }),
+				...(place === undefined ? {} : { place: { workspace: place.workspace, name: placeName } }),
+			};
 			if (prefix === "") return [{ ...shown, rank: -touchedAt, sort: "" }];
 			const sort = foldName(name);
-			return sort.startsWith(prefix) ? [{ ...shown, rank: 0, sort }] : [];
+			const matchesPlace = parent === NO_WORKSPACE && foldName(placeName).startsWith(prefix);
+			return sort.startsWith(prefix) || matchesPlace ? [{ ...shown, rank: 0, sort }] : [];
 		});
 	}
 
@@ -724,9 +741,15 @@ export class StandInModel {
 	 */
 	picker(purpose: "people" | "inviteGroup"): StandInRows<typeof PickerRowOrder.schema> {
 		return this.#rowsOf(`picker:${purpose}`, PickerRowOrder, () => {
-			const groups = this.#groups.map(({ info: { group, name } }): PickerRow => {
+			const groups = this.#groups.map(({ info: { group, name }, members }): PickerRow => {
 				const party = { kind: "group" as const, group };
-				return { partyKey: partyKey(party), party, name, unnamed: false };
+				return {
+					partyKey: partyKey(party),
+					party,
+					name,
+					unnamed: false,
+					...(purpose === "people" ? { members: new Set(members.map((member) => member.person)).size } : {}),
+				};
 			});
 			if (purpose === "inviteGroup") return groups;
 			return [

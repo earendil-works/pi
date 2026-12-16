@@ -402,7 +402,6 @@ function AddMember({
 							sheet.close();
 						})
 					}
-					purpose="members"
 					workspace={workspace}
 				/>
 				<ErrorLine text={action.error} />

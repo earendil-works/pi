@@ -65,6 +65,7 @@ import {
 	OnPath,
 	ThingsStore,
 } from "./contract.server.ts";
+import { NO_WORKSPACE } from "./contract.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import {
 	type AgentPickRow,
@@ -140,8 +141,7 @@ const LinkRows = thingsPlugin.local("link-rows", {
 
 /** The persons and groups a picker offers one caller in a workspace (`PickerList`), "people" or "inviteGroup". */
 const PickerRows = thingsPlugin.local("picker-rows", {
-	// 3: `PickerList` 3's rows.
-	version: 3,
+	version: 4,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
 });
@@ -151,8 +151,8 @@ const PickerRows = thingsPlugin.local("picker-rows", {
  * for the query `search` set last (the input of its rows: a new query starts its windows again).
  */
 const AgentRows = thingsPlugin.local("agent-rows", {
-	version: 1,
-	params: { workspace: WorkspaceId, callerKey: CallerKey, screen: str() },
+	version: 2,
+	params: { workspace: WorkspaceId, callerKey: CallerKey, screen: str(), parent: WorkspaceId },
 	members: { rows: AgentPickRowOrder, search: method(obj({ query: Query })) },
 });
 
@@ -356,7 +356,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 		}),
 		{ admit: admitSharer },
 	);
-	host.serve(AgentRows, ({ workspace, callerKey: caller }, self) => {
+	host.serve(AgentRows, ({ workspace, callerKey: caller, parent }, self) => {
 		const handles = self.registry(AccessHandles);
 		// A store object that ended (it failed) ends this source's attachment: the next store's handle attaches again.
 		self.retryOn(handles);
@@ -368,9 +368,11 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 					handles,
 					// The agents list's rows are `AgentPickRow`s (`rowsSpecOf`).
 					async (handle) =>
-						(await handle.rows({ list: "agents", workspace, asker, query }, observer, ctx)) as
-							| FollowAttachment<AgentPickRow[]>
-							| undefined,
+						(await handle.rows(
+							{ list: "agents", workspace, asker, query, parent: parent === NO_WORKSPACE ? undefined : parent },
+							observer,
+							ctx,
+						)) as FollowAttachment<AgentPickRow[]> | undefined,
 					ctx,
 				),
 			),
@@ -382,8 +384,8 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 	});
 	host.serve(
 		AgentsPicker,
-		({ workspace, screen }, principal, _admitted, self) => {
-			const source = self.get(AgentRows, { workspace, callerKey: callerKey(principal), screen });
+		({ workspace, screen, parent }, principal, _admitted, self) => {
+			const source = self.get(AgentRows, { workspace, callerKey: callerKey(principal), screen, parent });
 			const list = self.list("rows", source.rows, { first: PAGE });
 			return { list: list.value, more: (ctx) => list.more(ctx), search: (args, ctx) => source.search(args, ctx) };
 		},

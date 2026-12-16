@@ -265,10 +265,10 @@ export function usePicker(
  */
 export function useAgentsPicker(
 	workspace: WorkspaceId,
-	filter: { readonly query: string } & ListScreen,
+	filter: { readonly query: string; readonly parent?: WorkspaceId } & ListScreen,
 ): PagedHold<AgentPickRow> {
 	const screen = useView(filter);
-	const hold = useHeld(AgentsPicker, { workspace, screen }, LIST);
+	const hold = useHeld(AgentsPicker, { workspace, screen, parent: filter.parent ?? NO_WORKSPACE }, LIST);
 	const search = hold.kind === "ready" ? hold.held.plain.search : undefined;
 	const connected = useRegistry(PageConnection) === "connected";
 	const [refused, setRefused] = useState<{ readonly search: unknown; readonly error: unknown } | undefined>();

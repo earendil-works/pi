@@ -205,6 +205,7 @@ export type ChoiceRowProps = (
 ) & {
 	readonly Icon: ComponentType | undefined;
 	readonly name: ReactNode;
+	readonly description?: ReactNode;
 	readonly end?: ReactNode;
 	readonly current?: boolean;
 	readonly depth?: number;

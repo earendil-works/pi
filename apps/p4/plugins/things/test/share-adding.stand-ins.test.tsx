@@ -45,6 +45,7 @@ function tree(isPrivate: boolean): StandInPlace {
 				workspace: TEAM,
 				kind: PLACE,
 				name: "Team",
+				role: "admin",
 				ticks: ["move", "rename", "hide", "share"],
 				people: [shareRow({ kind: "person", person: ANNA }, "Anna", "admin", null)],
 				things: [{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"], shares: true }],
@@ -73,7 +74,7 @@ async function opened(
 		tree: tree(isPrivate),
 		kinds: [NotesKind],
 		workspaceKinds: [SessionWorkspace],
-		agents: [{ session: sessionOf(chat), name: "Chat", touchedAt: 1 }],
+		agents: [{ session: sessionOf(chat), name: "Chat", touchedAt: 1, madeAt: ids.epochMs(1765824120000) }],
 		viewport,
 	});
 	return page;
@@ -91,6 +92,8 @@ function present(selector: string): Promise<HTMLElement> {
 /** Opens Add access and waits for the session's agents to appear in the recipient list. */
 async function openAddAccess(): Promise<void> {
 	await page!.user.click(await present("[data-things-share-actions] [data-things-add-people]"));
+	await page!.user.click(await present('[data-things-recipient-tab="agents"]'));
+	await page!.user.click(await present(`[data-things-picker-place="${TEAM}"]`));
 	await present(AGENTS);
 }
 
@@ -150,4 +153,26 @@ describe("adding a session's agents to a thing's Share on stand-ins (desktop)", 
 		await page!.user.click(await present(AGENTS));
 		await present("[data-things-add-agent-private]");
 	});
+});
+
+it("opens directly to sessions at the Pi root when there are no named workspaces", async () => {
+	page = await thingsProbe(
+		"share",
+		{ w: PI },
+		{
+			tree: {
+				workspace: PI,
+				kind: ids.kind("pi.things.pi"),
+				name: "Root",
+				children: [{ workspace: chat, kind: SessionWorkspace.name, name: "Chat" }],
+			},
+			workspaceKinds: [SessionWorkspace],
+			agents: [{ session: sessionOf(chat), name: "Chat", touchedAt: 1 }],
+		},
+	);
+	await page.user.click(await present("[data-things-add-people]"));
+	await page.user.click(await present('[data-things-recipient-tab="agents"]'));
+	await present(AGENTS);
+	assert.equal(document.querySelector("[data-things-picker-place]") === null, true);
+	assert.equal((await present("[data-things-add-back]")).textContent, "Back to Share");
 });

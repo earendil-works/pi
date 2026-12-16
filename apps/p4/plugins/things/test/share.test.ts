@@ -66,10 +66,15 @@ for (const [form, viewport] of [["phone", PHONE]] as const) {
 				const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 				await w.probe("share");
 				await holder(w);
-				const add = async (key: string, rung: string) => {
+				const add = async (party: Party, rung: string) => {
 					await press(w, "[data-things-add-people]");
 					await w.page.browser.settled("[data-sheet-frame]");
-					await press(w, `[data-things-pick="${key}"]`);
+					if (party.kind === "group") await press(w, '[data-things-recipient-tab="groups"]');
+					if (party.kind === "agent") {
+						await press(w, '[data-things-recipient-tab="agents"]');
+						await press(w, `[data-things-picker-place="${w.team}"]`);
+					}
+					await press(w, `[data-things-pick="${partyKey(party)}"]`);
 					await w.shows("[data-things-add-recipient]");
 					await w.shows("[data-things-add-go]:not([disabled])");
 					await pick(w, "[data-things-add-role]", rung);
@@ -77,14 +82,14 @@ for (const [form, viewport] of [["phone", PHONE]] as const) {
 					await press(w, "[data-things-add-go]");
 					await w.page.browser.wait(`document.querySelector("[data-things-add-people-sheet]") === null`);
 				};
-				await add(partyKey(person(kim)), "viewer");
+				await add(person(kim), "viewer");
 				await reads(w, partyKey(person(kim)), "Viewer");
 				assert.equal(await rows(w, person(kim)), "pi editor, team viewer");
 				const crewParty: Party = { kind: "group", group: crew };
-				await add(partyKey(crewParty), "admin");
+				await add(crewParty, "admin");
 				await reads(w, partyKey(crewParty), "Admin");
 				const agents: Party = { kind: "agent", session: ids.session(chat) };
-				await add(partyKey(agents), "participant");
+				await add(agents, "participant");
 				await reads(w, partyKey(agents), "Participant");
 				// Their own Editor row in their session, the one added here.
 				assert.equal(await rows(w, agents, { [chat]: "chat" }), "chat editor, team participant");
@@ -93,7 +98,7 @@ for (const [form, viewport] of [["phone", PHONE]] as const) {
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share-thing", { t: board });
 				await holder(w);
-				await add(partyKey(person(leo)), "admin");
+				await add(person(leo), "admin");
 				await reads(w, partyKey(person(leo)), "Admin");
 				assert.equal(await rows(w, person(leo), { [board]: "board" }), "board admin, pi editor");
 				assert.deepEqual(w.page.browser.errors, []);

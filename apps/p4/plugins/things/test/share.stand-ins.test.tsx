@@ -81,6 +81,7 @@ function tree(people: readonly StandInShareRow[], more: Partial<StandInPlace> = 
 				workspace: TEAM,
 				kind: PLACE,
 				name: "Team",
+				role: "admin",
 				ticks: ["move", "rename", "hide", "share"],
 				people,
 				...more,
@@ -251,9 +252,14 @@ describe("Share on stand-ins (desktop)", () => {
 		await opened("share", {}, options);
 		const add = async (key: string, rung: string) => {
 			await press("[data-things-share-actions] [data-things-add-people]");
+			if (key === partyKey(crew)) await press('[data-things-recipient-tab="groups"]');
+			if (key === partyKey(agents)) {
+				await press('[data-things-recipient-tab="agents"]');
+				await press(`[data-things-picker-place="${TEAM}"]`);
+			}
 			const choice = await present(`[data-things-pick="${key}"]`);
 			assert.equal(choice.getAttribute("aria-current"), null);
-			if (key === partyKey(crew)) assert.equal(choice.lastElementChild?.textContent, "Group");
+			if (key === partyKey(crew)) assert.ok(choice.textContent?.includes("0 members"));
 			if (key === partyKey(kim)) assert.ok(choice.textContent?.endsWith("Kim"));
 			await page!.user.click(choice);
 			assert.ok((await present("[data-things-add-recipient]")).textContent);

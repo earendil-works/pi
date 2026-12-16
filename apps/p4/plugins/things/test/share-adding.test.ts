@@ -1,5 +1,5 @@
 // Add access in a browser at both widths: the step reuses its Share sheet, the role picker is dismissible,
-// changing the recipient clears the choice, and granting a role keeps existing plugin roles.
+// Back returns to the preceding step, and granting a role keeps existing plugin roles.
 // A warning for sharing with a session's agents on a thing from above is also tested on the phone.
 
 import assert from "node:assert/strict";
@@ -50,7 +50,7 @@ for (const [form, viewport] of [
 					"the full grant fits even with a long name",
 				);
 				if (viewport.phone) {
-					for (const control of ["back", "change", "role", "go"]) {
+					for (const control of ["back", "role", "go"]) {
 						const { width, height } = await browser.box(`[data-things-add-${control}]`);
 						assert.ok(width >= 48 && height >= 48, `${control} has a 48 px touch target`);
 					}
@@ -60,6 +60,8 @@ for (const [form, viewport] of [
 				await browser.escape();
 				await browser.wait('document.querySelector("[data-pick-option]") === null');
 				await w.shows(`[data-test-share-frame="original"] ${step}`);
+				await press(w, "[data-things-add-back]");
+				await w.shows('[data-things-recipient-tab="people"]');
 				await press(w, "[data-things-add-back]");
 				await w.shows(list);
 				assert.equal(await browser.evaluate(`document.activeElement.matches(${JSON.stringify(add)})`), true);
@@ -78,7 +80,7 @@ for (const [form, viewport] of [
 			}
 		});
 
-		it("clears the recipient on Change and lets a search with no matches be cleared", async () => {
+		it("Back clears the recipient and lets a search with no matches be cleared", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const anna = await w.person("Anna");
@@ -88,10 +90,10 @@ for (const [form, viewport] of [
 				await w.page.browser.settled("[data-things-add-people-sheet]");
 				await press(w, `[data-things-pick="${partyKey({ kind: "person", person: anna })}"]`);
 				await w.page.browser.wait(`!document.querySelector("[data-things-add-go]").disabled`);
-				await press(w, "[data-things-add-change]");
+				await press(w, "[data-things-add-back]");
 				await w.page.browser.type("[data-things-picker-query]", "Nobody matches");
 				await w.shows("[data-things-picker-none]");
-				await w.page.browser.wait(`document.querySelector("[data-things-add-go]").disabled`);
+				await w.page.browser.wait(`document.querySelector("[data-things-add-go]") === null`);
 				await press(w, '[aria-label="Clear recipient search"]');
 				assert.equal(
 					await w.page.browser.evaluate('document.querySelector("[data-things-picker-query]").value'),
@@ -125,6 +127,8 @@ for (const [form, viewport] of [
 				await w.shows(`[data-things-share-row="${partyKey(party)}"]`);
 				await press(w, "[data-things-add-people]");
 				await w.page.browser.settled("[data-things-add-people-sheet]");
+				await press(w, '[data-things-recipient-tab="agents"]');
+				await press(w, '[data-things-picker-place=""]');
 				await press(w, `[data-things-pick="${partyKey(party)}"]`);
 				await pick(w, "[data-things-add-role]", "editor");
 				await press(w, "[data-things-add-go]");
@@ -142,6 +146,44 @@ for (const [form, viewport] of [
 			}
 		});
 
+		it("searches session titles across workspaces and goes Back one step at a time", async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
+			try {
+				const sessionKind = ids.kind("pi.sessions.session");
+				const first = await w.workspace("Check the rollout", w.team, sessionKind);
+				const other = await w.workspace("Releases", w.pi);
+				const second = await w.workspace("Check the rollout", other, sessionKind);
+				const button = (session: string) =>
+					`[data-things-pick="${partyKey({ kind: "agent", session: ids.session(session) })}"]`;
+				const { browser } = w.page;
+				await w.probe("manage-share");
+				await holder(w);
+				await press(w, "[data-things-add-people]");
+				await press(w, '[data-things-recipient-tab="agents"]');
+				await w.shows(`[data-things-picker-place="${other}"]`);
+				await browser.type("[data-things-picker-query]", "Check the rollout");
+				await w.shows(button(first));
+				await w.shows(button(second));
+				assert.match(await browser.text(button(first)), /Started /, "a session shows its creation time");
+				await press(w, '[aria-label="Clear recipient search"]');
+				await press(w, `[data-things-picker-place="${other}"]`);
+				await w.shows(button(second));
+				assert.equal(await w.gone(button(first)), true, "the workspace shows only its own sessions");
+				await press(w, button(second));
+				await w.shows("[data-things-add-role]");
+				assert.equal(await browser.text("[data-things-add-back]"), "Back to sessions");
+				await press(w, "[data-things-add-back]");
+				await w.shows(button(second));
+				assert.equal(await browser.text("[data-things-add-back]"), "Back to workspaces");
+				await press(w, "[data-things-add-back]");
+				await w.shows(`[data-things-picker-place="${other}"]`);
+				assert.equal(await browser.text("[data-things-add-back]"), "Back to Share");
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		// The World judges the grant where the thing lives, not where the person opens it.
 		if (viewport.phone)
 			it("warns, adding a session's agents to a thing from above opened in that session, that it goes Private", async () => {
@@ -153,6 +195,8 @@ for (const [form, viewport] of [
 					await holder(w);
 					await press(w, "[data-things-add-people]");
 					await w.page.browser.settled("[data-sheet-frame]");
+					await press(w, '[data-things-recipient-tab="agents"]');
+					await press(w, `[data-things-picker-place="${w.team}"]`);
 					await press(w, `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`);
 					await w.shows("[data-things-add-agent-private]");
 					assert.deepEqual(w.page.browser.errors, []);
