@@ -12,7 +12,7 @@ import {
 	type KeptDeclaration,
 } from "@earendil-works/p4/v1/server";
 import type { AdminPiConfig, PiConfig } from "../config/pi-config.ts";
-import type { KindHook, RegisteredKind } from "./contract.server.ts";
+import type { InterfaceEntry, KindHook, RegisteredKind } from "./contract.server.ts";
 import { derivedId } from "./keyed-make.ts";
 import { type KindFacts, workspaceFactsOf } from "./kind-facts.ts";
 import { policyRefusalOf } from "./makes.ts";
@@ -40,6 +40,8 @@ export type PolicySources = {
 	readonly kinds: () => ReadonlyMap<KindName, TableItem<RegisteredKind>>;
 	readonly workspaceKinds: () => ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
 	readonly hooks: () => ReadonlyMap<KindName, TableItem<KindHook>>;
+	/** The interfaces' owners now: which interfaces device policy may restrict. */
+	readonly interfaces: () => ReadonlyMap<KindName, TableItem<InterfaceEntry>>;
 	readonly declarations: () => readonly KeptDeclaration[];
 	readonly keeps: () => readonly LockedKeep[];
 	/** The kinds the store recorded (every kind a thing was ever made of): those with rows but no registration. */
@@ -104,11 +106,32 @@ export class InstalledPolicy {
 		return this.#install(now.compiled, this.#declared());
 	}
 
+	/**
+	 * An interface's owner registered, went or changed (whether device policy may restrict its kinds): compiled again at
+	 * the installed generation; none before the first state.
+	 */
+	interfacesChanged(): PolicyChange | undefined {
+		const now = this.#now;
+		if (now === undefined) return undefined;
+		return this.#install(this.#compile(now.compiled.generation), this.#declared());
+	}
+
+	/** The interfaces device policy may restrict now, built once per registry value. */
+	#restrictable(): ReadonlySet<KindName> {
+		const owners = this.#sources.interfaces();
+		let names = RESTRICTABLE.get(owners);
+		if (names === undefined) {
+			names = new Set([...owners].filter(([, { value }]) => value.restrict).map(([name]) => name));
+			RESTRICTABLE.set(owners, names);
+		}
+		return names;
+	}
+
 	/** A compile of the layers taken last at `generation`, its unchanged kinds' policies kept from the installed one. */
 	#compile(generation: ConfigGeneration): CompiledPolicy {
 		return compilePolicy(
 			this.#layers.map(({ input }) => input),
-			{ generation, home: this.#sources.home },
+			{ generation, home: this.#sources.home, restrictable: this.#restrictable() },
 			this.#now?.compiled,
 		);
 	}
@@ -272,6 +295,9 @@ function entryOutcome(
 	}
 	return { status: "applied", text: "applied" };
 }
+
+/** The interfaces device policy may restrict, per value of the interfaces' registry (collected with it). */
+const RESTRICTABLE = new WeakMap<ReadonlyMap<KindName, TableItem<InterfaceEntry>>, ReadonlySet<KindName>>();
 
 /** No kinds (F3's installs change no kind's access: only a lock entering or leaving does). */
 const NO_KINDS: ReadonlySet<KindName> = new Set();

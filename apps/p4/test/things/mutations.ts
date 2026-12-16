@@ -7028,8 +7028,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s4: the store installs the owners anew when an owner registers, goes or changes",
 		file: "src/things/store.ts",
-		find: "\t\tself.on(interfaces, () => {\n\t\t\tinstallKinds();\n\t\t});\n",
-		replace: "",
+		find: "\t\tself.on(interfaces, () => {\n\t\t\tinstallKinds();\n",
+		replace: "\t\tself.on(interfaces, () => {\n",
 		tests: ["test/things/thing-as.test.ts"],
 	},
 	{
@@ -8116,7 +8116,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "policy: an unreadable layer governs the kinds an interface's entry could",
 		file: "src/things/policy-compile.ts",
-		find: 'if (ownApplies || facts.implements !== "") for',
+		find: "if (ownApplies || viaInterface) for",
 		replace: "if (ownApplies) for",
 		tests: [POLICY_COMPILE],
 		fails: "a kind bound only through its interface is blocked",
@@ -8143,6 +8143,14 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t...(runs === undefined ? {} : { runsState: SET, runs }),\n",
 		replace: "",
 		tests: [MAKE_POLICY],
+	},
+	{
+		rule: "policy: an entry on an interface policy can't restrict binds none of its kinds",
+		file: "src/things/policy-compile.ts",
+		find: "const bound = viaInterface ? shared : NO_ENTRIES;",
+		replace: "const bound = shared;",
+		tests: [POLICY_COMPILE],
+		fails: "an entry on an unrestrictable interface isn't applied",
 	},
 	{
 		rule: "policy: a kind's merged policy keeps its object while it says the same",

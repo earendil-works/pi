@@ -3592,14 +3592,16 @@ builds it.
        (`Gives`, `answerOf`, a make's requirement, the agents' answers) gets nothing; `placedOf` still locates it.
        `listedThingAnswer` differs from `thingAnswer` only for a kind no plugin registers (kept listed as unavailable).
      - **Existing things blocked by `make`:** yes, for restrictable kinds. An interface's entry binds every kind
-       implementing it (a third party's kind can't escape it by declaring no `restrict`); a seeded kind is never
-       restricted (This device implements the machines' interface and exists whatever the policy).
+       implementing it (a third party's kind can't escape it by declaring no `restrict`) when the interface's owner
+       lets policy restrict it (`thingInterface`'s `restrict`: model providers and machines, not key vaults); a seeded
+       kind is never restricted (This device implements the machines' interface and exists whatever the policy).
      - **What a thing runs is a fact of its row, with a durable mark** (`runsState`, `runs`, `runsMark`): the owner marks
        before it writes and settles from its committed value after; the thing is closed for everyone from the mark's
        commit to the settle's. A second mark replaces a leftover one, so the row never reopens; a settle of an older
        token is dropped. Older rows start unjudged and a pass through the kind's `recover` hook settles them.
      - **Fail closed:** a restricting layer that can't be read with nothing held blocks every kind a restriction could
-       govern; an entry that can't be applied blocks its kind; no installed policy refuses `unavailable`.
+       govern (restrictable, or of an interface policy may restrict: a key vault stays open); an entry that can't be
+       applied blocks its kind; no installed policy refuses `unavailable`.
      - **Stored:** `pi.things.things` version 3 adds `runsState` (unjudged by default), `runs`, `runsMark` and indexes
        `pending_runs` (state, kind, archived, thing) and `by_kind`, no data step; `ThingsStore` 20, `Things` 9, the
        lists 4 (a row's `blocked`), `Locate` and its source 6, `ThingKindsView` 2 (`policies`), `ThingKinds` and

@@ -41,7 +41,8 @@ import { contributeCarryOver } from "./restore-carry-over.ts";
 import { serveSessionModels } from "./session-models.ts";
 
 export default defineFacet((host, self) => {
-	thingInterface(host, ModelProviderV5);
+	// Device policy may restrict the kinds implementing it (an admin's entry for the interface binds them all).
+	thingInterface(host, ModelProviderV5, { restrict: true });
 	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveModelProviderStore(host);

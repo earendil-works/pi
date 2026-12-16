@@ -48,7 +48,11 @@ describe("an interface's owner", () => {
 		w = await world(context, [{ name: "test-machines", facet: owner }]);
 		const entry = (await w.host.registry(ThingInterfaces, context)).value.get(ids.kind("test.device"));
 		assert.equal(entry?.plugin, "test-machines");
-		assert.deepEqual(entry?.value, { name: "test.device", versions: [DeviceV1.identity, DeviceV2.identity] });
+		assert.deepEqual(entry?.value, {
+			name: "test.device",
+			versions: [DeviceV1.identity, DeviceV2.identity],
+			restrict: false,
+		});
 	});
 
 	it("is one plugin: a second owner fails to load, naming the first", async () => {

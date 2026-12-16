@@ -334,6 +334,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			kinds: kindTable,
 			workspaceKinds: () => workspaceKinds.value,
 			hooks: () => hooks.value,
+			interfaces: () => interfaces.value,
 			declarations: () => declarations.value,
 			keeps: () => lockedKeeps.value,
 			recorded: function* () {
@@ -782,6 +783,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// interfaces' Make offers) follows it, installed as the kinds are.
 		self.on(interfaces, () => {
 			installKinds();
+			// Whether device policy may restrict an interface's kinds is its owner's.
+			applyPolicy(policy.interfacesChanged());
 		});
 		// A mark declared or gone: the views naming marks resolve again.
 		self.on(marksRegistry, () => world?.views.redeclared());

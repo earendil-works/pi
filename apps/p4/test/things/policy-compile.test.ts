@@ -15,7 +15,7 @@ import {
 	admin,
 	DEVICE,
 	FOREIGN,
-	HOME,
+	MACHINE,
 	NOTE,
 	organization,
 	PROVIDER,
@@ -23,9 +23,10 @@ import {
 	SIBLING,
 	SPACE,
 	UNREADABLE,
+	VAULT,
 } from "./policies.ts";
 
-const next = (generation: number) => ({ generation, home: HOME });
+const next = (generation: number) => ({ ...AT, generation });
 
 describe("merging the layers", () => {
 	it("takes a kind's own field over its interface's within a layer, the strictest make across layers", () => {
@@ -103,8 +104,22 @@ describe("a restriction that can't apply", () => {
 		assert.equal(unreadable.of(SERVER)?.invalid?.by, "admin");
 		assert.equal(unreadable.of(PROVIDER)?.invalid?.by, "admin");
 		assert.equal(unreadable.of(FOREIGN)?.invalid?.by, "admin", "a kind bound only through its interface is blocked");
+		assert.equal(unreadable.of(MACHINE)?.invalid?.by, "admin", "a machine kind is blocked");
+		assert.equal(unreadable.of(VAULT), undefined, "a kind of an interface device policy can't restrict stays open");
 		assert.equal(unreadable.of(NOTE), undefined);
 		assert.equal(unreadable.restricts, true);
+	});
+});
+
+describe("an interface device policy can't restrict", () => {
+	it("binds none of its kinds: its entry is reported where they register", () => {
+		const compiled = compilePolicy([admin({ "pi.test.vaults": { make: "none" } })], AT);
+		const policy = compiled.of(VAULT);
+		assert.equal(policy?.make.rule, "kind", "an entry on an unrestrictable interface isn't applied");
+		assert.deepEqual(
+			policy?.problems.map(({ at, why }) => [at, why.key]),
+			[["/kinds/pi.test.vaults", "policyNotRestrictable"]],
+		);
 	});
 });
 

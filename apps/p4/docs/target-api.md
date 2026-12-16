@@ -1080,10 +1080,12 @@ thingServer(host, McpServerKind, {
   and `deny` (any layer's refuses) match what a thing runs: a URL at or below a prefix of the same origin (path names
   compared at their boundaries, unreserved escapes decoded), or a program with its arguments when given and its folder
   at or below a folder (none: the server's home). A kind's own entry needs its `restrict`; an interface's entry binds
-  every kind implementing it, declared or not. A seeded kind is never restricted (This device exists whatever the
+  every kind implementing it, declared or not, when the interface's owner lets policy restrict it
+  (`thingInterface(host, Face, { restrict: true })`), and is reported, never applied, on another interface. A seeded kind is never restricted (This device exists whatever the
   policy on machines); a workspace kind or a kind without `restrict` gets its own entry reported, never applied.
   `allow` or `deny` on a kind whose things run nothing, a matcher that doesn't parse, or a restricting layer that
-  can't be read with nothing held blocks the kinds it could govern whole (fail closed).
+  can't be read with nothing held blocks the kinds it could govern whole (fail closed): the restrictable ones and those
+  of an interface policy may restrict.
 - **A blocked thing gives no answer.** No ticks, not even Read, in every answer (`Gives`, `answerOf`, a make's
   requirement, the agents' answers); its id still locates (`placedOf`). Server code is denied too (`admitThing`),
   except for a lock's blocks. A thing of a kind no plugin registers is held back from use while anything is
@@ -2190,7 +2192,7 @@ export const MachineV1 = environmentsPlugin.interface("machine", {   // "pi.envi
     work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },        // the agents run commands there
   },
 });
-thingInterface(host, MachineV1);   // environments/server.ts: the owner registers its history
+thingInterface(host, MachineV1, { restrict: true }); // environments/server.ts: its history; device policy may restrict its kinds
 
 // ssh/contract.ts: a kind implementing it, with members and a tick of its own
 export const SshHost = sshPlugin.thing("host", {                   // sshPlugin: plugin("pi.ssh")
@@ -2227,7 +2229,8 @@ if (box.status.value === "ready" && box.granted.has("work")) { /* the caller's a
   name at load, naming the first, so a second owner, or a kind or workspace kind of the interface's name, fails to
   load. The object contributes the interface's history (each version's identity) to `ThingInterfaces`;
   `ThingKindsView` carries it to workers and pages as `interfaces[name]: { plugin, versions }`. Kinds don't need the
-  owner installed: each works on its own copy.
+  owner installed: each works on its own copy. `{ restrict: true }` lets device policy restrict every kind implementing
+  it (section 4, "Device policy"): model providers and machines; a key vault's interface doesn't.
 - **Its contract has a test kit** where third parties implement it: a case set in `/v1/testing` that an implementing
   kind's test calls with a setup, the cases every implementation must pass (`machineConnectorCases` for a machine
   kind's connector, `modelProviderCases` for `ModelProviderV5`, `vaultBackendCases` for a vault's key custody, `VaultV1`).

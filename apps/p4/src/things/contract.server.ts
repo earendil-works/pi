@@ -1276,15 +1276,20 @@ export const ThingKinds = thingsPlugin.registry<RegisteredKind, ReadonlyMap<Kind
 );
 
 /** An interface as its owner registered it (`thingInterface`): its name and every version's identity, oldest first. */
-export type InterfaceEntry = { readonly name: KindName; readonly versions: readonly InterfaceIdentity[] };
+export type InterfaceEntry = {
+	readonly name: KindName;
+	readonly versions: readonly InterfaceIdentity[];
+	/** Whether device policy may restrict the kinds implementing it (`thingInterface`'s `restrict`). */
+	readonly restrict: boolean;
+};
 
 /**
  * Every interface's owner registration, by name, with its plugin (one plugin owns a name: its object `<name>.kind` is
- * served once).
+ * served once). 2: `restrict`.
  */
 export const ThingInterfaces = thingsPlugin.registry<InterfaceEntry, ReadonlyMap<KindName, TableItem<InterfaceEntry>>>(
 	"interfaces",
-	{ version: 1 },
+	{ version: 2 },
 );
 
 /**

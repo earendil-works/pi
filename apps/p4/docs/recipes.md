@@ -633,7 +633,8 @@ See: target [§3](target-api.md#3-things-definething),
 ### I want my kind to be restrictable by an admin
 
 An entry of device policy (`/etc/pi/pi.json`'s `kinds`) naming a kind applies only when its server says it may; an
-entry naming an interface also binds the kinds implementing it that don't (seeded ones excepted). For `make` alone (no
+entry naming an interface its owner lets policy restrict (`thingInterface(host, Face, { restrict: true })`) also
+binds the kinds implementing it that don't (seeded ones excepted). For `make` alone (no
 more of these made, the existing ones blocked):
 
 ```ts

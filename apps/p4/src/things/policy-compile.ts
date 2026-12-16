@@ -3,7 +3,7 @@
 // `policy-values.ts`), and the matchers that judge what a thing runs against them. Pure: the things store compiles at
 // each install, the judgements (`policy.ts`) read the result synchronously.
 
-import type { JsonValue, MessageData, Static } from "@earendil-works/p4/v1";
+import type { JsonValue, KindName, MessageData, Static } from "@earendil-works/p4/v1";
 import { CONFIG_LAYERS, type ConfigGeneration, type ConfigLayer } from "../api/v1/shared/config-layer.ts";
 import { pathBelow } from "../api/v1/shared/full-paths.ts";
 import { pointerOf } from "../config/display.ts";
@@ -118,14 +118,18 @@ export type CompiledPolicy = {
 
 /**
  * Compiles `layers` (in any order: each names its layer) at `at`'s generation, a command run with no folder placed in
- * `home`. `previous`: a kind whose merged policy is unchanged keeps its `KindPolicy` object. Identity holds when each
+ * `home`, the interfaces device policy may restrict being `restrictable` (`thingInterface`'s `restrict`). `previous`: a kind whose merged policy is unchanged keeps its `KindPolicy` object. Identity holds when each
  * compile is asked for every kind it will judge before the next compile is made (the store reads every registered
  * kind at each install): an older compile asked late records nothing over a newer one, so a kind it is the first to
  * read gets a new object from the next compile.
  */
 export function compilePolicy(
 	layers: readonly LayerInput[],
-	at: { readonly generation: ConfigGeneration; readonly home: string },
+	at: {
+		readonly generation: ConfigGeneration;
+		readonly home: string;
+		readonly restrictable: ReadonlySet<KindName>;
+	},
 	previous?: CompiledPolicy,
 ): CompiledPolicy {
 	const problems: PolicyProblem[] = [];
@@ -172,7 +176,10 @@ export function compilePolicy(
 				valueEntries.get(facts.kind) ?? NO_VALUE_ENTRIES,
 				facts.implements === "" ? NO_VALUE_ENTRIES : (valueEntries.get(facts.implements) ?? NO_VALUE_ENTRIES),
 			);
-			const merged = withValues(kindPolicyOf(facts, own, shared, unreadable), values);
+			const merged = withValues(
+				kindPolicyOf(facts, own, shared, at.restrictable.has(facts.implements as KindName), unreadable),
+				values,
+			);
 			const before = lineage.kinds.get(facts);
 			const policy =
 				before !== undefined && sameKindPolicy(before ?? undefined, merged) ? (before ?? undefined) : merged;
@@ -300,15 +307,16 @@ function normalEscapes(name: string): string {
 const UNRESERVED = /^[A-Za-z0-9\-._~]$/;
 
 /**
- * Kind `facts`' policy from its own entries `own` and its interface's `shared` (each strongest first), with the
- * restricting layers that can't be read. Within a layer the kind's own field beats its interface's; across layers
- * `make` is the strictest, every `allow` must admit and any `deny` refuses. A seeded kind is never restricted (its seed
- * exists whatever the policy: `kind-facts.ts`).
+ * Kind `facts`' policy from its own entries `own` and its interface's `shared` (each strongest first; `viaInterface`:
+ * its interface is one device policy may restrict), with the restricting layers that can't be read. Within a layer the
+ * kind's own field beats its interface's; across layers `make` is the strictest, every `allow` must admit and any
+ * `deny` refuses. A seeded kind is never restricted (its seed exists whatever the policy: `kind-facts.ts`).
  */
 function kindPolicyOf(
 	facts: KindFacts,
 	own: readonly LayerEntry[],
 	shared: readonly LayerEntry[],
+	viaInterface: boolean,
 	unreadable: readonly { readonly by: RestrictingLayer; readonly reason: string }[],
 ): KindPolicy | undefined {
 	const problems: PolicyProblem[] = [];
@@ -317,13 +325,14 @@ function kindPolicyOf(
 		for (const entry of own) problems.push({ layer: entry.layer, at: kindPointer(entry.key), why });
 		return problems.length === 0 ? undefined : { ...UNRESTRICTED, problems };
 	}
-	// A kind's own entry needs its `restrict`; its interface's binds it either way (a third party's kind can't escape
-	// its interface's `make` by declaring none).
+	// A kind's own entry needs its `restrict`; its interface's binds it when the interface may be restricted, whatever
+	// the kind declares (a third party's kind can't escape its interface's `make` by declaring none).
 	const ownApplies = facts.restrict !== "none";
-	if (!ownApplies) {
-		const why = messages.message("policyNotRestrictable");
-		for (const entry of own) problems.push({ layer: entry.layer, at: kindPointer(entry.key), why });
-	}
+	const why = messages.message("policyNotRestrictable");
+	if (!ownApplies) for (const entry of own) problems.push({ layer: entry.layer, at: kindPointer(entry.key), why });
+	if (!viaInterface)
+		for (const entry of shared) problems.push({ layer: entry.layer, at: kindPointer(entry.key), why });
+	const bound = viaInterface ? shared : NO_ENTRIES;
 	let make: KindPolicy["make"] = UNRESTRICTED.make;
 	const allow: { by: RestrictingLayer; matchers: readonly CompiledMatcher[] }[] = [];
 	const deny: { by: RestrictingLayer; matcher: CompiledMatcher }[] = [];
@@ -331,12 +340,12 @@ function kindPolicyOf(
 	const fail = (by: RestrictingLayer, reason: string) => {
 		if (invalid === undefined) invalid = { by, reason };
 	};
-	// A layer that can't be read governs every kind a readable one could: its own restrictable ones, and every kind
-	// implementing an interface (an interface's entry binds them all).
-	if (ownApplies || facts.implements !== "") for (const { by, reason } of unreadable) fail(by, reason);
+	// A layer that can't be read governs every kind a readable one could: the restrictable ones, and every kind
+	// implementing an interface device policy may restrict.
+	if (ownApplies || viaInterface) for (const { by, reason } of unreadable) fail(by, reason);
 	for (const layer of RESTRICTING) {
 		const mine = ownApplies ? own.find((entry) => entry.layer === layer) : undefined;
-		const theirs = shared.find((entry) => entry.layer === layer);
+		const theirs = bound.find((entry) => entry.layer === layer);
 		if (mine === undefined && theirs === undefined) continue;
 		const rule = mine?.entry.make ?? theirs?.entry.make;
 		if (rule !== undefined && rule !== "kind" && STRICTNESS[rule] > STRICTNESS[make.rule]) make = { rule, by: layer };

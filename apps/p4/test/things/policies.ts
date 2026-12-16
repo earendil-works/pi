@@ -12,8 +12,14 @@ import { SET, UNJUDGED } from "../../src/things/tables.ts";
 /** The server's home in the fixtures. */
 export const HOME = "/home/ana";
 
-/** The first compile's generation and home. */
-export const AT = { generation: 1, home: HOME };
+/** The interfaces device policy may restrict in the fixtures: the connection and the machines' (not the vault's). */
+export const RESTRICTABLE: ReadonlySet<KindName> = new Set([
+	"pi.test.connection" as KindName,
+	"pi.environments.machine" as KindName,
+]);
+
+/** The first compile's generation, home and restrictable interfaces. */
+export const AT = { generation: 1, home: HOME, restrictable: RESTRICTABLE };
 
 /** A kind's facts, all optional parts left out. */
 const facts = (kind: string, more: Partial<KindFacts>): KindFacts => ({
@@ -44,6 +50,15 @@ export const DEVICE = facts("pi.test.this-device", {
 	implements: "pi.environments.machine" as KindName,
 	seeded: true,
 });
+
+/** A kind implementing the machines' interface, not seeded (an SSH machine's shape). */
+export const MACHINE = facts("pi.test.machine", {
+	implements: "pi.environments.machine" as KindName,
+	restrict: "make",
+});
+
+/** A kind implementing an interface device policy may not restrict, declaring no `restrict` (a key vault's shape). */
+export const VAULT = facts("pi.test.vault", { implements: "pi.test.vaults" as KindName });
 
 /** A kind nothing restricts (a note's shape). */
 export const NOTE = facts("pi.test.note", {});

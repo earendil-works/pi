@@ -12,7 +12,7 @@ import { arr, bool, type KindName, oneOf } from "@earendil-works/p4/v1";
 import type { KindFacts } from "../../src/things/kind-facts.ts";
 import { compilePolicy, type LayerInput } from "../../src/things/policy-compile.ts";
 import { kindValuesOf, valueEntriesOf } from "../../src/things/policy-values.ts";
-import { AT, HOME } from "./policies.ts";
+import { AT } from "./policies.ts";
 
 /** A whole-switch kind: two booleans, Edit withheld while locked. */
 const SWITCH: KindFacts = {
@@ -167,7 +167,7 @@ describe("the compile", () => {
 		assert.deepEqual(policy.lock, { by: "pi", fields: ["user", "project"] });
 		assert.equal(policy.make.rule, "kind", "nothing restricted");
 		const backup = first.of(BACKUPISH);
-		const second = compilePolicy(layers(false), { generation: 2, home: HOME }, first);
+		const second = compilePolicy(layers(false), { ...AT, generation: 2 }, first);
 		assert.notEqual(second.of(SWITCH), policy, "a changed value: a new object");
 		assert.equal(second.of(BACKUPISH), backup, "an unchanged kind keeps its object");
 	});

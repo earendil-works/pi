@@ -498,7 +498,8 @@ interface tick. Native code goes through the owner's registries keyed by kind
 `policy: { restrict: {} }` lets `make` refuse it (model providers, SSH machines); `restrict: { runs }` also lets
 `allow` and `deny` judge what each thing runs (an MCP server's address), which the kind then keeps as a fact of the
 thing's row through one write path: mark, write with `writeBlock` in the check, settle. An entry naming an interface
-also binds the kinds implementing it that declare no `restrict` (seeded ones excepted). Seeded kinds and workspace
+whose owner lets policy restrict it (`thingInterface(host, Face, { restrict: true })`) also binds the kinds
+implementing it that declare no `restrict` (seeded ones excepted). Seeded kinds and workspace
 kinds are never restricted. A blocked thing gives no answer, to server code neither, so a kind's own code needs no
 check of its own, except a live connection: it holds `ThingBlocks { thing, kind }` and runs only while its `block` is
 `null`, and for a runs kind while `runBlock` admits what it captured. Target [§4](target-api.md), "Device policy"; recipe "I want my kind to be restrictable by an
