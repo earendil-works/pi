@@ -98,7 +98,9 @@ function sharesNext(inputs: readonly QueuedInput[], item: number): boolean {
 /**
  * The reader's own queued message `item` with Edit and Cancel, each taking it back through the feed's `withdraw`
  * (only its sender may): Edit puts its words and mentions back into the composer's draft, before what is written
- * there, and the focus in the field; Cancel drops it. Taken back, it leaves the queue (the view). One the run took
+ * there, and the focus in the field; Cancel does the same, as Pi's TUI puts queued messages back into the editor
+ * rather than dropping them, so a Cancel loses nothing written (a drawn input, with no words to put back, is
+ * dropped). Taken back, it leaves the queue (the view). One the run took
  * meanwhile, or a Stop withdrew, is `gone`: nothing changes, and the composer says so above the field, as it says why
  * a withdrawal failed.
  */
@@ -115,13 +117,14 @@ function OwnQueued(props: {
 	const { session, conversation } = useTranscript();
 	const draft = useDraftStore(props.person, conversationDraft(session, conversation));
 	const { message, item, withdraw } = props;
-	const takeBack = async (kind: "edit" | "cancel") => {
+	const takeBack = async () => {
 		const result = await action.run((ctx) => withdraw(item, ctx));
 		// Busy: the take-back pressed before is still out (its buttons show it), and its outcome is what counts.
 		if (result.kind === "busy") return;
 		if (result.kind === "failed") draft.failed(result.error);
 		else if (result.value === "gone") draft.failed(t("queuedGone"));
-		else if (kind === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
+		else if (props.takeBack === "edit-cancel")
+			draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
 	};
 	const taking = action.pending;
 	const edit: readonly MessageAction[] = [
@@ -130,7 +133,7 @@ function OwnQueued(props: {
 			label: t("editQueued"),
 			icon: <EditIcon />,
 			disabled: taking,
-			onPress: () => void takeBack("edit"),
+			onPress: () => void takeBack(),
 		},
 	];
 	const actions: readonly MessageAction[] = [
@@ -140,7 +143,7 @@ function OwnQueued(props: {
 			label: t("cancelQueued"),
 			icon: <CloseIcon />,
 			disabled: taking,
-			onPress: () => void takeBack("cancel"),
+			onPress: () => void takeBack(),
 		},
 	];
 	return <UserMessage {...message} actions={actions} />;

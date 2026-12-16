@@ -484,7 +484,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			// Mario (p4.mariozechner.at): a queued follow-up could not be taken back.
 			// One run, the phone's (its menu, Edit's focus, the queue running on): the desktop's on page stand-ins.
 			it(
-				"the reader's own queued messages: Cancel drops one, Edit puts one back in the composer; the rest runs",
+				"the reader's own queued messages: Cancel and Edit each put one back in the composer; the rest runs",
 				{ skip: look.viewport.phone !== true },
 				async () => {
 					const running = await runningSession(w.world, "Queue");
@@ -535,8 +535,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						"another person's queued message has no menu",
 					);
 					await takeBack(w.world, look.viewport.phone === true, "drop me", "cancel");
-					await b.wait(`document.body.textContent.includes("drop me") === false`);
-					assert.equal((await field(w.world)).trim(), "", "Cancel puts nothing in the composer");
+					await b.wait(`${queuedRow("drop me")} === undefined`);
+					await b.wait(`document.querySelector("[data-message]").innerText.includes("drop me")`);
 					await takeBack(w.world, look.viewport.phone === true, "edit me", "edit");
 					await b.wait(`${queuedRow("edit me")} === undefined`);
 					await b.wait(`document.querySelector("[data-message]").innerText.includes("edit me")`);
