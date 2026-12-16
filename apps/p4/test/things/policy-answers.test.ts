@@ -3,10 +3,11 @@
 // server code neither, and answers again once the file relaxes; a kind the policy refuses to make is refused to a
 // caller with the policy's reason, and named in `ThingKindsView.policies`; a change of what a thing runs is judged
 // against `allow` at once; the report says what applied. What a thing's answer gives elsewhere (a Viewer's Share list
-// of it, an open invite preview) follows its judgement: withdrawn while it is blocked, back once it is let in. A make
-// refusal changing asks again only each workspace's own offer and the role places asking for that kind. A registration
-// change (a kind uninstalled, or reloaded to take restrictions) is judged at once, also while another kind's seeding
-// holds the kinds' seeding open. The judgements' memo lets a superseded snapshot go while the rows it judged live.
+// of it, an open invite preview, an open move preview) follows its judgement: withdrawn while it is blocked, back once
+// it is let in. A make refusal changing asks again only each workspace's own offer and the role places asking for that
+// kind. A registration change (a kind uninstalled, or reloaded to take restrictions) is judged at once, also while
+// another kind's seeding holds the kinds' seeding open. The judgements' memo lets a superseded snapshot go while the
+// rows it judged live.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -41,10 +42,13 @@ import { Gives, ServerRuntime, ThingBlocks, Things, thingServer } from "@earendi
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { PolicySnapshots, ThingsStore } from "../../src/things/contract.server.ts";
 import { ShareList } from "../../src/things/lists.ts";
+import { MovePreview } from "../../src/things/moves.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import type { PolicyReport } from "../../src/things/policy-report.ts";
 import { ROLE_PLACES_LINES } from "../../src/things/role-places.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
+import type { Answers } from "../../src/things/world.ts";
+import { recording } from "../observer.ts";
 import { collected, eventually } from "../until.ts";
 import { BOARD_PATH, Board, TestArea } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
@@ -378,6 +382,38 @@ describe("what a thing's answer gives elsewhere", () => {
 			{ principal: { kind: "person", person: owner.person, name: "Ann" } },
 		);
 	});
+
+	it("an open move preview leaves out a blocked thing, by a mark or the policy, and lists it again", async () => {
+		const area = (name: string, workspace: WorkspaceId) =>
+			store.makeWorkspace({ kind: TestArea.name, name, workspace, input: {}, by: BY }, context);
+		const parent = await area("From", pi);
+		const workspace = await area("Moved", parent);
+		const thing = await store.make(
+			{ kind: Server.name, name: "s", workspace: parent, input: { url: A.url }, by: BY },
+			context,
+		);
+		const first = await things.markRuns({ thing }, context);
+		await things.settleRuns({ thing, token: first.token, current: { kind: "known", runs: A } }, context);
+		const owner = await store.machineOwner({}, context);
+		await w.host.root(
+			async (ctx) => {
+				const preview = await ctx.get(MovePreview, { parent, workspace, to: pi });
+				(await preview.report.watch(ctx)).start(async () => {});
+				const listed = (report: typeof preview.report.value) => report.things.some((row) => row.thing === thing);
+				await until(preview.report, listed, within("the preview lists it", ctx));
+				const { token } = await things.markRuns({ thing }, context);
+				await until(preview.report, (r) => !listed(r), within("left out while marked", ctx));
+				await things.settleRuns({ thing, token, current: { kind: "known", runs: A } }, context);
+				await until(preview.report, listed, within("listed once settled", ctx));
+				await policy({ [Server.name]: { make: "none" } });
+				await until(preview.report, (r) => !listed(r), within("left out while the policy blocks", ctx));
+				await policy({});
+				await until(preview.report, listed, within("listed once the policy relaxes", ctx));
+			},
+			context,
+			{ principal: { kind: "person", person: owner.person, name: "Ann" } },
+		);
+	});
 });
 
 describe("a policy change", () => {
@@ -468,6 +504,28 @@ describe("a make refusal changing", () => {
 		await shows(0);
 		await policy({});
 		await shows(1);
+	});
+
+	it("tells a view once when one install changes its workspace's offer and a thing's answer", async () => {
+		await w.close(context);
+		const caught = await worldWithEngine(context, [SERVER], { admin: { folder: admin } });
+		w = caught.w;
+		store = await w.host.get(ThingsStore, {}, context);
+		things = await w.host.get(Things, {}, context);
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const thing = await server();
+		const owner = (await store.machineOwner({}, context)).person;
+		const heard = recording<Answers>();
+		const held = (await caught.engine.attach(pi, { kind: "person", person: owner }, heard))!;
+		const told = (answers: Answers) => [answers[thing] !== undefined, answers[pi]?.makes?.includes(Server.name)];
+		assert.deepEqual(told(held.value), [true, true]);
+		await policy({ [Server.name]: { make: "none" } });
+		await eventually(
+			() => heard.values.length,
+			(values) => values > 0,
+		);
+		assert.deepEqual(heard.values.map(told), [[false, false]], "one answer with both");
+		held.detach();
 	});
 
 	it("asks again only what reads it: each workspace's own offer and the role places asking for that kind", async () => {
