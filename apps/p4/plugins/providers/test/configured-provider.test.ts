@@ -5,8 +5,9 @@
 // custom model is listed and defined without headers, shown as added. A request is bound to its model's definition:
 // `authorize({})` is today's request only while there is no configuration (then `needs-model`), a named model at its
 // definition's revision is answered, another revision refused `stale`, a model not offered refused. A holder of version 7
-// sees a key that needs a sign-in as stored, and gets `needs-model` once configured. A route change asks for a sign-in
-// again; a sign-in at the configuration's revision is for its route. One server for the file: each case makes its own people, workspace and provider.
+// sees an owner's key value as stored, and gets `needs-model` once configured. An Admin who is no owner can't change a
+// provider whose key is an owner's value. A route change asks for a sign-in again; a sign-in at the configuration's
+// revision is for its route. One server for the file: each case makes its own people, workspace and provider.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -20,7 +21,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { BUILT_IN_MODEL_PROVIDERS, type ModelId, type ModelProviderV4, type ProviderId } from "../contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	type ModelId,
+	type ModelProviderV4,
+	NO_CONFIG,
+	type ProviderId,
+} from "../contract.ts";
 import { ModelProviderAccount, ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
@@ -171,13 +178,10 @@ describe("a request", () => {
 		);
 	});
 
-	it("of a holder of version 7: a key that needs a sign-in shows as stored, and {} is refused once configured", async () => {
-		const { thing, ws, store } = await made("Fay");
-		// A route change clears the stored key: version 8 on says `none`.
-		await store.setConnection(
-			{ provider: thing, owner: true, patch: { baseUrl: "https://proxy.example/a" } },
-			context,
-		);
+	it("of a holder of version 7: an owner's key value shows as stored, and {} is refused once configured", async () => {
+		const { maker, ws, thing, store } = await made("Fay");
+		await s.things.setOwner({ person: maker.person, owner: true }, context);
+		await store.setKeyValue({ provider: thing, keyValue: "!echo sk-command", revision: NO_CONFIG }, context);
 		const older = Anthropic.info.versions.find(({ contract }) => contract.version === 7)!;
 		await s.host.root(
 			async (ctx) => {
@@ -194,6 +198,19 @@ describe("a request", () => {
 			context,
 			{ principal: agentOf(ws) },
 		);
+	});
+});
+
+describe("an owner's value", () => {
+	it("leaves the provider's configuration to owners: an Admin who is no owner is refused", async () => {
+		const { maker, ws, thing, store, first } = await made("Gus");
+		await store.setHeaderValue({ provider: thing, name: "X-Token", value: "$TOKEN", revision: NO_CONFIG }, context);
+		await assert.rejects(
+			holding(maker, ws, thing, (ref) => ref.setOverride!({ model: first, patch: { maxTokens: 1 } }, context)),
+			coded("owners-only"),
+		);
+		await s.things.setOwner({ person: maker.person, owner: true }, context);
+		await holding(maker, ws, thing, (ref) => ref.setOverride!({ model: first, patch: { maxTokens: 1 } }, context));
 	});
 });
 

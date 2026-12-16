@@ -66,8 +66,12 @@ export type CommandResult = void | Promise<unknown> | { readonly page: ReactNode
 /** A change to one command's keys: keys added, default keys removed (by their key's text). */
 export type KeyChange = { readonly add?: readonly KeyBinding[]; readonly remove?: readonly string[] };
 
-/** The key changes in effect, per command id: the Pi's file's, applied to the plugins' defaults, then the person's. */
+/**
+ * The key changes in effect, per command id: the device policy's file's, applied to the plugins' defaults, then the
+ * Pi's file's, then the person's.
+ */
 export type KeyRulesValue = {
+	readonly admin: ReadonlyMap<string, KeyChange>;
 	readonly pi: ReadonlyMap<string, KeyChange>;
 	readonly person: ReadonlyMap<string, KeyChange>;
 };
@@ -94,10 +98,11 @@ export const Commands = defineRegistry<readonly Command<unknown>[], DeclaredComm
 });
 
 /**
- * The key changes in effect (the Pi's file and the person's preference), as the commands plugin merges them: the first
- * contribution; none, the plugins' defaults alone. Served by the base's page facet.
+ * The key changes in effect (the device policy's file, the Pi's and the person's preference), as the commands plugin
+ * merges them: the first contribution; none, the plugins' defaults alone. Served by the base's page facet. Version 2
+ * adds `admin` (a version 1 contribution has none).
  */
-export const KeyRules = defineRegistry<KeyRulesValue, KeyRulesValue | undefined>("pi.key-rules", { version: 1 });
+export const KeyRules = defineRegistry<KeyRulesValue, KeyRulesValue | undefined>("pi.key-rules", { version: 2 });
 
 /** The command menu (the commands plugin's contribution, the first); served by the base's page facet. */
 export const CommandMenu = defineRegistry<CommandMenuValue, CommandMenuValue | undefined>("pi.command-menu", {

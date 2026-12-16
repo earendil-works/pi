@@ -17,6 +17,7 @@ import {
 	memberNames,
 	type NativeWatchable,
 	type P4Principal,
+	type Schema,
 	type Self,
 	type ThingId,
 	type WorkspaceId,
@@ -49,11 +50,13 @@ export type ThingImplementArgs<C extends Contract, T extends ThingId = ThingId> 
  * A kind's server side: its object's members for one thing and caller (`name` is the things layer's), its hooks, and
  * its own mappings for its older versions (of a kind implementing interface `F`: only what its interface leaves).
  */
-export type ThingImplementation<C extends Contract, I, F = undefined, P = undefined> = ServerHooks<
+export type ThingImplementation<
+	C extends Contract,
 	I,
-	KindId<C, F>,
-	P
-> & {
+	F = undefined,
+	P = undefined,
+	V extends Record<string, Schema> = Record<string, never>,
+> = ServerHooks<I, KindId<C, F>, P, V> & {
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
 	readonly implement: (args: ThingImplementArgs<C, KindId<C, F>>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
 	/**
@@ -92,10 +95,16 @@ type NamesOf<H> = H extends {
 	: never;
 
 /** Serves kind `Kind` on `host`: registers its data and hooks, and serves its object with the one admission. */
-export function thingServer<C extends Contract, I, F = undefined, P = undefined>(
+export function thingServer<
+	C extends Contract,
+	I,
+	F = undefined,
+	P = undefined,
+	V extends Record<string, Schema> = Record<string, never>,
+>(
 	host: FacetHost<P4Principal>,
 	Kind: ThingKind<C, I, F>,
-	{ implement, accepts, values = [], ...hooks }: ThingImplementation<C, I, F, P>,
+	{ implement, accepts, values = [], ...hooks }: ThingImplementation<C, I, F, P, V>,
 ): void {
 	// Its older versions with their mappings, checked here: a kind whose mappings don't fit fails to load.
 	// `ThingAccepts` is Chord's `accepts` shape, its interface's members left optional.

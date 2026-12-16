@@ -40,7 +40,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type ConfigState, checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { type AdminPiConfig, type PiConfig, PiConfigFile } from "../config/pi-config.ts";
+import { type AdminPiConfig, type PiConfig, PiConfigFile, POLICY_REPORTER } from "../config/pi-config.ts";
 import { ArchiveWrites } from "./archive.ts";
 import { archivedRows } from "./archived-lists.ts";
 import { openCaches } from "./caches.ts";
@@ -126,7 +126,6 @@ import {
 	setOwnerRefusal,
 } from "./people.ts";
 import { servePersonsRemoved } from "./persons-removed.ts";
-import { thingsPlugin } from "./plugin.ts";
 import { pluginGroupManager, rosterGrantRefusal, suspendPluginGroups, syncPluginGroups } from "./plugin-groups.ts";
 import { syncPluginPeople } from "./plugin-people.ts";
 import { keptRefusal, type PolicyNow, policyNow } from "./policy.ts";
@@ -177,9 +176,6 @@ import {
 } from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { type PolicyChange, World } from "./world.ts";
-
-/** The policy's reporter on `pi.json` (its `kinds` entries' `make`, `allow`, `deny`). */
-const POLICY_REPORTER = thingsPlugin.id("policy");
 
 /** `pi.json`'s state as the config reader publishes it. */
 type PiConfigState = ConfigState<PiConfig, AdminPiConfig>;

@@ -34,8 +34,8 @@ export const InstructionsKind = promptPlugin.thing("instructions", {
 export type InstructionsId = IdOf<typeof InstructionsKind>;
 export const InstructionsId = str<InstructionsId>();
 
-/** An AGENTS.md files thing's switches, each saying whether its files reach the agents' prompt. */
-const SWITCHES = {
+/** An AGENTS.md files thing's switches, each saying whether its files reach the agents' prompt (Pi's from the files too). */
+export const SWITCHES = {
 	/** The global file on the server's machine. */
 	serverGlobal: bool(),
 	/** The global file on the machine the session works on, when that is another machine than the server's. */
@@ -91,8 +91,8 @@ export const AgentsFilesKind = promptPlugin.thing("agents-files", {
 export type AgentsFilesId = IdOf<typeof AgentsFilesKind>;
 export const AgentsFilesId = str<AgentsFilesId>();
 
-/** A skills thing's switches, each saying whether its skills reach the agents' prompt. */
-const SKILLS_SWITCHES = {
+/** A skills thing's switches, each saying whether its skills reach the agents' prompt (Pi's from the files too). */
+export const SKILLS_SWITCHES = {
 	/** The user's skills on the session's machine: `~/.config/pi/skills` and `~/.agents/skills`. */
 	user: bool(),
 	/** The project's skills: the working folder's `.pi/skills`, `.agents/skills` from it up to the git root. */
@@ -136,8 +136,8 @@ export const SkillsKind = promptPlugin.thing("skills", {
 export type SkillsId = IdOf<typeof SkillsKind>;
 export const SkillsId = str<SkillsId>();
 
-/** A prompt templates thing's switches, each saying whether its templates are offered. */
-const TEMPLATES_SWITCHES = {
+/** A prompt templates thing's switches, each saying whether its templates are offered (Pi's from the files too). */
+export const TEMPLATES_SWITCHES = {
 	/** The user's templates on the session's machine: `~/.config/pi/prompts`. */
 	user: bool(),
 	/** The project's templates: the working folder's `.pi/prompts`. */

@@ -4,10 +4,11 @@
 import { defineFacet } from "@earendil-works/p4/v1";
 import { NodeExecutionEnv, thingServer } from "@earendil-works/p4/v1/server";
 import { serveAgentsFilesList } from "./agents-files-object.ts";
-import { AgentsFilesStore, serveAgentsFilesStore } from "./agents-files-store.ts";
-import { AgentsFilesKind, InstructionsKind } from "./contract.ts";
+import { AgentsFilesStore, ALL_ON, serveAgentsFilesStore } from "./agents-files-store.ts";
+import { AgentsFilesKind, InstructionsKind, SWITCHES } from "./contract.ts";
 import { serveSkillsList } from "./skills-object.ts";
 import { PromptStore, serveStore } from "./store.ts";
+import { switchesPolicy } from "./switches-policy.ts";
 import { serveSwitchesKinds } from "./switches-store.ts";
 import { serveTemplatesList } from "./templates-object.ts";
 
@@ -51,6 +52,11 @@ export default defineFacet((host) => {
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(AgentsFilesStore, {})).clear({ thing }, ctx);
 		},
+		policy: switchesPolicy(
+			SWITCHES,
+			async (thing, ctx) => (await (await ctx.get(AgentsFilesStore, {})).switches.get(thing, ctx)) ?? ALL_ON,
+			async (thing, switches, ctx) => (await ctx.get(AgentsFilesStore, {})).set({ thing, switches }, ctx),
+		),
 	});
 	// Reads only files by their full paths: its working folder is never used.
 	serveAgentsFilesList(host, new NodeExecutionEnv({ cwd: "/" }));

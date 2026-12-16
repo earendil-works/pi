@@ -15,7 +15,17 @@ import { BACKGROUND_CONTEXT as context, type PluginSourceKey, withCancel } from 
 import { type PluginSources, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
 import type { TestServer } from "@earendil-works/p4/v1/testing";
 import { symlinkName } from "../../src/plugin-sources/source.ts";
-import { folders, followed, gitRepository, listing, plugin, serveSources, staged, write } from "./sources-server.ts";
+import {
+	folders,
+	followed,
+	gitRepository,
+	listing,
+	plugin,
+	serveSources,
+	sourcesOf,
+	staged,
+	write,
+} from "./sources-server.ts";
 
 const { temp, clean } = folders();
 after(clean);
@@ -236,6 +246,22 @@ describe("the turn owns what it publishes", () => {
 		} finally {
 			watch?.detach();
 		}
+	});
+});
+
+describe("a record's revision", () => {
+	it("a stale removal never removes a new install of the same source", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.mine"));
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		const stale = { kind: "remove", source: first.source, revision: 1 } as const;
+		await sources.submit([stale], context);
+		const again = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "add", staged: again, turnOn: [] }], context);
+		assert.equal((await sources.submit([stale], context)).changes[0]?.outcome.kind, "refused");
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [first.link]);
 	});
 });
 
@@ -502,5 +528,107 @@ describe("a failed flip", () => {
 		);
 		assert.deepEqual(result.changes[0]?.outcome, { kind: "retried", artifact: null });
 		assert.deepEqual(result.rollout, { kind: "applied", record: null });
+	});
+});
+
+describe("a folder source's identity", () => {
+	it("a folder reached through a symlinked path is requested, keyed, listed and linked by its real path", async () => {
+		const real = await temp();
+		await write(real, plugin("ana.mine"));
+		const alias = join(await temp(), "alias");
+		await symlink(real, alias);
+		const { server, sources } = await serve();
+		const key = `dir:${real}` as PluginSourceKey;
+		assert.deepEqual(sources.request(alias, undefined), { kind: "request", source: key, label: real, request: key });
+		const first = staged(await sources.stage(`dir:${alias}`, undefined, context));
+		assert.deepEqual([first.source, first.request], [key, key]);
+		const result = await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		assert.equal(result.changes[0]?.outcome.kind, "installed");
+		const list = await listing(sources);
+		assert.deepEqual(
+			list.sources.map((row) => [row.source, row.case, row.revision]),
+			[[key, "current", 1]],
+		);
+		t = await server.restart(context);
+		const [row] = (await listing(await sourcesOf(t))).sources;
+		assert.deepEqual([row?.source, row?.case], [key, "current"]);
+		assert.equal(await readlink(join(t.dataDir, "plugin-sources", first.link)), real);
+	});
+
+	it("a pi.json entry written through a symlinked path is keyed by the real path", async () => {
+		const real = await temp();
+		await write(real, plugin("ana.mine"));
+		const alias = join(await temp(), "alias");
+		await symlink(real, alias);
+		const { server, sources } = await serve();
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { sources: [alias] } }));
+		const key = `dir:${real}` as PluginSourceKey;
+		const list = await listing(sources, (each) => each.sources.length > 0);
+		assert.deepEqual(
+			list.sources.map((row) => [row.source, row.request, row.layer]),
+			[[key, key, "file"]],
+		);
+	});
+
+	it("a folder changed after its preview is refused at the turn: look it up again", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.mine"));
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		await write(folder, plugin("ana.other"));
+		const result = await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		assert.match(
+			result.changes[0]?.outcome.kind === "refused" ? result.changes[0].outcome.why : "",
+			/folder changed/,
+		);
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
+	});
+});
+
+describe("reports and marks", () => {
+	/** `server`'s report of pi.json now (every declared reporter heard, or the wait's bound). */
+	async function piReport(server: TestServer) {
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const report = (await config.reports(context)).find((each) => each.name === "pi.json");
+		assert.ok(report !== undefined, "pi.json is reported");
+		return report;
+	}
+
+	it("a followed pi.json entry is reported applied by the plugin sources, a reporter pi.json declares", async () => {
+		const { server } = await listedInFile();
+		const report = await piReport(server);
+		assert.deepEqual(report.pending, []);
+		// The report shows the entry where pi.json's display shows its part (`/plugins/sources`).
+		const entry = report.entries.find((each) => each.reporter === "pi.plugin-sources");
+		assert.deepEqual([entry?.at, entry?.status], ["/plugins/sources", "applied"]);
+	});
+
+	it("an entry whose staging failed is reported not applied, under the generation then", async () => {
+		const empty = await temp();
+		const { server, sources } = await serve();
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { sources: [empty] } }));
+		await (await server.host.registry(ServerRuntime, context)).value.config.reconcile(context);
+		assert.equal((await sources.stage(empty, undefined, context)).kind, "refused");
+		const entry = (await piReport(server)).entries.find((each) => each.reporter === "pi.plugin-sources");
+		assert.deepEqual(
+			[entry?.status, entry?.text],
+			["not-applied", `${empty}: holds no plugin (no package.json or facet file at its top or in src/)`],
+		);
+	});
+
+	it("a folder source whose dependencies changed is listed so once Chord marks it, with no change of the source", async () => {
+		const folder = await temp();
+		await write(folder, { ...plugin("ana.deps"), "package.json": "{}" });
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		// Restarted: Chord counts the folder's package as installed as found.
+		t = await server.restart(context);
+		const restarted = await sourcesOf(t);
+		await listing(restarted);
+		await writeFile(join(folder, "package.json"), JSON.stringify({ dependencies: { "left-pad": "1.3.0" } }));
+		await t.apply(context);
+		const [row] = (await listing(restarted, (list) => list.sources[0]?.state.kind === "deps_changed")).sources;
+		assert.equal(row?.state.kind, "deps_changed");
 	});
 });

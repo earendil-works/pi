@@ -12,7 +12,9 @@
 #            refuses to build without.
 #   release  the checkout installed with model data, the daemons in packages/env/bin/ with mode 755 again (artifacts
 #            lose it), then release:p4:local, which builds p4 and the workspace packages it ships, installs the tarballs
-#            in a temporary folder and runs the release test against it.
+#            in a temporary folder and runs the release test against it, its device policy case included
+#            (`P4_RELEASE_ETC_PI=1`: the runner's passwordless sudo writes a bad /etc/pi/pi.json for that case alone and
+#            the case removes it; a step after the test removes /etc/pi again whatever happened).
 #
 # No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is p4's choice
 # later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
@@ -98,9 +100,19 @@ jobs:
       - name: Make the daemons executable
         run: chmod -R 755 packages/env/bin
 
-      # The release goes outside the repository, which release-local.ts requires; it fails when the test does.
+      # The release goes outside the repository, which release-local.ts requires; it fails when the test does. The
+      # device policy case writes /etc/pi as root (it refuses a runner that has one); bounded inside the job's 30 minutes.
       - name: Build, install and test the release
+        timeout-minutes: 25
+        env:
+          P4_RELEASE_ETC_PI: "1"
         run: npm run release:p4:local -- --out "$RUNNER_TEMP/p4-release"
+
+      # The device policy folder that case made, gone also when the test failed or timed out mid-case.
+      - name: Remove /etc/pi
+        if: ${{ always() }}
+        timeout-minutes: 1
+        run: sudo -n rm -rf /etc/pi
 
       # The tarball the test installed, as it is: what an npm release of p4 publishes (build-binaries.yml).
       - name: Keep p4's tarball

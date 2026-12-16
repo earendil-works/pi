@@ -75,7 +75,7 @@ describe("useKeyMatch and useCommandKeys", () => {
 		page!.render(<Hooks />);
 		await waitFor(() => assert.ok(answers.match.length >= 2));
 		assert.ok(answers.match.at(-1) === isSend, "the same function while the keys stay");
-		rules!.set({ pi: new Map(), person: new Map([[Send.id, { add: ["alt+enter"] }]]) });
+		rules!.set({ admin: new Map(), pi: new Map(), person: new Map([[Send.id, { add: ["alt+enter"] }]]) });
 		await waitFor(() => assert.equal(document.querySelector("[data-keys]")?.getAttribute("data-keys"), "⇧⌘T|null"));
 		const next = answers.match.at(-1)!;
 		assert.ok(next !== isSend, "a new function once Send's keys changed");

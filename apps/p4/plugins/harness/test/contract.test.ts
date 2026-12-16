@@ -142,7 +142,7 @@ describe("an input's draft", () => {
 /** A thing mention expanded to three blocks, at the start of the said text. */
 const IDEAS: ExpandedMention = {
 	mention: {
-		type: "pi.notes.notes",
+		type: "pi.markdown-documents.document",
 		subject: { workspace: "w1", thing: "t1" },
 		label: "Ideas",
 		at: 0,
@@ -150,7 +150,7 @@ const IDEAS: ExpandedMention = {
 		outcome: "expanded",
 	} as ExpandedMention["mention"],
 	content: [
-		{ type: "text", text: '<mention n="1" type="pi__notes__notes" label="Ideas">' },
+		{ type: "text", text: '<mention n="1" type="pi__markdown_documents__document" label="Ideas">' },
 		{ type: "text", text: "- one" },
 		{ type: "text", text: "</mention>" },
 	],

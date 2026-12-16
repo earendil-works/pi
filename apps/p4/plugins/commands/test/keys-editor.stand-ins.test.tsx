@@ -30,7 +30,7 @@ import { fireEvent, waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { onPlatform } from "../../../test/platform.ts";
 import { KeysEditor } from "../keys-editor.tsx";
-import { type FileStatus, Keys, PiKeysFile, type StoredChanges } from "../own.ts";
+import { Keys, type KeysLayerStatus, PiKeysFile, type StoredChanges } from "../own.ts";
 
 /** The test plugin's maker and its texts. */
 const tools = plugin("acme.tools");
@@ -51,11 +51,15 @@ const Save: Command = { id: tools.id("save"), title: toolMessages.message("save"
 /** What New terminal's handler ran. */
 const ran: string[] = [];
 
-/** The test plugin: its commands, its title, and the Pi's file giving Find Ctrl+F. */
+/** The test plugin: its commands, its title, the Pi's file giving Find Ctrl+F and the device policy's Save all Ctrl+S. */
 const toolsWeb = defineFacet((_host, self: FacetSelf) => {
 	for (const each of [NewTerminal, Clear, Find, Save]) command(self, each);
 	pluginTitle(self, { plugin: tools.name, title: toolMessages.message("plugin"), icon: ShapesIcon });
-	self.contribute(KeyRules, { pi: new Map([[Find.id, { add: ["mod+f"] }]]), person: new Map() });
+	self.contribute(KeyRules, {
+		admin: new Map([[Save.id, { add: ["mod+s"] }]]),
+		pi: new Map([[Find.id, { add: ["mod+f"] }]]),
+		person: new Map(),
+	});
 	self.contribute(Translations, toolMessages.translations);
 });
 
@@ -100,13 +104,11 @@ class Slow extends File {
 
 let page: PageStandIns | undefined;
 
-/** The Pi's file as its owners see it: at `path`, standing as `status`. */
-function piFile(status: FileStatus): StandIn {
+/** The files as their owners see them: the Pi's layer standing as `pi`, the device policy's as `admin`. */
+function piFile(pi: KeysLayerStatus, admin: KeysLayerStatus = { kind: "absent" }): StandIn {
 	return {
 		serve: (host) =>
-			host.serve(PiKeysFile, () => ({ path: constant("/pi/keybindings.json"), status: constant(status) }), {
-				admit: () => constant(allow({})),
-			}),
+			host.serve(PiKeysFile, () => ({ layers: constant({ admin, pi }) }), { admit: () => constant(allow({})) }),
 	};
 }
 
@@ -211,26 +213,39 @@ describe("the keys editor", () => {
 			"the person's key first, the default after; the shared key says where else",
 		);
 		assert.ok(rowOf(Find.id).startsWith("FindCtrl+FFrom this Pi"), rowOf(Find.id));
-		assert.ok(rowOf(Save.id).startsWith("Save allNo key"), rowOf(Save.id));
+		assert.ok(rowOf(Save.id).startsWith("Save allCtrl+SFrom device policy"), rowOf(Save.id));
 		assert.ok(rowOf("acme.gone.cmd").startsWith("acme.gone.cmdReset"), rowOf("acme.gone.cmd"));
 		const acme = groups().find(([heading]) => heading === "Acme tools");
 		assert.deepEqual(acme?.[1], [Clear.id, Find.id, NewTerminal.id, Save.id], "the plugin's commands, by title");
 		assert.deepEqual(groups().at(-1), ["Not declared by any plugin", ["acme.gone.cmd"]], "an unknown entry last");
 	});
 
-	it("tells an owner how the Pi's file stands: broken, or entries skipped", async () => {
-		await opened({}, DESKTOP, [piFile({ kind: "broken", error: "not JSON", lastGood: true })]);
+	it("tells an owner a file that can't be read, and whether its last good keys apply", async () => {
+		const unreadable: KeysLayerStatus = {
+			kind: "unreadable",
+			paths: ["/pi/keybindings.json"],
+			problems: ["not valid JSON at line 1, column 2"],
+			held: true,
+		};
+		await opened({}, DESKTOP, [piFile(unreadable)]);
 		await listsCommands();
 		await waitFor(() =>
 			assert.equal(
 				found("[data-keys-editor] [data-error-line]").textContent,
-				"This Pi's /pi/keybindings.json can't be read: not JSON. Its last good content is in effect.",
+				"/pi/keybindings.json can't be read: not valid JSON at line 1, column 2. Its last good keys are in effect.",
 			),
 		);
 	});
 
-	it("tells an owner the Pi's file's entries it skips", async () => {
-		await opened({}, DESKTOP, [piFile({ kind: "read", skipped: { [Save.id]: "no key" } })]);
+	it("tells an owner the entries a file skips, the device policy's too", async () => {
+		const pi: KeysLayerStatus = {
+			kind: "read",
+			paths: ["/pi/keybindings.json"],
+			kept: false,
+			skipped: { [Save.id]: "no key" },
+		};
+		const admin: KeysLayerStatus = { kind: "read", paths: ["/etc/pi/keybindings.json"], kept: false, skipped: {} };
+		await opened({}, DESKTOP, [piFile(pi, admin)]);
 		await listsCommands();
 		await waitFor(() =>
 			assert.equal(

@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE } from "./share-page.ts";
@@ -18,9 +18,9 @@ describe("a place's Settings face hosted", { skip: BROWSER_SKIP }, () => {
 	it("Inherit things off leaves out the rows from above; on, brings them back", async () => {
 		const w = await pageWorld({ as: "owner", plugins: [THINGS_PROBE] });
 		try {
-			const notes = await w.thing("Pi notes", { kind: NotesKind.name, workspace: w.pi });
+			const piPlan = await w.thing("Pi plan", { kind: DocumentKind.name, workspace: w.pi });
 			await w.probe("settings-hosted");
-			const row = `[data-things-row="${notes}"]`;
+			const row = `[data-things-row="${piPlan}"]`;
 			const toggle = "[data-things-shows-things]";
 			await w.shows(`${FACE} [data-things-list] ${row} [data-things-from="${w.pi}"]`);
 			await press(w, toggle);

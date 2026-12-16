@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE, inPi, renameIn } from "./share-page.ts";
@@ -22,7 +22,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		it(`a thing here: its row opens its Settings face; its ⋯'s sheet renames it in place, offers Move…, opens it, deletes it after asking (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const plan = await w.thing("Plan", { kind: NotesKind.name });
+				const plan = await w.thing("Plan", { kind: DocumentKind.name });
 				const sheet = `[data-things-thing-sheet="${plan}"]`;
 				const row = `${FACE} [data-things-list] [data-things-row="${plan}"]`;
 				const more = `${row} ~ [data-things-row-more="${plan}"]`;
@@ -59,7 +59,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await inPi(w);
-				const up = await w.thing("Groceries", { kind: NotesKind.name, workspace: w.pi });
+				const up = await w.thing("Groceries", { kind: DocumentKind.name, workspace: w.pi });
 				const sheet = `[data-things-thing-sheet="${up}"]`;
 				const row = `${FACE} [data-things-list] [data-things-row="${up}"]`;
 				await w.probe("settings");

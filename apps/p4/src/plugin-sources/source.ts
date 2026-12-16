@@ -3,6 +3,7 @@
 // name of its symlink in the sources root.
 
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
@@ -168,6 +169,23 @@ const RESERVED_TEMP = /^\.(?:npm|git|dir)-[a-z0-9-]*-[a-z2-7]{13}\.[^./\\]+\.tmp
 /** Whether `name` is in the namespace reserved for source symlinks (and their temporary links). */
 export function reservedSourceName(name: string): boolean {
 	return RESERVED.test(name) || RESERVED_TEMP.test(name);
+}
+
+/**
+ * `spec` placed on this machine: a folder source at its real path (what its key, request and label are made of), a
+ * folder that isn't there at its written absolute path (listed missing until it comes back); any other as it is.
+ * Synchronous, one `realpath` call: a `pi.json` generation's entries are placed as it is taken, so the list never trails
+ * the generation it is judged by.
+ */
+export function placeSource(spec: SourceSpec): SourceSpec {
+	if (spec.kind !== "dir") return spec;
+	try {
+		return { kind: "dir", path: realpathSync.native(spec.path) };
+	} catch (error) {
+		// Only a folder that isn't there keeps its written path; any other failure to look says nothing of it.
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return spec;
+		throw error;
+	}
 }
 
 /**

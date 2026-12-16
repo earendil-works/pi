@@ -17,7 +17,7 @@ import {
 	type ShareRow,
 	sessionOf,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import type {
@@ -34,7 +34,7 @@ import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 const lab = ids.workspace("lab");
 const chat = ids.workspace("chat");
-const board = ids.thing("board", NotesKind);
+const board = ids.thing("board", DocumentKind);
 const anna = { kind: "person", person: ANNA } as const;
 const kim = { kind: "person", person: ids.person("kim") } as const;
 const leo = { kind: "person", person: ids.person("leo") } as const;
@@ -232,7 +232,7 @@ describe("Share on stand-ins (desktop)", () => {
 				things: [
 					{
 						thing: board,
-						kind: NotesKind.name,
+						kind: DocumentKind.name,
 						name: "Board",
 						ticks: ["read"],
 						shares: true,
@@ -241,8 +241,8 @@ describe("Share on stand-ins (desktop)", () => {
 				],
 				children: [{ workspace: chat, kind: SessionWorkspace.name, name: "Chat" }],
 			}),
-			kinds: [NotesKind],
-			builtIns: ["notes", "mentions", "transcript", "preferences"],
+			kinds: [DocumentKind],
+			builtIns: ["markdown-documents", "mentions", "transcript", "preferences"],
 			workspaceKinds: [SessionWorkspace],
 			people: [piPerson(anna, "Anna"), piPerson(kim, "Kim"), piPerson(leo, "Leo")],
 			groups: [{ info: { group: crew.group, name: "Crew", managedBy: { kind: "people" } }, members: [] }],

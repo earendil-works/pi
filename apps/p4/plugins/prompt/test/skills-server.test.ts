@@ -2,7 +2,8 @@
 // beside the things plugin's): made by people at Editor, by agents only at Admin; Pi's one, seeded by the plugin with
 // both switches on; who gets what by rung (a Viewer and the session's own agents Read, giving the switches; Edit adds
 // `set`, a person's at Editor); a make's input setting the switches given; a switch turned reaching every holder live,
-// the other kept; the switches gone with a nearer thing, and kept on disk.
+// the other kept; the switches gone with a nearer thing, and kept on disk. Pi's switches from the files
+// (`policy.value`): read as stored, a write of one answered and the other kept.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -17,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, within } from "@earendil-works/p4/v1/testing";
+import { valueHooksOf } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { type SkillsId, SkillsKind } from "../contract.ts";
@@ -155,5 +157,15 @@ describe("the skills switches", () => {
 			await holders.release();
 		}
 		assert.deepEqual(await stored(skills), { user: false, project: true });
+	});
+});
+
+describe("Pi's skills switches from the files", () => {
+	it("read as stored; a write of one answers it and keeps the other", async () => {
+		const skills = await pis();
+		const hooks = await valueHooksOf(n.host, SkillsKind.name);
+		assert.deepEqual(await hooks.read(skills), { user: true, project: true });
+		assert.deepEqual(await hooks.apply(skills, { project: false }), { project: { kind: "written" } });
+		assert.deepEqual(await hooks.read(skills), { user: true, project: false });
 	});
 });

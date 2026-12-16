@@ -95,9 +95,11 @@ export const catalog = {
 		checkSchema: (problem: string) => `Kein Anbietereintrag in pis Format: ${problem}`,
 		checkOauthIgnored: "OAuth-Anmeldungen geschehen in der App: oauth wird nicht übernommen.",
 		checkAppKeys: "Den Schlüssel setzt Anmelden, Header ihre eigenen Zeilen: nicht die Konfiguration.",
-		checkAdminKey:
-			"Ein Schlüssel in einer Datei, die jeder Benutzer dieses Rechners lesen kann: melde dich stattdessen in der App an.",
+		checkAdminLiteral:
+			'Ein Schlüssel in einer Datei, die jeder Benutzer dieses Rechners lesen kann: nimm stattdessen "$NAME" oder "!befehl".',
 		checkModelTwice: (model: string) => `Das Modell ${model} steht zweimal da.`,
+		checkModelHeaders:
+			"Die Header eines Modells nehmen nur feste Werte: eine Variable oder ein Befehl gehört zum Anbieter.",
 		checkRadiusRoute: "Radius' Adresse kommt mit seiner Anmeldung: baseUrl und api lassen sich nicht setzen.",
 		checkEmpty: 'Gib "baseUrl", "headers", "compat", "modelOverrides", "models", "apiKey" oder "authHeader" an.',
 		checkModelApi: (model: string) => `Modell ${model}: an diese API kann pi hier nicht senden.`,
@@ -112,19 +114,23 @@ export const catalog = {
 			"Die Modelle dieses Endpunkts sind die seiner Konfiguration: füge sie in seinen Einstellungen hinzu.",
 		composeNoApi: (model: string) => `Modell ${model}: keine "api", weder beim Anbieter noch beim Modell.`,
 		composeNoAddress: (model: string) => `Modell ${model}: keine "baseUrl", weder beim Anbieter noch beim Modell.`,
-		valueUnsupported:
-			'Variablen ("$NAME") und Befehle ("!befehl") werden nicht unterstützt: gib den Wert selbst ein.',
-		keyUnsupported:
-			'Sein Schlüssel ist eine Variable ("$NAME") oder ein Befehl ("!befehl"), die nicht unterstützt werden: melde dich mit dem Schlüssel erneut an.',
-		headerUnsupported: (header: string) =>
-			`Header ${header} ist eine Variable ("$NAME") oder ein Befehl ("!befehl"), die nicht unterstützt werden: setze seinen Wert selbst.`,
+		keyMissing: (names: string) => `Sein Schlüssel liest ${names}, das in der Login-Shell nicht gesetzt ist.`,
+		keyFailed: "Sein Schlüsselbefehl ist fehlgeschlagen.",
+		keyStopped: "Die Variablen der Login-Shell können gerade nicht gelesen werden.",
+		headerMissing: (header: string, names: string) =>
+			`Header ${header} liest ${names}, das in der Login-Shell nicht gesetzt ist.`,
+		headerFailed: (header: string) => `Der Befehl von Header ${header} ist fehlgeschlagen.`,
 		keySlow: "Sein Schlüssel hat zu lange gebraucht.",
 		configStale: "Die Konfiguration dieses Modells hat sich inzwischen geändert. Versuch es noch einmal.",
 		keySwitched: "Sein Schlüssel hat sich während der Anfrage geändert. Versuch es noch einmal.",
 		addressChanged: "Melde dich erneut an: seine Adresse hat sich geändert.",
+		keyNotEnough: "Dieser Anbieter braucht mehr als einen Schlüssel: melde dich in der App an.",
 		authHeaderNoKey: "Der Bearer-Header braucht einen Schlüssel.",
 		ownersOnly:
 			"Nur ein Besitzer ändert diesen Anbieter: sein Schlüssel oder ein Header liest eine Variable oder führt einen Befehl aus.",
+		headerReference: "Nur ein Besitzer setzt eine Variable oder einen Befehl, unter Schlüssel.",
+		keyValueLiteral:
+			"Ein Schlüsselwert liest eine Variable oder führt einen Befehl aus: gib einen Schlüssel über Anmelden ein.",
 		changedMeanwhile: "Inzwischen geändert: neu laden.",
 		checkModelId: (model: string) => `Die ID des Modells muss ${model} sein.`,
 		configNoLongerFits: "Seine Konfiguration passt nicht mehr: bearbeite sie als JSON.",

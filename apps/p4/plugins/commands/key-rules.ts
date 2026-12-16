@@ -1,8 +1,8 @@
 // The key changes in effect on the page (target §21, "Commands and keys"): the commands plugin's contribution to the
-// base's `KeyRules`, the Pi's `keybindings.json` (`PiKeys`, from the server) and the person's preference
-// `pi.commands.keys`, each per command id. Both are followed live while the page runs; the base applies them layer by
-// layer (the plugins' defaults, the Pi's, the person's). Until they first answer, none: the defaults alone. A side that
-// didn't change keeps its map, so a change of one never rebuilds the other.
+// base's `KeyRules`, the device policy's and the Pi's `keybindings.json` (`PiKeys`, from the server) and the person's
+// preference `pi.commands.keys`, each per command id. All are followed live while the page runs; the base applies them
+// layer by layer (the plugins' defaults, the device policy's, the Pi's, the person's). Until they first answer, none:
+// the defaults alone. A side that didn't change keeps its map, so a change of one never rebuilds the others.
 
 import { contribute, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
@@ -20,8 +20,10 @@ export function contributeKeyRules(host: FacetHost<P4Principal>): void {
 			const [mine, file] = await Promise.all([ctx.get(MyPreferences, { key: Keys.name }), ctx.get(PiKeys, {})]);
 			const person = await mine.current.watch(ctx);
 			const pi = await file.keys.watch(ctx);
+			const admin = await file.admin.watch(ctx);
 			ctx.abortSignal?.throwIfAborted();
 			let now: KeyRulesValue = {
+				admin: changesOf(admin.value),
 				pi: changesOf(pi.value),
 				person: changesOf(readPreferenceValue(Keys, person.value)),
 			};
@@ -36,14 +38,19 @@ export function contributeKeyRules(host: FacetHost<P4Principal>): void {
 				now = { ...now, pi: changesOf(call.value) };
 				rules.set(now);
 			});
-			const end = await Promise.race([person.closed, pi.closed]);
+			admin.start(async (call) => {
+				if (call.kind !== "value") return;
+				now = { ...now, admin: changesOf(call.value) };
+				rules.set(now);
+			});
+			const end = await Promise.race([person.closed, pi.closed, admin.closed]);
 			if (end.kind === "failed" || end.kind === "listener_error") throw end.error;
 		});
 	});
 }
 
 /** No changes: the plugins' defaults alone. */
-const NO_RULES: KeyRulesValue = { pi: new Map(), person: new Map() };
+const NO_RULES: KeyRulesValue = { admin: new Map(), pi: new Map(), person: new Map() };
 
 /** `changes` by command id, as `KeyRules` takes them. */
 function changesOf(changes: StoredChanges): ReadonlyMap<string, KeyChange> {

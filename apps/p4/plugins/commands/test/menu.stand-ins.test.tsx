@@ -187,7 +187,7 @@ function DocSource({ query, purpose, scope, report }: SourceProps<{ readonly nam
 		report({
 			query,
 			items: [
-				{ key: "docs", subject: { name: "docs" }, label: "Docs", hint: "Notebook", score: 80 },
+				{ key: "docs", subject: { name: "docs" }, label: "Docs", hint: "Document", score: 80 },
 				{ key: "draft", subject: { name: "draft" }, label: "Draft", score: 90 },
 			],
 			done: true,

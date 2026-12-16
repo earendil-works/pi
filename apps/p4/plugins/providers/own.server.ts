@@ -64,19 +64,15 @@ export const Route = obj({
 export type Route = Static<typeof Route>;
 
 /**
- * Where a model provider's key comes from when no file declares one: Secrets (`secret`, a sign-in), an owner's
- * `"$NAME"` or `"!command"` key value (`config-value`: stored before such values were unsupported, refused at each
- * request), or nowhere (`none`).
+ * Where a model provider's key comes from when no file declares one: Secrets (`secret`, a sign-in or the login
+ * import's copy), an owner's `"$NAME"` or `"!command"` key value (`config-value`), or nowhere (`none`).
  */
 export const KeyFrom = oneOf("secret", "config-value", "none");
 
 /** Where a model provider's key comes from (see `KeyFrom`). */
 export type KeyFrom = Static<typeof KeyFrom>;
 
-/**
- * A configured header of an app-made configuration: a plain value, or an owner's `"$NAME"`/`"!command"` value (stored
- * before such values were unsupported, refused at each request).
- */
+/** A configured header of an app-made configuration: a plain value, or an owner's `"$NAME"`/`"!command"` value. */
 export const StoredHeader = obj({ name: str(), kind: oneOf("plain", "config-value"), value: str() });
 
 /** A configured header (see `StoredHeader`). */
@@ -176,16 +172,20 @@ export type LoginPlace = Static<typeof LoginPlace>;
  * and only here. Server code of this plugin only: it checks no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	// No logins following a variable and no owners' "$NAME"/"!command" values: no `notFollowed`, `following`,
-	// `keyChanged`, `setNotFollowed`, `keyValues`, `withValues`, `setKeyValue` or `setHeaderValue`, no row `source`; a
-	// request's problem is an unsupported value.
+	// No logins following a variable: no `notFollowed`, `following`, `keyChanged` or `setNotFollowed`, no row `source`.
 	version: 14,
 	params: {},
 	members: {
-		/** Model provider `provider`'s row (`one`), without its Secrets token or key value's text. */
-		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }) }),
-		/** Model provider `provider`'s app-made configuration (`one`), as stored (`StoredConfig`). */
-		configs: queries(StoredConfig, { one: obj({ provider: ProviderId }) }),
+		/**
+		 * Model provider `provider`'s row (`one`) and the rows whose key is an owner's key value, by provider (`keyValues`,
+		 * read whole), each without its Secrets token or key value's text.
+		 */
+		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }), keyValues: obj({}) }),
+		/**
+		 * App-made configurations: model provider `provider`'s (`one`), and those with an owner's header value
+		 * (`withValues`, index `by_values`), each as stored (`StoredConfig`).
+		 */
+		configs: queries(StoredConfig, { one: obj({ provider: ProviderId }), withValues: obj({}) }),
 		/**
 		 * The configuration setters (Configure): each changes model provider `provider`'s app-made configuration, checked
 		 * whole (`checkConfig`) before it commits, and answers it as committed (its revision new). `owner`: whether the
@@ -194,10 +194,7 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		 * model's `baseUrl` or `api`) clears a stored credential: it was signed in for another destination.
 		 */
 		setConnection: method(obj({ provider: ProviderId, owner: bool(), patch: ConnectionPatch }), StoredConfig),
-		/**
-		 * A plain header (`value` as typed; `null` removes the header). A `"$NAME"` or `"!command"` value is refused
-		 * (`pi.providers.value-unsupported`): Pi reads no variable and runs no command for a header.
-		 */
+		/** A plain header (`value` as typed, never parsed; `null` removes the header). */
 		setHeader: method(
 			obj({ provider: ProviderId, owner: bool(), name: HeaderName, value: union([str({ max: 8000 }), nul()]) }),
 			StoredConfig,
@@ -218,9 +215,35 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 			StoredConfig,
 		),
 		/**
-		 * What kept the last request of model provider `provider` (its stored key or a header an unsupported value), by
-		 * provider, with the configuration revision it was met at (in memory: a change of its key, a sign-in or another
-		 * configuration drops it). Never a value.
+		 * An owner's `"$NAME"`/`"!command"` key (its text), while the configuration is still at `revision`: the key from
+		 * now on, the stored credential removed (one key per provider). Owners only (the caller checks).
+		 */
+		setKeyValue: method(
+			obj({ provider: ProviderId, keyValue: str({ min: 1, max: 4000 }), revision: ConfigRevision }),
+			StoredConfig,
+		),
+		/**
+		 * An owner's `"$NAME"`/`"!command"` header value (its text; `null` removes the header), while the configuration
+		 * is still at `revision`; the selected key stays. Owners only (the caller checks).
+		 */
+		setHeaderValue: method(
+			obj({
+				provider: ProviderId,
+				name: HeaderName,
+				value: union([str({ min: 1, max: 4000 }), nul()]),
+				revision: ConfigRevision,
+			}),
+			StoredConfig,
+		),
+		/**
+		 * The owner's own values of model provider `provider`: its key value's text (none: its key is no owner's value)
+		 * and each owner's header value's text, by header. For `ProviderKeys` only (owners): never a stored secret.
+		 */
+		ownerValues: method(obj({ provider: ProviderId }), obj({ key: opt(str()), headers: map(str()) })),
+		/**
+		 * What went wrong when the last request resolved model provider `provider`'s key or a header, by provider, with
+		 * the configuration revision it was met at (in memory: a change of its key, a sign-in or another configuration
+		 * drops it, the next request that succeeds with the same inputs clears it). Never a value.
 		 */
 		problems: map(obj({ problem: KeyProblem, revision: ConfigRevision })),
 		/**
@@ -288,6 +311,20 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		 * provider with another credential is never chosen: a new one is made.
 		 */
 		placeOf: method(obj({ providerType: ProviderTypeId, credential: unknown(), among: arr(ProviderId) }), LoginPlace),
+	},
+});
+
+/**
+ * The login shell's variables the model providers' keys and headers read, as last read (`provider-variables.ts`):
+ * those of owners' key and header values. `read` answers `names`' values now (`values`,
+ * memory only), the ones unset or empty (`missing`) and the ones whose changes can't be read now (`stopped`), waiting
+ * while one was not read yet since it was named, until the caller's context ends. Server code of this plugin only.
+ */
+export const ProviderVariables = providersPlugin.local("provider-variables", {
+	version: 1,
+	params: {},
+	members: {
+		read: method(obj({ names: arr(str()) }), obj({ values: map(str()), missing: arr(str()), stopped: arr(str()) })),
 	},
 });
 

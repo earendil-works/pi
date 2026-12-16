@@ -37,9 +37,19 @@ export type ConfigFileOptions<S extends Schema, A extends Schema> = {
 	readonly adminSchema?: A;
 	/** What may be shown, by JSON pointer pattern; required: nothing else is ever shown. */
 	readonly display: ConfigDisplay;
-	/** The reporters (`<plugin>Plugin.id(short)`) whose report for a generation `p4 config check` waits for. */
+	/**
+	 * The reporters (`<plugin>Plugin.id(short)`) whose report for a generation `p4 config check` waits for; a plugin's
+	 * reporters report from a running server only.
+	 */
 	readonly reporters: readonly string[];
 };
+
+/**
+ * A reporter of a file and who reports it: the base wherever the file is read (`p4 config check` with no server
+ * too), or only a running server (a plugin's object, the things store, the plugin sources), which an offline check
+ * leaves unchecked.
+ */
+export type ConfigReporter = { readonly id: string; readonly by: "base" | "server" };
 
 /** What the base adds to a source's checked value (`pi.json`'s own rules): the value, or why it is refused. */
 export type Refined =
@@ -66,7 +76,7 @@ export type ErasedConfigFile = {
 	readonly schema: Schema;
 	readonly adminSchema: Schema;
 	readonly display: ConfigDisplay;
-	readonly reporters: readonly string[];
+	readonly reporters: readonly ConfigReporter[];
 	/** The base's own rules (`pi.json`'s); plugins' files have none. */
 	readonly refine?: Refine;
 	/** Hints a device policy's unknown key gets, by pointer (`pi.json`'s). */
@@ -88,7 +98,11 @@ export type ConfigFileDef<T, A> = ConfigFileToken & { readonly [TYPES]: readonly
 export function defineConfigFile<S extends Schema, A extends Schema = S>(
 	options: ConfigFileOptions<S, A>,
 ): ConfigFileDef<Static<S>, Static<A>> {
-	return declaredFile({ ...options, adminSchema: options.adminSchema ?? options.schema });
+	return declaredFile({
+		...options,
+		adminSchema: options.adminSchema ?? options.schema,
+		reporters: options.reporters.map((id) => ({ id, by: "server" })),
+	});
 }
 
 /** A token for `file` (the base's `pi.json` with its own rules, a plugin's through `defineConfigFile`). */

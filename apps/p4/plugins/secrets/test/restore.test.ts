@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { restoreServerStore } from "../../../test/server-restore.ts";
@@ -31,7 +31,7 @@ it("restores secrets only when the original vault key is separately restored", a
 			const things = await thingsStore(server.host, context);
 			const thing = await things.make(
 				{
-					kind: NotesKind.name,
+					kind: DocumentKind.name,
 					workspace: things.pi,
 					name: "Backup owner",
 					input: {},

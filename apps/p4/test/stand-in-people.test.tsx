@@ -153,7 +153,7 @@ const TREE: StandInPlace = {
 			things: [
 				{
 					thing: plan,
-					kind: ids.kind("pi.notes.notes"),
+					kind: ids.kind("pi.markdown-documents.document"),
 					name: "Plan",
 					ticks: ["read"],
 					people: [shared(anna, "Anna")],

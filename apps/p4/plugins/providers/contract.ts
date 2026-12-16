@@ -93,37 +93,27 @@ export const ConnectionPatch = obj({
 export type ConnectionPatch = Static<typeof ConnectionPatch>;
 
 /**
- * What kept a request of a provider: its key or one of its headers (`header` its name) is an owner's `"$NAME"` or
- * `"!command"` value stored before such values were unsupported (`unsupported`). Never a value or a command's text.
+ * What went wrong when a request resolved a provider's key or one of its headers: in the key or a header (`header` its
+ * name), a variable missing (`variables` the names), a command that failed, or the login shell's variables not followed
+ * now (`stopped`). Never a value or a command's text.
  */
-export const KeyProblem = obj({ in: oneOf("key", "header"), header: opt(HeaderName), kind: oneOf("unsupported") });
+export const KeyProblem = obj({
+	in: oneOf("key", "header"),
+	header: opt(HeaderName),
+	kind: oneOf("missing", "failed", "stopped"),
+	variables: arr(str()),
+});
 
-/** What kept a request of a provider (see `KeyProblem`). */
+/** What went wrong when a request resolved a provider's key or one of its headers (see `KeyProblem`). */
 export type KeyProblem = Static<typeof KeyProblem>;
 
 /**
- * What kept the last request of a provider (`KeyProblem`; in memory, never stored; `null`: nothing).
+ * What went wrong when the last request resolved a provider's key or one of its headers (`KeyProblem`; in memory, never
+ * stored; `null`: nothing).
  */
 export const RequestProblem = union([nul(), KeyProblem]);
 
-/**
- * Version 8's `problem` (the built-in kinds', and the compatible kind's version 1): a variable missing, a command that
- * failed or the login shell's variables not followed now. Kept for their history.
- */
-const RequestProblemV8 = union([
-	nul(),
-	obj({
-		in: oneOf("key", "header"),
-		header: opt(HeaderName),
-		kind: oneOf("missing", "failed", "stopped"),
-		variables: arr(str()),
-	}),
-]);
-
-/** Version 8's `problem` (see `RequestProblemV8`). */
-export type RequestProblemV8 = Static<typeof RequestProblemV8>;
-
-/** What kept the last request of a provider (see `RequestProblem`). */
+/** What went wrong when the last request resolved a provider's key or headers (see `RequestProblem`). */
 export type RequestProblem = Static<typeof RequestProblem>;
 
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */
@@ -162,9 +152,8 @@ export type LoginSourceInfoV8 = Static<typeof LoginSourceInfoV8>;
 
 /**
  * Where a model provider's key comes from, as everyone let in on it sees it, never a value or a command's text: stored
- * (a sign-in in Secrets), an owner's key value stored before such values were unsupported (`config-value`, `where`
- * `app`; a file's, `file`: the variables it reads and whether it runs a command; refused at each request), or none (it
- * needs a sign-in).
+ * (a sign-in in Secrets), an owner's key value (`config-value`, `where` `app`; a file's, `file`: the variables it reads
+ * and whether it runs a command), or none (it needs a sign-in).
  */
 export const LoginSourceInfo = union([
 	obj({ kind: lit("stored") }),
@@ -531,8 +520,7 @@ const ModelProviderInputV3 = obj({ attempt: opt(AttemptId), source: opt(lit("rad
  * `ModelProviderV4` (`promptCache`, `setPromptCache`); version 8 implements `ModelProviderV5` (a request bound to its
  * model's definition) and is configurable (`CONFIG_STATE`: Configure and Sign in, the key's source with owners' key
  * values and none, the last request's `problem`), its make's sign-in optional for a provider kept from a file; version
- * 9 drops the login import's `env` source and has a request's problem an unsupported value (`problem`): no login
- * follows a variable, and Pi reads no variable and runs no command.
+ * 9 drops the login import's `env` source (no login follows a variable).
  */
 export function builtInModelProvider(providerType: string) {
 	return providersPlugin
@@ -555,7 +543,7 @@ export function builtInModelProvider(providerType: string) {
 			(e) =>
 				e
 					.state("source", LoginSourceInfoV8)
-					.addState("problem", RequestProblemV8)
+					.addState("problem", RequestProblem)
 					.addState("config", CONFIG_STATE.config)
 					.addMethod("model", obj({ model: ModelId }), ModelView)
 					.addMethod("setConnection", ConnectionPatch, ProviderConfigView)
@@ -568,7 +556,7 @@ export function builtInModelProvider(providerType: string) {
 					.addTick("signIn", { label: CONFIG_TICKS.signIn.label, gives: CONFIG_TICKS.signIn.gives }),
 			{ implements: ModelProviderV5, input: ModelProviderInputV8, for: CONFIG_FOR },
 		)
-		.evolve((e) => e.state("source", LoginSourceInfo).state("problem", RequestProblem));
+		.evolve((e) => e.state("source", LoginSourceInfo));
 }
 
 /** One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test). */
@@ -582,15 +570,15 @@ export const BUILT_IN_MODEL_PROVIDERS = BUILT_IN_PROVIDERS.map(({ providerType }
  * (no catalog), its key a typed one in Secrets or an owner's key value (a local server takes any key). Configurable as
  * the built-in kinds are (`CONFIG_STATE`); who sees its address: Configure only. A person makes one with its
  * connection (`api`, `baseUrl`, an http(s) address checked on the server) and a finished sign-in of its own flow (one
- * method, a typed key); one kept from a file (ERNDL-1422, planned) passes neither. Version 2 drops the `env` source
- * and has a request's problem an unsupported value, as the built-in kinds' version 9.
+ * method, a typed key); one kept from a file (ERNDL-1422, planned) passes neither. Version 2 drops the login import's
+ * `env` source, as the built-in kinds' version 9.
  */
 export const CompatibleKind = providersPlugin
 	.thing("compatible", {
 		implements: ModelProviderV5,
 		version: 1,
 		make: { atLeast: editor, for: "people" },
-		state: { source: LoginSourceInfoV8, problem: RequestProblemV8, ...CONFIG_STATE },
+		state: { source: LoginSourceInfoV8, problem: RequestProblem, ...CONFIG_STATE },
 		methods: CONFIG_METHODS,
 		ticks: CONFIG_TICKS,
 		input: obj({
@@ -598,7 +586,7 @@ export const CompatibleKind = providersPlugin
 			attempt: opt(AttemptId),
 		}),
 	})
-	.evolve((e) => e.state("source", LoginSourceInfo).state("problem", RequestProblem));
+	.evolve((e) => e.state("source", LoginSourceInfo));
 
 /**
  * The model provider kind of pi-ai's built-in provider `providerType` (its entry of `BUILT_IN_MODEL_PROVIDERS`, named

@@ -2,8 +2,8 @@
 // from the app: the open schema (an unknown field passes); pi's "must specify" rule for a file's built-in entry; Radius's
 // route never set; the compatible kind's API among the five and an address for every model, a file's listing at least
 // one model and an app-made one none yet; a built-in kind's custom model on its provider's own API or a compatible one;
-// the key, `oauth` and the provider's headers refused in the app's configuration; a "$NAME" or "!command" key or header
-// refused anywhere (Pi reads no variable and runs no command), any key in the admin's file; `oauth` in a file applied without it and said; a model listed twice; an entry's name.
+// the key, `oauth` and the provider's headers refused in the app's configuration; a literal key refused in the admin's
+// file; model headers plain only; `oauth` in a file applied without it and said; a model listed twice; an entry's name.
 // Every refusal is value-free: no sentinel from the configuration in it.
 
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: pi's `${NAME}` is a text the file holds, not a template.
@@ -39,7 +39,7 @@ describe("the schema", () => {
 describe("a file's entry", () => {
 	it("must say something (pi's rule), a built-in kind's", () => {
 		assert.equal(refusal(checkConfig(ANTHROPIC, {}, PI)), "checkEmpty");
-		assert.equal(checkConfig(ANTHROPIC, { apiKey: "sk-literal" }, PI).kind, "ok");
+		assert.equal(checkConfig(ANTHROPIC, { apiKey: "$ANTHROPIC_API_KEY" }, PI).kind, "ok");
 		assert.equal(checkConfig(ANTHROPIC, {}, APP).kind, "ok", "an app's configuration may be empty");
 	});
 
@@ -59,19 +59,11 @@ describe("a file's entry", () => {
 		);
 	});
 
-	it("takes a literal key from the Pi's file, none from the admin's, and never a variable or a command", () => {
+	it("takes a literal key from the Pi's file, a reference only from the admin's", () => {
 		assert.equal(checkConfig(ANTHROPIC, { apiKey: SENTINEL }, PI).kind, "ok");
-		assert.equal(refusal(checkConfig(ANTHROPIC, { apiKey: SENTINEL }, ADMIN)), "checkAdminKey");
-		for (const from of [PI, ADMIN]) {
-			for (const apiKey of ["!cat /run/key", "${KEY}", "$KEY"]) {
-				assert.equal(refusal(checkConfig(ANTHROPIC, { apiKey }, from)), "valueUnsupported", apiKey);
-			}
-			assert.equal(
-				refusal(checkConfig(ANTHROPIC, { headers: { "x-a": "Bearer $TOKEN" } }, from)),
-				"valueUnsupported",
-				"a provider's header",
-			);
-		}
+		assert.equal(refusal(checkConfig(ANTHROPIC, { apiKey: SENTINEL }, ADMIN)), "checkAdminLiteral");
+		assert.equal(checkConfig(ANTHROPIC, { apiKey: "!cat /run/key" }, ADMIN).kind, "ok");
+		assert.equal(checkConfig(ANTHROPIC, { apiKey: "${KEY}" }, ADMIN).kind, "ok");
 	});
 });
 
@@ -88,15 +80,15 @@ describe("the app's configuration", () => {
 });
 
 describe("model headers", () => {
-	it("take plain values only, in models and overrides, from a file and the app: never a variable or a command", () => {
+	it("take plain values only, in models and overrides, from a file and the app", () => {
 		for (const from of [PI, APP]) {
 			assert.equal(
 				refusal(checkConfig(ANTHROPIC, { modelOverrides: { m: { headers: { "x-a": "$TOKEN" } } } }, from)),
-				"valueUnsupported",
+				"checkModelHeaders",
 			);
 			assert.equal(
 				refusal(checkConfig(ANTHROPIC, { models: [{ id: "m", headers: { "x-a": "!pass x" } }] }, from)),
-				"valueUnsupported",
+				"checkModelHeaders",
 			);
 			assert.equal(
 				checkConfig(ANTHROPIC, { modelOverrides: { m: { headers: { "x-a": "$$5" } } } }, from).kind,

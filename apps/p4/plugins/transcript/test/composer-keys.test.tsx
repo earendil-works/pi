@@ -20,6 +20,7 @@ const pi = ids.workspace("pi");
 /** Anna's changes: Send on Ctrl+Enter in place of Enter, Stop on Ctrl+. in place of Escape. */
 const annaKeys = defineFacet((_host, self: FacetSelf) => {
 	self.contribute(KeyRules, {
+		admin: new Map(),
 		pi: new Map(),
 		person: new Map([
 			["pi.transcript.send", { add: ["mod+enter"], remove: ["enter"] }],

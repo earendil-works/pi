@@ -873,7 +873,7 @@ export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 // rc-team/hub-app.tsx
 import { HostedView, type Target, type ViewRoute } from "@earendil-works/p4/v1/web";
 
-/** The focus's own view by the order (a team's board, a notebook's view), hosted; its Settings face if it has none. */
+/** The focus's own view by the order (a team's board, a document's view), hosted; its Settings face if it has none. */
 function Focused({ target, route }: { readonly target: Target; readonly route: ViewRoute<HubMode> }) {
   return (
     <HostedView
@@ -1220,26 +1220,26 @@ server](#i-want-to-test-against-a-real-server-with-a-model); commands: [`testing
 // rc-ops/setup.ts
 import { type Context, type FolderPath, type PersonId, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
-import { type NotebookId, NotesKind } from "@earendil-works/p4/v1/notes";
+import { type DocumentId, DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
 
-/** Makes the project "Home" below Pi for person `owner`, working in `folder`, with the notebook "Groceries"; their ids. */
+/** Makes the project "Home" below Pi for person `owner`, working in `folder`, with the document "Groceries"; their ids. */
 export async function setUpHome(
   things: Reference<typeof Things>,
   { owner, folder }: { owner: PersonId; folder: FolderPath },
   ctx: Context,
-): Promise<{ readonly home: WorkspaceId; readonly notebook: NotebookId }> {
+): Promise<{ readonly home: WorkspaceId; readonly document: DocumentId }> {
   const pi = await things.pi({}, ctx);
   const by = { kind: "person", person: owner } as const; // made for them: their maker's row makes them its Admin
   const input = { folder }; // the project's sessions start there, on this device
   const { workspace: home } = await makeWorkspace(things, Project, { workspace: pi, name: "Home", input, by }, ctx);
-  const { thing: notebook } = await makeThing(
+  const { thing: document } = await makeThing(
     things,
-    NotesKind,
+    DocumentKind,
     { workspace: home, name: "Groceries", input: {}, by },
     ctx,
   );
-  return { home, notebook };
+  return { home, document };
 }
 ```
 
@@ -1291,30 +1291,30 @@ On the page a person makes as themselves: `useMakeIn()` answers `makeIn(workspac
 same checks as the add dialog. Offer it only while the workspace's `makes` offers the kind.
 
 ```tsx
-// rc-team/new-notebook.tsx
+// rc-team/new-document.tsx
 import { mayMake, type WorkspaceId } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { useWorkspace } from "@earendil-works/p4/v1/web";
 
 /** What the button reads of the workspace: what the reader may make there. */
 const MAKES = ["makes"] as const;
 
-export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) {
+export function NewDocument({ workspace }: { readonly workspace: WorkspaceId }) {
   const hold = useWorkspace(workspace, MAKES);
-  if (hold.kind !== "ready" || !mayMake(hold.held.data.makes, NotesKind)) return null;
+  if (hold.kind !== "ready" || !mayMake(hold.held.data.makes, DocumentKind)) return null;
   // The sheet's owner is mounted only while the make is offered: losing it unmounts the owner, and its open sheet
   // leaves its history entry with it.
-  return <NewNotebookSheet workspace={workspace} />;
+  return <NewDocumentSheet workspace={workspace} />;
 }
 ```
 
 - `mayMake(makes, Kind)` decides the button; the commit checks again.
-- The sheet's Make runs `makeIn` through `useAction`, then moves to the new notebook with `useLinks().open({ kind:
+- The sheet's Make runs `makeIn` through `useAction`, then moves to the new document with `useLinks().open({ kind:
   "thing", workspace, thing })`: the page navigates, a host showing targets in its own parts shows it its way.
 - The form is a component inside the open sheet: each opening starts with no name and no old refusal, and a make that
   answers after its sheet closed (Back) checks it is still shown before it moves or closes anything, so it never acts
   on a sheet opened since. The make itself commits either way (test: `rc-team/test/team-page.test.tsx`, "New
-  notebook").
+  document").
 - A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input })`; what it starts with is
   its kind's `making`'s.
 - The built-in "+ New" is the add sheet, `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`opens`:
@@ -1352,20 +1352,20 @@ describe("people", () => {
       const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
       await share.setRole({ party: ANN(), role: "editor" }, ctx);
     });
-    assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read", "write"]);
+    assert.deepEqual(await ticksOf(home, document, callerKey(ann)), ["read", "write"]);
     await as(owner, async (ctx) => {
       const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
       await share.unsetRole({ party: ANN() }, ctx);
     });
-    assert.equal(await ticksOf(home, notebook, callerKey(ann)), undefined);
+    assert.equal(await ticksOf(home, document, callerKey(ann)), undefined);
   });
 
-  it("gives Ann a role on the notebook alone", async () => {
+  it("gives Ann a role on the document alone", async () => {
     await as(owner, async (ctx) => {
       const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
-      await share.setRole({ party: ANN(), role: "viewer", thing: notebook }, ctx);
+      await share.setRole({ party: ANN(), role: "viewer", thing: document }, ctx);
     });
-    assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read"]);
+    assert.deepEqual(await ticksOf(home, document, callerKey(ann)), ["read"]);
   });
 
   it("invites by a link whose secret is only in its fragment", async () => {
@@ -1417,7 +1417,7 @@ every side, through a place below too; an Admin row from above still passes it. 
 (`usePeople(workspace, { thing })`, `ShareList`) shows who has which rung on it and where that comes from. An invite
 link to the thing opens it where it lives, its path inert crumbs for a newcomer with no other role.
 
-Test: `rc-ops/test/ops.test.ts`, "gives Ann a role on the notebook alone".
+Test: `rc-ops/test/ops.test.ts`, "gives Ann a role on the document alone".
 
 See: target [§11](target-api.md#11-roles-who-may).
 
@@ -1453,7 +1453,7 @@ See: target [§10](target-api.md#10-people-persons-groups-invites).
 there, its rung, where its row sits, who set it, what it would have without its row here); `Workspace.setRole` and
 `unsetRole` change a row.
 
-The switches: `rc-team/write-switches.tsx` (a Participant row on the notebook for each person listed, or none). A
+The switches: `rc-team/write-switches.tsx` (a Participant row on the document for each person listed, or none). A
 switch changes only the row it writes: where Write comes from elsewhere (a role from above, a higher row of their own
 there) it shows on and is disabled, never an off that changes nothing or takes Edit with it (`switchOf`); one change at
 a time (`action.pending`), a refusal on its `ErrorLine`.
@@ -1574,13 +1574,13 @@ commit) and `removeThing` (removing is deleting: its kind's `deleted` runs).
 // rc-ops/test/ops.test.ts
 import { it } from "node:test";
 import { Workspace, withTicks } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { callerKey } from "@earendil-works/p4/v1/server";
 
   it("moves a thing below in one commit, and deletes it", async () => {
     const { thing: list } = await as(owner, async (ctx) => {
       const make = withTicks(await ctx.get(Workspace, { workspace: home }), "make")!;
-      return make.makeThing({ kind: NotesKind.name, name: "To do", input: {} }, ctx);
+      return make.makeThing({ kind: DocumentKind.name, name: "To do", input: {} }, ctx);
     });
     await as(owner, async (ctx) => {
       const move = withTicks(await ctx.get(Workspace, { workspace: work }), "move")!; // Move here and at `from`
@@ -1624,7 +1624,7 @@ import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
     const parent = await as(owner, async (ctx) => {
       // The report, live while held (Move on the parent); nothing written.
       const preview = await ctx.get(MovePreview, { parent: home, workspace: work, to: away });
-      // What comes down from Home now and won't below Away: the notebook and the model provider.
+      // What comes down from Home now and won't below Away: the document and the model provider.
       assert.deepEqual(preview.report.value.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
       const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
       await move.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
@@ -1817,7 +1817,7 @@ asking the same list shares one.
 // rc-team/team-board.tsx
 import { ButtonLink, IconButton, Stack, Text } from "@earendil-works/elanor-react";
 import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import {
   ErrorLine,
   SettingsIcon,
@@ -1830,22 +1830,22 @@ import {
 import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
-import { NewNotebook } from "./new-notebook.tsx";
+import { NewDocument } from "./new-document.tsx";
 import styles from "./team-board.module.css";
 import { Unavailable } from "./unavailable.tsx";
 
-/** The board: the notebooks linked here or coming down, that the reader is let in on. */
+/** The board: the documents linked here or coming down, that the reader is let in on. */
 export function TeamBoard({ workspace }: WorkspaceViewProps) {
-  const notebooks = useThings(workspace, { kind: NotesKind });
+  const documents = useThings(workspace, { kind: DocumentKind });
   const narrow = useNarrowViewport();
   const links = useLinks();
   const { t } = useMessages(messages);
   // Sorted once per list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
-  const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
+  const rows = useMemo(() => (documents.kind === "ready" ? [...documents.rows].sort(compareNames) : []), [documents]);
   return (
     <Stack gap="medium" data-team-board={narrow ? "phone" : "desktop"}>
       <Stack direction="row" gap="small">
-        <NewNotebook workspace={workspace} />
+        <NewDocument workspace={workspace} />
         <InviteButton workspace={workspace} />
         <IconButton
           aria-label={t("settings")}
@@ -1855,16 +1855,16 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
           <SettingsIcon />
         </IconButton>
       </Stack>
-      {notebooks.kind === "unavailable" ? (
-        <Unavailable why={notebooks.why} />
-      ) : notebooks.kind === "failed" ? (
-        <ErrorLine text={notebooks.error} />
-      ) : notebooks.kind === "loading" ? (
+      {documents.kind === "unavailable" ? (
+        <Unavailable why={documents.why} />
+      ) : documents.kind === "failed" ? (
+        <ErrorLine text={documents.error} />
+      ) : documents.kind === "loading" ? (
         <Text>{t("loading")}</Text>
       ) : (
         <div className={styles.grid}>
           {rows.map((row) => (
-            <Notebook
+            <DocumentLink
               key={row.thing}
               row={row}
               href={links.href({ kind: "thing", workspace, thing: row.thing })}
@@ -1876,10 +1876,10 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
   );
 }
 
-/** One notebook's link: rendered again only when its row or its address changes. */
-const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingListRow; readonly href: string }) {
+/** One document's link: rendered again only when its row or its address changes. */
+const DocumentLink = memo(function DocumentLink({ row, href }: { readonly row: ThingListRow; readonly href: string }) {
   return (
-    <ButtonLink data-team-notebook={row.thing} href={href}>
+    <ButtonLink data-team-document={row.thing} href={href}>
       {row.name}
     </ButtonLink>
   );
@@ -1896,9 +1896,9 @@ const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingList
   (`unavailable`: the host's words, else the base's Not available), the failure's words in an `ErrorLine` where its
   hold failed (`failed`: never as a refusal).
 - The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per change.
-- Each notebook is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
+- Each document is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
   list renders, and opens in a new tab or copies as any link does; the page finds the path on arrival. Inside an app
-  it stays in that app (the hub shows the notebook's view there); a `{ kind: "view", view }` destination would name
+  it stays in that app (the hub shows the document's view there); a `{ kind: "view", view }` destination would name
   the view outright and leave the app. The gear is a move (`useLinks().open(target, { kind: "settings" })`).
 
 See: target [§14](target-api.md#14-lists-finding-things).
@@ -2006,7 +2006,7 @@ See: target [§14](target-api.md#14-lists-finding-things),
 `useThing(Kind, workspace, thing, read)` and `useWorkspace(workspace, read)` answer a `Hold`: `loading`,
 `unavailable`, `failed` (its words in `error`) or `ready` with `held` (the members `read` names in `held.data`, what
 each granted tick lets the person do in `held.can`); `useLocate(target)` answers where a target sits
-(its path and row) for a deep link, one identical `unavailable` for everything no list would show. `NewNotebook` above
+(its path and row) for a deep link, one identical `unavailable` for everything no list would show. `NewDocument` above
 holds its workspace so; a thing id of `undefined` holds nothing (`loading`).
 
 - Never page through lists to find one id: `useLocate` is a keyed read.
@@ -2336,17 +2336,17 @@ describe("a secret", () => {
       const vault = (await ctx.get(OneThing, { kind: FileVaultKind.name })).thing;
       await until(vault, (id) => id !== "", within("the file vault", ctx));
       const secrets = await ctx.get(Secrets, {});
-      const token = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
+      const token = await secrets.put({ thing: document, value: new TextEncoder().encode("sk-123") }, ctx);
       // Keep `token` in your plugin's store, never the value; read it back only for as long as the callback runs.
       const value = await withSecret(
         secrets,
-        { thing: notebook, token },
+        { thing: document, token },
         (bytes) => new TextDecoder().decode(bytes),
         ctx,
       );
       assert.equal(value, "sk-123");
-      await secrets.remove({ thing: notebook, token }, ctx);
-      await assert.rejects(secrets.get({ thing: notebook, token }, ctx));
+      await secrets.remove({ thing: document, token }, ctx);
+      await assert.rejects(secrets.get({ thing: document, token }, ctx));
     });
   });
 });
@@ -2862,7 +2862,7 @@ body is the query container.
 
 ```css
 /* rc-team/team-board.module.css */
-/* The board's notebooks: one column, three where the pane is wide enough (the pane's body is the query container). */
+/* The board's documents: one column, three where the pane is wide enough (the pane's body is the query container). */
 .grid {
   display: grid;
   gap: var(--semantic-dimension-space-gap-small);
@@ -2930,9 +2930,9 @@ See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](targ
 ### I want a sheet that Back closes
 
 `useSheet()` owns one history entry for the stack of sheets, and `SheetFrame` draws a sheet as a modal from 48rem and
-a drawer below; the rules are [`page.md`](page.md)'s. `NewNotebook` ([make a thing from the
-page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("new-notebook")`, draws it while
-`sheet.isOpen("new-notebook")`, and navigates to the new notebook before `sheet.close()`. The control that opens the
+a drawer below; the rules are [`page.md`](page.md)'s. `NewDocument` ([make a thing from the
+page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("new-document")`, draws it while
+`sheet.isOpen("new-document")`, and navigates to the new document before `sheet.close()`. The control that opens the
 first sheet is a button: inside a pane a press on it is then that open alone.
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
@@ -3343,8 +3343,9 @@ describe("counting", () => {
 - `kindServer`, `refused` and `within` are `/v1/testing`'s, as are `testPlugin`, `testServer` and `testHarness`; a
   workspace kind or several plugins beside the kind's: `kindServer`'s `beside` (another plugin as it ships:
   `pluginFacet`).
-- The recipe plugins have no plan test and no browser test: copy notes' plans (`plugins/notes/test/plans.test.ts`) and
-  its view's browser test (`plugins/notes/test/notes-view.test.ts`).
+- The recipe plugins have no plan test and no browser test: copy Markdown documents' plans
+  (`plugins/markdown-documents/test/plans.test.ts`) and its view's browser test
+  (`plugins/markdown-documents/test/document-view.test.ts`).
 
 See: [`testing.md`](testing.md).
 
@@ -3446,7 +3447,8 @@ with `kindServer.giving` (real references held as the session's agent; `runTool`
 them).
 
 - A tick taken back between two calls refuses the second: give the agents a lower role on the server between two
-  scripts (`plugins/notes/test/worker.test.ts`, "refuse a write ...").
+  scripts (`plugins/markdown-documents/test/worker.test.ts`, "refuse a write where the agents may only read, with the
+  fix").
 - The type check catches a tool that drops `structuredOutput` on a success or answers a value of another shape, with
   `defineTool` from `/v1/worker/harness` (`/v1/worker`'s is Durable's, which types no value); only a script through
   code mode catches what the types let through (harness.md, "Values for scripts").
@@ -3454,7 +3456,7 @@ them).
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
 The agent works in `h.workspace`, a real session made for it; a shaping kind's things given there are held (`h.held`
-waits for one), an acting kind's never are (a tally or a notebook made there is used at once). `h.respond` sets the
+waits for one), an acting kind's never are (a tally or a document made there is used at once). `h.respond` sets the
 model's next answers (a `codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and
 `h.sections` read what the model received.
 
@@ -3564,7 +3566,7 @@ let folder: FolderPath;
 let owner: PagePerson;
 let ann: PagePerson;
 let home: WorkspaceId;
-let notebook: NotebookId;
+let document: DocumentId;
 let session: SessionId;
 /** The caller key of `session`'s agents (their worker's principal). */
 let agents: CallerKey;
@@ -3576,7 +3578,7 @@ beforeEach(async () => {
   // People come from sign-ins; a test makes them with `person` and names the machine's owner with `owner`.
   owner = await machineOwner(t, context);
   ann = await person(t, { name: "Ann" }, context);
-  ({ home, notebook } = await asServer(async (ctx) =>
+  ({ home, document } = await asServer(async (ctx) =>
     setUpHome(await ctx.get(Things, {}), { owner: owner.person, folder }, ctx),
   ));
   const provider = await testModelProvider(t, { workspace: home, by: owner, script: ["Hello, Ann."] }, context);

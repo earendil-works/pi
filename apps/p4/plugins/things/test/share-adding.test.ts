@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { partyKey } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
@@ -223,7 +223,7 @@ for (const [form, viewport] of [
 			it("warns, adding a session's agents to a thing from above opened in that session, that it goes Private", async () => {
 				const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 				try {
-					const plan = await w.thing("Plan", { kind: NotesKind.name });
+					const plan = await w.thing("Plan", { kind: DocumentKind.name });
 					const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 					await w.probe("share-thing", { w: chat, t: plan });
 					await holder(w);

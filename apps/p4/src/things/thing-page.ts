@@ -167,7 +167,7 @@ export type ThingPageParts<
 	readonly face?: ThingFace;
 	/**
 	 * `true` for configuration: it shapes how the places below work (coding tools, instructions, session defaults, a
-	 * login), against content people open and work in (a notebook; left out, as with no parts). Configuration is shared
+	 * login), against content people open and work in (a document; left out, as with no parts). Configuration is shared
 	 * through its place (no Share of its own by default, `thingFaceOf`) and a workspace kind's "+ New" may fold it
 	 * (`WorkspacePageParts`' `configuration`: a session's).
 	 */
@@ -182,7 +182,7 @@ export type ThingManage = Extract<SettingsManage, "move" | "delete">;
 
 /**
  * What a thing's Settings face shows around its kind's own parts (target §5): Share (its parties and invites) and the
- * Manage rows that make sense for the kind. Left out, each is derived: Share for a content kind (a notebook, a
+ * Manage rows that make sense for the kind. Left out, each is derived: Share for a content kind (a document, a
  * guestbook; a configuration kind, `isConfiguration`, is shared through its place), Manage Delete alone for an
  * `override` kind (one is made where it applies: moving it makes no sense), else Move and Delete.
  */

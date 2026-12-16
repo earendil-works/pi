@@ -11,7 +11,7 @@ export const messages = teamPlugin.messages({
 		home: "Teams",
 		tickRead: "Read",
 		tickEdit: "Edit",
-		newNotebook: "New notebook",
+		newDocument: "New document",
 		name: "Name",
 		make: "Make",
 		more: "More",

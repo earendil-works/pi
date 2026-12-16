@@ -67,7 +67,13 @@ function appRow(request: string, version = "1.0.0"): AppSourceBootstrap {
 
 /** The Pi file listing `entries`. */
 function file(...entries: unknown[]): FileSources {
-	return { kind: "read", generation: 7, file: "/home/ana/.config/pi/server/default/pi.json", entries };
+	return {
+		kind: "read",
+		generation: 7,
+		file: "/home/ana/.config/pi/server/default/pi.json",
+		entries,
+		places: new Map(),
+	};
 }
 
 const NO_FILE: FileSources = { kind: "absent", generation: 7 };
@@ -115,7 +121,11 @@ describe("effectiveSources: the layers", () => {
 	});
 
 	it("an unreadable file keeps its last good entries; with none, nothing about the file's sources changes", () => {
-		const held = { kind: "unreadable", generation: 8, held: { file: "/p/pi.json", entries: ["npm:polls"] } } as const;
+		const held = {
+			kind: "unreadable",
+			generation: 8,
+			held: { file: "/p/pi.json", entries: ["npm:polls"], places: new Map() },
+		} as const;
 		assert.equal(effectiveSources(OPEN, held, [], [], ALL_COMPLETE, ROOT, HOME).sources.length, 1);
 		const none = { kind: "unreadable", generation: 8, held: undefined } as const;
 		assert.equal(effectiveSources(OPEN, none, [], [], ALL_COMPLETE, ROOT, HOME).sources.length, 0);

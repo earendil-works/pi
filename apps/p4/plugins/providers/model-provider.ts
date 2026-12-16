@@ -8,8 +8,8 @@
 // account's current revision of the model is checked before the store resolves the key under the configuration
 // revision the model was composed from, and again after, so a request never pairs one configuration's definition with
 // another's auth. A holder of version 4 (`authorize({})`) is answered only while the provider has no configuration:
-// exactly today's request. A provider whose key or a header is an owner's value (stored before such values were
-// unsupported) takes owners' configuration changes only (`OwnerAccess`, checked again by the store).
+// exactly today's request. A provider whose key or a header is an owner's value takes owners' configuration changes
+// only (`OwnerAccess`, checked again by the store).
 
 import {
 	type Caller,
@@ -50,7 +50,6 @@ import {
 	type ProviderId,
 	type RequestAuth,
 	type RequestProblem,
-	type RequestProblemV8,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
@@ -113,9 +112,9 @@ export function serveBuiltInKind(
 			await (await ctx.get(ModelProviderStore, {})).remove({ provider }, ctx);
 		},
 		// Versions 2 to 7 knew a stored key and a variable's: a key from an owner's value or none shows as stored.
-		// Version 8 also knew the login import's variable and a variable or command's problems.
+		// Version 8 also knew the login import's variable: today's sources are among its own.
 		accepts: {
-			8: { state: { source: sourceV8, problem: problemV8 } },
+			8: { state: { source: sourceV8 } },
 			2: { state: { source: sourceV7 } },
 			3: { state: { source: sourceV7 } },
 			4: { state: { source: sourceV7 } },
@@ -280,8 +279,8 @@ export function serveCompatibleKind(host: FacetHost<P4Principal>): void {
 		deleted: async (provider, ctx) => {
 			await (await ctx.get(ModelProviderStore, {})).remove({ provider }, ctx);
 		},
-		// Version 1 also knew the login import's variable and a variable or command's problems.
-		accepts: { 1: { state: { source: sourceV8, problem: problemV8 } } },
+		// Version 1 also knew the login import's variable: today's sources are among its own.
+		accepts: { 1: { state: { source: sourceV8 } } },
 	});
 }
 
@@ -293,11 +292,6 @@ function sourceV7(source: LoginSourceInfo): LoginSourceInfoV7 {
 /** `source` as version 8 shows it: the same (it knew every source there is now). */
 function sourceV8(source: LoginSourceInfo): LoginSourceInfoV8 {
 	return source;
-}
-
-/** `problem` as version 8 shows it: an unsupported value as a value that failed, naming no variable. */
-function problemV8(problem: RequestProblem): RequestProblemV8 {
-	return problem === null ? null : { ...problem, kind: "failed", variables: [] };
 }
 
 /** A stored key, as everyone let in sees it. */

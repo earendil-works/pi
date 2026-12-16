@@ -367,7 +367,7 @@ describe("two steps", () => {
 	it("keeps a first step across bindings read with other rules (the keys editor's render between two steps)", async () => {
 		await opened("session", true);
 		press('[data-button="session"]', { key: "j", code: "KeyJ", metaKey: true });
-		bindingsOf(probed.commands, { pi: new Map(), person: new Map() }, true);
+		bindingsOf(probed.commands, { admin: new Map(), pi: new Map(), person: new Map() }, true);
 		press('[data-button="session"]', { key: "s", code: "KeyS", metaKey: true });
 		assert.deepEqual(seen.ran, ["save-all session"], "the chord completes");
 	});
@@ -376,7 +376,7 @@ describe("two steps", () => {
 		await opened("session", true);
 		press('[data-button="session"]', { key: "j", code: "KeyJ", metaKey: true });
 		await waitFor(() => assert.ok(document.querySelector("[data-key-pending]") !== null, "the hint shown"));
-		seen.setRules?.({ pi: new Map(), person: new Map() });
+		seen.setRules?.({ admin: new Map(), pi: new Map(), person: new Map() });
 		await waitFor(() => assert.ok(document.querySelector("[data-key-pending]") === null, "the hint gone"));
 		press('[data-button="session"]', { key: "s", code: "KeyS", metaKey: true });
 		assert.deepEqual(seen.ran, [], "the first step ended with the rules it came from");

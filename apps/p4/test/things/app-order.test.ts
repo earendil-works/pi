@@ -83,7 +83,10 @@ const NO_FACE = { kind: "none" } as const;
 describe("which app draws a target", () => {
 	it("takes each step over the ones after it", () => {
 		assert.equal(named(pickApp(asked("test.global"), PATH, APPS)), "test.global@-");
-		assert.equal(named(pickApp({ kind: "view", view: ids.view("pi.notes.notes") }, PATH, APPS)), "none");
+		assert.equal(
+			named(pickApp({ kind: "view", view: ids.view("pi.markdown-documents.document") }, PATH, APPS)),
+			"none",
+		);
 		assert.equal(named(pickApp(NO_FACE, PATH, APPS)), "pi.coding.app@pi");
 		assert.equal(named(pickApp(NO_FACE, [row("pi", PI), row("f", TEAM)], APPS)), "none");
 	});
@@ -107,14 +110,14 @@ describe("which app draws a target", () => {
 	it("passes over an Opens with naming an unregistered app, and never draws by a view Opens with", () => {
 		const gone = [opening(row("pi", PI), "acme.board.app"), opening(row("f", TEAM), "gone.app"), row("s", SESSION)];
 		assert.equal(named(pickApp(NO_FACE, gone, APPS)), "acme.board.app@pi");
-		const view = [row("pi", PI), opening(row("f", TEAM), "pi.notes.notes", "view")];
+		const view = [row("pi", PI), opening(row("f", TEAM), "pi.markdown-documents.document", "view")];
 		assert.equal(named(pickApp(NO_FACE, view, APPS)), "none");
 	});
 
 	it("roots an app at the top of the run naming it: a view or an unregistered app passes, another app ends it", () => {
 		const run = [
 			opening(row("pi", PI), "pi.coding.app"),
-			opening(row("f", TEAM), "pi.notes.notes", "view"),
+			opening(row("f", TEAM), "pi.markdown-documents.document", "view"),
 			opening(row("g", TEAM), "gone.app"),
 			opening(row("w", PROJECT), "pi.coding.app"),
 			row("s", SESSION),
@@ -161,7 +164,7 @@ describe("where a move or a link from an app goes", () => {
 
 	it("an own Opens with naming a view or an unregistered app passes: the move stays", () => {
 		assert.deepEqual(
-			appOfLink(opened(BOARD), lab, { kind: "view", view: ids.view("pi.notes.notes") }, APPS),
+			appOfLink(opened(BOARD), lab, { kind: "view", view: ids.view("pi.markdown-documents.document") }, APPS),
 			opened(BOARD),
 		);
 		assert.deepEqual(appOfLink(opened(BOARD), lab, { kind: "app", app: ids.view("gone.app") }, APPS), opened(BOARD));
@@ -241,7 +244,7 @@ describe("where an arrival address lands", () => {
 	});
 
 	it("a view, and nothing named, as they are, with their piece", () => {
-		const view = { kind: "view", view: ids.view("pi.notes.notes") } as const;
+		const view = { kind: "view", view: ids.view("pi.markdown-documents.document") } as const;
 		assert.deepEqual(lands(at({ face: view, piece: ["n"] }), [pi, lab]).face, view);
 		assert.deepEqual(lands(at({ piece: ["n"] }), [pi, labBoard]), {
 			path: ["pi", "lab"],

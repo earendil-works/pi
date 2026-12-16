@@ -32,7 +32,6 @@ import {
 	translationsFacet,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import {
 	type AppProps,
@@ -301,54 +300,54 @@ describe("a kind's views: the page's registration is the one list", () => {
 	it("a view's and a Settings part's `read`, a workspace view's, and `useThing`'s and `useWorkspace`'s, take only the kind's state members, typed in `data`", () => {
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {
-			const parts = { title: title("notes"), icon: View };
-			const notes = { id: NotesView, title: title("notes"), area: "main" as const };
-			const Reads = ({ held }: ThingViewProps<typeof NotesKind, readonly ["list"]>) => {
-				void held.data.list.rows;
+			const parts = { title: title("board"), icon: View };
+			const board = { id: ids.view("test.board"), title: title("board"), area: "main" as const };
+			const Reads = ({ held }: ThingViewProps<typeof Board, readonly ["notes"]>) => {
+				void held.data.notes.text;
 				return null;
 			};
-			const SettingsReads = ({ held }: ThingSettingsProps<typeof NotesKind, readonly ["order"]>) => {
-				void held.data.order;
+			const SettingsReads = ({ held }: ThingSettingsProps<typeof Board, readonly ["title"]>) => {
+				void held.data.title;
 				return null;
 			};
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: Reads, read: ["list"] }] });
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: View, read: ["order", "list"] }] });
-			thingPage(self, NotesKind, { ...parts, views: [], settings: { component: SettingsReads, read: ["order"] } });
-			// @ts-expect-error a view reading `list` registered without it: its `data` would lack it
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: Reads }] });
+			thingPage(self, Board, { ...parts, views: [{ ...board, component: Reads, read: ["notes"] }] });
+			thingPage(self, Board, { ...parts, views: [{ ...board, component: View, read: ["title", "notes"] }] });
+			thingPage(self, Board, { ...parts, views: [], settings: { component: SettingsReads, read: ["title"] } });
+			// @ts-expect-error a view reading `notes` registered without it: its `data` would lack it
+			thingPage(self, Board, { ...parts, views: [{ ...board, component: Reads }] });
 			// @ts-expect-error no such member
-			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, component: View, read: ["lists"] }] });
-			// @ts-expect-error a Settings part reading `order` registered without it
-			thingPage(self, NotesKind, { ...parts, views: [], settings: { component: SettingsReads } });
-			const held = useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), ["list"]);
-			if (held.kind === "ready") void held.held.data.list.rows;
+			thingPage(self, Board, { ...parts, views: [{ ...board, component: View, read: ["note"] }] });
+			// @ts-expect-error a Settings part reading `title` registered without it
+			thingPage(self, Board, { ...parts, views: [], settings: { component: SettingsReads } });
+			const held = useThing(Board, ids.workspace("w"), ids.thing("t", Board), ["notes"]);
+			if (held.kind === "ready") void held.held.data.notes.text;
 			// @ts-expect-error a method is no state member
-			useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), ["add"]);
+			useThing(Board, ids.workspace("w"), ids.thing("t", Board), ["doRead"]);
 			const workspace = useWorkspace(ids.workspace("w"), ["info", "children"]);
 			if (workspace.kind === "ready") void workspace.held.data.children.rows;
 			// @ts-expect-error no such member
 			useWorkspace(ids.workspace("w"), ["kids"]);
 			// A read promises only what it surely reads (Astra): what each alternative of a conditional read reads, a
 			// widened read's members and a slot of several names as optional.
-			const at = [ids.workspace("w"), ids.thing("t", NotesKind)] as const;
+			const at = [ids.workspace("w"), ids.thing("t", Board)] as const;
 			const flag = Math.random() > 0.5;
-			const either = useThing(NotesKind, ...at, flag ? (["list"] as const) : (["list", "order"] as const));
+			const either = useThing(Board, ...at, flag ? (["notes"] as const) : (["notes", "title"] as const));
 			if (either.kind === "ready") {
-				void either.held.data.list.rows;
+				void either.held.data.notes.text;
 				// @ts-expect-error read by one alternative only
-				void either.held.data.order.length;
+				void either.held.data.title.length;
 			}
-			const widened: readonly ("list" | "order")[] = flag ? ["list"] : [];
-			const widely = useThing(NotesKind, ...at, widened);
+			const widened: readonly ("notes" | "title")[] = flag ? ["notes"] : [];
+			const widely = useThing(Board, ...at, widened);
 			if (widely.kind === "ready") {
-				void widely.held.data.list?.rows;
+				void widely.held.data.notes?.text;
 				// @ts-expect-error a widened read's member may be absent
-				void widely.held.data.list.rows;
+				void widely.held.data.notes.text;
 			}
-			const slot = useThing(NotesKind, ...at, [flag ? "list" : "order"] as const);
+			const slot = useThing(Board, ...at, [flag ? "notes" : "title"] as const);
 			if (slot.kind === "ready") {
 				// @ts-expect-error a slot of several names reads either
-				void slot.held.data.list.rows;
+				void slot.held.data.notes.text;
 			}
 			// A workspace view reads what its `read` names, never what its component would have (Astra, milestone 2).
 			const wide = { id: ids.view("test.wide"), title: title("wide") };

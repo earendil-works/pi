@@ -21,10 +21,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { ShellEnv, type ShellVariableFollower, ShellVariableFollowers } from "./contract.server.ts";
 import { EnvWatch, systemWatchDeps, type WatchDeps } from "./env-watch.ts";
-import { type ShellSetup, shellValues, systemShellSetup } from "./login-shell-env.ts";
 
 export default defineFacet((host) => {
-	serveShellEnv(host, systemShellSetup, systemWatchDeps);
+	serveShellEnv(host, systemWatchDeps);
 });
 
 /** One registry entry following: the entry itself, the names it follows now, and the watch of those names. */
@@ -35,10 +34,10 @@ type Subscription = {
 };
 
 /**
- * Serves `ShellEnv` and `ShellVariableFollowers` on `host`: reads with the shell `setup` answers at each read, follows
- * through a watch on what `deps` answers when the first variable is followed.
+ * Serves `ShellEnv` and `ShellVariableFollowers` on `host`: follows through a watch on what `deps` answers when the first
+ * variable is followed.
  */
-export function serveShellEnv(host: FacetHost<P4Principal>, setup: () => ShellSetup, deps: () => WatchDeps): void {
+export function serveShellEnv(host: FacetHost<P4Principal>, deps: () => WatchDeps): void {
 	host.serve(ShellVariableFollowers, {
 		compose: (table, { report }) =>
 			keyedEntries(table, (followers) => Object.fromEntries(followers.map((one) => [one.follower, one])), report),
@@ -177,9 +176,7 @@ export function serveShellEnv(host: FacetHost<P4Principal>, setup: () => ShellSe
 				refollow();
 			};
 			self.on(registry, async ({ value }) => sync(value));
-			return {
-				read: async ({ names }) => Object.fromEntries(await shellValues(new Set(names), setup())),
-			};
+			return {};
 		},
 		{ untraced: true },
 	);

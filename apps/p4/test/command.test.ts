@@ -667,8 +667,16 @@ export default defineFacet((host) => {
 		);
 		assert.match(said.files.find(({ name }) => name === "mcp.json")?.unchecked ?? "", /not checked offline/);
 		assert.doesNotMatch(offline.out, new RegExp(marker), "nothing of a value offline");
-		await writeFile(join(configDir, "pi.json"), "{}");
-		assert.equal((await p4("config", "check")).code, 0, "a clean config checks");
+		// Clean, with a part only a running server reports (the plugin sources'): offline it waits for none.
+		await writeFile(join(configDir, "pi.json"), '{ "plugins": { "sources": [] } }');
+		const clean = await p4("config", "check", "--json");
+		assert.equal(clean.code, 0, `a clean config checks: ${clean.out}`);
+		const cleanSaid = JSON.parse(clean.out) as { pending: string[]; files: { name: string; unchecked?: string }[] };
+		assert.deepEqual(cleanSaid.pending, [], "no reporter pending offline");
+		assert.match(
+			cleanSaid.files.find(({ name }) => name === "pi.json")?.unchecked ?? "",
+			/not checked offline: pi\.json's \/plugins\/sources \(pi\.plugin-sources\)/,
+		);
 		const started = await p4("--port", "0");
 		assert.equal(started.code, 0, started.out);
 		const online = await p4("config", "check", "--json");

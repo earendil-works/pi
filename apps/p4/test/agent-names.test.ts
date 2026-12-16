@@ -7,12 +7,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import * as v1 from "@earendil-works/p4/v1";
 import { agentKind, agentTool, kindOfAgent, toolOfAgent } from "@earendil-works/p4/v1";
-import * as notes from "@earendil-works/p4/v1/notes";
+import * as documents from "@earendil-works/p4/v1/markdown-documents";
 import { toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 
 /** Declared names and their agent forms. */
 const TABLE: readonly (readonly [string, string])[] = [
-	["pi.notes.notes", "pi__notes__notes"],
+	["pi.markdown-documents.document", "pi__markdown_documents__document"],
 	["pi.environments.this-device", "pi__environments__this_device"],
 	["acme.polls.poll", "acme__polls__poll"],
 	["acme.team-tools.polls.cast-vote", "acme__team_tools__polls__cast_vote"],
@@ -51,7 +51,7 @@ describe("the agent form", () => {
 	});
 
 	it("a tool on a name reads back into the name and its kebab-case verb", () => {
-		assert.equal(agentTool("pi.notes.notes", "add"), "pi__notes__notes__add");
+		assert.equal(agentTool("pi.markdown-documents.document", "write"), "pi__markdown_documents__document__write");
 		assert.equal(agentTool("acme.polls.poll", "cast-vote"), "acme__polls__poll__cast_vote");
 		assert.deepEqual(toolOfAgent("acme__polls__poll__cast_vote"), { name: "acme.polls.poll", verb: "cast-vote" });
 		assert.deepEqual(toolOfAgent("pi__providers__model_provider__models"), {
@@ -61,12 +61,14 @@ describe("the agent form", () => {
 	});
 
 	it("every built-in name `/v1` and a contract export round-trips and is an identifier as it is", () => {
-		const names = [...Object.values(v1), ...Object.values(notes)]
+		const names = [...Object.values(v1), ...Object.values(documents)]
 			.filter((value): value is { name: string } => typeof value === "object" && value !== null && "name" in value)
 			.map(({ name }) => name)
 			.filter((name) => typeof name === "string" && name.startsWith("pi."));
 		assert.ok(
-			names.includes("pi.notes.notes") && names.includes("pi.things.workspace") && names.includes("pi.things.pi"),
+			names.includes("pi.markdown-documents.document") &&
+				names.includes("pi.things.workspace") &&
+				names.includes("pi.things.pi"),
 		);
 		for (const name of names) {
 			assert.equal(kindOfAgent(agentKind(name)), name, name);

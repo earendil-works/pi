@@ -78,6 +78,7 @@ export const COMMANDS: readonly Command<unknown>[] = [
 
 /** Anna's changes, her preference's; the Pi's file changes nothing. */
 export const ANNA: KeyRulesValue = {
+	admin: new Map(),
 	pi: new Map(),
 	person: new Map([
 		[NewTerminal.id, { add: ["mod+t"], remove: ["mod+shift+t"] }],

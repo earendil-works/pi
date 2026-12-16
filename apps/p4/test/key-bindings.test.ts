@@ -1,10 +1,11 @@
-// Which keys run which command (`src/api/v1/web/key-bindings.ts`): three layers per command (the plugin's defaults, the
-// Pi's change, the person's: each less its `remove`, plus its `add`), the person's added keys first, then the Pi's, then
-// the defaults; the index by first step in that order, each layer in plugin order; a change naming a command no plugin
-// declares kept and ignored; a change holding a key that doesn't parse skipped whole and listed; the index built once per
-// change of the declarations or the rules (and per kind of device), kept only while the declarations live, a command's
-// list kept across a rebuild that didn't change it; the declarations' value reports a second declaration of an id and a
-// default key that doesn't parse; and a command taking args has their schema, a handler may answer any promise.
+// Which keys run which command (`src/api/v1/web/key-bindings.ts`): four layers per command (the plugin's defaults, the
+// device policy's change, the Pi's, the person's: each less its `remove`, plus its `add`), the person's added keys
+// first, then the Pi's, then the device policy's, then the defaults; the index by first step in that order, each layer
+// in plugin order; a change naming a command no plugin declares kept and ignored; a change holding a key that doesn't
+// parse skipped whole and listed; the index built once per change of the declarations or the rules (and per kind of
+// device), kept only while the declarations live, a command's list kept across a rebuild that didn't change it; the
+// declarations' value reports a second declaration of an id and a default key that doesn't parse; and a command taking
+// args has their schema, a handler may answer any promise.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -40,9 +41,17 @@ function declared(byPlugin: readonly (readonly Command[])[]) {
 	return { value, reports };
 }
 
-/** Rules of the Pi's file and the person's preference. */
-function rules(pi: Record<string, KeyChange>, person: Record<string, KeyChange>): KeyRulesValue {
-	return { pi: new Map(Object.entries(pi)), person: new Map(Object.entries(person)) };
+/** Rules of the Pi's file, the person's preference and the device policy's file. */
+function rules(
+	pi: Record<string, KeyChange>,
+	person: Record<string, KeyChange>,
+	admin: Record<string, KeyChange> = {},
+): KeyRulesValue {
+	return {
+		admin: new Map(Object.entries(admin)),
+		pi: new Map(Object.entries(pi)),
+		person: new Map(Object.entries(person)),
+	};
 }
 
 /** Anna's changes (the brief's trace). */
@@ -81,6 +90,37 @@ describe("layers", () => {
 		assert.deepEqual(keysOf(bindings, Send), ["default:enter"], "the person removed the Pi's key");
 	});
 
+	it("applies the device policy's change below the Pi's: the Pi's add undoes its removal, the person removes its key", () => {
+		const { value } = declared([[NewTerminal, Send, Open]]);
+		const layered = rules(
+			{ "pi.terminals.new-terminal": { add: ["mod+shift+t"] }, "pi.commands.open": { add: ["mod+enter"] } },
+			{ "pi.commands.open": { remove: ["mod+o"] } },
+			{
+				"pi.terminals.new-terminal": { remove: ["mod+shift+t"] },
+				"pi.transcript.send": { add: ["mod+enter"] },
+				"pi.commands.open": { add: ["mod+o"] },
+			},
+		);
+		const bindings = bindingsOf(value, layered, true);
+		assert.deepEqual(keysOf(bindings, NewTerminal), ["pi:mod+shift+t"], "the Pi's add undoes the policy's removal");
+		assert.deepEqual(
+			keysOf(bindings, Send),
+			["admin:mod+enter", "default:enter"],
+			"the policy's add applies below the Pi's",
+		);
+		assert.deepEqual(
+			keysOf(bindings, Open),
+			["pi:mod+enter", "default:mod+k", "default:mod+shift+k"],
+			"the person removes the policy's key",
+		);
+		const onEnter = bindings.byFirstStep.get(stepIndexKey({ ...NO_MODIFIERS, mod: true, key: ENTER }, true)) ?? [];
+		assert.deepEqual(
+			onEnter.map(({ bound }) => bound.layer),
+			["pi", "admin"],
+			"the Pi's keys before the device policy's in the index",
+		);
+	});
+
 	it("has the defaults alone without rules, and keeps a key's args and flag", () => {
 		const bindings = bindingsOf(declared([[Open]]).value, undefined, false);
 		assert.deepEqual(keysOf(bindings, Open), ["default:mod+k", "default:mod+shift+k"]);
@@ -110,6 +150,7 @@ describe("layers", () => {
 const NO_MODIFIERS = { mod: false, ctrl: false, alt: false, shift: false, super: false } as const;
 const K = { kind: "name", name: "k" } as const;
 const T = { kind: "name", name: "t" } as const;
+const ENTER = { kind: "name", name: "enter" } as const;
 
 describe("the index", () => {
 	it("lists a key's commands by layer, then plugin order: the person's Clear before the default Open on mod+k", () => {

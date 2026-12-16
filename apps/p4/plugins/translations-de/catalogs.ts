@@ -2,6 +2,7 @@
 
 import { catalog as auth } from "./catalogs/auth.ts";
 import { catalog as backup } from "./catalogs/backup.ts";
+import { catalog as canvas } from "./catalogs/canvas.ts";
 import { catalog as chrome } from "./catalogs/chrome.ts";
 import { catalog as coding } from "./catalogs/coding.ts";
 import { catalog as commands } from "./catalogs/commands.ts";
@@ -15,7 +16,6 @@ import { catalog as layout } from "./catalogs/layout.ts";
 import { catalog as documents } from "./catalogs/markdown-documents.ts";
 import { catalog as mcp } from "./catalogs/mcp.ts";
 import { catalog as mentions } from "./catalogs/mentions.ts";
-import { catalog as notes } from "./catalogs/notes.ts";
 import { catalog as ports } from "./catalogs/ports.ts";
 import { catalog as preferences } from "./catalogs/preferences.ts";
 import { catalog as prompt } from "./catalogs/prompt.ts";
@@ -36,6 +36,7 @@ import { catalog as transcript } from "./catalogs/transcript.ts";
 export const catalogs = [
 	auth,
 	backup,
+	canvas,
 	chrome,
 	coding,
 	commands,
@@ -48,7 +49,6 @@ export const catalogs = [
 	layout,
 	mcp,
 	mentions,
-	notes,
 	htmlWidgets,
 	ports,
 	preferences,

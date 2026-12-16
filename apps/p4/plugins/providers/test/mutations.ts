@@ -281,7 +281,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a compatible endpoint is made with its connection, its key for the route that connection gives",
 		file: `${P}/model-provider-store.ts`,
-		find: "if (made !== undefined) tx.put(configs, config);",
+		find: "if (made !== undefined) tx.put(configs, { ...config, hasValues: false });",
 		replace: "",
 		tests: [`${P}/test/compatible.test.ts`],
 	},
@@ -291,6 +291,13 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (addresses.some((address) => address !== undefined && !isHttpAddress(address))) {",
 		replace: "if (false) {",
 		tests: [`${P}/test/check-config.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: the configuration tools serve this plugin's kinds only",
+		file: `${P}/tools.ts`,
+		find: "if (Kind === undefined) {",
+		replace: "if (false) {",
+		tests: [`${P}/test/tools.test.ts`],
 	},
 	{
 		rule: "activation removes unselected credentials (the secrets plugin's keepOnly)",

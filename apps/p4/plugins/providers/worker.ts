@@ -10,6 +10,7 @@ import {
 	BACKGROUND_CONTEXT,
 	contribute,
 	defineFacet,
+	type KindName,
 	type Provider,
 	reportError,
 	withCancel,
@@ -23,14 +24,20 @@ import {
 } from "@earendil-works/p4/v1/worker/harness";
 import { CacheWarming } from "./cache-warming.ts";
 import { CompatibleStreams, compatibleProvider } from "./compatible-requests.ts";
-import { BUILT_IN_MODEL_PROVIDERS, CompatibleKind, ModelProviderV5, type ProviderTypeId } from "./contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	CompatibleKind,
+	ModelProviderV5,
+	type ProviderId,
+	type ProviderTypeId,
+} from "./contract.ts";
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 import { modelMentionWorker } from "./model-expansion.ts";
 import { ModelsInUse } from "./models-in-use.ts";
 import { providersPlugin } from "./plugin.ts";
 import { firstByKey } from "./registries.ts";
-import { modelsTool } from "./tools.ts";
+import { configTools, modelsTool } from "./tools.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(ModelProviderCode, { compose: firstByKey((entry: ModelProviderRequests) => entry.kind) });
@@ -73,10 +80,13 @@ export default defineFacet((host, self) => {
 		);
 		object.on(settings, () => inUse.sync());
 		// One tool object for every give: an unchanged give installs nothing again.
-		const tools = [modelsTool(inUse)];
+		/** The kinds of the model providers the agents hold now, by thing (the configuration tools' only lookup). */
+		let heldKinds = new Map<ProviderId, KindName>();
+		const tools = [modelsTool(inUse), ...configTools((provider) => heldKinds.get(provider))];
 		// The harness closing or replaced ends the runs it answered.
 		object.on(harness, () => warming.reconcile());
 		thingHarness(object, ModelProviderV5, (things, objects) => {
+			heldKinds = new Map(things.map(({ thing, kind }) => [thing, kind]));
 			usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
 			inUse.keep(usable);
 			const providers = usable.map((held) => inUse.provider(held));

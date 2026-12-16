@@ -2,8 +2,8 @@
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
 // a guest's redemption, a workspace's removal, a move and its report) search an index too. No table of the store is
-// read whole (what is due after a commit is Chord's persisted jobs). The notes store's queries are checked in its
-// plugin's tests (`plugins/notes/test/plans.test.ts`).
+// read whole (what is due after a commit is Chord's persisted jobs). The document store's queries are checked in
+// its plugin's tests (`plugins/markdown-documents/test/plans.test.ts`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

@@ -83,11 +83,20 @@ export type WorkspaceMakingAnswer =
 
 /**
  * A kind's hooks on the server (target §4): before a make's commit and after it (`made`, retried until it succeeds),
- * and after a thing went; its policy part (`P`: its things' prepared value, when it says what they run).
+ * and after a thing went; its policy part (`P`: its things' prepared value, when it says what they run; `V`: a seeded
+ * kind's settable fields, when its seed takes values from the files).
  */
-export type ServerHooks<I, T extends ThingId = ThingId, P = undefined> = {
-	/** The kind's policy part (target §4, "Policy"): whether and how device policy may restrict it. */
-	readonly policy?: PolicyHooks<I, T, P>;
+export type ServerHooks<
+	I,
+	T extends ThingId = ThingId,
+	P = undefined,
+	V extends Record<string, Schema> = Record<string, never>,
+> = {
+	/**
+	 * The kind's policy part (target §4, "Policy"): whether and how device policy may restrict it, or the values and
+	 * lock its seeded thing takes from the files.
+	 */
+	readonly policy?: PolicyHooks<I, T, P, V>;
 	/** Prepares what is in a new thing before the commit that makes it: a throw makes nothing. */
 	// biome-ignore lint/suspicious/noConfusingVoidType: most hooks answer nothing (`async () => { ... }`), some a view.
 	readonly making?: (made: ThingMaking<I, T, P>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
@@ -106,7 +115,8 @@ export type ServerHooks<I, T extends ThingId = ThingId, P = undefined> = {
 
 /**
  * A kind's policy part (target §4, "Policy"): `restrict` present, device policy may restrict it (its `make`; with
- * `runs`, also what its things run, against `allow` and `deny`). A seeded kind can't be restricted.
+ * `runs`, also what its things run, against `allow` and `deny`). A seeded kind can't be restricted; its seed may take
+ * values from the files (`value`), and a lock there (`lock`).
  */
 export type PolicyHooks<
 	I,
@@ -114,7 +124,7 @@ export type PolicyHooks<
 	P = undefined,
 	F extends Record<string, Schema> = Record<string, never>,
 > = {
-	/** F2 (ERNDL-1844): a seeded kind's settable fields; `apply` exists only with `value`. */
+	/** A seeded kind's settable fields: what its seed takes from the files, read and written through its own store. */
 	readonly value?: {
 		/** The stored form of each field. */
 		readonly fields: F;
@@ -135,7 +145,10 @@ export type PolicyHooks<
 			ctx: Ctx<P4Principal>,
 		) => Promise<{ readonly [K in keyof F]?: Applied }>;
 	};
-	/** F2: present, the kind takes a lock; `withholds` the ticks taken out while it is in force. */
+	/**
+	 * Present, the kind takes a lock (only with `value`); `withholds` the ticks taken out of every rung's set while it is
+	 * in force (non-empty: a whole-switch lock, every value field locked).
+	 */
 	readonly lock?: { readonly withholds: readonly string[] };
 	/** F3: the kind may be restricted (`make` applies; with `runs`, also what its things run). */
 	readonly restrict?: { readonly runs?: RunsHooks<I, T, P> };

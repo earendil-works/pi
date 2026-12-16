@@ -1,4 +1,4 @@
-// A thing from above (`thing-rung.ts`, target §11, rule (c)): notebook N living at P (Pi › P › S), opened through P or
+// A thing from above (`thing-rung.ts`, target §11, rule (c)): thing N living at P (Pi › P › S), opened through P or
 // through S, for Kim (a member of group G), each case `{ rows, private?, through, expected }`: rows below a thing's
 // place give at most Participant on it, nothing comes through a place without presence there, a row on the thing
 // counts on the side of its place, and a None the thing's own rows decide takes the party out from every side (an

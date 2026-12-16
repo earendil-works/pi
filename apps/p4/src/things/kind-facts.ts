@@ -4,6 +4,7 @@
 
 import type { KindName, Schema } from "@earendil-works/p4/v1";
 import type { KindInfo } from "./kind.ts";
+import { checkWithholds } from "./locked-table.ts";
 
 /** A kind as policy reads it (see the file's head). */
 export type KindFacts = {
@@ -38,12 +39,18 @@ export type PolicyHooksRead = {
 
 /**
  * Thing kind `info`'s facts with its policy hooks `policy` (none: the kind has no policy part). Thrown at
- * registration: a seeded kind can't be restricted.
+ * registration: a seeded kind can't be restricted; values only for a seeded kind, a lock only over values, its
+ * withheld ticks leaving every rung's set closed (`checkWithholds`).
  */
 export function kindFactsOf(info: KindInfo, policy: PolicyHooksRead | undefined): KindFacts {
 	const seeded = info.seed !== undefined;
 	if (policy?.restrict !== undefined && seeded) throw new Error(`${info.name}: a seeded kind can't be restricted`);
 	const value = policy?.value;
+	if (value !== undefined && !seeded) throw new Error(`${info.name}: only a seeded kind takes values`);
+	if (policy?.lock !== undefined) {
+		if (value === undefined) throw new Error(`${info.name}: a lock needs values`);
+		checkWithholds(info, policy.lock.withholds);
+	}
 	return {
 		kind: info.name,
 		level: "thing",

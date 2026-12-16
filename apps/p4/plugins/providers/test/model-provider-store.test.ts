@@ -40,7 +40,7 @@ import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath, gateKeyRead } from "../../../test/vault-key.ts";
 import { DEFAULT_PROMPT_CACHE, ModelProviderV2, ProviderId, ProviderTypeId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
-import { ConfigsV1, RowsV1, RowsV3, RowsV4, RowsV5, RowsV6 } from "../model-provider-store.ts";
+import { RowsV1, RowsV3, RowsV4, RowsV5, RowsV6 } from "../model-provider-store.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
@@ -278,6 +278,8 @@ describe("refreshing", () => {
 				models: ["fresh"],
 				promptCache: DEFAULT_PROMPT_CACHE,
 				keyFrom: "secret",
+				keyVariables: [],
+				keyCommand: false,
 			});
 			assert.ok(logged.every((line) => !line.includes(EXPIRED.refresh) && !line.includes(WINNER)));
 			const worker = await workerWorld(s.host, workspace, context);
@@ -999,6 +1001,8 @@ describe("an old store", () => {
 				promptCache: DEFAULT_PROMPT_CACHE,
 				// Version 5's rows take their key from Secrets, signed in for the default route.
 				keyFrom: "secret",
+				keyVariables: [],
+				keyCommand: false,
 			});
 			assert.equal(storedProvider(opened.w, login)?.token, "t", "a login keeps its credential");
 			assert.equal(await one(linked), undefined, "a linked provider's row goes");
@@ -1114,6 +1118,8 @@ describe("an old store", () => {
 				models: null,
 				promptCache: { retention: "long", warm: false },
 				keyFrom: "secret",
+				keyVariables: [],
+				keyCommand: false,
 			});
 			assert.equal(storedProvider(opened.w, provider)?.token, "t", "the login keeps its credential");
 			assert.equal((await read.configs.one.page({ provider }, 1, context)).items.length, 0, "no configuration");
@@ -1183,84 +1189,6 @@ describe("an old store", () => {
 				assert.equal(stored?.token, token, "the login keeps its credential");
 				assert.equal(stored !== undefined && Object.hasOwn(stored, "variable"), false, "the column is gone");
 			}
-		} finally {
-			await opened.close();
-		}
-	});
-
-	/** Version 6's store with its configurations at version 1: an owner's key value and header value as stored then. */
-	const OldValuesStore = providersPlugin.local("model-providers", {
-		version: 13,
-		params: {},
-		members: { put: method(obj({ provider: ProviderId, providerType: ProviderTypeId })) },
-	});
-
-	it("refuses at each request an owner's key value version 6 stored, never sending it; its header value kept", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-providers-old-"));
-		await mkdir(join(root, "data"), { recursive: true });
-		const old = await world(
-			context,
-			[
-				{
-					name: "pi.providers",
-					facet: defineFacet((host) =>
-						host.serve(OldValuesStore, (_params, self) => {
-							const rows = self.table(RowsV6);
-							const configs = self.table(ConfigsV1);
-							return {
-								put: ({ provider, providerType }, ctx) =>
-									self.tx((tx) => {
-										tx.put(rows, {
-											provider,
-											providerType,
-											method: "api_key",
-											token: "",
-											failedAt: NO_TIME,
-											models: null,
-											holder: "",
-											variable: "",
-											longCache: false,
-											warmCache: true,
-											keyFrom: "config-value",
-											keyValue: "$OWNER_KEY",
-										});
-										tx.put(configs, {
-											provider,
-											connection: {},
-											headers: [{ name: "X-Token", kind: "config-value", value: "!pass show token" }],
-											models: [],
-											overrides: {},
-											revision: own.revision("r1"),
-											hasValues: true,
-										});
-										return null;
-									}, ctx),
-							};
-						}),
-					),
-				},
-			],
-			{ at: join(root, "data", "store.sqlite") },
-		);
-		const provider = ids.thing("valued", ModelProviderV2);
-		await (await old.host.get(OldValuesStore, {}, context)).put(
-			{ provider, providerType: own.providerType("anthropic") },
-			context,
-		);
-		await old.stop(context);
-		const opened = await providersServerIn(root);
-		try {
-			const read = await opened.host.get(ModelProviderStore, {}, context);
-			assert.equal((await read.rows.one.page({ provider }, 1, context)).items[0]?.keyFrom, "config-value");
-			assert.deepEqual((await read.configs.one.page({ provider }, 1, context)).items[0]?.headers, [
-				{ name: "X-Token", kind: "config-value", value: "!pass show token" },
-			]);
-			await assert.rejects(
-				read.authorize({ provider }, context),
-				(error: { readonly code?: unknown }) => error.code === "pi.providers.value-unsupported",
-			);
-			const problems = await until(read.problems, (now) => Object.hasOwn(now, provider), context);
-			assert.deepEqual(problems[provider], { problem: { in: "key", kind: "unsupported" }, revision: "r1" });
 		} finally {
 			await opened.close();
 		}

@@ -168,7 +168,6 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const dirs = inOneDirectory(dataDir);
 	const { reader } = await openConfig(await configPlaces(dirs.config, NO_ADMIN), context);
 	const runtime: ServerRuntime = {
-		configDir: dirs.config,
 		config: reader,
 		dataDir,
 		stateDir: dirs.state,

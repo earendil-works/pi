@@ -375,7 +375,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> =
 };
 
 /**
- * The id of a thing of kind or interface `K` (`IdOf<typeof NotesKind>`): a `ThingId` that also carries `K`'s name, and
+ * The id of a thing of kind or interface `K` (`IdOf<typeof DocumentKind>`): a `ThingId` that also carries `K`'s name, and
  * for a kind the name of the interface it implements, so it passes where its interface's id belongs and nowhere a
  * thing of another kind's does. Generic code (lists, ticks) keeps `ThingId`; `idOf(Kind, row)` narrows a mixed row.
  * For one kind or interface: a union's is `IdOfEither` (written as `IdOf`, it would be an id of all of them).

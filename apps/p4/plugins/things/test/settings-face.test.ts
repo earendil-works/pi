@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { marksNoAccess } from "./share-page.ts";
@@ -22,7 +22,7 @@ for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 			// An Editor of Team (Move, Hide, no Share) with her own None row on Plan: a bare row of hers.
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const plan = await w.thing("Plan", { kind: NotesKind.name });
+				const plan = await w.thing("Plan", { kind: DocumentKind.name });
 				await w.role(w.party, "none", { thing: plan });
 				await w.probe("settings-thing", { t: plan });
 				await w.shows("[data-things-delete]");
@@ -71,10 +71,10 @@ for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 		it("offers a Hide holder exactly the Hide switch on a thing from above", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const notes = await w.thing("Pi notes", { kind: NotesKind.name, workspace: w.pi });
-				await w.role(w.party, "none", { thing: notes });
-				await w.probe("settings-thing", { t: notes });
-				await w.shows(`[data-things-hide="${notes}"]`);
+				const piPlan = await w.thing("Pi plan", { kind: DocumentKind.name, workspace: w.pi });
+				await w.role(w.party, "none", { thing: piPlan });
+				await w.probe("settings-thing", { t: piPlan });
+				await w.shows(`[data-things-hide="${piPlan}"]`);
 				await w.shows(`[data-things-from-line="hide"]`);
 				for (const absent of ["[data-things-delete]", "[data-things-move-open]", "[data-things-share]"])
 					assert.ok(await w.gone(absent), absent);
@@ -82,7 +82,7 @@ for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 				// they load, moving the rows). Each press waits for the state it makes: a wait for the state before it would
 				// pass before the press lands.
 				await w.shows("[data-things-thing-settings]:not([data-drawing])");
-				const hideSwitch = `[data-things-hide="${notes}"]`;
+				const hideSwitch = `[data-things-hide="${piPlan}"]`;
 				const checked = (value: "true" | "false") =>
 					`document.querySelector(${JSON.stringify(hideSwitch)})?.getAttribute("aria-checked") === "${value}"`;
 				await w.page.browser.wait(checked("false"));
@@ -104,7 +104,7 @@ for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 		it("moves a thing living here to a workspace below", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const plan = await w.thing("Plan", { kind: NotesKind.name });
+				const plan = await w.thing("Plan", { kind: DocumentKind.name });
 				const lab = await w.workspace("Lab", w.team);
 				await w.probe("settings-thing", { t: plan });
 				await w.page.browser.click("[data-things-move-open]");

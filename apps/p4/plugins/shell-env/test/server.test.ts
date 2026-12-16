@@ -1,6 +1,5 @@
 // The shell environment on the server (`server.ts`): `ShellEnv` on a test host, its shell and watch stand-ins the
-// test's, and followers a test plugin contributes, each naming its variables live. A read answers the values of the
-// names set; a follower is told each of its variables at the first read and at a change, never another follower's; a
+// test's, and followers a test plugin contributes, each naming its variables live. A follower is told each of its variables at the first read and at a change, never another follower's; a
 // follower starting on a variable already read is told at once; the watch follows the union of the followers' names,
 // starts with the first and ends with the last, and with a reload; a follower whose plugin is gone is followed no more;
 // one replaced by its plugin's reload is told every value again; a variable nobody follows is forgotten, so following
@@ -21,10 +20,9 @@ import { type World, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { ShellEnv, ShellVariableFollowers } from "../contract.server.ts";
 import { NO_STAMP, systemWatchDeps, type WatchDeps } from "../env-watch.ts";
-import { type RunShell, runShell, type ShellRead, type ShellSetup } from "../login-shell-env.ts";
+import { runShell, type ShellRead, type ShellSetup } from "../login-shell-env.ts";
 import type { RegistryHandlers } from "../registry-watch.ts";
 import { serveShellEnv } from "../server.ts";
-import { runCommand } from "./shell-command.ts";
 
 /** The plugin's name, and the followers', as the world loads them (and reloads them). */
 const NAME = "pi.shell-env";
@@ -64,14 +62,6 @@ afterEach(async () => {
 	await w?.close(context);
 	w = undefined;
 });
-
-/** A shell holding `held`, running the read's command. */
-const run: RunShell = async (_file, args) => {
-	await runCommand(args.at(-1) ?? "", held);
-	return { code: 0, stdout: Buffer.from(""), stderr: Buffer.from("") };
-};
-
-const SETUP: ShellSetup = { platform: "darwin", shell: "/bin/zsh", home: "/Users/ann", env: {}, run };
 
 /** A watch reading `held` as Windows' registry would: read again at each line of its helper (`helpers`). */
 function standInDeps(): WatchDeps {
@@ -138,10 +128,10 @@ const followersPlugin = (followers: readonly string[]) => ({
 	),
 });
 
-/** A world with `ShellEnv` on `setup` and `deps`, and the followers `test.a` and `test.b`. */
-async function shellWorld(setup: () => ShellSetup, deps: () => WatchDeps): Promise<World> {
+/** A world with `ShellEnv` on `deps`, and the followers `test.a` and `test.b`. */
+async function shellWorld(deps: () => WatchDeps): Promise<World> {
 	w = await world(context, [
-		{ name: NAME, facet: defineFacet((host) => serveShellEnv(host, setup, deps)) },
+		{ name: NAME, facet: defineFacet((host) => serveShellEnv(host, deps)) },
 		followersPlugin(["test.a", "test.b"]),
 	]);
 	return w;
@@ -168,17 +158,6 @@ async function helperCount(count: number): Promise<void> {
 	);
 }
 
-describe("reading", () => {
-	it("answers the values of the names set, from the shell", async () => {
-		held = { OPENAI_API_KEY: "sk-1", OTHER: "x" };
-		const shell = await (await shellWorld(() => SETUP, standInDeps)).host.get(ShellEnv, {}, context);
-		assert.deepEqual(await shell.read({ names: ["OPENAI_API_KEY", "GEMINI_API_KEY"] }, context), {
-			OPENAI_API_KEY: "sk-1",
-		});
-		assert.equal(made, 0, "a read follows nothing");
-	});
-});
-
 /** Follower `follower` follows `names` now. */
 const following = (follower: string, names: readonly string[]) => follow.get(follower)?.(names);
 
@@ -195,7 +174,7 @@ const until = (probe: () => boolean) =>
 describe("following", () => {
 	it("tells a follower its variables at the first read and at a change, never another follower's", async () => {
 		held = { OPENAI_API_KEY: "sk-1", GEMINI_API_KEY: "g-1" };
-		await (await shellWorld(() => SETUP, standInDeps)).host.get(ShellEnv, {}, context);
+		await (await shellWorld(standInDeps)).host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY"]);
 		await toldCount(1);
 		assert.deepEqual(told, [["test.a", "OPENAI_API_KEY", "sk-1"]]);
@@ -208,7 +187,7 @@ describe("following", () => {
 
 	it("tells a follower starting on a variable already read at once", async () => {
 		held = { OPENAI_API_KEY: "sk-1" };
-		await (await shellWorld(() => SETUP, standInDeps)).host.get(ShellEnv, {}, context);
+		await (await shellWorld(standInDeps)).host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY"]);
 		await toldCount(1);
 		following("test.b", ["OPENAI_API_KEY"]);
@@ -217,7 +196,7 @@ describe("following", () => {
 	});
 
 	it("watches the union of the followers' names, from the first to the last, and ends the watch with a reload", async () => {
-		const world = await shellWorld(() => SETUP, standInDeps);
+		const world = await shellWorld(standInDeps);
 		await world.host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY"]);
 		following("test.b", ["OPENAI_API_KEY", "GEMINI_API_KEY"]);
@@ -236,7 +215,7 @@ describe("following", () => {
 	});
 
 	it("stops watching a follower's names once its plugin is gone, as when it follows none", async () => {
-		const world = await shellWorld(() => SETUP, standInDeps);
+		const world = await shellWorld(standInDeps);
 		await world.host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY"]);
 		await helperCount(1);
@@ -250,7 +229,7 @@ describe("following", () => {
 
 	it("tells a follower replaced by its plugin's reload every value again, and the one it replaced nothing", async () => {
 		held = { OPENAI_API_KEY: "sk-1" };
-		const world = await shellWorld(() => SETUP, standInDeps);
+		const world = await shellWorld(standInDeps);
 		await world.host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY"]);
 		await toldCount(1);
@@ -265,7 +244,7 @@ describe("following", () => {
 
 	it("forgets a variable no follower follows: following it again waits for a fresh read, never its old value", async () => {
 		held = { OPENAI_API_KEY: "sk-1" };
-		await (await shellWorld(() => SETUP, standInDeps)).host.get(ShellEnv, {}, context);
+		await (await shellWorld(standInDeps)).host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY", "GEMINI_API_KEY"]);
 		await toldCount(2);
 		following("test.a", ["GEMINI_API_KEY"]);
@@ -283,7 +262,7 @@ describe("following", () => {
 describe("a read that failed while watched", () => {
 	it("tells each follower its variables are not followed, a follower following meanwhile no older value, and every value at the next good read", async () => {
 		held = { OPENAI_API_KEY: "sk-1" };
-		await (await shellWorld(() => SETUP, standInDeps)).host.get(ShellEnv, {}, context);
+		await (await shellWorld(standInDeps)).host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY"]);
 		await toldCount(1);
 		failing = true;
@@ -321,7 +300,7 @@ describe("a read that failed while watched", () => {
 describe("a watch that stopped", () => {
 	it("tells a follower replaced by its plugin's reload that its variables are not followed, never the values read before", async () => {
 		held = { OPENAI_API_KEY: "sk-1" };
-		const world = await shellWorld(() => SETUP, standInDeps);
+		const world = await shellWorld(standInDeps);
 		await world.host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY"]);
 		await toldCount(1);
@@ -342,7 +321,7 @@ describe("a watch that stopped", () => {
 	});
 
 	it("tells each follower its variables are not followed, a follower following later too, until a reload", async () => {
-		const world = await shellWorld(() => SETUP, standInDeps);
+		const world = await shellWorld(standInDeps);
 		await world.host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY"]);
 		await helperCount(1);
@@ -387,7 +366,7 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 			env: { PATH: process.env.PATH, HOME: home },
 			run: runShell,
 		});
-		await (await shellWorld(setup, () => systemWatchDeps(setup()))).host.get(ShellEnv, {}, context);
+		await (await shellWorld(() => systemWatchDeps(setup()))).host.get(ShellEnv, {}, context);
 		following("test.a", ["OPENAI_API_KEY"]);
 		await toldCount(1);
 		assert.deepEqual(told, [["test.a", "OPENAI_API_KEY", "sk-first"]]);

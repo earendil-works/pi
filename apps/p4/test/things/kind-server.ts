@@ -1,10 +1,20 @@
 // A kind's tests' helpers only built-ins use, beside `/v1/testing`'s `kindServer`: the kind server's maker (`BY`) and a
 // person it makes an Editor (`editorIn`), its variant with the whole test host and a choice of telemetry
-// (`kindServerOn`), a person's principal, a refusal's message key, and the session's objects a shaping part gets on
-// this tier.
+// (`kindServerOn`), a person's principal, a refusal's message key, the session's objects a shaping part gets on
+// this tier, and a seeded kind's value hooks as registered (`valueHooksOf`, what Pi's pushes call).
 
-import { isChordError } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type Host,
+	isChordError,
+	type KindName,
+	type P4Principal,
+	type ThingId,
+} from "@earendil-works/p4/v1";
+import type { FieldInput } from "@earendil-works/p4/v1/server";
 import { messageKey } from "../../src/api/v1/testing/kind-server.ts";
+import { KindHooks } from "../../src/things/contract.server.ts";
 
 /** A person's principal. */
 export type { PagePerson as Person } from "@earendil-works/p4/v1/testing";
@@ -14,4 +24,19 @@ export { BY, editorIn, kindServerOn, workerObjects } from "../../src/api/v1/test
 export function refusalKey(error: unknown): string {
 	if (!isChordError(error) || error.code !== "forbidden") return String(error);
 	return String(messageKey(error));
+}
+
+/** Kind `kind`'s value hooks (`policy.value`) as registered on `host`: each run as server code, in a root of its own. */
+export async function valueHooksOf(host: Host<P4Principal>, kind: KindName) {
+	const value = (await host.registry(KindHooks, context)).value.get(kind)?.value.policy?.value;
+	if (value === undefined) throw new Error(`${kind} takes no values`);
+	const run = <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>) => host.root(fn, context);
+	return {
+		fields: value.fields,
+		read: (thing: ThingId) => run((ctx) => value.read(thing, ctx)),
+		apply: (thing: ThingId, given: Record<string, unknown>) => run((ctx) => value.apply(thing, given, ctx)),
+		/** `convert`'s answer (`undefined`: the kind has none, so each given field goes as it is). */
+		convert: (thing: ThingId, inputs: Readonly<Record<string, FieldInput>>) =>
+			run(async (ctx) => (value.convert === undefined ? undefined : value.convert(thing, inputs, ctx))),
+	};
 }

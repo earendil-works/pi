@@ -2,7 +2,7 @@
 // Pi opens with the app from the plugin's starter pass.
 
 import { defineFacet, Pi, Translations } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	appView,
@@ -74,11 +74,11 @@ export default defineFacet((host, self) => {
 	]);
 	// In the coding app, Pi puts sessions and projects first; a project, drawn by any app or its own view, puts sessions
 	// first (instructions join when the prompt plugin recommends them); a session, whose configuration kinds are folded,
-	// notes.
+	// documents.
 	self.contribute(Recommended, [
 		{ place: Pi, app: CodingApp, kinds: [SessionWorkspace, Project] },
-		{ place: Project, kinds: [SessionWorkspace, NotesKind] },
-		{ place: SessionWorkspace, kinds: [NotesKind] },
+		{ place: Project, kinds: [SessionWorkspace, DocumentKind] },
+		{ place: SessionWorkspace, kinds: [DocumentKind] },
 	]);
 	// A new session, wherever the page offers one, starts on the app's start screen at its place.
 	self.contribute(MakeElsewhere, [

@@ -33,13 +33,19 @@ export function sourcesInput(policy: PluginPolicy): SourcesStartInput {
  * last read while there was one (nothing about the file's sources changes without one).
  */
 export type FileSources =
-	| { readonly kind: "read"; readonly generation: number; readonly file: string; readonly entries: readonly unknown[] }
+	| ({ readonly kind: "read"; readonly generation: number } & FileRead)
 	| { readonly kind: "absent"; readonly generation: number }
-	| {
-			readonly kind: "unreadable";
-			readonly generation: number;
-			readonly held: { readonly file: string; readonly entries: readonly unknown[] } | undefined;
-	  };
+	| { readonly kind: "unreadable"; readonly generation: number; readonly held: FileRead | undefined };
+
+/**
+ * What a read of the file lists: its entries, the file they came from, and each folder entry's real path by its
+ * written absolute one (`placeSource`, taken with the read; a folder that isn't there has none).
+ */
+export type FileRead = {
+	readonly file: string;
+	readonly entries: readonly unknown[];
+	readonly places: ReadonlyMap<string, string>;
+};
 
 /**
  * What a source's record says must happen (target §21): it runs what it should (`current`); its running artifact is
@@ -131,7 +137,11 @@ export function effectiveSources(
 	const read = file.kind === "read" ? file : file.kind === "unreadable" ? file.held : undefined;
 	if (read !== undefined) {
 		read.entries.forEach((entry, index) => {
-			const spec = typeof entry === "string" ? parseSource(entry, dirname(read.file)) : undefined;
+			const parsed = typeof entry === "string" ? parseSource(entry, dirname(read.file)) : undefined;
+			const spec =
+				parsed?.kind === "dir"
+					? { kind: "dir" as const, path: read.places.get(parsed.path) ?? parsed.path }
+					: parsed;
 			if (spec === undefined || spec.kind === "refused") {
 				// Never the refusal's text: it may quote the entry, and an entry may hold a credential.
 				fileProblems.push({ index, label: "invalid source", why: NOT_A_SOURCE });

@@ -52,8 +52,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 ## The command, its sockets, a Pi's directories
 
 - **A Pi's directories** (`files.ts`): config (`pi.json` and the other config files, read by the config reader and
-  never written, target §28; the owner's plugin root; a logical path, never made real or made; the commands plugin's
-  `keybindings.json` still read through `ServerRuntime.configDir` until it moves onto `configFile`), data (stores,
+  never written, target §28, the commands plugin's `keybindings.json` among them; the owner's plugin root; a logical
+  path, never made real or made), data (stores,
   sign-ins, sockets, the port a Pi picked at its first start without a declared one, `port.json`:
   `ServerRuntime.dataDir`), state (the log: `stateDir`), cache (`cacheDir`), each where the platform puts that kind
   (`piDirsOn`: Apple's folders on macOS, the XDG base directories elsewhere; the config in `pi/server/<name>`, the rest
@@ -127,7 +127,7 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   `backup-list` and `backup-restore` (`plugins/backup/commands.ts`) restore it; the server restarts into it and the
   restored owner's link is printed. The command calls them by name over the Pi's socket (`ServerCommands`): the base
   imports no plugin's module. With `--from` the command first refuses a data directory that holds anything: it makes
-  a new Pi only (a Pi with no session yet may hold projects, notes, people and settings).
+  a new Pi only (a Pi with no session yet may hold projects, documents, people and settings).
 - **Failures:** one nobody awaits goes to `reportError` (stderr; `<state directory>/logs/server.log` for a background
   server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
@@ -289,17 +289,30 @@ any plugin loads, live in the base's local `pi.plugin-state.store` (`PluginState
 file (`readSelectionStore`), after a staged restore is taken: no facet is served before the first discovery, which
 the selection filters. Each table's record in Chord's catalog is checked first, with Chord's own refusals; the columns
 read keep their meaning at every version ([data.md](data.md) "Read before Chord: the selection store"). Turning
-plugins off and on reads and writes it: [ERNDL-1666 Turn any plugin off and on in Pi's
+plugins off and on writes it: [ERNDL-1666 Turn any plugin off and on in Pi's
 Settings](https://linear.app/earendil/issue/ERNDL-1666), planned.
 
+**Which plugins load** (`src/selection-hook.ts`, Chord's `select`): every discovery is judged before Chord installs it,
+in one order: the manifest's rules (`PluginSelection.judge`), the plugin sources' verdict (ERNDL-1737's place), the
+required set (ERNDL-1842's place; until it is filled, a required root's chosen plugins are required by the base), the
+identity a targeted apply captured (the switch's place), then the switches (`selectionOf`, `src/plugin-switches.ts`:
+the start's stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on`, the device policy's deny). A chosen
+plugin that isn't selected is excluded: listed, never built or loaded on any host, its row's switch saying why. A
+discovery that can't be judged is refused before Chord installs it. The judgement is kept with the choices it answered,
+so the rows (`ObservedPlugins`) are the judgement of the discovery Chord installed. A refused or shadowed folder gets no
+choice: it loads as its root says.
+
 **Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless
-request, keys, labels, symlink names), versions (`versions.ts`, semver in the base, which facets can't import), and the
+request, keys, labels, symlink names; `placeSource`: a folder source placed at its real path, the one its key,
+request and label are made of, for a request, a staging and each `pi.json` generation's entries alike, a folder that
+isn't there keeping its written path), versions (`versions.ts`, semver in the base, which facets can't import), and the
 inert preview (`staging.ts`, `stage`): a source's target resolved (npm's newest version within the want whose
 `@earendil-works/p4` peer range admits this p4; a git ref exactly, through `git ls-remote` with full ref names) and
 fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's `fetchPlugin` writes
 `package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000 entries
 and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the selection
-reads them, each package's p4 peer range and dependencies (no host package), no `.npmrc` at an install top. Nothing of
+reads them, each package's p4 peer range and dependencies (no host package, at any install top either), no `.npmrc`
+at an install top. Nothing of
 the package runs and no dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside
 `process.execPath`; git and tar from the system, each checked once per process. The commands (`commands.ts`) run in
 their own process group, killed and awaited at their deadline (30 s for metadata, 10 minutes for a fetch) or on abort;
@@ -331,12 +344,16 @@ in one transaction fenced by the `pi.json` generation the plan was judged on (a 
 from the list then, its changed links owed to the queue's rollout), then the sweep, and only then is the list `ready`
 (`starting` before); the server's close cancels it quietly (no error, the list left `starting`); a failed one is
 logged, sweeps nothing and leaves the list `starting` until the next start. After the start, `pi.json` is
-followed: each generation makes the list again, republished and reported (`pi.plugin-sources`: each
-`/plugins/sources/<i>` applied, held, waiting or not applied, value-free). Every change of a record goes through
+followed: each generation makes the list again, republished and reported (`pi.plugin-sources`, a reporter
+`PiConfigFile` declares, so `p4 config check` waits for it: each `/plugins/sources/<i>` applied, held, waiting or not
+applied, value-free; one the device policy's entry shadows not applied; a failure of what the entry asks now reported
+again under the generation then, an older one ignored). Chord's marks are followed too: a folder source whose
+dependencies Chord marks for install is listed `deps_changed` without a change of the source. Every change of a record goes through
 `submit` (one change per source in a batch): a staged copy's dependencies installed first (never a folder source's),
 then at its turn of `ServerRuntime.plugins.change` its `publish` checks each change again against one snapshot of the
 list then (still listed or not, the record's revision, the request, admission, the `pi.json` generation, the staging's
-`against` as the staging began) and judges the batch's plugins with the plugins
+`against` as the staging began; a folder source read again in place, refused when it no longer reads as its preview
+showed: its plugins, their manifests, its peers) and judges the batch's plugins with the plugins
 found now by the selection's rules (`candidates.ts`: each changed source's old plugins left out, its staged ones in
 under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
 more drops), commits the passing ones in one transaction (`publishSources`, fenced by the snapshot's generation in the

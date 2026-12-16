@@ -141,9 +141,11 @@ first apply; a release records none, its code changes by an upgrade).
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
   zone for files); `mentions` (mention types: `@` in the composer,
-  mentions stored in an input and expanded for the agent at send, people and agents as the first type); `notes` (the
-  model kind); `markdown-documents` (Markdown documents the agents and people write, every version kept, and a
-  person's comments on one sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
+  mentions stored in an input and expanded for the agent at send, people and agents as the first type);
+  `markdown-documents` (Markdown documents the agents and people write, every version kept, and a
+  person's comments on one sent to the session's agent); `canvas` (shared boards people and agents sketch on together:
+  items with a box, a rotation and a style, who has a board open through Chord's presence, cursors and what is being
+  drawn as events, snapshots its admins keep, a person's selection sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
   `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
   session's uploads folder; on a new-session screen held until the first send, then uploaded into the session it
@@ -181,8 +183,9 @@ first apply; a release records none, its code changes by an upgrade).
   machines); `ports` (port forwards: a program on a port of a machine reached at an address of its own, private to the
   owner or public; the carriers registry by machine kind, which knows no relay); `providers`
   (the model provider interface and its kinds); `shell-env` (the login shell's environment on the server's machine,
-  read and followed as its startup files change, for owners' `$NAME` key and header values); `secrets` (encrypted and
-  sealed values, the default file vault and migration to macOS Keychain or a plugin vault); `backup` (backup targets, uploads, restore, and what a restore carries over on top of
+  followed as its startup files change, for owners' `$NAME` key and header values); `secrets` (encrypted and sealed
+  values, the default file vault and migration to macOS Keychain or a plugin vault); `backup` (backup targets, uploads,
+  restore, and what a restore carries over on top of
   the restored Pi);
   `search` (the derived transcript index in `server/search.sqlite` under the data directory, created or replaced only
   at server startup and kept out of Radius backups);

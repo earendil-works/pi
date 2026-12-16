@@ -1,7 +1,8 @@
-// pi's grammar of a configured value (a key or a header value in models.json): a leading `!` makes the rest a command
-// whose output is the value; otherwise the text is a template where `$NAME` and `${NAME}` read a variable, `$$` is a
-// literal `$` and `$!` a literal `!`. Pi reads no variable and runs no command: a value in this grammar that is a
-// reference (`isReference`) is refused where it is set, and one stored before is refused at each request.
+// pi's grammar of a configured value (a key or a header value in models.json, an owner's key value in the app): a
+// leading `!` makes the rest a command whose output is the value; otherwise the text is a template where `$NAME` and
+// `${NAME}` read a variable, `$$` is a literal `$` and `$!` a literal `!`. Pure: the variables and commands are read
+// by the caller (`provider-variables.ts`, `key-commands.ts`). Only a file's entries and an owner's values are parsed;
+// what anyone else types in the app is a literal.
 
 /** One part of a template: literal text, or a variable read when the value is used. */
 export type TemplatePart =
@@ -12,6 +13,11 @@ export type TemplatePart =
 export type ConfigValueRef =
 	| { readonly kind: "command"; readonly command: string }
 	| { readonly kind: "template"; readonly parts: readonly TemplatePart[] };
+
+/** A template resolved: its value, or the variables it names that are unset or empty. */
+export type Resolved =
+	| { readonly kind: "value"; readonly value: string }
+	| { readonly kind: "missing"; readonly names: readonly string[] };
 
 /** Parses `text` as pi does (`resolve-config-value.ts`). */
 export function parseConfigValue(text: string): ConfigValueRef {
@@ -31,6 +37,29 @@ export function variablesOf(ref: ConfigValueRef): string[] {
 export function isReference(text: string): boolean {
 	const ref = parseConfigValue(text);
 	return ref.kind === "command" || ref.parts.some((part) => part.kind === "variable");
+}
+
+/**
+ * Template `parts` with each variable's value from `variable` (`undefined`: unset); an empty value counts as unset, as
+ * in pi.
+ */
+export function resolveTemplate(
+	parts: readonly TemplatePart[],
+	variable: (name: string) => string | undefined,
+): Resolved {
+	let value = "";
+	const missing: string[] = [];
+	for (const part of parts) {
+		if (part.kind === "literal") {
+			value += part.value;
+			continue;
+		}
+		const read = variable(part.name);
+		if (read === undefined || read === "") {
+			if (!missing.includes(part.name)) missing.push(part.name);
+		} else value += read;
+	}
+	return missing.length > 0 ? { kind: "missing", names: missing } : { kind: "value", value };
 }
 
 /** A variable's name as pi reads it. */

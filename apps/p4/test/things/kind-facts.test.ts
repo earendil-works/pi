@@ -1,6 +1,7 @@
 // A kind as device policy reads it (`kind-facts.ts`): its facts from its data and policy hooks (restrictable for
 // `make` or for what its things run, its interface, seeded, F2's settable fields' file schemas and withheld ticks),
-// and the declaration policy thrown at registration: a seeded kind can't be restricted.
+// and the declaration policy thrown at registration: a seeded kind can't be restricted, values only on a seeded kind, a
+// lock only over values, its withheld ticks keeping every rung's set closed.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -34,6 +35,16 @@ describe("a kind's facts", () => {
 
 	it("refuse a seeded kind that declares a restriction, at registration", () => {
 		assert.throws(() => kindFactsOf(info(true), { restrict: {} }), /a seeded kind can't be restricted/);
+	});
+
+	it("refuse values on a kind that isn't seeded, a lock without values and a withheld tick giving state", () => {
+		const fields = { on: bool() };
+		assert.throws(() => kindFactsOf(info(false), { value: { fields } }), /only a seeded kind takes values/);
+		assert.throws(() => kindFactsOf(info(true), { lock: { withholds: [] } }), /a lock needs values/);
+		assert.throws(
+			() => kindFactsOf(info(true), { value: { fields }, lock: { withholds: ["moderate"] } }),
+			/gives state "notes" directly/,
+		);
 	});
 
 	it("of a workspace kind restrict nothing", () => {

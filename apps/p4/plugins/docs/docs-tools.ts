@@ -12,10 +12,11 @@ export const DOCS_DESCRIPTION = "Pi Roam's documentation and every plugin's: how
 
 /** How to use the docs, on demand (`api("docs")`): under code mode's 400 characters, past which it drops them. */
 export const DOCS_INSTRUCTIONS =
-	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; a plugin: pi:writing-plugins); a plugin's README is its " +
-	"name (pi.notes), its other docs <name>:<topic>. A kind pi.notes.notes is plugin pi.notes's. A script's answer " +
-	"is cut past 40,000 characters: return a part's .text or what you searched out, not whole docs. Outline: " +
-	"outline: true.";
+	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; a plugin: pi:writing-plugins); a plugin's " +
+	"README is its name (pi.markdown-documents), its other docs <name>:<topic>. A kind " +
+	"pi.markdown-documents.document is plugin pi.markdown-documents's. A script's answer is cut past " +
+	"40,000 characters: return a part's .text or what you searched out, not whole docs. Outline: outline: " +
+	"true.";
 
 /** The docs tools. */
 export function docsTools() {

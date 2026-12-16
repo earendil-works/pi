@@ -15,7 +15,7 @@ import {
 	type MoveReport,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
@@ -28,14 +28,14 @@ import { PI, PLACE, TEAM } from "./things-stand-ins.tsx";
 const a = ids.workspace("a");
 const b = ids.workspace("b");
 const moved = ids.workspace("w");
-const notes = ids.thing("notes-of-a", NotesKind);
+const notes = ids.thing("notes-of-a", DocumentKind);
 
 /** Every Workspace tick: the owner's. */
 const ALL: StandInPlace["ticks"] = ["move", "rename", "hide", "share"];
 
-/** What a move to anywhere would take: A's notes stop coming. */
+/** What a move to anywhere would take: A's document "Notes of A" stops coming. */
 const REPORT: MoveReport = {
-	things: [{ thing: notes, kind: NotesKind.name, name: "Notes of A" }],
+	things: [{ thing: notes, kind: DocumentKind.name, name: "Notes of A" }],
 	unseenThings: 0,
 	parties: [],
 	unseenParties: 0,
@@ -102,7 +102,7 @@ function present(selector: string): Promise<HTMLElement> {
 	});
 }
 
-/** Pi > Team > A (> W, the one moved, its notes in A) and B; Team's places `more` too. */
+/** Pi > Team > A (> W, the one moved, its document in A) and B; Team's places `more` too. */
 function team(more: readonly StandInPlace[] = []): StandInPlace {
 	return {
 		workspace: PI,
@@ -119,7 +119,7 @@ function team(more: readonly StandInPlace[] = []): StandInPlace {
 						workspace: a,
 						kind: PLACE,
 						name: "A",
-						things: [{ thing: notes, kind: NotesKind.name, name: "Notes of A", ticks: ["read"] }],
+						things: [{ thing: notes, kind: DocumentKind.name, name: "Notes of A", ticks: ["read"] }],
 						children: [{ workspace: moved, kind: PLACE, name: "W" }],
 					},
 					{ workspace: b, kind: PLACE, name: "B" },

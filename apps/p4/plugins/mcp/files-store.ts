@@ -3,7 +3,8 @@
 // new at every sign-in, the tokens replaced since that still wait to leave Secrets, and those put into Secrets but not
 // selected yet). Never listed, sorted or
 // searched, so documents, not tables. It checks no caller (the things layer admits) and touches no secret:
-// `McpFileCredentials` is the sign-ins' one writer.
+// `McpFileCredentials` is the sign-ins' one writer. A switch write passes the lock check in its commit (the files may
+// lock Pi's switches).
 
 import {
 	arr,
@@ -16,8 +17,9 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
+import { checkLocks, policySnapshot } from "@earendil-works/p4/v1/server";
 import { McpServerKey } from "./contract.ts";
-import { FIRST_SWITCHES, McpFilesId, McpFilesSwitches, SomeFilesSwitches } from "./files-kind.ts";
+import { FIRST_SWITCHES, McpFilesId, McpFilesKind, McpFilesSwitches, SomeFilesSwitches } from "./files-kind.ts";
 import { mcpPlugin } from "./plugin.ts";
 
 /** Every MCP files thing's switches, by the thing's id; absent until first written (`at`: `FIRST_SWITCHES`). */
@@ -90,24 +92,30 @@ export const McpFilesStore = mcpPlugin.local("files-store", {
 	},
 });
 
+/** The switches' names. */
+const SWITCH_NAMES = ["machineFile", "projectFile"] as const;
+
 /** Serves `McpFilesStore` on `host`. */
 export function serveFilesStore(host: FacetHost<P4Principal>): void {
 	host.serve(McpFilesStore, (_params, self) => {
 		const switches = self.document(Switches);
 		const signIns = self.document(SignIns);
+		const policy = policySnapshot(self);
 		return {
 			switches,
-			set: async ({ thing, switches: given }, ctx) => {
-				await switches.change(
-					thing,
-					(draft) => {
-						if (given.machineFile !== undefined) draft.machineFile = given.machineFile;
-						if (given.projectFile !== undefined) draft.projectFile = given.projectFile;
-					},
-					ctx,
-				);
-				return null;
-			},
+			set: ({ thing, switches: given }, ctx) =>
+				self.tx(async (tx) => {
+					const draft = await tx.draft(switches, thing);
+					const changes: { field: string; from: boolean; to: boolean }[] = [];
+					for (const field of SWITCH_NAMES) {
+						const to = given[field];
+						if (to === undefined) continue;
+						changes.push({ field, from: draft[field], to });
+						draft[field] = to;
+					}
+					tx.check(() => checkLocks(policy, McpFilesKind.name, thing, changes));
+					return null;
+				}, ctx),
 			signIns,
 			withSignIns: async (_args, ctx) => {
 				const things: McpFilesId[] = [];

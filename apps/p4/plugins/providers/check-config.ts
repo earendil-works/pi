@@ -71,15 +71,8 @@ function ruleRefusal(kind: CheckKind, entry: FileProviderValue, from: CheckFrom)
 	) {
 		return messages.message("checkAppKeys");
 	}
-	// Pi reads no variable and runs no command: a key or a header in pi's grammar of one is refused.
-	if (
-		(entry.apiKey !== undefined && isReference(entry.apiKey)) ||
-		Object.values(entry.headers ?? {}).some(isReference)
-	) {
-		return messages.message("valueUnsupported");
-	}
-	if (from.kind === "file" && from.layer === "admin" && entry.apiKey !== undefined) {
-		return messages.message("checkAdminKey");
+	if (from.kind === "file" && from.layer === "admin" && entry.apiKey !== undefined && !isReference(entry.apiKey)) {
+		return messages.message("checkAdminLiteral");
 	}
 	const models = entry.models ?? [];
 	const seen = new Set<string>();
@@ -92,7 +85,7 @@ function ruleRefusal(kind: CheckKind, entry: FileProviderValue, from: CheckFrom)
 		...Object.values(entry.modelOverrides ?? {}).map((override) => override.headers),
 	];
 	if (modelHeaders.some((headers) => Object.values(headers ?? {}).some(isReference))) {
-		return messages.message("valueUnsupported");
+		return messages.message("checkModelHeaders");
 	}
 	switch (kind.kind) {
 		case "built-in":

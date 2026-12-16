@@ -30,11 +30,12 @@ import {
 	notDeclarer,
 	type ServerConfig,
 } from "./config-file.ts";
-import { shownLeaves, shownPointer } from "./display.ts";
+import { type ConfigDisplay, pointerOf, shownLeaves, shownPointer } from "./display.ts";
 import type { ConfigFormat } from "./formats.ts";
 import { observe } from "./observation.ts";
 import {
 	type AdminPiConfig,
+	ownsPointer,
 	PI_CONFIG_REPORTER,
 	type PiConfig,
 	PiConfigFile,
@@ -134,6 +135,8 @@ export async function offlineReports(
 			);
 		}
 		await reader.reconcile(context);
+		const serverOnly = serverReported(reader.piConfig, reader);
+		if (serverOnly !== undefined) unchecked.set(PiConfigFile.name, serverOnly);
 		const reports = await reader.reports(context);
 		return reports.map((report) => {
 			const text = unchecked.get(report.name);
@@ -141,6 +144,51 @@ export async function offlineReports(
 		});
 	} finally {
 		reader.close();
+	}
+}
+
+/**
+ * Offline, `pi.json`'s reporters that only a running server reports: each given an empty report, so the check waits
+ * for none of them, and what of the file they cover named as not checked (each pointer where a part of theirs begins,
+ * with its reporter); `undefined` when the file sets nothing of theirs.
+ */
+function serverReported(state: ConfigState<PiConfig, AdminPiConfig>, reader: ConfigReader): string | undefined {
+	const file = PiConfigFile[CONFIG_FILE];
+	const servers = file.reporters.filter(({ by }) => by === "server").map(({ id }) => id);
+	for (const reporter of servers) {
+		reader.report(PiConfigFile.name, { generation: state.generation, reporter, entries: [] });
+	}
+	const covered = new Set<string>();
+	for (const layer of ["admin", "pi"] as const) {
+		const read = state.layers[layer];
+		const value = read.kind === "read" ? read.value : read.kind === "unreadable" ? read.held?.value : undefined;
+		// The layer's value is the parsed file, JSON throughout (its type is the schema's view of it).
+		if (value !== undefined) coveredBy(servers, layer, value as JsonValue, [], file.display, covered);
+	}
+	return covered.size === 0 ? undefined : `not checked offline: pi.json's ${[...covered].join(", ")}: start the Pi`;
+}
+
+/**
+ * Adds to `covered` each pointer at or below `segments` in `value` where a part of one of `reporters` begins (the
+ * reporter owns it, not its parent), cut back by `display`, with that reporter's name.
+ */
+function coveredBy(
+	reporters: readonly string[],
+	layer: ConfigLayer,
+	value: JsonValue,
+	segments: readonly string[],
+	display: ConfigDisplay,
+	covered: Set<string>,
+): void {
+	const parent = segments.slice(0, -1);
+	for (const reporter of reporters) {
+		if (segments.length > 0 && ownsPointer(reporter, layer, segments) && !ownsPointer(reporter, layer, parent)) {
+			covered.add(`${shownPointer(pointerOf(segments), display)} (${reporter})`);
+		}
+	}
+	if (value === null || typeof value !== "object" || Array.isArray(value)) return;
+	for (const [key, child] of Object.entries(value)) {
+		coveredBy(reporters, layer, child, [...segments, key], display, covered);
 	}
 }
 
@@ -245,7 +293,7 @@ export class ConfigReader implements ServerConfig {
 		const winner = this.#winners.get(name);
 		if (winner === undefined) return false;
 		const file = winner.token[CONFIG_FILE];
-		if (!file.reporters.includes(report.reporter)) {
+		if (!file.reporters.some(({ id }) => id === report.reporter)) {
 			reportError(`p4: ${name} has no reporter ${report.reporter}`, "its report is dropped");
 			return false;
 		}
@@ -406,9 +454,7 @@ async function checked({ publisher, token }: Winner, context: Context): Promise<
 			const generation = publisher.state!.generation;
 			await until(
 				publisher,
-				() =>
-					publisher.state!.generation !== generation ||
-					reporters.every((reporter) => publisher.reports.has(reporter)),
+				() => publisher.state!.generation !== generation || reporters.every(({ id }) => publisher.reports.has(id)),
 				context,
 			);
 			if (publisher.state!.generation === generation) return true;
@@ -476,7 +522,7 @@ function fileReport({ plugin, token, publisher }: Winner, state: AnyState): Conf
 		layers,
 		problems: state.problems.map((problem) => shownProblem(problem, token)),
 		entries,
-		pending: file.reporters.filter((reporter) => !publisher.reports.has(reporter)),
+		pending: file.reporters.filter(({ id }) => !publisher.reports.has(id)).map(({ id }) => id),
 	};
 }
 

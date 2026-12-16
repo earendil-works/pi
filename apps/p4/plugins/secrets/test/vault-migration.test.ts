@@ -14,7 +14,7 @@ import {
 	type ThingId,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { OneThing, ThingRecords } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner } from "@earendil-works/p4/v1/testing";
 import { RecordWrites } from "../../../test/things/faults.ts";
@@ -155,7 +155,7 @@ describe("the private file migration", () => {
 			const thing = await server.thing();
 			const { person } = await machineOwner(server, context);
 			await assert.rejects(
-				stores.migration.prepare({ kind: NotesKind.name, person, name: "Not a vault", input: {} }, context),
+				stores.migration.prepare({ kind: DocumentKind.name, person, name: "Not a vault", input: {} }, context),
 				{ code: "pi.secrets.vault-failed" },
 			);
 			assert.ok(!server.w.rows("things").some((row) => row.name === "Not a vault"));

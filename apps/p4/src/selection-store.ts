@@ -122,6 +122,20 @@ export const SourceRecords = pluginState.table("source-records", {
 	key: ["source"],
 });
 
+/**
+ * The last revision any source record was given, in one row (`at: "last"`): a record's revision is never given twice,
+ * also across a removal and a new install of the same source, so a change made against a removed record never
+ * matches its successor. A store from before it has no row: the next revision is then above every stored one.
+ */
+export const SourceRevisions = pluginState.table("source-revisions", {
+	version: 1,
+	columns: { at: str(), last: int() },
+	key: ["at"],
+});
+
+/** The one row of `SourceRevisions`. */
+const LAST = "last";
+
 /** A row of the app's sources list. */
 export type AppSource = RowOf<ColumnsOf<typeof AppSources>>;
 
@@ -192,9 +206,10 @@ export class PiConfigMoved extends Error {
 export function servePluginStateStore(host: FacetHost<P4Principal>, config: Pick<ServerConfig, "current">): void {
 	host.serve(PluginStateStore, (_params, self) => {
 		const switches = self.table(Switches);
-		// The sources' tables belong to this local too: activated with it, so a store has all three.
+		// The sources' tables belong to this local too: activated with it, so a store has all four.
 		const apps = self.table(AppSources);
 		const records = self.table(SourceRecords);
+		const revisions = self.table(SourceRevisions);
 		return {
 			readSources: async (_args, ctx) => {
 				// One row per source: the owner's list (plugins.md §7, a small table read whole).
@@ -216,12 +231,15 @@ export function servePluginStateStore(host: FacetHost<P4Principal>, config: Pick
 					for (const row of publication.app) tx.put(apps, row);
 					for (const source of publication.recordsRemoved) tx.delete(records, { source });
 					const committed: SourceRecord[] = [];
+					let last = (await tx.get(revisions, { at: LAST }))?.last ?? 0;
 					for (const row of publication.records) {
-						const revision = ((await tx.get(records, { source: row.source }))?.revision ?? 0) + 1;
-						const record = { ...row, revision };
+						// Above the last one given and the row's own (a store from before the counter has only those).
+						last = Math.max(last, (await tx.get(records, { source: row.source }))?.revision ?? 0) + 1;
+						const record = { ...row, revision: last };
 						tx.put(records, record);
 						committed.push(record);
 					}
+					if (publication.records.length > 0) tx.put(revisions, { at: LAST, last });
 					return { records: committed };
 				}, ctx),
 			switch: ({ switches: rows }, ctx) =>

@@ -91,6 +91,12 @@ const PI_DISPLAY: ConfigDisplay = {
 /** The base's reporter of `pi.json`: the port, and keys the Pi's file may not set. */
 export const PI_CONFIG_REPORTER = "pi.config";
 
+/** The base's plugin sources' reporter of `pi.json`: `/plugins/sources/<i>` and `/plugins/updateChecks`. */
+export const SOURCES_REPORTER = "pi.plugin-sources";
+
+/** The things store's reporter of `pi.json`: device policy's restrictions, `/kinds/<kind>/make`, `allow` and `deny`. */
+export const POLICY_REPORTER = "pi.things.policy";
+
 /** Hints the device policy's unknown keys get, by pointer. */
 const ADMIN_HINTS: Readonly<Record<string, string>> = {
 	"/port": "the port is per Pi: set it in the Pi's pi.json",
@@ -104,7 +110,13 @@ export const PiConfigFile: ConfigFileDef<PiConfig, AdminPiConfig> = declaredFile
 	schema: PiConfig,
 	adminSchema: AdminPiConfig,
 	display: PI_DISPLAY,
-	reporters: [PI_CONFIG_REPORTER],
+	reporters: [
+		{ id: PI_CONFIG_REPORTER, by: "base" },
+		// The plugin sources (`src/plugin-sources/`) and device policy's restrictions (the things store's install,
+		// `policy-store.ts`): a running server's.
+		{ id: SOURCES_REPORTER, by: "server" },
+		{ id: POLICY_REPORTER, by: "server" },
+	],
 	refine: (layer, value, source, realpath) =>
 		layer === "admin" ? adminProblems(value, source, realpath) : Promise.resolve(piKeys(value)),
 	hints: ADMIN_HINTS,
@@ -306,9 +318,13 @@ const PARTS: Readonly<Record<string, (layer: ConfigEntryReport["layer"], segment
  * the schemas drop: what no other reporter's part holds.
  */
 export function reporterOwns(reporter: string, entry: ConfigEntryReport): boolean {
-	const segments = segmentsOf(entry.at);
-	if (reporter !== PI_CONFIG_REPORTER) return PARTS[reporter]?.(entry.layer, segments) ?? false;
-	return !Object.values(PARTS).some((owns) => owns(entry.layer, segments));
+	return ownsPointer(reporter, entry.layer, segmentsOf(entry.at));
+}
+
+/** Whether the pointer `segments` of `layer` (none: the effective value) lies in `reporter`'s part of `pi.json`. */
+export function ownsPointer(reporter: string, layer: ConfigEntryReport["layer"], segments: readonly string[]): boolean {
+	if (reporter !== PI_CONFIG_REPORTER) return PARTS[reporter]?.(layer, segments) ?? false;
+	return !Object.values(PARTS).some((owns) => owns(layer, segments));
 }
 
 /** A key as a JSON pointer segment. */

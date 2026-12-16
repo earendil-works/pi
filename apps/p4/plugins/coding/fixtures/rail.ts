@@ -19,8 +19,8 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { WorkspaceMention } from "@earendil-works/p4/v1/mentions";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { AgentKind, SessionDefaultsKind, SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
@@ -65,7 +65,7 @@ export const RAIL = {
 	plan: "th-plan" as ThingId,
 	anthropic: "th-anthropic" as ThingId,
 	openai: "th-openai" as ThingId,
-	hiddenNotes: "th-hidden" as ThingId,
+	hiddenDocument: "th-hidden" as ThingId,
 	agent: "th-agent" as ThingId,
 } as const;
 
@@ -75,7 +75,7 @@ export const KINDS = {
 	session: SessionWorkspace.name,
 	defaults: SessionDefaultsKind.name,
 	tools: CodingToolsKind.name,
-	notes: NotesKind.name,
+	document: DocumentKind.name,
 	provider: "pi.providers.anthropic" as KindName,
 	openai: "pi.providers.openai" as KindName,
 	agent: AgentKind.name,
@@ -201,11 +201,11 @@ export const railFixtures = {
 				[RAIL.fixDeploy]: ready([thing(RAIL.agent, KINDS.agent, "Agent", null, { fixed: true })]),
 				[RAIL.project]: ready([
 					thing(RAIL.defaults, KINDS.defaults, "Defaults", null, { fixed: true }),
-					thing(RAIL.plan, KINDS.notes, "Release plan", null),
+					thing(RAIL.plan, KINDS.document, "Release plan", null),
 					thing(RAIL.tools, KINDS.tools, "Coding tools", RAIL.pi),
 					thing(RAIL.anthropic, KINDS.provider, "Anthropic", RAIL.pi),
 					thing(RAIL.openai, KINDS.openai, "OpenAI", RAIL.pi),
-					thing(RAIL.hiddenNotes, KINDS.notes, "Old notes", RAIL.pi, { hidden: true }),
+					thing(RAIL.hiddenDocument, KINDS.document, "Old drafts", RAIL.pi, { hidden: true }),
 				]),
 			},
 		}),
@@ -215,7 +215,7 @@ export const railFixtures = {
 			levels: treeLevels(),
 			expanded: [RAIL.project],
 			switches: { showThings: true },
-			things: { [RAIL.project]: ready([thing(RAIL.plan, KINDS.notes, "Release plan", null, { letIn: false })]) },
+			things: { [RAIL.project]: ready([thing(RAIL.plan, KINDS.document, "Release plan", null, { letIn: false })]) },
 		}),
 	/** Things on, a thing kept from a config file (Move here: none offered on it). */
 	keptRow: () =>
@@ -225,7 +225,7 @@ export const railFixtures = {
 			switches: { showThings: true },
 			things: {
 				[RAIL.project]: ready([
-					thing(RAIL.plan, KINDS.notes, "Release plan", null, {
+					thing(RAIL.plan, KINDS.document, "Release plan", null, {
 						kept: { keeper: "pi.mcp" as PluginName, layer: "pi", file: "mcp.json" },
 					}),
 				]),
@@ -280,7 +280,7 @@ const FIXTURE_KINDS: Readonly<Record<string, KindView>> = Object.fromEntries(
 	[
 		kindView(KINDS.defaults, { override: true }),
 		kindView(KINDS.tools, { override: true }),
-		kindView(KINDS.notes),
+		kindView(KINDS.document),
 		kindView(KINDS.agent),
 		kindView(KINDS.provider, { implements: PROVIDER_INTERFACE }),
 		kindView(KINDS.openai, { implements: PROVIDER_INTERFACE }),
@@ -314,9 +314,9 @@ export const PINNED: CodingRailSection = {
 	section: Stub,
 };
 
-/** The mention types on the fixtures' page: workspaces, sessions and notes (no other thing kind is mentionable). */
+/** The mention types on the fixtures' page: workspaces, sessions and documents (no other thing kind is mentionable). */
 const MENTION_TYPES: ReadonlyMap<string, unknown> = new Map(
-	[WorkspaceMention.name, SessionMention.name, NotesKind.name].map((name) => [name, undefined]),
+	[WorkspaceMention.name, SessionMention.name, DocumentKind.name].map((name) => [name, undefined]),
 );
 
 /** The coding plugin's session rows' look (stand-ins). */
@@ -387,7 +387,7 @@ export function mayOf(ticks: {
 /** Every tick a held level gives (an Editor's and Share holder's). */
 const ALL: LevelMay = mayOf({ rename: true, move: true, hide: true, share: true });
 
-/** A held level at `path` (its last id `workspace`), present with every tick, `makes` a notebook and a session. */
+/** A held level at `path` (its last id `workspace`), present with every tick, `makes` a document and a session. */
 export function level(
 	workspace: WorkspaceId,
 	path: readonly WorkspaceId[],
@@ -399,7 +399,7 @@ export function level(
 		name: workspace,
 		opensWith: null,
 		present: true,
-		makes: [KINDS.notes, KINDS.session],
+		makes: [KINDS.document, KINDS.session],
 		may: ALL,
 		children: [],
 		...over,

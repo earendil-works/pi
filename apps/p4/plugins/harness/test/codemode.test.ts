@@ -8,8 +8,9 @@
 // waiting on nothing but a parked nested call parks too (no invocation, no thread, the worker not busy) and resumes by
 // replay once the call ends, also across a reload; a computing script blocks no other conversation,
 // Stop ends it at once, `timeout_ms` at its deadline, the heap cap with an out-of-memory error; a changed heap cap ends
-// an interrupted script ("the sandbox changed"); the sandbox and the harness are collected after close. (The notes
-// kind's tools through code mode, on a real session: the notes plugin's worker test and the end-to-end walk.)
+// an interrupted script ("the sandbox changed"); the sandbox and the harness are collected after close. (The document
+// kind's tools through code mode, on a real session: the markdown documents plugin's worker test and the end-to-end
+// walk.)
 
 import assert from "node:assert/strict";
 import diagnostics from "node:diagnostics_channel";

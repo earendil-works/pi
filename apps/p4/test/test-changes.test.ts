@@ -8,9 +8,9 @@ import { browserSelection, chordSuite, importsOf } from "../scripts/test-changes
 
 /** A small p4: the files' sources by path. */
 const SOURCES: Readonly<Record<string, string>> = {
-	"plugins/notes/test/view.test.ts": 'import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";',
+	"plugins/markdown-documents/test/view.test.ts": 'import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";',
 	"plugins/things/test/list.test.ts":
-		'import { NotesKind } from "@earendil-works/p4/v1/notes";\nimport { at } from "../../../test/page-tools.ts";',
+		'import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";\nimport { at } from "../../../test/page-tools.ts";',
 	"plugins/chrome/test/menu.test.ts": 'import { helper } from "./helper.ts";',
 	"plugins/chrome/test/helper.ts": 'import { Frame } from "@earendil-works/p4/v1/web/layout";',
 	"plugins/files/test/drop.test.ts": 'import { until } from "../../../test/until.ts";',
@@ -40,7 +40,7 @@ describe("the browser files a change runs", () => {
 	it("are a changed plugin's own, those importing its code (also through a package name or a helper), and a changed one", () => {
 		const selection = browserSelection(
 			[
-				"apps/p4/plugins/notes/server.ts",
+				"apps/p4/plugins/markdown-documents/server.ts",
 				"apps/p4/plugins/layout/web.tsx",
 				"apps/p4/plugins/files/test/drop.test.ts",
 			],
@@ -49,8 +49,9 @@ describe("the browser files a change runs", () => {
 		);
 		assert.ok(selection.kind === "some");
 		assert.deepEqual(Object.fromEntries(selection.files), {
-			"plugins/notes/test/view.test.ts": "its plugin notes changed",
-			"plugins/things/test/list.test.ts": "imports plugins/notes/contract.ts (plugin notes changed)",
+			"plugins/markdown-documents/test/view.test.ts": "its plugin markdown-documents changed",
+			"plugins/things/test/list.test.ts":
+				"imports plugins/markdown-documents/contract.ts (plugin markdown-documents changed)",
 			"plugins/chrome/test/menu.test.ts": "imports plugins/layout/contract.web.ts (plugin layout changed)",
 			"plugins/files/test/drop.test.ts": "changed",
 		});
@@ -65,7 +66,7 @@ describe("the browser files a change runs", () => {
 describe("a file's imports", () => {
 	it("follows relative imports and plugin contracts through helpers, never into the base", () => {
 		assert.deepEqual(importsOf("plugins/things/test/list.test.ts", source).sort(), [
-			"plugins/notes/contract.ts",
+			"plugins/markdown-documents/contract.ts",
 			"plugins/things/contract.ts",
 			"test/page-tools.ts",
 		]);

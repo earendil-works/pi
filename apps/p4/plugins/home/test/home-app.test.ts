@@ -192,7 +192,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		// Astra, round 1, should: the dialog's kinds and workspace are pinned (offering notes elsewhere passed before).
+		// Astra, round 1, should: the dialog's kinds and workspace are pinned (offering documents elsewhere passed before).
 		it(`opens the add dialog over the model provider kinds at Pi from Sign in (${form})`, async () => {
 			const { page, pi } = await freshPi(viewport, "owner");
 			try {
@@ -202,7 +202,10 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-sessions-sign-in]");
 				const dialog = `[data-things-add-thing="${pi}"][data-things-held]`;
 				await browser.wait(present(`${dialog} [data-things-make="pi.test-model-provider.faux"]`));
-				assert.equal(await browser.evaluate(present(`${dialog} [data-things-make="pi.notes.notes"]`)), false);
+				assert.equal(
+					await browser.evaluate(present(`${dialog} [data-things-make="pi.markdown-documents.document"]`)),
+					false,
+				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

@@ -106,8 +106,9 @@ export const messages = providersPlugin.messages({
 		checkSchema: (problem: string) => `Not pi's provider entry: ${problem}`,
 		checkOauthIgnored: "OAuth sign-ins are made in the app: oauth is not applied.",
 		checkAppKeys: "Set the key with Sign in, and headers in their rows: not in the configuration.",
-		checkAdminKey: "A key in a file every user of this machine can read: sign in in the app instead.",
+		checkAdminLiteral: 'A key in a file every user of this machine can read: use "$NAME" or "!command" instead.',
 		checkModelTwice: (model: string) => `Model ${model} is listed twice.`,
+		checkModelHeaders: "A model's headers take plain values: a variable or a command goes on the provider.",
 		checkRadiusRoute: "Radius's address comes with its sign-in: baseUrl and api can't be set.",
 		checkEmpty: 'Must specify "baseUrl", "headers", "compat", "modelOverrides", "models", "apiKey" or "authHeader".',
 		checkModelApi: (model: string) => `Model ${model}: pi can't send to that API here.`,
@@ -121,19 +122,22 @@ export const messages = providersPlugin.messages({
 		noModelsRefresh: "This endpoint's models are its configuration's: add them in its settings.",
 		composeNoApi: (model: string) => `Model ${model}: no "api", on the provider or the model.`,
 		composeNoAddress: (model: string) => `Model ${model}: no "baseUrl", on the provider or the model.`,
-		// An unsupported "$NAME" or "!command" value: refused where it is set, and at a request for one stored before.
-		valueUnsupported: '"$NAME" variables and "!command" commands aren\'t supported: type the value itself.',
-		keyUnsupported:
-			'Its key is a "$NAME" variable or a "!command" command, which aren\'t supported: sign in again with the key.',
-		headerUnsupported: (header: string) =>
-			`Header ${header} is a "$NAME" variable or a "!command" command, which aren't supported: set its value itself.`,
-		// The refusals of a request and of configuration writes.
+		// A request's key or header that couldn't be resolved, and the refusals of configuration writes.
+		keyMissing: (names: string) => `Its key reads ${names}, which isn't set in the login shell.`,
+		keyFailed: "Its key command failed.",
+		keyStopped: "The login shell's variables can't be read now.",
+		headerMissing: (header: string, names: string) =>
+			`Header ${header} reads ${names}, which isn't set in the login shell.`,
+		headerFailed: (header: string) => `The command of header ${header} failed.`,
 		keySlow: "Its key took too long.",
 		configStale: "This model's configuration changed meanwhile. Try again.",
 		keySwitched: "Its key changed while the request was made. Try again.",
 		addressChanged: "Sign in again: its address changed.",
+		keyNotEnough: "This provider needs more than a key: sign in in the app.",
 		authHeaderNoKey: "The Bearer header needs a key.",
 		ownersOnly: "Only an owner changes this provider: its key or a header reads a variable or runs a command.",
+		headerReference: "Only an owner sets a variable or a command, under Key.",
+		keyValueLiteral: "A key value reads a variable or runs a command: type a key with Sign in.",
 		changedMeanwhile: "Changed meanwhile: reload.",
 		checkModelId: (model: string) => `The model's id must be ${model}.`,
 		configNoLongerFits: "Its configuration no longer fits: edit it as JSON.",

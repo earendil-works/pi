@@ -213,6 +213,7 @@ describe("Radius's models in Pi", () => {
 		assert.deepEqual(await providers(RadiusLogin.name), [{ thing: made.thing, name: "Radius" }]);
 		await w.t.host.root(async (ctx) => {
 			const ref = await ctx.get(RadiusLogin.contract, { workspace: w.pi, thing: made.thing });
+			assert.equal(ref.source.value.kind, "stored");
 			assert.equal((await ref.authorize!({}, ctx)).auth.apiKey, "own-key");
 		}, context);
 	});

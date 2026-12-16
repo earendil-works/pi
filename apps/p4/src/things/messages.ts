@@ -127,6 +127,11 @@ export const messages = thingsPlugin.messages({
 		policyBadMatcher: "Not a web address with a host: the kind isn't available.",
 		policyWorkspaceKind: "Workspace kinds can't be restricted.",
 		policyNotRestrictable: "This kind can't be restricted.",
+		// A seeded kind's values and lock from the files (`policy-values.ts`), value-free.
+		policyValueNotSeeded: "Values and locks are only for a kind Pi keeps one thing of.",
+		policyNoSuchField: "This kind has no such field.",
+		policyFieldInvalid: "Not a valid value for this field.",
+		policyNoLock: "This kind takes values, no lock.",
 		policyKept: (by: string): string =>
 			by === "pi"
 				? "Kept by pi.json."

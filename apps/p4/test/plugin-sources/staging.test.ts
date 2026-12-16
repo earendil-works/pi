@@ -438,7 +438,10 @@ describe("stage: a folder", () => {
 		await symlink(join(dir, "my-plugin"), join(dir, "linked"));
 		const pi = await context();
 		const result = staged(await stage(`dir:${join(dir, "linked")}`, undefined, pi, BACKGROUND_CONTEXT));
-		assert.equal(result.source, `dir:${join(dir, "my-plugin")}`);
+		assert.deepEqual(
+			[result.source, result.request, result.label],
+			[`dir:${join(dir, "my-plugin")}`, `dir:${join(dir, "my-plugin")}`, join(dir, "my-plugin")],
+		);
 		assert.equal(result.copy, undefined);
 		assert.deepEqual(result.artifact, { kind: "dir", path: join(dir, "my-plugin") });
 		assert.deepEqual(await readdir(pi.copies), []);
@@ -458,5 +461,22 @@ describe("stage: a folder", () => {
 			/is in a plugin folder/,
 		);
 		assert.match(refusal(await stage(`dir:${join(dir, "gone")}`, undefined, pi, BACKGROUND_CONTEXT)), /isn't there/);
+	});
+
+	it("refuses a workspace whose install top names a host package, though no plugin's package does", async () => {
+		const dir = await temp();
+		await write(dir, {
+			"package.json": JSON.stringify({
+				name: "suite",
+				workspaces: ["packages/*"],
+				chord: { plugins: ["packages/*"] },
+				dependencies: { react: "19" },
+			}),
+		});
+		await write(join(dir, "packages", "mine"), pluginFiles("ana.mine", { name: "mine", version: "1.2.0" }));
+		assert.match(
+			refusal(await stage(`dir:${dir}`, undefined, await context(), BACKGROUND_CONTEXT)),
+			/suite lists react in its dependencies/,
+		);
 	});
 });
