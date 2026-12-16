@@ -2419,6 +2419,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "nothing before bind",
 	},
+	{
+		rule: "ERNDL-1666: a required plugin is on whatever any other source says",
+		file: "src/plugin-switches.ts",
+		find: 'if (required !== undefined) return { kind: "required", why: required };',
+		replace: "",
+		tests: ["test/plugin-switches.test.ts"],
+		fails: "required wins",
+	},
+	{
+		rule: "ERNDL-1666: turning a plugin off proposes the selected plugins that need it",
+		file: "src/plugin-switches.ts",
+		find: "also.push(reached);",
+		replace: "",
+		tests: ["test/plugin-switches.test.ts"],
+		fails: "its dependents proposed",
+	},
 ];
 
 await mutate(MUTATIONS);
