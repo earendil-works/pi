@@ -133,6 +133,13 @@ export const messages = thingsPlugin.messages({
 		policyNoSuchField: "This kind has no such field.",
 		policyFieldInvalid: "Not a valid value for this field.",
 		policyNoLock: "This kind takes values, no lock.",
+		policyFieldOverridden: (by: string): string =>
+			by === "admin"
+				? "Set by device policy instead."
+				: by === "organization"
+					? "Set by your organization's policy instead."
+					: "Set in pi.json instead.",
+		policyPushUnanswered: "The push didn't finish.",
 		policyNeedsRuns: (field: string): string =>
 			`This kind can only be kept from being made: nothing to ${field === "deny" ? "deny" : "allow"}, so it isn't available.`,
 		policyKept: (by: string): string =>

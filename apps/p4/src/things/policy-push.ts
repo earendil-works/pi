@@ -23,6 +23,7 @@ import {
 	type NativeWatchable,
 	type P4Principal,
 	type Reference,
+	type Static,
 	type ThingId,
 	until,
 	withCancel,
@@ -35,6 +36,7 @@ import { thingsPlugin } from "./plugin.ts";
 import { type PolicyNow, policyNow } from "./policy.ts";
 import type { KindPolicy } from "./policy-compile.ts";
 import { policySnapshot } from "./policy-serve.ts";
+import type { FieldStateSchema } from "./policy-values-report.ts";
 import { isRestoreRefusal, ThingRestores } from "./restores.ts";
 import { sameValue } from "./world-rows.ts";
 
@@ -161,6 +163,57 @@ function asIs(inputs: ReadonlyMap<string, FieldInput>): ReadonlyMap<string, Conv
 /** A field `convert` didn't answer: left out. */
 const NOT_CONVERTED: Converted<unknown> = { kind: "leftOut", why: messages.message("policyFieldInvalid") };
 
+/** How a field the files set stands after a step (see `FieldStateSchema`). */
+type FieldState = Static<typeof FieldStateSchema>;
+
+/** A field's state and the value its store holds now (absent: not read). */
+type Reported = { readonly state: FieldState; readonly effective?: JsonValue };
+
+/** That a push didn't answer a field. */
+const NOT_ANSWERED = messages.message("policyPushUnanswered");
+
+/**
+ * Each field of `inputs` after a step: left out (invalid, or `convert` left it out), waiting on a seed, failed (its push
+ * answered so, or not at all), else pushed (written now, or the store already holds it, or a person's later change
+ * stands); with the value its store holds now (the stored form written, else as read before).
+ */
+function statesOf(
+	inputs: ReadonlyMap<string, FieldInput>,
+	converted: ReadonlyMap<string, Converted<unknown>>,
+	before: Readonly<Record<string, unknown>>,
+	due: ReadonlyMap<string, Due>,
+	results: { readonly [field: string]: Applied | undefined },
+): Map<string, Reported> {
+	const states = new Map<string, Reported>();
+	for (const [field, input] of inputs) {
+		// A read answers JSON values of the kind's stored schemas.
+		const read = before[field] as JsonValue | undefined;
+		const held = read === undefined ? {} : { effective: read };
+		const result = converted.get(field);
+		if (input.kind === "invalid") states.set(field, { state: { kind: "leftOut", why: input.why } });
+		else if (result?.kind === "leftOut") states.set(field, { state: { kind: "leftOut", why: result.why } });
+		else if (result?.kind === "waiting") states.set(field, { state: { kind: "waiting", on: result.on }, ...held });
+		else if (!due.has(field)) states.set(field, { state: PUSHED, ...held });
+		else {
+			const answer = results[field];
+			if (answer?.kind === "written" || answer?.kind === "overtaken")
+				states.set(field, {
+					state: PUSHED,
+					...(answer.kind === "written" ? { effective: due.get(field)!.stored } : held),
+				});
+			else
+				states.set(field, {
+					state: { kind: "failed", why: answer?.kind === "failed" ? answer.why : NOT_ANSWERED },
+					...held,
+				});
+		}
+	}
+	return states;
+}
+
+/** Pushed: the file's value is in effect (or a person's later change of it stands). */
+const PUSHED: FieldState = { kind: "pushed" };
+
 /** One field the step pushes: the file's value (what its record keeps) and its stored form (what `apply` writes). */
 type Due = { readonly file: JsonValue; readonly stored: JsonValue };
 
@@ -222,7 +275,9 @@ class Pusher {
 		if (inputs.size === 0 && lock === undefined) return;
 		const seed = store.seeds.value[this.#kind];
 		if (seed === undefined) {
-			this.#why = "waiting for its seeded thing";
+			this.#why = `waiting for ${this.#kind}`;
+			const waiting: FieldState = { kind: "waiting", on: this.#kind };
+			await this.#report(generation, new Map([...inputs.keys()].map((field) => [field, { state: waiting }])), ctx);
 			return;
 		}
 		const converted = await this.#convert(hook, seed, inputs, context);
@@ -259,6 +314,7 @@ class Pusher {
 		}
 		if (request !== undefined && lock !== undefined)
 			await this.#settle(hook, request.serial, seed, lock.fields, inputs, converted, due, results, ctx, context);
+		await this.#report(generation, statesOf(inputs, converted, before, due, results), ctx);
 		const retry = [...due.keys()].some((field) => {
 			const answer = results[field];
 			return answer === undefined || (answer.kind === "failed" && answer.retry);
@@ -401,6 +457,17 @@ class Pusher {
 			if (answer?.kind !== "written" && answer?.kind !== "overtaken") return "the push didn't finish";
 		}
 		return undefined;
+	}
+
+	/**
+	 * Tells the store how each field the files set stands after a step of `generation` (`Things`' report of `pi.json`'s
+	 * values, `PolicyValuesView`), with why the lock isn't in force yet.
+	 */
+	async #report(generation: number, fields: ReadonlyMap<string, Reported>, ctx: Ctx<P4Principal>): Promise<void> {
+		await this.#s.store.reportPush(
+			{ kind: this.#kind, generation, fields: Object.fromEntries(fields), why: this.#why },
+			ctx,
+		);
 	}
 
 	/** Records `file` as pushed to `field` at `generation`; a restore's refusal keeps it for the next step. */

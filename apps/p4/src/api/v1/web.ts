@@ -220,6 +220,7 @@ export { CheckRow } from "../../things/row-tokens.ts";
 // Other languages' titles and descriptions of plugins, which a translation plugin contributes.
 export { PluginTexts, type PluginTextsEntry } from "../../things/shown-plugins.ts";
 export type { InterfaceHeading } from "../../things/thing-page.ts";
+export { useFilePolicy } from "../../things/use-file-policy.ts";
 export type { Access, Held, Owned, PlainAccess, Read, ReadData, ValueOf } from "./web/access.ts";
 export { type Action, type Result, useAction } from "./web/action.ts";
 export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } from "./web/code-colors.ts";

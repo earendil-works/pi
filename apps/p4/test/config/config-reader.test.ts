@@ -37,6 +37,7 @@ import {
 	PLUGIN_POLICY_REPORTER,
 	PLUGIN_STATE_REPORTER,
 	POLICY_REPORTER,
+	POLICY_VALUES_REPORTER,
 	SOURCES_REPORTER,
 } from "../../src/config/pi-config.ts";
 import { type AdminPlaces, type ConfigPlaces, piOwners } from "../../src/config/places.ts";
@@ -97,11 +98,12 @@ describe("the start's read of pi.json", () => {
 				["/port", "applied", "the port"],
 			],
 		);
-		// A reader alone: the reports a running server gives (the plugin sources', the things store's, the Pi's plugins on
-		// and off, the device policy's plugins section's) are pending.
+		// A reader alone: the reports a running server gives (the plugin sources', the things store's two, the Pi's plugins
+		// on and off, the device policy's plugins section's) are pending.
 		assert.deepEqual(report?.pending, [
 			SOURCES_REPORTER,
 			POLICY_REPORTER,
+			POLICY_VALUES_REPORTER,
 			PLUGIN_STATE_REPORTER,
 			PLUGIN_POLICY_REPORTER,
 		]);
@@ -365,7 +367,7 @@ describe("the reporters only a running server reports", () => {
 		);
 		assert.equal(
 			report?.unchecked,
-			"not checked offline: pi.json's /kinds/acme.k/allow (pi.things.policy), /plugins/sources (pi.plugin-sources), /plugins/off (pi.plugin-state): start the Pi",
+			"not checked offline: pi.json's /kinds/acme.k (pi.things.policy-values), /kinds/acme.k/allow (pi.things.policy), /plugins/sources (pi.plugin-sources), /plugins/off (pi.plugin-state): start the Pi",
 		);
 	});
 
@@ -387,8 +389,12 @@ describe("the reporters only a running server reports", () => {
 		// The things store never reports here: the check ends at its deadline (the case's, short), that reporter pending.
 		const short = await reader.check(withAbortSignal(AbortSignal.timeout(500), context));
 		assert.equal(short.checked, false, "not checked while the things store is silent");
-		assert.deepEqual(short.files.find(({ name }) => name === "pi.json")?.pending, [POLICY_REPORTER]);
+		assert.deepEqual(short.files.find(({ name }) => name === "pi.json")?.pending, [
+			POLICY_REPORTER,
+			POLICY_VALUES_REPORTER,
+		]);
 		reader.report("pi.json", { generation, reporter: POLICY_REPORTER, entries: [] });
+		reader.report("pi.json", { generation, reporter: POLICY_VALUES_REPORTER, entries: [] });
 		const full = await reader.check(within("the check with every reporter heard", context));
 		assert.equal(full.checked, true, "checked once the server's reporters reported");
 		assert.deepEqual(full.files.find(({ name }) => name === "pi.json")?.pending, []);

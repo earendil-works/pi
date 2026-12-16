@@ -12,7 +12,9 @@ import {
 	type ConfigState,
 	checkValue,
 	type KeptDeclaration,
+	type LayerRead,
 } from "@earendil-works/p4/v1/server";
+import { configSourceText } from "../api/v1/shared/config-layer.ts";
 import type { AdminPiConfig, PiConfig } from "../config/pi-config.ts";
 import type { InterfaceEntry, KindHook, RegisteredKind } from "./contract.server.ts";
 import { derivedId } from "./keyed-make.ts";
@@ -25,6 +27,7 @@ import {
 	compilePolicy,
 	type KindPolicy,
 	kindPointer,
+	type LayerInput,
 	sameRuns,
 	strongest,
 } from "./policy-compile.ts";
@@ -55,6 +58,8 @@ export type PolicySources = {
 export class InstalledPolicy {
 	readonly #sources: PolicySources;
 	#layers: readonly LayerTaken[] = [];
+	/** Each layer's sources as people read them (a file's path), from the state installed last. */
+	#sourcesRead: readonly (readonly string[])[] = [];
 	#now: PolicyNow | undefined;
 	#report: PolicyReport | undefined;
 	#entries: readonly ConfigEntryReport[] = [];
@@ -99,6 +104,11 @@ export class InstalledPolicy {
 		return named;
 	}
 
+	/** The layers taken last, each with its sources as people read them (`policy-values-report.ts`). */
+	valuesLayers(): readonly { readonly input: LayerInput; readonly sources: readonly string[] }[] {
+		return this.#layers.map(({ input }, index) => ({ input, sources: this.#sourcesRead[index] ?? [] }));
+	}
+
 	/** The seeded kinds' lock requests now, by kind (what their pushers bind and settle, by serial). */
 	get lockRequests(): ReadonlyMap<KindName, LockRequest> {
 		return this.#locks.requests;
@@ -118,6 +128,7 @@ export class InstalledPolicy {
 		const installed = this.#now?.compiled.generation;
 		if (installed !== undefined && state.generation <= installed) return undefined;
 		this.#layers = [adminInputOf(state.layers.admin), piInputOf(state.layers.pi)];
+		this.#sourcesRead = [sourcesOf(state.layers.admin), sourcesOf(state.layers.pi)];
 		return this.#install(this.#compile(state.generation), this.#declared(), "kept");
 	}
 
@@ -460,4 +471,12 @@ function reportOf(
 		kinds: reported,
 		problems: [...compiled.problems],
 	};
+}
+
+/** The sources of layer read `read` as people read them (a held layer's last good sources). */
+function sourcesOf(read: LayerRead<unknown>): readonly string[] {
+	if (read.kind === "read") return read.sources.map(({ source }) => configSourceText(source));
+	if (read.kind === "unreadable" && read.held !== undefined)
+		return read.held.sources.map(({ source }) => configSourceText(source));
+	return [];
 }

@@ -126,6 +126,13 @@ export const catalog = {
 		policyNoSuchField: "Diese Art hat kein solches Feld.",
 		policyFieldInvalid: "Kein gültiger Wert für dieses Feld.",
 		policyNoLock: "Diese Art nimmt Werte, aber keine Sperre.",
+		policyFieldOverridden: (by: string): string =>
+			by === "admin"
+				? "Stattdessen durch die Geräterichtlinie gesetzt."
+				: by === "organization"
+					? "Stattdessen durch die Richtlinie deiner Organisation gesetzt."
+					: "Stattdessen in pi.json gesetzt.",
+		policyPushUnanswered: "Die Übernahme wurde nicht abgeschlossen.",
 		policyNeedsRuns: (field: string): string =>
 			`Bei dieser Art lässt sich nur das Anlegen verbieten: nichts zu ${field === "deny" ? "verbieten" : "erlauben"}, daher ist sie nicht verfügbar.`,
 		policyKept: (by: string) =>

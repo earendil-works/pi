@@ -44,7 +44,13 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type ConfigState, checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { type AdminPiConfig, type PiConfig, PiConfigFile, POLICY_REPORTER } from "../config/pi-config.ts";
+import {
+	type AdminPiConfig,
+	type PiConfig,
+	PiConfigFile,
+	POLICY_REPORTER,
+	POLICY_VALUES_REPORTER,
+} from "../config/pi-config.ts";
 import { ArchiveWrites } from "./archive.ts";
 import { archivedRows } from "./archived-lists.ts";
 import { openCaches } from "./caches.ts";
@@ -138,6 +144,7 @@ import { NO_LOCKS } from "./policy-locks.ts";
 import { PushRecords } from "./policy-records.ts";
 import type { PolicyReport } from "./policy-report.ts";
 import { InstalledPolicy } from "./policy-store.ts";
+import { type PolicyValues, type PushReport, policyValuesOf, valuesEntries } from "./policy-values-report.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { RequestTypes } from "./request-server.ts";
@@ -420,6 +427,29 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			world?.policyChanged(now, change);
 			// What a policy or lock change blocks changes who reaches a request's thing.
 			requestAccess.set(uuidv7());
+			reportValues();
+		};
+		// The values and locks of the config files' `kinds` entries (`policy-values-report.ts`): each pusher's last
+		// report, and what owners and `pi.json`'s report read, again at each install, lock change and pusher's report.
+		const pushes = new Map<KindName, PushReport>();
+		const policyValues = self.writable<PolicyValues | null>(null);
+		const reportValues = () => {
+			const now = policy.now;
+			if (now === undefined) return;
+			const values = policyValuesOf({
+				layers: policy.valuesLayers(),
+				now,
+				kinds: kindTable(),
+				hooks: hooks.value,
+				requests: policy.lockRequests,
+				pushes,
+			});
+			policyValues.set(values);
+			runtime.value.config.report(PiConfigFile.name, {
+				generation: now.compiled.generation,
+				reporter: POLICY_VALUES_REPORTER,
+				entries: valuesEntries(values),
+			});
 		};
 		// The seeded kinds' pushes (`policy-push.ts`): their lock requests by kind (serial and time, what the pushers bind
 		// and settle by), the seeded things they wait on, and the records of what was pushed.
@@ -1104,6 +1134,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				applyLocks(policy.regateLock(kind, serial));
 				return null;
 			},
+			reportPush: async ({ kind, generation, fields, why }) => {
+				// A step of an older generation reports nothing: its entries were judged against another file.
+				if (generation !== policy.now?.compiled.generation) return null;
+				pushes.set(kind, { generation, fields, why });
+				reportValues();
+				return null;
+			},
+			policyValues: self.derive([policyValues], ([now]) => now),
 			// The live row in memory: one keyed read of the cache, no transaction.
 			keptOf: async ({ thing }) => {
 				const row = caches.things.get({ thing });

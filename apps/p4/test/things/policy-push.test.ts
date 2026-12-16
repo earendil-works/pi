@@ -6,7 +6,9 @@
 // value read) and keeps the seed from being hidden below Pi; the records outlast a restart; the Pi's own lock that
 // can't apply is released, device policy's held closed; a push that hangs past the deadline releases the lock, and its
 // late answer brings it in force only after a fresh read; nothing is pushed while a restore runs, and its end pushes
-// what came meanwhile.
+// what came meanwhile. What comes of it is told: `pi.json`'s report (each field at its own pointer, a field the kind
+// doesn't have never named in the text, the lock, a kind no plugin registers waiting at its key), owners' values, and
+// `FilePolicy` (the seed, the lock, the defaults).
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -31,9 +33,17 @@ import {
 	until,
 	viewer,
 } from "@earendil-works/p4/v1";
-import { type Applied, checkLocks, OneThing, policySnapshot, thingServer } from "@earendil-works/p4/v1/server";
+import {
+	type Applied,
+	checkLocks,
+	OneThing,
+	policySnapshot,
+	ServerRuntime,
+	thingServer,
+} from "@earendil-works/p4/v1/server";
 import { within } from "@earendil-works/p4/v1/testing";
 import { PolicySnapshots, ThingsStore } from "../../src/things/contract.server.ts";
+import { FilePolicy } from "../../src/things/file-policy.ts";
 import type { PolicyNow } from "../../src/things/policy.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { deadlines, eventually } from "../until.ts";
@@ -320,6 +330,54 @@ describe("a lock", () => {
 		resolve();
 		await policyUntil((now) => now.locked.has(Switch.name), "in force after the late answer");
 		assert.equal((await stored()).on, true);
+	});
+});
+
+describe("what comes of the files", () => {
+	it("is reported per field and lock, an unknown field unnamed; FilePolicy names the seed, lock and defaults", async () => {
+		await file({
+			"acme.lights.switch": { value: { on: true, colour: "red" }, lock: true },
+			"acme.lamps.dimmer": { value: { level: 3 } },
+		});
+		await policyUntil((now) => now.locked.has(Switch.name), "in force");
+		const runtime = (await w.host.registry(ServerRuntime, context)).value;
+		const entries = await eventually(
+			async () => {
+				const [report] = (await runtime.config.reports(context)).filter(({ name }) => name === "pi.json");
+				return (report?.entries ?? []).filter(({ reporter }) => reporter === "pi.things.policy-values");
+			},
+			(found) =>
+				found.some(({ text }) => text === "on: pushed") && found.some(({ text }) => text.startsWith("locked")),
+		);
+		assert.deepEqual(
+			entries.map(({ at, status, text }) => [at, status, text]).sort(),
+			[
+				["/kinds/acme.lights.switch/lock", "applied", "locked: on, mode"],
+				["/kinds/acme.lights.switch/value", "applied", "on: pushed"],
+				["/kinds/acme.lights.switch/value", "not-applied", "this field: This kind has no such field."],
+				["/kinds/acme.lamps.dimmer", "waiting", "waiting for acme.lamps"],
+			].sort(),
+		);
+		assert.ok(!JSON.stringify(entries).includes("red"), "no file value in the report");
+		const things = await w.host.get(ThingsStore, {}, context);
+		const values = things.policyValues.value!;
+		assert.deepEqual(
+			values.entries
+				.find(({ key }) => key === Switch.name)!
+				.fields.map(({ field, known, state }) => [field, known, state.kind]),
+			[
+				["on", true, "pushed"],
+				["colour", false, "leftOut"],
+			],
+		);
+		const view = await w.host.get(FilePolicy, {}, context);
+		assert.deepEqual(view.kinds.value, [
+			{ kind: Switch.name, seed: lamp, lock: { by: "pi", fields: ["on", "mode"], state: "inForce" }, defaults: [] },
+		]);
+		await file({ "acme.lights.switch": { value: { on: true } } });
+		await until(view.kinds, (rows) => rows[0]?.lock === null, within("unlocked", context));
+		assert.deepEqual(view.kinds.value[0]?.defaults, [{ field: "on", by: "pi" }]);
+		view.release();
 	});
 });
 

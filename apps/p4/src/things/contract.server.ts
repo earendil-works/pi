@@ -95,6 +95,7 @@ import { PersonGroup } from "./person.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { CurrentSchema, JudgedRowSchema, type LockedKeep, type PolicyNow } from "./policy.ts";
 import { PolicyReport } from "./policy-report.ts";
+import { FieldStateSchema, JsonValueSchema, PolicyValues } from "./policy-values-report.ts";
 import type { PathAsker } from "./presence-paths.ts";
 import type { MovePulseSource } from "./pulses.ts";
 import { RequestInboxFields, StoredRequestPage } from "./request-contract.ts";
@@ -433,6 +434,20 @@ const PUSH_MEMBERS = {
 	),
 	/** Gates kind `kind`'s released or held closed lock request `serial` again, before a retry. */
 	regateLock: method(obj({ kind: KindName, serial: int() })),
+	/**
+	 * Kind `kind`'s pusher's last step at `generation`: each field's state and its store's value now, why its lock isn't
+	 * in force yet (the report of `pi.json`'s values, `PolicyValuesView`); an older generation's is dropped.
+	 */
+	reportPush: method(
+		obj({
+			kind: KindName,
+			generation: int(),
+			fields: map(obj({ state: FieldStateSchema, effective: opt(JsonValueSchema) })),
+			why: str(),
+		}),
+	),
+	/** The values and locks of the config files' `kinds` entries, as owners read them; `null` before the first install. */
+	policyValues: union([nul(), PolicyValues]),
 };
 
 /** A restore's id (`Things.beginRestore`): what ends it, so a late end of one never ends the next. */
@@ -450,8 +465,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// 18: `syncPluginPeople` and `syncPluginGroups`. 19: kept things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`,
 	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
 	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries. 23: the seeded
-	// kinds' pushes and locks (`PUSH_MEMBERS`).
-	version: 23,
+	// kinds' pushes and locks (`PUSH_MEMBERS`). 24: `reportPush`, `policyValues`.
+	version: 24,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,

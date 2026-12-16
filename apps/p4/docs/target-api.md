@@ -1183,8 +1183,17 @@ tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "
   form), then is in force: the withheld ticks out of every rung, other things of the kind not applied, the seed coming
   down through every hide and quiet place, hiding it refused. A lock that can't apply within a minute of its request
   (or whose fields fail) is released when the Pi's own file set it, held closed when device policy did.
-- **What people and `p4 config` see** (the 🔒 line, "Default from pi.json", the Policy page, the values report):
-  (ERNDL-1844, planned).
+- **What `p4 config` and agents read:** `pi.json`'s report has the things store's reporter `pi.things.policy-values`,
+  every generation: an entry at each field's own pointer (`/kinds/<kind>/value/<field>`, shown at `/value`) saying it
+  was pushed, is being applied, waits (for a plugin, for a seed), couldn't be applied or was left out, with the stored
+  value only as `shownValue` of the field's stored schema shows it; one at `/kinds/<kind>/lock` for the lock (in force
+  over its fields, being applied, held closed, released, not lockable). A key the kind doesn't have is never named in
+  the text.
+- **What pages read:** `FilePolicy` (`/v1`, anyone signed in): per seeded kind its seed, its lock (layer, fields,
+  `applying`, `inForce` or `heldClosed`) and the unlocked fields a file sets, by layer; no value, no reason.
+  `useFilePolicy(kind)` (`/v1/web`) answers one kind's row, `null`, or `"loading"` (never read as "no lock").
+  Owners read the states and shown values themselves in `PolicyValuesView` (`/v1`, `admitOwner`).
+- **On the page** (the 🔒 line, "Default from pi.json", "Not applied here", the Policy page): (ERNDL-1844, planned).
 
 ---
 
