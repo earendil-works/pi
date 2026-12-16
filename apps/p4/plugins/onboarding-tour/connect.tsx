@@ -29,9 +29,13 @@ export function ConnectModels({ pi }: { readonly pi: WorkspaceId }) {
 	if (choice.way === undefined) {
 		return (
 			<Stack align="stretch" className={styles.choices} gap="xSmall">
-				<Button hierarchy="secondary" onClick={() => setChoice({ way: "radius" })}>
-					{t("viaRadius")}
-				</Button>
+				<div className={styles.featured}>
+					<h3 className={styles.featuredTitle}>Radius</h3>
+					<p className={styles.featuredText}>{t("radiusPitch")}</p>
+					<Button hierarchy="primary" onClick={() => setChoice({ way: "radius" })}>
+						{t("viaRadius")}
+					</Button>
+				</div>
 				<Button hierarchy="secondary" onClick={() => setChoice({ way: "subscription" })}>
 					{t("viaSubscription")}
 				</Button>

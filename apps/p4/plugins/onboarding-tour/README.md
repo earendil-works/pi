@@ -11,12 +11,13 @@ composer draws no link and marks the owner shown around (`OnboardingPlaces.markS
 back.
 
 The tour, "Build your Pi" (`pi.onboarding-tour.tour`, after Mario's prototype `badlogic/pi-build-your-pi`), is an app drawn
-at the onboarding session, not listed (no tile, not in Switch app). It draws the owner's real Pi as a box: Global's
-frame with a block per thing, named as it is, then the session's frame inside it, then the project's around the
-session. A card walks through chapters: Model (sign in to one; Next waits for it), Things
+at the onboarding session, not listed (no tile, not in Switch app). It draws the owner's real Pi as a box, in the Roam start
+screen's look (Elanor's tokens, so dark mode follows the theme): Global's grid of grey tiles, one per thing, free
+slots empty, then the session's frame inside it, then the project's around the session; what a step is about is
+outlined and named as it is in a legend, a thing it is about to add a dashed slot. A card beside the box walks through chapters: Model (sign in to one; Next waits for it; only for an owner without a model, the tour starts at Things otherwise), Things
 (provider and defaults, machine, coding tools, AGENTS.md files, skills: each kind's own Settings part, `ThingPart`),
-Sessions, Chat, Projects, Plugins. From the session on, the session's chat sits beside the box, the card on top of
-it, so its controls stay in sight. Steps that make something make it for real, with the base's calls: Hide here of
+Sessions, Chat, Projects, Plugins. From the session on, the session's chat sits left of the box, the card above
+its composer, so its controls stay in sight. While the agent answers, the card steps aside; a step the answer completes (Ask what it can do, Ask again after hiding the tools, Ask the pirate project) moves on by itself once the agent is done. Steps that make something make it for real, with the base's calls: Hide here of
 Global's coding tools in the session, a widget the agent makes (a suggestion the person sends), a project at the
 session's folder the session moves into, instructions in the project, its Share. What a step is about is lit in the
 box. The step is the app's piece (`?app=pi.onboarding-tour.tour/hide`); the project is read from the session's path.

@@ -1,6 +1,6 @@
 // The tour's chat: the onboarding session's main conversation, embedded in the tour while it talks to the session. The
-// step's card stands at its top, so its controls stay in sight; the transcript fills the room below it, the composer
-// at the bottom, as in a session's own view. The tour holds the composer's handle: a step's suggestion goes into the
+// transcript fills the room, the composer at the bottom, as in a session's own view; the step's card stands right
+// above the composer, in the conversation's column, so its controls stay in sight next to where the person types. The tour holds the composer's handle: a step's suggestion goes into the
 // message box through it (`insert`, as a person's insert), and the person sends it.
 
 import { sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -15,7 +15,7 @@ import {
 import type { ReactNode, RefObject } from "react";
 import styles from "./tour.module.css";
 
-/** The session's conversation under `children` (the step's card), its composer's handle in `composer`. */
+/** The session's conversation, `children` (the step's card) above its composer, the composer's handle in `composer`. */
 export function TourChat({
 	session,
 	composer,
@@ -32,10 +32,10 @@ export function TourChat({
 	const { onShown } = useMarkRead(id);
 	return (
 		<div className={styles.chat} data-onboarding-tour-chat="">
-			{children}
 			<div className={styles.conversation}>
 				<Transcript conversation={main} onShown={onShown} session={id} />
 				<TranscriptDock>
+					{children}
 					{main === undefined ? null : (
 						<SessionComposer conversation={main} key={main} ref={composer} session={id} />
 					)}

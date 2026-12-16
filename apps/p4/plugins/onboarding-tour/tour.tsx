@@ -1,12 +1,12 @@
-// "Build your Pi" (`pi.onboarding-tour.tour`): the tour "Show me around" opens, drawn at the onboarding session. It shows
-// the owner's real Pi as a box (`TourBox`) and builds it up step by step, a card saying what each step is: first
-// a model to sign in to (Next waits for one), then Global's things, then the session,
-// where the tour talks to the session's agent in its chat (`TourChat`), the card on top of it so its controls stay in
-// sight. The steps that make something make it for real: hide Global's coding tools in the session, a widget the
-// agent makes, a project the session moves into, instructions in the project, sharing it. The step is the app's piece
-// (`?app=…/hide`), so a reload stays where the person was; the project is read from the session's path.
+// "Build your Pi" (`pi.onboarding-tour.tour`): the tour "Show me around" opens, drawn at the onboarding session. It
+// shows the owner's real Pi as a box (`TourBox`) and builds it up step by step, a card saying what each step is: first
+// a model to sign in to (Next waits for one; skipped when the owner has one), then Global's things, then the session, where the tour talks to the
+// session's agent in its chat (`TourChat`), the card above its composer so its controls stay in sight. The steps that
+// make something make it for real: hide Global's coding tools in the session, a widget the agent makes, a project the
+// session moves into, instructions in the project, sharing it. The step is the app's piece (`?app=…/hide`), so a reload
+// stays where the person was; the project is read from the session's path.
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, ButtonLink } from "@earendil-works/elanor-react";
 import { sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { CodingApp, Project } from "@earendil-works/p4/v1/coding";
 import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
@@ -14,6 +14,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	AppCannotShow,
 	type AppProps,
+	CloseIcon,
 	ErrorLine,
 	ManageDialog,
 	PiMark,
@@ -27,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import type { SessionComposerHandle } from "@earendil-works/p4/v1/web/transcript";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ConnectModels } from "./connect.tsx";
 import { TourApp } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -53,6 +54,7 @@ export function TourAppView({ path, focus, route }: AppProps<StepName>) {
 			step={route.value}
 			// Each step is an entry: Back in the browser goes a step back.
 			go={route.go}
+			replace={route.replace}
 		/>
 	);
 }
@@ -84,40 +86,74 @@ type StepName = Step["name"];
 /** The chapters, in order. */
 const CHAPTERS = ["model", "things", "sessions", "chat", "projects", "plugins"] as const;
 
+/** Where the tour starts: Global's things. An owner without a model is sent back to the model step from there. */
+const START = STEPS[1];
+
 /**
- * The app's piece: a step's name, none for the first. Read back from the address (a trust boundary): a name no step
+ * The app's piece: a step's name, none for the start. Read back from the address (a trust boundary): a name no step
  * has is malformed.
  */
 export const tourRoute: RouteShape<StepName> = {
 	parse: ([name, ...rest]) => {
-		const step = name === undefined ? STEPS[0] : STEPS.find((each) => each.name === name);
+		const step = name === undefined ? START : STEPS.find((each) => each.name === name);
 		return step === undefined || rest.length > 0 ? undefined : { value: step.name, inner: [] };
 	},
-	format: (name) => (name === STEPS[0].name ? [] : [name]),
+	format: (name) => (name === START.name ? [] : [name]),
 };
 
-/** The tour at step `step`: the box, and the card (on top of the session's chat once the tour reached it). */
+/** The tour at step `step`: the box, and the card (above the session's composer once the tour reached it). */
 function Tour({
 	pi,
 	session,
 	project,
 	step: name,
 	go,
+	replace,
 }: {
 	readonly pi: WorkspaceId;
 	readonly session: { readonly workspace: WorkspaceId; readonly name: string };
 	readonly project: { readonly workspace: WorkspaceId; readonly name: string } | undefined;
 	readonly step: StepName;
 	readonly go: (step: StepName) => void;
+	readonly replace: (step: StepName) => void;
 }) {
 	const { t } = useMessages(messages);
+	const links = useLinks();
 	const at = STEPS.findIndex((each) => each.name === name);
 	const step = STEPS[at] ?? STEPS[0];
 	const things = useTourThings({ pi, session: session.workspace, project: project?.workspace });
+	// The start needs a model: without one the tour goes to the model step instead (no step of history).
+	const noModel = name === START.name && things.models === false;
+	useEffect(() => {
+		if (noModel) {
+			replace(STEPS[0].name);
+		}
+	}, [noModel, replace]);
 	const composer = useRef<SessionComposerHandle>(null);
 	const shown = new Set<Part>(STEPS.slice(0, at + 1).flatMap((each) => each.adds));
 	const lit = new Set<Part>(step.adds);
 	const talking = shown.has("session");
+	// While the agent answers, the card steps aside; a step its answer completes moves on once the agent is done.
+	const agent = useSessionAgent(sessionOf(session.workspace), RUN);
+	const data = agent.kind === "ready" ? agent.held.data : undefined;
+	const run = data?.conversations.rows.find((row) => row.conversation === data.main)?.run.kind;
+	const answered =
+		step.name === "first" ||
+		(step.name === "hide" && things.toolsInSession?.hidden === true) ||
+		(step.name === "instructions" && things.instructions !== undefined);
+	const advance = useEffectEvent(() => {
+		const next = STEPS[at + 1];
+		if (answered && next !== undefined) {
+			go(next.name);
+		}
+	});
+	const ran = useRef(run);
+	useEffect(() => {
+		if (ran.current === "busy" && run === "idle") {
+			advance();
+		}
+		ran.current = run;
+	}, [run]);
 	const card = (
 		<Card
 			at={at}
@@ -132,24 +168,62 @@ function Tour({
 	);
 	return (
 		<div className={styles.tour} data-onboarding-tour={step.name} data-talking={talking ? "" : undefined}>
+			{/* Leaving goes to the session as it opens on its own (the coding app); the tour keeps its step. */}
+			<ButtonLink
+				className={styles.exit}
+				data-onboarding-tour-exit=""
+				density="compact"
+				hierarchy="tertiary"
+				href={links.href({ kind: "workspace", workspace: session.workspace }, { kind: "default" })}
+				iconStart={<CloseIcon />}
+			>
+				{t("exit")}
+			</ButtonLink>
 			<div className={styles.stage}>
 				<header className={styles.title}>
-					<PiMark size={28} />
+					<PiMark size={32} />
 					<h1 className={styles.heading}>{t("tour")}</h1>
 				</header>
-				{talking ? null : card}
-				<TourBox lit={lit} project={project?.name} session={session.name} shown={shown} things={things} />
+				<div className={styles.split}>
+					<div className={styles.side}>
+						<Progress chapter={step.chapter} />
+						<TourBox lit={lit} project={project?.name} session={session.name} shown={shown} things={things} />
+					</div>
+					{talking ? null : card}
+				</div>
 			</div>
 			{talking ? (
 				<TourChat composer={composer} session={session.workspace}>
-					{card}
+					{run === "busy" ? null : card}
 				</TourChat>
 			) : null}
 		</div>
 	);
 }
 
-/** The step's card: where the tour is, what the step says and does, Back and Next. */
+/** Where the tour is: one short bar per chapter, the done ones filled, the current one long; only it is named (a
+ * later one's name means nothing yet). */
+function Progress({ chapter }: { readonly chapter: Step["chapter"] }) {
+	const { t } = useMessages(messages);
+	const now = CHAPTERS.indexOf(chapter);
+	return (
+		<div className={styles.progress}>
+			<ol aria-hidden className={styles.chapters}>
+				{CHAPTERS.map((name, index) => (
+					<li
+						className={styles.chapter}
+						data-done={index < now ? "" : undefined}
+						data-now={index === now ? "" : undefined}
+						key={name}
+					/>
+				))}
+			</ol>
+			<span className={styles.chapterName}>{t(`chapter_${chapter}`)}</span>
+		</div>
+	);
+}
+
+/** The step's card: what the step says and does, Back and Next. */
 function Card({
 	at,
 	step,
@@ -171,8 +245,8 @@ function Card({
 }) {
 	const { t } = useMessages(messages);
 	const links = useLinks();
-	const chapter = CHAPTERS.indexOf(step.chapter);
-	const previous = STEPS[at - 1];
+	// Nothing before the start: the model step is only for an owner without a model.
+	const previous = step.name === START.name ? undefined : STEPS[at - 1];
 	const next = STEPS[at + 1];
 	// A suggestion goes into the message box; the person sends it.
 	const suggest = (text: string) => (
@@ -182,20 +256,6 @@ function Card({
 	);
 	return (
 		<section aria-live="polite" className={styles.card}>
-			{/* Only the chapter the tour is in is named: a later one's name means nothing yet. */}
-			<div className={styles.progress}>
-				<ol aria-hidden className={styles.chapters}>
-					{CHAPTERS.map((name, index) => (
-						<li
-							className={styles.chapter}
-							data-done={index < chapter ? "" : undefined}
-							data-now={index === chapter ? "" : undefined}
-							key={name}
-						/>
-					))}
-				</ol>
-				<span className={styles.chapterName}>{t(`chapter_${step.chapter}`)}</span>
-			</div>
 			<StepBody
 				key={step.name}
 				pi={pi}
@@ -254,7 +314,12 @@ function StepBody({
 	const text = (main: string, more: string | undefined, controls?: ReactNode) => (
 		<div className={styles.body}>
 			<p className={styles.text}>{main}</p>
-			{more === undefined ? null : <p className={styles.more}>{more}</p>}
+			{more === undefined ? null : (
+				<p className={styles.more}>
+					{/* `*word*` highlights: split on the stars, every second part is marked. */}
+					{more.split("*").map((part, index) => (index % 2 === 1 ? <strong key={part}>{part}</strong> : part))}
+				</p>
+			)}
 			{controls === undefined ? null : <div className={styles.controls}>{controls}</div>}
 		</div>
 	);
@@ -358,6 +423,9 @@ function MakeProject({ pi, session }: { readonly pi: WorkspaceId; readonly sessi
 
 /** What `MakeProject` reads of the session's agent: where its conversations work. */
 const LOCATION = ["location"] as const;
+
+/** What the tour reads of the session's agent to follow its answer: the conversations' runs, the main one. */
+const RUN = ["conversations", "main"] as const;
 
 /** Adds instructions to the project, as + New there would: answer like a pirate. */
 function AddInstructions({ project }: { readonly project: WorkspaceId }) {

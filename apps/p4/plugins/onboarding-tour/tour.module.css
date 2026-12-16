@@ -1,10 +1,13 @@
-/* The tour (tour.tsx): the Pi mark and title, the step's words under it (no card), the box under them; once the tour talks to the session, the
- * box on the left and the session's chat on the right, the card on top of the chat. Each workspace's frame takes one
- * of the Pi mark's colours (Global blue, the session coral, the project yellow), tinted, as radius.earendil.com draws
- * its cards; what a step is about is lit with its frame's colour, a block that comes in drops in. Elanor's tokens
- * only. */
+/* The tour (tour.tsx), in the Roam start screen's look: on the plain canvas the Pi mark and title; below, the box on
+ * the left and the step's card on the right. Once the tour talks to the session, the session's chat on the left and
+ * the box on the right, the card above the chat's composer. Where the tour is (a bar per chapter) stands over the
+ * box. The box glows softly in the mark's colours: each thing a tile tinted in one of them, free slots faint dashed
+ * outlines, what a step is about filled with its colour and glowing, what it is about to add a dashed slot in the
+ * mark's coral. Each workspace's frame takes one colour too (Global blue, the session coral, the project yellow).
+ * Elanor's semantic tokens only, so dark mode follows the theme. */
 
 .tour {
+	position: relative;
 	block-size: 100%;
 	min-block-size: 0;
 	display: flex;
@@ -12,9 +15,20 @@
 	padding: var(--semantic-dimension-space-padding-large);
 	overflow: auto;
 	background: var(--semantic-color-background-canvas);
-	/* Things arriving slow down into place; a block drops in with a small bounce (as in Mario's walkthrough). */
+	/* Things arriving slow down into place; a tile drops in with a small bounce (as in Mario's walkthrough). */
 	--ease: cubic-bezier(0.16, 1, 0.3, 1);
 	--bounce: cubic-bezier(0.34, 1.4, 0.64, 1);
+	--tile: 44px;
+	--tile-gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* Exit, in the tour's top right corner: above the title, over the box's column once the chat is there (it never
+ * covers the chat). */
+.exit {
+	position: absolute;
+	inset-block-start: var(--semantic-dimension-space-padding-small);
+	inset-inline-end: var(--semantic-dimension-space-padding-small);
+	z-index: 1;
 }
 
 .stage {
@@ -23,11 +37,14 @@
 	flex-direction: column;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-large);
-	max-inline-size: 720px;
+	max-inline-size: 760px;
 	margin-inline: auto;
+	padding-block-start: var(--semantic-dimension-space-padding-large);
 }
 
+/* Talking, the chat comes first and the box's column stands on the right. */
 .tour[data-talking] .stage {
+	order: 1;
 	flex: 0 1 420px;
 	align-items: stretch;
 	margin-inline: 0;
@@ -35,16 +52,69 @@
 
 .title {
 	display: flex;
+	justify-content: center;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
+	/* More room under the title than the stage's gap: it heads the whole tour. */
+	margin-block-end: var(--semantic-dimension-space-gap-large);
 }
 
 .heading {
 	margin: 0;
-	font: var(--semantic-typography-heading-marketing-4);
+	font: var(--semantic-typography-heading-marketing-3);
 }
 
-/* Each workspace's colour, by tone: a frame's and its blocks'. */
+/* The box and the card side by side; on a narrow screen the card under the box. */
+.split {
+	align-self: stretch;
+	display: grid;
+	grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+	align-items: start;
+	gap: var(--semantic-dimension-space-gap-large);
+}
+
+/* The box's side: where the tour is, over the box. */
+.side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.tour[data-talking] .split {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* The box: a surface card holding Global's frame and a legend of what the step is about. */
+.box {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	/* A soft glow of the mark's colours behind the tiles, as on the Radius card. */
+	background:
+		radial-gradient(
+			circle at 0% 0%,
+			color-mix(in oklab, var(--semantic-color-logo-symbol-1) 16%, transparent),
+			transparent 50%
+		),
+		radial-gradient(
+			circle at 100% 100%,
+			color-mix(in oklab, var(--semantic-color-logo-symbol-2) 14%, transparent),
+			transparent 50%
+		),
+		radial-gradient(
+			circle at 100% 0%,
+			color-mix(in oklab, var(--semantic-color-logo-symbol-3) 10%, transparent),
+			transparent 45%
+		), var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-sticky);
+	animation: rise 700ms var(--ease) both;
+}
+
+/* Each workspace's colour, by tone: its frame's icon. */
 [data-tone="global"] {
 	--tone: var(--semantic-color-logo-symbol-1);
 }
@@ -58,21 +128,23 @@
 }
 
 .frame {
-	align-self: stretch;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
-	padding: var(--semantic-dimension-space-padding-medium);
-	border: var(--semantic-dimension-border-width-default) solid color-mix(in oklab, var(--tone) 45%, transparent);
-	border-radius: var(--semantic-dimension-radius-large);
-	background: color-mix(in oklab, var(--tone) 7%, var(--semantic-color-background-surface));
 	transition:
 		box-shadow var(--semantic-transition-feedback),
 		border-color var(--semantic-transition-feedback);
+}
+
+/* A frame inside Global (the session, the project): a quiet outline. */
+.frame .frame {
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
 	animation: rise 700ms var(--ease) both;
 }
 
-.frame[data-lit] {
+.frame .frame[data-lit] {
 	border-color: var(--tone);
 	box-shadow: 0 0 0 var(--semantic-dimension-border-width-focus-halo) color-mix(in oklab, var(--tone) 30%, transparent);
 }
@@ -91,64 +163,83 @@
 	font-size: var(--semantic-dimension-size-icon-small);
 }
 
-.row {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-medium);
+.frame[data-lit] > .frameLabel {
+	color: var(--semantic-color-text-primary);
 }
 
-.row:empty {
-	display: none;
+.grid {
+	display: grid;
+	grid-template-columns: repeat(6, var(--tile));
+	gap: var(--tile-gap);
 }
 
-.thing {
-	inline-size: 96px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
+/* A thing's colour, one of the Pi mark's four, by number: its tile, its copy, its swatch. */
+[data-color="1"] {
+	--c: var(--semantic-color-logo-symbol-1);
+}
+
+[data-color="2"] {
+	--c: var(--semantic-color-logo-symbol-2);
+}
+
+[data-color="3"] {
+	--c: var(--semantic-color-logo-symbol-3);
+}
+
+[data-color="4"] {
+	--c: var(--semantic-color-logo-symbol-4);
+}
+
+/* A thing: a tile tinted in its colour, its icon in the colour, lit a little from above; it drops in. */
+.tile {
+	display: grid;
+	place-items: center;
+	inline-size: var(--tile);
+	block-size: var(--tile);
+	border: var(--semantic-dimension-border-width-default) solid color-mix(in oklab, var(--c) 45%, transparent);
 	border-radius: var(--semantic-dimension-radius-medium);
-	text-align: center;
-	transition: background var(--semantic-transition-feedback);
+	background: linear-gradient(
+		160deg,
+		color-mix(in oklab, var(--c) 30%, var(--semantic-color-background-surface)),
+		color-mix(in oklab, var(--c) 14%, var(--semantic-color-background-surface))
+	);
+	color: var(--c);
+	font-size: var(--semantic-dimension-size-icon);
+	box-shadow: 0 2px 6px color-mix(in oklab, var(--c) 18%, transparent);
+	transition:
+		background var(--semantic-transition-feedback),
+		box-shadow var(--semantic-transition-feedback),
+		scale var(--semantic-transition-feedback);
 	animation: drop 900ms var(--bounce) both;
 }
 
-.thing[data-lit] {
-	background: color-mix(in oklab, var(--tone, var(--semantic-color-logo-symbol-1)) 16%, transparent);
+/* A free slot: a faint dashed outline, room for a thing to come. */
+.tile[data-empty] {
+	border: var(--semantic-dimension-border-width-default) dashed
+		color-mix(in oklab, var(--semantic-color-border-secondary) 70%, transparent);
+	background: color-mix(in oklab, var(--semantic-color-background-fill-secondary) 35%, transparent);
+	box-shadow: none;
+	animation: none;
 }
 
-.block {
-	display: grid;
-	place-items: center;
-	inline-size: var(--semantic-dimension-size-x-large);
-	block-size: var(--semantic-dimension-size-x-large);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--tone);
+/* What the step is about: filled with its colour, glowing, raised. */
+.tile[data-lit] {
+	border-color: var(--c);
+	background: linear-gradient(160deg, color-mix(in oklab, var(--c) 85%, white), var(--c));
 	color: var(--semantic-color-background-surface);
-	font-size: var(--semantic-dimension-size-icon);
 	box-shadow:
-		inset 0 2px 0 color-mix(in oklab, white 28%, transparent),
-		inset 0 -3px 0 color-mix(in oklab, black 22%, transparent);
+		0 0 0 var(--semantic-dimension-border-width-focus-halo) color-mix(in oklab, var(--c) 30%, transparent),
+		0 6px 18px color-mix(in oklab, var(--c) 45%, transparent);
+	scale: 1.06;
 }
 
-/* What the step is about pulses twice; its tinted background (above) keeps marking it. */
-.thing[data-lit] .block {
-	animation: pulse 1600ms var(--ease) 2;
-}
-
-.thingTitle {
-	font: var(--semantic-typography-ui-label);
-	font-size: var(--semantic-typography-ui-secondary-font-size);
-}
-
-.thingLabel {
-	max-inline-size: 100%;
-	overflow: hidden;
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-tertiary);
-	text-overflow: ellipsis;
-	white-space: nowrap;
+/* What the step is about to add: a dashed slot with a plus, in the mark's coral, breathing. */
+.tile[data-adding] {
+	border: var(--semantic-dimension-border-width-medium) dashed var(--semantic-color-logo-symbol-2);
+	background: color-mix(in oklab, var(--semantic-color-logo-symbol-2) 12%, transparent);
+	color: var(--semantic-color-logo-symbol-2);
+	box-shadow: none;
+	animation: pulse 1600ms var(--ease) infinite;
 }
 
 /* Global's things come down into the session: a small copy of each, faded where the session hides it. */
@@ -163,40 +254,79 @@
 	inline-size: var(--semantic-dimension-size-small);
 	block-size: var(--semantic-dimension-size-small);
 	border-radius: var(--semantic-dimension-radius-small);
-	background: color-mix(in oklab, var(--tone) 70%, transparent);
-	color: var(--semantic-color-background-surface);
+	background: color-mix(in oklab, var(--c) 22%, var(--semantic-color-background-surface));
+	color: var(--c);
 	font-size: var(--semantic-dimension-size-icon-small);
 	transition: opacity var(--semantic-transition-fade);
 }
 
 .copy[data-hidden] {
-	opacity: 0.25;
+	opacity: 0.3;
 }
 
 .copy[data-lit] {
-	outline: var(--semantic-dimension-border-width-medium) solid var(--tone);
+	outline: var(--semantic-dimension-border-width-medium) solid var(--c);
 	outline-offset: 2px;
 }
 
-/* The step's words over the box, centred and plain: where the tour is, what the step says and does, Back and Next.
- * Once the tour talks to the session it sits on top of the chat as a card, so its controls stay in sight. */
-.card {
-	align-self: stretch;
+/* What the step is about, by name: a swatch like its tile, then what it is and its name. */
+.legend {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	max-inline-size: calc(6 * var(--tile) + 5 * var(--tile-gap));
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	animation: rise 500ms var(--ease) both;
+}
+
+.legend li {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.legend strong {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.swatch {
+	flex: none;
+	inline-size: 10px;
+	block-size: 10px;
+	border-radius: 2px;
+	translate: 0 1px;
+}
+
+.swatch[data-color] {
+	background: var(--c);
+}
+
+.swatch[data-adding] {
+	border: var(--semantic-dimension-border-width-default) dashed var(--semantic-color-logo-symbol-2);
+	background: color-mix(in oklab, var(--semantic-color-logo-symbol-2) 10%, transparent);
+}
+
+/* The step's card, beside the box: what the step says and does, Back and Next. Once the tour talks to the session it
+ * sits above the chat's composer, outlined, so its controls stay in sight. */
+.card {
+	display: flex;
+	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-medium);
-	text-align: center;
+	min-inline-size: 0;
 }
 
 .chat .card {
-	align-items: stretch;
 	padding: var(--semantic-dimension-space-padding-large);
 	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-surface);
 	box-shadow: var(--semantic-shadow-sticky);
-	text-align: start;
+	margin-block-end: var(--semantic-dimension-space-gap-small);
 }
 
 /* One short bar per chapter, the done ones filled, the current one long and thick; only it is named. */
@@ -204,6 +334,14 @@
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+/* Over the box, it starts where the box's contents do: the box's border and padding in. */
+.side > .progress {
+	padding-inline-start: calc(
+		var(--semantic-dimension-border-width-default) +
+		var(--semantic-dimension-space-padding-large)
+	);
 }
 
 .chapters {
@@ -216,70 +354,71 @@
 }
 
 .chapter {
-	inline-size: 14px;
+	inline-size: 12px;
 	block-size: 4px;
 	border-radius: var(--semantic-dimension-radius-full);
 	background: var(--semantic-color-border-secondary);
 	transition:
 		inline-size 500ms var(--ease),
-		block-size 500ms var(--ease),
 		background 500ms var(--ease);
 }
 
 .chapter[data-done] {
-	background: color-mix(in oklab, var(--semantic-color-logo-symbol-1) 60%, transparent);
+	background: var(--semantic-color-text-secondary);
 }
 
 .chapter[data-now] {
-	inline-size: 28px;
-	block-size: 6px;
-	background: var(--semantic-color-logo-symbol-1);
+	inline-size: 24px;
+	background: var(--semantic-color-background-fill-primary);
 }
 
 .chapterName {
-	color: var(--semantic-color-text-primary);
+	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-label);
+	font-size: var(--semantic-typography-ui-secondary-font-size);
 }
 
 .body {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	animation: rise 700ms var(--ease) 100ms both;
 }
 
-.chat .body {
-	align-items: stretch;
+/* The card's texts can be selected (the page opts content in, as `reset.css` says). */
+.text,
+.more {
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .text {
 	margin: 0;
-	font: var(--semantic-typography-heading-marketing-4);
+	font: var(--semantic-typography-heading-app-3);
 }
 
 .more {
 	margin: 0;
 	max-inline-size: 52ch;
 	color: var(--semantic-color-text-secondary);
-	font-size: 1.05rem;
+	font: var(--semantic-typography-ui-primary);
+}
+
+.more strong {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
 }
 
 .controls {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
+	align-items: flex-start;
 	gap: var(--semantic-dimension-space-gap-small);
 	margin-block-start: var(--semantic-dimension-space-gap-small);
 }
 
-.chat .controls {
-	align-items: flex-start;
-}
-
 .controls > :not(button) {
 	align-self: stretch;
-	text-align: start;
 }
 
 /* A Settings part's list of what applies (the prompt plugin's skills, AGENTS.md files) can run long: it scrolls, the
@@ -290,23 +429,64 @@
 	overscroll-behavior: contain;
 }
 
-/* A list of choices (connect.tsx): its buttons one width, the list no wider than it needs. */
+/* The ways to connect (connect.tsx): Radius first, as a card in the Pi mark's colours, the others buttons of one
+ * width under it. */
 .controls > .choices {
-	align-self: center;
-	inline-size: min(100%, 280px);
+	align-self: stretch;
+	max-inline-size: 360px;
 }
 
-.chat .controls > .choices {
-	align-self: flex-start;
+.featured {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-default) solid
+		color-mix(in oklab, var(--semantic-color-logo-symbol-1) 45%, var(--semantic-color-border-secondary));
+	border-radius: var(--semantic-dimension-radius-large);
+	background:
+		radial-gradient(
+			circle at 0% 100%,
+			color-mix(in oklab, var(--semantic-color-logo-symbol-3) 28%, transparent),
+			transparent 55%
+		),
+		radial-gradient(
+			circle at 70% 90%,
+			color-mix(in oklab, var(--semantic-color-logo-symbol-2) 26%, transparent),
+			transparent 55%
+		),
+		radial-gradient(
+			circle at 100% 10%,
+			color-mix(in oklab, var(--semantic-color-logo-symbol-1) 30%, transparent),
+			transparent 60%
+		), var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-sticky);
+}
+
+.featuredTitle {
+	margin: 0;
+	font: var(--semantic-typography-heading-app-5);
+}
+
+.featuredText {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .nav {
-	align-self: stretch;
 	display: flex;
 	justify-content: space-between;
+	padding-block-start: var(--semantic-dimension-space-gap-small);
 }
 
-/* The chat: the card on top, the session's transcript filling the room below it, its composer at the bottom. */
+/* The chat: the session's transcript filling the room, the card and the composer at the bottom. */
+/* The chat and the box's column side by side, centred together, 1400px wide at most (the padding takes the rest). */
+.tour[data-talking] {
+	padding-inline: max(var(--semantic-dimension-space-padding-large), calc((100% - 1400px) / 2));
+}
+
 .chat {
 	flex: 1;
 	min-inline-size: 0;
@@ -320,8 +500,7 @@
 	min-block-size: 0;
 	display: flex;
 	flex-direction: column;
-	border: var(--semantic-dimension-border-width-default) solid
-		color-mix(in oklab, var(--semantic-color-logo-symbol-2) 45%, transparent);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-large);
 	background: var(--semantic-color-background-surface);
 	overflow: hidden;
@@ -330,24 +509,28 @@
 @keyframes drop {
 	from {
 		opacity: 0;
-		translate: 0 -48px;
+		translate: 0 -32px;
 	}
 }
 
 @keyframes rise {
 	from {
 		opacity: 0;
-		translate: 0 14px;
+		translate: 0 12px;
 	}
 }
 
 @keyframes pulse {
 	50% {
-		scale: 1.08;
+		opacity: 0.6;
 	}
 }
 
 @media (max-width: 900px) {
+	.split {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
 	.tour[data-talking] {
 		flex-direction: column;
 	}
@@ -362,10 +545,48 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.frame,
-	.thing,
-	.body,
-	.thing[data-lit] .block {
+	.box,
+	.frame .frame,
+	.tile,
+	.legend,
+	.body {
 		animation: none;
 	}
+}
+
+/* "Show me around" under the composers (show-around.tsx): a pill on the canvas with the Pi mark, its border running
+ * through the mark's four colours (the canvas fills the padding box, the gradient shows only in the border box).
+ * Baseline-aligned inside, so its baseline is its text's and it lines up with the footer's other texts (the footer
+ * aligns its items by baseline). The mark alone is centred: out of the baseline alignment, it can't give the pill its
+ * bottom as baseline. `a.` outweighs the button's own look. */
+a.showAround {
+	align-items: baseline;
+	border: var(--semantic-dimension-border-width-medium) solid transparent;
+	border-radius: var(--semantic-dimension-radius-full);
+	padding-block: 0;
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-ui-secondary);
+	background:
+		linear-gradient(var(--semantic-color-background-canvas), var(--semantic-color-background-canvas)) padding-box,
+		linear-gradient(
+			90deg,
+			var(--semantic-color-logo-symbol-1),
+			var(--semantic-color-logo-symbol-4),
+			var(--semantic-color-logo-symbol-3),
+			var(--semantic-color-logo-symbol-2)
+		)
+		border-box;
+	color: var(--semantic-color-text-primary);
+}
+
+/* The mark's wrapper: the label is a bare text, so the pill's only element child. */
+a.showAround > span {
+	align-self: center;
+	display: flex;
+}
+
+a.showAround:hover {
+	box-shadow: 0 0 var(--semantic-dimension-space-gap-medium)
+		color-mix(in oklab, var(--semantic-color-logo-symbol-1) 40%, transparent);
 }

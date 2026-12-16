@@ -5,11 +5,12 @@
 
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { OnboardingPlaces } from "@earendil-works/p4/v1/onboarding";
-import { useAction, useHeld, useLinks, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import { PiMark, useAction, useHeld, useLinks, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import type { ComposerButtonProps } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useEffectEvent } from "react";
 import { TourApp } from "./contract.ts";
 import { messages } from "./messages.ts";
+import styles from "./tour.module.css";
 
 /** The link, in a composer, while the owner has an onboarding session they never went to. */
 export function ShowAround({ where }: ComposerButtonProps) {
@@ -41,9 +42,11 @@ export function ShowAround({ where }: ComposerButtonProps) {
 	}
 	return (
 		<ButtonLink
+			className={styles.showAround}
 			data-onboarding-show-around=""
 			density="compact"
 			hierarchy="tertiary"
+			iconStart={<PiMark size={8} />}
 			href={links.href({ kind: "workspace", workspace: session }, { kind: "app", app: TourApp })}
 		>
 			{t("showAround")}
