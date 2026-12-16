@@ -17,8 +17,9 @@ import { execFile } from "node:child_process";
 import { access, appendFile, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { after, describe, it, mock } from "node:test";
+import { after, describe, it } from "node:test";
 import {
+	type Context,
 	BACKGROUND_CONTEXT as context,
 	LocaleChoice,
 	plugin as namesOf,
@@ -29,6 +30,7 @@ import {
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ServerCommands, ServerRuntime, ThingKinds } from "@earendil-works/p4/v1/server";
 import { ids, testPlugin, testServer, within, workerScripts } from "@earendil-works/p4/v1/testing";
+import { INSTALLED_BASES } from "../src/base-code.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import { AGENTS_PROBE, ANN, letIn, onlyBuiltIns, PROBE } from "./support.ts";
@@ -332,22 +334,17 @@ describe("testServer", () => {
 		assert.equal(await exists(next.dataDir), false);
 	});
 
-	// ERNDL-1740: an apply over a minute under load told it still waited through `errors`, and every case ending with
-	// `errors` empty failed. The minute is the base's (`Applying`): the interval is mocked, ticked while the apply waits.
-	it("keeps an apply's note that it still waits in `waiting`, out of `errors`", async () => {
-		// The wait starts synchronously, before even an installed base's comparison answers. No base files change.
+	it("keeps an apply's note that it still waits in `waiting`, out of `errors`", async ({ mock }) => {
 		const t = await testServer({ leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		try {
+			// Apply waits for its turn and reads the config first. Let the minute pass inside the comparison itself.
 			mock.timers.enable({ apis: ["setInterval"] });
-			let applied: Promise<unknown>;
-			try {
-				// `apply` reaches the base's apply path at once: its minute's interval is set before the bases' comparison.
-				applied = t.apply(context);
+			const compared = INSTALLED_BASES.compared;
+			mock.method(INSTALLED_BASES, "compared", (ctx: Context) => {
 				mock.timers.tick(60_000);
-			} finally {
-				mock.timers.reset();
-			}
-			await applied;
+				return compared(ctx);
+			});
+			await t.apply(context);
 			assert.equal(t.waiting.length, 1);
 			assert.match(t.waiting[0]!, /^an apply waits on comparing the bases since /);
 			assert.deepEqual(t.errors, []);
