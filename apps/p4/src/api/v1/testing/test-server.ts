@@ -426,7 +426,7 @@ async function homeIn(root: string): Promise<FolderPath> {
  * rerun them. One per test process (the harness is never reloaded: module-level by design). None in a release: there
  * the page's sources lie under `node_modules`, which the exit check below does not read.
  */
-const MEMO = INSTALLED ? undefined : new BuildMemo({ under: [resolve(ROOT, "..", "..")] });
+export const MEMO = INSTALLED ? undefined : new BuildMemo({ under: [resolve(ROOT, "..", "..")] });
 
 // The contract's tripwire: a kept base's recorded input outside node_modules that changed or is gone at the process's
 // exit fails it, naming the files (a test or a person edited a page source in the checkout). It checks those inputs
@@ -588,7 +588,7 @@ async function startTestServer(
  * repository is refused; the built-ins have no dependencies to install). Each link names its folder by its absolute
  * path, so it resolves from `kept` as from the root.
  */
-async function linkBuiltIn(
+export async function linkBuiltIn(
 	builtIn: string,
 	leaveOut: readonly string[],
 	kept: string,

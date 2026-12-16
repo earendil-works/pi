@@ -31,7 +31,9 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { ids, type ServerError } from "@earendil-works/p4/v1/testing";
+import { ids, type ServerError, type TestServerOptions } from "@earendil-works/p4/v1/testing";
+import { FACET_CACHE } from "../src/api/v1/testing/facet-cache.ts";
+import { linkBuiltIn, MEMO } from "../src/api/v1/testing/test-server.ts";
 import {
 	DEFAULT_PI,
 	type FileKind,
@@ -375,7 +377,8 @@ export type Facets = readonly { name: string; facet: ReturnType<typeof defineFac
 /**
  * A server starting on a new data directory with the built-in plugins (`builtIn`: p4's own, or a copy a case edits),
  * `facets`, and the data directory's user root (`plugins`, not required) holding `plugins`' files, listening on `port`
- * (0: a free one), This device's home a folder of the case's own; what its `onStop` and `onError` heard.
+ * (0: a free one), This device's home a folder of the case's own; what its `onStop` and `onError` heard. Shares
+ * `testServer`'s page memo and facet cache, with the same `leaveOut` and `bases` choices.
  */
 export async function starting(
 	t: TestContext,
@@ -383,6 +386,7 @@ export async function starting(
 	plugins: Readonly<Record<string, string>> = {},
 	builtIn = PLUGINS,
 	port = 0,
+	options: Pick<TestServerOptions, "leaveOut" | "bases"> = {},
 ) {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-server-"));
 	// This device's home, a folder of the case's own: nothing the server does reaches the real home.
@@ -390,6 +394,12 @@ export async function starting(
 	const root = join(dataDir, "plugins");
 	await mkdir(root, { recursive: true });
 	for (const [file, source] of Object.entries(plugins)) await writeFile(join(root, file), source);
+	if (options.leaveOut !== undefined) {
+		const kept = join(dataDir, "built-in");
+		await mkdir(kept);
+		await linkBuiltIn(builtIn, options.leaveOut, kept, context);
+		builtIn = kept;
+	}
 	const ends: ServerEnd[] = [];
 	const errors: ServerError[] = [];
 	const started = startServer(
@@ -400,7 +410,9 @@ export async function starting(
 				{ path: builtIn, required: true },
 				{ path: root, required: false },
 			],
-			bases: { kind: "recorded", bootstrap: SERVER_MODULE },
+			bases: options.bases === "installed" ? { kind: "installed" } : { kind: "recorded", bootstrap: SERVER_MODULE },
+			memo: MEMO,
+			...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),
 			port,
 			version: "test",
 			worker: WORKER,

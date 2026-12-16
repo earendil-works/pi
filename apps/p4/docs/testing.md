@@ -170,8 +170,10 @@ only a script already built can be marked changed.
 
 **The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
-base after the file's first; plugin facets build per server. The contract: a test process never edits the
-checkout (a test edits a copy). The harness checks it at the process's exit: a kept base's input outside
+base after the file's first; plugin facets use the run's facet cache. `starting` (`test/support.ts`, for tests of
+startup or with extra core facets) shares both caches and takes `leaveOut` and `bases` in its final options too.
+The contract: a test process never edits the checkout (a test edits a copy). The harness checks it at the process's
+exit: a kept base's input outside
 `node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
 reaches the test processes started after it, and fails the test processes then running whose base read the file (at
 their exit, though their tests passed: their results may come from the old base); rerun those files. The check sees
