@@ -34,6 +34,7 @@ import {
 	kindServer,
 	pluginFacet,
 	refused,
+	standInConfig,
 	within,
 } from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
@@ -77,6 +78,7 @@ beforeEach(async () => {
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
 						dataDir: dir,
 						stateDir: dir,
 						home,

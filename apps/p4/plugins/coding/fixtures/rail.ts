@@ -453,6 +453,7 @@ function thing(
 		letIn: true,
 		fixed: false,
 		kept: null,
+		blocked: null,
 		shares: false,
 		ticks: [],
 		...over,

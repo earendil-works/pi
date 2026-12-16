@@ -24,6 +24,7 @@ const row = (thing: string, kind: string, name: string, letIn = true, hidden = f
 	letIn,
 	fixed: false,
 	kept: null,
+	blocked: null,
 	shares: false,
 	ticks: [],
 });

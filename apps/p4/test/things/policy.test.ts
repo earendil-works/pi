@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT, createContextKey, withAbortSignal, withContextValue } from "@earendil-works/chord/context";
 import { isChordError, type KindName, type Static, type ThingId } from "@earendil-works/p4/v1";
+import type { Block } from "../../src/things/block.ts";
 import {
-	type Block,
 	bindsServer,
 	blockMessage,
 	checkLocks,

@@ -65,6 +65,7 @@ import {
 import type { ArchivedRead, ArchivedSource } from "./archived-lists.ts";
 import type { Caches, PlaceLine, RoleLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
+import type { Judged } from "./contract.server.ts";
 import { asThing, asWorkspace, type Caller, callerKeyOf, partyKey, partyOf, sessionOf } from "./contract.ts";
 import { personOf } from "./entries.ts";
 import { Expiries, type WorldClock } from "./expiries.ts";
@@ -81,6 +82,8 @@ import type { Mark } from "./marks.ts";
 import type { InviteId } from "./people.ts";
 import { newestFirst, type PickerSource } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
+import type { PolicyNow } from "./policy.ts";
+import { sameRuns } from "./policy-compile.ts";
 import { type PathAsker, PresencePaths } from "./presence-paths.ts";
 import { partyInherited } from "./previews.ts";
 import { type MovePulseSource, Pulses } from "./pulses.ts";
@@ -88,6 +91,7 @@ import type { RoleAnswer } from "./role-at.ts";
 import { type RolePlacesChange, type RolePlacesSource, RolePlacesView } from "./role-places.ts";
 import { type Answer, GONE, sameAnswer, thingAnswerOf, type WorkspaceAccess } from "./rules.ts";
 import { admin } from "./rungs.ts";
+import { judgedOf } from "./runs-facts.ts";
 import type { Selection, Viewer, ViewShape, ViewSpec } from "./selection-spec.ts";
 import type { SummaryReads } from "./summaries.ts";
 import { NO_PARENT, pathOf as pathOfText } from "./tables.ts";
@@ -121,6 +125,23 @@ const WORLD_RENAMES = thingsPlugin.id("world-renames");
 const WORLD_ASKS = thingsPlugin.id("world-asks");
 const WORLD_GROUP_ASKS = thingsPlugin.id("world-group-asks");
 const WORLD_COMPUTES = thingsPlugin.id("world-computes");
+const WORLD_REJUDGED = thingsPlugin.id("world-rejudged");
+
+/**
+ * What one policy install changed (`policyChanged`, the one entry point for a new snapshot): the kinds and things whose
+ * rows are judged again, whether a make refusal of the catalog changed, and the kinds entering or leaving the locked
+ * set (a lock's seed comes down through every hide and quiet place: what a workspace has available changes).
+ */
+export type PolicyChange = {
+	/** Kinds whose rows and answers are judged again. */
+	readonly kinds: ReadonlySet<KindName>;
+	/** Things whose rows are judged again (a declaration changed, a lock's state within the locked set). */
+	readonly things: ReadonlySet<ThingId>;
+	/** Whether a make refusal of the catalog changed (`invalid`, `make`, a lock): workspaces' `makes` asked again. */
+	readonly catalog: boolean;
+	/** Kinds entering or leaving the locked set (`gates` and `locked`): the access memos dropped, every view asked. */
+	readonly access: ReadonlySet<KindName>;
+};
 
 /** What a workspace gives a caller: each thing with an answer, by thing id. */
 export type Answers = Readonly<Record<string, Answer>>;
@@ -233,6 +254,13 @@ type Pending = {
 	readonly labels: Set<PartyKey>;
 	/** The agents of the sessions whose activity changed: an agents picker's newest-first order (patched by key). */
 	readonly active: Set<PartyKey>;
+	/**
+	 * Things judged again (what they run or their keeper changed, or the policy of their kind or their declaration): their
+	 * answers re-answered by key where they are available, their list rows patched, their `ThingBlocks` told.
+	 */
+	readonly judged: Set<ThingId>;
+	/** Things made or gone: only their `ThingBlocks` watchers are told (a view's answers follow their place). */
+	readonly blocks: Set<ThingId>;
 };
 
 /** What a commit changed that the `TargetNames` sides read (`apply`'s part, `#askTargetNames`). */
@@ -255,6 +283,8 @@ const NO_KEYS: ReadonlySet<PartyKey | PersonId> = new Set();
  */
 export type WorldSources = {
 	readonly kinds: () => Kinds;
+	/** The policy installed when the World is made (`policyChanged` tells each later one). */
+	readonly policy: () => PolicyNow;
 	readonly catalog: () => MakeCatalog;
 	readonly marks: () => ReadonlyMap<string, TableItem<Mark>>;
 	readonly summaries: SummaryReads;
@@ -453,6 +483,10 @@ export class World {
 	readonly views: Views;
 	/** The access rules over the caches as adopted, with the memos (`access-rules.ts`). */
 	readonly rules: AccessRules;
+	/** The policy installed now (`policyChanged`). */
+	#policy: PolicyNow;
+	/** The `ThingBlocks` watchers, by their thing. */
+	readonly #judged = new Map<ThingId, Set<JudgedWatch>>();
 	/** Pi's id, once read (`pi`). */
 	#pi: WorkspaceId | undefined;
 	#closed = false;
@@ -462,6 +496,7 @@ export class World {
 		c: Caches,
 		{
 			kinds,
+			policy,
 			catalog,
 			marks,
 			summaries,
@@ -474,6 +509,7 @@ export class World {
 		context: Context,
 	) {
 		this.c = c;
+		this.#policy = policy();
 		this.#readArchived = archived;
 		this.#kinds = kinds;
 		this.#makeCatalog = catalog;
@@ -493,6 +529,7 @@ export class World {
 		this.rules = new AccessRules({
 			reads: c,
 			kinds,
+			policy: () => this.#policy,
 			catalog: () => this.#catalogNow(),
 			accessOf: (workspace) => this.#accessOf(workspace),
 			memo: this.#roleMemo,
@@ -560,15 +597,20 @@ export class World {
 	 */
 	kindsChanged(): void {
 		this.#catalog = undefined;
+		this.#accessAnew();
+		this.#rolePlacesRecataloged();
+		this.#pulses.kindsChanged();
+		this.views.redeclared();
+	}
+
+	/** Every memo of what workspaces have available dropped; every view, group view and list asked anew. */
+	#accessAnew(): void {
 		this.#memos.clear();
 		this.#memoKids.clear();
 		for (const view of this.#views) this.#ask(view);
 		for (const view of this.#groupViews) this.#askGroup(view, true);
 		for (const list of this.#lists) this.#askList(list);
 		for (const view of this.#targetNames) this.#askTargetWhole(view);
-		this.#rolePlacesRecataloged();
-		this.#pulses.kindsChanged();
-		this.views.redeclared();
 	}
 
 	/** A roster source changed: only the people pickers offer synced groups. */
@@ -602,6 +644,118 @@ export class World {
 		this.#rolePlacesRecataloged();
 		this.#pulses.kindsChanged();
 		this.views.redeclared();
+	}
+
+	/**
+	 * A new policy installed (`policy-store.ts`): the rows of the kinds and the things `change` names judged again by key
+	 * (their answers where they are available, their list rows, their `ThingBlocks`), and the catalog built again when
+	 * a make refusal changed. Nothing else is asked unless a kind entered or left the locked set (`change.access`): what a
+	 * workspace has available depends on the policy only through a locked kind's seed, which comes down everywhere.
+	 */
+	policyChanged(next: PolicyNow, change: PolicyChange): void {
+		this.#policy = next;
+		if (this.#closed) return;
+		// Every memo at and below Pi may hold the seed hidden or shown.
+		if (change.access.size > 0) this.#accessAnew();
+		const pending = emptyPending();
+		for (const kind of change.kinds)
+			for (const row of this.c.things.index("byKind").get(kind).values()) pending.judged.add(row.thing);
+		for (const thing of change.things) pending.judged.add(thing);
+		this.#rejudge(pending, NO_VIEWS);
+		if (this.#lists.size > 0) this.#askLists(pending, NO_WORKSPACES);
+		if (change.catalog) this.catalogChanged([]);
+	}
+
+	/**
+	 * Attaches `observer` to thing `thing`'s judgement as a thing of kind `kind` (`ThingBlocks`): its value now, and each
+	 * change from then on until `detach`; `undefined` once closed.
+	 */
+	judged(thing: ThingId, kind: KindName, observer: FollowObserver<unknown>): FollowAttachment<Judged> | undefined {
+		if (!this.open) return undefined;
+		const watch: JudgedWatch = { thing, kind, observer, last: this.#judge(thing, kind) };
+		addTo(this.#judged, thing, watch);
+		this.#context.telemetry.metrics?.counter(WORLD_ATTACHES).add(1);
+		return { value: watch.last, detach: () => removeFrom(this.#judged, thing, watch) };
+	}
+
+	/**
+	 * Thing `thing`'s judgement as a thing of kind `kind` now: `gone` without a live row of that kind (whatever the
+	 * policy), else its block and, when set, what it runs.
+	 */
+	#judge(thing: ThingId, kind: KindName): Judged {
+		const row = this.c.things.get({ thing });
+		if (row === undefined || row.kind !== kind) return GONE_JUDGED;
+		return { block: this.rules.blocked(row) ?? null, runs: judgedOf(row).runs ?? null };
+	}
+
+	/**
+	 * The things `pending` judges again, by key: each `ThingBlocks` watcher of them told a changed judgement; each `Gives`
+	 * view at or below their place (but those in `asked`, answered whole already) re-answered for them.
+	 */
+	#rejudge(pending: Pending, asked: ReadonlySet<View>): void {
+		for (const thing of [...pending.judged, ...pending.blocks])
+			for (const watch of this.#judged.get(thing) ?? []) this.#tellJudged(watch);
+		if (pending.judged.size === 0) return;
+		const judgedIn = new Map<View, ThingId[]>();
+		for (const thing of pending.judged) {
+			const place = this.c.places.get({ thing });
+			if (place === undefined) continue;
+			for (const at of this.#watchedUnder(new Set([place.workspace]))) {
+				for (const view of this.#viewsAt.get(at) ?? []) {
+					if (asked.has(view)) continue;
+					const things = judgedIn.get(view);
+					if (things === undefined) judgedIn.set(view, [thing]);
+					else if (things.at(-1) !== thing) things.push(thing);
+				}
+			}
+		}
+		for (const [view, things] of judgedIn) this.#reanswer(view, things);
+	}
+
+	/** Tells `watch` its thing's judgement when it changed (field by field). */
+	#tellJudged(watch: JudgedWatch): void {
+		const now = this.#judge(watch.thing, watch.kind);
+		if (sameJudged(watch.last, now)) return;
+		watch.last = now;
+		try {
+			watch.observer.advance({ kind: "value", value: now, ops: [["r", now]], retired: false }, this.#context);
+		} catch (error) {
+			reportError("things: a watcher of the World failed", error, this.#context);
+		}
+	}
+
+	/** `view`'s answers with each of `things` answered anew (one copy of its answers); told when one changed. */
+	#reanswer(view: View, things: readonly ThingId[]): void {
+		if (!this.#views.has(view)) return;
+		const access = this.#accessOf(view.workspace);
+		const before = view.last;
+		const depths = this.rules.depths(view.workspace);
+		const who = view.caller.kind === "new-agents" ? undefined : this.rules.who(view.caller);
+		const kinds = this.#kinds();
+		let after: Record<string, Answer> | undefined;
+		for (const thing of things) {
+			const given = access.things.get(thing);
+			let answer: Answer | undefined;
+			if (given !== undefined) {
+				if (who !== undefined) answer = this.rules.thingAnswer(view.workspace, thing, given, depths, who);
+				else {
+					const name = this.c.things.get({ thing })?.name;
+					const ticks = [...this.rules.newAgentsTicks(view.workspace, thing)].sort();
+					answer =
+						name === undefined
+							? undefined
+							: thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, name, kinds);
+				}
+			}
+			const was = before[thing];
+			if (answer === undefined ? was === undefined : sameAnswer(was, answer)) continue;
+			after ??= { ...before };
+			if (answer === undefined) delete after[thing];
+			else after[thing] = answer;
+		}
+		if (after === undefined) return;
+		this.#context.telemetry.metrics?.counter(WORLD_REJUDGED).add(1);
+		this.#tell(view, after);
 	}
 
 	/** The `RolePlaces` views the catalog decides, built again over the catalog in use now (their roots stay). */
@@ -899,6 +1053,8 @@ export class World {
 		this.#closed = true;
 		const error = new ChordError({ code: "unavailable", message: "things: the World closed" });
 		const observers = [...this.#views, ...this.#groupViews].map(({ observer }) => observer);
+		for (const watches of this.#judged.values()) for (const { observer } of watches) observers.push(observer);
+		this.#judged.clear();
 		const lists = [...this.#lists];
 		this.#lists.clear();
 		this.#pickers.clear();
@@ -976,7 +1132,11 @@ export class World {
 		}
 		const things = commit.changes(c.things);
 		for (const { before, after } of things) {
-			if (before === undefined || after === undefined) continue;
+			if (before === undefined || after === undefined) {
+				pending.blocks.add((after ?? before)!.thing);
+				continue;
+			}
+			if (judgesOtherwise(before, after)) pending.judged.add(after.thing);
 			// A thing's name is the one fact an answer carries that no access row does.
 			if (before.name !== after.name) pending.renamed.add(after.thing);
 			if (showsOtherwise(before, after)) pending.shown.add(after.thing);
@@ -1128,6 +1288,7 @@ export class World {
 			}
 		}
 		for (const view of asked) this.#ask(view);
+		this.#rejudge(pending, asked);
 		if (pending.renamed.size > 0) this.#renamed(pending.renamed, asked);
 		if (this.#groupViews.size > 0) this.#askGroups(pending, watched);
 		if (this.#lists.size > 0) this.#askLists(pending, watched);
@@ -1201,7 +1362,7 @@ export class World {
 			if (keys === undefined) patches.set(list, new Set([key]));
 			else keys.add(key);
 		};
-		for (const thing of pending.shown) {
+		for (const thing of [...pending.shown, ...pending.judged]) {
 			const place = this.c.places.get({ thing });
 			if (place === undefined) continue;
 			for (const at of this.#watchedUnder(new Set([place.workspace]))) {
@@ -2428,6 +2589,42 @@ function targetOf(source: KeyedSource & { readonly kind: "locate" }): {
 	return { shows: undefined, keys: [] };
 }
 
+/** Whether a thing's row changed in what judges it (what it runs, its mark, its keeper): judged again by key. */
+function judgesOtherwise(before: ThingLine, after: ThingLine): boolean {
+	return (
+		before.runsState !== after.runsState ||
+		before.runs !== after.runs ||
+		before.runsMark !== after.runsMark ||
+		before.keptBy !== after.keptBy ||
+		before.keptFile !== after.keptFile
+	);
+}
+
+/** Whether two judgements say the same: the same block (reason and layer) and the same value. */
+function sameJudged(a: Judged, b: Judged): boolean {
+	if (
+		a.block === null || b.block === null
+			? a.block !== b.block
+			: a.block.reason !== b.block.reason || a.block.by !== b.block.by
+	)
+		return false;
+	return a.runs === null || b.runs === null ? a.runs === b.runs : sameRuns(a.runs, b.runs);
+}
+
+/** The judgement of a thing with no live row of the kind asked: gone, whatever the policy. */
+const GONE_JUDGED: Judged = { block: { reason: "gone" }, runs: null };
+
+/** No views. */
+const NO_VIEWS: ReadonlySet<View> = new Set();
+
+/** A `ThingBlocks` watcher: its thing and kind, its observer and what it was told last. */
+type JudgedWatch = {
+	readonly thing: ThingId;
+	readonly kind: KindName;
+	readonly observer: FollowObserver<unknown>;
+	last: Judged;
+};
+
 /**
  * Whether a thing's change changes what a list row shows: its name, view, fixed mark or who keeps it from where (only
  * a kept thing's layer changes once it is made).
@@ -2487,6 +2684,8 @@ function emptyPending(): Pending {
 		parties: new Set(),
 		labels: new Set(),
 		active: new Set(),
+		judged: new Set(),
+		blocks: new Set(),
 	};
 }
 

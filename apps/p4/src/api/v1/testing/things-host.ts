@@ -1,10 +1,11 @@
 // A kind's test host (`kindServer`'s, and the things layer's own tests' `world`): the things plugin's server facet and
-// the test's facets on a host with a SQLite store in a file of its own. Telemetry is in-memory (counted work), or none
+// the test's facets on a host with a SQLite store in a file of its own, and the base's runtime with a config reader
+// (a stand-in with no file set, or a real one over a device policy folder of the test's own: `admin`). Telemetry is in-memory (counted work), or none
 // for a bench measuring memory and time without the recorder's records. Chord's HTTP component is loaded first (no
 // listener), as the server's host always has it, so a plugin contributing routes finds the registry served. Only
 // `KindServerHost` is `/v1/testing`'s; the rest serves the built-ins' tests only.
 
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
@@ -24,27 +25,37 @@ import {
 	Server,
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
-import { callerKey, createHttp, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { callerKey, createHttp, type ServerConfig, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT } from "@earendil-works/pi-telemetry";
+import { openConfig } from "../../../config/config-reader.ts";
+import { configPlaces } from "../../../config/places.ts";
 import thingsServer from "../../../things/server.ts";
+import { standInConfig, testAdmin } from "./test-config.ts";
 
 /** The things plugin as a host loads it. */
 export const THINGS: PluginFacet<P4Principal> = { name: "pi.things", facet: thingsServer };
 
 /**
  * The base's `ServerRuntime` as far as the things plugin reads it (the machine's user, "ann": it names the owner's
- * person at the first start), which a test host serves in the base's place (as `pi.server`, the base's name: `world`
- * loads it unless `more` brings a `pi.server` of its own); loaded beside `THINGS`.
+ * person at the first start; the config reader `config`, `pi.json`'s state the store installs its policy from), which a
+ * test host serves in the base's place (as `pi.server`, the base's name: `world` loads it unless `more` brings a
+ * `pi.server` of its own); loaded beside `THINGS`.
  */
-export const RUNTIME: PluginFacet<P4Principal> = {
-	name: "pi.server",
-	facet: defineFacet((host) =>
-		host.serve(ServerRuntime, {
-			// The things plugin reads its machine only.
-			compose: () => ({ machine: { user: "ann", hostname: "test" } }) as unknown as ServerRuntime,
-		}),
-	),
-};
+export function runtimeFacet(config: ServerConfig): PluginFacet<P4Principal> {
+	return {
+		name: "pi.server",
+		facet: defineFacet((host) =>
+			host.serve(ServerRuntime, {
+				// The things plugin reads its machine and the config only.
+				compose: () =>
+					({ machine: { user: "ann", hostname: "test" }, home: "/", config }) as unknown as ServerRuntime,
+			}),
+		),
+	};
+}
+
+/** The base's runtime with a config reader that sets no file (`runtimeFacet`, `standInConfig`). */
+export const RUNTIME: PluginFacet<P4Principal> = runtimeFacet(standInConfig());
 
 /** A running test host. */
 export type ThingsHost = {
@@ -101,6 +112,11 @@ export type ThingsHostOptions = {
 	readonly without?: readonly string[];
 	/** Chord's drain bound for a reload that must cut off a call the test holds open. */
 	readonly reloadDrainTimeout?: number;
+	/**
+	 * A device policy folder of the test's own (its `pi.json`), read by a real config reader the runtime carries (none:
+	 * a stand-in reader with no file set). Ignored when `more` brings a `pi.server` of its own.
+	 */
+	readonly admin?: { readonly folder: string };
 };
 
 /**
@@ -110,14 +126,21 @@ export type ThingsHostOptions = {
 export async function thingsHost(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
-	{ at, recording = "recorded", without = [], reloadDrainTimeout }: ThingsHostOptions = {},
+	{ at, recording = "recorded", without = [], reloadDrainTimeout, admin }: ThingsHostOptions = {},
 ): Promise<ThingsHost> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
+	const configDir = join(dir, "config");
+	await mkdir(configDir, { mode: 0o700 });
+	const reader =
+		admin === undefined
+			? undefined
+			: (await openConfig(await configPlaces(configDir, testAdmin(admin)), context)).reader;
 	const path = at ?? join(dir, "store.sqlite");
 	let store: ChordStore;
 	try {
 		store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 	} catch (error) {
+		reader?.close();
 		await rm(dir, { recursive: true, force: true });
 		throw error;
 	}
@@ -134,7 +157,9 @@ export async function thingsHost(
 		reloadDrainTimeout,
 		onError: (error) => errors.push(error),
 	});
-	const base = more.some(({ name }) => name === RUNTIME.name) ? [] : [RUNTIME];
+	const base = more.some(({ name }) => name === RUNTIME.name)
+		? []
+		: [reader === undefined ? RUNTIME : runtimeFacet(reader)];
 	const http = createHttp(host, { onError: (error) => console.error("thingsHost: http:", error) }, context);
 	let facets: readonly PluginFacet<P4Principal>[] = [
 		{ name: "chord.http", facet: http.facet },
@@ -152,6 +177,7 @@ export async function thingsHost(
 	};
 	const close = async (ctx: Context) => {
 		await stop(ctx);
+		reader?.close();
 		await rm(dir, { recursive: true, force: true });
 	};
 	// A start that fails leaves nothing behind: its host and store closed, its directory removed (a given `at` kept).

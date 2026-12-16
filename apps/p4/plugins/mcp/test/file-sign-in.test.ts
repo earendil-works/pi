@@ -30,7 +30,15 @@ import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { mcpNamespace, OneThing, ServerRuntime, ThingRecords } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, within } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	pluginFacet,
+	standInConfig,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import { BoxConnects, connectedBoxes, TestBox } from "../../../test/test-machine.ts";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -62,7 +70,12 @@ beforeEach(async () => {
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, dataDir: dir, home: dir }) as unknown as ServerRuntime,
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						dataDir: dir,
+						home: dir,
+					}) as unknown as ServerRuntime,
 			}),
 		),
 	};

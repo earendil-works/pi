@@ -809,6 +809,87 @@ thingServer(host, CounterKind, {
 - **A store instead** for anything that reads across things (a list, an order, a sum, a search), several rows per
   thing, or a write that commits with another table: a value is read by its thing's key only.
 
+### Device policy: a kind an admin may restrict
+
+An admin's `pi.json` (the device policy, read before the server starts; later the organization's) restricts what
+people, agents and plugins make or connect to, per kind or per interface; the Pi's own `pi.json` never restricts:
+
+```jsonc
+"kinds": {
+  "pi.providers.model-provider": { "make": "none" },      // an interface: every kind implementing it
+  "pi.providers.radius":         { "make": "kind" },      // ... but this one, as its own `make` says
+  "pi.mcp.server": { "allow": [{ "url": "https://mcp.acme.internal/" }], "deny": [{ "command": "npx" }] }
+}
+```
+
+A kind opts in with its policy part in `thingServer` (its `value` and `lock` are a seeded kind's: [ERNDL-1844
+Policy: values and locks](https://linear.app/earendil/issue/ERNDL-1844)):
+
+```ts
+thingServer(host, McpServerKind, {
+  policy: { restrict: { runs: {
+    prepared: McpPrepared,                                          // what a make's input resolves to, as stored
+    prepare: async (input, { workspace, by }, ctx) => placed(input, workspace, by, ctx), // once, after the caller's Make
+    runsOf: ({ transport }) => transport.kind === "http"            // pure: what a prepared value runs
+      ? { kind: "url", url: transport.url }
+      : { kind: "command", command: transport.command, args: transport.args, folder: transport.folder ?? null },
+    recover: (thing, ctx) => ...,                                   // settles a thing's fact under the owner's line
+  } } },
+  implement: ...,
+});
+// `policy: { restrict: {} }`: only `make` restricts the kind (a model provider, an SSH machine).
+```
+
+- **The rules.** `make`: `"kind"` (the kind's own `make`), `"listed"` (only what a keeper's file of that layer or a
+  stronger one lists: [ERNDL-1841 Things kept from files](https://linear.app/earendil/issue/ERNDL-1841)), `"none"`; the strictest layer wins. `allow` (every layer's must admit)
+  and `deny` (any layer's refuses) match what a thing runs: a URL at or below a prefix of the same origin (path names
+  compared at their boundaries, unreserved escapes decoded), or a program with its arguments when given and its folder
+  at or below a folder (none: the server's home). A kind's own entry needs its `restrict`; an interface's entry binds
+  every kind implementing it, declared or not. A seeded kind is never restricted (This device exists whatever the
+  policy on machines); a workspace kind or a kind without `restrict` gets its own entry reported, never applied.
+  `allow` or `deny` on a kind whose things run nothing, a matcher that doesn't parse, or a restricting layer that
+  can't be read with nothing held blocks the kinds it could govern whole (fail closed).
+- **A blocked thing gives no answer.** No ticks, not even Read, in every answer (`Gives`, `answerOf`, a make's
+  requirement, the agents' answers); its id still locates (`placedOf`). Server code is denied too (`admitThing`),
+  except for a lock's blocks. A thing of a kind no plugin registers is held back from use while anything is
+  restricted, listed as unavailable as before.
+- **What a thing runs** is a fact of its row (`runsState`, `runs`, `runsMark`; section 23). A make of a runs kind
+  prepares its input (`prepare`), judges `runsOf(prepared)` at `making`'s boundary and again at the commit, and writes
+  the fact with the thing; `making` gets the prepared value. A server make may hand a keeper's placed value
+  (`makeThing`'s `prepared`, checked against the kind's `prepared` schema) instead of running `prepare`. A change after the make is the owner's one write: mark, write, settle.
+
+  ```ts
+  const { token } = await things.markRuns({ thing }, work);            // closed for everyone, server code included
+  try {
+    await self.tx(async (tx) => {
+      tx.check(() => {                                                // the policy at the write's turn
+        const block = writeBlock(policyNow(policy), facts, row, runs, writer);
+        if (block !== undefined) throw policyRefusal(Kind.name, block);
+      });
+      ...                                                              // the document's write
+    }, ctx);
+  } finally {
+    await things.settleRuns({ thing, token, current }, work);           // `SET` with the committed value
+  }
+  ```
+
+  `work` is `storeWork(ctx, live)`: the call's chain with the store object's lifetime signal, so a cancelled caller
+  still settles what committed. A second mark replaces a leftover one (the row never reopens); a settle of an older
+  token is dropped; `Things.judgedRow` reads the row as the judgements do. Rows a crash or an older version left
+  unjudged are handed to the kind's `recover` by the things store's pass, as it goes live, on each kinds change and at
+  a restore's end.
+- **Live gates.** `ThingBlocks { thing, kind }` (`/v1/server`) is a thing's judgement, live: `{ block, runs }`, `gone`
+  without a live row. A connection holds it and runs an attempt only while `runBlock(judged, captured)` admits what
+  the attempt captured; a change ends a denied attempt.
+- **The snapshot.** `policySnapshot(self)` (a factory's) is the installed policy, read synchronously anywhere, a
+  transaction's check included; `policyNow(handle)` refuses `unavailable` while the things store isn't open. A
+  listener follows `PolicySnapshots` and compares `policySlice(now, facts)` with `sameSlice`.
+- **Kept on by a lock.** A thing a locked switch keeps (`LockedKeeps`: Radius's MCP server while its `tools` switch is
+  locked on) refuses its removal for everyone, and a caller's removal or archive of a workspace holding it.
+- **What people see.** A kind the policy refuses to make is off "+ New" with the reason (`ThingKindsView.policies`);
+  owners read the restrictions and every problem in `PolicyReportView`, and `p4 config` in `pi.json`'s report. A
+  manager's list shows a blocked thing as a bare row with the reason and Delete (ERNDL-1845, planned).
+
 ---
 
 ## 5. A thing's page side: `thingPage`
@@ -8497,7 +8578,7 @@ The things store's tables (names as section 2 gives them; columns as they serve 
 | Table | Key | Holds |
 |---|---|---|
 | `pi.things.roles` | `at`, `partyKey` | a role row (section 11): `at` (a workspace or a thing), `party`, `role` (a rung or `none`), `extras` (plugin role names), `source` and `sourceKey` (`manual`, the system as maker, owner or own agents, or the invite link it came through: what a cleanup takes), `by` and `byKey` (who set it: Share's "Why?", and an automated source's cleanup, which takes the rows its links wrote, the links spent or gone too); by party, by source (a cleanup, a link's people), by who set it and source, by `at`; `archivedAt` |
-| `pi.things.things` | `thing` | a thing's own row: `kind` (the kind; what it implements is the kind's current declaration, not stored), `name`, `view` (its Opens with, `""`: none), `fixed` (a fixed thing, section 8), who keeps it from which config file (`keptBy`, `""`: nobody; `keptLayer`, `keptFile`; index `by_keeper`: version 2, section 4 "Kept things"), who made it and when (`madeBy`, `madeByKey`, `madeAt`, index `by_maker`), its row facts (`touchedAt`, `attention`, `summary` with its `summaryVersion`: section 14). Workspaces are not in it (section 8) |
+| `pi.things.things` | `thing` | a thing's own row: `kind` (the kind; what it implements is the kind's current declaration, not stored), `name`, `view` (its Opens with, `""`: none), `fixed` (a fixed thing, section 8), who keeps it from which config file (`keptBy`, `""`: nobody; `keptLayer`, `keptFile`; index `by_keeper`: version 2, section 4 "Kept things"), what it runs for device policy (`runsState`: unjudged, set or changing; `runs`, the committed value when set; `runsMark`, a change's token while changing; indexes `pending_runs`, a kind's unsettled rows, and `by_kind`: version 3, section 4 "Device policy"), who made it and when (`madeBy`, `madeByKey`, `madeAt`, index `by_maker`), its row facts (`touchedAt`, `attention`, `summary` with its `summaryVersion`: section 14). Workspaces are not in it (section 8) |
 | `pi.things.workspaces` | `workspace` | the workspace's own line (it is no thing, section 8): `kind` (its workspace kind), `name`, `view` and `opensApp` (its Opens with: a view's id, or an app's with `opensApp` set; `""`: none), `private` (rows from above stop here), `madeBy`, `madeByKey`, `madeAt`, its row facts (section 14); no `path` column: the path is read from `pathText`, the one stored copy a move rewrites |
 | `archivedAt` on `pi.things.things`, `pi.things.workspaces`, `pi.things.places`, `pi.things.roles`, `pi.things.switches`, `pi.things.marks` | (a column) | 0 while the row is live, else the value of the archive that holds it out (section 8); every cache keeps the live rows only. Indexes for an archive's reads: `archived_under` (lines by path), `archived_children` (lines by parent: read by nothing since the archive list reads by path; kept until the version reset before the release, [ERNDL-1192](https://linear.app/earendil/issue/ERNDL-1192)), `archived_party`, `archived_item`, `archived_row` (rows by the party, item or row they name). `archived` on `pi.things.workspaces`: whether `archivedAt` is set (a copy of `archivedAt !== 0`, kept only so the index `archived_paths` (`archived`, `pathText`, `workspace`) seeks a subtree's archived lines: a move's report asks whether any is below, the archive list seeks each one a restore brings back), written with `archivedAt` by the archive and the restore |
 | `pi.things.marks` | `person`, `row`, `mark` | a person's mark on a row (section 14, "Row facts, summaries and marks"): its value as the mark's schema says; none stored for a mark at its fallback; by row (a removed row's marks go with it) and by person and mark (a list over one person's marks) |

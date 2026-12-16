@@ -228,6 +228,8 @@ export function serveStandIns(
 		kinds: constant(view.kinds),
 		workspaceKinds: constant(view.workspaceKinds),
 		interfaces: constant(view.interfaces),
+		// No device policy in a page stand-in: nothing is refused.
+		policies: constant({}),
 	}));
 	host.serve(
 		MyPreferences,

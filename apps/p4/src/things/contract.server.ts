@@ -24,6 +24,7 @@ import {
 	type FollowObserver,
 	GroupId,
 	int,
+	type JsonValue,
 	KindName,
 	lit,
 	map,
@@ -43,6 +44,7 @@ import {
 	Problem,
 	queries,
 	type RefState,
+	type Schema,
 	type Self,
 	SourceKey,
 	type Static,
@@ -58,7 +60,9 @@ import {
 	WorkspaceId,
 	WorkspacePath,
 } from "@earendil-works/p4/v1";
+import type { KeptDeclaration } from "@earendil-works/p4/v1/server";
 import type { ArchivedSource } from "./archived-lists.ts";
+import { BlockSchema } from "./block.ts";
 import type { Asker } from "./callers.ts";
 import {
 	ATTENTION,
@@ -79,6 +83,7 @@ import {
 import type { RegisteredHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
+import type { KindFacts } from "./kind-facts.ts";
 import type { LineInfo } from "./line-infos.ts";
 import type { ComputedSource, KeyedSource } from "./list-rows.ts";
 import type { ArchivedRow, RolePlaceRow } from "./lists.ts";
@@ -88,11 +93,14 @@ import type { Mark } from "./marks.ts";
 import { MovedUses, MoveReport } from "./moves.ts";
 import { PersonGroup } from "./person.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { CurrentSchema, JudgedRowSchema, type LockedKeep, type PolicyNow } from "./policy.ts";
+import { PolicyReport } from "./policy-report.ts";
 import type { PathAsker } from "./presence-paths.ts";
 import type { MovePulseSource } from "./pulses.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
+import { RunsStored } from "./tables.ts";
 import type { TargetThing, TargetWorkspace } from "./target-names.ts";
 import type { TargetThingsSource, TargetWorkspacesSource } from "./target-names-view.ts";
 import type { WorkspaceActivity, WorkspaceKindInfo } from "./workspace.ts";
@@ -288,7 +296,16 @@ const MAKE_FIELDS = {
 /** What a make hands over (target §8, server code): see `ThingsStore.make`. */
 export const MakeArgs = obj(MAKE_FIELDS);
 
-const SERVER_MAKE_OPTIONS = { key: opt(str({ min: 1, max: 200 })), fixed: opt(lit(true)), kept: opt(KeptClaim) };
+/**
+ * A server make's options: its key, fixed, a keeper's claim, and a kind's input as prepared elsewhere (`prepared`: JSON
+ * by the kind's own `prepared` schema, checked in the make; Chord has no JSON-value schema, so `unknown()` read as JSON).
+ */
+const SERVER_MAKE_OPTIONS = {
+	key: opt(str({ min: 1, max: 200 })),
+	fixed: opt(lit(true)),
+	kept: opt(KeptClaim),
+	prepared: opt(unknown() as Schema<JsonValue>),
+};
 
 /** A committed make whose `made` has not succeeded yet: its thing, how often its hooks failed, the last error. */
 export const MadePending = obj({ thing: ThingOrWorkspaceId, attempts: int(), error: opt(str()) });
@@ -350,6 +367,25 @@ export const WorldFacts = obj({
 /** A row's facts as the World holds them (see `WorldFacts`). */
 export type WorldFacts = Static<typeof WorldFacts>;
 
+/**
+ * The writes of what a thing runs after its make, and its row as the judgements read it (target §4, "Policy";
+ * `runs-facts.ts`): the owner of a kind whose things run something marks a thing, writes, and settles the mark.
+ */
+const RUNS_MEMBERS = {
+	/**
+	 * Marks `thing` changing with a new token, replacing any unresolved mark at once (the row stays closed for everyone
+	 * until a settle of this token); refused when it has no live row of a kind whose things run something.
+	 */
+	markRuns: method(obj({ thing: ThingId }), obj({ token: str() })),
+	/**
+	 * Settles `thing`'s mark `token` with its store's committed value: set with what it runs; `unknown` leaves it
+	 * changing. Dropped when the row's mark isn't `token` (a newer mark, the row gone or made again).
+	 */
+	settleRuns: method(obj({ thing: ThingId, token: str(), current: CurrentSchema })),
+	/** Thing `thing`'s live row as the judgements read it now (`null`: none). */
+	judgedRow: method(obj({ thing: ThingId }), union([nul(), JudgedRowSchema])),
+};
+
 /** A restore's id (`Things.beginRestore`): what ends it, so a late end of one never ends the next. */
 export type RestoreId = Brand<string, "pi.things.restore">;
 export const RestoreId = str<RestoreId>();
@@ -363,10 +399,11 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore`, `endRestore`,
 	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answers it).
 	// 18: `syncPluginPeople` and `syncPluginGroups`. 19: kept things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`,
-	// `restoring`, a thing row's `kept`.
-	version: 19,
+	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
+	version: 20,
 	params: {},
 	members: {
+		...RUNS_MEMBERS,
 		things: queries(ThingRow, {
 			one: obj({ thing: ThingId }),
 			ofIds: obj({ things: arr(ThingId) }),
@@ -484,6 +521,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		markRestoreStuck: method(obj({ restore: RestoreId, problem: Problem })),
 		/** Why the restore under way is stuck; `null` while none is (see `Things.stuckRestore`). */
 		stuckRestore: union([Problem, nul()]),
+		/** The installed policy's report (`PolicyReportView`); `null` until the store installed one. */
+		policyReport: union([nul(), PolicyReport]),
 		/**
 		 * The committed makes whose `made` has not succeeded yet (target §4): per thing, how often its hooks failed and
 		 * the last error.
@@ -735,8 +774,8 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
 export const Things = thingsPlugin.local("things", {
 	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things. 4: `kindOf`. 5: `make`'s
 	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `markRestoreStuck` and `stuckRestore`. 8: kept
-	// things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`, `restoring`.
-	version: 8,
+	// things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`, `restoring`. 9: `markRuns`, `settleRuns`, `judgedRow`.
+	version: 9,
 	params: {},
 	members: {
 		/**
@@ -846,6 +885,7 @@ export const Things = thingsPlugin.local("things", {
 		pi: method(obj({}), WorkspaceId),
 		/** The kind of thing `thing` now (a keyed read of its row); `null`: no such thing. */
 		kindOf: method(obj({ thing: ThingId }), union([KindName, nul()])),
+		...RUNS_MEMBERS,
 	},
 });
 
@@ -1127,6 +1167,16 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<GroupAttachment | undefined>;
+	/**
+	 * Attaches to thing `thing`'s judgement as a thing of kind `kind` (`ThingBlocks` follows it): told at every commit
+	 * touching its row and every policy install that changes it; `undefined` once ended.
+	 */
+	judged(
+		thing: ThingId,
+		kind: KindName,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<Judged> | undefined>;
 };
 
 /**
@@ -1135,6 +1185,45 @@ export type AccessHandle = {
  * store's (server code is trusted: no other plugin contributes a handle).
  */
 export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 1 });
+
+/**
+ * The installed policy snapshot (target §4, "Policy"): the things store's, a changing native value, read-only (no write
+ * method anywhere); `undefined` while the store isn't open. Composed: the store's one contribution.
+ */
+export const PolicySnapshots = thingsPlugin.registry<PolicyNow | undefined, PolicyNow | undefined>("policy", {
+	version: 1,
+});
+
+/** A thing's judgement: its block (`null`: admitted) and its committed `runs` (`null`: none, or not set). */
+export const Judged = obj({ block: union([nul(), BlockSchema]), runs: union([nul(), RunsStored]) });
+
+/** A thing's judgement (see `Judged`). */
+export type Judged = Static<typeof Judged>;
+
+/**
+ * Thing `thing`'s judgement as a thing of kind `kind`, live (target §4, "Policy"): what server admission, connection
+ * gates and keepers read. A thing with no live row is `gone` whatever the policy. Server code only.
+ */
+export const ThingBlocks = thingsPlugin.local("blocks", {
+	version: 1,
+	params: { thing: ThingId, kind: KindName },
+	members: { judged: Judged },
+});
+
+/**
+ * The things keepers keep from config files, as each declares them (`keepThingsFrom(...).declarations`): the store
+ * resolves them per id, the strongest layer's winning (`policy-store.ts`). Composed: the concatenation.
+ */
+export const KeptDeclarations = thingsPlugin.registry<readonly KeptDeclaration[], readonly KeptDeclaration[]>(
+	"kept-declarations",
+	{ version: 1 },
+);
+
+/**
+ * The things a switch keeps while it is locked on (Radius's MCP server and models): protected from removal while the
+ * lock holds. Composed: the list.
+ */
+export const LockedKeeps = thingsPlugin.registry<LockedKeep, readonly LockedKeep[]>("locked-keeps", { version: 1 });
 
 /**
  * Attaches to the World through the store's handle in `handles` (`self.registry(AccessHandles)`) with `attach`: waits
@@ -1169,17 +1258,18 @@ export type BindingIdentity = {
 export type ServedBinding = BindingIdentity & { readonly contract: Contract };
 
 /**
- * A kind as the server registered it (`thingServer`): its data, and the versions it binds: its current one and each
- * older one its `accepts` serves with no refusal, oldest first.
+ * A kind as the server registered it (`thingServer`): its data, the versions it binds (its current one and each older
+ * one its `accepts` serves with no refusal, oldest first), and its facts as policy reads them, built once.
  */
-export type RegisteredKind = KindInfo & { readonly served: readonly ServedBinding[] };
+export type RegisteredKind = KindInfo & { readonly served: readonly ServedBinding[]; readonly policy: KindFacts };
 
 /**
  * Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported).
+ * 2: a kind's policy facts.
  */
 export const ThingKinds = thingsPlugin.registry<RegisteredKind, ReadonlyMap<KindName, TableItem<RegisteredKind>>>(
 	"kinds",
-	{ version: 1 },
+	{ version: 2 },
 );
 
 /** An interface as its owner registered it (`thingInterface`): its name and every version's identity, oldest first. */
@@ -1206,9 +1296,9 @@ export const WorkspaceKinds = thingsPlugin.registry<
 /** A kind's or workspace kind's hooks on the server, by its name (`thingServer`'s, `workspaceServer`'s). */
 export type KindHook = RegisteredHooks & { readonly kind: KindName };
 
-/** The kinds' and workspace kinds' hooks, by name (one name space: one plugin serves a name). */
+/** The kinds' and workspace kinds' hooks, by name (one name space: one plugin serves a name). 2: `policy`. */
 export const KindHooks = thingsPlugin.registry<KindHook, ReadonlyMap<KindName, TableItem<KindHook>>>("kind-hooks", {
-	version: 1,
+	version: 2,
 });
 
 /** Every declared mark, by name, each with its plugin (`serveMarks`: the first by plugin name wins a name). */

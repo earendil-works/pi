@@ -68,6 +68,7 @@ import { WORKSPACE_ITEM } from "../../src/things/workspace.ts";
 import { World, type WorldSources } from "../../src/things/world.ts";
 import { FakeClock } from "./fake-clock.ts";
 import { BOARD_PATH, Board, TestArea } from "./kinds.ts";
+import { OPEN_POLICY, withFacts } from "./policies.ts";
 
 const testNames = plugin("test");
 
@@ -99,6 +100,7 @@ function sourcesOf(
 	const lookup = read.lookup((kind) => caches.forms.get({ kind })?.ticks);
 	return {
 		kinds: () => lookup,
+		policy: () => OPEN_POLICY,
 		catalog: () => read.catalog,
 		marks: () => read.marks,
 		summaries,
@@ -129,7 +131,7 @@ function readArchived(self: StoreSelf<P4Principal>, t: Tables, world: () => Worl
  * declared.
  */
 export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly Mark[] = []): ProbeKinds {
-	const board = { plugin: BOARD_PATH, value: Board.info };
+	const board = { plugin: BOARD_PATH, value: withFacts(Board.info) };
 	return {
 		lookup: lookupOf(
 			new Map([
@@ -141,6 +143,7 @@ export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly 
 		catalog: catalogOf(
 			new Map([[Board.name, board]]),
 			new Map([TestArea, ...more].map((kind) => [kind.name, { plugin: THINGS_PLUGIN, value: kind.info }] as const)),
+			OPEN_POLICY,
 		),
 		marks: new Map(marks.map((mark) => [mark.name, { plugin: "test", value: mark }] as const)),
 		declared: new Map([
@@ -363,7 +366,13 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 		const after = await self.tx(
 			(tx) =>
 				archived
-					? archives.archive(tx, { parent, workspace }, undefined, () => {})
+					? archives.archive(
+							tx,
+							{ parent, workspace },
+							undefined,
+							() => {},
+							() => {},
+						)
 					: archives.restore(tx, { parent, workspace }, undefined, () => {}, changes),
 			context,
 		);

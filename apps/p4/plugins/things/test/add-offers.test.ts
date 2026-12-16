@@ -214,6 +214,7 @@ function defaults(thing: string, from: string | null, hidden = false): ThingList
 		letIn: true,
 		fixed: from === "pi",
 		kept: null,
+		blocked: null,
 		shares: false,
 		ticks: [],
 	};

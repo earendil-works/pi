@@ -1,6 +1,7 @@
-// A store written with version 1 of the things table (`pi.things.things`, before kept things), opened by the server:
-// the table migrates to version 2, every row nobody's to keep (`keptBy` ""), its rows read back as they were; a kept
-// make on such a store writes its columns.
+// Stores written with older versions of the things table (`pi.things.things`), opened by the server: version 1 (before
+// kept things) migrates, every row nobody's to keep (`keptBy` ""), its rows read back as they were, and a kept make on
+// such a store writes its columns; version 2 (before what things run) migrates, every row unjudged with no value and
+// no mark (`runsState` 0), its kept columns as they were.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -9,34 +10,43 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { NO_PARENT, Things, ThingsV1 } from "../../src/things/tables.ts";
+import { NO_PARENT, Things, ThingsV1, ThingsV2 } from "../../src/things/tables.ts";
 import { FILE, KEEPER, KEPT_FACET, Kept, RUNTIME_WITH_CONFIG, resetKept } from "./kept-kinds.ts";
 import { storedRows, world } from "./world.ts";
 
 const THINGS = "pi.things.store:pi.things.things";
 
-/** Version 1's catalog record, as `ThingsV1` declares it (what a store of that version recorded). */
-const V1 = {
+/** An older version's catalog record, as its table declares it (what a store of that version recorded). */
+const recordOf = (table: typeof ThingsV1 | typeof ThingsV2) => ({
 	table: THINGS,
-	version: 1,
+	version: table.version,
 	state: "ready",
-	columns: ThingsV1.record,
-	key: ThingsV1.key,
-	fingerprint: ThingsV1.fingerprint,
-	indexes: Object.fromEntries(ThingsV1.indexes),
+	columns: table.record,
+	key: table.key,
+	fingerprint: table.fingerprint,
+	indexes: Object.fromEntries(table.indexes),
+});
+
+/** What each version added over the one before: its indexes and columns, dropped to write the older version. */
+const ADDED = {
+	// A JSON column is stored with its value's version beside it (`runs$v`).
+	3: { indexes: ["pending_runs", "by_kind"], columns: ["runsState", "runs", "runs$v", "runsMark"] },
+	2: { indexes: ["by_keeper"], columns: ["keptBy", "keptLayer", "keptFile"] },
 };
 
-/** Rewrites the stopped store in the SQLite file at `path` to version 1's things table, its rows kept. */
-function writeVersion1(path: string): void {
+/** Rewrites the stopped store in the SQLite file at `path` to the things table of `table`'s version, its rows kept. */
+function writeVersion(path: string, table: typeof ThingsV1 | typeof ThingsV2): void {
 	const db = new DatabaseSync(path);
 	try {
-		db.exec(`DROP INDEX "${THINGS}:by_keeper"`);
-		for (const column of ["keptBy", "keptLayer", "keptFile"])
-			db.exec(`ALTER TABLE "${THINGS}" DROP COLUMN "${column}"`);
-		db.exec(`UPDATE "${THINGS}" SET "$v" = 1`);
+		for (const version of [3, 2] as const) {
+			if (version <= table.version) continue;
+			for (const index of ADDED[version].indexes) db.exec(`DROP INDEX "${THINGS}:${index}"`);
+			for (const column of ADDED[version].columns) db.exec(`ALTER TABLE "${THINGS}" DROP COLUMN "${column}"`);
+		}
+		db.exec(`UPDATE "${THINGS}" SET "$v" = ${table.version}`);
 		db.prepare(`INSERT OR REPLACE INTO chord_tables (name, definition) VALUES (?, ?)`).run(
 			THINGS,
-			JSON.stringify(V1),
+			JSON.stringify(recordOf(table)),
 		);
 	} finally {
 		db.close();
@@ -45,6 +55,9 @@ function writeVersion1(path: string): void {
 
 /** A thing row's id and kept columns, as SQLite reads them. */
 type KeptColumnsRow = { thing: string; keptBy: string; keptLayer: string; keptFile: string };
+
+/** Rewrites the stopped store at `path` to version 1's things table. */
+const writeVersion1 = (path: string) => writeVersion(path, ThingsV1);
 
 /** The things table's version and its rows' ids and kept columns, in the store at `dataDir`. */
 function read(dataDir: string) {
@@ -135,6 +148,42 @@ describe("a kept make on a store migrated from version 1", () => {
 			assert.deepEqual(w.errors, []);
 		} finally {
 			await w.close(context);
+			await first.close(context);
+		}
+	});
+});
+
+describe("a store with version 2 of the things table", () => {
+	it("opens: the table migrates, every row unjudged with no value and no mark, its kept columns kept", async () => {
+		const first = await testServer({}, context);
+		await first.stop(context);
+		writeVersion(join(first.dataDir, "server", "store.sqlite"), ThingsV2);
+		const before = thingIds(first.dataDir);
+		assert.ok(before.length > 0, "the first start seeded things");
+		const server = await testServer({ dataDir: first.dataDir }, context);
+		try {
+			await server.stop(context);
+			const db = new DatabaseSync(join(server.dataDir, "server", "store.sqlite"), { readOnly: true });
+			try {
+				const { definition } = db.prepare(`SELECT definition FROM chord_tables WHERE name = ?`).get(THINGS) as {
+					definition: string;
+				};
+				assert.equal((JSON.parse(definition) as { version: number }).version, Things.version);
+				const rows = db
+					.prepare(`SELECT "thing", "runsState", "runs", "runsMark", "keptBy" FROM "${THINGS}" ORDER BY "thing"`)
+					.all() as { thing: string }[];
+				for (const row of rows.filter(({ thing }) => before.includes(thing)))
+					assert.deepEqual(
+						{ ...row, thing: undefined },
+						{ thing: undefined, runsState: 0, runs: null, runsMark: "", keptBy: "" },
+						"an old row is unjudged",
+					);
+			} finally {
+				db.close();
+			}
+			assert.deepEqual(server.errors, []);
+		} finally {
+			await server.close(context);
 			await first.close(context);
 		}
 	});

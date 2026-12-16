@@ -28,6 +28,7 @@ function row(thing: string, from: string | null, extra: Partial<ThingListRow> = 
 		letIn: true,
 		fixed: false,
 		kept: null,
+		blocked: null,
 		shares: false,
 		ticks: [],
 		...extra,

@@ -121,6 +121,7 @@ const row = (name: string, kind: string, from: string | null, hidden = false): T
 	letIn: true,
 	fixed: false,
 	kept: null,
+	blocked: null,
 	shares: false,
 	ticks: ["read"],
 });

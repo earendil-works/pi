@@ -52,6 +52,7 @@ import { kindAccepts, servedOf } from "../../src/things/interface-accepts.ts";
 import { kindView } from "../../src/things/kinds-view.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
+import { withFacts } from "./policies.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -311,7 +312,7 @@ describe("selection by identities (pure)", () => {
 	/** A registration of `test.box` serving `served` (versions of `BoxV2`'s chain). */
 	const item = (served: RegisteredKind["served"]): TableItem<RegisteredKind> => ({
 		plugin: "test-box",
-		value: { ...BoxV2.info, served },
+		value: { ...withFacts(BoxV2.info), served },
 	});
 	/** What `thingServer` registers as served for `info` (its mapping, `servedOf`). */
 	const served = (info: KindInfo) => servedOf(kindAccepts(info).bindable);
@@ -396,7 +397,7 @@ describe("the page's binding (pure)", () => {
 		kinds: new Map(
 			kinds.map((info) => [
 				info.name,
-				kindView({ ...info, served: servedOf(kindAccepts(info).bindable) }, new Map()),
+				kindView({ ...withFacts(info), served: servedOf(kindAccepts(info).bindable) }, new Map()),
 			]),
 		),
 		interfaces: {

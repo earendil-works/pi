@@ -1,0 +1,220 @@
+// The things store's installed policy (`policy-store.ts`, target §4 "Device policy"): a config state installs only
+// when newer than the installed one; each install says what changed (the kinds whose registration or merged policy
+// changed, a kind that went, the things whose declaration changed, whether a make refusal of the catalog changed); the
+// keepers' declarations resolve per id to the strongest layer with what its value runs (a value its kind's schema
+// refuses lists nothing); the report counts each kind's restriction and says what came of each entry.
+
+import assert from "node:assert/strict";
+import { beforeEach, describe, it } from "node:test";
+// `/v1` first: the things layer's modules import it, and it re-exports them (`messages.ts`, import order).
+import { type KindName, obj, str, type TableItem, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { ConfigState, KeptDeclaration, LayerRead } from "@earendil-works/p4/v1/server";
+import type { AdminPiConfig, PiConfig } from "../../src/config/pi-config.ts";
+import type { KindHook, RegisteredKind } from "../../src/things/contract.server.ts";
+import { derivedId } from "../../src/things/keyed-make.ts";
+import type { KindFacts } from "../../src/things/kind-facts.ts";
+import { policySlice, sameSlice } from "../../src/things/policy.ts";
+import { InstalledPolicy } from "../../src/things/policy-store.ts";
+import type { WorkspaceKindInfo } from "../../src/things/workspace.ts";
+import { Board } from "./kinds.ts";
+import { KEEPER, PROVIDER, SERVER } from "./policies.ts";
+
+const PI = "pi-workspace" as WorkspaceId;
+
+/** A registration of `facts` (the board's data under the facts' name). */
+const registered = (facts: KindFacts): TableItem<RegisteredKind> => ({
+	value: { ...Board.info, name: facts.kind, served: [], policy: facts },
+	plugin: "test",
+});
+
+/** The server kind's hooks: what a declaration's prepared value runs. */
+const SERVER_HOOKS: TableItem<KindHook> = {
+	value: {
+		kind: SERVER.kind,
+		policy: {
+			restrict: {
+				runs: {
+					prepared: obj({ url: str() }),
+					prepare: async (input) => input,
+					runsOf: (prepared) => ({ kind: "url", url: (prepared as { url: string }).url }),
+					recover: async () => {},
+				},
+			},
+		},
+	},
+	plugin: "test",
+};
+
+/** `pi.json`'s state at `generation`, device policy's layer `admin` (none: absent). */
+const state = (generation: number, admin?: AdminPiConfig): ConfigState<PiConfig, AdminPiConfig> => {
+	const read: LayerRead<AdminPiConfig> =
+		admin === undefined ? { kind: "absent" } : { kind: "read", value: admin, sources: [] };
+	return { name: "pi.json", generation, layers: { admin: read, pi: { kind: "absent" } }, problems: [] };
+};
+
+/** A declaration of `key` for the server kind at `layer`, its prepared value `prepared`. */
+const declaration = (key: string, layer: "admin" | "pi", prepared: unknown): KeptDeclaration => ({
+	keeper: KEEPER.keeper,
+	kind: SERVER.kind,
+	key,
+	layer,
+	prepared: prepared as KeptDeclaration["prepared"],
+	file: KEEPER.file,
+	generation: 1,
+});
+
+let kinds: Map<KindName, TableItem<RegisteredKind>>;
+
+/** The provider kind's facts as registered now (the registration's one facts object). */
+const PROVIDER_FACTS = () => kinds.get(PROVIDER.kind)!.value.policy;
+let declarations: KeptDeclaration[];
+let policy: InstalledPolicy;
+
+beforeEach(() => {
+	kinds = new Map([
+		[SERVER.kind, registered(SERVER)],
+		[PROVIDER.kind, registered(PROVIDER)],
+	]);
+	declarations = [];
+	policy = new InstalledPolicy({
+		home: "/home/ana",
+		pi: () => PI,
+		kinds: () => kinds,
+		workspaceKinds: () => new Map<KindName, TableItem<WorkspaceKindInfo>>(),
+		hooks: () => new Map([[SERVER.kind, SERVER_HOOKS]]),
+		declarations: () => declarations,
+		keeps: () => [],
+		recorded: () => [],
+	});
+});
+
+describe("installing a config state", () => {
+	it("installs only a state newer than the installed one", () => {
+		policy.config(state(2, { kinds: { "pi.test.server": { make: "none" } } }));
+		const installed = policy.now;
+		assert.equal(policy.config(state(1)), undefined, "an older state installs nothing");
+		assert.equal(policy.now, installed);
+		assert.equal(policy.config(state(2)), undefined);
+		assert.ok(policy.config(state(3)) !== undefined);
+		assert.equal(policy.now?.compiled.generation, 3);
+	});
+
+	it("names the kinds whose policy changed and whether a make refusal of the catalog changed", () => {
+		policy.config(state(1, { kinds: { "pi.test.server": { allow: [{ url: "https://a/" }] } } }));
+		const narrowed = policy.config(state(2, { kinds: { "pi.test.server": { allow: [{ url: "https://b/" }] } } }))!;
+		assert.deepEqual([...narrowed.kinds], [SERVER.kind], "only the kind whose policy changed is judged again");
+		assert.equal(narrowed.catalog, false, "an allow list refuses no make in the catalog");
+		const none = policy.config(state(3, { kinds: { "pi.test.connection": { make: "none" } } }))!;
+		assert.deepEqual([...none.kinds].sort(), [PROVIDER.kind, SERVER.kind].sort());
+		assert.equal(none.catalog, true);
+		const moved = policy.config(state(4, { kinds: { "pi.test.connection": { make: "none" } } }))!;
+		assert.deepEqual([...moved.kinds], [], "an unchanged policy judges nothing again");
+	});
+
+	it("keeps a kind's policy object across installs that nobody read it in", () => {
+		policy.config(state(1));
+		const layers = { kinds: { "pi.test.provider": { make: "none" as const } } };
+		policy.config(state(2, layers));
+		const second = policy.now!;
+		policy.config(state(3, layers));
+		// Read only now, after the third install: the second install recorded its policy at its own turn.
+		assert.ok(
+			sameSlice(policySlice(second, PROVIDER_FACTS()), policySlice(policy.now!, PROVIDER_FACTS())),
+			"an unchanged kind's policy keeps its object though no reader asked at the install",
+		);
+	});
+
+	it("judges a kind that registers anew or goes, and tells the catalog", () => {
+		policy.config(state(1));
+		// The registry's value is a new map at each change.
+		kinds = new Map(kinds);
+		kinds.delete(PROVIDER.kind);
+		const went = policy.kindsChanged()!;
+		assert.deepEqual([...went.kinds], [PROVIDER.kind], "a kind that went is judged again");
+		kinds = new Map([...kinds, [PROVIDER.kind, registered({ ...PROVIDER })]]);
+		const back = policy.kindsChanged()!;
+		assert.deepEqual([...back.kinds], [PROVIDER.kind]);
+		assert.equal(back.catalog, true);
+	});
+});
+
+describe("the keepers' declarations", () => {
+	it("resolve each id to its strongest layer, with what its value runs", () => {
+		declarations = [
+			declaration("docs", "pi", { url: "https://pi/" }),
+			declaration("docs", "admin", { url: "https://a/" }),
+		];
+		policy.config(state(1));
+		const thing = derivedId(PI, SERVER.kind, "docs");
+		assert.deepEqual(policy.now?.declared.get(thing), {
+			layer: "admin",
+			keeper: KEEPER.keeper,
+			file: KEEPER.file,
+			runs: { kind: "url", url: "https://a/" },
+		});
+	});
+
+	it("list nothing for a value its kind's schema refuses", () => {
+		declarations = [declaration("bad", "admin", { address: 1 })];
+		policy.config(state(1));
+		assert.equal(policy.now?.declared.get(derivedId(PI, SERVER.kind, "bad"))?.runs, null);
+	});
+
+	it("judge again the things whose declaration changed or went, and keep the map while they say the same", () => {
+		declarations = [declaration("docs", "admin", { url: "https://a/" })];
+		policy.config(state(1));
+		const before = policy.now?.declared;
+		assert.deepEqual([...policy.declarationsChanged()!.things], [], "an unchanged declaration judges nothing again");
+		assert.equal(policy.now?.declared, before);
+		declarations = [declaration("docs", "pi", { url: "https://a/" })];
+		const lowered = policy.declarationsChanged()!;
+		assert.deepEqual(
+			[...lowered.things],
+			[derivedId(PI, SERVER.kind, "docs")],
+			"a lowered declaration is judged again",
+		);
+		declarations = [];
+		assert.deepEqual([...policy.declarationsChanged()!.things], [derivedId(PI, SERVER.kind, "docs")]);
+	});
+});
+
+describe("the report", () => {
+	it("counts each kind's restriction and says what came of each entry", () => {
+		policy.config(
+			state(5, {
+				kinds: {
+					"pi.test.server": { make: "listed", allow: [{ url: "https://a/" }, { url: "https://b/" }] },
+					"acme.unknown": { make: "none" },
+				},
+			}),
+		);
+		const report = policy.report!;
+		assert.equal(report.generation, 5);
+		assert.deepEqual(
+			report.layers.map(({ layer, read }) => [layer, read]),
+			[
+				["admin", "read"],
+				["pi", "absent"],
+			],
+		);
+		assert.deepEqual(report.kinds.find(({ name }) => name === SERVER.kind)?.restriction, {
+			make: "listed",
+			allow: 2,
+			deny: 0,
+			by: "admin",
+		});
+		const outcome = (at: string) => policy.entries().find((entry) => entry.at === at)?.status;
+		assert.equal(outcome("/kinds/pi.test.server/make"), "applied");
+		assert.equal(outcome("/kinds/acme.unknown/make"), "waiting", "an entry for no registered kind waits");
+	});
+
+	it("reports an unreadable layer held, with nothing applied from it", () => {
+		const unreadable = state(1);
+		policy.config({ ...unreadable, layers: { ...unreadable.layers, admin: { kind: "unreadable", problems: [] } } });
+		assert.deepEqual(
+			policy.entries().map(({ at, status }) => [at, status]),
+			[["/kinds", "held"]],
+		);
+		assert.equal(policy.report?.layers[0]?.read, "unreadable");
+	});
+});
