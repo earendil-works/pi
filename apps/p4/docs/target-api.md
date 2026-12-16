@@ -7826,7 +7826,8 @@ planned). Any plugin that isn't required can be turned off and on again, without
   running everywhere yet: "Off · not removed everywhere yet", "On · not running everywhere yet", which Apply or the same
   switch again retries). Built so far: the queue with Apply and source publications in it, the owed repositories
   (`ServerRuntime.plugins.owed`) and `ServerRuntime.plugins.change({ kind: "source", … })`, whose rollout is the full
-  apply until the targeted one lands (base.md, "One ordering point for what runs"); the rule and a switch's check
+  apply until the targeted one lands (base.md, "One ordering point for what runs"), its `ChangeAnswer` `delivered` or
+  `owed` (the switch adds `refused` and each named plugin's state, with the next `ServerRuntime` version); the rule and a switch's check
   (`selectionOf`, `proposalFor`, `ALWAYS_ON` in `src/plugin-switches.ts`; the shapes `PluginSwitch`, `SwitchLock`,
   `RequiredWhy`, `SwitchRequest`, `Blocker`, `SwitchRefusal` in `src/api/v1/shared/plugin-state.ts`), not yet in
   discovery's hook; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`), not yet in the reporters.

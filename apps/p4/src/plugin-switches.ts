@@ -35,7 +35,7 @@ export type FileSwitches = {
 };
 
 /** A plugin the rule judges: its declared name and its manifest. */
-export type JudgedPlugin = { readonly name: PluginName; readonly manifest: PluginManifest };
+export type ListedPlugin = { readonly name: PluginName; readonly manifest: PluginManifest };
 
 /**
  * The base's plugins that have no switch but aren't required, each with why: `pi.backup` (switched off, nothing would
@@ -45,16 +45,16 @@ export const ALWAYS_ON: ReadonlyMap<PluginName, string> = new Map([["pi.backup" 
 
 /** Each plugin's switch, by name: the strongest source that says something about it. */
 export function selectionOf(
-	plugins: readonly JudgedPlugin[],
+	plugins: readonly ListedPlugin[],
 	inputs: SwitchInputs,
 ): ReadonlyMap<PluginName, PluginSwitch> {
 	return new Map(plugins.map(({ name, manifest }) => [name, switchOf(name, manifest, inputs)] as const));
 }
 
 /** Whether a switch selects its plugin: required, or on; `null` (a row with nothing to switch) never. */
-export function selected(plugin: PluginSwitch | null): boolean {
-	if (plugin === null) return false;
-	return plugin.kind === "required" || plugin.on;
+export function selected(current: PluginSwitch | null): boolean {
+	if (current === null) return false;
+	return current.kind === "required" || current.on;
 }
 
 /** One plugin's switch: the first source in the rule's order that names it. */
@@ -93,7 +93,7 @@ function lockOf(name: PluginName, inputs: SwitchInputs): { readonly on: boolean;
  */
 export function proposalFor(
 	request: SwitchRequest,
-	plugins: readonly JudgedPlugin[],
+	plugins: readonly ListedPlugin[],
 	inputs: SwitchInputs,
 ): readonly SwitchRefusal[] {
 	const switches = selectionOf(plugins, inputs);
@@ -129,12 +129,12 @@ function namedRefusal(plugin: PluginName, current: PluginSwitch, on: boolean): S
 type Walk = { readonly also: readonly PluginName[]; readonly blocked: readonly SwitchRefusal[] };
 
 /**
- * Turning `named` off: every selected plugin needing one of them, transitively (one that is off already needs nothing
- * more). A free one goes off with them; a required or locked-on one blocks, with the chain from the named plugin to it.
+ * Turning `named` off: every selected plugin needing one of them, transitively (also through one that is off). A free
+ * one goes off with them; a required or locked-on one blocks, with the chain from the named plugin to it.
  */
 function dependentsOf(
 	named: ReadonlySet<PluginName>,
-	plugins: readonly JudgedPlugin[],
+	plugins: readonly ListedPlugin[],
 	switches: ReadonlyMap<PluginName, PluginSwitch>,
 ): Walk {
 	const dependents = new Map<PluginName, PluginName[]>();
@@ -150,7 +150,8 @@ function dependentsOf(
 		(plugin) => dependents.get(plugin) ?? [],
 		(plugin) => {
 			const current = switches.get(plugin)!;
-			if (!selected(current)) return { kind: "skip" };
+			// Off already: it needs nothing switched, but what needs it is walked (it may run, needing it through this one).
+			if (!selected(current)) return { kind: "pass" };
 			if (current.kind === "required") return { kind: "blocked", reason: { kind: "required", why: current.why } };
 			if (current.kind === "locked") return { kind: "blocked", reason: { kind: "locked", by: current.by } };
 			return { kind: "switch" };
@@ -164,7 +165,7 @@ function dependentsOf(
  */
 function requirementsOf(
 	named: ReadonlySet<PluginName>,
-	byName: ReadonlyMap<PluginName, JudgedPlugin>,
+	byName: ReadonlyMap<PluginName, ListedPlugin>,
 	switches: ReadonlyMap<PluginName, PluginSwitch>,
 ): Walk {
 	return walked(
@@ -189,12 +190,8 @@ function requirementsOf(
 	);
 }
 
-/**
- * What a walk does with a plugin it reaches: leave it and stop there (`skip`), leave it and walk on from it (`pass`),
- * switch it too and walk on, or stop with why.
- */
+/** What a walk does with a plugin it reaches: leave it and walk on from it (`pass`), switch it too and walk on, or stop with why. */
 type Step =
-	| { readonly kind: "skip" }
 	| { readonly kind: "pass" }
 	| { readonly kind: "switch" }
 	| { readonly kind: "blocked"; readonly reason: Blocker };
@@ -220,8 +217,6 @@ function walked(
 			from.set(reached, plugin);
 			const step = judge(reached);
 			switch (step.kind) {
-				case "skip":
-					break;
 				case "switch":
 					also.push(reached);
 					queue.push(reached);
@@ -242,6 +237,6 @@ function walked(
 /** The chain from the named plugin `plugin` was reached from down to `plugin`, the named plugin first. */
 function chainTo(plugin: PluginName, from: ReadonlyMap<PluginName, PluginName | undefined>): PluginName[] {
 	const chain: PluginName[] = [];
-	for (let at: PluginName | undefined = plugin; at !== undefined; at = from.get(at)) chain.unshift(at);
-	return chain;
+	for (let at: PluginName | undefined = plugin; at !== undefined; at = from.get(at)) chain.push(at);
+	return chain.reverse();
 }

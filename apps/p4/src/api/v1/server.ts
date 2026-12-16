@@ -475,7 +475,8 @@ export type PluginChange = {
 /** What a source change's `publish` did: the repositories it published, and each source's outcome. */
 export type SourcePublished = {
 	readonly published: readonly string[];
-	readonly outcomes: readonly SourceOutcomeEntry[];
+	// A plain array: answered as it is in the change's answer, never copied.
+	readonly outcomes: SourceOutcomeEntry[];
 };
 
 /**

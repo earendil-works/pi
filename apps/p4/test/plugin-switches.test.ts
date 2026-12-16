@@ -13,7 +13,7 @@ import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
 import type { SwitchRequest } from "../src/api/v1/shared/plugin-state.ts";
 import {
 	ALWAYS_ON,
-	type JudgedPlugin,
+	type ListedPlugin,
 	proposalFor,
 	type SwitchInputs,
 	selected,
@@ -67,11 +67,8 @@ describe("which source decides", () => {
 	it("the device policy's deny over the file: a denied plugin in the file's on stays off", () => {
 		assert.deepEqual(
 			switchOf({ denied: new Map([[x, POLICY]]), file: { off: new Map(), on: new Map([[x, PI_JSON]]) } }),
-			{
-				kind: "locked",
-				on: false,
-				by: { kind: "denied", origin: POLICY },
-			},
+			{ kind: "locked", on: false, by: { kind: "denied", origin: POLICY } },
+			"deny wins over the file",
 		);
 	});
 
@@ -142,6 +139,16 @@ describe("a switch's check", () => {
 
 	it("others: leave switches the named plugin alone", () => {
 		assert.deepEqual(check({ plugins: ["pi.files"], on: false, others: "leave" }), []);
+	});
+
+	it("turning off proposes what runs needing it, also through a plugin that is off", () => {
+		// A (on) requires B (off), B requires C.
+		const chain = [plugin("acme.a", ["acme.b"]), plugin("acme.b", ["acme.c"], "off"), plugin("acme.c")];
+		assert.deepEqual(
+			proposalFor({ plugins: ["acme.c"], on: false }, chain, NOTHING),
+			[{ kind: "also", off: ["acme.a"], on: [] }],
+			"A proposed through B",
+		);
 	});
 
 	it("turning off proposes only what is on: an off dependent needs nothing more", () => {
@@ -235,7 +242,7 @@ describe("a switch's check", () => {
 });
 
 /** A plugin of `name` requiring `requires`, on or off by default. */
-function plugin(name: string, requires: readonly string[] = [], on: "on" | "off" = "on"): JudgedPlugin {
+function plugin(name: string, requires: readonly string[] = [], on: "on" | "off" = "on"): ListedPlugin {
 	const manifest: PluginManifest = {
 		name: ids.plugin(name),
 		version: "1.0.0",

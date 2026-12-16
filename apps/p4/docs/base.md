@@ -248,11 +248,14 @@ publication (`ServerRuntime.plugins.change({ kind: "source", sources, publish })
 settlement, starting once the plugins loaded. A caller aborted before its turn drops its change (nothing written);
 from its turn on a change runs in the server's own context: `publish` (its checks, the transaction, the links), the
 repositories it published owed (`ServerRuntime.plugins.owed`, followed), a rollout of everything owed, and an answer
-(`ChangeAnswer`): `delivered`, or `owed` with the record and why. A repository is paid by a rollout (this change's,
-a later one's or an Apply's) that stopped at no step, failed no host and failed none of its plugins (Chord names
-`<repository>` or under `<repository>/`). Until the targeted apply lands
+(`ChangeAnswer`): `delivered`, or `owed` with the record and why. What is owed is kept in memory: a restart forgets
+it, and pays it, since the start loads what is listed. A repository is paid by a rollout (this change's, a later one's
+or an Apply's) that stopped at no step and delivered each of its plugins (Chord names `<repository>` or under
+`<repository>/`), as the rollout's evidence says (`deliveryOf`, `src/delivery.ts`): every facet of theirs it built is a
+script (a failed build is never paid, also where no host of its kind runs, so no host failed) that reached every host of
+its kind, and every one of theirs it removed is gone from every kind's hosts. Until the targeted apply lands
 ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)), a change's
-rollout is the full apply (`Applying.start`): it ships every other pending edit too, so nothing may rely on a source
+rollout is the full apply (`Applying.apply`): it ships every other pending edit too, so nothing may rely on a source
 change shipping only its own repository.
 
 **A hung recording never holds an apply for good** (`BASE_RECORD_MS` in `src/base-code.ts`, 3 minutes; on an idle
