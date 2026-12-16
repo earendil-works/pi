@@ -47,8 +47,9 @@ import {
 	SnapshotId,
 } from "./contract.ts";
 import { DrawItem, newItemOf, ShownItem, shownOf } from "./drawn.ts";
+import { meets } from "./geometry.ts";
 import { png } from "./png.ts";
-import { frameOf, meets, regionOf, render } from "./raster.ts";
+import { frameOf, regionOf, render } from "./raster.ts";
 
 /** The open tool's installed name: a board shows beside the transcript through it. */
 const OPEN = agentTool(Workspace.name, "open");
@@ -104,6 +105,12 @@ const AFTER = opt(int());
  */
 const ITEMS_BYTES_MAX = 50 * 1024;
 
+/**
+ * How many items a `read` asks the server for: more than fit `ITEMS_BYTES_MAX` of JSON (about 300 short items), so a
+ * page is cut by its bytes, not by this count.
+ */
+const PAGE_FETCH = 600;
+
 /** A page of items as the tools answer it: the items, and where the next page starts while more follow. */
 const ItemsPage = { items: arr(ShownItem), more: int(), next: opt(int()) };
 
@@ -138,12 +145,13 @@ function view() {
 		structuredOutputSchema: obj({ image: Picture, region: Rect, left: int(), ...ItemsPage }),
 		replay: "safe",
 		execute: async ({ board, region, snapshot, after }, _api, context) => {
-			const items = await chord((ctx) => itemsOf(board, snapshot, ctx), context);
+			// The picture draws every item in its region: all of them, read on the server within `region` when given.
+			const { items } = await chord((ctx) => itemsOf(board, snapshot, { region }, ctx), context);
 			const shown = region ?? regionOf(items);
-			const inside = items.filter((item) => meets(item, shown));
+			const inside = region === undefined ? items : items.filter((item) => meets(item, shown));
 			const picture = pictureOf(inside, shown);
 			const image = { type: "image" as const, data: picture.data, mimeType: "image/png" };
-			const json = { region: shown, left: picture.left, ...pageOf(inside, after) };
+			const json = { region: shown, left: picture.left, ...pageOf(inside, after, 0) };
 			return {
 				output: [image, { type: "text" as const, text: JSON.stringify(json) }],
 				structuredOutput: { image, ...json },
@@ -165,9 +173,12 @@ function read() {
 		structuredOutputSchema: obj(ItemsPage),
 		replay: "safe",
 		execute: async ({ board, region, snapshot, after }, _api, context) => {
-			const items = await chord((ctx) => itemsOf(board, snapshot, ctx), context);
-			const inside = region === undefined ? items : items.filter((item) => meets(item, region));
-			return answered(pageOf(inside, after));
+			// A page only: the server sends the items past `after` in `region`, at most `PAGE_FETCH` of them.
+			const { items, more } = await chord(
+				(ctx) => itemsOf(board, snapshot, { region, after, first: PAGE_FETCH }, ctx),
+				context,
+			);
+			return answered(pageOf(items, undefined, more));
 		},
 	});
 }
@@ -255,10 +266,10 @@ function snapshots() {
 }
 
 /**
- * A page of `items` (by `z`) past stacking position `after`: as many as fit `ITEMS_BYTES_MAX` of JSON, how many are
- * left, and where the next page starts while any are.
+ * A page of `items` (by `z`) past stacking position `after`: as many as fit `ITEMS_BYTES_MAX` of JSON; how many are
+ * left (with `beyond` more the server holds past them), and where the next page starts while any are.
  */
-function pageOf(items: readonly Item[], after: number | undefined) {
+function pageOf(items: readonly Item[], after: number | undefined, beyond: number) {
 	const rest = after === undefined ? items : items.filter(({ z }) => z > after);
 	const page: ShownItem[] = [];
 	let bytes = 0;
@@ -268,14 +279,39 @@ function pageOf(items: readonly Item[], after: number | undefined) {
 		if (bytes > ITEMS_BYTES_MAX && page.length > 0) break;
 		page.push(shown);
 	}
-	const more = rest.length - page.length;
+	const more = rest.length - page.length + beyond;
 	return { items: page, more, ...(more > 0 ? { next: rest[page.length - 1]!.z } : {}) };
 }
 
-/** Board `board`'s items now, or snapshot `snapshot`'s, read as the agents with Read. */
-async function itemsOf(board: BoardId, snapshot: SnapshotId | undefined, ctx: Ctx<P4Principal>): Promise<Item[]> {
+/** What a read of a board asks the server for (see the kind's `readItems`). */
+type ReadWindow = { readonly region?: Rect; readonly after?: number; readonly first?: number };
+
+/**
+ * Board `board`'s items now as `window` asks (filtered on the server), or snapshot `snapshot`'s (read whole, filtered
+ * here: a snapshot is read at once), read as the agents with Read; and how many more follow.
+ */
+async function itemsOf(
+	board: BoardId,
+	snapshot: SnapshotId | undefined,
+	window: ReadWindow,
+	ctx: Ctx<P4Principal>,
+): Promise<{ items: Item[]; more: number }> {
 	const ref = await getThingWith(BoardKind, board, "read", ctx);
-	return snapshot === undefined ? ref.readItems({}, ctx) : (await ref.readSnapshot({ snapshot }, ctx)).items;
+	const { region, after, first } = window;
+	if (snapshot === undefined) {
+		// Arguments go as JSON: a field left out is absent, never `undefined`.
+		const asked = {
+			...(region === undefined ? {} : { region }),
+			...(after === undefined ? {} : { after }),
+			...(first === undefined ? {} : { first }),
+		};
+		return ref.readItems(asked, ctx);
+	}
+	const all = (await ref.readSnapshot({ snapshot }, ctx)).items.filter(
+		(item) => (after === undefined || item.z > after) && (region === undefined || meets(item, region)),
+	);
+	const items = first === undefined ? all : all.slice(0, first);
+	return { items, more: all.length - items.length };
 }
 
 /** `items` drawn as a PNG of `region`, base64, and how many of them its work budget left out. */
@@ -300,7 +336,7 @@ async function boardMention(board: Reference<typeof BoardKind.contract>, budget:
 	// Read, as it is now: without it the agents may not look at the board (its ids, no content).
 	const reader = withTicks(board, "read");
 	if (reader === undefined) return { kind: "unavailable" } as const;
-	const items = await reader.readItems({}, ctx);
+	const { items } = await reader.readItems({}, ctx);
 	const region = regionOf(items);
 	const kept: ShownItem[] = [];
 	let bytes = ENCODER.encode(JSON.stringify({ region, items: [] })).length;

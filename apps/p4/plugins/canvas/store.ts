@@ -6,6 +6,7 @@
 // as long as the board (the kind's `deleted` drops them). It checks no caller: the things layer admits them.
 
 import {
+	and,
 	arr,
 	bool,
 	Caller,
@@ -14,6 +15,7 @@ import {
 	eq,
 	evolveTable,
 	type FacetHost,
+	gt,
 	int,
 	invalid,
 	json,
@@ -58,8 +60,8 @@ export const CanvasStore = canvasPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
-		/** Board `board`'s items, by `z` (the lowest first). */
-		items: queries(Item, { ofBoard: obj({ board: BoardId }) }),
+		/** Board `board`'s items, by `z` (the lowest first); those above stacking position `after` (`above`). */
+		items: queries(Item, { ofBoard: obj({ board: BoardId }), above: obj({ board: BoardId, after: int() }) }),
 		/** Board `board`'s snapshots, the oldest first, without their items. */
 		snapshots: queries(Snapshot, { ofBoard: obj({ board: BoardId }) }),
 		/**
@@ -200,8 +202,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					}),
 					reads: ["item", "z", "author", "x", "y", "w", "h", "rotation", "style", "body"],
 				},
-				// Index `by_z`: the board fixed, then its stacking order.
-				{ ofBoard: ({ board }: { board: BoardId }) => byZ(board, "asc") },
+				{
+					// Index `by_z`: the board fixed, then its stacking order.
+					ofBoard: ({ board }: { board: BoardId }) => byZ(board, "asc"),
+					// Index `by_z`: the board fixed, its stacking order from past `after`.
+					above: ({ board, after }: { board: BoardId; after: number }) =>
+						query(Items)
+							.where((row) => and(eq(row.board, board), gt(row.z, after)))
+							.orderBy((row) => row.z, "asc"),
+				},
 			),
 			snapshots: self.queries(
 				snapshots,

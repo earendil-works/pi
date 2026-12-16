@@ -1,5 +1,5 @@
-// The plans of the canvas store's named queries (testing.md rule 6), as SQLite runs them: `items.ofBoard` reads index
-// `by_z`, `snapshots.ofBoard` the key (each its first page and the page after a bookmark); neither sorts in a temporary
+// The plans of the canvas store's named queries (testing.md rule 6), as SQLite runs them: `items.ofBoard` and
+// `items.above` read index `by_z`, `snapshots.ofBoard` the key (each its first page and the page after a bookmark); neither sorts in a temporary
 // B-tree.
 
 import assert from "node:assert/strict";
@@ -63,6 +63,11 @@ describe("the plans of the canvas store's queries", () => {
 			await canvasStore.takeSnapshot({ board, name: "two", by: { kind: "server" } }, context);
 			await assertPlans(recording, [
 				["items.ofBoard", pages(canvasStore.items.ofBoard, { board }), "pi.canvas.store:pi.canvas.items:by_z"],
+				[
+					"items.above",
+					pages(canvasStore.items.above, { board, after: -1 }),
+					"pi.canvas.store:pi.canvas.items:by_z",
+				],
 				["snapshots.ofBoard", pages(canvasStore.snapshots.ofBoard, { board }), undefined],
 			]);
 		} finally {

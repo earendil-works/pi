@@ -5725,7 +5725,8 @@ accepted from no one (no released Pi had it).
 The canvas plugin's kind (`BoardKind`, `pi.canvas.board`, `/v1/canvas`): a shared board, live for everyone who has it
 open, people and agents alike. Its items are rows; who has it open is Chord's presence; what moves travels as events,
 never stored. Version 2 of the kind adds Read's `readItems` and `listSnapshots`, the board and its snapshots read now
-(what an agent's tool reads without following the lists), and Draw's `change` (any of a box's fields, a look's and a
+(what an agent's tool reads without following the lists; `readItems({ region?, after?, first? })` filters on the
+server, the items past a stacking position through index `by_z`, so a page sends only itself), and Draw's `change` (any of a box's fields, a look's and a
 text's words, by item, in one transaction); version 1's holders are accepted from no one (no released Pi had it).
 
 | Tick (`atLeast`) | Gives |

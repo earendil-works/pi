@@ -235,6 +235,29 @@ describe("a board's items", () => {
 	});
 });
 
+describe("a board read now", () => {
+	it("sends only what is asked: past a stacking position, in a region, the first few, and how many more follow", async () => {
+		const board = await n.thingIn(n.pi);
+		await asEditor(board, async (ref, ctx) => {
+			await ref.add!({ items: [rect("a", 0), rect("b", 100), rect("c", 200), rect("d", 300)] }, ctx);
+			const all = await ref.readItems!({}, ctx);
+			assert.deepEqual([all.items.map(({ id }) => id), all.more], [["a", "b", "c", "d"], 0]);
+			const firstTwo = await ref.readItems!({ first: 2 }, ctx);
+			assert.deepEqual([firstTwo.items.map(({ id }) => id), firstTwo.more], [["a", "b"], 2]);
+			const rest = await ref.readItems!({ after: firstTwo.items[1]!.z }, ctx);
+			assert.deepEqual(
+				rest.items.map(({ id }) => id),
+				["c", "d"],
+			);
+			const region = await ref.readItems!({ region: { x: 90, y: -5, w: 130, h: 20 } }, ctx);
+			assert.deepEqual(
+				region.items.map(({ id }) => id),
+				["b", "c"],
+			);
+		});
+	});
+});
+
 describe("a board's items across a reload of the plugin", () => {
 	// The reload renews the facet under every holder of the file's server: a server of its own.
 	let own: KindServer<typeof BoardKind>;

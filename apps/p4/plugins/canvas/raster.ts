@@ -5,6 +5,7 @@
 // result. The page draws the board itself; this is for the agent only.
 
 import { type Item, REACH, type Rect } from "./contract.ts";
+import { corners, meets } from "./geometry.ts";
 import { EM, type Glyph, glyphOf, LINE } from "./stroke-font.ts";
 
 /**
@@ -64,17 +65,6 @@ export function regionOf(items: readonly Item[]): Rect {
 	const x = Math.max(-REACH, left - margin);
 	const y = Math.max(-REACH, top - margin);
 	return { x, y, w: Math.min(REACH, right + margin) - x, h: Math.min(REACH, bottom + margin) - y };
-}
-
-/** Whether `item`'s rotated box meets `region`. */
-export function meets(item: Item, region: Rect): boolean {
-	const points = corners(item);
-	return (
-		Math.max(...points.map(([x]) => x)) >= region.x &&
-		Math.min(...points.map(([x]) => x)) <= region.x + region.w &&
-		Math.max(...points.map(([, y]) => y)) >= region.y &&
-		Math.min(...points.map(([, y]) => y)) <= region.y + region.h
-	);
 }
 
 /** `items` (by `z`) drawn as `frame` shows them, over the grid. */
@@ -368,15 +358,4 @@ function placer(item: Item, { region, scale }: Frame): (u: number, v: number) =>
 		const dy = item.y + v * item.h - cy;
 		return [(cx + dx * cos - dy * sin - region.x) * scale, (cy + dx * sin + dy * cos - region.y) * scale];
 	};
-}
-
-/** `item`'s box's corners on the board, its rotation applied. */
-function corners(item: Item): (readonly [number, number])[] {
-	const [cx, cy] = [item.x + item.w / 2, item.y + item.h / 2];
-	const [cos, sin] = [Math.cos(item.rotation), Math.sin(item.rotation)];
-	return RECT.map(([u, v]) => {
-		const dx = (u - 0.5) * item.w;
-		const dy = (v - 0.5) * item.h;
-		return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos] as const;
-	});
 }

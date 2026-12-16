@@ -414,14 +414,23 @@ const BoardKindV1 = canvasPlugin.thing("board", {
 });
 
 /**
- * Version 2 of the board kind: Read reads the board now (`readItems`) and lists its snapshots now (`listSnapshots`),
- * what an agent's tool reads without following the lists; Draw changes items by what each change names (`change`:
+ * Version 2 of the board kind: Read reads the board now (`readItems`: the items in `region`, past stacking position
+ * `after`, the first `first` of them and how many more follow, filtered on the server so a page sends only itself) and
+ * lists its snapshots now (`listSnapshots`), what an agent's tool reads without following the lists; Draw changes items by what each change names (`change`:
  * any of a box's fields, a look's, a text's words, all in one transaction, so a field left out is never written back
  * over someone's change). Version 1's holders are refused (`server.ts` accepts none): no released Pi had it.
  */
 export const BoardKind = BoardKindV1.evolve((e) =>
 	e
-		.addMethod("readItems", obj({}), arr(Item))
+		.addMethod(
+			"readItems",
+			obj({
+				region: opt(Rect),
+				after: opt(int()),
+				first: opt(int({ min: 1, max: ITEMS_MAX })),
+			}),
+			obj({ items: arr(Item), more: int() }),
+		)
 		.addMethod("listSnapshots", obj({}), arr(Snapshot))
 		.addMethod("change", obj({ changes: arr(ItemChange, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId))
 		.changeTick("read", {
