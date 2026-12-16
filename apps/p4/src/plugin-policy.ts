@@ -4,7 +4,7 @@
 
 import { lstat, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, parse, sep } from "node:path";
-import { arr, bool, obj, opt, type Schema, type Static, str, union } from "@earendil-works/chord";
+import { arr, bool, type Schema, type Static, str } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { ConfigSource, PluginName, PluginSourceKey } from "@earendil-works/p4/v1";
@@ -14,11 +14,12 @@ import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import type { ConfigEntryReport, ConfigReport, ConfigState } from "./config/config-file.ts";
 import { configOrigin } from "./config/config-origin.ts";
 import { type ShownValue, shownValue } from "./config/display.ts";
-import { type PiConfig, PLUGIN_POLICY_REPORTER } from "./config/pi-config.ts";
+import { type AdminPluginsSection, type PiConfig, PLUGIN_POLICY_REPORTER, SourcePattern } from "./config/pi-config.ts";
 import { type AdminPlaces, type Owners, UNCHECKED } from "./config/places.ts";
 import { distrust } from "./config/trust.ts";
 import {
 	folderKind,
+	NOT_A_SOURCE,
 	parseSource,
 	requestOf,
 	type SourceSpec,
@@ -27,32 +28,6 @@ import {
 } from "./plugin-sources/source.ts";
 import { ALWAYS_ON } from "./plugin-switches.ts";
 import { BASE_REQUIRED } from "./required-plugins.ts";
-
-/** One `allowSources` entry, matched against a source's key, never its version or ref. */
-const SourcePattern = union([
-	obj({ npm: str() }), // "@acme/*", "@acme/polls", "polls": `*` within one part
-	obj({ git: str() }), // "github.com/acme/*": host, then path segments; `*` within one segment
-	obj({ folder: str() }), // "/opt/acme": absolute; this real path and below
-]);
-
-/** The `plugins` section of an admin's pi.json: closed, so any other key is a schema error that refuses the start. */
-export const AdminPluginsSection = obj({
-	ownFolder: opt(bool()),
-	sources: opt(arr(str())),
-	allowSources: opt(arr(SourcePattern)),
-	required: opt(arr(str())),
-	deny: opt(arr(str())),
-});
-
-/** The admin's plugins section as read (see the schema). */
-export type AdminPluginsSection = Static<typeof AdminPluginsSection>;
-
-/** The hint the schema error carries for an unknown key at these pointers of the admin's file. */
-export const ADMIN_PLUGINS_HINTS: Readonly<Record<string, string>> = {
-	"/plugins/on": "use required (always loads); only the Pi's own pi.json has on and off",
-	"/plugins/off": "use deny (never loads); only the Pi's own pi.json has on and off",
-	"/plugins/updateChecks": "updateChecks is the Pi's own setting, in its pi.json",
-};
 
 /** The admin layer of pi.json as the policy reads it: its plugins section, among its other keys. */
 export type AdminPluginsLayer = { readonly plugins?: AdminPluginsSection; readonly [key: string]: unknown };
@@ -93,6 +68,8 @@ export type PluginPolicy = {
 	readonly required: ReadonlyMap<PluginName, ConfigSource>;
 	/** Name → where the field was set; empty when absent. */
 	readonly deny: ReadonlyMap<PluginName, ConfigSource>;
+	/** Where `required` and `deny` were set, also when a list is empty (`[]` is set; absent is not). */
+	readonly listedIn: { readonly required: ConfigSource | undefined; readonly deny: ConfigSource | undefined };
 };
 
 /** No admin file: the owner's plugin roots load, every source is admitted, nothing is required or denied. */
@@ -102,6 +79,7 @@ export const NO_PLUGIN_POLICY: PluginPolicy = {
 	allowSources: undefined,
 	required: new Map(),
 	deny: new Map(),
+	listedIn: { required: undefined, deny: undefined },
 };
 
 /** What can't apply in the admin's section: its pointer, the source that set it, and a reason free of values. */
@@ -138,14 +116,23 @@ export async function pluginPolicyOf(
 	return compiled.policy;
 }
 
-/** Whether `policy` admits an owner's source (the Pi's file or the app's) by its key; a refusal names the admin's file. */
+/**
+ * Whether `policy` admits an owner's source (the Pi's file or the app's) by its key; a refusal names the admin's file.
+ * With `allowSources` it is the patterns' say alone. Without, every source is admitted but an owner's folder while
+ * `ownFolder` is `false`: a folder source is code the owner's agents may edit, as the owner's plugin folders are.
+ */
 export function admitsSource(
 	policy: PluginPolicy,
 	key: PluginSourceKey,
 ): { readonly kind: "admitted" } | { readonly kind: "refused"; readonly why: string } {
 	const allow = policy.allowSources;
-	if (allow === undefined || allow.patterns.some((pattern) => patternAdmits(pattern, key))) return ADMITTED;
-	return { kind: "refused", why: `Not allowed by device policy (${configSourceText(allow.origin)})` };
+	if (allow !== undefined) {
+		if (allow.patterns.some((pattern) => patternAdmits(pattern, key))) return ADMITTED;
+		return { kind: "refused", why: `Not allowed by device policy (${configSourceText(allow.origin)})` };
+	}
+	const { on, origin } = policy.ownFolder;
+	if (on || origin === undefined || !key.startsWith("dir:")) return ADMITTED;
+	return { kind: "refused", why: `Your folders aren't loaded: set by device policy (${configSourceText(origin)})` };
 }
 
 /** A field of the admin's plugins section. */
@@ -237,7 +224,16 @@ export function policyReport(
 			continue;
 		}
 		const running = shownField(field, policy);
-		const text = "changed in the file: applies at the next start";
+		// No `allowSources` admits every source, `[]` none: the side with no limit says so instead of a value.
+		const unlimited =
+			field !== "allowSources"
+				? ""
+				: policy.allowSources === undefined
+					? " (now: any source)"
+					: current.allowSources === undefined
+						? " (the file: any source)"
+						: "";
+		const text = `changed in the file: applies at the next start${unlimited}`;
 		entries.push({ at, layer: "admin", status: "next-start", ...shown({ effective, running }), text });
 	}
 	return { generation: state.generation, reporter: PLUGIN_POLICY_REPORTER, entries };
@@ -316,6 +312,7 @@ async function compileSection(
 		allowSources,
 		required,
 		deny,
+		listedIn: { required: origin("required"), deny: origin("deny") },
 	};
 	return { policy, problems };
 }
@@ -382,7 +379,8 @@ async function adminSources(
 		const refuse = (text: string) => problems.push({ at, source: origin, text });
 		const parsed = parseSource(value, base);
 		if (parsed.kind === "refused") {
-			refuse(parsed.why);
+			// Never the refusal's text: it may quote the entry, and an entry may hold a credential.
+			refuse(NOT_A_SOURCE);
 			continue;
 		}
 		if (parsed.kind === "dir" && origin.kind === "registry") {
@@ -405,12 +403,21 @@ async function adminSources(
 			continue;
 		}
 		requests.set(key, request);
+		// Only a folder of repositories is a root of its own; any other source is installed and linked by the plugin
+		// sources' start, which doesn't stage the device policy's yet: refused, so the start fails with the true reason.
+		if (placed.folder !== "repositories") {
+			refuse(NOT_STAGED_YET);
+			continue;
+		}
 		const label = sourceLabel(placed.spec, home);
 		const source = { spec: placed.spec, request, label };
 		sources.push(placed.folder === undefined ? source : { ...source, folder: placed.folder });
 	}
 	return sources;
 }
+
+/** Why a device policy source that the plugin sources' start would install (npm, git, one repository) is refused. */
+const NOT_STAGED_YET = "loading this source from device policy isn't built yet (ERNDL-1737)";
 
 /** Why an entry of the section can't apply. */
 type Refused = { readonly kind: "refused"; readonly why: string };
@@ -485,7 +492,9 @@ async function patterns(
 		const pattern = await compilePattern(value);
 		if (pattern.kind === "refused")
 			problems.push({ at: `/plugins/allowSources/${index}`, source: origin, text: pattern.why });
-		else compiled.push(pattern);
+		// A pattern written twice is one: the patterns are a set, compared by kind and text.
+		else if (!compiled.some(({ kind, text }) => kind === pattern.kind && text === pattern.text))
+			compiled.push(pattern);
 	}
 	return compiled;
 }
@@ -575,7 +584,7 @@ function fieldOrigin(field: PolicyField, policy: PluginPolicy): ConfigSource | u
 			return policy.allowSources?.origin;
 		case "required":
 		case "deny":
-			return policy[field].values().next().value;
+			return policy.listedIn[field];
 	}
 }
 
@@ -643,18 +652,19 @@ const SHOWN_SCHEMAS: Readonly<Record<PolicyField, Schema>> = {
 
 /** `field`'s value in `policy` as `p4 config` shows it, if its schema takes it. */
 function shownField(field: PolicyField, policy: PluginPolicy): ShownValue | undefined {
-	return shownValue(fieldValue(field, policy), SHOWN_SCHEMAS[field]);
+	const value = fieldValue(field, policy);
+	return value === undefined ? undefined : shownValue(value, SHOWN_SCHEMAS[field]);
 }
 
-/** `field`'s value in `policy` as data: a default where the field isn't set. */
-function fieldValue(field: PolicyField, policy: PluginPolicy): JsonValue {
+/** `field`'s value in `policy` as data: a default where the field isn't set; none for no `allowSources` (no limit). */
+function fieldValue(field: PolicyField, policy: PluginPolicy): JsonValue | undefined {
 	switch (field) {
 		case "ownFolder":
 			return policy.ownFolder.on;
 		case "sources":
 			return policy.sources.specs.map(({ label }) => label);
 		case "allowSources":
-			return (policy.allowSources?.patterns ?? []).map((pattern) => ({ [pattern.kind]: pattern.text }));
+			return policy.allowSources?.patterns.map((pattern) => ({ [pattern.kind]: pattern.text }));
 		case "required":
 		case "deny":
 			return [...policy[field].keys()];

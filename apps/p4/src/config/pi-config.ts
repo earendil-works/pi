@@ -53,6 +53,28 @@ const RefinedPiConfig = piConfigOf(false);
 /** The Pi's own `pi.json` (see the schema). */
 export type PiConfig = Static<typeof PiConfig>;
 
+/** One `allowSources` entry of the device policy, matched against a source's key, never its version or ref. */
+export const SourcePattern = union([
+	obj({ npm: str() }), // "@acme/*", "@acme/polls", "polls": `*` within one part
+	obj({ git: str() }), // "github.com/acme/*": host, then path segments; `*` within one segment
+	obj({ folder: str() }), // "/opt/acme": absolute; this real path and below
+]);
+
+/**
+ * The device policy's `plugins` section (`plugin-policy.ts` compiles it): closed, so any other key is a schema error
+ * that refuses the start.
+ */
+export const AdminPluginsSection = obj({
+	ownFolder: opt(bool()),
+	sources: opt(arr(str())),
+	allowSources: opt(arr(SourcePattern)),
+	required: opt(arr(str())),
+	deny: opt(arr(str())),
+});
+
+/** The device policy's plugins section as read (see the schema). */
+export type AdminPluginsSection = Static<typeof AdminPluginsSection>;
+
 const AdminKindEntry = obj({
 	value: opt(map(unknown())),
 	lock: opt(bool()),
@@ -66,6 +88,7 @@ const AdminKindEntry = obj({
  * enforces must not look accepted.
  */
 export const AdminPiConfig = obj({
+	plugins: opt(AdminPluginsSection),
 	kinds: opt(map(AdminKindEntry)),
 	radius: opt(unknown()),
 });
@@ -112,10 +135,12 @@ export const POLICY_REPORTER = "pi.things.policy";
 /** The reporter of the device policy's `/plugins/*` fields (`plugin-policy.ts`). */
 export const PLUGIN_POLICY_REPORTER = "pi.plugin-policy";
 
-/** Hints the device policy's unknown keys get, by pointer. */
-const ADMIN_HINTS: Readonly<Record<string, string>> = {
+/** Hints the device policy's unknown keys get, by pointer: what the Pi's own file sets instead. */
+export const ADMIN_HINTS: Readonly<Record<string, string>> = {
 	"/port": "the port is per Pi: set it in the Pi's pi.json",
-	"/plugins": "device policy's plugins section isn't supported yet",
+	"/plugins/on": "use required (always loads); only the Pi's own pi.json has on and off",
+	"/plugins/off": "use deny (never loads); only the Pi's own pi.json has on and off",
+	"/plugins/updateChecks": "updateChecks is the Pi's own setting, in its pi.json",
 };
 
 /** `pi.json`: the base's own file, declared by the base. */

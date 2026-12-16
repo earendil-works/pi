@@ -116,6 +116,12 @@ export function sourceLabel(spec: SourceSpec, home: string): string {
 	}
 }
 
+/**
+ * Why an entry is no source, free of its text (a refusal's own words may quote it, and an entry may hold a
+ * credential): what a file's entry that doesn't parse is reported with.
+ */
+export const NOT_A_SOURCE = "no plugin source: write npm:<package>, git:<host>/<path>, a git URL or a folder";
+
 /** What a raw entry that is no source is shown as: never its text, which may hold a credential. */
 const INVALID_SOURCE = "invalid source";
 

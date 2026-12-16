@@ -75,7 +75,11 @@ from the Pi's config folder and from the machine's device policy: `/etc/pi/<file
 Linux, `/Library/Application Support/Pi/…` and the managed preferences `com.earendil.pi` (key `Policy`, for
 `pi.json`) on macOS, the registry value `HKLM\SOFTWARE\Policies\Pi\Policy` on Windows. Device policy files must be
 root's (macOS: also the `admin` group's) and writable by nobody else, every link and folder on the way included. A
-device policy `pi.json` that doesn't read or validate refuses the start, with the file, the place in it and why.
+device policy `pi.json` that doesn't read or validate refuses the start, with the file, the place in it and why. Its
+`plugins` section says which plugins load (`ownFolder`, `sources`, `allowSources`, `required`, `deny`; target §28): it
+is read at each start, so an edit applies at the next restart (the Plugins page says what would change). An admin's
+folder source must be root's alone on its whole path; for now a source must be a folder of plugin repositories (npm,
+git and single-repository sources of the device policy come with ERNDL-1737).
 Admins replace files atomically (a rename, a link swap, as NixOS and home-manager do): an edit seen half-written is
 waited out for half a second, never longer. `pi.json`, `keybindings.json` and `models.json` take `//` comments and
 trailing commas.

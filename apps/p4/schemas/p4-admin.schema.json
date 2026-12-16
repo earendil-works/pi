@@ -7,6 +7,76 @@
     "$schema": {
       "type": "string"
     },
+    "plugins": {
+      "type": "object",
+      "properties": {
+        "ownFolder": {
+          "type": "boolean"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowSources": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "npm": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "npm"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "git": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "git"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "folder": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deny": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "kinds": {
       "type": "object",
       "patternProperties": {

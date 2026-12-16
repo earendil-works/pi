@@ -200,8 +200,11 @@ export async function undeclaredPort(dataDir: string): Promise<{ readonly port: 
  * three ways a command opens or checks them go through it, and nothing else in this file asks which system it is.
  */
 type DirRules = {
-	/** The real paths of the Pi's directories `dirs`, made when missing, made and checked the owner's. */
-	readonly open: (dirs: PiDirs) => Promise<PiDirs>;
+	/**
+	 * The real paths of the Pi's directories `dirs`, made when missing, made and checked the owner's; the plugin roots
+	 * `roots` (those the Pi loads) checked first.
+	 */
+	readonly open: (dirs: PiDirs, roots: readonly string[]) => Promise<PiDirs>;
 	/** The real path of the data directory `path`, made when missing, made and checked the owner's. */
 	readonly openData: (path: string) => Promise<string>;
 	/** Throws unless the existing data directory `dataDir` (a real path) may be asked: the owner's, private. */
@@ -210,10 +213,11 @@ type DirRules = {
 
 /**
  * The real paths of the Pi's directories `dirs`, made when missing, and refused as `openDataDir` refuses a data
- * directory, by this system's rules (`POSIX_DIRS`, `WINDOWS_DIRS`).
+ * directory, by this system's rules (`POSIX_DIRS`, `WINDOWS_DIRS`); of its plugin roots, those in `roots` (the ones it
+ * loads: none the device policy leaves out) are checked before anything is made (`checkPluginRoots`).
  */
-export function openPiDirs(dirs: PiDirs): Promise<PiDirs> {
-	return dirRules().open(dirs);
+export function openPiDirs(dirs: PiDirs, roots: readonly string[]): Promise<PiDirs> {
+	return dirRules().open(dirs, roots);
 }
 
 /** The real path of `path`, or `undefined` when there is nothing there. */
@@ -267,10 +271,10 @@ async function checkOwnPlace(dir: string): Promise<void> {
  * (`openCacheDir`). An existing data directory that is not 0700 is refused.
  */
 const POSIX_DIRS: DirRules = {
-	open: async (dirs) => {
+	open: async (dirs, roots) => {
 		// The config and the plugin roots first, changing nothing: nothing is made or changed below a folder refused.
 		await checkConfigDir(dirs.config);
-		await checkPluginRoots(dirs.plugins);
+		await checkPluginRoots(roots);
 		return {
 			config: dirs.config,
 			plugins: dirs.plugins,

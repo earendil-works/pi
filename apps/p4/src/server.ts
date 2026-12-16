@@ -127,7 +127,7 @@ import { sourcesInput } from "./plugin-sources/effective.ts";
 import { SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { fileSwitchesOf } from "./plugin-switches.ts";
 import { requiredFailed, requiredPlugins, requiredVerdict } from "./required-plugins.ts";
-import { rootSetOf, type ShippedRoot } from "./root-set.ts";
+import { ownRootsOf, rootSetOf, type ShippedRoot } from "./root-set.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import { SelectionHook } from "./selection-hook.ts";
 import { PluginStateStore, readSelectionStore, servePluginStateStore } from "./selection-store.ts";
@@ -292,7 +292,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 	let home: FolderPath;
 	let taken: Awaited<ReturnType<typeof takeSocket>>;
 	try {
-		dirs = await openPiDirs(options.dirs);
+		// The owner's plugin roots the device policy lets load are checked before anything is made; the others never.
+		dirs = await openPiDirs(options.dirs, ownRootsOf(options.policy, options.dirs.plugins));
 		home = await homeFolder(options.home ?? homedir());
 		taken = await takeSocket(serverSocket(dirs.data), context, (request) => answer(request, answering, context));
 	} catch (error) {

@@ -139,6 +139,8 @@ describe("the start's read of pi.json", () => {
 		await assert.rejects(openConfig(at, context), /the Radius pin isn't supported yet: remove `radius` from/);
 		await writeFile(join(admin, "pi.json"), '{ "port": 1 }');
 		await assert.rejects(openConfig(at, context), /\/port: unknown key: the port is per Pi/);
+		await writeFile(join(admin, "pi.json"), '{ "plugins": { "off": ["pi.ssh"] } }');
+		await assert.rejects(openConfig(at, context), /\/plugins\/off: unknown key: use deny \(never loads\)/);
 	});
 
 	it("refuses a matcher that isn't a plain http(s) address, and makes a folder canonical", async (t) => {

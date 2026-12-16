@@ -1108,6 +1108,30 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the version 9 reader waiting",
 	},
 	{
+		rule: "ERNDL-1843: ownFolder: false leaves out the owner's plugin roots",
+		file: "src/root-set.ts",
+		find: "return policy.ownFolder.on ? plugins : [];",
+		replace: "return plugins;",
+		tests: ["test/admin-plugins.test.ts"],
+		fails: "nothing of the owner's folder",
+	},
+	{
+		rule: "ERNDL-1843: ownFolder: false refuses the owner's folder sources unless allowSources admits them",
+		file: "src/plugin-policy.ts",
+		find: 'if (on || origin === undefined || !key.startsWith("dir:")) return ADMITTED;',
+		replace: "return ADMITTED;",
+		tests: ["test/plugin-policy.test.ts"],
+		fails: "Your folders aren't loaded",
+	},
+	{
+		rule: "ERNDL-1843: the device policy's deny reaches the switches",
+		file: "src/server.ts",
+		find: "denied: policy.deny,",
+		replace: "denied: new Map(),",
+		tests: ["test/admin-plugins.test.ts"],
+		fails: "kind: 'denied'",
+	},
+	{
 		rule: "ERNDL-1843: the device policy's pending change never goes back to an older generation",
 		file: "src/plugin-policy-view.ts",
 		find: "if (this.#latest !== undefined && state.generation <= this.#latest.generation) return;",
@@ -1714,8 +1738,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a Pi loads every plugin root of its own",
 		file: "src/root-set.ts",
-		find: "input.ownRoots.forEach((root, at) => {",
-		replace: "input.ownRoots.slice(0, 1).forEach((root, at) => {",
+		find: "ownRootsOf(policy, input.ownRoots).forEach((root, at) => {",
+		replace: "ownRootsOf(policy, input.ownRoots).slice(0, 1).forEach((root, at) => {",
 		tests: ["test/command.test.ts"],
 		fails: "family.where unserved",
 	},
@@ -1730,7 +1754,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "every plugin root and the folder holding it are checked",
 		file: "src/files.ts",
-		find: "\t\tawait checkPluginRoots(dirs.plugins);\n\t\treturn {",
+		find: "\t\tawait checkPluginRoots(roots);\n\t\treturn {",
 		replace: "\t\treturn {",
 		tests: ["test/files.test.ts"],
 		fails: "the family folder's plugin root others may write to is refused",
@@ -1738,9 +1762,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the plugin roots are checked before anything is made, so nothing is made below a refused folder",
 		file: "src/files.ts",
-		find: "\t\tawait checkPluginRoots(dirs.plugins);\n\t\treturn {\n\t\t\tconfig: dirs.config,\n\t\t\tplugins: dirs.plugins,\n\t\t\tdata: await openPosixDataDir(dirs.data),",
+		find: "\t\tawait checkPluginRoots(roots);\n\t\treturn {\n\t\t\tconfig: dirs.config,\n\t\t\tplugins: dirs.plugins,\n\t\t\tdata: await openPosixDataDir(dirs.data),",
 		replace:
-			"\t\tconst data = await openPosixDataDir(dirs.data);\n\t\tawait checkPluginRoots(dirs.plugins);\n\t\treturn {\n\t\t\tconfig: dirs.config,\n\t\t\tplugins: dirs.plugins,\n\t\t\tdata,",
+			"\t\tconst data = await openPosixDataDir(dirs.data);\n\t\tawait checkPluginRoots(roots);\n\t\treturn {\n\t\t\tconfig: dirs.config,\n\t\t\tplugins: dirs.plugins,\n\t\t\tdata,",
 		tests: ["test/files.test.ts"],
 		fails: "nothing is made when the family folder is refused",
 	},

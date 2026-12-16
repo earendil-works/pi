@@ -9,15 +9,10 @@ import { describe, it } from "node:test";
 import "@earendil-works/p4/v1";
 import { type ConfigSource, BACKGROUND_CONTEXT as context, type PluginsPolicy } from "@earendil-works/p4/v1";
 import type { ConfigReport, ServerConfig } from "../src/config/config-file.ts";
+import type { AdminPluginsSection } from "../src/config/pi-config.ts";
 import { NO_ADMIN } from "../src/config/places.ts";
 import { FollowedValue, type ReadonlyJson } from "../src/followed-value.ts";
-import {
-	type AdminPluginsSection,
-	NO_PLUGIN_POLICY,
-	type PluginPolicy,
-	type PluginsConfigState,
-	pluginPolicyOf,
-} from "../src/plugin-policy.ts";
+import { NO_PLUGIN_POLICY, type PluginPolicy, type PluginsConfigState, pluginPolicyOf } from "../src/plugin-policy.ts";
 import { PluginsPolicyView } from "../src/plugin-policy-view.ts";
 
 const ADMIN: ConfigSource = { kind: "file", path: "/etc/pi/pi.json" };

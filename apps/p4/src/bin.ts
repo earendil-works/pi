@@ -417,7 +417,8 @@ async function startedServer(
 	supervised: boolean,
 	end: (code: number) => void,
 ): Promise<RunningServer> {
-	const dirs = await openPiDirs(resolved);
+	// Its plugin roots aren't checked here: the start checks those its device policy loads (`startServer`).
+	const dirs = await openPiDirs(resolved, []);
 	const config = await openConfig(await configPlaces(dirs.config), context);
 	let listenOn: { readonly port: number; readonly keep: boolean };
 	let policy: PluginPolicy;
@@ -565,7 +566,8 @@ async function startedOn(
 	resolved: PiDirs,
 	port: number | undefined,
 ): Promise<{ readonly dataDir: string; readonly running: Running }> {
-	const dirs = await openPiDirs(resolved);
+	// Its plugin roots aren't checked here: the server's start checks those its device policy loads.
+	const dirs = await openPiDirs(resolved, []);
 	const dataDir = dirs.data;
 	let supervisor: ChildProcess | undefined;
 	const server = await serverOn(dataDir);

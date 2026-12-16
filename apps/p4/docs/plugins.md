@@ -29,6 +29,11 @@ A plugin that fails is left out and reported; only a required one stops the star
 run without, and a third party's only when the device policy requires it or a required plugin requires it (target
 §21, "Required plugins").
 
+Where plugins come from: Pi's shipped plugins, the device policy's sources (each of their plugins required), the
+owner's sources (`pi.json`'s and the app's), and the owner's two plugin folders (the Pi's own, then the family's
+`~/.config/pi/plugins`). The device policy may leave out the owner's folders (`ownFolder: false`), limit the owner's
+sources (`allowSources`), require plugins by name and deny them (target §28, "The device policy's plugins section").
+
 - Each facet is `export default defineFacet((host, self) => { … })`, found by file name; nothing registers a plugin.
   `plugin()` makes the names, and the facets register what they serve with `defineFacet` and the things layer's
   helpers (`thingServer` from `/v1/server`, `thingPage` from `/v1/web`) and the harness's (`thingTools`,

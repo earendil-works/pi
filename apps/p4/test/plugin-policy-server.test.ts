@@ -4,7 +4,7 @@
 // discovered as the Pi names them: a link changed to another folder is followed at the next apply.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
@@ -37,8 +37,15 @@ describe("the device policy over plugins on a running server", () => {
 		const attached = await runtime.plugins.policy(policy, context);
 		t.after(() => attached?.detach());
 		assert.deepEqual(attached?.value, { ownFolder: { on: true, origin: null }, change: { kind: "same" } });
-		// The device policy refuses a plugins section until its deny and required are enforced: the next start would refuse.
+		// A deny added: it applies at the next start, the file that set it named.
 		await writeFile(join(admin, "pi.json"), '{ "plugins": { "deny": ["pi.ssh"] } }');
+		const changed = await eventually(
+			() => policy.values.at(-1)?.change,
+			(change) => change?.kind === "changed",
+		);
+		assert.deepEqual(changed, { kind: "changed", fields: ["deny"], origins: [join(admin, "pi.json")] });
+		// A name both required and denied: the next start would refuse it.
+		await writeFile(join(admin, "pi.json"), '{ "plugins": { "deny": ["pi.ssh"], "required": ["pi.ssh"] } }');
 		const invalid = await eventually(
 			() => policy.values.at(-1)?.change,
 			(change) => change?.kind === "invalid",
@@ -57,7 +64,7 @@ describe("the device policy over plugins on a running server", () => {
 		assert.equal(file?.problems[0]?.at, "/", "where `p4 config` says it too");
 		// Opus, W1 review: a restart into a start that would refuse is refused, with the same problems.
 		const check = await runtime.startCheck(context);
-		assert.deepEqual(check, { kind: "policy", problems: [shown] });
+		assert.equal(check.kind === "policy" && check.problems.includes(shown), true, JSON.stringify(check));
 		await writeFile(join(admin, "pi.json"), "{}");
 		await eventually(
 			() => policy.values.at(-1)?.change,
@@ -94,6 +101,18 @@ describe("the owner's plugin roots on a running server", () => {
 		t.after(() => server.close(context));
 		return server;
 	}
+
+	// Astra, W1 review: a plugin root the device policy leaves out was still checked, and refused the start.
+	it("neither checks nor makes an owner's root the device policy leaves out", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-no-roots-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		const root = join(own, "plugins");
+		await mkdir(root);
+		await chmod(root, 0o777);
+		const origin = { kind: "file", path: "/etc/pi/pi.json" } as const;
+		const server = await started(t, own, { ...NO_PLUGIN_POLICY, ownFolder: { on: false, origin } });
+		assert.deepEqual(server.runtime.plugins.rows().all, []);
+	});
 
 	// Astra, W1 review: discovery was given the root's target at the start, while Apply checked the root by its name: a
 	// root whose link was changed kept loading the old target.

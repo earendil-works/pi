@@ -91,6 +91,11 @@ export type RootSetInput = {
 	readonly links: () => LinkedSources;
 };
 
+/** The owner's plugin roots `plugins` (`PiDirs.plugins`) the device policy `policy` lets load: all, or none. */
+export function ownRootsOf(policy: PluginPolicy, plugins: readonly string[]): readonly string[] {
+	return policy.ownFolder.on ? plugins : [];
+}
+
 /** The root set for `input.policy`: synchronous, so it is made before the sources' start steps, which discover over it. */
 export function rootSetOf(input: RootSetInput): RootSet {
 	const { policy, links } = input;
@@ -117,14 +122,12 @@ export function rootSetOf(input: RootSetInput): RootSet {
 	}
 	add({ path: input.sourcesRoot, origin: "per_plugin", required: false }, { kind: "sources" });
 	for (const path of input.tested) add({ path, origin: "yours", required: true }, { kind: "source", source: TESTED });
-	if (policy.ownFolder.on) {
-		input.ownRoots.forEach((root, at) => {
-			// The Pi's own root first, then the family's: in one stack, the Pi's own copy of a name shadows the shared one.
-			const layer = at === 0 ? "own" : "shared";
-			const source: PluginSource = { kind: "own_folder", root };
-			add({ path: root, origin: "yours", required: false, layer, stack: "owner" }, { kind: "source", source });
-		});
-	}
+	ownRootsOf(policy, input.ownRoots).forEach((root, at) => {
+		// The Pi's own root first, then the family's: in one stack, the Pi's own copy of a name shadows the shared one.
+		const layer = at === 0 ? "own" : "shared";
+		const source: PluginSource = { kind: "own_folder", root };
+		add({ path: root, origin: "yours", required: false, layer, stack: "owner" }, { kind: "source", source });
+	});
 	const kindOf = (root: string): RootKind => {
 		const kind = kinds.get(root);
 		if (kind === undefined) throw new Error(`p4: ${root} is no plugin root of this start: restart p4`);

@@ -241,7 +241,7 @@ describe("a Pi's directories", () => {
 		const loose = dirsOf({ pi: "loose" });
 		await mkdir(loose.config, { recursive: true, mode: 0o755 });
 		await chmod(loose.config, 0o755);
-		const opened = await openPiDirs(loose);
+		const opened = await openPiDirs(loose, loose.plugins);
 		assert.deepEqual(opened, loose);
 		for (const dir of [opened.data, opened.state, opened.cache]) assert.equal(await modeOf(dir), 0o700, dir);
 		assert.equal(await modeOf(opened.config), 0o755, "p4 never changes the config folder's mode");
@@ -249,7 +249,7 @@ describe("a Pi's directories", () => {
 
 	it("never make the config folder: an absent one is fine", async () => {
 		const dirs = dirsOf({ pi: "unmade" });
-		const opened = await openPiDirs(dirs);
+		const opened = await openPiDirs(dirs, dirs.plugins);
 		assert.equal(opened.config, dirs.config, "the config stays the logical path");
 		assert.equal(existsSync(dirs.config), false, "the config folder is not made");
 	});
@@ -259,7 +259,7 @@ describe("a Pi's directories", () => {
 		const target = join(dirname(dirs.config), "elsewhere");
 		await mkdir(target, { recursive: true, mode: 0o755 });
 		await symlink(target, dirs.config);
-		const opened = await openPiDirs(dirs);
+		const opened = await openPiDirs(dirs, dirs.plugins);
 		assert.equal(opened.config, dirs.config, "not made real");
 	});
 
@@ -269,7 +269,7 @@ describe("a Pi's directories", () => {
 		await written(join(dirs.cache, "node", "planted"), "planted");
 		await written(join(dirs.cache, "mine"), "mine");
 		await chmod(dirs.cache, 0o777);
-		const opened = await openPiDirs(dirs);
+		const opened = await openPiDirs(dirs, dirs.plugins);
 		assert.deepEqual(await readdir(opened.cache), ["mine"], "only p4's compile cache is removed");
 		assert.equal(await modeOf(opened.cache), 0o700);
 	});
@@ -283,7 +283,7 @@ describe("a Pi's directories", () => {
 			await written(join(dirs.config, "plugins", "mine", "plugin.ts"), "");
 			await written(join(dirs.cache, "node", "kept"), "kept");
 			for (const dir of [dirs.config, join(dirs.config, "plugins"), dirs.cache]) await chmod(dir, 0o775);
-			const opened = await openPiDirs(dirs);
+			const opened = await openPiDirs(dirs, dirs.plugins);
 			assert.equal(await modeOf(opened.config), 0o775, "the config is left as it is");
 			assert.equal(await modeOf(opened.cache), 0o700);
 			assert.deepEqual(await readdir(join(opened.cache, "node")), ["kept"], "a group's cache is kept");
@@ -301,7 +301,7 @@ describe("a Pi's directories", () => {
 			await chown(dirs.config, process.getuid!(), SHARED_GROUP!);
 			await chmod(dirs.config, 0o775);
 			await assert.rejects(
-				openPiDirs(dirs),
+				openPiDirs(dirs, dirs.plugins),
 				/holds what p4 reads and runs: .*group \d+ may write it; chmod g-w it/,
 				"a config another group may write is refused",
 			);
@@ -315,14 +315,14 @@ describe("a Pi's directories", () => {
 			t.after(() => rm(own, { recursive: true, force: true }));
 			const dirs = piDirsIn(own, "refused");
 			await setUp(dirs);
-			await assert.rejects(openPiDirs(dirs), error, `${what} is refused`);
+			await assert.rejects(openPiDirs(dirs, dirs.plugins), error, `${what} is refused`);
 			await left?.(dirs);
 		});
 	}
 
 	it("check only the data directory's path for its sockets", async () => {
 		const long = join(home, "l".repeat(MAX_SOCKET_PATH_BYTES));
-		await openPiDirs({ ...dirsOf({ pi: "long" }), config: long, state: long, cache: long });
+		await openPiDirs({ ...dirsOf({ pi: "long" }), config: long, state: long, cache: long }, []);
 	});
 });
 
@@ -349,8 +349,8 @@ describe("a Pi", () => {
 	});
 
 	it("takes 8799 at its first start when it is the default one, else a free one, then keeps it in its data", async () => {
-		const defaultDirs = await openPiDirs(dirsOf({}));
-		const work = await openPiDirs(dirsOf({ pi: "work" }));
+		const defaultDirs = await openPiDirs(dirsOf({}), []);
+		const work = await openPiDirs(dirsOf({ pi: "work" }), []);
 		assert.equal(DEFAULT_PORT, 8799);
 		assert.deepEqual(await undeclaredPort(defaultDirs.data), { port: 8799, picked: false });
 		assert.deepEqual(await undeclaredPort(work.data), { port: 0, picked: false });
@@ -368,7 +368,7 @@ describe("a Pi", () => {
 		await symlink(home, linked);
 		process.env.HOME = linked;
 		try {
-			const dirs = await openPiDirs(dirsOf({}));
+			const dirs = await openPiDirs(dirsOf({}), []);
 			assert.equal(dirs.data, piDirsIn(home).data);
 			assert.deepEqual(await undeclaredPort(dirs.data), { port: DEFAULT_PORT, picked: false });
 		} finally {

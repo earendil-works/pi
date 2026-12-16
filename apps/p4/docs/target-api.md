@@ -9631,9 +9631,9 @@ plugin sources and `updateChecks`, from a running server only: offline they are 
 
 - A device policy that is malformed, unreadable (a dangling link too), not root's, or whose matchers don't validate
   (a URL by a real parse: http(s), no query, fragment or user part; a folder full, made canonical) refuses the start
-  with the reason; a `radius` pin is refused as "not supported yet"; `port` and the plugins section are refused there
-  (the device policy's plugins section comes with its enforcement). The other files' device policy never stops a
-  start: a bad one is held and reported.
+  with the reason; a `radius` pin is refused as "not supported yet"; `port` and the Pi's own plugins keys (`on`,
+  `off`, `updateChecks`) are refused there with a hint. The other files' device policy never stops a start: a bad one
+  is held and reported.
 - **The port**, the first that applies: `--port` (this start only), `pi.json`'s `port`, the port the Pi picked at an
   earlier start (`<data>/port.json`), else 8799 for the default Pi and a free one for others, then kept there.
 - **The start result:** a refused start says why: `p4 start` and `p4 server` print each problem's file, place and
@@ -9642,9 +9642,8 @@ plugin sources and `updateChecks`, from a running server only: offline they are 
 - `ServerRuntime.config` (`pi.server-runtime` since version 6, now 11): `piConfig`, `state(file)`, `attach(file)`,
   `current(name, generation)`, `report(name, report)`, `reconcile`, `check`, `reports`.
 
-**The device policy's plugins section** (planned, [ERNDL-1843 Admin file: which plugins load](https://linear.app/earendil/issue/ERNDL-1843):
-the device policy still refuses `plugins` until its `deny` and `required` are enforced in the selection): closed,
-compiled once before the start (`pluginPolicyOf`, `ServerOptions.policy`) and holding for the server's life. The start's
+**The device policy's plugins section:** closed, compiled once before the start (`pluginPolicyOf`,
+`ServerOptions.policy`) and holding for the server's life. The start's
 plugin roots are its root set (`src/root-set.ts`): the shipped roots, the device policy's folders of repositories, the
 plugin sources' root (each plugin's source and origin by its link), a test's own roots, then the owner's two roots
 unless `ownFolder` is `false`. While the server runs each generation of `pi.json` is compiled again with the same checks:
@@ -9671,7 +9670,20 @@ the device policy's files now would change at the next start: `same`, `changed` 
   keeps always on.
 - `allowSources` matches a source's key only (`npm:<name>` by scope and name, `*` within a part; `git:<host>[:<port>]/
   <path>` by host, port when given, then segment by segment; `dir:<real path>` at or below the folder), never its
-  version or ref; it binds the Pi's file and the app's sources, never the shipped plugins or the admin's own.
+  version or ref; it binds the Pi's file and the app's sources, never the shipped plugins or the admin's own. A pattern
+  written twice is one. Without `allowSources`, `ownFolder: false` refuses the owner's folder sources too (they are code
+  the owner's agents may edit, as the owner's plugin folders are); with it, its patterns alone decide (`[]`: none).
+- `deny` excludes a plugin on every host, whatever the Pi's `pi.json` or the app's switch says: its row is locked off
+  with the file that denies it (`SwitchLock` `denied`). `required` names and every plugin of an admin's source are
+  required (ERNDL-1842's required set): a required name counts only from Pi's shipped plugins or an admin's source, a
+  required plugin's requirements are turned on (`required_by`), and one missing, refused or denied refuses the start,
+  or an apply, which then ships nothing.
+- The owner's plugin roots the policy leaves out are neither checked, made nor discovered.
+- (planned, [ERNDL-1737 Install plugins from npm, git or a local folder](https://linear.app/earendil/issue/ERNDL-1737):
+  the plugin sources' start installs and links the device policy's own sources before discovery.) Until then only a
+  folder of repositories loads from `sources`; an npm or git source, or one repository's folder, refuses the start
+  ("loading this source from device policy isn't built yet"). With that step this refusal goes, and an admin's source
+  whose folder went is refused by name at the next apply while the set that runs stays.
 - Its report (`pi.plugin-policy`) gives each field `applied` or `next-start` (`running` beside `effective`; sources by
   their labels), a problem `not-applied` at its pointer, and a denied name matching no plugin `not-applied`.
 

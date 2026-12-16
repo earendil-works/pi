@@ -8,7 +8,15 @@ import type { Artifact, PluginSourceKey, SourceLayer } from "@earendil-works/p4/
 import { admitsSource, type PluginPolicy } from "../plugin-policy.ts";
 import type { AppSourceBootstrap, SourceRecordBootstrap } from "../selection-store.ts";
 import { approvedOf, runningOf, sameArtifact, targetOf } from "./records.ts";
-import { parseSource, requestOf, type SourceSpec, sourceKey, sourceLabel, symlinkName } from "./source.ts";
+import {
+	NOT_A_SOURCE,
+	parseSource,
+	requestOf,
+	type SourceSpec,
+	sourceKey,
+	sourceLabel,
+	symlinkName,
+} from "./source.ts";
 
 /** What the start's source steps take from the device policy: its sources and its admission of a source by key. */
 export type SourcesStartInput = {
@@ -192,9 +200,6 @@ export function effectiveSources(
 	const links = new Map(sources.map((source) => [source.link, source]));
 	return { root, sources, dropped, fileEntries, fileProblems, byLink: (link) => links.get(link) };
 }
-
-/** What a `pi.json` entry that is no source is reported with. */
-const NOT_A_SOURCE = "no plugin source: write npm:<package>, git:<host>/<path>, a git URL or a folder";
 
 /** The layers, strongest first. */
 const LAYER_ORDER: readonly SourceLayer[] = ["admin", "file", "app"];
