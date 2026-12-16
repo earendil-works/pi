@@ -170,6 +170,15 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
+/** Asserts `call` rejects as `invalid`, saying `what` otherwise. */
+async function refusedInvalid(call: Promise<unknown>, what: string): Promise<void> {
+	const error = await call.then(
+		() => undefined,
+		(thrown: unknown) => thrown,
+	);
+	assert.ok(isChordError(error) && error.code === "invalid", what);
+}
+
 /** Every value's observers, by member. */
 function observers(): Record<string, number> {
 	return Object.fromEntries(Object.entries(b.values).map(([name, value]) => [name, value.observers]));
@@ -310,11 +319,22 @@ describe("pi.control.plugins", () => {
 					[`t${TOPICS_PAGE}`],
 				);
 				assert.equal(rest.more, false);
-				const invalid = (error: unknown) => isChordError(error) && error.code === "invalid";
-				await assert.rejects(ref.details({ plugin: ids.pluginPath("b"), root: "/other" }, ctx), invalid);
-				await assert.rejects(ref.file({ ...key, file: { kind: "topic", topic: "missing" } }, ctx), invalid);
-				await assert.rejects(ref.file({ ...key, file: { kind: "topic", topic: "../README" } }, ctx), invalid);
-				await assert.rejects(ref.topics({ plugin: ids.pluginPath("z"), root: "/r", after: null }, ctx), invalid);
+				await refusedInvalid(
+					ref.details({ plugin: ids.pluginPath("b"), root: "/other" }, ctx),
+					"an unknown row refused",
+				);
+				await refusedInvalid(
+					ref.file({ ...key, file: { kind: "topic", topic: "missing" } }, ctx),
+					"an unlisted topic refused",
+				);
+				await refusedInvalid(
+					ref.file({ ...key, file: { kind: "topic", topic: "../README" } }, ctx),
+					"an unlisted topic refused",
+				);
+				await refusedInvalid(
+					ref.topics({ plugin: ids.pluginPath("z"), root: "/r", after: null }, ctx),
+					"an unknown row refused",
+				);
 			},
 			context,
 			{ principal: owner },
@@ -394,4 +414,18 @@ describe("pi.control.plugins", () => {
 		);
 		assert.equal(b.asked.restarts, 0);
 	});
+});
+
+it("refuses a topic the plugin doesn't list before reading anything, also one longer than a file name", async () => {
+	await w.host.root(
+		async (ctx) => {
+			const ref = await ctx.get(ControlPlugins, {});
+			await refusedInvalid(
+				ref.file({ plugin: ids.pluginPath("a"), root: "/r", file: { kind: "topic", topic: "x".repeat(500) } }, ctx),
+				"an unlisted topic refused",
+			);
+		},
+		context,
+		{ principal: owner },
+	);
 });

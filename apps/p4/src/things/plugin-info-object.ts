@@ -16,7 +16,7 @@ import {
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { OffPlugins, PluginInfo, type PluginInfoRow } from "./plugin-info.ts";
+import { manifestFields, OffPlugins, PluginInfo, type PluginInfoRow } from "./plugin-info.ts";
 
 /** Serves `PluginInfo` and `OffPlugins` on `host`. */
 export function servePluginInfo(host: FacetHost<P4Principal>): void {
@@ -43,9 +43,8 @@ export function servePluginInfo(host: FacetHost<P4Principal>): void {
 
 /** `row`'s manifest as everyone may see it, with its origin; `null` with no chosen row. */
 function infoOf(row: PluginRow | undefined): PluginInfoRow | null {
-	if (row?.manifest === undefined || row.manifest === null) return null;
-	const { name, version, title, description, icon } = row.manifest;
-	return { name, version, title, description, icon, origin: row.origin };
+	if (row === undefined || row.manifest === null) return null;
+	return { ...manifestFields(row.manifest), origin: row.origin };
 }
 
 /** The names of the chosen plugins whose switch is off, sorted. */

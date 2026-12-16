@@ -419,7 +419,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		closers.push(() => records.written());
 		// Every call into the plugins component goes through this one, so `ControlPlugins` sees every discovery.
 		const selection = new PluginSelection(
-			roots.map(({ path, required, origin, layer }) => ({ path, required, origin, layer })),
+			roots.map(({ path, required, origin, layer, installed }) => ({
+				path,
+				required,
+				origin,
+				layer,
+				...(installed === undefined ? {} : { installed }),
+			})),
 			options.version,
 		);
 		const plugins = new ObservedPlugins(

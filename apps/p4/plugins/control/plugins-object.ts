@@ -109,9 +109,11 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				more: (ctx) => plugins.more(ctx),
 				details: async (key) => detailsOf(view().rows(), key),
 				file: async ({ file, ...key }, ctx) => {
-					const read = await readPluginFile(locationOf(view().rows(), key), file, ctx);
-					if (file.kind === "topic" && read.kind === "none") throw invalid("args", NO_TOPIC);
-					return read;
+					const location = locationOf(view().rows(), key);
+					// A topic is one the plugin lists, checked before anything is read.
+					if (file.kind === "topic" && !(await pluginTopicNames(location)).includes(file.topic))
+						throw invalid("args", NO_TOPIC);
+					return readPluginFile(location, file, ctx);
 				},
 				topics: async ({ after, ...key }, ctx) => topicsOf(locationOf(view().rows(), key), after, ctx),
 			};

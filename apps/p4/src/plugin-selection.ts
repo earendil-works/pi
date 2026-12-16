@@ -32,14 +32,16 @@ import {
 
 /**
  * A plugin root as p4 configured it: its real path, where its plugins come from, whether it is required as a whole
- * (the shipped root, a test's tested root), and its layer when it is one of the two owner roots (the Pi's own, the
- * shared one every Pi of the machine loads: the Pi's own copy of a name shadows the shared one).
+ * (the shipped root, a test's tested root), its layer when it is one of the two owner roots (the Pi's own, the shared
+ * one every Pi of the machine loads: the Pi's own copy of a name shadows the shared one), and whether it is installed
+ * (a release's own plugins: changed only by an upgrade, which restarts, so its files are read once).
  */
 export type SelectionRoot = {
 	readonly path: string;
 	readonly origin: PluginOrigin;
 	readonly required: boolean;
 	readonly layer: OwnerLayer | undefined;
+	readonly installed?: true;
 };
 
 /** Which of the two owner roots: the Pi's own, or the shared one. */
@@ -86,6 +88,11 @@ export class PluginSelection {
 	readonly #p4Version: string;
 	/** Each folder's last readable name, by its root and real path: only the folders of the last judgement. */
 	#claims: ReadonlyMap<string, PluginName> = new Map();
+	/**
+	 * An installed root's plugins as read, by Chord's record of each: Chord lists an installed root once and keeps its
+	 * records, whose files change only by an upgrade (a restart), so they are read once; gone with the records.
+	 */
+	readonly #installedReads = new WeakMap<Plugin, InstalledRead>();
 
 	/** Over p4's configured `roots` (any order), with `p4Version` the shipped plugins' version. */
 	constructor(roots: readonly SelectionRoot[], p4Version: string) {
@@ -105,9 +112,16 @@ export class PluginSelection {
 		);
 		const locations = new Map<Plugin, PluginLocation>();
 		const candidates = await inTurns(discovery.plugins, async (plugin) => {
-			const location = await pluginLocation(plugin);
-			locations.set(plugin, location);
-			return this.#read(plugin, location, roots, context);
+			// A plugin under no configured root is someone's own, never taken for shipped.
+			const root = roots.find(({ path }) => path === plugin.root) ?? UNKNOWN_ROOT;
+			let read = root.installed === true ? this.#installedReads.get(plugin) : undefined;
+			if (read === undefined) {
+				const location = await pluginLocation(plugin);
+				read = { location, files: await this.#read(location, root, context) };
+				if (root.installed === true) this.#installedReads.set(plugin, read);
+			}
+			locations.set(plugin, read.location);
+			return { plugin, root, ...read.files, lastClaim: this.#claims.get(folderKey(plugin.root, plugin.dir)) };
 		});
 		const verdicts = judgeFolders(candidates);
 		const claims = new Map<string, PluginName>();
@@ -117,23 +131,14 @@ export class PluginSelection {
 		return { discovery, verdicts, rows: verdicts.map(rowOf), locations };
 	}
 
-	/** `plugin`'s files read at `location`: its manifest, its maker's name, its README's and CHANGELOG's presence. */
-	async #read(
-		plugin: Plugin,
-		location: PluginLocation,
-		roots: readonly SelectionRoot[],
-		context: Context,
-	): Promise<CandidateRead> {
-		// A plugin under no configured root is someone's own, never taken for shipped.
-		const root = roots.find(({ path }) => path === plugin.root) ?? UNKNOWN_ROOT;
+	/** The files read at `location` from `root`: its manifest, its maker's name, its README's and CHANGELOG's presence. */
+	async #read(location: PluginLocation, root: Pick<SelectionRoot, "origin">, context: Context): Promise<FilesRead> {
 		// One file at a time: a folder's reads hold one descriptor (`inTurns` bounds the folders).
 		const manifest = await readPluginFile(location, { kind: "manifest" }, context);
 		const maker = await readPluginFile(location, { kind: "maker" }, context);
 		const readme = await statPluginFile(location, { kind: "readme" }, context);
 		const changelog = await statPluginFile(location, { kind: "changelog" }, context);
 		return {
-			plugin,
-			root,
 			manifest:
 				manifest.kind === "text"
 					? readManifest(manifest.text, root.origin, this.#p4Version)
@@ -146,7 +151,6 @@ export class PluginSelection {
 					: maker.kind === "unshown" && maker.why === "too_large"
 						? MAKER_TOO_LARGE
 						: MISSING,
-			lastClaim: this.#claims.get(folderKey(plugin.root, plugin.dir)),
 			docs: { readme: readme.kind === "file", changelog: changelog.kind === "file" },
 		};
 	}
@@ -181,6 +185,12 @@ async function inTurns<T, R>(items: readonly T[], each: (item: T) => Promise<R>)
 	return answers;
 }
 
+/** A folder's files as read: what a candidate holds but its plugin, root and last claim. */
+type FilesRead = Pick<CandidateRead, "manifest" | "maker" | "docs">;
+
+/** An installed plugin as read once: where its files are, and what they hold. */
+type InstalledRead = { readonly location: PluginLocation; readonly files: FilesRead };
+
 /** No file there: one value. */
 const MISSING = { kind: "missing" } as const;
 
@@ -188,7 +198,7 @@ const MISSING = { kind: "missing" } as const;
 const MAKER_TOO_LARGE = { kind: "too_large" } as const;
 
 /** A root p4 didn't configure: someone's own, not required, no layer. */
-const UNKNOWN_ROOT: Pick<SelectionRoot, "origin" | "required" | "layer"> = {
+const UNKNOWN_ROOT: Omit<SelectionRoot, "path"> = {
 	origin: "yours",
 	required: false,
 	layer: undefined,

@@ -124,6 +124,7 @@ describe("the chip's status", () => {
 				kind: "failed",
 				count: 1,
 			},
+			"the failure first",
 		);
 		assert.deepEqual(pluginsStatus(MARKS, RUNNING), { kind: "failed", count: 3 });
 		assert.deepEqual(pluginsStatus({ ...MARKS, dirty: [ids.pluginPath("coding")] }, CLEAN), {
@@ -173,14 +174,19 @@ describe("a folder's row", () => {
 			kind: "refused",
 			reason: "plugin.json: version: missing",
 		});
-		assert.deepEqual(entryState(folder("r", "/own", refused), inputs), {
-			kind: "refused_running",
-			reason: "plugin.json: version: missing",
-		});
+		assert.deepEqual(
+			entryState(folder("r", "/own", refused), inputs),
+			{ kind: "refused_running", reason: "plugin.json: version: missing" },
+			"refused but still running while a kind runs it",
+		);
 	});
 
 	it("is shadowed, never borrowing the failures and marks of its winner of the same Chord name", () => {
-		assert.deepEqual(entryState(folder("a", "/shared", shadowed), inputs), { kind: "shadowed", by: shadowed.by });
+		assert.deepEqual(
+			entryState(folder("a", "/shared", shadowed), inputs),
+			{ kind: "shadowed", by: shadowed.by },
+			"a shadowed folder's own state",
+		);
 		assert.deepEqual(entryState(folder("a", "/own", { kind: "chosen" }), inputs), {
 			kind: "failed",
 			changedSince: true,
@@ -243,4 +249,16 @@ describe("a folder's row", () => {
 		});
 		assert.equal(rows[1]!.switch, null);
 	});
+});
+
+it("tells two single-file plugins of one root apart by Chord name: one running leaves the other refused", () => {
+	const row = {
+		...folder("bad", "/r", { kind: "refused", reason: "a plugin needs a folder with plugin.json" }),
+		dir: "/r",
+	};
+	const applied = { kinds: { server: [{ plugin: ids.pluginPath("good"), root: "/r", dir: "/r", name: null }] } };
+	assert.equal(
+		entryState(row, { marks: marks({}), failures: [], applied, owed: { plugins: {}, repositories: [] } }).kind,
+		"refused",
+	);
 });

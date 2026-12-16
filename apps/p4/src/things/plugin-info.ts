@@ -3,33 +3,35 @@
 
 import { arr, nul, obj, PluginName, Server, type Static, str, union } from "@earendil-works/p4/v1";
 // From its module: `/v1`'s index evaluates this file before its own export of the manifest's schemas.
-import { PluginOrigin } from "../api/v1/shared/plugin-manifest.ts";
+import { type PluginManifest, PluginOrigin } from "../api/v1/shared/plugin-manifest.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** A manifest's display fields, each bounded by the manifest's rules: what list rows carry (no `requires`, no `default`). */
-export const PluginManifestFields = obj({
+/** The display fields' schemas, shared by `PluginManifestFields` and `PluginInfoRow`. */
+const DISPLAY_FIELDS = {
 	name: PluginName,
 	version: str(),
 	title: str(),
 	description: str(),
 	icon: union([str(), nul()]),
-});
+};
+
+/** A manifest's display fields, each bounded by the manifest's rules: what list rows carry (no `requires`, no `default`). */
+export const PluginManifestFields = obj(DISPLAY_FIELDS);
 
 /** A manifest's display fields (see `PluginManifestFields`). */
 export type PluginManifestFields = Static<typeof PluginManifestFields>;
 
 /** What everyone may see of a plugin: its manifest's display fields and where it comes from. */
-export const PluginInfoRow = obj({
-	name: PluginName,
-	version: str(),
-	title: str(),
-	description: str(),
-	icon: union([str(), nul()]),
-	origin: PluginOrigin,
-});
+export const PluginInfoRow = obj({ ...DISPLAY_FIELDS, origin: PluginOrigin });
 
 /** What everyone may see of a plugin (see `PluginInfoRow`). */
 export type PluginInfoRow = Static<typeof PluginInfoRow>;
+
+/** `manifest`'s display fields (see `PluginManifestFields`): what a row or an answer carries of it. */
+export function manifestFields(manifest: PluginManifest): PluginManifestFields {
+	const { name, version, title, description, icon } = manifest;
+	return { name, version, title, description, icon };
+}
 
 /**
  * Plugin `name` as every signed-in person sees it (`null`: no chosen plugin of that name now). The add sheet's headings

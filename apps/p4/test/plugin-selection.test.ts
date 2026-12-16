@@ -21,6 +21,7 @@ import {
 	PluginSelection,
 	type SelectionRoot,
 } from "../src/plugin-selection.ts";
+import { collected } from "./until.ts";
 
 /** Chord's record of plugin `name` in `root` (a folder of its own unless `layout` says a file). */
 function chordPlugin(name: string, root: string, layout: "directory" | "file" = "directory"): Plugin {
@@ -331,6 +332,34 @@ describe("PluginSelection", () => {
 			syncBuiltinESMExports();
 		}
 		assert.ok(most <= 8, `at most eight descriptors at once, ${most} were`);
+	});
+
+	it("reads an installed root's plugins once, by Chord's record of each, and keeps nothing once the record is gone", async () => {
+		const root = join(scratch, "installed");
+		const roots: SelectionRoot[] = [
+			{ path: root, origin: "earendil", required: true, layer: undefined, installed: true },
+		];
+		const selection = new PluginSelection(roots, "9.9.9");
+		const shipped = JSON.stringify({ name: "pi.notes", title: "Notes", description: "x" });
+		const held = await (async () => {
+			const notes = await folder(root, "notes", shipped);
+			assert.equal((await selection.judge(discovery(notes), context)).rows[0]?.manifest?.title, "Notes");
+			// An upgrade changes an installed root's files, and restarts: until then its records are read once.
+			await writeFile(join(notes.dir, "plugin.json"), shipped.replace('"Notes"', '"Changed"'));
+			assert.equal(
+				(await selection.judge(discovery(notes), context)).rows[0]?.manifest?.title,
+				"Notes",
+				"read once",
+			);
+			const again = { ...notes };
+			assert.equal(
+				(await selection.judge(discovery(again), context)).rows[0]?.manifest?.title,
+				"Changed",
+				"another record is read",
+			);
+			return new WeakRef(notes);
+		})();
+		assert.equal(await collected([held]), true, "nothing kept for a record gone");
 	});
 
 	it("matches roots by real path: a root behind a link, one made later; a plugin under none is not shipped", async () => {

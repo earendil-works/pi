@@ -6,7 +6,14 @@
 // Otherwise a plugin fails now only while a running host reports it (a host that stopped reports nothing); failed wins
 // over changed. "Restart needed" means base files changed: only a restart loads them.
 
-import type { HostFailures, PluginMarks, PluginPath, PluginRow, RunningHost } from "@earendil-works/p4/v1";
+import {
+	type HostFailures,
+	manifestFields,
+	type PluginMarks,
+	type PluginPath,
+	type PluginRow,
+	type RunningHost,
+} from "@earendil-works/p4/v1";
 import type { AppliedIdentity, OwedState } from "@earendil-works/p4/v1/server";
 import type { FailingPlugin, PluginEntry, PluginEntryState, PluginState, PluginsStatus } from "./contract.ts";
 
@@ -23,32 +30,55 @@ export type EntryInputs = {
 
 /** A row's state by the one rule the Plugins page's rows use (see the file's head). */
 export function entryState(row: PluginRow, inputs: EntryInputs): PluginEntryState {
-	return stateOf(row, inputs, failingPlugins(inputs.failures), recordedFolders(inputs.applied));
+	return stateOf(row, inputs, lookupsOf(inputs));
 }
 
 /** The rows as the page lists them, each with its state, by Chord name then root. */
 export function entryRows(rows: readonly PluginRow[], inputs: EntryInputs): PluginEntry[] {
-	const failing = failingPlugins(inputs.failures);
-	const recorded = recordedFolders(inputs.applied);
+	const lookups = lookupsOf(inputs);
 	const off = new Set<string>();
 	for (const row of rows)
 		if (row.verdict.kind === "chosen" && row.manifest !== null && switchedOff(row)) off.add(row.manifest.name);
 	return rows
-		.map((row) => entryOf(row, stateOf(row, inputs, failing, recorded), off))
+		.map((row) => entryOf(row, stateOf(row, inputs, lookups), off))
 		.sort((a, b) => compare(a.plugin, b.plugin) || compare(a.root, b.root));
 }
 
-/** `row`'s state over the failing plugins and the folders some kind runs (see the file's head). */
-function stateOf(
-	row: PluginRow,
-	inputs: EntryInputs,
-	failing: ReadonlySet<PluginPath>,
-	recorded: ReadonlySet<string>,
-): PluginEntryState {
+/** The inputs as sets, made once for every row: the marks, the plugins failing now, the folders some kind runs. */
+type Lookups = {
+	readonly dirty: ReadonlySet<string>;
+	readonly install: ReadonlySet<string>;
+	readonly failing: ReadonlySet<PluginPath>;
+	readonly recorded: ReadonlySet<string>;
+};
+
+/** `inputs`' lookups (see `Lookups`). */
+function lookupsOf(inputs: EntryInputs): Lookups {
+	const recorded = new Set<string>();
+	for (const kind of Object.values(inputs.applied.kinds))
+		for (const { plugin, root, dir } of kind) recorded.add(runKey(plugin, root, dir));
+	return {
+		dirty: new Set(inputs.marks.dirty),
+		install: new Set(inputs.marks.install),
+		failing: failingPlugins(inputs.failures),
+		recorded,
+	};
+}
+
+/**
+ * A folder as some kind runs it: its Chord name, root and real path (single-file plugins of one root share the root
+ * as their folder, told apart by their Chord names).
+ */
+function runKey(plugin: string, root: string, dir: string): string {
+	return `${plugin}\0${root}\0${dir}`;
+}
+
+/** `row`'s state over `lookups` (see the file's head). */
+function stateOf(row: PluginRow, inputs: EntryInputs, lookups: Lookups): PluginEntryState {
 	switch (row.verdict.kind) {
 		case "refused":
 			return {
-				kind: recorded.has(folderKey(row.root, row.dir)) ? "refused_running" : "refused",
+				kind: lookups.recorded.has(runKey(row.plugin, row.root, row.dir)) ? "refused_running" : "refused",
 				reason: row.verdict.reason,
 			};
 		case "shadowed":
@@ -58,7 +88,7 @@ function stateOf(
 			if (owed === "off") return OFF_PENDING;
 			if (switchedOff(row)) return OFF;
 			if (owed === "on") return ON_PENDING;
-			return pluginState(row.plugin, inputs.marks, failing);
+			return stateIn(row.plugin, lookups.install, lookups.dirty, lookups.failing);
 		}
 	}
 }
@@ -73,18 +103,6 @@ export function switchedOff(row: PluginRow): boolean {
 	return row.switch !== null && row.switch.kind !== "required" && !row.switch.on;
 }
 
-/** The folders some host kind runs, each as `folderKey`. */
-function recordedFolders(applied: AppliedIdentity): ReadonlySet<string> {
-	const folders = new Set<string>();
-	for (const kind of Object.values(applied.kinds)) for (const { root, dir } of kind) folders.add(folderKey(root, dir));
-	return folders;
-}
-
-/** A folder as one key: its root's and its own real path. */
-function folderKey(root: string, dir: string): string {
-	return `${root}\0${dir}`;
-}
-
 /**
  * `row` as the page lists it, in `state`: its manifest's display fields, how many warnings, how many of its
  * requirements are among the plugins switched `off`, its switch.
@@ -96,16 +114,7 @@ function entryOf(row: PluginRow, state: PluginEntryState, off: ReadonlySet<strin
 		root: row.root,
 		origin: row.origin,
 		rootRequired: row.rootRequired,
-		manifest:
-			manifest === null
-				? null
-				: {
-						name: manifest.name,
-						version: manifest.version,
-						title: manifest.title,
-						description: manifest.description,
-						icon: manifest.icon,
-					},
+		manifest: manifest === null ? null : manifestFields(manifest),
 		warnings: row.warnings.length,
 		needs: manifest === null ? 0 : manifest.requires.filter((name) => off.has(name)).length,
 		state,
@@ -125,10 +134,20 @@ export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<P
  * `failingPlugins`), `changedSince` when it is also dirty; changed (`marks.dirty`); loaded.
  */
 export function pluginState(plugin: PluginPath, marks: PluginMarks, failing: ReadonlySet<PluginPath>): PluginState {
-	if (marks.install.includes(plugin)) return NEEDS_INSTALL;
-	const dirty = marks.dirty.includes(plugin);
-	if (failing.has(plugin)) return dirty ? FAILED_CHANGED : FAILED;
-	return dirty ? CHANGED : LOADED;
+	return stateIn(plugin, new Set(marks.install), new Set(marks.dirty), failing);
+}
+
+/** `pluginState` over the marks as sets. */
+function stateIn(
+	plugin: PluginPath,
+	install: ReadonlySet<string>,
+	dirty: ReadonlySet<string>,
+	failing: ReadonlySet<PluginPath>,
+): PluginState {
+	if (install.has(plugin)) return NEEDS_INSTALL;
+	const changed = dirty.has(plugin);
+	if (failing.has(plugin)) return changed ? FAILED_CHANGED : FAILED;
+	return changed ? CHANGED : LOADED;
 }
 
 // One object per state, so a row whose state stays keeps its value.

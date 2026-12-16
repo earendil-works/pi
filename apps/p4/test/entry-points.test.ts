@@ -268,6 +268,7 @@ describe("the entry points", () => {
 			"kindOfAgent",
 			"lastName",
 			"lastSeparator",
+			"manifestFields",
 			"marked",
 			"matches",
 			"matchesWords",
