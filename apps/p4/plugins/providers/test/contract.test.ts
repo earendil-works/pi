@@ -3,7 +3,7 @@
 // ticks (`info`, `models`, `modelsRefreshedAt` and `promptCache` plain; Use for agents giving `authorize`, Manage for
 // people giving `signInAgain`, `refreshModels` and `setPromptCache`), its own plain `source` and `problem`, and its
 // configuration (Configure, Admin's for all, giving `config`, `model` and the setters; Sign in, Admin's for people,
-// giving `signInAt`), at version 8, made by people with the make input `{ attempt? }`. Version 5 of the interface
+// giving `signInAt`), at version 9, made by people with the make input `{ attempt? }`. Version 5 of the interface
 // loads with its mapping of version 4's `authorize` arguments. The compatible kind has the same members and ticks. The provider and sign-in ids have their
 // own brands, so another plugin's id of the same noun (backup's device id) never passes for one of them.
 
@@ -36,7 +36,7 @@ describe("the built-in kinds", () => {
 		for (const Kind of BUILT_IN_MODEL_PROVIDERS) {
 			assert.equal(Kind.info.interface?.name, ModelProviderV5.name);
 			assert.equal(Kind.info.interface?.version, 5);
-			assert.equal(Kind.contract.version, 8);
+			assert.equal(Kind.contract.version, 9);
 			assert.deepEqual(Kind.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
 			const face = memberNames(ModelProviderV5.contract);
 			const own = memberNames(Kind.contract);
@@ -79,7 +79,7 @@ describe("the built-in kinds", () => {
 		const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 		assert.equal(CompatibleKind.name, "pi.providers.compatible");
 		assert.equal(CompatibleKind.info.interface?.version, 5);
-		assert.equal(CompatibleKind.contract.version, 1);
+		assert.equal(CompatibleKind.contract.version, 2);
 		const own = memberNames(CompatibleKind.contract);
 		const builtIn = memberNames(Anthropic.contract);
 		assert.deepEqual(

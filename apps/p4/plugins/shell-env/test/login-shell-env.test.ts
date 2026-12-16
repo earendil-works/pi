@@ -24,7 +24,6 @@ import {
 	registryValues,
 	runShell,
 	type ShellSetup,
-	shellValues,
 	systemShellSetup,
 	zshSourced,
 } from "../login-shell-env.ts";
@@ -113,16 +112,6 @@ describe("a login shell's read", () => {
 		assert.equal(shell.runs.length, 1, "no version asked");
 		assert.ok(read.kind === "shell" && read.values.get("OPENAI_API_KEY") === "sk-one");
 		assert.ok(read.files.includes("/Users/ann/.bash_profile") && read.files.includes("/Users/ann/.bashrc"));
-	});
-
-	it("reads values alone untraced, whatever the shell: no source trace, no command trace", async () => {
-		for (const path of ["/bin/zsh", "/opt/homebrew/bin/bash"]) {
-			const shell = standIn(() => printed({ OPENAI_API_KEY: "sk-one", OTHER: "x" }));
-			const values = await shellValues(ASKED, mac(path, shell.run));
-			assert.deepEqual([...values], [["OPENAI_API_KEY", "sk-one"]]);
-			assert.deepEqual(shell.runs[0]?.args.slice(0, 3), ["-l", "-i", "-c"], `${path}: no trace option`);
-			assert.equal(shell.runs[0]?.ps4, undefined);
-		}
 	});
 
 	it("watches fish's files, which it doesn't trace, never Linux's session environment: a login shell doesn't read it", async () => {

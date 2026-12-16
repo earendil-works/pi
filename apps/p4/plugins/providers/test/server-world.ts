@@ -25,14 +25,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	type Attempt,
-	type AttemptId,
-	CredentialSignIn,
-	type FlowName,
-	flowOf,
-	type LoginSource,
-} from "@earendil-works/p4/v1/auth";
+import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
 import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore, within } from "@earendil-works/p4/v1/testing";
@@ -226,19 +219,17 @@ export async function holdProviderSignIn(
 		person = ids.person("test-provider"),
 		flow,
 		credential,
-		source,
 		provider,
 		providerType,
 	}: Omit<ProviderSignIn, "attempt" | "person"> & {
 		readonly person?: Person["person"];
 		readonly credential: Credential;
-		readonly source?: LoginSource;
 	},
 	ctx: Context,
 ): Promise<ProviderSignIn> {
 	const signIns = await host.get(CredentialSignIns, { person }, ctx);
 	try {
-		const attempt = await signIns.hold({ flow, credential, source }, ctx);
+		const attempt = await signIns.hold({ flow, credential }, ctx);
 		return { provider, providerType, person, flow, attempt };
 	} finally {
 		signIns.release();

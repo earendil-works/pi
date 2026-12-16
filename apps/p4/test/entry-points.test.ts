@@ -412,7 +412,6 @@ describe("the entry points", () => {
 			"crossed",
 			"crossedReport",
 			"defineConfigFile",
-			"findEnvKeys",
 			"forgetHostKey",
 			"getBuiltinModelDataGeneratedAt",
 			"givesTo",

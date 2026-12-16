@@ -8,8 +8,8 @@
 // account's current revision of the model is checked before the store resolves the key under the configuration
 // revision the model was composed from, and again after, so a request never pairs one configuration's definition with
 // another's auth. A holder of version 4 (`authorize({})`) is answered only while the provider has no configuration:
-// exactly today's request. A provider whose key or a header is an owner's value, or whose key follows a variable,
-// takes owners' configuration changes only (`OwnerAccess`, checked again by the store).
+// exactly today's request. A provider whose key or a header is an owner's value takes owners' configuration changes
+// only (`OwnerAccess`, checked again by the store).
 
 import {
 	type Caller,
@@ -38,6 +38,7 @@ import {
 	type HeaderShown,
 	type LoginSourceInfo,
 	type LoginSourceInfoV7,
+	type LoginSourceInfoV8,
 	type ModelCatalog,
 	type ModelId,
 	type ModelProviderInfo,
@@ -111,7 +112,9 @@ export function serveBuiltInKind(
 			await (await ctx.get(ModelProviderStore, {})).remove({ provider }, ctx);
 		},
 		// Versions 2 to 7 knew a stored key and a variable's: a key from an owner's value or none shows as stored.
+		// Version 8 also knew the login import's variable: today's sources are among its own.
 		accepts: {
+			8: { state: { source: sourceV8 } },
 			2: { state: { source: sourceV7 } },
 			3: { state: { source: sourceV7 } },
 			4: { state: { source: sourceV7 } },
@@ -153,7 +156,7 @@ function providerMembers(
 		// Read whole: a model list shows every model of its provider.
 		models: self.list("models", account.rows).value,
 		// A thing whose row is gone (removed with it a moment ago) has no source left: its stored one.
-		source: self.derive([row, store.notFollowed], ([{ rows }, notFollowed]) => sourceInfo(rows[0], notFollowed)),
+		source: self.derive([row], ([{ rows }]) => sourceInfo(rows[0])),
 		// The last request's problem while the configuration it met is the one now.
 		problem: self.derive([store.problems, setup], ([problems, now]): RequestProblem => {
 			const found = Object.hasOwn(problems, provider) ? problems[provider] : undefined;
@@ -276,12 +279,19 @@ export function serveCompatibleKind(host: FacetHost<P4Principal>): void {
 		deleted: async (provider, ctx) => {
 			await (await ctx.get(ModelProviderStore, {})).remove({ provider }, ctx);
 		},
+		// Version 1 also knew the login import's variable: today's sources are among its own.
+		accepts: { 1: { state: { source: sourceV8 } } },
 	});
 }
 
 /** `source` as versions 2 to 7 show it: a key from an owner's value, or none, as stored. */
 function sourceV7(source: LoginSourceInfo): LoginSourceInfoV7 {
-	return source.kind === "stored" || source.kind === "env" ? source : STORED_INFO;
+	return source.kind === "stored" ? source : STORED_INFO;
+}
+
+/** `source` as version 8 shows it: the same (it knew every source there is now). */
+function sourceV8(source: LoginSourceInfo): LoginSourceInfoV8 {
+	return source;
 }
 
 /** A stored key, as everyone let in sees it. */
@@ -327,21 +337,18 @@ function revisionOf(setup: EffectiveSetup) {
 
 /**
  * Where `row`'s key comes from as everyone let in sees it: an owner's key value with the variables it reads and whether
- * it runs a command (never its text), none, or the stored credential with a variable's followed now (none of
- * `notFollowed`). A thing whose row is gone (removed with it a moment ago) has its stored one.
+ * it runs a command (never its text), none, or the stored credential. A thing whose row is gone (removed with it a
+ * moment ago) has its stored one.
  */
-function sourceInfo(row: ModelProviderRow | undefined, notFollowed: readonly string[]): LoginSourceInfo {
+function sourceInfo(row: ModelProviderRow | undefined): LoginSourceInfo {
 	if (row === undefined) return STORED_INFO;
 	switch (row.keyFrom) {
 		case "config-value":
 			return { kind: "config-value", where: "app", variables: row.keyVariables, command: row.keyCommand };
 		case "none":
 			return { kind: "none" };
-		case "secret": {
-			const { source } = row;
-			if (source.kind !== "env") return source;
-			return { ...source, followed: !notFollowed.includes(source.variable) };
-		}
+		case "secret":
+			return STORED_INFO;
 	}
 }
 

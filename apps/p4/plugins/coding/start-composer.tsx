@@ -41,7 +41,6 @@ import {
 	PiMark,
 	plugin,
 	useAction,
-	useComponent,
 	useHeld,
 	useLinks,
 	useMessages,
@@ -49,7 +48,6 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
 import {
 	ModelCommands,
 	ModelPicker,
@@ -208,7 +206,6 @@ export function StartComposerImpl(props: StartComposerProps) {
 /** The start composer at `place` (see `StartComposerImpl`). */
 function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const { t } = useMessages(messages);
-	const Import = useComponent(ImportLogins);
 	// The places Where offers: at or below the rail's root; outside the app (a project's view drawn alone), at or
 	// below the screen's place.
 	const root = useRailRoot() ?? place;
@@ -425,7 +422,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 						</div>
 						{askedModel ? (
 							<div className={styles.startLogin} data-coding-start-login="">
-								<FirstLogin importButton={Import === undefined ? undefined : <Import />} workspace={where} />
+								<FirstLogin workspace={where} />
 							</div>
 						) : null}
 						<Composer

@@ -180,8 +180,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an attempt is adopted once",
 		file: `${A}/credential-sign-ins.ts`,
-		find: "drop(id);\n\t\t\t\t\t\tconst { source } = found;",
-		replace: "const { source } = found;",
+		find: "drop(id);\n\t\t\t\t\t\treturn { flow: found.flow, thing: found.thing, credential: found.credential };",
+		replace: "return { flow: found.flow, thing: found.thing, credential: found.credential };",
 		tests: [`${P}/test/model-provider.test.ts`],
 	},
 	{

@@ -1,6 +1,6 @@
 // The home app (target §21, "Home"): a global app, the install's default, drawing home as a launcher. At the top, the
 // reader welcomed by their initial and name. Then "Set up this Pi", the owner's setup cards while they apply, each in a
-// box: Models (`FirstLogin` with the login import's button), Radius (`RadiusSetup`; without the Radius plugin, the
+// box: Models (`FirstLogin`), Radius (`RadiusSetup`; without the Radius plugin, the
 // About Radius card at the end instead), restoring a new Pi from a backup (`RestoreBackup`) and a new Pi's machines
 // (`MachinesCard`). A box whose card draws nothing hides, the group once none draws. And "Apps": the chrome's
 // `AppTiles`, every listed app as a list, so new apps show up by themselves; for an owner below the setup
@@ -21,7 +21,6 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
 import { AppTiles, PersonInitial } from "@earendil-works/p4/v1/web/chrome";
-import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
 import { RadiusSetup } from "@earendil-works/p4/v1/web/radius";
 import { FirstLogin } from "@earendil-works/p4/v1/web/sessions";
 import { useState } from "react";
@@ -52,7 +51,6 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 	const me = useMe();
 	const Initial = useComponent(PersonInitial);
 	const Tiles = useComponent(AppTiles);
-	const Import = useComponent(ImportLogins);
 	const Restore = useComponent(RestoreBackup);
 	const Radius = useComponent(RadiusSetup);
 	const held = useWorkspace(PI_WORKSPACE, INFO);
@@ -96,13 +94,7 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 					{/* The first-login ask, kept once a model works (the providers listed, each with Disconnect, and the ways in
 					    to add more), for a reader present in Pi (a guest of a workspace below has none: Pi isn't theirs). */}
 					<div className={styles.box}>
-						{info?.present === true ? (
-							<FirstLogin
-								importButton={Import === undefined ? undefined : <Import />}
-								keep
-								workspace={info.workspace}
-							/>
-						) : null}
+						{info?.present === true ? <FirstLogin keep workspace={info.workspace} /> : null}
 					</div>
 					<div className={styles.box}>{Radius === undefined ? null : <Radius />}</div>
 					<div className={styles.box}>{Restore === undefined ? null : <Restore />}</div>

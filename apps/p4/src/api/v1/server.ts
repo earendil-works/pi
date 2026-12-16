@@ -81,9 +81,6 @@ export {
 } from "@earendil-works/chord/workers/child";
 // Durable's and pi-ai's roots whole, tied to the versions p4 pins.
 export * from "@earendil-works/pi-ai";
-// pi-ai's names of the server's variables holding a provider's API key (`findEnvKeys`), for the login import's
-// server facet.
-export { findEnvKeys } from "@earendil-works/pi-ai/compat";
 // When pi-ai's built-in model data was generated, read from its manifest alone (no provider loaded): a remote catalog
 // is used only when it is newer.
 export { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/model-data-generated-at";

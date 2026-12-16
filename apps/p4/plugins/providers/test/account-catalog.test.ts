@@ -120,10 +120,10 @@ async function signedInAgainDuringFetch(t: TestContext, ids: readonly string[], 
 	});
 }
 
-/** A new login of model provider `provider` at `providerType` with API key `key`, following `variable` when given. */
-async function signIn(provider: ProviderId, providerType: string, key: string, variable?: string) {
+/** A new login of model provider `provider` at `providerType` with API key `key`. */
+async function signIn(provider: ProviderId, providerType: string, key: string) {
 	const store = await s!.host.get(ModelProviderStore, {}, context);
-	await store.create(await held(provider, providerType, key, variable), context);
+	await store.create(await held(provider, providerType, key), context);
 }
 
 /** Model provider `provider` at `providerType` signs in again, with API key `key`. */
@@ -132,8 +132,8 @@ async function signInAgain(provider: ProviderId, providerType: string, key: stri
 	await store.replace(await held(provider, providerType, key), context);
 }
 
-/** A finished sign-in of model provider `provider` at `providerType` with API key `key` (following `variable`). */
-function held(provider: ProviderId, providerType: string, key: string, variable?: string) {
+/** A finished sign-in of model provider `provider` at `providerType` with API key `key`. */
+function held(provider: ProviderId, providerType: string, key: string) {
 	return holdProviderSignIn(
 		s!.host,
 		{
@@ -141,7 +141,6 @@ function held(provider: ProviderId, providerType: string, key: string, variable?
 			providerType: own.providerType(providerType),
 			flow: flowOf(builtInKindOf(providerType)!),
 			credential: { type: "api_key", key },
-			...(variable === undefined ? {} : { source: { kind: "env" as const, variable } }),
 		},
 		context,
 	);
@@ -262,21 +261,6 @@ describe("a Radius login", () => {
 });
 
 describe("when a login's list is fetched again", () => {
-	it("fetches at once with a followed variable's new key", async () => {
-		const ids = await started();
-		stand.answer = byKey(ids);
-		const thing = await s!.thing();
-		await signIn(thing, "openrouter", "k", "OPENROUTER_API_KEY");
-		await accountModelsOf(s!, thing, "openrouter", (rows) => rows.length === 2);
-		const store = await s!.host.get(ModelProviderStore, {}, context);
-		assert.deepEqual(await store.keyChanged({ variable: "OPENROUTER_API_KEY", key: "k2" }, context), {
-			changed: true,
-			failed: false,
-		});
-		const rows = await accountModelsOf(s!, thing, "openrouter", (rows) => rows.length === 1);
-		assert.deepEqual(idsOf(rows), [ids[2]]);
-	});
-
 	it("fetches at once when OpenRouter's pi.dev catalog is another than the one its list was built from", async () => {
 		const ids = await started({ modelCatalogOrigin: stand.origin });
 		const fresh = { ...(await definitionOf(ids[0]!)), id: "x/new", name: "x/new" };

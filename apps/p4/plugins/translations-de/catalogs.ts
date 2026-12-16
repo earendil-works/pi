@@ -13,7 +13,6 @@ import { catalog as harness } from "./catalogs/harness.ts";
 import { catalog as home } from "./catalogs/home.ts";
 import { catalog as htmlWidgets } from "./catalogs/html-widgets.ts";
 import { catalog as layout } from "./catalogs/layout.ts";
-import { catalog as loginImport } from "./catalogs/login-import.ts";
 import { catalog as documents } from "./catalogs/markdown-documents.ts";
 import { catalog as mcp } from "./catalogs/mcp.ts";
 import { catalog as mentions } from "./catalogs/mentions.ts";
@@ -48,7 +47,6 @@ export const catalogs = [
 	harness,
 	home,
 	layout,
-	loginImport,
 	mcp,
 	mentions,
 	htmlWidgets,

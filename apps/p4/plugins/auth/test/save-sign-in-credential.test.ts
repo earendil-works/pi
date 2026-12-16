@@ -22,13 +22,12 @@ import {
 	type SignInDestination,
 	saveSignInCredential,
 } from "../contract.server.ts";
-import { flowOf, type LoginSource } from "../contract.ts";
+import { flowOf } from "../contract.ts";
 import { authPlugin } from "../plugin.ts";
 import authServer from "../server.ts";
 
 const FLOW = flowOf(Board);
 const GRANT = { access: "offline-é", account: "Test account" };
-const SOURCE: LoginSource = { kind: "env", variable: "TEST_CREDENTIAL" };
 const SECRETS_OWNER = ids.plugin("pi.secrets");
 
 const flow = defineFacet((_host, self) =>
@@ -111,10 +110,10 @@ describe("saving a sign-in credential for a Thing", () => {
 		}, context);
 	});
 
-	it("requires an unbound destination mode for a server hold and preserves the prepared bytes, source and metadata", async () => {
+	it("requires an unbound destination mode for a server hold and preserves the prepared bytes and metadata", async () => {
 		await vault!.w.host.root(async (ctx) => {
 			const signIns = await ctx.get(CredentialSignIns, { person });
-			const attempt = await signIns.hold({ flow: FLOW, credential: GRANT, source: SOURCE }, ctx);
+			const attempt = await signIns.hold({ flow: FLOW, credential: GRANT }, ctx);
 			const destination = { person, attempt, flow: FLOW, thing };
 			await refused(
 				saveSignInCredential({ ...destination, binding: "thing" }, unexpected, ctx),
@@ -131,7 +130,7 @@ describe("saving a sign-in credential for a Thing", () => {
 				},
 				ctx,
 			);
-			assert.deepEqual(saved, { token: saved.token, metadata: { account: GRANT.account }, source: SOURCE });
+			assert.deepEqual(saved, { token: saved.token, metadata: { account: GRANT.account } });
 			const secrets = await ctx.get(Secrets, {});
 			const text = await withSecret(
 				secrets,

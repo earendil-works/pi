@@ -33,8 +33,6 @@ import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
 
-/** Where a model provider's credential comes from: stored, or a key the server follows from the login shell. */
-export { LoginSource } from "@earendil-works/p4/v1/auth";
 export { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
@@ -125,8 +123,8 @@ export const SignInMethod = oneOf("api_key", "oauth");
 export type SignInMethod = Static<typeof SignInMethod>;
 
 /**
- * Version 7's sources: `LoginSource`, and for a key from a variable whether the server follows it now. Kept for its
- * history (versions 2 to 7 of the built-in kinds).
+ * Version 7's sources: stored, or a key the login import followed from a variable, and whether the server followed it
+ * then. Kept for its history (versions 2 to 7 of the built-in kinds).
  */
 const LoginSourceInfoV7 = union([
 	obj({ kind: lit("stored") }),
@@ -139,15 +137,26 @@ const LoginSourceInfoV7 = union([
 const LoginSourceInfoV3 = union([LoginSourceInfoV7, obj({ kind: lit("radius") })]);
 
 /**
+ * Version 8's sources (the built-in kinds', and the compatible kind's version 1): also a variable of the login shell
+ * the login import copied (`env`). Kept for their history.
+ */
+const LoginSourceInfoV8 = union([
+	obj({ kind: lit("stored") }),
+	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
+	obj({ kind: lit("config-value"), where: oneOf("file", "app"), variables: arr(str()), command: bool() }),
+	obj({ kind: lit("none") }),
+]);
+
+/** Version 8's sources (see `LoginSourceInfoV8`). */
+export type LoginSourceInfoV8 = Static<typeof LoginSourceInfoV8>;
+
+/**
  * Where a model provider's key comes from, as everyone let in on it sees it, never a value or a command's text: stored
- * (a sign-in in Secrets), a variable of the login shell the login import copies (`env`; `followed` false: its watch
- * failed, so changes there are not picked up until the shell environment plugin starts again, the login keeping its
- * last key), an owner's key value (`config-value`, `where` `app`; a file's, `file`: the variables it reads and whether
- * it runs a command), or none (it needs a sign-in).
+ * (a sign-in in Secrets), an owner's key value (`config-value`, `where` `app`; a file's, `file`: the variables it reads
+ * and whether it runs a command), or none (it needs a sign-in).
  */
 export const LoginSourceInfo = union([
 	obj({ kind: lit("stored") }),
-	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
 	obj({ kind: lit("config-value"), where: oneOf("file", "app"), variables: arr(str()), command: bool() }),
 	obj({ kind: lit("none") }),
 ]);
@@ -510,7 +519,8 @@ const ModelProviderInputV3 = obj({ attempt: opt(AttemptId), source: opt(lit("rad
  * reloads); version 6 implements `ModelProviderV3` (`modelsRefreshedAt`, `refreshModels`); version 7 implements
  * `ModelProviderV4` (`promptCache`, `setPromptCache`); version 8 implements `ModelProviderV5` (a request bound to its
  * model's definition) and is configurable (`CONFIG_STATE`: Configure and Sign in, the key's source with owners' key
- * values and none, the last request's `problem`), its make's sign-in optional for a provider kept from a file.
+ * values and none, the last request's `problem`), its make's sign-in optional for a provider kept from a file; version
+ * 9 drops the login import's `env` source (no login follows a variable).
  */
 export function builtInModelProvider(providerType: string) {
 	return providersPlugin
@@ -523,7 +533,7 @@ export function builtInModelProvider(providerType: string) {
 			ticks: {},
 			input: ModelProviderInput,
 		})
-		.evolve((e) => e.addState("source", LoginSourceInfo))
+		.evolve((e) => e.addState("source", LoginSourceInfoV8))
 		.evolve((e) => e.state("source", LoginSourceInfoV3), { input: ModelProviderInputV3 })
 		.evolve((e) => e.state("source", LoginSourceInfoV7), { input: ModelProviderInput })
 		.evolve((e) => e, { implements: ModelProviderV2 })
@@ -532,7 +542,7 @@ export function builtInModelProvider(providerType: string) {
 		.evolve(
 			(e) =>
 				e
-					.state("source", LoginSourceInfo)
+					.state("source", LoginSourceInfoV8)
 					.addState("problem", RequestProblem)
 					.addState("config", CONFIG_STATE.config)
 					.addMethod("model", obj({ model: ModelId }), ModelView)
@@ -545,7 +555,8 @@ export function builtInModelProvider(providerType: string) {
 					.addTick("configure", CONFIG_TICKS.configure)
 					.addTick("signIn", { label: CONFIG_TICKS.signIn.label, gives: CONFIG_TICKS.signIn.gives }),
 			{ implements: ModelProviderV5, input: ModelProviderInputV8, for: CONFIG_FOR },
-		);
+		)
+		.evolve((e) => e.state("source", LoginSourceInfo));
 }
 
 /** One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test). */
@@ -559,20 +570,23 @@ export const BUILT_IN_MODEL_PROVIDERS = BUILT_IN_PROVIDERS.map(({ providerType }
  * (no catalog), its key a typed one in Secrets or an owner's key value (a local server takes any key). Configurable as
  * the built-in kinds are (`CONFIG_STATE`); who sees its address: Configure only. A person makes one with its
  * connection (`api`, `baseUrl`, an http(s) address checked on the server) and a finished sign-in of its own flow (one
- * method, a typed key); one kept from a file (ERNDL-1422, planned) passes neither.
+ * method, a typed key); one kept from a file (ERNDL-1422, planned) passes neither. Version 2 drops the login import's
+ * `env` source, as the built-in kinds' version 9.
  */
-export const CompatibleKind = providersPlugin.thing("compatible", {
-	implements: ModelProviderV5,
-	version: 1,
-	make: { atLeast: editor, for: "people" },
-	state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
-	methods: CONFIG_METHODS,
-	ticks: CONFIG_TICKS,
-	input: obj({
-		connection: opt(obj({ api: CompatibleApi, baseUrl: str({ min: 1, max: 2000 }) })),
-		attempt: opt(AttemptId),
-	}),
-});
+export const CompatibleKind = providersPlugin
+	.thing("compatible", {
+		implements: ModelProviderV5,
+		version: 1,
+		make: { atLeast: editor, for: "people" },
+		state: { source: LoginSourceInfoV8, problem: RequestProblem, ...CONFIG_STATE },
+		methods: CONFIG_METHODS,
+		ticks: CONFIG_TICKS,
+		input: obj({
+			connection: opt(obj({ api: CompatibleApi, baseUrl: str({ min: 1, max: 2000 }) })),
+			attempt: opt(AttemptId),
+		}),
+	})
+	.evolve((e) => e.state("source", LoginSourceInfo));
 
 /**
  * The model provider kind of pi-ai's built-in provider `providerType` (its entry of `BUILT_IN_MODEL_PROVIDERS`, named
