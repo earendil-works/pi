@@ -1,4 +1,5 @@
-// `pi.control.agent-plugins { session }` on the server: a session's agents' apply and restart, held by its worker only.
+// `pi.control.agent-plugins { session }` on the server: a session's agents' apply, restart and config report, held by
+// its worker only.
 // Each call asks whether the session's agents hold Work on This device, the server's machine: the power of a shell
 // there, where `p4 apply` and `p4 restart` run. Asked at the call, so a role taken back refuses the next call.
 
@@ -54,6 +55,13 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 				restart: async (_args, ctx) => {
 					await mayControl(ctx);
 					return restartSupervised(runtime.value, NO_SUPERVISOR, ctx);
+				},
+				config: async ({ check }, ctx) => {
+					await mayControl(ctx);
+					const { config } = runtime.value;
+					const report =
+						check === true ? await config.check(ctx) : { files: await config.reports(ctx), checked: false };
+					return { files: [...report.files], checked: report.checked };
 				},
 			};
 		},

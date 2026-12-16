@@ -21,7 +21,7 @@ after 1, 2, 4, 8 and 16 s, then it gives up), the
 | `src/` | What |
 | --- | --- |
 | `start-check.ts` | whether a restart would start: a checkout's lockfile installed, the built files its bases load not older than their sources, its server's and workers' entries loading (`ServerRuntime.startCheck`) |
-| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `restore`) |
+| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `config`, `restore`) |
 | `stall-watch.ts` | `p4 server`'s watch on its own event loop: a check 5 s late or more is logged |
 | `local-socket.ts`, `local-pipe.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`); on Windows each a named pipe whose holder proves itself (`local-pipe.ts`) |
 | `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, the config folder's and plugin roots' checks (`checkConfigDir`, `checkPluginRoots`), the port a Pi picked (`<data>/port.json`), `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |

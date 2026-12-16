@@ -1,4 +1,4 @@
-// The control plugin on a session's worker: the agents' apply and restart tools (target §6).
+// The control plugin on a session's worker: the agents' apply, restart and config tools (target §6).
 // Each call holds `pi.control.agent-plugins { session }` for its call scope, which asks at the call whether the
 // session's agents hold Work on This device. When the object answering `apply` was replaced before it returned (a
 // reload of the server facet), the answer says only that: a rollout that already started continues, one still queued
@@ -8,11 +8,15 @@
 // refused with each problem and what to run, and the server keeps running.
 
 import {
+	bool,
+	configReportLines,
 	contribute,
 	defineFacet,
 	isChordError,
+	type JsonValue,
 	lit,
 	obj,
+	opt,
 	type SessionId,
 	type Static,
 	sleep,
@@ -20,10 +24,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { answered, defineTool, HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
-import { type AgentApplied, AgentPlugins, APPLIED } from "./agent-contract.ts";
+import { type AgentApplied, AgentConfig, AgentPlugins, APPLIED } from "./agent-contract.ts";
 import { applyAnswer, restartedText } from "./answer.ts";
 import { controlPlugin } from "./plugin.ts";
-import { APPLY_TOOL, CONTROL_TOOLS, RESTART_TOOL } from "./tool-names.ts";
+import { APPLY_TOOL, CONFIG_TOOL, CONTROL_TOOLS, RESTART_TOOL } from "./tool-names.ts";
 
 /** The memo a restart keeps before it asks: when the server it asked started. */
 const RESTART_FROM = "pi.control.restart-from";
@@ -58,10 +62,11 @@ export default defineFacet((host) => {
 				namespace: {
 					name: CONTROL_TOOLS,
 					description:
-						"Apply your edits of Pi's plugins (their files on the server's machine) and restart the server for " +
-						"edits of its own code; both need Work on This device.",
+						"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
+						"edits of its own code, and read its config files (why a value is what it is); each needs Work on " +
+						"This device.",
 				},
-				tools: [applyTool(session), restartTool(session)],
+				tools: [applyTool(session), restartTool(session), configTool(session)],
 			}),
 		]);
 	});
@@ -161,6 +166,38 @@ function restartTool(session: SessionId) {
 			throw new Error(
 				"control: the server took the restart but has not restarted within 2 minutes: ask a person to look at it",
 			);
+		},
+	});
+}
+
+/**
+ * `config`: the server's config files as `p4 config` prints them: each layer's sources (the device policy's, the Pi's
+ * own), the parts they may show, problems, and each owner's entries; with `check` everything read again first and the
+ * owners' reports waited for. Nothing of a credential is in it.
+ */
+function configTool(session: SessionId) {
+	return defineTool({
+		name: CONFIG_TOOL,
+		description:
+			"Reads the server's config files (pi.json, mcp.json, models.json, keybindings.json and the plugins' own), as " +
+			"`p4 config` prints them: per file its layers (device policy, this Pi), where each source's chain of links " +
+			"ends, the values its file lets show (others as `(set)`), its problems (a file that doesn't parse, an owner " +
+			"or mode refused), and each owner's entries (applied, not applied, waiting, held, next start) with why. " +
+			"Answers why a setting is what it is (`bash` off: the coding tools' entry). `check: true` reads every file " +
+			"again first and waits for every owner's report (`checked` false when one didn't come). Values that may be " +
+			"secret are never shown. Needs Work on This device.",
+		parameters: obj({ check: opt(bool()) }),
+		structuredOutputSchema: AgentConfig,
+		execute: async ({ check }, _api, context) => {
+			const report = await chord(
+				async (ctx) => (await ctx.get(AgentPlugins, { session })).config(check === undefined ? {} : { check }, ctx),
+				context,
+			);
+			return {
+				// A report is JSON by its schema (`AgentConfig`); its optional fields' `undefined` is TypeScript's alone.
+				structuredOutput: report as AgentConfig & { [key: string]: JsonValue },
+				output: [{ type: "text" as const, text: configReportLines(report.files).join("\n") }],
+			};
 		},
 	});
 }

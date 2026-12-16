@@ -611,6 +611,39 @@ export default defineFacet((host) => {
 		assert.equal(await lastStartFailure(piDirsIn(home).state), undefined, "a start that listens forgets the failure");
 	});
 
+	it("says the config with no server and from a running one, its check failing on what wasn't applied", async (t) => {
+		const { p4, configDir } = await homeOf(t);
+		const marker = "SECRET-MARKER-0ffl1ne";
+		await mkdir(configDir, { recursive: true, mode: 0o700 });
+		await writeFile(join(configDir, "pi.json"), '{\n  // mine\n  "colour": "red",\n}');
+		await writeFile(
+			join(configDir, "mcp.json"),
+			JSON.stringify({ mcpServers: { x: { url: `https://x/?k=${marker}` } } }),
+		);
+		const offline = await p4("config", "check", "--json");
+		assert.equal(offline.code, 1, "a check of a config with an entry not applied exits 1");
+		const said = JSON.parse(offline.out) as {
+			v: number;
+			files: { name: string; entries: { at: string; status: string }[]; unchecked?: string }[];
+		};
+		assert.equal(said.v, 1);
+		assert.deepEqual(
+			said.files.find(({ name }) => name === "pi.json")?.entries.map(({ at, status }) => [at, status]),
+			[["/", "not-applied"]],
+			"an unknown key is reported, not applied",
+		);
+		assert.match(said.files.find(({ name }) => name === "mcp.json")?.unchecked ?? "", /not checked offline/);
+		assert.doesNotMatch(offline.out, new RegExp(marker), "nothing of a value offline");
+		await writeFile(join(configDir, "pi.json"), "{}");
+		assert.equal((await p4("config", "check")).code, 0, "a clean config checks");
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		const online = await p4("config", "check", "--json");
+		assert.equal(online.code, 0, online.out);
+		assert.equal((JSON.parse(online.out) as { checked: boolean }).checked, true, "the running server's check");
+		assert.match((await p4("config")).out, /^pi\.json$/m);
+	});
+
 	it("lists a Pi that runs with no config file at all", async (t) => {
 		const { p4, configDir } = await homeOf(t);
 		const started = await p4("--port", "0");

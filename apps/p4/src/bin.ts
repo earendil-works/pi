@@ -11,11 +11,11 @@ import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { type JsonValue, reportError } from "@earendil-works/p4/v1";
-import type { ApplyAnswer, LayerRead } from "@earendil-works/p4/v1/server";
+import { type ConfigFileReport, configReportLines, type JsonValue, reportError } from "@earendil-works/p4/v1";
+import type { ApplyAnswer, ConfigCheck, LayerRead } from "@earendil-works/p4/v1/server";
 import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
-import { ConfigRefused, openConfig } from "./config/config-reader.ts";
+import { ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
 import { parseConfigText } from "./config/formats.ts";
 import type { PiConfig } from "./config/pi-config.ts";
 import { configPlaces } from "./config/places.ts";
@@ -30,6 +30,7 @@ import {
 	isPiName,
 	keepPickedPort,
 	openPiDirs,
+	PICKED_PORT_FILE,
 	type PiDirs,
 	pis,
 	RESTART_EXIT,
@@ -55,7 +56,7 @@ import { type CommandRun, pluginCheckCommand } from "./plugin-kit/commands.ts";
 import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import { watchStalls } from "./stall-watch.ts";
 import { startCheck } from "./start-check.ts";
-import { lastStartFailure, type StartFailure, startFailureLines } from "./start-result.ts";
+import { lastStartFailure, START_FILE, type StartFailure, startFailureLines } from "./start-result.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>] [--json]
           [--from <folder> | --radius] [--device <id>]
@@ -78,6 +79,11 @@ Commands:
   apply      Build the plugins changed since the server started or last applied, and roll them out to it and its workers
   list       The Pis on this machine and their state
   paths      Where the Pi keeps its files: config, its plugin roots (its own first), data, state (its log), cache
+  config [check] [--json]
+             The Pi's config files: each layer's sources (the device policy's and the Pi's own) and the parts they may
+             show, their problems, and what each file's owner did with each entry. check reads everything again and
+             waits for the owners' reports; exit 1 on a problem, an entry not applied or held, or an owner not heard.
+             Without a running server: pi.json in full, the other files' sources and syntax
   plugin check [<folder>] [--json]
              Check a plugin's repository (the working folder by default) as p4 would load it: one line per finding,
              or the findings as JSON; exit 1 on an error
@@ -107,6 +113,15 @@ Options:
  * answers `starting` is waited for as long as it does: a long start (an install) says its steps.
  */
 const START_MS = 30_000;
+
+/**
+ * How long `p4 config` asks a running server: its `check` answers within its own 30 s (`CHECK_MS`: reading every file
+ * again, the OS stores, the settle, every owner's report), the rest is the socket's margin.
+ */
+const CONFIG_ASK_MS = 60_000;
+
+/** A restore's carry-over file in the data folder (the backup plugin's, `plugins/backup/own.server.ts`): no config. */
+const CARRY_OVER = "restore-carry-over.json";
 
 /**
  * How long a stop waits by default before the server, its supervisor and its workers are killed, and then for the kill.
@@ -207,8 +222,10 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	if (process.platform === "win32") console.error(WINDOWS_IN_PROGRESS);
 	// A trust boundary: the command line.
 	const starts = command === "start" || command === "server" || command === "restart" || command === "restore";
-	// Only `plugin` takes words after the command (its verb and the verb's own).
-	if ((rest.length > 0 && command !== "plugin") || (flags.pi !== undefined && flags.dir !== undefined)) usage();
+	// Only `plugin` takes words after the command (its verb and the verb's own), and `config` its `check`.
+	const configCheck = command === "config" && rest.length === 1 && rest[0] === "check";
+	if ((rest.length > 0 && command !== "plugin" && !configCheck) || (flags.pi !== undefined && flags.dir !== undefined))
+		usage();
 	if (flags.pi !== undefined && !isPiName(flags.pi)) usage();
 	if (flags.port !== undefined && !(starts && /^\d{1,5}$/.test(flags.port) && Number(flags.port) <= 65535)) usage();
 	const stops = command === "stop" || command === "restart";
@@ -216,7 +233,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	if (flags.wait !== undefined && !(stops && /^\d{1,4}(\.\d+)?$/.test(flags.wait) && Number(flags.wait) >= 1)) usage();
 	if (command === "list" && (flags.pi !== undefined || flags.dir !== undefined)) usage();
 	// `plugin`'s verbs say whether they take it.
-	if (flags.json === true && command !== "paths" && command !== "list" && command !== "plugin") usage();
+	if (flags.json === true && !["paths", "list", "plugin", "config"].includes(command)) usage();
 	const restores = command === "restore";
 	const restoreFlags = flags.from !== undefined || flags.radius === true || flags.device !== undefined;
 	if ((restoreFlags && !restores) || (flags.from !== undefined && flags.radius === true)) usage();
@@ -239,6 +256,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		else if (command === "list") await list(flags.json === true);
 		else if (command === "paths") paths(dirs, flags.json === true);
 		else if (command === "plugin") await pluginCommand(rest, flags);
+		else if (command === "config") await config(dirs, configCheck, flags.json === true);
 		else if (command === "restore") {
 			if (flags.from !== undefined) await requireMissingOrEmpty(dirs.data);
 			await restore(dirs, port, fromFlags(flags), flags.device);
@@ -713,6 +731,75 @@ async function pluginCommand([verb, ...args]: readonly string[], flags: Flags): 
 	const { output, code } = await known.run(args, flags);
 	process.stdout.write(output);
 	process.exitCode = code;
+}
+
+/** What `p4 config` prints with `--json`, version 1, stable. */
+type ConfigOutput = {
+	readonly v: 1;
+	readonly files: readonly ConfigFileReport[];
+	readonly checked: boolean;
+	readonly pending: readonly string[];
+};
+
+/**
+ * `p4 config` (`check`: read everything again and wait for the owners' reports): the running server's answer (the
+ * control plugin's command `config` or `config-check`), else, with no server, what the command reads itself
+ * (`offlineReports`). Exit 1 for a check that found a problem, an entry not applied or held, or an owner not heard.
+ */
+async function config(dirs: PiDirs, check: boolean, json: boolean): Promise<void> {
+	const dataDir = await existingDataDir(dirs.data);
+	const online = dataDir === undefined ? undefined : await configOnline(dataDir, check);
+	const answer = online ?? { files: await configOffline(dirs), checked: true };
+	const pending = answer.files.flatMap(({ name, pending }) => pending.map((reporter) => `${name}: ${reporter}`));
+	const output: ConfigOutput = { v: 1, files: answer.files, checked: answer.checked, pending };
+	if (json) console.log(JSON.stringify(output));
+	else for (const line of configReportLines(answer.files)) console.log(line);
+	if (check && !clean(output)) process.exitCode = 1;
+}
+
+/** Whether a check found nothing wrong: every file settled, no problem, no entry not applied or held, nobody pending. */
+function clean(output: ConfigOutput): boolean {
+	return (
+		output.checked &&
+		output.pending.length === 0 &&
+		output.files.every(
+			({ problems, entries }) =>
+				problems.length === 0 && entries.every(({ status }) => status !== "not-applied" && status !== "held"),
+		)
+	);
+}
+
+/**
+ * The running server's config report (`check`: its check), asked again while it starts, until `CONFIG_ASK_MS`;
+ * `undefined` when no server holds the socket. A server that does not answer, or answers no report, fails.
+ */
+async function configOnline(dataDir: string, check: boolean): Promise<ConfigCheck | undefined> {
+	const name = check ? "config-check" : "config";
+	const deadline = Date.now() + CONFIG_ASK_MS;
+	for (;;) {
+		const reply = await askServer(dataDir, { kind: "command", name }, Math.max(deadline - Date.now(), 1));
+		if (reply.kind === "none") return undefined;
+		if (reply.kind !== "answered") throw new Error(`p4: no config from ${dataDir}: ${described(reply)}`);
+		const { answer } = reply;
+		if (answer.kind === "answer") {
+			// A trust boundary of a kind: the control plugin's answer from this install's server, a report (`ConfigCheck`) or
+			// a failure's text.
+			const failed = answer.value as { readonly kind?: string; readonly text?: string };
+			if (failed.kind === "failed") throw new Error(`p4: ${failed.text}`);
+			return answer.value as ConfigCheck;
+		}
+		if (answer.kind !== "starting" || Date.now() >= deadline) {
+			throw new Error(`p4: no config from ${dataDir}: ${described(reply)}`);
+		}
+		await sleep(200);
+	}
+}
+
+/** What `p4 config` reads itself with no server: the Pi's config at this machine's places (`offlineReports`). */
+async function configOffline(dirs: PiDirs): Promise<readonly ConfigFileReport[]> {
+	// With `--dir` the config is the data folder: p4's own files there are no config.
+	const skip = dirs.config === dirs.data ? new Set([PICKED_PORT_FILE, START_FILE, CARRY_OVER]) : new Set<string>();
+	return offlineReports(await configPlaces(dirs.config), skip, context);
 }
 
 /**

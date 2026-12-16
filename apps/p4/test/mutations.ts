@@ -1664,6 +1664,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the start says why it failed",
 	},
 	{
+		rule: "p4 config check exits 1 on a problem, an entry not applied or held, or an owner not heard",
+		file: "src/bin.ts",
+		find: "if (check && !clean(output)) process.exitCode = 1;",
+		replace: "if (false) process.exitCode = 1;",
+		tests: ["test/command.test.ts"],
+		fails: "a check of a config with an entry not applied exits 1",
+	},
+	{
 		rule: "a stopped Pi is listed once it started (its data folder holds the server's)",
 		file: "src/bin.ts",
 		find: 'if (!started && state === "stopped") return undefined;',
