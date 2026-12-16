@@ -50,8 +50,9 @@ export function personsRemovedStub(): { readonly plugin: PluginFacet<P4Principal
 export async function worldWithEngine(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
+	options: ThingsHostOptions = {},
 ): Promise<{ readonly w: ThingsHost; readonly engine: TheWorld }> {
-	const w = await world(context, more);
+	const w = await world(context, more, options);
 	const open = mock.getter(TheWorld.prototype, "open");
 	try {
 		const handles = await w.host.registry(AccessHandles, context);

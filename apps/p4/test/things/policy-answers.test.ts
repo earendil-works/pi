@@ -3,7 +3,8 @@
 // answer, to server code neither, and answers again once the file relaxes; a kind the policy refuses to make is
 // refused to a caller with the policy's reason, and named in `ThingKindsView.policies`; a change of what a thing runs is
 // judged against `allow` at once; the report says what applied. What a thing's answer gives elsewhere (a Viewer's Share
-// list of it, an open invite preview) follows its judgement: withdrawn while it is blocked, back once it is let in. A registration change (a kind uninstalled, or reloaded
+// list of it, an open invite preview) follows its judgement: withdrawn while it is blocked, back once it is let in. A
+// make refusal changing asks again only each workspace's own offer and the role places asking for that kind. A registration change (a kind uninstalled, or reloaded
 // to take restrictions) is judged at once, also while another kind's seeding holds the kinds' seeding open.
 
 import assert from "node:assert/strict";
@@ -17,18 +18,22 @@ import {
 	defineFacet,
 	editor,
 	InvitePreview,
+	type KindName,
+	mayMake,
 	method,
 	NO_GROUP,
 	obj,
 	type PersonId,
 	plugin,
 	type Reference,
+	RolePlaces,
 	type Source,
 	str,
 	type ThingId,
 	ThingKindsView,
 	until,
 	viewer,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Gives, ServerRuntime, ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/server";
@@ -36,9 +41,11 @@ import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { ShareList } from "../../src/things/lists.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
+import { ROLE_PLACES_LINES } from "../../src/things/role-places.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { BOARD_PATH, TestArea } from "./kinds.ts";
-import { type World, world } from "./world.ts";
+import { eventually } from "../until.ts";
+import { BOARD_PATH, Board, TestArea } from "./kinds.ts";
+import { type World, world, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -214,8 +221,16 @@ describe("a registration change", () => {
 				context,
 				defineFacet(() => {}),
 			);
-			await until(blocks.judged, (j) => j.block?.reason === "unregistered", within("judged unregistered", context));
-			await until(gives.answers, (a) => a[thing] === undefined, within("no answer", context));
+			await until(
+				blocks.judged,
+				(j) => j.block?.reason === "unregistered",
+				within("unregistered while another kind seeds", context),
+			);
+			await until(
+				gives.answers,
+				(a) => a[thing] === undefined,
+				within("withdrawn while another kind seeds", context),
+			);
 		} finally {
 			seeding.gate.resolve();
 		}
@@ -268,7 +283,7 @@ describe("a registration change", () => {
 		const seeding = await seedingHeld();
 		try {
 			await w.reload(SERVER.name, context, SERVER.facet);
-			await until(gives.answers, (a) => a[thing] === undefined, within("no answer", context));
+			await until(gives.answers, (a) => a[thing] === undefined, within("blocked while another kind seeds", context));
 		} finally {
 			seeding.gate.resolve();
 		}
@@ -397,6 +412,68 @@ describe("a kind the policy refuses to make", () => {
 			},
 		);
 		view.release();
+	});
+});
+
+describe("a make refusal changing", () => {
+	it("leaves an owner's Selection while device policy holds the thing back, and comes back once it relaxes", async () => {
+		await w.close(context);
+		const caught = await worldWithEngine(context, [SERVER], { admin: { folder: admin } });
+		w = caught.w;
+		store = await w.host.get(ThingsStore, {}, context);
+		things = await w.host.get(Things, {}, context);
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const thing = await server();
+		const owner = (await store.machineOwner({}, context)).person;
+		const view = caught.engine.views.open("servers", {
+			viewer: { kind: "person", person: owner },
+			under: pi,
+			depth: "below",
+			rows: { kind: "kinds", kinds: [Server.name] },
+			sort: [],
+		});
+		const shown = () => view.rows.length;
+		assert.equal(shown(), 1, `the owner's Selection shows ${thing}`);
+		await policy({ [Server.name]: { make: "none" } });
+		await eventually(shown, (rows) => rows === 0);
+		await policy({});
+		await eventually(shown, (rows) => rows === 1);
+	});
+
+	it("asks again only what reads it: each workspace's own offer and the role places asking for that kind", async () => {
+		const ed = await person("editor");
+		await w.host.root(
+			async (ctx) => {
+				const workspace = await ctx.get(Workspace, { workspace: pi });
+				(await workspace.makes!.watch(ctx)).start(async () => {});
+				const places = async (makes: KindName) => {
+					const list = await ctx.get(RolePlaces, {
+						under: pi,
+						kind: "",
+						containers: false,
+						makes,
+						activity: false,
+					});
+					(await list.list.watch(ctx)).start(async () => {});
+					await until(list.list, (l) => l !== undefined, within("role places", ctx));
+					return list;
+				};
+				const servers = await places(Server.name);
+				await places(Board.name);
+				await until(workspace.makes!, (makes) => mayMake(makes, Server), within("Server offered", ctx));
+				assert.equal(servers.list.value.rows.length, 1);
+				const lines = w.count(ROLE_PLACES_LINES);
+				const asks = w.count(thingsPlugin.id("world-asks"));
+				await policy({ [Server.name]: { make: "none" } });
+				await until(workspace.makes!, (makes) => !mayMake(makes, Server), within("Server not offered", ctx));
+				await until(servers.list, (l) => l.rows.length === 0, within("no place to make a server", ctx));
+				// The one line of Pi, walked again for the servers' role places only; no view asked whole.
+				assert.equal(w.count(ROLE_PLACES_LINES) - lines, 1, "only the role places asking for the refused kind");
+				assert.equal(w.count(thingsPlugin.id("world-asks")) - asks, 0, "no view asked whole");
+			},
+			context,
+			{ principal: { kind: "person", person: ed, name: "Ed" } },
+		);
 	});
 });
 

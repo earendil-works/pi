@@ -683,6 +683,29 @@ export class Views implements WorldReads {
 	}
 
 	/**
+	 * Things judged again with no row of theirs changed (a device policy install, `World.policyChanged`): each touched in
+	 * the views at and above its place selecting its kind, by key, and those views settled once.
+	 */
+	judged(things: ReadonlySet<ThingId>): void {
+		if (this.#views.size === 0) return;
+		const touched = new Set<View>();
+		for (const thing of things) {
+			const row = this.c.things.get({ thing });
+			const place = this.c.places.get({ thing });
+			const path = place === undefined ? undefined : this.c.workspaces.get({ workspace: place.workspace })?.pathText;
+			if (row === undefined || path === undefined) continue;
+			this.#ancestors(path, true, (view) => {
+				if (!view.selects("thing", row.kind)) return;
+				view.touch({ table: "thing", thing }, false);
+				touched.add(view);
+			});
+		}
+		this.#expiries.batch(() => {
+			for (const view of touched) view.settle(NO_BEFORES);
+		});
+	}
+
+	/**
 	 * Builds `view` again; its observers take its rows whole (what a row shows may change, order kept); its
 	 * time-window entries set as one batch.
 	 */
@@ -999,6 +1022,9 @@ function sameShown(before: WorkspaceLine, after: WorkspaceLine): boolean {
 const NO_CHANGES: Befores = { lines: new Map(), places: new Map(), things: new Map(), marks: new Map() };
 
 /** The rows and marks of commit `b` as they were before it. */
+/** What nothing changed before: a settle of touches no commit made (`judged`). */
+const NO_BEFORES: Befores = { lines: new Map(), places: new Map(), things: new Map(), marks: new Map() };
+
 function beforesOf(b: ViewsCommit): Befores {
 	const lines = new Map<WorkspaceId, WorkspaceLine | undefined>();
 	for (const { before, after } of b.lines.values()) lines.set((before ?? after)!.workspace, before);

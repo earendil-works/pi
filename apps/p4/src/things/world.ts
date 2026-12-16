@@ -77,12 +77,12 @@ import { type ArchivedWatch, ListWatches } from "./list-watches.ts";
 import { type ArchivedRow, ArchivedRowOrder, type LinkRow, type PiLinkRow, type RolePlaceRow } from "./lists.ts";
 import { locatedOf, type PlaceSource, placedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
-import { type MakeCatalog, type MakeRefusal, sameCatalog } from "./makes.ts";
+import { type MakeCatalog, type MakeRefusal, policyChangesOf, sameCatalog } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import type { InviteId } from "./people.ts";
 import { newestFirst, type PickerSource } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
-import type { PolicyNow } from "./policy.ts";
+import { bindsServer, type PolicyNow } from "./policy.ts";
 import { sameRuns, type ThingRuns } from "./policy-compile.ts";
 import { type PathAsker, PresencePaths } from "./presence-paths.ts";
 import { partyInherited } from "./previews.ts";
@@ -669,8 +669,48 @@ export class World {
 		for (const thing of change.things) pending.judged.add(thing);
 		this.#rejudge(pending, NO_VIEWS);
 		if (this.#lists.size > 0) this.#askLists(pending, NO_WORKSPACES);
-		if (pending.judged.size > 0) this.#pulses.askAll();
-		if (change.catalog) this.catalogChanged([]);
+		if (pending.judged.size > 0) {
+			this.#pulses.askAll();
+			this.views.judged(pending.judged);
+		}
+		if (change.catalog) this.#policyRecataloged();
+	}
+
+	/**
+	 * A make refusal of device policy changed: the catalog built again; where only refusals differ, each view's own
+	 * answer (its `makes`) asked again and the `RolePlaces` views asking for a kind whose refusal changed built again,
+	 * nothing else (no thing's answer, list or Selection reads a refusal); another registration difference asks every
+	 * reader (`catalogChanged`).
+	 */
+	#policyRecataloged(): void {
+		const before = this.#catalog;
+		const next = this.#makeCatalog();
+		const changed = before === undefined ? undefined : policyChangesOf(before, next);
+		if (changed === undefined) {
+			this.catalogChanged([]);
+			return;
+		}
+		if (changed.size === 0) return;
+		this.#catalog = next;
+		for (const view of this.#views) this.#askOwn(view);
+		for (const view of this.#rolePlaces) {
+			const { makes } = view.source;
+			if (makes !== undefined && changed.has(makes)) view.catalogChanged(this.#context);
+		}
+	}
+
+	/** `view`'s own answer (the workspace's, with its `makes`) asked again; told when it changed. */
+	#askOwn(view: View): void {
+		if (!this.#views.has(view) || view.caller.kind === "new-agents") return;
+		const own = this.#accessOf(view.workspace).own;
+		if (own === undefined) return;
+		const answer = this.rules.ownAnswer(view.workspace, own, this.rules.who(view.caller), view);
+		const was = view.last[own];
+		if (answer === undefined ? was === undefined : sameAnswer(was, answer)) return;
+		const after = { ...view.last };
+		if (answer === undefined) delete after[own];
+		else after[own] = answer;
+		this.#tell(view, after);
 	}
 
 	/**
@@ -2571,6 +2611,12 @@ export class World {
 		if (!state.owner) return false;
 		const line = this.c.workspaces.get({ workspace });
 		if (line === undefined || !this.#seesLine(state, line)) return false;
+		// A thing device policy holds back is in no owner's view (but one whose kind isn't registered, listed as
+		// unavailable); the server's only where the block binds it.
+		const block = this.rules.blocked(row);
+		if (block !== undefined && block.reason !== "unregistered") {
+			if (state.viewer.kind !== "server" || bindsServer(block)) return false;
+		}
 		if (state.viewer.kind === "server") return true;
 		return this.#kinds().tableOf(row.kind).rungs.people[admin].size > 0;
 	}

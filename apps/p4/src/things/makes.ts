@@ -199,22 +199,31 @@ export function makeRefusalOf(
 	return undefined;
 }
 
-/** Whether two catalogs say the same of what `makes` reads: field by field. */
-export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
-	if (a.kinds.length !== b.kinds.length) return false;
+/**
+ * The kinds whose policy refusal differs between catalogs `a` and `b` of the same registrations; `undefined` when they
+ * differ in anything else (another registration: every reader asked, `World.catalogChanged`).
+ */
+export function policyChangesOf(a: MakeCatalog, b: MakeCatalog): ReadonlySet<KindName> | undefined {
+	if (a.kinds.length !== b.kinds.length) return undefined;
+	const changed = new Set<KindName>();
 	for (let i = 0; i < a.kinds.length; i++) {
 		const x = a.kinds[i]!;
 		const y = b.kinds[i]!;
-		if (x.name !== y.name || x.agents !== y.agents || !sameMake(x.make, y.make)) return false;
-		if (x.policy?.key !== y.policy?.key || x.policy?.by !== y.policy?.by) return false;
-		if (x.kind === "thing") {
-			if (y.kind !== "thing" || x.override !== y.override || x.appliesOnlyBelow !== y.appliesOnlyBelow) return false;
-			continue;
-		}
-		if (y.kind !== "workspace" || x.workspace.leaf !== y.workspace.leaf || x.workspace.agent !== y.workspace.agent)
-			return false;
+		if (x.name !== y.name || x.agents !== y.agents || !sameMake(x.make, y.make)) return undefined;
+		if (
+			x.kind === "thing"
+				? y.kind !== "thing" || x.override !== y.override || x.appliesOnlyBelow !== y.appliesOnlyBelow
+				: y.kind !== "workspace" || x.workspace.leaf !== y.workspace.leaf || x.workspace.agent !== y.workspace.agent
+		)
+			return undefined;
+		if (x.policy?.key !== y.policy?.key || x.policy?.by !== y.policy?.by) changed.add(x.name);
 	}
-	return true;
+	return changed;
+}
+
+/** Whether two catalogs say the same of what `makes` reads: field by field. */
+export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
+	return policyChangesOf(a, b)?.size === 0;
 }
 
 /** Whether two `make`s say the same: both absent, or the same `for` and rung per party kind. */
