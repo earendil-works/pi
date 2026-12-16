@@ -5129,8 +5129,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World: a rename patches the answers by key",
 		file: "src/things/world.ts",
-		find: "for (const [view, renamed] of renamedIn) this.#rename(view, renamed, names);",
-		replace: "for (const view of renamedIn.keys()) this.#ask(view);",
+		find: "for (const [view, renamed] of this.#routed(things, asked, answers)) this.#rename(view, renamed, names);",
+		replace: "for (const view of this.#routed(things, asked, answers).keys()) this.#ask(view);",
 		tests: ["test/things/world.test.ts"],
 	},
 	{
@@ -5256,9 +5256,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a rename asks only the views where the thing is available",
 		file: "src/things/world.ts",
-		find: "\t\t\tfor (const at of this.#watchedUnder(new Set([place.workspace]))) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view) || view.last[thing] === undefined) continue;",
-		replace:
-			"\t\t\tfor (const at of this.#viewsAt.keys()) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view)) continue;",
+		find: "const answers = (view: View, thing: ThingId) => view.last[thing] !== undefined;",
+		replace: "const answers = ANY_VIEW;",
 		tests: ["test/things/world.test.ts"],
 	},
 
@@ -8164,6 +8163,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\t\t\t\treturn done;",
 		tests: ["test/things/runs-pass.test.ts"],
 		fails: "(await things.judgedRow({ thing: archived }, context))?.runsState === 1",
+	},
+	{
+		rule: "policy: what a row runs is compared by value when judging it again",
+		file: "src/things/world.ts",
+		find: "return a === undefined || b === undefined ? a !== b : !sameRuns(a, b);",
+		replace: "return a !== b;",
+		tests: ["test/things/runs-facts.test.ts"],
+		fails: "a rename re-judges no (view, thing) pair",
 	},
 	{
 		rule: "what everyone sees of the plugins is a signed-in person's alone",

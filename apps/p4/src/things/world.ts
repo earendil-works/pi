@@ -83,13 +83,13 @@ import type { InviteId } from "./people.ts";
 import { newestFirst, type PickerSource } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PolicyNow } from "./policy.ts";
-import { sameRuns } from "./policy-compile.ts";
+import { sameRuns, type ThingRuns } from "./policy-compile.ts";
 import { type PathAsker, PresencePaths } from "./presence-paths.ts";
 import { partyInherited } from "./previews.ts";
 import { type MovePulseSource, Pulses } from "./pulses.ts";
 import type { RoleAnswer } from "./role-at.ts";
 import { type RolePlacesChange, type RolePlacesSource, RolePlacesView } from "./role-places.ts";
-import { type Answer, GONE, sameAnswer, thingAnswerOf, type WorkspaceAccess } from "./rules.ts";
+import { type Answer, GONE, sameAnswer, type ThingHere, thingAnswerOf, type WorkspaceAccess } from "./rules.ts";
 import { admin } from "./rungs.ts";
 import { judgedOf } from "./runs-facts.ts";
 import type { Selection, Viewer, ViewShape, ViewSpec } from "./selection-spec.ts";
@@ -126,6 +126,8 @@ const WORLD_ASKS = thingsPlugin.id("world-asks");
 const WORLD_GROUP_ASKS = thingsPlugin.id("world-group-asks");
 const WORLD_COMPUTES = thingsPlugin.id("world-computes");
 const WORLD_REJUDGED = thingsPlugin.id("world-rejudged");
+/** The (view, thing) pairs a judgement change routed to be answered again (the work of a re-judge, changed or not). */
+export const WORLD_REJUDGE_ROUTED = thingsPlugin.id("world-rejudge-routed");
 
 /**
  * What one policy install changed (`policyChanged`, the one entry point for a new snapshot): the kinds and things whose
@@ -693,23 +695,40 @@ export class World {
 	 * view at or below their place (but those in `asked`, answered whole already) re-answered for them.
 	 */
 	#rejudge(pending: Pending, asked: ReadonlySet<View>): void {
-		for (const thing of [...pending.judged, ...pending.blocks])
-			for (const watch of this.#judged.get(thing) ?? []) this.#tellJudged(watch);
+		for (const thing of pending.judged) for (const watch of this.#judged.get(thing) ?? []) this.#tellJudged(watch);
+		for (const thing of pending.blocks) for (const watch of this.#judged.get(thing) ?? []) this.#tellJudged(watch);
 		if (pending.judged.size === 0) return;
-		const judgedIn = new Map<View, ThingId[]>();
-		for (const thing of pending.judged) {
+		let routed = 0;
+		for (const [view, things] of this.#routed(pending.judged, asked, ANY_VIEW)) {
+			routed += things.length;
+			this.#reanswer(view, things);
+		}
+		this.#context.telemetry.metrics?.counter(WORLD_REJUDGE_ROUTED).add(routed);
+	}
+
+	/**
+	 * Each of `things` routed by the workspace it lives in to the views at and below it, but those in `asked` (answered
+	 * whole already) and those `wants` turns down: per view, its things in order.
+	 */
+	#routed(
+		things: ReadonlySet<ThingId>,
+		asked: ReadonlySet<View>,
+		wants: (view: View, thing: ThingId) => boolean,
+	): Map<View, ThingId[]> {
+		const routed = new Map<View, ThingId[]>();
+		for (const thing of things) {
 			const place = this.c.places.get({ thing });
 			if (place === undefined) continue;
 			for (const at of this.#watchedUnder(new Set([place.workspace]))) {
 				for (const view of this.#viewsAt.get(at) ?? []) {
-					if (asked.has(view)) continue;
-					const things = judgedIn.get(view);
-					if (things === undefined) judgedIn.set(view, [thing]);
-					else if (things.at(-1) !== thing) things.push(thing);
+					if (asked.has(view) || !wants(view, thing)) continue;
+					const list = routed.get(view);
+					if (list === undefined) routed.set(view, [thing]);
+					else if (list.at(-1) !== thing) list.push(thing);
 				}
 			}
 		}
-		for (const [view, things] of judgedIn) this.#reanswer(view, things);
+		return routed;
 	}
 
 	/** Tells `watch` its thing's judgement when it changed (field by field). */
@@ -737,15 +756,10 @@ export class World {
 			const given = access.things.get(thing);
 			let answer: Answer | undefined;
 			if (given !== undefined) {
-				if (who !== undefined) answer = this.rules.thingAnswer(view.workspace, thing, given, depths, who);
-				else {
-					const name = this.c.things.get({ thing })?.name;
-					const ticks = [...this.rules.newAgentsTicks(view.workspace, thing)].sort();
-					answer =
-						name === undefined
-							? undefined
-							: thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, name, kinds);
-				}
+				answer =
+					who === undefined
+						? this.#newAgentsAnswer(view.workspace, thing, given, depths, kinds)
+						: this.rules.thingAnswer(view.workspace, thing, given, depths, who);
 			}
 			const was = before[thing];
 			if (answer === undefined ? was === undefined : sameAnswer(was, answer)) continue;
@@ -1362,13 +1376,15 @@ export class World {
 			if (keys === undefined) patches.set(list, new Set([key]));
 			else keys.add(key);
 		};
-		for (const thing of [...pending.shown, ...pending.judged]) {
+		const patchThing = (thing: ThingId) => {
 			const place = this.c.places.get({ thing });
-			if (place === undefined) continue;
+			if (place === undefined) return;
 			for (const at of this.#watchedUnder(new Set([place.workspace]))) {
 				for (const list of this.#listsAt.get(at) ?? []) patch(list, "things", thing);
 			}
-		}
+		};
+		for (const thing of pending.shown) patchThing(thing);
+		for (const thing of pending.judged) patchThing(thing);
 		// A label changed: the rows showing it, by key (a party's own row, and the rows it set: Share's "set by"); a list
 		// not patched by key (the invite links) is asked again whole.
 		const relabelled = new Set<AskedSource>();
@@ -2218,30 +2234,21 @@ export class World {
 	 * workspace it lives in that answer for it, its new name read once; each such view patched once, for its own.
 	 */
 	#renamed(things: ReadonlySet<ThingId>, asked: ReadonlySet<View>): void {
-		const renamedIn = new Map<View, ThingId[]>();
 		const names = new Map<ThingId, string | undefined>();
-		for (const thing of things) {
-			const place = this.c.places.get({ thing });
-			if (place === undefined) continue;
-			for (const at of this.#watchedUnder(new Set([place.workspace]))) {
-				for (const view of this.#viewsAt.get(at) ?? []) {
-					if (asked.has(view) || view.last[thing] === undefined) continue;
-					if (!names.has(thing)) names.set(thing, this.c.things.get({ thing })?.name);
-					const renamed = renamedIn.get(view);
-					if (renamed === undefined) renamedIn.set(view, [thing]);
-					else if (renamed.at(-1) !== thing) renamed.push(thing);
-				}
-			}
-		}
-		for (const [view, renamed] of renamedIn) this.#rename(view, renamed, names);
+		const answers = (view: View, thing: ThingId) => view.last[thing] !== undefined;
+		for (const [view, renamed] of this.#routed(things, asked, answers)) this.#rename(view, renamed, names);
 	}
 
-	/** `view`'s answers with each of `things` (each answered for) under its name in `names`; told when one changed. */
-	#rename(view: View, things: readonly ThingId[], names: ReadonlyMap<ThingId, string | undefined>): void {
+	/**
+	 * `view`'s answers with each of `things` (each answered for) under its name, read once into `names` for every view;
+	 * told when one changed.
+	 */
+	#rename(view: View, things: readonly ThingId[], names: Map<ThingId, string | undefined>): void {
 		const before = view.last;
 		let after: Record<string, Answer> | undefined;
 		for (const thing of things) {
 			const answer = before[thing]!;
+			if (!names.has(thing)) names.set(thing, this.c.things.get({ thing })?.name);
 			const name = names.get(thing);
 			if (name === undefined || answer.name === name) continue;
 			after ??= { ...before };
@@ -2424,10 +2431,7 @@ export class World {
 		const answers: Record<string, Answer> = {};
 		let same = true;
 		for (const [thing, given] of access.things) {
-			const name = this.c.things.get({ thing })?.name;
-			if (name === undefined) continue;
-			const ticks = [...this.rules.newAgentsTicks(view.workspace, thing)].sort();
-			const answer = thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, name, kinds);
+			const answer = this.#newAgentsAnswer(view.workspace, thing, given, depths, kinds);
 			if (answer === undefined) continue;
 			const before = view.last[thing];
 			if (sameAnswer(before, answer)) answers[thing] = before!;
@@ -2437,6 +2441,20 @@ export class World {
 			}
 		}
 		return same && Object.keys(answers).length === Object.keys(view.last).length ? view.last : answers;
+	}
+
+	/** Thing `thing`'s answer for a new session's own agents in `workspace` (`NEW_AGENTS`); `undefined`: none. */
+	#newAgentsAnswer(
+		workspace: WorkspaceId,
+		thing: ThingId,
+		given: ThingHere,
+		depths: ReadonlyMap<WorkspaceId, number>,
+		kinds: Kinds,
+	): Answer | undefined {
+		const name = this.c.things.get({ thing })?.name;
+		if (name === undefined) return undefined;
+		const ticks = [...this.rules.newAgentsTicks(workspace, thing)].sort();
+		return thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, name, kinds);
 	}
 
 	/** Files `view` under `parties` (its caller's now), unfiling those it no longer counts as. */
@@ -2589,16 +2607,20 @@ function targetOf(source: KeyedSource & { readonly kind: "locate" }): {
 	return { shows: undefined, keys: [] };
 }
 
-/** Whether a thing's row changed in what judges it (what it runs, its mark, its keeper): judged again by key. */
+/**
+ * Whether a thing's row changed in what judges it (what it runs, its mark, its keeper): judged again by key. What it
+ * runs is compared by value: the cache decodes a changed row afresh, so any other column's change gives a new object.
+ */
 function judgesOtherwise(before: ThingLine, after: ThingLine): boolean {
-	return (
-		before.runsState !== after.runsState ||
-		before.runs !== after.runs ||
-		before.runsMark !== after.runsMark ||
-		before.keptBy !== after.keptBy ||
-		before.keptFile !== after.keptFile
-	);
+	if (before.runsState !== after.runsState || before.runsMark !== after.runsMark) return true;
+	if (before.keptBy !== after.keptBy || before.keptFile !== after.keptFile) return true;
+	// The column holds only what `RunsFacts` writes: a placed value, or none.
+	const [a, b] = [before.runs as ThingRuns | undefined, after.runs as ThingRuns | undefined];
+	return a === undefined || b === undefined ? a !== b : !sameRuns(a, b);
 }
+
+/** Every view: `#routed`'s filter when none is turned down. */
+const ANY_VIEW = (): boolean => true;
 
 /** Whether two judgements say the same: the same block (reason and layer) and the same value. */
 function sameJudged(a: Judged, b: Judged): boolean {

@@ -2,7 +2,8 @@
 // a thing for everyone, server code included, from its commit until a settle of its token; a settle opens it with the
 // committed value; a second mark replaces a leftover one (the row never reopens), a settle of an old token is dropped
 // and an unknown value leaves the row closed; a mark of a thing whose kind runs nothing, or of no live row, is
-// refused. `ThingBlocks` follows it all live, and a thing with no live row of the kind asked is `gone`.
+// refused. `ThingBlocks` follows it all live, and a thing with no live row of the kind asked is `gone`. Only a change
+// of what judges a row routes it to be judged again (a rename routes nothing).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -25,6 +26,7 @@ import { Gives, ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/s
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
+import { WORLD_REJUDGE_ROUTED } from "../../src/things/world.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -177,5 +179,24 @@ describe("ThingBlocks", () => {
 		missing.release();
 		wrongKind.release();
 		blocks.release();
+	});
+});
+
+describe("counted work", () => {
+	it("judges a thing again only when what judges it changed: a rename of a set row routes nothing", async () => {
+		const thing = await server();
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ids.person("owner") }) },
+			context,
+		);
+		const before = w.count(WORLD_REJUDGE_ROUTED);
+		await store.rename({ thing, name: "renamed" }, context);
+		assert.equal(w.count(WORLD_REJUDGE_ROUTED) - before, 0, "a rename re-judges no (view, thing) pair");
+		const { token } = await things.markRuns({ thing }, context);
+		assert.equal(w.count(WORLD_REJUDGE_ROUTED) - before, 1, "a mark re-judges the thing in the one view");
+		await things.settleRuns({ thing, token, current: { kind: "known", runs: A } }, context);
+		assert.equal(w.count(WORLD_REJUDGE_ROUTED) - before, 2, "so does its settle");
+		gives.release();
 	});
 });
