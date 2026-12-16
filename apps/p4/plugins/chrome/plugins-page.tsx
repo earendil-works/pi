@@ -75,6 +75,7 @@ import { Lines, PluginShown, rowWords, Up } from "./plugin-view.tsx";
 import { chipShort, PLUGINS_PAGE, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
 import { idOfRow, type PluginsRoute, pluginsPath } from "./plugins-route.ts";
+import { PolicyPage } from "./policy-page.tsx";
 import {
 	changeTrouble,
 	NOTICE,
@@ -113,14 +114,18 @@ const HOME = homePath([]);
 /** Where a target focused in the app goes: its own defaults, whatever draws. */
 const DEFAULTS = { kind: "default" } as const;
 
-/** The page at its address: the list, a plugin's view or one of its topics (see the file's head). */
+/** The page at its address: the list, a plugin's view or one of its topics, or the Policy page (see the file's head). */
 export function PluginsPage({ route }: { readonly route: AppProps<PluginsRoute>["route"] }) {
 	const { value } = route;
-	return value.kind === "list" ? (
-		<PluginsList />
-	) : (
-		<PluginShown id={value.id} route={route} topic={value.kind === "topic" ? value.topic : undefined} />
-	);
+	switch (value.kind) {
+		case "list":
+			return <PluginsList />;
+		case "policy":
+			return <PolicyPage />;
+		case "view":
+		case "topic":
+			return <PluginShown id={value.id} route={route} topic={value.kind === "topic" ? value.topic : undefined} />;
+	}
 }
 
 /** The list (see the file's head), once the owner's plugins are held. */

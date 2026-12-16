@@ -1,0 +1,246 @@
+// The owner's Policy page, a piece of the chrome's Plugins app (`["policy"]`, target §4 "Device policy", §20 "This
+// Pi"): what the config files' `kinds` entries do, read only, each layer naming the file to edit. Per layer (device
+// policy, then the Pi's own pi.json): its file and how it was read, its problems, its entries' values and locks (each
+// field pushed, being applied, waiting, failed or left out; the lock in force, being applied, held closed, released)
+// and its restrictions (`make`, how many `allow` and `deny` matchers). Values only as the things store shows them
+// (`PolicyValuesView`, `PolicyReportView`): never a raw file value. Owners only: anyone else holds nothing and sees
+// nothing; the owner flag lost while it is open empties it. Also This Pi's "Policy" row, linking to it.
+
+import { Heading, Stack, Text } from "@earendil-works/elanor-react";
+import {
+	type ConfigLayer,
+	type MessageData,
+	type PolicyReport,
+	PolicyReportView,
+	type PolicyValues,
+	PolicyValuesView,
+} from "@earendil-works/p4/v1";
+import {
+	LockIcon,
+	RowHeading,
+	RowList,
+	RowNote,
+	useHeld,
+	useLinkHref,
+	useMessages,
+	useMessageText,
+	ValueRow,
+} from "@earendil-works/p4/v1/web";
+import { type ChromeWords, messages } from "./messages.ts";
+import styles from "./plugins-page.module.css";
+import { pluginsPath } from "./plugins-route.ts";
+
+/** The page (see the file's head), once both reports are held; nothing for anyone but an owner. */
+export function PolicyPage() {
+	const values = useHeld(PolicyValuesView, {}, VALUES);
+	const report = useHeld(PolicyReportView, {}, REPORT);
+	if (values.kind !== "ready" || report.kind !== "ready") return null;
+	const shown = values.held.data.values;
+	const restrictions = report.held.data.report;
+	if (shown === null || restrictions === null) return null;
+	return <Policy report={restrictions} values={shown} />;
+}
+
+/** What the page reads of each report. */
+const VALUES = ["values"] as const;
+const REPORT = ["report"] as const;
+
+/** The page's layers, strongest first: device policy, then the Pi's own file. */
+const LAYERS: readonly ConfigLayer[] = ["admin", "organization", "pi"];
+
+/** The page of `values` and `report` (see the file's head). */
+function Policy({ values, report }: { readonly values: PolicyValues; readonly report: PolicyReport }) {
+	const { t } = useMessages(messages);
+	const notApplied = notAppliedOf(values, report);
+	return (
+		<div className={styles.page} data-chrome-policy="">
+			<div className={styles.head}>
+				<span className={styles.icon}>
+					<LockIcon />
+				</span>
+				<div className={styles.headText}>
+					<Heading className={styles.title} level={2}>
+						{t("policyTitle")}
+					</Heading>
+					<Text className={styles.status} data-chrome-policy-status="">
+						{notApplied === 0 ? t("policyAllApplied") : t("policyNotApplied", notApplied)}
+					</Text>
+				</div>
+			</div>
+			{LAYERS.map((layer) => (
+				<Layer key={layer} layer={layer} report={report} values={values} />
+			))}
+		</div>
+	);
+}
+
+/** One layer's part of the page: its file, its problems, its entries, its restrictions; nothing for a layer not read. */
+function Layer({
+	layer,
+	values,
+	report,
+}: {
+	readonly layer: ConfigLayer;
+	readonly values: PolicyValues;
+	readonly report: PolicyReport;
+}) {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const read = report.layers.find((one) => one.layer === layer);
+	const file = values.files.find((one) => one.layer === layer);
+	if (read === undefined || file === undefined) return null;
+	const entries = values.entries.filter((entry) => entry.layer === layer);
+	const restricted = report.kinds.filter(({ restriction }) => restriction?.by === layer);
+	const problems = [
+		...report.problems.filter((problem) => problem.layer === layer),
+		...report.kinds.flatMap(({ problems: own }) => own.filter((problem) => problem.layer === layer)),
+	];
+	return (
+		<>
+			<RowHeading>{t(LAYER_TITLE[layer])}</RowHeading>
+			<RowNote data={{ "data-chrome-policy-file": layer }}>
+				<Stack gap="xxSmall">
+					<Text>{t(READ_TEXT[read.read])}</Text>
+					{file.sources.map((source) => (
+						<Text key={source}>{source}</Text>
+					))}
+				</Stack>
+			</RowNote>
+			{problems.map((problem) => (
+				<RowNote data={{ "data-chrome-policy-problem": problem.at }} key={`${problem.at} ${problem.why.key}`}>
+					{text(problem.why)}
+				</RowNote>
+			))}
+			{entries.length === 0 && restricted.length === 0 ? null : (
+				<RowList data={{ "data-chrome-policy-layer": layer }}>
+					{entries.flatMap((entry) => [
+						...entry.fields.map((row) => (
+							<ValueRow
+								data={{ "data-chrome-policy-field": `${entry.key}/${row.field}` }}
+								description={row.effective === undefined ? undefined : JSON.stringify(row.effective)}
+								key={`${entry.key}/${row.field}`}
+								label={`${entry.key} › ${row.known ? row.field : t("policyUnknownField")}`}
+								value={fieldText(row.state, t, text)}
+							/>
+						)),
+						...(entry.lock === null
+							? []
+							: [
+									<ValueRow
+										data={{ "data-chrome-policy-lock": entry.key }}
+										Icon={LockIcon}
+										key={`${entry.key} lock`}
+										label={`${entry.key} › ${t("policyLock")}`}
+										value={lockText(entry.lock, t, text)}
+									/>,
+								]),
+					])}
+					{restricted.map(({ name, restriction }) =>
+						restriction === undefined ? null : (
+							<ValueRow
+								data={{ "data-chrome-policy-restriction": name }}
+								key={`${name} restriction`}
+								label={name}
+								value={t("policyRestriction", restriction.make, restriction.allow, restriction.deny)}
+							/>
+						),
+					)}
+				</RowList>
+			)}
+		</>
+	);
+}
+
+/** Each layer's heading. */
+const LAYER_TITLE = {
+	admin: "policyDevice",
+	organization: "policyOrganization",
+	pi: "policyPiJson",
+} as const satisfies Readonly<Record<ConfigLayer, string>>;
+
+/** How a layer was read, in the page's words. */
+const READ_TEXT = {
+	read: "policyRead",
+	absent: "policyAbsent",
+	held: "policyHeld",
+	unreadable: "policyUnreadable",
+} as const satisfies Readonly<Record<PolicyReport["layers"][number]["read"], string>>;
+
+/** The page's text of a message. */
+type Texts = (message: MessageData) => string;
+
+/** A field's state in the page's words. */
+function fieldText(
+	state: PolicyValues["entries"][number]["fields"][number]["state"],
+	t: ChromeWords,
+	text: Texts,
+): string {
+	switch (state.kind) {
+		case "pushed":
+			return t("policyPushed");
+		case "due":
+			return t("policyBeingApplied");
+		case "waiting":
+			return t("policyWaitingFor", state.for);
+		case "failed":
+			return t("policyFailed", text(state.why));
+		case "leftOut":
+			return text(state.why);
+	}
+}
+
+/** A lock's state in the page's words. */
+function lockText(lock: NonNullable<PolicyValues["entries"][number]["lock"]>, t: ChromeWords, text: Texts): string {
+	switch (lock.kind) {
+		case "inForce":
+			return t("policyLocked", lock.fields.join(", "));
+		case "applying":
+			return t("policyBeingApplied");
+		case "waiting":
+			return t("policyWaitingFor", lock.for);
+		case "heldClosed":
+			return t("policyHeldClosed", lock.why);
+		case "released":
+			return t("policyReleased", lock.why);
+		case "leftOut":
+			return text(lock.why);
+	}
+}
+
+/** How many of the files' entries aren't applied: fields failed or left out, locks not in force, problems. */
+function notAppliedOf(values: PolicyValues, report: PolicyReport): number {
+	let count = report.problems.length + report.kinds.reduce((sum, { problems }) => sum + problems.length, 0);
+	for (const { fields, lock } of values.entries) {
+		count += fields.filter(({ state }) => state.kind === "failed" || state.kind === "leftOut").length;
+		if (lock !== null && (lock.kind === "heldClosed" || lock.kind === "released" || lock.kind === "leftOut")) count++;
+	}
+	return count;
+}
+
+/** The Policy page's address. */
+export const POLICY_PAGE = pluginsPath({ kind: "policy" });
+
+/**
+ * Pi's "This Pi → Policy" row (`PiSettings`, the owners' group of Pi's Settings face): how many of the files' entries
+ * aren't applied, opening the Policy page; nothing for anyone but an owner.
+ */
+export function PolicySettingRow() {
+	const { t } = useMessages(messages);
+	const href = useLinkHref();
+	const values = useHeld(PolicyValuesView, {}, VALUES);
+	const report = useHeld(PolicyReportView, {}, REPORT);
+	if (values.kind !== "ready" || report.kind !== "ready") return null;
+	const shown = values.held.data.values;
+	const restrictions = report.held.data.report;
+	if (shown === null || restrictions === null) return null;
+	const notApplied = notAppliedOf(shown, restrictions);
+	return (
+		<ValueRow
+			data={{ "data-chrome-policy-row": "" }}
+			href={href(POLICY_PAGE)}
+			Icon={LockIcon}
+			label={t("policyTitle")}
+			value={notApplied === 0 ? undefined : t("policyNotApplied", notApplied)}
+		/>
+	);
+}

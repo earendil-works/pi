@@ -1200,7 +1200,8 @@ tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "
   policy", by the lock's layer; "Being applied" or "can't be applied" while gated) and no Hide switch, nor Hide in its
   row's sheet (nothing lock-dependent is offered while `useFilePolicy` loads); another thing of the kind says "Not
   applied here: set in pi.json", beside Delete; a seed with unlocked values from a file says "Default from pi.json:
-  user, project" and stays editable. The owners' Policy page: (ERNDL-1844, planned).
+  user, project" and stays editable. Owners read it all on the Policy page (§21, "Plugins": `-/policy` in the Plugins
+  app).
 
 ---
 
@@ -8041,6 +8042,7 @@ without that app or view (not installed, not let in) falls back by the order.
 |---|---|
 | home, its app (the coding app), nothing focused | `/?app=pi.coding.app` |
 | home, the owner's Plugins app (the chrome's, unlisted) | `/?app=pi.chrome.plugins` |
+| the Plugins app's Policy page | `/-/policy?app=pi.chrome.plugins` |
 | the Plugins app, the view of plugin `acme.polls`, then its topic `getting-started` | `/-/plugin/acme.polls?app=pi.chrome.plugins`, `/-/plugin/acme.polls/topic/getting-started?app=pi.chrome.plugins` |
 | the coding app on Deploy fix, its checklist focused in its area | `/w/<pi>/<webshop>/<deploy-fix>/-/~thing/<checklist>?app=pi.coding.app` |
 | the coding app on Deploy fix, Files focused in its area at `src/app.ts` | `/w/<pi>/<webshop>/<deploy-fix>/-/~side/pi.files.pane/<machine>/home/anna/webshop/src/app.ts?app=pi.coding.app` |
@@ -8471,7 +8473,12 @@ link to **the plugin's view** at its own address (`plugins/chrome/plugins-route.
 for a plugin holding its name, `-/folder/<path>` for a folder holding none (refused, or shadowed by a copy of its name in
 a folder of another name; its Chord name one segment, `acme-suite%2Fpolls`), `-/shadowed/<path>` for the copy Chord
 shadowed under the same Chord name, each followed by `topic/<topic>` for one of its topics
-(`/-/plugin/acme.polls/topic/getting-started?app=pi.chrome.plugins`). The view, the same page at both widths: "‹
+(`/-/plugin/acme.polls/topic/getting-started?app=pi.chrome.plugins`). `-/policy` is **the owner's Policy page**
+(`plugins/chrome/policy-page.tsx`), opened by Pi's Settings ("This Pi → Policy", saying how many of the files' entries
+aren't applied): per layer (device policy, then this Pi's pi.json) its file and how it was read, its problems, each
+entry's fields and lock as the things store reports them (`PolicyValuesView`; a value only as shown there, a key the
+kind doesn't have unnamed) and its restrictions (`PolicyReportView`); read only, each layer naming the file to edit;
+nothing for anyone but an owner. The view, the same page at both widths: "‹
 Plugins" (a topic's "‹ <plugin>") up a step; its icon, title and description; its state, version and origin; why it
 is refused, or what shadows it (a link to that copy's view where it is a row); its warnings, what it needs that is off,
 what it requires and what requires it (`details`); each failure's lines on each host that runs it as Chord gives them

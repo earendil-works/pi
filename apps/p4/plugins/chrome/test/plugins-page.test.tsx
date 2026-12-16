@@ -387,6 +387,7 @@ describe("the owner's Plugins page", () => {
 		const suite = ids.pluginPath("acme-suite/polls");
 		const table: [readonly string[], PluginsRoute][] = [
 			[[], { kind: "list" }],
+			[["policy"], { kind: "policy" }],
 			[["plugin", "acme.polls"], { kind: "view", id: { kind: "plugin", name: polls } }],
 			[
 				["plugin", "acme.polls", "topic", "getting-started"],
@@ -408,6 +409,7 @@ describe("the owner's Plugins page", () => {
 			assert.deepEqual(pluginsRoute.format(value), segments, segments.join("/"));
 		}
 		for (const bad of [
+			["policy", "x"],
 			["plugin"],
 			["thing", "x"],
 			["plugin", ""],
