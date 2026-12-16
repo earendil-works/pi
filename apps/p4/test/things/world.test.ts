@@ -415,7 +415,8 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Runs seed `seed`: `writes` random writes after the setup. */
 async function run(t: TestContext, seed: number, writes: number): Promise<void> {
-	const w = await world(context);
+	// This run compares answers, never counters. Don't retain every measurement across the writes.
+	const w = await world(context, [], { recording: "none" });
 	t.after(() => w.close(context));
 	const r = new Run(w, seed, { archiving: true });
 	await r.setUp();
