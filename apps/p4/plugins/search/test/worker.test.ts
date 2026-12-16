@@ -1,9 +1,11 @@
 // Search follows committed entries, resumes from saved ranges, and lets an idle worker stop when indexing fails.
+// One server for the harnesses: each has its own session, worker and query words. Only the real idle worker
+// needs a separate server: it clears the index and installs a failing trigger.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync, StatementSync } from "node:sqlite";
-import { it } from "node:test";
+import { after, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	binaryCodec,
@@ -17,7 +19,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { conversationId, conversationKey, inputDraft } from "@earendil-works/p4/v1/harness";
 import { WorkspaceMention } from "@earendil-works/p4/v1/mentions";
-import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { makeWorkspace, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { AgentConversation, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
@@ -25,7 +27,7 @@ import {
 	person,
 	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
-	type TestHarness,
+	type TestServer,
 	testHarness,
 	testModelProvider,
 	testServer,
@@ -43,18 +45,32 @@ import {
 	WorkerBusy,
 } from "@earendil-works/p4/v1/worker";
 import { SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { harnessBuiltIns } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
+import { warmWorkers } from "../../../test/worker-cache.ts";
 import { SearchIndex } from "../own.server.ts";
 import { BATCH_SIZE, type FeedBatch, SearchFeed } from "../own.ts";
 
 const SEARCH = fileURLToPath(new URL("../", import.meta.url));
 const SUBAGENTS = fileURLToPath(new URL("../../subagents/", import.meta.url));
 
+let shared: TestServer | undefined;
+
+/** Start only on the first harness case: the slow lane needs no harness server. */
+async function searchServer(): Promise<TestServer> {
+	shared ??= await testServer(
+		{ plugins: [TEST_MODEL_PROVIDER], bases: "installed", leaveOut: harnessBuiltIns("search", "subagents") },
+		context,
+	);
+	return shared;
+}
+
+after(() => shared?.close(context));
+
 it("indexes a new subagent and catches up a fork across worker restart without duplicating inherited text", async () => {
-	const t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	let h: TestHarness | undefined;
+	const t = await searchServer();
+	const h = await testHarness(t, { plugins: [SEARCH, SUBAGENTS], settings: "agent thing" }, context);
 	try {
-		h = await testHarness(t, { plugins: [SEARCH, SUBAGENTS], settings: "agent thing" }, context);
 		const index = await t.host.get(SearchIndex, {}, context);
 		const matches = (query: string) => index.matches({ query, offset: 0, limit: 10 }, context);
 		h.respond([fauxAssistantMessage([fauxThinking("concealedthought"), fauxText("Acknowledged.")])]);
@@ -161,19 +177,14 @@ it("indexes a new subagent and catches up a fork across worker restart without d
 			tail.id,
 		);
 	} finally {
-		try {
-			await h?.close(context);
-		} finally {
-			await t.close(context);
-		}
+		await h.close(context);
 	}
 });
 
 it("discards only the indexed tail that outlived its transcript", async () => {
-	const t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	let h: TestHarness | undefined;
+	const t = await searchServer();
+	const h = await testHarness(t, { plugins: [SEARCH] }, context);
 	try {
-		h = await testHarness(t, { plugins: [SEARCH] }, context);
 		const index = await t.host.get(SearchIndex, {}, context);
 		const main = await (await h.harness(context)).durable.root(context);
 		const params = { session: h.session, conversation: conversationKey(main.id) };
@@ -208,17 +219,12 @@ it("discards only the indexed tail that outlived its transcript", async () => {
 			new Set(["quartz survives", "quartz new"]),
 		);
 	} finally {
-		try {
-			await h?.close(context);
-		} finally {
-			await t.close(context);
-		}
+		await h.close(context);
 	}
 });
 
 it("resumes at the stored bookmark when the link drops after a batch is committed but before its reply", async (test) => {
-	const t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	let h: TestHarness | undefined;
+	const t = await searchServer();
 	let firstEntry: FeedBatch["through"] | undefined;
 	let interrupted = false;
 	const resumed: string[] = [];
@@ -264,8 +270,8 @@ it("resumes at the stored bookmark when the link drops after a batch is committe
 			ctx,
 		);
 	});
+	const h = await testHarness(t, { plugins: [SEARCH] }, context);
 	try {
-		h = await testHarness(t, { plugins: [SEARCH] }, context);
 		const index = await t.host.get(SearchIndex, {}, context);
 		const main = await (await h.harness(context)).durable.root(context);
 		const [first, last] = await main.commit(async (tx) => {
@@ -298,19 +304,14 @@ it("resumes at the stored bookmark when the link drops after a batch is committe
 		assert.deepEqual(resumed.slice(0, 2), ["bookmark", "index"]);
 		assert.equal(resumedAfter, bookmark.through);
 	} finally {
-		try {
-			await h?.close(context);
-		} finally {
-			await t.close(context);
-		}
+		await h.close(context);
 	}
 });
 
 it("reads each page once even when each long message needs its own batch", async (test) => {
-	const t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	let h: TestHarness | undefined;
+	const t = await searchServer();
+	const h = await testHarness(t, { plugins: [SEARCH] }, context);
 	try {
-		h = await testHarness(t, { plugins: [SEARCH] }, context);
 		const main = await (await h.harness(context)).durable.root(context);
 		const read = StoreStorage.prototype.scanEntries;
 		const scanned: EntryId[] = [];
@@ -340,29 +341,27 @@ it("reads each page once even when each long message needs its own batch", async
 			return entries;
 		}, context);
 		const index = await t.host.get(SearchIndex, {}, context);
-		const hits = await eventually(
-			() => index.matches({ query: "siderite", offset: 0, limit: 100 }, context),
-			(hits) => hits.length === entries.length,
+		// Wait on the cursor instead of asking SQLite to build the long messages' snippets after every batch.
+		const params = { session: h.session, conversation: conversationKey(main.id) };
+		await eventually(
+			() => index.bookmark(params, context),
+			(saved) => saved?.through === entries.at(-1),
 		);
+		const hits = await index.matches({ query: "siderite", offset: 0, limit: 100 }, context);
 		assert.deepEqual(
 			hits.map(({ entry }) => entry),
 			entries.toReversed(),
 		);
 		assert.deepEqual(scanned, entries, "the unacknowledged remainder of a fetched page isn't read again");
 	} finally {
-		try {
-			await h?.close(context);
-		} finally {
-			await t.close(context);
-		}
+		await h.close(context);
 	}
 });
 
 it("gives a failing conversation one delayed retry and lets later conversations advance", async (test) => {
-	const t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	let h: TestHarness | undefined;
+	const t = await searchServer();
+	const h = await testHarness(t, { plugins: [SEARCH] }, context);
 	try {
-		h = await testHarness(t, { plugins: [SEARCH] }, context);
 		const durable = (await h.harness(context)).durable;
 		const main = await durable.root(context);
 		const other = await durable.createConversation({ ownership: { kind: "ownerless" } }, context);
@@ -381,10 +380,15 @@ it("gives a failing conversation one delayed retry and lets later conversations 
 		const trace: string[] = [];
 		let attempts = 0;
 		let failing = true;
+		const idle = Promise.withResolvers<void>();
 		const counts = await busy.watch(context);
 		counts.start(async (call) => {
-			if (call.kind === "value" && call.value === 0) trace.push("idle");
+			if (call.kind === "value" && call.value === 0) {
+				trace.push("idle");
+				idle.resolve();
+			}
 		});
+		test.mock.timers.enable({ apis: ["setTimeout"] });
 		const run = StatementSync.prototype.run;
 		test.mock.method(StatementSync.prototype, "run", function (this: StatementSync, ...args: Parameters<typeof run>) {
 			if (this.sourceSQL.startsWith("INSERT INTO messages ")) {
@@ -403,6 +407,13 @@ it("gives a failing conversation one delayed retry and lets later conversations 
 			],
 			context,
 		);
+		// Advance through the retry delay only once the initial pass gave up its busy count.
+		await idle.promise;
+		test.mock.timers.tick(999);
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(attempts, 1, "not retried before the second elapsed");
+		test.mock.timers.tick(1);
+		test.mock.timers.reset();
 		await eventually(
 			() => attempts,
 			(count) => count >= 2,
@@ -424,18 +435,16 @@ it("gives a failing conversation one delayed retry and lets later conversations 
 		assert.equal(attempts, 3, "the next commit woke the pending conversation");
 		await counts.stop();
 	} finally {
-		try {
-			await h?.close(context);
-		} finally {
-			await t.close(context);
-		}
+		await h.close(context);
 	}
 });
 
-it("lets a real idle worker stop even when indexing keeps failing", async (test) => {
-	// Longer than the retry delay: a retry loop would keep resetting the runner's idle timer.
-	const t = await testServer({ plugins: [TEST_MODEL_PROVIDER], idleMs: 2500 }, context);
+it("lets a real idle worker stop even when indexing keeps failing (slow)", async (test) => {
+	// Longer than the indexer's real 1 s retry delay: a retry loop would keep resetting the runner's idle timer.
+	const leaveOut = harnessBuiltIns("search", "runner", "harness", "mentions");
+	const t = await testServer({ plugins: [TEST_MODEL_PROVIDER], bases: "installed", leaveOut, idleMs: 1250 }, context);
 	try {
+		await warmWorkers((await t.host.registry(ServerRuntime, context)).value.cacheDir);
 		const by = await owner(t, context);
 		const things = await t.host.get(Things, {}, context);
 		const pi = await things.pi({}, context);
@@ -508,10 +517,9 @@ function message(text: string) {
 }
 
 it("retains archived hits, purges them on deletion, and refuses a late write", async () => {
-	const t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	let h: TestHarness | undefined;
+	const t = await searchServer();
+	const h = await testHarness(t, { plugins: [SEARCH], settings: "agent thing" }, context);
 	try {
-		h = await testHarness(t, { plugins: [SEARCH], settings: "agent thing" }, context);
 		const session = h.session;
 		const conversation = conversationKey(ROOT_CONVERSATION_ID);
 		const query = { query: "vesper", offset: 0, limit: 10 };
@@ -548,10 +556,6 @@ it("retains archived hits, purges them on deletion, and refuses a late write", a
 			null,
 		);
 	} finally {
-		try {
-			await h?.close(context);
-		} finally {
-			await t.close(context);
-		}
+		await h.close(context);
 	}
 });
