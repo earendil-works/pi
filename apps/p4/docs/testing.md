@@ -161,6 +161,8 @@ importing it build once more at the first apply.
 **Applies that touch only plugins:** use `testServer({ bases: "installed", … }, ctx)` to skip recording and comparing
 base files, as in a release. Plugin watching, builds and the rollout still run. A restart keeps the choice. For a test
 of base files, their comparison or "restart needed", keep a checkout's default (`bases: "recorded"`).
+`runnerServer` (`plugins/runner/test/runner-e2e.test.ts`) uses `"installed"` and keeps only the runner beside its
+probes. Its reload cases edit a copy of the runner and apply with a real worker held.
 
 **The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
