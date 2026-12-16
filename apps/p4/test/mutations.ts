@@ -1,5 +1,4 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the base's rules. Run by hand (through
-// `heavy.sh test`), not by `npm test`:
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the base's rules. Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "./mutate.ts";

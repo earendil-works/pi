@@ -11,7 +11,7 @@
 // Held files: handed to a send, back held when it fails, its wait's progress, its files' failure no
 // refusal of its own, Retry sending again.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
-// Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
+// Run by hand (the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

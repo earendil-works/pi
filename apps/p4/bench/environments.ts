@@ -11,7 +11,7 @@
 // start to `hello`, the heap a started connection holds, a command's round trip and a 1 MiB read on Node and through
 // the daemon, and a walk of apps/p4 (`node_modules` skipped, `.gitignore` not read): `listFiles` through the daemon
 // beside a walk on Node with `openDirReader`. It needs this machine's daemon: `npm run build:daemon` in packages/env,
-// or `P4_PI_ENV_DAEMONS`. Run from apps/p4 with Node 26, through heavy.sh bench:
+// or `P4_PI_ENV_DAEMONS`. Run from apps/p4 with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/environments.ts
 
 import { mkdtemp, rm, writeFile } from "node:fs/promises";

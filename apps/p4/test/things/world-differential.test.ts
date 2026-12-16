@@ -12,8 +12,8 @@
 // shortest sequence of writes found that still fails. Once every hold is let go, the World holds nothing for them: no
 // role memo, view, watch or path (the workspace memos of containers are kept by design, `world.ts`).
 //
-// `P4_WORLD_SEEDS` sets how many seeds run (the suite's default is small; a full run takes 200 or more, through
-// `heavy.sh test`), `P4_WORLD_SEED` runs one.
+// `P4_WORLD_SEEDS` sets how many seeds run (the suite's default is small; a full run takes 200 or more),
+// `P4_WORLD_SEED` runs one.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";

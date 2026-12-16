@@ -12,7 +12,7 @@
 // nothing, no text tab beside bytes, a preview in place only for a file a viewer lists, the PDF viewer's absence said,
 // a file opened in the File pane). The search's pause in typing has no rule: elapsed time is only a lower bound, so no
 // case can tell a 10 ms pause from none (ERNDL-1768). Its pane cases need `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run
-// by hand (through `heavy.sh test`), not by `npm test`:
+// by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

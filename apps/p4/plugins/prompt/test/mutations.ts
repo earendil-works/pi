@@ -4,7 +4,7 @@
 // its make form, and its harness part's section (which files, by which switch, in which order, read how); the prompt
 // context's files (read again on a change and a switch turned, their follow ended with its last holder, a joined read
 // outliving the caller that started it) and their list in a session's Settings.
-// Run by hand (through `heavy.sh test`; the page rule with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
+// Run by hand (the page rule with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/prompt/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

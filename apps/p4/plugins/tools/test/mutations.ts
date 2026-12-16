@@ -2,7 +2,7 @@
 // the coding tools kind's declaration, its server, its harness part, its Settings part and its make step; a written
 // file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), only for a write that is
 // done; a script's write named by its tool's subject, a read by its arguments.
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/tools/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

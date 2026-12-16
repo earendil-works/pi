@@ -24,7 +24,7 @@
 // tag makes a forward its, opening a port forwarded already changes that forward, an agent without the feature can't
 // forward. The channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
 // no cargo build).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/radius/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

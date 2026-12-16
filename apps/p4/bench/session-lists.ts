@@ -7,7 +7,7 @@
 //   level carry the new mark, and the session has left the active sessions;
 // - `markOf` over the project's level of 500 rows (a render pass of the rail's expanded project), and what a pass
 //   allocates (over 10,000 passes a reading, as `allocatedPerCall` asks).
-// Run from apps/p4 with Node 26, through heavy.sh bench:
+// Run from apps/p4 with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/session-lists.ts
 
 import {

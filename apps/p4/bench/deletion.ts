@@ -10,7 +10,7 @@
 // - Things deleted, each with a call beside it: `deleted` runs per thing once every call ended (two), and the entries
 // left in the count (none).
 // - Calls over 1,000 things, all ended: the entries left (none: the count keeps nothing once no call runs).
-// Run from apps/p4 with Node 26, through heavy.sh bench (or `bench:compare`): node --conditions=source
+// Run from apps/p4 with Node 26, on an otherwise idle machine (or `bench:compare`): node --conditions=source
 // --disable-warning=ExperimentalWarning bench/deletion.ts
 
 import { BACKGROUND_CONTEXT as context, defineFacet, method, plugin, type ThingId } from "@earendil-works/p4/v1";

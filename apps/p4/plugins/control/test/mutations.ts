@@ -1,5 +1,5 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the control plugin's rules on `pi.control.plugins` and
-// the agents' apply and restart. Run by hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and
+// the agents' apply and restart. Run by hand (the browser cases with `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/control/test/mutations.ts [--rule=<rule>...]
 

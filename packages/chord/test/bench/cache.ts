@@ -32,7 +32,7 @@
 //   held), and the heap and interned values before and after (the memory released, and taken back). Its geometry is
 //   its own: `rows` and `batch` don't apply.
 // Medians (min and max) of 50 rounds after 5 warm ones (`costs`: the workspaces shared out, after 2 warm ones each);
-// six GCs 20 ms apart before each heap reading. Run through heavy.sh bench (the daily run on main), by hand from
+// six GCs 20 ms apart before each heap reading. Run by hand from
 // packages/chord:
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch] [extra]
 // `extra` is a comma list of the sections to run besides the first three: entries, whole, records, parts, costs,

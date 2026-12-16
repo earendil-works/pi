@@ -16,7 +16,7 @@
 // "+" menu; and the "+" menu's: a pick placed from its group, an entry with one tab offered only while it isn't open. A
 // rail dialog keeping its row's levels held has no rule: an unused reference lingers 30 s (`HELD_LINGER_MS`), so a
 // dialog's call made in that time can't tell held from lingering on either tier without a sleep (ERNDL-1768). Run
-// by hand (through `heavy.sh test`; the
+// by hand (the
 // page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 

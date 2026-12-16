@@ -4251,7 +4251,7 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   listed folder or a checkout restored), as the stat sweep had before D172. Options: (A) more holds, one per layout
   discovery supports (a listed folder's missing manifest, a dangling target's directory), each with a release rule; (B)
   as D172 did for files, run discovery again in full at every build over the roots but the installed ones (listed once,
-  D26: an installed root changes by an upgrade, which restarts) and take its result. Measured through `heavy.sh bench`:
+  D26: an installed root changes by an upgrade, which restarts) and take its result. Measured pinned to CPUs 0-7:
   about 2 ms for p3's plugin root (19 plugins), 4 ms for p2's built-in root (48), 8 ms for 100 plugins (comparing two
   results 0.01-0.07 ms). Taken: (B): whatever discovery would find, a build finds, for any layout;
   `Discovery.manifests`, `ManifestRead`, the watcher's manifest and missing-manifest holds go, `Plugin.manifest` (the

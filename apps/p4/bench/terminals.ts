@@ -4,7 +4,7 @@
 // a resize, and each line a full screen scrolls), frames per second after a program repaints ten rows at the bottom
 // (a prompt and its status lines), each sample 50 frames, the first sample apart as cold; and the JS heap allocated per
 // full frame. libghostty-vt in Node, as the page's: no browser, nothing launched. Run from apps/p4 with Node 26,
-// through heavy.sh bench (or `bench:compare`):
+// on an otherwise idle machine (or `bench:compare`):
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/terminals.ts
 
 import { readFile } from "node:fs/promises";

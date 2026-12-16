@@ -4,7 +4,7 @@
 // without a piece, a Settings face, an app's piece two levels deep, an app's tab key, an escaped id, a modal route over
 // a page, an unknown path). Measured: navigations per second (each sample 100,000 navigations, the first sample apart
 // as cold) and the JS heap allocated per navigation. Pure functions in one process: no server, nothing launched. Run
-// from apps/p4 with Node 26, through heavy.sh bench (or `bench:compare`):   node --conditions=source
+// from apps/p4 with Node 26, on an otherwise idle machine (or `bench:compare`):   node --conditions=source
 // --disable-warning=ExperimentalWarning bench/route.ts
 
 import { performance } from "node:perf_hooks";

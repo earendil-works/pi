@@ -7,7 +7,7 @@
 // Use under the rule for a thing from above; This device's home as the default start, and a person's recent folders
 // (ERNDL-1598); a session's name from its first message (ERNDL-1593); the session's `read` and `edit` for its agents
 // (ERNDL-1612); the session mention type: read as the agents where they have a role, ids on every block, its `@` source.
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

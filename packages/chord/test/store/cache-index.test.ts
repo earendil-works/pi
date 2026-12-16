@@ -351,7 +351,7 @@ describe("memory", () => {
 		] as const) {
 			const world = await cacheWorld(stored, {});
 			const entries = (await heapPerRow(world, index)) - (await heapPerRow(world, {}));
-			// Bounds, not measurements (`test/bench/cache.ts` measures through heavy.sh bench, `benchmarks.md`).
+			// Bounds, not measurements (`test/bench/cache.ts` measures, `benchmarks.md`).
 			expect(entries).toBeLessThan(most);
 		}
 	});

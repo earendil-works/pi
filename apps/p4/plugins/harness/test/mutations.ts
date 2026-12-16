@@ -1,6 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
 // code mode's (ERNDL-1252), a kind's hooks' (ERNDL-1360) and who sent an input (ERNDL-1485).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

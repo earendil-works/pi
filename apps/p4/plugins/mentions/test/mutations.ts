@@ -13,8 +13,7 @@
 // found comes before the stale, a group back in the list joins below, another component under a source's key starts
 // with nothing and so does a source rendered again after it left (also where a queued report is replayed after it
 // came back), the groups that stay keep their order when a source is gone, only the current query's failures show, a
-// search starting over says so before the page's effects, and Go to opens no stale row. Run by hand (through
-// `heavy.sh test`), not by `npm test`:
+// search starting over says so before the page's effects, and Go to opens no stale row. Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/mentions/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

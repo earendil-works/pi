@@ -1,7 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the providers plugin's rules (the model picker's
 // included; its page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), the harness's interface-wide parts and
-// readiness, the things layer's `model` requirement, and the mentions of models and thinking levels (ERNDL-1612). Run by hand (through `heavy.sh
-// test`), not by `npm test`:
+// readiness, the things layer's `model` requirement, and the mentions of models and thinking levels (ERNDL-1612). Run by
+// hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/providers/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

@@ -12,7 +12,7 @@
 //   published), and the heap it takes;
 // - the start pass over 2,000 working sessions (300 quick) when a runner appears: to its last start, and
 //   `Things.archivedOf` over them cold (after a reload of the things plugin) and warm.
-// Run from apps/p4 with Node 26, through heavy.sh bench:
+// Run from apps/p4 with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/sessions.ts
 
 import { setFlagsFromString } from "node:v8";

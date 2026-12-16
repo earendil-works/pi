@@ -2,7 +2,7 @@
 // and This device, the machine rule, the machine picker's projection, the worker's environments, programs and part,
 // `Location`'s full path, the keeper of machine connections and This device's modes, and a machine's home. Its daemon cases need
 // `P4_PI_ENV_DAEMONS` (a copy has no cargo build).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/environments/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";

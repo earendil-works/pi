@@ -16,7 +16,7 @@
 // without it: a script's thread is held only while it runs or waits.
 // A quick run (`P4_BENCH_QUICK=1`) starts 3 workers instead of 10 and times fewer scripts and replays. Its first line
 // names the checkout's commit (and whether its tree is clean) and Node.
-// Run from apps/p4, with Node 26, through heavy.sh bench:
+// Run from apps/p4, with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/codemode.ts [--release <dir>]
 
 import { execFileSync } from "node:child_process";
