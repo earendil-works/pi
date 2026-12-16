@@ -84,7 +84,7 @@ the app drawn last stays mounted, so its frame survives every move inside it.
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered,
 else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
 fresh Pi's default is the home plugin's app `pi.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
-which sets the default only while none is set, so an owner's choice (This Pi's Start app on Pi's Settings face) is
+which sets the default only while none is set, so an owner's choice (Start app under This Pi in Preferences) is
 never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`: the page's apps,
 `chrome/switcher.ts`, `entriesOf`); the tiles leave out the app drawing the page.
 

@@ -2822,8 +2822,8 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 
 ### I want an app for home
 
-Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's Start app on Pi's
-Settings face), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`pi.home.app`, set
+Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's Start app in
+Preferences under This Pi), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`pi.home.app`, set
 at its first start), so a new app shows there as a tile and in Switch app (unless it registers `listed: false`), and
 draws home only by its tile or entry (`?app=`), or when an owner makes it the start app. Every app is an `appView`; it
 also draws anywhere the address names it.

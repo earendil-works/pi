@@ -42,8 +42,6 @@ export const page = thingsPlugin.messages(
 			showHere: "Enable",
 			thisPi: "This Pi",
 			ownersOnly: "owners only",
-			startApp: "Start app",
-			startAppLine: "What everyone sees at this Pi's address",
 			noneFoundHere: "Nothing matches.",
 			topFixed: "The top of this Pi: it can't be moved or archived.",
 			hidden: "Disabled",

@@ -32,13 +32,13 @@ describe("a workspace's Settings: Delete and This Pi", { skip: BROWSER_SKIP }, (
 		try {
 			await owner.probe("settings", { w: owner.pi });
 			for (const row of [
-				"[data-things-start-app]",
 				"[data-things-all-people-open]",
 				"[data-things-all-groups-open]",
 				"[data-things-all-links-open]",
 			])
 				await owner.shows(`[data-things-this-pi] ${row}`);
 			await owner.shows(`${FACE} [data-things-manage]`);
+			assert.ok(await owner.gone("[data-things-start-app], [data-start-app]"), "Start app moved to Preferences");
 			for (const absent of ["[data-things-move-open]", "[data-things-archive]", "[data-things-delete-place]"])
 				assert.ok(await owner.gone(absent), absent);
 			assert.deepEqual(owner.page.browser.errors, []);

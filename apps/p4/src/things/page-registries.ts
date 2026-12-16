@@ -43,7 +43,7 @@ export const thingsPageFacet = defineFacet((host, self) => {
 });
 
 /**
- * The install's default app, held for the page's life (home's pick, This Pi's Start app): it reads nothing
+ * The install's default app, held for the page's life (home's pick, Start app in Preferences): it reads nothing
  * itself, so its value's changes render only the components that read it.
  */
 function DefaultAppHold(): null {

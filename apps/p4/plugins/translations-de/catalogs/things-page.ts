@@ -33,8 +33,6 @@ export const catalog = {
 		showHere: "Aktivieren",
 		thisPi: "Dieses Pi",
 		ownersOnly: "nur Eigentümer",
-		startApp: "Start-App",
-		startAppLine: "Was alle unter der Adresse dieses Pi sehen",
 		noneFoundHere: "Nichts gefunden.",
 		topFixed: "Oberste Ebene dieses Pi: Kann nicht verschoben oder archiviert werden.",
 		hidden: "Deaktiviert",

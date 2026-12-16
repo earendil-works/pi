@@ -2,6 +2,7 @@
 // group's heading, the groups in the order they first come (two plugins naming one group by the same text share it),
 // the rows of no group last. The section draws each row (the title, the line under it); the preference's own component
 // draws its control at the row's end, named by the row, in a boundary of its own: a failing one leaves the others.
+// The current Pi's owner also sees Start app under This Pi.
 
 import { Grid } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
@@ -11,6 +12,7 @@ import { type ReactNode, useMemo } from "react";
 import styles from "./me-sections.module.css";
 import { messages } from "./messages.ts";
 import { SettingRow, SettingRows } from "./setting-row.tsx";
+import { StartAppPreference } from "./start-app.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
 /** A group of the preferences' rows: its heading (`undefined`: the rows of no group, last) and its rows. */
@@ -33,6 +35,7 @@ export function Preferences() {
 					</SettingRows>
 				</section>
 			))}
+			<StartAppPreference />
 		</div>
 	);
 }
