@@ -302,11 +302,14 @@ Settings](https://linear.app/earendil/issue/ERNDL-1666), planned.
 in one order: the manifest's rules (`PluginSelection.judge`), the plugin sources' verdict (ERNDL-1737's place), the
 required set (ERNDL-1842's place; until it is filled, a required root's chosen plugins are required by the base), the
 identity a targeted apply captured (the switch's place), then the switches (`selectionOf`, `src/plugin-switches.ts`:
-the start's stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on`, the device policy's deny). A chosen
+the start's stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on`, the device policy's deny: all as the
+start read them, so an edit of the file applies at the next start until the queue takes `pi.json`'s changes). A chosen
 plugin that isn't selected is excluded: listed, never built or loaded on any host, its row's switch saying why. A
 discovery that can't be judged is refused before Chord installs it. The judgement is kept with the choices it answered,
-so the rows (`ObservedPlugins`) are the judgement of the discovery Chord installed. A refused or shadowed folder gets no
-choice: it loads as its root says.
+so the rows (`ObservedPlugins`) are the judgement of the discovery Chord installed. Every other folder claiming a name
+turned off (a shadowed shared copy, a refused duplicate) is excluded too, so an off name never runs through a second
+copy; any other refused or shadowed folder gets no choice and loads as its root says until the manifest's rules
+exclude refusals ([ERNDL-1838 Plugin manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2).
 
 **Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless
 request, keys, labels, symlink names; `placeSource`: a folder source placed at its real path, the one its key,

@@ -2739,6 +2739,38 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "owed until a rollout delivers it",
 	},
+	{
+		rule: "ERNDL-1666: an off name never runs through a second copy",
+		file: "src/selection-hook.ts",
+		find: "if (current === undefined || selected(current) || choices.has(row.plugin)) continue;",
+		replace: "continue;",
+		tests: ["test/selection-hook.test.ts"],
+		fails: "no copy of an off name runs",
+	},
+	{
+		rule: "ERNDL-1666: an excluded plugin still owns its path for the sources' overlap check",
+		file: "src/server.ts",
+		find: "return [...chosen, ...excluded.map(({ plugin }) => plugin), ...shadowed.map(({ plugin }) => plugin)];",
+		replace: "return [...chosen];",
+		tests: ["test/selection-hook.test.ts"],
+		fails: "a folder inside an off plugin is refused",
+	},
+	{
+		rule: "ERNDL-1666: the start's selection reads the Pi's pi.json switches",
+		file: "src/server.ts",
+		find: "file: fileSwitchesOf(options.config.boot),",
+		replace: "file: { off: new Map(), on: new Map() },",
+		tests: ["test/selection-hook.test.ts"],
+		fails: "locked off by pi.json",
+	},
+	{
+		rule: "ERNDL-1666: the start's selection reads the stored switches",
+		file: "src/server.ts",
+		find: "switches: stored.switches,",
+		replace: "switches: new Map(),",
+		tests: ["test/selection-hook.test.ts"],
+		fails: "off by the stored switch",
+	},
 ];
 
 await mutate(MUTATIONS);

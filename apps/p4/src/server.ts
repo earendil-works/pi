@@ -655,7 +655,11 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{
 				store: await host.get(PluginStateStore, {}, context),
 				change: (change, ctx) => changes.change(change, ctx),
-				plugins: () => plugins.discovery.plugins,
+				// Every folder discovery found owns its path, whether it loads or not: chosen, excluded and shadowed alike.
+				plugins: () => {
+					const { plugins: chosen, excluded, shadowed } = plugins.discovery;
+					return [...chosen, ...excluded.map(({ plugin }) => plugin), ...shadowed.map(({ plugin }) => plugin)];
+				},
 				candidates: () => plugins.snapshot.verdicts.map(({ candidate }) => candidate),
 				marks: plugins.marks,
 				runningNames: async (ctx) =>

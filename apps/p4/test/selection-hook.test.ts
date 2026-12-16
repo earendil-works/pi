@@ -6,7 +6,8 @@
 // and never loaded, and one on loads.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { Discovery, PluginsDiscovery } from "@earendil-works/chord/plugins";
@@ -16,6 +17,7 @@ import { ids, testServer } from "@earendil-works/p4/v1/testing";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
 import type { SelectionSnapshot } from "../src/plugin-selection.ts";
 import { SelectionHook, type SelectionInputs } from "../src/selection-hook.ts";
+import { PluginStateStore } from "../src/selection-store.ts";
 import { recording } from "./observer.ts";
 import { onlyBuiltIns } from "./support.ts";
 
@@ -106,7 +108,7 @@ describe("which plugins load on p4's server", () => {
 		await server.apply(context);
 		const commands = (await server.host.registry(ServerCommands, context)).value;
 		assert.deepEqual(
-			[commands.has("acme.on-ping"), commands.has("acme.off-ping")],
+			[commands.has("acme-on-ping"), commands.has("acme-off-ping")],
 			[true, false],
 			"only acme.on runs",
 		);
@@ -120,6 +122,86 @@ describe("which plugins load on p4's server", () => {
 				["acme-off", { kind: "free", on: false, from: "default" }],
 				["acme-on", { kind: "free", on: true, from: "default" }],
 			],
+		);
+	});
+
+	it("a folder inside a plugin that is off is still refused as a source: the off plugin owns its path", async (t) => {
+		const server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		const view = (await server.host.registry(ServerRuntime, context)).value.plugins;
+		const outer = join(server.home, "outer");
+		await plugin(server.home, "outer", "acme.outer", "off");
+		await plugin(outer, "inner", "acme.inner");
+		const first = await view.sources.stage(`dir:${outer}`, undefined, context);
+		assert.equal(first.kind, "staged");
+		if (first.kind !== "staged") return;
+		const added = await view.sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		assert.equal(added.changes[0]?.outcome.kind, "installed");
+		assert.deepEqual(view.rows().byName(ids.plugin("acme.outer"))?.switch, {
+			kind: "free",
+			on: false,
+			from: "default",
+		});
+		const nested = await view.sources.stage(`dir:${join(outer, "inner")}`, undefined, context);
+		assert.equal(nested.kind, "refused", "a folder inside an off plugin is refused");
+	});
+
+	it("a plugin the selection store holds off is off at the next start", async (t) => {
+		let server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
+		t.after(() => server.close(context));
+		await plugin(server.userRoot, "polls", "acme.polls");
+		await server.apply(context);
+		const store = await server.host.get(PluginStateStore, {}, context);
+		await store.switch({ switches: [{ plugin: ids.plugin("acme.polls"), on: false }] }, context);
+		server = await server.restart(context);
+		const commands = (await server.host.registry(ServerCommands, context)).value;
+		assert.equal(commands.has("polls-ping"), false, "off by the stored switch");
+		const view = (await server.host.registry(ServerRuntime, context)).value.plugins;
+		assert.deepEqual(view.rows().byName(ids.plugin("acme.polls"))?.switch, { kind: "free", on: false, from: "app" });
+	});
+
+	it("a plugin turned off never runs through a shadowed copy of its name", async (t) => {
+		const sharedRoot = await mkdtemp(join(tmpdir(), "p4-shared-"));
+		t.after(() => rm(sharedRoot, { recursive: true, force: true }));
+		const server = await testServer(
+			{ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed", sharedRoot },
+			context,
+		);
+		t.after(() => server.close(context));
+		await plugin(sharedRoot, "polls", "acme.polls", "on");
+		await plugin(server.userRoot, "polls-mine", "acme.polls", "off");
+		await server.apply(context);
+		const view = (await server.host.registry(ServerRuntime, context)).value.plugins;
+		assert.equal(view.rows().byPath(ids.pluginPath("polls"))?.verdict.kind, "shadowed");
+		const commands = (await server.host.registry(ServerCommands, context)).value;
+		assert.deepEqual(
+			[commands.has("polls-ping"), commands.has("polls-mine-ping")],
+			[false, false],
+			"no copy of an off name runs",
+		);
+	});
+
+	it("a name off in pi.json never runs through a shared copy, nor a duplicate added later", async (t) => {
+		const sharedRoot = await mkdtemp(join(tmpdir(), "p4-shared-"));
+		t.after(() => rm(sharedRoot, { recursive: true, force: true }));
+		let server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed", sharedRoot }, context);
+		t.after(() => server.close(context));
+		await plugin(server.userRoot, "local", "acme.tools");
+		await plugin(sharedRoot, "family", "acme.tools");
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { off: ["acme.tools"] } }));
+		server = await server.restart(context);
+		const view = (await server.host.registry(ServerRuntime, context)).value.plugins;
+		const commands = await server.host.registry(ServerCommands, context);
+		const locked = view.rows().byName(ids.plugin("acme.tools"))?.switch;
+		assert.ok(locked?.kind === "locked" && !locked.on && locked.by.kind === "file", "locked off by pi.json");
+		assert.deepEqual([commands.value.has("local-ping"), commands.value.has("family-ping")], [false, false]);
+		await plugin(server.userRoot, "local-two", "acme.tools");
+		await server.apply(context);
+		assert.equal(view.rows().byPath(ids.pluginPath("local-two"))?.verdict.kind, "refused");
+		assert.deepEqual(
+			[commands.value.has("local-ping"), commands.value.has("local-two-ping"), commands.value.has("family-ping")],
+			[false, false, false],
+			"no duplicate of an off name runs",
 		);
 	});
 });
@@ -162,13 +244,21 @@ function row(
 		warnings: [],
 		docs: { readme: false, changelog: false },
 		verdict: options.refused === true ? { kind: "refused", reason: "plugin.json: refused" } : { kind: "chosen" },
-		// As the selection's rows come: the switch the hook replaces.
-		switch: options.refused === true ? null : { kind: "free", on: true, from: "default" },
+		// As the selection's rows come (`rowOf`): the switch the hook replaces.
+		switch:
+			options.refused === true
+				? null
+				: options.rootRequired === true
+					? { kind: "required", why: { kind: "base" } }
+					: { kind: "free", on: true, from: "default" },
 	};
 }
 
-/** Writes the plugin `name` in `root`'s folder `folder`, on or off by default, its server facet a command `<name>-ping`. */
-async function plugin(root: string, folder: string, name: string, on: "on" | "off"): Promise<void> {
+/**
+ * Writes the plugin `name` in `root`'s folder `folder`, on or off by default, its server facet a command
+ * `<folder>-ping` (two copies of one name tell apart).
+ */
+async function plugin(root: string, folder: string, name: string, on: "on" | "off" = "on"): Promise<void> {
 	const dir = join(root, folder);
 	await mkdir(dir, { recursive: true });
 	await writeFile(
@@ -181,8 +271,8 @@ async function plugin(root: string, folder: string, name: string, on: "on" | "of
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 
 export default defineFacet((host) => {
-	contribute(host, plugin("${name}").id("ping"), (self) => {
-		self.contribute(ServerCommands, { name: "${name}-ping", run: async () => "pong" });
+	contribute(host, plugin("${name}").id("${folder}-ping"), (self) => {
+		self.contribute(ServerCommands, { name: "${folder}-ping", run: async () => "pong" });
 	});
 });
 `,

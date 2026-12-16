@@ -11,8 +11,11 @@ import type { PluginManifest } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
 import type { SwitchRequest } from "../src/api/v1/shared/plugin-state.ts";
+import type { ConfigState, LayerRead } from "../src/config/config-file.ts";
+import type { PiConfig } from "../src/config/pi-config.ts";
 import {
 	ALWAYS_ON,
+	fileSwitchesOf,
 	type ListedPlugin,
 	proposalFor,
 	type SwitchInputs,
@@ -238,6 +241,37 @@ describe("a switch's check", () => {
 			}),
 			[{ kind: "also", off: ["acme.a"], on: [] }],
 		);
+	});
+});
+
+describe("the Pi's pi.json's switches", () => {
+	/** A state of the Pi's pi.json whose layer is `pi`. */
+	const stateOf = (pi: LayerRead<PiConfig>): ConfigState<PiConfig, unknown> => ({
+		name: "pi.json",
+		generation: 1,
+		layers: { admin: { kind: "absent" }, pi },
+		problems: [],
+	});
+	const value: PiConfig = { plugins: { off: ["pi.ssh", "Not A Name"], on: ["acme.x"] } };
+
+	it("takes each listed plugin name with the source that set it, and leaves out what is no plugin name", () => {
+		const switches = fileSwitchesOf(
+			stateOf({ kind: "read", value, sources: [{ source: PI_JSON, value, kept: false }] }),
+		);
+		assert.deepEqual(switches, {
+			off: new Map([[ids.plugin("pi.ssh"), PI_JSON]]),
+			on: new Map([[ids.plugin("acme.x"), PI_JSON]]),
+		});
+	});
+
+	it("an unreadable file's held value still applies; an absent file sets nothing", () => {
+		const held = stateOf({
+			kind: "unreadable",
+			problems: [],
+			held: { value, sources: [{ source: PI_JSON, value, kept: false }] },
+		});
+		assert.deepEqual(fileSwitchesOf(held).off, new Map([[ids.plugin("pi.ssh"), PI_JSON]]));
+		assert.deepEqual(fileSwitchesOf(stateOf({ kind: "absent" })), { off: new Map(), on: new Map() });
 	});
 });
 

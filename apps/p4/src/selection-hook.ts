@@ -8,8 +8,9 @@
 //   4. the identity a targeted apply captured: the switch change's place, with the targeted apply;
 //   5. the switches (`selectionOf`): which listed plugins are on.
 //
-// A place nobody filled does nothing, as its doc says. The judgement is kept with the choices it answered (Chord pairs
-// them with the discovery it installs, `discovery.choices`), so the rows the base publishes are the ones Chord ran.
+// A place nobody filled does nothing, as its doc says. An off name never runs through a second copy: every folder
+// claiming it is excluded (`choicesOf`). The judgement is kept with the choices it answered (Chord pairs them with the
+// discovery it installs, `discovery.choices`), so the rows the base publishes are the ones Chord ran.
 
 import type { Context } from "@earendil-works/chord/context";
 import type { Discovery, PluginChoice, PluginsDiscovery } from "@earendil-works/chord/plugins";
@@ -40,8 +41,8 @@ export type SelectionSteps = {
 export class SelectionHook {
 	readonly #selection: Pick<PluginSelection, "judge">;
 	readonly #steps: SelectionSteps;
-	/** The switches' inputs now: read at each discovery. */
-	#inputs: SelectionInputs;
+	/** The switches' inputs, as the start read them. */
+	readonly #inputs: SelectionInputs;
 	/** Each judgement, by the choices it answered: what the installed discovery's `choices` finds again. */
 	readonly #judged = new WeakMap<ReadonlyMap<string, PluginChoice>, SelectionSnapshot>();
 
@@ -59,9 +60,10 @@ export class SelectionHook {
 		});
 		const sourced = (await this.#steps.sources?.(judged, context)) ?? judged;
 		const required = (await this.#steps.required?.(sourced, context)) ?? requiredByRoot(sourced);
+		// The place of the identity a targeted apply captured: the switch change fills it with the targeted apply.
 		const switches = selectionOf(listedOf(sourced), { ...this.#inputs, required });
 		const snapshot = { ...sourced, rows: sourced.rows.map((row) => withSwitch(row, switches)) };
-		const choices = choicesOf(snapshot.rows);
+		const choices = choicesOf(snapshot.rows, switches);
 		this.#judged.set(choices, snapshot);
 		return choices;
 	};
@@ -78,27 +80,32 @@ export class SelectionHook {
 	}
 }
 
-/** The chosen rows' plugins, by their manifests: what the switches decide among. */
+/**
+ * The plugins the switches decide among, by name: each chosen row's, and each name only refused or shadowed rows claim
+ * (by their manifests: a refused duplicate's) so that turning it off reaches them too. A folder whose manifest can't be
+ * read claims no name here.
+ */
 function listedOf(snapshot: SelectionSnapshot): ListedPlugin[] {
-	return snapshot.rows.flatMap((row) =>
-		row.verdict.kind === "chosen" && row.manifest !== null
-			? [{ name: row.manifest.name, manifest: row.manifest }]
-			: [],
-	);
+	const listed = new Map<PluginName, ListedPlugin>();
+	for (const { verdict, manifest } of snapshot.rows) {
+		if (manifest === null || (listed.has(manifest.name) && verdict.kind !== "chosen")) continue;
+		listed.set(manifest.name, { name: manifest.name, manifest });
+	}
+	return [...listed.values()];
 }
 
-/** The required set while no step gives one: each chosen plugin of a required root, by the base. */
+/**
+ * The required set while no step gives one: the chosen rows the selection's rule judged required (`PluginSelection`'s
+ * row switch: a plugin of a required root, by the base).
+ */
 function requiredByRoot(snapshot: SelectionSnapshot): ReadonlyMap<PluginName, RequiredWhy> {
 	const required = new Map<PluginName, RequiredWhy>();
-	for (const row of snapshot.rows) {
-		if (row.verdict.kind === "chosen" && row.manifest !== null && row.rootRequired)
-			required.set(row.manifest.name, BASE);
+	for (const { verdict, manifest, switch: current } of snapshot.rows) {
+		if (verdict.kind === "chosen" && manifest !== null && current?.kind === "required")
+			required.set(manifest.name, current.why);
 	}
 	return required;
 }
-
-/** Required by the base: one value. */
-const BASE: RequiredWhy = { kind: "base" };
 
 /** `row` with its switch from `switches` (a chosen row's), else as it is (a refused or shadowed row has none). */
 function withSwitch(row: PluginRow, switches: ReadonlyMap<PluginName, PluginSwitch>): PluginRow {
@@ -107,10 +114,15 @@ function withSwitch(row: PluginRow, switches: ReadonlyMap<PluginName, PluginSwit
 }
 
 /**
- * Chord's choice for each chosen row, by its Chord name: a selected one loads (required when its switch is), any other
- * is excluded with why. A refused or shadowed row gets none: it loads as its root says.
+ * Chord's choice for each row, by its Chord name: a chosen row's plugin loads when its switch selects it (required when
+ * its switch is), else it is excluded with why; any other row claiming a name turned off (a shadowed copy, a refused
+ * duplicate) is excluded too, so an off name never runs through a second copy. Any other refused or shadowed row gets
+ * none: it loads as its root says. A chosen row's choice is never replaced by another row's of the same Chord name.
  */
-function choicesOf(rows: readonly PluginRow[]): ReadonlyMap<string, PluginChoice> {
+function choicesOf(
+	rows: readonly PluginRow[],
+	switches: ReadonlyMap<PluginName, PluginSwitch>,
+): ReadonlyMap<string, PluginChoice> {
 	const choices = new Map<string, PluginChoice>();
 	for (const row of rows) {
 		if (row.verdict.kind !== "chosen" || row.switch === null) continue;
@@ -120,6 +132,11 @@ function choicesOf(rows: readonly PluginRow[]): ReadonlyMap<string, PluginChoice
 				? { kind: "load", required: row.switch.kind === "required" }
 				: { kind: "exclude", reason: offWhy(row.switch) },
 		);
+	}
+	for (const row of rows) {
+		const current = row.manifest === null ? undefined : switches.get(row.manifest.name);
+		if (current === undefined || selected(current) || choices.has(row.plugin)) continue;
+		choices.set(row.plugin, { kind: "exclude", reason: offWhy(current) });
 	}
 	return choices;
 }

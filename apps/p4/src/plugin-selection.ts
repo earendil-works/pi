@@ -360,9 +360,10 @@ function lastPart(name: PluginName): string {
 }
 
 /**
- * The row of a judged folder: its Chord record, its root's facts, its manifest and verdict, and its switch until the
- * switches are p4's to keep: `null` when refused or shadowed, required for a plugin of a required root, else on by
- * default (every chosen plugin runs).
+ * The row of a judged folder: its Chord record, its root's facts, its manifest and verdict, and its switch before the
+ * switches decide: `null` when refused or shadowed, required for a plugin of a required root (the required set while
+ * nobody fills its place in the selection's hook), else on by default. The selection's hook replaces a chosen row's
+ * with the switch the rule gives it (`src/selection-hook.ts`).
  */
 function rowOf({ candidate, manifest, warnings, verdict }: FolderVerdict): PluginRow {
 	const { plugin, root, docs } = candidate;

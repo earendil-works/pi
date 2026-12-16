@@ -80,8 +80,9 @@ whose name is bad, a name under `pi` or `earendil` outside the shipped plugins, 
 folder also claims (all of them refused: nobody takes a name silently, and a folder whose manifest is half saved keeps
 its last name while the Pi runs), a maker naming another plugin, any other field breaking its rule. Each folder is a row
 with its manifest, warnings and verdict (`ServerRuntime.plugins.rows()`); every signed-in person reads a chosen plugin's
-title and description by name (`PluginInfo`). Until Chord's selection hook excludes them ([ERNDL-1839 Chord: load a
-selection](https://linear.app/earendil/issue/ERNDL-1839), planned), refused and shadowed folders still load.
+title and description by name (`PluginInfo`). Until the manifest's rules exclude them in the selection's hook
+([ERNDL-1838 Plugin manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2), refused and shadowed folders
+still load, but for a folder claiming a name turned off, which never runs.
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:

@@ -8021,8 +8021,10 @@ a by-name action may take: `scopeOf`, refused `moved`, `ambiguous` or `shadowed`
 another folder); `plugins.applied` follows which folder each host kind runs under each Chord name (`AppliedIdentity`:
 each kind's first set, then what each rollout delivered there). Every signed-in person reads one chosen plugin's
 manifest fields by name (`PluginInfo`, the things layer's) and the names of the plugins that are off (`OffPlugins`).
-Refused and shadowed folders still load until Chord's selection hook excludes them ([ERNDL-1839 Chord: load a
-selection](https://linear.app/earendil/issue/ERNDL-1839), planned).
+Refused and shadowed folders still load (but for a folder claiming a name turned off, which never runs) until the
+manifest's rules exclude them in the selection's hook ([ERNDL-1838 Plugin manifest](https://linear.app/earendil/issue/ERNDL-1838),
+its step 2; Chord's hook is [ERNDL-1839 Chord: load a
+selection](https://linear.app/earendil/issue/ERNDL-1839)).
 
 **On and off** ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666),
 planned). Any plugin that isn't required can be turned off and on again, without a restart.
@@ -8057,8 +8059,9 @@ planned). Any plugin that isn't required can be turned off and on again, without
   `owed` (the switch adds `refused` and each named plugin's state, with the next `ServerRuntime` version); the rule
   and a switch's check (`selectionOf`, `proposalFor`, `ALWAYS_ON` in `src/plugin-switches.ts`; the shapes
   `PluginSwitch`, `SwitchLock`, `RequiredWhy`, `SwitchRequest`, `Blocker`, `SwitchRefusal` in
-  `src/api/v1/shared/plugin-state.ts`), in discovery's hook (`src/selection-hook.ts`) over the start's stored switches,
-  the Pi's `pi.json` and the manifests' defaults (no switch of a plugin yet); the quiet hosts' rule (`aboutExcluded`,
+  `src/api/v1/shared/plugin-state.ts`), in discovery's hook (`src/selection-hook.ts`) over the stored switches and the
+  Pi's `pi.json` as the start read them (an edit of the file applies at the next start, not live yet) and the
+  manifests' defaults (no switch of a plugin yet); the quiet hosts' rule (`aboutExcluded`,
   `src/excluded-names.ts`), not yet in the reporters.
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves

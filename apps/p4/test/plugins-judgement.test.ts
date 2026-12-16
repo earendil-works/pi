@@ -1,7 +1,8 @@
 // The plugins' judgement on a real server (`src/observed-plugins.ts`, `src/server.ts`): a first judgement that fails
 // fails the start with what failed; an apply whose discovery could not be judged ships nothing (the selection's hook
 // refuses it before Chord installs it: its code would be recorded under names read from other files), Chord keeps it
-// changed, and the next apply judges and ships it, the applied record then naming what it serves. Each case its own server: each changes the plugins' state.
+// changed, and the next apply judges and ships it, the applied record then naming what it serves. Each case its own
+// server: each changes the plugins' state.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
