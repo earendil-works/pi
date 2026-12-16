@@ -465,7 +465,9 @@ async function finish(at: Staging, dir: string, artifact: Artifact, origin: Plug
 		if (names.has(manifest.name)) throw new Refusal(`two of its plugins are named ${manifest.name}`);
 		names.add(manifest.name);
 	}
-	const { peers, external } = await readPackages(found, at.copy !== undefined, warnings, at);
+	const { peers, external, tops } = await readPackages(found, warnings, at);
+	// npm reads an `.npmrc` at an install top when it installs a copy's dependencies (never a folder source's).
+	if (at.copy !== undefined) await refuseNpmrc(tops);
 	const offered = [...new Set(plugins.flatMap((plugin) => plugin.requires))].filter(
 		(name) => !names.has(name) && pi.stateOf(name) === "off",
 	);
@@ -551,14 +553,14 @@ function plainText(text: string): string {
 
 /**
  * The packages of `plugins` read (once each): no host package in `dependencies` or `optionalDependencies`, a p4 peer
- * range that admits this p4 (none: a warning); for a copy no `.npmrc` at an install top (npm would read it).
+ * range that admits this p4 (none: a warning), at every install top too; answers the peers, whether a package declares
+ * external modules, and the install tops.
  */
 async function readPackages(
 	plugins: readonly Plugin[],
-	copy: boolean,
 	warnings: string[],
 	at: Staging,
-): Promise<{ readonly peers: Staged["peers"]; readonly external: boolean }> {
+): Promise<{ readonly peers: Staged["peers"]; readonly external: boolean; readonly tops: ReadonlySet<string> }> {
 	const peers: { package: string; range: string | undefined }[] = [];
 	let external = false;
 	const tops = new Set<string>();
@@ -586,14 +588,16 @@ async function readPackages(
 		const fields = await packageJson(top);
 		hostDependency(fields, typeof fields.name === "string" ? fields.name : "the workspace", at);
 	}
-	if (copy) {
-		for (const top of tops) {
-			if ((await stat(join(top, ".npmrc")).catch(() => undefined)) !== undefined) {
-				throw new Refusal(`${relative(dirname(top), top)}/.npmrc: a source may not configure npm`);
-			}
+	return { peers, external, tops };
+}
+
+/** Refuses an `.npmrc` at any of `tops`, a copy's install tops: a source may not configure the npm that installs it. */
+async function refuseNpmrc(tops: ReadonlySet<string>): Promise<void> {
+	for (const top of tops) {
+		if ((await stat(join(top, ".npmrc")).catch(() => undefined)) !== undefined) {
+			throw new Refusal(`${relative(dirname(top), top)}/.npmrc: a source may not configure npm`);
 		}
 	}
-	return { peers, external };
 }
 
 /** Refuses a package (`fields`, its `package.json`: a trust boundary) naming p4 or a host package as a dependency. */

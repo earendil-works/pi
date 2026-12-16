@@ -498,8 +498,12 @@ export class SourcesBase implements PluginSources {
 
 	async check(source: PluginSourceKey, context: Context): Promise<UpdateCheck> {
 		const view = this.#list.sources.find((each) => each.source === source);
-		const running = view?.mayRun;
-		if (view === undefined || running === undefined || !view.admitted) return { kind: "current" };
+		// Only a listed, admitted source that runs a copy is checked; a pinned one has nothing to follow.
+		if (view === undefined) return { kind: "failed", why: `${source} is not listed` };
+		if (!view.admitted) return { kind: "failed", why: `${view.label}: not allowed by device policy` };
+		const running = view.mayRun;
+		if (running === undefined) return { kind: "failed", why: `${view.label} runs nothing to update` };
+		if (view.pinned) return { kind: "current" };
 		try {
 			if (view.spec.kind === "npm" && running.kind === "npm") {
 				const npm = this.#options.npm;

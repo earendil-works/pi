@@ -203,7 +203,6 @@ export {
 	statPluginFile,
 	type TopicEntry,
 } from "../../plugin-files.ts";
-// The base's docs agents read (`pi:<topic>`), for the docs plugin.
 // The base's plugin sources as the control plugin uses them (`ServerRuntime.plugins.sources`, target §21 "Plugin
 // sources").
 export type { SourceCase } from "../../plugin-sources/effective.ts";
@@ -217,6 +216,7 @@ export type {
 	Submitted,
 } from "../../plugin-sources/plugin-sources.ts";
 export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/staging.ts";
+// The base's docs agents read (`pi:<topic>`), for the docs plugin.
 export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";
 export type { StartCheck } from "../../start-check.ts";
 export type { Block } from "../../things/block.ts";
