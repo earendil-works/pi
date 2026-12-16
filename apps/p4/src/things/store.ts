@@ -20,6 +20,7 @@ import {
 	type EpochMs,
 	eq,
 	type FacetHost,
+	forbidden,
 	type GroupId,
 	inArray,
 	invalid,
@@ -117,6 +118,7 @@ import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
 import { type Kinds, kindsLookupOf } from "./lookup.ts";
 import { type MakeStore, make } from "./make.ts";
 import { catalogOf } from "./makes.ts";
+import { messages } from "./messages.ts";
 import { moveLosses, reportedLosses } from "./move-report.ts";
 import type { MoveReport } from "./moves.ts";
 import { MarkWrites } from "./my-marks.ts";
@@ -147,8 +149,9 @@ import { InstalledPolicy } from "./policy-store.ts";
 import { type PolicyValues, type PushReport, policyValuesOf, valuesEntries } from "./policy-values-report.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
+import { runRequestDeadlines } from "./request-deadlines.ts";
 import { RequestTypes } from "./request-server.ts";
-import { RequestReads, requestFormAllows } from "./request-store.ts";
+import { mayAnswer, RequestStore, requestFormAllows } from "./request-store.ts";
 import { RequestForms } from "./request-tables.ts";
 import { isRestoreRefusal, ThingRestores } from "./restores.ts";
 import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
@@ -258,13 +261,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const q = namedQueries(self, t, () => world!.pi);
 		const caches = openCaches(self, t);
 		const people = new PeopleWrites(t);
-		const requests = new RequestReads(
+		const requests = new RequestStore(
 			self,
 			requestForms,
 			() => world!.listReads(),
 			() => requestTypes.value,
 		);
 		const requestAccess = self.writable(uuidv7());
+		const requestWrites = self.writable(0);
+		const requestWritten = () => requestWrites.set(requestWrites.value + 1);
+		const afterRequestWrite = <R>(committed: Promise<R>): Promise<R> =>
+			committed.then((result) => {
+				requestWritten();
+				return result;
+			});
 		// The kinds as the World sees them: one snapshot, installed at each registry change (`kindsChanged`), so a
 		// question of the World never mixes two generations of a kind.
 		let installed: ReadonlyMap<KindName, TableItem<RegisteredKind>> | undefined;
@@ -590,12 +600,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				opened.close();
 			},
 		);
-		// Only `open`, `attach` and `answer` reach admissions: writes and the World's other operations stay the
-		// store's.
+		// Admissions and lists read the World through this handle; writes stay in the store.
 		self.contribute(AccessHandles, {
 			get open() {
 				return world?.open === true;
 			},
+			mayRespondToRequest: (workspace, atLeast, person) =>
+				world !== undefined && mayAnswer(world.listReads(), { workspace, atLeast }, person),
 			attach: async (workspace, caller, observer) => world?.attach(workspace, caller, observer),
 			answer: async (workspace, thing, caller) => world?.answerNow(workspace, thing, caller),
 			group: async (group, caller, observer) => world?.attachGroup(group, caller, observer),
@@ -699,6 +710,17 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const result = await fn(tx, changes);
 				// The cleanup's last step, once all the write retires is known: the persons its sources made.
 				await cleanup.settle(tx, changes);
+				if (changes.cut.length > 0 || removedPersons.length > 0) {
+					const departing = new Set<WorkspaceId>();
+					for (const { workspace } of changes.cut) {
+						departing.add(workspace);
+						const root = caches.workspaces.get({ workspace });
+						if (root !== undefined)
+							for (const line of caches.workspaces.index("under").get(root.pathText).values())
+								departing.add(line.workspace);
+					}
+					await requests.departing(tx, departing, removedPersons);
+				}
 				// What runs after the commit, started with it: the removed things' delete hooks, the removals of cut
 				// workspaces, the tellings of cleared ones, the plugins' steps for the removed persons.
 				for (const row of retired) lifecycle.retireIn(tx, row);
@@ -710,6 +732,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				if (removedPersons.length > 0) personsRemoved.removedIn(tx, removedPersons);
 				return result;
 			}, ctx);
+			if (cut.size > 0 || removedPersons.length > 0) requestWritten();
 			// The archived lists the write changed, which no cache tells: asked now, after its commit.
 			if (archivedUnder.size > 0) world?.archivedChanged(archivedUnder);
 			if (archivedRemoved.size > 0) world?.archivedRemoved(archivedRemoved);
@@ -856,6 +879,27 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			await self.tx((tx) => movePendingSecrets(t.records, pendingSecretsV1, tx), ctx);
 			await seeding.all(ctx);
 		});
+		self.onLive((ctx) => {
+			// Use the routine's lifetime signal, not its call: an idle timer must not hold up the old World's reload.
+			// The loop takes no ctx.get references. An in-flight transaction is still fenced by the store's attempt.
+			void runRequestDeadlines(
+				requestWrites,
+				restoring,
+				(turn) => self.tx((tx) => requests.deadline(tx), turn),
+				async (deadline, turn) => {
+					try {
+						const purged = await gated((tx) => requests.applyDeadline(tx, deadline, turn), turn);
+						// A deleted older row need not have supplied the Inbox's newest recipient revision.
+						if (purged) requestAccess.set(uuidv7());
+					} catch (error) {
+						if (!isRestoreRefusal(error)) throw error;
+					}
+				},
+				ctx,
+			).catch((error: unknown) => {
+				if (ctx.abortSignal?.aborted !== true) reportError("things: applying request deadlines", error, ctx);
+			});
+		});
 		// The kinds and the interfaces' owners now, installed as the World's snapshot and the policy's together, on every
 		// path that sees them (no `ThingBlocks` watcher keeps a judgement of the registration before); answers whether
 		// they changed (the World then asked every view and resolved its views again).
@@ -951,10 +995,38 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		return {
 			...q,
-			inboxChanges: requests.changes(self),
+			...requests.queries(self),
 			requestAccessRevision: self.derive([requestAccess], ([revision]) => revision),
 			inboxPage: ({ person, ...args }, ctx) => self.tx((tx) => requests.page(tx, person, args), ctx),
 			inboxCount: ({ person }, ctx) => self.tx((tx) => requests.count(tx, person), ctx),
+			raise: async ({ caller, ...args }, ctx) => {
+				if (
+					caller !== undefined &&
+					(caller.kind !== "person" || args.by.kind !== "person" || args.by.person !== caller.person)
+				)
+					throw forbidden("things: Workspace.raise must come from the person asking", {
+						message: messages.message("notGiven"),
+					});
+				const permission = permitted(caller, (person) => tickCheck(args.workspace, "request", person));
+				return afterRequestWrite(
+					write(
+						(tx) => {
+							// Use the same tick before validation (which may reveal details) and again at the commit step.
+							if (permission !== undefined && !permission.allowed(world!.rules)) throw permission.refusal();
+							return requests.raise(tx, args);
+						},
+						ctx,
+						permission === undefined ? undefined : { permission },
+					),
+				);
+			},
+			readRequest: ({ request, person }, ctx) => self.tx((tx) => requests.read(tx, request, person), ctx),
+			answerRequest: ({ request, ...args }, ctx) =>
+				afterRequestWrite(write((tx) => requests.respond(tx, request, { kind: "answer", ...args }), ctx)),
+			declineRequest: ({ request, ...args }, ctx) =>
+				afterRequestWrite(write((tx) => requests.respond(tx, request, { kind: "decline", ...args }), ctx)),
+			withdrawRequest: ({ request, person }, ctx) =>
+				afterRequestWrite(write((tx) => requests.withdraw(tx, request, person), ctx)),
 			markRuns: ({ thing }, ctx) => write((tx) => runsFacts.mark(tx, thing), ctx),
 			settleRuns: ({ thing, token, current }, ctx) =>
 				write((tx) => runsFacts.settle(tx, thing, token, current), ctx),
@@ -1024,10 +1096,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// A caller's archive takes no thing a locked switch keeps, live or archived below already; server code's may
 				// (target §4, "Policy").
 				if (archived)
-					return keptWrite(async (tx) => {
-						const kept = permission === undefined ? NOTHING_KEPT : await keptInside(tx, args.workspace);
-						return archive.archive(tx, args, permission, check(tx), kept);
-					}, ctx);
+					return afterRequestWrite(
+						keptWrite(async (tx) => {
+							const kept = permission === undefined ? NOTHING_KEPT : await keptInside(tx, args.workspace);
+							const { after, workspaces } = await archive.archive(tx, args, permission, check(tx), kept);
+							if (workspaces.length > 0) await requests.departing(tx, new Set(workspaces), []);
+							return after;
+						}, ctx),
+					);
 				const restored = write((tx, changes) => archive.restore(tx, args, permission, check(tx), changes), ctx);
 				// The rows a restore brings back were skipped by the pass while archived: what they run is settled now, by a
 				// pass over the kinds of those still to settle (none: no pass).

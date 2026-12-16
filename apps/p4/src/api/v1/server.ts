@@ -310,7 +310,7 @@ export {
 } from "../../things/policy.ts";
 export { sameRuns, type ThingRuns } from "../../things/policy-compile.ts";
 export { policySnapshot } from "../../things/policy-serve.ts";
-export { serveRequestTypes } from "../../things/request-server.ts";
+export { raiseAsServer, serveRequestTypes } from "../../things/request-server.ts";
 export type { Requirement } from "../../things/requires.ts";
 export { serveSelections } from "../../things/selection-list.ts";
 export {

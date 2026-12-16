@@ -279,6 +279,7 @@ function serveWorkspace(
 				makes: () => model.makes(workspace).watch(self),
 				activity: () => model.activity(workspace).watch(self),
 				roles: () => model.roles(workspace).watch(self),
+				raise: answer("raise"),
 				makeThing: answer("makeThing"),
 				makeWorkspace: answer("makeWorkspace"),
 				removeThing: answer("removeThing"),

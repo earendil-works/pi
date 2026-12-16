@@ -644,7 +644,16 @@ export { PolicyReport, PolicyReportView } from "../../things/policy-report.ts";
 export { PolicyValues } from "../../things/policy-values-report.ts";
 // This Pi's public origin, for addresses a page hands to someone else.
 export { PublicOrigin } from "../../things/public-origin.ts";
-export { type RequestId, RequestInbox, RequestInboxPage, type RequestView } from "../../things/request-contract.ts";
+export {
+	type RaisedRequest,
+	Request,
+	type RequestId,
+	RequestInbox,
+	RequestInboxPage,
+	type RequestOutcome,
+	type RequestView,
+} from "../../things/request-contract.ts";
+export { Question } from "../../things/request-question.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {
 	admin,

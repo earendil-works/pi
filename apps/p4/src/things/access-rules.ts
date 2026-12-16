@@ -470,7 +470,10 @@ export class AccessRules implements Asks {
 		if (role === undefined) return undefined;
 		const line = this.#line(workspace)!;
 		const makes = this.#makes(workspace, line.kind, role.role, who.audience, memo);
-		const ticks = ticksOfRole(WORKSPACE_ITEM.value.table, role, who.audience).filter((tick) => !isInternalTick(tick));
+		// The server reads the people table, but raises through Things, not as a signed-in person.
+		const ticks = ticksOfRole(WORKSPACE_ITEM.value.table, role, who.audience).filter(
+			(tick) => !isInternalTick(tick) && !(who.server && tick === "request"),
+		);
 		ticks.push("present");
 		if (makes.length > 0) ticks.push("make");
 		ticks.sort();

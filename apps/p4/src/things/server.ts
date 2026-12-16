@@ -35,8 +35,9 @@ import { servePluginInfo } from "./plugin-info-object.ts";
 import { servePolicyPush } from "./policy-push.ts";
 import { servePolicy } from "./policy-serve.ts";
 import { servePublicAddresses } from "./public-address-object.ts";
-import { serveRequestInbox } from "./request-objects.ts";
-import { RequestTypes, requestTypesOf } from "./request-server.ts";
+import { serveRequestObjects } from "./request-objects.ts";
+import { Question } from "./request-question.ts";
+import { RequestTypes, requestTypesOf, serveRequestTypes } from "./request-server.ts";
 import { RestoreGate, ThingRestores } from "./restores.ts";
 import { serveRolePersons } from "./role-persons.ts";
 import { serveSelectionList } from "./selection-list.ts";
@@ -51,7 +52,7 @@ import { serveThingsObjects } from "./things-object.ts";
 import { Pi } from "./workspace.ts";
 import { serveWorkspace } from "./workspace-object.ts";
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
 	// The one count of running calls for the process (target §22): `pi.things` is the base's, never reloaded live.
 	const calls = new RunningCalls();
 	host.serve(ThingCalls, { compose: () => calls });
@@ -77,6 +78,7 @@ export default defineFacet((host) => {
 		compose: (table, { report }) => keyedEntries(table, (view) => ({ [view.name]: view }), report),
 	});
 	host.serve(RequestTypes, { compose: (table, { report }) => requestTypesOf(table, report) });
+	serveRequestTypes(self, [Question]);
 	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
 	host.serve(PersonsRemoved, { compose: stepsByContributor });
@@ -154,7 +156,7 @@ export default defineFacet((host) => {
 	serveSelectionList(host);
 	serveOne(host);
 	serveThingsObjects(host);
-	serveRequestInbox(host);
+	serveRequestObjects(host);
 	serveWorkspace(host);
 	serveGroup(host);
 	serveMe(host);

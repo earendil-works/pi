@@ -1,4 +1,4 @@
-// The real Inbox on request rows already on disk: no raise, settlement or worker needed to read them.
+// The real Inbox on persisted requests: membership, expiry, visibility, and versioned reads. Each case opens its own store.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -14,10 +14,12 @@ import {
 	isChordError,
 	NO_TIME,
 	obj,
+	oneOf,
 	type P4Principal,
 	type PersonId,
 	type PluginFacet,
 	plugin,
+	Request,
 	type RequestId,
 	RequestInbox,
 	type RowOf,
@@ -25,8 +27,15 @@ import {
 	str,
 	until,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/p4/v1";
-import { serveRequestTypes, WorkerRunners, WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
+import {
+	raiseAsServer,
+	serveRequestTypes,
+	Things,
+	WorkerRunners,
+	WorkerRunnerWraps,
+} from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { builtInPlugin, ids, pluginFacet, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
@@ -49,6 +58,25 @@ const Question = requests.request("question", {
 	resolve: majority("text"),
 	tally: "after-answer",
 	describe: ({ text }) => text,
+});
+const QuestionV2 = requests.request("question", {
+	version: 2,
+	input: obj({ question: str() }),
+	answer: obj({ vote: oneOf("Approve", "Reject") }),
+	answeredBy: { atLeast: "participant" },
+	resolve: majority("vote"),
+	describe: ({ question }) => `Current: ${question}`,
+	migrate: {
+		// These values were written by the fixture's version 1 schemas.
+		input: (old) => ({ question: (old as { text: string }).text }),
+		answer: (old): { vote: "Approve" | "Reject" } => {
+			const { text } = old as { text: string };
+			if (text === "Yes") return { vote: "Approve" };
+			if (text === "No") return { vote: "Reject" };
+			throw new Error("This old response has no equivalent vote.");
+		},
+		majorityField: () => "vote",
+	},
 });
 
 function contributor(type: RequestType): PluginFacet<P4Principal> {
@@ -162,7 +190,7 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 		reopened = await world(context, [contributor(type), ...more], { at: first.path });
 		return reopened;
 	};
-	return { store, pi, place, ana, bo, cy, reopen };
+	return { first, store, pi, place, ana, bo, cy, reopen };
 }
 
 const response = (person: PersonId): MemberSeed => ({
@@ -184,12 +212,44 @@ function snapshot(w: World, principal: P4Principal, closed = false, after?: Requ
 	});
 }
 
+async function raiseQuestion(w: World, workspace: WorkspaceId, to?: PersonId[]) {
+	const things = await w.host.get(Things, {}, context);
+	return raiseAsServer(
+		things,
+		Question,
+		{
+			workspace,
+			by,
+			input: { text: "Ship this release?" },
+			why: "Ready to ship",
+			...(to === undefined ? {} : { to }),
+		},
+		context,
+	);
+}
+
+function answerQuestion(w: World, principal: P4Principal, request: RequestId, text: string) {
+	return asInbox(w, principal, async (ctx) => {
+		const held = withTicks(await ctx.get(Request, { request }), "respond");
+		assert.ok(held);
+		return held.answer({ answer: { text } }, ctx);
+	});
+}
+
+async function upgradeQuestion(w: World) {
+	await w.reload("test.inbox", context, contributor(QuestionV2).facet);
+	await eventually(() =>
+		assert.equal(w.rows("request-forms").find(({ type }) => type === Question.name)?.version, QuestionV2.version),
+	);
+}
+
 const denied = (error: unknown) => isChordError(error, "forbidden");
 
 test("Inbox pages only the signed-in person's memberships; count is unanswered and actionable", async (t) => {
 	const { ana, bo, cy, reopen } = await setup(t);
 	const a = { person: ana.person };
 	const now = epochNow();
+	const deadline = epochPlus(now, 60_000);
 	const w = await reopen([
 		["6", {}, [{ person: bo.person }]],
 		["5", {}, [a, response(bo.person), { person: cy.person }]],
@@ -207,7 +267,7 @@ test("Inbox pages only the signed-in person's memberships; count is unanswered a
 			{ by: { kind: "person", person: ana.person }, byKey: sourceKey({ kind: "person", person: ana.person }) },
 			[{ ...a, eligible: false }, { person: bo.person }],
 		],
-		["2", { expiresAt: now }, [a]],
+		["2", { expiresAt: deadline }, [a]],
 		[
 			"1",
 			{
@@ -221,6 +281,10 @@ test("Inbox pages only the signed-in person's memberships; count is unanswered a
 			],
 		],
 	]);
+	// Keep the row open at the exact deadline while a restore prevents the expiry write.
+	const store = await w.host.get(ThingsStore, {}, context);
+	await store.beginRestore({ kind: TestArea.name }, context);
+	t.mock.method(Date, "now", () => deadline);
 	const first = await snapshot(w, ana, false, undefined, 2);
 	assert.equal(first.count, 1, "only the unanswered eligible row is actionable");
 	assert.deepEqual(
@@ -340,20 +404,10 @@ test("losing only transcript read hides the Inbox link; demotion in the asking p
 
 test("Inbox reads migrate older inputs, replies and majority fields without rewriting storage", async (t) => {
 	const { ana, bo, cy, reopen } = await setup(t);
-	const newer = requests.request("question", {
-		version: 2,
-		input: obj({ question: str() }),
-		answer: obj({ vote: str() }),
-		answeredBy: { atLeast: "participant" },
-		resolve: majority("vote"),
-		describe: ({ question }) => `Current: ${question}`,
-		migrate: {
-			input: (old) => ({ question: (old as { text: string }).text }),
-			answer: (old) => ({ vote: (old as { text: string }).text }),
-			majorityField: () => "vote",
-		},
-	});
-	const w = await reopen([["1", {}, [response(ana.person), { person: bo.person }, { person: cy.person }]]], newer);
+	const w = await reopen(
+		[["1", {}, [response(ana.person), { person: bo.person }, { person: cy.person }]]],
+		QuestionV2,
+	);
 	const before = w.rows("requests");
 	const replies = w.rows("request-addressees");
 	const {
@@ -363,8 +417,8 @@ test("Inbox reads migrate older inputs, replies and majority fields without rewr
 	assert.deepEqual(row?.input, { question: "Ship this release?" });
 	assert.equal(row?.description, "Current: Ship this release?");
 	assert.deepEqual(row?.rule, majority("vote"));
-	assert.deepEqual(row?.yourAnswer, { vote: "Yes" });
-	assert.deepEqual(row?.answers?.[0]?.answer, { vote: "Yes" });
+	assert.deepEqual(row?.yourAnswer, { vote: "Approve" });
+	assert.deepEqual(row?.answers?.[0]?.answer, { vote: "Approve" });
 	assert.equal((await snapshot(w, bo)).count, 1);
 	assert.deepEqual(w.rows("requests"), before);
 	assert.deepEqual(w.rows("request-addressees"), replies);
@@ -379,7 +433,7 @@ test("Inbox reads migrate older inputs, replies and majority fields without rewr
 		resolve: majority("text"),
 		migrate: { input: readWrongInput, answer: () => ({ text: "Wrong schema" }) },
 	});
-	await eventually(() => assert.equal(w.rows("request-forms")[0]?.version, 2));
+	await eventually(() => assert.equal(w.rows("request-forms").find(({ type }) => type === Question.name)?.version, 2));
 	for (const [type, refusals] of [
 		[wrong, 1],
 		[Question, 2],
@@ -400,4 +454,64 @@ test("Inbox reads migrate older inputs, replies and majority fields without rewr
 		assert.deepEqual(incompatible.rows[0]?.input, { text: "Ship this release?" });
 	}
 	assert.equal(readWrongInput.mock.callCount(), 0);
+});
+
+test("Inbox migrates individual answers in a settled outcome without changing the historical result", async (t) => {
+	const { first: w, place, ana } = await setup(t);
+	const { request } = await raiseQuestion(w, place, [ana.person]);
+	const outcome = await answerQuestion(w, ana, request, "Yes");
+	assert.ok(outcome?.kind === "resolved");
+	assert.deepEqual(outcome.result, { value: "Yes", count: 1 });
+	assert.deepEqual(
+		outcome.answers.map(({ answer }) => answer),
+		[{ text: "Yes" }],
+	);
+	const before = w.rows("requests");
+	const replies = w.rows("request-addressees");
+
+	await upgradeQuestion(w);
+	const {
+		rows: [row],
+	} = await snapshot(w, ana, true);
+	assert.ok(row?.outcome?.kind === "resolved");
+	assert.equal(row.available, true);
+	assert.deepEqual(row.outcome.result, outcome.result, "the result records the decision made under version 1");
+	assert.deepEqual(
+		row.answers?.map(({ person, answer }) => ({ person, answer })),
+		[{ person: ana.person, answer: { vote: "Approve" } }],
+	);
+	assert.deepEqual(row.outcome.answers, row.answers, "the outcome shows the same migrated response as answers");
+	await asInbox(w, ana, async (ctx) => {
+		const held = withTicks(await ctx.get(Request, { request }), "view");
+		assert.ok(held);
+		assert.deepEqual(await held.read({}, ctx), row);
+	});
+	assert.deepEqual(w.rows("requests"), before);
+	assert.deepEqual(w.rows("request-addressees"), replies);
+});
+
+test("Inbox does not count an open request with an unmigratable saved response as actionable", async (t) => {
+	const { first: w, place, ana, bo } = await setup(t);
+	const broken = await raiseQuestion(w, place);
+	const healthy = await raiseQuestion(w, place);
+	assert.equal(await answerQuestion(w, ana, broken.request, "Abstain"), null);
+	assert.equal((await snapshot(w, bo)).count, 2);
+
+	await upgradeQuestion(w);
+	const { rows, count } = await snapshot(w, bo);
+	assert.partialDeepStrictEqual(
+		rows.find(({ request }) => request === broken.request),
+		{
+			available: false,
+			canAnswer: false,
+		},
+	);
+	assert.partialDeepStrictEqual(
+		rows.find(({ request }) => request === healthy.request),
+		{
+			available: true,
+			canAnswer: true,
+		},
+	);
+	assert.equal(count, 1, "only the request whose stored replies can be read remains actionable");
 });

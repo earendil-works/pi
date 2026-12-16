@@ -249,10 +249,10 @@ const MATRIX: readonly {
 	},
 	{ kind: BackupKind, people: [[], [], [], ["manage"]], agents: [[], [], [], []] },
 	{
-		// The `Workspace` contract (its internal ticks, granted by the admission, apart): Move and Rename at Editor, Hide at
-		// Editor for people and Admin for agents (a session's own agents don't hide), Share at Admin.
+		// Request at Participant only for people; Move and Rename at Editor; Hide at Editor for people, Admin for agents;
+		// Share at Admin. The admission grants the internal ticks separately.
 		kind: WorkspaceContractKind,
-		people: [[], [], ["hide", "move", "rename"], ["hide", "move", "rename", "share"]],
+		people: [[], ["request"], ["hide", "move", "rename", "request"], ["hide", "move", "rename", "request", "share"]],
 		agents: [[], [], ["move", "rename"], ["hide", "move", "rename", "share"]],
 	},
 	{ kind: FileVaultKind, people: [[], [], [], []], agents: [[], [], [], []] },

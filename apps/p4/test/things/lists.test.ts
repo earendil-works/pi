@@ -13,11 +13,14 @@ import {
 	Locate,
 	ManagedRow,
 	ManagedThingsList,
+	Request,
+	RequestInbox,
 	type ThingListRow,
 	ThingListRow as ThingListRowSchema,
 	ThingsList,
 	Workspace,
 } from "@earendil-works/p4/v1";
+import { Things } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
@@ -201,7 +204,7 @@ describe("the rows", () => {
 // it removes grants from the existing roles table; no stored definition changed. Version 22 adds the Inbox's reads
 // and change signals without changing the existing Things tables. Version 23: the seeded
 // kinds' pushers' members (lock requests, seeds, records, bind and settle). Version 24: `reportPush` and
-// `policyValues`.
+// `policyValues`. Version 25 adds request mutations and admission reads. `Workspace` 6 adds the people-only Request tick.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [
@@ -211,6 +214,9 @@ describe("the lists' contracts", () => {
 			Locate,
 			Workspace,
 			ThingsStore,
+			Things,
+			Request,
+			RequestInbox,
 			ArchivedList,
 			PickerList,
 			AgentsPicker,
@@ -220,8 +226,11 @@ describe("the lists' contracts", () => {
 			["pi.things.managed-things-list", 4, "7c9f7ae5c10d2be6"],
 			["pi.things.share-list", 2, "6415a0605eaad009"],
 			["pi.things.locate", 6, "10a232f0cf86535b"],
-			["pi.things.workspace", 5, "ddefd3eb7bc7908c"],
-			["pi.things.store", 24, "9f710bbcb11411c9"],
+			["pi.things.workspace", 6, "7ae539bd24f52d10"],
+			["pi.things.store", 25, "6266c1755a7ceaa0"],
+			["pi.things.things", 10, "8babf0e131086fde"],
+			["pi.things.request", 1, "2f4c086d9d5cdf8c"],
+			["pi.things.request-inbox", 1, "ed7deabb9ad9f234"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 			["pi.things.picker-list", 4, "66f1f23e33d2bdeb"],
 			["pi.things.agents-picker", 3, "74e22928398e7f57"],

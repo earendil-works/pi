@@ -163,7 +163,7 @@ reference is held in exist (Pi's alias `PI_WORKSPACE` always), then is denied; a
 `Gives`, else `notGiven`, or `catchingUp` while the answer was read at another contract version (right after a reload
 of the kind's plugin). `thing-server.ts` serves a kind's object with it and its `accepts`.
 `Workspace` admits present, inert (on a path to presence: the inert `info`, `children` toward it, nothing else: no
-`makes`, no `activity`) or denied.
+`makes`, no `activity`) or denied. The Request tick gives `raise` to people at Participant or above (target §13).
 
 **The page's data side** (browser, through `/v1/web`, the page host's parts through `/v1/web/kit`; rendering is
 [page.md](page.md)'s):
@@ -420,15 +420,13 @@ Not built, things-layer parts only (the other planned items are their area docs'
 - §14: `RolePlaces` rebuilding only the changed subtree, reaching only the views a change touches ([ERNDL-1563
   RolePlaces: rebuild only the changed subtree, reach only the views a change
   touches](https://linear.app/earendil/issue/ERNDL-1563)).
-- §8, §13: the `Workspace` tick `request` at Participant, with requests ([ERNDL-1280 Inbox:
-  requests](https://linear.app/earendil/issue/ERNDL-1280)).
 - §18: `ThingPart` drawing a placeholder the size of a loading part, and page holds that linger, so embedded parts
   never push the page (the Settings face's parts) ([ERNDL-1562 Parts never push the page: placeholders the
   size of a loading part, and holds that linger](https://linear.app/earendil/issue/ERNDL-1562)).
 
 ## Where to read next
 
-- target-api §3, §4, §7, §8, §10, §11, §14, §22; [things-decisions.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md) by item
+- target-api §3, §4, §7, §8, §10, §11, §13, §14, §22; [things-decisions.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/things-decisions.md) by item
   number, when a head cites one.
 - Chord: design §10 "Cached tables" and plugin-authoring "Tables in memory: cached tables" (caches,
   `subscribeCommit`, `tx.check`); design §15 (jobs), §17 (registries); `src/lists.ts` (ordered sources, splices).

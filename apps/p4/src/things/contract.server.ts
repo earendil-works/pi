@@ -98,7 +98,18 @@ import { PolicyReport } from "./policy-report.ts";
 import { FieldStateSchema, JsonValueSchema, PolicyValues } from "./policy-values-report.ts";
 import type { PathAsker } from "./presence-paths.ts";
 import type { MovePulseSource } from "./pulses.ts";
-import { RequestInboxFields, StoredRequestPage } from "./request-contract.ts";
+import {
+	RaisedRequest,
+	RequestHead,
+	RequestId,
+	RequestInboxFields,
+	RequestOutcome,
+	RequestValue,
+	RequestWhy,
+	ServerRequestFields,
+	StoredRequestPage,
+	StoredRequestView,
+} from "./request-contract.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
@@ -465,8 +476,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// 18: `syncPluginPeople` and `syncPluginGroups`. 19: kept things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`,
 	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
 	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries. 23: the seeded
-	// kinds' pushes and locks (`PUSH_MEMBERS`). 24: `reportPush`, `policyValues`.
-	version: 24,
+	// kinds' pushes and locks (`PUSH_MEMBERS`). 24: `reportPush`, `policyValues`. 25: raising and responding to requests.
+	version: 25,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -805,6 +816,19 @@ export const ThingsStore = thingsPlugin.local("store", {
 		inboxCount: method(obj({ person: PersonId }), int()),
 		inboxChanges: queries(str(), { latest: obj({ person: PersonId }) }),
 		requestAccessRevision: str(),
+		requestRecipients: queries(bool(), { one: obj({ request: RequestId, person: PersonId }) }),
+		requestHeads: queries(RequestHead, { one: obj({ request: RequestId }) }),
+		raise: method(obj({ ...ServerRequestFields, caller: opt(Caller) }), RaisedRequest),
+		readRequest: method(obj({ request: RequestId, person: PersonId }), StoredRequestView),
+		answerRequest: method(
+			obj({ request: RequestId, person: PersonId, answer: RequestValue }),
+			union([RequestOutcome, nul()]),
+		),
+		declineRequest: method(
+			obj({ request: RequestId, person: PersonId, why: opt(RequestWhy) }),
+			union([RequestOutcome, nul()]),
+		),
+		withdrawRequest: method(obj({ request: RequestId, person: PersonId }), RequestOutcome),
 	},
 });
 
@@ -848,9 +872,11 @@ export const Things = thingsPlugin.local("things", {
 	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things. 4: `kindOf`. 5: `make`'s
 	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `markRestoreStuck` and `stuckRestore`. 8: kept
 	// things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`, `restoring`. 9: `markRuns`, `settleRuns`, `judgedRow`.
-	version: 9,
+	// 10: raise a request as trusted server code.
+	version: 10,
 	params: {},
 	members: {
+		raise: method(obj(ServerRequestFields), RaisedRequest),
 		/**
 		 * Makes a thing (see `ThingsStore.make`); answers its id. With `key`, its id derives from the key, so a thing
 		 * deleted and made again comes back under the same id; a live one is answered and nothing made. With
@@ -1123,6 +1149,8 @@ export function abortWhenLost<R extends { readonly state: NativeWatchable<RefSta
  */
 export type AccessHandle = {
 	readonly open: boolean;
+	/** Whether an eligible person's current rung still permits a response. Changes follow `requestAccessRevision`. */
+	mayRespondToRequest(workspace: WorkspaceId, atLeast: Static<typeof Rung>, person: PersonId): boolean;
 	attach(
 		workspace: WorkspaceId,
 		asker: Asker,
@@ -1268,7 +1296,7 @@ export type AccessHandle = {
  * reloaded store's index replaces the old one and nothing is module state. Composed: the one contribution, the things
  * store's (server code is trusted: no other plugin contributes a handle).
  */
-export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 1 });
+export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 2 });
 
 /**
  * The installed policy snapshot (target §4, "Policy"): the things store's, a changing native value, read-only (no write

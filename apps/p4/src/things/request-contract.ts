@@ -20,7 +20,8 @@ import {
 } from "@earendil-works/chord";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { Server } from "../api/v1/index.ts";
-import { EpochMs, PersonId, SessionId, WorkspaceId } from "../api/v1/shared/ids.ts";
+import { EpochMs, PersonId, SessionId, SourceKey, WorkspaceId } from "../api/v1/shared/ids.ts";
+import { Source } from "./contract.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { RequestRuleData } from "./request-rules.ts";
 import { Rung } from "./rungs.ts";
@@ -32,17 +33,21 @@ export const RequestId = str<RequestId>();
 // The request type supplies the schema for this value; the store must check strict JSON before persisting it.
 export const RequestValue = unknown() as Schema<JsonValue>;
 
-const Why = str({ max: 4000 });
+/** The bounded reason a person or a server can write. */
+export const RequestWhy = str({ max: 4000 });
 
 /** The input a workspace holder may provide to raise a request. */
 export const RequestFields = {
 	type: str({ min: 1, max: 256 }),
 	input: RequestValue,
-	why: Why,
+	why: RequestWhy,
 	to: opt(arr(PersonId)),
 	key: opt(str({ min: 1, max: 512 })),
 	lasts: opt(int({ min: 1 })),
 };
+
+/** A trusted server raise names its workspace and source explicitly. */
+export const ServerRequestFields = { ...RequestFields, workspace: WorkspaceId, by: Source };
 
 /** A worker request's route back to its conversation and the operation it proposes to run. */
 export const RequestOrigin = obj({
@@ -62,11 +67,15 @@ const OutcomeFields = { request: RequestId, at: EpochMs };
 /** How a request settled; an open request has no outcome. */
 export const RequestOutcome = union([
 	obj({ ...OutcomeFields, kind: lit("resolved"), result: RequestValue, answers: arr(RequestAnswer) }),
-	obj({ ...OutcomeFields, kind: lit("declined"), by: PersonId, name: opt(str()), why: opt(Why) }),
+	obj({ ...OutcomeFields, kind: lit("declined"), by: PersonId, name: opt(str()), why: opt(RequestWhy) }),
 	obj({ ...OutcomeFields, kind: lit("expired"), answers: arr(RequestAnswer) }),
 	obj({ ...OutcomeFields, kind: lit("closed"), why: oneOf("withdrawn", "asker-gone", "place-gone") }),
 ]);
 export type RequestOutcome = Static<typeof RequestOutcome>;
+
+/** The new request, or the current outcome of a keyed retry. */
+export const RaisedRequest = obj({ request: RequestId, status: union([lit("open"), RequestOutcome]) });
+export type RaisedRequest = Static<typeof RaisedRequest>;
 
 /** Whether the request's tally is public to its readers before they answer. */
 export const RequestTallyVisibility = oneOf("always", "after-answer", "when-closed");
@@ -78,7 +87,7 @@ export type RequestDeliveryStatus = Static<typeof RequestDeliveryStatus>;
 
 const OutcomeView = union([
 	obj({ ...OutcomeFields, kind: lit("resolved"), result: opt(RequestValue), answers: opt(arr(RequestAnswer)) }),
-	obj({ ...OutcomeFields, kind: lit("declined"), by: opt(PersonId), name: opt(str()), why: opt(Why) }),
+	obj({ ...OutcomeFields, kind: lit("declined"), by: opt(PersonId), name: opt(str()), why: opt(RequestWhy) }),
 	obj({ ...OutcomeFields, kind: lit("expired"), answers: opt(arr(RequestAnswer)) }),
 	obj({ ...OutcomeFields, kind: lit("closed"), why: oneOf("withdrawn", "asker-gone", "place-gone") }),
 ]);
@@ -95,7 +104,7 @@ const RequestViewFields = {
 	workspace: WorkspaceId,
 	place: str(),
 	asker: str(),
-	why: Why,
+	why: RequestWhy,
 	input: RequestValue,
 	description: str(),
 	title: opt(union([str(), MessageSchema])),
@@ -131,7 +140,26 @@ const RequestViewFields = {
 export const RequestView = obj(RequestViewFields);
 export type RequestView = Static<typeof RequestView>;
 
-const StoredRequestView = obj({ ...RequestViewFields, askingSession: opt(SessionId) });
+/** A person's request. The store rechecks response and withdrawal authority in the committing transaction. */
+export const Request = thingsPlugin.remote("request", {
+	version: 1,
+	params: { request: RequestId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		read: method(obj({}), RequestView),
+		answer: method(obj({ answer: RequestValue }), union([RequestOutcome, nul()])),
+		decline: method(obj({ why: opt(RequestWhy) }), union([RequestOutcome, nul()])),
+		withdraw: method(obj({}), RequestOutcome),
+	},
+	ticks: { view: { gives: ["read"] }, respond: { gives: ["answer", "decline"] }, ask: { gives: ["withdraw"] } },
+});
+
+/** The immutable fields needed to decide the members of a Request hold. */
+export const RequestHead = obj({ workspace: WorkspaceId, byKey: SourceKey, atLeast: Rung });
+
+/** The store's view before checking transcript access. */
+export const StoredRequestView = obj({ ...RequestViewFields, askingSession: opt(SessionId) });
 export type StoredRequestView = Static<typeof StoredRequestView>;
 
 /** The store's page, before the serving object checks conversation links. */

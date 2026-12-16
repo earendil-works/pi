@@ -229,8 +229,8 @@ export function letInCheck(workspace: WorkspaceId, thing: ThingOrWorkspaceId, ca
 }
 
 /**
- * `caller` holds `Workspace` tick `tick` in `workspace` (Move, Rename, Hide, Share: their rung there reaches it), at
- * the write's turn; refused with `notGiven`.
+ * `caller` holds `Workspace` tick `tick` in `workspace` (Request, Move, Rename, Hide, Share) at the write's turn;
+ * refused with `notGiven`.
  */
 export function tickCheck(workspace: WorkspaceId, tick: string, caller: Caller): Permission {
 	return {

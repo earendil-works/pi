@@ -37,6 +37,7 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 	host.serve(Things, (_params, self) => {
 		const store = self.get(ThingsStore, {});
 		return {
+			raise: (args, ctx) => store.raise(args, ctx),
 			make: async (args, ctx) => ({ thing: await store.make(args, ctx) }),
 			makeWorkspace: async (args, ctx) => ({ workspace: await store.makeWorkspace(args, ctx) }),
 			remove: async ({ thing, kept }, ctx) => {

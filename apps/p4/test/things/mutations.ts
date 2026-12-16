@@ -8434,6 +8434,64 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "only the role places asking for the refused kind",
 	},
 	{
+		rule: "Requests refuse the second of two racing answers",
+		file: "src/things/request-store.ts",
+		find: '\t\tif (row.outcome !== null)\n\t\t\tthrow invalid("args", "This request is already settled.", { message: messages.message("requestSettled") });\n',
+		replace: "",
+		tests: ["test/things/request-answer.test.ts"],
+		fails: 'assert.ok(lost.status === "rejected")',
+	},
+	{
+		rule: "Requests close on ancestor archive",
+		file: "src/things/store.ts",
+		find: "if (workspaces.length > 0) await requests.departing(tx, new Set(workspaces), []);",
+		replace: "if (workspaces.length > 0) await requests.departing(tx, new Set([args.workspace]), []);",
+		tests: ["test/things/request-lifecycle.test.ts"],
+		fails: "description: 'Ship now?'",
+	},
+	{
+		rule: "Requests look up departing places in one batch",
+		file: "src/things/request-store.ts",
+		find: `const at = query(Requests)
+				.where((r) => and(inArray(r.workspace, places), eq(r.closedAt, NO_TIME)))
+				.orderBy((r) => r.workspace, "asc");
+			for await (const { request } of tx.rows(this.#rows, at)) closings.set(request, "place-gone");`,
+		replace: `for (const workspace of places) {
+				const at = query(Requests).where((r) => and(eq(r.workspace, workspace), eq(r.closedAt, NO_TIME)));
+				for await (const { request } of tx.rows(this.#rows, at)) closings.set(request, "place-gone");
+			}`,
+		tests: ["test/things/plans.test.ts"],
+		fails: "archive: two Requests departure probes for the whole subtree",
+	},
+	{
+		rule: "Requests give custom rules a final decision at expiry",
+		file: "src/things/request-store.ts",
+		find: 'if (row.rule.kind === "custom") {',
+		replace: 'if (row.rule.kind !== "custom") {',
+		tests: ["test/things/request-lifecycle.test.ts"],
+		fails: "votes: 1",
+	},
+	{
+		rule: "Requests keep the original majority threshold after person removal",
+		file: "src/things/request-rules.ts",
+		find: "const needed = Math.floor((addressees.length + removed) / 2) + 1;",
+		replace: "const needed = Math.floor(addressees.length / 2) + 1;",
+		tests: ["test/things/request-lifecycle.test.ts"],
+		fails: "outcome: null",
+	},
+	{
+		rule: "Requests refuse removed people as askers",
+		file: "src/things/request-store.ts",
+		find: `		if (by.kind === "person" && reads.c.persons.get({ person: by.person }) === undefined)
+			throw invalid("args", \`things: the asker \${by.person} is no longer a person here\`, {
+				message: messages.message("requestAskerUnavailable"),
+			});
+`,
+		replace: "",
+		tests: ["test/things/request-raise.test.ts"],
+		fails: "Missing expected rejection",
+	},
+	{
 		rule: "Inbox counts only eligible people who have not replied",
 		file: "src/things/request-store.ts",
 		find: "if (!member.eligible || member.reply !== null) continue;",

@@ -13,7 +13,7 @@ main's code still differs in a way a builder would trip on, the passage says wha
 **Decisions:** this document follows `things-decisions.md` items 144 to 170 (162, 163, 165 and 166 win where they
 differ; 168 is an agent's Make ceiling), 172 (a kind's ticks in its Chord contract, one version, `contract.ts`,
 built-in kinds through `/v1`, third-party kinds pinned, make naming), 173 (member and tick names unique: the Workspace
-methods `removeThing`, `moveThing`, `hideThing`, `setName`, `renameThing`, `makeThing`, `requestThing`, polls'
+methods `removeThing`, `moveThing`, `hideThing`, `setName`, `renameThing`, `makeThing`, `raise`, polls'
 `castVote`), 174 (a base change answers "restart needed"; nothing is rebuilt live), 175 (the UI: the nested pane grid,
 each view's piece of the address through its host, the view order with named steps, an app view declared as data, the
 things layer's reads and writes the UI needs), 194 to 197 (sessions in lists, fixed things, the agent thing's data,
@@ -36,7 +36,7 @@ Contents:
 10. People: persons, groups, invites
 11. Ticks: who may
 12. Approvals and policies: a plugin's hooks
-13. Requests: "make me a thing" (the inbox)
+13. Requests and the Inbox
 14. Lists: finding things
 15. Secrets: the vault
 16. Preferences
@@ -3037,7 +3037,7 @@ removes and renames in every session below P.
 | Tick | Rung | Gives (on `Workspace`) |
 |---|---|---|
 | **Present** (`present`) | Viewer | `makes` and `activity`, through the internal tick `present`, granted to everyone present (things-decisions 173); `info` and `children` are plain members, an inert holder's too ("Inert ancestors", below) |
-| **Request** (`request`) | Participant | `requestThing` (section 13; the tick comes with its methods: [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280), planned) |
+| **Request** (`request`) | Participant (people only) | `raise` (section 13) |
 | **Make** (`make`) | each kind's `make` | `makeThing`, `makeWorkspace`, through the contract's internal tick `make`, granted while `makes` offers anything (things-decisions 173): each kind's `make` decides who may make it (Editor for most built-ins; a forum thread's Participant) |
 | **Move** (`move`) | Editor | `removeThing({ thing })` (a thing living here: removing deletes it), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` (moves it with its subtree, Move here and at `to`; what it would take first: `MovePreview`; "Moving a workspace", below). There is no linking: every thing lives in one place |
 | **Rename** (`rename`) | Editor | `setName({ name })` and `setOpensWith({ opensWith })` of the workspace itself (its "Opens with": a view, or an app, holding below), `renameThing({ thing, name })` and `setView({ thing, view })` (a thing's "Opens with") for things living here |
@@ -3083,7 +3083,7 @@ removes and renames in every session below P.
 - **Method names differ from tick names** (section 3, "Names are unique"): the Move, Hide and Rename ticks are `move`,
   `hide`, `rename`; the methods they give are `removeThing`, `moveThing`, `hideThing`, `renameThing` for things, a
   workspace's own `setName` and `setOpensWith`, and for a workspace right below `removeWorkspace`, `archiveWorkspace`
-  and `moveWorkspace`; `make` and `request` give `makeThing`, `makeWorkspace` and `requestThing`.
+  and `moveWorkspace`; `make` gives `makeThing` and `makeWorkspace`; `request` gives `raise` to people.
 - **Hidden rows** show only to Hide holders there, in every list.
 - **Things come down** unless hidden; people come down unless the place is Private or a None row removes them
   (section 11). Below, a workspace adds its own things and rows; things from above only get fewer.
@@ -4709,8 +4709,8 @@ persons, guests and agents. "Different here" is Override here: make a nearer one
 hiding one thing of an `override` kind hides its kind from above at the place and below (none of it applies there, no
 fallback to one further up), a quiet place (`showsThings: false`) hides it with everything from above, and showing a
 chosen one brings it back (the nearest shown applies); other things from above are hidden at the place one by one
-(Hide). Instructions add up (`override: false`): a session's own rules come beside the project's. An agent
-may `request` at a place above its session (section 13). The rule lives in one function of the things layer.
+(Hide). Instructions add up (`override: false`): a session's own rules come beside the project's. The thing access
+rule lives in one function of the things layer. Letting agents raise requests above their sessions is planned (section 13).
 
 ### What a rung gives
 
@@ -4725,7 +4725,7 @@ model](https://linear.app/earendil/issue/ERNDL-1534); in short:
 | Rung | Places | Things |
 |---|---|---|
 | Viewer | see it, its things, its people | read; agents use what comes down (tools switched on, logins, machines, Defaults) |
-| Participant | request a thing (ERNDL-1280, planned) | change content (write documents), send to a session's agents and stop them, start sessions on a machine |
+| Participant | Request: `Workspace.raise` (people only; section 13) | change content (write documents), send to a session's agents and stop them, start sessions on a machine |
 | Editor | make, move, remove, rename, Opens with, hide (agents: Admin); archive, move and remove a workspace below | configure (a session's model and folder; Defaults, instructions, switches: agents at Admin) |
 | Admin | Share: roles, Private, invites, groups | everything, a login's Manage, the backup |
 
@@ -4880,67 +4880,50 @@ calls `APPROVALS` names whether or not a deploy target is held (the tally recipe
 
 ---
 
-## 13. Requests: "make me a thing" (the inbox)
+## 13. Requests and the Inbox
 
-`plugin(...).request(shortName, declaration)` (`/v1`) declares a request type under the plugin's qualified name. The
-version covers both the input and answer schemas. `serveRequestTypes(self, [Type])` (`/v1/server`) explicitly
-contributes the type from a server facet; declaring it alone does not contribute it. Things composes the registry
-by qualified name and records each type's accepted version and schema fingerprint. A downgrade or a changed shape
-at the same version is reported without replacing the stored form. Reads use the accepted type to interpret older
-inputs and responses without rewriting stored rows.
-
-`RequestInbox` (`/v1`) serves the signed-in person's stored requests. `page` lists open or closed memberships,
-including visible observer rows and replies already made. `count` is narrower: eligible, unanswered, unexpired
-requests the person can still answer. An unprocessed expiry doesn't move a row to the closed page. `revision`
-invalidates the list when its rows, registered types or access change. Losing transcript read removes the
-conversation link, not eligibility to answer in the workspace. Raising, answering, expiry settlement, delivery,
-and the Inbox UI are still planned.
-
-A request asks people for a thing the asker can't make (an OAuth login needs a person). Participants and above may
-ask (ERNDL-1280, planned: the `request` tick comes with its methods); the answer goes back where the ask came from.
+`plugin(...).request(shortName, declaration)` declares a request type under the plugin's qualified name.
+`serveRequestTypes(self, [Type])` (`/v1/server`) explicitly contributes it from a server facet; declaring it alone
+does not contribute it. Things records each accepted version and schema fingerprint. A downgrade or a changed shape
+at the same version is reported without replacing the stored form. Reads interpret older inputs and responses through
+the accepted type without rewriting stored rows. Things contributes `Question` (`/v1`), with free text or offered choices.
 
 ```ts
-// worker: through the session's Workspace (`here`), as the agents (planned, ERNDL-1280)
-const { request } = await here.requestThing({ kind: ModelProviderV2.name, why: "No model is available" }, ctx);
-// server: no reply; one open request per plugin and key, so a retry answers the open one
-await requestThing(things, ModelProviderV2, { workspace: lab, why: "For nightly runs", key: "nightly", by }, ctx);
-// page: the asker follows it in their inbox list
-await ws.requestThing({ kind: ModelProviderV2.name, why }, ctx);
+// Trusted server code: supply the source and workspace.
+const { request } = await raiseAsServer(things, Question, {
+  workspace: lab, input: { question: "Proceed?", choices: ["Yes", "No"] }, why: "Review", by, key: "review",
+}, ctx);
+// Person: the held workspace and signed-in caller supply both identities.
+await ws.raise({ type: Question.name, input: { question: "When is the review?" }, why: "Scheduling" }, ctx);
 ```
 
-- **The shapes:** `here.requestThing({ kind, why }, ctx)` (the session's, or another place's `Workspace` held as the
-  agents) and `requestThing(things, Kind, { workspace, why, key, by }, ctx)` answer `{ request, status }`; `kind` names
-  a kind or an interface (any kind implementing it will do: "a model provider"). The wire method
-  `Workspace.requestThing({ kind, why })` takes names; `requestThing` is on the reference of a caller with Participant
-  or above (section 8). The agent tool `pi__things__workspace__request` (planned, ERNDL-1280) takes `{ kind, workspace?,
-  why }` (by name, as its description lists the kinds that may be asked for) and answers `{ request, status: "waiting
-  for a person" }`.
-- **Who may ask where:** a person where they are Participant or above; an agent in its session (where it is Editor), at
-  any place above its session (proposing upward: what comes from above it can't change, it may ask for there),
-  and where an Admin gave `agent:S` a role. The asker shows under the hidden-names rule.
-- **The inbox:** the things layer raises an item for the people there whose rung reaches that kind's `make` (or a kind
-  implementing that interface), wherever they are: a sheet over the open app, the inbox list, a push
-  ([ERNDL-839 Push notifications](https://linear.app/earendil/issue/ERNDL-839)). It draws the kind's `Make` part (for
-  an interface, the person picks a kind implementing it first), never in the transcript.
-- **Completing is bound to the request:** `Workspace.completeRequest({ request, kind, name, input }, ctx) → { thing }`
-  makes the thing in the stored workspace, of the stored kind (or, for a stored interface, the kind given, which must
-  implement it), through `make`'s path: the responder present with Make for exactly that kind, the input checked, all
-  again at the commit after `making`. The make's commit consumes the request. One winner: a second completion, or a
-  retry after a restart, is refused ("already done") and makes nothing; its sign-in attempt is discarded. A request
-  naming an interface records the kind it was completed with.
-- **Declining:** `Workspace.declineRequest({ request, why? }, ctx)`, with Make there for the stored kind (for an
-  interface, for any kind implementing it). A request closes when its session or workspace goes.
-- **Answer:** `RequestOutcome` (`/v1`), `{ kind: "made"; request; thing } | { kind: "declined"; request; why? }`: what
-  the reply carries and what the asker's inbox list shows.
-- **The reply** is stored with the request in the completing commit and delivered until acknowledged: to a conversation
-  as a notice with `SubmissionDraft.requestId` set to the request's id (repeats dropped), through the worker's
-  `SessionInbox`. A request from server code gets no reply: the thing it asked for appears where it asked (the asking
-  plugin watches for it there; the coding app's first-login ask is the page's, section 25). A gone destination leaves
-  the reply on the request, shown as not delivered; nothing is made again.
-- **The agent's tool** (step 5) **answers at once** (`{ request, status: "waiting for a person" }`), in code mode too;
-  it never parks, so people can keep talking to the agent while a person takes hours.
-- **OPEN (Armin): claims.** A: none, the first to complete wins (two people may both start a sign-in; the second is
-  refused). B: claims (open → claimed "Anna is on it" → done or declined), lapsing when the claimer closes it.
+- **Raise.** `Things.raise` and the typed `raiseAsServer` helper are server-only. `Workspace.raise` is given to
+  people with Participant or above, checked again at the write's turn. It takes `type`, `input`, `why`, and optional
+  `to`, `key`, and `lasts` (milliseconds, at most the type's limit). While the original request is retained, a retry
+  with the same workspace, asker, type and key can return its receipt without adding recipients. The store checks the
+  current lifetime limit before looking up the receipt. A type upgrade that lowers the limit can refuse the same
+  explicit `lasts` without changing or duplicating the original request.
+  The receipt is `{ request, status }`, where `status` is `"open"` or the stored outcome.
+- **Read.** `RequestInbox` (`/v1`) serves the signed-in person. `page` lists stored open or closed memberships, including
+  observers and people who already replied. `count` is narrower: eligible, unanswered, unexpired requests that the
+  person can still answer. A request whose form or existing replies can't be read isn't actionable. An unprocessed
+  expiry does not move a row to the closed page. `revision` changes when rows,
+  registered types, or access change. A conversation link, when present, requires transcript read; that permission is
+  separate from authority to answer in the workspace. Hold `Request({ request })` for `read({})`, which uses the same
+  visibility rules as the Inbox.
+- **Respond.** `Request.answer({ answer })` and `decline({ why? })` bind the reply to the signed-in person. The store
+  checks the original electorate, current rung, and deadline before accepting a reply. Reply and settlement are one
+  commit. `Question` settles on the first answer or decline; a racing second reply does not overwrite it. A promotion
+  does not add a recipient. Individual responses and outcome details follow the type's tally visibility.
+- **Close.** The person who asked can call `Request.withdraw({})`. Expiry settles open requests, including a final
+  evaluation for custom rules. Archiving or removing a workspace closes its outstanding requests; restoring does not
+  reopen them. Removing a person drops their memberships and any response snapshots attributed to them. It does not
+  change the settled result or lower the frozen majority threshold. Closed rows are retained for 30 days. Deadline
+  writes pause during a restore and catch up when the store is live.
+
+Worker raise, delivery and waiting, session request reads, the Inbox UI, and requests that complete a Make flow are
+later work in [ERNDL-1280](https://linear.app/earendil/issue/ERNDL-1280). A Make request must bind completion to the
+stored workspace and type, check Make authority again at the committing turn, and allow only one completion.
 
 ---
 
@@ -9386,7 +9369,7 @@ The things store's tables (names as section 2 gives them; columns as they serve 
 | `pi.things.kind-forms` | `kind` | each kind as the store last registered it: its summary's form in use (version and fingerprint, version 0 for none) and a thing kind's table (whom each tick is for, its `atLeast`, the ticks each gives, whether it overrides), recorded at every registration, so an uninstalled kind's things are answered by its last record (section 7, things-decisions 184) |
 | `pi.things.archive-clock` | `clock` | the last archive's value: the next is the time, or one past the last when the clock went back (section 8) |
 | `pi.things.places` | `thing` | a thing's one place (no linking: one row per thing): `workspace`, `kind`; by workspace (the things living there), by `workspace` and `kind` (`by_kind`: one thing per workspace of an `override` kind, checked by key at make and move); `archivedAt` |
-| `pi.things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
+| `pi.things.requests` | `request` | workspace, request type and version, input, `why`, asker and optional retry key, frozen rule and visibility policy, expiry, settled outcome and revision (section 13) |
 | `pi.things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
 | `pi.things.secrets` | `token` | a record a plugin binds to a thing (`ThingRecords`, version 3): the owning ordinary thing, whether the reservation is committed and the plugin owning it (`owner`; every row before version 3 the secrets plugin's); indexed by owner, committed state and thing, and by thing and owner (section 15) |
 | `pi.preferences.values` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
@@ -9620,7 +9603,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
 | `ticksVersion` and `migrateTicks` beside the contract's `version` | one version; tick edits through `Kind.evolve`; nothing stored keyed by ticks (roles are rows of rungs) |
 | `create.input`, the hook `create`, `ThingParts`' `Create` | make naming: `input`, the hooks `making` (before the commit) and `made` (after it), `makeThing`, the page part `Make` (`MakeProps`) |
-| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | linking dropped: `removeThing` (deletes), `hideThing`, `renameThing`, `makeThing`, and the new `requestThing` and `moveThing` (method names differ from tick names), for things; a workspace right below is removed by `removeWorkspace({ workspace })`, archived by `archiveWorkspace({ workspace, archived })`, and moved with its subtree by `moveWorkspace({ workspace, to })`, its report held first as `MovePreview` (a workspace is no thing) |
+| `Workspace.link`, `unlink`, `hide`, `rename`, `make` | linking dropped: `removeThing` (deletes), `hideThing`, `renameThing`, `makeThing`, and `moveThing` for things; Request gives people `raise` (section 13); a workspace right below is removed by `removeWorkspace({ workspace })`, archived by `archiveWorkspace({ workspace, archived })`, and moved with its subtree by `moveWorkspace({ workspace, to })`, its report held first as `MovePreview` (a workspace is no thing) |
 | the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveWorkspace({ workspace, archived })` on the parent's `Workspace` behind Move, unreadable until restored, `Things.archivedOf` (section 8) |
 | the things store's `pending` table and its runners | persisted jobs of the things store: `pi.things.retire`, `pi.things.remove`, `pi.things.gone`, `pi.things.sign-out`, and a make's `pi.things.making` and `pi.things.made` (sections 4, 23) |
 | no requests, vault, preferences | sections 13, 15, 16 |
