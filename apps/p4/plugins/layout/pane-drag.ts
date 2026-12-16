@@ -124,18 +124,29 @@ function targetOn(group: HTMLElement, element: Element, x: number, y: number): D
 /** How far (px) a pointer moves before it drags. */
 export const DRAG_START = 6;
 
+/** The press a drag begins with: its pointer, where it was, and the element it was on. */
+export type DragPress = {
+	readonly pointerId: number;
+	readonly clientX: number;
+	readonly clientY: number;
+	readonly currentTarget: Element;
+};
+
 /**
  * Follows a pointer drag begun by `event` (its button pressed): `moved` with each position once it passed `DRAG_START`,
  * then `ended` with the last one, or with `undefined` when it was cancelled (Escape, the browser taking the pointer).
- * Captured at the window: a pane's own handlers (a canvas drawing) may stop the pointer's events bubbling. Answers its
- * detach: the drag stops listening and calls nothing more (the layout that began it unmounted).
+ * The pointer is captured by the pressed element: without it a frame under the pointer (a widget's, a page's) takes its
+ * moves and its release, and the drag never ends. Listened to at the window: a pane's own handlers (a canvas drawing)
+ * may stop the pointer's events bubbling. Answers its detach: the drag stops listening and calls nothing more (the
+ * layout that began it unmounted).
  */
 export function followDrag(
-	event: { readonly pointerId: number; readonly clientX: number; readonly clientY: number },
+	event: DragPress,
 	moved: (x: number, y: number) => void,
 	ended: (at: { readonly x: number; readonly y: number } | undefined) => void,
 ): () => void {
-	const { pointerId, clientX, clientY } = event;
+	const { pointerId, clientX, clientY, currentTarget } = event;
+	currentTarget.setPointerCapture(pointerId);
 	let dragging = false;
 	const move = (next: PointerEvent) => {
 		if (next.pointerId !== pointerId) return;
@@ -194,11 +205,7 @@ export function swallowClick(source: Element): void {
  * Starts dragging `drop` (titled `title`) from outside any layout: the layout under the pointer previews it where its
  * host takes outside drops, and takes it on release, at a group's edge or middle (a tab bar counts as the middle).
  */
-export function startPaneDrag(
-	drop: PaneDrop,
-	title: string,
-	event: { readonly pointerId: number; readonly clientX: number; readonly clientY: number },
-): void {
+export function startPaneDrag(drop: PaneDrop, title: string, event: DragPress): void {
 	let shown: Element | undefined;
 	const show = (root: Element | undefined, passing: Preview["passing"]) => {
 		if (shown !== undefined && shown !== root) {

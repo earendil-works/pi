@@ -41,7 +41,7 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 function Part() {
 	const hold = useThing(SkillsKind, pi, skills, SWITCHES);
 	return hold.kind === "ready" ? (
-		<SkillsSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={skills} workspace={pi} />
+		<SkillsSettings held={hold.held} readOnly={false} kept={null} route={NO_ROUTE} thing={skills} workspace={pi} />
 	) : null;
 }
 
@@ -314,7 +314,14 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 function PartAt({ place }: { readonly place: WorkspaceId }) {
 	const hold = useThing(SkillsKind, place, skills, SWITCHES);
 	return hold.kind === "ready" ? (
-		<SkillsSettings held={hold.held} readOnly={readOnlyAt(place)} route={NO_ROUTE} thing={skills} workspace={place} />
+		<SkillsSettings
+			held={hold.held}
+			readOnly={readOnlyAt(place)}
+			kept={null}
+			route={NO_ROUTE}
+			thing={skills}
+			workspace={place}
+		/>
 	) : null;
 }
 

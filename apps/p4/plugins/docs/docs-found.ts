@@ -1,27 +1,90 @@
-// The docs the docs plugin serves, found at each call: the base's shipped docs (`pi:<topic>`). Nothing is kept: a doc
-// edited shows at the next call. A doc is read only by an id the finding resolves, never by a path the caller gives;
-// every file goes through the base's plugin-file reader. Paths go only to agents with Work on This device.
+// The docs the docs plugin serves, found at each call: the base's shipped docs (`pi:<topic>`), then every chosen
+// plugin's README (its name) and `docs/<topic>.md` (`<name>:<topic>`), on or off, from the last judged discovery's rows.
+// Nothing is kept: a doc edited, added or removed shows at the next call, no apply needed. A doc is read only by an id
+// the finding resolves, never by a path the caller gives; every file goes through the base's plugin-file reader. Paths
+// go only to agents with Work on This device.
 
-import { ChordError, type Context, invalid, type PluginText, type UnshownWhy } from "@earendil-works/p4/v1";
+import {
+	ChordError,
+	type Context,
+	invalid,
+	type PluginManifest,
+	type PluginName,
+	type PluginRow,
+	type PluginText,
+	type UnshownWhy,
+} from "@earendil-works/p4/v1";
+import type { PluginEntryState } from "@earendil-works/p4/v1/control";
 import {
 	type FileStat,
+	listPluginTopics,
+	type PluginFile,
+	type PluginLocation,
+	type PluginRows,
+	pluginTopicNames,
+	readPluginFile,
 	readShippedDoc,
 	SHIPPED_DOCS,
-	type ShippedDoc,
+	statPluginFile,
 	statShippedDoc,
 } from "@earendil-works/p4/v1/server";
 import { headOf, outlineOf, partOf, partsOf, sectionOf, treeOf } from "./doc-text.ts";
-import type { DocId, DocOutline, DocRow, DocsList, DocText } from "./own.ts";
+import type { DocId, DocOutline, DocRow, DocsList, DocText, PluginDocs } from "./own.ts";
 import { DOCS_LIST, DOCS_READ } from "./tool-names.ts";
 
 /** What a read asks: the doc, and optionally a section and a part of it. */
 export type ReadArgs = { readonly doc: DocId; readonly section?: string; readonly part?: number };
 
-/** Lists the docs: the base's in their reading order. `work`: paths shown. */
-export async function listDocs(work: boolean, context: Context): Promise<DocsList> {
+/** The plugins as the docs see them: the rows and lookups, and each chosen row's state on the Plugins page. */
+export type FoundPlugins = { readonly rows: PluginRows; stateOf(row: PluginRow): PluginEntryState };
+
+/**
+ * Lists the docs: the base's in their reading order, then every chosen plugin whose name starts with `prefix` (all
+ * without), by name. `work`: paths shown.
+ */
+export async function listDocs(
+	plugins: FoundPlugins,
+	prefix: string | undefined,
+	work: boolean,
+	context: Context,
+): Promise<DocsList> {
 	const base: DocRow[] = [];
-	for (const shipped of SHIPPED_DOCS) base.push(await shippedRow(shipped, work, context));
-	return { base };
+	for (const doc of SHIPPED_DOCS) {
+		const found = shippedDoc(doc.topic, doc.whole);
+		const row = await rowOf(found, await found.stat(context), work, context);
+		if (row !== undefined) base.push(row);
+	}
+	const listed: PluginDocs[] = [];
+	for (const chosen of chosenPlugins(plugins.rows, prefix))
+		listed.push(await pluginDocs(plugins, chosen, work, context));
+	return { base, plugins: listed };
+}
+
+/** A doc found: its id, whether it is read whole, how to stat and read it, and its title and summary. */
+type Found = {
+	readonly doc: DocId;
+	readonly whole: boolean;
+	/** A README's words are its plugin's manifest's; any other doc's come from its head (`headOf`). */
+	readonly named: Words | undefined;
+	stat(context: Context): Promise<FileStat>;
+	read(context: Context, head?: number): Promise<PluginText>;
+};
+
+/** A doc's title and summary. */
+type Words = { readonly title: string; readonly summary: string };
+
+/** The base's docs' ids: `pi:<topic>`. No plugin is named `pi` (names.md), so they never meet a plugin's. */
+const BASE_PREFIX = "pi:";
+
+/** Shipped doc `topic`, read through the base's list. */
+function shippedDoc(topic: string, whole: boolean): Found {
+	return {
+		doc: `${BASE_PREFIX}${topic}` as DocId,
+		whole,
+		named: undefined,
+		stat: (context) => statShippedDoc(topic, context),
+		read: (context, head) => readShippedDoc(topic, context, head),
+	};
 }
 
 /** Bytes of a doc's start read for its title and summary. */
@@ -30,20 +93,89 @@ const HEAD_BYTES = 8 * 1024;
 /** Bytes per token, as p4's docs count a doc's size (docs/README.md). */
 const BYTES_PER_TOKEN = 3.5;
 
-/** A shipped doc's row: its title and summary from its head, its size from its file. */
-async function shippedRow({ topic, whole }: ShippedDoc, work: boolean, context: Context): Promise<DocRow> {
-	const doc = shippedId(topic);
-	const stat = await statShippedDoc(topic, context);
-	if (stat.kind !== "file") return { kind: "unreadable", doc, why: statWhy(stat) };
-	const head = await readShippedDoc(topic, context, HEAD_BYTES);
-	if (head.kind !== "text") return { kind: "unreadable", doc, why: textWhy(head) };
+/**
+ * `found`'s row from `stat`: its title and summary from its source or its head, its size from its file; why it can't
+ * be read; none when it is not there (a README a plugin has none of, a topic removed since its listing).
+ */
+async function rowOf(found: Found, stat: FileStat, work: boolean, context: Context): Promise<DocRow | undefined> {
+	if (stat.kind === "none") return undefined;
+	if (stat.kind === "unshown") return { kind: "unreadable", doc: found.doc, why: unshownWords(stat.why, stat.bytes) };
+	let words = found.named;
+	if (words === undefined) {
+		const head = await found.read(context, HEAD_BYTES);
+		if (head.kind === "none") return undefined;
+		if (head.kind === "unshown")
+			return { kind: "unreadable", doc: found.doc, why: unshownWords(head.why, head.bytes) };
+		words = headOf(head.text, found.doc);
+	}
 	return {
 		kind: "doc",
-		doc,
-		...headOf(head.text, doc),
+		doc: found.doc,
+		...words,
 		tokens: Math.ceil(stat.size / BYTES_PER_TOKEN),
-		whole,
+		whole: found.whole,
 		...(work ? { path: stat.path } : {}),
+	};
+}
+
+/** A chosen plugin: its row and its manifest. */
+type Chosen = { readonly row: PluginRow; readonly manifest: PluginManifest };
+
+/**
+ * The chosen plugins (on or off; refused and shadowed folders have no name of their own) whose name starts with
+ * `prefix`, by name.
+ */
+function chosenPlugins(rows: PluginRows, prefix: string | undefined): Chosen[] {
+	const chosen: Chosen[] = [];
+	for (const row of rows.all)
+		if (row.verdict.kind === "chosen" && row.manifest !== null)
+			if (prefix === undefined || row.manifest.name.startsWith(prefix)) chosen.push({ row, manifest: row.manifest });
+	return chosen.sort((a, b) => (a.manifest.name < b.manifest.name ? -1 : a.manifest.name > b.manifest.name ? 1 : 0));
+}
+
+/** A chosen plugin as listed: its manifest's words, its state, its folder with Work, its README and its topics. */
+async function pluginDocs(plugins: FoundPlugins, chosen: Chosen, work: boolean, context: Context): Promise<PluginDocs> {
+	const { row, manifest } = chosen;
+	const docs: DocRow[] = [];
+	const location = plugins.rows.location(row.plugin, row.root);
+	if (location !== undefined) {
+		const readme = readmeDoc(manifest, location);
+		const readmeRow = await rowOf(readme, await readme.stat(context), work, context);
+		if (readmeRow !== undefined) docs.push(readmeRow);
+		for (const { topic, stat } of await listPluginTopics(location, context)) {
+			const topicRow = await rowOf(topicDoc(manifest, location, topic), stat, work, context);
+			if (topicRow !== undefined) docs.push(topicRow);
+		}
+	}
+	return {
+		plugin: manifest.name,
+		title: manifest.title,
+		description: manifest.description,
+		state: plugins.stateOf(row),
+		...(work ? { folder: row.dir } : {}),
+		docs,
+	};
+}
+
+/** A plugin's README: its id the plugin's name, its title and summary the manifest's (bounded as `SUMMARY_CHARS`). */
+function readmeDoc(manifest: PluginManifest, location: PluginLocation): Found {
+	const named = { title: manifest.title, summary: manifest.description };
+	return fileDoc(manifest.name as string as DocId, location, { kind: "readme" }, named);
+}
+
+/** A plugin's topic `topic`: `<name>:<topic>`. */
+function topicDoc(manifest: PluginManifest, location: PluginLocation, topic: string): Found {
+	return fileDoc(`${manifest.name}:${topic}` as DocId, location, { kind: "topic", topic }, undefined);
+}
+
+/** A plugin's file as a doc. */
+function fileDoc(doc: DocId, location: PluginLocation, file: PluginFile, named: Words | undefined): Found {
+	return {
+		doc,
+		whole: true,
+		named,
+		stat: (context) => statPluginFile(location, file, context),
+		read: (context, head) => readPluginFile(location, file, context, head),
 	};
 }
 
@@ -51,24 +183,29 @@ async function shippedRow({ topic, whole }: ShippedDoc, work: boolean, context: 
  * Doc `doc`'s text, or one section's (a section-only doc only by section), or one part of either. `work`: its path
  * shown.
  */
-export async function readDoc({ doc, section, part }: ReadArgs, work: boolean, context: Context): Promise<DocText> {
-	const shipped = resolve(doc);
-	if (section === undefined && !shipped.whole)
+export async function readDoc(
+	plugins: FoundPlugins,
+	{ doc, section, part }: ReadArgs,
+	work: boolean,
+	context: Context,
+): Promise<DocText> {
+	const found = await resolve(plugins.rows, doc);
+	if (section === undefined && !found.whole)
 		throw invalid(
 			"args",
 			`docs: ${doc} is read by section: ${DOCS_READ}({ doc: "${doc}", outline: true }) lists them`,
 		);
-	const text = await shippedText(shipped, context);
+	const text = await wholeText(found, context);
 	const tree = treeOf(text);
-	const span = section === undefined ? undefined : sectionOf(tree, section, shipped.whole);
+	const span = section === undefined ? undefined : sectionOf(tree, section, found.whole);
 	const answered = span === undefined ? text : text.slice(span.start, span.end);
 	const piece =
 		part === undefined ? { text: answered, parts: partsOf(answered), part: 0 } : { ...partOf(answered, part), part };
-	const path = work ? await shippedPath(shipped, context) : undefined;
+	const path = work ? await pathOf(found, context) : undefined;
 	return {
 		kind: "text",
 		doc,
-		title: headOf(text, doc).title,
+		title: found.named?.title ?? headOf(text, doc).title,
 		...(span === undefined ? {} : { section: span.key }),
 		chars: answered.length,
 		part: piece.part,
@@ -80,68 +217,75 @@ export async function readDoc({ doc, section, part }: ReadArgs, work: boolean, c
 
 /** Page `page` (1 when none) of doc `doc`'s outline: its headings with their keys and sizes. */
 export async function outlineDoc(
+	plugins: FoundPlugins,
 	{ doc, page }: { readonly doc: DocId; readonly page?: number },
 	context: Context,
 ): Promise<DocOutline> {
-	const shipped = resolve(doc);
-	const text = await shippedText(shipped, context);
-	return { ...outlineOf(doc, headOf(text, doc).title, treeOf(text), shipped.whole, page ?? 1), doc };
+	const found = await resolve(plugins.rows, doc);
+	const text = await wholeText(found, context);
+	const title = found.named?.title ?? headOf(text, doc).title;
+	return { ...outlineOf(doc, title, treeOf(text), found.whole, page ?? 1), doc };
 }
 
-/** The base's docs' ids: `pi:<topic>`. No plugin is named `pi` (names.md), so they never meet a plugin's. */
-const BASE_PREFIX = "pi:";
-
-/** A shipped doc's id. */
-function shippedId(topic: string): DocId {
-	return `${BASE_PREFIX}${topic}` as DocId;
-}
-
-/** The doc `doc` names, or the refusal naming a near id (one `.` for `:` or back) when there is one. */
-function resolve(doc: DocId): ShippedDoc {
-	const shipped = doc.startsWith(BASE_PREFIX) ? find(doc) : undefined;
-	if (shipped !== undefined) return shipped;
-	const near = [doc.replace(":", "."), doc.replace(".", ":")].find(
-		(id) => id !== doc && id.startsWith(BASE_PREFIX) && find(id) !== undefined,
-	);
+/** The doc `doc` names now, or the refusal naming a near id (one `.` for `:` or back) when there is one. */
+async function resolve(rows: PluginRows, doc: DocId): Promise<Found> {
+	const found = await lookUp(rows, doc);
+	if (found !== undefined) return found;
+	let near: string | undefined;
+	for (const id of nearIds(doc)) if ((await lookUp(rows, id)) !== undefined) near ??= id;
 	throw invalid(
 		"args",
 		`docs: no doc "${doc}"${near === undefined ? "" : ` (did you mean "${near}"?)`}: ${DOCS_LIST} lists the docs`,
 	);
 }
 
-/** The shipped doc of id `doc` (`pi:<topic>`). */
-function find(doc: string): ShippedDoc | undefined {
-	return SHIPPED_DOCS.find(({ topic }) => shippedId(topic) === doc);
+/**
+ * The doc `doc` names: a shipped one by its topic; a chosen plugin's README by its name, or one of its topics when its
+ * `docs/` lists that exact name now (so an unlisted spelling never opens, also on a case-insensitive disk).
+ */
+async function lookUp(rows: PluginRows, doc: string): Promise<Found | undefined> {
+	if (doc.startsWith(BASE_PREFIX)) {
+		const shipped = SHIPPED_DOCS.find(({ topic }) => `${BASE_PREFIX}${topic}` === doc);
+		return shipped === undefined ? undefined : shippedDoc(shipped.topic, shipped.whole);
+	}
+	const colon = doc.indexOf(":");
+	const name = colon === -1 ? doc : doc.slice(0, colon);
+	// A lookup key: text no row holds as its name finds none.
+	const row = rows.byName(name as PluginName);
+	const location = row === undefined ? undefined : rows.location(row.plugin, row.root);
+	if (row === undefined || row.manifest === null || location === undefined) return undefined;
+	if (colon === -1) return readmeDoc(row.manifest, location);
+	const topic = doc.slice(colon + 1);
+	const listed = (await pluginTopicNames(location)).includes(topic);
+	return listed ? topicDoc(row.manifest, location, topic) : undefined;
 }
 
-/** A shipped doc's whole text, or why it can't be read. */
-async function shippedText({ topic }: ShippedDoc, context: Context): Promise<string> {
-	const read = await readShippedDoc(topic, context);
+/** Ids one slip away from `doc`: its first `:` as `.`, its first or last `.` as `:`. */
+function nearIds(doc: string): string[] {
+	const last = doc.lastIndexOf(".");
+	const ids = [
+		doc.replace(":", "."),
+		doc.replace(".", ":"),
+		last === -1 ? doc : `${doc.slice(0, last)}:${doc.slice(last + 1)}`,
+	];
+	return [...new Set(ids)].filter((id) => id !== doc);
+}
+
+/** A doc's whole text, or why it can't be read (gone since it was resolved, or not shown). */
+async function wholeText(found: Found, context: Context): Promise<string> {
+	const read = await found.read(context);
 	if (read.kind === "text") return read.text;
-	if (read.kind === "none") throw new ChordError({ code: "gone", message: `docs: ${shippedId(topic)} is gone` });
-	throw new ChordError({
-		code: "unavailable",
-		message: `docs: ${shippedId(topic)}: ${unshownWords(read.why, read.bytes)}`,
-	});
+	if (read.kind === "none") throw new ChordError({ code: "gone", message: `docs: ${found.doc} is gone` });
+	throw new ChordError({ code: "unavailable", message: `docs: ${found.doc}: ${unshownWords(read.why, read.bytes)}` });
 }
 
-/** A shipped doc's file, when it is one now. */
-async function shippedPath({ topic }: ShippedDoc, context: Context): Promise<string | undefined> {
-	const stat = await statShippedDoc(topic, context);
+/** A doc's file, when it is one now. */
+async function pathOf(found: Found, context: Context): Promise<string | undefined> {
+	const stat = await found.stat(context);
 	return stat.kind === "file" ? stat.path : undefined;
 }
 
-/** Why a file isn't listed, in words naming no path. */
-function statWhy(stat: Exclude<FileStat, { kind: "file" }>): string {
-	return stat.kind === "none" ? "not there" : unshownWords(stat.why, stat.bytes);
-}
-
-/** Why a file's text isn't shown, in words naming no path. */
-function textWhy(text: Exclude<PluginText, { kind: "text" }>): string {
-	return text.kind === "none" ? "not there" : unshownWords(text.why, text.bytes);
-}
-
-/** Why a file isn't shown, in words, with its size where known. */
+/** Why a file isn't shown, in words naming no path, with its size where known. */
 function unshownWords(why: UnshownWhy, bytes: number | null): string {
 	const size = bytes === null ? "" : ` (${bytes} bytes)`;
 	switch (why) {

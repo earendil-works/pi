@@ -1,8 +1,18 @@
 // The providers plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
-import { listOf, obj, Server, str } from "@earendil-works/p4/v1";
-import { type BUILT_IN_MODEL_PROVIDERS, ModelInfo, ModelsRefreshedAt, ProviderId } from "./contract.ts";
+import { type KindName, listOf, method, obj, Server, str, unknown, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	type BUILT_IN_MODEL_PROVIDERS,
+	builtInKindOf,
+	COMPATIBLE_TYPE,
+	CompatibleKind,
+	ModelId,
+	ModelInfo,
+	ModelsRefreshedAt,
+	ProviderId,
+	type ProviderTypeId,
+} from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A built-in model provider kind (see `BUILT_IN_MODEL_PROVIDERS`). */
@@ -13,15 +23,18 @@ export type BuiltInModelProvider = (typeof BUILT_IN_MODEL_PROVIDERS)[number];
  * provider's name, when its models were last refreshed (`refreshedAt`, the thing's `modelsRefreshedAt`: a refresh may
  * change their definitions, such as their prompt cache tiers, and no row), and, followed only while watched, its
  * account's models as a list (read whole, by name; an unchanged model keeps its row), as the thing's own `models` list
- * gives them (its name from its `info`). For the server, sessions' workers and any signed-in person: nothing in it is
+ * gives them (its name from its `info`), and which composition of its account its definitions are (`defined`: a new
+ * value when a definition changed, also one no row shows; `""` for a kind of another plugin, whose definitions change
+ * with its rows or its refresh time). For the server, sessions' workers and any signed-in person: nothing in it is
  * secret or names a workspace or a thing.
  */
 export const ModelProviderModels = providersPlugin.remote("model-provider-models", {
-	version: 3,
+	// `defined`: which composition its definitions are, for a worker to fetch the models in use again.
+	version: 4,
 	params: { provider: ProviderId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { providerName: str(), refreshedAt: ModelsRefreshedAt, models: listOf(ModelInfo) },
+	state: { providerName: str(), refreshedAt: ModelsRefreshedAt, defined: str(), models: listOf(ModelInfo) },
 });
 
 /**
@@ -29,3 +42,37 @@ export const ModelProviderModels = providersPlugin.remote("model-provider-models
  * the worker records it as refused, and tries any other failure again.
  */
 export const NOT_OFFERED = providersPlugin.id("not-offered");
+
+/**
+ * The definitions of this plugin's model providers for a session's own worker (`workspace`: the session), each with
+ * the revision a request of it is authorized for (`definition`; the Use rule `SessionModels.definition` has: a
+ * provider the session's agents may Use, a model it offers now; another plugin's kind: `NOT_OFFERED`). Admitted as
+ * `SessionModels` is; it hands out definitions, never auth.
+ */
+export const WorkerDefinitions = providersPlugin.remote("worker-definitions", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		definition: method(
+			obj({ provider: ProviderId, model: ModelId }),
+			obj({ definition: unknown(), revision: str() }),
+		),
+	},
+	ticks: { worker: { gives: ["definition"] } },
+});
+
+/**
+ * The pi-ai provider type whose accounts a model provider of kind `kind` has, for this plugin's own kinds (a built-in
+ * kind's provider, `COMPATIBLE_TYPE` for a compatible endpoint); `undefined` for another plugin's kind.
+ */
+export function accountTypeOf(kind: KindName): ProviderTypeId | undefined {
+	if (kind === CompatibleKind.name) return COMPATIBLE_TYPE;
+	const prefix = `${providersPlugin.name}.`;
+	if (!kind.startsWith(prefix)) return undefined;
+	const found = builtInKindOf(kind.slice(prefix.length));
+	// A built-in kind is named after its pi-ai provider's id.
+	return found?.name === kind ? (kind.slice(prefix.length) as ProviderTypeId) : undefined;
+}

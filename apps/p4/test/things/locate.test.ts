@@ -62,6 +62,7 @@ const managed = {
 	available: true,
 	letIn: true,
 	fixed: false,
+	kept: null,
 	shares: false,
 	ticks: ["read"],
 };

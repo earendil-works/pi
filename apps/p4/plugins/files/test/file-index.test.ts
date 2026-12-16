@@ -1,5 +1,6 @@
 // The `@` search through the machine's daemon (`file-index.ts`) over this machine's pi-env daemon, on a folder of the
-// case's own: the daemon's matches answered, dotted paths last unless the query is dotted; one walk kept for every
+// case's own: the daemon's matches answered, dotted paths last unless the query is dotted; folders alone, those
+// matched and those above a match (one files crowd out of the daemon's answer), ranked on their own paths; one walk kept for every
 // search of the same folder over the same connection, another folder starting a new one and ending the old; a stale
 // walk refreshed in the background, a new file showing once the next walk is complete; `undefined` (the listing
 // answers) where the machine has no daemon search; `close` ending the walk.
@@ -100,6 +101,27 @@ describe("a search through the daemon", () => {
 		assert.deepEqual(plain.slice(-2).toSorted(), [".config/env.json", ".env"], "dotted last");
 		assert.deepEqual(plain.slice(0, -2).toSorted(), ["docs/environment.md", "src/env.ts"]);
 		assert.equal((await paths(at, ".env"))[0], ".env", "a dotted query: the daemon's order");
+	});
+
+	it("answers folders alone: those matched and those above a match, on their own paths, shallower first", async () => {
+		await files(["dev/pi/README.md", "dev/pi-tools/x.ts", "notes/pi.md", ".pi/config.json"]);
+		const found = await index.search(host(counted().env), dir, "pi", context, "folders");
+		assert.ok(found !== undefined, "the daemon's search answered");
+		assert.deepEqual(
+			found.files.map(({ path, kind }) => `${kind}:${path}`),
+			["directory:dev/pi", "directory:dev/pi-tools", "directory:.pi"],
+			"no files, no folder whose path doesn't match, dotted last",
+		);
+	});
+
+	it("answers a folder above its matches where files named as the query crowd it out of the daemon's answer", async () => {
+		await files(Array.from({ length: 250 }, (_, n) => `dev/pi-tools/pitools${n}.txt`));
+		const found = await index.search(host(counted().env), dir, "pitools", context, "folders");
+		assert.deepEqual(
+			found?.files.map(({ path }) => path),
+			["dev/pi-tools"],
+			"the folder holding the files it matched",
+		);
 	});
 
 	// Page audit round 2 (M5): the daemon's finds were scored by their place (20 down to 1), not on one scale with the

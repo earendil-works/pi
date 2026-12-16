@@ -18,7 +18,7 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { InputAuthor } from "@earendil-works/p4/v1/harness";
-import { type ModelId, ModelProviderV4, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { type ModelId, ModelProviderV5, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /**
@@ -27,7 +27,7 @@ import { transcriptProbePlugin } from "./plugin.ts";
  * probe lets it (`letAnswer`).
  */
 export const ProbeProvider = transcriptProbePlugin.thing("provider", {
-	implements: ModelProviderV4,
+	implements: ModelProviderV5,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},

@@ -5729,5 +5729,103 @@ Refines "References share one wire hold".
   same facets again: the run's facet cache rightly serves only plugins rooted in the unchanging checkout.
 - **Options:** keep the links and rebuild; let the cache reuse builds across different roots (but the root decides
   what a plugin may import); or select folders during discovery in the original root.
-- **Decision:** `PluginRoot.only` selects by plugin folder name before roots are merged (design §21). Excluded folders
-  do not ask for discovery. A file copied from one is still a tracked input. No change to builds or the cache.
+- **Decision:** `PluginRoot.only` selects by plugin folder name before roots are merged (design §21). Folders it
+  leaves out do not ask for discovery, and hold or claim no name in a stack (a broken repository's claim covers only
+  the selected names in it). A file copied from one is still a tracked input. No change to builds or the cache.
+
+## Roots in a stack: a Pi's own plugins over the shared ones (ERNDL-1839, 2026-12-15; the owner approved it)
+
+- **Problem:** every Pi lists two owner roots after the built-ins, its own (`~/.config/pi/server/dev/plugins`) and the
+  family's shared one (`~/.config/pi/plugins`). Of two copies of `acme-polls`, the Pi's own should win, as skills and
+  prompts take the most specific copy, and that is no error. Discovery kept the first root's copy and reported the other
+  as a problem (`plugin "acme-polls" is in … already`), so the Plugins page listed it as not loaded; an app could not
+  tell that problem from a real one (a problem has no kind and no name). And a broken own copy (an invalid
+  `package.json`) was no plugin, so the shared copy won the name and the Pi ran it silently.
+- **Rule:** a root may name a `stack`; of the roots of one stack, the earlier is more specific. In
+  `mergeRootListings`, each plugin in roots order: its name held by a kept plugin of another stack, of none, or of its
+  own root is a problem as before; so is an overlap with a path already owned (a shadow's too: one physical path has one
+  owner); its name held by an earlier root of its stack, or claimed by such a root's problem, makes it `shadowed`
+  (`{ plugin, by }`), listed apart from problems; else it is kept. A problem claims a name (`NameClaim`) where it is a
+  folder that would have been a plugin: a repository folder that is no plugin claims its name and every name below it,
+  a listed folder or a single-file group exactly its name; a root's claims join its stack after the whole root is
+  merged, so only earlier roots' count. A broken more specific copy therefore keeps the name: nothing loads under it at
+  discovery, its problem shows. This is discovery's rule; a build that fails at a reload still keeps the plugin's loaded
+  facet (old code kept, not the other copy chosen again).
+  - Problems carry the listing they came from: `root` and, in a root of repositories, `entry`, the top-level folder or
+    link (a merge's problem its losing plugin's first segment, two for a scope). An app attributes a problem to a
+    source by that, never by real path: an invalid `package.json` behind a link reports the link's target, a missing
+    listed folder keeps its lexical path, and an own alias of an admin's folder yields the owner root's overlap problem
+    at the admin's path.
+  - A shadowed plugin owns its paths (`pathOwners`): the copy rules (a repository linked into the root stays the
+    root's), the watcher's maps (an edit inside it asks for nothing, a facet file coming or going raises `set`), the
+    readers rule (no plugin directory gone while it is shadowed). It is never built and in no set. Install records stay
+    by name, the winner's.
+  - **A winner change drops the name's builds:** a discovery whose record of a name is not `samePlugin` with the one
+    before it (another copy wins, or it moved) drops that name's `#built` and `#latest`, before any kind's first set
+    pairs the new record with the old copy's build (a probe: an apply built `a.worker` and stopped before the worker set
+    existed; an own `a` arrived; the first `scripts("worker")` paired `own/a` with `shared/a/worker.ts`). Sets made
+    already keep their scripts and stay dirty until an apply takes the name.
+  - **What is installed, per physical plugin:** kept by name with the directory, packaged or not. Another directory
+    under a name (a link flipped to a fresh copy, another copy winning in a stack, both ways) counts its package as
+    installed as found, or none; the same directory with a first `package.json` asks for an install as before; an
+    install that ends writes only where the record's directory is the one it ran in. Without it, removing a Pi's own
+    unpackaged copy left the shared packaged one asking for an install, and every updated source would show "Needs
+    install".
+- **Rejected:** a tagged duplicate problem (`{ kind: "duplicate", name, winner }`) with the app's selection hiding
+  duplicates between its own roots and excluding the shared copy of a broken own one: it works, but every app rebuilds
+  the rule as a filter over problems, where Chord already decides which root wins a name.
+- **Cost:** in the merge, one map lookup per plugin and, for a stacked plugin, one walk of its name's prefixes over the
+  repository claims; nothing at builds or scans. `discoverPlugins`, `discoverRepository` (unstacked) and the component
+  merge the same way; a root whose listing found no descriptor keeps its last listing with its stack.
+- **Refinements (review):** `installPlugin` counts a shadowed plugin's name as taken (its own empty claim of the
+  directory it installs into would otherwise shadow a later root's plugin of that name and displace it); of the claims
+  covering a name, the earliest root's names what shadows it (an exact claim an earlier repository claim covers adds
+  nothing); a single file reached through a root and a link to it has one owner (the later is an overlap problem, never
+  a shadow); an install that ends latches only the chosen plugins installing at its top then and the running readers
+  that bundled from it, not a copy that won the name meanwhile, and takes its own count, so a build started after it is
+  never stale on arrival. A caller serializes `installPlugin` into a root with that root's applies (an apply would see
+  the claimed empty directory as a broken folder).
+
+## The app chooses which discovered plugins load; required per plugin (ERNDL-1839, 2026-12-15; the owner approved it)
+
+- **Problem:** every discovered plugin was built and loaded (a kind's set took the discovery whole), so an app could
+  turn a plugin off only by deleting its folder; and `required` was a root's flag, so an app whose own root is required
+  could not say that only some of its plugins stop the start. p4 needs "off" to mean never built, never evaluated as
+  that plugin, on no host, and no failure; its manifest checks (a duplicate manifest name, a reserved prefix, a bad
+  `plugin.json`) must refuse a plugin before any of its code runs.
+- **Rule:** `PluginsOptions.select(found, ctx)` runs after every discovery with the merged discovery read-only and
+  answers per Chord name `load { required }` or `exclude { reason }`; an unnamed plugin loads as its root says. The
+  component's `discovery` is a `PluginsDiscovery`: the chosen `plugins`, the `excluded` with their reasons, and the
+  `choices` map answered (by identity, so the app pairs its own snapshot with the discovery installed). Everything that
+  builds, makes sets, marks and installs reads the chosen plugins only: an excluded plugin is one discovery did not
+  find, removed through the existing removal path when it runs. It still owns its paths (watcher maps, copy rules,
+  linked repositories, install tops) and holds its name for install records, so an edit inside it raises nothing and a
+  contract another plugin copied from it stays that root's file. `required` is written onto the `Plugin` record (a new
+  record only when it differs), which ships to every host, so the server and every worker decide `load` alike; a
+  requiredness change rebuilds once; a root's flag still makes its discovery problems fatal. The hook rejects only
+  without an answer or for what must stop the app (the discovery fails; the next use asks again). Discoveries run one at
+  a time in the order they start (a stalled install's discovery never publishes over a later switch's), and a build
+  compares with the discovery as of its call; a kind's first set whose builds ran while a newer discovery was published
+  is made again from that one. An excluded plugin differs from a folder `PluginRoot.only` leaves out: that one is not
+  discovered (no row, no path owner, no name holder). A `Built` is not replayed across a selection change (a stated rule
+  for direct `build`/`rollout`/`reload` callers, no fence in `ship`: the rollout's accounting would still adopt what a
+  fence skipped).
+  - **Membership of made kinds:** a chosen plugin with a facet of a made kind whose current set lacks it is dirty. The
+    case: `a` off, its removal shipped into the worker set and the worker step failed, so its records stayed; `a` on
+    again and any discovery before the next apply (an install's): its record matched disk, so it was not dirty, no
+    apply shipped it, and new workers never got it. One test in the dirty check, nothing invented for a kind where no
+    facet ran.
+- **Rejected:**
+  - a per-plugin predicate without the whole list: a duplicate manifest name needs all candidates at once, and reading
+    `plugin.json` needs I/O;
+  - a filter after the build: an excluded plugin's code would still be built and its build errors reported;
+  - quieting the kernel's reports for an excluded plugin's names in Chord (`registry_undeclared`, `unbound_long`): it
+    would need the absent names on every host (the first page's bootstrap carries no metadata, an absence-only change
+    reaches no worker), a new `Scripts` contract version and changes to workers, the runner and p2; the app filters in
+    its reporters instead;
+  - a check in staging that a plugin serves names only under its manifest name: delegated names (chrome serves
+    `chord.locale.choice`), reloads that pass only `{ name, facet }` and digest-only reuse would all change; the app's
+    static plugin check and its manifest rules stand in for now.
+- **Cost:** the hook once per discovery (2-8 ms today plus the app's reads), one pass to split; a discovery waits for
+  the one before it (milliseconds). A hook that never settles holds later discoveries until it settles, its caller
+  aborts (that ends the active discovery) or the close; a first-use caller's abort ends only its own wait.

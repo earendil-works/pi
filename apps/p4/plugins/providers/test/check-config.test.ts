@@ -152,6 +152,18 @@ describe("the kinds' rules", () => {
 		assert.equal(refusal(checkConfig(COMPATIBLE, { baseUrl: "http://x" }, APP)), "checkCompatibleApi");
 	});
 
+	it("give the compatible kind an http or https address only, on the provider and on a model", () => {
+		const api = "openai-completions";
+		assert.equal(refusal(checkConfig(COMPATIBLE, { baseUrl: "ftp://x", api }, APP)), "checkAddress");
+		assert.equal(refusal(checkConfig(COMPATIBLE, { baseUrl: "not an address", api }, APP)), "checkAddress");
+		const model = { id: "m", api, baseUrl: "file:///etc" };
+		assert.equal(
+			refusal(checkConfig(COMPATIBLE, { baseUrl: "https://x", api, models: [model] }, APP)),
+			"checkAddress",
+		);
+		assert.equal(checkConfig(COMPATIBLE, { baseUrl: "https://x", api }, APP).kind, "ok");
+	});
+
 	it("refuse a model listed twice", () => {
 		assert.equal(
 			refusal(checkConfig(ANTHROPIC, { models: [{ id: "m" }, { id: "m" }], baseUrl: "https://x" }, PI)),

@@ -23,7 +23,14 @@ const notes = ids.thing("notes", InstructionsKind);
 function Settings() {
 	const hold = useThing(InstructionsKind, pi, notes, []);
 	return hold.kind === "ready" ? (
-		<InstructionsSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={notes} workspace={pi} />
+		<InstructionsSettings
+			held={hold.held}
+			readOnly={false}
+			kept={null}
+			route={NO_ROUTE}
+			thing={notes}
+			workspace={pi}
+		/>
 	) : null;
 }
 
@@ -192,7 +199,14 @@ const rules = ids.thing("rules", InstructionsKind);
 function Shown({ thing }: { readonly thing: typeof notes }) {
 	const hold = useThing(InstructionsKind, pi, thing, []);
 	return hold.kind === "ready" ? (
-		<InstructionsSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={thing} workspace={pi} />
+		<InstructionsSettings
+			held={hold.held}
+			readOnly={false}
+			kept={null}
+			route={NO_ROUTE}
+			thing={thing}
+			workspace={pi}
+		/>
 	) : null;
 }
 

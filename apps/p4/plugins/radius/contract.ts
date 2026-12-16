@@ -30,6 +30,7 @@ import {
 	ModelProviderV2,
 	ModelProviderV3,
 	ModelProviderV4,
+	ModelProviderV5,
 	ProviderId,
 } from "@earendil-works/p4/v1/providers";
 import { messages } from "./messages.ts";
@@ -464,7 +465,8 @@ export const RadiusMachineId = str<RadiusMachineId>();
  * implements `ModelProviderV2` (the models a list of their own). Version 3 implements `ModelProviderV3`: when the
  * gateway's list was last fetched (`modelsRefreshedAt`, never until it was; none while the Pi has no usable sign-in),
  * and `refreshModels` fetching it now (refused without a usable sign-in). Version 4 implements `ModelProviderV4`: its
- * prompt cache settings, kept as a thing value (Radius serves Anthropic's models).
+ * prompt cache settings, kept as a thing value (Radius serves Anthropic's models). Version 5 implements
+ * `ModelProviderV5`: its `authorize` ignores a request's model and revision (its definitions have no configuration).
  */
 export const RadiusModels = radiusPlugin
 	.thing("models", {
@@ -475,4 +477,5 @@ export const RadiusModels = radiusPlugin
 	})
 	.evolve((e) => e, { implements: ModelProviderV2 })
 	.evolve((e) => e, { implements: ModelProviderV3 })
-	.evolve((e) => e, { implements: ModelProviderV4 });
+	.evolve((e) => e, { implements: ModelProviderV4 })
+	.evolve((e) => e, { implements: ModelProviderV5 });

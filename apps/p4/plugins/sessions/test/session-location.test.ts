@@ -1,10 +1,10 @@
 // Where a session runs (`session-location.tsx`) in a browser on the real server: the computer icon in the coding app's
 // composer footer (its tooltip is the page stand-ins'), never a line in the title bar. With Configure (the owner, on a
-// desktop: 1300 px, the popover drawn whole) it is the folder picker: a press opens its choices, a pick moves the
-// session's default and its main conversation (the agent thing's rows) and records the person's recent folder. Without
-// Configure (a Participant, who sends but doesn't configure; on a phone: 400 px) a press opens it whole, read only (the
-// machine and the folder as rows, the full path under them), a sheet whose Back closes it with the address kept. The
-// phone's pick, the desktop's read-only popover, a move made elsewhere and a folder outside the home are page
+// desktop: 1300 px, the menu drawn whole) it is the folder picker: a press opens its location page in the command
+// menu, a pick moves the session's default and its main conversation (the agent thing's rows) and records the person's
+// recent folder. Without Configure (a Participant, who sends but doesn't configure; on a phone: 400 px) a press opens
+// it whole, read only (the machine and the folder as rows, the full path under them), a sheet whose Back closes it with
+// the address kept. The phone's pick, the desktop's read-only popover, a move made elsewhere and a folder outside the home are page
 // stand-ins' (`session-location.test.tsx`, ERNDL-1768).
 // Screenshots go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -29,6 +29,7 @@ import {
 	type Viewport,
 	within,
 } from "@earendil-works/p4/v1/testing";
+import { commandRow, menuClosed } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
 import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
@@ -120,22 +121,25 @@ describe("where a session runs", { skip: BROWSER_SKIP }, () => {
 			);
 			await browser.screenshot(join(SHOTS, "where-desktop-1-icon.png"));
 			await browser.click(PICKER);
-			await browser.wait(`document.querySelector("[data-sessions-location-home]:not([disabled])") !== null`);
-			// The popover drawn whole (its opening transition done) before the shot.
+			const home = commandRow("Home");
 			await browser.wait(
-				`getComputedStyle(document.querySelector("[data-sessions-location-popup]")).opacity === "1"`,
+				`document.querySelector(${JSON.stringify(home)})?.textContent.startsWith("Home/") === true`,
 			);
+			// The menu drawn whole (its opening transition done) before the shot.
+			await browser.settled(home);
 			await browser.screenshot(join(SHOTS, "where-desktop-2-picker.png"));
-			await browser.click("[data-sessions-location-home]");
-			const home = page.server.home;
+			await browser.click(home);
+			await menuClosed(browser);
 			await eventually(
 				() => stored(page.server, session),
-				(now) => now.location === home && now.main === home,
+				(now) => now.location === page.server.home && now.main === page.server.home,
 			);
 			const by = (await owner(page.server, context)).person;
 			const agents = await page.server.host.get(AgentStore, {}, context);
 			assert.ok(
-				(await agents.recent.ofMachine.page({ person: by, machine }, 10, context)).items.includes(ids.folder(home)),
+				(await agents.recent.ofMachine.page({ person: by, machine }, 10, context)).items.includes(
+					ids.folder(page.server.home),
+				),
 				"the person's move is their recent folder",
 			);
 			await browser.screenshot(join(SHOTS, "where-desktop-3-moved.png"));

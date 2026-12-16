@@ -29,6 +29,7 @@ import { serveOwnerAccess } from "./owner-access.ts";
 import { servePerson } from "./person-object.ts";
 import { stepsByContributor } from "./persons-removed.ts";
 import { pluginGroupManager } from "./plugin-groups.ts";
+import { servePluginInfo } from "./plugin-info-object.ts";
 import { RestoreGate, ThingRestores } from "./restores.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
@@ -118,6 +119,7 @@ export default defineFacet((host) => {
 	serveMe(host);
 	servePerson(host);
 	serveDefaultApp(host);
+	servePluginInfo(host);
 	serveOwnerAccess(host);
 	serveMyMarks(host);
 });

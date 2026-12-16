@@ -646,8 +646,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a thing the reader isn't let in on is never moved",
 		file: `${C}/rail-model.ts`,
-		find: "if (here && move !== undefined && !row.fixed && row.letIn)",
-		replace: "if (here && move !== undefined && !row.fixed)",
+		find: "if (here && move !== undefined && !row.fixed && !row.kept && row.letIn)",
+		replace: "if (here && move !== undefined && !row.fixed && !row.kept)",
 		tests: MODEL,
 	},
 

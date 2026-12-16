@@ -1,6 +1,7 @@
 // How what opens the command menu from outside its page hold reaches it (target §21, "Commands and keys"): the base
-// hands a handler's `{ page }` answer and a command's failure to the plugin's `CommandMenu` contribution, and the
-// button is drawn where an app places it (`CommandMenuButton`), all far from the hold that draws the menu. The web
+// hands a handler's `{ page }` answer and a command's failure to the plugin's `CommandMenu` contribution, a control
+// opens it on a titled page through `CommandMenuOpener`, and the button is drawn where an app places it
+// (`CommandMenuButton`), all far from the hold that draws the menu. The web
 // facet makes one channel for them and the hold, living as long as the facet (no module state); the hold listens while
 // mounted.
 
@@ -8,11 +9,12 @@ import type { ReactNode } from "react";
 
 /**
  * What the menu's hold is asked: to open on its root page (a button, with the element focused before its press;
- * `null`: nothing), or on a page a handler answered; or to show that a command failed (its id, the error).
+ * `null`: nothing), or on a page a handler answered (untitled: the base hands no title) or a control opened (titled:
+ * its chip); or to show that a command failed (its id, the error).
  */
 export type MenuAsk =
 	| { readonly kind: "root"; readonly focused: Element | null }
-	| { readonly kind: "page"; readonly page: ReactNode }
+	| { readonly kind: "page"; readonly page: ReactNode; readonly title: string | undefined }
 	| { readonly kind: "failed"; readonly command: string; readonly error: unknown };
 
 /** The facet's one way to the menu's hold. */

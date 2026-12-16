@@ -1,6 +1,9 @@
 // The plugins' packages compared with what is installed (decision "One file watcher: changed is what differs from what
 // runs"; design §21): a plugin asks for an install while the bytes of its `package.json` (with its install top's,
-// `packageHash`) are not the ones installed for it (as first found, or as its last install read them), both ways. The
+// `packageHash`) are not the ones installed for it (as first found, or as its last install read them), both ways. What
+// is installed is kept per physical plugin: another directory under a plugin's name (a link flipped to a fresh copy,
+// another root's copy winning the name) is a new copy, its package installed as found; a first `package.json` added in
+// place is not (nothing is installed for it). The
 // manifests (each plugin's own, its install top's and its repository's) are wanted on the file watcher through their
 // links, as a read follows them: every link on the way, a directory's too, and the file at its end. The bytes are the
 // last discovery's until a scan asked for at that discovery has read every file on their way whatever its stamp (a
@@ -24,13 +27,13 @@ export class PackageRecords {
 	readonly #context: Context;
 	/** Called when what asks for an install may have changed outside a file watcher report (a reread landed). */
 	readonly #changed: () => void;
-	/** The last discovery's plugins, and their names. */
+	/** The last discovery's plugins. */
 	#plugins: readonly Plugin[] = [];
-	#names: ReadonlySet<string> = new Set();
 	/**
-	 * What is installed for each plugin with a package: its package's hash as first found or as its last install read it.
+	 * What is installed for each discovered plugin, by name: its directory, and its package's hash as found there first
+	 * or as its last install read it (`undefined`: none, it had no package there).
 	 */
-	readonly #installed = new Map<string, string>();
+	readonly #installed = new Map<string, { readonly dir: string; readonly hash: string | undefined }>();
 	/** The `package.json` files of the discovered plugins: each one's own, its install top's and its repository's. */
 	#manifests: ReadonlySet<string> = new Set();
 	/** The files wanted for them: the manifests and every file and link on their way (as a read follows links). */
@@ -48,32 +51,33 @@ export class PackageRecords {
 	}
 
 	/**
-	 * A discovery found `plugins`: a plugin new to it counts its package as installed as found (nothing to install at a
-	 * start), a removed one or one without a package any more loses what is installed for it; their manifests are
-	 * wanted, and a reread of them asked for (their bytes discovery's until it lands).
+	 * A discovery found `plugins`: a plugin new to it, or found at another directory (another copy), counts its package
+	 * as installed as found (nothing to install at a start, none for a fresh copy), a removed one loses what is installed
+	 * for it, one without a package any more keeps nothing installed (a first `package.json` added in place later asks);
+	 * their manifests are wanted, and a reread of them asked for (their bytes discovery's until it lands).
 	 */
 	know(plugins: readonly Plugin[]): void {
-		const previous = this.#names;
 		this.#plugins = plugins;
 		const names = new Set<string>();
-		for (const plugin of plugins) {
-			names.add(plugin.name);
-			const hash = plugin.package?.hash;
-			if (hash === undefined) this.#installed.delete(plugin.name);
-			else if (!previous.has(plugin.name) && !this.#installed.has(plugin.name))
-				this.#installed.set(plugin.name, hash);
+		for (const { name, dir, package: pkg } of plugins) {
+			names.add(name);
+			const record = this.#installed.get(name);
+			if (record === undefined || record.dir !== dir) this.#installed.set(name, { dir, hash: pkg?.hash });
+			else if (pkg === undefined && record.hash !== undefined) this.#installed.set(name, { dir, hash: undefined });
 		}
 		for (const name of this.#installed.keys()) if (!names.has(name)) this.#installed.delete(name);
-		this.#names = names;
 		this.#want();
 		this.#reread();
 	}
 
-	/** `plugins` were installed, their `package.json` files read as discovery found them: those bytes are installed. */
+	/**
+	 * `plugins` were installed, their `package.json` files read as discovery found them: those bytes are installed, for
+	 * each still known at the directory it was installed in (a later discovery's copy elsewhere keeps its own record).
+	 */
 	installed(plugins: readonly Plugin[]): void {
-		for (const plugin of plugins) {
-			const hash = plugin.package?.hash;
-			if (hash !== undefined) this.#installed.set(plugin.name, hash);
+		for (const { name, dir, package: pkg } of plugins) {
+			if (pkg !== undefined && this.#installed.get(name)?.dir === dir)
+				this.#installed.set(name, { dir, hash: pkg.hash });
 		}
 	}
 
@@ -94,7 +98,7 @@ export class PackageRecords {
 	 * known without one too: nothing is installed for it).
 	 */
 	asksInstall(plugin: Plugin): boolean {
-		return plugin.package !== undefined && this.#packageNow(plugin) !== this.#installed.get(plugin.name);
+		return plugin.package !== undefined && this.#packageNow(plugin) !== this.#installed.get(plugin.name)?.hash;
 	}
 
 	/**

@@ -5,8 +5,9 @@
 
 import { dirname } from "node:path";
 import type { Artifact, PluginSourceKey, SourceLayer } from "@earendil-works/p4/v1";
+import { admitsSource, type PluginPolicy } from "../plugin-policy.ts";
 import type { AppSourceBootstrap, SourceRecordBootstrap } from "../selection-store.ts";
-import { approvedOf, runningOf, targetOf } from "./records.ts";
+import { approvedOf, runningOf, sameArtifact, targetOf } from "./records.ts";
 import { parseSource, requestOf, type SourceSpec, sourceKey, sourceLabel, symlinkName } from "./source.ts";
 
 /** What the start's source steps take from the device policy: its sources and its admission of a source by key. */
@@ -14,6 +15,17 @@ export type SourcesStartInput = {
 	readonly admin: readonly SourceSpec[];
 	admits(key: PluginSourceKey): boolean;
 };
+
+/**
+ * The sources' input of device policy `policy`: its sources but its folders of repositories (each a plugin root of its
+ * own in the root set, never also linked), and `admitsSource` as the gate on an owner's source.
+ */
+export function sourcesInput(policy: PluginPolicy): SourcesStartInput {
+	return {
+		admin: policy.sources.specs.filter(({ folder }) => folder !== "repositories").map(({ spec }) => spec),
+		admits: (key) => admitsSource(policy, key).kind === "admitted",
+	};
+}
 
 /**
  * The Pi file's `plugins.sources` as its layer reads now: its entries (a trust boundary: text from a file) with the file
@@ -73,11 +85,15 @@ export type SourceView = EffectiveSource & {
 /** A `pi.json` entry the list leaves out, and why (value-free: its label, never its text). */
 export type FileEntryProblem = { readonly index: number; readonly label: string; readonly why: string };
 
-/** The effective list: its sources, the records no layer lists, the file's entries left out, and `byLink`. */
+/**
+ * The effective list: its sources, the records no layer lists, the file's entries (each by its index, the key it
+ * listed) and those left out, and `byLink`.
+ */
 export type EffectiveSources = {
 	readonly root: string;
 	readonly sources: readonly SourceView[];
 	readonly dropped: readonly SourceRecordBootstrap[];
+	readonly fileEntries: readonly { readonly index: number; readonly source: PluginSourceKey }[];
 	readonly fileProblems: readonly FileEntryProblem[];
 	/** The entry behind a link name (a plugin's Chord name's first segment). */
 	byLink(link: string): SourceView | undefined;
@@ -111,18 +127,30 @@ export function effectiveSources(
 	};
 	for (const spec of input.admin) list({ spec, layer: "admin", listedIn: undefined, generation: undefined });
 	const fileProblems: FileEntryProblem[] = [];
+	const fileEntries: { index: number; source: PluginSourceKey }[] = [];
 	const read = file.kind === "read" ? file : file.kind === "unreadable" ? file.held : undefined;
 	if (read !== undefined) {
 		read.entries.forEach((entry, index) => {
 			const spec = typeof entry === "string" ? parseSource(entry, dirname(read.file)) : undefined;
 			if (spec === undefined || spec.kind === "refused") {
-				fileProblems.push({ index, label: "invalid source", why: spec?.why ?? "not a text" });
+				// Never the refusal's text: it may quote the entry, and an entry may hold a credential.
+				fileProblems.push({ index, label: "invalid source", why: NOT_A_SOURCE });
 				return;
 			}
 			if (!list({ spec, layer: "file", listedIn: read.file, generation: file.generation })) {
 				fileProblems.push({ index, label: sourceLabel(spec, home), why: "listed twice" });
+				return;
 			}
+			fileEntries.push({ index, source: sourceKey(spec) });
 		});
+	} else if (file.kind === "unreadable") {
+		// A file that can't be read and was never read whole says nothing of its sources: they stay as recorded.
+		for (const record of records) {
+			if (record.layer !== "file") continue;
+			const spec = parseSource(record.request, undefined);
+			// A stored request was written by `requestOf`: it parses.
+			if (spec.kind !== "refused") list({ spec, layer: "file", listedIn: undefined, generation: file.generation });
+		}
 	}
 	const apps = new Map(app.map((row) => [row.source, row]));
 	for (const row of app) {
@@ -152,8 +180,11 @@ export function effectiveSources(
 	}
 	const dropped = records.filter((record) => !layers.has(record.source));
 	const links = new Map(sources.map((source) => [source.link, source]));
-	return { root, sources, dropped, fileProblems, byLink: (link) => links.get(link) };
+	return { root, sources, dropped, fileEntries, fileProblems, byLink: (link) => links.get(link) };
 }
+
+/** What a `pi.json` entry that is no source is reported with. */
+const NOT_A_SOURCE = "no plugin source: write npm:<package>, git:<host>/<path>, a git URL or a folder";
 
 /** The layers, strongest first. */
 const LAYER_ORDER: readonly SourceLayer[] = ["admin", "file", "app"];
@@ -175,8 +206,11 @@ function view(
 	// An owner's install never serves as the admin's.
 	const promoted = record !== undefined && layer === "admin" && record.layer !== "admin";
 	const complete = record !== undefined && running !== undefined && disk.complete(record);
-	const mayRun = !promoted && complete ? running : undefined;
 	const { kind, wanted } = caseOf(layer, request, record, running, complete, promoted, approved);
+	// The file's copy stops once the file dropped the key: only the app's approved artifact runs for the app.
+	const stopped =
+		kind === "unshadowed" && (running === undefined || wanted === undefined || !sameArtifact(running, wanted));
+	const mayRun = !promoted && complete && !stopped ? running : undefined;
 	return {
 		link: symlinkName(source),
 		source,
@@ -215,11 +249,13 @@ function caseOf(
 	if (layer === "app" && record.layer === "file" && approved !== undefined) {
 		return { kind: "unshadowed", wanted: approved };
 	}
-	if (promoted || record.runningRequest !== request || running === undefined) {
-		// The record's target, when it was resolved for this request (a committed pending install, a failed fetch).
-		const target = record.request === request ? targetOf(record) : undefined;
-		return { kind: "changed", wanted: target };
-	}
+	// An owner's install never serves as the admin's; another layer's record is a changed request of this layer's.
+	if (promoted || record.layer !== layer) return { kind: "changed", wanted: undefined };
+	// A committed target for this request (a restored pending update, a failed flip) is fetched exactly, never a newer
+	// one, whatever runs meanwhile.
+	const target = record.request === request ? targetOf(record) : undefined;
+	if (target !== undefined) return { kind: "exact_recovery", wanted: target };
+	if (record.runningRequest !== request || running === undefined) return { kind: "changed", wanted: undefined };
 	return complete ? { kind: "current", wanted: undefined } : { kind: "exact_recovery", wanted: running };
 }
 
@@ -227,7 +263,7 @@ function caseOf(
  * Whether `spec` is pinned: an npm version, a git tag or commit; a range, a dist-tag, a branch and HEAD follow. A git
  * ref written alone is a tag or a branch as it resolved (`running`'s ref).
  */
-function pinnedSpec(spec: SourceSpec, running: Artifact | undefined): boolean {
+export function pinnedSpec(spec: SourceSpec, running: Artifact | undefined): boolean {
 	if (spec.kind === "npm") return spec.want.kind === "version";
 	if (spec.kind === "dir") return false;
 	if (spec.want.kind === "ref") return running?.kind === "git" && running.ref.kind === "tag";

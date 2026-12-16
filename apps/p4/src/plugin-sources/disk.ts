@@ -3,22 +3,12 @@
 // their own folder outside every root. p4 deletes only what it owns: in the root a link with a reserved name, in the
 // copies folder a folder holding `.p4-copy`; a folder source's folder is never touched.
 
-import {
-	lstat,
-	mkdir,
-	readdir,
-	readFile,
-	readlink,
-	rename,
-	rm,
-	stat,
-	symlink,
-	unlink,
-	writeFile,
-} from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { lstat, readdir, readFile, readlink, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { Artifact, bool, checkValue, obj, oneOf, PluginSourceKey, type Static, str } from "@earendil-works/p4/v1";
+import { sameArtifact } from "./records.ts";
 import { reservedSourceName } from "./source.ts";
 
 /** The file marking a copy folder as p4's, written before any fetch. */
@@ -46,7 +36,10 @@ export const CopyRecord = obj({
 /** What a complete copy holds (see `CopyRecord`). */
 export type CopyRecord = Static<typeof CopyRecord>;
 
-/** A copy's state as found: complete (with its record), incomplete (marked, no record), or not p4's. */
+/**
+ * A copy's state as found: complete (its record whole and its repository there), incomplete (marked, but no record or no
+ * repository: an interrupted fetch, or a repository deleted since), or not p4's.
+ */
 export type CopyState =
 	| { readonly kind: "complete"; readonly record: CopyRecord }
 	| { readonly kind: "incomplete" }
@@ -56,6 +49,9 @@ export type CopyState =
 export async function copyState(copies: string, id: string): Promise<CopyState> {
 	const folder = join(copies, id);
 	if ((await stat(join(folder, COPY_MARK)).catch(() => undefined)) === undefined) return { kind: "none" };
+	if ((await stat(join(folder, COPY_PACKAGE)).catch(() => undefined))?.isDirectory() !== true) {
+		return { kind: "incomplete" };
+	}
 	let text: string;
 	try {
 		text = await readFile(join(folder, COPY_RECORD), "utf8");
@@ -74,6 +70,22 @@ export async function copyState(copies: string, id: string): Promise<CopyState> 
 		: { kind: "incomplete" };
 }
 
+/**
+ * Whether copy `id` holds exactly `artifact` of `source`, whole, its dependencies installed: what a record may run or
+ * link (a copy from another source, of another artifact, or never finished is no copy of it).
+ */
+export async function copyHolds(
+	copies: string,
+	id: string,
+	source: PluginSourceKey,
+	artifact: Artifact,
+): Promise<boolean> {
+	const state = await copyState(copies, id);
+	if (state.kind !== "complete") return false;
+	const { record } = state;
+	return record.source === source && record.deps === "installed" && sameArtifact(record.artifact, artifact);
+}
+
 /** Writes copy `id`'s record whole (a write then a rename: a reader sees the old record or the new). */
 export async function writeCopyRecord(copies: string, id: string, record: CopyRecord): Promise<void> {
 	const file = join(copies, id, COPY_RECORD);
@@ -86,12 +98,40 @@ export function copyPackage(copies: string, id: string): string {
 	return join(copies, id, COPY_PACKAGE);
 }
 
-/** The target of the source link `name` in `root` (absolute), or undefined when there is none (or it is no link). */
-export async function linkTarget(root: string, name: string): Promise<string | undefined> {
+/**
+ * What is at the source link `name` in `root`: nothing (only `ENOENT` says so), a link with its target (absolute), or
+ * something else (never p4's to replace or remove). Any other failure to look throws: nothing is known then.
+ */
+export async function linkAt(
+	root: string,
+	name: string,
+): Promise<
+	{ readonly kind: "none" } | { readonly kind: "link"; readonly target: string } | { readonly kind: "other" }
+> {
 	const path = join(root, name);
-	const info = await lstat(path).catch(() => undefined);
-	if (info === undefined || !info.isSymbolicLink()) return undefined;
-	return resolve(root, await readlink(path));
+	let info: Stats;
+	try {
+		info = await lstat(path);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "none" };
+		throw error;
+	}
+	if (!info.isSymbolicLink()) return { kind: "other" };
+	return { kind: "link", target: resolve(root, await readlink(path)) };
+}
+
+/** The target of the source link `name` in `root` (absolute), or undefined when no link is there. */
+export async function linkTarget(root: string, name: string): Promise<string | undefined> {
+	const at = await linkAt(root, name);
+	return at.kind === "link" ? at.target : undefined;
+}
+
+/** What publishing a link over something that is no link is refused with: p4 replaces only its own links. */
+export class LinkOccupied extends Error {
+	constructor(path: string) {
+		super(`${path} is no link of p4's: move it away`);
+		this.name = "LinkOccupied";
+	}
 }
 
 /**
@@ -100,6 +140,7 @@ export async function linkTarget(root: string, name: string): Promise<string | u
  * (a junction is replaced only at a start, while nothing runs from it).
  */
 export async function publishLink(root: string, name: string, target: string): Promise<void> {
+	if ((await linkAt(root, name)).kind === "other") throw new LinkOccupied(join(root, name));
 	if (process.platform === "win32") {
 		await removeLink(root, name);
 		await symlink(target, join(root, name), "junction");
@@ -118,38 +159,43 @@ export async function publishLink(root: string, name: string, target: string): P
 /** Removes the source link `name` from `root` when it is one (a link with a reserved name); never its target. */
 export async function removeLink(root: string, name: string): Promise<void> {
 	if (!reservedSourceName(name)) throw new Error(`plugin sources: ${name} is no source link's name`);
-	const path = join(root, name);
-	const info = await lstat(path).catch(() => undefined);
-	if (info?.isSymbolicLink() === true) await unlink(path);
+	if ((await linkAt(root, name)).kind === "link") await unlink(join(root, name));
 }
+
+/** What converging the links did: the links it changed, and the names something that is no link occupies. */
+export type Converged = { readonly changed: readonly string[]; readonly occupied: readonly string[] };
 
 /**
  * Makes `root`'s source links what `wanted` says (each link's name to its target): a link made or pointed elsewhere
  * where it differs, a source link not wanted removed, a temporary link left by a crash removed. Entries without a
- * reserved name are left alone. Answers the links it changed.
+ * reserved name are left alone, and so is anything at a reserved name that is no link (answered as `occupied`).
  */
 export async function convergeLinks(
 	root: string,
 	wanted: ReadonlyMap<string, string>,
 	context: Context,
-): Promise<readonly string[]> {
-	await mkdir(root, { recursive: true });
+): Promise<Converged> {
 	const changed: string[] = [];
+	const occupied: string[] = [];
 	for (const name of await readdir(root)) {
 		context.abortSignal?.throwIfAborted();
 		if (!reservedSourceName(name) || wanted.has(name)) continue;
-		const info = await lstat(join(root, name)).catch(() => undefined);
-		if (info?.isSymbolicLink() !== true) continue;
+		if ((await linkAt(root, name)).kind !== "link") continue;
 		await unlink(join(root, name));
 		if (!name.startsWith(".")) changed.push(name);
 	}
 	for (const [name, target] of wanted) {
 		context.abortSignal?.throwIfAborted();
-		if ((await linkTarget(root, name)) === resolve(target)) continue;
+		const at = await linkAt(root, name);
+		if (at.kind === "other") {
+			occupied.push(name);
+			continue;
+		}
+		if (at.kind === "link" && at.target === resolve(target)) continue;
 		await publishLink(root, name, target);
 		changed.push(name);
 	}
-	return changed;
+	return { changed, occupied };
 }
 
 /** What a sweep did: the copies it deleted, and the ones it left for the next start (busy: why). */
@@ -161,7 +207,8 @@ export type Swept = {
 /**
  * Deletes every copy in `copies` p4 owns (it holds `.p4-copy`) that no link in `root` points at, except `keep` (a
  * staging copy made meanwhile). A copy whose files are busy (a process that outlived a crash, on Windows) is left for
- * the next start.
+ * the next start. Nothing is deleted without the whole inventory: a root or copies folder that can't be listed, or a
+ * link that can't be read, throws first.
  */
 export async function sweepCopies(
 	root: string,
@@ -170,13 +217,13 @@ export async function sweepCopies(
 	context: Context,
 ): Promise<Swept> {
 	const linked = new Set<string>();
-	for (const name of await readdir(root).catch(() => [] as string[])) {
+	for (const name of await listed(root)) {
 		const target = await linkTarget(root, name);
 		if (target !== undefined) linked.add(target);
 	}
 	const removed: string[] = [];
 	const deferred: { copy: string; why: string }[] = [];
-	for (const id of await readdir(copies).catch(() => [] as string[])) {
+	for (const id of await listed(copies)) {
 		context.abortSignal?.throwIfAborted();
 		if (keep.has(id) || linked.has(copyPackage(copies, id))) continue;
 		if ((await copyState(copies, id)).kind === "none") continue;
@@ -190,4 +237,14 @@ export async function sweepCopies(
 		}
 	}
 	return { removed, deferred };
+}
+
+/** The names in folder `dir`, none when it doesn't exist (only `ENOENT` says so); any other failure throws. */
+async function listed(dir: string): Promise<readonly string[]> {
+	try {
+		return await readdir(dir);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+		throw error;
+	}
 }

@@ -976,8 +976,10 @@ useCommand(NewTerminal, canMake ? () => create.run((ctx) => terminals.create({ a
   focus's path (a hidden tab's view keeps its handler but holds no focus), so a command of a view nobody shows does
   nothing and the key goes on to the browser. A handler that asks first answers `{ page: <MovePage … /> }`: Cmd+K opens
   on that page, which draws its choices with the commands plugin's `CommandGroup` and `CommandItem` (`/v1/web/commands`;
-  a choice's `onPick` answers as a handler does, another `{ page }` going deeper, Escape back up) and filters them by
-  `useCommandMenuQuery()`.
+  a choice's `onPick` answers as a handler does, another `{ page }` going deeper, Backspace in the empty field back up;
+  `onContinue` goes on within the page, Tab on the highlighted choice) and filters them by `useCommandMenuQuery()`
+  (`useCommandMenuInput().setQuery` sets the query, `useCommandMenuChip` adds a chip of the page's own to the field).
+  A control opens the menu on a titled page with `useOpenCommandMenu()`.
 - **A narrower part** (a list whose Backspace deletes the selected row) wraps itself in `<CommandScope>`; the base and
   the built-ins draw every other scope (the page, the main area, each hosted view and pane, the sheets and popups, and
   what a title bar item or a drawer portals out of its scope). A command taking args declares their schema (`args`,

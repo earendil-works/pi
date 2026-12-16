@@ -1,0 +1,506 @@
+// Plugin sources on a real server (`src/plugin-sources/plugin-sources.ts`, `ServerRuntime.plugins.sources`): a staged
+// source submitted takes its turn in the plugins' change queue, where it is checked again, committed in one transaction
+// and linked; its plugins are discovered and rolled out. Removal unlinks (a folder source's folder untouched); a
+// stale or doubled change is refused with nothing written; an update keeps the old copy until the next start, whose
+// sweep removes it; the start links from the records (a link lost meanwhile comes back, a folder gone is missing); a
+// `pi.json` entry is listed from the file; a startup commit the server's close cancels ends quietly. Git through
+// `file://` bare repositories (git's `insteadOf`); no network.
+// Each case its own server: every case changes the sources, which the others would see.
+
+import assert from "node:assert/strict";
+import { readdir, readFile, readlink, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, type PluginSourceKey, withCancel } from "@earendil-works/p4/v1";
+import { type PluginSources, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
+import type { TestServer } from "@earendil-works/p4/v1/testing";
+import { symlinkName } from "../../src/plugin-sources/source.ts";
+import { folders, followed, gitRepository, listing, plugin, serveSources, staged, write } from "./sources-server.ts";
+
+const { temp, clean } = folders();
+after(clean);
+
+let t: TestServer | undefined;
+afterEach(async () => {
+	await t?.close(context);
+	t = undefined;
+});
+
+/** A server with no built-in plugin (closed after the case); its plugin sources. */
+async function serve(dataDir?: string): Promise<{ readonly server: TestServer; readonly sources: PluginSources }> {
+	const served = await serveSources(dataDir);
+	t = served.server;
+	return served;
+}
+
+describe("a folder source", () => {
+	it("is added: committed, linked, rolled out; listed as the app's", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.mine"));
+		const { server, sources } = await serve();
+		const submitted = await sources.submit(
+			[{ kind: "add", staged: staged(await sources.stage(`dir:${folder}`, undefined, context)), turnOn: [] }],
+			context,
+		);
+		assert.deepEqual(submitted.changes, [
+			{
+				source: `dir:${folder}`,
+				label: folder,
+				outcome: { kind: "installed", artifact: { kind: "dir", path: folder } },
+			},
+		]);
+		assert.equal(submitted.rollout.kind, "applied");
+		const link = symlinkName(`dir:${folder}` as PluginSourceKey);
+		const runtime = (await server.host.registry(ServerRuntime, context)).value;
+		await followed(runtime.plugins.discovery, (rows) => rows.plugins.some(({ plugin }) => plugin === link));
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [link]);
+		const list = await listing(sources);
+		assert.deepEqual(
+			list.sources.map(({ source, layer, case: kind, repository, revision }) => ({
+				source,
+				layer,
+				kind,
+				repository,
+				revision,
+			})),
+			[{ source: `dir:${folder}`, layer: "app", kind: "current", repository: link, revision: 1 }],
+		);
+	});
+
+	it("is removed: unlinked, its folder untouched; a stale revision or a second add is refused, nothing written", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.mine"));
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(`dir:${folder}`, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		const again = staged(await sources.stage(`dir:${folder}`, undefined, context));
+		const doubled = await sources.submit([{ kind: "add", staged: again, turnOn: [] }], context);
+		assert.deepEqual(doubled.rollout, { kind: "none" });
+		assert.match(
+			doubled.changes[0]?.outcome.kind === "refused" ? doubled.changes[0].outcome.why : "",
+			/listed already/,
+		);
+		const key = `dir:${folder}` as PluginSourceKey;
+		const stale = await sources.submit([{ kind: "remove", source: key, revision: 7 }], context);
+		assert.equal(stale.changes[0]?.outcome.kind, "refused");
+		const removed = await sources.submit([{ kind: "remove", source: key, revision: 1 }], context);
+		assert.deepEqual(removed.changes[0]?.outcome, { kind: "removed" });
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
+		assert.deepEqual((await readdir(folder)).sort(), ["plugin.json", "server.ts"]);
+		assert.deepEqual((await listing(sources)).sources, []);
+	});
+
+	it("is linked again at a start when its link was lost, and listed missing when its folder is gone", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.mine"));
+		const first = await serve();
+		await first.sources.submit(
+			[{ kind: "add", staged: staged(await first.sources.stage(`dir:${folder}`, undefined, context)), turnOn: [] }],
+			context,
+		);
+		const link = symlinkName(`dir:${folder}` as PluginSourceKey);
+		const restarted = await first.server.restart(context);
+		t = restarted;
+		await unlink(join(restarted.dataDir, "plugin-sources", link));
+		const again = await restarted.restart(context);
+		t = again;
+		assert.deepEqual(await readdir(join(again.dataDir, "plugin-sources")), [link]);
+		await rm(folder, { recursive: true });
+		const gone = await again.restart(context);
+		t = gone;
+		const sources = (await gone.host.registry(ServerRuntime, context)).value.plugins.sources;
+		const list = await listing(sources);
+		assert.deepEqual(
+			list.sources.map(({ state }) => state),
+			[{ kind: "missing" }],
+		);
+		assert.deepEqual(await readdir(join(gone.dataDir, "plugin-sources")), []);
+	});
+
+	it("is refused when one of its plugins claims a name a running plugin holds: the candidate check, nothing written", async () => {
+		const first = await temp();
+		const second = await temp();
+		await write(first, plugin("ana.mine"));
+		await write(second, plugin("ana.mine"));
+		const { server, sources } = await serve();
+		await sources.submit(
+			[{ kind: "add", staged: staged(await sources.stage(`dir:${first}`, undefined, context)), turnOn: [] }],
+			context,
+		);
+		const runtime = (await server.host.registry(ServerRuntime, context)).value;
+		const link = symlinkName(`dir:${first}` as PluginSourceKey);
+		await followed(runtime.plugins.discovery, (rows) => rows.plugins.some(({ plugin }) => plugin === link));
+		const clash = await sources.submit(
+			[{ kind: "add", staged: staged(await sources.stage(`dir:${second}`, undefined, context)), turnOn: [] }],
+			context,
+		);
+		assert.deepEqual(clash.rollout, { kind: "none" });
+		assert.match(
+			clash.changes[0]?.outcome.kind === "refused" ? clash.changes[0].outcome.why : "",
+			/"ana.mine" is also claimed by/,
+		);
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [link]);
+	});
+});
+
+describe("a git source", () => {
+	it("is installed from a copy, updated to a new copy (the old one kept until the next start, then swept)", async () => {
+		const repository = await gitRepository("polls", plugin("acme.polls"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(`${repository.source}@main`, undefined, context));
+		const added = await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		assert.equal(added.changes[0]?.outcome.kind, "installed");
+		const copies = join(server.dataDir, "plugin-copies");
+		assert.deepEqual(await readdir(copies), [first.copy]);
+		await repository.commit(plugin("acme.polls", "1.1.0"));
+		const next = staged(await sources.stage(`${repository.source}@main`, undefined, context));
+		const updated = await sources.submit([{ kind: "update", staged: next }], context);
+		assert.deepEqual(updated.changes[0]?.outcome, {
+			kind: "updated",
+			from: first.artifact,
+			to: next.artifact,
+		});
+		assert.deepEqual((await readdir(copies)).sort(), [first.copy, next.copy].sort());
+		const list = await listing(sources);
+		assert.deepEqual(list.sources[0]?.boundary, [{ plugin: "acme.polls", version: "1.0.0" }]);
+		const restarted = await server.restart(context);
+		t = restarted;
+		await listing((await restarted.host.registry(ServerRuntime, context)).value.plugins.sources);
+		assert.deepEqual(await readdir(copies), [next.copy]);
+		const record = JSON.parse(await readFile(join(copies, next.copy ?? "", "copy.json"), "utf8"));
+		assert.equal(record.artifact.commit, repository.head());
+	});
+});
+
+describe("a pi.json source", () => {
+	it("is listed from the file as a request to resolve, and is current once followed", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.listed"));
+		const { server, sources } = await serve();
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { sources: [folder] } }));
+		const key = `dir:${folder}` as PluginSourceKey;
+		const listed = await listing(sources, (list) => list.sources.some((source) => source.source === key));
+		const entry = listed.sources.find((source) => source.source === key);
+		assert.deepEqual([entry?.layer, entry?.case, entry?.revision], ["file", "changed", 0]);
+		const followed = await sources.submit(
+			[
+				{
+					kind: "follow",
+					source: key,
+					staged: staged(await sources.stage(entry?.request ?? "", undefined, context)),
+					revision: 0,
+				},
+			],
+			context,
+		);
+		assert.equal(followed.changes[0]?.outcome.kind, "installed");
+		await listing(sources, (list) =>
+			list.sources.some((source) => source.source === key && source.case === "current"),
+		);
+	});
+});
+
+describe("the startup commit", () => {
+	it("cancelled by the server's close, ends quietly: no error", async () => {
+		const { server } = await serve();
+		// Closed at once: the commit (the queue's first turn, once the plugins loaded) is still under way.
+		await server.close(context);
+		assert.deepEqual(server.errors, []);
+	});
+});
+
+describe("the turn owns what it publishes", () => {
+	it("a caller that stops waiting once the commit is listed keeps the committed copy and its link", async () => {
+		const repository = await gitRepository("cancel", plugin("ana.cancel"), temp);
+		const { server, sources } = await serve();
+		await listing(sources);
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		const caller = withCancel(context);
+		// The commit is listed inside the turn, before its rollout: the caller leaves then.
+		const watch = await sources.listed(
+			{
+				advance: (call) => {
+					// The sources' list, as `listed` follows it.
+					const list = call.kind === "value" ? (call.value as SourcesListing) : undefined;
+					if (list?.kind === "ready" && list.sources.length > 0) caller.cancel(new Error("the caller left"));
+				},
+				end: () => {},
+			},
+			context,
+		);
+		try {
+			await assert.rejects(sources.submit([{ kind: "add", staged: first, turnOn: [] }], caller.context), /left/);
+			const link = join(server.dataDir, "plugin-sources", first.link);
+			assert.equal(await readlink(link), join(server.dataDir, "plugin-copies", first.copy ?? "", "package"));
+			assert.ok((await stat(link)).isDirectory(), "the committed copy is there");
+		} finally {
+			watch?.detach();
+		}
+	});
+});
+
+describe("one batch, one snapshot", () => {
+	it("one source twice in one change: the second is refused, the first installed", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.once"));
+		const { sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		const second = staged(await sources.stage(folder, undefined, context));
+		const result = await sources.submit(
+			[
+				{ kind: "add", staged: first, turnOn: [] },
+				{ kind: "add", staged: second, turnOn: [] },
+			],
+			context,
+		);
+		assert.deepEqual(
+			result.changes.map(({ outcome }) => outcome.kind),
+			["refused", "installed"],
+		);
+	});
+
+	it("pi.json changing while another change of the batch is refused fences the whole batch: nothing written", async () => {
+		const { server, sources } = await serve();
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const file = join(server.dataDir, "pi.json");
+		const listed = await temp();
+		await write(listed, plugin("ana.file"));
+		const other = await temp();
+		await write(other, plugin("ana.other"));
+		await sources.submit(
+			[{ kind: "add", staged: staged(await sources.stage(other, undefined, context)), turnOn: [] }],
+			context,
+		);
+		await writeFile(file, JSON.stringify({ plugins: { sources: [listed] } }));
+		await config.reconcile(context);
+		const first = staged(await sources.stage(listed, undefined, context));
+		const again = staged(await sources.stage(other, undefined, context));
+		// The second change is refused (listed already); while its copy is discarded, pi.json drops the first's entry.
+		const discard = sources.discard.bind(sources);
+		let moved = false;
+		sources.discard = async (each, ctx) => {
+			if (each.source === again.source && !moved) {
+				moved = true;
+				await unlink(file);
+				await config.reconcile(context);
+			}
+			await discard(each, ctx);
+		};
+		const result = await sources.submit(
+			[
+				{ kind: "follow", source: first.source, revision: 0, staged: first },
+				{ kind: "add", staged: again, turnOn: [] },
+			],
+			context,
+		);
+		assert.equal(result.changes.find((row) => row.source === first.source)?.outcome.kind, "refused");
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [symlinkName(again.source)]);
+	});
+
+	it("a follow staged against an older revision of the record is refused", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.listed"));
+		const { server, sources } = await serve();
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { sources: [folder] } }));
+		await (await server.host.registry(ServerRuntime, context)).value.config.reconcile(context);
+		const old = staged(await sources.stage(folder, undefined, context));
+		const now = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "follow", source: now.source, revision: 0, staged: now }], context);
+		const result = await sources.submit([{ kind: "follow", source: old.source, revision: 1, staged: old }], context);
+		assert.equal(result.changes[0]?.outcome.kind, "refused");
+	});
+});
+
+/** A folder source listed in `pi.json` and followed (committed, linked); the file, the config and the stage. */
+async function listedInFile() {
+	const folder = await temp();
+	await write(folder, plugin("ana.mine"));
+	const { server, sources } = await serve();
+	const config = (await server.host.registry(ServerRuntime, context)).value.config;
+	const file = join(server.dataDir, "pi.json");
+	await writeFile(file, JSON.stringify({ plugins: { sources: [folder] } }));
+	await config.reconcile(context);
+	const first = staged(await sources.stage(folder, undefined, context));
+	await sources.submit([{ kind: "follow", source: first.source, revision: 0, staged: first }], context);
+	return { folder, server, sources, first, file, config };
+}
+
+describe("a dropped source", () => {
+	it("a record the file drops is listed dropped, under its link and revision", async () => {
+		const { sources, config, file, first } = await listedInFile();
+		await unlink(file);
+		await config.reconcile(context);
+		const list = await listing(sources, (each) => each.sources.some((row) => row.case === "dropped"));
+		assert.deepEqual(
+			list.sources.map((row) => [row.source, row.case, row.repository, row.revision]),
+			[[first.source, "dropped", first.link, 1]],
+		);
+	});
+
+	it("a follow of the dropped record unlinks it and deletes the record; its folder untouched", async () => {
+		const { server, sources, config, file, first, folder } = await listedInFile();
+		await unlink(file);
+		await config.reconcile(context);
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, revision: 1, staged: undefined }],
+			context,
+		);
+		assert.deepEqual(result.changes[0]?.outcome, { kind: "removed" });
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
+		assert.deepEqual((await listing(sources)).sources, []);
+		assert.deepEqual(await readdir(folder), ["plugin.json", "server.ts"]);
+	});
+
+	it("a drop against another revision of the record is refused: the link stays", async () => {
+		const { server, sources, config, file, first } = await listedInFile();
+		await unlink(file);
+		await config.reconcile(context);
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, revision: 0, staged: undefined }],
+			context,
+		);
+		assert.equal(result.changes[0]?.outcome.kind, "refused");
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [first.link]);
+	});
+
+	it("a staged install whose entry was removed meanwhile is refused and its copy discarded", async () => {
+		const repository = await gitRepository("stale", plugin("ana.stale"), temp);
+		const { server, sources } = await serve();
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const file = join(server.dataDir, "pi.json");
+		await writeFile(file, JSON.stringify({ plugins: { sources: [repository.source] } }));
+		await config.reconcile(context);
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await unlink(file);
+		await config.reconcile(context);
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, revision: 0, staged: first }],
+			context,
+		);
+		assert.equal(result.changes[0]?.outcome.kind, "refused");
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-copies")), []);
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
+	});
+});
+
+describe("a follow without a stage", () => {
+	it("never links a folder that is gone; the refusal is remembered for those inputs", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.gone"));
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await rm(folder, { recursive: true });
+		await unlink(join(server.dataDir, "plugin-sources", first.link));
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, revision: 1, staged: undefined }],
+			context,
+		);
+		assert.equal(result.changes[0]?.outcome.kind, "refused");
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), []);
+		const [row] = (await listing(sources, (list) => list.sources[0]?.state.kind === "failed")).sources;
+		assert.equal(row?.state.kind, "failed");
+	});
+});
+
+describe("a failed flip", () => {
+	/** A git source added at its first commit, then a second commit staged for an update. */
+	async function updateStaged(name: string) {
+		const repository = await gitRepository(name, plugin(`ana.${name}`), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await repository.commit(plugin(`ana.${name}`, "2.0.0"));
+		const second = staged(await sources.stage(repository.source, undefined, context));
+		const root = join(server.dataDir, "plugin-sources");
+		const link = join(root, first.link);
+		const running = await readlink(link);
+		return {
+			repository,
+			server,
+			sources,
+			first,
+			second,
+			root,
+			// Something that is no link at the link's name: p4 won't replace it, so the flip fails.
+			block: async () => {
+				await unlink(link);
+				await writeFile(link, "not a link");
+			},
+			// The old link back.
+			unblock: async () => {
+				await unlink(link);
+				await symlink(running, link);
+			},
+		};
+	}
+
+	it("a link replacement that fails keeps the old artifact running and the new one as the committed target", async () => {
+		const { sources, first, second, block } = await updateStaged("flip");
+		await block();
+		const result = await sources.submit([{ kind: "update", staged: second }], context);
+		assert.equal(result.changes[0]?.outcome.kind, "pending");
+		assert.equal(result.rollout.kind, "applied");
+		const [row] = (await listing(sources, (list) => list.sources[0]?.pending !== null)).sources;
+		assert.deepEqual(
+			[row?.running, row?.wanted, row?.pending?.kind, row?.case],
+			[first.artifact, second.artifact, "install", "exact_recovery"],
+		);
+	});
+
+	it("a retry without a stage links the committed target", async () => {
+		const { sources, first, second, root, server, block, unblock } = await updateStaged("retry");
+		await block();
+		await sources.submit([{ kind: "update", staged: second }], context);
+		await unblock();
+		const [row] = (await listing(sources)).sources;
+		assert.equal(
+			await readlink(join(root, first.link)),
+			join(server.dataDir, "plugin-copies", first.copy ?? "", "package"),
+		);
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, revision: row?.revision ?? 0, staged: undefined }],
+			context,
+		);
+		assert.deepEqual(result.changes[0]?.outcome, { kind: "retried", artifact: second.artifact });
+		assert.equal(
+			await readlink(join(root, first.link)),
+			join(server.dataDir, "plugin-copies", second.copy ?? "", "package"),
+		);
+		const [after] = (await listing(sources)).sources;
+		assert.deepEqual([after?.running, after?.pending, after?.case], [second.artifact, null, "current"]);
+	});
+
+	it("a retry of a pending install that no longer stands is refused: the request changed meanwhile", async () => {
+		const { sources, second, server, repository, block, unblock } = await updateStaged("stands");
+		await block();
+		await sources.submit([{ kind: "update", staged: second }], context);
+		await unblock();
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		await writeFile(
+			join(server.dataDir, "pi.json"),
+			JSON.stringify({ plugins: { sources: [`${repository.source}@main`] } }),
+		);
+		await config.reconcile(context);
+		const [row] = (await listing(sources, (list) => list.sources[0]?.layer === "file")).sources;
+		const result = await sources.submit(
+			[{ kind: "follow", source: second.source, revision: row?.revision ?? 0, staged: undefined }],
+			context,
+		);
+		assert.equal(result.changes[0]?.outcome.kind, "refused");
+	});
+
+	it("a publication that changes no link is no change: nothing owed", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.same"));
+		const { sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, revision: 1, staged: undefined }],
+			context,
+		);
+		assert.deepEqual(result.changes[0]?.outcome, { kind: "retried", artifact: null });
+		assert.deepEqual(result.rollout, { kind: "applied", record: null });
+	});
+});

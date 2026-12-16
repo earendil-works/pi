@@ -46,15 +46,13 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	openSync,
-	readdirSync,
 	readFileSync,
 	realpathSync,
 	renameSync,
 	rmSync,
-	statSync,
 	writeFileSync,
 } from "node:fs";
-import { availableParallelism, homedir, tmpdir, totalmem } from "node:os";
+import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
@@ -71,10 +69,10 @@ import {
 	slowJobs,
 	type Timings,
 } from "./test-plan.ts";
+import { setTestTemp } from "./test-temp.ts";
 
 const P4 = fileURLToPath(new URL("..", import.meta.url));
 const TIMINGS = join(P4, "test", "timings.json");
-const A_DAY_MS = 24 * 60 * 60 * 1000;
 
 // Node's on-disk compile cache for the test processes (session workers have their own, below): a test
 // process loads about 5,000 source files, and warm it starts in about half the time. Kept under the repository's
@@ -173,20 +171,7 @@ if (process.env.P4_FACET_CACHE === undefined) {
 	process.on("exit", () => rmSync(facetCache, { recursive: true, force: true }));
 }
 
-// The tests' temporary folder (`TMPDIR`, `TEMP`, `TMP` of every process the run starts): a folder of this run's own in
-// the user's cache folder, removed when this process exits (as the facet cache), leftovers of runs killed hard removed
-// after a day. A system temporary folder holds whatever every program left there (35,000 entries on one machine), and
-// esbuild lists every ancestor folder of a file it bundles in full, once per build: a server building a test's copy of
-// the plugins under it spent a second or more per plugin reading it, against 30-100 ms elsewhere.
-const testsTemp = join(userCacheFolder(), "p4-tests");
-mkdirSync(testsTemp, { recursive: true });
-for (const entry of readdirSync(testsTemp)) {
-	const path = join(testsTemp, entry);
-	if (Date.now() - statSync(path).mtimeMs > A_DAY_MS) rmSync(path, { recursive: true, force: true });
-}
-const runTemp = mkdtempSync(join(testsTemp, "run-"));
-for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = runTemp;
-process.on("exit", () => rmSync(runTemp, { recursive: true, force: true }));
+const runTemp = setTestTemp();
 // Session workers start with a Pi's own compile cache. A test may share just that cache across its fresh servers
 // (`warmWorkers` in test/worker-cache.ts). A nested run, too, gets its own, removed with its temporary folder.
 process.env.P4_TEST_WORKER_CACHE = join(runTemp, "worker-cache");
@@ -446,11 +431,4 @@ function signal(child: ChildProcess, name: NodeJS.Signals): void {
 	} catch {
 		// It ended already.
 	}
-}
-
-/** The user's cache folder: %LOCALAPPDATA% on Windows, ~/Library/Caches on macOS, $XDG_CACHE_HOME or ~/.cache elsewhere. */
-function userCacheFolder(): string {
-	if (process.platform === "win32") return process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local");
-	if (process.platform === "darwin") return join(homedir(), "Library", "Caches");
-	return process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache");
 }

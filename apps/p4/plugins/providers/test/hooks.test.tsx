@@ -56,6 +56,7 @@ const SERVED: StandIn = {
 			(_params, _principal, _admitted, self) => ({
 				providerName: constant("Faux"),
 				refreshedAt: constant({ kind: "none" as const }),
+				defined: constant(""),
 				models: MODELS.list(self, "models").value,
 			}),
 			{ admit: () => constant(allow({})) },

@@ -28,7 +28,19 @@ const FACTS = ["touchedAt", "attention", "summary", "summaryVersion"] as const;
 
 const THINGS = {
 	where: LIVE,
-	columns: ["thing", "kind", "name", "view", "madeByKey", "madeAt", "fixed", ...FACTS],
+	columns: [
+		"thing",
+		"kind",
+		"name",
+		"view",
+		"madeByKey",
+		"madeAt",
+		"fixed",
+		"keptBy",
+		"keptLayer",
+		"keptFile",
+		...FACTS,
+	],
 } as const;
 
 const WORKSPACES = {

@@ -3,8 +3,8 @@
 // server's user root applies it and gets the record (the plugin applied, its failure's located lines while it is
 // broken, the call then an error result with the record still its value); with This device hidden in the session the
 // agents hold no Work on it, and apply and restart are refused, saying so; on a server no supervisor runs, restart
-// is refused saying why (a restart would only stop it). A supervised server's restart end to end is
-// `agent-e2e.test.ts`'s.
+// is refused saying why (a restart would only stop it); the config tool reads the config files through their display,
+// checked. A supervised server's restart end to end is `agent-e2e.test.ts`'s.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -107,7 +107,7 @@ async function showDevice(shown: boolean): Promise<void> {
 	await store.setSwitch({ workspace: h.workspace, item: { kind: "thing", thing: device }, shown }, context);
 }
 
-describe("the agents' apply and restart", () => {
+describe("the agents' apply, restart and config", () => {
 	it("applies an edited plugin and answers the record, a failure with its located lines", async () => {
 		await edit(SERVER_OK);
 		const applied = (await script("return await tools.pi__control__plugins__apply({});")) as {
@@ -141,9 +141,10 @@ describe("the agents' apply and restart", () => {
 			const refused = (await script(`
 				const apply = await tools.pi__control__plugins__apply({}).then(() => "applied", (e) => e.message);
 				const restart = await tools.pi__control__plugins__restart({}).then(() => "restarted", (e) => e.message);
-				return { apply, restart };
-			`)) as { apply: string; restart: string };
-			for (const said of [refused.apply, refused.restart])
+				const config = await tools.pi__control__plugins__config({}).then(() => "read", (e) => e.message);
+				return { apply, restart, config };
+			`)) as { apply: string; restart: string; config: string };
+			for (const said of [refused.apply, refused.restart, refused.config])
 				assert.match(said, /need Work on This device/, "no Work on This device: refused, saying so");
 		} finally {
 			await showDevice(true);
@@ -181,6 +182,36 @@ describe("the agents' apply and restart", () => {
 			JSON.stringify(result?.content),
 			/for the session's top-level conversations, not a subagent's/,
 			"a subagent's restart refused",
+		);
+	});
+
+	it("reads the config files, checked, showing nothing of a value its file doesn't let show", async () => {
+		const marker = "SECRET-MARKER-c0nf1g";
+		await writeFile(
+			join(t.dataDir, "pi.json"),
+			JSON.stringify({ kinds: { "acme.unregistered": { value: { apiKey: marker }, lock: true } } }),
+		);
+		const read = (await script("return await tools.pi__control__plugins__config({ check: true });")) as {
+			files: {
+				name: string;
+				layers: { layer: string; leaves: { at: string; value?: unknown; present?: true }[] }[];
+			}[];
+			checked: boolean;
+		};
+		assert.equal(read.checked, true, "every file settled and every owner reported");
+		const pi = read.files.find(({ name }) => name === "pi.json")?.layers.find(({ layer }) => layer === "pi");
+		assert.deepEqual(pi?.leaves, [
+			{ at: "/kinds/acme.unregistered/value", present: true },
+			{ at: "/kinds/acme.unregistered/lock", value: true },
+		]);
+		const text = h
+			.results()
+			.filter(({ tool }) => tool === "codemode")
+			.at(-1)!.text;
+		assert.doesNotMatch(
+			`${text}${JSON.stringify(read)}`,
+			new RegExp(marker),
+			"no credential in the answer or its text",
 		);
 	});
 

@@ -258,6 +258,7 @@ function FrameBody({
 						moves={moves}
 						session={session}
 						stripEnd={thingsButton}
+						things={things}
 						transcript={conversation}
 					/>
 					<SessionPlaceCommands session={session} />

@@ -1,5 +1,6 @@
 // The cards of the control plugin's agent tools (target §18, "Tool cards").
-// Both `standalone`: an apply or a restart is something people should see without opening the script that made it.
+// Apply's and restart's `standalone`: an apply or a restart is something people should see without opening the script
+// that made it; reading the configuration changes nothing.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
@@ -24,6 +25,21 @@ export const RESTART_CARD: ToolCard = {
 	callDetail: ({ call }) => <Said call={call} words={restartWords(call)} />,
 	standalone: true,
 };
+
+/** The config tool's card: reading, read, or failed. */
+export const CONFIG_CARD: ToolCard = {
+	describe: (call) => ({ kind: "tool", verb: configWords(call) }),
+	running: () => ({ kind: "tool", verb: messages.message("cardConfigReading") }),
+	summary: (count) => ({ message: messages.message("cardConfigReads", count), count }),
+	callDetail: ({ call }) => <Said call={call} words={configWords(call)} />,
+};
+
+/** A config read's words: reading, read, or failed. */
+function configWords(call: CardCall): MessageData {
+	return messages.message(
+		failed(call) ? "cardConfigFailed" : call.status === "done" ? "cardConfigRead" : "cardConfigReading",
+	);
+}
 
 /** An apply's words: applying, applied, or failed. */
 function applyWords(call: CardCall): MessageData {

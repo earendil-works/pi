@@ -69,6 +69,7 @@ import { type CheckKind, checkConfig } from "./check-config.ts";
 import { isReference, parseConfigValue, variablesOf } from "./config-value.ts";
 import { type CredentialRow, ModelProviderTypes } from "./contract.server.ts";
 import {
+	COMPATIBLE_TYPE,
 	type ConfigRevision,
 	type KeyProblem,
 	type LoginSource,
@@ -400,6 +401,10 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				return selected;
 			};
 			const signedIn = async (providerType: ProviderTypeId, credential: Credential, ctx: Ctx<P4Principal>) => {
+				// A compatible endpoint's key has no pi-ai provider: its models are its configuration's.
+				if (providerType === COMPATIBLE_TYPE) {
+					return { method: credential.type, models: null, failedAt: NO_TIME, ...RELEASED };
+				}
 				const pi = await providerOf(providerType);
 				let models: ModelId[] | null;
 				try {
@@ -445,7 +450,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				const selected = await self.tx(async (tx): Promise<Selection> => {
 					const row = await tx.get(rows, { provider });
 					if (!allowed(row)) return { kind: "refused", error: refused() };
-					const config = configIn(await tx.get(configs, { provider }), provider);
+					const made = mode.kind === "create" ? mode.connection : undefined;
+					const config =
+						made === undefined
+							? configIn(await tx.get(configs, { provider }), provider)
+							: { ...emptyConfig(provider), connection: made, revision: uuidv7() as ConfigRevision };
+					if (made !== undefined) tx.put(configs, { ...config, hasValues: false });
 					const route = configRoute(config);
 					const meanwhile =
 						(row !== undefined && before !== undefined && !sameKeySource(row, before)) ||
@@ -477,10 +487,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				dropProblem(provider);
 				return null;
 			};
-			/** The kind of check model provider `provider`'s configuration gets: its pi-ai provider's. */
+			/** The kind of check model provider `provider`'s configuration gets: its pi-ai provider's, or a compatible one's. */
 			const checkKindOf = async (provider: ProviderId, context: Context): Promise<CheckKind> => {
 				const row = await read(provider, context);
 				if (row === undefined) throw noProvider(provider);
+				if (row.providerType === COMPATIBLE_TYPE) return { kind: "compatible" };
 				const pi = await providerOf(row.providerType);
 				return { kind: "built-in", providerType: row.providerType, apis: apisOf(pi) };
 			};
@@ -615,17 +626,23 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						if (!sameRoute(row.signedFor, configRoute(config))) {
 							throw refusal("address-changed", provider, messages.message("addressChanged"));
 						}
-						auth = await authorizeStored(
-							{ ...row, thing: provider },
-							await providerOf(row.providerType),
-							credentialRow(provider),
-							ctx,
-						);
+						auth =
+							row.providerType === COMPATIBLE_TYPE
+								? await storedKey(row, ctx)
+								: await authorizeStored(
+										{ ...row, thing: provider },
+										await providerOf(row.providerType),
+										credentialRow(provider),
+										ctx,
+									);
 						break;
 					case "config-value": {
 						const key = await resolveValue(row.keyValue, await variablesNow(), signal, budget);
 						if (key.kind === "problem") return { kind: "problem", problem: { in: "key", ...key.problem } };
-						auth = await keyAuth(provider, await providerOf(row.providerType), key.value, signal);
+						auth =
+							row.providerType === COMPATIBLE_TYPE
+								? plainKey(key.value)
+								: await keyAuth(provider, await providerOf(row.providerType), key.value, signal);
 						break;
 					}
 				}
@@ -645,6 +662,22 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						authHeader,
 					),
 				};
+			};
+			/**
+			 * A compatible endpoint's stored key as one request's auth: plain key auth, no refresh, no lease.
+			 */
+			const storedKey = async (row: ProviderRow, context: Context): Promise<RequestAuth> => {
+				const credential = await withSecret(
+					secrets,
+					{ thing: row.provider, token: row.token },
+					decodeCredential,
+					context,
+				).catch((error: unknown) => {
+					throw unusable(error) ? needsSignIn(row.provider) : error;
+				});
+				// Stored data: only its flow's API key signs a compatible endpoint in.
+				if (credential.type !== "api_key" || credential.key === undefined) throw needsSignIn(row.provider);
+				return plainKey(credential.key);
 			};
 			/**
 			 * Model provider `provider`'s credential at `token`, for a restore's carry-over; `undefined` when it can't be
@@ -820,6 +853,15 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					);
 				},
 				create: (signIn, ctx) => selectSignIn({ kind: "create" }, signIn, ctx),
+				createConnected: async ({ signIn, connection }, ctx) => {
+					const checked = checkConfig({ kind: "compatible" }, connection, { kind: "app" });
+					if (checked.kind === "refused") {
+						throw invalid("args", `providers: ${signIn.provider}: its connection is refused`, {
+							message: checked.reason,
+						});
+					}
+					return selectSignIn({ kind: "create", connection }, signIn, ctx);
+				},
 				replace: (signIn, ctx) => selectSignIn({ kind: "replace" }, signIn, ctx),
 				signInAt: ({ signIn, revision }, ctx) => selectSignIn({ kind: "at", revision }, signIn, ctx),
 				setPromptCache: ({ provider, change }, ctx) =>
@@ -959,9 +1001,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 	);
 }
 
-/** How a sign-in is selected: for a new model provider, again on the default route, or at a configuration revision. */
+/**
+ * How a sign-in is selected: for a new model provider (a compatible endpoint's with its connection, its first
+ * configuration), again on the default route, or at a configuration revision.
+ */
 type SignInMode =
-	| { readonly kind: "create" }
+	| { readonly kind: "create"; readonly connection?: Readonly<Record<string, unknown>> }
 	| { readonly kind: "replace" }
 	| { readonly kind: "at"; readonly revision: ConfigRevision };
 
@@ -1040,6 +1085,11 @@ function changedMeanwhile(provider: ProviderId): Error {
 /** The refusal of a model provider the store has no row of. */
 function noProvider(provider: ProviderId): Error {
 	return invalid("args", `providers: no model provider ${provider}`);
+}
+
+/** Key `key` as one request's plain key auth (a compatible endpoint's). */
+function plainKey(key: string): RequestAuth {
+	return { auth: { apiKey: key }, source: "configured key" };
 }
 
 /** A row's prompt cache settings, from its columns. */

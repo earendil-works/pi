@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { pickHome } from "../../../test/page-tools.ts";
 import { dragFile, PNG, pasteFiles, plainFile, pngFile, uploadsIn } from "../../../test/page-uploads.ts";
 import { eventually } from "../../../test/until.ts";
 import {
@@ -53,8 +54,7 @@ describe("files attached on the start screen", { skip: BROWSER_SKIP }, () => {
 				);
 				await shot(w, "01-pending", form);
 				// The location changes after the files are attached: p3's folder to Home.
-				await browser.click(`${BLOCK} [data-sessions-location]`);
-				await browser.click("[data-sessions-location-home]");
+				await pickHome(browser, `${BLOCK} [data-sessions-location]`);
 				await browser.wait(
 					`document.querySelector(${JSON.stringify(`${BLOCK} [data-sessions-location]`)})?.textContent.includes("p3") === false`,
 				);

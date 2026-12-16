@@ -378,7 +378,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		expect(await readdir(join(root, "..")).then((names) => names.includes("upload-pack-ran"))).toBe(false);
 	});
 
-	it("refuses a plugin name another root has, and leaves nothing behind (Opus M4)", async () => {
+	it("refuses a plugin name another root has, also one its claim would shadow in a stack, and leaves nothing behind (Opus M4; ERNDL-1839)", async () => {
 		const first = await tempRoot();
 		const root = await tempRoot();
 		await writePlugin(first, "alpha", { "worker.ts": "" });
@@ -387,6 +387,16 @@ describe("installPlugin (slice 12 §5)", () => {
 		expect(
 			await rejection(
 				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, { roots }),
+			),
+		).toMatchObject({
+			message: `installPlugin: plugin "alpha" is in ${join(await realpath(first), "alpha")} already`,
+		});
+		expect(await readdir(root)).toEqual([]);
+		// Into the more specific root of a stack: its own empty claim of "alpha" shadows the other root's, still refused.
+		const stacked = [root, first].map((path) => ({ path, stack: "owner" }));
+		expect(
+			await rejection(
+				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, { roots: stacked }),
 			),
 		).toMatchObject({
 			message: `installPlugin: plugin "alpha" is in ${join(await realpath(first), "alpha")} already`,

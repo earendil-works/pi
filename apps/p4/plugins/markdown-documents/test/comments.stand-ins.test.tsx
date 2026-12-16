@@ -3,10 +3,10 @@
 // comment, and Send sends the version and each comment's place in the Markdown (just the words, the bold the reader
 // doesn't see included; the blocks whole where the words can't be found), then clears them; while their send is out
 // they can't change; a refused send keeps them to change and says why; one out when the page was loaded again is sent
-// again with the same id; a comment that can't be added any more keeps its form and words; Remove and Clear; comments on another
-// version than the one shown take no new one and say so; comments not sent are still there when the view mounts again. In a browser:
-// `comments.test.ts`. Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
-// plugins/markdown-documents/test/comments.stand-ins.test.tsx`.
+// again with the same id; a comment that can't be added any more keeps its form and words; Remove and Clear; comments
+// on another version than the one shown take no new one and say so; comments not sent are still there when the view
+// mounts again. In a browser: `comments.test.ts`. Run with `node --conditions=source --import
+// @earendil-works/p4/v1/testing/page --test plugins/markdown-documents/test/comments.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -321,8 +321,8 @@ describe("the highlights of comments not sent", () => {
 		const highlights = new Map<string, Set<Range>>();
 		try {
 			page = await pageStandIns({ builtIns: ["things"] }, context);
-			// jsdom's `CSS` has no custom highlights: on this page's window, a registry and a highlight that keep ranges as
-			// the browser's do, taken back after (stand-in files share their process).
+			// jsdom's `CSS` has no custom highlights: on this page's window, a registry and a highlight that keep ranges
+			// as the browser's do, taken back after (stand-in files share their process).
 			Object.defineProperty(globalThis.CSS, "highlights", { value: highlights, configurable: true });
 			Object.defineProperty(globalThis, "Highlight", { value: Set, configurable: true, writable: true });
 			const [one, two] = [ids.thing("d1", DocumentKind), ids.thing("d2", DocumentKind)];

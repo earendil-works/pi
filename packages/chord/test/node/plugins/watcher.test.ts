@@ -14,7 +14,13 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { type BuiltFacet, buildFacet } from "../../../src/node/plugins/build.ts";
-import { discoverPlugins, type Plugin, type PluginRoot } from "../../../src/node/plugins/discover.ts";
+import {
+	chooseAmong,
+	discoverPlugins,
+	type Plugin,
+	type PluginChoice,
+	type PluginRoot,
+} from "../../../src/node/plugins/discover.ts";
 import { type PluginsState, PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
 import { changesOf, delivered, expectCollected } from "../../support.ts";
@@ -33,11 +39,14 @@ function watcherOf(roots: readonly PluginRoot[], base: readonly string[] = []) {
 		new Batch(() => {}, undefined),
 	);
 	const paths = roots.map((root) => (typeof root === "string" ? root : root.path));
-	/** Discovers the roots again, after their first scans, and hands the result to the watcher. */
-	const discover = async () => {
+	/**
+	 * Discovers the roots again, after their first scans, chooses among the plugins by `choices` (none: every one loads)
+	 * and hands the result to the watcher.
+	 */
+	const discover = async (choices: ReadonlyMap<string, PluginChoice> = new Map()) => {
 		await watcher.treesScanned(context);
 		const seen = watcher.discoverySnapshot();
-		const discovery = await discoverPlugins(roots, { kinds: KINDS }, context);
+		const discovery = chooseAmong(await discoverPlugins(roots, { kinds: KINDS }, context), choices);
 		watcher.know(discovery, seen);
 		return discovery;
 	};
@@ -427,7 +436,7 @@ describe("the plugin set", () => {
 		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ chord: { plugins: ["polls", "stats"] } }));
 		expect((await marks()).set).toBe(true);
 		const seen = watcher.discoverySnapshot();
-		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
+		const discovery = chooseAmong(await discoverPlugins([root], { kinds: KINDS }, context), new Map());
 		await writeFiles(root, { "other/worker.ts": "" });
 		await watcher.verify(context);
 		// A discovery that started before the latest raise leaves it.
@@ -435,6 +444,95 @@ describe("the plugin set", () => {
 		expect((await marks()).set).toBe(true);
 		await discover();
 		expect((await marks()).set).toBe(false);
+		watcher.close();
+	});
+});
+
+describe("shadowed plugins own their paths (ERNDL-1839)", () => {
+	it("raises nothing for an edit in a shadowed plugin's folder; a facet file added there raises set", async () => {
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		await writeFiles(own, { "a/worker.ts": "" });
+		await writeFiles(shared, { "a/worker.ts": "", "a/lib.ts": "" });
+		const { watcher, discover, build, run, marks } = watcherOf([
+			{ path: own, stack: "owner" },
+			{ path: shared, stack: "owner" },
+		]);
+		expect((await discover()).shadowed.map(({ plugin }) => plugin.dir)).toEqual([join(shared, "a")]);
+		await run([await build("a", "worker", [join(own, "a", "worker.ts")])], ["worker"]);
+		await writeFile(join(shared, "a", "lib.ts"), "export const edited = 1;");
+		await writeFiles(join(shared, "a"), { "notes.md": "" });
+		expect(await marks()).toMatchObject({ dirty: [], set: false });
+		await writeFiles(join(shared, "a"), { "server.ts": "" });
+		expect(await marks()).toMatchObject({ dirty: [], set: true });
+		watcher.close();
+	});
+});
+
+describe("excluded plugins own their paths (ERNDL-1839)", () => {
+	const off = new Map<string, PluginChoice>([["a", { kind: "exclude", reason: "Turned off" }]]);
+
+	it("raises nothing for an edit in an excluded plugin's folder; a facet file added there, or the folder removed, raises set", async () => {
+		const root = await realpath(await tempRoot());
+		await writeFiles(root, { "a/worker.ts": "", "a/lib.ts": "", "b/worker.ts": "" });
+		const { watcher, discover, build, run, marks } = watcherOf([root]);
+		expect((await discover(off)).excluded.map(({ plugin }) => plugin.name)).toEqual(["a"]);
+		await run([await build("b", "worker", [join(root, "b", "worker.ts")])], ["worker"]);
+		await writeFile(join(root, "a", "lib.ts"), "export const edited = 1;");
+		await writeFiles(join(root, "a"), { "notes.md": "" });
+		expect(await marks()).toMatchObject({ dirty: [], set: false });
+		await writeFiles(join(root, "a"), { "server.ts": "" });
+		expect(await marks()).toMatchObject({ dirty: [], set: true });
+		await discover(off);
+		expect(await marks()).toMatchObject({ dirty: [], set: false });
+		await rm(join(root, "a"), { recursive: true });
+		expect(await marks()).toMatchObject({ dirty: [], set: true });
+		watcher.close();
+	});
+
+	it("asks for no install while a plugin is excluded; chosen again, an edit of its package.json made meanwhile asks", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "a", { "worker.ts": "" }, { dependencies: {} });
+		const { watcher, discover, marks } = watcherOf([root]);
+		await discover(off);
+		await writeFile(join(root, "a", "package.json"), JSON.stringify({ type: "module", dependencies: { x: "1" } }));
+		expect((await marks()).install).toEqual([]);
+		await discover(off);
+		expect((await marks()).install).toEqual([]);
+		await discover();
+		expect((await marks()).install).toEqual(["a"]);
+		watcher.close();
+	});
+
+	it("keeps watching an excluded plugin linked into a root from outside it", async () => {
+		const root = await realpath(await tempRoot());
+		const elsewhere = await realpath(await tempRoot());
+		await writeFiles(elsewhere, { "a/worker.ts": "" });
+		await symlink(join(elsewhere, "a"), join(root, "a"));
+		const { watcher, discover, marks } = watcherOf([root]);
+		await discover(off);
+		await discover(off);
+		expect((await marks()).set).toBe(false);
+		await writeFiles(join(elsewhere, "a"), { "server.ts": "" });
+		expect((await marks()).set).toBe(true);
+		watcher.close();
+	});
+
+	it("counts an excluded plugin's folder as present for a build started before the discovery that excluded it", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "a", { "contract.ts": "", "worker.ts": "" });
+		await writePlugin(root, "b", { "worker.ts": 'import "../a/contract.ts";' });
+		const { watcher, discover, build, run, marks } = watcherOf([root]);
+		await discover();
+		const contract = join(root, "a", "contract.ts");
+		// `a` is excluded while `b`'s build runs: its contract is still its root's file.
+		const built = await build("b", "worker", [join(root, "b", "worker.ts"), contract], {
+			copied: [contract],
+			read: async () => void (await discover(off)),
+		});
+		await run([built], ["worker"]);
+		expect(watcher.readers()).toEqual([]);
+		expect((await marks()).dirty).toEqual([]);
 		watcher.close();
 	});
 });

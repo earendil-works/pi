@@ -3446,8 +3446,8 @@ const PEOPLE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a fixed thing's row sheet offers no Delete",
 		file: "plugins/things/row-actions.ts",
-		find: "remove: here && !row.fixed && move,",
-		replace: "remove: here && move,",
+		find: "remove: here && !row.fixed && row.kept === null && move,",
+		replace: "remove: here && row.kept === null && move,",
 		tests: ["plugins/things/test/settings-fixed.stand-ins.test.tsx"],
 		fails: "[data-things-row-delete]",
 	},
@@ -3904,6 +3904,183 @@ const RUNNING_CALLS: readonly Mutation[] = [
 		replace: "\t\t\tif (run > 1) ctx.abortSignal?.throwIfAborted();\n\t\t\tif (run > 0)",
 		tests: [CALLS],
 		fails: "a stopped job starts no run",
+	},
+];
+
+/** Kept things (`kept.ts`, target §8 "Kept things"): their fences, the live step and who may remove or move them. */
+const KEPT_TEST = "test/things/kept.test.ts";
+
+/** The keeper loop over a config file (`keep-from-file.ts`). */
+const KEEP_FROM_FILE = "test/things/keep-from-file.test.ts";
+
+const KEPT: readonly Mutation[] = [
+	{
+		rule: "a kept make decided from a stale state prepares nothing",
+		file: "src/things/make.ts",
+		find: "\tif (request.kept !== undefined) fresh(store, request.kept);\n\tconst kept",
+		replace: "\tconst kept",
+		tests: [KEPT_TEST],
+		fails: "no making for a stale state",
+	},
+	{
+		rule: "a kept make's file state is checked again before making and at the commit",
+		file: "src/things/make.ts",
+		find: "\tif (part.kept !== undefined) fresh(store, part.kept);\n",
+		replace: "",
+		tests: [KEPT_TEST],
+		fails: "refusal: it was not refused",
+	},
+	{
+		rule: "a kept make needs a key, server code and Pi",
+		file: "src/things/store.ts",
+		find: "(args.caller !== undefined || args.workspace !== world!.pi || key === undefined)",
+		replace: "(args.caller !== undefined || key === undefined)",
+		tests: [KEPT_TEST],
+		fails: "refusal: it was not refused",
+	},
+	{
+		rule: "the live step writes nothing for an unchanged layer",
+		file: "src/things/store.ts",
+		find: '\t\t\t\t\tif (row.keptLayer === claim.layer) return "live";\n',
+		replace: "",
+		tests: [KEPT_TEST],
+		fails: "no commit for an unchanged layer",
+	},
+	{
+		rule: "the live step's layer write is fenced",
+		file: "src/things/store.ts",
+		find: "\t\t\t\t\t\tif (!makeStore.configCurrent(claim.file, claim.generation)) throw staleConfig(claim.file);\n",
+		replace: "",
+		tests: [KEPT_TEST],
+		fails: "refusal: it was not refused",
+	},
+	{
+		rule: "the live step finds a thing a delete took gone, and the make makes it fresh",
+		file: "src/things/store.ts",
+		find: 'if (row === undefined || row.archivedAt !== NOT_ARCHIVED) return "gone";',
+		replace: 'if (row === undefined || row.archivedAt !== NOT_ARCHIVED) return "live";',
+		tests: [KEPT_TEST],
+		fails: "made fresh, never a no-op",
+	},
+	{
+		rule: "the live step refuses a thing its keeper doesn't keep from its file",
+		file: "src/things/store.ts",
+		find: "\t\t\t\t\t\trow.keptBy !== claim.keeper ||\n",
+		replace: "",
+		tests: [KEPT_TEST],
+		fails: "refusal: it was not refused",
+	},
+	{
+		rule: "a kept removal re-checks its keeper and file at its turn",
+		file: "src/things/store.ts",
+		find: "if (row === undefined || row.keptBy !== kept.keeper || row.keptFile !== kept.file)",
+		replace: "if (row !== undefined && row.keptFile !== kept.file)",
+		tests: [KEPT_TEST],
+		fails: "refusal: it was not refused",
+	},
+	{
+		rule: "a kept removal is fenced by its file's generation",
+		file: "src/things/store.ts",
+		find: "if (!makeStore.configCurrent(kept.file, kept.generation)) throw staleConfig(kept.file);",
+		replace: "",
+		tests: [KEPT_TEST],
+		fails: "refusal: it was not refused",
+	},
+	{
+		rule: "a keeper's removal is one write in Pi: a thing gone meanwhile is no longer its",
+		file: "src/things/store.ts",
+		find: "if (row === undefined || row.keptBy !== kept.keeper || row.keptFile !== kept.file)",
+		replace: "if (row !== undefined && (row.keptBy !== kept.keeper || row.keptFile !== kept.file))",
+		tests: [KEPT_TEST],
+		fails: "'invalid keptChanged'",
+	},
+	{
+		rule: "people and agents can't remove a kept thing",
+		file: "src/things/tree.ts",
+		find: '\tif (kept !== null && caller !== undefined && caller.kind !== "server") throw keptStays(thing, kept);\n',
+		replace: "",
+		tests: [KEPT_TEST],
+		fails: "refusal: it was not refused",
+	},
+	{
+		rule: "nobody moves a kept thing",
+		file: "src/things/tree.ts",
+		find: "\tif (kept !== null) throw keptStays(thing, kept);\n",
+		replace: "",
+		tests: [KEPT_TEST],
+		fails: "refusal: it was not refused",
+	},
+	{
+		rule: "a kept thing has no bare row: no Move",
+		file: "src/things/list-rows.ts",
+		find: " && row.keptBy === NOT_KEPT && ",
+		replace: " && ",
+		tests: [KEPT_TEST],
+		fails: "a kept one offers no Move",
+	},
+	{
+		rule: "a kept layer's change patches the lists",
+		file: "src/things/world.ts",
+		find: " ||\n\t\tbefore.keptLayer !== after.keptLayer",
+		replace: "",
+		tests: [KEPT_TEST],
+		fails: "the list row's new layer",
+	},
+	{
+		rule: "`restoring` turns true at a restore's begin",
+		file: "src/things/store.ts",
+		find: "\t\t\trestoring.set(true);\n",
+		replace: "",
+		tests: [KEPT_TEST],
+		fails: "restoring once begun",
+	},
+	{
+		rule: "a declaration is withdrawn when its own entry changes",
+		file: "src/things/keep-from-file.ts",
+		find: "sameValue(own[entry.key], entry.raw)",
+		replace: "true",
+		tests: [KEEP_FROM_FILE],
+		fails: "the withdrawal",
+	},
+	{
+		rule: "an unreadable stronger layer holds a key",
+		file: "src/things/keep-from-file.ts",
+		find: '\t\tif (read.kind === "unreadable") {',
+		replace: '\t\tif (read.kind === "unreadable" && false) {',
+		tests: [KEEP_FROM_FILE],
+		fails: "held under the unreadable admin layer",
+	},
+	{
+		rule: "no removal while a layer is unreadable",
+		file: "src/things/keep-from-file.ts",
+		find: "\tif (unreadable.length === 0)\n",
+		replace: "\tif (true)\n",
+		tests: [KEEP_FROM_FILE],
+		fails: "not removed",
+	},
+	{
+		rule: "a live thing's entry goes through its kind's update",
+		file: "src/things/keep-from-file.ts",
+		find: "if (verdict.live && entry.update !== undefined) await entry.update(verdict.thing, generation, context);",
+		replace: "",
+		tests: [KEEP_FROM_FILE],
+		fails: "https://b.example/mcp",
+	},
+	{
+		rule: "an unchanged preparation keeps its declaration object",
+		file: "src/things/keep-from-file.ts",
+		find: "if (earlier !== undefined && samePreparation(earlier, entry)) {",
+		replace: "if (earlier !== undefined && false) {",
+		tests: [KEEP_FROM_FILE],
+		fails: "the same object",
+	},
+	{
+		rule: "settled only once a keep's writes succeeded",
+		file: "src/things/keep-from-file.ts",
+		find: 'if (verdict.kind === "keep" && report?.status === "applied")',
+		replace: 'if (verdict.kind === "keep")',
+		tests: [KEEP_FROM_FILE],
+		fails: "an entry waiting is never settled",
 	},
 ];
 
@@ -6292,8 +6469,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r2: a kind's make whose plugin reloaded its hooks is refused",
 		file: "src/things/make.ts",
-		find: "\tif (store.hooks().get(part.make.kind)?.value === part.hooks) return;",
-		replace: "\treturn;",
+		find: "\tif (store.hooks().get(part.make.kind)?.value !== part.hooks)\n",
+		replace: "\tif (false)\n",
 		tests: ["test/things/make.test.ts"],
 	},
 	{
@@ -7350,7 +7527,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: a fixed thing's kind's `making` runs before the commit",
 		file: "src/things/make.ts",
-		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),\n\t\t\tctx,\n\t\t);',
+		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by, kept: null }, ctx),\n\t\t\tctx,\n\t\t);',
 		replace: "const answer = undefined;",
 		tests: ["test/things/make.test.ts"],
 	},
@@ -7428,7 +7605,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249 r1: a fixed thing's `making` is written down as its own `pi.things.making` job",
 		file: "src/things/make.ts",
-		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),\n\t\t\tctx,\n\t\t);',
+		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by, kept: null }, ctx),\n\t\t\tctx,\n\t\t);',
 		replace:
 			"part.started = true;\n\t\tconst answer = await part.hooks?.makingThing?.({ thing: made.thing, workspace, input, by }, ctx);",
 		tests: ["test/things/pending-makes.test.ts"],
@@ -7569,6 +7746,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...REMOVE,
 	...ARCHIVE,
 	...ROLE_PLACES_ACTIVITY,
+	...KEPT,
 	...PEOPLE,
 	{
 		rule: "the where line shown last stays on a cold worker (kv-audit F3)",
@@ -7708,17 +7886,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a keyed make decides live and archived by its first read",
 		file: "src/things/keyed-make.ts",
-		find: '\t\t\tcase "archived":\n\t\t\t\tthrow',
+		find: '\t\t\t\tcase "archived":\n\t\t\t\t\tthrow',
 		replace:
-			'\t\t\tcase "archived":\n\t\t\t\tawait this.#settled(thing, ctx);\n\t\t\t\tif ((await this.#store.standing(thing, ctx)) === "none") return (await makeAt(thing), thing);\n\t\t\t\tthrow',
+			'\t\t\t\tcase "archived":\n\t\t\t\t\tawait this.#settled(thing, ctx);\n\t\t\t\t\tif ((await this.#store.standing(thing, ctx)) === "none") return (await makeAt(thing), thing);\n\t\t\t\t\tthrow',
 		tests: [KEYED],
 		fails: "a keyed make never makes while the earlier thing's retirement runs",
 	},
 	{
 		rule: "one keyed make of an id at a time",
 		file: "src/things/keyed-make.ts",
-		find: "\t\tawait this.#claim(thing, ctx);\n\t\ttry {\n\t\t\treturn await this.#make(thing, makeAt, ctx);\n\t\t} finally {\n\t\t\tthis.#release(thing);\n\t\t}\n",
-		replace: "\t\treturn await this.#make(thing, makeAt, ctx);\n",
+		find: "\t\tawait this.#claim(thing, ctx);\n\t\ttry {\n\t\t\treturn await this.#make(thing, makeAt, live, ctx);\n\t\t} finally {\n\t\t\tthis.#release(thing);\n\t\t}\n",
+		replace: "\t\treturn await this.#make(thing, makeAt, live, ctx);\n",
 		tests: [KEYED],
 		fails: "two keyed makes at once make one thing",
 	},
@@ -7757,7 +7935,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: a begin whose caller was cancelled ends its gate",
 		file: "src/things/store.ts",
-		find: "\t\t\t\trestores.value.end(begun);\n",
+		find: "\t\t\t\tendRestore(begun);\n",
 		replace: "",
 		tests: [RESTORES],
 		fails: "the Pi takes no changes until it is done",
@@ -7930,6 +8108,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'return field.kind === "value" && field.value === true ? lock : undefined;',
 		tests: [POLICY],
 		fails: "a requested lock protects while its field is frozen",
+	},
+	{
+		rule: "what everyone sees of the plugins is a signed-in person's alone",
+		file: "src/things/plugin-info-object.ts",
+		find: 'principal.kind === "person" ? PERSON : NOT_A_PERSON',
+		replace: "PERSON",
+		tests: ["test/things/plugin-info-object.test.ts"],
+		fails: "an agent refused",
 	},
 ];
 

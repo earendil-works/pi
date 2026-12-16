@@ -31,7 +31,14 @@ const account = ids.thing("radius", RadiusAccount);
 function Account({ readOnly }: { readonly readOnly: boolean }) {
 	const hold = useThing(RadiusAccount, pi, account, []);
 	return hold.kind === "ready" ? (
-		<RadiusAccountSettings held={hold.held} readOnly={readOnly} route={NO_ROUTE} thing={account} workspace={pi} />
+		<RadiusAccountSettings
+			held={hold.held}
+			readOnly={readOnly}
+			kept={null}
+			route={NO_ROUTE}
+			thing={account}
+			workspace={pi}
+		/>
 	) : null;
 }
 

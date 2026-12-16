@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pi.dev/schemas/p4-plugin.schema.json",
+  "$comment": "This file is generated from TypeScript source. Do not edit it manually; run npm run generate:schemas.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^(?!pi$)(?!mcp(\\.|$))[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$",
+      "description": "The plugin's name: its identity, which every name it makes starts with (acme.polls)."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "\\S",
+      "description": "Required outside Pi's shipped plugins; a shipped plugin's version is p4's."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "\\S",
+      "description": "The plugin's title, as the Plugins page shows it."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600,
+      "pattern": "\\S",
+      "description": "One or two sentences: the plugin's summary."
+    },
+    "icon": {
+      "enum": [
+        "add",
+        "apps",
+        "archive",
+        "arrow_back",
+        "arrow_downward",
+        "arrow_upward",
+        "auto_awesome",
+        "build",
+        "calendar_month",
+        "call_split",
+        "chat_bubble",
+        "check",
+        "chevron_left",
+        "chevron_right",
+        "close",
+        "close_small",
+        "cloud",
+        "code",
+        "compress",
+        "computer",
+        "data_object",
+        "delete",
+        "description",
+        "dock_to_right",
+        "download",
+        "draft",
+        "edit",
+        "edit_square",
+        "error",
+        "expand_less",
+        "expand_more",
+        "folder",
+        "folder_open",
+        "forum",
+        "group",
+        "history",
+        "home",
+        "how_to_vote",
+        "info",
+        "key",
+        "keyboard",
+        "keyboard_arrow_down",
+        "lan",
+        "layers",
+        "link",
+        "lock",
+        "logout",
+        "menu",
+        "more_horiz",
+        "move_up",
+        "open_in_full",
+        "person",
+        "person_add",
+        "person_remove",
+        "refresh",
+        "reply",
+        "restart_alt",
+        "search",
+        "settings",
+        "shapes",
+        "smart_toy",
+        "steps",
+        "stop_circle",
+        "terminal",
+        "unarchive",
+        "upload_file",
+        "visibility",
+        "visibility_off",
+        "warning"
+      ],
+      "description": "A Material name of p4's icon set."
+    },
+    "requires": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 128,
+        "pattern": "^(?!pi$)(?!mcp(\\.|$))[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+      },
+      "uniqueItems": true,
+      "description": "The plugins it can't work without."
+    },
+    "default": {
+      "enum": [
+        "on",
+        "off"
+      ],
+      "description": "Whether it is on until switched (on unless said)."
+    }
+  },
+  "required": [
+    "name",
+    "title",
+    "description"
+  ],
+  "additionalProperties": false
+}

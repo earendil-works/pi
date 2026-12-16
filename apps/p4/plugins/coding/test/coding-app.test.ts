@@ -18,7 +18,7 @@ import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
-import { pathTo } from "../../../test/page-tools.ts";
+import { pathTo, pickHome } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { fills, setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 
@@ -254,9 +254,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-new-entry='pi.coding.project']");
 			const folder = "[data-coding-folder] [data-sessions-location]";
 			await browser.wait(`document.querySelector(${JSON.stringify(folder)}) !== null`);
-			await browser.click(folder);
-			await browser.wait(`document.querySelector("[data-sessions-location-home]:not([disabled])") !== null`);
-			await browser.click("[data-sessions-location-home]");
+			await pickHome(browser, folder);
 			await browser.wait(`document.querySelector("[data-things-make-go]:not([disabled])") !== null`);
 			await browser.click("[data-things-make-go]");
 			await browser.wait(

@@ -3,11 +3,12 @@
 // menu's popup a modal scope whose walk goes on to this one; `LogKeys`: the key log on and off), keeps the menu's state
 // (where the focus was as it opened, its stack of pages) and draws it, one sheet (`useSheet`: Back closes it whole).
 // What opens it from elsewhere comes through the facet's channel: its button, which an app places
-// (`CommandMenuButton`), and a handler's `{ page }` answer (the base's `CommandMenu`), which opens the menu on that page,
-// or, open, shows it on top. A pick closes the menu's sheet and, once that close landed, gives the focus back to where
-// it was and runs it (`runCommand`, the base's one invocation boundary: a throw is a failure too), so what the handler
-// opens or writes stays; an answer with `page` opens the menu again on that page above the one picked from, so Escape
-// goes back up. A command that failed, from a key or a pick, shows as a notice (`failure-notices.tsx`).
+// (`CommandMenuButton`), a handler's `{ page }` answer (the base's `CommandMenu`) and a control's titled page
+// (`useOpenCommandMenu`), each opening the menu on that page, or, open, showing it on top. A pick closes the menu's
+// sheet and, once that close landed, gives the focus back to where it was and runs it (`runCommand`, the base's one
+// invocation boundary: a throw is a failure too), so what the handler opens or writes stays; an answer with `page`
+// opens the menu again on that page above the one picked from, titled by the row picked, so Backspace goes back up. A
+// command that failed, from a key or a pick, shows as a notice (`failure-notices.tsx`).
 
 import { type CommandResult, useCommand, useSheet } from "@earendil-works/p4/v1/web";
 import { runCommand } from "@earendil-works/p4/v1/web/kit";
@@ -22,8 +23,16 @@ import type { Menu } from "./menu-parts.tsx";
 /** The open menu: where the focus was as it opened (`null`: nothing focused), its pages, the topmost last. */
 type Opened = { readonly focused: Element | null; readonly stack: readonly MenuEntry[] };
 
-/** A pick of the open menu's: the menu as it was, the pick's name (what a failure is reported with) and its run. */
-type Picked = { readonly opened: Opened; readonly name: string; readonly onPick: () => CommandResult };
+/**
+ * A pick of the open menu's: the menu as it was, the pick's name (what a failure is reported with), its row's title (a
+ * page it answers is titled so) and its run.
+ */
+type Picked = {
+	readonly opened: Opened;
+	readonly name: string;
+	readonly title: string;
+	readonly onPick: () => CommandResult;
+};
 
 /** The page hold: the menu and its commands; `channel` is how the facet's other parts reach it. */
 export function MenuHold({ channel }: { readonly channel: MenuChannel }) {
@@ -52,7 +61,7 @@ export function MenuHold({ channel }: { readonly channel: MenuChannel }) {
 			}
 			show((open) => {
 				if (asked.kind === "root") return open ?? opening(asked.focused, ROOT);
-				const page: MenuEntry = { kind: "page", page: asked.page };
+				const page: MenuEntry = { kind: "page", page: asked.page, title: asked.title };
 				return open === undefined ? opening(focusedNow(), page) : { ...open, stack: [...open.stack, page] };
 			});
 		},
@@ -69,9 +78,9 @@ export function MenuHold({ channel }: { readonly channel: MenuChannel }) {
 	// opens or an address it writes is the page's, never the menu's entry's, which the close would take with it.
 	const [picked, setPicked] = useState<Picked | undefined>(undefined);
 	const pick = useCallback<Menu["pick"]>(
-		(name, onPick) => {
+		({ name, title }, onPick) => {
 			if (menu === undefined) return;
-			setPicked({ opened: menu, name, onPick });
+			setPicked({ opened: menu, name, title, onPick });
 			sheet.close();
 		},
 		[menu, sheet],
@@ -82,14 +91,18 @@ export function MenuHold({ channel }: { readonly channel: MenuChannel }) {
 		const { opened } = picked;
 		if (opened.focused instanceof HTMLElement && opened.focused.isConnected) opened.focused.focus();
 		runCommand(picked.name, picked.onPick, {
-			open: (page) => show(() => ({ ...opened, stack: [...opened.stack, { kind: "page", page }] })),
+			open: (page) =>
+				show(() => ({ ...opened, stack: [...opened.stack, { kind: "page", page, title: picked.title }] })),
 			failed: fail,
 		});
 	}, [picked, menu, show, fail]);
-	const back = useCallback(() => {
-		if (menu === undefined || menu.stack.length <= 1) sheet.close();
-		else setMenu({ ...menu, stack: menu.stack.slice(0, -1) });
-	}, [menu, sheet]);
+	const back = useCallback(
+		(depth: number) =>
+			setMenu((open) =>
+				open === undefined ? open : { ...open, stack: depth === 0 ? [ROOT] : open.stack.slice(0, depth) },
+			),
+		[],
+	);
 	const close = useCallback(() => sheet.close(), [sheet]);
 	return (
 		<>

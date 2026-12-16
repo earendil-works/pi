@@ -1,0 +1,164 @@
+// Plugin sources across a restart on a real server (`src/plugin-sources/start.ts`, `effective.ts`, the startup commit in
+// `plugin-sources.ts`): a copy counts only whole (its repository there), a `pi.json` that can't be read at the start
+// changes none of its sources, an unshadowed app source brings back exactly its approved artifact (the file's copy
+// stops), a restored pending update keeps its committed target wanted, and a follow takes exactly the artifact its case
+// names. Git through `file://` bare repositories;
+// no network. Each case its own server: every case changes the sources and restarts.
+
+import assert from "node:assert/strict";
+import { readdir, readlink, rm, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { after, afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import type { TestServer } from "@earendil-works/p4/v1/testing";
+import { targetColumns } from "../../src/plugin-sources/records.ts";
+import { PluginStateStore } from "../../src/selection-store.ts";
+import { folders, gitRepository, listing, plugin, serveSources, sourcesOf, staged, write } from "./sources-server.ts";
+
+const { temp, clean } = folders();
+after(clean);
+
+let t: TestServer | undefined;
+afterEach(async () => {
+	await t?.close(context);
+	t = undefined;
+});
+
+/** A server with no built-in plugin, closed after the case. */
+async function serve() {
+	const served = await serveSources();
+	t = served.server;
+	return served;
+}
+
+/** `t` restarted (the case's server from now); its sources once ready. */
+async function restarted(server: TestServer) {
+	t = await server.restart(context);
+	const sources = await sourcesOf(t);
+	return { server: t, sources, list: await listing(sources) };
+}
+
+describe("a copy counts only whole", () => {
+	it("a copy whose repository is gone is exact recovery of its artifact, nothing listed as running", async () => {
+		const repository = await gitRepository("incomplete", plugin("ana.incomplete"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await rm(join(server.dataDir, "plugin-copies", first.copy ?? "", "package"), { recursive: true });
+		const { list } = await restarted(server);
+		const [row] = list.sources;
+		assert.deepEqual([row?.case, row?.wanted, row?.running], ["exact_recovery", first.artifact, null]);
+	});
+});
+
+describe("pi.json at the start", () => {
+	it("a pi.json never read whole at the start keeps its sources linked", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.mine"));
+		const { server, sources } = await serve();
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const file = join(server.dataDir, "pi.json");
+		await writeFile(file, JSON.stringify({ plugins: { sources: [folder] } }));
+		await config.reconcile(context);
+		const first = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "follow", source: first.source, revision: 0, staged: first }], context);
+		await writeFile(file, "{");
+		const again = await restarted(server);
+		const runtime = (await again.server.host.registry(ServerRuntime, context)).value;
+		assert.equal(runtime.config.piConfig.layers.pi.kind, "unreadable");
+		assert.deepEqual(await readdir(join(again.server.dataDir, "plugin-sources")), [first.link]);
+		assert.deepEqual(
+			again.list.sources.map((row) => [row.source, row.case]),
+			[[first.source, "current"]],
+		);
+	});
+});
+
+describe("unshadowing", () => {
+	it("the app's approved artifact is wanted again once the file drops the key; the file's copy isn't linked", async () => {
+		const repository = await gitRepository("shadow", plugin("ana.shadow"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await repository.commit(plugin("ana.shadow", "2.0.0"));
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const file = join(server.dataDir, "pi.json");
+		await writeFile(file, JSON.stringify({ plugins: { sources: [`${repository.source}@main`] } }));
+		await config.reconcile(context);
+		const second = staged(await sources.stage(`${repository.source}@main`, undefined, context));
+		await sources.submit([{ kind: "follow", source: first.source, revision: 1, staged: second }], context);
+		await unlink(file);
+		await config.reconcile(context);
+		const again = await restarted(server);
+		const [row] = again.list.sources;
+		assert.deepEqual([row?.case, row?.wanted, row?.running], ["unshadowed", first.artifact, null]);
+		const link = await readlink(join(again.server.dataDir, "plugin-sources", first.link)).catch(() => undefined);
+		assert.notEqual(link, join(again.server.dataDir, "plugin-copies", second.copy ?? "", "package"));
+	});
+});
+
+describe("a restored pending update", () => {
+	it("whose copy is gone wants its committed target after the start, the old artifact serving meanwhile", async () => {
+		const repository = await gitRepository("pending", plugin("ana.pending"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await repository.commit(plugin("ana.pending", "2.0.0"));
+		const next = staged(await sources.stage(repository.source, undefined, context));
+		assert.equal(next.artifact.kind, "git");
+		// What a restore of a Pi whose Windows update to `next` waited for a restart leaves: the pending target committed,
+		// its copy not restored.
+		const store = await server.host.get(PluginStateStore, {}, context);
+		const before = await store.readSources({}, context);
+		const [app] = before.app;
+		const [stored] = before.records;
+		assert.ok(app !== undefined && stored !== undefined && next.artifact.kind === "git");
+		const { revision: _revision, ...record } = stored;
+		await store.publishSources(
+			{
+				app: [{ ...app, commit: next.artifact.commit }],
+				appRemoved: [],
+				records: [
+					{
+						...record,
+						...targetColumns(next.artifact),
+						targetCopy: next.copy,
+						pending: "install",
+						pendingWhy: "restart",
+					},
+				],
+				recordsRemoved: [],
+			},
+			context,
+		);
+		await sources.discard(next, context);
+		const { list } = await restarted(server);
+		const [row] = list.sources;
+		assert.deepEqual([row?.case, row?.wanted, row?.running], ["exact_recovery", next.artifact, first.artifact]);
+	});
+});
+
+describe("a follow takes the artifact its case names", () => {
+	it("exact recovery of a copy whose repository is gone refuses a newer artifact", async () => {
+		const repository = await gitRepository("exact", plugin("ana.exact"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await rm(join(server.dataDir, "plugin-copies", first.copy ?? "", "package"), { recursive: true });
+		await repository.commit(plugin("ana.exact", "2.0.0"));
+		const again = await restarted(server);
+		const newer = staged(await again.sources.stage(repository.source, undefined, context));
+		const result = await again.sources.submit(
+			[{ kind: "follow", source: first.source, revision: 1, staged: newer }],
+			context,
+		);
+		assert.equal(result.changes[0]?.outcome.kind, "refused");
+		const exact = staged(await again.sources.stage(repository.source, first.artifact, context));
+		const recovered = await again.sources.submit(
+			[{ kind: "follow", source: first.source, revision: 1, staged: exact }],
+			context,
+		);
+		assert.deepEqual(recovered.changes[0]?.outcome, { kind: "retried", artifact: first.artifact });
+	});
+});

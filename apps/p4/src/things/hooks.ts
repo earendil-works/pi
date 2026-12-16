@@ -2,7 +2,7 @@
 // Types only, shared by the kind declarations and the server side, so a contract file never imports server code.
 
 import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { OpensWith, Source } from "./contract.ts";
+import type { KeptFrom, OpensWith, Source } from "./contract.ts";
 import type { ThingKind } from "./kind.ts";
 import type { Requirement } from "./requires.ts";
 
@@ -16,6 +16,13 @@ export type Making<I, T extends ThingOrWorkspaceId = ThingId> = {
 	readonly input: I;
 	readonly by: Source;
 };
+
+/**
+ * What a thing kind's `making` gets: `Making`, and who keeps the thing from which config file (`kept`, target §8 "Kept
+ * things"; `null` for every make that isn't a kept one, a workspace's made-with things included). Only server code
+ * sets it (no make over the wire carries it), so a kind may trust it.
+ */
+export type ThingMaking<I, T extends ThingId = ThingId> = Making<I, T> & { readonly kept: KeptFrom | null };
 
 /**
  * What a workspace kind's `making` gets (target §8): `workspace` is the new workspace itself (its id, the same as
@@ -64,7 +71,7 @@ export type WorkspaceMakingAnswer =
 export type ServerHooks<I, T extends ThingId = ThingId> = {
 	/** Prepares what is in a new thing before the commit that makes it: a throw makes nothing. */
 	// biome-ignore lint/suspicious/noConfusingVoidType: most hooks answer nothing (`async () => { ... }`), some a view.
-	readonly making?: (made: Making<I, T>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
+	readonly making?: (made: ThingMaking<I, T>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
 	/**
 	 * After the commit that made the thing: retried with backoff and at every start until it succeeds, so it is safe to
 	 * repeat; it waits while its plugin is not installed.
@@ -125,7 +132,7 @@ export type WorkspaceHooks<I> = {
  */
 export type RegisteredHooks = {
 	// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
-	readonly makingThing?: (made: Making<unknown>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
+	readonly makingThing?: (made: ThingMaking<unknown>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
 	readonly makingWorkspace?: (
 		made: WorkspaceMaking<unknown>,
 		ctx: Ctx<P4Principal>,

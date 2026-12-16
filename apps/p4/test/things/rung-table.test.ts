@@ -225,11 +225,17 @@ const MATRIX: readonly {
 		people: [["read"], ["read", "use"], ["read", "use"], ["read", "use"]],
 		agents: [["work"], ["work"], ["work"], ["work"]],
 	},
-	...[BUILT_IN_MODEL_PROVIDERS[0]!, FauxModelProvider].map((kind) => ({
-		kind,
+	{
+		// A built-in model provider's version 8: Configure (Admin's, for all) and Sign in (Admin's, people).
+		kind: BUILT_IN_MODEL_PROVIDERS[0]!,
+		people: [["read"], ["read"], ["read"], ["configure", "manage", "read", "signIn"]],
+		agents: [["use"], ["use"], ["use"], ["configure", "use"]],
+	},
+	{
+		kind: FauxModelProvider,
 		people: [["read"], ["read"], ["read"], ["manage", "read"]],
 		agents: [["use"], ["use"], ["use"], ["use"]],
-	})),
+	},
 	{
 		kind: CodingToolsKind,
 		people: [["read"], ["read"], ["edit", "read"], ["edit", "read"]],

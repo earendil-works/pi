@@ -120,6 +120,7 @@ const row = (name: string, kind: string, from: string | null, hidden = false): T
 	available: true,
 	letIn: true,
 	fixed: false,
+	kept: null,
 	shares: false,
 	ticks: ["read"],
 });

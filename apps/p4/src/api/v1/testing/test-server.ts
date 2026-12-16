@@ -361,6 +361,12 @@ export type TestServerOptions = {
 	 * folders), trusted when the test's user owns it; none by default (the machine's own is never read in a test).
 	 */
 	readonly admin?: { readonly folder: string };
+	/**
+	 * A shared plugin root of the test's own, the family folder's `plugins/` (`~/.config/pi/plugins`) every Pi of a
+	 * machine loads: given, it and the Pi's own root (`userRoot`) are one stack, the Pi's own first, as `p4 server` lays
+	 * them out (of two copies of a plugin's name, the Pi's own loads and the shared one is shadowed); none by default.
+	 */
+	readonly sharedRoot?: string;
 };
 
 /** A test's server: p4's real one, on its own data directory. */
@@ -502,9 +508,17 @@ async function startTestServer(
 				home,
 				roots: [
 					// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
-					options.builtIn === undefined && INSTALLED ? { ...plugins, installed: true } : plugins,
-					{ path: tested, required: true },
-					{ path: userRoot, required: false },
+					options.builtIn === undefined && INSTALLED
+						? { ...plugins, installed: true, origin: "earendil" }
+						: { ...plugins, origin: "earendil" },
+					{ path: tested, required: true, origin: "yours" },
+					// The Pi's own plugin root, as `inOneDirectory` makes it, then the shared one in its stack when given.
+					...(options.sharedRoot === undefined
+						? [{ path: userRoot, required: false, origin: "yours", layer: "own" } as const]
+						: ([
+								{ path: userRoot, required: false, origin: "yours", layer: "own", stack: "owner" },
+								{ path: options.sharedRoot, required: false, origin: "yours", layer: "shared", stack: "owner" },
+							] as const)),
 				],
 				// This process loaded the server's code: its module is the start script whose graph is recorded.
 				bases:

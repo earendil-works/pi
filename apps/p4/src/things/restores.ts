@@ -31,6 +31,11 @@ export class RestoreGate {
 		return restore;
 	}
 
+	/** Whether a restore is under way. */
+	active(): boolean {
+		return this.#under !== undefined;
+	}
+
 	/** Whether restore `restore` is the one under way. */
 	underWay(restore: RestoreId): boolean {
 		return this.#under?.restore === restore;

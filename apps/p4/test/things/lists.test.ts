@@ -51,6 +51,7 @@ const row = (id: string, name: string, hidden = false, level = 0): ThingListRow 
 	available: true,
 	letIn: true,
 	fixed: false,
+	kept: null,
 	shares: false,
 	ticks: ["read"],
 });
@@ -192,7 +193,10 @@ describe("the rows", () => {
 // which `setRole` checks; `moveReport` and `invitePreview` leave for `MovePreview`, `InvitePreview` and `InviteAgents`
 // (the store's `invitePreview` with them, and its share rows' `extrasHere`: version 17); a child row's `leaf`; no
 // stored member changed. `AgentsPicker` 2: a paged list over the World's view, searched as its input. `PickerList` 2: a
-// row without `rank`.
+// row without `rank`. The store's version 18: `syncPluginPeople` and `syncPluginGroups`. Kept things (target §4, "Kept
+// things"): a row's `kept` (`ThingsList` and `ManagedThingsList` 3, `Locate` 5, their sources 3 and 5), the store's
+// version 19 (`make`'s and `remove`'s `kept`, `kept`, `keptOf`, `restoring`; the things table's version 2 stores the
+// columns).
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [
@@ -207,12 +211,12 @@ describe("the lists' contracts", () => {
 			AgentsPicker,
 		].map(({ name, version, fingerprint }) => [name, version, fingerprint]);
 		assert.deepEqual(pinned, [
-			["pi.things.things-list", 2, "1d1cbd22f9c92cfd"],
-			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
+			["pi.things.things-list", 3, "b1969eb08d8c255d"],
+			["pi.things.managed-things-list", 3, "b1969eb08d8c255d"],
 			["pi.things.share-list", 2, "6415a0605eaad009"],
-			["pi.things.locate", 4, "af202b5d0a005dae"],
+			["pi.things.locate", 5, "f7a032cd3ce745f0"],
 			["pi.things.workspace", 5, "ddefd3eb7bc7908c"],
-			["pi.things.store", 18, "e35654084435860d"],
+			["pi.things.store", 19, "cf4184e6cafb9fa5"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 			["pi.things.picker-list", 4, "66f1f23e33d2bdeb"],
 			["pi.things.agents-picker", 3, "74e22928398e7f57"],
@@ -244,10 +248,10 @@ describe("the lists' sources' contracts", () => {
 		assert.deepEqual(
 			served.filter(([name]) => sources.includes(name)),
 			[
-				["pi.things.located", 4, "678a445d59767b9e"],
+				["pi.things.located", 5, "c29a0599cf386508"],
 				["pi.things.archived-rows", 2, "fdd1d5ae600e649d"],
-				["pi.things.thing-rows", 2, "758886128d6cca81"],
-				["pi.things.managed-rows", 2, "758886128d6cca81"],
+				["pi.things.thing-rows", 3, "eac4e4a0da65e57d"],
+				["pi.things.managed-rows", 3, "eac4e4a0da65e57d"],
 				["pi.things.picker-rows", 4, "db3a56c805cc0199"],
 				["pi.things.agent-rows", 2, "bf9ecb1fb9700d52"],
 			],

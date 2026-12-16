@@ -1,17 +1,18 @@
-// A session's area (target §20, "The session frame"): under the session's header, the transcript and every view
-// opened in it (a side entry of `SessionParts`, a thing by its id), from the area's moves (`area-moves.ts`). On a
-// desktop it is the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as
-// tabs and panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view from that group
-// (`add-view.tsx`). On a phone one view shows at a time under the session's strip (`session-strip.tsx`), its views
-// followed by a "+" chip. A side entry renders over its piece; a thing is shown where it lives where the reader is let
-// in there, else seen from the session (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view,
-// else its Settings face), "Not available" (naming nothing) while the reader may not see it. A view's title is its
-// entry's name for it from what the page holds (its `tabName`: a subagent's name) once reported, else its entry's own
-// for its piece (an open file's name), else its entry's, or the thing's name (its path rows' last); its tab's icon the
-// transcript's, an entry's own, none for a thing (a pending tab, the tree's, the layout draws in italics and keeps by
-// itself); a view shown to the person counts as seen. A thing whose view keeps mounted (its
-// kind's view declares `keepMounted`) is kept mounted, hidden, while another view shows, from its first drawing on: its
-// view tells the area once the order picked it (`Pane.keepMounted`).
+// A session's area (target §20, "The session frame"): under the session's header, the transcript and every view opened
+// in it (a side entry of `SessionParts`, a thing by its id), from the area's moves (`area-moves.ts`). On a desktop it
+// is the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as tabs and
+// panes the person drags, splits and resizes, each group's tabs ending in a "+" adding a view from that group
+// (`add-view.tsx`) and a button bringing back one of the session's things there (`recall-things.tsx`). On a phone one
+// view shows at a time under the session's strip (`session-strip.tsx`), its views followed by a "+" chip. A side entry
+// renders over its piece; a thing is shown where it lives where the reader is let in there, else seen from the session
+// (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view, else its Settings face), "Not
+// available" (naming nothing) while the reader may not see it. A view's title is its entry's name for it from what the
+// page holds (its `tabName`: a subagent's name) once reported, else its entry's own for its piece (an open file's
+// name), else its entry's, or the thing's name (its path rows' last); its tab's icon the transcript's, an entry's own,
+// none for a thing (a pending tab, the tree's, the layout draws in italics and keeps by itself); a view shown to the
+// person counts as seen. A thing whose view keeps mounted (its kind's view declares `keepMounted`) is kept mounted,
+// hidden, while another view shows, from its first drawing on: its view tells the area once the order picked it
+// (`Pane.keepMounted`).
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
@@ -36,15 +37,18 @@ import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
 import type { AreaActions, AreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
+import { RecallThingsButton, recallable } from "./recall-things.tsx";
 import type { SidePart } from "./session-parts.ts";
 import { SessionStrip } from "./session-strip.tsx";
+import type { SessionThingRows } from "./session-things.tsx";
 import { codingManage } from "./settings-route.tsx";
 import { useThingPlace } from "./thing-place.ts";
 
 /**
  * Session `session`'s area of `conversation` (`undefined` until the main one is known: its side entries wait for it)
- * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), `transcript` the transcript with
- * its composer, and `stripEnd` what the phone's strip ends with (Things · N).
+ * from `moves`, the registry's side `entries` and those its "+" menus offer (`menu`), the session's `things` its
+ * groups' recall buttons offer on a desktop, `transcript` the transcript with its composer, and `stripEnd` what the
+ * phone's strip ends with (Things · N).
  */
 export const SessionArea = memo(function SessionArea({
 	session,
@@ -52,6 +56,7 @@ export const SessionArea = memo(function SessionArea({
 	moves,
 	entries,
 	menu,
+	things,
 	transcript,
 	stripEnd,
 }: {
@@ -60,6 +65,7 @@ export const SessionArea = memo(function SessionArea({
 	readonly moves: AreaMoves;
 	readonly entries: readonly SidePart[];
 	readonly menu: readonly SidePart[];
+	readonly things: SessionThingRows;
 	readonly transcript: ReactNode;
 	readonly stripEnd?: ReactNode;
 }) {
@@ -69,9 +75,15 @@ export const SessionArea = memo(function SessionArea({
 	const names = useReported<string>();
 	const kept = useReported<boolean>();
 	const offered = useMemo(() => addable(menu, moves.openParts), [menu, moves.openParts]);
+	const recalled = useMemo(() => recallable(things, moves.openThings), [things, moves.openThings]);
 	const groupEnd = useCallback(
-		(group: PaneGroupId) => <AddViewButton entries={offered} group={group} onAdd={act.add} />,
-		[offered, act],
+		(group: PaneGroupId) => (
+			<>
+				<AddViewButton entries={offered} group={group} onAdd={act.add} />
+				<RecallThingsButton group={group} onAdd={act.add} things={recalled} />
+			</>
+		),
+		[offered, recalled, act],
 	);
 	// Each view with its entry (a side entry's; none for a thing), found once a render: the panes and the names use it.
 	const views = viewEntries(grid).map(([pane, view]) => ({

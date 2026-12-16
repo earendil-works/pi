@@ -1,8 +1,8 @@
 // The save route (`save.ts`) end to end, on a test server with a real sign-in: a Participant's page saves a version
 // through the address `saveUrl` answers, 1.2 MiB and the whole 2 MiB alike (past what one call carries over the page's
-// link); the address is good for one save; a stale base is refused 409 with the store's words; a body past 2 MiB 413, no
-// UTF-8 400; a person who lost Write by the time the address is used 403; a leading U+FEFF kept as the Markdown's own.
-// Nothing is written by a refused save.
+// link); the address is good for one save; a stale base is refused 409 with the store's words; a body past 2 MiB 413,
+// no UTF-8 400; a person who lost Write by the time the address is used 403; a leading U+FEFF kept as the Markdown's
+// own. Nothing is written by a refused save.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

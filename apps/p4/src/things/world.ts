@@ -222,7 +222,7 @@ type Pending = {
 	readonly renamed: Set<ThingId>;
 	/** The workspaces whose invite links changed: their links lists are asked again. */
 	readonly invites: Set<WorkspaceId>;
-	/** Things whose fields a list row shows changed (name, view, fixed mark). */
+	/** Things whose fields a list row shows changed (name, view, fixed mark, kept layer). */
 	readonly shown: Set<ThingId>;
 	readonly persons: Set<PersonId>;
 	readonly parties: Set<PartyKey>;
@@ -2428,9 +2428,17 @@ function targetOf(source: KeyedSource & { readonly kind: "locate" }): {
 	return { shows: undefined, keys: [] };
 }
 
-/** Whether a thing's change changes what a list row shows: its name, view or fixed mark. */
+/**
+ * Whether a thing's change changes what a list row shows: its name, view, fixed mark or who keeps it from where (only
+ * a kept thing's layer changes once it is made).
+ */
 function showsOtherwise(before: ThingLine, after: ThingLine): boolean {
-	return before.name !== after.name || before.view !== after.view || before.fixed !== after.fixed;
+	return (
+		before.name !== after.name ||
+		before.view !== after.view ||
+		before.fixed !== after.fixed ||
+		before.keptLayer !== after.keptLayer
+	);
 }
 
 /**

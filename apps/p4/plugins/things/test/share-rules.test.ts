@@ -124,6 +124,7 @@ function thing(name: string, kindName: string, from: typeof P | null, hidden = f
 		available: true,
 		letIn: true,
 		fixed: false,
+		kept: null,
 		shares: false,
 		ticks: [],
 	};

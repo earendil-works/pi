@@ -28,6 +28,8 @@ export const messages = providersPlugin.messages({
 		tickRead: "See",
 		tickUse: "Use",
 		tickManage: "Manage",
+		tickConfigure: "Configure",
+		tickSignIn: "Sign in",
 		/** A text the provider gives as it is (a sign-in method's name: "Anthropic API key"). */
 		providerText: (text: string) => text,
 		// The Settings part.
@@ -119,6 +121,10 @@ export const messages = providersPlugin.messages({
 		checkCompatibleApi:
 			"Speaks one of openai-completions, openai-responses, anthropic-messages, google-generative-ai, mistral-conversations.",
 		checkNoAddress: "Needs an address (baseUrl), on the provider or each model.",
+		checkAddress: "An address starts with http:// or https://.",
+		compatibleName: "Compatible endpoint",
+		compatibleKey: "API key",
+		noModelsRefresh: "This endpoint's models are its configuration's: add them in its settings.",
 		composeNoApi: (model: string) => `Model ${model}: no "api", on the provider or the model.`,
 		composeNoAddress: (model: string) => `Model ${model}: no "baseUrl", on the provider or the model.`,
 		// A request's key or header that couldn't be resolved, and the refusals of configuration writes.
@@ -139,5 +145,8 @@ export const messages = providersPlugin.messages({
 		keyValueLiteral: "A key value reads a variable or runs a command: type a key with Sign in.",
 		changedMeanwhile: "Changed meanwhile: reload.",
 		checkModelId: (model: string) => `The model's id must be ${model}.`,
+		configNoLongerFits: "Its configuration no longer fits: edit it as JSON.",
+		needsModel: "This provider's auth is per model: update.",
+		notConfigurable: "This model provider has no configuration here.",
 	},
 });

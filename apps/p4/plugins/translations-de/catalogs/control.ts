@@ -20,5 +20,10 @@ export const catalog = {
 		cardRestarted: "Server neu gestartet",
 		cardRestartFailed: "Neustart fehlgeschlagen",
 		cardRestarts: (count: number) => (count === 1 ? "Server neu gestartet" : `Server ${count}-mal neu gestartet`),
+		cardConfigReading: "Konfiguration wird gelesen",
+		cardConfigRead: "Konfiguration gelesen",
+		cardConfigFailed: "Lesen der Konfiguration fehlgeschlagen",
+		cardConfigReads: (count: number) =>
+			count === 1 ? "Konfiguration gelesen" : `Konfiguration ${count}-mal gelesen`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -172,6 +172,7 @@ function Motd() {
 		<MotdSettings
 			held={hold.held}
 			readOnly={false}
+			kept={null}
 			route={{ value: undefined, inner: [], go: () => {}, replace: () => {} }}
 			thing={motd}
 			workspace={team}

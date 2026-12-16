@@ -21,7 +21,7 @@ after 1, 2, 4, 8 and 16 s, then it gives up), the
 | `src/` | What |
 | --- | --- |
 | `start-check.ts` | whether a restart would start: a checkout's lockfile installed, the built files its bases load not older than their sources, its server's and workers' entries loading (`ServerRuntime.startCheck`) |
-| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `restore`) |
+| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `config`, `restore`) |
 | `stall-watch.ts` | `p4 server`'s watch on its own event loop: a check 5 s late or more is logged |
 | `local-socket.ts`, `local-pipe.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`); on Windows each a named pipe whose holder proves itself (`local-pipe.ts`) |
 | `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, the config folder's and plugin roots' checks (`checkConfigDir`, `checkPluginRoots`), the port a Pi picked (`<data>/port.json`), `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
@@ -59,8 +59,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   (`piDirsOn`: Apple's folders on macOS, the XDG base directories elsewhere; the config in `pi/server/<name>`, the rest
   in `pi/pis/<name>`), or one directory with `--dir`, and its plugin roots, resolved once (`PiDirs.plugins`): its
   config's, then the family folder's (`pi/plugins`); `--dir` its own alone. The server's roots are them in order after
-  the built-ins, so a plugin of one name loads from the Pi's own (Chord's discovery takes the first root's and
-  reports the other as a problem).
+  the built-ins, in one stack ("owner"), so a plugin of one name loads from the Pi's own and the other is shadowed:
+  listed apart, no problem (Chord's roots in a stack; a broken own copy keeps the name, its problem shown).
   The layout is shared by every Pi tool and stated once in pi-env's `docs/paths.md`; its fixture
   `docs/platform-paths.json` pins `piDirsOn` (`test/files.test.ts`). On macOS no variable is read: the Mac app,
   started from Finder, would not see them. The supervisor's server opens the real paths the command resolved
@@ -238,10 +238,40 @@ disk; no older copy exists), after 1, 2, 4, 8 and 16 s, logged "the server died 
 again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the failed ones (`FAILED_STARTS`,
 `ServerRuntime.failedStarts`): `p4 status`' "failed starts" row and the agents' restart answer say them, with the log.
 
+**The start result** (`src/start-result.ts`). A server tells its supervisor over IPC `{ kind: "listening", port }` once
+it listens (the picked port kept first: only that message counts as served) or `{ kind: "start-failed", failure }`
+before it exits (it exits only once the message is sent). `StartFailure` is `{ code: "config" | "policy" | "sources" |
+"plugins" | "port" | "other", problems: { path?, at?, text }[] }`, value-free: the config reader's refusal (the file,
+the place in it, why), a busy port, or "the server failed to start; see the log" (the error itself only to the log).
+The supervisor keeps a start's failure in the Pi's state folder, `start.json` (`{ "v": 1, "at", "failure" }`, version
+1, stable: the Mac app reads it from `p4 paths --json`'s `state`), before it releases its socket, and removes it once a
+start listens; a start that said nothing leaves none. `p4 start` (`untilRunning`) waits while the server answers
+`starting` and prints each new step of it (`ServerStatus`'s `step`: "opening the store", "loading the plugins"; a
+long step says itself), fails with the kept failure's lines and the log once the supervisor is gone, and after 30 s
+with no answer at all (`START_MS`) says it is still starting, never that it failed. `p4 status` of a stopped Pi prints
+a kept failure. A foreground `p4 server` prints the problems to stderr and exits 1.
+
 **One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply` (and
 the agents' `pi__control__plugins__apply`).
 One at a time; a requester's abort counts only before the rollout's first step; recorded in
 `server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
+
+**One ordering point for what runs** (`src/plugin-changes.ts`, `PluginChanges`): Apply and a plugin source's
+publication (`ServerRuntime.plugins.change({ kind: "source", sources, publish })`) take turns, one at a time, each to
+settlement, starting once the plugins loaded. A caller aborted before its turn drops its change (nothing written);
+from its turn on a change runs in the server's own context: `publish` (its checks, the transaction, the links), the
+repositories it published owed (`ServerRuntime.plugins.owed`, followed), a rollout of everything owed, and an answer
+(`ChangeAnswer`): `delivered`, or `owed` with the record and why. What is owed is kept in memory: a restart forgets
+it, and pays it, since the start loads what is listed. A repository is paid by a rollout (this change's, a later one's
+or an Apply's) that stopped at no step and delivered each of its plugins (Chord names `<repository>` or under
+`<repository>/`), per kind: every facet of theirs it built is a script (a failed build is never paid, also where no
+host of its kind runs, so no host failed) that reached every host of its kind (the rollout's evidence, `deliveryOf`,
+`src/delivery.ts`), and no kind still runs one of theirs it removed or rebuilt without a facet of that kind (the record
+of what each kind runs after the rollout, `src/applied-plugins.ts`: a kind whose step failed keeps the old facet, a
+kind that never ran the plugin has nothing to remove). Until the targeted apply lands
+([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)), a change's
+rollout is the full apply (`Applying.apply`): it ships every other pending edit too, so nothing may rely on a source
+change shipping only its own repository.
 
 **A hung recording never holds an apply for good** (`BASE_RECORD_MS` in `src/base-code.ts`, 3 minutes; on an idle
 machine each recording takes about 0.4 s, the worst in the gates 50 s): a Node base's scan past it has its base child
@@ -267,23 +297,59 @@ request, keys, labels, symlink names), versions (`versions.ts`, semver in the ba
 inert preview (`staging.ts`, `stage`): a source's target resolved (npm's newest version within the want whose
 `@earendil-works/p4` peer range admits this p4; a git ref exactly, through `git ls-remote` with full ref names) and
 fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's `fetchPlugin` writes
-`package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000
-entries and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the
-selection reads them, each package's p4 peer range and dependencies (no host package), no `.npmrc` at an install top.
-Nothing of the package runs and no dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own
-distribution beside `process.execPath`; git and tar from the system, each checked once per process. The commands
-(`commands.ts`) run in their own process group, killed and awaited at their deadline (30 s for metadata, 10 minutes for
-a fetch) or on abort; their output goes to the server's log only. The disk (`disk.ts`): the sources root under
-`<data>/plugin-sources/` holds one link per source (a directory junction on Windows), published under a hidden temporary
-name and renamed over the old one; the copies under `<data>/plugin-copies/`; p4 deletes only a link with a reserved name
-(never its target) and a copy holding `.p4-copy`; the sweep deletes every such copy no link points at. The effective
-list (`effective.ts`): the admin's sources, `pi.json`'s and the app's merged by key, admin over file over app, each
-with its record's case (current; exact recovery of the running artifact when its copy is gone; a changed request to
-resolve; the app's approved artifact back once the file dropped it; dropped), an owner's copy never serving the
-admin's; `byLink` answers a plugin's source by its link's name. The start's plan (`start.ts`): pending intents judged
-against the list first, then the links to make, the missing folders and the startup commit's record changes. The rest
-(the start's wiring, publication in the plugins' change queue, updates and the surfaces): [ERNDL-1737 Install plugins
-from npm, git or a local folder](https://linear.app/earendil/issue/ERNDL-1737), planned.
+`package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000 entries
+and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the selection
+reads them, each package's p4 peer range and dependencies (no host package), no `.npmrc` at an install top. Nothing of
+the package runs and no dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside
+`process.execPath`; git and tar from the system, each checked once per process. The commands (`commands.ts`) run in
+their own process group, killed and awaited at their deadline (30 s for metadata, 10 minutes for a fetch) or on abort;
+their output goes to the server's log only. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
+one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
+one; the copies under `<data>/plugin-copies/`; p4 deletes only a link with a reserved name (never its target) and a copy
+holding `.p4-copy`, and never replaces or removes something at a link's name that is no link (the start leaves it and
+logs it); only `ENOENT` counts as nothing there. A copy counts only whole and exactly (`copyHolds`: its `package/` there,
+its record naming the record's source and exact artifact, its dependencies installed). The sweep deletes every owned
+copy no link points at but those being staged (each kept from the moment its folder is made), and nothing at all when
+it can't list the root, the copies or a link. The effective list (`effective.ts`): the
+admin's sources (but its folders of repositories, each a root of its own in the root set, never also linked),
+`pi.json`'s and the app's merged by key, admin over file over app, each with its record's case
+(current; exact recovery of the running artifact when its copy is gone, or of a committed target for the same request;
+a changed request to resolve, also when the record is another layer's; the app's approved artifact back once the file
+dropped it, the file's copy stopped; dropped), an owner's copy never serving the admin's; a `pi.json` never read whole
+keeps its sources as recorded. A listed source's `running` is what may run now; a record no layer lists is listed
+`dropped` (its link's name and revision) until a `follow` without a stage made against that revision unlinks it and
+deletes it. A `follow` takes exactly the artifact its case names (exact recovery, an unshadowing), a staged one for a
+source no longer listed is refused (its copy discarded), one without a stage never links a folder that is gone, and a
+refused one is remembered as the source's failed state for the inputs it was made against. `byLink` answers a plugin's source by
+its link's name. The start's plan (`start.ts`): pending intents judged against the list first, then the links
+to make, the missing folders and the startup commit's record changes. The base's object (`plugin-sources.ts`,
+`ServerRuntime.plugins.sources`): at the start, after a staged restore is taken and before the store opens, the records
+are read below Chord (`readSelectionStore`), the list made from them and `pi.json`'s boot state, and the sources root
+made to match what may run; the sources root is a plugin root between the shipped and required roots and the owner's
+folders. The startup commit is the change queue's first turn (queued before the plugins load): the plan's record changes
+in one transaction fenced by the `pi.json` generation the plan was judged on (a plan `pi.json` overtook is made again
+from the list then, its changed links owed to the queue's rollout), then the sweep, and only then is the list `ready`
+(`starting` before); the server's close cancels it quietly (no error, the list left `starting`); a failed one is
+logged, sweeps nothing and leaves the list `starting` until the next start. After the start, `pi.json` is
+followed: each generation makes the list again, republished and reported (`pi.plugin-sources`: each
+`/plugins/sources/<i>` applied, held, waiting or not applied, value-free). Every change of a record goes through
+`submit` (one change per source in a batch): a staged copy's dependencies installed first (never a folder source's),
+then at its turn of `ServerRuntime.plugins.change` its `publish` checks each change again against one snapshot of the
+list then (still listed or not, the record's revision, the request, admission, the `pi.json` generation, the staging's
+`against` as the staging began) and judges the batch's plugins with the plugins
+found now by the selection's rules (`candidates.ts`: each changed source's old plugins left out, its staged ones in
+under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
+more drops), commits the passing ones in one transaction (`publishSources`, fenced by the snapshot's generation in the
+transaction's check, an app's own change too), and flips their links. From its turn's start the publication owns the
+staged copies (it discards each it doesn't commit; a caller that stops waiting undoes nothing). A failed flip keeps the
+commit and marks the record pending (a failure to write that mark is logged, the publication kept): what ran before
+stays its running artifact, the committed one its target, and a `follow` without a stage flips it again while that
+change still stands (the record's layer and request the effective ones). On Windows a replaced or removed link (a
+removal, a drop, a relink) waits for the next start, recorded as the pending change with the layer it is for. A link
+already pointing where it should is no change. Only repositories whose link changed are owed; the queue's rollout
+delivers them. The rest (the required plugins' part of the candidate check, the selection's part, the start's
+device-policy installs, the update checks' schedule and the surfaces): [ERNDL-1737 Install plugins from npm, git or a
+local folder](https://linear.app/earendil/issue/ERNDL-1737), planned.
 
 ## The API surface
 

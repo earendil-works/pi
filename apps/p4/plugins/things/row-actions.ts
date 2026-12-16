@@ -14,11 +14,11 @@ export type SheetActions = {
 	readonly open: boolean;
 	/** Rename (let in, living here, the workspace's Rename). */
 	readonly rename: boolean;
-	/** Move… (let in, living here, not fixed, the workspace's Move). */
+	/** Move… (let in, living here, neither fixed nor kept, the workspace's Move). */
 	readonly move: boolean;
 	/** Override here (from above, shown, an `override` kind the reader's `makes` offers here). */
 	readonly override: boolean;
-	/** Delete (living here, not fixed, the workspace's Move). */
+	/** Delete (living here, neither fixed nor kept, the workspace's Move). */
 	readonly remove: boolean;
 	/** Hide here (from above, the workspace's Hide). */
 	readonly hide: boolean;
@@ -49,9 +49,9 @@ export function useSheetActions(
 			return {
 				open: row.letIn && (destination === "view" || (pages?.get(row.kind)?.value.views.length ?? 0) > 0),
 				rename: here && row.letIn && rename,
-				move: here && !row.fixed && row.letIn && move,
+				move: here && !row.fixed && row.kept === null && row.letIn && move,
 				override: overridable(row, kinds) && makes !== undefined && mayMake(makes, { name: row.kind }),
-				remove: here && !row.fixed && move,
+				remove: here && !row.fixed && row.kept === null && move,
 				hide: !here && hide,
 			};
 		},

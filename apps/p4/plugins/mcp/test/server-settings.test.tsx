@@ -34,7 +34,7 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 function Part() {
 	const hold = useThing(McpServerKind, pi, server, []);
 	return hold.kind === "ready" ? (
-		<McpServerSettings held={hold.held} readOnly route={NO_ROUTE} thing={server} workspace={pi} />
+		<McpServerSettings held={hold.held} kept={null} readOnly route={NO_ROUTE} thing={server} workspace={pi} />
 	) : null;
 }
 
@@ -102,7 +102,14 @@ describe("an MCP server's tools on the page", () => {
 function EditPart({ readOnly = false }: { readonly readOnly?: boolean }) {
 	const hold = useThing(McpServerKind, pi, server, []);
 	return hold.kind === "ready" ? (
-		<McpServerSettings held={hold.held} readOnly={readOnly} route={NO_ROUTE} thing={server} workspace={pi} />
+		<McpServerSettings
+			held={hold.held}
+			readOnly={readOnly}
+			kept={null}
+			route={NO_ROUTE}
+			thing={server}
+			workspace={pi}
+		/>
 	) : null;
 }
 
@@ -110,7 +117,7 @@ function EditPart({ readOnly = false }: { readonly readOnly?: boolean }) {
 function Status() {
 	const hold = useThing(McpServerKind, pi, server, []);
 	return hold.kind === "ready" ? (
-		<McpServerStatus held={hold.held} readOnly={false} route={NO_ROUTE} thing={server} workspace={pi} />
+		<McpServerStatus held={hold.held} readOnly={false} kept={null} route={NO_ROUTE} thing={server} workspace={pi} />
 	) : null;
 }
 
