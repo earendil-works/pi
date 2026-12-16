@@ -18,8 +18,15 @@ export default defineFacet((host) => {
 			const failures = self.follow((observer, ctx) => runtime.value.plugins.failures(observer, ctx));
 			const applied = self.follow((observer, ctx) => runtime.value.plugins.applied(observer, ctx));
 			const owed = self.follow((observer, ctx) => runtime.value.plugins.owed(observer, ctx));
+			const projection = self.follow((observer, ctx) => runtime.value.plugins.projection(observer, ctx));
 			const plugins = (): FoundPlugins => {
-				const inputs = { marks: marks.value, failures: failures.value, applied: applied.value, owed: owed.value };
+				const inputs = {
+					marks: marks.value,
+					failures: failures.value,
+					applied: applied.value,
+					owed: owed.value,
+					projection: projection.value,
+				};
 				return { rows: runtime.value.plugins.rows(), stateOf: (row) => entryState(row, inputs) };
 			};
 			return {

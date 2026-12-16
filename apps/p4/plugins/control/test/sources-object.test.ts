@@ -28,7 +28,7 @@ import {
 	type PluginsPolicy,
 	until,
 } from "@earendil-works/p4/v1";
-import { type DiscoveryRows, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { type DiscoveryRows, ServerCommands, ServerRuntime, type SwitchProjection } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, standInConfig, within } from "@earendil-works/p4/v1/testing";
 import { FollowedValue } from "../../../test/followed.ts";
 import { type World, world } from "../../../test/things/world.ts";
@@ -61,6 +61,8 @@ async function opened(at?: string): Promise<World> {
 			policy: new FollowedValue<PluginsPolicy>({ ownFolder: { on: true, origin: null }, change: { kind: "same" } })
 				.attach,
 			lastApply: new FollowedValue<ApplyRecord | null>(null).attach,
+			// The details' switches: none projected.
+			projection: new FollowedValue<SwitchProjection>([]).attach,
 			recordBases: () => {},
 		},
 	};

@@ -214,6 +214,7 @@ describe("a folder's row", () => {
 		failures: [{ host: { kind: "server" as const }, failed: [failed("a")] }],
 		applied: { kinds: { server: [{ plugin: ids.pluginPath("r"), root: "/own", dir: "/own/r", name: null }] } },
 		owed: { plugins: {}, repositories: [] },
+		projection: [],
 	};
 
 	it("is refused, or refused but still running while a kind runs its folder", () => {
@@ -249,6 +250,7 @@ describe("a folder's row", () => {
 		const owing = (plugin: string, on: "on" | "off") => ({
 			...inputs,
 			owed: { plugins: { [`acme.${plugin}`]: on }, repositories: [] },
+			projection: [],
 		});
 		assert.deepEqual(entryState(off, owing("o", "off")), { kind: "off_pending" });
 		assert.deepEqual(entryState(folder("n", "/own", { kind: "chosen" }), owing("n", "on")), { kind: "on_pending" });
@@ -304,7 +306,13 @@ describe("a folder's row", () => {
 		};
 		const applied = { kinds: { server: [{ plugin: ids.pluginPath("good"), root: "/r", dir: "/r", name: null }] } };
 		assert.equal(
-			entryState(row, { marks: marks({}), failures: [], applied, owed: { plugins: {}, repositories: [] } }).kind,
+			entryState(row, {
+				marks: marks({}),
+				failures: [],
+				applied,
+				owed: { plugins: {}, repositories: [] },
+				projection: [],
+			}).kind,
 			"refused",
 		);
 	});

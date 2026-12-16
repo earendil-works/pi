@@ -28,6 +28,7 @@ import {
 	pluginTopicNames,
 	readPluginFile,
 	ServerRuntime,
+	type SwitchProjection,
 	statPluginFile,
 } from "@earendil-works/p4/v1/server";
 import {
@@ -69,8 +70,16 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 		return {
 			plugins: self.ordered(
 				spliced(
-					[view().discovery, view().marks, view().failures, view().applied, view().owed] as const,
-					([rows, marks, failures, applied, owed]) => entryRows(rows.plugins, { marks, failures, applied, owed }),
+					[
+						view().discovery,
+						view().marks,
+						view().failures,
+						view().applied,
+						view().owed,
+						view().projection,
+					] as const,
+					([rows, marks, failures, applied, owed, projection]) =>
+						entryRows(rows.plugins, { marks, failures, applied, owed, projection }),
 					PluginEntryOrder,
 				),
 			),
@@ -96,6 +105,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 			const marks = self.follow((observer, ctx) => view().marks(observer, ctx));
 			const failures = self.follow((observer, ctx) => view().failures(observer, ctx));
 			const policy = self.follow((observer, ctx) => view().policy(observer, ctx));
+			const projection = self.follow((observer, ctx) => view().projection(observer, ctx));
 			self.onLive(async () => view().recordBases());
 			const plugins = self.list("plugins", lists.plugins, { first: PLUGIN_ROWS_WINDOW });
 			return {
@@ -114,7 +124,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				restart: async (_args, ctx) => restartSupervised(runtime.value, NO_SUPERVISOR, ctx),
 				switch: (request, ctx) => runtime.value.plugins.change({ kind: "switch", request }, ctx),
 				more: (ctx) => plugins.more(ctx),
-				details: async (key) => detailsOf(view().rows(), key),
+				details: async (key) => detailsOf(view().rows(), key, projection.value),
 				file: async ({ file, ...key }, ctx) => {
 					const location = locationOf(view().rows(), key);
 					// A topic is one the plugin lists, checked before anything is read.
@@ -157,15 +167,23 @@ function locationOf(rows: PluginRows, key: PluginRowKey): PluginLocation {
 	return location;
 }
 
-/** One plugin's details (see `PluginDetails`): who requires it is the snapshot's index of dependents, never a walk. */
-function detailsOf(rows: PluginRows, key: PluginRowKey): PluginDetails {
+/**
+ * One plugin's details (see `PluginDetails`): who requires it is the snapshot's index of dependents, never a walk; what
+ * of its requirements don't run with it by the projection's switches, as the page's rows show them.
+ */
+function detailsOf(rows: PluginRows, key: PluginRowKey, projection: SwitchProjection): PluginDetails {
 	const row = rowOf(rows, key);
 	// Only a chosen row holds its name: a refused or shadowed copy saying it is no one's requirement.
 	const name = row.verdict.kind === "chosen" ? row.manifest?.name : undefined;
+	const shown = new Map(projection.map(({ plugin, switch: current }) => [plugin, current] as const));
 	return {
 		warnings: [...row.warnings],
 		requires: [...(row.manifest?.requires ?? [])],
-		needs: needsOf(row, (required) => rows.byName(required)),
+		needs: needsOf(row, (required) => {
+			const holder = rows.byName(required);
+			// The holder's switch as the projection shows it, as the page's rows do.
+			return holder === undefined ? undefined : (shown.get(required) ?? holder.switch);
+		}),
 		neededBy: name === undefined ? [] : [...rows.neededBy(name)],
 		docs: row.docs,
 		folder: row.dir,

@@ -271,9 +271,14 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 starting once the plugins loaded. A switch is checked whole at its turn against the rows listed now (`proposalFor`, and
 each named plugin's scope: a name two folders claim, or whose folder moved, is refused `identity`); refused, nothing is
 written. Else it is written to the selection store and taken by the selection (the next discovery chooses by it), and
-each named plugin whose wanted state differs from what runs is owed (`OwedState.plugins`): its removal while some kind
-runs its folder, its start while a kind of its facets doesn't; paid once no kind runs it (off), or every kind of its
-facets with hosts runs it and none failed to build (on). A caller aborted before its turn drops its change (nothing written);
+each named plugin whose wanted state differs from what runs, or that is still owed, is owed in the latest direction
+(`OwedState.plugins`): its removal while some kind runs its folder, its start while a kind of its facets doesn't (a kind
+with no set yet runs nothing). An enable is paid once, for each kind of its facets, the facet the rollout built is a
+script that reached every host of the kind (a kind's first set too), or, not built by it, the kind runs its folder; a
+removal once no kind runs its folder and a removal the rollout shipped reached every host of each kind of its facets.
+Each listed plugin's switch from the selection's inputs now, whatever is owed or delivered, is published at each
+commit and each installed discovery (`ServerRuntime.plugins.projection`): the Plugins page, `p4 plugin list` and the
+agents' list show it, so a committed switch shows at once, also one whose rollout failed. A caller aborted before its turn drops its change (nothing written);
 from its turn on a change runs in the server's own context: `publish` (its checks, the transaction, the links), the
 repositories it published owed (`ServerRuntime.plugins.owed`, followed), a rollout of everything owed, and an answer
 (`ChangeAnswer`): `delivered`, or `owed` with the record and why. What is owed is kept in memory: a restart forgets

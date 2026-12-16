@@ -546,7 +546,7 @@ function previewOf(ticket: string, staged: Staged, plugins: readonly PluginRow[]
 	);
 	const requirement = (name: PluginName): PreviewPlugin["requires"][number] => {
 		const row = chosen.get(name);
-		return { name, state: row === undefined ? "missing" : switchedOff(row) ? "off" : "on" };
+		return { name, state: row === undefined ? "missing" : switchedOff(row.switch) ? "off" : "on" };
 	};
 	return {
 		kind: "ready",

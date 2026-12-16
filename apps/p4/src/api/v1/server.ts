@@ -493,6 +493,12 @@ export type PluginsView = {
 	/** What committed changes still owe (`OwedState`), apart from the plugins' pending edits: a new value per change. */
 	readonly owed: FollowAttach<OwedState>;
 	/**
+	 * Each listed plugin's switch as the committed switches and the Pi's `pi.json` set it now, whatever is owed or
+	 * delivered (`SwitchProjection`): what the Plugins page, `p4 plugin list` and the agents' list show, published at
+	 * each commit (also one that rolls nothing out) and each installed discovery.
+	 */
+	readonly projection: FollowAttach<SwitchProjection>;
+	/**
 	 * The device policy over plugins: whether the owner's plugin roots load (fixed at the start), and what the device
 	 * policy's files now would change at the next start (a new value only when that changes).
 	 */
@@ -554,6 +560,9 @@ export type OwedState = {
 	readonly repositories: { readonly repository: string; readonly source: PluginSourceKey }[];
 };
 
+/** Each listed plugin's switch now, by its name (see `PluginsView.projection`), as JSON. */
+export type SwitchProjection = { readonly plugin: PluginName; readonly switch: PluginSwitch }[];
+
 /** The last discovery as `ControlPlugins` shows it: each plugin and each problem, as rows. */
 export type DiscoveryRows = { plugins: PluginRow[]; problems: ProblemRow[] };
 
@@ -583,8 +592,9 @@ export type WorkerPluginsReport =
 /** The server's process values (`ServerRuntime`), served by the base. */
 // Version 6: `config`; version 7: `plugins.change` and `plugins.owed`; version 8: `plugins.rows`, `plugins.applied` and the
 // judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
-// config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 12 });
+// config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`; version 13:
+// `plugins.projection`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 13 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

@@ -6825,7 +6825,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `SessionHarness` (`pi.harness.session`) | the open harness (`objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
-The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 12; its
+The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 13; its
 `modelCatalogOrigin` is where the server fetches live model catalogs: `P4_MODEL_CATALOG`'s origin, else pi.dev; `null`
 fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`, `failedStarts`
 and `log` are the restart's, section 21 "Plugins"; version 6 adds `config`, the config reader, section 28; version 7
@@ -6833,7 +6833,8 @@ adds `plugins.change` and `plugins.owed`, the ordering point for what runs, sect
 `plugins.rows()` and `plugins.applied`, the judged plugins, section 21 "Plugins"; version 9 adds `plugins.sources`, the
 plugin sources, section 21 "Plugin sources"; version 10 removes `configDir`: a plugin reads its config file through
 `configFile`, section 28; version 11 adds `plugins.policy`, the device policy over plugins, section 28; version 12
-adds `excluded()`, the plugins excluded on purpose, which every host's reporter filters by, section 21 "On and off"),
+adds `excluded()`, the plugins excluded on purpose, which every host's reporter filters by, section 21 "On and off";
+version 13 adds `plugins.projection`, each listed plugin's switch as committed, section 21 "On and off"),
 `pi.config-files` (`ConfigFiles`: each plugin's config file declarations,
 section 28) and `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds
 session-scoped objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or
@@ -8577,8 +8578,9 @@ planned). Any plugin that isn't required can be turned off and on again, without
   switch again retries). Built so far: the queue with Apply, switches and source publications in it
   (`ServerRuntime.plugins.change`, `{ kind: "switch", request }` and `{ kind: "source", … }`), each rolled out by a
   targeted apply of what is owed (`ApplyRecord.scope`; base.md, "One ordering point for what runs"); what is owed
-  (`ServerRuntime.plugins.owed`: plugins and repositories); `ChangeAnswer` `refused`, `delivered` or `owed` (each
-  named plugin's state comes with the surfaces); the rule and a switch's check (`selectionOf`, `proposalFor`,
+  (`ServerRuntime.plugins.owed`: plugins and repositories); the switch projection each surface shows
+  (`ServerRuntime.plugins.projection`, published at each commit and installed discovery); `ChangeAnswer` `refused`,
+  `delivered` or `owed` (each named plugin's state comes with the surfaces); the rule and a switch's check (`selectionOf`, `proposalFor`,
   `ALWAYS_ON` in `src/plugin-switches.ts`; the shapes in `/v1`) in discovery's hook (`src/selection-hook.ts`) over the
   stored switches, the Pi's `pi.json` as the start read it (an edit of the file applies at the next start, not live
   yet) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`) in the server's
@@ -8588,7 +8590,8 @@ planned). Any plugin that isn't required can be turned off and on again, without
   reports held until its first value after the start and after each loss of the link); `ControlPlugins.switch`
   (version 6), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]` (the control plugin's commands
   `plugin-switch` and `plugin-list`); the agents' `pi__control__plugins__list` and `pi__control__plugins__switch`
-  (section 6). Not yet: the page's switch, a live `pi.json`.
+  (section 6). Not yet: the page's switch, a live `pi.json`, the identity a targeted apply captured checked again in
+  the hook, `ChangeAnswer`'s per-plugin states, `ControlPlugins.toApply` (Apply counts the marks).
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).

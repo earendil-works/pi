@@ -647,6 +647,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				failures: failures.followed.attach,
 				lastApply: records.followed.attach,
 				owed: changes.owed.attach,
+				projection: changes.projection.attach,
 				policy: policyView.attach,
 				recordBases: () => bases.record(),
 				change: changes.change.bind(changes),
@@ -728,8 +729,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		failures.serverStarted(loaded);
 		reader.declarations(await host.registry(ConfigFiles, context), own.context);
 		await policyView.start(own.context);
-		// Each installed discovery reports the device policy again: a denied name may match a plugin now, or no more.
-		const discovered = plugins.discoveryRows.attachNow({ advance: () => policyView.discovered(), end: () => {} });
+		// Each installed discovery reports the device policy again (a denied name may match a plugin now, or no more) and
+		// publishes the switch projection over its listed plugins.
+		const discovered = plugins.discoveryRows.attachNow({
+			advance: () => {
+				policyView.discovered();
+				changes.discovered();
+			},
+			end: () => {},
+		});
 		closers.push(() => discovered.detach());
 		linkOpened = await host.registry(LinkOpened, context);
 		const signedOut = await host.registry(SignedOutPageScripts, context);

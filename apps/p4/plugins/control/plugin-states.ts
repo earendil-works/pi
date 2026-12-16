@@ -1,8 +1,10 @@
 // How plugins stand on the owner's Plugins page and chip (target §21, "Plugins"): the one rule, on the server.
 // A folder the selection refused is refused, or refused but still running while a host kind still runs its folder; a
 // folder shadowed by the Pi's own copy of its name is shadowed, before anything borrows its winner's marks and failures
-// (the two share a Chord name). A chosen plugin is off but not removed everywhere yet while a committed switch still owes
-// its removal, off when its switch is off, on but not running everywhere yet while a switch still owes its start.
+// (the two share a Chord name). A chosen plugin's switch is the projection's (what the committed switches and the Pi's
+// file set now, whatever is delivered), else its row's. It is off but not removed everywhere yet while a committed
+// change still owes its removal, off when that switch is off, on but not running everywhere yet while a change still
+// owes its start or a published repository it belongs to (by its Chord name's prefix) is still owed.
 // Otherwise a plugin fails now only while a running host reports it (a host that stopped reports nothing); failed wins
 // over changed. "Restart needed" means base files changed: only a restart loads them.
 
@@ -13,10 +15,11 @@ import {
 	type PluginName,
 	type PluginPath,
 	type PluginRow,
+	type PluginSwitch,
 	type PluginsPolicy,
 	type RunningHost,
 } from "@earendil-works/p4/v1";
-import type { AppliedIdentity, OwedState } from "@earendil-works/p4/v1/server";
+import type { AppliedIdentity, OwedState, SwitchProjection } from "@earendil-works/p4/v1/server";
 import type { FailingPlugin, PluginEntry, PluginEntryState, PluginState, PluginsStatus } from "./contract.ts";
 
 /**
@@ -28,6 +31,7 @@ export type EntryInputs = {
 	readonly failures: readonly HostFailures[];
 	readonly applied: AppliedIdentity;
 	readonly owed: OwedState;
+	readonly projection: SwitchProjection;
 };
 
 /** A row's state by the one rule the Plugins page's rows use (see the file's head). */
@@ -35,23 +39,47 @@ export function entryState(row: PluginRow, inputs: EntryInputs): PluginEntryStat
 	return stateOf(row, inputs, lookupsOf(inputs));
 }
 
+/** A row as the one rule judges it: its state, the switch it shows, and the requirements that don't run with it. */
+export type JudgedRow = {
+	readonly row: PluginRow;
+	readonly state: PluginEntryState;
+	readonly switch: PluginSwitch | null;
+	readonly needs: PluginName[];
+};
+
+/** Each of `rows` judged by the one rule (see the file's head), its inputs' lookups made once for them all. */
+export function judgedRows(rows: readonly PluginRow[], inputs: EntryInputs): JudgedRow[] {
+	const lookups = lookupsOf(inputs);
+	const shown = new Map<PluginName, PluginSwitch | null>();
+	for (const row of rows)
+		if (row.verdict.kind === "chosen" && row.manifest !== null) shown.set(row.manifest.name, switchOf(row, lookups));
+	return rows.map((row) => ({
+		row,
+		state: stateOf(row, inputs, lookups),
+		switch: switchOf(row, lookups),
+		// A requirement no chosen plugin holds is missing: needed as an off one is.
+		needs: needsOf(row, (name) => (shown.has(name) ? (shown.get(name) ?? null) : undefined)),
+	}));
+}
+
 /** The rows as the page lists them, each with its state, by Chord name then root. */
 export function entryRows(rows: readonly PluginRow[], inputs: EntryInputs): PluginEntry[] {
-	const lookups = lookupsOf(inputs);
-	const holders = new Map<string, PluginRow>();
-	for (const row of rows)
-		if (row.verdict.kind === "chosen" && row.manifest !== null) holders.set(row.manifest.name, row);
-	return rows
-		.map((row) => entryOf(row, stateOf(row, inputs, lookups), (name) => holders.get(name)))
+	return judgedRows(rows, inputs)
+		.map(entryOf)
 		.sort((a, b) => compare(a.plugin, b.plugin) || compare(a.root, b.root));
 }
 
-/** The inputs as sets, made once for every row: the marks, the plugins failing now, the folders some kind runs. */
+/**
+ * The inputs as sets, made once for every row: the marks, the plugins failing now, the folders some kind runs, the
+ * projection's switches by name, the owed repositories.
+ */
 type Lookups = {
 	readonly dirty: ReadonlySet<string>;
 	readonly install: ReadonlySet<string>;
 	readonly failing: ReadonlySet<PluginPath>;
 	readonly recorded: ReadonlySet<string>;
+	readonly switches: ReadonlyMap<PluginName, PluginSwitch>;
+	readonly repositories: readonly string[];
 };
 
 /** `inputs`' lookups (see `Lookups`). */
@@ -64,7 +92,15 @@ function lookupsOf(inputs: EntryInputs): Lookups {
 		install: new Set(inputs.marks.install),
 		failing: failingPlugins(inputs.failures),
 		recorded,
+		switches: new Map(inputs.projection.map(({ plugin, switch: current }) => [plugin, current] as const)),
+		repositories: inputs.owed.repositories.map(({ repository }) => repository),
 	};
+}
+
+/** The switch `row` shows: a chosen plugin's from the projection when it has one, else the row's. */
+function switchOf(row: PluginRow, lookups: Lookups): PluginSwitch | null {
+	if (row.verdict.kind !== "chosen" || row.manifest === null) return row.switch;
+	return lookups.switches.get(row.manifest.name) ?? row.switch;
 }
 
 /**
@@ -88,8 +124,11 @@ function stateOf(row: PluginRow, inputs: EntryInputs, lookups: Lookups): PluginE
 		case "chosen": {
 			const owed = row.manifest === null ? undefined : inputs.owed.plugins[row.manifest.name];
 			if (owed === "off") return OFF_PENDING;
-			if (switchedOff(row)) return OFF;
-			if (owed === "on") return ON_PENDING;
+			if (switchedOff(switchOf(row, lookups))) return OFF;
+			const published = lookups.repositories.some(
+				(repository) => row.plugin === repository || row.plugin.startsWith(`${repository}/`),
+			);
+			if (owed === "on" || published) return ON_PENDING;
 			return stateIn(row.plugin, lookups.install, lookups.dirty, lookups.failing);
 		}
 	}
@@ -100,31 +139,27 @@ const OFF: PluginEntryState = { kind: "off" };
 const OFF_PENDING: PluginEntryState = { kind: "off_pending" };
 const ON_PENDING: PluginEntryState = { kind: "on_pending" };
 
-/** Whether `row`'s switch is off (a required plugin has none to turn). */
-export function switchedOff(row: PluginRow): boolean {
-	return row.switch !== null && row.switch.kind !== "required" && !row.switch.on;
+/** Whether `current` is off (a required plugin has none to turn; a refused or shadowed folder none at all). */
+export function switchedOff(current: PluginSwitch | null): boolean {
+	return current !== null && current.kind !== "required" && !current.on;
 }
 
 /**
  * The requirements of `row` that don't run with it, in its manifest's order: switched off, or held by no chosen plugin
- * (`holderOf` answers none: missing). The one rule for the page's count, `details` and `p4 plugin list`.
+ * (`switchOfHolder` answers `undefined`: missing). The one rule for the page's count, `details` and `p4 plugin list`.
  */
-export function needsOf(row: PluginRow, holderOf: (name: PluginName) => PluginRow | undefined): PluginName[] {
+export function needsOf(
+	row: PluginRow,
+	switchOfHolder: (name: PluginName) => PluginSwitch | null | undefined,
+): PluginName[] {
 	return (row.manifest?.requires ?? []).filter((name) => {
-		const holder = holderOf(name);
+		const holder = switchOfHolder(name);
 		return holder === undefined || switchedOff(holder);
 	});
 }
 
-/**
- * `row` as the page lists it, in `state`: its manifest's display fields, how many warnings, how many of its
- * requirements don't run with it (`needsOf`, by the chosen plugins' `holderOf`), its switch.
- */
-function entryOf(
-	row: PluginRow,
-	state: PluginEntryState,
-	holderOf: (name: PluginName) => PluginRow | undefined,
-): PluginEntry {
+/** A judged row as the page lists it: its manifest's display fields, how many warnings and needs, its state and switch. */
+function entryOf({ row, state, switch: current, needs }: JudgedRow): PluginEntry {
 	const { manifest } = row;
 	return {
 		plugin: row.plugin,
@@ -133,9 +168,9 @@ function entryOf(
 		rootRequired: row.rootRequired,
 		manifest: manifest === null ? null : manifestFields(manifest),
 		warnings: row.warnings.length,
-		needs: needsOf(row, holderOf).length,
+		needs: needs.length,
 		state,
-		switch: row.switch,
+		switch: current,
 	};
 }
 

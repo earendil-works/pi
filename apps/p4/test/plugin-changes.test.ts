@@ -23,18 +23,20 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	type OwedState,
+	type PluginListAnswer,
 	type PublishChange,
 	ServerCommands,
 	ServerRuntime,
 	type SourcePublished,
 } from "@earendil-works/p4/v1/server";
-import { ids, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import type { AppliedFolder, AppliedIdentity } from "../src/applied-plugins.ts";
 import type { AppliedRollout } from "../src/applying.ts";
 import { INSTALLED_BASES } from "../src/base-code.ts";
 import { deliveryOf } from "../src/delivery.ts";
 import { type Loaded, PluginChanges } from "../src/plugin-changes.ts";
 import type { PluginRows } from "../src/plugin-rows.ts";
+import { PluginSelection } from "../src/plugin-selection.ts";
 import type { SelectionInputs } from "../src/selection-hook.ts";
 import { PluginStateStore } from "../src/selection-store.ts";
 import { recording } from "./observer.ts";
@@ -849,7 +851,63 @@ export default defineFacet((host) => {
 			const answer = await runtime.plugins.change({ kind: "switch", request: { plugins: [X], on: true } }, context);
 			assert.equal(answer.kind, "owed", `a first set's failed step pays nothing: ${JSON.stringify(answer)}`);
 		});
+
+	it("shows a delivered off at once, before any worker took the plugin's set", async (t) => {
+		const { server, change } = await switchFixture(t, "worker.ts", GOOD);
+		assert.equal((await change(false)).kind, "delivered");
+		const row = await listed(server);
+		assert.deepEqual([row?.switch, row?.state], [{ kind: "free", on: false, from: "app" }, "off"], "projected off");
+	});
+
+	it("shows an enable whose discovery was refused as switched on and pending", async (t) => {
+		const { server, change } = await switchFixture(t, "server.ts", GOOD, "off");
+		t.mock.method(
+			PluginSelection.prototype,
+			"judge",
+			async () => {
+				throw new Error("unable to read");
+			},
+			{ times: 1 },
+		);
+		const answer = await change(true);
+		assert.deepEqual(
+			[answer.kind, answer.kind === "refused" ? undefined : answer.record],
+			["owed", null],
+			JSON.stringify(answer),
+		);
+		const row = await listed(server);
+		assert.deepEqual(
+			[row?.switch, row?.state],
+			[{ kind: "free", on: true, from: "app" }, "on_pending"],
+			"the committed switch shown, its start owed",
+		);
+	});
+
+	it("shows a plugin of a repository whose rollout failed as pending", async (t) => {
+		const { server, runtime } = await switchFixture(t, "server.ts", GOOD);
+		const answer = await runtime.plugins.change(
+			{
+				kind: "source",
+				sources: [{ repository: "one", source: "npm:one" as PluginSourceKey }],
+				publish: async () => {
+					await putPlugin(server.userRoot, "one", X, "server.ts", BROKEN);
+					return { published: ["one"], outcomes: [] };
+				},
+			},
+			context,
+		);
+		assert.equal(answer.kind, "owed");
+		assert.equal((await listed(server))?.state, "on_pending", "the owed repository's plugin pending");
+	});
 });
+
+/** `acme.x` as `p4 plugin list` lists it on `server`. */
+async function listed(server: TestServer): Promise<PluginListAnswer["plugins"][number] | undefined> {
+	const command = (await server.host.registry(ServerCommands, context)).value.get("plugin-list");
+	assert.ok(command !== undefined, "the plugin-list command");
+	// The control plugin's answer to its own command.
+	return ((await command.run(context, null)) as PluginListAnswer).plugins.find(({ name }) => name === X);
+}
 
 /** A facet that does not build. */
 const BROKEN = "const = ;";

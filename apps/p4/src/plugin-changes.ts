@@ -34,7 +34,14 @@ import type {
 	SwitchRefusal,
 	SwitchRequest,
 } from "@earendil-works/p4/v1";
-import type { ApplyResult, OwedState, PluginChange, PublishChange, SettledAnswer } from "@earendil-works/p4/v1/server";
+import type {
+	ApplyResult,
+	OwedState,
+	PluginChange,
+	PublishChange,
+	SettledAnswer,
+	SwitchProjection,
+} from "@earendil-works/p4/v1/server";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import type { AppliedIdentity, AppliedPlugins } from "./applied-plugins.ts";
 import type { AppliedRollout, Applying, RolloutEvidence } from "./applying.ts";
@@ -65,6 +72,13 @@ export class PluginChanges {
 	readonly #own: Context;
 	/** What committed changes still owe, followed (`ServerRuntime.plugins.owed`). */
 	readonly owed = new FollowedValue<OwedState>({ plugins: {}, repositories: [] });
+	/**
+	 * Each listed plugin's switch from the selection's inputs now, whatever is owed or delivered, followed
+	 * (`ServerRuntime.plugins.projection`): published at each commit and each installed discovery.
+	 */
+	readonly projection = new FollowedValue<SwitchProjection>([]);
+	/** What the queue works with, once the plugins loaded. */
+	#loaded: Loaded | undefined;
 	/** The apply path and the applied record, once the plugins loaded (`bind`): no turn starts before it. */
 	readonly #bound = Promise.withResolvers<Loaded>();
 	/** Settled when the last change queued so far settled: the next one's turn. */
@@ -81,7 +95,14 @@ export class PluginChanges {
 
 	/** The plugins loaded: changes take their turns from now, rolled out through `loaded.applying`. */
 	bind(loaded: Loaded): void {
+		this.#loaded = loaded;
+		this.#project(loaded);
 		this.#bound.resolve(loaded);
+	}
+
+	/** A discovery was installed (its rows are the listed plugins now): the projection anew. */
+	discovered(): void {
+		if (this.#loaded !== undefined) this.#project(this.#loaded);
 	}
 
 	/** Runs `change` at its turn (`ServerRuntime.plugins.change`): a source change is never refused. */
@@ -178,6 +199,8 @@ export class PluginChanges {
 		const switched = named.map((plugin) => ({ plugin: plugin as PluginName, on: request.on }));
 		await loaded.write(switched, this.#own);
 		loaded.selection.switched(switched);
+		// Committed: shown at once, whatever its rollout delivers.
+		this.#project(loaded);
 		const wanted = selectionOf(listed, { ...loaded.selection.inputs, required: inputs.required });
 		this.#oweNamed(
 			switched.map(({ plugin }) => plugin),
@@ -185,6 +208,13 @@ export class PluginChanges {
 			loaded,
 		);
 		return this.#settle({ switched, sources: [] }, "switch", loaded);
+	}
+
+	/** Publishes each listed plugin's switch from the selection's inputs now (`projection`). */
+	#project(loaded: Loaded): void {
+		const rows = loaded.rows().all;
+		const switches = selectionOf(listedOf(rows), { ...loaded.selection.inputs, required: requiredOf(rows) });
+		this.projection.set([...switches].map(([plugin, current]) => ({ plugin, switch: current })));
 	}
 
 	/**

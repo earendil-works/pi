@@ -1,5 +1,5 @@
 // The plugins as `p4 plugin list` and the agents' `list` tool show them (target §21, "On and off"): each listed plugin
-// by its name, with its switch and its state by the Plugins page's one rule (`entryState`), what it requires and which
+// by its name, with its switch and its state by the Plugins page's one rule (`judgedRows`), what it requires and which
 // of those are off; and the lines the command prints. Read once per call from the base's views.
 
 import {
@@ -11,32 +11,35 @@ import {
 } from "@earendil-works/p4/v1";
 import type { PluginListAnswer, PluginListRow, ServerRuntime } from "@earendil-works/p4/v1/server";
 import type { PluginEntryState } from "./contract.ts";
-import { entryState, needsOf } from "./plugin-states.ts";
+import { judgedRows } from "./plugin-states.ts";
 
 /** Every listed plugin (a row with a manifest) as the command and the tool show it, by name, with its lines. */
 export async function pluginList(runtime: ServerRuntime, context: Context): Promise<PluginListAnswer> {
 	const view = runtime.plugins;
-	const [marks, failures, applied, owed] = await Promise.all([
+	const [marks, failures, applied, owed, projection] = await Promise.all([
 		now(view.marks, context),
 		now(view.failures, context),
 		now(view.applied, context),
 		now(view.owed, context),
+		now(view.projection, context),
 	]);
-	const lookup = view.rows();
-	const rows = lookup.all;
 	const listed: { readonly row: PluginListRow; readonly state: PluginEntryState }[] = [];
-	for (const row of rows) {
+	for (const { row, state, switch: current, needs } of judgedRows(view.rows().all, {
+		marks,
+		failures,
+		applied,
+		owed,
+		projection,
+	})) {
 		if (row.manifest === null) continue;
 		const { name, title, description, requires } = row.manifest;
-		const state = entryState(row, { marks, failures, applied, owed });
-		const needs = needsOf(row, (name) => lookup.byName(name));
 		listed.push({
 			row: {
 				name,
 				title,
 				description,
 				origin: row.origin,
-				switch: row.switch,
+				switch: current,
 				state: state.kind,
 				requires: [...requires],
 				needs,

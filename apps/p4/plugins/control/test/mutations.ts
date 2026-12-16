@@ -164,6 +164,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/providers/test/testing.test.ts"],
 		fails: "a plain text stays a text",
 	},
+	{
+		rule: "ERNDL-1666: a plugin of an owed repository is pending",
+		file: "plugins/control/plugin-states.ts",
+		find: 'if (owed === "on" || published) return ON_PENDING;',
+		replace: 'if (owed === "on") return ON_PENDING;',
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "the owed repository's plugin pending",
+	},
 ];
 
 await mutate(MUTATIONS);
