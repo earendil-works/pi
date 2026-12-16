@@ -34,11 +34,6 @@ on:
         required: false
         type: boolean
         default: false
-      skip-test:
-        description: The name of one release-test case to skip (node --test's --test-skip-pattern), none when empty
-        required: false
-        type: string
-        default: ""
     outputs:
       sha256:
         description: The sha256 of the kept tarball (empty unless keep-tarball), which the publisher checks
@@ -112,9 +107,6 @@ jobs:
         timeout-minutes: 25
         env:
           P4_RELEASE_ETC_PI: "1"
-          # The caller's case to skip reaches the test runner through NODE_OPTIONS: test:release's script ends with its
-          # files, and an option after them is no option to the runner.
-          NODE_OPTIONS: ${{ inputs.skip-test != '' && format('--test-skip-pattern="{0}"', inputs.skip-test) || '' }}
         run: npm run release:p4:local -- --out "$RUNNER_TEMP/p4-release"
 
       # The device policy folder that case made (it marks it), gone also when the test failed or timed out mid-case;
