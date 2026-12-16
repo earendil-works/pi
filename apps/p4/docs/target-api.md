@@ -7112,8 +7112,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     back: a menu of the things living in the session but its fixed parts (as Things · N lists them), each by its kind's
     icon and name, while it isn't open in the area (a listing that failed says so there); a pick opens it beside that
     pane, focused. Nothing to offer, no button. Closing the last view gives the
-    transcript the whole area. The window's title bar, the rail, the bands of tabs and the views are on the page's
-    canvas, parted by hairlines: under the title bar, at the rail's edge, at each band's foot, between panes.
+    transcript the whole area. The window's title bar, the rail and the views are on the page's canvas, the bands of
+    tabs a step off it (`surface`), parted by hairlines: under the title bar, at the rail's edge, at each band's foot,
+    between panes.
   - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
     start, Things · N pinned at the end, and between them every open view in a row that scrolls sideways, followed by
     a "+" chip always in sight (the desktop's menu, a pick placed by the rule above) (no
@@ -8222,9 +8223,12 @@ rules follow its pane's width, not the grid's. **Grids nest:** a view in a tab k
 absorbs a hosted view's panes, and a drag stays within its own grid (drop targets are scoped to their layout). Each
 group has a band of tabs along its top, a group of one pane its one tab too, also a pane alone in its layout that can't
 close; groups are set apart by hairlines. A tab is the pane's icon (`Pane`'s `icon`, if it has one), its title and its ×
-where it closes; the tab in use stands on its content, the band's foot hairline tracing its edge, and only in the group
-holding the focused pane also has Elanor's subtle selected fill and its title at full strength (no other mark of the
-focus). The person focuses a pane by its tab
+where it closes; tabs are flat and square, a code editor's, with no border; the tab in use takes its content's fill,
+and only in the group holding the focused pane is it also framed (a hairline in Elanor's selected blue along its top,
+grey ones along its sides except at the group's edge, the sides in another group too where other tabs stand beside it)
+and its title at full strength (no other mark of the focus). Where
+a pointer hovers, a tab's × shows on the tab in use without a dot and on hover or focus, and its dot (below) takes the
+×'s place otherwise. The person focuses a pane by its tab
 (on a phone its chip or a swipe to it) or by a press inside it with the primary button (a middle or right press moves
 no focus), its header or its body (a grid nested in it included); the grid tells its host
 which (`onFocus(pane, { by: "tab" | "press" })`): a tab is a history step (the host pushes its address), a press moves
@@ -8238,11 +8242,12 @@ the view shown before: an open control is a link or a button. A press in a grid 
 out: the inner grid tells its host first, then the outer one, so the outer host replaces once, with the piece the inner
 pane has then; a nested grid's tabs and dividers are its own (a nested tab's click focuses through its host's step, a
 nested drag or resize moves nothing). A pane has a header row (`Pane.header`) and may be new to the person
-(`Pane.unseen`: a dot on its tab or chip). **A group may have one pending tab** (`PaneGroup.pending`, in the tree, so
-any host has it): a preview, its title in italics as a code editor's preview tab. `openPending(tree, pane, group)`
-opens a pane as a group's pending tab, in the place of the one pending there (closed: the answer's `replaced`, which the
-host drops), else as its last tab; `markPending(tree, pane)` makes a pane a host placed by its own rule (a new group)
-pending; a double-click on the tab or a double tap on its chip keeps it, which the grid hands its host as an edit
+(`Pane.unseen`: a dot on its tab or chip, "New" in its name for those who listen). **A group may have one pending tab**
+(`PaneGroup.pending`, in the tree, so any host has it): a preview, its title in italics as a code editor's preview tab.
+`openPending(tree, pane, group)` opens a pane as a group's pending tab, in the place of the one pending there (closed:
+the answer's `replaced`, which the host drops), else as its last tab; `markPending(tree, pane)` makes a pane a host
+placed by its own rule (a new group) pending; a double-click on the tab or a double tap on its chip keeps it, which the
+grid hands its host as an edit
 (`keep`), as a close or a move of it ends it; a pending tab moved or split off into a group without one stays pending
 there. Tabs close by ×, middle click, a tab's context menu or the band's ⋯ (the tab
 in use: Close, and with more tabs Close others, to the right, all); an overflowing band shows "+n"; a host may show

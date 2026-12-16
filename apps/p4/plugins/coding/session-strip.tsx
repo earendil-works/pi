@@ -70,9 +70,10 @@ export function SessionStrip({
 				}
 			>
 				{pane.title}
+				{pane.unseen === true ? <span className={styles.unseenLabel}>, {t("unseen")}</span> : null}
 			</Chip.Label>
 			{pane.unseen === true ? (
-				<span aria-label={t("unseen")} className={styles.unseen} data-coding-unseen={pane.pane} role="img" />
+				<span aria-hidden="true" className={styles.unseen} data-coding-unseen={pane.pane} />
 			) : null}
 			{pane.closable ? (
 				<Chip.Remove

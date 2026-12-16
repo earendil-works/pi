@@ -1,29 +1,26 @@
-/* A group's band of tabs, as a code editor's view tabs look: a band along the group's top on the page's canvas, as
-   Elanor's frame (its top navigation, its sidebar), with a hairline at its foot that parts it from the content. Each
-   tab is its icon, title and × with round upper corners, the others quiet; the tab in use stands on the content below,
-   curving out at its lower corners, the foot's hairline tracing its edge: up each curve, along its sides and over its
-   top, a shape that says what each group shows. Only in the group holding the focused pane (`data-focused`) does it
-   also take Elanor's fill for a subtle selected state (`fill-secondary`, near the coding rail's selected row) and its
-   title at full strength, as an editor marks its active group: one group at a time reads as selected. The host's end
-   (a "+") right after the tabs, "+n" and ⋯ at the band's end; the drop's insertion mark while dragging; a new pane's
-   dot. Elanor has only underlined tabs and no view tabs: this approximates them over Elanor's `Tabs` (its tablist and
-   keyboard kept, its underline and spacing replaced), with semantic tokens only, until Elanor has a view-tabs
-   component, where it moves. */
+/* A group's band of tabs, as a code editor's tabs look: flat, square, edge to edge. The band is a step off the content
+   (Elanor's `surface`), a hairline at its foot parting it from the pane; each tab is its icon, title and ×, with no
+   border of its own. The tab in use takes the content's own fill (`canvas`), covering the foot's hairline; only in the
+   group holding the focused pane (`data-focused`) is it also framed: a hairline in Elanor's selected blue along its
+   top, the band's grey ones along its sides (except at the group's edge; in another group too where other tabs stand
+   beside it), and its title and icon at full strength: one group at a time reads as where keys go. Other tabs are quiet
+   until hovered. Where a pointer hovers, a tab's dot (its pane new to the person) and its × share one place: the ×
+   shows on the tab in use without a dot and on hover or focus, the dot in its place otherwise. The host's end (a "+")
+   right after the tabs, "+n" and ⋯ at the band's end; the drop's insertion mark while dragging. Elanor has only
+   underlined tabs and no view tabs: this draws them over Elanor's `Tabs` (its tablist and keyboard kept, its underline
+   and spacing replaced), with semantic tokens only, until Elanor has a view-tabs component, where it moves. */
 .band {
-	--tab-height: calc(var(--semantic-dimension-size-large) - 2 * var(--semantic-dimension-space-padding-x-small));
-	--tab-radius: var(--semantic-dimension-radius-large);
+	/* A large control's height less an x-small padding. */
+	--tab-height: calc(var(--semantic-dimension-size-large) - var(--semantic-dimension-space-padding-x-small));
 	--tab-line: var(--semantic-dimension-border-width-default);
-	/* The tab in use's fill, its curves' too: the page's canvas, Elanor's selected fill where the focus is. */
-	--tab-fill: var(--semantic-color-background-canvas);
-	/* The one line of the band: its foot's hairline and the tab in use's edge and curves, which continue it. */
+	/* The band's foot hairline. */
 	--tab-edge: var(--semantic-color-border-secondary);
 
-	align-items: stretch;
-	background: var(--semantic-color-background-canvas);
+	background: var(--semantic-color-background-surface);
 	display: flex;
 	flex: none;
 	/* A stacking context of its own: the foot's hairline (`::after`) lies over the band's background and under the
-	   tabs, so the tab in use covers it where it opens into its pane. */
+	   tabs, so the tab in use covers it. */
 	isolation: isolate;
 	min-inline-size: 0;
 	position: relative;
@@ -47,17 +44,12 @@
 	min-inline-size: 0;
 }
 
-/* The tabs scroll sideways when there are more than fit; the group's inset at both ends (`--pane-inset`,
-   pane-splits.module.css): room for the first and last tabs' curves and a step of the foot's hairline before them, so
-   a curve never lands on the group's edge. */
+/* The tabs scroll sideways when there are more than fit; the first starts at the group's edge, as an editor's do. */
 .scroller {
-	align-items: flex-end;
 	display: flex;
 	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow-x: auto;
-	padding-block-start: var(--semantic-dimension-space-padding-x-small);
-	padding-inline: var(--pane-inset);
 	scrollbar-width: none;
 }
 
@@ -65,98 +57,69 @@
 	display: none;
 }
 
-/* Elanor's list without its underline: the tabs stand on the band's lower edge, a curve's width apart, so the tab in
-   use's curves end where its neighbours begin and never meet a hovered neighbour's fill. */
+/* Elanor's list without its underline or gap: the tabs stand side by side. */
 .list {
-	align-items: flex-end;
 	border-block-end: 0;
 	flex-wrap: nowrap;
-	gap: var(--tab-radius);
+	gap: 0;
 }
 
 /* A tab grows with its title up to six control heights (15rem: about 25 characters), then cuts it with an ellipsis;
-   Elanor has no width token for a tab. Every tab has the edge of the tab in use, transparent but there, so choosing
-   one moves no title. */
+   Elanor has no width token for a tab. */
 .tab {
 	align-items: center;
 	block-size: var(--tab-height);
-	border: var(--tab-line) solid transparent;
-	border-block-end: 0;
-	border-start-end-radius: var(--tab-radius);
-	border-start-start-radius: var(--tab-radius);
 	color: var(--semantic-color-text-secondary);
 	display: inline-flex;
 	flex: none;
 	max-inline-size: calc(6 * var(--semantic-dimension-size-large));
 	position: relative;
 	touch-action: none;
-	transition:
-		background-color var(--semantic-transition-feedback),
-		color var(--semantic-transition-feedback);
+	transition: color var(--semantic-transition-feedback);
 }
 
 @media (hover: hover) {
 	.tab:hover:not([data-active]) {
-		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 		color: var(--semantic-color-text-primary);
 	}
 }
 
 .tab[data-active] {
-	background: var(--tab-fill);
-	border-color: var(--tab-edge);
+	background: var(--semantic-color-background-canvas);
 }
 
-.band[data-focused] {
-	--tab-fill: var(--semantic-color-background-fill-secondary);
+/* The tab in use's frame, open at its foot, where it meets its pane: its sides in the band's grey in the focused
+   group and wherever other tabs stand beside it, its top in Elanor's selected blue in the focused group only (and in
+   forced colours, below). */
+.tab[data-active]::before {
+	border-block-start: var(--tab-line) solid transparent;
+	content: "";
+	inset: 0;
+	pointer-events: none;
+	position: absolute;
 }
 
 .band[data-focused] .tab[data-active] {
 	color: var(--semantic-color-text-primary);
 }
 
-/* Where the tab in use meets the band's foot it curves out on both sides: a square of the tab's fill at each lower
-   corner, a quarter circle of the band's tone cut out of it, the hairline along the cut. Each square
-   lies on the tab's edge (the tab's padding box is its containing block), so the cut's line starts in the tab's side
-   and ends in the foot's hairline. */
-.tab[data-active]::before,
-.tab[data-active]::after {
-	/* The stops a quarter pixel either side of each edge: the arc's own anti-aliasing, as wide as a border's. */
-	background: radial-gradient(
-		circle at var(--curve-center) 0,
-		transparent calc(var(--tab-radius) - var(--tab-line) - 0.25px),
-		var(--tab-edge) calc(var(--tab-radius) - var(--tab-line) + 0.25px),
-		var(--tab-edge) calc(var(--tab-radius) - 0.25px),
-		var(--tab-fill) calc(var(--tab-radius) + 0.25px)
-	);
-	block-size: var(--tab-radius);
-	content: "";
-	inline-size: var(--tab-radius);
-	inset-block-end: 0;
-	pointer-events: none;
-	position: absolute;
+.band[data-focused] .tab[data-active]::before,
+.band .tab[data-active]:is(.tab ~ .tab, :has(~ .tab))::before {
+	border-inline: var(--tab-line) solid var(--tab-edge);
 }
 
-.tab[data-active]::before {
-	--curve-center: 0;
-	inset-inline-end: 100%;
+.band[data-focused] .tab[data-active]::before {
+	border-block-start-color: var(--semantic-color-background-fill-selected);
 }
 
-.tab[data-active]::after {
-	--curve-center: 100%;
-	inset-inline-start: 100%;
+/* The first tab's start lies on the group's edge, its divider there already: no line of its own. */
+.band .tab[data-active]:not(.tab ~ .tab)::before {
+	border-inline-start: 0;
 }
 
-/* The curves mirror in a right-to-left page. */
-.tab[data-active]:dir(rtl)::before {
-	--curve-center: 100%;
-}
-
-.tab[data-active]:dir(rtl)::after {
-	--curve-center: 0;
-}
-
-/* Elanor's tab as the tab's press area: its icon and title, no underline, the tab's colour. */
+/* Elanor's tab as the tab's press area: its icon and title, no underline, the tab's colour. The first tab's content
+   (its icon, else its title) starts where the pane's view does (`--pane-inset`, pane-splits.module.css), and every tab
+   keeps the same start; a tab without a dot or × keeps the same room at its end. */
 .tabButton {
 	align-items: center;
 	align-self: stretch;
@@ -165,29 +128,30 @@
 	display: flex;
 	font: var(--semantic-typography-ui-secondary);
 	gap: var(--semantic-dimension-space-gap-small);
+	/* Elanor's focused tab steps out by a margin; this one keeps its place. */
+	margin-inline: 0;
 	min-inline-size: 0;
 	padding-block: 0;
-	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--pane-inset) var(--semantic-dimension-space-padding-x-small);
 }
 
-.tab:not(:has(.close)) .tabButton {
-	padding-inline-end: var(--semantic-dimension-space-padding-large);
+.tabButton:last-child {
+	padding-inline-end: var(--pane-inset);
 }
 
 .tabButton::after {
 	content: none;
 }
 
+/* The ring goes round the whole tab, its × too, inside it (the scroller would clip one drawn outside) and inside the
+   frame of the tab in use, which is painted over the tab's own outline. */
 .tabButton:focus-visible {
-	border-radius: var(--tab-radius) var(--tab-radius) 0 0;
-	margin-inline: 0;
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-ring));
-	padding-inline: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-small);
+	outline: none;
 }
 
-.tab:not(:has(.close)) .tabButton:focus-visible {
-	padding-inline-end: var(--semantic-dimension-space-padding-large);
+.tab:has(> .tabButton:focus-visible) {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: calc(-1 * (var(--semantic-dimension-border-width-focus-ring) + var(--tab-line)));
 }
 
 .icon {
@@ -217,10 +181,65 @@
 	font-style: italic;
 }
 
+/* "New" in a tab or chip whose pane is new to the person, for assistive technology only: its dot is decorative. */
+.unseenLabel {
+	block-size: 1px;
+	clip-path: inset(50%);
+	inline-size: 1px;
+	overflow: hidden;
+	position: absolute;
+	white-space: nowrap;
+}
+
+/* A new pane's dot (also on a phone's chip, `pane-chips.tsx`). */
+.unseen {
+	background: var(--semantic-color-icon-information);
+	block-size: var(--semantic-dimension-size-xx-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	flex: none;
+	inline-size: var(--semantic-dimension-size-xx-small);
+}
+
+/* The tab's end: its dot and its ×, side by side on touch; a tab with a dot and no × keeps the title's room after
+   it. */
+.trail {
+	align-items: center;
+	display: flex;
+	flex: none;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline-end: var(--semantic-dimension-space-padding-x-small);
+}
+
+.trail:not(:has(.close)) {
+	margin-inline-end: var(--pane-inset);
+}
+
 .close {
 	color: inherit;
 	flex: none;
-	margin-inline-end: var(--semantic-dimension-space-padding-x-small);
+}
+
+/* Where a pointer can hover, the dot and the × share one place, as an editor's mark of a changed file: a tab with a
+   dot shows it until hovered or focused, a tab without one its × on the tab in use only; a hidden × takes no press,
+   and its place stays, so nothing moves. */
+@media (hover: hover) {
+	.trail {
+		display: grid;
+		place-items: center;
+	}
+
+	.trail > * {
+		grid-area: 1 / 1;
+	}
+
+	.tab:not(:hover, :focus-within):is(:not([data-active]), :has(.unseen)) .close {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.tab:is(:hover, :focus-within) .trail:has(.close) > .unseen {
+		opacity: 0;
+	}
 }
 
 /* Where a tab dragged over the band will go: a line between two tabs, neutral (what a drag would do is no accent). */
@@ -239,7 +258,7 @@
 	align-self: center;
 	display: flex;
 	flex: none;
-	margin-inline-end: auto;
+	margin-inline: var(--semantic-dimension-space-padding-x-small) auto;
 }
 
 .more,
@@ -256,41 +275,35 @@
 	margin-inline: var(--semantic-dimension-space-padding-x-small);
 }
 
-.unseen {
-	background: var(--semantic-color-icon-information);
-	block-size: var(--semantic-dimension-size-xx-small);
-	border-radius: var(--semantic-dimension-radius-full);
-	flex: none;
-	inline-size: var(--semantic-dimension-size-xx-small);
-}
-
-.tab > .unseen:last-child {
-	margin-inline-end: var(--semantic-dimension-space-padding-small);
-}
-
-/* The line is Elanor's subtle divider by default, so the tab in use of a group without the focus is only faintly
-   outlined; for a person who asks for more contrast (the system's setting, macOS's Increase contrast) it takes the
-   strength of a boundary that must be seen. */
+/* For a person who asks for more contrast, the foot's hairline takes the strength of a boundary that must be seen. */
 @media (prefers-contrast: more) {
 	.band {
 		--tab-edge: var(--semantic-color-border-primary);
 	}
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.tab {
-		transition: none;
-	}
-}
-
-/* Forced colours paint every border in the system's colour, a transparent one too, and drop the curves (a gradient):
-   the other tabs' edges take the page's colour, the tab in use's the selection's. */
+/* Forced colours drop the fills, which alone mark the tab in use of a group without the focus: there its top line is
+   painted too, in the system's text colour, the focused group's frame in its selection colour; the dot keeps the
+   text's colour. */
 @media (forced-colors: active) {
-	.tab:not([data-active]) {
-		border-color: Canvas;
+	.tab[data-active]::before,
+	.unseen {
+		forced-color-adjust: none;
 	}
 
-	.tab[data-active] {
+	.unseen {
+		background: CanvasText;
+	}
+
+	.band:not([data-focused]) .tab[data-active]::before {
+		border-block-start-color: CanvasText;
+	}
+
+	.band[data-focused] .tab[data-active]::before {
 		border-color: Highlight;
+	}
+
+	.tab:has(> .tabButton:focus-visible) {
+		outline-color: Highlight;
 	}
 }

@@ -1,15 +1,16 @@
 // A tab group's band from 48rem (`pane-splits.tsx`): Elanor's tabs, one per pane, a group of one pane too, drawn as a
 // code editor's view tabs (the look in `tab-bar.module.css`). Each tab is its pane's icon (`Pane.Icon`, if it has one),
 // its title (in italics while the group's pending tab, `PaneGroup.pending`: a double-click keeps it, `onKeep`), its dot
-// while unseen (`Pane.unseen`) and its × (Elanor's icon button) where the person may close it; the tab in use is the
-// one the group shows. A press on a tab shows its pane and makes it the focus (also a press on the tab in use of a
-// group not focused); a tab is dragged to reorder, move or split (its drag begins here), and a tab dropped on the band
-// joins the group at the insertion mark. Closing: the ×, a middle click, the tab's context menu, or the band's ⋯
-// (Elanor's menu, the same items for the tab in use, reachable by keyboard and touch): Close, and with more than one
-// tab Close others, Close to the right, Close all. A band wider than its group scrolls, with "+n" listing the tabs out
-// of sight (Elanor's menu) to show one. Right after the tabs, kept in sight however many there are, what the host shows
-// at the group's end (`PaneLayoutProps.groupEnd`: a "+" adding a view). Closing asks the host (`onClose`), which closes
-// them and moves the history; the menus close when the page traverses (`usePopup`).
+// while unseen (`Pane.unseen`, "New" for those who listen) and its × (Elanor's icon button) where the person may close
+// it, the dot and × at its end (in one place where a pointer hovers, side by side on touch: `tab-bar.module.css`); the
+// tab in use is the one the group shows. A press on a tab shows its pane and makes it the focus (also a press on the
+// tab in use of a group not focused); a tab is dragged to reorder, move or split (its drag begins here), and a tab
+// dropped on the band joins the group at the insertion mark. Closing: the ×, a middle click, the tab's context menu, or
+// the band's ⋯ (Elanor's menu, the same items for the tab in use, reachable by keyboard and touch): Close, and with
+// more than one tab Close others, Close to the right, Close all. A band wider than its group scrolls, with "+n" listing
+// the tabs out of sight (Elanor's menu) to show one. Right after the tabs, kept in sight however many there are, what
+// the host shows at the group's end (`PaneLayoutProps.groupEnd`: a "+" adding a view). Closing asks the host
+// (`onClose`), which closes them and moves the history; the menus close when the page traverses (`usePopup`).
 
 import { Button, IconButton, Tabs } from "@earendil-works/elanor-react";
 import {
@@ -41,7 +42,7 @@ export type TabBarProps = {
 	readonly panes: ReadonlyMap<PaneId, Pane>;
 	/** The tab in use as drawn: the group's active one where the host lists it, else its first listed tab. */
 	readonly inUse: PaneId | undefined;
-	/** Whether the layout's focused pane is in this group: only then the tab in use reads at full strength. */
+	/** Whether the layout's focused pane is in this group: only then the tab in use is framed in blue, its title full. */
 	readonly focused: boolean;
 	/** Where a tab dragged over this band would drop (before that tab; `null`: after the last), shown as a mark. */
 	readonly insertBefore: PaneId | null | undefined;
@@ -188,17 +189,22 @@ function PaneTab({
 					<span className={styles.title} data-pane-title="">
 						{tab.title}
 					</span>
+					<UnseenLabel pane={tab} />
 				</Tabs.Tab>
-				<Unseen pane={tab} />
-				{tab.closable ? (
-					<IconButton
-						aria-label={t("close", tab.title)}
-						className={styles.close}
-						data-pane-close={pane}
-						onClick={() => onClose([pane])}
-					>
-						<CloseIcon />
-					</IconButton>
+				{tab.closable || tab.unseen === true ? (
+					<span className={styles.trail}>
+						<Unseen pane={tab} />
+						{tab.closable ? (
+							<IconButton
+								aria-label={t("close", tab.title)}
+								className={styles.close}
+								data-pane-close={pane}
+								onClick={() => onClose([pane])}
+							>
+								<CloseIcon />
+							</IconButton>
+						) : null}
+					</span>
 				) : null}
 			</ContextMenu.Trigger>
 			<ContextMenu.Portal>
@@ -227,11 +233,17 @@ function PaneIcon({ pane }: { readonly pane: Pane }) {
 	);
 }
 
-/** A pane's dot while it is new to the person, named for those who listen (no dot otherwise). */
+/** A pane's dot while it is new to the person (no dot otherwise); decorative: `UnseenLabel` in its tab says it. */
 export function Unseen({ pane }: { readonly pane: Pane }) {
+	if (pane.unseen !== true) return null;
+	return <span aria-hidden="true" className={styles.unseen} data-pane-unseen={pane.pane} />;
+}
+
+/** "New" after a tab's or chip's title while its pane is new to the person, for those who listen only. */
+export function UnseenLabel({ pane }: { readonly pane: Pane }) {
 	const { t } = useMessages(messages);
 	if (pane.unseen !== true) return null;
-	return <span aria-label={t("unseen")} className={styles.unseen} data-pane-unseen={pane.pane} role="img" />;
+	return <span className={styles.unseenLabel}>, {t("unseen")}</span>;
 }
 
 /** The band's ⋯ at its end: `closeItems` for the tab in use (`pane`). */

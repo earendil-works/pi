@@ -76,8 +76,8 @@
 	}
 }
 
-/* `--pane-inset`: where a group's content starts inside its edges, its band's first tab first; a view in its pane lines
-   up with it by reading the property (the coding app's views). */
+/* `--pane-inset`: where a group's content starts inside its edges, its band's first tab's content (its icon, else its
+   title) first; a view in its pane lines up with it by reading the property (the coding app's views). */
 .group {
 	--pane-inset: var(--semantic-dimension-space-padding-x-large);
 

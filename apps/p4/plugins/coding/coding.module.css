@@ -19,9 +19,10 @@
 	--rail-end: var(--semantic-dimension-space-padding-medium);
 	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
 	gap: 0;
-	/* Its first row (New) on one line with a session's tabs: the band's step above its tabs (layout's
-	 * tab-bar.module.css, x-small) above the row too, both a control's height under it. */
-	padding-block: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-x-large);
+	/* Its first row (the search field, a medium control, in a row padded for its focus halo) on one line with a
+	 * session's band of tabs (layout's tab-bar.module.css: a large control's height less x-small): the row's own
+	 * padding puts the field within a pixel of the band's centre. */
+	padding-block: 0 var(--semantic-dimension-space-padding-x-large);
 	padding-inline: 0;
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
@@ -257,13 +258,13 @@
 	min-block-size: 0;
 }
 
-/* The header of a frame another app places (session-header.tsx), on the page's canvas as its area's bands of tabs right
- * below it (layout's tab-bar.module.css), whose foot's hairline parts both from the content. The padding is split above
- * and below, so the tabs keep their place. */
+/* The header of a frame another app places (session-header.tsx), on the page's canvas above its area's bands of tabs
+ * (layout's tab-bar.module.css: a step off it, `surface`), whose foot's hairline parts them from the content. The
+ * padding is split above and below, so the tabs keep their place. */
 .frameHead {
 	padding-block: var(--desktop-head-padding);
-	padding-inline: calc(var(--semantic-dimension-radius-large) + var(--semantic-dimension-space-padding-large))
-		var(--semantic-dimension-space-padding-x-large);
+	/* The start of the tabs' content below (the grid's `--pane-inset`, which isn't set outside a group). */
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
 }
 
 .frameHead > * {
@@ -385,8 +386,10 @@
 	max-inline-size: 50%;
 }
 
-/* The drawer's title: for assistive technology only, the rail's header row names what it shows. */
-.drawerTitle {
+/* The drawer's title, and "New" in a chip of a view new to the person (its dot is decorative): for assistive
+ * technology only, the rail's header row names what the drawer shows. */
+.drawerTitle,
+.unseenLabel {
 	position: absolute;
 	inline-size: 1px;
 	block-size: 1px;
@@ -425,8 +428,8 @@
 }
 
 /* A view of the area (a side entry, a thing) filling its pane, which scrolls it. In the pane grid its content starts
- * where its pane's tabs do (the grid's `--pane-inset`); under a phone's strip, outside any grid, the frame is inset
- * already. */
+ * where its pane's first tab's content does (its icon, else its title: the grid's `--pane-inset`); under a phone's
+ * strip, outside any grid, the frame is inset already. */
 .areaView {
 	display: flex;
 	flex-direction: column;
