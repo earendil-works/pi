@@ -1024,7 +1024,9 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
     every other field, its cause and an aggregate's entries are read as own data fields, never running an accessor; what
     is not JSON is left out), its causes copied alike, read only by the walk. Cause chains are walked without recursion,
     a loop or a shared cause once; neither copying nor formatting ever throws (an error it cannot read becomes one that
-    says so). An error Chord made without a stack or a cause is inert as it is.
+    says so). An error Chord made without a stack or a cause is inert as it is. A thrown value that is no error is kept
+    as itself when primitive, else as its JSON data, with no prototype where it had none (so a message read from the
+    copy names it as one read from the original would: "[an unprintable object]").
   An attempt's first dependency check keeps its cause only while its park lasts. What a parked or broken attempt shows
   of a dependency's failure is such a copy, never the dependency's error: its cause is compared by value, so it keeps
   the first of failures alike, which would be the first retired provider's. Errors that describe a state ("waiting for

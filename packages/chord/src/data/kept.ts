@@ -44,8 +44,8 @@ function formatChain(error: Error): void {
  * (ChordError, PluginError, or the built-in error class `error` derives from), its name, message and stack as text, a
  * ChordError's or PluginError's code, reason and details, its other own enumerable data fields as JSON data (an
  * accessor or what is not JSON is left out), and its causes copied alike (read once each, by the walk: shared and
- * looping ones once, no recursion). A value that is no error: itself when primitive, else its JSON data. A copy, or an
- * error Chord made inert (`stackless` without a cause), is kept as it is.
+ * looping ones once, no recursion). A value that is no error: itself when primitive, else its JSON data (without a
+ * prototype where it had none). A copy, or an error Chord made inert (`stackless` without a cause), is kept as it is.
  */
 export function keptError<E extends ChordError | PluginError>(error: E): E;
 export function keptError(error: Error): Error;
@@ -209,14 +209,23 @@ function builtinOf(error: Error): new (message: string) => Error {
 	return Error;
 }
 
-/** `value` as kept data: a primitive as it is, an object as its JSON data; `undefined` for what has none. */
+/**
+ * `value` as kept data: a primitive as it is, an object as its JSON data, with no prototype where it had none (what it
+ * is shows in the copy: `String` reads no such object, `thrownMessage` names it by its type); `undefined` for what has
+ * none.
+ */
 function keptValue(value: unknown): unknown {
 	if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean")
 		return value;
 	if (typeof value !== "object") return undefined;
 	try {
 		const text = JSON.stringify(value);
-		return text === undefined ? undefined : JSON.parse(text);
+		if (text === undefined) return undefined;
+		const copy: unknown = JSON.parse(text);
+		// A plugin's value (a trust boundary): a proxy's trap that throws here is the catch's, as its JSON's is.
+		return Object.getPrototypeOf(value) === null && copy !== null && typeof copy === "object" && !Array.isArray(copy)
+			? Object.assign(Object.create(null), copy)
+			: copy;
 	} catch {
 		// Not JSON (a loop, a BigInt, a throwing toJSON): nothing of it is kept.
 		return undefined;

@@ -184,7 +184,7 @@ export function forbidden(message: string, details?: JsonValue): Extract<ChordEr
 /** `error` itself when it is a ChordError, otherwise an `unavailable` error naming `label`, with `error` as cause. */
 export function asChordError(error: unknown, label: string): ChordError {
 	if (isChordError(error)) return error;
-	const message = error instanceof Error ? error.message : String(error);
+	const message = thrownMessage(error);
 	return new ChordError({ code: "unavailable", message: `${label}: ${message}` }, { cause: error });
 }
 

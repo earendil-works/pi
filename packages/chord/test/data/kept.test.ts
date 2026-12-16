@@ -203,4 +203,13 @@ describe("keptError: an inert copy for a store", () => {
 		expect([keptError("down"), keptError(undefined), copy]).toEqual(["down", undefined, { n: 1 }]);
 		expect(copy).not.toBe(data);
 	});
+
+	it("keeps a thrown object with no prototype without one, its data fields copied", () => {
+		const thrown = Object.assign(Object.create(null) as Record<string, unknown>, { code: 7, f: () => 1 });
+		const copy = keptError(thrown) as Record<string, unknown>;
+		expect(copy).not.toBe(thrown);
+		expect(Object.getPrototypeOf(copy)).toBe(null);
+		expect({ ...copy }).toEqual({ code: 7 });
+		expect(() => String(copy)).toThrow(TypeError);
+	});
 });
