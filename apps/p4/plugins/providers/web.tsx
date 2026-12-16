@@ -3,7 +3,8 @@
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Components, componentOf, interfaceHeading, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV5 } from "./contract.ts";
+import { compatibleMake } from "./compatible-make.tsx";
+import { BUILT_IN_MODEL_PROVIDERS, CompatibleKind, ModelProviderV5 } from "./contract.ts";
 import {
 	ModelChoices,
 	ModelCommands,
@@ -48,9 +49,20 @@ export default defineFacet((_host, self) => {
 			configuration: true,
 			make: { component: signInMake(flow, name) },
 			status: { component: ModelProviderStatus, read: STATUS_READ },
-			settings: { component: modelProviderSettings(flow), read: SETTINGS_READ },
+			settings: { component: modelProviderSettings(flow, false), read: SETTINGS_READ },
 		});
 	}
+	// A compatible endpoint: made with its address, API and key; its configuration as the built-in kinds'.
+	const compatibleFlow = flowOf(CompatibleKind);
+	thingPage(self, CompatibleKind, {
+		title: messages.message("compatibleName"),
+		icon: KeyIcon,
+		views: [],
+		configuration: true,
+		make: { component: compatibleMake(compatibleFlow) },
+		status: { component: ModelProviderStatus, read: STATUS_READ },
+		settings: { component: modelProviderSettings(compatibleFlow, true), read: SETTINGS_READ },
+	});
 	self.contribute(Components, [
 		componentOf(ModelPicker, ModelPickerView),
 		componentOf(ModelsRow, ModelsRowView),

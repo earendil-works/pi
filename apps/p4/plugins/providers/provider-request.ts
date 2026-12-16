@@ -14,7 +14,7 @@ import {
 	type ThingId,
 } from "@earendil-works/p4/v1";
 import { parseConfigValue, resolveTemplate, variablesOf } from "./config-value.ts";
-import type { KeyProblem, RequestAuth } from "./contract.ts";
+import { type KeyProblem, problemMessage, type RequestAuth } from "./contract.ts";
 import { runKeyCommand } from "./key-commands.ts";
 import { messages } from "./messages.ts";
 import type { ProviderVariables, StoredHeader } from "./own.server.ts";
@@ -136,17 +136,8 @@ export function withConfiguredAuth(
 
 /** The refusal of a request whose key or header met `problem`: value-free. */
 export function problemRefusal(thing: ThingId, problem: KeyProblem): PluginError {
-	const names = problem.variables.map((name) => `$${name}`).join(", ");
-	if (problem.kind === "stopped") return refusal("key-stopped", thing, messages.message("keyStopped"));
-	if (problem.in === "key") {
-		return problem.kind === "missing"
-			? refusal("key-missing", thing, messages.message("keyMissing", names))
-			: refusal("key-failed", thing, messages.message("keyFailed"));
-	}
-	const header = problem.header ?? "";
-	return problem.kind === "missing"
-		? refusal("key-missing", thing, messages.message("headerMissing", header, names))
-		: refusal("key-failed", thing, messages.message("headerFailed", header));
+	const code = problem.kind === "stopped" ? "key-stopped" : problem.kind === "missing" ? "key-missing" : "key-failed";
+	return refusal(code, thing, problemMessage(problem));
 }
 
 /** A refusal of model provider `thing`'s request, coded `pi.providers.<code>`, its text `message`. */

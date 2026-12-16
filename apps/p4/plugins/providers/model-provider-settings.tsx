@@ -1,6 +1,8 @@
-// A built-in model provider kind's Settings part: its models, their last refresh, its status, Refresh, Sign in again,
-// and its prompt cache settings (shown where its models have prompt cache tiers). Refresh, Sign in again and the
-// prompt cache settings' changes only with Manage, never where the part is shown read-only. "Models 16 ›" with its sheet
+// A configurable model provider kind's Settings part (a built-in kind's, the compatible kind's): its models, their
+// last refresh, its status, Refresh, Sign in again, its prompt cache settings (shown where its models have prompt cache
+// tiers) and, with Configure, its configuration (`config-sheets.tsx`). Refresh, Sign in again and the prompt cache
+// settings' changes only with Manage, never where the part is shown read-only; the configuration read only also for a
+// kept provider (its file's). The status line says what the last request met resolving its key or a header. "Models 16 ›" with its sheet
 // (`ModelsRow`) and "Models last refreshed" with Refresh (`ModelsRefreshedRow`) are also any model provider kind's
 // (`/v1/web/providers`).
 
@@ -16,11 +18,13 @@ import {
 	useMessages,
 	useMessageText,
 	useSheet,
+	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import { type ComponentType, useMemo, useState } from "react";
-import type { ModelInfo } from "./contract.ts";
+import { ConfigRows } from "./config-sheets.tsx";
+import { type CompatibleKind, type ModelInfo, problemMessage } from "./contract.ts";
 import type { ModelsRefreshedRowProps, ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
@@ -40,51 +44,84 @@ const MODELS_SHEET = "models";
  */
 export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt", "promptCache"] as const;
 
-/** The status line shows its sign-in status and how it signed in. */
-export const STATUS_READ = ["info"] as const;
+/** The status line shows its sign-in status and how it signed in, and the last request's problem. */
+export const STATUS_READ = ["info", "problem"] as const;
 
-/** The Settings part of the model provider kind whose flow is `flow` (its kind's name). */
+/** A configurable model provider kind: a built-in kind, or the compatible kind. */
+type ConfigurableKind = BuiltInModelProvider | typeof CompatibleKind;
+
+/** The Settings part of the configurable kind whose flow is `flow` (its kind's name); `compatible`: the compatible kind. */
 export function modelProviderSettings(
 	flow: FlowName,
-): ComponentType<ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>> {
-	return function Settings({ thing, held, readOnly }) {
-		return <ModelProviderSettings flow={flow} held={held} readOnly={readOnly} thing={thing} />;
+	compatible: boolean,
+): ComponentType<ThingSettingsProps<ConfigurableKind, typeof SETTINGS_READ>> {
+	return function Settings({ thing, held, readOnly, kept }) {
+		return (
+			<ModelProviderSettings
+				compatible={compatible}
+				flow={flow}
+				held={held}
+				readOnly={readOnly || kept !== null}
+				thing={thing}
+				writeOff={readOnly}
+			/>
+		);
 	};
 }
 
-/** The status line under a model provider's name: signed in and how, or that it needs signing in again. */
-export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelProvider, typeof STATUS_READ>) {
+/**
+ * The status line under a model provider's name: signed in and how, or that it needs signing in again; under it what
+ * the last request met resolving its key or a header.
+ */
+export function ModelProviderStatus({ held }: ThingSettingsProps<ConfigurableKind, typeof STATUS_READ>) {
 	const { t } = useMessages(messages);
-	const { info } = held.data;
+	const text = useMessageText();
+	const { info, problem } = held.data;
 	const status =
 		info.status === "signInAgain"
 			? t("signInAgain")
 			: t("signedInHow", t(info.method === "oauth" ? "methodSubscription" : "methodApiKey"));
 	return (
-		<Text data-providers-status={info.status}>
-			<span className={styles.dot} data-ok={info.status === "signedIn" ? "" : undefined} />
-			{status}
-		</Text>
+		<Stack gap="xxSmall">
+			<Text data-providers-status={info.status}>
+				<span className={styles.dot} data-ok={info.status === "signedIn" ? "" : undefined} />
+				{status}
+			</Text>
+			{problem === null ? null : (
+				<Text className={styles.error} data-providers-problem={problem.kind}>
+					{text(problemMessage(problem))}
+				</Text>
+			)}
+		</Stack>
 	);
 }
 
-/** The Settings part: see the file's head. */
+/**
+ * The Settings part: see the file's head. `readOnly`: its configuration shown only (a kept provider's, or the part
+ * shown read only); `writeOff`: nothing changed from here at all (the part shown read only).
+ */
 function ModelProviderSettings({
 	flow,
+	compatible,
 	thing,
 	held,
 	readOnly,
+	writeOff,
 }: {
 	readonly flow: FlowName;
-	readonly thing: ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>["thing"];
-	readonly held: ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>["held"];
+	readonly compatible: boolean;
+	readonly thing: ThingSettingsProps<ConfigurableKind, typeof SETTINGS_READ>["thing"];
+	readonly held: ThingSettingsProps<ConfigurableKind, typeof SETTINGS_READ>["held"];
 	readonly readOnly: boolean;
+	readonly writeOff: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const { info, models, modelsRefreshedAt: refreshed } = held.data;
 	const text = useMessageText();
 	const action = useAction(held);
-	const manage = readOnly ? undefined : held.can.manage;
+	const manage = writeOff ? undefined : held.can.manage;
+	const config = useWatch(held.can.configure?.config);
+	const configure = readOnly ? undefined : held.can.configure;
 	const again = manage?.signInAgain;
 	// Its own action: a refresh out never makes Sign in again busy, nor the other way round.
 	const refreshing = useAction(manage);
@@ -120,6 +157,7 @@ function ModelProviderSettings({
 			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
 			<PromptCacheSettingsView promptCache={held.data.promptCache} provider={thing} set={manage?.setPromptCache} />
 			<ErrorLine text={refreshing.error} />
+			{config === undefined ? null : <ConfigRows compatible={compatible} config={config} configure={configure} />}
 		</Stack>
 	);
 }

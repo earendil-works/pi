@@ -2465,7 +2465,13 @@ key, which a local server takes whatever it is) and adds its models in Settings:
 that inherits the connection keeps the key (no route change). Its key is plain key auth (no refresh); its requests go
 through pi-ai's lazy request code of the model's API (`/v1/worker`'s `openAICompletionsApi`, `openAIResponsesApi`,
 `anthropicMessagesApi`, `googleGenerativeAIApi`, `mistralConversationsApi`), as does a built-in kind's custom model on
-one of those APIs its provider doesn't stream. `signInAgain` signs in for the configuration's address now.
+one of those APIs its provider doesn't stream. `signInAgain` signs in for the configuration's address now. On the page
+a person makes one with its address, API and key (`compatible-make.tsx`, the name proposed from the address's host).
+**A configurable provider's Settings** (`model-provider-settings.tsx`, `config-sheets.tsx`) show Configure its address
+(and a compatible endpoint's API), its headers (a plain one's value, an owner's variables or command, a file's "Set"),
+the Bearer header and Edit as JSON (pi's entry less the key and the provider's headers, checked as typed, saved at the
+revision it opened at), each in a sheet of its own; a kept provider's are read only. The status line says the last
+request's `problem`.
 **Owners' key values** (`ProviderKeys`, the plugin's own remote, owners only, `admitOwner`): `setKey({ provider, value,
 revision })` sets a provider's key to a `"$NAME"`/`"!command"` value (replacing a stored credential: one key per
 provider), `setHeader({ provider, name, value, revision })` a header to one (`null` removes it; the key stays), each

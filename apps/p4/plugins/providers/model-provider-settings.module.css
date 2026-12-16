@@ -36,3 +36,12 @@
 	white-space: nowrap;
 	color: var(--semantic-color-text-secondary);
 }
+
+/* The JSON editor: its field as wide as its sheet, its text in the code font. */
+.json {
+	inline-size: 100%;
+}
+
+.json textarea {
+	font: var(--semantic-typography-code-secondary);
+}

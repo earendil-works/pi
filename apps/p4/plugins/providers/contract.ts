@@ -12,6 +12,7 @@ import {
 	int,
 	listOf,
 	lit,
+	type MessageData,
 	MessageSchema,
 	map,
 	method,
@@ -106,6 +107,19 @@ export const KeyProblem = obj({
 
 /** What went wrong when a request resolved a provider's key or one of its headers (see `KeyProblem`). */
 export type KeyProblem = Static<typeof KeyProblem>;
+
+/** What `problem` says to people and agents, value-free: the variables it misses by name, never a value or a command. */
+export function problemMessage(problem: KeyProblem): MessageData {
+	const names = problem.variables.map((name) => `$${name}`).join(", ");
+	if (problem.kind === "stopped") return messages.message("keyStopped");
+	if (problem.in === "key") {
+		return problem.kind === "missing" ? messages.message("keyMissing", names) : messages.message("keyFailed");
+	}
+	const header = problem.header ?? "";
+	return problem.kind === "missing"
+		? messages.message("headerMissing", header, names)
+		: messages.message("headerFailed", header);
+}
 
 /**
  * What went wrong when the last request resolved a provider's key or one of its headers (`KeyProblem`; in memory, never
