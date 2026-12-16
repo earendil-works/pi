@@ -2,16 +2,20 @@
 // live row of a kind whose things run something and whose fact isn't set (an older thing, a change a crash cut) is
 // handed to the kind's `recover`; settled rows are never read, so a kinds change after the pass reads none; a row whose
 // recovery fails stays as it is and the pass goes on. An archived row waits for its restore (also across a reopening
-// while archived), which asks the pass again.
+// while archived), which asks a pass over the kinds of the rows it brings back still to settle, none when there are
+// none.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, it } from "node:test";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	type KindName,
 	method,
 	obj,
+	type P4Principal,
 	plugin,
 	type Source,
 	str,
@@ -23,7 +27,7 @@ import {
 import { ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { RUNS_PASS_ROWS } from "../../src/things/runs-pass.ts";
+import { type PassOver, RUNS_PASS_ROWS, RunsPass } from "../../src/things/runs-pass.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { TestArea } from "./kinds.ts";
@@ -44,34 +48,43 @@ const Server = testNames.thing("passed-server", {
 	ticks: { use: { label: label("use"), gives: ["ping"], atLeast: viewer } },
 });
 
+/** A second kind whose things run a URL: what a pass over only the server kind leaves alone. */
+const Other = testNames.thing("passed-other", {
+	version: 1,
+	input: obj({ url: str() }),
+	methods: { ping: method(undefined, str()) },
+	ticks: { use: { label: label("use"), gives: ["ping"], atLeast: viewer } },
+});
+
 /** The things `recover` was handed, in order; `failing`: the one it refuses. */
 const RECOVERED: ThingId[] = [];
 let failing: ThingId | undefined;
 
-/** The server kind's plugin: `recover` marks and settles a thing at its input's URL (as an owner's store would). */
+/** The kinds' policy part: `recover` marks and settles a thing at its input's URL (as an owner's store would). */
+const POLICY = {
+	restrict: {
+		runs: {
+			prepared: obj({ url: str() }),
+			prepare: async ({ url }: { url: string }) => ({ url }),
+			runsOf: ({ url }: { url: string }) => ({ kind: "url", url }) as const,
+			recover: async (thing: ThingId, ctx: Ctx<P4Principal>) => {
+				RECOVERED.push(thing);
+				if (thing === failing) throw new Error("the document can't be read");
+				const things = await ctx.get(Things, {});
+				const { token } = await things.markRuns({ thing }, ctx);
+				await things.settleRuns({ thing, token, current: { kind: "known", runs: URL_A } }, ctx);
+			},
+		},
+	},
+};
+
+/** The kinds' plugin. */
 const SERVER = {
 	name: "p4-test-passed-server",
-	facet: defineFacet((host) =>
-		thingServer(host, Server, {
-			policy: {
-				restrict: {
-					runs: {
-						prepared: obj({ url: str() }),
-						prepare: async ({ url }) => ({ url }),
-						runsOf: ({ url }) => ({ kind: "url", url }),
-						recover: async (thing, ctx) => {
-							RECOVERED.push(thing);
-							if (thing === failing) throw new Error("the document can't be read");
-							const things = await ctx.get(Things, {});
-							const { token } = await things.markRuns({ thing }, ctx);
-							await things.settleRuns({ thing, token, current: { kind: "known", runs: URL_A } }, ctx);
-						},
-					},
-				},
-			},
-			implement: () => ({ ping: async () => "pong" }),
-		}),
-	),
+	facet: defineFacet((host) => {
+		thingServer(host, Server, { policy: POLICY, implement: () => ({ ping: async () => "pong" }) });
+		thingServer(host, Other, { policy: POLICY, implement: () => ({ ping: async () => "pong" }) });
+	}),
 };
 
 const URL_A = { kind: "url", url: "https://a.test/" } as const;
@@ -189,6 +202,44 @@ describe("the activation pass", () => {
 		const blocks = await w.host.get(ThingBlocks, { thing, kind: Server.name }, context);
 		await until(blocks.judged, (j) => j.block === null, within("recovered once restored, while running", context));
 		assert.deepEqual(RECOVERED, [thing]);
+		blocks.release();
+	});
+
+	it("runs over only the kinds of the rows to settle a restore brings back, none for nothing to settle", async (t) => {
+		const passes: { readonly over: PassOver; readonly done: Promise<void> }[] = [];
+		const run = RunsPass.prototype.run;
+		t.mock.method(RunsPass.prototype, "run", function (this: RunsPass, over: PassOver, ctx: Ctx<P4Principal>) {
+			const done = run.call(this, over, ctx);
+			passes.push({ over, done });
+			return done;
+		});
+		w = await open();
+		const store = await w.host.get(ThingsStore, {}, context);
+		const things = await w.host.get(Things, {}, context);
+		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const area = async (name: string) =>
+			store.makeWorkspace({ kind: TestArea.name, workspace: pi, name, input: {}, by: BY }, context);
+		const [held, empty] = [await area("Held"), await area("Empty")];
+		const make = (kind: KindName, workspace: WorkspaceId) =>
+			store.make({ kind, name: "s", workspace, input: { url: URL_A.url }, by: BY }, context);
+		const [server, other] = [await make(Server.name, held), await make(Other.name, pi)];
+		// The pass as the store went live is over: what is marked from now on waits for a pass asked.
+		await Promise.all(passes.map(({ done }) => done));
+		await things.markRuns({ thing: server }, context);
+		await things.markRuns({ thing: other }, context);
+		for (const workspace of [held, empty])
+			await store.setArchived({ parent: pi, workspace, archived: true }, context);
+		await store.setArchived({ parent: pi, workspace: empty, archived: false }, context);
+		await store.setArchived({ parent: pi, workspace: held, archived: false }, context);
+		const blocks = await w.host.get(ThingBlocks, { thing: server, kind: Server.name }, context);
+		await until(blocks.judged, (j) => j.block === null, within("recovered once restored", context));
+		await Promise.all(passes.map(({ done }) => done));
+		assert.deepEqual(
+			passes.slice(1).map(({ over }) => (over.kind === "all" ? "all" : [...over.kinds])),
+			[[Server.name]],
+			"one pass, over the restored row's kind",
+		);
+		assert.deepEqual(RECOVERED, [server], "the other kind's row left to its own triggers");
 		blocks.release();
 	});
 

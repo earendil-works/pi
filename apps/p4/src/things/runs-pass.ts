@@ -1,10 +1,11 @@
 // The activation pass of what things run (target §4, "Policy"): for each registered kind whose things run something,
 // the live rows not settled yet (an older thing, never judged; a change a crash or an abort cut) are each handed to
 // the kind's own `recover` hook, which marks and settles it under its owner's line from its committed value (the
-// things layer imports no plugin). It runs as the store goes live, at each change of the kinds and at a restore's end,
-// as one routine of the store (a pass asked while one runs runs once more after it). Rows are paged by the index `pending_runs`, so settled ones are
-// never read; a row that fails is reported and the pass goes on (it stays closed, retried by the next pass and the
-// owner's next write).
+// things layer imports no plugin). It runs over every such kind as the store goes live, at each change of the kinds and
+// at a restore's end, and over the kinds a workspace's restore brought pending rows of, as one routine of the store
+// (asks while one runs fold into one more pass after it, over every kind any of them named). Rows are paged by the
+// index `pending_runs`, so settled ones are never read; a row that fails is reported and the pass goes on (it stays
+// closed, retried by the next pass and the owner's next write).
 
 import {
 	and,
@@ -29,6 +30,15 @@ export const RUNS_PASS_ROWS = thingsPlugin.id("runs-pass-rows");
 /** How many rows one read of the pass takes: a page size, not a bound (the pass reads every page). */
 const PASS_PAGE = 100;
 
+/** Which kinds a pass runs over: every registered kind whose things run something, or only these. */
+export type PassOver = { readonly kind: "all" } | { readonly kind: "kinds"; readonly kinds: ReadonlySet<KindName> };
+
+/** A pass over every kind. */
+export const EVERY_KIND: PassOver = { kind: "all" };
+
+/** No kind asked for (yet). */
+export const NO_KIND: PassOver = { kind: "kinds", kinds: new Set() };
+
 /** What the pass reads: the store's tables and a transaction on them, the registries now. */
 export type RunsPassSources = {
 	readonly t: Tables;
@@ -48,13 +58,19 @@ export class RunsPass {
 		this.#s = sources;
 	}
 
-	/** One pass under the routine's `ctx`: every registered kind whose things run something, until `ctx` ends. */
-	async run(ctx: Ctx<P4Principal>): Promise<void> {
+	/** One pass under the routine's `ctx` over the registered kinds `over` names whose things run something. */
+	async run(over: PassOver, ctx: Ctx<P4Principal>): Promise<void> {
 		for (const { value } of this.#s.kinds().values()) {
 			if (ctx.abortSignal?.aborted === true) return;
-			if (value.policy.restrict !== "runs") continue;
+			if (value.policy.restrict !== "runs" || (over.kind === "kinds" && !over.kinds.has(value.name))) continue;
 			for (const state of [UNJUDGED, CHANGING]) await this.#kind(value.name, state, ctx);
 		}
+	}
+
+	/** `a` and `b` asked together: one pass over every kind either names. */
+	static folded(a: PassOver, b: PassOver): PassOver {
+		if (a.kind === "all" || b.kind === "all") return EVERY_KIND;
+		return { kind: "kinds", kinds: new Set([...a.kinds, ...b.kinds]) };
 	}
 
 	/** Hands each live row of kind `kind` in state `state` to the kind's `recover`, page by page. */

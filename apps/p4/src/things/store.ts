@@ -138,7 +138,7 @@ import { ThingRestores } from "./restores.ts";
 import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
 import { RunsFacts } from "./runs-facts.ts";
-import { RunsPass } from "./runs-pass.ts";
+import { EVERY_KIND, NO_KIND, type PassOver, RunsPass } from "./runs-pass.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import {
@@ -155,6 +155,7 @@ import {
 	type Retired,
 	type Retiring,
 	Roles,
+	SET,
 	Switches,
 	type Tables,
 	ThingColumns,
@@ -682,10 +683,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			kinds: () => kinds.value,
 			hooks: () => hooks.value,
 		});
-		// The pass of what things run, one routine: its first call as the store goes live, then once per ask (folded).
+		// The pass of what things run, one routine: its first call as the store goes live, over every kind, then once per
+		// ask, over the kinds the asks named since the last pass began (folded).
+		let passOver: PassOver = EVERY_KIND;
 		const passAsked = self.writable(0);
-		const askPass = () => passAsked.set(passAsked.value + 1);
-		self.on(passAsked, (_asked, ctx) => runsPass.run(ctx));
+		const askPass = (over: PassOver) => {
+			passOver = RunsPass.folded(passOver, over);
+			passAsked.set(passAsked.value + 1);
+		};
+		self.on(passAsked, (_asked, ctx) => {
+			const over = passOver;
+			passOver = NO_KIND;
+			return runsPass.run(over, ctx);
+		});
 		self.onLive(async (ctx) => {
 			// Live first: what arrives while the store goes live (a reload, a job's wake) finds it live, never a gap.
 			live = ctx;
@@ -713,7 +723,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(seedAsked, async ({ value: asked }) => {
 			if (asked === 0 || live === undefined) return;
 			await seeding.all(live);
-			askPass();
+			askPass(EVERY_KIND);
 		});
 		// A plugin loaded, reloaded or removed: the summaries judged, the new kinds installed (ticks read anew, every
 		// view asked again, the World's views resolved again) and the policy with them, synchronously, so no other
@@ -838,10 +848,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				};
 				if (archived) return write((tx) => archive.archive(tx, args, permission, check(tx), kept), ctx);
 				const restored = write((tx, changes) => archive.restore(tx, args, permission, check(tx), changes), ctx);
-				// The rows a restore brings back were skipped by the pass while archived: what they run is settled now.
-				return restored.then((done) => {
-					if (live !== undefined) askPass();
-					return done;
+				// The rows a restore brings back were skipped by the pass while archived: what they run is settled now, by a
+				// pass over the kinds of those still to settle (none: no pass).
+				return restored.then(({ after, things }) => {
+					const kinds = new Set<KindName>();
+					for (const thing of things) {
+						const row = caches.things.get({ thing });
+						if (row !== undefined && row.runsState !== SET) kinds.add(row.kind);
+					}
+					if (live !== undefined && kinds.size > 0) askPass({ kind: "kinds", kinds });
+					return after;
 				});
 			},
 			moveWorkspace: ({ caller, ...args }, ctx) =>
@@ -894,7 +910,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// restored things run is settled.
 				if (live !== undefined) {
 					void seeding.afterRestore(live);
-					askPass();
+					askPass(EVERY_KIND);
 				}
 				return null;
 			},

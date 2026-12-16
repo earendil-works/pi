@@ -5931,8 +5931,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §3: a kind's one thing is made once its kind registers",
 		file: "src/things/store.ts",
-		find: "\t\t\tawait seeding.all(live);\n\t\t\taskPass();",
-		replace: "\t\t\taskPass();",
+		find: "\t\t\tawait seeding.all(live);\n\t\t\taskPass(EVERY_KIND);",
+		replace: "\t\t\taskPass(EVERY_KIND);",
 		tests: ["test/things/store.test.ts"],
 	},
 	{
@@ -6240,9 +6240,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a restore reads every line it needs before it writes",
 		file: "src/things/archive.ts",
-		find: "\t\tthis.#writeRestore(tx, await this.#restorePlan(tx, found));\n",
-		replace:
-			"\t\tthis.#writeRestore(tx, await this.#restorePlan(tx, found));\n\t\tawait this.#restorePlan(tx, found);\n",
+		find: "\t\tthis.#writeRestore(tx, plan);\n",
+		replace: "\t\tthis.#writeRestore(tx, plan);\n\t\tawait this.#restorePlan(tx, found);\n",
 		tests: ["test/things/archive.test.ts"],
 	},
 	{
@@ -8244,10 +8243,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "policy: a restore asks the pass for the rows it brings back",
 		file: "src/things/store.ts",
-		find: "\t\t\t\t\tif (live !== undefined) askPass();\n\t\t\t\t\treturn done;",
-		replace: "\t\t\t\t\treturn done;",
+		find: '\t\t\t\t\tif (live !== undefined && kinds.size > 0) askPass({ kind: "kinds", kinds });\n',
+		replace: "",
 		tests: ["test/things/runs-pass.test.ts"],
 		fails: "recovered once restored",
+	},
+	{
+		rule: "policy: a restore's pass runs over only the kinds of the rows it brings back to settle",
+		file: "src/things/store.ts",
+		find: '\t\t\t\t\tif (live !== undefined && kinds.size > 0) askPass({ kind: "kinds", kinds });\n',
+		replace: "\t\t\t\t\tif (live !== undefined) askPass(EVERY_KIND);\n",
+		tests: ["test/things/runs-pass.test.ts"],
+		fails: "one pass, over the restored row's kind",
 	},
 	{
 		rule: "policy: what a row runs is compared by value when judging it again",

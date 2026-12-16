@@ -373,7 +373,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 							() => {},
 							() => {},
 						)
-					: archives.restore(tx, { parent, workspace }, undefined, () => {}, changes),
+					: archives.restore(tx, { parent, workspace }, undefined, () => {}, changes).then(({ after }) => after),
 			context,
 		);
 		world.archivedChanged(changes.archivedUnder);

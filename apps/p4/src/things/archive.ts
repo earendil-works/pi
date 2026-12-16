@@ -49,6 +49,9 @@ export type ArchiveArgs = { readonly parent: WorkspaceId; readonly workspace: Wo
 /** Whether one is archived after the write. */
 export type ArchivedAfter = { readonly archived: boolean };
 
+/** A restore's answer (`after`) and the things it brought back (`things`: none for a workspace already live). */
+export type Restored = { readonly after: ArchivedAfter; readonly things: readonly ThingId[] };
+
 /**
  * What an archive found at its turn: the live subtree it takes; or a workspace archived already (nothing to do), with
  * its parent; or no such workspace.
@@ -173,15 +176,16 @@ export class ArchiveWrites {
 		permission: Permission | undefined,
 		check: CheckIn,
 		changes: Pick<Changes, "archivedUnder">,
-	): Promise<ArchivedAfter> {
+	): Promise<Restored> {
 		const found = await this.#restoring(tx, args);
 		check({ permission, structure: (asks) => restoreRefusal(asks.reads, args, found) });
-		if (found.kind !== "restore") return LIVE;
+		if (found.kind !== "restore") return NOTHING_RESTORED;
 		// The first workspace coming back changes the archive lists at and above the parent; those between were archived,
 		// so no list at them is open.
 		changes.archivedUnder.add(args.parent);
-		this.#writeRestore(tx, await this.#restorePlan(tx, found));
-		return LIVE;
+		const plan = await this.#restorePlan(tx, found);
+		this.#writeRestore(tx, plan);
+		return { after: LIVE, things: plan.things };
 	}
 
 	/**
@@ -368,6 +372,9 @@ const CLOCK = { clock: "archive" } as const;
 const NO_HOLDER = "" as WorkspaceId;
 const ARCHIVED: ArchivedAfter = { archived: true };
 const LIVE: ArchivedAfter = { archived: false };
+
+/** A restore of a workspace already live: nothing brought back. */
+const NOTHING_RESTORED: Restored = { after: LIVE, things: [] };
 const NO_ARCHIVE: Archiving = { kind: "none" };
 const NONE: Restoring = { kind: "none" };
 
