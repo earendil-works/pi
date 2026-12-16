@@ -852,6 +852,18 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						ctx,
 					);
 				},
+				ownerValues: ({ provider }, ctx) =>
+					self.tx(async (tx) => {
+						const row = await tx.get(rows, { provider });
+						if (row === undefined) throw noProvider(provider);
+						const { headers } = configIn(await tx.get(configs, { provider }), provider);
+						return {
+							...(row.keyFrom === "config-value" ? { key: row.keyValue } : {}),
+							headers: Object.fromEntries(
+								headers.filter(({ kind }) => kind === "config-value").map(({ name, value }) => [name, value]),
+							),
+						};
+					}, ctx),
 				create: (signIn, ctx) => selectSignIn({ kind: "create" }, signIn, ctx),
 				createConnected: async ({ signIn, connection }, ctx) => {
 					const checked = checkConfig({ kind: "compatible" }, connection, { kind: "app" });

@@ -2391,6 +2391,12 @@ that inherits the connection keeps the key (no route change). Its key is plain k
 through pi-ai's lazy request code of the model's API (`/v1/worker`'s `openAICompletionsApi`, `openAIResponsesApi`,
 `anthropicMessagesApi`, `googleGenerativeAIApi`, `mistralConversationsApi`), as does a built-in kind's custom model on
 one of those APIs its provider doesn't stream. `signInAgain` signs in for the configuration's address now.
+**Owners' key values** (`ProviderKeys`, the plugin's own remote, owners only, `admitOwner`): `setKey({ provider, value,
+revision })` sets a provider's key to a `"$NAME"`/`"!command"` value (replacing a stored credential: one key per
+provider), `setHeader({ provider, name, value, revision })` a header to one (`null` removes it; the key stays), each
+refused for a literal (a typed key is a sign-in's, a typed header a plain one) and when the configuration moved past
+`revision`; `values({ provider })` answers the owner's own texts for the form. Such a value is resolved on the server
+per request (`ModelProviderStore`'s key values, above).
 `retention` (`PromptCacheRetention`) is the pi-ai retention tier the agents' requests ask for, `short` or `long`; how
 long each lasts is the model's (pi-ai's `model.promptCache`, seconds per tier); what a request asking for it sends is
 pi-ai's, per API, also on a model without that tier. A request that asks for its own (a compaction's `none`) keeps it. `warm` has a session's worker keep a conversation's
@@ -2466,8 +2472,12 @@ worker the providers plugin's one interface-wide part gives a provider per held 
 code, registered under the thing's id (two model providers of one pi-ai provider are two providers; a `ModelChoice`'s
 `provider` names the thing), holding only the models in use, each fetched as its definition (`SessionModels.definition`,
 section 14) and given to the provider before the harness configures a conversation with it; the
-`pi__providers__model_provider` namespace's `models` tool; and `ready` (the session's models complete and the models in
-use defined). The part holds the interface at version 4: each request asks for its thing's `promptCache.retention`, and
+`pi__providers__model_provider` namespace's tools: `models`, and for the providers plugin's own kinds `config` (`{
+provider, model? }`: the configuration as Configure shows it, one model's values) and `configure` (`{ provider, change
+}`: one tagged change, `connection`, `header` (a plain value), `model` or `override`), both through `getThingWith(…,
+"configure")`, so only agents a person gave Admin; agents never set a key or a key value nor sign in; and `ready` (the
+session's models complete and the models in use defined). The part holds the interface at version 5 (a request of the
+providers plugin's own kinds bound to its definition, `harness.md` "Models and environments"): each request asks for its thing's `promptCache.retention`, and
 prompt cache warming (`plugins/providers/cache-warming.ts`, its policy pi-ai's) is the part's Durable hooks. A response
 (`afterResponse`) of a provider whose `promptCache.warm` is on starts its conversation's run, unless a refresh would not
 pay off even while the conversation's run goes on (pi-ai's `evaluateCacheWarming`, streaming); the conversation's next

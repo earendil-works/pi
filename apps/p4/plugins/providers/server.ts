@@ -30,6 +30,7 @@ import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
 import { servePromptCacheTiers } from "./prompt-cache-tiers.ts";
 import { serveProviderCatalog } from "./provider-catalog.ts";
+import { serveProviderKeys } from "./provider-keys.ts";
 import { serveProviderSetup } from "./provider-setup.ts";
 import { serveProviderVariables } from "./provider-variables.ts";
 import { firstByKey } from "./registries.ts";
@@ -43,6 +44,7 @@ export default defineFacet((host, self) => {
 	serveModelProviderStore(host);
 	serveProviderVariables(host);
 	serveProviderSetup(host);
+	serveProviderKeys(host);
 	serveProviderCatalog(host);
 	serveModelProviderAccount(host);
 	serveModelProviderModels(host);

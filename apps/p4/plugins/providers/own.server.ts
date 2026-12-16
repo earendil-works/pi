@@ -253,6 +253,11 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 			StoredConfig,
 		),
 		/**
+		 * The owner's own values of model provider `provider`: its key value's text (none: its key is no owner's value)
+		 * and each owner's header value's text, by header. For `ProviderKeys` only (owners): never a stored secret.
+		 */
+		ownerValues: method(obj({ provider: ProviderId }), obj({ key: opt(str()), headers: map(str()) })),
+		/**
 		 * What went wrong when the last request resolved model provider `provider`'s key or a header, by provider, with
 		 * the configuration revision it was met at (in memory: a change of its key, a sign-in or another configuration
 		 * drops it, the next request that succeeds with the same inputs clears it). Never a value.

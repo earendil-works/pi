@@ -293,6 +293,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/check-config.test.ts`],
 	},
 	{
+		rule: "ERNDL-1422: the configuration tools serve this plugin's kinds only",
+		file: `${P}/tools.ts`,
+		find: "if (Kind === undefined) {",
+		replace: "if (false) {",
+		tests: [`${P}/test/tools.test.ts`],
+	},
+	{
 		rule: "activation removes unselected credentials (the secrets plugin's keepOnly)",
 		file: "plugins/secrets/server.ts",
 		find: "if (!kept.has(token)) await removeValue(things, values, { token, thing }, context);",

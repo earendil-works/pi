@@ -92,6 +92,8 @@ const INVENTORY = [
 	"pi__ports__forwards__close",
 	"pi__ports__forwards__list",
 	"pi__ports__forwards__open",
+	"pi__providers__model_provider__config",
+	"pi__providers__model_provider__configure",
 	"pi__providers__model_provider__models",
 	"pi__sessions__defaults__edit",
 	"pi__sessions__defaults__make",

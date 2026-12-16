@@ -1,12 +1,27 @@
 // The providers plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
-import { type KindName, listOf, method, obj, Server, str, unknown, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	type KindName,
+	listOf,
+	map,
+	method,
+	nul,
+	obj,
+	opt,
+	Server,
+	str,
+	union,
+	unknown,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	type BUILT_IN_MODEL_PROVIDERS,
 	builtInKindOf,
 	COMPATIBLE_TYPE,
 	CompatibleKind,
+	ConfigRevision,
+	HeaderName,
 	ModelId,
 	ModelInfo,
 	ModelsRefreshedAt,
@@ -76,3 +91,30 @@ export function accountTypeOf(kind: KindName): ProviderTypeId | undefined {
 	// A built-in kind is named after its pi-ai provider's id.
 	return found?.name === kind ? (kind.slice(prefix.length) as ProviderTypeId) : undefined;
 }
+
+/**
+ * Owners set a provider's key or one of its headers to a `"$NAME"`/`"!command"` value (a key value: read on the
+ * server's machine, as the owner's own login shell and the server's user, at each request), at the configuration's
+ * revision `revision`; a literal key is typed with Sign in, a literal header is a plain one (Configure's `setHeader`).
+ * `values` answers the owner's own values of a provider (the key value's text, each header value's), for the form:
+ * never a stored secret. Owners only (`admitOwner`).
+ */
+export const ProviderKeys = providersPlugin.remote("keys", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {},
+	methods: {
+		setKey: method(obj({ provider: ProviderId, value: str({ min: 1, max: 4000 }), revision: ConfigRevision })),
+		setHeader: method(
+			obj({
+				provider: ProviderId,
+				name: HeaderName,
+				value: union([str({ min: 1, max: 4000 }), nul()]),
+				revision: ConfigRevision,
+			}),
+		),
+		values: method(obj({ provider: ProviderId }), obj({ key: opt(str()), headers: map(str()) })),
+	},
+});
