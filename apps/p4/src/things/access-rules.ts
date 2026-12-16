@@ -18,7 +18,8 @@ import type {
 	WorkspaceId,
 	WorkspacePath,
 } from "@earendil-works/p4/v1";
-import type { Reads, WorkspaceLine } from "./caches.ts";
+import type { Block } from "./block.ts";
+import type { Reads, ThingLine, WorkspaceLine } from "./caches.ts";
 import {
 	asThing,
 	type Caller,
@@ -31,9 +32,12 @@ import {
 	sessionOf,
 } from "./contract.ts";
 import { entriesOf, groupsOf, type PersonEntries, personOf } from "./entries.ts";
+import type { KindFacts } from "./kind-facts.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, type Makes, makeRefusalOf, makesOf, sameCatalog } from "./makes.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { NO_ROLES, type OfferedRoles, offeredRoles } from "./plugin-roles.ts";
+import { lockBlock, type PolicyNow, restrictionBlock, rowBlock } from "./policy.ts";
 import { type CallerParties, NO_ROLE, type RoleAnswer, type RoleRowView, roleAt, type WalkStep } from "./role-at.ts";
 import {
 	ABOVE_THE_ROOT,
@@ -48,7 +52,8 @@ import {
 } from "./rules.ts";
 import { type Audience, ticksAt } from "./rung-table.ts";
 import { admin, participant, type Role, type Rung } from "./rungs.ts";
-import { NO_PARENT } from "./tables.ts";
+import { judgedOf } from "./runs-facts.ts";
+import { CHANGING, NO_PARENT } from "./tables.ts";
 import { homeWalkOf, type ThingSide, thingRole, thingSideOf } from "./thing-rung.ts";
 import { isInternalTick, WORKSPACE_ITEM } from "./workspace.ts";
 
@@ -98,18 +103,10 @@ export type InviteLink = {
 	readonly target: ThingId | undefined;
 	readonly role: Rung;
 	readonly group: GroupId | undefined;
-	/** The interface whose things a session's own agents work on the preview adds (`undefined`: none). */
-	readonly agentsOn: KindName | undefined;
 };
 
 /** A thing an invite's preview names, with the ticks the newcomer would have on it. */
 export type PreviewedThing = { readonly thing: ThingId; readonly ticks: string[] };
-
-/**
- * An invite's preview: the newcomer's ticks per thing, and the things implementing `agentsOn` the place's own agents
- * work on now (a session's; none elsewhere).
- */
-export type InvitePreview = { readonly things: PreviewedThing[]; readonly agents: ThingId[] };
 
 /** The party key the invite preview reads the newcomer's row under: no stored row has it. */
 const NEWCOMER = partyKey({ kind: "person", person: NO_PERSON });
@@ -157,6 +154,11 @@ export type Asks = {
 	 * manage; nobody here for a provider's or a plugin's. False for a group that doesn't exist.
 	 */
 	mayChange(group: GroupId, caller: Caller): boolean;
+	/**
+	 * The plugin roles offered at `workspace` (the kinds of every thing living there or coming down, hidden there too),
+	 * or on `thing` there (its own kind's): `plugin-roles.ts`.
+	 */
+	rolesAt(workspace: WorkspaceId, thing: ThingId | undefined): OfferedRoles;
 };
 
 /**
@@ -169,10 +171,14 @@ export type Offering = {
 	readonly roots: readonly WorkspaceLine[];
 };
 
-/** What the access rules read: the tables, the kinds and the Make catalog now, what a workspace has available. */
+/**
+ * What the access rules read: the tables, the kinds, the installed policy and the Make catalog now, what a workspace
+ * has available.
+ */
 export type AccessRulesSources = {
 	readonly reads: Reads;
 	readonly kinds: () => Kinds;
+	readonly policy: () => PolicyNow;
 	readonly catalog: () => MakeCatalog;
 	readonly accessOf: (workspace: WorkspaceId) => WorkspaceAccess;
 	/** The callers' roles per workspace kept between questions (the World's), or none. */
@@ -180,6 +186,15 @@ export type AccessRulesSources = {
 	/** What its own work (counters) runs under. */
 	readonly context: Context;
 };
+
+/**
+ * Each cached row's restrictions' judgement under a snapshot, with the registration it was made under: keyed by the
+ * snapshot first, so a superseded one goes with its judgements, however long the rows it judged live.
+ */
+const BLOCKED = new WeakMap<
+	PolicyNow,
+	WeakMap<ThingLine, { readonly facts: KindFacts; readonly block: Block | undefined }>
+>();
 
 /** The server's role: Admin everywhere (trusted server code). */
 const SERVER_ROLE: RoleAnswer = { role: admin, extras: [], decided: null };
@@ -204,6 +219,22 @@ export class AccessRules implements Asks {
 	/** What workspace `workspace` has available. */
 	accessOf(workspace: WorkspaceId): WorkspaceAccess {
 		return this.#s.accessOf(workspace);
+	}
+
+	rolesAt(workspace: WorkspaceId, thing: ThingId | undefined): OfferedRoles {
+		const kinds = this.#s.kinds();
+		const info = (kind: KindName) => kinds.info(kind);
+		if (thing !== undefined) {
+			const row = this.reads.things.get({ thing });
+			return row === undefined ? NO_ROLES : offeredRoles([row.kind], info);
+		}
+		const here = new Set<KindName>();
+		for (const { kind } of this.accessOf(workspace).things.values()) here.add(kind);
+		// Hidden here (by a switch here, or a quiet place) still counts: what the workspace right above has, before this
+		// place's switches (as a Hide holder's listing reads it); what stops higher up doesn't.
+		const parent = this.#line(workspace)?.parent ?? NO_PARENT;
+		if (parent !== NO_PARENT) for (const { kind } of this.accessOf(parent).things.values()) here.add(kind);
+		return offeredRoles(here, info);
 	}
 
 	/** Who `caller` is for one question: a person's entries read once. */
@@ -329,12 +360,15 @@ export class AccessRules implements Asks {
 	newAgentsTicks(workspace: WorkspaceId, thing: ThingId): readonly string[] {
 		const given = this.available(workspace, thing);
 		if (given === undefined) return [];
+		const row = this.reads.things.get({ thing });
+		if (row === undefined || this.blocked(row) !== undefined) return [];
 		return [...ticksAt(this.#s.kinds().tableOf(given.kind), participant, "agents")];
 	}
 
 	/**
-	 * The answer for `thing`, available in `workspace` as `given` (its ancestors at `depths`): the ticks `who`'s role on
-	 * it gives (the server's: Admin's for people), its name from the cache.
+	 * The answer for `thing`, available in `workspace` as `given` (its ancestors at `depths`), as leave to act: the ticks
+	 * `who`'s role on it gives (the server's: Admin's for people), its name from the cache; none for a thing the policy
+	 * blocks now (no answer at all, not even Read: option (c), target §4 "Policy").
 	 */
 	thingAnswer(
 		workspace: WorkspaceId,
@@ -345,10 +379,63 @@ export class AccessRules implements Asks {
 	): Answer | undefined {
 		const row = this.reads.things.get({ thing });
 		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
+		if (row === undefined || this.blocked(row) !== undefined) return undefined;
+		return this.#answerOf(workspace, row, given, depths, who);
+	}
+
+	/**
+	 * The answer for `thing` as a list shows it (`thingAnswer` for listing only): the same, but a thing of a kind no
+	 * plugin registers keeps its recorded answer (at version 0: listed as unavailable, never leave to act).
+	 */
+	listedThingAnswer(
+		workspace: WorkspaceId,
+		thing: ThingId,
+		given: ThingHere,
+		depths: ReadonlyMap<WorkspaceId, number>,
+		who: Who,
+	): Answer | undefined {
+		const row = this.reads.things.get({ thing });
 		if (row === undefined) return undefined;
+		const block = this.blocked(row);
+		if (block !== undefined && block.reason !== "unregistered") return undefined;
+		return this.#answerOf(workspace, row, given, depths, who);
+	}
+
+	/** The answer for `row`'s thing, available in `workspace` as `given`, by `who`'s role on it. */
+	#answerOf(
+		workspace: WorkspaceId,
+		row: ThingLine,
+		given: ThingHere,
+		depths: ReadonlyMap<WorkspaceId, number>,
+		who: Who,
+	): Answer | undefined {
 		const kinds = this.#s.kinds();
-		const ticks = ticksOfRole(kinds.tableOf(given.kind), this.roleOn(who, workspace, thing, given), who.audience);
+		const role = this.roleOn(who, workspace, row.thing, given);
+		const ticks = ticksOfRole(kinds.tableOf(given.kind), role, who.audience);
 		return thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, row.name, kinds);
+	}
+
+	/**
+	 * Why `row`'s thing gives nothing now (`undefined`: admitted; `policy.ts` `rowBlock`): a lock's part read on every
+	 * call (two map reads), the rest memoized per snapshot, row and registration (two map reads once judged).
+	 */
+	blocked(row: ThingLine): Block | undefined {
+		const now = this.#s.policy();
+		const facts = this.#s.kinds().facts(row.kind);
+		const judged = judgedOf(row);
+		if (judged.runsState === CHANGING || facts === undefined) return rowBlock(now, facts, judged);
+		const lock = lockBlock(now, facts.kind, row.thing);
+		if (lock !== undefined) return lock;
+		let judgedUnder = BLOCKED.get(now);
+		if (judgedUnder === undefined) {
+			judgedUnder = new WeakMap();
+			BLOCKED.set(now, judgedUnder);
+		}
+		const memo = judgedUnder.get(row);
+		if (memo !== undefined && memo.facts === facts) return memo.block;
+		const block = restrictionBlock(now, facts, judged);
+		judgedUnder.set(row, { facts, block });
+		return block;
 	}
 
 	/** How far above `workspace` each of its ancestors is: itself 0, its parent 1, ... */
@@ -438,7 +525,8 @@ export class AccessRules implements Asks {
 	 * Whether the picker offers party `key` from `offering` (target §10): present by a row of its own somewhere the
 	 * caller is present, read by key, never by walking the region: at one of the topmost places (where it comes from
 	 * above), at a workspace where it has a row and the caller is present, or at one of the caller's places below such a
-	 * workspace (where it comes down to): a party present where the caller is present is present at one of these.
+	 * workspace (where it comes down to): a party present where the caller is present is present at one of these. The
+	 * agents list decides the same for all its candidates at once (`agents-offer.ts`).
 	 */
 	offers({ who, places, roots }: Offering, key: PartyKey): boolean {
 		for (const root of roots) if (this.#partyPresentAt(root.workspace, key)) return true;
@@ -551,10 +639,9 @@ export class AccessRules implements Asks {
 	 * with one every thing here is (read through `workspace`, where the group's rows reach them). Each thing with the
 	 * people ticks it gives, things given nothing left out. It names only what the inviter is let in on (no thing they
 	 * can't open is named to them), so a thing an Admin here has their own None row on is missing from it, though the
-	 * newcomer would see it. Beside it, for a session (its own agents have their row there), the things implementing
-	 * `agentsOn` those agents work on now (a session's agent's machines); nothing elsewhere.
+	 * newcomer would see it.
 	 */
-	invitePreview(workspace: WorkspaceId, link: InviteLink, who: Who): InvitePreview {
+	invitePreview(workspace: WorkspaceId, link: InviteLink, who: Who): PreviewedThing[] {
 		const kinds = this.#s.kinds();
 		const roles = this.reads.roles;
 		const linkAt: ThingOrWorkspaceId = link.target ?? workspace;
@@ -582,17 +669,14 @@ export class AccessRules implements Asks {
 			const ticks = [...ticksAt(kinds.tableOf(given.kind), role.role, "people", role.extras)];
 			if (ticks.length > 0) previewed.push({ thing, ticks });
 		}
-		return {
-			things: previewed,
-			agents: link.agentsOn === undefined ? [] : this.#agentsHere(workspace, link.agentsOn, who),
-		};
+		return previewed;
 	}
 
 	/**
 	 * The things at `workspace` implementing `implementing` that `who` is let in on and its own agents have a tick on
 	 * now; none outside a session (no own agents' row there: no walk).
 	 */
-	#agentsHere(workspace: WorkspaceId, implementing: KindName, who: Who): ThingId[] {
+	agentsHere(workspace: WorkspaceId, implementing: KindName, who: Who): ThingId[] {
 		const session = sessionOf(workspace);
 		const key = partyKey({ kind: "agent", session });
 		if (this.reads.roles.get({ at: workspace, partyKey: key }) === undefined) return [];
@@ -754,7 +838,7 @@ export function computeAccess(
 	reads: Reads,
 	id: WorkspaceId,
 	accessOf: (workspace: WorkspaceId) => WorkspaceAccess,
-	kinds: Pick<KindsLookup, "overrides">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
 ): { readonly access: WorkspaceAccess; readonly parent: WorkspaceId } | undefined {
 	const entries = entriesOf(reads, id);
 	if (entries === undefined) return undefined;
@@ -768,7 +852,7 @@ export function computeAccess(
  */
 export function stepAccess(
 	reads: Reads,
-	kinds: Pick<KindsLookup, "overrides">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
 ): (workspace: WorkspaceId) => WorkspaceAccess {
 	const known = new Map<WorkspaceId, WorkspaceAccess>();
 	const accessOf = (id: WorkspaceId): WorkspaceAccess => {

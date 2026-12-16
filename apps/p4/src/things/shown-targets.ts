@@ -1,10 +1,6 @@
-// The paths this page showed each target at (target §21, "Back, reload, links"; ERNDL-1343): what lets the page host
-// follow a target that moved. An address naming a path the page showed its target at, whose path rows now differ, is
-// that target having moved (it or a workspace above it): the open page itself, and a Back or Forward to an entry pushed
-// before the move. In memory for the document's life: a reload, another tab and a cold link know none of it, so an
-// address naming another path than its target's stays Not available, never rewritten. One entry per target the page
-// showed, a path each place it showed it at (what its history holds). Data only, in the base's page code
-// (through `page-view.ts`).
+// The paths this page showed each target at (target §21, "Back, reload, links"): to follow a target that moved.
+// In memory for the document's life: a reload, another tab and a cold link know none of it, so an address naming
+// another path than its target's stays Not available, never rewritten.
 
 import type { Target } from "@earendil-works/p4/v1/web";
 import { targetKey } from "./target-key.ts";

@@ -62,7 +62,11 @@ describe("the shared keys", () => {
 
 describe("a plugin's names", () => {
 	it("reads a declared name's plugin: everything before its last dot, dots of the plugin's own name kept", () => {
-		assert.equal(pluginOfName(ids.kind("pi.notes.notes")), "pi.notes", "pi.notes declares pi.notes.notes");
+		assert.equal(
+			pluginOfName(ids.kind("pi.markdown-documents.document")),
+			"pi.markdown-documents",
+			"pi.markdown-documents declares pi.markdown-documents.document",
+		);
 		assert.equal(pluginOfName(ids.kind("acme.polls.poll")), "acme.polls");
 		assert.equal(pluginOfName(ids.kind("p4-test-app.board")), "p4-test-app");
 	});

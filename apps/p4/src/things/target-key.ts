@@ -1,7 +1,5 @@
-// A target's identity (target §21): its key, its kind and ids as one text per target, for a Map of targets and for the
-// key a view host renders a target's view under (a host showing another target remounts its view: `HostedView`,
-// `thingPage`'s views); and whether two targets are the same, field by field. Data only, in the base's page code
-// (`/v1/web`).
+// A target's identity (target §21): one text per target, for a Map of targets and for the key a view host renders its
+// view under, so a host showing another target remounts its view. Data only, in the base's page code (`/v1/web`).
 
 import type { Target } from "@earendil-works/p4/v1/web";
 

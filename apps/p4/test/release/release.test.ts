@@ -5,15 +5,16 @@
 // forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it, and
 // running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both also
 // under a nested install, where npm hoists nothing), pi-ai's OAuth flows and Bedrock's request code loaded from the
-// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a
-// launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
-// the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
-// not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
+// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a launched
+// server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and the fonts
+// it links served from the installed packages, an apply that compares no base (a release's shipped files are not
+// scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
 // installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
 // installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on
-// a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; and
-// a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
-// declarations alone, an icon outside the set refused.
+// a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; a
+// third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
+// declarations alone, an icon outside the set refused; and, where the runner may write /etc/pi as root, a start refused
+// by a device policy `pi.json` that doesn't parse, with its path and reason.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -73,6 +74,34 @@ try {
 	connection.close();
 }`;
 
+/** Prints each shipped doc's topic, how the installed reader answers it, and its first line. */
+const SHIPPED_DOCS_PROBE = `import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
+import { readShippedDoc, SHIPPED_DOCS } from "@earendil-works/p4/v1/server";
+for (const { topic } of SHIPPED_DOCS) {
+	const read = await readShippedDoc(topic, BACKGROUND_CONTEXT);
+	console.log(topic + " " + read.kind + " " + (read.kind === "text" ? read.text.split("\\n")[0] : ""));
+}`;
+
+/** The device policy's folder on Linux, which the installed p4 reads at every start. */
+const ETC_PI = "/etc/pi";
+
+/** The mark of a device policy folder this test made (a dot file: no config file the reader looks for). */
+const ETC_PI_MARK = ".p4-release-test";
+
+/** Why the device policy's case is skipped here, if it is: it writes `/etc/pi` as root. */
+const ETC_PI_SKIP =
+	process.platform !== "linux"
+		? "the device policy's case writes /etc/pi, Linux's place"
+		: process.env.P4_RELEASE_ETC_PI !== "1"
+			? "the device policy's case writes /etc/pi as root: set P4_RELEASE_ETC_PI=1 where sudo needs no password (CI)"
+			: false;
+
+/** A bound on each `sudo` step of that case: none prompts (`-n`), so each ends at once or fails. */
+const SUDO_MS = 30_000;
+
+/** A bound on a start that the device policy refuses: before any plugin builds. */
+const START_TIMEOUT_MS = 120_000;
+
 describe("the installed release", () => {
 	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
 		const dist = await readdir(join(PACKAGE, "dist"));
@@ -103,7 +132,18 @@ describe("the installed release", () => {
 			],
 			{ cwd: P4_RELEASE, env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
 		);
-		assert.equal(found.stdout.trim(), "contract.ts server.ts worker.ts");
+		assert.equal(found.stdout.trim(), "README.md contract.ts plugin.json server.ts worker.ts");
+	});
+
+	it("ships the base's docs agents read, each read through the installed reader, the API reference by section", async () => {
+		const read = await run(process.execPath, ["--input-type=module", "-e", SHIPPED_DOCS_PROBE], {
+			cwd: P4_RELEASE,
+			env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+		});
+		const lines = read.stdout.trim().split("\n");
+		assert.ok(lines.length > 1 && lines.every((line) => / text # /.test(line)), read.stdout);
+		assert.ok(lines.includes("pi-roam text # Pi Roam"), read.stdout);
+		assert.ok((await readdir(join(PACKAGE, "docs", "recipes"))).length > 0, "the recipes ship with the docs");
 	});
 
 	it("starts in the background, says it runs with an owner link, and stops, also with socket paths too long", async (t) => {
@@ -129,11 +169,50 @@ describe("the installed release", () => {
 		}
 	});
 
+	// The device policy is read from /etc/pi, which no variable moves: only a runner that may write it as root runs
+	// this case (CI's Linux job: passwordless sudo, `P4_RELEASE_ETC_PI=1`); the folder is removed after it.
+	it(
+		"refuses to start with a device policy pi.json that doesn't parse, saying its path and why",
+		{ skip: ETC_PI_SKIP },
+		async (t) => {
+			const sudo = (...args: string[]) => run("sudo", ["-n", ...args], { timeout: SUDO_MS });
+			await assert.rejects(sudo("test", "-e", ETC_PI), "the runner has no /etc/pi of its own to overwrite");
+			await sudo("mkdir", "-m", "755", ETC_PI);
+			// Made here: removed after the case, and by the workflow's fallback, which removes only a folder so marked.
+			t.after(() => sudo("rm", "-rf", ETC_PI));
+			await sudo("touch", `${ETC_PI}/${ETC_PI_MARK}`);
+			await sudo("sh", "-c", `printf '%s' "$1" > ${ETC_PI}/pi.json`, "sh", '{ "kinds": { "x": nope } }');
+			const home = await realpath(await mkdtemp(join(tmpdir(), "p4-release-policy-")));
+			const dataDir = piDirsIn(home).data;
+			t.after(async () => {
+				await rm(home, { recursive: true, force: true });
+				await removeShortLink(dataDir);
+			});
+			const p4 = (...args: string[]) =>
+				run(process.execPath, [...P4, ...args], { env: envWithHome(home), timeout: START_TIMEOUT_MS });
+			try {
+				const refused = await p4("--port", "0").then(
+					() => assert.fail("the start was refused"),
+					(error: { readonly code?: unknown; readonly stderr?: string }) => error,
+				);
+				assert.notEqual(refused.code, 0, "a non-zero exit");
+				assert.match(
+					refused.stderr ?? "",
+					/\/etc\/pi\/pi\.json line 1, column \d+: not valid JSON/,
+					"the path, the place and the reason",
+				);
+				assert.doesNotMatch(refused.stderr ?? "", /nope/, "nothing of the file's text");
+			} finally {
+				await p4("stop", "--wait", "1").catch(() => undefined);
+			}
+		},
+	);
+
 	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async (t) => {
 		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, P4_PI_ENV_DAEMONS: undefined };
 		// The installed daemon runs: it answers `hello` (`Connection.info`) with the pi-env release it was built for. Not
 		// necessarily the installed pi-env's: the macOS app ships a pinned release's daemons with the checkout's pi-env,
-		// whose version every release bumps first (apps/p4-mac/scripts/pi-env-daemons.txt).
+		// whose version every release bumps first (apps/p4-mac/scripts/pins/pi-env-daemons.txt).
 		const found = await run(process.execPath, ["--input-type=module", "-e", DAEMON_PROBE], { cwd: P4_RELEASE, env });
 		const [daemon, version] = found.stdout.trim().split("\n");
 		const system = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
@@ -565,7 +644,8 @@ const PAGE = {
 		'import { Collapsible } from "@base-ui/react/collapsible";',
 		'import { Collapsible as ElanorCollapsible } from "@earendil-works/elanor-react";',
 		'import { checkValue, defineFacet, int, obj } from "@earendil-works/p4/v1";',
-		'import { LanIcon, PageRoot } from "@earendil-works/p4/v1/web";',
+		'import { LanIcon } from "@earendil-works/p4/v1/web";',
+		'import { PageRoot } from "@earendil-works/p4/v1/web/kit";',
 		'import { lexer } from "marked";',
 		'import { createPortal } from "react-dom";',
 		"",

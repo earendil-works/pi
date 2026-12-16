@@ -71,7 +71,7 @@ private let answer = #"{"kind":"answer"}"#
 		}
 	}
 
-	/// A Pi's data directory in `~/Library/Application Support/Pi/Pis` can give its socket a path longer than
+	/// A Pi's data directory in `~/Library/Application Support/Pi/pis` can give its socket a path longer than
 	/// `sockaddr_un` holds (103 bytes and its NUL): the exchange connects to the path itself up to 252 bytes, the
 	/// longest a socket address holds, and refuses a longer one without asking.
 	///

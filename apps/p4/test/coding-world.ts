@@ -1,7 +1,8 @@
 // The coding app's page tests' world: a test server with the built-in plugins (the coding plugin among them) and the
 // test model provider, a page signed in as the machine's owner (Anna), a guest of Deploy fix (Kim) or a member of p3
-// (Leo), and Pi (opening with the coding app, as the coding plugin's starter pass sets it) > p3 (folder /home/anna/p3)
-// with the session Deploy fix, plus a session right in Pi; the ids and the paths the cases open.
+// (Leo), and Pi (opening with the coding app, as the coding plugin's starter pass sets it) > p3 (folder `~/p3`, a real
+// one in This device's home: a project's make places its folder) with the session Deploy fix, plus a session right in
+// Pi; the ids and the paths the cases open.
 
 import {
 	type Context,
@@ -24,6 +25,7 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { homeFolder } from "./home-folder.ts";
 import { pathTo } from "./page-tools.ts";
 import { starterOpensWith } from "./starter-coding.ts";
 import { BY } from "./things/kind-server.ts";
@@ -48,7 +50,7 @@ export type CodingWorld = {
 /**
  * Opens the world at `viewport` in `colorScheme`, signed in as the machine's owner, as Kim, a guest of Deploy fix only,
  * or as Leo, a member of p3 (each by an invite), with the test plugins `plugins` (paths from `apps/p4`) besides and the
- * built-in plugins `leaveOut` left out.
+ * built-in plugins `leaveOut` left out, the copies of built-ins `shipped` loaded in their place.
  */
 export async function codingWorld(
 	viewport: Viewport,
@@ -56,6 +58,7 @@ export async function codingWorld(
 	role: "owner" | "guest" | "member" = "owner",
 	plugins: readonly string[] = [],
 	leaveOut: readonly string[] = [],
+	shipped: readonly string[] = [],
 ): Promise<CodingWorld> {
 	const made: { pi: WorkspaceId; p3: WorkspaceId; deployFix: SessionId; loose: SessionId } = {
 		pi: NOT_MADE,
@@ -66,6 +69,7 @@ export async function codingWorld(
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER, TEST_PLACES, ...plugins],
+			shipped,
 			leaveOut,
 			viewport,
 			colorScheme,
@@ -76,7 +80,7 @@ export async function codingWorld(
 					const make = (kind: KindName, workspace: WorkspaceId, name: string, input: object) =>
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					await starterOpensWith(store, made.pi, ctx);
-					made.p3 = await make(Project.name, made.pi, "p3", { folder: "/home/anna/p3" });
+					made.p3 = await make(Project.name, made.pi, "p3", { folder: await homeFolder(server, "p3") });
 					made.deployFix = sessionOf(await make(SessionWorkspace.name, made.p3, "Deploy fix", {}));
 					made.loose = sessionOf(await make(SessionWorkspace.name, made.pi, "Loose ends", {}));
 					const owner = (await machineOwner(server, ctx)).person;

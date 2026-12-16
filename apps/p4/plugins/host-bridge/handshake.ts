@@ -1,6 +1,5 @@
-// The handshake both pages' bridges speak (`spec/README.md`, "The handshake"): one visit per document shown, the host's
-// numbers, the `ready` owed after each host `hello`, and one paint rule for when it goes. A bridge adds what its page
-// does with the host's messages through `HandshakeHooks`.
+// The handshake both pages' bridges speak (`spec/README.md`, "The handshake"), with one paint rule for when `ready`
+// goes. A bridge adds what its page does with the host's messages through `HandshakeHooks`.
 
 import { afterFrames, whenShown } from "./frames.ts";
 import type { Appearance, PageMessage } from "./spec/schemas.ts";
@@ -14,7 +13,7 @@ export type NumberedHello = { readonly kind: "hello"; readonly sequence: number 
 export type NumberedValues = { readonly kind: "values"; readonly sequence: number };
 
 /** A capability's message from the host. */
-export type CapabilityMessage = { readonly kind: "pointer" | "navigate" };
+export type CapabilityMessage = { readonly kind: "pointer" | "navigate" | "download" | "over" | "drop" };
 
 /**
  * What a bridge does with the host's messages the handshake took; values come with the `origin` they came from

@@ -3,19 +3,24 @@
 // thing-only role gives no root; a Private place drops its part of a subtree and an explicit role beneath brings its
 // place back; the roots below an `under` without a role come from the caller's places below it first, then the topmost
 // (P › Q Private › R); a change of the caller's groups, of role rows, a rename or a move in, out of or above a root's
-// subtree keeps the held rows as a fresh read has them (every path patched); `kinds` filters, and `makes` keeps the
+// subtree keeps the held rows as a fresh read has them (every path patched); `kind` filters, `containers` keeps the
+// places of a kind holding workspaces (live as a kind is uninstalled and comes back), and `makes` keeps the
 // places the caller may make a kind in (an inherited role's too); rows by key. Cost in
 // three parts, counted apart: 201 grants read and only R's subtree under Q; a role change at P builds P's rows again,
-// never an unchanged root Q's. Through the object: admitted while the caller is present or inert at `under`, denied
+// never an unchanged root Q's. With `activity` each row carries its made, touched and attention, patched as a listed
+// row's facts change; a view without it is told nothing by them. Through the object: admitted while the caller is present or inert at `under`, denied
 // when their last presence there goes, admitted again with it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	editor,
 	type FollowObserver,
+	obj,
 	type P4Principal,
 	type Party,
+	plugin,
 	type Reference,
 	type Role,
 	type RolePlaceRow,
@@ -33,9 +38,12 @@ import { ROLE_PLACES_GRANTS, ROLE_PLACES_LINES, ROLE_PLACES_PATHS } from "../../
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { Board, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
-import { probe, probeKinds } from "./world-probe.ts";
+import { type ProbeKinds, probe, probeKinds } from "./world-probe.ts";
 
 const ADA = { kind: "person", person: ids.person("ada") } as const;
+
+/** A second workspace kind holding workspaces, of a plugin that can go (its uninstall's case). */
+const Room = plugin("test").workspace("room", { leaf: false, make: { atLeast: editor }, input: obj({}) });
 const id = (text: string) => ids.workspace(text);
 
 /** A row as compared: where, its rung, its path's ids and names. */
@@ -47,7 +55,7 @@ const shown = ({ workspace, role, path }: RolePlaceRow) =>
  * `held` attaches a `RolePlaces` for `asker` at or below `under` and answers its rows now (as told last) and its
  * detach; `fresh` reads them from a new view.
  */
-async function places(t: TestContext, tree: readonly [string, string][], more = probeKinds([TestLeaf])) {
+async function places(t: TestContext, tree: readonly [string, string][], more: ProbeKinds = probeKinds([TestLeaf])) {
 	const p = await probe(t, more);
 	await p.write((tx) => {
 		p.put.line(tx, id("pi"));
@@ -59,7 +67,16 @@ async function places(t: TestContext, tree: readonly [string, string][], more = 
 	const role = (at: string, party: Party, given: Role) => p.write((tx) => p.put.role(tx, id(at), party, given));
 	const unset = (at: string, party: Party) =>
 		p.write((tx) => tx.delete(p.tables.roles, { at: id(at), partyKey: partyKey(party) }));
-	async function held(under: string, asker: PathAsker = ADA, kinds: readonly string[] = [], makes?: string) {
+	async function held(
+		under: string,
+		asker: PathAsker = ADA,
+		filter: {
+			readonly kind?: string;
+			readonly containers?: true;
+			readonly makes?: string;
+			readonly activity?: true;
+		} = {},
+	) {
 		let rows: readonly RolePlaceRow[] = [];
 		const observer = {
 			advance: (call: { readonly kind: string; readonly value?: unknown }) => {
@@ -71,8 +88,10 @@ async function places(t: TestContext, tree: readonly [string, string][], more = 
 			{
 				under: id(under),
 				asker,
-				kinds: kinds.map((kind) => ids.kind(kind)),
-				makes: makes === undefined ? undefined : ids.kind(makes),
+				kind: filter.kind === undefined ? undefined : ids.kind(filter.kind),
+				containers: filter.containers === true,
+				makes: filter.makes === undefined ? undefined : ids.kind(filter.makes),
+				activity: filter.activity === true,
 			},
 			observer,
 		))!;
@@ -172,7 +191,7 @@ describe("RolePlaces' rows", () => {
 			all.rows().map((row) => row.split(":")[0]),
 			["a", "b", "c", "pi"],
 		);
-		const leaves = await held("pi", ADA, [TestLeaf.name]);
+		const leaves = await held("pi", ADA, { kind: TestLeaf.name });
 		assert.deepEqual(leaves.rows(), ["a:viewer pi=pi/a=a", "c:viewer pi=pi/b=b/c=c"]);
 		all.detach();
 		leaves.detach();
@@ -187,7 +206,7 @@ describe("RolePlaces' rows", () => {
 		// Editor at p (and so at q, inherited) may make a board (at least Editor); a Viewer at r may not.
 		await role("p", ADA, "editor");
 		await role("r", ADA, "viewer");
-		const makers = await held("pi", ADA, [], Board.name);
+		const makers = await held("pi", ADA, { makes: Board.name });
 		assert.deepEqual(makers.rows(), ["p:editor pi=pi/p=p", "q:editor pi=pi/p=p/q=q"]);
 		const all = await held("pi");
 		assert.deepEqual(
@@ -352,6 +371,127 @@ describe("RolePlaces, held", () => {
 		view.detach();
 	});
 
+	it("with `makes`, follows a workspace kind's uninstall and its return without a line or role change (page audit)", async (t) => {
+		const kinds: { -readonly [K in keyof ProbeKinds]: ProbeKinds[K] } = probeKinds([TestLeaf, Room]);
+		const { role, write, put, held, world: engine } = await places(t, [["p", "pi"]], kinds);
+		await write((tx) => put.line(tx, id("r"), id("pi"), { kind: Room.name }));
+		await role("p", ADA, "editor");
+		await role("r", ADA, "editor");
+		// Where a session-shaped leaf may be made: a place of a kind holding workspaces.
+		const makers = await held("pi", ADA, { makes: TestLeaf.name });
+		const rows = () => makers.rows().map((row) => row.split(":")[0]);
+		assert.deepEqual(rows(), ["p", "r"]);
+		// The room kind's plugin gone: a room is no kind holding workspaces any more, as a fresh read says.
+		const installed = kinds.catalog;
+		kinds.catalog = probeKinds([TestLeaf]).catalog;
+		engine.catalogChanged([]);
+		assert.deepEqual(rows(), ["p"], "a room holds no workspaces once its kind is gone");
+		const fresh = await held("pi", ADA, { makes: TestLeaf.name });
+		assert.deepEqual(fresh.rows(), makers.rows());
+		fresh.detach();
+		kinds.catalog = installed;
+		engine.catalogChanged([]);
+		assert.deepEqual(rows(), ["p", "r"]);
+		makers.detach();
+	});
+
+	// Page audit round 2 (base-things M2, auth-small-2 M2): the page made a kinds set from its catalog; the server
+	// decides.
+	it("with `containers`, keeps the places of a kind holding workspaces, live as a kind is uninstalled and comes back", async (t) => {
+		const kinds: { -readonly [K in keyof ProbeKinds]: ProbeKinds[K] } = probeKinds([TestLeaf, Room]);
+		const { role, write, put, held, world: engine } = await places(t, [["p", "pi"]], kinds);
+		await write((tx) => {
+			put.line(tx, id("r"), id("pi"), { kind: Room.name });
+			put.line(tx, id("s"), id("p"), { kind: TestLeaf.name });
+		});
+		await role("pi", ADA, "viewer");
+		const containers = await held("pi", ADA, { containers: true });
+		const rows = () => containers.rows().map((row) => row.split(":")[0]);
+		assert.deepEqual(rows(), ["p", "pi", "r"], "the leaf left out");
+		const installed = kinds.catalog;
+		kinds.catalog = probeKinds([TestLeaf]).catalog;
+		engine.catalogChanged([]);
+		assert.deepEqual(rows(), ["p", "pi"], "a room is no container once its kind is gone");
+		kinds.catalog = installed;
+		engine.catalogChanged([]);
+		assert.deepEqual(rows(), ["p", "pi", "r"], "the room back with its kind");
+		containers.detach();
+	});
+
+	// Astra, base59 M1 recheck: the catalog's rebuild built each root from the line its roots were found with, so a root
+	// renamed since went back to its old name in every row.
+	it("with `makes`, keeps a root's rename across a workspace kind's uninstall and return", async (t) => {
+		const kinds: { -readonly [K in keyof ProbeKinds]: ProbeKinds[K] } = probeKinds([TestLeaf, Room]);
+		const {
+			world: engine,
+			held,
+			write,
+			tables,
+			role,
+		} = await places(
+			t,
+			[
+				["p", "pi"],
+				["child", "p"],
+			],
+			kinds,
+		);
+		await role("p", ADA, "editor");
+		const makers = await held("pi", ADA, { makes: TestLeaf.name });
+		await write((tx) => tx.update(tables.workspaces, { workspace: id("p") }, { name: "Renamed", sort: "renamed" }));
+		const renamed = makers.rows();
+		assert.ok(renamed.length === 2 && renamed.every((row) => row.includes("p=Renamed")));
+		const installed = kinds.catalog;
+		kinds.catalog = probeKinds([TestLeaf]).catalog;
+		engine.catalogChanged([]);
+		const uninstalled = makers.rows();
+		kinds.catalog = installed;
+		engine.catalogChanged([]);
+		const fresh = await held("pi", ADA, { makes: TestLeaf.name });
+		try {
+			assert.deepEqual(fresh.rows(), renamed);
+			assert.deepEqual(
+				[uninstalled, makers.rows()],
+				[renamed, renamed],
+				"a root's rename kept across the catalog's change",
+			);
+		} finally {
+			fresh.detach();
+			makers.detach();
+		}
+	});
+
+	// Astra, base59 M1 review: the catalog's rebuild went through a role change at every root, which read every grant of
+	// the caller and compared each root with every other (16,510 comparisons for 128 roots).
+	it("builds each root's rows once at a catalog change, reading no grant: 128 roots, 128 lines", async (t) => {
+		const roots = Array.from({ length: 128 }, (_, i) => `r${i}`);
+		const {
+			write,
+			put,
+			held,
+			count,
+			world: engine,
+		} = await places(
+			t,
+			roots.map((root): [string, string] => [root, "pi"]),
+		);
+		await write((tx) => {
+			for (const root of roots) put.role(tx, id(root), ADA, "editor");
+		});
+		const makers = await held("pi", ADA, { makes: TestLeaf.name });
+		assert.equal(makers.rows().length, 128);
+		const counted = () => [ROLE_PLACES_GRANTS, ROLE_PLACES_LINES].map((name) => count(name));
+		const before = counted();
+		engine.kindsChanged();
+		assert.deepEqual(
+			counted().map((n, i) => n - before[i]!),
+			[0, 128],
+			"no grant read, each root's line once",
+		);
+		assert.equal(makers.rows().length, 128);
+		makers.detach();
+	});
+
 	it("is let go of whole: nothing filed or held after its detach", async (t) => {
 		const { role, held, world: engine } = await places(t, [["p", "pi"]]);
 		await role("p", ADA, "editor");
@@ -359,6 +499,47 @@ describe("RolePlaces, held", () => {
 		view.detach();
 		const { views, watched } = engine.held();
 		assert.deepEqual([views, watched], [0, 0]);
+	});
+});
+
+describe("RolePlaces with activity", () => {
+	it("carry each row's made, touched and attention; patch a listed row as its facts change, live", async (t) => {
+		const { role, write, tables, held } = await places(t, [
+			["w", "pi"],
+			["s", "w"],
+		]);
+		await role("w", ADA, "editor");
+		const view = await held("w", ADA, { activity: true });
+		const activity = () =>
+			view.raw().map((row) => `${row.workspace}:${row.activity?.touchedAt}:${row.activity?.attention}`);
+		assert.deepEqual(activity(), ["s:0:none", "w:0:none"], "rows with activity");
+		const working = { touchedAt: ids.epochMs(5), attention: "working" };
+		await write((tx) => tx.update(tables.workspaces, { workspace: id("s") }, working));
+		assert.deepEqual(activity(), ["s:5:working", "w:0:none"], "a row's facts patched");
+		assert.deepEqual(
+			view.raw().map((row) => row.activity?.madeAt),
+			[0, 0],
+		);
+		view.detach();
+	});
+
+	it("leave a view without activity untold by a turn's facts: no activity on its rows", async (t) => {
+		const { role, write, tables, held } = await places(t, [
+			["w", "pi"],
+			["s", "w"],
+		]);
+		await role("w", ADA, "editor");
+		const view = await held("w");
+		const before = view.raw();
+		await write((tx) =>
+			tx.update(tables.workspaces, { workspace: id("s") }, { touchedAt: ids.epochMs(5), attention: "working" }),
+		);
+		assert.ok(view.raw() === before, "nothing told");
+		assert.ok(
+			before.every((row) => row.activity === undefined),
+			"rows carry no activity unasked",
+		);
+		view.detach();
 	});
 });
 
@@ -393,7 +574,11 @@ describe("RolePlaces, the object", () => {
 		await give(r);
 		await w.host.root(
 			async (ctx) => {
-				const ref = await ctx.get(RolePlaces, { under: q, kinds: "", makes: "" }, { readyTimeout: 500 });
+				const ref = await ctx.get(
+					RolePlaces,
+					{ under: q, kind: "", containers: false, makes: "", activity: false },
+					{ readyTimeout: 500 },
+				);
 				(await ref.list.watch(ctx)).start(async () => {});
 				const names = () => (ref.list.value?.rows ?? []).map(({ name, role }) => `${name}:${role}`);
 				await until(ref.list, (list) => list !== undefined, within("the list", ctx));
@@ -417,7 +602,7 @@ describe("RolePlaces, the object", () => {
 			async (ctx) => {
 				const ref = await ctx.get(
 					RolePlaces,
-					{ under: ids.workspace(""), kinds: "", makes: "" },
+					{ under: ids.workspace(""), kind: "", containers: false, makes: "", activity: false },
 					{ readyTimeout: 500 },
 				);
 				(await ref.list.watch(ctx)).start(async () => {});

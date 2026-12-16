@@ -1,12 +1,9 @@
 // The server's relay for every channel to a Radius machine: the owner's Radius bearer never leaves the server, so each
-// pi-env connection to a machine (the server's own and each worker's) runs through one local socket of the server's
-// (in a private folder of its own, short: Unix socket paths take about 100 bytes; a named pipe on Windows). A
-// connection writes its ticket and its pi-env token on one line (`<ticket> <token>\n`); the relay opens the channel
-// through Radius (`open`, which checks the ticket's holder may still use the machine) and answers `ok\n`, or `error
-// <message key>\n` and ends (no more: a refusal's words stay on the server); then bytes pass both ways unchanged, and
-// either end closing closes the other. A ticket is random, one per holder of a machine (`issue`); revoking it, or
-// closing a holder's or a machine's channels, ends its connections at once, those still opening included. The socket
-// is no boundary between processes of the server's OS user (as with the SSH hosts' sockets).
+// pi-env connection to a machine (the server's own and each worker's) runs through one local socket of the server's,
+// in a short private folder (Unix socket paths take about 100 bytes). A refusal answers only `error <message key>`:
+// its words stay on the server. A ticket is random, one per holder of a machine; revoking it, or closing a holder's or
+// a machine's channels, ends its connections at once, those still opening included. The socket is no boundary between
+// processes of the server's OS user (as with the SSH hosts' sockets).
 
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";

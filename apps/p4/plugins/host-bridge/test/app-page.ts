@@ -182,7 +182,7 @@ export class AppPage {
 		})) as { identifier: string });
 		await browser.size(viewport);
 		await browser.open(this.#pi.origin);
-		await browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+		await browser.wait(`document.querySelector("[data-account]") !== null`);
 	};
 
 	/** What the page sent its app so far, each message checked against the wire format. */

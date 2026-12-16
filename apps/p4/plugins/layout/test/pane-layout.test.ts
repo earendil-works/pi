@@ -1,23 +1,22 @@
 // The pane layout in a browser (`pane-layout.tsx`, `pane-splits.tsx`, `tab-bar.tsx`, `pane-chips.tsx`), nested: the
 // test app's tabs host (`test/plugins/test-app/`) shows a tab whose view is itself a layout of two panes. A tab dragged
 // to a group's edge splits that group, in its own layout only; a group of one pane shows its one tab, which drags it
-// and takes a tab dropped on its band; a tab dragged out over the outer layout changes neither;
-// a drag from outside a layout is taken where the host accepts outside drops; the close menu's "Close others" and a
-// middle click close through the host ("Close to the right" offered only with a tab to the right); an overflowing tab
-// bar's "+n" menu lists the hidden tabs and shows one picked, the pick one push in its click ("Close others" keeping
-// the focused tab moves nothing). The band: a tab draws its pane's icon where the pane has one; its ⋯ holds the close
-// menu of the tab in use, closing through the host; only the band of the group holding the focused pane reads its tab
-// in use at full strength (no other mark of the focus), and a press on the tab in use of another group focuses it (a
-// push), a press in its body too, in place (a replace, or back to the entry below where that one shows it; one in the
-// focused pane's moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
+// and takes a tab dropped on its band; a tab dragged out over the outer layout changes neither; a drag from outside a
+// layout is taken where the host accepts outside drops; an overflowing tab bar's "+n" menu lists the hidden tabs and
+// shows one picked, the pick one push in its click. The band: only the band of the group holding the focused pane reads
+// its tab in use at full strength (and frames it), and a press on the tab in use of another group focuses
+// it (a push), a press in its body too, in place (a replace, or back to the entry below where that one shows it; one in
+// the focused pane's moves nothing). A drag changes the arrangement only: dragging the focused tab or another one to a
 // group's edge adds no history entry and keeps the focus (the address). A bar reads each pane a bounded number of
 // times, however many tabs it has. Its form is the viewport's: only ever chips on a phone and splits on a desktop, from
-// the first render (every form recorded; light and dark), following the viewport across 48rem; a pane's body is the
-// query container of the view in it (a view's `@container` rule follows its pane, in both forms). Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the first render (every form recorded), following the viewport across 48rem; a pane's body is the
+// query container of the view in it (a view's `@container` rule follows its pane, in both forms). A tab's icon, its
+// close menu and a middle press, and the band's ⋯ closing through the host: `pane-layout.stand-ins.test.tsx`
+// (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The pane commands' keys: behind `mod+;` an arrow focuses the pane beside, the DOM's focus following; Select all
+// (`mod+a`) selects the focused pane's region alone.
 
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId, type Source, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -27,7 +26,6 @@ import {
 	type OpenedPage,
 	openPage,
 	PHONE,
-	SHOTS,
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
@@ -36,7 +34,6 @@ import {
 	attributeValues,
 	type HistoryMove,
 	historyMoves,
-	LOOKS,
 	recordAttribute,
 	recordHistory,
 } from "../../../test/page-tools.ts";
@@ -44,9 +41,9 @@ import { paging, type Tree } from "../../../test/test-app-page.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
-/** The storage name of `person`'s grid `key` (the layout's page slot's record, the base's naming). */
+/** The storage name of `person`'s grid `key` (`<slot>:<part>`, the test app's page slot and part; the base's naming). */
 function gridRecord(person: PersonId, key: string): string {
-	return `pi.page-slot:${person}:pi.layout.grids:${key}`;
+	return `pi.page-slot:${person}:${key}`;
 }
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
 async function nested(
@@ -191,47 +188,6 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual((await historyMoves(page)).slice(before), ["pushState"]);
 		});
 	});
-
-	it("close through the host: the close menu's Close others, and a middle click", async () => {
-		await nested(async (page) => {
-			await page.browser.evaluate(
-				`(() => { const tab = document.querySelector("[data-items] [data-pane-tab='p1']"); const r = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); })()`,
-			);
-			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") !== null`);
-			// p2, closable, is to p1's right: Close to the right is offered.
-			assert.equal(
-				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close to the right").hasAttribute("data-disabled")`,
-				),
-				false,
-			);
-			const before = (await historyMoves(page)).length;
-			await page.browser.evaluate(
-				`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close others").click()`,
-			);
-			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") === null`);
-			assert.deepEqual((await historyMoves(page)).slice(before), [], "the focused tab stays: no move");
-			// The pane left alone has its one tab, whose menu closes it only.
-			await page.browser.wait(`document.querySelector("[data-items] [data-pane-solo='p1']") !== null`);
-			await page.browser.evaluate(
-				`(() => { const tab = document.querySelector("[data-items] [data-pane-tab='p1']"); const r = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); })()`,
-			);
-			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") !== null`);
-			assert.deepEqual(
-				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].map((item) => item.textContent)`,
-				),
-				["Close"],
-				"a lone pane's menu",
-			);
-			await page.browser.escape();
-			await page.browser.wait(`document.querySelector("[data-pane-menu='p1']") === null`);
-			await page.browser.evaluate(
-				`document.querySelector("[data-items] [data-pane-tab='p1'] button").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 }))`,
-			);
-			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p1']") === null`);
-		});
-	});
 });
 
 /** Splits the inner layout: p2 dragged to its group's right edge, a group of its own. */
@@ -246,34 +202,6 @@ async function splitOff(page: OpenedPage): Promise<void> {
 }
 
 describe("a group's band", { skip: BROWSER_SKIP }, () => {
-	it("draws a pane's icon before its title, nothing for a pane without one", async () => {
-		await nested(async (page) => {
-			assert.deepEqual(
-				await page.browser.evaluate(
-					`["p1", "p2"].map((pane) => document.querySelector("[data-items] [data-pane-tab='" + pane + "'] [role='tab'] svg") !== null)`,
-				),
-				[true, false],
-			);
-		});
-	});
-
-	it("holds the close menu of the tab in use under its ⋯, closing through the host", async () => {
-		await nested(async (page) => {
-			await page.browser.click("[data-items] [data-pane-group-menu]");
-			await page.browser.wait(`document.querySelector("[data-pane-menu='p1'] [role='menuitem']") !== null`);
-			assert.deepEqual(
-				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].map((item) => item.textContent)`,
-				),
-				["Close", "Close others", "Close to the right", "Close all"],
-			);
-			await page.browser.evaluate(
-				`[...document.querySelectorAll("[data-pane-menu='p1'] [role='menuitem']")].find((item) => item.textContent === "Close others").click()`,
-			);
-			await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") === null`);
-		});
-	});
-
 	it("reads the tab in use at full strength only in the group holding the focus, and a press on another group's focuses it", async () => {
 		await nested(async (page) => {
 			await splitOff(page);
@@ -317,6 +245,46 @@ describe("a group's band", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
+/** Presses `key` (its DevTools description) with `modifiers` (Alt 1, Ctrl 2, Meta 4, Shift 8). */
+async function press(
+	page: OpenedPage,
+	key: { readonly key: string; readonly code: string; readonly keyCode: number },
+	modifiers = 0,
+): Promise<void> {
+	const event = { key: key.key, code: key.code, windowsVirtualKeyCode: key.keyCode, modifiers };
+	await page.browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event });
+	await page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+}
+
+/** `mod` as the page reads it: Meta on a Mac (where headless Chromium may say it runs), Ctrl elsewhere. */
+async function modOf(page: OpenedPage): Promise<number> {
+	return (await page.browser.evaluate<boolean>("/Mac|iPhone|iPad/.test(navigator.platform)")) ? 4 : 2;
+}
+
+const SEMICOLON = { key: ";", code: "Semicolon", keyCode: 186 };
+const RIGHT = { key: "ArrowRight", code: "ArrowRight", keyCode: 39 };
+const KEY_A = { key: "a", code: "KeyA", keyCode: 65 };
+
+describe("the pane commands' keys", { skip: BROWSER_SKIP }, () => {
+	it("focus the pane to the right behind mod+;, and Select all takes the focused pane's region alone", async () => {
+		await nested(async (page) => {
+			await splitOff(page);
+			const mod = await modOf(page);
+			// A press on p1's text focuses its body: the keys act on that pane.
+			await page.browser.click("[data-items] [data-item='p1']");
+			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p1"`);
+			await page.browser.wait(`document.activeElement?.closest("[data-pane-body]")?.dataset.pane === "p1"`);
+			await press(page, SEMICOLON, mod);
+			await press(page, RIGHT);
+			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p2"`);
+			await page.browser.wait(`document.activeElement?.closest("[data-pane-body]")?.dataset.pane === "p2"`);
+			await press(page, KEY_A, mod);
+			await page.browser.wait(`getSelection().toString().trim() === "text of p2"`);
+			assert.deepEqual(page.browser.errors, []);
+		});
+	});
+});
+
 describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
 	// Astra's round-1 probe.
 	it("dragging the focused tab or another one to a group's edge adds no entry and keeps the focus", async () => {
@@ -350,10 +318,9 @@ describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the layout's form by the viewport", { skip: BROWSER_SKIP }, () => {
-	for (const { viewport, colorScheme } of LOOKS) {
+	for (const viewport of [PHONE, DESKTOP]) {
 		const form = viewport.phone ? "chips" : "split";
-		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`is only ever ${form} on a ${look}, from its first render`, async () => {
+		it(`is only ever ${form} on a ${viewport.phone ? "phone" : "desktop"}, from its first render`, async () => {
 			await paging(
 				"anna",
 				async (page, { pi, A, C }) => {
@@ -362,9 +329,8 @@ describe("the layout's form by the viewport", { skip: BROWSER_SKIP }, () => {
 					const shown = viewport.phone ? `[data-pane-chip="p1"]` : `[data-pane-tab="p1"]`;
 					await page.browser.wait(`document.querySelector('[data-items] ${shown}') !== null`);
 					assert.deepEqual(await attributeValues(page, "data-form"), [form], "every form the layout took");
-					await page.browser.screenshot(join(SHOTS, `pane-layout-form-${look.replace(", ", "-")}.png`));
 				},
-				{ viewport, colorScheme },
+				{ viewport },
 			);
 		});
 	}
@@ -450,7 +416,41 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a divider's drag and the stored grid", { skip: BROWSER_SKIP }, () => {
-	// Opus, ERNDL-1744 audit: a drag wrote browser storage at every pointer move.
+	it("keeps a resize following the pointer over a frame in a pane: the frame takes none of its moves", async () => {
+		await paging("anna", async (page, { pi, A, person }) => {
+			const grid = {
+				kind: "split",
+				direction: "row",
+				sizes: [0.5, 0.5],
+				children: [
+					{ kind: "group", paneGroup: "g1", tabs: ["p1"], active: "p1" },
+					{ kind: "group", paneGroup: "g2", tabs: ["p2"], active: "p2" },
+				],
+			};
+			const record = gridRecord(person.anna, `p4-test-app.items:${A}`);
+			await page.open("/");
+			await page.browser.evaluate(
+				`localStorage.setItem(${JSON.stringify(record)}, ${JSON.stringify(JSON.stringify({ version: 1, lastUse: Date.now(), value: grid }))})`,
+			);
+			await page.open(`/w/${pi}/${A}?view=p4-test-app.items`);
+			const divider = "[data-items] [data-pane-divider='0']";
+			await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-body]").length === 2`);
+			// A frame filling the second pane, as a page's or a file's view draws one.
+			await page.browser.evaluate(`void (() => {
+				const frame = document.createElement("iframe");
+				frame.srcdoc = "<body style='margin:0;background:#eee'></body>";
+				frame.style.cssText = "display:block;width:100%;height:100%;border:0";
+				document.querySelectorAll("[data-items] [data-pane-body]")[1].replaceChildren(frame);
+			})()`);
+			const share = `Number(document.querySelector("[data-items] [data-share]").dataset.share)`;
+			const box = await page.browser.box(divider);
+			// Far into the second pane: the pointer runs ahead of the divider, over the frame.
+			await page.browser.drag(divider, box.x + box.width / 2 + 300, box.y + box.height / 2);
+			const reached = await page.browser.evaluate<number>(share);
+			assert.ok(reached > 0.6, `the divider followed the pointer over the frame (share ${reached})`);
+		});
+	});
+
 	it("shows the sizes live and writes the host's stored grid once, as the drag ends (desktop)", async () => {
 		await paging("anna", async (page, { pi, A, person }) => {
 			const grid = {

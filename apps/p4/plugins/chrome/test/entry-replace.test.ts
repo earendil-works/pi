@@ -24,6 +24,7 @@ import {
 	redirectTo,
 	rowsAtMount,
 	scroll,
+	settingsOf,
 	tall,
 } from "./tall-page.ts";
 
@@ -177,9 +178,9 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 					`
 					await appeared('[data-tall="${A}"][data-tall-listening]');
 					dispatchEvent(new CustomEvent("tall-view.piece", { detail: "x" }));
-					goTo("/me");`,
+					goTo(${JSON.stringify(settingsOf([pi, A]))});`,
 				);
-				await at(page, "/me");
+				await at(page, settingsOf([pi, A]));
 				await rowsAtMount(browser, undefined);
 				await browser.back();
 				await drawn(browser, A);
@@ -202,9 +203,9 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 				await scroll(browser, 2100);
 				// Left in the task of the replace, before the frame drew the new entry: only a position handed on is kept.
 				await browser.evaluate(
-					`void (dispatchEvent(new CustomEvent("tall-view.piece", { detail: "x" })), ${goTo("/me")})`,
+					`void (dispatchEvent(new CustomEvent("tall-view.piece", { detail: "x" })), ${goTo(settingsOf([pi, A]))})`,
 				);
-				await at(page, "/me");
+				await at(page, settingsOf([pi, A]));
 				await browser.back();
 				await browser.wait(`location.search === "?view=p4-test-tall-view.tall"`);
 				await drawn(browser, A);
@@ -251,9 +252,9 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 					`await appeared('[data-tall="${A}"][data-tall-listening]');
 					main.scrollTop = 2300;
 					dispatchEvent(new CustomEvent("tall-view.piece", { detail: "x" }));
-					goTo("/me");`,
+					goTo(${JSON.stringify(settingsOf([pi, A]))});`,
 				);
-				await at(page, "/me");
+				await at(page, settingsOf([pi, A]));
 				await rowsAtMount(browser, undefined);
 				await browser.back();
 				await drawn(browser, A);

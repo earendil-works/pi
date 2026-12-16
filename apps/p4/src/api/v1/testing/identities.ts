@@ -1,11 +1,12 @@
-// Who a test is (`person`, `owner`, and `testServer`'s sign-ins): a test signs a client or a page in as a person who
-// exists in the things store, made here as the owner would by hand (`manual`: no source's cleanup takes them), or as the
-// machine's owner; both run as the server on the test's server, through the things layer's own store, so a plugin's
-// test never imports it. The sign-ins: one more core facet of a test server only, which authenticates a request
-// carrying a token `testServer` issued in the test's own process (`Authorization: Bearer <token>`), as the principal it
-// was issued for: a person's with a sign-in id of its own per token, as the sign-in plugin issues them (the base records
-// each link under it). p4's base has no sign-in of its own (a plugin brings one); this facet lets a plugin's end-to-end
-// test reach the server as a page does without one. Never part of a Pi's own server: only `testServer` passes it.
+// Who a test is (`person`, `owner`, and `testServer`'s sign-ins).
+// People are made in the things store as the owner would by hand (`manual`: no source's cleanup takes them), as the
+// server on the test's server through the things layer's own store, so a plugin's test never imports it.
+//
+// The sign-ins are one more core facet of a test server only: it authenticates a request carrying a token `testServer`
+// issued in the test's own process (`Authorization: Bearer <token>`) as the principal it was issued for, a person's
+// with a sign-in id of its own per token, as the sign-in plugin issues them. p4's base has no sign-in of its own (a
+// plugin brings one); this lets a plugin's end-to-end test reach the server as a page does. Never part of a Pi's own
+// server: only `testServer` passes it.
 
 import { defineFacet, type Facet } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
@@ -32,8 +33,7 @@ const TEST = { kind: "plugin", plugin: "pi.testing" as PluginName } as const;
 
 /**
  * A new person named `name`, given `role` (Editor by default) in each workspace of `in` (none by default), as the owner
- * would by hand;
- * a workspace that doesn't exist rejects with the store's refusal (the person made stays).
+ * would by hand; a workspace that doesn't exist rejects with the store's refusal (the person made stays).
  */
 export function person(
 	server: Pick<TestServer, "host">,
@@ -52,8 +52,9 @@ export function person(
 	}, context);
 }
 
-/** A test server's sign-ins: the facet it loads, how a test gets a token for a principal, and their end. */
+/** A test server's sign-ins. */
 export type TestSignIns = {
+	/** The facet the test server loads. */
 	readonly facet: Facet<P4Principal>;
 	/** A new token that authenticates as `principal` for the server's life; none once it stopped. */
 	issue(principal: P4Principal): string;

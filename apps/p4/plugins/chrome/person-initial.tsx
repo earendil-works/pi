@@ -3,10 +3,16 @@
 
 import styles from "./person-initial.module.css";
 
-/** `name`'s first character, upper-cased, in a circle. */
-export function PersonInitialPart({ name }: { readonly name: string }) {
+/** `name`'s first character, upper-cased, in a circle of `size`. */
+export function PersonInitialPart({
+	name,
+	size = "medium",
+}: {
+	readonly name: string;
+	readonly size?: "medium" | "large";
+}) {
 	return (
-		<span aria-hidden className={styles.initial} data-person-initial="">
+		<span aria-hidden className={styles.initial} data-person-initial="" data-size={size}>
 			{Array.from(name)[0]?.toUpperCase()}
 		</span>
 	);

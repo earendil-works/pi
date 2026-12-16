@@ -39,7 +39,7 @@ export {
 	GenerationTask,
 } from "./harness/generation.ts";
 export { DEFAULT_HARNESS_IDENTITY, Harness } from "./harness/harness.ts";
-export { InboxDoc, type InboxItem, type InboxState } from "./harness/inbox.ts";
+export { InboxDoc, type InboxItem, type InboxState, type WithdrawnInput } from "./harness/inbox.ts";
 export {
 	type CompactionFailure,
 	type CompactionStatus,
@@ -88,6 +88,7 @@ export type {
 	ContextView,
 	Conversation,
 	ConversationAbortOptions,
+	ConversationAbortResult,
 	ConversationCreateOptions,
 	ConversationHandle,
 	ConversationInit,
@@ -118,6 +119,9 @@ export type {
 	Registry,
 	RegistryReader,
 	RegistrySnapshot,
+	RunCut,
+	RunEnd,
+	RunEndApi,
 	RunSummary,
 	Settings,
 	SettledSubmissionRecord,
@@ -140,7 +144,7 @@ export type {
 	Wrap,
 	YieldDecision,
 } from "./harness/types.ts";
-export { UsageDoc, type UsageState } from "./harness/usage.ts";
+export { recordUsage, UsageDoc, type UsageState } from "./harness/usage.ts";
 export type { ConversationView, ConversationWindow } from "./harness/view.ts";
 export { createSession } from "./session/session.ts";
 export {

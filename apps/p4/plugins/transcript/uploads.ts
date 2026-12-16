@@ -1,32 +1,38 @@
-// A draft's files from this browser (Max's Composer spec, "Files"): each one attached (pasted, dropped, picked) goes
-// in as an upload chip at once and uploads at once through the composer's `Attach` (an `attach` part's), its progress
-// shown on its chip; once landed the chip becomes its file's mention, in place, so a send carries it as any mention.
-// A file over `ATTACH_MAX` is left out, said in one warning for all of them until closed or the next send. A failed
-// upload turns its chip negative and is said above the field (Retry tries every failed one again); removing its chip
-// (Backspace, an undo, a cut) cancels an upload under way. A send while files upload leaves the field at once and goes
-// once they landed (`sending`): until then it lives only in the page, as any send not yet answered; a failure puts it
-// back, its failed chip with it. A send holding a failed upload sends nothing. How each upload goes and the notices
-// are data in a page slot per person and draft beside the draft's own (`Uploads`), so an upload goes on while its
-// composer is away (another conversation shown, a pane closed) and lands into the draft; the uploads under way (the
-// file, its abort, the send waiting on it) are the running code's own, per slot part. After a reload of the plugin an
-// upload under way still lands into the draft and its chip shows how it went, but the new code can't cancel or retry
-// it: it never had its file (accepted: a reload is a developer's act). A send holding such a chip sends nothing, as one
-// holding a failed upload: the draft stays and a notice says to send once it landed or to remove it (never its name
-// sent as the file). A page load ends every upload, and the draft read back has no upload chips.
+// A draft's files from this browser (Max's Composer spec, "Files"): upload chips that become their files' mentions.
+// A send while files upload leaves the field at once and goes once they landed: until then it lives only in the page,
+// as any send not yet answered; a failure puts it back. A send holding a failed upload sends nothing.
+//
+// How each upload goes is data in a page slot per person and draft (`Uploads`), so an upload goes on while its
+// composer is away and lands into the draft; the file, its abort and the send waiting on it are the running code's
+// own. After a reload of the plugin an upload under way still lands, but the new code can't cancel or retry it: it
+// never had its file (accepted: a reload is a developer's act). A send holding such a chip sends nothing (never its
+// name sent as the file). A page load ends every upload.
+//
+// Held files (a composer outside a session: `hold`) are pending chips that upload only at a send, into the session it
+// makes (`deferred`); any failure of that send puts them back held. A send waiting on its files says so (`waiting`).
+// What the notices and the waiting line say is read from the data by the running code, against its own jobs: after a
+// reload of the plugin the new code says what it can do (a failure it can't retry is a file to attach again), and an
+// upload the code before still runs keeps its progress shown. Each file's name is in its state, so code that never had
+// the file names it without reading the draft.
 
-import type { PersonId } from "@earendil-works/p4/v1";
-import { type SlotHandle, type SlotValue, slotOf, useHost } from "@earendil-works/p4/v1/web";
+import { awaitWithContext, type Context, type PersonId } from "@earendil-works/p4/v1";
+import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";
 import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
-import type { Message, MessageChip, UploadChip } from "./chips.tsx";
+import { isUpload, type Message, type MessageChip, type UploadChip } from "./chips.tsx";
 import type { Attach } from "./contract.web.ts";
 import type { DraftStore } from "./draft.ts";
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
 
-/** How an upload chip's file goes. */
+/**
+ * How an upload chip's file goes; `name` is the file's, as its chip shows it (the notices of code that never had the
+ * file name it by this).
+ */
 export type UploadState =
-	| { readonly kind: "uploading"; readonly sent: number; readonly size: number }
-	| { readonly kind: "failed"; readonly why: string }
+	/** Held until a send uploads it (`hold`). */
+	| { readonly kind: "pending"; readonly name: string; readonly size: number }
+	| { readonly kind: "uploading"; readonly name: string; readonly sent: number; readonly size: number }
+	| { readonly kind: "failed"; readonly name: string; readonly why: string }
 	| { readonly kind: "landed"; readonly mention: MentionChip };
 
 /**
@@ -38,7 +44,15 @@ export type UploadNotices = {
 	readonly leftOut: readonly string[];
 	/** Optional: the notices the code before a reload of the plugin wrote have none. */
 	readonly stranded?: readonly string[];
+	/**
+	 * Files whose `File` this code never had (by name): held files the code before a reload of the plugin held and
+	 * failed uploads it started (no Retry can reach them), but those a closed notice named. Optional, as `stranded`.
+	 */
+	readonly unheld?: readonly string[];
 };
+
+/** The files the sends waiting on their uploads hold, and how far they went together (bytes). */
+export type Waiting = { readonly files: number; readonly sent: number; readonly size: number };
 
 /**
  * How a send's uploads stand: none under way (`ready`), one failed or one this code doesn't run (the code before a
@@ -48,8 +62,28 @@ export type Sending =
 	| { readonly kind: "ready" }
 	| { readonly kind: "failed" }
 	| { readonly kind: "stranded" }
-	/** `landed`: the message with its uploads as their mentions, or `undefined` once one failed (the send puts it back). */
-	| { readonly kind: "waiting"; readonly landed: Promise<Message | undefined> };
+	/**
+	 * `landed`: the message with its uploads as their mentions, or `undefined` once one failed (the send puts it back).
+	 */
+	| { readonly kind: "waiting"; readonly landed: Promise<Message | undefined> }
+	/** The message holds files (`hold`) that upload once the send knows where (`Deferred`). */
+	| { readonly kind: "deferred"; readonly files: Deferred };
+
+/**
+ * A send's held files, taken out of the draft: `upload` is an attempt, uploading every one with `attach` and answering
+ * the message with them as their mentions, or `undefined` as soon as one failed; `context`'s end (the caller's: its
+ * replacement, the send's end) ends it, its tries aborted at once and nothing of them shown after. `refuse` marks them
+ * failed with `why` (nothing attaches where the send goes); `settle` ends them once the send settled (`Settled`),
+ * before the message goes back.
+ */
+export type Deferred = {
+	readonly upload: (attach: Attach, context: Context) => Promise<Message | undefined>;
+	readonly refuse: (why: string) => void;
+	readonly settle: (settled: Settled) => void;
+};
+
+/** How a send of held files ended: sent (they go), or back (held again, a failed one failed, the rest aborted). */
+export type Settled = "sent" | "back";
 
 /** One draft's uploads (see the file's head), for `useSyncExternalStore`. */
 export type DraftUploads = {
@@ -57,6 +91,8 @@ export type DraftUploads = {
 	/** How chip `id`'s upload goes; `undefined` for one this page doesn't have. */
 	readonly state: (id: string) => UploadState | undefined;
 	readonly notices: () => UploadNotices;
+	/** The files the sends waiting on their uploads hold (`undefined`: none waits). */
+	readonly waiting: () => Waiting | undefined;
 	/**
 	 * Follows the draft's changes until the returned call (its composer's life): an upload whose chip left it is
 	 * cancelled, a landed one's chip becomes its mention, a chip with no upload goes.
@@ -64,14 +100,18 @@ export type DraftUploads = {
 	readonly follow: () => () => void;
 	/** Starts the uploads of `files` with `attach`: the chips to insert, in order (those over `ATTACH_MAX` left out). */
 	readonly attach: (files: readonly File[], attach: Attach) => readonly UploadChip[];
+	/** Holds `files` until a send uploads them: the chips to insert, in order (those over `ATTACH_MAX` left out). */
+	readonly hold: (files: readonly File[]) => readonly UploadChip[];
 	/** Tries every failed upload in the draft again. */
 	readonly retry: () => void;
 	/** Closes the failures' notice (their chips stay negative). */
 	readonly dismissFailed: () => void;
 	/** Closes the left-out files' notice. */
 	readonly dismissLeftOut: () => void;
-	/** Closes the notice of the uploads a send couldn't take. */
+	/** Closes the notice of the uploads this code doesn't run. */
 	readonly dismissStranded: () => void;
+	/** Closes the notice of the files this code never had. */
+	readonly dismissUnheld: () => void;
 	/** At a send of `message`: how its uploads stand (see `Sending`). */
 	readonly sending: (message: Message) => Sending;
 };
@@ -81,10 +121,7 @@ export const ATTACH_MAX = 25 * 1024 * 1024;
 
 /** The uploads of `person`'s draft `draft`, over its store `store`: one per draft and running code. */
 export function useDraftUploads(person: PersonId, draft: string, store: DraftStore): DraftUploads {
-	// See `Uploads`: a part only ever holds an `UploadsData`, or nothing before its first upload.
-	const handle = slotOf(useHost(), Uploads, `${UPLOADS}:${person}:${draft}`) as unknown as SlotHandle<
-		UploadsData | undefined
-	>;
+	const handle = slotOf(useHost(), Uploads, `${UPLOADS}:${person}:${draft}`);
 	let uploads = made.get(handle);
 	if (uploads === undefined) {
 		uploads = draftUploads(handle, store);
@@ -95,46 +132,54 @@ export function useDraftUploads(person: PersonId, draft: string, store: DraftSto
 
 const UPLOADS = transcriptPlugin.id("uploads");
 
-/**
- * How every draft's uploads go, by person and draft key. A landed upload's mention is JSON (its subject a JSON value
- * its type's schema checked), which its `unknown` subject hides from TypeScript: the slot is typed as any data, and
- * read as `UploadsData`.
- */
-const Uploads = transcriptWeb.pageSlot<SlotValue>("uploads", { initial: undefined });
+/** How every draft's uploads go, by person and draft key. */
+const Uploads = transcriptWeb.pageSlot<UploadsData | undefined>("uploads", { initial: undefined });
 
-/** One draft's uploads as data: how each chip's upload goes, the files left out, and the notices they make. */
+/**
+ * One draft's uploads as data: how each chip's upload goes, the files left out, the sends waiting, and which notices
+ * were closed. The fields after `failedDismissed` are optional: the data the code before a reload wrote may have none.
+ */
 type UploadsData = {
 	/** By chip id: the uploads this page has (under way, failed, or landed while a send waits on them). */
 	readonly states: { readonly [chip: string]: UploadState };
 	readonly leftOut: readonly string[];
 	/** Whether the failures' notice was closed (until the next failure, or a send it stopped). */
 	readonly failedDismissed: boolean;
-	/**
-	 * Whether a send stopped at an upload this code doesn't run (until closed or a send goes). Optional: the data the
-	 * code before a reload wrote has none.
-	 */
+	/** Whether a send stopped at an upload under way this code doesn't run (until closed or a send goes). */
 	readonly strandedSend?: boolean;
-	readonly notices: UploadNotices;
+	/**
+	 * The chips the closed notice of the files this code never had named: a file it didn't name is said (until a send
+	 * stops at one again, which says them all).
+	 */
+	readonly unheldClosed?: readonly string[];
+	/** By chip id: the size of each file a send waits on (out of the draft). */
+	readonly sending?: { readonly [chip: string]: number };
 };
 
 const NO_STATES: UploadsData["states"] = {};
 
-const NO_NOTICES: UploadNotices = { failed: [], leftOut: [], stranded: [] };
+const NO_NOTICES: UploadNotices = { failed: [], leftOut: [], stranded: [], unheld: [] };
 
-const NO_UPLOADS: UploadsData = { states: NO_STATES, leftOut: [], failedDismissed: false, notices: NO_NOTICES };
+const NO_SENDING: NonNullable<UploadsData["sending"]> = {};
+
+const NO_IDS: readonly string[] = [];
+
+const NO_UPLOADS: UploadsData = { states: NO_STATES, leftOut: [], failedDismissed: false };
 
 /** The uploads of the running code, by slot part: made again by new code after a reload of the plugin. */
 const made = new WeakMap<SlotHandle<UploadsData | undefined>, DraftUploads>();
 
-/** One upload under way: its chip, its file and how it is sent; `sending` while a send waits on it (out of the draft). */
+/**
+ * One upload: its chip, its file and how it is sent (`undefined`: held until a send gives it). Whether a send waits on
+ * it (out of the draft) is the data's (`UploadsData.sending`).
+ */
 type Job = {
 	readonly chip: UploadChip;
 	readonly file: File;
-	readonly attach: Attach;
+	readonly attach: Attach | undefined;
 	abort: AbortController;
-	/** Resolves once the current try landed or failed (never on an abort). */
+	/** Resolves once the current try landed, failed or was aborted. */
 	settled: Promise<void>;
-	sending: boolean;
 };
 
 /** The uploads of the draft in `store`, their data in slot part `handle` (see the file's head). */
@@ -143,38 +188,78 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 	let followers = 0;
 	let stopFollowing: (() => void) | undefined;
 	const data = (): UploadsData => handle.read() ?? NO_UPLOADS;
-	/** Upload chip `id`'s name: its job's, else the draft's chip's (an upload the code before a reload started). */
-	const nameOf = (id: string): string => {
-		const job = jobs.get(id);
-		if (job !== undefined) return job.chip.label;
-		const chip = store.read().value.find((segment) => typeof segment !== "string" && segment.id === id);
-		return typeof chip === "object" && chip.kind === "upload" ? chip.label : id;
+	/** Whether a send waits on chip `id`'s file (out of the draft). */
+	const waitedOn = (id: string): boolean => data().sending?.[id] !== undefined;
+	/** Whether chip `id`'s file is one this code never had, held or failed: it can never go (a reload of the plugin). */
+	const neverHad = (id: string, state: UploadState): state is Extract<UploadState, { kind: "pending" | "failed" }> =>
+		(state.kind === "pending" || state.kind === "failed") && !jobs.has(id);
+	/**
+	 * The notices `next` makes for this code: the failures of its jobs that no send waits on, which it can retry (unless
+	 * closed), the files left out, the uploads under way it doesn't run after a send stopped at them, and the files it
+	 * never had, held or failed, which can never go (but those a closed notice named).
+	 */
+	const noticesOf = (next: UploadsData): UploadNotices => {
+		const sending = next.sending ?? NO_SENDING;
+		const failed: { readonly name: string; readonly why: string }[] = [];
+		if (!next.failedDismissed)
+			for (const id of jobs.keys()) {
+				const state = next.states[id];
+				if (state?.kind === "failed" && sending[id] === undefined)
+					failed.push({ name: state.name, why: state.why });
+			}
+		const stranded: string[] = [];
+		const unheld: string[] = [];
+		const closed = new Set(next.unheldClosed);
+		for (const [id, state] of Object.entries(next.states)) {
+			if (neverHad(id, state)) {
+				if (!closed.has(id)) unheld.push(state.name);
+			} else if (state.kind === "uploading" && !jobs.has(id) && next.strandedSend === true)
+				stranded.push(state.name);
+		}
+		return failed.length === 0 && next.leftOut.length === 0 && stranded.length === 0 && unheld.length === 0
+			? NO_NOTICES
+			: { failed, leftOut: next.leftOut, stranded, unheld };
 	};
 	/**
-	 * The notices the data makes: the failures no send waits on (unless closed), the files left out, and after a send
-	 * that stopped at them the uploads under way this code doesn't run.
+	 * What the sends waiting on their files hold in `next` (see `Waiting`), whichever code runs them; `undefined` while
+	 * none waits.
 	 */
-	const noticesOf = (next: Omit<UploadsData, "notices">): UploadNotices => {
-		const failed = next.failedDismissed
-			? []
-			: Object.entries(next.states).flatMap(([id, state]) => {
-					const job = jobs.get(id);
-					return state.kind === "failed" && job?.sending !== true ? [{ name: nameOf(id), why: state.why }] : [];
-				});
-		const stranded =
-			next.strandedSend === true
-				? Object.entries(next.states).flatMap(([id, state]) =>
-						state.kind === "uploading" && !jobs.has(id) ? [nameOf(id)] : [],
-					)
-				: [];
-		return failed.length === 0 && next.leftOut.length === 0 && stranded.length === 0
-			? NO_NOTICES
-			: { failed, leftOut: next.leftOut, stranded };
+	const waitingOf = (next: UploadsData): Waiting | undefined => {
+		let files = 0;
+		let sent = 0;
+		let size = 0;
+		for (const [id, bytes] of Object.entries(next.sending ?? NO_SENDING)) {
+			const state = next.states[id];
+			files += 1;
+			size += bytes;
+			if (state?.kind === "uploading") sent += state.sent;
+			else if (state?.kind === "landed") sent += bytes;
+		}
+		return files === 0 ? undefined : { files, sent, size };
 	};
-	/** Writes `next`, its notices made again (after a change they show). */
-	const write = (next: Partial<Omit<UploadsData, "notices">>) => {
-		const merged = { ...data(), ...next };
-		handle.set({ ...merged, notices: noticesOf(merged) });
+	// What the data last read says, made once per data object (the readers' snapshots keep their identity).
+	let read: { readonly of: UploadsData; readonly notices: UploadNotices; readonly waiting: Waiting | undefined } = {
+		of: NO_UPLOADS,
+		notices: NO_NOTICES,
+		waiting: undefined,
+	};
+	const said = () => {
+		const now = data();
+		if (read.of !== now) read = { of: now, notices: noticesOf(now), waiting: waitingOf(now) };
+		return read;
+	};
+	/** Writes `next` over the data. */
+	const write = (next: Partial<UploadsData>) => {
+		handle.set({ ...data(), ...next });
+	};
+	/** The sends' files with `changed`'s waiting (`true`) or not (`false`). */
+	const sendingWith = (changed: readonly Job[], waits: boolean): UploadsData["sending"] => {
+		let sending = data().sending ?? NO_SENDING;
+		for (const job of changed) {
+			const { [job.chip.id]: _gone, ...others } = sending;
+			sending = waits ? { ...others, [job.chip.id]: job.file.size } : others;
+		}
+		return Object.keys(sending).length === 0 ? NO_SENDING : sending;
 	};
 	/** `states` with `id` set to `state` (`undefined`: removed). */
 	const withState = (id: string, state: UploadState | undefined): UploadsData["states"] => {
@@ -216,7 +301,7 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 		let left = states;
 		for (const id of Object.keys(states)) {
 			const job = jobs.get(id);
-			if (job?.sending === true || shown.has(id)) continue;
+			if (waitedOn(id) || shown.has(id)) continue;
 			job?.abort.abort();
 			jobs.delete(id);
 			const { [id]: _gone, ...others } = left;
@@ -238,30 +323,39 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			});
 		if (left !== states) write({ states: Object.keys(left).length === 0 ? NO_STATES : left });
 	};
-	const start = (job: Job) => {
+	const start = (job: Job, attach: Attach) => {
 		const abort = new AbortController();
 		job.abort = abort;
 		const id = job.chip.id;
-		write({ states: withState(id, { kind: "uploading", sent: 0, size: job.file.size }) });
+		const name = job.chip.label;
+		write({ states: withState(id, { kind: "uploading", name, sent: 0, size: job.file.size }) });
 		let settled: () => void = () => {};
 		job.settled = new Promise((resolve) => {
 			settled = resolve;
 		});
+		// A try aborted (its chip gone, a send's attempt ended) settles too: no wait watches it forever.
+		abort.signal.addEventListener("abort", () => settled(), { once: true });
+		// Its state gone from the data: the code after a reload of the plugin dropped it (its chip left the draft), which
+		// can't abort this code's try. A late answer writes nothing, never bringing the upload back; the try still ends,
+		// and its job (its `File`) is let go.
+		const gone = () => data().states[id] === undefined;
 		const progress = (sent: number) => {
-			if (abort.signal.aborted) return;
-			const before = data();
-			// A step of the bar: the notices stay as they are.
-			handle.set({ ...before, states: withState(id, { kind: "uploading", sent, size: job.file.size }) });
+			if (abort.signal.aborted || gone()) return;
+			write({ states: withState(id, { kind: "uploading", name, sent, size: job.file.size }) });
 		};
-		job.attach.upload(job.file, progress, abort.signal).then(
+		attach.upload(job.file, progress, abort.signal).then(
 			(result) => {
 				if (abort.signal.aborted) return;
+				if (gone()) {
+					jobs.delete(id);
+					return settled();
+				}
 				if (result.kind === "failed") {
-					write({ states: withState(id, { kind: "failed", why: result.why }), failedDismissed: false });
+					write({ states: withState(id, { kind: "failed", name, why: result.why }), failedDismissed: false });
 				} else {
 					// The editor's id of the new chip: no stored id, a key within the draft.
 					const mention: MentionChip = { ...result.mention, id: crypto.randomUUID() };
-					if (job.sending) write({ states: withState(id, { kind: "landed", mention }) });
+					if (waitedOn(id)) write({ states: withState(id, { kind: "landed", mention }) });
 					else {
 						jobs.delete(id);
 						write({ states: withState(id, undefined) });
@@ -274,8 +368,28 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			() => {},
 		);
 	};
-	/** `message` with `sent`'s chips as their mentions once all landed, else `undefined` (their uploads back in the draft). */
+	/**
+	 * `message` with `sent`'s chips as their mentions once all landed, else `undefined` (their uploads back in the
+	 * draft).
+	 */
 	const landedOf = async (message: Message, sent: readonly Job[]): Promise<Message | undefined> => {
+		const mentions = await mentionsOf(sent);
+		if (mentions === undefined) {
+			// Back to the draft's: the caller puts the message back before any change of the draft can follow.
+			write({ sending: sendingWith(sent, false) });
+			return undefined;
+		}
+		let states = data().states;
+		for (const job of sent) {
+			jobs.delete(job.chip.id);
+			const { [job.chip.id]: _gone, ...others } = states;
+			states = others;
+		}
+		write({ states: Object.keys(states).length === 0 ? NO_STATES : states, sending: sendingWith(sent, false) });
+		return withMentions(message, mentions);
+	};
+	/** Once every job of `sent` settled its current try: their mentions by chip id, or `undefined` if one failed. */
+	const mentionsOf = async (sent: readonly Job[]): Promise<ReadonlyMap<string, MentionChip> | undefined> => {
 		// A retry while waiting makes a new `settled`: wait until every job's current try settled.
 		for (;;) {
 			const tries = sent.map((job) => job.settled);
@@ -287,65 +401,127 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			const state = data().states[job.chip.id];
 			if (state?.kind === "landed") mentions.set(job.chip.id, state.mention);
 		}
-		if (mentions.size < sent.length) {
-			// Back to the draft's: the caller puts the message back before any change of the draft can follow.
-			for (const job of sent) job.sending = false;
-			write({});
-			return undefined;
-		}
+		return mentions.size < sent.length ? undefined : mentions;
+	};
+	/** A send's held files `sent`, taken out of the draft (see `Deferred`). */
+	const deferred = (message: Message, sent: readonly Job[]): Deferred => ({
+		upload: (attach, context) => {
+			// A try of an earlier attempt never lands: each job starts again with this attempt's `attach`.
+			for (const job of sent) {
+				job.abort.abort();
+				start(job, attach);
+			}
+			// This attempt's end aborts its own tries at once (a later attempt has its own by then).
+			const tries = sent.map((job) => job.abort);
+			const end = () => {
+				for (const each of tries) each.abort();
+			};
+			const signal = context.abortSignal;
+			if (signal?.aborted === true) end();
+			else signal?.addEventListener("abort", end, { once: true });
+			return awaitWithContext(outcomeOf(message, sent), context);
+		},
+		refuse: (why) => {
+			let states = data().states;
+			for (const job of sent) states = { ...states, [job.chip.id]: { kind: "failed", name: job.chip.label, why } };
+			write({ states, failedDismissed: false });
+		},
+		settle: (settled) => {
+			let states = data().states;
+			let failures = false;
+			for (const job of sent) {
+				const { [job.chip.id]: state, ...others } = states;
+				if (settled === "sent") {
+					jobs.delete(job.chip.id);
+					states = others;
+					continue;
+				}
+				// Back to the draft, held again: an upload the send's end left under way never lands.
+				job.abort.abort();
+				if (state?.kind === "failed") failures = true;
+				else states = { ...others, [job.chip.id]: pendingOf(job) };
+			}
+			write({
+				states: Object.keys(states).length === 0 ? NO_STATES : states,
+				sending: sendingWith(sent, false),
+				...(failures ? { failedDismissed: false } : {}),
+			});
+		},
+	});
+	/**
+	 * The tries `sent`'s jobs have now: `message` with their mentions once every one landed, `undefined` as soon as one
+	 * didn't (failed, or aborted).
+	 */
+	const outcomeOf = (message: Message, sent: readonly Job[]): Promise<Message | undefined> =>
+		new Promise((resolve) => {
+			let left = sent.length;
+			const mentions = new Map<string, MentionChip>();
+			for (const job of sent) {
+				void job.settled.then(() => {
+					const state = data().states[job.chip.id];
+					if (state?.kind !== "landed") return resolve(undefined);
+					mentions.set(job.chip.id, state.mention);
+					left -= 1;
+					if (left === 0) resolve(withMentions(message, mentions));
+				});
+			}
+		});
+	/** A job held (`hold`) or uploading at once with `attach`. */
+	const take = (files: readonly File[], attach: Attach | undefined): readonly UploadChip[] => {
+		const taken = files.filter((file) => file.size <= ATTACH_MAX);
+		const over = files.filter((file) => file.size > ATTACH_MAX).map((file) => file.name);
+		if (over.length > 0) write({ leftOut: [...data().leftOut, ...over] });
 		let states = data().states;
-		for (const job of sent) {
-			jobs.delete(job.chip.id);
-			const { [job.chip.id]: _gone, ...others } = states;
-			states = others;
-		}
-		write({ states: Object.keys(states).length === 0 ? NO_STATES : states });
-		return message.map((segment) =>
-			typeof segment === "string" || segment.kind !== "upload" ? segment : (mentions.get(segment.id) ?? segment),
-		);
+		const chips = taken.map((file) => {
+			// The editor's id of the chip: a key within the draft, never stored.
+			const chip: UploadChip = { kind: "upload", id: crypto.randomUUID(), label: file.name };
+			const job: Job = {
+				chip,
+				file,
+				attach,
+				abort: new AbortController(),
+				settled: Promise.resolve(),
+			};
+			jobs.set(chip.id, job);
+			if (attach === undefined) states = { ...states, [chip.id]: pendingOf(job) };
+			else start(job, attach);
+			return chip;
+		});
+		if (attach === undefined && chips.length > 0) write({ states });
+		return chips;
+	};
+	const unfollow = () => {
+		followers -= 1;
+		if (followers > 0) return;
+		stopFollowing?.();
+		stopFollowing = undefined;
 	};
 	return {
 		subscribe: handle.subscribe,
 		state: (id) => data().states[id],
-		notices: () => data().notices,
+		notices: () => said().notices,
+		waiting: () => said().waiting,
 		follow: () => {
 			followers += 1;
 			if (followers === 1) stopFollowing = store.subscribe(follow);
-			return () => {
-				followers -= 1;
-				if (followers > 0) return;
-				stopFollowing?.();
-				stopFollowing = undefined;
-			};
+			return unfollow;
 		},
-		attach: (files, attach) => {
-			const taken = files.filter((file) => file.size <= ATTACH_MAX);
-			const over = files.filter((file) => file.size > ATTACH_MAX).map((file) => file.name);
-			if (over.length > 0) write({ leftOut: [...data().leftOut, ...over] });
-			return taken.map((file) => {
-				// The editor's id of the chip: a key within the draft, never stored.
-				const chip: UploadChip = { kind: "upload", id: crypto.randomUUID(), label: file.name };
-				const job: Job = {
-					chip,
-					file,
-					attach,
-					abort: new AbortController(),
-					settled: Promise.resolve(),
-					sending: false,
-				};
-				jobs.set(chip.id, job);
-				start(job);
-				return chip;
-			});
-		},
+		attach: (files, attach) => take(files, attach),
+		hold: (files) => take(files, undefined),
 		retry: () => {
-			for (const job of jobs.values()) if (!job.sending && data().states[job.chip.id]?.kind === "failed") start(job);
+			for (const job of jobs.values())
+				if (!waitedOn(job.chip.id) && job.attach !== undefined && data().states[job.chip.id]?.kind === "failed")
+					start(job, job.attach);
 		},
 		dismissFailed: () => write({ failedDismissed: true }),
 		dismissLeftOut: () => {
 			if (data().leftOut.length > 0) write({ leftOut: [] });
 		},
 		dismissStranded: () => write({ strandedSend: false }),
+		dismissUnheld: () =>
+			write({
+				unheldClosed: Object.entries(data().states).flatMap(([id, state]) => (neverHad(id, state) ? [id] : [])),
+			}),
 		sending: (message) => {
 			const sent: Job[] = [];
 			let stranded = false;
@@ -357,24 +533,44 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			}
 			// A chip whose upload this code doesn't run (a reload of the plugin): never its name sent as the file.
 			if (stranded) {
-				write({ strandedSend: true, failedDismissed: false });
+				write({ strandedSend: true, unheldClosed: NO_IDS, failedDismissed: false });
 				return STRANDED;
 			}
 			if (data().strandedSend === true) write({ strandedSend: false });
 			if (sent.length === 0) return READY;
+			// Held files (a composer outside a session holds every one): out of the draft until the send settles, failed
+			// ones too (they go again), on their way from now on.
+			if (sent.some((job) => job.attach === undefined)) {
+				let states = data().states;
+				for (const job of sent)
+					states = {
+						...states,
+						[job.chip.id]: { kind: "uploading", name: job.chip.label, sent: 0, size: job.file.size },
+					};
+				write({ states, sending: sendingWith(sent, true) });
+				return { kind: "deferred", files: deferred(message, sent) };
+			}
 			if (sent.some((job) => data().states[job.chip.id]?.kind === "failed")) {
 				// The notice stays, or comes back: the send didn't go because of it.
 				write({ failedDismissed: false });
 				return FAILED;
 			}
-			for (const job of sent) job.sending = true;
+			write({ sending: sendingWith(sent, true) });
 			return { kind: "waiting", landed: landedOf(message, sent) };
 		},
 	};
 }
 
-function isUpload(segment: Message[number]): boolean {
-	return typeof segment !== "string" && segment.kind === "upload";
+/** `job`'s file held until a send gives it. */
+function pendingOf(job: Job): UploadState {
+	return { kind: "pending", name: job.chip.label, size: job.file.size };
+}
+
+/** `message` with each upload chip that has a mention in `mentions` replaced by it. */
+function withMentions(message: Message, mentions: ReadonlyMap<string, MentionChip>): Message {
+	return message.map((segment) =>
+		typeof segment === "string" || segment.kind !== "upload" ? segment : (mentions.get(segment.id) ?? segment),
+	);
 }
 
 const READY: Sending = { kind: "ready" };

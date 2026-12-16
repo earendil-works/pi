@@ -9,14 +9,29 @@
 	min-inline-size: 0;
 }
 
-.chips {
+/* The chips' row: the chips, then the host's end for the shown pane's group, kept in sight. */
+.row {
+	align-items: center;
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	display: flex;
 	flex: none;
+	min-inline-size: 0;
+}
+
+.chips {
+	display: flex;
+	flex: 1 1 auto;
+	min-inline-size: 0;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	overflow-x: auto;
 	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
 	scrollbar-width: none;
+}
+
+.end {
+	display: flex;
+	flex: none;
+	padding-inline-end: var(--semantic-dimension-space-padding-small);
 }
 
 .header {
@@ -35,4 +50,14 @@
 .body,
 .body * {
 	touch-action: pan-y pinch-zoom;
+}
+
+/* A pending pane's chip (a preview the next one replaces): its title in italics until the person keeps it. */
+.pending {
+	font-style: italic;
+}
+
+/* A pane kept mounted while another shows (`Pane.keepMounted`): not drawn, its view's state kept. */
+.kept {
+	display: none;
 }

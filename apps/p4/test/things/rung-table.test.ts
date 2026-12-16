@@ -9,7 +9,7 @@ import { admin, editor, Pi, participant, plugin, RUNGS, type Rung, viewer } from
 import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BUILT_IN_MODEL_PROVIDERS } from "@earendil-works/p4/v1/providers";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -193,7 +193,7 @@ const MATRIX: readonly {
 	readonly agents: readonly (readonly string[])[];
 }[] = [
 	{
-		kind: NotesKind,
+		kind: DocumentKind,
 		people: [["read"], ["read", "write"], ["read", "write"], ["read", "write"]],
 		agents: [["read"], ["read", "write"], ["read", "write"], ["read", "write"]],
 	},
@@ -206,7 +206,13 @@ const MATRIX: readonly {
 			["archive", "configure", "read", "send", "stop"],
 		],
 		// Archive is for all from Participant: the session's own agents archive their subagents through their Editor role.
-		agents: [["read"], ["archive", "read"], ["archive", "configure", "read"], ["archive", "configure", "read"]],
+		// Spawn is the agents' only, at Editor: the session's own agents register subagents and choose their tools.
+		agents: [
+			["read"],
+			["archive", "read"],
+			["archive", "configure", "read", "spawn"],
+			["archive", "configure", "read", "spawn"],
+		],
 	},
 	{
 		kind: SessionDefaultsKind,
@@ -219,11 +225,17 @@ const MATRIX: readonly {
 		people: [["read"], ["read", "use"], ["read", "use"], ["read", "use"]],
 		agents: [["work"], ["work"], ["work"], ["work"]],
 	},
-	...[BUILT_IN_MODEL_PROVIDERS[0]!, FauxModelProvider].map((kind) => ({
-		kind,
+	{
+		// A built-in model provider's version 8: Configure (Admin's, for all) and Sign in (Admin's, people).
+		kind: BUILT_IN_MODEL_PROVIDERS[0]!,
+		people: [["read"], ["read"], ["read"], ["configure", "manage", "read", "signIn"]],
+		agents: [["use"], ["use"], ["use"], ["configure", "use"]],
+	},
+	{
+		kind: FauxModelProvider,
 		people: [["read"], ["read"], ["read"], ["manage", "read"]],
 		agents: [["use"], ["use"], ["use"], ["use"]],
-	})),
+	},
 	{
 		kind: CodingToolsKind,
 		people: [["read"], ["read"], ["edit", "read"], ["edit", "read"]],
@@ -261,7 +273,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 
 	it("who may make each built-in kind and workspace kind", () => {
 		const made = [
-			NotesKind,
+			DocumentKind,
 			AgentKind,
 			SessionDefaultsKind,
 			ThisDevice,
@@ -275,7 +287,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			Project,
 		].map((kind) => [kind.name, kind.info.make]);
 		assert.deepEqual(Object.fromEntries(made), {
-			"pi.notes.notes": { atLeast: { people: editor, agents: editor }, for: "all" },
+			"pi.markdown-documents.document": { atLeast: { people: editor, agents: editor }, for: "all" },
 			"pi.sessions.agent": undefined,
 			"pi.sessions.defaults": { atLeast: { people: editor, agents: admin }, for: "all" },
 			"pi.environments.this-device": undefined,
@@ -292,7 +304,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 
 	it("where each may be: seeded in Pi, overriding", () => {
 		const placed = [
-			NotesKind,
+			DocumentKind,
 			AgentKind,
 			SessionDefaultsKind,
 			ThisDevice,
@@ -303,7 +315,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 		assert.deepEqual(
 			placed.map(({ name, info }) => [name, info.seed?.name, info.override]),
 			[
-				["pi.notes.notes", undefined, false],
+				["pi.markdown-documents.document", undefined, false],
 				["pi.sessions.agent", undefined, false],
 				["pi.sessions.defaults", "Session defaults", true],
 				["pi.environments.this-device", "This device", false],

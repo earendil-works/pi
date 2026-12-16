@@ -1,9 +1,14 @@
-// Browser coverage for answer chips across Markdown nodes, copying the original text, and wide tables on both looks.
+// An answer's Markdown (`answer-markdown.tsx`) in a browser, both looks: a wide table's words kept whole (a path wraps at
+// `/` or `-` only) as it scrolls under its fade, and the answer's Copy giving its text as written, chips as their words;
+// on a desktop, a code block scrolled sideways while the answer is written keeps its scroll as the answer finishes (its
+// colors arriving then). On page stand-ins (`answer-markdown.stand-ins.test.tsx`): the paths read in every part holding
+// text, a label read past the name the Markdown reads, a `file://` link as its path's chip (ERNDL-1768), GitHub's HTML,
+// no picture loading, the answer's elements kept as it finishes.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { answerWorld, MENTION_LOOKS } from "../../../test/mentions-world.ts";
 import { KnownPath } from "../../../test/plugins/answer-paths/contract.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
@@ -35,57 +40,6 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.open(`/probe?session=${w.session}`);
 				await w.world.shows('[data-transcript-answer="final"]');
 			}
-
-			const texts = (selector: string) =>
-				w.world.page.browser.evaluate<string[]>(
-					`[...document.querySelectorAll(${JSON.stringify(selector)})].map((element) => element.textContent)`,
-				);
-
-			it("read the paths in every part holding text; an unknown one, a link's words stay as written", async () => {
-				const parts = {
-					heading: "# See /known/heading.md",
-					paragraph: "In /known/paragraph.md, **/known/strong.md** *~/known/emphasis.md* ~~/known/struck.md~~",
-					tags: ["sub", "sup", "u", "mark", "small"].map((tag) => `<${tag}>/known/${tag}.md</${tag}>`).join(" "),
-					tight: "- /known/item.md\n- two",
-					table: "| Path |\n| --- |\n| /known/cell.md |",
-					quote: "> /known/quote.md",
-					others: "Not /other/x.md, nor [the /known/link-words.md](https://example.com/a).",
-				};
-				await answered(Object.values(parts).join("\n\n"));
-				const expected = [
-					"heading",
-					"paragraph",
-					"strong",
-					"emphasis",
-					"struck",
-					"sub",
-					"sup",
-					"u",
-					"mark",
-					"small",
-					"item",
-					"cell",
-					"quote",
-				].map((name) => `@${name === "emphasis" ? "~" : ""}/known/${name}.md`);
-				await w.world.page.browser.wait(
-					`document.querySelectorAll(${JSON.stringify(PATHS)}).length === ${expected.length}`,
-				);
-				assert.deepEqual(await texts(PATHS), expected);
-				assert.match(
-					await w.world.page.browser.text('[data-transcript-answer="final"]'),
-					/Not \/other\/x\.md, nor the \/known\/link-words\.md\./,
-				);
-			});
-
-			it("read a label past the name the Markdown reads, also into a paragraph's last two words", async () => {
-				await answered("Ask @Mia Rose first.\n\nThen ask @Mia Rose today.");
-				await w.world.page.browser.wait(`document.querySelectorAll(${JSON.stringify(PEOPLE)}).length === 2`);
-				assert.deepEqual(await texts(PEOPLE), ["@Mia Rose", "@Mia Rose"]);
-				assert.deepEqual(await texts('[data-transcript-answer="final"] p'), [
-					"Ask @Mia Rose first.",
-					"Then ask @Mia Rose today.",
-				]);
-			});
 
 			it("keep a wide table's words whole (a path wraps at / or - only); it scrolls under its fade", async () => {
 				const path = (n: number) => `apps/p4/plugins/transcript/rows/defaults-${n}.tsx`;
@@ -160,19 +114,55 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 				await w.world.shows('[data-transcript-answer="final"] [data-copy-state="copied"]');
 				assert.equal(await b.evaluate<string>("navigator.clipboard.readText()"), text);
 			});
-
-			it("draw a link to a file:// path as the path's chip, never as a link", async () => {
-				await answered("See [the notes](file:///known/notes.md) and [that](file:///other/x.md).");
-				await w.world.shows(PATHS);
-				assert.deepEqual(await texts(PATHS), ["@the notes"]);
-				assert.equal(
-					await w.world.page.browser.evaluate(
-						`document.querySelectorAll('[data-transcript-answer="final"] a').length`,
-					),
-					0,
-				);
-				assert.match(await w.world.page.browser.text('[data-transcript-answer="final"] p'), /and that\.$/);
-			});
 		});
 	}
+
+	describe("finishing, on a desktop", () => {
+		let w: Awaited<ReturnType<typeof answerWorld>>;
+		beforeEach(async () => {
+			w = await answerWorld(MENTION_LOOKS.find((look) => !look.viewport.phone)!);
+		});
+		afterEach(async () => {
+			try {
+				assert.deepEqual(w.world.page.browser.errors, []);
+			} finally {
+				await w.world.close();
+			}
+		});
+
+		it("keeps a code block's scroll as the answer finishes", async () => {
+			const code = Array.from({ length: 12 }, (_, n) => `const line${n} = "${"x".repeat(160)}";`).join("\n");
+			// The code block ends the answer: it grows while the answer is written, and takes its colors as it finishes.
+			const answer = { text: `The code:\n\n\`\`\`ts\n${code}\n\`\`\``, deltas: 1, startedAt: ids.epochMs(777) };
+			const stream = (commit: boolean) =>
+				w.world.page.server.host.root(
+					async (ctx) =>
+						(await ctx.get(TranscriptProbe, { session: w.session })).stream({ ...answer, commit }, ctx),
+					context,
+				);
+			await w.world.page.open(`/probe?session=${w.session}`);
+			await stream(false);
+			await w.world.shows('[data-transcript-answer="note"] pre');
+			const b = w.world.page.browser;
+			// The code's scroller: the nearest box around its lines that scrolls sideways.
+			const scrolled = await b.evaluate<number>(
+				`(() => {
+					let box = document.querySelector('[data-transcript-answer="note"] pre');
+					while (box !== null && !(box.scrollWidth > box.clientWidth && getComputedStyle(box).overflowX !== "visible"))
+						box = box.parentElement;
+					window.codeScroller = box;
+					box.scrollLeft = 300;
+					return box.scrollLeft;
+				})()`,
+			);
+			assert.equal(scrolled, 300, "scrolled sideways while written");
+			await stream(true);
+			await w.world.shows('[data-transcript-answer="final"] pre code span[style]');
+			const kept = await b.evaluate<{ readonly same: boolean; readonly left: number }>(
+				`({ same: window.codeScroller.contains(document.querySelector('[data-transcript-answer="final"] pre')),
+					left: window.codeScroller.scrollLeft })`,
+			);
+			assert.deepEqual(kept, { same: true, left: 300 }, "the same scroller, still scrolled");
+		});
+	});
 });

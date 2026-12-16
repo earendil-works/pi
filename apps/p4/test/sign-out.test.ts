@@ -1,8 +1,8 @@
-// Signing the page out (`src/api/v1/sign-out.ts`, `/v1/web`'s `signOut`) in a browser, through the chrome's account
-// menu: the sign-in ends on the server and the page loads signed out; a token another tab kept meanwhile stays; the
-// sign-in ended is the one the page started with, also when another tab replaced or forgot the stored token before the
-// click. (A refused or unreachable sign-out: `plugins/chrome/test/account-menu.test.ts`.) Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Signing the page out (`src/api/v1/sign-out.ts`, `/v1/web`'s `signOut`) in a browser, through Sign out in the person's
+// own modal route (the account opens it): the sign-in ends on the server and the page loads signed out; a token another
+// tab kept meanwhile stays; the sign-in ended is the one the page started with, also when another tab replaced or
+// forgot the stored token before the click. (A refused or unreachable sign-out: `plugins/chrome/test/account.test.ts`.)
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,7 +24,7 @@ async function signedIn(fn: (page: OpenedPage) => Promise<void>): Promise<void> 
 	);
 	try {
 		await page.open("/");
-		await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
+		await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 		await fn(page);
 	} finally {
 		await page.close(context);
@@ -61,10 +61,10 @@ function anotherTab(page: OpenedPage): Promise<{ readonly signIn: SignInId; read
 	);
 }
 
-/** Clicks the account menu's Sign out. */
+/** Opens the person's own modal route from the account and clicks its Sign out. */
 async function signOut(page: OpenedPage): Promise<void> {
-	await page.browser.click("[data-account-menu]");
-	await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-sign-out]");
+	await page.browser.click("[data-account]");
+	await page.browser.click("[data-me] [data-me-sign-out]");
 }
 
 describe("signing the page out", { skip: BROWSER_SKIP }, () => {
@@ -90,7 +90,7 @@ describe("signing the page out", { skip: BROWSER_SKIP }, () => {
 			})()`);
 			await signOut(page);
 			await page.browser.wait(
-				`document.querySelector("[data-account-menu]") !== null && ${TOKEN} === ${JSON.stringify(other.token)}`,
+				`document.querySelector("[data-account]") !== null && ${TOKEN} === ${JSON.stringify(other.token)}`,
 			);
 		});
 	});
@@ -106,7 +106,7 @@ describe("signing the page out", { skip: BROWSER_SKIP }, () => {
 			await signOut(page);
 			// The page loads again on the other tab's sign-in, which stays; the page's own ended.
 			await page.browser.wait(
-				`document.querySelector("[data-account-menu]") !== null && ${TOKEN} === ${JSON.stringify(other.token)}`,
+				`document.querySelector("[data-account]") !== null && ${TOKEN} === ${JSON.stringify(other.token)}`,
 			);
 			assert.notEqual(mine, other.signIn);
 			assert.deepEqual(await left(page), [other.signIn]);

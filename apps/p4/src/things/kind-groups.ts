@@ -1,9 +1,5 @@
-// How a place's things group by kind (target §18 `HereRows`, §20 "A place's Settings" and "The rail"): each kind its
-// own group, or, for the kinds implementing an interface whose owner gives a heading (`interfaceHeading`), one group
-// under that heading, as the add sheet groups them ("Model provider", "Machines"); the groups ordered `override` kinds
-// first, then the rest, each by title. Pure over plain data (`kindGrouping`, `groupRows`), so a place's Settings face
-// and the coding rail's headless model group alike; `useKindGrouping` builds the page's grouping from its registries
-// and the kinds' data.
+// How a place's things group by kind (target §18, §20): each kind its own group, or one per interface heading.
+// Pure over plain data, so a place's Settings face and the coding rail's headless model group alike.
 
 import type { KindName, MessageData } from "@earendil-works/p4/v1";
 import { useHeld } from "@earendil-works/p4/v1/web";
@@ -21,11 +17,11 @@ export type KindGroup = {
 	readonly icon: ComponentType;
 };
 
-/** Each kind's group (the same object for a key while the grouping stays) and its rank (see `groupRows`). */
+/** Each kind's group (the same object for a key while the grouping stays) and whether it is an `override` kind. */
 export type KindGrouping = {
 	readonly groupOf: (kind: KindName) => KindGroup;
-	/** 0 an `override` kind, 1 any other. */
-	readonly rankOf: (kind: KindName) => number;
+	/** Whether `kind` is an `override` kind (its data's `override`): one in effect per place, its group first. */
+	readonly override: (kind: KindName) => boolean;
 };
 
 /** A group with its rows, in their given order. */
@@ -56,13 +52,13 @@ export function kindGrouping(inputs: KindGroupingInputs): KindGrouping {
 			made.set(key, group);
 			return group;
 		},
-		rankOf: (kind) => (inputs.kinds[kind]?.override === true ? 0 : 1),
+		override: (kind) => inputs.kinds[kind]?.override === true,
 	};
 }
 
 /**
- * `rows` by their kind's group (`kindOf` names a row's kind), each group's rows in their given order: the groups by
- * the lowest rank of their rows' kinds, then by title.
+ * `rows` by their kind's group (`kindOf` names a row's kind), each group's rows in their given order: the groups with
+ * an `override` kind first, then by title.
  */
 export function groupRows<R>(
 	rows: readonly R[],
@@ -73,7 +69,7 @@ export function groupRows<R>(
 	for (const row of rows) {
 		const kind = kindOf(row);
 		const group = grouping.groupOf(kind);
-		const rank = grouping.rankOf(kind);
+		const rank = grouping.override(kind) ? 0 : 1;
 		const at = groups.get(group.key);
 		if (at === undefined) groups.set(group.key, { group, rows: [row], rank });
 		else {

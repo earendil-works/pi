@@ -52,7 +52,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 const managed = {
 	thing: ids.thing("t"),
-	kind: ids.kind("pi.notes.notes"),
+	kind: ids.kind("pi.markdown-documents.document"),
 	implements: "",
 	name: "T",
 	view: null,
@@ -62,6 +62,8 @@ const managed = {
 	available: true,
 	letIn: true,
 	fixed: false,
+	kept: null,
+	blocked: null,
 	shares: false,
 	ticks: ["read"],
 };
@@ -83,9 +85,8 @@ const party = {
 	by: { kind: "removed" },
 	set: "editor",
 	rowHere: true,
-	inherited: null,
-	whenPrivate: "editor",
 	opens: true,
+	extrasHere: [],
 	owner: false,
 };
 
@@ -341,10 +342,8 @@ describe("Locate, served by the World", () => {
 				by: { kind: "system", as: "owner" },
 				set: "admin",
 				rowHere: false,
-				// What it would have without a row at Deploy: the same, from Pi.
-				inherited: { role: "admin", from: pi },
-				whenPrivate: "admin",
 				opens: true,
+				extrasHere: [],
 				owner: true,
 			},
 			null,
@@ -496,9 +495,8 @@ describe("Locate, served by the World", () => {
 				by: { kind: "plugin", plugin: "test.maker" },
 				set: "editor",
 				rowHere: false,
-				inherited: { role: "editor", from: org },
-				whenPrivate: "none",
 				opens: true,
+				extrasHere: [],
 				owner: false,
 			},
 		]);

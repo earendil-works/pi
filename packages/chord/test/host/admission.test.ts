@@ -70,6 +70,7 @@ import {
 	linked,
 	memoryStore,
 	metered,
+	patchMethod,
 	rejection,
 	Server,
 	settledHeap,
@@ -92,11 +93,15 @@ const attempts = instancesOf(Attempt, "activate");
 
 /** The label of every object whose first (or retried) attempt started while this file runs: one per new object. */
 const started: string[] = [];
-const attempt = ChordObject.prototype.attempt;
-ChordObject.prototype.attempt = function (this: ChordObject) {
-	started.push(this.label);
-	return attempt.call(this);
-};
+patchMethod(
+	ChordObject.prototype,
+	"attempt",
+	(attempt) =>
+		function (this: ChordObject) {
+			started.push(this.label);
+			return attempt.call(this);
+		},
+);
 
 const Modes = defineDocument("modes", {
 	schema: obj({ modes: map(str()) }),

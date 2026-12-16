@@ -1,5 +1,4 @@
-// The backup plugin's texts people see: the kind's title and its tick, the Settings part's texts, its refusals the
-// owner can cause (a restore's among them), and why a target does not open.
+// The backup plugin's texts people see.
 
 import { formatTime, type MessageData } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
@@ -13,11 +12,11 @@ const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 /** The backup plugin's messages, by key. */
 export const messages = backupPlugin.messages({
 	en: {
-		plugin: "Backup",
 		kindTitle: "Backup",
 		tickManage: "Manage",
 		enabled: "Back up this Pi",
 		where: "Where backups go",
+		saveRecoveryKey: "Save your recovery key somewhere safe; you'll need it to restore your logins.",
 		newPlace: "Another folder or machine is a new backup: every session is uploaded there whole.",
 		chooseTarget: "Choose",
 		otherTarget: (type: string) => `A target of type ${type}`,
@@ -38,11 +37,13 @@ export const messages = backupPlugin.messages({
 		more: "More sessions",
 		aSession: "A session",
 		noSession: "This session does not exist any more.",
+		// A pick of where backups go that a newer one overtook (the newer one is saved).
+		targetSuperseded: "A newer choice of where backups go was saved.",
 		folder: "A folder",
 		radius: "Your Radius account",
 		useRadius: "Back up to your Radius account",
 		restoreTitle: "Restore a Pi",
-		restoreWhy: "Bring back one of your Pis from its backup.",
+		restoreWhy: "Restore a Pi from its backup",
 		restoreFolder: "A folder",
 		restoreOnMachine:
 			"A backup folder is on one of this Pi's machines. If it's on a machine you skipped, add that machine first.",
@@ -53,7 +54,10 @@ export const messages = backupPlugin.messages({
 		restoreAddMachine: "Add a machine",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
-		/** A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its sessions. */
+		/**
+		 * A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its
+		 * sessions.
+		 */
 		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
 			`${name} · ${
 				at === null
@@ -65,6 +69,11 @@ export const messages = backupPlugin.messages({
 							: `last backed up ${formatTime(at, WHEN)}`
 			} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
 		restoreUnnamed: "A Pi",
+		restoreKey: "Recovery key",
+		restoreKeyNote: "Optional: the old Pi's recovery key keeps its logins. Without it, you sign in to each again.",
+		restoreKeyShow: "Show",
+		restoreKeyHide: "Hide",
+		restoreKeyWrong: "That key doesn't open this backup's logins. Nothing changed: this Pi is still new.",
 		restoreBack: "Back",
 		restoreDone: "Restoring your Pi… This page reloads once it's ready.",
 		radiusSignedOut: "This Pi is not signed in to Radius now.",

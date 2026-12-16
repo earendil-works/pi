@@ -1,19 +1,17 @@
-// The corner button (decision 64): a view that takes the whole page (`area: "page"`) keeps one button no view can
-// hide, with Home (no π is drawn there), the app switcher's apps and the account's entries: a menu on a wide viewport
-// (`DesktopCorner`, Home and the apps its link items: Ctrl or middle click opens them elsewhere, Copy link copies them),
-// the apps sheet on a phone (`PhoneCorner`). The frame mounts one of the two by the viewport, so the sheet's history
-// entry goes with the phone's button when the viewport widens (no sheet stays open unseen). A failed Sign out shows
-// under Sign out, in the menu on a wide viewport (it stays open), in the sheet on a phone.
+// The corner button: a whole-page view (`area: "page"`, no bar) keeps one button no view can hide, with Home.
+// The frame mounts the menu or the phone's sheet by the viewport, so the sheet's history entry goes with the phone's
+// button when the viewport widens (no sheet stays open unseen).
 
-import { IconButton, Menu } from "@earendil-works/elanor-react";
+import { IconButton } from "@earendil-works/elanor-react";
 import {
 	Apps,
 	CheckIcon,
 	homePath,
+	Menu,
 	MenuIcon,
-	type PageShown,
+	PersonIcon,
 	PiMark,
-	useAction,
+	ShapesIcon,
 	useLinkHref,
 	useMessages,
 	useMessageText,
@@ -21,13 +19,18 @@ import {
 	useRegistry,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { AccountItems } from "./account-menu.tsx";
+import { type PageShown, useModalRouteHref } from "@earendil-works/p4/v1/web/kit";
+import { MeModalRoute } from "./contract.web.ts";
 import styles from "./corner-button.module.css";
 import { messages } from "./messages.ts";
 import { AppsSheet } from "./page-sheets.tsx";
+import { PLUGINS_PAGE, useOwner } from "./plugins-chip.tsx";
 import { useSwitcherEntries } from "./switcher.ts";
 
-/** The corner button on a phone: it opens the apps sheet (Home, the apps, the account's entries). */
+/**
+ * The corner button on a phone: it opens the apps sheet (Home, the apps, the person's own modal route, an owner's
+ * Plugins).
+ */
 export function PhoneCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
@@ -49,18 +52,22 @@ export function PhoneCorner({ page }: { readonly page: PageShown }) {
 	);
 }
 
-/** The corner button on a wide viewport: a menu of Home, the apps (the drawing one ✓) and the account's entries. */
+/**
+ * The corner button on a wide viewport: a menu of Home, the apps (the drawing one ✓), the person's own modal route over
+ * the page shown and an owner's Plugins (the Plugins page is no listed app).
+ */
 export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const entries = useSwitcherEntries(page, useRegistry(Apps));
 	const href = useLinkHref();
-	const action = useAction();
+	const modalRouteHref = useModalRouteHref();
 	const popup = usePopup();
 	const drawing = page.kind === "app" ? page.app.id : undefined;
+	const owner = useOwner();
 	return (
 		<div className={styles.corner}>
-			<Menu.Root {...popup}>
+			<Menu.Root popup={popup}>
 				<Menu.Trigger
 					data-corner-button="desktop"
 					render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}
@@ -94,7 +101,24 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 								))}
 							</Menu.Group>
 							<Menu.Separator />
-							<AccountItems action={action} />
+							<Menu.LinkItem
+								closeOnClick
+								data-account-me=""
+								href={modalRouteHref(MeModalRoute)}
+								icon={<PersonIcon />}
+							>
+								{t("me")}
+							</Menu.LinkItem>
+							{owner ? (
+								<Menu.LinkItem
+									closeOnClick
+									data-corner-plugins=""
+									href={href(PLUGINS_PAGE)}
+									icon={<ShapesIcon />}
+								>
+									{t("plugins")}
+								</Menu.LinkItem>
+							) : null}
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>

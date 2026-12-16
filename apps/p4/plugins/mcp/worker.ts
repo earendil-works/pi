@@ -1,24 +1,18 @@
-// The mcp plugin on a session's worker: the MCP servers' tools in code mode, named as pi names MCP tools (the one
-// exception to the harness's naming rule, names.md), from the MCP server things the agents hold and from the stdio
-// servers of `mcp.json` files running where the agents work (`file-servers.ts`), in one naming. Every MCP server the
-// agents hold with Use gives one tool per tool it lists, `mcp__<server>__<tool>` (pi-mcp's `createMcpToolName`:
-// everything but letters, digits and `_` as `_`, a hash after a name too long), in a namespace of its own,
-// `mcp__<server>`, with the server's one-line summary and its instructions, naming the server's thing (its row's
-// `toolsIn`). `<server>` is the server's name; of servers whose names give the same, the nearest keeps it and each other
-// one gets a short hash of its id after it, stable whatever else is held. The file servers come after the things: one
-// keeps its name's part unless a thing has it (`file-tools.ts`). Two tools whose names would meet both get pi-mcp's
-// hash, whatever the listing's order. A tool's parameters are its input schema (behind code mode only: no model API
-// reads it), its answer the server's `CallToolResult`. A rename, a new listing, new instructions or a file server
-// started, stopped or listing again give the part again. A thing's call goes through the server's thing (`call`, Use),
-// checked again: it waits out `loading`, then runs only while the reference is live, grants Use, and the server still
-// lists the tool; a file server's goes to the program at the caller's location. A server whose tools are still coming
-// (on its first connect, nothing listed yet) gives its namespace marked pending (`ToolNamespace.pending`): a script
-// may call its tools already, and the call waits until they are listed, or fails once the first attempt failed: the
-// part is given again when either happens. The MCP files kind's part gives
-// nothing of its own: the nearest one held tells the file servers its switches (none held: none run). An object of
-// its own follows the open harness's locations, what the agents hold (a machine's Work) and the machine part's
-// starter for the file servers, and closes them at its end; another reports their status to the server, where pages
-// read it (`file-report.ts`).
+// The mcp plugin on a session's worker: the MCP servers' tools in code mode, from the MCP server things the agents hold
+// and from the servers of `mcp.json` files, in one naming.
+//
+// Tools are named as pi names MCP tools (`mcp__<server>__<tool>`), the one exception to the harness's naming rule
+// (names.md); a thing's `<server>` is its alias (its name unless set). Of servers whose aliases give the same, the
+// nearest keeps it and each other one gets a short hash of its id, stable whatever else is held; a file server keeps its
+// name's part unless a thing has it. Two tools whose names would meet both get pi-mcp's hash, whatever the listing's
+// order.
+//
+// A tool's parameters are its input schema, behind code mode only: no model API reads it. A thing's call is checked
+// again through the server's thing (`call`, Use): it runs only while the reference is live, grants Use, and the server
+// still lists the tool. A server whose tools are still coming gives its namespace marked pending: a call waits until
+// they are listed, or fails once the first attempt failed. The nearest MCP files thing held tells the file servers its
+// switches and sign-ins (none held: none run); objects of their own give them the machine part's starter and fetcher,
+// and the server's side of their sign-ins (`McpFileAuth`).
 
 import {
 	type Context,
@@ -30,8 +24,8 @@ import {
 	untilAborted,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { createMcpToolName, type ToolNamespace } from "@earendil-works/p4/v1/worker";
-import { MachineProcesses } from "@earendil-works/p4/v1/worker/environments";
+import { createMcpToolName, type ToolNamespace, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { MachineFetches, MachineProcesses } from "@earendil-works/p4/v1/worker/environments";
 import {
 	againWhen,
 	type CodeModeTool,
@@ -44,12 +38,14 @@ import {
 } from "@earendil-works/p4/v1/worker/harness";
 import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
 import { McpServerKind, type McpTool } from "./contract.ts";
+import { McpFileAuth } from "./file-auth.ts";
 import { serveFileReport } from "./file-report.ts";
 import { FileServers } from "./file-servers.ts";
 import { fileTools, type ToolEntry } from "./file-tools.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { firstConnect } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
+import { McpSettingsServers } from "./settings-servers.ts";
 
 /** An MCP server the agents hold. */
 type Held = HeldThing<typeof McpServerKind>;
@@ -85,11 +81,12 @@ export default defineFacet((host, self) => {
 		});
 		const followed: NativeWatchable<unknown>[] = servers.flatMap(({ held, use }) => [
 			held.ref.name,
+			use.alias,
 			use.inputSchemas,
 			use.instructions,
 		]);
-		// A server's name, its schemas (made anew at each listing, with its tools) and its instructions, compared by
-		// identity: a change gives the part again; so does a file server's start, stop or listing.
+		// A server's name and alias, its schemas (made anew at each listing, with its tools) and its instructions,
+		// compared by identity: a change gives the part again; so does a file server's start, stop or listing.
 		const named = againWhen(followed, (value) => value);
 		// A first connect that fails: the server's tools are no longer coming.
 		const connected = againWhen(
@@ -109,23 +106,69 @@ export default defineFacet((host, self) => {
 	});
 	thingHarness(self, McpFilesKind, (things) => {
 		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't.
-		const read = withTicks(things.at(-1)?.ref, "read");
+		const nearest = things.at(-1);
+		const read = withTicks(nearest?.ref, "read");
 		files.want(
-			read === undefined ? undefined : { machineFile: read.machineFile.value, projectFile: read.projectFile.value },
+			nearest === undefined || read === undefined
+				? undefined
+				: {
+						thing: nearest.thing,
+						switches: { machineFile: read.machineFile.value, projectFile: read.projectFile.value },
+						signIns: read.signIns.value,
+					},
 		);
-		return read === undefined ? {} : { again: againWhen([read.machineFile, read.projectFile], (value) => value) };
+		return read === undefined
+			? {}
+			: {
+					again: againWhen<unknown, unknown>([read.machineFile, read.projectFile, read.signIns], (value) => value),
+				};
 	});
 	serveFileReport(host, files);
 	// The machine part's starter from an object of its own: a worker without the environments plugin (a test's) still
 	// follows the locations, its servers' starts refused until a starter is there.
 	contribute(host, mcpPlugin.id("file-starter"), (part) => {
 		const starter = part.registry(MachineProcesses);
+		const fetcher = part.registry(MachineFetches);
 		part.onLive(async (ctx) => {
 			files.attachStarter(() => starter.value);
+			files.attachFetcher(() => fetcher.value);
 			try {
 				await untilAborted(ctx);
 			} finally {
 				files.attachStarter(undefined);
+				files.attachFetcher(undefined);
+			}
+		});
+	});
+	// The sign-ins of the servers by URL, on the server, from an object of its own: held for the worker's life.
+	contribute(host, mcpPlugin.id("file-auth"), (part) => {
+		const runtime = part.registry(WorkerRuntime);
+		const auth = part.get(McpFileAuth, { session: runtime.value.session });
+		part.onLive(async (ctx) => {
+			files.attachAuth(auth);
+			try {
+				await untilAborted(ctx);
+			} finally {
+				files.attachAuth(undefined);
+			}
+		});
+	});
+	// The Settings servers that replace entries by URL, on the server: their keys followed for the worker's life (none
+	// known, `null`, until the first answer: no server by URL starts before it).
+	contribute(host, mcpPlugin.id("settings-servers"), (part) => {
+		const runtime = part.registry(WorkerRuntime);
+		const settings = part.get(McpSettingsServers, { session: runtime.value.session });
+		part.onLive(async (ctx) => {
+			const keys = await settings.keys.watch(ctx);
+			try {
+				files.take(keys.value);
+				keys.start(async (call) => {
+					if (call.kind === "value") files.take(call.value);
+				});
+				await untilAborted(ctx);
+			} finally {
+				files.take(null);
+				await keys.stop();
 			}
 		});
 	});
@@ -179,7 +222,8 @@ function serversOf(things: readonly Held[]): Server[] {
 	const using = things.flatMap((held) => {
 		// Offered by the grant as published (`granted`), read through the reference while it has Use now.
 		const use = held.granted.has("use") ? withUse(held) : undefined;
-		return use === undefined ? [] : [{ held, use, plain: namePart(held.ref.name.value) }];
+		// The alias names the tools; `""` follows the thing's name.
+		return use === undefined ? [] : [{ held, use, plain: namePart(use.alias.value || held.ref.name.value) }];
 	});
 	const nearest = new Map(using.map(({ held, plain }) => [plain, held.thing] as const));
 	const taken = new Set(nearest.keys());
@@ -223,8 +267,8 @@ function mcpTool(
 		thing: held.thing,
 		...toolShape(server, tool, schema, use.outputSchemas.value[tool.name]),
 		execute: async (args, _api, context) => {
-			// Loading (a link down a moment, a reload) says nothing about access: the call waits until it settles; in every
-			// other state but live the grant is only its last value: refused.
+			// Loading (a link down a moment, a reload) says nothing about access: the call waits until it settles; in
+			// every other state but live the grant is only its last value: refused.
 			if (held.ref.state.value.kind === "loading") await settled(held.ref.state, context);
 			const use = held.ref.state.value.kind === "live" ? withUse(held) : undefined;
 			if (use === undefined) throw forbidden(`mcp: the tools of MCP server "${server}" are no longer given here`);

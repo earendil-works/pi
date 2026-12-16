@@ -1,7 +1,6 @@
-// How the page labels a party a list row names (target §14): the label the server sent, else the page's own words.
-// The server sends none only for an agent the reader may not name (the hidden-names rule: "an agent"), so that label,
-// in the reader's language, is the page's. And its mark on a row (`usePartyMark`): a person's initial in a circle
-// (`PersonInitial`, as who is here shows people), a group's or an agent's icon (`partyIcon`).
+// How the page labels and marks a party a list row names (target §14).
+// The server sends no label only for an agent the reader may not name (the hidden-names rule: "an agent"), so that
+// label, in the reader's language, is the page's.
 
 import type { Party } from "@earendil-works/p4/v1";
 import { thingsMessages as messages } from "@earendil-works/p4/v1";

@@ -45,8 +45,9 @@ describe("the rows' live hooks", () => {
 		);
 		try {
 			page.render(view(0));
-			// Subscribed after the commit: the two hooks' slices.
-			await waitFor(() => assert.deepEqual(subscribed, ["busy", "answer"]));
+			// Subscribed after the commit: the two hooks' slices, let go of and taken again by StrictMode's replayed mount.
+			await waitFor(() => assert.deepEqual(subscribed, ["busy", "answer", "busy", "answer"]));
+			assert.deepEqual(unsubscribed, ["busy", "answer"]);
 			const atMount = subscribed.length;
 			for (const pass of [1, 2, 3]) {
 				page.render(view(pass));
@@ -55,7 +56,7 @@ describe("the rows' live hooks", () => {
 			// The passive effects of the last render have run.
 			await new Promise((resolve) => setTimeout(resolve, 0));
 			assert.equal(subscribed.length, atMount, "no subscription after the mount's");
-			assert.deepEqual(unsubscribed, [], "none let go of");
+			assert.deepEqual(unsubscribed, ["busy", "answer"], "none let go of after the mount");
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);

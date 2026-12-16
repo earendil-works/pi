@@ -29,18 +29,23 @@ const folder = (path: string) => fileURLToPath(new URL(`../${path}/`, import.met
 
 /**
  * The built-in plugins whose worker facets give the agent tools, besides the base's (things, harness, sessions), and
- * the mentions plugin, whose registry the notebooks' and the tallies' mentions join.
+ * the mentions plugin, whose registry the documents' and the tallies' mentions join.
  */
 const BUILT_IN = [
 	"plugins/mentions",
-	"plugins/notes",
+	"plugins/markdown-documents",
+	"plugins/canvas",
+	"plugins/html-widgets",
 	"plugins/tools",
+	"plugins/model-tools",
 	"plugins/coding",
 	"plugins/providers",
 	"plugins/environments",
+	"plugins/docs",
 	"plugins/prompt",
 	"plugins/terminals",
 	"plugins/ports",
+	"plugins/search",
 ].map(folder);
 
 /**
@@ -58,23 +63,49 @@ const ADDED = [
 	.map(folder)
 	.concat(TEST_PLACES);
 
-/** Every tool behind code mode, sorted: the kinds' tools, the things plugin's lookups, the terminals, the walk's gate. */
+/**
+ * Every tool behind code mode, sorted: the kinds' tools, the things plugin's lookups, the docs, the terminals, the walk's
+ * gate.
+ */
 const INVENTORY = [
 	"acme__tally__tally__add",
 	"acme__tally__tally__make",
 	"acme__tally__tally__read",
+	"docs__list",
+	"docs__read",
+	"history__read",
+	"history__search",
 	"p4_test_harness_probe__counter__add",
 	"p4_test_harness_probe__counter__list",
+	"pi__canvas__board__change",
+	"pi__canvas__board__draw",
+	"pi__canvas__board__erase",
+	"pi__canvas__board__make",
+	"pi__canvas__board__read",
+	"pi__canvas__board__snapshots",
+	"pi__canvas__board__view",
 	"pi__coding__project__make",
-	"pi__notes__notes__add",
-	"pi__notes__notes__edit",
-	"pi__notes__notes__make",
-	"pi__notes__notes__order",
-	"pi__notes__notes__read",
-	"pi__notes__notes__remove",
+	"pi__html_widgets__widget__change_state",
+	"pi__html_widgets__widget__edit",
+	"pi__html_widgets__widget__errors",
+	"pi__html_widgets__widget__frames",
+	"pi__html_widgets__widget__make",
+	"pi__html_widgets__widget__read",
+	"pi__html_widgets__widget__run",
+	"pi__html_widgets__widget__state",
+	"pi__html_widgets__widget__write",
+	"pi__markdown_documents__document__edit",
+	"pi__markdown_documents__document__make",
+	"pi__markdown_documents__document__read",
+	"pi__markdown_documents__document__write",
+	"pi__model_tools__tools__make",
+	"pi__model_tools__tools__read",
+	"pi__model_tools__tools__switch",
 	"pi__ports__forwards__close",
 	"pi__ports__forwards__list",
 	"pi__ports__forwards__open",
+	"pi__providers__model_provider__config",
+	"pi__providers__model_provider__configure",
 	"pi__providers__model_provider__models",
 	"pi__sessions__defaults__edit",
 	"pi__sessions__defaults__make",
@@ -83,9 +114,11 @@ const INVENTORY = [
 	"pi__sessions__session__make",
 	"pi__sessions__session__read",
 	"pi__test_places__place__make",
+	"pi__things__workspace__archive",
 	"pi__things__workspace__open",
 	"pi__things__workspace__remove",
 	"pi__things__workspace__rename",
+	"pi__things__workspace__restore",
 	"pi__things__workspace__things",
 	"pi__things__workspace__workspaces",
 	"pi__tools__coding__make",

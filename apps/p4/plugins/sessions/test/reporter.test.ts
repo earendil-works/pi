@@ -1,8 +1,9 @@
 // The reporter alone (`reporter.ts`), with a harness and an agent thing the test plays: a conversation is reported
 // once observed, never with an idle stand-in; a change before the attachment answered wins over the attachment's view;
 // an observer's `advance` only records (no harness call inside it); a streamed partial sends nothing and resolves no
-// location; locations are read again only after a move or a run starting or ending; a conversation whose attachment
-// failed is followed again at the next settings change; a change made while a report fails is sent once more.
+// location; locations are read again only after a move (a settings change), not when a run starts; a conversation
+// whose attachment failed is followed again at the next settings change; a change made while a report fails is sent
+// once more.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -153,15 +154,14 @@ describe("the reporter's observations", () => {
 		assert.deepEqual(reads, []);
 	});
 
-	it("resolves locations again after a run starts or ends, and after a settings change", async () => {
+	it("resolves locations again after a settings change only, not when a run starts", async () => {
 		const { advance, reads, reporter } = started();
 		await settle();
 		assert.deepEqual([...reads].sort(), [MAIN, SUB]);
 		reads.length = 0;
 		advance(1, BUSY);
 		await settle();
-		assert.deepEqual([...reads].sort(), [MAIN, SUB], "a run started: its pin, and its followers'");
-		reads.length = 0;
+		assert.deepEqual(reads, [], "a run started: where it works is the settings'");
 		reporter.sync();
 		await settle();
 		assert.deepEqual([...reads].sort(), [MAIN, SUB], "a move");

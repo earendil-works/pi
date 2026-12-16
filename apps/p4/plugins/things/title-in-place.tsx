@@ -1,9 +1,6 @@
-// A name as a title, renamed in place (the one rule of every rename): plain text in a heading (`inline`: in the type
-// of a host's header it sits in); with `onRename`, pressing it makes it a text field in the title's own type; Enter or
-// leaving it saves a changed name (trimmed; a blank or unchanged one saves nothing), Escape cancels; a refusal shows
-// under it with the text kept. A thing's and a place's face and their host's header (`ThingTitle`, `WorkspaceTitle`)
-// and the person and group pages draw it. A thing's title keeps the text being typed in its `Name`'s state, which its
-// Settings face's Rename row starts the edit through (`title-scope.ts`); any other title in its own.
+// A name as a title, renamed in place (the one rule of every rename).
+// A thing's title keeps the text being typed in its `Name`'s state, which its Settings face's Rename row starts the
+// edit through (`title-scope.ts`); any other title in its own.
 
 import { Heading, Stack } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
@@ -20,13 +17,10 @@ type TitleDraft = readonly [draft: string | undefined, setDraft: (draft: string 
 export function TitleInPlace({
 	name,
 	onRename,
-	inline = false,
 	draft,
 }: {
 	readonly name: string;
 	readonly onRename: ((name: string, ctx: Context) => Promise<unknown>) | undefined;
-	/** In a host's header: the header's own type, not a heading of the face's. */
-	readonly inline?: boolean;
 	/** Where the text being typed lives (a thing's title's, which its Rename row starts); left out, its own state. */
 	readonly draft?: TitleDraft;
 }) {
@@ -35,11 +29,7 @@ export function TitleInPlace({
 	// The text being edited; `undefined` while the title shows.
 	const own = useState<string | undefined>(undefined);
 	const [editing, setEditing] = draft ?? own;
-	const title = inline ? (
-		<span className={styles.inlineTitle} data-things-name="">
-			{name}
-		</span>
-	) : (
+	const title = (
 		<Heading className={styles.title} data-things-name="" level={2}>
 			{name}
 		</Heading>
@@ -48,7 +38,7 @@ export function TitleInPlace({
 	if (editing === undefined)
 		return (
 			<button
-				className={inline ? styles.inlineButton : styles.titleButton}
+				className={styles.titleButton}
 				data-things-rename-open=""
 				onClick={() => setEditing(name)}
 				type="button"
@@ -71,7 +61,7 @@ export function TitleInPlace({
 				autoComplete="off"
 				// biome-ignore lint/a11y/noAutofocus: the press that asked to rename puts the cursor in the name.
 				autoFocus
-				className={inline ? styles.inlineInput : styles.titleInput}
+				className={styles.titleInput}
 				data-things-rename=""
 				disabled={action.pending}
 				maxLength={NAME_MAX}
@@ -79,7 +69,11 @@ export function TitleInPlace({
 				onChange={(event) => setEditing(event.currentTarget.value)}
 				onKeyDown={(event: KeyboardEvent) => {
 					if (event.key === "Enter") save();
-					if (event.key === "Escape") setEditing(undefined);
+					if (event.key !== "Escape") return;
+					// The innermost active thing takes Escape: it cancels the edit only, never also closing the dialog or
+					// modal route the title is in (Base UI's dismissal listens on the document); the next Escape does.
+					event.stopPropagation();
+					setEditing(undefined);
 				}}
 				value={editing}
 			/>

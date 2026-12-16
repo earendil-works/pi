@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Waits until no disk image whose file lies in <folder> is attached (ERNDL-1384). Sparkle's generate_appcast unmounts
 # each DMG it mounted with an `hdiutil detach -force` it does not wait for, so on CI's runner those can still be running
 # after it returned; a DMG attached again in that time is answered with the mount about to go (an empty mount point, or
@@ -8,6 +8,7 @@
 #
 #   ./scripts/settle-images.sh <folder> [<seconds>]
 set -euo pipefail
+unset CDPATH
 usage="usage: settle-images.sh <folder> [<seconds>]"
 [ $# -ge 1 ] && [ $# -le 2 ] || {
 	echo "$usage" >&2

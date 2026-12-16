@@ -1,7 +1,6 @@
-// What the agents' terminal tools wait for: their wait arguments (`wait`, `match`, `ignoreCase`, `timeout`) as the
-// model writes them, made a `TerminalWait` for the server. `match` is a JavaScript regular expression, checked here
-// before any wait so a bad one is refused with why; a leading `(?i)` (other languages' way, which models write) reads
-// as `ignoreCase`.
+// The agents' terminal tools' wait arguments as the model writes them, made a `TerminalWait` for the server.
+// `match` is a JavaScript regular expression, checked here before any wait so a bad one is refused with why; a leading
+// `(?i)` (other languages' way, which models write) reads as `ignoreCase`.
 
 import { bool, described, invalid, num, oneOf, opt, str } from "@earendil-works/p4/v1";
 import type { TerminalWait } from "./own.ts";

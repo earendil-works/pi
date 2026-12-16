@@ -1,22 +1,9 @@
-// The offers at a place on the page ("+ New", target §18): what `makes` offers the reader there as `Offer`s (each kind
-// with its plugin, interface and title as its plugin registered them on the page), narrowed to a kind or an
-// interface, and for an `override` kind the thing it would override (`overrideStateOf` over the place's things list:
-// the list is held only while `makes` holds an override kind, so a place without one pays nothing more). Shared by the
-// add sheet's list and step; a kind's title as the page names it (its icon: `names.ts`).
+// The offers at a place on the page ("+ New", target §18): what `makes` offers the reader there, as `Offer`s.
+// The place's things list is held only while `makes` holds an `override` kind: a place without one pays nothing more.
 
 import { type KindName, NO_KIND, ThingKindsView, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	type ListKind,
-	MakeElsewhere,
-	type MakeElsewhereEntry,
-	ThingPages,
-	useHeld,
-	useMessageText,
-	useRegistry,
-	useWatch,
-	useWorkspace,
-	WorkspacePages,
-} from "@earendil-works/p4/v1/web";
+import { MakeElsewhere, useHeld, useMessageText, useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type ListKind, type MakeElsewhereEntry, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useCallback } from "react";
 import { type Above, type Offer, offersFrom } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
@@ -25,9 +12,11 @@ import { ErrorLine } from "./error-line.tsx";
  * Hands `children` the offers at `workspace` narrowed to `kind` (`undefined` while `makes`, the kinds view, the page
  * registries, `MakeElsewhere` included, or, with an override kind in `makes`, the place's things list load: an override
  * kind is offered only once its one from above is known, and left out where the list is refused or denied; a transient
- * failure still loads), and `MakeElsewhere`'s kinds (a pick of one goes there). The list is held only while `makes`
- * offers an override kind. One component whatever `makes` says: a place whose last override kind left `makes` (another page made
- * the one there) keeps the sheet below it as it was, its chosen kind, draft and refusal included.
+ * failure still loads), `MakeElsewhere`'s kinds (a pick of one goes there), and the offers planned: those, or while
+ * only the things list loads, the offers with nothing from above (what the sheet asks of each row at once). The list is
+ * held only while `makes` offers an override kind. One component whatever `makes` says: a place whose last override
+ * kind left `makes` (another page made the one there) keeps the sheet below it as it was, its chosen kind, draft and
+ * refusal included.
  */
 export function OffersHold({
 	workspace,
@@ -39,6 +28,7 @@ export function OffersHold({
 	readonly children: (
 		offers: readonly Offer[] | undefined,
 		elsewhere: ReadonlyMap<KindName, MakeElsewhereEntry> | undefined,
+		planned: readonly Offer[] | undefined,
 	) => ReactNode;
 }): ReactNode {
 	const held = useWorkspace(workspace, NO_READ);
@@ -52,7 +42,8 @@ export function OffersHold({
 	// elsewhere.
 	const elsewhere = useRegistry(MakeElsewhere);
 	const text = useMessageText();
-	// A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is registered.
+	// A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is
+	// registered.
 	const titleOf = useCallback(
 		(name: KindName) => {
 			const title = things?.get(name)?.value.title ?? workspaces?.get(name)?.value.title;
@@ -74,13 +65,19 @@ export function OffersHold({
 	// What it can't read says why, never loads forever; a place the reader isn't present at offers nothing.
 	if (held.kind === "failed") return <ErrorLine text={held.error} />;
 	if (view.kind === "failed") return <ErrorLine text={view.error} />;
-	if (held.kind === "unavailable") return children(NOTHING, elsewhere);
+	if (held.kind === "unavailable") return children(NOTHING, elsewhere, NOTHING);
 	// The titles wait for the page registries: a make's default name is the kind's title, never its id.
-	if (makes === undefined || kinds === undefined || workspaceKinds === undefined || above === undefined)
-		return children(undefined, elsewhere);
+	if (makes === undefined || kinds === undefined || workspaceKinds === undefined)
+		return children(undefined, elsewhere, undefined);
 	if (things === undefined || workspaces === undefined || elsewhere === undefined)
-		return children(undefined, elsewhere);
-	return children(offersFrom(makes, { kinds, workspaceKinds }, kind?.name, above, titleOf), elsewhere);
+		return children(undefined, elsewhere, undefined);
+	const known = { kinds, workspaceKinds };
+	// While the things list loads, the offers as they stand with nothing from above: what the sheet holds for its rows
+	// at once, in the wave the list goes in (an override kind's row may then say "Override here" instead).
+	if (above === undefined)
+		return children(undefined, elsewhere, offersFrom(makes, known, kind?.name, NONE_ABOVE, titleOf));
+	const offers = offersFrom(makes, known, kind?.name, above, titleOf);
+	return children(offers, elsewhere, offers);
 }
 
 /** The things list, read by the hold so its first answer carries it. */

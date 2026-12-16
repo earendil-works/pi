@@ -1,7 +1,5 @@
-// The carrier a call reaches a machine's forwards through: the machine rule checked for the caller where the port
-// forwards thing is held (a person's Use, the agents' Work, `checkMachine`), the machine's kind read from the things
-// layer's answer there (never from the caller), and its kind's carrier from `ForwardCarriers`; a kind with none (an SSH
-// host) is refused, saying so.
+// The carrier a call reaches a machine's forwards through, after the machine rule for the caller where the port
+// forwards thing is held. The machine's kind is read from the things layer's answer there, never from the caller.
 
 import {
 	type Caller,

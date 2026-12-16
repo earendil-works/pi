@@ -1,11 +1,8 @@
-// An interface's owner on the server (target §7): `thingInterface(host, Interface)` serves one host-lifetime object per
-// interface, `<name>.kind` (the name a thing kind's and a workspace kind's objects take too: Chord refuses a second
-// serve of a name at load, so one plugin owns an interface, and no kind and interface share a name), which contributes
-// the interface's history (each version's identity: name, version, fingerprint) to `ThingInterfaces`. Kinds bundle
-// their own copies of an interface; the owner's history is what they are compared with: as the owner or a kind
-// registers, a kind whose implemented version the owner declares otherwise is reported (and isn't listed as
-// implementing, `implementedName`), and so is one implementing only an older version than the owner's newest
-// (`serveInterfaceReports`, the things layer's).
+// An interface's owner on the server (`thingInterface`, target §7): one host-lifetime object per interface.
+// It is named `<name>.kind` like the kinds' objects: Chord refuses a second serve of a name at load, so one plugin owns
+// an interface and no kind and interface share a name. Kinds bundle their own copies of an interface, so the owner's
+// history is what they are compared with: a kind whose implemented version the owner declares otherwise is reported
+// (and isn't listed as implementing), and so is one implementing only an older version than the owner's newest.
 
 import {
 	type Context,
@@ -22,10 +19,21 @@ import { pluginOfName } from "./contract.ts";
 import { contradicts, historyOf, type ThingInterface } from "./interface.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** Registers `face`'s owner on `host`: its history in `ThingInterfaces`, from an object of its own (`<name>.kind`). */
-export function thingInterface(host: FacetHost<P4Principal>, face: ThingInterface): void {
+/**
+ * Registers `face`'s owner on `host`: its history in `ThingInterfaces`, from an object of its own (`<name>.kind`).
+ * `restrict`: device policy may restrict the kinds implementing it (an admin's entry for the interface binds every one
+ * of them, and a device policy that can't be read blocks them); else such an entry is reported, never applied.
+ */
+export function thingInterface(
+	host: FacetHost<P4Principal>,
+	face: ThingInterface,
+	options: { readonly restrict?: true } = {},
+): void {
 	const versions = historyOf(face).map(({ identity }) => identity);
-	contribute(host, `${face.name}.kind`, (self) => self.contribute(ThingInterfaces, { name: face.name, versions }));
+	const restrict = options.restrict === true;
+	contribute(host, `${face.name}.kind`, (self) =>
+		self.contribute(ThingInterfaces, { name: face.name, versions, restrict }),
+	);
 }
 
 /** A kind's registration at odds with its interface's owner (see `interfaceReports`): what to tell, and its parties. */

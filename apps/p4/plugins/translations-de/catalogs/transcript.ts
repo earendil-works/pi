@@ -1,6 +1,6 @@
 // German catalog for pi.transcript.
 
-import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatBytes, formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/transcript";
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
@@ -23,7 +23,6 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
-
 /** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
 function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
@@ -38,10 +37,10 @@ export const catalog = {
 	namespace: "pi.transcript",
 	locale: "de",
 	messages: {
-		plugin: "Gesprächsverlauf",
 		sessionView: "Unterhaltung",
 		denied: "Du kannst diese Unterhaltung nicht lesen.",
 		missing: "Diese Unterhaltung ist hier nicht vorhanden.",
+		messageUnavailable: "Diese Nachricht ist nicht verfügbar.",
 		composerUnavailable: "Du kannst hier nicht an diese Unterhaltung senden.",
 		loading: "Wird geladen…",
 		loadingConversation: "Unterhaltung wird geladen",
@@ -50,6 +49,8 @@ export const catalog = {
 		start: "Beginn der Unterhaltung",
 		gap: "Mehr laden",
 		conversationFailed: "Die Unterhaltung konnte nicht geladen werden.",
+		revealFailed: "Diese Nachricht konnte nicht geladen werden.",
+		findingMessage: "Nachricht wird gesucht…",
 		earlierFailed: "Frühere Nachrichten konnten nicht geladen werden.",
 		gapFailed: "Diese Nachrichten konnten nicht geladen werden.",
 		toEnd: "Zum Ende scrollen",
@@ -105,7 +106,9 @@ export const catalog = {
 		runFurther: "Dieser Lauf liegt weiter zurück in der Unterhaltung.",
 		loadEarlier: "Frühere Nachrichten laden",
 		runGone: "Dieser Lauf ist nicht in dieser Unterhaltung.",
-		detail: "Detailgrad der Unterhaltung",
+		detailGroup: "Unterhaltung",
+		detail: "Detailgrad",
+		detailHint: "Wie viel von jedem Zug die Unterhaltung zeigt",
 		detailLevel: (level: number): string =>
 			level === 1 ? "Nur Antworten" : level === 2 ? "Standard" : level === 3 ? "Mit Gedanken" : "Jeder Schritt",
 		input: "Eingabe",
@@ -116,13 +119,26 @@ export const catalog = {
 		runningNow: "Läuft…",
 		copy: "Kopieren",
 		message: "Nachricht",
-		placeholder: "Nachricht an den Agenten…",
+		placeholder: "Nachricht an Pi…",
 		placeholderTo: (name: string) => `Nachricht an ${name}…`,
+		noModelChosen: "Kein Modell ausgewählt",
+		chooseModel: "Modell auswählen",
 		restoresSubagent: "Senden stellt diesen Subagenten wieder her",
 		send: "Senden",
 		steer: "Steuern",
 		queue: "Einreihen",
 		stop: "Stoppen",
+		sendCommand: "Nachricht senden",
+		queueCommand: "Nachricht einreihen",
+		stopCommand: "Agent stoppen",
+		stopRun: "Lauf stoppen",
+		detailCommand: "Detailgrad…",
+		compactCommand: "Kontext zusammenfassen…",
+		compactTitle: "Eigene Anweisungen für die Zusammenfassung (optional)",
+		compactNow: "Jetzt zusammenfassen",
+		compactWith: (instructions: string) => `Zusammenfassen mit: ${instructions}`,
+		commandsTitle: "Befehle",
+		compactHint: "[Anweisungen] · Den Kontext der Sitzung von Hand zusammenfassen",
 		close: "Schließen",
 		draftNotSaved:
 			"Dieser Entwurf kann auf diesem Gerät nicht gespeichert werden: Der Browserspeicher ist voll oder deaktiviert.",
@@ -134,6 +150,8 @@ export const catalog = {
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
 		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		mentionOpensAfter: (what: string) => `, ${what}`,
+		mentionOpensAfterWarned: (what: string, warning: string) => `, ${what}: ${warning}`,
 		unavailable: "Pi kann dies nicht lesen",
 		notRead: "Pi konnte dies nicht lesen",
 		pasted: "Eingefügt",
@@ -151,6 +169,14 @@ export const catalog = {
 		attach: "Dateien anhängen",
 		uploading: (name: string) => `${name} wird hochgeladen`,
 		uploadFailedTip: (why: string) => `Upload fehlgeschlagen: ${why}`,
+		fileSize: (bytes: number) => formatBytes(bytes),
+		uploadsAtSend: "Wird beim Senden hochgeladen",
+		sendingOnce: (files: number) =>
+			files === 1
+				? "Wird gesendet, sobald die Datei hochgeladen ist"
+				: `Wird gesendet, sobald ${files} Dateien hochgeladen sind`,
+		attachNothing: "hier nimmt nichts Dateien an",
+		filesNotUploaded: "Die Dateien wurden nicht hochgeladen.",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} wurde nicht hochgeladen: ${sentence(failed[0]?.why ?? "")}`
@@ -160,6 +186,10 @@ export const catalog = {
 			names.length === 1
 				? `Nicht gesendet: Das Hochladen von ${names[0]} begann vor einem Update. Sende, sobald die Datei angekommen ist, oder entferne sie.`
 				: `Nicht gesendet: Das Hochladen von ${names.join(", ")} begann vor einem Update. Sende, sobald die Dateien angekommen sind, oder entferne sie.`,
+		uploadUnheld: (names: readonly string[]) =>
+			names.length === 1
+				? `Nicht gesendet: ${names[0]} wurde vor einem Update angehängt. Hänge die Datei erneut an, oder entferne sie.`
+				: `Nicht gesendet: ${names.join(", ")} wurden vor einem Update angehängt. Hänge sie erneut an, oder entferne sie.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 Datei wurde" : `${names.length} Dateien wurden`} nicht angehängt: ${names
 				.map((name) => `${name} ist größer als ${limit}`)
@@ -188,6 +218,7 @@ export const catalog = {
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} von ${formatNumber(count)}`,
 		pictureActions: "Aktionen",
 		pictureDownload: "Herunterladen",
+		pictureOpen: "In Tab öffnen",
 		pictureClose: "Schließen",
 		picturePrevious: "Vorheriges Bild",
 		pictureNext: "Nächstes Bild",

@@ -55,7 +55,7 @@ import {
 } from "../projects/contract.ts";
 import { SidebarRollups } from "../rollups/contract.ts";
 import { Search, SessionReads } from "../search/contract.ts";
-import { SessionStatus } from "../status/contract.ts";
+import { SessionStatus, type Status } from "../status/contract.ts";
 import { type Child, Subagents } from "../subagents/contract.ts";
 import { branchOf } from "../tree/branch-target.ts";
 import { SessionTree } from "../tree/contract.ts";
@@ -138,6 +138,51 @@ function applyProjectGuess(shown: ProjectsShown, guess: ProjectGuess): ProjectsS
 
 /** A session without subagents (one value, so its rows keep their identity across renders). */
 const NO_SUBAGENTS: readonly Child[] = [];
+
+/** What a session's sidebar row is made of. */
+type RowParts = {
+	readonly session: Session;
+	readonly status: Status | undefined;
+	readonly subagents: readonly Child[];
+	readonly unread: boolean;
+	readonly operation: SidebarRow["operation"];
+};
+
+/** A row made, with what it was made of. */
+type MadeRow = { readonly parts: RowParts; readonly row: SidebarRow };
+
+/**
+ * Whether a row made of `a` shows and acts the same as one made of `b`: the state's parts by identity, a running
+ * operation by its label (a failed one's Dismiss names its operation: always made again).
+ */
+const sameParts = (a: RowParts, b: RowParts): boolean =>
+	a.session === b.session &&
+	a.status === b.status &&
+	a.subagents === b.subagents &&
+	a.unread === b.unread &&
+	(a.operation === undefined
+		? b.operation === undefined
+		: b.operation !== undefined &&
+			a.operation.dismiss === undefined &&
+			b.operation.dismiss === undefined &&
+			a.operation.label === b.operation.label);
+
+/** A session's sidebar row. */
+function sidebarRow({ session, status, subagents, unread, operation }: RowParts): SidebarRow {
+	return {
+		...session,
+		env: session.env ?? null,
+		worker: {
+			busy: status?.busy ?? [],
+			work: status?.work ?? {},
+			error: status?.error,
+			failure: status?.failure,
+			unread,
+		},
+		subagents,
+		operation,
+	};
+}
 
 const subscribeVisibility = (listener: () => void) => {
 	document.addEventListener("visibilitychange", listener);
@@ -261,26 +306,29 @@ function useSidebarData() {
 		},
 		[catalog, dismissing],
 	);
-	const rows = useMemo(
-		() =>
-			(list ?? []).map((session): SidebarRow => {
-				const busy = statuses?.[session.id]?.busy ?? [];
-				return {
-					...session,
-					env: session.env ?? null,
-					worker: {
-						busy,
-						work: statuses?.[session.id]?.work ?? {},
-						error: statuses?.[session.id]?.error,
-						failure: statuses?.[session.id]?.failure,
-						unread: (answers?.[session.id] ?? 0) > (reads?.[session.id] ?? 0),
-					},
-					subagents: children?.[session.id] ?? NO_SUBAGENTS,
-					operation: operationOf(operations, session.id, dismiss),
-				};
-			}),
-		[list, statuses, children, answers, reads, operations, dismiss],
-	);
+	// A session's row stays the same object while what it is made of does (each part kept by identity in the state):
+	// one subagent's or status's change re-renders that session's item only (`SessionItem` is memoized), not every
+	// item. With many subagents working that is several changes a second.
+	const madeRows = useRef(new Map<string, MadeRow>());
+	const rows = useMemo(() => {
+		const before = madeRows.current;
+		const made = new Map<string, MadeRow>();
+		const shown = (list ?? []).map((session): SidebarRow => {
+			const parts: RowParts = {
+				session,
+				status: statuses?.[session.id],
+				subagents: children?.[session.id] ?? NO_SUBAGENTS,
+				unread: (answers?.[session.id] ?? 0) > (reads?.[session.id] ?? 0),
+				operation: operationOf(operations, session.id, dismiss),
+			};
+			const kept = before.get(session.id);
+			const row = kept && sameParts(kept.parts, parts) ? kept.row : sidebarRow(parts);
+			made.set(session.id, { parts, row });
+			return row;
+		});
+		madeRows.current = made;
+		return shown;
+	}, [list, statuses, children, answers, reads, operations, dismiss]);
 	// The projects rollup reads the projects and the sessions' projects (`Projects`, from the projects plugin); moving a
 	// session or a project shows at once.
 	const projectsHeld = useObject(Projects, owner ? {} : undefined);
@@ -363,13 +411,16 @@ function useSidebarData() {
 		() => ({ windows: settings.windows, collapsed: settings.collapsed, now, open: route.session }),
 		[settings, now, route.session],
 	);
-	// A session opens at its main conversation; `/s/<id>` would open conversation 1, which redirects there.
+	// A session opens at its main conversation; `/s/<id>` would open conversation 1, which redirects there. The list as
+	// of the open, not of the render: the actions stay the same while sessions change (the items are memoized on them).
+	const latestList = useRef(list);
+	latestList.current = list;
 	const targetOf = useCallback(
 		(session: string, conversation?: number) => ({
 			session,
-			conversation: conversation ?? list?.find((each) => each.id === session)?.main ?? 1,
+			conversation: conversation ?? latestList.current?.find((each) => each.id === session)?.main ?? 1,
 		}),
-		[list],
+		[],
 	);
 	// The opened composer takes the focus, unless a touch opened it: that would open the keyboard, which a tap on the
 	// composer does.

@@ -1,14 +1,9 @@
-// Images as references (p2's lesson: a window of 50 entries with screenshots weighed 38 MB): the feed sends each image
-// part of an entry's model messages, and of a queued input, as an `ImageReference` (its type, where its bytes are, its
-// size), and `image` answers one part's bytes. An entry with no image and no context edits is sent as it is, the same
-// object; one with images becomes a new object once per entry (`mapShared` keeps it), so a commit costs one identity
-// comparison per unchanged entry, and a view whose entries or queue didn't change (a token) reuses their last mapping
-// whole. Context edits are the model's context only, never drawn: the feed leaves them out. A queued write (an entry
-// waiting for a boundary, never drawn) goes out as its id and mode only. An input's mentions' expansions (a file's
-// text, a checklist's items: up to 200 KB per input) are the model's, never drawn either: each of their blocks goes out
-// as an empty text block, so a window of inputs carries none of them, and every block keeps its place (`saidParts`
-// reads by position, user images keep their index). An emptied block says what it held, never its text (`Emptied`: a
-// text's characters, or an image), so the page's context estimate counts what the model was sent.
+// Images as references on the feed (a window of 50 entries with screenshots in it weighs 38 MB).
+// An entry with no image and no context edits is sent as the same object; one with images is mapped once per entry, so
+// a commit costs one identity comparison per unchanged entry, and a view whose entries or queue didn't change reuses
+// their last mapping whole. What is never drawn stays off the feed: context edits are left out, a queued write goes as
+// its id and mode, and mentions' expansions (up to 200 KB per input) go as empty blocks that keep their place
+// (`saidParts` reads by position) and say what they held, so the page's context estimate counts what the model got.
 
 import { invalid, type JsonValue, mapShared } from "@earendil-works/p4/v1";
 import { inputMentions } from "@earendil-works/p4/v1/harness";

@@ -1,20 +1,12 @@
-// The instructions kind's Settings part: the text as one row (up to two lines, muted), opening its editor in a sheet
-// for a caller with Edit (unless the host shows the part read-only); without Edit the row opens the whole text to
-// read. The editor saves as the person types (800 ms after the last keystroke), and when the field loses the focus or
-// the sheet closes: no Save. Saves go one at a time, in order, in one queue per thing on the page that outlives the
-// editor (`instructions-saves.ts`), so the text last typed lands last, also across a close and a reopen (which starts
-// from the text still being saved). A quiet "Saving…" or "Saved" beside the field ("Saved" only once the store holds
-// the text the field shows), a refusal under it with the text kept (the next keystroke or leaving tries again); a
-// refusal of the save made at the close shows under the row, and the editor opened again starts from the text it
-// refused. The editor starts from the live text (or the text still unsaved) and keeps the person's draft while it is
-// open; closed, the row shows the live text. Empty and editable (a thing just made: the add sheet makes it
-// at once and opens this face), the editor opens by itself, its field focused, once per showing.
+// The instructions kind's Settings part: the text as one row, opening its editor in a sheet for a caller with Edit.
+// The editor saves as the person types, on blur and on close: no Save. Saves go one at a time in one queue per thing
+// that outlives the editor (`instructions-saves.ts`), so the text last typed lands last, also across a close and a
+// reopen. "Saved" shows only once the store holds the text the field shows.
 
 import { Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import {
 	type Access,
 	ErrorLine,
-	type Held,
 	RowList,
 	SheetFrame,
 	TextRow,
@@ -24,7 +16,6 @@ import {
 	useSheet,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { InstructionsId, InstructionsKind } from "./contract.ts";
 import styles from "./instructions.module.css";
@@ -58,7 +49,7 @@ export function InstructionsSettings({ thing, held, readOnly }: ThingSettingsPro
 		<>
 			<RowList>
 				<TextRow
-					data={{ ...PANE_OPENS, "data-instructions-text": "" }}
+					data={{ "data-instructions-text": "" }}
 					empty={t("empty")}
 					onChoose={() => sheet.open(EDITOR)}
 					text={text}
@@ -70,7 +61,7 @@ export function InstructionsSettings({ thing, held, readOnly }: ThingSettingsPro
 					{edit === undefined ? (
 						<Text className={styles.text}>{text === "" ? t("empty") : text}</Text>
 					) : (
-						<Editor edit={edit} held={held} text={text} thing={thing} />
+						<Editor edit={edit} text={text} thing={thing} />
 					)}
 				</SheetFrame>
 			) : null}
@@ -82,16 +73,14 @@ export function InstructionsSettings({ thing, held, readOnly }: ThingSettingsPro
 function Editor({
 	thing,
 	text,
-	held,
 	edit,
 }: {
 	readonly thing: InstructionsId;
 	readonly text: string;
-	readonly held: Held<typeof InstructionsKind.contract>;
 	readonly edit: Access<typeof InstructionsKind.contract, "edit">;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
+	const action = useAction(edit);
 	const [saves, queue] = useSaves(thing);
 	// While an earlier opening's text isn't stored (a save out, or refused), that text: the person's last, not the
 	// store's.

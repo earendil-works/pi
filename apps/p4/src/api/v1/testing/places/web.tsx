@@ -1,8 +1,8 @@
-// A place on the page: its title and icon, its make form (Private), and what "+ New" recommends in one (notes,
+// A place on the page: its title and icon, its make form (Private), and what "+ New" recommends in one (documents,
 // sessions, places), so the page tests' Team, a place, offers what a workspace holding things offers.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	FolderIcon,
@@ -34,5 +34,5 @@ function PlaceMake({ onState }: MakeProps<{ readonly private?: boolean }>) {
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	workspacePage(self, Place, { title: messages.message("place"), icon: FolderIcon, make: { component: PlaceMake } });
-	self.contribute(Recommended, [{ place: Place, kinds: [NotesKind, SessionWorkspace, Place] }]);
+	self.contribute(Recommended, [{ place: Place, kinds: [DocumentKind, SessionWorkspace, Place] }]);
 });

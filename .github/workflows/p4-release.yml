@@ -3,6 +3,7 @@
 # On Linux, where every case of it runs: `childrenOf` (apps/p4/test/support.ts) reads /proc.
 #
 # It tests one commit, `sha`: the Mac release workflow calls it with the commit it signs, and signs only when it passed;
+# build-binaries.yml calls it with a release's commit and `keep-tarball`, and publishes the p4 tarball it tested;
 # a dispatch tests its input, or the dispatched ref's commit without one. A caller grants each of its jobs
 # `contents: read` at least: the jobs here ask for no more, and a called workflow can't have more than its caller gave.
 #
@@ -11,7 +12,10 @@
 #            refuses to build without.
 #   release  the checkout installed with model data, the daemons in packages/env/bin/ with mode 755 again (artifacts
 #            lose it), then release:p4:local, which builds p4 and the workspace packages it ships, installs the tarballs
-#            in a temporary folder and runs the release test against it.
+#            in a temporary folder and runs the release test against it, its device policy case included
+#            (`P4_RELEASE_ETC_PI=1`: the runner's passwordless sudo writes a bad /etc/pi/pi.json for that case alone and
+#            the case removes it; a step after the test removes it again whatever happened, only if the case marked
+#            it as its own).
 #
 # No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is p4's choice
 # later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
@@ -25,6 +29,20 @@ on:
         description: Full SHA of the commit to test
         required: true
         type: string
+      keep-tarball:
+        description: Upload p4's tarball the run packed and tested (artifact p4.tgz), for build-binaries.yml's publish-p4
+        required: false
+        type: boolean
+        default: false
+      skip-test:
+        description: The name of one release-test case to skip (node --test's --test-skip-pattern), none when empty
+        required: false
+        type: string
+        default: ""
+    outputs:
+      sha256:
+        description: The sha256 of the kept tarball (empty unless keep-tarball), which the publisher checks
+        value: ${{ jobs.release.outputs.sha256 }}
   workflow_dispatch:
     inputs:
       sha:
@@ -36,7 +54,7 @@ permissions: {}
 
 env:
   # A Node p4 supports (apps/p4/package.json's engines: 26.3.1 or newer), pinned so two runs of one commit test alike:
-  # the one the macOS app ships (apps/p4-mac/scripts/node.env).
+  # the one the macOS app ships (apps/p4-mac/scripts/pins/pins.env).
   NODE_VERSION: 26.13.1
 
 jobs:
@@ -58,6 +76,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      sha256: ${{ steps.keep.outputs.sha256 }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,6 +106,37 @@ jobs:
       - name: Make the daemons executable
         run: chmod -R 755 packages/env/bin
 
-      # The release goes outside the repository, which release-local.ts requires; it fails when the test does.
+      # The release goes outside the repository, which release-local.ts requires; it fails when the test does. The
+      # device policy case writes /etc/pi as root (it refuses a runner that has one); bounded inside the job's 30 minutes.
       - name: Build, install and test the release
+        timeout-minutes: 25
+        env:
+          P4_RELEASE_ETC_PI: "1"
+          # The caller's case to skip reaches the test runner through NODE_OPTIONS: test:release's script ends with its
+          # files, and an option after them is no option to the runner.
+          NODE_OPTIONS: ${{ inputs.skip-test != '' && format('--test-skip-pattern="{0}"', inputs.skip-test) || '' }}
         run: npm run release:p4:local -- --out "$RUNNER_TEMP/p4-release"
+
+      # The device policy folder that case made (it marks it), gone also when the test failed or timed out mid-case;
+      # a folder the case didn't make is left alone.
+      - name: Remove the test's /etc/pi
+        if: ${{ always() }}
+        timeout-minutes: 1
+        run: if [ -e /etc/pi/.p4-release-test ]; then sudo -n rm -rf /etc/pi; fi
+
+      # The tarball the test installed, as it is: what an npm release of p4 publishes (build-binaries.yml).
+      - name: Keep p4's tarball
+        id: keep
+        if: ${{ inputs.keep-tarball }}
+        run: |
+          mkdir "$RUNNER_TEMP/keep"
+          cp "$RUNNER_TEMP"/p4-release/tarballs/earendil-works-p4-*.tgz "$RUNNER_TEMP/keep/p4.tgz"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/keep/p4.tgz" | cut -c1-64)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload p4's tarball
+        if: ${{ inputs.keep-tarball }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/keep/p4.tgz
+          archive: false
+          if-no-files-found: error

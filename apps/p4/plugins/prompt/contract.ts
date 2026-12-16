@@ -1,19 +1,6 @@
-// The prompt plugin's kinds: what reaches the agent's prompt besides the harness's own. The instructions kind
-// (`pi.prompt.instructions`, target §18): a text written for the agents of a workspace. It adds up, any number per
-// place: every instructions thing from Pi down to a session reaches that session's agent (each place's by name, the
-// nearest place last), but those hidden at a place on the way (Hide: a set of rules at a project, a session below
-// keeping only some).
-// Read (people and agents, Viewer) gives the text: people see it, the agents get it in their prompt; Edit changes it
-// (`set`). Edit and making one are a person's at Editor, the agents' only at Admin (it changes what agents do: a setup
-// agent writes them, a session's own agents, Editors of their session, don't). The AGENTS.md files kind
-// (`pi.prompt.agents-files`): while the agents hold one, `AGENTS.md` files reach their prompt, by its three switches;
-// the plugin seeds one in Pi, and a nearer one replaces it for its subtree (`override`). The skills kind
-// (`pi.prompt.skills`): while the agents hold one, the skills found on the machine their conversation works on are
-// listed in their prompt, by its two switches (user skills, project skills); seeded in Pi and overridden as AGENTS.md
-// files are. The prompt templates kind (`pi.prompt.templates`): the prompt templates found on the machine a session
-// works on, which people pick with `/` at the start of a message and the worker fills in at the send (never in the
-// agents' prompt), by its two switches (user templates, project templates); seeded in Pi and overridden as the skills
-// are. Data only (`@earendil-works/p4/v1/prompt`): every facet imports it.
+// The prompt plugin's kinds (`@earendil-works/p4/v1/prompt`): what reaches the agent's prompt besides the harness's.
+// Instructions (target §18): Edit and making one are a person's at Editor, the agents' only at Admin, since it changes
+// what agents do: a setup agent writes them, a session's own agents (Editors of their session) don't.
 
 import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
@@ -47,8 +34,8 @@ export const InstructionsKind = promptPlugin.thing("instructions", {
 export type InstructionsId = IdOf<typeof InstructionsKind>;
 export const InstructionsId = str<InstructionsId>();
 
-/** An AGENTS.md files thing's switches, each saying whether its files reach the agents' prompt. */
-const SWITCHES = {
+/** An AGENTS.md files thing's switches, each saying whether its files reach the agents' prompt (Pi's from the files too). */
+export const SWITCHES = {
 	/** The global file on the server's machine. */
 	serverGlobal: bool(),
 	/** The global file on the machine the session works on, when that is another machine than the server's. */
@@ -104,9 +91,9 @@ export const AgentsFilesKind = promptPlugin.thing("agents-files", {
 export type AgentsFilesId = IdOf<typeof AgentsFilesKind>;
 export const AgentsFilesId = str<AgentsFilesId>();
 
-/** A skills thing's switches, each saying whether its skills reach the agents' prompt. */
-const SKILLS_SWITCHES = {
-	/** The user's skills on the session's machine: `~/.pi/p4/skills` and `~/.agents/skills`. */
+/** A skills thing's switches, each saying whether its skills reach the agents' prompt (Pi's from the files too). */
+export const SKILLS_SWITCHES = {
+	/** The user's skills on the session's machine: `~/.config/pi/skills` and `~/.agents/skills`. */
 	user: bool(),
 	/** The project's skills: the working folder's `.pi/skills`, `.agents/skills` from it up to the git root. */
 	project: bool(),
@@ -149,9 +136,9 @@ export const SkillsKind = promptPlugin.thing("skills", {
 export type SkillsId = IdOf<typeof SkillsKind>;
 export const SkillsId = str<SkillsId>();
 
-/** A prompt templates thing's switches, each saying whether its templates are offered. */
-const TEMPLATES_SWITCHES = {
-	/** The user's templates on the session's machine: `~/.pi/p4/prompts`. */
+/** A prompt templates thing's switches, each saying whether its templates are offered (Pi's from the files too). */
+export const TEMPLATES_SWITCHES = {
+	/** The user's templates on the session's machine: `~/.config/pi/prompts`. */
 	user: bool(),
 	/** The project's templates: the working folder's `.pi/prompts`. */
 	project: bool(),

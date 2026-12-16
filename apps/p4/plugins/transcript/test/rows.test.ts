@@ -12,6 +12,7 @@ import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import type { NestedCall } from "../contract.web.ts";
+import { Layout } from "../list/layout.ts";
 import { RowCache } from "../row-cache.ts";
 import {
 	afterKey,
@@ -22,6 +23,8 @@ import {
 	goingRow,
 	type ResultPlacement,
 	type Row,
+	scrollAnchor,
+	scrollAnchorAlias,
 	type TailRow,
 	tailRows,
 } from "../rows.ts";
@@ -79,6 +82,50 @@ const NO_RESULTS: ResultPlacement = { of: () => false, nested: () => [] };
 const kinds = (rows: readonly Row[]) => rows.map((row) => row.kind);
 
 describe("committed rows", () => {
+	it("keeps a committed answer's scroll anchor when an older answer has the same timestamp", () => {
+		const answer = (text: string) =>
+			entry("pi.assistant", {
+				role: "assistant",
+				timestamp: 700,
+				stopReason: "stop",
+				content: [{ type: "text", text }],
+			});
+		const older = answer("Older answer");
+		const held = answer("Already visible answer");
+		assert.ok(held.kind === "entry");
+		const rows = new RowCache<Row>();
+		const calls = new CallCache();
+		const layout = (items: TranscriptItem[]) => {
+			const drawn = committedRows(items, rows, calls, NONE, NO_RESULTS, 1);
+			return new Layout(
+				drawn.map(scrollAnchor),
+				new Map(),
+				() => 10,
+				(index) => scrollAnchorAlias(drawn[index]!),
+			);
+		};
+		const id = `entry:${held.entry.id}`;
+		const streaming: TailRow = { kind: "streaming", key: answerKey({ timestamp: 700 }), alone: undefined };
+		const saved = scrollAnchor(streaming);
+		const afterCommit = layout([held]);
+		assert.ok(afterCommit.indexOf(id) !== undefined);
+		assert.equal(afterCommit.indexOf(saved), afterCommit.indexOf(id), "the streaming anchor names the committed row");
+		const afterPaging = layout([older, held]);
+		assert.ok(afterPaging.indexOf(id) !== undefined, "the committed anchor still resolves after paging");
+		assert.equal(afterPaging.indexOf(saved), undefined, "a shared timestamp cannot select either committed answer");
+	});
+
+	it("shows the exact answer's text when it would be grouped under Steps", () => {
+		const note = assistant([{ type: "text", text: "Looking." }, call("seek")], "toolUse");
+		assert.ok(note.kind === "entry");
+		const items = [user("Check this"), note, result("seek"), assistant([{ type: "text", text: "Done." }])];
+		const usual = committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 1);
+		assert.ok(!usual.some((row) => row.kind === "answer" && row.entry.id === note.entry.id));
+		const revealed = committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 1, note.entry.id);
+		assert.ok(revealed.some((row) => row.kind === "answer" && row.entry.id === note.entry.id));
+		assert.ok(revealed.some((row) => row.kind === "activity" && row.steps.some((step) => step.kind === "call")));
+	});
+
 	it("draws an input entry as a user row, as Durable's own pi.user", () => {
 		id = 0;
 		const author = { kind: "person", person: "p1", name: "Ann" };
@@ -194,7 +241,7 @@ describe("standalone tools' calls", () => {
 		});
 	const listed = (n: number, name: string) => ({ id: n, name, args: "{}", status: "ok" });
 
-	it("puts a settled script's calls of one right after the script, ending its activity, each with its turn", () => {
+	it("puts a settled script's calls of one right after the script, ending its activity", () => {
 		id = 0;
 		const items: TranscriptItem[] = [
 			input(anna),
@@ -210,7 +257,7 @@ describe("standalone tools' calls", () => {
 			["edge", "e:1", "act:e:1", "n:s1/c2", "act:n:s1/c2"],
 		);
 		const nested = rows[3] as Extract<Row, { kind: "nested" }>;
-		assert.deepEqual([nested.call.toolCall, nested.toolCall, nested.call.turn], ["s1", "s1/c2", anna]);
+		assert.deepEqual([nested.call.toolCall, nested.toolCall], ["s1", "s1/c2"]);
 		// Without the tool standalone: one activity, as before.
 		assert.deepEqual(kinds(committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2)), [
 			"edge",
@@ -232,35 +279,6 @@ describe("standalone tools' calls", () => {
 			committedRows(items, new RowCache(), new CallCache(), SHOWN, NO_RESULTS, 2).map((row) => row.key),
 			["edge", "e:1", "act:e:1", "c:o1", "act:c:o1"],
 		);
-	});
-
-	it("knows a turn's author only from an input after a turn's end, never above the loaded entries or a gap", () => {
-		id = 0;
-		const bob = { kind: "person", person: "p2", name: "Bob" };
-		const turnOf = (items: TranscriptItem[]) =>
-			committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2)
-				.flatMap((row) => (row.kind === "activity" ? row.steps : []))
-				.flatMap((step) => (step.kind === "call" ? [(step.call.turn as { name?: string } | undefined)?.name] : []));
-		// A steer by Bob within Anna's turn keeps Anna's; after the answer, Bob's own turn.
-		assert.deepEqual(
-			turnOf([
-				input(anna),
-				assistant([call("c1")], "toolUse"),
-				result("c1"),
-				input(bob),
-				assistant([call("c2")], "toolUse"),
-				result("c2"),
-				assistant([{ type: "text", text: "done" }]),
-				input(bob),
-				assistant([call("c3")], "toolUse"),
-				result("c3"),
-			]),
-			["Anna", "Anna", "Bob"],
-		);
-		// Entries above to load: the first input may be a steer, so unknown until a turn ends.
-		assert.deepEqual(turnOf([{ kind: "earlier" }, input(bob), assistant([call("c4")], "toolUse"), result("c4")]), [
-			undefined,
-		]);
 	});
 
 	it("shows a running script's calls of one in the live tail, keyed as their settled rows", () => {
@@ -365,7 +383,7 @@ describe("the live tail", () => {
 		const key = answerKey({ timestamp: 5 });
 		const tail = (text: string, previous: readonly TailRow[] = []) =>
 			tailRows(slices(streaming([{ type: "text", text }])), new Set(), ASKED, NONE, 2, previous);
-		for (const held of ["```", "```ty", "```typescript", "| a | b |"])
+		for (const held of ["```", "```ty", "```typescript", "| a | b |", "<details>", "<table><tr><td>", "<!-- a note"])
 			assert.deepEqual(keys(tail(held)), [line], `held back: ${JSON.stringify(held)}`);
 		assert.deepEqual(keys(tail("```ts\nconst a = 1;")), [key], "a line of code");
 		const drawn = tail("Here");

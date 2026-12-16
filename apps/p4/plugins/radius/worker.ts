@@ -1,13 +1,18 @@
-// The Radius plugin on a session's worker: the Radius machine kind's registration and its `MachineEnvs` entry, so the
-// agent's tools and the programs started for it run on a Radius machine the session works on (each environment and
-// program asks the server for the machine's target first, `RadiusTargets`, admitted while the session's agent has Work
-// there, then runs on the worker's own connection through the server's relay, `machine-connections.ts`, which the
-// entry's object owns and closes at its end: the worker never holds the Radius bearer); and Radius's models in Pi
-// registered with their request code (`ModelProviderCode`: pi-ai's Radius provider, loaded at the first request; each
-// request's auth comes from the server, `authorize`).
+// The Radius plugin on a session's worker: the Radius machine kind with its `MachineEnvs` entry, and Radius's models.
+// The worker never holds the Radius bearer: each environment, program and request asks the server for the machine's
+// target (`RadiusTargets`) and runs through the server's relay; each model request's auth comes from the server
+// (`authorize`). pi-ai's Radius provider loads at the first request.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import { Connection, chord, loadProvider, openProcess, RemoteExecutionEnv } from "@earendil-works/p4/v1/worker";
+import {
+	Connection,
+	chord,
+	connectionFetch,
+	loadProvider,
+	openProcess,
+	RemoteExecutionEnv,
+	remoteUploadsDir,
+} from "@earendil-works/p4/v1/worker";
 import { MachineEnvs } from "@earendil-works/p4/v1/worker/environments";
 import { thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/p4/v1/worker/providers";
@@ -32,6 +37,7 @@ export default defineFacet((host, self) => {
 					Connection,
 					RemoteExecutionEnv,
 					openProcess,
+					connectionFetch,
 				}),
 			(opened) => opened.close(),
 		);
@@ -43,6 +49,10 @@ export default defineFacet((host, self) => {
 					connections.value.env(machine as RadiusMachineId, workspace, location, context),
 				process: (machine, workspace, location, options, context) =>
 					connections.value.process(machine as RadiusMachineId, workspace, location, options, context),
+				fetch: (machine, workspace, input, init, context) =>
+					connections.value.fetch(machine as RadiusMachineId, workspace, input, init, context),
+				uploads: async (machine, workspace, context) =>
+					remoteUploadsDir(await connections.value.info(machine as RadiusMachineId, workspace, context)),
 			},
 		]);
 	});

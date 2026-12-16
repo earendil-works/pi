@@ -1,6 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
 // code mode's (ERNDL-1252), a kind's hooks' (ERNDL-1360) and who sent an input (ERNDL-1485).
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -15,9 +15,34 @@ const CODEMODE = [`${H}/test/codemode.test.ts`];
 const INSTALLED = [`${H}/test/installed-tool.test.ts`];
 const CONTRACT = [`${H}/test/contract.test.ts`];
 const SENDERS = [`${H}/test/senders.test.ts`];
+const HISTORY = ["plugins/search/test/history-tools.test.ts"];
 
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "handoff: only the model can call it",
+		file: `${H}/handoff.ts`,
+		find: 'callers: ["model"],',
+		replace: "",
+		tests: HISTORY,
+		fails: "handoff is never callable by tools",
+	},
+	{
+		rule: "handoff: the run continues with only the handoff text in context",
+		file: `${H}/handoff.ts`,
+		find: "control: { handoff: text },",
+		replace: "",
+		tests: HISTORY,
+		fails: "only the handoff text starts the next request",
+	},
+	{
+		rule: "handoff: malformed arguments are not coerced into a note",
+		file: `${H}/handoff.ts`,
+		find: "if (checkValue(HandoffArgs, args) !== undefined)",
+		replace: "if (false)",
+		tests: HISTORY,
+		fails: "malformed handoff arguments are rejected without coercion",
+	},
 	{
 		rule: "subagents: every subagent keeps the subagent tool, whatever its allowlist",
 		file: `${H}/tool-allowlist.ts`,
@@ -69,8 +94,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "who is main: the session's location is the main conversation's",
 		file: `${H}/settings.ts`,
-		find: "wanted[known.main] = mainOwn === undefined ? known.location : mainOwn;",
-		replace: "wanted[conversationKey(ROOT_CONVERSATION_ID)] = mainOwn === undefined ? known.location : mainOwn;",
+		find: "if (main !== null) located[settings.main] = main;",
+		replace: "if (main !== null) located[conversationKey(ROOT_CONVERSATION_ID)] = main;",
 		tests: SETTINGS,
 		fails: "the session's location goes to the main conversation the settings name",
 	},
@@ -493,8 +518,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a send is refused at its write once the work ended during its lookup",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\trefuseEnded();\n\t\t\treturn (await target.submit(",
-		replace: "\t\t\treturn (await target.submit(",
+		find: "\t\t\trefuseEnded();\n\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry);",
+		replace: "\t\t\tconst draft = inputDraft(author, expanded.text, placed, entry);",
 		tests: RUNTIME,
 	},
 	{
@@ -1003,9 +1028,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: installed first, before the always-installed extensions",
 		file: `${H}/runtime.ts`,
-		find: "const own = { before: [codemode, SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images)] };",
-		replace:
-			"const own = { before: [SENDERS], after: [REPLIES, createFitImagesExtension(runtime.images), codemode] };",
+		find: "before: [codemode, SENDERS, HANDOFF], after: [REPLIES, createFitImagesExtension(runtime.images)]",
+		replace: "before: [SENDERS, HANDOFF], after: [REPLIES, createFitImagesExtension(runtime.images), codemode]",
 		tests: RUNTIME,
 	},
 	{
@@ -1106,8 +1130,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: a submit places the input as a pi.harness.input entry with its author",
 		file: `${H}/runtime.ts`,
-		find: "target.submit({ ...inputDraft(author, expanded.text, placed), requestId",
-		replace: 'target.submit({ type: "input", content: inputDraft(author, expanded.text, placed).content, requestId',
+		find: "target.submit({ ...draft, requestId",
+		replace: 'target.submit({ type: "input", content: draft.content, requestId',
 		tests: SENDERS,
 		fails: "placed as pi.harness.input with its author, the block first",
 	},
@@ -1163,8 +1187,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: the senders section is installed right after code mode's",
 		file: `${H}/runtime.ts`,
-		find: "before: [codemode, SENDERS]",
-		replace: "before: [codemode]",
+		find: "before: [codemode, SENDERS, HANDOFF]",
+		replace: "before: [codemode, HANDOFF]",
 		tests: [...SENDERS, ...RUNTIME],
 		fails: "code mode's section, then the senders section, then a part's",
 	},
@@ -1366,22 +1390,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: PARTS,
 		fails: "started once the pair is live again",
-	},
-	{
-		rule: "ERNDL-1417: a run keeps the location it started with",
-		file: `${H}/settings.ts`,
-		find: "if (run !== undefined && pinned?.run === run) return pinned.location;",
-		replace: "",
-		tests: RUNTIME,
-		fails: "the run under way keeps its folder after the move",
-	},
-	{
-		rule: "ERNDL-1417: a run's pin goes when the run ends",
-		file: `${H}/settings.ts`,
-		find: "this.#pinned.delete(conversation);\n\t\tthis.#published();",
-		replace: "this.#published();",
-		tests: RUNTIME,
-		fails: "unpinned",
 	},
 ];
 

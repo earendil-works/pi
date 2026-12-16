@@ -1,32 +1,23 @@
-// Share as rows (`share-rows.tsx`, `share-why.tsx`, `add-people.tsx`, `private-switch.tsx`; target §11, §14, §18) in
-// a browser on the real store with the `ShareList` the World serves, at both widths: the Why line of a party's sheet
-// for each kind of setter; Add people (a person, a group, a session's agents, the role picked); a role on one thing;
-// Private's question naming who stops coming in, then the switch written; a refusal in words; a reader without Share
-// reads every party's role and why with no control. Every list is the live one: each step waits for the page to show
-// what the store then holds. A party's Role pick: `share-menu.test.ts`; Back: `share-back.test.ts`. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Share as rows (`share-rows.tsx`, `share-why.tsx`, `add-people.tsx`, `private-switch.tsx`; target §11, §14, §18) in a
+// browser on the real store with the `ShareList` the World serves, at a phone's width (the desktop's on page stand-ins,
+// `share.stand-ins.test.tsx`), its sheets fitting the viewport: the Why line of a party's sheet for each kind of
+// setter; Add people (a person, a group, a session's agents, the role picked); a role on one thing; Private's question
+// naming who stops coming in, then the switch written; a refusal in words; a reader without Share reads every party's
+// role and why with no control. Every list is the live one: each step waits for the page to show what the store then
+// holds. A party's Role pick: `share-menu.test.ts`; Back: `share-back.test.ts`. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Party } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT as context, partyKey } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
-import {
-	BROWSER_SKIP,
-	DESKTOP,
-	ids,
-	owner as machineOwner,
-	PHONE,
-	Place,
-	pageWorld,
-} from "@earendil-works/p4/v1/testing";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
+import { BROWSER_SKIP, ids, owner as machineOwner, PHONE, Place, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { choose, fits, holder, openParty, person, pick, reads, rowOf, rows, sheetOf, why } from "./share-page.ts";
 
-for (const [form, viewport] of [
-	["desktop", DESKTOP],
-	["phone", PHONE],
-] as const) {
+// The desktop's runs: `share.stand-ins.test.tsx`.
+for (const [form, viewport] of [["phone", PHONE]] as const) {
 	describe(`Share (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("says why: who set the deciding row, the system, a plugin, an invite link and its maker", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
@@ -75,35 +66,39 @@ for (const [form, viewport] of [
 				const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
 				await w.probe("share");
 				await holder(w);
-				const add = async (among: "people" | "agents", key: string, rung: string) => {
+				const add = async (party: Party, rung: string) => {
 					await press(w, "[data-things-add-people]");
 					await w.page.browser.settled("[data-sheet-frame]");
-					if (among === "agents") await pick(w, "[data-things-add-among]", "agents");
-					await press(w, `[data-things-pick="${key}"]`);
-					// ✓ on the one picked, Add no longer held.
+					if (party.kind === "group") await press(w, '[data-things-recipient-tab="groups"]');
+					if (party.kind === "agent") {
+						await press(w, '[data-things-recipient-tab="agents"]');
+						await press(w, `[data-things-picker-place="${w.team}"]`);
+					}
+					await press(w, `[data-things-pick="${partyKey(party)}"]`);
+					await w.shows("[data-things-add-recipient]");
 					await w.shows("[data-things-add-go]:not([disabled])");
 					await pick(w, "[data-things-add-role]", rung);
 					await w.shows(`[data-things-add-role="${rung}"]`);
 					await press(w, "[data-things-add-go]");
 					await w.page.browser.wait(`document.querySelector("[data-things-add-people-sheet]") === null`);
 				};
-				await add("people", partyKey(person(kim)), "viewer");
+				await add(person(kim), "viewer");
 				await reads(w, partyKey(person(kim)), "Viewer");
 				assert.equal(await rows(w, person(kim)), "pi editor, team viewer");
 				const crewParty: Party = { kind: "group", group: crew };
-				await add("people", partyKey(crewParty), "admin");
+				await add(crewParty, "admin");
 				await reads(w, partyKey(crewParty), "Admin");
 				const agents: Party = { kind: "agent", session: ids.session(chat) };
-				await add("agents", partyKey(agents), "participant");
+				await add(agents, "participant");
 				await reads(w, partyKey(agents), "Participant");
 				// Their own Editor row in their session, the one added here.
 				assert.equal(await rows(w, agents, { [chat]: "chat" }), "chat editor, team participant");
 				// One thing: Leo made an Admin of the board alone.
-				const board = await w.thing("Board", { kind: NotesKind.name });
+				const board = await w.thing("Board", { kind: DocumentKind.name });
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share-thing", { t: board });
 				await holder(w);
-				await add("people", partyKey(person(leo)), "admin");
+				await add(person(leo), "admin");
 				await reads(w, partyKey(person(leo)), "Admin");
 				assert.equal(await rows(w, person(leo), { [board]: "board" }), "board admin, pi editor");
 				assert.deepEqual(w.page.browser.errors, []);
@@ -150,10 +145,8 @@ for (const [form, viewport] of [
 				await press(w, "[data-things-add-people]");
 				await press(w, `[data-things-pick="${partyKey(person(kim))}"]`);
 				await w.role(person(kim), undefined);
-				// The picker drops her first (the rows above Add move, the phone's drawer with them): then Add.
-				await w.page.browser.wait(
-					`document.querySelector(${JSON.stringify(`[data-things-pick="${partyKey(person(kim))}"]`)}) === null`,
-				);
+				// Her name stays selected while Share rechecks the grant.
+				await w.shows("[data-things-add-recipient]");
 				await w.page.browser.settled("[data-sheet-frame]");
 				await press(w, "[data-things-add-go]");
 				await w.shows("[data-things-add-people-sheet] [data-error-line]");

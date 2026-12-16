@@ -1,10 +1,11 @@
-#!/usr/bin/env bash
-# A folder's entries as scripts/sparkle-files.txt pins them: `<sha256> <mode> <path>` for each file, `folder <mode>
+#!/bin/bash
+# A folder's entries as scripts/pins/sparkle-files.txt pins them: `<sha256> <mode> <path>` for each file, `folder <mode>
 # <path>/` for each folder, the folder itself included, and `link <target> <path>` for each link, in byte order of the
-# path, its paths starting with the folder's name (the form of scripts/pi-env-daemons.txt, plus links).
+# path, its paths starting with the folder's name (the form of scripts/pins/pi-env-daemons.txt, plus links).
 #
 #   ./scripts/pinned-files.sh <parent folder> <folder in it>
 set -euo pipefail
+unset CDPATH
 cd "${1:?usage: pinned-files.sh <parent folder> <folder in it>}"
 folder="${2:?usage: pinned-files.sh <parent folder> <folder in it>}"
 {

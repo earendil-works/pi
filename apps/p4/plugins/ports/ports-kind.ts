@@ -1,7 +1,5 @@
-// Port forwards on the server (`PortsKind`, `thingServer`): each method reaches its machine's carrier as the caller
-// where the thing is held (`machine-carrier.ts`). Manage's (people) are an owner's only (`owner.ts`) and record the
-// person as the opener; Use's (the agents) record the session and the conversation the worker names. The agents close
-// by port: the forward of that port, none answered `null`. The kind keeps no data: the forwards are their carriers'.
+// Port forwards on the server (`PortsKind`): each method reaches its machine's carrier as the caller where the thing is
+// held. Manage's methods (people) are an owner's only. The kind keeps no data: the forwards are their carriers'.
 
 import {
 	type Caller,

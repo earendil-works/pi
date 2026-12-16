@@ -1,6 +1,6 @@
-// Bindings for libghostty-vt (./vendor/ghostty), loaded by the page's terminal view and by the server's headless copy
-// of each running terminal. Plain WebAssembly: pointers and size_t are 32-bit, struct layouts come from
-// ghostty_type_json(), and structs passed by value travel as pointers (the wasm32 C ABI).
+// Bindings for libghostty-vt (./vendor/ghostty), for the page's terminal view and the server's headless terminals.
+// Plain WebAssembly: pointers and size_t are 32-bit, struct layouts come from ghostty_type_json(), and structs passed
+// by value travel as pointers (the wasm32 C ABI).
 
 type Fn = (...args: (number | bigint)[]) => number;
 /** `types` of ghostty_type_json(): structs have `fields`, packed bit sets (style flags) have `bits`. */
@@ -236,6 +236,23 @@ function callback(
 
 const utf8 = new TextDecoder();
 
+/** What `VtTerminal` reads a frame's cells with (`#cellReader`): the calls, and addresses in its scratch space. */
+type CellReader = {
+	readonly next: Fn;
+	readonly get: Fn;
+	readonly getMulti: Fn;
+	readonly cellGet: Fn;
+	/** The cell request: its keys, its value pointers, and where the styling's bool and the text's length land. */
+	readonly keys: number;
+	readonly values: number;
+	readonly styled: number;
+	readonly length: number;
+	/** `GhosttyStyle.flags` of a style read into the scratch space, and its bits as `Cell.flags`. */
+	readonly styleFlags: number;
+	readonly flagBits: readonly (readonly [number, number])[];
+	readonly underline: number;
+};
+
 const rgb = (view: DataView, offset: number) =>
 	(view.getUint8(offset) << 16) | (view.getUint8(offset + 1) << 8) | view.getUint8(offset + 2);
 
@@ -243,6 +260,8 @@ const rgb = (view: DataView, offset: number) =>
 export class Ghostty {
 	readonly #api: Record<string, Fn>;
 	readonly #memory: WebAssembly.Memory;
+	/** A view of the memory, made again only when memory growth replaces its buffer (`view`). */
+	#view: DataView;
 	readonly #layout: Layout;
 	readonly #terminals = new Map<number, VtTerminal>();
 	readonly #writePty: number;
@@ -251,6 +270,7 @@ export class Ghostty {
 	private constructor(instance: WebAssembly.Instance) {
 		this.#api = instance.exports as unknown as Record<string, Fn>;
 		this.#memory = instance.exports.memory as WebAssembly.Memory;
+		this.#view = new DataView(this.#memory.buffer);
 		const typeJson = this.#api.ghostty_type_json;
 		if (!typeJson) throw new Error("Not libghostty-vt: no ghostty_type_json");
 		const json = typeJson();
@@ -318,14 +338,20 @@ export class Ghostty {
 
 	/** @internal */
 	call(name: string, ...args: (number | bigint)[]): number {
-		const fn = this.#api[name];
-		if (!fn) throw new Error(`libghostty-vt has no ${name}`);
-		return fn(...args);
+		return this.fn(name)(...args);
 	}
 
-	/** @internal A fresh view: memory growth replaces the buffer. */
+	/** @internal The export `name`, for a loop that calls it per cell without a lookup each time. */
+	fn(name: string): Fn {
+		const fn = this.#api[name];
+		if (!fn) throw new Error(`libghostty-vt has no ${name}`);
+		return fn;
+	}
+
+	/** @internal A view of the memory, valid until the next call into the library (memory growth replaces the buffer). */
 	view(): DataView {
-		return new DataView(this.#memory.buffer);
+		if (this.#view.buffer !== this.#memory.buffer) this.#view = new DataView(this.#memory.buffer);
+		return this.#view;
 	}
 
 	/** @internal */
@@ -382,6 +408,13 @@ export class Ghostty {
 
 /** Scratch space each terminal keeps for small results. */
 const SCRATCH = 1024;
+
+/**
+ * Where in the scratch space a frame's cell request lives (`#cellReader`): two keys, two value pointers, the styling's
+ * bool and the grapheme buffer (32 bytes) in the last 64, which nothing else writes (a palette, the largest, takes the
+ * first 768).
+ */
+const CELL_REQUEST = SCRATCH - 64;
 
 /**
  * GhosttyFormatterExtras of a snapshot (GHOSTTY_FORMATTER_EXTRA_* bits): modes 1, scrolling region 2, pwd 4, keyboard
@@ -709,71 +742,22 @@ export class VtTerminal {
 		}
 		const changed: Frame["changed"] = [];
 		if (dirty !== "none" || all) {
-			view = ghostty.view();
-			view.setUint32(scratch, this.#rows, true);
+			ghostty.view().setUint32(scratch, this.#rows, true);
 			ghostty.call("ghostty_render_state_get", state, RENDER_ROW_ITERATOR, scratch);
-			const style = "GhosttyStyle";
-			const styleSize = ghostty.size(style);
-			const styleFlags = scratch + ghostty.field(style, "flags");
-			const flags: [string, number][] = [
-				["bold", BOLD],
-				["italic", ITALIC],
-				["faint", FAINT],
-				["blink", BLINK],
-				["inverse", INVERSE],
-				["invisible", INVISIBLE],
-				["strikethrough", STRIKETHROUGH],
-				["overline", OVERLINE],
-			];
-			const flagBits = flags.map(([name, bit]) => [1 << ghostty.bit("GhosttyStyleFlags", name), bit] as const);
-			// GhosttySgrUnderline in three bits; anything but none underlines.
-			const underline = 0b111 << ghostty.bit("GhosttyStyleFlags", "underline");
-			for (let y = 0; ghostty.call("ghostty_render_state_row_iterator_next", this.#rows); y++) {
+			const reader = this.#cellReader();
+			const nextRow = ghostty.fn("ghostty_render_state_row_iterator_next");
+			const rowGet = ghostty.fn("ghostty_render_state_row_get");
+			for (let y = 0; nextRow(this.#rows); y++) {
 				ghostty.view().setUint8(scratch, 0);
-				ghostty.call("ghostty_render_state_row_get", this.#rows, ROW_DIRTY, scratch);
+				rowGet(this.#rows, ROW_DIRTY, scratch);
 				const rowDirty = ghostty.view().getUint8(scratch) !== 0;
 				if (!(all || dirty === "full" || rowDirty)) continue;
-				ghostty.call("ghostty_render_state_row_get", this.#rows, ROW_RAW, scratch);
+				rowGet(this.#rows, ROW_RAW, scratch);
 				ghostty.call("ghostty_row_get", ghostty.view().getBigUint64(scratch, true), ROW_DATA_WRAP, scratch);
 				const wrapped = ghostty.view().getUint8(scratch) !== 0;
 				ghostty.view().setUint32(scratch, this.#cells, true);
-				ghostty.call("ghostty_render_state_row_get", this.#rows, ROW_CELLS, scratch);
-				const cells: Cell[] = [];
-				let afterWide = false;
-				while (ghostty.call("ghostty_render_state_row_cells_next", this.#cells)) {
-					let text = "";
-					let width: Cell["width"] = afterWide ? 0 : 1;
-					afterWide = false;
-					text = this.#cellText();
-					if (text) {
-						ghostty.call("ghostty_render_state_row_cells_get", this.#cells, CELL_RAW, scratch);
-						const raw = ghostty.view().getBigUint64(scratch, true);
-						ghostty.call("ghostty_cell_get", raw, CELL_DATA_WIDE, scratch);
-						if (ghostty.view().getUint32(scratch, true) === CELL_WIDE) {
-							width = 2;
-							afterWide = true;
-						}
-					}
-					let cellFlags = 0;
-					let fg = -1;
-					ghostty.view().setUint8(scratch, 0);
-					ghostty.call("ghostty_render_state_row_cells_get", this.#cells, CELL_HAS_STYLING, scratch);
-					if (ghostty.view().getUint8(scratch)) {
-						ghostty.bytes(scratch, styleSize).fill(0);
-						ghostty.call("ghostty_render_state_row_cells_get", this.#cells, CELL_STYLE, scratch);
-						const bits = ghostty.view().getUint16(styleFlags, true);
-						for (const [mask, bit] of flagBits) if (bits & mask) cellFlags |= bit;
-						if (bits & underline) cellFlags |= UNDERLINE;
-						if (ghostty.call("ghostty_render_state_row_cells_get", this.#cells, CELL_FG, scratch) === SUCCESS)
-							fg = rgb(ghostty.view(), scratch);
-					}
-					const bg =
-						ghostty.call("ghostty_render_state_row_cells_get", this.#cells, CELL_BG, scratch) === SUCCESS
-							? rgb(ghostty.view(), scratch)
-							: -1;
-					cells.push({ text, width, fg, bg, flags: cellFlags });
-				}
-				changed.push({ y, cells, wrapped });
+				rowGet(this.#rows, ROW_CELLS, scratch);
+				changed.push({ y, cells: this.#rowCells(reader), wrapped });
 			}
 			ghostty.call("ghostty_render_state_clean", state);
 		}
@@ -786,6 +770,100 @@ export class VtTerminal {
 			...(cursor ? { cursor } : {}),
 			changed,
 		};
+	}
+
+	/**
+	 * What reading a frame's cells needs: the calls, looked up once, and the request that reads a cell's styling and text
+	 * in one call (`ghostty_render_state_row_cells_get_multi`), written into the scratch space. A frame reads thousands
+	 * of cells, and each call into the library costs more than the work it does.
+	 */
+	#cellReader(): CellReader {
+		const ghostty = this.#ghostty;
+		const view = ghostty.view();
+		const keys = this.#scratch + CELL_REQUEST;
+		const values = keys + 8;
+		const styled = values + 8;
+		const buffer = styled + 4;
+		view.setUint32(keys, CELL_HAS_STYLING, true);
+		view.setUint32(keys + 4, CELL_GRAPHEMES_UTF8, true);
+		view.setUint32(values, styled, true);
+		view.setUint32(values + 4, buffer, true);
+		view.setUint32(buffer + ghostty.field("GhosttyBuffer", "ptr"), this.#graphemes, true);
+		view.setUint32(buffer + ghostty.field("GhosttyBuffer", "cap"), GRAPHEME_BYTES, true);
+		const flags: [string, number][] = [
+			["bold", BOLD],
+			["italic", ITALIC],
+			["faint", FAINT],
+			["blink", BLINK],
+			["inverse", INVERSE],
+			["invisible", INVISIBLE],
+			["strikethrough", STRIKETHROUGH],
+			["overline", OVERLINE],
+		];
+		return {
+			next: ghostty.fn("ghostty_render_state_row_cells_next"),
+			get: ghostty.fn("ghostty_render_state_row_cells_get"),
+			getMulti: ghostty.fn("ghostty_render_state_row_cells_get_multi"),
+			cellGet: ghostty.fn("ghostty_cell_get"),
+			keys,
+			values,
+			styled,
+			length: buffer + ghostty.field("GhosttyBuffer", "len"),
+			styleFlags: this.#scratch + ghostty.field("GhosttyStyle", "flags"),
+			flagBits: flags.map(([name, bit]) => [1 << ghostty.bit("GhosttyStyleFlags", name), bit] as const),
+			// GhosttySgrUnderline in three bits; anything but none underlines.
+			underline: 0b111 << ghostty.bit("GhosttyStyleFlags", "underline"),
+		};
+	}
+
+	/** The cells of the iterator's current row, once `ROW_CELLS` set the row cells to it. */
+	#rowCells(reader: CellReader): Cell[] {
+		const ghostty = this.#ghostty;
+		const handle = this.#cells;
+		const scratch = this.#scratch;
+		const cells: Cell[] = [];
+		let afterWide = false;
+		while (reader.next(handle)) {
+			ghostty.view().setUint8(reader.styled, 0);
+			let text: string;
+			if (reader.getMulti(handle, 2, reader.keys, reader.values, 0) === SUCCESS) {
+				const view = ghostty.view();
+				const length = view.getUint32(reader.length, true);
+				const first = view.getUint8(this.#graphemes);
+				text =
+					length === 0
+						? ""
+						: length === 1 && first < 0x80
+							? String.fromCharCode(first)
+							: utf8.decode(ghostty.bytes(this.#graphemes, length));
+			} else {
+				// A cluster longer than the buffer (many combining marks); the styling was read before it.
+				text = this.#cellText();
+			}
+			let width: Cell["width"] = afterWide ? 0 : 1;
+			afterWide = false;
+			// Only a character beyond ASCII can be wide.
+			if (text.length > 1 || (text.length === 1 && text.charCodeAt(0) >= 0x80)) {
+				reader.get(handle, CELL_RAW, scratch);
+				reader.cellGet(ghostty.view().getBigUint64(scratch, true), CELL_DATA_WIDE, scratch);
+				if (ghostty.view().getUint32(scratch, true) === CELL_WIDE) {
+					width = 2;
+					afterWide = true;
+				}
+			}
+			let flags = 0;
+			let fg = -1;
+			if (ghostty.view().getUint8(reader.styled)) {
+				reader.get(handle, CELL_STYLE, scratch);
+				const bits = ghostty.view().getUint16(reader.styleFlags, true);
+				for (const [mask, bit] of reader.flagBits) if (bits & mask) flags |= bit;
+				if (bits & reader.underline) flags |= UNDERLINE;
+				if (reader.get(handle, CELL_FG, scratch) === SUCCESS) fg = rgb(ghostty.view(), scratch);
+			}
+			const bg = reader.get(handle, CELL_BG, scratch) === SUCCESS ? rgb(ghostty.view(), scratch) : -1;
+			cells.push({ text, width, fg, bg, flags });
+		}
+		return cells;
 	}
 
 	/** The text of the row cells' current cell: its grapheme cluster, "" when it has none. */

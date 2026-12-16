@@ -1,12 +1,8 @@
-// A shaping kind's harness part (target §6, §7): `thingHarness(self, Kind, part?)` registers a kind on a session's
-// worker, with its data and version chain, and gives the agent tools and prompt text for the things of the kind it
-// holds, with the session's objects (`SessionObjects`; no part: the kind registered only); `thingHarness(self,
-// Interface, part)` gives one part over the held things of every kind implementing the interface, typed by it. Every
-// call of a facet's setup goes into the facet's one contribution per registry (the collector, target §19):
-// `pi.harness.parts`, where the first by plugin name wins a kind and a second is reported;
-// `pi.harness.interface-parts`, one entry per plugin and interface, all applied (a plugin's second for one
-// interface reported). The sessions plugin's holding publishes the held things, the harness calls the parts. Acting
-// kinds give their tools with `thingTools` (`thing-tools.ts`) instead and are never held.
+// A shaping kind's harness part (`thingHarness`, target §6, §7): agent tools and prompt text for the held things.
+// Every call of a facet's setup goes into the facet's one contribution per registry (the collector, target §19): in
+// `pi.harness.parts` the first by plugin name wins a kind and a second is reported; `pi.harness.interface-parts` keeps
+// one entry per plugin and interface, all applied (a plugin's second for one interface reported). Acting kinds give
+// their tools with `thingTools` instead and are never held.
 
 import type { FacetSelf, KindName, TableItem } from "@earendil-works/p4/v1";
 import {
@@ -20,8 +16,8 @@ import type { HarnessPart, HeldThing, InterfaceHeld, SessionObjects } from "./ha
 import { harnessPlugin } from "./plugin.ts";
 
 /**
- * A kind as `pi.harness.parts` holds it: its name, its data with its version chain (what a
- * holder through an interface selects a binding from), and its part over the held things, if it gives one.
+ * A kind as `pi.harness.parts` holds it: its name, its data with its version chain (what a holder through an interface
+ * selects a binding from), and its part over the held things, if it gives one.
  */
 export type ThingHarness = {
 	readonly kind: KindName;
@@ -42,8 +38,7 @@ export const ThingHarnessParts = harnessPlugin.registry<
 >("parts", { version: 1 });
 
 /**
- * An interface-wide part as `pi.harness.interface-parts` holds it: the interface version it was
- * built against.
+ * An interface-wide part as `pi.harness.interface-parts` holds it: the interface version it was built against.
  */
 export type InterfaceHarness = {
 	readonly interface: InterfaceIdentity;
@@ -68,7 +63,7 @@ export function interfaceSlot(name: string, plugin: string): string {
 
 /**
  * What a part's function answers: a `HarnessPart` naming no field `HarnessPart` lacks (each such key typed `never`), so
- * a field the API dropped or misspelled (a part's old `namespace`) is a type error, which a callback's inferred return
+ * a field it lacks or a misspelled one (a part's `namespace`) is a type error, which a callback's inferred return
  * type is not checked for otherwise (`P` is that return type, so it is left unconstrained: a constraint would fall back
  * to `HarnessPart` itself for an answer naming no field of it). The keys are each arm's of a union (`keyof` of a union
  * is only the keys its arms share).

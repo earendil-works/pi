@@ -1,10 +1,10 @@
-/* The window's title bar (title-bar.tsx, title-bar-items.tsx): one row, never wrapped; its slot "leading", the title
- * taking the room left (it gives way first, truncated), "trailing" at the end; every button keeps its size. On a
- * desktop the chrome's own trailing items keep to half the bar, the statuses whole, the account's name (capped itself)
- * truncating.
- * The title: the icon in the rail rows' icon column, the title in a heading's type, the subtitle beside it on a desktop
- * (giving way long before it) and under it on a phone. Where it sits and how tall it is: frame.module.css. Elanor's
- * tokens only. */
+/* The window's title bar (title-bar.tsx, title-bar-items.tsx, title-bar-more.tsx): one row, never wrapped; the page's
+ * items and ⋯ at its start, the page's title taking the room left (it gives way first, truncated), the chrome's end
+ * items at its end; every button keeps its size, and what doesn't fit folds into ⋯ (title-bar-fold.ts) before anything
+ * is cut but the title. On a desktop the chrome's end items keep to half the bar, the statuses whole, the account's name (capped
+ * itself) truncating.
+ * The title: the icon, the title in a heading's type on the bar's text baseline, the subtitle under it in a smaller
+ * type, at both widths. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
 
 .bar {
 	flex-wrap: nowrap;
@@ -20,20 +20,40 @@
 	min-inline-size: 0;
 }
 
-/* A slot nothing is in takes no room and no gap (`:has` from Chrome 105: before, an empty slot keeps its gap). */
-.slot:not(:has(> :not(.items), > .items > .item:not(:empty))) {
+/* A slot nothing shows in takes no room and no gap (`:has` from Chrome 105: before, an empty slot keeps its gap). */
+.slot:not(:has(> :not(.row, [hidden]), > .row > .item:not(:empty))) {
 	display: none;
 }
 
-/* The leading slot (the switcher) gives way before the trailing one. */
-.slot[data-title-bar-slot="leading"] {
-	flex-shrink: 1;
+/* The chrome's end items at the row's end. */
+.slot[data-title-bar-slot="end"] {
+	margin-inline-start: auto;
 }
 
-/* A slot's items, and each item's content, lie in it as its own children would. */
-.items,
-.item {
+/* The page's items: laid out as the slot's own children. */
+.row {
 	display: contents;
+}
+
+/* An item: a box of its own, so the fold measures it; one with nothing in it takes no room. */
+.item {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.item:empty,
+.more[hidden] {
+	display: none;
+}
+
+/* ⋯'s panel: the folded items, wrapped as their content takes it. */
+.panel {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
 }
 
 .bounded {
@@ -45,38 +65,68 @@
 	flex: none;
 }
 
-/* The title takes the room the slots leave, never theirs: a long name gives way, never the controls. */
+/* The title takes the room the slots leave, never theirs: a long name gives way, never the controls. Without a title
+ * it takes no room and no gap. It takes the bar's whole height, so its block can centre on the bar. Its width is the
+ * room left, so it is the container its steps below ask. */
 .title {
 	display: flex;
 	flex: 1 1 0;
-	align-items: center;
+	align-self: stretch;
 	min-inline-size: 0;
+	container: title-bar-title / inline-size;
 }
 
-/* The title's block: the icon and the title, then the subtitle. */
+.title:empty {
+	display: none;
+}
+
+/*
+ * The title's block, a grid on the bar's height: the title's line in the middle row, centred on the bar whatever the
+ * subtitle, so the title's baseline is the bar's text baseline (below); the subtitle in the row under it, never moving
+ * the title. The icon before the title, the subtitle under the title's text.
+ */
 .titleBlock {
-	display: flex;
+	display: grid;
 	flex: 1 1 auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-medium);
+	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
 	min-inline-size: 0;
 }
 
+/*
+ * The title's line: one line of the bar's own text (`ui-primary`, the type of the chrome's items and the account),
+ * centred on the bar as the host's controls are on its titlebar area. A zero-width strut in that type gives the line
+ * its baseline, and the title sits on it: the title's baseline is the bar's whatever the heading's size, and the line's
+ * height is the strut's, so a larger heading never moves it.
+ */
 .titleLine {
 	display: flex;
-	flex: 0 1 auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-control-gap-large);
+	grid-row: 2;
+	grid-column: 2;
+	align-items: baseline;
+	block-size: calc(
+		var(--semantic-typography-ui-primary-font-size) *
+		var(--semantic-typography-ui-primary-line-height)
+	);
 	min-inline-size: 0;
+}
+
+.titleLine::before {
+	content: "\200b";
+	inline-size: 0;
+	font: var(--semantic-typography-ui-primary);
 }
 
 .icon {
 	display: inline-flex;
-	flex: none;
+	grid-row: 2;
+	grid-column: 1;
+	align-self: center;
 	align-items: center;
 	justify-content: center;
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
+	margin-inline-end: var(--semantic-dimension-space-control-gap-large);
 	color: var(--semantic-color-icon-secondary);
 }
 
@@ -87,7 +137,7 @@
 
 .heading {
 	display: flex;
-	flex: 1;
+	flex: 0 1 auto;
 	align-items: baseline;
 	min-inline-size: 0;
 	margin: 0;
@@ -96,19 +146,45 @@
 	white-space: nowrap;
 }
 
-/* The subtitle gives way long before the title does (truncated by its own look, else cut). */
+/*
+ * The subtitle: Elanor's smallest UI type in the secondary colour, one line under the title's text, truncated. It starts
+ * at the title line's descent, not under its leading (the strut's half-leading taken back), so in the bar's least
+ * height (48 px) it still fits below the title.
+ */
 .subtitle {
 	display: flex;
-	flex: 0 1000 auto;
+	grid-row: 3;
+	grid-column: 2;
+	align-self: start;
 	min-inline-size: 0;
+	margin-block-start: calc(
+		var(--semantic-typography-ui-primary-font-size) *
+		(1 - var(--semantic-typography-ui-primary-line-height)) /
+		2
+	);
 	overflow: hidden;
+	font: var(--semantic-typography-ui-tertiary);
+	letter-spacing: var(--semantic-typography-ui-tertiary-letter-spacing);
+	color: var(--semantic-color-text-secondary);
 	white-space: nowrap;
 }
 
-@media (width < 48rem) {
+/*
+ * The title's steps as the room the items leave shrinks, by the title's own width (the bar's room, not the viewport's:
+ * the host's controls, the items and the account take a share that no viewport width tells): the icon and the title,
+ * the title truncating; below 8rem the title alone, so its name keeps the icon's room; below 4rem none, as a name cut
+ * to a letter or two says nothing. Container queries can't read `var()`, so the steps are rem: 4rem, about four letters
+ * of the heading's type and its ellipsis; 8rem, those and the icon with its gap (`semantic.dimension.size.icon`,
+ * `semantic.dimension.space.controlGap.large`) and room to spare.
+ */
+@container title-bar-title (width < 8rem) {
+	.icon {
+		display: none;
+	}
+}
+
+@container title-bar-title (width < 4rem) {
 	.titleBlock {
-		flex-direction: column;
-		align-items: stretch;
-		gap: 0;
+		display: none;
 	}
 }

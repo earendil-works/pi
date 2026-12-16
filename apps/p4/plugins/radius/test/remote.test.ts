@@ -1,38 +1,61 @@
 // This Pi's remote access through Radius (`remote.ts`) on p4's real server, connected through the real plugin to a fake
 // relay (`remote-world.ts`): the switch is off until an owner turns it on (an Admin who is no owner may not); on, the
-// Pi connects as a v5 host with its name, the bridge and `replace=1`, and the Radius thing shows it online with the
-// Pi's page in the shell; turned off or signed out, the link closes. One server id is kept across reconnects, a restart
-// and a reload of the plugin, a new one made for another account; each connect has a fresh bearer.
+// Pi connects as a v6 host with its name, the bridge, its join prefix and `replace=1`, and the Radius thing shows it
+// online with the Pi's page in the shell; turned off or signed out, the link closes. One server id is kept across
+// reconnects, a restart and a reload of the plugin, a new one made for another account; `radius-status` names it from
+// the first link on, also once the switch is off; each connect has a fresh bearer. The Pi's addresses the relay names
+// are its public addresses while remote access is on: invite links start at its join URL, also after a restart before
+// the link is up; turned off, they are the Pi's own again. Who may reach the Pi is reported at every connect and
+// change (the roster identities with a role, the owner's left out), no one once turned off (last, after a report under
+// way); a failed report is logged and repaired by the next change. Nothing of the report is followed while remote
+// access is off.
 
 import assert from "node:assert/strict";
 import { hostname } from "node:os";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { ServerCommands, Things } from "@earendil-works/p4/v1/server";
-import { person, within } from "@earendil-works/p4/v1/testing";
+import {
+	BACKGROUND_CONTEXT as context,
+	INVITE_PATH,
+	type PersonId,
+	until,
+	Workspace,
+	withTicks,
+} from "@earendil-works/p4/v1";
+import { RolePersons, ServerCommands, Things } from "@earendil-works/p4/v1/server";
+import { SignInFlow } from "@earendil-works/p4/v1/server/sign-in";
+import { ids, owner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
-import { SHELL } from "./fake-relay.ts";
-import { type RemoteWorld, remoteWorld, serverOf } from "./remote-world.ts";
+import { rosterProvider } from "../remote-identities.ts";
+import { type FakeRelay, JOIN_URL, OWNER, SHELL, startRelay } from "./fake-relay.ts";
+import { RADIUS_BUILT_INS } from "./radius-world.ts";
+import { managing, type RemoteWorld, remoteWorld, serverOf } from "./remote-world.ts";
 
+const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
 let w: RemoteWorld;
 
-beforeEach(async () => {
-	w = await remoteWorld();
-});
-
-afterEach(() => w?.close());
+/** A fresh Pi for each case: its switch, registration and sign-in are the case's own. */
+function eachCase(): void {
+	beforeEach(async () => {
+		w = await remoteWorld({ leaveOut });
+	});
+	afterEach(() => w?.close());
+}
 
 describe("the registration's switch", () => {
-	it("is off until an owner turns it on; then the Pi connects as a v5 host with its name, the bridge and replace=1", async () => {
+	eachCase();
+
+	it("is off until an owner turns it on; then the Pi connects as a v6 host with its name, the bridge, its join prefix and replace=1", async () => {
 		assert.equal(await w.managing(async (account) => account.remote.value), false, "the switch reads off at first");
 		assert.deepEqual(await w.statusUntil(() => true, "the status"), { status: "off" });
 		assert.equal(w.relay.attempts.length, 0, "no connect while off");
 		await w.online();
 		const first = await w.relay.attempt(0);
-		assert.equal(first.protocols, "pi-server.host.v5");
+		assert.equal(first.protocols, "pi-server.host.v6");
 		assert.equal(first.url.searchParams.get("bridge"), "pi-host");
+		assert.equal(first.url.searchParams.get("join_prefix"), INVITE_PATH);
 		assert.equal(first.url.searchParams.get("replace"), "1");
 		assert.equal(first.url.searchParams.get("name"), hostname());
 		assert.ok(w.relay.oauth.valid.has(first.bearer), "the sign-in's bearer");
@@ -68,7 +91,10 @@ describe("the registration's switch", () => {
 });
 
 describe("the registration", () => {
-	it("keeps one server id across reconnects and a restart, and makes a new one for another account", async () => {
+	eachCase();
+
+	// Both drop the real socket: the next connect waits out RETRY_MIN_MS (1 s).
+	it("keeps one server id across reconnects and a restart, and makes a new one for another account (slow)", async () => {
 		await w.online();
 		const first = serverOf((await w.relay.attempt(0)).url);
 		w.relay.drop();
@@ -89,7 +115,20 @@ describe("the registration", () => {
 		assert.match(serverOf(other!.url), /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 	});
 
-	it("connects with a fresh bearer each time", async () => {
+	it("is named by radius-status from its first link on, also once the switch is off", async () => {
+		const status = async () =>
+			(await (await w.t.host.registry(ServerCommands, context)).value.get("radius-status")!.run(context)) as {
+				server: string | null;
+			};
+		assert.equal((await status()).server, null, "none before the first link");
+		await w.online();
+		const server = serverOf((await w.relay.attempt(0)).url);
+		assert.equal((await status()).server, server);
+		await w.setRemote(false);
+		assert.equal((await status()).server, server, "kept while off: Radius still lists the Pi");
+	});
+
+	it("connects with a fresh bearer each time (slow)", async () => {
 		// A login whose access token is stale half a second after it came: each connect refreshes it.
 		await (await w.t.host.registry(ServerCommands, context)).value.get("radius-logout")?.run(context);
 		w.relay.oauth.expiresIn = 1;
@@ -104,28 +143,211 @@ describe("the registration", () => {
 	});
 });
 
-/** A case whose work is builds (a copy of the built-ins, an apply): about 20 s alone, past 120 s under the suite's load. */
-const BUILDS = { timeout: 600_000 };
+describe("the Pi's addresses at Radius", () => {
+	eachCase();
+
+	/** An invite link to Pi as its owner makes it. */
+	const invite = async () =>
+		w.t.host.root(
+			async (ctx) => {
+				const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+				const share = withTicks(await ctx.get(Workspace, { workspace: pi }), "share");
+				if (share === undefined) throw new Error("test: the owner has no Share at Pi");
+				return (await share.invite({ role: "viewer" }, ctx)).url;
+			},
+			context,
+			{ principal: await owner(w.t, context) },
+		);
+
+	/** A link's token: `<invite>.<secret>`. */
+	const TOKEN = /^[0-9a-f-]{36}\.[\w-]+$/;
+
+	it("start every invite link once the relay named them, and leave them on the Pi's own address once turned off", async () => {
+		const local = await invite();
+		assert.ok(local.startsWith(`${INVITE_PATH}#`), "before remote access: the Pi's own address");
+		await w.online();
+		const linked = await invite();
+		assert.ok(linked.startsWith(`${JOIN_URL}/`), `at the join URL: ${linked}`);
+		assert.match(linked.slice(JOIN_URL.length + 1), TOKEN, "the token in the path");
+		await w.setRemote(false);
+		assert.ok((await invite()).startsWith(`${INVITE_PATH}#`), "turned off: the Pi's own address");
+	});
+
+	it("are kept across a restart, before the link is up again", async () => {
+		await w.online();
+		w.relay.refusing = { status: 403 };
+		w.t = await w.t.restart(context);
+		assert.ok((await invite()).startsWith(`${JOIN_URL}/`), "the join URL kept");
+	});
+});
+
+describe("the access report", () => {
+	eachCase();
+
+	/**
+	 * Enrolls a person for each `[subject, name]` with that roster identity (the fake gateway's provider), in a scope of
+	 * its own (the plugin's roster sync of the organization would take them out again); their ids by subject.
+	 */
+	async function enroll(members: readonly (readonly [string, string])[]): Promise<Map<string, PersonId>> {
+		const flow = await w.t.host.get(SignInFlow, {}, context);
+		const provider = rosterProvider(w.relay.gateway);
+		const source = { plugin: ids.plugin("pi.radius"), provider, scope: "test-roster" };
+		await flow.syncPeople({ source, members: members.map(([subject, name]) => ({ subject, name })) }, context);
+		const store = await thingsStore(w.t.host, context);
+		const persons = await store.persons(context);
+		return new Map(members.map(([subject, name]) => [subject, persons.find((row) => row.name === name)!.person]));
+	}
+
+	/** Gives `person` role `role` at Pi (`undefined`: takes it). */
+	async function roleAtPi(person: PersonId, role: "viewer" | "editor" | undefined): Promise<void> {
+		const store = await thingsStore(w.t.host, context);
+		const party = { kind: "person", person } as const;
+		if (role === undefined) {
+			await store.unsetRole({ workspace: store.pi, party }, context);
+			return;
+		}
+		const by = { kind: "person", person: (await owner(w.t, context)).person } as const;
+		await store.setRole({ workspace: store.pi, party, role, source: by, by }, context);
+	}
+
+	it("names the roster identities with a role, the owner's left out, at each connect and each change (slow)", async () => {
+		const people = await enroll([
+			["usr_ada", "Ada"],
+			["usr_bob", "Bob"],
+			[OWNER.id, "The owner's roster identity"],
+		]);
+		await roleAtPi(people.get("usr_ada")!, "viewer");
+		await roleAtPi(people.get(OWNER.id)!, "viewer");
+		await w.online();
+		const server = serverOf((await w.relay.attempt(0)).url);
+		const first = await w.relay.report(0);
+		assert.deepEqual(
+			first,
+			{ server, bearer: first.bearer, users: ["usr_ada"], admissions: [] },
+			"reported: the identities with a role but the owner's",
+		);
+		assert.ok(w.relay.oauth.valid.has(first.bearer), "the sign-in's bearer");
+		const changed = (users: readonly string[]) =>
+			eventually(
+				() => w.relay.reports.at(-1)!.users,
+				(now) => now.length === users.length && now.every((id, at) => id === users[at]),
+			);
+		await roleAtPi(people.get("usr_bob")!, "viewer");
+		await changed(["usr_ada", "usr_bob"]);
+		// Another role of one who had one: the same people, no report.
+		await roleAtPi(people.get("usr_ada")!, "editor");
+		await roleAtPi(people.get("usr_bob")!, undefined);
+		await changed(["usr_ada"]);
+		assert.deepEqual(
+			w.relay.reports.map(({ users }) => users),
+			[["usr_ada"], ["usr_ada", "usr_bob"], ["usr_ada"]],
+			"one report per change of the set",
+		);
+		// A reconnect waits out RETRY_MIN_MS (1 s).
+		w.relay.drop();
+		const again = await w.relay.report(3);
+		assert.deepEqual([again.server, again.users, again.admissions], [server, ["usr_ada"], []], "after a reconnect");
+	});
+
+	it("names no one once turned off", async () => {
+		const people = await enroll([["usr_ada", "Ada"]]);
+		await roleAtPi(people.get("usr_ada")!, "viewer");
+		await w.online();
+		assert.deepEqual((await w.relay.report(0)).users, ["usr_ada"]);
+		await w.setRemote(false);
+		const off = await w.relay.report(1);
+		assert.deepEqual([off.users, off.admissions], [[], []]);
+	});
+
+	it("turning remote access off reports no one last, after the report under way", async () => {
+		const people = await enroll([
+			["usr_ada", "Ada"],
+			["usr_bob", "Bob"],
+			["usr_cy", "Cy"],
+		]);
+		await roleAtPi(people.get("usr_ada")!, "viewer");
+		await w.online();
+		await w.relay.report(0);
+		const held = Promise.withResolvers<void>();
+		w.relay.reportsHeld = held.promise;
+		await roleAtPi(people.get("usr_bob")!, "viewer");
+		await w.relay.report(1);
+		await w.setRemote(false);
+		await roleAtPi(people.get("usr_cy")!, "viewer");
+		// Long enough for a report not waiting for the one under way to come.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		held.resolve();
+		await w.relay.report(2);
+		// Long enough for a report sent after it to come.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.deepEqual(
+			w.relay.reports.map(({ users }) => users),
+			[["usr_ada"], ["usr_ada", "usr_bob"], []],
+			"no one, last",
+		);
+		assert.equal(w.relay.pendingAt[2], 0, "sent after the report under way was answered");
+	});
+
+	it("follows no roles, identities or sign-ins while remote access is off", async () => {
+		const held = w.t.host.references(RolePersons);
+		assert.equal(held.value.length, 0, "never on");
+		await w.online();
+		await until(held, (all) => all.length === 1, within("held while kept", context));
+		await w.setRemote(false);
+		await until(held, (all) => all.length === 0, within("let go once off", context));
+	});
+
+	it("logs a failed report and repairs it with the next change", async (t) => {
+		const logged = t.mock.method(console, "error", () => {});
+		const people = await enroll([
+			["usr_ada", "Ada"],
+			["usr_bob", "Bob"],
+		]);
+		await roleAtPi(people.get("usr_ada")!, "viewer");
+		w.relay.reportStatus = 500;
+		await w.online();
+		await w.relay.report(0);
+		const failed = () =>
+			logged.mock.calls.filter(({ arguments: [line] }) => String(line).includes("reporting who may reach this Pi"));
+		await eventually(failed, (calls) => calls.length > 0);
+		assert.equal(failed().length, 1);
+		w.relay.reportStatus = 204;
+		await roleAtPi(people.get("usr_bob")!, "viewer");
+		assert.deepEqual((await w.relay.report(1)).users, ["usr_ada", "usr_bob"]);
+	});
+});
 
 describe("a reload of the Radius plugin", () => {
-	it("connects again as the same server, the old link closed", BUILDS, async () => {
-		const e = await kindE2E(context);
+	let relay: FakeRelay;
+
+	beforeEach(async () => {
+		relay = await startRelay();
+		process.env.P4_RADIUS_GATEWAY = relay.gateway;
+		process.env.P4_RADIUS_SHELL = SHELL;
+	});
+
+	afterEach(async () => {
+		await relay?.close();
+		delete process.env.P4_RADIUS_GATEWAY;
+		delete process.env.P4_RADIUS_SHELL;
+	});
+
+	it("connects again as the same server, the old link closed", async () => {
+		const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
 		try {
 			await signInRadius(e.t.host, context);
-			await w.managing((account, ctx) => account.setRemote({ on: true }, ctx), undefined, e.t);
-			const first = await w.relay.attempt(0);
-			await w.relay.connected();
-			const closed = w.relay.hostClosed();
+			await managing(e.t, (account, ctx) => account.setRemote({ on: true }, ctx));
+			const first = await relay.attempt(0);
+			await relay.connected();
+			const closed = relay.hostClosed();
 			const reloaded = await e.reload("radius");
 			assert.equal(reloaded.stopped, undefined, "the reload applied");
 			await closed;
-			const next = await w.relay.attempt(1);
+			const next = await relay.attempt(1);
 			assert.equal(serverOf(next.url), serverOf(first.url));
-			await w.relay.connected();
-			await w.managing(
-				(account, ctx) => until(account.remoteStatus, (now) => now.status === "online", within("online", ctx)),
-				undefined,
-				e.t,
+			await relay.connected();
+			await managing(e.t, (account, ctx) =>
+				until(account.remoteStatus, (now) => now.status === "online", within("online", ctx)),
 			);
 			assert.deepEqual(e.t.errors, []);
 		} finally {

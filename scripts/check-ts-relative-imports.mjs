@@ -1,6 +1,7 @@
-import { readdirSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
-import { SyntaxKind } from "typescript/unstable/ast";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import { SyntaxKind } from "typescript/ast";
 import {
 	isCallExpression,
 	isExportDeclaration,
@@ -9,26 +10,20 @@ import {
 	isLiteralTypeNode,
 	isNoSubstitutionTemplateLiteral,
 	isStringLiteral,
-} from "typescript/unstable/ast/is";
-import { API } from "typescript/unstable/sync";
+} from "typescript/ast/is";
+import { API } from "typescript/sync";
 
-const ignoredDirectories = new Set([".git", "coverage", "dist", "node_modules"]);
-const files = [];
-
-function collectTypescriptFiles(directory) {
-	for (const entry of readdirSync(directory, { withFileTypes: true })) {
-		if (entry.isDirectory()) {
-			if (!ignoredDirectories.has(entry.name)) {
-				collectTypescriptFiles(join(directory, entry.name));
-			}
-			continue;
-		}
-
-		if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
-			files.push(join(directory, entry.name));
-		}
-	}
-}
+// Candidates: tracked and untracked .ts files (.gitignore respected, declaration files left out) whose text has a
+// relative specifier ending in .js anywhere. Only those are parsed: parsing every file took seconds; the parse then
+// tells an import from the same text in a string or a comment.
+const CANDIDATE = /(["'\x60])\.\.?\/[^"'\x60\n]*?\.js(?:[?#][^"'\x60\n]*)?\1/;
+const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.ts"], {
+	encoding: "utf8",
+})
+	.split("\0")
+	.filter(
+		(file) => file !== "" && !file.endsWith(".d.ts") && existsSync(file) && CANDIDATE.test(readFileSync(file, "utf8")),
+	);
 
 function isStringLiteralLike(node) {
 	return node !== undefined && (isStringLiteral(node) || isNoSubstitutionTemplateLiteral(node));
@@ -44,28 +39,17 @@ function getImportTypeSpecifier(node) {
 	return node.argument.literal;
 }
 
+if (files.length === 0) process.exit(0);
+
 const failures = [];
 
-collectTypescriptFiles(".");
-
-// Parse every file through one synthetic project. noResolve keeps the program to exactly these files.
-const configPath = resolve("tsconfig.check-ts-relative-imports.json");
-const config = JSON.stringify({
-	compilerOptions: { noResolve: true, noLib: true, types: [] },
-	files: files.map((file) => resolve(file)),
-});
-const api = new API({
-	cwd: process.cwd(),
-	fs: {
-		fileExists: (fileName) => (resolve(fileName) === configPath ? true : undefined),
-		readFile: (fileName) => (resolve(fileName) === configPath ? config : undefined),
-	},
-});
+// Each candidate parsed on its own: only its syntax is walked, so no project or program is needed.
+const api = new API({ cwd: process.cwd() });
 
 try {
-	const program = api.updateSnapshot({ openProjects: [configPath] }).getProject(configPath).program;
 	for (const file of files.sort()) {
-		const sourceFile = program.getSourceFile(resolve(file));
+		// Released with the API at the end (api.close()); a handful of files.
+		const { sourceFile } = api.createSourceFile(resolve(file), readFileSync(file, "utf8"));
 
 		function checkSpecifier(node) {
 			if (!isRelativeJavaScriptSpecifier(node.text)) return;

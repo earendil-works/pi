@@ -1,6 +1,5 @@
-// A terminal's colours from the page's: given the text and background colours the pane is drawn in, its foreground,
-// background, cursor, selection and 16 ANSI colours, built as pi's `system` theme builds its tokens (families and
-// contrast levels, `color-levels.ts`), so a terminal in p4 and pi's TUI agree in hue and contrast.
+// A terminal's colours from the page's text and background colours, built as pi's `system` theme builds its tokens,
+// so a terminal in p4 and pi's TUI agree in hue and contrast.
 //
 // The ANSI output is p4's own. The generation's steps are an intentional copy, kept apart on purpose: pi-coding-agent
 // stays the origin. Copied from `packages/coding-agent/src/modes/interactive/theme/system-theme.ts`

@@ -23,6 +23,8 @@ const row = (thing: string, kind: string, name: string, letIn = true, hidden = f
 	available: true,
 	letIn,
 	fixed: false,
+	kept: null,
+	blocked: null,
 	shares: false,
 	ticks: [],
 });
@@ -30,37 +32,37 @@ const row = (thing: string, kind: string, name: string, letIn = true, hidden = f
 describe("the things list by kind", () => {
 	it("is split once per list value and shared by the kinds; only named things the person is let in on", () => {
 		const rows = [
-			row("n1", "notes", "Plan"),
+			row("n1", "document", "Plan"),
 			row("t1", "tally", "Votes"),
-			row("n2", "notes", ""),
-			row("n3", "notes", "Hidden", false),
+			row("n2", "document", ""),
+			row("n3", "document", "Hidden", false),
 		];
-		const notes = rowsOfKind(rows, "notes");
+		const documents = rowsOfKind(rows, "document");
 		assert.deepEqual(
-			notes.map(({ thing }) => thing),
+			documents.map(({ thing }) => thing),
 			["n1"],
 		);
-		assert.equal(rowsOfKind(rows, "notes"), notes, "the same split for the same list: no walk per keystroke");
+		assert.equal(rowsOfKind(rows, "document"), documents, "the same split for the same list: no walk per keystroke");
 		assert.deepEqual(
 			rowsOfKind(rows, "tally").map(({ thing }) => thing),
 			["t1"],
 		);
 		assert.deepEqual(rowsOfKind(rows, "other"), []);
-		assert.notEqual(rowsOfKind([...rows], "notes"), notes, "a new list value is split again");
+		assert.notEqual(rowsOfKind([...rows], "document"), documents, "a new list value is split again");
 	});
 
 	it("leaves out a thing hidden here: a Hide holder's row of it is only how it would show", () => {
-		const rows = [row("n1", "notes", "Plan"), row("n4", "notes", "From above", true, true)];
+		const rows = [row("n1", "document", "Plan"), row("n4", "document", "From above", true, true)];
 		assert.deepEqual(
-			rowsOfKind(rows, "notes").map(({ thing }) => thing),
+			rowsOfKind(rows, "document").map(({ thing }) => thing),
 			["n1"],
 			"a thing hidden here is not offered",
 		);
 	});
 
 	it("goes with its list", async () => {
-		let rows: ThingListRow[] | undefined = [row("n1", "notes", "Plan")];
-		const split = new WeakRef(rowsOfKind(rows, "notes"));
+		let rows: ThingListRow[] | undefined = [row("n1", "document", "Plan")];
+		const split = new WeakRef(rowsOfKind(rows, "document"));
 		rows = undefined;
 		assert.ok(await collected([split]));
 	});

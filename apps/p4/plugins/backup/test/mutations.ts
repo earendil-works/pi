@@ -1,5 +1,5 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the backup plugin's rules. Run by hand (through
-// `heavy.sh test`), not by `npm test`:
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the backup plugin's rules. Run by hand, not by
+// `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/backup/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -8,6 +8,22 @@ const B = "plugins/backup";
 
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "the restore card drops an overtaken read's refusal (page audit M3 review)",
+		file: `${B}/restore-card.tsx`,
+		find: "\t\t\t\tif (asking.signal.aborted) return undefined;\n",
+		replace: "",
+		tests: [`${B}/test/restore-card.stand-ins.test.tsx`],
+		fails: "its refusal, dropped: no failure line",
+	},
+	{
+		rule: "the restore card's read is overtaken at its effect's cleanup (page audit M3 review)",
+		file: `${B}/restore-card.tsx`,
+		find: "\t\treturn () => asking.abort();\n",
+		replace: "",
+		tests: [`${B}/test/restore-card.stand-ins.test.tsx`],
+		fails: "the earlier read's answer, dropped",
+	},
 	{
 		rule: "ERNDL-1537: backup's device id is named pi.backup.device, never another plugin's brand",
 		file: `${B}/own.ts`,
@@ -180,6 +196,70 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const SessionLine = memo(function SessionLine(",
 		replace: "const SessionLine = (function SessionLine(",
 		tests: [`${B}/test/backup-settings.test.tsx`],
+	},
+	{
+		rule: "ERNDL-1793: a folder picked while the last pick is out goes too (overlap)",
+		file: `${B}/backup-settings.tsx`,
+		find: "\t\treturn action.overlap(async (ctx) => {\n\t\t\ttry {\n\t\t\t\tawait manage.setTarget(",
+		replace: "\t\treturn action.run(async (ctx) => {\n\t\t\ttry {\n\t\t\t\tawait manage.setTarget(",
+		tests: [`${B}/test/backup-settings.test.tsx`],
+		fails: "the second pick went with the first still out",
+	},
+	{
+		rule: "ERNDL-1793: the store keeps the latest pick of where backups go (an older one is refused at its commit)",
+		file: `${B}/store.ts`,
+		find: "\t\t\t\t\tif (pick < picks.saved)\n",
+		replace: "\t\t\t\t\tif (false)\n",
+		tests: [`${B}/test/store.test.ts`],
+		fails: "the latest pick is stored",
+	},
+	{
+		rule: "ERNDL-1793: the restore card offers only the latest pick's backups",
+		file: `${B}/restore-card.tsx`,
+		find: 'if (found.kind === "done" && latestLook.current === mine)',
+		replace: 'if (found.kind === "done")',
+		tests: [`${B}/test/restore-card.test.tsx`],
+		fails: "an overtaken look offers nothing",
+	},
+	{
+		rule: "ERNDL-1793: a folder picked while the last look is out looks too (overlap)",
+		file: `${B}/restore-card.tsx`,
+		find: "const found = await looking.overlap(async (ctx) => {",
+		replace: "const found = await looking.run(async (ctx) => {",
+		tests: [`${B}/test/restore-card.test.tsx`],
+		fails: "the second look went with the first still out",
+	},
+	{
+		rule: "ERNDL-1793: only a committed pick counts (the saved number lives in the transaction's draft)",
+		file: `${B}/store.ts`,
+		find: "const picks = await tx.draft(picksSaved);",
+		replace: "const picks = picksSaved.value as { saved: number };",
+		tests: [`${B}/test/store.test.ts`],
+		fails: "the earlier pick, the latest committed, is saved",
+	},
+	{
+		rule: "ERNDL-1793: the pick count goes on from the saved pick after a live reload",
+		file: `${B}/store.ts`,
+		find: "picksAsked ??= picksSaved.value.saved;",
+		replace: "picksAsked ??= 0;",
+		tests: [`${B}/test/store.test.ts`],
+		fails: "the pick after the reload is saved",
+	},
+	{
+		rule: "a backup choice stores the settings its one successful open placed",
+		file: `${B}/store.ts`,
+		find: 'return { ...choice, settings: opened.settings as TargetChoice["settings"] };',
+		replace: "return choice;",
+		tests: [`${B}/test/folder.test.ts`],
+		fails: "stored as the open placed it",
+	},
+	{
+		rule: "a backup choice is stored only with settings its next open takes",
+		file: `${B}/store.ts`,
+		find: "const wrong = checkValue(types.get(choice.type)!.value.settings, opened.settings);",
+		replace: "const wrong = undefined;",
+		tests: [`${B}/test/radius.test.ts`],
+		fails: "settings it can't reopen with refused",
 	},
 ];
 

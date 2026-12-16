@@ -1,7 +1,6 @@
 {
 	"name": "@earendil-works/p4",
-	"version": "0.0.1",
-	"private": true,
+	"version": "1.10.0",
 	"description": "p4: one Pi per person (the server, its command `p4`, and the API plugins import)",
 	"type": "module",
 	"bin": {
@@ -28,6 +27,11 @@
 			"types": "./dist/src/api/v1/web.d.ts",
 			"import": "./dist/src/api/v1/web.js"
 		},
+		"./v1/web/kit": {
+			"source": "./src/api/v1/web-kit.ts",
+			"types": "./dist/src/api/v1/web-kit.d.ts",
+			"import": "./dist/src/api/v1/web-kit.js"
+		},
 		"./v1/testing": {
 			"source": "./src/api/v1/testing.ts",
 			"types": "./dist/src/api/v1/testing.d.ts",
@@ -38,6 +42,13 @@
 			"types": "./dist/src/api/v1/testing-page.d.ts",
 			"import": "./dist/src/api/v1/testing-page.js"
 		},
+		"./v1/testing/register": {
+			"source": "./src/api/v1/testing-register.ts",
+			"types": "./dist/src/api/v1/testing-register.d.ts",
+			"import": "./dist/src/api/v1/testing-register.js"
+		},
+		"./tsconfig.plugin.json": "./config/tsconfig.plugin.json",
+		"./biome.plugin.json": "./config/biome.plugin.json",
 		"./v1/server/*": {
 			"source": "./plugins/*/contract.server.ts",
 			"types": "./dist/plugins/*/contract.server.d.ts",
@@ -60,7 +71,11 @@
 		}
 	},
 	"files": [
+		"config",
 		"dist",
+		"schemas",
+		"docs/recipes/rc-counter",
+		"examples",
 		"plugins",
 		"!plugins/*/test",
 		"!plugins/host-bridge/spec/fixture",
@@ -69,18 +84,37 @@
 		"src/api",
 		"src/app.ts",
 		"src/web",
-		"README.md"
+		"README.md",
+		"docs/pi-roam.md",
+		"docs/writing-plugins.md",
+		"docs/plugins.md",
+		"docs/recipes.md",
+		"docs/names.md",
+		"docs/testing.md",
+		"docs/data.md",
+		"docs/harness.md",
+		"docs/page.md",
+		"docs/apps.md",
+		"docs/things.md",
+		"docs/sessions.md",
+		"docs/target-api.md",
+		"docs/recipes"
 	],
 	"scripts": {
 		"build": "node --disable-warning=ExperimentalWarning scripts/build-release.ts",
-		"check": "node ../../scripts/biome-check.mjs && tsc --noEmit",
+		"check": "node ../../scripts/biome-check.mjs && tsc --noEmit && npm run check:machine-paths",
+		"check:machine-paths": "node --disable-warning=ExperimentalWarning scripts/check-machine-paths.ts",
 		"check:doc-imports": "bash scripts/check-doc-imports.sh",
 		"check:translations": "node --conditions=source --disable-warning=ExperimentalWarning --test plugins/translations-de/test/catalogs.test.ts",
 		"format": "node ../../scripts/biome-check.mjs --write",
+		"generate:schemas": "node --conditions=source --disable-warning=ExperimentalWarning scripts/generate-schemas.ts",
 		"bench:compare": "node --conditions=source --disable-warning=ExperimentalWarning bench/compare/compare.ts",
-		"test": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.ts\" \"test/things/*.test.ts\" \"plugins/*/test/*.test.ts\" && npm run test:page",
-		"test:page": "node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.tsx\" \"plugins/*/test/*.test.tsx\"",
+		"test": "node --disable-warning=ExperimentalWarning scripts/test.ts",
+		"test:page": "node --disable-warning=ExperimentalWarning scripts/test.ts --page",
+		"test:timings": "node --disable-warning=ExperimentalWarning scripts/test.ts --record",
 		"test:recipes": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.ts\" && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.tsx\"",
+		"examples:write": "node --conditions=source --disable-warning=ExperimentalWarning scripts/write-examples.ts",
+		"test:examples": "node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/register --test --test-timeout=120000 --test-force-exit \"examples/*/test/*.test.ts\" && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit \"examples/*/test/*.test.tsx\"",
 		"test:bench": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"bench/test/*.test.ts\"",
 		"test:release": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=900000 --test-force-exit \"test/release/*.test.ts\""
 	},
@@ -89,13 +123,18 @@
 	},
 	"dependencies": {
 		"@base-ui/react": "1.9.0",
+		"@codemirror/commands": "6.11.2",
+		"@codemirror/lang-markdown": "6.5.3",
+		"@codemirror/language": "6.13.1",
+		"@codemirror/state": "6.7.6",
+		"@codemirror/view": "6.44.3",
 		"@earendil-works/chord": "1.10.0",
-		"@earendil-works/design-tokens": "0.2.0",
+		"@earendil-works/design-tokens": "0.2.2",
 		"@earendil-works/elanor-code-themes": "0.1.1",
-		"@earendil-works/elanor-fonts": "0.2.1",
+		"@earendil-works/elanor-fonts": "0.3.0",
 		"@earendil-works/elanor-icons-react": "0.1.0",
-		"@earendil-works/elanor-markdown": "0.1.0",
-		"@earendil-works/elanor-react": "0.2.0",
+		"@earendil-works/elanor-markdown": "0.2.0",
+		"@earendil-works/elanor-react": "0.2.2",
 		"@earendil-works/pi-ai": "1.10.0",
 		"@earendil-works/pi-codemode": "1.10.0",
 		"@earendil-works/pi-durable": "1.10.0",
@@ -103,8 +142,10 @@
 		"@earendil-works/pi-images": "0.1.1",
 		"@earendil-works/pi-mcp": "1.10.0",
 		"@earendil-works/pi-schema": "1.10.0",
+		"@lezer/highlight": "1.2.5",
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
+		"articulated": "1.4.0",
 		"esbuild": "0.28.2",
 		"katex": "0.19.1",
 		"marked": "18.3.0",
@@ -112,8 +153,9 @@
 		"quickjs-wasi": "3.6.2",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
+		"semver": "7.8.5",
 		"shiki": "4.4.3",
-		"ws": "8.21.0"
+		"ws": "8.23.2"
 	},
 	"peerDependencies": {
 		"@testing-library/dom": "^10.4.2",
@@ -136,6 +178,7 @@
 		"@testing-library/dom": "10.4.2",
 		"@testing-library/user-event": "14.6.14",
 		"@types/jsdom": "30.0.0",
+		"@types/semver": "7.7.1",
 		"jsdom": "31.0.1",
 		"rolldown": "1.2.14"
 	}

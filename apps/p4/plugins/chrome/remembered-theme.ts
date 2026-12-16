@@ -23,7 +23,7 @@ export function rememberTheme(theme: ThemeValue): void {
 	try {
 		storage()?.setItem(REMEMBERED_THEME, theme);
 	} catch {
-		// Storage full or refused: the next start draws the default until the preference answers, as before.
+		// Storage full or refused: the next start draws the default until the preference answers.
 	}
 }
 

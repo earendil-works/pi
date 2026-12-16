@@ -47,6 +47,14 @@ export function keyFor(state: VaultSelection, vault: ThingId): RegisteredVault {
 	throw secretError("access-denied");
 }
 
+/** Whether `state` uses vault `vault`: its primary vault, or its migration's source or target. */
+export function usesVault(state: VaultSelection, vault: ThingId): boolean {
+	const { primaryVault, activeMigration } = state;
+	if (primaryVault?.vault === vault) return true;
+	if (activeMigration === null) return false;
+	return ("source" in activeMigration ? activeMigration.source : activeMigration.target).vault === vault;
+}
+
 export const VaultSelectionChange = union([
 	obj({ kind: lit("prepare"), vault: ThingId }),
 	obj({ kind: lit("verify"), target: RegisteredVault }),

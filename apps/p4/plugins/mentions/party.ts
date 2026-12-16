@@ -11,14 +11,14 @@ const READABLE: Availability = { kind: "readable" };
 /** Registers people and agents on the worker. */
 export function partyExpander(self: FacetSelf): void {
 	mentionExpander(self, PartyMention, {
+		ids: (subject) => (subject.kind === "person" ? [["person", subject.person]] : [["session", subject.session]]),
 		available: () => READABLE,
 		expand: async (subject, at) => {
-			if (subject.kind === "person")
-				return { kind: "expanded", attributes: [["person", subject.person]], content: [] };
+			if (subject.kind === "person") return { kind: "expanded", attributes: [], content: [] };
 			const own = subject.session === sessionOf(at.objects.here.info.value.workspace);
 			return {
 				kind: "expanded",
-				attributes: [["session", subject.session]],
+				attributes: [],
 				content: [{ type: "text", text: own ? "You: this session's agent." : "Another session's agent." }],
 			};
 		},

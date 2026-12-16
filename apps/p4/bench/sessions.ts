@@ -12,13 +12,13 @@
 //   published), and the heap it takes;
 // - the start pass over 2,000 working sessions (300 quick) when a runner appears: to its last start, and
 //   `Things.archivedOf` over them cold (after a reload of the things plugin) and warm.
-// Run from apps/p4 with Node 26, through heavy.sh bench:
+// Run from apps/p4 with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/sessions.ts
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { BACKGROUND_CONTEXT as context, type P4Principal, type SessionId, until } from "@earendil-works/p4/v1";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey, SessionAccess, Things } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { FactsPublisher, healFacts } from "../plugins/sessions/facts.ts";
@@ -97,7 +97,7 @@ const reached: number[] = [];
 	);
 	for (let round = 0; round < ROUNDS; round++) {
 		const model = {
-			provider: ids.thing("p1", ModelProviderV1),
+			provider: ids.thing("p1", ModelProviderV2),
 			model: ids.model(`m${round}`),
 			thinking: "off",
 		} as const;

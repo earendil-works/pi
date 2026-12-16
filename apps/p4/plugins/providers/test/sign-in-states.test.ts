@@ -42,10 +42,10 @@ async function paste(w: PageWorld, code: string): Promise<void> {
 	await w.shows("[data-providers-doesnt-work]");
 	await b.settled("[data-providers-doesnt-work]");
 	await b.click("[data-providers-doesnt-work]");
-	await w.shows("[data-providers-doesnt-work-sheet] [data-providers-prompt]");
-	await b.settled("[data-providers-doesnt-work-sheet] [data-providers-prompt]");
-	await b.type("[data-providers-doesnt-work-sheet] [data-providers-prompt]", code);
-	await b.click("[data-providers-doesnt-work-sheet] [data-providers-submit]");
+	await w.shows("[data-providers-doesnt-work-ways] [data-providers-prompt]");
+	await b.settled("[data-providers-doesnt-work-ways] [data-providers-prompt]");
+	await b.type("[data-providers-doesnt-work-ways] [data-providers-prompt]", code);
+	await b.click("[data-providers-doesnt-work-ways] [data-providers-submit]");
 }
 
 describe("a sign-in's states", { skip: BROWSER_SKIP }, () => {

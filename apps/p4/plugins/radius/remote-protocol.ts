@@ -1,9 +1,6 @@
-// Radius's relay protocol as this Pi's host link speaks it (`pi-server.host.v5`, Radius's gateway
-// `servers/protocol.ts`): the relay's control messages, which are JSON text (wire input, checked here), the host's,
-// which the relay checks as strictly (one it refuses ends the whole host socket, so `controlText` measures each before
-// it goes), and the data frames behind an 18-byte envelope (version 2, the frame's type, the channel's UUID). A v5 host
-// carries HTTP channels on the host socket with credit flow control, and opens one socket of its own per WebSocket
-// channel (`CHANNEL_SUBPROTOCOL`).
+// Radius's relay protocol as the host link speaks it (`pi-server.host.v6`, Radius's gateway `servers/protocol.ts`).
+// The relay's control messages are wire input, checked here. The relay checks the host's as strictly: one it refuses
+// ends the whole host socket, so `controlText` measures each before it goes.
 
 import { arr, checkValue, int, lit, obj, oneOf, opt, type Static, str, union } from "@earendil-works/p4/v1";
 import { open } from "./radius-api.ts";
@@ -12,7 +9,7 @@ import { open } from "./radius-api.ts";
  * The host subprotocol this Pi offers, the only one: the relay picks the newest a host offers, Radius is a service
  * that always speaks it, and one tier keeps one code path (credit for HTTP, a socket per WebSocket channel).
  */
-export const HOST_SUBPROTOCOL = "pi-server.host.v5";
+export const HOST_SUBPROTOCOL = "pi-server.host.v6";
 
 /** The subprotocol of a WebSocket channel's own socket to the relay. */
 export const CHANNEL_SUBPROTOCOL = "pi-server.channel.v1";
@@ -20,17 +17,25 @@ export const CHANNEL_SUBPROTOCOL = "pi-server.channel.v1";
 /** The relay's channel ids: canonical lowercase UUIDs (version 4). */
 const CHANNEL_ID = "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$";
 
-/** What the relay says opened a channel: a Radius principal, or a guest it admitted. */
+/**
+ * What the relay says opened a channel: a Radius user (`joining`: with a join grant, valid only under the join prefix)
+ * or service account; an admission (`guest`, its id); or an anonymous request under the join prefix (`joining`, the id
+ * of the admission it may become).
+ */
 const RelayPrincipal = union([
 	open(
 		obj({
-			kind: oneOf("user", "service_account"),
-			id: str({ min: 1 }),
+			kind: lit("user"),
+			// A Radius user id: an opaque tagged string (`usr_…`), up to 128 characters.
+			id: str({ min: 1, max: 128 }),
 			organization_id: str({ min: 1 }),
 			email: opt(str()),
+			joining: opt(lit(true)),
 		}),
 	),
-	open(obj({ kind: lit("guest"), id: str(), invite: opt(str()) })),
+	open(obj({ kind: lit("service_account"), id: str({ min: 1 }), organization_id: str({ min: 1 }) })),
+	open(obj({ kind: lit("guest"), id: str({ min: 1 }) })),
+	open(obj({ kind: lit("joining"), id: str({ min: 1 }) })),
 ]);
 
 /** A Radius principal of a channel (see `RelayPrincipal`). */
@@ -49,7 +54,7 @@ const RequestHead = obj({
 /** A channel's request head (see `RequestHead`). */
 export type RequestHead = Static<typeof RequestHead>;
 
-/** The relay's control messages a v5 host gets; a field a newer relay adds is ignored. */
+/** The relay's control messages a v6 host gets; a field a newer relay adds is ignored. */
 const RelayMessage = union([
 	open(obj({ version: lit(2), type: oneOf("ping", "pong") })),
 	open(

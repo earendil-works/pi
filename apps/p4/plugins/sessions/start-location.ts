@@ -1,31 +1,42 @@
-// Where a new session starts (R41, target §9): an explicit location if the maker may use its machine (else the make is
-// refused); a preset from the defaults (a location, on a machine that still exists and the maker may use); else This
-// device's home if the maker may use This device (an asked or stored `null` included); else nowhere. Server code making
-// a session takes the location it gives as it is, else the preset if its machine still exists, else This device's
-// home. "May use" is the machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an agent Work), judged
-// in the parent, and the make's commit checks it again (`requires`): a maker who lost it meanwhile makes nothing. The
-// home is the machine's own (`machineHome`, through the keeper's connection), resolved here, at the make: a connect
-// that fails refuses the make rather than start a session nowhere; This device's kind with no connector on the server
-// (no home to reach) starts it nowhere, as with no machine.
+// Where a new session starts (target §9): an explicit choice, else a usable preset from the defaults, else a scratch
+// folder on This device, else nowhere. "May use" a machine is judged in the parent and checked again at the make's
+// commit (`requires`): a maker who lost it meanwhile makes nothing. A scratch folder is made at the make, named by the
+// session's id, before its commit: a connect or a make of the folder that fails refuses the make rather than start a
+// session nowhere, and a make refused later leaves its folder (nothing ever removes a scratch folder).
 
-import type { Caller, Ctx, IdOf, P4Principal, Source, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import {
+	type Caller,
+	type Ctx,
+	type IdOf,
+	invalid,
+	type P4Principal,
+	type Source,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { callerOf, OneThing, type Requirement, Things } from "@earendil-works/p4/v1/server";
 import {
 	checkMachine,
 	machineAnswer,
 	machineAvailable,
-	machineHome,
+	machineScratch,
 	machineTick,
+	placedLocation,
 } from "@earendil-works/p4/v1/server/environments";
-import type { LocationOrNull, StartLocation } from "./contract.ts";
+import type { LocationChoiceInputOrNull, LocationChoiceOrNull, StartLocation } from "./contract.ts";
+import { messages } from "./messages.ts";
 
-/** What a session's making asks: its parent, the location the form asked (absent: left out), the preset, its maker. */
+/**
+ * What a session's making asks: its parent, the new session (its scratch folder's name), the choice the form asked
+ * (absent: left out), the preset, its maker.
+ */
 export type StartAsked = {
 	readonly parent: WorkspaceId;
-	readonly asked: LocationOrNull | undefined;
-	readonly preset: LocationOrNull;
+	readonly session: WorkspaceId;
+	readonly asked: LocationChoiceInputOrNull | undefined;
+	readonly preset: LocationChoiceOrNull;
 	readonly by: Source;
 };
 
@@ -35,32 +46,42 @@ export type Started = { readonly location: StartLocation; readonly requires: rea
 /** Starting nowhere: no machine the maker may use, so nothing to require. */
 const NOWHERE: Started = { location: { kind: "nowhere" }, requires: [] };
 
-/** Resolves where a session made in `parent` by `by` starts (see the file's head), as R41's table says. */
+/** Resolves where a session made in `parent` by `by` starts (see the file's head). */
 export async function startLocation(
-	{ parent, asked, preset, by }: StartAsked,
+	{ parent, session, asked, preset, by }: StartAsked,
 	ctx: Ctx<P4Principal>,
 ): Promise<Started> {
 	const caller = callerOf(by);
 	const things = await ctx.get(Things, {});
 	const answerOn = (machine: ThingId) => machineAnswer(things, parent, machine, caller, ctx);
+	const usable = async (machine: ThingId) => {
+		const answer = await answerOn(machine);
+		return answer !== undefined && machineAvailable(caller, answer);
+	};
 	if (asked !== undefined && asked !== null) {
-		// Server code's location is taken as it is; anyone else's must pass the machine rule there.
-		if (caller.kind !== "server") checkMachine(asked.machine, caller, await answerOn(asked.machine));
-		return at(asked, requirementsOn(parent, asked.machine, caller));
+		const machine = asked.kind === "folder" ? asked.location.machine : asked.machine;
+		// Server code's choice is taken as it is; anyone else's must pass the machine rule there.
+		if (caller.kind !== "server") checkMachine(machine, caller, await answerOn(machine));
+		const requires = requirementsOn(parent, machine, caller);
+		if (asked.kind === "folder") return at(await placedLocation(parent, asked.location, ctx), requires);
+		const started = await scratchOn(parent, machine, session, requires, ctx);
+		if (started === undefined) throw noMachine(machine);
+		return started;
 	}
 	if (asked === undefined && preset !== null) {
-		const answer = await answerOn(preset.machine);
-		if (answer !== undefined && machineAvailable(caller, answer))
-			return at(preset, requirementsOn(parent, preset.machine, caller));
+		const machine = preset.kind === "folder" ? preset.location.machine : preset.machine;
+		if (await usable(machine)) {
+			const requires = requirementsOn(parent, machine, caller);
+			if (preset.kind === "folder") return at(preset.location, requires);
+			const started = await scratchOn(parent, machine, session, requires, ctx);
+			if (started !== undefined) return started;
+		}
 	}
 	// The one thing of This device's kind (`""`: none now), so a machine.
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as IdOf<typeof ThisDevice>;
-	if (device !== "") {
-		const answer = await answerOn(device);
-		if (answer !== undefined && machineAvailable(caller, answer)) {
-			const home = await machineHome(parent, device, ctx);
-			if (home !== null) return at({ machine: device, folder: home }, requirementsOn(parent, device, caller));
-		}
+	if (device !== "" && (await usable(device))) {
+		const started = await scratchOn(parent, device, session, requirementsOn(parent, device, caller), ctx);
+		if (started !== undefined) return started;
 	}
 	return NOWHERE;
 }
@@ -68,6 +89,28 @@ export async function startLocation(
 /** Starting at `location`, with `requires`. */
 function at(location: Location, requires: readonly Requirement[]): Started {
 	return { location: { kind: "at", location }, requires };
+}
+
+/**
+ * Starting in a new scratch folder named `session` on `machine` (made now), with `requires`; `undefined` when the
+ * machine isn't there or has no connector.
+ */
+async function scratchOn(
+	parent: WorkspaceId,
+	machine: MachineId,
+	session: WorkspaceId,
+	requires: readonly Requirement[],
+	ctx: Ctx<P4Principal>,
+): Promise<Started | undefined> {
+	const folder = await machineScratch(parent, machine, session, ctx);
+	return folder === null ? undefined : { location: { kind: "scratch", location: { machine, folder } }, requires };
+}
+
+/** The refusal of a scratch folder asked on machine `machine`, which isn't there. */
+function noMachine(machine: MachineId) {
+	return invalid("args", `sessions: machine ${machine} isn't there, so no scratch folder can be made on it`, {
+		message: messages.message("scratchNoMachine"),
+	});
 }
 
 /** The maker's machine tick on `machine` in `parent` at the make's commit: none for server code (it always may). */

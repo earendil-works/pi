@@ -1,4 +1,6 @@
-// Chord backup and p4 restore across the file custodian migration, with keys installed separately.
+// Chord backup and p4 restore across the file custodian migration, with keys installed separately; and the mixed
+// backup restored onto a machine with only its source key, where the vault's carry-over adopts the new Pi's vault and
+// keeps the readable source values for `finish` to move.
 
 import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
@@ -8,12 +10,14 @@ import { dirname, join } from "node:path";
 import { it } from "node:test";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { BACKGROUND_CONTEXT as context, type Reference, type ThingId, until } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { owner as machineOwner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { restoreServerStore } from "../../../test/server-restore.ts";
 import { Secrets, withSecret } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
+import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";
 import { VaultMigration } from "../vault-migration.ts";
@@ -37,7 +41,7 @@ it("restores source, mixed and completed backups only with their exact file keys
 			const workspace = things.pi;
 			const thing = await things.make(
 				{
-					kind: NotesKind.name,
+					kind: DocumentKind.name,
 					workspace,
 					name: "Backup owner",
 					input: {},
@@ -116,6 +120,62 @@ it("restores source, mixed and completed backups only with their exact file keys
 				} finally {
 					await restored.close(context);
 				}
+			}
+
+			// The mixed backup on another machine: only the source key is here, and a new Pi's vault is carried.
+			const freshPi = await testServer({}, context);
+			try {
+				const freshVault = await freshPi.host.get(OneThing, { kind: FileVaultKind.name }, context);
+				const newVault = await until(
+					freshVault.thing,
+					(value) => value !== "",
+					within("the new Pi's vault", context),
+				);
+				const carryOver = async (on: TestServer) => {
+					const found = (await on.host.registry(RestoreCarryOvers, context)).value.get(secretsPlugin.id("vault"));
+					assert.ok(found !== undefined);
+					return found.value;
+				};
+				const exporter = await carryOver(freshPi);
+				const carried = await freshPi.host.root((ctx) => exporter.exported(ctx), context);
+				const dataDir = join(root, "mixed-carried");
+				await restoreServerStore(dataDir, remote, env, "server-mixed", context);
+				await installFixtureKey(server.dataDir, dataDir, source);
+				await installFixtureKey(freshPi.dataDir, dataDir, newVault);
+				const restored = await testServer({ dataDir }, context);
+				try {
+					const applier = await carryOver(restored);
+					await restored.host.root((ctx) => applier.apply(carried, ctx), context);
+					const values = await restored.host.get(EncryptedValueStore, {}, context);
+					// The selection keeps the carried vault, not the restore attempt its record names.
+					const { vault, fingerprint } = carried as { vault: string; fingerprint: string };
+					const adoptedVault = { vault, fingerprint };
+					const adopted = { primaryVault: adoptedVault, activeMigration: { source: before.primaryVault } };
+					assert.deepEqual(await values.vaultSelection({}, context), adopted, "the readable source stays");
+					await checkSaved(restored, original);
+					const restoredSecrets = await restored.host.get(Secrets, {}, context);
+					const missing = { code: secretsPlugin.id("item-missing") };
+					await assert.rejects(
+						restoredSecrets.get(fresh, context),
+						missing,
+						"the target's value is unreadable here",
+					);
+					await restored.host.root((ctx) => applier.apply(carried, ctx), context);
+					assert.deepEqual(await values.vaultSelection({}, context), adopted, "applying again changes nothing");
+
+					const restoredHandover = await restored.host.get(VaultMigration, {}, context);
+					await restoredHandover.finish({}, context);
+					assert.deepEqual(await restoredHandover.status({}, context), {
+						primaryVault: adoptedVault,
+						activeMigration: null,
+					});
+					await rm(dirname(fileVaultKeyPath(dataDir, source)), { recursive: true });
+					await checkSaved(restored, original);
+				} finally {
+					await restored.close(context);
+				}
+			} finally {
+				await freshPi.close(context);
 			}
 		} finally {
 			await server.close(context);

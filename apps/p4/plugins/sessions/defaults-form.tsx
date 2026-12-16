@@ -1,20 +1,12 @@
-// The session defaults' rows (target §20, "Session defaults"; "Flat settings screens"): one whole thing, every field
-// set (`null` a value of each): the model new sessions start with (the model picker's rows over the models a new
-// session's agents there are offered, No model in its list), where they work (the folder picker: This device's home, or
-// a folder on a machine the person may use there), and whether people here see them; the view they open with is kept as
-// it is (a new one's from the nearest above). The same rows, under the same note, are the kind's Settings part
-// (`DefaultsSettings`: shown to a reader, each row applied at once by an Edit holder, only its own field, `setFields`,
-// so another editor's change to a field they left alone stays, also one saved at the same moment; read only where the
-// host shows them so) and its make step (`DefaultsMake`: starting from the thing it overrides, else the nearest
-// defaults above, else the first ones, each start kept once read while the sheet is open; always ready, the frame's
-// Make hands the whole defaults on). One column, desktop and phone alike.
+// The session defaults' rows (target §20, "Session defaults"): the kind's Settings part and its make step.
+// In Settings each row writes only its own field (`setFields`), so another editor's change to a field they left alone
+// stays, also one saved at the same moment. One column, desktop and phone alike.
 
 import type { ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
-	type ReadOf,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -23,14 +15,12 @@ import {
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { useState } from "react";
 import { FIRST_DEFAULTS, type SessionDefaults, SessionDefaultsKind } from "./contract.ts";
 import { LocationPickerView } from "./location-picker.tsx";
-import { LocationWords } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
@@ -75,7 +65,7 @@ function NoStart({
 
 /**
  * The make form starting from `thing`'s values (the defaults it overrides, in effect here from above), as
- * `useOverriddenStart` keeps them: the first read, also once they can't be read any more, or the first ones where they
+ * `useOverriddenStart` keeps them: the first read, also once they can't be read, or the first ones where they
  * can't be read from the start.
  */
 function FromThing({
@@ -86,14 +76,12 @@ function FromThing({
 		SessionDefaultsKind,
 		props.workspace,
 		thing,
-		useDefaults,
+		DEFAULTS,
+		(data) => data.defaults,
 		FIRST_DEFAULTS,
 	);
 	return start === undefined ? null : <MakeForm {...props} source={source} value={start} />;
 }
-
-/** The defaults, as Read gives them. */
-const useDefaults = (read: ReadOf<typeof SessionDefaultsKind> | undefined) => useWatch(read?.defaults);
 
 /**
  * The make form over `value`: the rows, each change kept here and the whole defaults told to the frame; `source`, how
@@ -125,11 +113,10 @@ function MakeForm({
 export const DEFAULTS = ["defaults"] as const;
 
 /**
- * The Settings part: the defaults as rows under their note, shown to a reader (Read) and changed by a caller with Edit
- * at once, each row only its own field (`setFields`: another editor's change to the others stays), unless the screen
- * showing them writes elsewhere (`readOnly`: defaults from above): the model and the thinking level (the model
- * picker's rows), where new sessions work (the folder picker: This device's home, or a folder on a machine), and
- * whether people here see them. No Save.
+ * The Settings part: the defaults' rows (see `DefaultsRows`), shown to a reader (Read) and changed by a caller with
+ * Edit at once, each row only its own field (`setFields`: another editor's change to the others stays), unless the
+ * screen showing them writes elsewhere (`readOnly`: defaults from above). The folder picker offers a new scratch folder
+ * for each session or a folder on a machine. No Save.
  */
 export function DefaultsSettings({
 	workspace,
@@ -143,7 +130,8 @@ export function DefaultsSettings({
 			<DefaultsRows
 				disabled={action.pending}
 				onChange={
-					edit === undefined ? undefined : (changed) => void action.run((ctx) => edit.setFields(changed, ctx))
+					// Live picks: one while the last is out goes too (`overlap`), the latest wins.
+					edit === undefined ? undefined : (changed) => void action.overlap((ctx) => edit.setFields(changed, ctx))
 				}
 				value={held.data.defaults}
 				workspace={workspace}
@@ -184,16 +172,13 @@ function DefaultsRows({
 				/>
 				<ValueRow
 					control={
-						onChange === undefined ? (
-							<LocationWords look="row" value={value.location} workspace={workspace} />
-						) : (
-							<LocationPickerView
-								look="row"
-								onChange={(location) => onChange({ location })}
-								value={value.location}
-								workspace={workspace}
-							/>
-						)
+						<LocationPickerView
+							look="row"
+							onChange={onChange === undefined ? undefined : (location) => onChange({ location })}
+							takes="choice"
+							value={value.location}
+							workspace={workspace}
+						/>
 					}
 					label={t("folderRow")}
 				/>

@@ -1,10 +1,10 @@
-// The page's reference store (target §5, §18; what `useHeld` and `useHeldEach` take through, `held.ts`): one reference
-// per contract and params for the whole page, its users counted. A reference no component uses any more lingers
-// `HELD_LINGER_MS`, still following what its takes named, so Back, Forward and a switch between tabs or screens within
-// that time reopen what was shown with no message; at most `HELD_LINGER_CAP` references linger after each synchronous
-// burst: one queued microtask releases the oldest still unused first. References in use never count toward the cap and
-// are never released. A hold the host refuses is a refusal shared by the readers that come while one reads it,
-// attempted anew once none does. Browser only (base).
+// The page's reference store (target §5, §18): one reference per contract and params for the whole page, users counted.
+// An unused reference lingers, still following, so Back, Forward and a switch of tabs or screens reopen what was shown
+// with no message; at most `HELD_LINGER_CAP` linger after each synchronous burst (the oldest unused released first). A
+// contract declared `linger: false` (`linger.ts`: holding it counts, as a session's presence) lingers not at all, nor
+// counts toward the cap: given back at the turn's end. References in use never count toward the cap and are never
+// released; a call out on one counts as a user until it settles, so no linger or cap cancels it. A refused hold is
+// shared by the readers that come while one reads it, attempted anew once none does. Browser only (base).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -18,6 +18,7 @@ import {
 	type RefState,
 	withAbortSignal,
 } from "../index.ts";
+import { lingers } from "../shared/linger.ts";
 
 /** How long a reference no component uses stays held. */
 export const HELD_LINGER_MS = 30_000;
@@ -55,6 +56,10 @@ export class HeldStore {
 	readonly #options: HeldOptions;
 	readonly #entries = new Map<Contract, Map<string, Entry>>();
 	readonly #lingering = new Set<Entry>();
+	/**
+	 * Each filed entry by its reference, for `keep` (one reference is one entry's); an entry filed no more leaves it.
+	 */
+	readonly #byRef = new WeakMap<object, Entry>();
 	/** Whether a turn's end is to keep the cap (see `HELD_LINGER_CAP`): one queued per burst. */
 	#capQueued = false;
 	/**
@@ -123,6 +128,7 @@ export class HeldStore {
 			const byKey = this.#entries.get(Type) ?? new Map<string, Entry>();
 			byKey.set(key, entry);
 			this.#entries.set(Type, byKey);
+			this.#byRef.set(ref, entry);
 			this.#follow(entry);
 		} else if (follow !== undefined) {
 			try {
@@ -133,18 +139,29 @@ export class HeldStore {
 				return refusedAlone(error);
 			}
 		}
+		// The entry was made for `Type`.
+		return { kind: "held", ref: entry.ref as Reference<C>, give: this.#used(entry) };
+	}
+
+	/**
+	 * Keeps `ref`'s entry while a call is out on it (`useAction`'s): one more user, so neither the linger nor the
+	 * cap releases it; the answer gives the user back, once (with none left, it lingers as any reference just left). A
+	 * reference filed here no more (released, ended) or never (another host's) keeps nothing.
+	 */
+	keep(ref: object): () => void {
+		const entry = this.#byRef.get(ref);
+		if (entry === undefined || entry.ref.state.value.kind === "ended") return NOTHING_TO_GIVE;
+		return this.#used(entry);
+	}
+
+	/** `entry` with one more user; the answer takes the user back, once. */
+	#used(entry: Entry): () => void {
 		this.#use(entry);
-		const used = entry;
 		let given = false;
-		return {
-			kind: "held",
-			// The entry was made for `Type`.
-			ref: used.ref as Reference<C>,
-			give: () => {
-				if (given) return;
-				given = true;
-				this.#unuse(used);
-			},
+		return () => {
+			if (given) return;
+			given = true;
+			this.#unuse(entry);
 		};
 	}
 
@@ -255,6 +272,14 @@ export class HeldStore {
 			this.#release(entry);
 			return;
 		}
+		// A contract whose holding counts (`linger: false`): given back at the turn's end unless a reader took it again
+		// meanwhile (StrictMode's replayed mount, a remount in the same commit).
+		if (!lingers(entry.Type)) {
+			queueMicrotask(() => {
+				if (entry.users === 0 && this.#current(entry) === entry) this.#release(entry);
+			});
+			return;
+		}
 		entry.timer = setTimeout(() => this.#release(entry), this.#options.lingerMs);
 		this.#lingering.add(entry);
 		if (this.#lingering.size <= this.#options.cap || this.#capQueued) return;
@@ -285,7 +310,7 @@ export class HeldStore {
 	/**
 	 * Files `entry` no more (its reference is left to its users) and stops following it. Its lease goes uncalled: it is
 	 * forgotten only when its reference ended or is released next, which ends the lease's follows (ending them first
-	 * would tell the provider in vain); a reference left to its users after it ended follows nothing any more.
+	 * would tell the provider in vain); a reference left to its users after it ended follows nothing.
 	 */
 	#forget(entry: Entry): void {
 		entry.stop.abort();
@@ -293,6 +318,7 @@ export class HeldStore {
 		entry.timer = undefined;
 		entry.lease = undefined;
 		this.#lingering.delete(entry);
+		this.#byRef.delete(entry.ref);
 		const byKey = this.#entries.get(entry.Type);
 		if (byKey?.get(entry.key) !== entry) return;
 		byKey.delete(entry.key);

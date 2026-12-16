@@ -68,7 +68,12 @@ beforeEach(async () => {
 			await makeWorkspace(
 				things,
 				SessionWorkspace,
-				{ workspace: project, name: "Fix", input: { location: { machine, folder: ids.folder(work) } }, by: BY },
+				{
+					workspace: project,
+					name: "Fix",
+					input: { location: { kind: "folder", location: { machine, folder: ids.folder(work) } } },
+					by: BY,
+				},
 				ctx,
 			)
 		).workspace;
@@ -128,7 +133,7 @@ const names = (found: FoundSkills) => found.skills.map(({ name }) => name);
 describe("the skills a location gives", () => {
 	it("lists project and user skills, each with its source and its file's full path", async () => {
 		const project = await putSkill(w!.work, "review");
-		const user = await putSkill(w!.t.home, "commit", "Writes commits.", ".pi/p4/skills");
+		const user = await putSkill(w!.t.home, "commit", "Writes commits.", ".config/pi/skills");
 		const found = await listed(held(), (value) => value.skills.length === 2, "both skills");
 		assert.deepEqual(found.skills, [
 			{

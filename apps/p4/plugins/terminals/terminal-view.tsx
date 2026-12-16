@@ -1,13 +1,21 @@
-// One terminal of the pane, drawn live (`terminal-session.ts`): its screen with the hidden field, under it a note when
-// the clipboard can't be read (or, once it can't be shown at all, why: nothing could draw it, or its attach was
-// refused for good), and on a touch screen the key row. A tap or click focuses the field (and opens the on-screen keyboard) unless it selected text to copy.
+// One terminal of the pane, drawn live (`terminal-session.ts`).
 // Keyed by its terminal: another terminal is another session. A memo component: the pane's renders (a screen update
 // elsewhere, a refusal) leave it alone.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
-import { ErrorLine, type PlainAccess, useMessages } from "@earendil-works/p4/v1/web";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import {
+	CommandScope,
+	ErrorLine,
+	type PlainAccess,
+	useAction,
+	useCommand,
+	useCommandTakes,
+	useErrorText,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PasteInTerminal } from "./commands.ts";
 import type { TerminalId } from "./contract.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { messages } from "./messages.ts";
@@ -31,6 +39,7 @@ export type TerminalViewProps = {
 /** One terminal, live (see the file's head). */
 export const TerminalView = memo(function TerminalView({ terminals, terminal, run, onState }: TerminalViewProps) {
 	const { t } = useMessages(messages);
+	const errorText = useErrorText();
 	const touch = useTouchScreen();
 	const area = useRef<HTMLDivElement>(null);
 	const content = useRef<HTMLDivElement>(null);
@@ -44,9 +53,20 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 	// The session reads the key row's modifiers when a key comes, and takes them: written with each change of them (the
 	// key row's and the session's own), never in render.
 	const held = useRef(modifiers);
+	// The run of the language now, for an attach the connection loop asks later.
+	const action = useAction(terminals);
+	const latestRun = useRef(action.overlap);
+	// Whether a command takes a key, as the dispatcher decides now: the session asks at each key the field gets.
+	const takes = useCommandTakes();
+	const latestTakes = useRef(takes);
+	useLayoutEffect(() => {
+		latestRun.current = action.overlap;
+		latestTakes.current = takes;
+	});
 	useEffect(() => {
 		const started = new TerminalSession({
 			attach: (ctx) => terminals.attach({ terminal }, ctx),
+			runOf: () => latestRun.current,
 			area: area.current!,
 			content: content.current!,
 			field: field.current!,
@@ -58,6 +78,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 				}
 				return now;
 			},
+			takes: (event) => latestTakes.current(event),
 			onState: (next) => {
 				setState(next);
 				onState(terminal, next);
@@ -76,6 +97,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 		// `onState` is the pane's one reporter (`useViewConnection`'s `tell`): it starts no new session.
 	}, [terminals, terminal, onState]);
 	useFocusOnTap(area, field, session);
+	useFocusFromAround(area, field, touch);
 	const paste = useCallback(() => {
 		navigator.clipboard.readText().then(
 			(text) => {
@@ -91,44 +113,53 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 		);
 	}, [t, touch]);
 	return (
-		<div
-			className={styles.terminal}
-			data-terminal={terminal}
-			data-terminal-state={run.kind === "ended" ? "ended" : failure === undefined ? state : "failed"}
-		>
-			<div className={styles.screen} ref={area}>
-				<div className={styles.content} data-terminal-screen="" ref={content} />
-				<textarea
-					aria-label={t("input")}
-					autoCapitalize="off"
-					autoComplete="off"
-					autoCorrect="off"
-					className={styles.field}
-					data-terminal-input=""
-					ref={field}
-					spellCheck={false}
-				/>
+		<CommandScope keeps="control-keys">
+			<TerminalCommands paste={run.kind === "running" ? paste : undefined} />
+			<div
+				className={styles.terminal}
+				data-terminal={terminal}
+				data-terminal-state={run.kind === "ended" ? "ended" : failure === undefined ? state : "failed"}
+			>
+				<div className={styles.screen} ref={area}>
+					<div className={styles.content} data-terminal-screen="" ref={content} />
+					<textarea
+						aria-label={t("input")}
+						autoCapitalize="off"
+						autoComplete="off"
+						autoCorrect="off"
+						className={styles.field}
+						data-terminal-input=""
+						ref={field}
+						spellCheck={false}
+					/>
+				</div>
+				<ErrorLine text={failure === undefined ? undefined : errorText(failure.error)} />
+				{pasteNote === undefined ? null : (
+					<Text className={styles.line} data-terminal-paste-note="" role="status">
+						{pasteNote}
+					</Text>
+				)}
+				{touch && run.kind === "running" ? (
+					<KeyRow
+						modifiers={modifiers}
+						onKey={(input) => session.current?.key(input)}
+						onModifiers={(next) => {
+							held.current = next;
+							setModifiers(next);
+						}}
+						onPaste={paste}
+					/>
+				) : null}
 			</div>
-			<ErrorLine failure={failure?.error} />
-			{pasteNote === undefined ? null : (
-				<Text className={styles.line} data-terminal-paste-note="" role="status">
-					{pasteNote}
-				</Text>
-			)}
-			{touch && run.kind === "running" ? (
-				<KeyRow
-					modifiers={modifiers}
-					onKey={(input) => session.current?.key(input)}
-					onModifiers={(next) => {
-						held.current = next;
-						setModifiers(next);
-					}}
-					onPaste={paste}
-				/>
-			) : null}
-		</div>
+		</CommandScope>
 	);
 });
+
+/** The terminal's own commands, in its scope: Paste into terminal while its program runs. */
+function TerminalCommands({ paste }: { readonly paste: (() => void) | undefined }) {
+	useCommand(PasteInTerminal, paste);
+	return null;
+}
 
 /**
  * A tap or click on the screen focuses the field, unless it selected text or put the field under a finger for its Paste
@@ -151,4 +182,45 @@ function useFocusOnTap(
 		element.addEventListener("click", focus);
 		return () => element.removeEventListener("click", focus);
 	}, [area, field, session]);
+}
+
+/**
+ * The focus landing on the focusable element around the screen (its pane's body: an Open terminal from the menu, a pane
+ * focused by its key or its tab) goes on to the field, also where it was there before the terminal mounted, so keys
+ * and the browser's paste reach the program at once. Not from a press on the screen, which focuses the field on its
+ * click unless it selected text (`useFocusOnTap`), and not on a touch screen, where the field's focus raises the
+ * on-screen keyboard.
+ */
+function useFocusFromAround(
+	area: { readonly current: HTMLElement | null },
+	field: { readonly current: HTMLTextAreaElement | null },
+	touch: boolean,
+): void {
+	useEffect(() => {
+		const element = area.current!;
+		const around = element.parentElement?.closest<HTMLElement>("[tabindex]");
+		if (touch || around == null) return;
+		// Set before the pane's own capture handler focuses its body on the same press.
+		let pressed = false;
+		const take = () => {
+			if (!pressed && document.activeElement === around) field.current?.focus({ preventScroll: true });
+		};
+		const press = (event: PointerEvent) => {
+			pressed = event.target instanceof Node && element.contains(event.target);
+		};
+		const release = () => {
+			pressed = false;
+		};
+		take();
+		around.addEventListener("focus", take);
+		window.addEventListener("pointerdown", press, { capture: true });
+		window.addEventListener("pointerup", release, { capture: true });
+		window.addEventListener("pointercancel", release, { capture: true });
+		return () => {
+			around.removeEventListener("focus", take);
+			window.removeEventListener("pointerdown", press, { capture: true });
+			window.removeEventListener("pointerup", release, { capture: true });
+			window.removeEventListener("pointercancel", release, { capture: true });
+		};
+	}, [area, field, touch]);
 }

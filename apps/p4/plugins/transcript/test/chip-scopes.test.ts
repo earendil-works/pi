@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { obj, type TableItem, WorkspaceId } from "@earendil-works/p4/v1";
+import { type JsonValue, obj, type TableItem, WorkspaceId } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
@@ -41,7 +41,7 @@ const TYPES = new Map([
 ]);
 
 /** A chip of `type` naming `workspace` (its subject as given). */
-const chip = (type: MentionTypeName, subject: unknown, id = "c") => ({
+const chip = (type: MentionTypeName, subject: JsonValue, id = "c") => ({
 	kind: "mention" as const,
 	id,
 	label: "x",

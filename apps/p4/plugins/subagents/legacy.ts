@@ -1,11 +1,8 @@
-// Carriers stored by earlier versions of the subagents plugin (`tasks.ts`), finished on a path of their own so the
-// current one stays plain. Version 2 is today's but for its first request id (`subagent:<carrier>`, kept). Version 1
-// made the request ids today's carriers make (`subagent:<carrier>:<attempt>`), and past its delivery went on as this
-// file does: a one-shot with a reply schema asked once more; a settled message reported to a target it recorded, under
-// a request id per run (an answered run's inputs reported it once; a member of a run another input started was
-// silent); an answer a script waited for handed to it (reported only if the script's call didn't complete); a main
-// agent's stop quiet; a one-shot archived after. Migrated by what the checkpoint holds: a pending one-shot, a
-// settlement to read, an ask, a report or a hand-over finishes here, a plain delivery on today's path.
+// Carriers stored at versions 1 and 2 of the subagents plugin's carrier (`tasks.ts`), finished on a path of their own.
+// A path of their own keeps the current one plain. Version 2 is version 3 but for its first request id
+// (`subagent:<carrier>`, kept). Version 1 has version 3's request ids (`subagent:<carrier>:<attempt>`) and goes on
+// past its delivery as this file does. Migrated by what the checkpoint holds: a pending one-shot, a settlement to read,
+// an ask, a report or a hand-over finishes here, a plain delivery on version 3's path.
 
 import { type Context, num, obj, until } from "@earendil-works/p4/v1";
 import { type ConversationKey, conversationId, conversationKey } from "@earendil-works/p4/v1/harness";

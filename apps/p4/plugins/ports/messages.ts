@@ -1,13 +1,10 @@
-// The ports plugin's texts people read: the kind's title and ticks, its Settings part (each machine's forwards, how
-// each was opened, its addresses, forwarding a port), the agents' tools' cards, and the refusals. Imported by the
-// contract and by every facet that renders.
+// The ports plugin's texts people read, imported by the contract and by every facet that renders.
 
 import { portsPlugin } from "./plugin.ts";
 
 /** The plugin's texts, by key. */
 export const messages = portsPlugin.messages({
 	en: {
-		plugin: "Port forwards",
 		kindTitle: "Port forwards",
 		// What hiding port forwards from above means at a place (`thingPage`'s `hiddenLine`).
 		hiddenLine: "Disabled here: nobody here and below sees port forwards, and agents here can't forward ports.",

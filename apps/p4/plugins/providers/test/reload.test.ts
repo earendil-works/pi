@@ -227,15 +227,14 @@ describe("a reload of the providers plugin while used", () => {
 		assert.ok(await s.signIn(ann, flowOf(Anthropic), "api_key"));
 	});
 
-	it("withdraws a replaced flow's unadopted result, keeping a server hold and its source", async () => {
+	it("withdraws a replaced flow's unadopted result, keeping a server hold", async () => {
 		s = await providersServer();
 		const ann = await s.person("Ann");
 		const flow = flowOf(Anthropic);
 		const done = await s.signIn(ann, flow, "api_key");
 		await s.signInAs(ann, async (sign, ctx) => {
 			const local = await ctx.get(CredentialSignIns, { person: ann.person });
-			const source = { kind: "env", variable: "ANTHROPIC_API_KEY" } as const;
-			const held = await local.hold({ flow, credential: "imported-key", source }, ctx);
+			const held = await local.hold({ flow, credential: "imported-key" }, ctx);
 			await s!.w.reload(PLUGIN, context);
 			const ended = await until(
 				sign.attempt,
@@ -251,9 +250,8 @@ describe("a reload of the providers plugin while used", () => {
 				flow,
 				thing: null,
 				credential: "imported-key",
-				source,
 			});
-			assert.equal(sign.attempt.value?.attempt, done, "adopting the import does not touch the shown attempt");
+			assert.equal(sign.attempt.value?.attempt, done, "adopting the held one does not touch the shown attempt");
 		});
 	});
 

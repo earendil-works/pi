@@ -1,6 +1,5 @@
 // The owner's machines at Radius for a machine's Settings (`RadiusMachines`, `admitOwner`): the sync's listing, live,
-// as a list read whole and its state; remove, through the plugin's own way to Radius's API (`RadiusApi`); a removal
-// wakes the sync, which then lists the machines at once (a removed machine's thing goes).
+// and removal. A removal wakes the sync, which lists at once, so a removed machine's thing goes.
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { admitOwner } from "@earendil-works/p4/v1/server";

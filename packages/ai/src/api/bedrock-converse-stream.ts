@@ -53,7 +53,7 @@ import { appendAssistantMessageDiagnostic } from "../utils/diagnostics.ts";
 import { normalizeProviderError } from "../utils/error-body.ts";
 import { AssistantMessageEventStream } from "../utils/event-stream.ts";
 import { providerHeadersToRecord } from "../utils/headers.ts";
-import { type ClientIdentity, getClientVersion } from "../utils/identity.ts";
+import { type ClientIdentity, getClientName, getClientVersion } from "../utils/identity.ts";
 import { resolveHttpProxyUrlForTarget } from "../utils/node-http-proxy.ts";
 import { getProviderEnvValue } from "../utils/provider-env.ts";
 import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
@@ -531,7 +531,10 @@ function isReservedHeader(key: string): boolean {
 function bedrockUserAgent(identity: ClientIdentity | undefined): string | [string, string?][] {
 	const mode = identity?.userAgent ?? "detailed";
 	if (typeof mode === "object") return mode.custom;
-	return mode === "short" ? [["pi"]] : [["pi", getClientVersion(identity)]];
+	const pairs: [string, string?][] = mode === "short" ? [["pi"]] : [["pi", getClientVersion(identity)]];
+	const client = getClientName(identity);
+	if (client !== "") pairs.push([client]);
+	return pairs;
 }
 
 /**

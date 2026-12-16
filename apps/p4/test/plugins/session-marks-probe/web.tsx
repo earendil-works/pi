@@ -4,8 +4,9 @@
 // elements.
 
 import { defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
-import { PageRoot, useRoute, useSelection, useWorkspace } from "@earendil-works/p4/v1/web";
-import { SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { useSelection, useWorkspace } from "@earendil-works/p4/v1/web";
+import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
+import { markOf, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { AllSessions } from "./views.ts";
 
 export default defineFacet((_host, self) => {
@@ -29,7 +30,7 @@ function Sessions({ w }: { readonly w: WorkspaceId }) {
 		<ul data-rows="selection">
 			{rows.rows.map((row) => (
 				<li key={row.row} data-row={row.row}>
-					<SessionMark row={row} />
+					<SessionMark reason={reasonOf(row)} status={markOf(row)} />
 					<span>{row.name}</span>
 				</li>
 			))}
@@ -49,7 +50,7 @@ function Children({ w }: { readonly w: WorkspaceId }) {
 			{children.rows.map((child) =>
 				child.presence.kind === "present" ? (
 					<li key={child.workspace} data-row={child.workspace}>
-						<SessionMark row={child.presence} />
+						<SessionMark reason={reasonOf(child.presence)} status={markOf(child.presence)} />
 						<span>{child.name}</span>
 					</li>
 				) : null,

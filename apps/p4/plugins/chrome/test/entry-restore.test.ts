@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { at, chromePage } from "./chrome-page.ts";
-import { backTo, drawn, LOOKS, MAIN, PLUGINS, rowsAtMount, tall } from "./tall-page.ts";
+import { backTo, drawn, LOOKS, MAIN, PLUGINS, rowsAtMount, settingsOf, tall } from "./tall-page.ts";
 
 describe("a restore of the main area's position waiting for the page's content", { skip: BROWSER_SKIP }, () => {
 	it("keeps the position a restore waited for when the page leaves the entry first", async () => {
@@ -18,8 +18,8 @@ describe("a restore of the main area's position waiting for the page's content",
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await backTo(page, [pi, A], 2000, 5, `goTo("/me");`);
-				await at(page, "/me");
+				await backTo(page, [pi, A], 2000, 5, `goTo(${JSON.stringify(settingsOf([pi, A]))});`);
+				await at(page, settingsOf([pi, A]));
 				await rowsAtMount(browser, undefined);
 				await browser.back();
 				await at(page, tall([pi, A]));

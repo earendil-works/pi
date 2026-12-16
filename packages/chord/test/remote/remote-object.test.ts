@@ -2,7 +2,9 @@ import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel, withTelemetry } from "../../src/context/index.ts";
 import {
+	type Address,
 	arr,
+	type Contract,
 	evolve,
 	hostKind,
 	type IntegerSchema,
@@ -1728,6 +1730,262 @@ describe('references sharing one wire hold (decision "References share one wire 
 			a1.retry();
 			expect((await peer.next("hold")).hold).toBe(again + 1);
 			throws.now = false;
+		});
+	});
+
+	/**
+	 * What each generation's `hostAddress` does now: the session id it places on, or a function that answers the
+	 * address (or throws).
+	 */
+	const placing = new Map<number, string | (() => Address)>();
+	/** The generations whose `hostAddress` ran, in order. */
+	const placements: number[] = [];
+
+	/**
+	 * A copy of the remote type `app.gen` as plugin generation `gen` bundles it: equal name, version and fingerprint
+	 * (its references share one hold), its `hostAddress` that generation's code. `token`, which only that code
+	 * keeps, stands for the generation's scope: collected once nothing keeps the copy.
+	 */
+	function generation(gen: number) {
+		const token = { gen };
+		const Type = remote("app.gen", {
+			version: 1,
+			params: {},
+			hostAddress: () => {
+				placements.push(token.gen);
+				const now = placing.get(token.gen) ?? "s1";
+				return typeof now === "string" ? Session({ id: now }) : now();
+			},
+			state: { text: str() },
+			methods: {},
+		});
+		return { Type, token: new WeakRef(token) };
+	}
+	const GEN = wireNames(generation(-1).Type);
+
+	/** Binds `hold` with `text`: past the link's 64-byte part limit when long, failing its object `too_large`. */
+	const bindGen = (peer: RawPeer, hold: number, text: string): void => {
+		const members = [{ member: GEN.state.text!, value: jsonPart(text) }];
+		peer.send({ kind: "bound", holds: [{ hold, granted: GEN.granted, members, failed: [] }] });
+	};
+
+	/**
+	 * Generations 0 and 1 hold one shared object, failed `too_large/part` (each retries alone from there), on a client
+	 * whose parent link has a 64-byte part limit and records its spans in `telemetry`; `placements` empty.
+	 */
+	async function sharedTooLarge(telemetry?: InMemoryTelemetryContext) {
+		placing.clear();
+		placements.length = 0;
+		const { client, peer } = await rawProvider({ limits: { part: 64 }, telemetry });
+		const [g0, g1] = [generation(0), generation(1)];
+		const refs = [client.hold(g0.Type, {}, context), client.hold(g1.Type, {}, context)] as const;
+		const { hold } = await peer.next("hold");
+		bindGen(peer, hold, "x".repeat(100));
+		await delivered();
+		await peer.next("release");
+		expect([placements, taken(peer, "hold")]).toEqual([[0, 1], 0]);
+		placements.length = 0;
+		return { client, peer, refs, first: g0.token };
+	}
+
+	/** Retries `ref` alone and binds its new hold with `text`; the hold message. */
+	async function retryAlone(peer: RawPeer, ref: Reference<Contract>, text: string) {
+		ref.retry();
+		const held = await peer.next("hold");
+		bindGen(peer, held.hold, text);
+		await waitLive(ref);
+		return held;
+	}
+
+	describe("a shared object keeps no consumer's contract (hot swap)", () => {
+		it("the first generation's contract is collected while a joiner of the second keeps the hold", async () => {
+			placing.clear();
+			const { client, peer } = await rawProvider();
+			const { second, first } = await (async () => {
+				const g0 = generation(0);
+				const a = client.hold(g0.Type, {}, context);
+				bindGen(peer, (await peer.next("hold")).hold, "one");
+				await waitLive(a);
+				const b = client.hold(generation(1).Type, {}, context);
+				expect([b.state.value.kind, taken(peer, "hold")]).toEqual(["live", 0]);
+				a.release();
+				return { second: b, first: g0.token };
+			})();
+			await delivered();
+			await expectCollected(first);
+			expect([second.state.value.kind, second.text.value, taken(peer, "release")]).toEqual(["live", "one", 0]);
+			second.release();
+		});
+
+		it("the first generation retries alone and leaves: the old object keeps the second, not the first's contract", async () => {
+			const { peer, refs, first } = await sharedTooLarge();
+			await (async () => {
+				await retryAlone(peer, refs[0], "zero");
+				expect([placements, refs[1].state.value.kind]).toEqual([[0], "failed"]);
+				refs[0].release();
+			})();
+			await delivered();
+			await expectCollected(first);
+			// The second, still on the old object, retries by its own contract.
+			placements.length = 0;
+			await retryAlone(peer, refs[1], "one");
+			expect([placements, refs[1].text.value]).toEqual([[1], "one"]);
+			refs[1].release();
+		});
+
+		it("the second generation retries alone first: placed by its own contract, the first's collected once it leaves", async () => {
+			const { peer, refs, first } = await sharedTooLarge();
+			await retryAlone(peer, refs[1], "one");
+			expect([placements, refs[0].state.value.kind]).toEqual([[1], "failed"]);
+			refs[0].release();
+			await delivered();
+			await expectCollected(first);
+			expect([refs[1].state.value.kind, refs[1].text.value]).toEqual(["live", "one"]);
+			refs[1].release();
+		});
+
+		it("a repeated retry alone places by the retrying reference's contract each time", async () => {
+			const { peer, refs, first } = await sharedTooLarge();
+			// The private object fails past the limits again: the next retry moves the reference to another one.
+			refs[1].retry();
+			bindGen(peer, (await peer.next("hold")).hold, "x".repeat(100));
+			await delivered();
+			await peer.next("release");
+			expect([placements, refs[1].state.value.kind]).toEqual([[1], "failed"]);
+			refs[0].release();
+			await delivered();
+			await expectCollected(first);
+			placements.length = 0;
+			await retryAlone(peer, refs[1], "one");
+			expect([placements, refs[1].text.value]).toEqual([[1], "one"]);
+			refs[1].release();
+		});
+
+		it("a retry whose placement computes another address holds there: its path and address from one placement", async () => {
+			const { peer, refs } = await sharedTooLarge();
+			placing.set(1, "s2");
+			const moved = await retryAlone(peer, refs[1], "one");
+			const stayed = await retryAlone(peer, refs[0], "zero");
+			expect([moved.address, stayed.address, placements]).toEqual([
+				{ kind: "session", params: { id: "s2" } },
+				{ kind: "session", params: { id: "s1" } },
+				[1, 0],
+			]);
+			for (const ref of refs) ref.release();
+		});
+
+		it("a placement that throws fails only its own generation's retry; the other's retry is placed by its own", async () => {
+			const { peer, refs, first } = await sharedTooLarge();
+			placing.set(0, () => {
+				throw new Error("wrong placement");
+			});
+			await retryAlone(peer, refs[1], "one");
+			expect(placements).toEqual([1]);
+			refs[0].retry();
+			expect([placements, refs[0].state.value, refs[1].state.value.kind]).toEqual([
+				[1, 0],
+				expect.objectContaining({
+					kind: "failed",
+					cause: {
+						kind: "broken",
+						error: expect.objectContaining({ message: expect.stringContaining("wrong placement") }),
+					},
+				}),
+				"live",
+			]);
+			refs[0].release();
+			await delivered();
+			await expectCollected(first);
+			expect(refs[1].text.value).toBe("one");
+			refs[1].release();
+		});
+
+		it("a private retry's hold span names the kind of the host its placement chose; a failed placement's the old one", async () => {
+			const telemetry = new InMemoryTelemetryContext();
+			const { peer, refs } = await sharedTooLarge(telemetry);
+			placing.set(1, () => {
+				throw new Error("no address");
+			});
+			refs[1].retry();
+			placing.set(1, () => Server());
+			const moved = await retryAlone(peer, refs[1], "one");
+			const holds = telemetry.getSpans().filter(({ name }) => name === "chord.hold");
+			expect([moved.address, holds.slice(-2).map(({ attributes }) => attributes)]).toEqual([
+				{ kind: "server", params: {} },
+				[
+					expect.objectContaining({ "address.kind": "session", outcome: "failed" }),
+					expect.objectContaining({ "address.kind": "server", outcome: "bound" }),
+				],
+			]);
+			for (const ref of refs) ref.release();
+		});
+
+		for (const order of ["while the other stays", "as the old object's last"] as const) {
+			it(`a reference released while its retry's placement runs holds nothing (${order})`, async () => {
+				const { peer, refs } = await sharedTooLarge();
+				if (order === "as the old object's last") {
+					await retryAlone(peer, refs[1], "one");
+					placements.length = 0;
+				}
+				placing.set(0, () => {
+					refs[0].release();
+					return Session({ id: "s1" });
+				});
+				refs[0].retry();
+				await delivered();
+				expect([placements, refs[0].state.value.kind, refs[1].state.value.kind, taken(peer, "hold")]).toEqual([
+					[0],
+					"ended",
+					order === "as the old object's last" ? "live" : "failed",
+					0,
+				]);
+				refs[1].release();
+			});
+		}
+
+		it("a reference retried again while its retry's placement runs holds once, by the inner retry", async () => {
+			const { peer, refs } = await sharedTooLarge();
+			let nested = true;
+			placing.set(0, () => {
+				if (nested) {
+					nested = false;
+					refs[0].retry();
+				}
+				return Session({ id: "s1" });
+			});
+			refs[0].retry();
+			const { hold } = await peer.next("hold");
+			bindGen(peer, hold, "zero");
+			await waitLive(refs[0]);
+			await delivered();
+			expect([placements, refs[0].text.value, refs[1].state.value.kind, taken(peer, "hold")]).toEqual([
+				[0, 0],
+				"zero",
+				"failed",
+				0,
+			]);
+			for (const ref of refs) ref.release();
+		});
+	});
+
+	describe("a kept failure keeps no live stack (hot swap)", () => {
+		it("a kept failure keeps nothing of the code that threw it: its stack is text before it is kept", async () => {
+			const { refs } = await sharedTooLarge();
+			// The placement's error is made by a closure over `scope`: its unformatted stack keeps that frame's function.
+			const scope = (() => {
+				const scope = { thrown: 0 };
+				placing.set(0, () => {
+					scope.thrown++;
+					throw new ChordError({ code: "unavailable", message: "no address now" });
+				});
+				return new WeakRef(scope);
+			})();
+			refs[0].retry();
+			placing.delete(0);
+			expect(refs[0].state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } });
+			await expectCollected(scope);
+			expect(refs[0].state.value).toMatchObject({ cause: { error: { message: "no address now" } } });
+			for (const ref of refs) ref.release();
 		});
 	});
 

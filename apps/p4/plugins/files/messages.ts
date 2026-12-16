@@ -1,11 +1,7 @@
-// The files plugin's texts people see: the side panes' (the Files pane's uploads too, the File pane's), the viewers',
-// what a refused path or a failing machine says, and what a file mention is. Imported by the server's refusals and by every facet that renders.
+// The files plugin's texts people see, imported by the server's refusals and by every facet that renders.
 
-import { formatNumber } from "@earendil-works/p4/v1";
+import { formatBytes } from "@earendil-works/p4/v1";
 import { filesPlugin } from "./plugin.ts";
-
-/** A size's number: at most one decimal. */
-const ONE_DECIMAL: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
 
 /** The files plugin's texts, by key. */
 export const messages = filesPlugin.messages({
@@ -13,6 +9,8 @@ export const messages = filesPlugin.messages({
 		title: "Files",
 		/** The File pane's name: one file shown by its viewers. */
 		fileTitle: "File",
+		/** Browse files, the command (`files-commands.tsx`). */
+		browseFiles: "Browse files",
 		/** The File pane without a file (an address naming none). */
 		noFile: "No file is open.",
 		/** The File pane at a folder (a folder's mention), and how it opens it in the Files pane. */
@@ -27,10 +25,10 @@ export const messages = filesPlugin.messages({
 		/** The question before an upload replaces a file of its name. */
 		replaceShort: "Already there",
 		replaceYes: "Replace",
-		/** An upload under way: how much of it went. */
-		sentOf: (sent: string, size: string) => `${sent} of ${size}`,
-		/** A size: its number (at most one decimal) and its unit (`B`, `KB`, ...). */
-		size: (value: number, unit: string) => `${formatNumber(value, ONE_DECIMAL)} ${unit}`,
+		/** An upload under way: how much of it went, in bytes. */
+		sentOf: (sent: number, size: number) => `${formatBytes(sent)} of ${formatBytes(size)}`,
+		/** A size in bytes, in the language read (`formatBytes`: "21 bytes", "1.5 kB"). */
+		size: (bytes: number) => formatBytes(bytes),
 		uploadProgress: (name: string) => `Uploading ${name}`,
 		cancelUpload: (name: string) => `Cancel the upload of ${name}`,
 		dismissUpload: (name: string) => `Dismiss the upload of ${name}`,
@@ -38,33 +36,48 @@ export const messages = filesPlugin.messages({
 		uploadHere: "Upload here…",
 		folderMenu: (name: string) => `More for ${name}`,
 		downloadFile: (name: string) => `Download ${name}`,
-		showMore: "Show more",
-		showLess: "Show less",
+		/** The File pane's "…" menu at its foot, and its items. */
+		fileMenu: (name: string) => `More for ${name}`,
+		showInFiles: "Show in Files",
+		copyPath: "Copy path",
 		failedRetry: (why: string) => `${why} · Retry`,
 		uploadRefused: "You may not upload here.",
 		uploadFailed: "The upload failed.",
-		/** Why a file attached in the composer didn't upload, in a few words (the composer says "<name> didn't upload: …"). */
+		/**
+		 * Why a file attached in the composer didn't upload, in a few words (the composer says "<name> didn't upload:
+		 * …").
+		 */
 		attachRefused: "you may not upload to this machine",
+		attachNowhere: "no machine to upload to",
 		attachLost: "connection lost",
 		attachAnswered: (status: number) => `the machine answered ${status}`,
 		tooLarge: "This file can't be shown here.",
 		/** A picture whose bytes didn't come. */
 		imageFailed: "This picture can't be shown.",
+		/** A picture's press, opening it full screen; the full screen's buttons. */
+		pictureShow: (name: string) => `View ${name}`,
+		pictureActions: "Actions",
+		pictureOpen: "Open in tab",
+		pictureClose: "Close",
 		/** A file whose bytes didn't come. */
 		loadFailed: "This file can't be loaded.",
 		/** A sound or video its element can't play. */
 		mediaFailed: "This file can't be played here.",
 		/** A PDF in a browser without a viewer of its own for PDFs in a page (Chrome on Android). */
 		noPdfViewer: "This browser can't show PDFs here. Download it to read it.",
-		/** The viewers' names, each a tab of a file's card when it has several. */
-		viewerText: "Text",
+		/** The viewers' names, each a choice of the File pane's viewers menu when a file has several. */
+		viewerText: "Source",
+		viewerMarkdown: "Rendered",
 		viewerPicture: "Picture",
 		viewerSound: "Sound",
 		viewerVideo: "Video",
 		viewerPdf: "PDF",
 		viewerPage: "Page",
-		/** The viewer tabs' group. */
+		/** A file's type as its name says it (a MIME type), after its size. */
+		sizeAndType: (size: string, type: string) => `${size} · ${type}`,
+		/** The viewers' menu, and its trigger's name for a screen reader with the one shown. */
 		viewers: "Show as",
+		viewersOf: (shown: string) => `Show as: ${shown}`,
 		notFound: "This file or folder is not here.",
 		notFolder: "This is not a folder.",
 		notFile: "This is not a file.",
@@ -74,16 +87,26 @@ export const messages = filesPlugin.messages({
 		unreachable: "This machine can't be reached now.",
 		/** A machine's failure, in its own words. */
 		failed: (detail: string) => `The machine said: ${detail}`,
-		// The pickers' (ERNDL-1438).
+		// The pickers'.
 		pickFolder: "Pick a folder",
 		pickFile: "Pick a file",
 		useFolder: (folder: string) => `Use ${folder}`,
 		filter: "Filter",
 		retry: "Retry",
 		noFolders: "No folders here.",
-		browse: "Browse",
-		/** What a file mention is, to a screen reader and in its chip's tooltip. */
+		/** A listing's menu item: hidden entries (dotfiles but a project's own) shown, or left out, in every listing. */
+		showHidden: "Show hidden files",
+		hideHidden: "Hide hidden files",
+		/** What a file mention is, to a screen reader. */
 		fileMention: "file",
+		/** A file mention's chip, read aloud after its place and name: its path as the label says it. */
+		chipPath: (path: string) => `, ${path}`,
+		/** A file mention's chip: the place of a file uploaded from the browser. */
+		uploadPlace: "Upload",
+		/** A file mention's chip, composing: the agent can't read the file. */
+		unavailable: "Pi can't read this",
+		/** A file mention's chip, sent: the agent couldn't read the file. */
+		notRead: "Pi couldn't read this",
 		/** The first item of a path completion's step: the folder being listed, mentioned itself. */
 		mentionFolder: "Mention this folder",
 	},

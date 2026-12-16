@@ -29,7 +29,7 @@ final class PagePointer {
 	/// The number the point given last went out with: it grows with each, never starting again; none before the first.
 	private(set) var lastAsk: Int?
 	/// The page's answer to the pointer given last, once it came.
-	private(set) var answer: PointerAnswer?
+	private var answer: PointerAnswer?
 
 	/// The page's view of the pointer, given to it through `send` with the number of each point.
 	init(send: @escaping (_ at: CGPoint?, _ ask: Int) -> Void) {

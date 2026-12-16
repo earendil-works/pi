@@ -1,7 +1,6 @@
-// The coding app's rule over `SessionParts` (target §20, "The session frame"): `header` takes every entry, in plugin
-// order, before the gear; `side` takes every entry, in plugin order, as a view the session's area may open, and those
-// opened by a toggle (`opens`) as the header's toggles (`toggles`). Which transcript and composer the frame shows is
-// not the registry's: the `Transcript` and `SessionComposer` tokens, swapped through `Components`.
+// The coding app's rule over `SessionParts` (target §20, "The session frame").
+// Which transcript and composer the frame shows is not the registry's: the `Transcript` and `SessionComposer` tokens,
+// swapped through `Components`.
 
 import type { SessionPart } from "@earendil-works/p4/v1/web/transcript";
 
@@ -15,14 +14,15 @@ export type SidePart = Extract<SessionPart, { readonly slot: "side" }>;
 export type FrameParts = {
 	readonly header: readonly HeaderPart[];
 	readonly side: readonly SidePart[];
-	readonly toggles: readonly SidePart[];
+	/** The side entries the area's "+" menu offers (`opens: "menu"`). */
+	readonly menu: readonly SidePart[];
 };
 
 /** The parts `entries` (the registry's value, in plugin order) give the frame. */
 export function frameParts(entries: readonly SessionPart[]): FrameParts {
 	const header: HeaderPart[] = [];
 	const side: SidePart[] = [];
-	const toggles: SidePart[] = [];
+	const menu: SidePart[] = [];
 	for (const entry of entries) {
 		switch (entry.slot) {
 			case "header":
@@ -30,9 +30,9 @@ export function frameParts(entries: readonly SessionPart[]): FrameParts {
 				break;
 			case "side":
 				side.push(entry);
-				if (entry.opens === "toggle") toggles.push(entry);
+				if (entry.opens === "menu") menu.push(entry);
 				break;
 		}
 	}
-	return { header, side, toggles };
+	return { header, side, menu };
 }

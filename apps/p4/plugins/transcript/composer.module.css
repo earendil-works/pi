@@ -1,23 +1,62 @@
 /*
  * The composer's rules over Elanor's field (its fill, frame and buttons stay Elanor's), ported from p3's transcript
- * plugin: its place in the transcript's column, the hang (`--transcript-composer-hang`, contract.web.ts), the chips,
- * the suggestions, a phone's More for the composer's buttons. The notices above the field are Elanor's `Notice`.
- * Elanor's tokens only.
+ * plugin: the hang (`--transcript-composer-hang`, contract.web.ts), the field's scrollbar, the footer hidden while a
+ * phone's keyboard is up, the chips, the suggestions, a phone's More for the composer's buttons. The notices above the
+ * field are Elanor's `Notice`. Where the composer stands is its place's: a conversation's view places it in the
+ * transcript's dock (`dock.module.css`), in the conversation's column (`column.module.css`). Elanor's tokens only.
  */
 
 /*
- * A container for the quote chip's lead (below). Elanor's panel is one already; ours keeps the rule from depending on
- * that. Unnamed, as CSS modules would rename a container name.
+ * The field hangs out of its place by its text inset where the place asks (`--transcript-composer-hang: 1`, inherited:
+ * the conversation's column in a wide view), as Elanor's alignment does it: `--composer-hang` set to the panel's own
+ * `--composer-text-inset`, so its text and the footer's first and last texts line up with the content around it.
+ * Elanor's margin hangs it, and its footer reads the hang for its edges. What stands beside the composer and hangs with
+ * it (the subagents' bar, the start composer's first-login card) can't read the panel's inset: the conversation's
+ * column writes it out for them (`column.module.css`, `--transcript-composer-hang-inset`), so a change of Elanor's
+ * inset needs one there too. Unset, the frame stands on the place's edges and the footer's texts 2px inside it
+ * (Elanor's footer inset). 6px above and below the composer are its own: with the footer hidden, the field stands 6px
+ * above an on-screen keyboard (the spec's "Phone, keyboard up"). The panel is Elanor's size container (`composer`):
+ * the quote chip's lead, the figures and the model picker follow its width, as Elanor's footer does.
  */
 .panel {
 	--composer-hang: calc(var(--transcript-composer-hang, 0) * var(--composer-text-inset));
 
-	container-type: inline-size;
-	inline-size: 100%;
-	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
-	margin-inline: auto;
-	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-large);
-	box-sizing: border-box;
+	padding-block: var(--semantic-dimension-space-padding-small);
+}
+
+/* The notices above the field (Elanor's `Notice`): their words select; their buttons don't (Elanor's own rule). */
+.notices {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/*
+ * The field's scrollbar thumb in the spec's colour, an Elanor gap: Elanor's thumb is `border-primary`. Forced colours
+ * keep Elanor's system colour. The thumb is Base UI's, the only child of the scrollbar Elanor marks with
+ * `data-visibility`.
+ */
+@media not (forced-colors: active) {
+	.panel [data-composer-field] [data-visibility] > [data-orientation] {
+		background: var(--semantic-color-background-fill-primary-neutral);
+	}
+}
+
+/*
+ * Keyboard up: a device worked by touch alone with the field focused, its on-screen keyboard up (the same condition as
+ * the keyboard-up rule of `dock.module.css`: CSS names no media query, so each file writes it out). The footer goes,
+ * so the field stands on the keyboard, 6px above it (the panel's padding; the transcript's dock leaves out its room
+ * below the composer then). An Elanor gap: Elanor's Composer keeps its footer with the keyboard up, Max's spec hides
+ * it ("Phone, keyboard up"). The composer's parts' buttons in it stay (`.entry`, pressed while writing); the rest of it
+ * goes, and a footer with nothing left goes whole, the gap above it with it. A press of a control inside the composer
+ * (a part's button, a notice's ×, Retry or action) keeps the focus in the text, so nothing moves under a tap; the
+ * footer comes back at once when the person leaves the field. A tablet with a trackpad or a mouse has a fine pointer:
+ * nothing changes; one with a keyboard alone still reads as touch, and its footer hides too.
+ */
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+	.panel:has([data-composer-field]:focus-within) [data-composer-footer]:not(:has(> .entry)),
+	.panel:has([data-composer-field]:focus-within) [data-composer-footer] > :not(.entry) {
+		display: none;
+	}
 }
 
 .controls {
@@ -25,8 +64,8 @@
 }
 
 /*
- * A quote chip's lead: "Quote:" in a narrow composer (`.panel`), where "Quoted response:" would take half the chip. The
- * long lead stays in the accessibility tree, hidden only visually.
+ * A quote chip's lead: "Quote:" in a narrow composer (the panel, Elanor's container), where "Quoted response:" would
+ * take half the chip. The long lead stays in the accessibility tree, hidden only visually.
  */
 .quoteLeadShort {
 	display: none;
@@ -45,6 +84,59 @@
 	.quoteLeadShort {
 		display: inline;
 	}
+}
+
+/*
+ * The suggestions' popup at most as tall as two full groups on a desktop (`PER_GROUP.desktop` rows each), as Elanor's
+ * Dropdown caps its list at ten rows: ten rows (a line and the item's block padding), two group headings (a line and
+ * their block padding) and the popup's padding (its border included). A heading's line is the popup's `1lh`: the
+ * tokens give `ui-label` and `ui-primary` the same size and line height. Shorter where the window leaves less room
+ * (Base UI's `--available-height`); Elanor's popup scrolls the rest. The scroll padding is the popup's own.
+ */
+.suggestions {
+	--row: calc(1lh + 2 * var(--semantic-dimension-space-control-padding-block-small));
+	--heading: calc(
+		1lh +
+		var(--semantic-dimension-space-padding-medium) +
+		var(--semantic-dimension-space-padding-xx-small)
+	);
+	max-block-size: min(
+		var(--available-height),
+		calc(10 * var(--row) + 2 * var(--heading) + 2 * var(--semantic-dimension-space-padding-x-small))
+	);
+	overscroll-behavior: contain;
+	scroll-padding-block: calc(
+		var(--semantic-dimension-space-padding-x-small) -
+		var(--semantic-dimension-border-width-default)
+	);
+}
+
+/*
+ * A group's first row scrolls its heading into view with it. An Elanor gap: the popup scrolls the highlighted row in
+ * alone (`scrollIntoView`, nearest), so a key up to a group's first row left its heading above the scrolled part; its
+ * Dropdown has this rule, its suggestions not. The heading is Elanor's group label, hidden from assistive technology.
+ */
+.suggestions [role="group"] > [aria-hidden] + [role="option"] {
+	scroll-margin-block-start: var(--heading);
+}
+
+/*
+ * A stale row (not found for what is typed now, so far: its source still searches, or the last list stays until
+ * something is found; never picked) keeps its look until the answer is 300 ms late, then fades as a disabled row
+ * does: a search answering between two keys greys nothing. Elanor marks it `data-stale` (in a list answering an
+ * earlier query) or `data-disabled` (in one answering this query). Its stale look is colours set through custom
+ * properties at once, which no transition delays, so it is taken back here.
+ */
+.suggestion[data-stale] {
+	--semantic-color-text-primary: inherit;
+	--semantic-color-icon-primary: inherit;
+	color: inherit;
+}
+
+.suggestion[data-stale],
+.suggestion[data-disabled] {
+	opacity: var(--semantic-number-opacity-disabled);
+	transition: opacity 0s 300ms;
 }
 
 /* Elanor's item lays out its icon and name; only the icon's size and the hint's look are set here. */
@@ -120,6 +212,42 @@
 	display: flex;
 	align-items: center;
 	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/*
+ * A held upload's size after its name, in a chip label's type, never shrunk: the name gives way first. Not a
+ * `Chip.Label`, as Elanor caps a label before another at half the chip (`chips.tsx` `UploadChipView`).
+ */
+.uploadSize {
+	flex: none;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/*
+ * A failed upload's chip: its texts and icons in the negative hue its fill has (Max's "An upload failed"), an Elanor
+ * gap: Elanor's soft chip tints only its fill.
+ */
+.panel [data-chip-kind][data-upload="failed"],
+.panel [data-chip-kind][data-upload="failed"] * {
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.panel [data-chip-kind][data-upload="failed"] svg {
+	color: var(--semantic-color-icon-on-secondary-fill-negative);
+}
+
+/*
+ * A selected chip in the information hue, its text and icons too, as selected text is (Max's "Chip selected"), an
+ * Elanor gap: Elanor's soft chip tints only its fill. Its place, quieter at rest, takes the same hue. A failed upload
+ * and a mention the agent can't read keep their own hue.
+ */
+.panel [data-chip-id][data-selected] [data-chip-kind]:not([data-upload="failed"], [data-mention-unavailable]),
+.panel [data-chip-id][data-selected] [data-chip-kind]:not([data-upload="failed"], [data-mention-unavailable]) * {
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.panel [data-chip-id][data-selected] [data-chip-kind]:not([data-upload="failed"], [data-mention-unavailable]) svg {
+	color: var(--semantic-color-icon-on-secondary-fill-information);
 }
 
 /* One button of a slot: no box of its own, only where a press is kept from taking the focus. */

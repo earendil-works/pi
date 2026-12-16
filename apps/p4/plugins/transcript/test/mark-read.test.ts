@@ -43,8 +43,8 @@ function mark(target: SessionId, value: EpochMs): Promise<unknown> {
 	return s.n.host.root(
 		async (ctx) => {
 			const marks = await ctx.get(MyMarks, {}, { readyTimeout: 500 });
-			// As a page's `useHeld(MyMarks, {}, [])` answers it: `set` is given by no tick.
-			return markRead({ data: {}, can: {}, plain: marks }, target, value, ctx).then(
+			// `set` as a page reads it from `held.plain`: given by no tick.
+			return markRead(marks, target, value, ctx).then(
 				() => undefined,
 				(failure: unknown) => failure,
 			);

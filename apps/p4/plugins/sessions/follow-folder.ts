@@ -1,11 +1,6 @@
-// The sessions plugin's line in a move's dialog (target §8, "Moving a workspace"; `moveOption`): a session moved to
-// another place works in that place's folder, the location its nearest session defaults there name, when it (its
-// default, or its main conversation) works elsewhere now. Offered only where the mover may make that choice: Configure
-// on the session's agent thing, and the machine usable there to the mover and to the agents (the machine rule, as
-// `Machines` answers it at the destination); on at first. Its step after the move moves the session's default (new
-// top-level conversations) and its main conversation (with the subagents that follow it), each checked by the agent
-// thing as any move. Data only: the page registry's option, read without rendering (`useMoveDrop` asks it before it
-// decides).
+// The sessions plugin's line in a move's dialog (target §8): the moved session works in its new place's default folder.
+// None where the new place's default is a scratch folder (made only for a new session). Offered only where the mover may make that choice (Configure, and the machine rule at the destination); each move it
+// makes is checked by the agent thing as any move. Data only: the move's dialog reads it without rendering.
 
 import {
 	type Context,
@@ -27,7 +22,6 @@ import type { Location } from "@earendil-works/p4/v1/harness";
 import type { MoveOfferArgs, MoveOption } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { moveWork } from "./move-work.ts";
 
 /** The folder option for moves of sessions (see the file's head). */
 export const followFolder: MoveOption = {
@@ -39,7 +33,7 @@ export const followFolder: MoveOption = {
 			nearest(host, workspace, AgentKind.name, context),
 		]);
 		if (defaults === undefined || agent === undefined) return undefined;
-		const location = await held(
+		const choice = await held(
 			host,
 			SessionDefaultsKind.contract,
 			{ workspace: to, thing: defaults },
@@ -47,7 +41,10 @@ export const followFolder: MoveOption = {
 			(ref) => withTicks(ref, "read")?.defaults.value.location ?? null,
 			context,
 		);
-		if (location === null) return undefined;
+		// A scratch folder (`null`: the first choice, one on This device) is made only for a new session: a moved one
+		// keeps its folder.
+		if (choice === null || choice.kind === "scratch") return undefined;
+		const { location } = choice;
 		// Where the session's default and its main conversation work now (the main one's own location, else the default:
 		// a cleared one follows it), both what the step moves; nothing without Configure on them.
 		const now = await held(
@@ -98,7 +95,8 @@ export const followFolder: MoveOption = {
 						}
 						// A's answer of its main conversation (it has one once its row is read).
 						const main = (await until(configured.main, (key) => key !== null, ctx))!;
-						await moveWork(configured, main, location, ctx);
+						// The main conversation's move moves the session's default too (the store's rule).
+						await configured.moveLocation({ conversation: main, location }, ctx);
 					},
 					ctx,
 				),

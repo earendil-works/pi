@@ -1,10 +1,10 @@
-// The session workspace kind on the server (`pi.sessions.session`, target §9): its `making` resolves
-// what the form left out from the nearest session defaults (read as the server; an explicit `null` stays), where the
-// session starts (R41, `start-location.ts`), what must still hold at its commit (the maker's tick on the start machine,
-// a model the new session's agents are offered there), whether it is private, and names the session's agent thing as
-// its fixed thing, made with it in one commit with what was resolved as its input, and the make's name as the
-// session's stand-in when the form asked its first message to name it. A session writes no data of its own (its agent
-// thing's `making` does, and its `made` its maker's recent folder), so it has no `deleted` or `made`.
+// The session workspace kind on the server (`pi.sessions.session`, target §9).
+// Its `making` fills what the form left out from the nearest session defaults (read as the server; an explicit `null`
+// stays) and makes the session's agent thing, its fixed thing, in the same commit. What must still hold is checked at
+// that commit: the maker's tick on the start machine, a model the new session's agents are offered there. A session
+// starting in a scratch folder has it made here, before the commit (`start-location.ts`). A session writes no data of
+// its own (its agent thing's `making` does, and its `made` its maker's recent folder), so it has no
+// `deleted` or `made`.
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { workspaceServer } from "@earendil-works/p4/v1/server";
@@ -16,12 +16,15 @@ import { startLocation } from "./start-location.ts";
 /** Serves the session workspace kind on `host`. */
 export function serveSessionWorkspace(host: FacetHost<P4Principal>): void {
 	workspaceServer(host, SessionWorkspace, {
-		making: async ({ parent, name, input, by }, ctx) => {
+		making: async ({ thing: session, parent, name, input, by }, ctx) => {
 			const defaults = await nearestDefaults(parent, ctx);
 			const shared = input.shared ?? defaults.shared;
 			const opensWith = input.opensWith === undefined ? defaults.opensWith : input.opensWith;
 			const model = input.model === undefined ? defaults.model : input.model;
-			const start = await startLocation({ parent, asked: input.location, preset: defaults.location, by }, ctx);
+			const start = await startLocation(
+				{ parent, session, asked: input.location, preset: defaults.location, by },
+				ctx,
+			);
 			return {
 				// A model must be one a new session's agents there are offered, checked just before the commit.
 				requires: model === null ? start.requires : [...start.requires, modelOfferedCheck(parent, model)],

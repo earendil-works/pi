@@ -22,7 +22,8 @@ struct SafeAreas: Equatable, Encodable {
 
 	/// One native control's rectangle: where, never what.
 	struct Region: Equatable, Encodable {
-		/// What the control is: `window-controls` (the window buttons).
+		/// What the control is: `window-controls` (the window buttons), or a toolbar control's (ToolbarControl.swift):
+		/// `back-forward`, `home`, `pi-switcher`.
 		var id: String
 		var rect: CGRect
 
@@ -56,16 +57,32 @@ struct SafeAreas: Equatable, Encodable {
 
 	private enum Keys: String, CodingKey { case insets, titlebarArea, titlebarAreaInsetRight, regions }
 
-	/// The gap between the window buttons and the titlebar area the page gets.
+	/// The gap between the app's controls in the bar (the window buttons, its toolbar controls) and the titlebar area
+	/// the page gets.
 	static let gap: CGFloat = 8
 
-	/// The safe areas of a viewport of `viewport` whose top bar (`bar`, none while no bar is on screen) holds the
-	/// window buttons (`buttons`, drawn `shown` opaque, from 0 to 1), the page keeping its top bar in the bar's row.
+	/// The region id of the window buttons.
+	static let windowControls = "window-controls"
+
+	/// The edge of the bar the app's controls start from: the left in a left-to-right layout, the right in a
+	/// right-to-left one.
+	enum Leading: Equatable {
+		case left, right
+	}
+
+	/// The safe areas of a viewport of `viewport` whose top bar (`bar`, none while no bar is on screen) holds, from its
+	/// `leading` edge, the window buttons (`buttons`, drawn `shown` opaque, from 0 to 1) and the toolbar's controls
+	/// (`controls`, each toolbar item's rectangle by its region id, in the bar's order), the page keeping its top bar in
+	/// the bar's row.
 	///
-	/// The titlebar area keeps clear of the buttons, on their side (the leading one, the right in a right-to-left
-	/// layout), as far as they are shown: as macOS fades them in over a full-screen window, the page's top bar makes
-	/// room for them in step, as a browser's toolbar does.
-	static func measured(viewport: CGSize, bar: CGRect?, buttons: CGRect?, shown: CGFloat) -> SafeAreas {
+	/// The titlebar area starts after all of them, from the leading edge (told by each one's midpoint, a wide switcher
+	/// would count as the other edge's): after the buttons as far as they are shown (as macOS fades them in over a
+	/// full-screen window, the page's top bar makes room for them in step, as a browser's toolbar does), after each
+	/// toolbar control wholly (a toolbar item, never faded). Each control in the viewport is a region, the buttons first.
+	static func measured(
+		viewport: CGSize, bar: CGRect?, buttons: CGRect?, shown: CGFloat, controls: [Region],
+		leading edge: Leading
+	) -> SafeAreas {
 		var areas = SafeAreas()
 		guard let bar, bar.height > 0 else {
 			// No bar on screen (its view hidden, faded out, or in a window that is not): the whole top edge is the
@@ -77,20 +94,33 @@ struct SafeAreas: Equatable, Encodable {
 		areas.insets.top = bottom.rounded(.up)
 		let top = max(0, bar.minY)
 		let scale = min(max(shown, 0), 1)
-		var leading: CGFloat = 0
-		var trailing: CGFloat = 0
-		if let buttons, buttons.midX < viewport.width / 2 {
-			leading = (buttons.maxX + gap) * scale
-		} else if let buttons {
-			// On the right (Astra, review round 7: else the page got a 1-point area right of them).
-			trailing = (viewport.width - buttons.minX + gap) * scale
+		// How far the controls reach in from the leading edge.
+		var reach: CGFloat = 0
+		let reaching: [(rect: CGRect?, scale: CGFloat)] = [(buttons, scale)] + controls.map { ($0.rect, 1) }
+		for (control, scale) in reaching {
+			guard let control else { continue }
+			let extent =
+				switch edge {
+				case .left: control.maxX
+				case .right: viewport.width - control.minX
+				}
+			reach = max(reach, (extent + gap) * scale)
 		}
+		let (leading, trailing): (CGFloat, CGFloat) =
+			switch edge {
+			case .left: (reach, 0)
+			case .right: (0, reach)
+			}
 		let width = max(0, viewport.width - leading - trailing)
 		areas.titlebarArea = CGRect(x: leading, y: top, width: width, height: bottom - top).quantized
 		areas.titlebarAreaInsetRight = (viewport.width - leading - width).quantized
 		// Only what is inside the viewport: the bar slides in from above it, and the bridge takes no negative lengths.
-		let inside = buttons?.intersection(CGRect(origin: .zero, size: viewport))
-		if let inside, !inside.isNull { areas.regions = [Region(id: "window-controls", rect: inside.quantized)] }
+		let viewportRect = CGRect(origin: .zero, size: viewport)
+		let placed: [(id: String, rect: CGRect?)] = [(windowControls, buttons)] + controls.map { ($0.id, $0.rect) }
+		for (id, control) in placed {
+			guard let inside = control?.intersection(viewportRect), !inside.isNull else { continue }
+			areas.regions.append(Region(id: id, rect: inside.quantized))
+		}
 		return areas
 	}
 

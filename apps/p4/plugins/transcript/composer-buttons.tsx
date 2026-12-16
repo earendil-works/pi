@@ -1,13 +1,19 @@
-// The composer's buttons from `ComposerParts` (target §18): every entry of a slot, in plugin order, beside Send
-// (`controls`) or in the row below the field (`footer`). On a phone at most two show; the rest go into a More menu
-// (its rows 48 px). A button inserts at the caret and gives the focus back through the props it gets. A press on a
-// button keeps the focus in the field, so the caret stays where it was (`keepFocus` around each entry: the field's own
-// controls have Elanor's): the More menu takes no focus either, and a pick in it closes it.
+// The composer's buttons from `ComposerParts` (target §18), beside Send or in the row below the field.
+// On a phone at most two show; the rest go into a More menu. A press on a button keeps the focus in the field, so the
+// caret stays where it was (`keepFocus` around each entry, `keepFocusOnControls` around the composer's notices, whose
+// words still select; the field's own controls have Elanor's): the More menu takes no focus either.
 
-import { Composer, IconButton, Popover } from "@earendil-works/elanor-react";
+import { Composer, IconButton } from "@earendil-works/elanor-react";
 import type { TableItem } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { MoreHorizIcon, useMessages, useNarrowViewport, usePopup, useRegistry } from "@earendil-works/p4/v1/web";
+import {
+	MoreHorizIcon,
+	Popover,
+	useMessages,
+	useNarrowViewport,
+	usePopup,
+	useRegistry,
+} from "@earendil-works/p4/v1/web";
 import { type MouseEvent, useMemo } from "react";
 import type { MessageChip } from "./chips.tsx";
 import styles from "./composer.module.css";
@@ -80,12 +86,22 @@ function keepFocus(event: MouseEvent<HTMLElement>): void {
 	event.preventDefault();
 }
 
+/**
+ * Keeps the focus where it is on a press of a control in the composer's notices (a ×, Retry, an action), as `keepFocus`
+ * does in an entry; a press on their words keeps its default, so they select with the mouse.
+ */
+export function keepFocusOnControls(event: MouseEvent<HTMLElement>): void {
+	// Mouse events target elements, never text nodes.
+	if ((event.target as Element).closest("button, [role='button']") === null) return;
+	event.preventDefault();
+}
+
 /** A phone's More: the buttons that don't fit, in a popover above the field that leaves the focus in the field. */
 function MoreButtons(props: { readonly buttons: readonly ButtonPart[]; readonly button: ComposerButtonProps }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	return (
-		<Popover.Root {...popup}>
+		<Popover.Root popup={popup}>
 			<Popover.Trigger data-composer-more="" render={<IconButton aria-label={t("more")} hierarchy="tertiary" />}>
 				<MoreHorizIcon />
 			</Popover.Trigger>

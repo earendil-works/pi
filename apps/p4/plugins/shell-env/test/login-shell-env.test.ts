@@ -6,17 +6,16 @@
 // traces) and each shell's own and fish's files and folders (each `*.fish` snippet of `conf.d` a file), never Linux's
 // session environment; nushell not run; Windows' registry, the user's over the system's, with `%VAR%` expanded, a user
 // key that failed to read failing the read; and a real `/bin/sh` reading a startup file, one logging its output getting
-// no value, killed when it runs too long, dropped whole (a descendant holding its output stops printing); a real zsh
+// no value (the runner's own limits are `run-program.test.ts`'); a real zsh
 // and bash reading a value from `source <(…)`, watching no pipe; a real bash startup file sending its errors to a file,
 // which gets no expanded value.
 
 import assert from "node:assert/strict";
 import { existsSync, realpathSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { eventually } from "../../../test/until.ts";
 import {
 	loginShellEnv,
 	parseRegistry,
@@ -24,12 +23,11 @@ import {
 	readLoginShell,
 	registryValues,
 	runShell,
-	type ShellOutput,
 	type ShellSetup,
-	shellValues,
 	systemShellSetup,
 	zshSourced,
 } from "../login-shell-env.ts";
+import type { ProgramOutput } from "../run-program.ts";
 import { runCommand } from "./shell-command.ts";
 
 /** One run the stand-in shell saw: its program, arguments and trace prompt. */
@@ -114,16 +112,6 @@ describe("a login shell's read", () => {
 		assert.equal(shell.runs.length, 1, "no version asked");
 		assert.ok(read.kind === "shell" && read.values.get("OPENAI_API_KEY") === "sk-one");
 		assert.ok(read.files.includes("/Users/ann/.bash_profile") && read.files.includes("/Users/ann/.bashrc"));
-	});
-
-	it("reads values alone untraced, whatever the shell: no source trace, no command trace", async () => {
-		for (const path of ["/bin/zsh", "/opt/homebrew/bin/bash"]) {
-			const shell = standIn(() => printed({ OPENAI_API_KEY: "sk-one", OTHER: "x" }));
-			const values = await shellValues(ASKED, mac(path, shell.run));
-			assert.deepEqual([...values], [["OPENAI_API_KEY", "sk-one"]]);
-			assert.deepEqual(shell.runs[0]?.args.slice(0, 3), ["-l", "-i", "-c"], `${path}: no trace option`);
-			assert.equal(shell.runs[0]?.ps4, undefined);
-		}
 	});
 
 	it("watches fish's files, which it doesn't trace, never Linux's session environment: a login shell doesn't read it", async () => {
@@ -247,7 +235,7 @@ describe("Windows' registry", () => {
 	});
 
 	it("fails a read whose user key could not be read: the system's value never stands in for it", async () => {
-		const failures: readonly [string, (args: readonly string[]) => Promise<ShellOutput>][] = [
+		const failures: readonly [string, (args: readonly string[]) => Promise<ProgramOutput>][] = [
 			[
 				"timed out",
 				async () => {
@@ -479,42 +467,5 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 		});
 		assert.ok(read.kind === "shell" && read.values.get("OPENAI_API_KEY") === "sk-in-a-trace");
 		assert.equal((await readFile(join(home, "errors"), "utf8")).includes("sk-in-a-trace"), false, "no trace there");
-	});
-
-	it("drops a shell that ran too long whole: a descendant of another process group holding its output stops printing", async () => {
-		const pidFile = join(home, "pid");
-		const slow = join(home, "slow.sh");
-		// The descendant leaves the shell's process group (the kill misses it) and keeps the output pipe, printing on.
-		await writeFile(
-			slow,
-			`#!/bin/sh\nperl -e 'setpgrp(0, 0); open(my $f, ">", "${pidFile}"); print $f $$; close $f; $| = 1; while (1) { print "x"; select(undef, undef, undef, 0.05) }' &\nsleep 30\n`,
-		);
-		await chmod(slow, 0o755);
-		await assert.rejects(runShell(slow, [], { env: { PATH: process.env.PATH }, cwd: home }), {
-			message: "shell-env: the login shell took too long",
-		});
-		const pid = Number(await readFile(pidFile, "utf8"));
-		// Its pipe destroyed, its next write fails (EPIPE, SIGPIPE): it ends.
-		await eventually(
-			async () => {
-				try {
-					process.kill(pid, 0);
-					return true;
-				} catch {
-					return false;
-				}
-			},
-			(alive) => !alive,
-		);
-	});
-
-	it("kills a shell that runs too long, with a fixed text", async () => {
-		const slow = join(home, "slow.sh");
-		await writeFile(slow, "#!/bin/sh\necho OPENAI_API_KEY=sk-slow\nsleep 30\n");
-		await chmod(slow, 0o755);
-		await assert.rejects(runShell(slow, [], { env: { PATH: process.env.PATH }, cwd: home }), (error: Error) => {
-			assert.equal(error.message, "shell-env: the login shell took too long");
-			return true;
-		});
 	});
 });

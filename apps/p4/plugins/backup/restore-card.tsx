@@ -1,26 +1,23 @@
-// The owner's restore card (`RestoreBackup`), on a new Pi only (`isNew`): where the backup is, a folder on one of the
-// Pi's machines (the settings' `LocationPicker`) or the owner's Radius account (the Pi signed in to it first: the target
-// refuses otherwise, and the card says why); then whose backup, the Pis found there newest first, each by the machine
-// it ran on, when it last backed up (today and yesterday by the time of day) and how many sessions a restore of it
-// takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
-// then Restore (`restore`): the server stages that Pi and restarts into it. Meanwhile the card shows how far the restore
-// is (`restoring`: how many of the sessions are in), that changes made elsewhere meanwhile are not kept, and Cancel
-// (`cancelRestore`). The restore runs on the server whether or not the page stays: its Cancel, a reload of the backup
-// plugin, or the process ending stop it before it is staged. A failed or stopped restore says why above the steps,
-// the Pi still new; a stuck one (its mark couldn't be removed) says so with no steps: the Pi's next start may become
-// the restored Pi. Once staged the
-// card waits for the page's connection to go and come back (`PageConnection`: the server restarted, as the restored
-// Pi) and reloads the page into it. Nothing
-// for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole. A read the card needs that fails
-// (Pi's info, the backup thing's listing or hold) says why on the card, to the owner only. A backup folder is on one of
-// the Pi's machines, so where the backup is also lists the machines connected and adds one (the add sheet narrowed to the
-// environments plugin's `MachineV1`): a folder on a machine skipped in the first start's Machines step needs that
-// machine first, and the card says so, pointing at Add a machine while This device is the only one.
+// The owner's restore card (`RestoreBackup`), on a new Pi only, compact and unpadded (Home's box pads it): where the
+// backup is, whose, then Restore, with the old Pi's recovery key typed when the owner has it (optional, hidden as a
+// credential's field is, with Show; forgotten when the owner leaves the step; a key that opens none of the backup's
+// logins refuses the restore). The Pis found are shown by the machine each ran on, when it last backed up and how many
+// sessions a restore takes: what a person tells two Pis of one machine apart by, where a device id would be a random
+// string.
+//
+// The restore runs on the server whether or not the page stays. A stuck one (its mark couldn't be removed) says so: the
+// Pi's next start may become the restored Pi. Once staged, the card waits for the page's connection to go and come back
+// (the server restarted as the restored Pi) and reloads the page. Nothing once the Pi is in use: a restore replaces the
+// Pi whole.
+//
+// A backup folder is on one of the Pi's machines, so the card also lists and adds machines: a folder on a machine
+// skipped in the first start's Machines step needs that machine first.
 
-import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Button, Card, Heading, Input, Stack, Text } from "@earendil-works/elanor-react";
+import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	type Access,
 	AddThing,
@@ -28,6 +25,7 @@ import {
 	type Held,
 	PageConnection,
 	RowList,
+	RowNote,
 	useAction,
 	useMe,
 	useMessages,
@@ -40,9 +38,10 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type BackupId, BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import styles from "./restore-card.module.css";
 
 /** The card, for Pi's owner; nothing for anyone else or while Pi loads, why when its read failed. */
 export function RestoreCard() {
@@ -65,15 +64,15 @@ export function RestoreCard() {
 }
 
 /** The card saying why a read it needs failed (`error`). */
-function Failed({ error }: { readonly error: unknown }) {
+function Failed({ error }: { readonly error: string }) {
 	const { t } = useMessages(messages);
 	return (
-		<Card data-backup-restore="">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
+		<Card padded={false} data-backup-restore="">
+			<Stack gap="small">
+				<Heading level={3} size={4}>
 					{t("restoreTitle")}
 				</Heading>
-				<ErrorLine failure={error} />
+				<ErrorLine text={error} />
 			</Stack>
 		</Card>
 	);
@@ -92,7 +91,7 @@ function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
 	const listed = useThings(pi, { kind: BackupKind });
 	switch (listed.kind) {
 		case "loading":
-		case "denied":
+		case "unavailable":
 			return null;
 		case "failed":
 			return <Failed error={listed.error} />;
@@ -132,71 +131,137 @@ function Steps({
 	const action = useAction(held);
 	// The restore's own call: a refusal after it began is `restoring`'s (failed, with why), one before it is this one's.
 	const restoring = useAction(held);
-	const { run } = action;
+	// The looks for backups: a place picked while the last look is out looks too (`overlap`), the earlier one aborted
+	// and its answer, refusal or pending dropped: only the latest pick's backups are offered.
+	const looking = useAction(held);
+	const latestLook = useRef<AbortController | undefined>(undefined);
+	const { overlap } = action;
 	const [isNew, setIsNew] = useState<boolean>();
-	const [step, setStep] = useState<Step>({ kind: "where" });
+	const [step, setStepTo] = useState<Step>({ kind: "where" });
+	// The old Pi's recovery key, typed before Restore (empty: none), hidden unless shown, as a credential's field is.
+	const [key, setKey] = useState("");
+	const [keyShown, setKeyShown] = useState(false);
+	// Leaving the step (Back, another target) forgets the key typed there.
+	const setStep = (next: Step) => {
+		setKey("");
+		setKeyShown(false);
+		setStepTo(next);
+	};
 	// Asked once per grant: whether the Pi is new does not change while the card shows (a session made elsewhere is
-	// caught by `restore`, which asks again).
+	// caught by `restore`, which asks again). A read, not a press: one asked again while the last is out (a new grant,
+	// StrictMode's replayed effect) overlaps it (`run` would answer busy), the earlier one aborted at its effect's
+	// cleanup, as the looks are: its call ends at once, before the later one's answer, and its refusal is dropped, so
+	// only the latest read is shown.
 	useEffect(() => {
 		if (manage === undefined) return;
-		void run((ctx) => manage.isNew({}, ctx)).then((asked) => {
-			if (asked.kind === "done") setIsNew(asked.value);
+		const asking = new AbortController();
+		void overlap(async (ctx) => {
+			try {
+				return await manage.isNew({}, withAbortSignal(asking.signal, ctx));
+			} catch (error) {
+				// Overtaken by a later read (aborted: its call ends at once): its refusal is no one's to read, and it
+				// answers `undefined` (no answer), which sets nothing below.
+				if (asking.signal.aborted) return undefined;
+				throw error;
+			}
+		}).then((asked) => {
+			// `undefined`: the read was overtaken (above).
+			if (asked.kind === "done" && asked.value !== undefined) setIsNew(asked.value);
 		});
-	}, [manage, run]);
+		return () => asking.abort();
+	}, [manage, overlap]);
 	if (manage === undefined || isNew !== true) return null;
-	if (progress.kind === "pulling")
-		return <Pulling done={progress.done} held={held} manage={manage} total={progress.total} />;
+	if (progress.kind === "pulling") return <Pulling done={progress.done} manage={manage} total={progress.total} />;
 	if (progress.kind === "staged") return <Restored />;
 	if (progress.kind === "stuck") return <Stuck problem={progress.problem} />;
 	const look = async (target: TargetChoice) => {
-		const found = await action.run((ctx) => manage.backupsIn(target, ctx));
-		if (found.kind === "done") setStep({ kind: "whose", target, backups: found.value });
+		latestLook.current?.abort();
+		const mine = new AbortController();
+		latestLook.current = mine;
+		const found = await looking.overlap(async (ctx) => {
+			try {
+				return await manage.backupsIn(target, withAbortSignal(mine.signal, ctx));
+			} catch (error) {
+				// Overtaken by a later pick (aborted: its call ends at once): its refusal is no one's to read.
+				if (latestLook.current !== mine) return [];
+				throw error;
+			}
+		});
+		// Only the latest pick's answer is offered.
+		if (found.kind === "done" && latestLook.current === mine)
+			setStep({ kind: "whose", target, backups: found.value });
 	};
 	const fromFolder = (location: Location) =>
 		look({ type: "folder", settings: { machine: location.machine, path: location.folder } });
 	const restore = (target: TargetChoice, device: string) =>
-		restoring.run((ctx) => manage.restore({ target, device }, ctx));
+		restoring.run((ctx) =>
+			manage.restore({ target, device, ...(key.trim() === "" ? {} : { key: key.trim() }) }, ctx),
+		);
 	return (
-		<Card data-backup-restore="">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
-					{t("restoreTitle")}
-				</Heading>
+		<Card padded={false} data-backup-restore="">
+			<Stack align="stretch" gap="small">
 				{progress.kind === "failed" ? <ErrorLine text={problemText(progress.problem)} /> : null}
 				{step.kind === "where" ? (
 					<>
-						<Text>{t("restoreWhy")}</Text>
-						<RestoreMachines pi={pi} />
-						<Stack align="start" direction="row" gap="small">
-							<LocationPicker
-								empty={messages.message("restoreFolder")}
-								look="pill"
-								onChange={fromFolder}
-								value={null}
-								workspace={pi}
-							/>
-							<Button
-								data-backup-restore-radius=""
-								disabled={action.pending}
-								onClick={() => look({ type: "radius", settings: {} })}
-							>
-								{t("radius")}
-							</Button>
+						{/* One line, its words then where the backup is, wrapping under each other where the card is narrow. */}
+						<Stack align="center" direction="row" gap="auto" wrap="wrap">
+							<Text>{t("restoreWhy")}</Text>
+							<Stack align="center" className={styles.actions} direction="row" gap="small">
+								<LocationPicker
+									empty={messages.message("restoreFolder")}
+									look="pill"
+									onChange={fromFolder}
+									value={null}
+									workspace={pi}
+								/>
+								<RadiusButton
+									onClick={() => look({ type: "radius", settings: {} })}
+									pending={looking.pending}
+									pi={pi}
+								/>
+							</Stack>
 						</Stack>
+						<RestoreMachines pi={pi} />
 					</>
 				) : step.backups.length === 0 ? (
-					<>
+					<Stack align="center" direction="row" gap="auto" wrap="wrap">
 						<Text data-backup-restore-none="">{t("restoreNone")}</Text>
-						<Button onClick={() => setStep({ kind: "where" })}>{t("restoreBack")}</Button>
-					</>
+						<Button density="compact" hierarchy="secondary" onClick={() => setStep({ kind: "where" })}>
+							{t("restoreBack")}
+						</Button>
+					</Stack>
 				) : (
 					<>
 						<Text>{t("restoreWhose")}</Text>
-						<Stack align="start" gap="small">
+						<Stack align="center" direction="row" gap="small">
+							<Input
+								aria-label={t("restoreKey")}
+								autoComplete="off"
+								data-backup-restore-key=""
+								onChange={(event) => setKey(event.currentTarget.value)}
+								placeholder={t("restoreKey")}
+								spellCheck={false}
+								type={keyShown ? "text" : "password"}
+								value={key}
+							/>
+							<Button
+								data-backup-restore-key-show=""
+								density="compact"
+								hierarchy="tertiary"
+								onClick={() => setKeyShown(!keyShown)}
+								type="button"
+							>
+								{keyShown ? t("restoreKeyHide") : t("restoreKeyShow")}
+							</Button>
+						</Stack>
+						<RowNote>{t("restoreKeyNote")}</RowNote>
+						<Stack align="end" gap="small">
 							{step.backups.map(({ device, name, backedUpAt, sessions }) => (
 								<Button
 									data-backup-restore-device={device}
-									disabled={action.pending || restoring.pending}
+									density="compact"
+									disabled={looking.pending || restoring.pending}
+									hierarchy="secondary"
 									key={device}
 									onClick={() => restore(step.target, device)}
 								>
@@ -209,11 +274,13 @@ function Steps({
 									)}
 								</Button>
 							))}
-							<Button onClick={() => setStep({ kind: "where" })}>{t("restoreBack")}</Button>
+							<Button density="compact" hierarchy="tertiary" onClick={() => setStep({ kind: "where" })}>
+								{t("restoreBack")}
+							</Button>
 						</Stack>
 					</>
 				)}
-				<ErrorLine text={action.error} />
+				<ErrorLine text={action.error ?? looking.error} />
 				{progress.kind === "failed" ? null : <ErrorLine text={restoring.error} />}
 			</Stack>
 		</Card>
@@ -224,20 +291,18 @@ function Steps({
 function Pulling({
 	done,
 	total,
-	held,
 	manage,
 }: {
 	readonly done: number;
 	readonly total: number;
-	readonly held: Held<typeof BackupKind.contract, typeof RESTORING>;
 	readonly manage: Access<typeof BackupKind.contract, "manage">;
 }) {
 	const { t } = useMessages(messages);
-	const cancelling = useAction(held);
+	const cancelling = useAction(manage);
 	return (
-		<Card data-backup-restore="pulling">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
+		<Card padded={false} data-backup-restore="pulling">
+			<Stack gap="small">
+				<Heading level={3} size={4}>
 					{t("restoreTitle")}
 				</Heading>
 				<Text data-backup-restore-progress="">{t("restorePulling", done, total)}</Text>
@@ -266,9 +331,9 @@ function Stuck({ problem }: { readonly problem: Problem }) {
 	const { t } = useMessages(messages);
 	const problemText = useProblemText();
 	return (
-		<Card data-backup-restore="stuck">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
+		<Card padded={false} data-backup-restore="stuck">
+			<Stack gap="small">
+				<Heading level={3} size={4}>
 					{t("restoreTitle")}
 				</Heading>
 				<ErrorLine text={problemText(problem)} />
@@ -288,14 +353,45 @@ function useProblemText(): (problem: Problem) => string {
 function Restored() {
 	const { t } = useMessages(messages);
 	return (
-		<Card data-backup-restore="staged">
-			<Stack gap="medium">
-				<Heading level={2} size={4}>
+		<Card padded={false} data-backup-restore="staged">
+			<Stack gap="small">
+				<Heading level={3} size={4}>
 					{t("restoreTitle")}
 				</Heading>
 				<ReloadWhenBack />
 			</Stack>
 		</Card>
+	);
+}
+
+/** What the Radius button reads of the Radius thing: its sign-in. */
+const ACCOUNT = ["account"] as const;
+
+/** Restore from Radius, once Pi `pi` is signed in to Radius; nothing before (nor while the Radius plugin is off). */
+function RadiusButton({
+	pi,
+	pending,
+	onClick,
+}: {
+	readonly pi: WorkspaceId;
+	readonly pending: boolean;
+	readonly onClick: () => void;
+}) {
+	const { t } = useMessages(messages);
+	const listed = useThings(pi, { kind: RadiusAccount });
+	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
+	const hold = useThing(RadiusAccount, pi, row === undefined ? undefined : idOf(RadiusAccount, row), ACCOUNT);
+	if (hold.kind !== "ready" || hold.held.data.account.status !== "signedIn") return null;
+	return (
+		<Button
+			data-backup-restore-radius=""
+			density="compact"
+			disabled={pending}
+			hierarchy="secondary"
+			onClick={onClick}
+		>
+			{t("radius")}
+		</Button>
 	);
 }
 

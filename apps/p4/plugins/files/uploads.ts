@@ -1,21 +1,16 @@
-// The Files pane's uploads (`useUploads`), into any folder of one machine: each file has its own abort from its
-// selection on. First its name is checked in its folder (its last component not followed): confirmed absent and no
-// other upload of the pane's checking or sending that name, it is sent at once; there already (a link too), or another
-// upload of the name under way (two picks of one name, or one dropped while the first is sent), it asks first (Replace
-// or Cancel); a failed check shows the failure. Then its bytes go through `sendFile` (`send.ts`, the one seam an upload
-// engine plugs in at). One name in one folder has one upload under way at a time: a Replace while another of its name
-// is under way waits (shown as checking) until that one settled, then sends, so the later choice lands last. Cancel at
-// any step ends it, and every step after an await checks it, so a cancelled upload never lands; the pane's end cancels
-// every upload under way, as Cancel does (nothing would show it or its failure). A landing needs nothing more here: the
-// server reads the folder's listings again (`FolderListing`); a failure stays until dismissed (Cancel) or tried again
-// (Retry: from the name's check).
+// The Files pane's uploads (`useUploads`), into any folder of one machine.
+// A name there already, or with another upload of it under way, asks first (Replace or Cancel). One name in one folder
+// has one upload under way at a time: a Replace waits until the other settled, so the later choice lands last. Every
+// step after an await checks Cancel, so a cancelled upload never lands; the pane's end cancels every upload under way
+// (nothing would show it or its failure). A landing needs nothing more here: the server reads the folder's listings
+// again.
 
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/p4/v1";
-import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
+import { withAbortSignal } from "@earendil-works/p4/v1";
+import { useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FilesAccess } from "./machine-files.ts";
 import { messages } from "./messages.ts";
-import { SendFailed, sendFile } from "./send.ts";
+import { LANDED, sendFile } from "./send.ts";
 
 /** One file's upload: its card's place (its folder) and words, the same object while it is under way. */
 export type Upload = {
@@ -60,7 +55,9 @@ const CHECKING: UploadState = { kind: "checking" };
 /** The uploads of machine `files` (see the file's head). */
 export function useUploads(files: FilesAccess): Uploads {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
+	// Each step's call: its refusal in the reader's words; the uploads keep their own state per upload, and several go
+	// at once (`overlap`).
+	const { overlap } = useAction(files);
 	const [uploads, setUploads] = useState<readonly Upload[]>([]);
 	const [states, setStates] = useState<ReadonlyMap<number, UploadState>>(new Map());
 	// The uploads by id: what Replace sends, Retry starts again and Cancel aborts.
@@ -87,31 +84,26 @@ export function useUploads(files: FilesAccess): Uploads {
 			return left;
 		});
 	}, []);
-	const failed = useCallback(
-		(error: unknown) => {
-			if (!(error instanceof SendFailed)) return errorText(error);
-			return t(error.status === 403 ? "uploadRefused" : "uploadFailed");
-		},
-		[t, errorText],
-	);
 	const send = useCallback(
 		async (id: number, { file, folder, cancelled }: Job) => {
 			const { signal } = cancelled;
 			update(id, { kind: "sending", sent: 0 });
-			try {
-				await sendFile(
+			const sent = await overlap((ctx) =>
+				sendFile(
 					file,
 					{ files, folder, name: file.name },
 					(sent) => update(id, { kind: "sending", sent }),
 					signal,
-				);
-				if (signal.aborted) return;
-				update(id, undefined);
-			} catch (error) {
-				if (!signal.aborted) update(id, { kind: "failed", error: failed(error) });
-			}
+					ctx,
+				),
+			);
+			if (signal.aborted) return;
+			if (sent.kind === "failed") update(id, { kind: "failed", error: sent.error });
+			else if (sent.value !== LANDED)
+				update(id, { kind: "failed", error: t(sent.value === 403 ? "uploadRefused" : "uploadFailed") });
+			else update(id, undefined);
 		},
-		[files, update, failed],
+		[files, update, overlap, t],
 	);
 	const check = useCallback(
 		async (id: number, job: Job) => {
@@ -123,18 +115,16 @@ export function useUploads(files: FilesAccess): Uploads {
 				return;
 			}
 			update(id, CHECKING);
-			try {
-				const ctx = withAbortSignal(signal, BACKGROUND_CONTEXT);
-				const found = await files.entry({ folder: job.folder, name: job.file.name }, ctx);
-				if (signal.aborted) return;
-				// Only a confirmed absence sends without asking.
-				if (found.kind === "absent") await send(id, job);
-				else update(id, { kind: "asking" });
-			} catch (error) {
-				if (!signal.aborted) update(id, { kind: "failed", error: errorText(error) });
-			}
+			const found = await overlap((ctx) =>
+				files.entry({ folder: job.folder, name: job.file.name }, withAbortSignal(signal, ctx)),
+			);
+			if (signal.aborted) return;
+			// Only a confirmed absence sends without asking.
+			if (found.kind === "failed") update(id, { kind: "failed", error: found.error });
+			else if (found.value.kind === "absent") await send(id, job);
+			else update(id, { kind: "asking" });
 		},
-		[files, send, update, errorText],
+		[files, send, update, overlap],
 	);
 	const start = useCallback(
 		(picked: readonly File[], folder: string) => {

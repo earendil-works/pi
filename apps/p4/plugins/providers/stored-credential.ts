@@ -1,12 +1,10 @@
-// A pi-ai credential stored in Secrets under a thing and selected by a row of its owner's store (a model provider's in
-// this plugin's store; any plugin's credential of its own), and one request's auth from it (`authorizeStored`),
-// refreshed when it expired. The owner gives one transactional step on its row (`CredentialRow.step`); the rules on it
-// live here: a change counts only while the row still selects the token it was made for (`settleStored`). A provider
-// may refuse its old refresh token after rotating it, so a refresh runs under the row's lease (`holder`: the server
-// host's incarnation), which serializes refreshes across the owner's reloads: a lease of a host that is gone holds
-// nothing; one of the host still running is waited for, never taken. A refresh writes the rotated credential at its
-// leased token before it releases the lease, through a reference that outlives the caller and the owner's object; its
-// metadata and the release count only while the row still selects that token. A credential that needed sign-in again is
+// A pi-ai credential in Secrets selected by its owner's store row, and one request's auth from it (`authorizeStored`).
+// A change counts only while the row still selects the token it was made for. A provider may refuse its old refresh
+// token after rotating it, so a refresh runs under the row's lease (the server host's incarnation), which serializes
+// refreshes across the owner's reloads: a lease of a host that is gone holds nothing; one of the host still running is
+// waited for, never taken. A refresh writes the rotated credential at its leased token before it releases the lease,
+// through a reference that outlives the caller and the owner's object; its metadata and the release count only while
+// the row still selects that token. A credential that needed sign-in again is
 // refused at once for a while (`cooling`): pi-ai reports a refresh refusal and a network failure alike. Only the server
 // resolves credentials; nothing a provider threw is logged but pi-ai's error codes.
 
@@ -70,13 +68,15 @@ export const RELEASED = { holder: "" } as const;
  * One request's auth from `stored`, the credential its owner's row selects now: refreshed when it expired, under the
  * row's lease (`row`, the owner's writes). Throws `pi.providers.sign-in-again` while it needs a sign-in again (a
  * refresh refused, a credential unusable or refused by pi-ai, cooling), `pi.providers.auth-failed` for any other
- * failure (logged by pi-ai's error code only). The owner runs one at a time per credential.
+ * failure (logged by pi-ai's error code only). The owner runs one at a time per credential. The caller waits within
+ * `signal` (the request's budget), never longer.
  */
 export async function authorizeStored(
 	stored: StoredCredential,
 	pi: Provider,
 	row: CredentialRow,
 	ctx: Ctx<P4Principal>,
+	signal?: AbortSignal,
 ): Promise<RequestAuth> {
 	if (cooling(stored.failedAt)) throw needsSignIn(stored.thing);
 	const authorization: Authorization = { needsSignIn: false };
@@ -87,8 +87,11 @@ export async function authorizeStored(
 	models.setProvider(pi);
 	let result: AuthResult | undefined;
 	try {
-		result = await models.getAuth(pi.id);
+		// The caller waits within `signal`; an OAuth rotation under way goes on and is saved without it (pi-ai's own rule).
+		result = await models.getAuth(pi.id, signal === undefined ? undefined : { signal });
 	} catch (error) {
+		// The request's budget ended: its own refusal, no failure of the credential.
+		signal?.throwIfAborted();
 		reportError(`providers: ${stored.thing}: its request auth failed`, nameOf(error), ctx);
 		if (authorization.needsSignIn) throw needsSignIn(stored.thing);
 		// pi-ai's OAuth refusal outside a refresh (its `toAuth` refusing a credential, one of another Radius gateway,
@@ -146,7 +149,7 @@ type Authorization = { needsSignIn: boolean };
  * No ambient credentials: a stored credential resolves only what it stored, never the server's environment variables or
  * files (the Pi's own keys become model providers of their own).
  */
-const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
+export const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
 
 /** Bounds waiting for an existing refresh and sets how often the waiter checks. */
 const WAIT_MS = 60_000;
@@ -158,7 +161,7 @@ function credentialsOf(
 	pi: Provider,
 	row: CredentialRow,
 	authorization: Authorization,
-	context: Context,
+	context: Ctx<P4Principal>,
 ): CredentialStore {
 	const { thing, token } = selected;
 	return {
@@ -196,7 +199,7 @@ function credentialsOf(
 				}
 				result = next ?? current;
 				if (next !== undefined) {
-					const models = rotatedModels(thing, pi, next, context);
+					const models = await rotatedModels(thing, pi, next, row, context);
 					// The caller or the owner's object may be gone. Save a rotated refresh token before releasing its lease.
 					await replaceCredential(row.host, leased.row, next);
 					change = {
@@ -328,20 +331,33 @@ function encodeCredential(credential: Credential): Uint8Array {
 	return Buffer.from(text, "utf8");
 }
 
-/** The ids of the models `credential`'s account has among `pi`'s (`null`: the provider says all of them). */
-export function modelsOf(pi: Provider, credential: Credential): ModelId[] | null {
+/**
+ * The ids of the models `credential`'s account has among `models` (its provider's live catalog, read only when `pi`
+ * cuts: `null` when the provider says all of them).
+ */
+export async function modelsOf(
+	pi: Provider,
+	credential: Credential,
+	models: () => Promise<readonly Model<Api>[]>,
+): Promise<ModelId[] | null> {
 	if (pi.filterModels === undefined) return null;
 	// pi-ai's model ids, each a model of this provider's: the ids are made here.
-	return pi.filterModels(pi.getModels() as readonly Model<Api>[], credential).map(({ id }) => id as ModelId);
+	return pi.filterModels(await models(), credential).map(({ id }) => id as ModelId);
 }
 
-/** The models of `thing`'s account after rotation. A failed cut leaves the known model list alone. */
-function rotatedModels(thing: ThingId, pi: Provider, next: Credential, context: Context): ModelId[] | null | undefined {
+/** The models of `thing`'s account after rotation, cut from `row`'s. A failed cut leaves the known model list alone. */
+async function rotatedModels(
+	thing: ThingId,
+	pi: Provider,
+	next: Credential,
+	row: CredentialRow,
+	ctx: Ctx<P4Principal>,
+): Promise<ModelId[] | null | undefined> {
 	try {
-		return modelsOf(pi, next);
+		return await modelsOf(pi, next, () => row.models(ctx));
 	} catch {
 		// Nothing of the thrown value: a provider's (its name, its text) may carry anything, or throw itself.
-		reportError(`providers: ${thing}: its models`, "its provider could not tell them", context);
+		reportError(`providers: ${thing}: its models`, "its provider could not tell them", ctx);
 		return undefined;
 	}
 }
@@ -398,8 +414,20 @@ export function nameOf(error: unknown): string {
 	return "an error";
 }
 
+/**
+ * A provider's answer `text` as a log or an error may show it: without `key` (the credential's secret sent with the
+ * request; `""`: none, whole), and without the value of any `Bearer …` or `authorization` field it echoed, also one cut
+ * off inside the secret (pi-ai truncates an answer's body). A bare key echoed elsewhere and cut off by that truncation
+ * is not caught.
+ */
+export function redactedAnswer(text: string, key: string): string {
+	return (key === "" ? text : text.replaceAll(key, "[redacted]"))
+		.replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+		.replace(/(authorization"?\s*[:=]\s*"?)(?!Bearer \[redacted\])[^\s",}]+/gi, "$1[redacted]");
+}
+
 /** pi-ai's request auth as the contract carries it: absent fields left out. */
-function requestAuth({ auth, env, source }: AuthResult): RequestAuth {
+export function requestAuth({ auth, env, source }: AuthResult): RequestAuth {
 	return {
 		auth: {
 			...(auth.apiKey === undefined ? {} : { apiKey: auth.apiKey }),

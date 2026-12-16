@@ -1,8 +1,7 @@
-// The stores of the prompt plugin's kinds with a user and a project switch (`SkillsStore`, `pi.prompt.skills-store`;
-// `TemplatesStore`, `pi.prompt.templates-store`), and both kinds served over them (`serveSwitchesKinds`, each kind by
-// the one `serveSwitchesKind`): each thing's switches, one keyed document per thing (the key is the thing's id), all
-// on until first written. Never listed, sorted or searched, so a document, not a table: read by key, loaded while held,
-// a write one stored change. A store checks no caller (the things layer admits). Server only.
+// The stores of the prompt plugin's kinds with a user and a project switch (skills, templates), and both kinds served.
+// Each thing's switches are one document keyed by the thing's id, all on until first written. Never listed, sorted or
+// searched, so a document, not a table. A store checks no caller (the things layer admits); each write passes the
+// lock check in its commit (the files may lock Pi's switches, `switches-policy.ts`). Server only.
 
 import {
 	type Ctx,
@@ -17,18 +16,21 @@ import {
 	type StringSchema,
 	type ThingKind,
 } from "@earendil-works/p4/v1";
-import { thingServer } from "@earendil-works/p4/v1/server";
+import { checkLocks, policySnapshot, thingServer } from "@earendil-works/p4/v1/server";
 import {
+	SKILLS_SWITCHES,
 	SkillsId,
 	SkillsKind,
 	SkillsSwitches,
 	SomeSkillsSwitches,
 	SomeTemplatesSwitches,
+	TEMPLATES_SWITCHES,
 	TemplatesId,
 	TemplatesKind,
 	TemplatesSwitches,
 } from "./contract.ts";
 import { promptPlugin } from "./plugin.ts";
+import { setSwitches, switchesPolicy } from "./switches-policy.ts";
 
 /**
  * The store of the switches of one kind's things (`Id`: its things' ids), by the kind's short name (the document's;
@@ -45,7 +47,7 @@ function switchesStore<Id extends string>(
 		version: 1,
 		keyed: true,
 		persist: true,
-		initial: () => ({ user: true, project: true }),
+		initial: () => ALL_ON,
 		// Two booleans: each write stores the whole value as a new base, so only the latest is kept and a load replays
 		// nothing.
 		checkpointWhen: () => true,
@@ -68,6 +70,9 @@ function switchesStore<Id extends string>(
 	return { documents, Store };
 }
 
+/** The switches of a thing never written: all on. */
+const ALL_ON = { user: true, project: true };
+
 /** A store of switches (see the file's head), its things' ids `Id`. */
 type SwitchesStore<Id extends string> = ReturnType<typeof switchesStore<Id>>;
 
@@ -82,8 +87,8 @@ export const TemplatesStore = templates.Store;
 
 /** Serves the skills kind and the prompt templates kind, each over its store, and the stores. */
 export function serveSwitchesKinds(host: FacetHost<P4Principal>): void {
-	serveSwitchesKind(host, SkillsKind, skills);
-	serveSwitchesKind(host, TemplatesKind, templates);
+	serveSwitchesKind(host, SkillsKind, skills, SKILLS_SWITCHES);
+	serveSwitchesKind(host, TemplatesKind, templates, TEMPLATES_SWITCHES);
 }
 
 /**
@@ -94,22 +99,19 @@ function serveSwitchesKind<C extends (typeof SkillsKind | typeof TemplatesKind)[
 	host: FacetHost<P4Principal>,
 	Kind: ThingKind<C, Static<typeof SomeSkillsSwitches>, undefined>,
 	{ documents, Store }: SwitchesStore<IdOf<typeof Kind>>,
+	fields: typeof SKILLS_SWITCHES | typeof TEMPLATES_SWITCHES,
 ): void {
 	host.serve(Store, (_params, self) => {
 		const switches = self.document(documents);
+		const policy = policySnapshot(self);
 		return {
 			switches,
-			set: async ({ thing, switches: given }, ctx) => {
-				await switches.change(
-					thing,
-					(draft) => {
-						if (given.user !== undefined) draft.user = given.user;
-						if (given.project !== undefined) draft.project = given.project;
-					},
-					ctx,
-				);
-				return null;
-			},
+			set: ({ thing, switches: given }, ctx) =>
+				self.tx(async (tx) => {
+					const changes = setSwitches(await tx.draft(switches, thing), given);
+					tx.check(() => checkLocks(policy, Kind.name, thing, changes));
+					return null;
+				}, ctx),
 			clear: async ({ thing }, ctx) => {
 				await switches.retire(thing, ctx);
 				return null;
@@ -137,5 +139,10 @@ function serveSwitchesKind<C extends (typeof SkillsKind | typeof TemplatesKind)[
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(Store, {})).clear({ thing }, ctx);
 		},
+		policy: switchesPolicy(
+			fields,
+			async (thing, ctx) => (await (await ctx.get(Store, {})).switches.get(thing, ctx)) ?? ALL_ON,
+			async (thing, switches, ctx) => (await ctx.get(Store, {})).set({ thing, switches }, ctx),
+		),
 	});
 }

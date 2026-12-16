@@ -7,7 +7,9 @@
 //   does not name; a known kind that does not fit is ignored and reported. Objects are closed, down to a control's
 //   box; a Bool or a text is no number; lengths of texts are counted in code points.
 // - The app's messages carry the bridge's version: its `hello` with its values, numbered, and the capabilities it
-//   speaks (`pointer`, `signIn`); a change of the values as `values`; the pointer in the titlebar area as `pointer`.
+//   speaks (`pointer`, `signIn`, `fileDrag`); a change of the values as `values`; the pointer in the titlebar area as
+//   `pointer`; for a drag of files out of the page (FileDrag.swift), the ask for a file's address (`download`), and
+//   where the page's own drag the app carries is over the page (`over`) and was dropped on it (`drop`).
 // - Numbers from JSON are read once (`HostBridgeWire.number`), here and for the command channel's answers
 //   (CommandChannel.swift).
 
@@ -78,11 +80,25 @@ enum PageMessage: Equatable {
 	/// At the point of the app's pointer numbered `ask`, the page has the control whose box is `control`, or none; with
 	/// the values numbered `sequence`.
 	case pointer(sequence: Int, ask: Int, control: CGRect?)
-	/// The page's route (the capability `route`, which the app does not speak: read as the spec has it, then dropped).
+	/// The page's route (the capability `route`): its history entry changed, or a new `hello` was answered. The app
+	/// reads it as the page's history moving (Back and Forward), not for the route itself, which it reads from WebKit.
 	case route
 	/// The page has no sign-in (the capability `signIn`), in answer to the app's `hello` numbered `sequence`: its
 	/// `ready` after it does not uncover it.
 	case signedOut(sequence: Int)
+	/// The drag starting in the document carries `files` (the capability `fileDrag`).
+	case drag(files: [DraggedFile])
+	/// The page's answer to the app's `download` numbered `ask`: the file's single-use download address, or none (the
+	/// capability `fileDrag`).
+	case download(ask: Int, url: String?)
+}
+
+/// A file a drag out of the page carries: its id within the drag, and the name the app writes it as.
+struct DraggedFile: Equatable {
+	/// The file's id within its drag: the page's, opaque to the app.
+	let file: String
+	/// The name the app writes the file as: 1 to 255 code points, no `/` or NUL, never `.` or `..`.
+	let name: String
 }
 
 /// How the app takes what the page posted (ERNDL-1474, section 8): a message, or nothing, quietly or reported.
@@ -140,6 +156,10 @@ extension PageMessage {
 				return .report("signedOut: no sequence")
 			}
 			return .message(.signedOut(sequence: sequence))
+		case "drag":
+			return drag(message)
+		case "download":
+			return download(message)
 		default:
 			return route(message)
 		}
@@ -154,7 +174,47 @@ extension PageMessage {
 		"pointer": ["kind", "version", "sequence", "ask", "control"],
 		"route": ["kind", "version", "key", "title", "entry"],
 		"signedOut": ["kind", "version", "sequence"],
+		"drag": ["kind", "version", "files"],
+		"download": ["kind", "version", "ask", "url"],
 	]
+
+	/// The most files one drag offers the app.
+	static let dragFilesMax = 100
+
+	/// The longest download address the page answers, in code points.
+	static let urlMax = 8_192
+
+	/// A drag's files: 1 to 100, each a closed object of an id of 1 to 64 code points and a name the app can write.
+	private static func drag(_ message: [String: Any]) -> PageReading {
+		guard let files = message["files"] as? [Any], (1...dragFilesMax).contains(files.count) else {
+			return .report("drag: no files, or more than \(dragFilesMax)")
+		}
+		var read: [DraggedFile] = []
+		for value in files {
+			guard let file = value as? [String: Any], Set(file.keys) == ["file", "name"],
+				let id = file["file"] as? String, (1...64).contains(id.unicodeScalars.count),
+				let name = file["name"] as? String, isFileName(name)
+			else { return .report("drag: a file without an id or a name the app can write") }
+			read.append(DraggedFile(file: id, name: name))
+		}
+		return .message(.drag(files: read))
+	}
+
+	/// Whether `name` is one the app writes a file as: 1 to 255 code points, no `/` or NUL, never `.` or `..`.
+	static func isFileName(_ name: String) -> Bool {
+		(1...255).contains(name.unicodeScalars.count) && name != "." && name != ".."
+			&& !name.unicodeScalars.contains { $0 == "/" || $0 == "\u{0}" }
+	}
+
+	/// A download address: a text of 1 to 8,192 code points, or none.
+	private static func download(_ message: [String: Any]) -> PageReading {
+		guard let ask = HostBridgeWire.sequence(message["ask"]) else { return .report("download: no ask") }
+		if message["url"] is NSNull { return .message(.download(ask: ask, url: nil)) }
+		guard let url = message["url"] as? String, (1...urlMax).contains(url.unicodeScalars.count) else {
+			return .report("download: no url")
+		}
+		return .message(.download(ask: ask, url: url))
+	}
 
 	private static func pointer(_ message: [String: Any]) -> PageReading {
 		guard let sequence = HostBridgeWire.sequence(message["sequence"]),
@@ -167,7 +227,7 @@ extension PageMessage {
 		return .message(.pointer(sequence: sequence, ask: ask, control: control))
 	}
 
-	/// A route by its shape, as the page side's reader has it (no route-key rule: the app speaks no `route`): a key of
+	/// A route by its shape, as the page side's reader has it (no route-key rule: the app names no route): a key of
 	/// 1 to 2,048 characters, a title of at most 256, how the history changed.
 	///
 	/// Characters as JSON Schema counts them, code points (pi-schema's `codePoints`).
@@ -188,12 +248,23 @@ enum HostMessage: Encodable, Equatable {
 	case values(sequence: Int, values: SafeAreas)
 	/// The pointer in the titlebar area at `at`, or gone (`nil`), numbered `ask`.
 	case pointer(ask: Int, at: CGPoint?)
+	/// The download address of file `file` of the page's latest drag, please, numbered `ask`.
+	case download(ask: Int, file: String)
+	/// The page's own drag the app carries is over the page at `at`, or left it (`nil`).
+	case over(at: CGPoint?)
+	/// The page's own drag the app carries was dropped on the page at `at`.
+	case drop(at: CGPoint)
+	/// The route `key` to show, in a new history entry (capability `route`).
+	case navigate(key: String)
 
-	/// The capabilities the app speaks: the pointer in the titlebar area, and signing the person in (a page with no
-	/// sign-in says `signedOut`).
-	static let capabilities = ["pointer", "signIn"]
+	/// The capabilities the app speaks: the pointer in the titlebar area, signing the person in (a page with no
+	/// sign-in says `signedOut`), the files a drag carries out of the page, and the page's route, which says when its
+	/// history moved (Back and Forward follow it) and takes the route to show (Home).
+	static let capabilities = ["pointer", "signIn", "fileDrag", "route"]
 
-	private enum Keys: String, CodingKey { case kind, version, sequence, values, capabilities, ask, at, x, y }
+	private enum Keys: String, CodingKey {
+		case kind, version, sequence, values, capabilities, ask, at, x, y, file, key, entry
+	}
 
 	func encode(to encoder: any Encoder) throws {
 		var container = encoder.container(keyedBy: Keys.self)
@@ -211,13 +282,32 @@ enum HostMessage: Encodable, Equatable {
 		case .pointer(let ask, let at):
 			try container.encode("pointer", forKey: .kind)
 			try container.encode(ask, forKey: .ask)
-			if let at {
-				var point = container.nestedContainer(keyedBy: Keys.self, forKey: .at)
-				try point.encode(at.x, forKey: .x)
-				try point.encode(at.y, forKey: .y)
-			} else {
-				try container.encodeNil(forKey: .at)
-			}
+			try Self.encode(at, in: &container)
+		case .download(let ask, let file):
+			try container.encode("download", forKey: .kind)
+			try container.encode(ask, forKey: .ask)
+			try container.encode(file, forKey: .file)
+		case .over(let at):
+			try container.encode("over", forKey: .kind)
+			try Self.encode(at, in: &container)
+		case .drop(let at):
+			try container.encode("drop", forKey: .kind)
+			try Self.encode(at, in: &container)
+		case .navigate(let key):
+			try container.encode("navigate", forKey: .kind)
+			try container.encode(key, forKey: .key)
+			try container.encode("push", forKey: .entry)
+		}
+	}
+
+	/// `at` as the point `at`, or `null` for none.
+	private static func encode(_ at: CGPoint?, in container: inout KeyedEncodingContainer<Keys>) throws {
+		if let at {
+			var point = container.nestedContainer(keyedBy: Keys.self, forKey: .at)
+			try point.encode(at.x, forKey: .x)
+			try point.encode(at.y, forKey: .y)
+		} else {
+			try container.encodeNil(forKey: .at)
 		}
 	}
 

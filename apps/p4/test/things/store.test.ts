@@ -1,7 +1,8 @@
 // The store's write discipline and effects (`store.ts`, `one.ts`, `lifecycle.ts`): a plugin's one thing (target §3's
 // `one`) seeded in Pi at the start by its plugin, once, with its declared input; a reload makes no second; `OneThing`
 // names it; it is fixed in Pi (no unlink, move or link elsewhere, for server code and for the owner over the wire, its
-// row marked fixed); a kind that asks for none is refused. Races and failures: two unlinks at once of a thing's two
+// row marked fixed); a kind that asks for none is refused; a kind registered once the store is live gets its one thing
+// too, its `making` reaching other objects (`ctx.get`). Races and failures: two unlinks at once of a thing's two
 // links remove it; a failed `deleted` is tried again (also in a fresh host on the same disk); a delete whose kind no
 // plugin serves waits for it (a kind implementing an interface: for its own plugin, not the interface owner's); one
 // thing's `deleted` never runs twice at once. A one thing's failed attempt is reported once per kind's registration,
@@ -17,6 +18,8 @@ import {
 	type KindName,
 	method,
 	obj,
+	type P4Principal,
+	type PluginFacet,
 	plugin,
 	type Reference,
 	type Source,
@@ -63,8 +66,17 @@ const Machine = testNames.thing("machine", {
 	seed: { name: "This machine", input: { folder: "/" } },
 });
 
-/** A world with the machine kind's plugin, its hooks recorded in `calls`. */
-async function machineWorld(t: TestContext, calls: string[]) {
+/** A second kind with a one thing: a lamp. */
+const Lamp = testNames.thing("lamp", {
+	version: 1,
+	methods: { doUse: method() },
+	ticks: { use: { label: label("use"), gives: ["doUse"] } },
+	input: obj({}),
+	seed: { name: "Lamp", input: {} },
+});
+
+/** A world with the machine kind's plugin, its hooks recorded in `calls`, and `more` plugins. */
+async function machineWorld(t: TestContext, calls: string[], more: readonly PluginFacet<P4Principal>[] = []) {
 	const facet = defineFacet((host) =>
 		thingServer(host, Machine, {
 			implement: () => ({ doUse: async () => null }),
@@ -72,7 +84,7 @@ async function machineWorld(t: TestContext, calls: string[]) {
 			deleted: async (thing) => void calls.push(`deleted ${thing}`),
 		}),
 	);
-	const at = await world(context, [{ name: "machine", facet }]);
+	const at = await world(context, [{ name: "machine", facet }, ...more]);
 	t.after(() => at.close(context));
 	const things = await at.host.get(ThingsStore, {}, context);
 	const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
@@ -173,6 +185,37 @@ describe("a plugin's one thing", () => {
 			{ principal: { kind: "person", person: person, name } },
 		);
 		assert.equal(await oneThing(at.w, Machine.name), thing);
+	});
+
+	it("is made for a kind registered once the store is live, its making reaching another object", async (t) => {
+		// A plugin loaded at the start without its seeded kind, which a reload brings; the machine's one thing made as
+		// the store went live (its seeding done: the store's going live has nothing left to seed).
+		const late = { name: "late-lamp", facet: defineFacet(() => {}) };
+		const at = (await machineWorld(t, [], [late])).w;
+		await oneThing(at, Machine.name);
+		const made: string[] = [];
+		const Notes = testNames.local("lamp-notes", {
+			version: 1,
+			params: {},
+			members: { note: method(obj({ thing: str() })) },
+		});
+		const facet = defineFacet((host) => {
+			host.serve(Notes, () => ({
+				note: async ({ thing }) => {
+					made.push(thing);
+					return null;
+				},
+			}));
+			thingServer(host, Lamp, {
+				implement: () => ({ doUse: async () => null }),
+				making: async ({ thing }, ctx) => {
+					await (await ctx.get(Notes, {})).note({ thing }, ctx);
+				},
+			});
+		});
+		await at.reload(late.name, context, facet);
+		const thing = await oneThing(at, Lamp.name);
+		assert.deepEqual(made, [thing], "made through its making, which reached the notes");
 	});
 
 	it("is none for a kind that asks for none: `OneThing` names none of its things", async () => {

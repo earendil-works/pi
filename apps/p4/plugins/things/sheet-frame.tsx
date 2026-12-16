@@ -1,12 +1,13 @@
-// The things plugin's `SheetFrame` (the token is `/v1/web`'s, `contract.web.ts`): the frame every sheet and dialog of
-// the page draws in (target §18, §21), Elanor's `Modal` from 48rem of the viewport, a full-screen `Drawer` below, since
-// a sheet covers the page, not its container. Each dismissal (Escape, the close button, the backdrop, a swipe down)
-// calls `onClose`, which is the owner's `sheet.close()`: the frame never closes itself, the owner's `useSheet` decides,
-// so Back and the close button are one path.
+// The things plugin's `SheetFrame` (`/v1/web`'s token): the frame every sheet and dialog of the page draws in.
+// Elanor's `Modal` from 48rem of the viewport, a full-screen `Drawer` below, since a sheet covers the page, not its
+// container.
+// The frame never closes itself: each dismissal calls `onClose`, the owner's `sheet.close()`, so Back and the close
+// button are one path.
 
 import { Drawer, IconButton, Modal, Stack } from "@earendil-works/elanor-react";
 import { thingsMessages as messages } from "@earendil-works/p4/v1";
-import { CloseIcon, type SheetFrameProps, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { CloseIcon, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { CommandScopeProvider, type SheetFrameProps, useOverlayCommandScope } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import styles from "./sheet-frame.module.css";
 
@@ -14,6 +15,9 @@ import styles from "./sheet-frame.module.css";
 export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
+	// The sheet is a modal command scope on its popup: a press inside walks on to the page-level scope, never into the
+	// view under it, and while it is open a press whose focus is elsewhere starts here.
+	const scope = useOverlayCommandScope();
 	const dismissed = (open: boolean) => {
 		if (!open) onClose();
 	};
@@ -22,11 +26,13 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 		<>
 			<Stack align="center" direction="row" gap="auto">
 				<Title>{title}</Title>
-				<Close render={<IconButton aria-label={close} data-sheet-close="" />}>
+				<Close render={<IconButton aria-label={close} className={styles.close} data-sheet-close="" />}>
 					<CloseIcon />
 				</Close>
 			</Stack>
-			<div className={styles.body}>{children}</div>
+			<div className={styles.body}>
+				<CommandScopeProvider scope={scope}>{children}</CommandScopeProvider>
+			</div>
 		</>
 	);
 	if (narrow)
@@ -35,7 +41,7 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 				<Drawer.Portal>
 					<Drawer.Backdrop />
 					<Drawer.Viewport>
-						<Drawer.Popup className={styles.drawer} data-sheet-frame="drawer">
+						<Drawer.Popup className={styles.drawer} data-sheet-frame="drawer" ref={scope.ref}>
 							{content(Drawer.Title, Drawer.Close)}
 						</Drawer.Popup>
 					</Drawer.Viewport>
@@ -47,7 +53,7 @@ export function FramedSheet({ title, onClose, children }: SheetFrameProps) {
 			<Modal.Portal>
 				<Modal.Backdrop />
 				<Modal.Viewport>
-					<Modal.Popup className={styles.modal} data-sheet-frame="modal">
+					<Modal.Popup className={styles.modal} data-sheet-frame="modal" ref={scope.ref}>
 						{content(Modal.Title, Modal.Close)}
 					</Modal.Popup>
 				</Modal.Viewport>

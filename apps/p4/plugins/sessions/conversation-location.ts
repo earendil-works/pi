@@ -1,8 +1,5 @@
-// Where a session's conversation works, on the page (`useConversationLocation`, `/v1/web`), from the session's agent
-// thing (`useSessionAgent`, the hold the composer shares): its chosen location (its own, else the session's for the main
-// conversation, else the main conversation's for a subagent, which follows it; an own `null`: nowhere) and where its
-// run under way works (the worker's report, while it is busy: `null` for a run working nowhere). An archived subagent's
-// too: it reads A's choices, not its lists' rows. Until A's choices are in, it answers A's hold's state.
+// Where a session's conversation works, on the page (`useConversationLocation`), from the session's agent thing.
+// It reads A's choices, not its lists' rows, so it answers for an archived subagent too.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
@@ -14,17 +11,12 @@ type ConversationLocation = {
 	readonly kind: "ready";
 	/** The conversation: the one asked for, else the session's main one. */
 	readonly key: ConversationKey;
-	/** Its chosen location; `null`: nowhere. */
+	/** Its chosen location, where it works (a move applies from its next request or tool call); `null`: nowhere. */
 	readonly chosen: Location | null;
-	/**
-	 * Where its run under way works: `null`, nowhere (a run that started with no folder); `undefined` while it is idle
-	 * (or not reported). Where it works now is `running === undefined ? chosen : running`.
-	 */
-	readonly running: Location | null | undefined;
 };
 
-/** What a conversation's location reads of A: the choices, the reports, the session's location, the main one. */
-const LOCATION_READ = ["settings", "conversations", "location", "main"] as const;
+/** What a conversation's location reads of A: the choices, the session's location, the main one. */
+const LOCATION_READ = ["settings", "location", "main"] as const;
 
 /** A's `main` before A's row is read. */
 const LOADING = { kind: "loading" } as const;
@@ -41,44 +33,28 @@ export function useConversationLocation(
 	const notReady = agent.kind === "ready" ? undefined : agent;
 	const data = agent.kind === "ready" ? agent.held.data : undefined;
 	const settings = data?.settings;
-	const conversations = data?.conversations;
 	const own = data?.location;
 	// The main conversation: a switch of the session's tree moves it; `null` until A's row is read.
 	const main = data?.main ?? undefined;
 	const found = useMemo(() => {
-		if (settings === undefined || conversations === undefined || own === undefined || main === undefined)
-			return undefined;
+		if (settings === undefined || own === undefined || main === undefined) return undefined;
 		const key = conversation ?? main;
 		// A row's location: absent, none of its own; `null`, nowhere (a set choice).
 		const ownOf = (of: ConversationKey) => settings.rows.find((row) => row.conversation === of)?.location;
 		const mainOwn = ownOf(main);
 		const sessions = mainOwn === undefined ? own : mainOwn;
 		const keyOwn = key === main ? undefined : ownOf(key);
-		const shown = conversations.rows.find((row) => row.conversation === key);
-		return {
-			key,
-			chosen: keyOwn === undefined ? sessions : keyOwn,
-			running: shown?.run.kind === "busy" ? shown.location : undefined,
-		};
-	}, [settings, conversations, own, main, conversation]);
-	// One answer while it says the same, made of its fields: any conversation's activity changes `conversations` (new
-	// row objects each time), and only this one's running location shows.
+		return { key, chosen: keyOwn === undefined ? sessions : keyOwn };
+	}, [settings, own, main, conversation]);
+	// One answer while it says the same, made of its fields: any change of the choices makes new row objects.
 	const key = found?.key;
 	const chosenMachine = found?.chosen?.machine;
 	const chosenFolder = found?.chosen?.folder;
-	const runningNowhere = found?.running === null;
-	const runningMachine = found?.running?.machine;
-	const runningFolder = found?.running?.folder;
 	return useMemo(() => {
 		if (notReady !== undefined) return notReady;
 		if (key === undefined) return LOADING;
-		return {
-			kind: "ready",
-			key,
-			chosen: whereOf(chosenMachine, chosenFolder) ?? null,
-			running: runningNowhere ? null : whereOf(runningMachine, runningFolder),
-		};
-	}, [notReady, key, chosenMachine, chosenFolder, runningNowhere, runningMachine, runningFolder]);
+		return { kind: "ready", key, chosen: whereOf(chosenMachine, chosenFolder) ?? null };
+	}, [notReady, key, chosenMachine, chosenFolder]);
 }
 
 /** The location on `machine` at `folder`; none without a machine. */

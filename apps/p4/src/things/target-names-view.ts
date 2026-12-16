@@ -7,8 +7,9 @@
 //
 // The World asks it as a commit reaches it (`#askTargetNames`): whole when whom its asker counts as or what they hold
 // changed (a role row of their parties, their groups, a thing of their rows moved), and by key when a line it asks
-// about, or one above or below it, a thing it asks about or that thing's place changed. The rows are told as row diffs
-// by key (`RowsSource.patch`): an unchanged row keeps its object and sends nothing.
+// about, or one above or below it, a thing it asks about or that thing's place changed, or, for a things side's `at`,
+// what comes down there (a switch, a thing's place or a place showing things from above, at or above it). The rows are
+// told as row diffs by key (`RowsSource.patch`): an unchanged row keeps its object and sends nothing.
 
 import {
 	type Context,
@@ -21,7 +22,8 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { ListReads } from "./list-rows.ts";
-import { placedOf } from "./located.ts";
+import { NOT_ASKED } from "./locate.ts";
+import { locatedOf, placedOf } from "./located.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker, PathsHold } from "./presence-paths.ts";
 import { type TargetThing, TargetThingOrder, type TargetWorkspace, TargetWorkspaceOrder } from "./target-names.ts";
@@ -34,8 +36,12 @@ export const TARGET_NAMES_PATCHES = thingsPlugin.id("target-names-patches");
 /** A workspaces side: its chunk's workspace ids, for whom. */
 export type TargetWorkspacesSource = { readonly asker: PathAsker; readonly ids: readonly WorkspaceId[] };
 
-/** A things side: its chunk's thing ids, for whom. */
-export type TargetThingsSource = { readonly asker: PathAsker; readonly ids: readonly ThingId[] };
+/** A things side: its chunk's thing ids, for whom, and where else a thing is named (`TargetNames`' `at`). */
+export type TargetThingsSource = {
+	readonly asker: PathAsker;
+	readonly ids: readonly ThingId[];
+	readonly at: WorkspaceId | undefined;
+};
 
 /** Either side's view, as the World files them. */
 export type AnyTargetNamesView = TargetNamesView<typeof TargetWorkspace> | TargetNamesView<typeof TargetThing>;
@@ -46,6 +52,8 @@ export class TargetNamesView<S extends Schema> {
 	readonly side: Shows & ("workspaces" | "things");
 	readonly asker: PathAsker;
 	readonly ids: readonly RowKey[];
+	/** A things side's `at` (`TargetNames`): where a thing is named for an asker not let in on it at home. */
+	readonly at: WorkspaceId | undefined;
 	/** The rows as told: whole at the start and when asked whole, then patched by key. */
 	readonly rows: RowsSource<S>;
 	/** Reads anew whom the asker counts as (before a whole ask). */
@@ -53,7 +61,7 @@ export class TargetNamesView<S extends Schema> {
 
 	constructor(
 		side: TargetNamesView<S>["side"],
-		source: { readonly asker: PathAsker; readonly ids: readonly RowKey[] },
+		source: { readonly asker: PathAsker; readonly ids: readonly RowKey[]; readonly at?: WorkspaceId },
 		row: { readonly order: OrderedMember<S>; readonly keyOf: (row: Static<S>) => RowKey },
 		rowOf: (id: RowKey) => Static<S> | undefined,
 		reread: () => void,
@@ -62,6 +70,7 @@ export class TargetNamesView<S extends Schema> {
 		this.side = side;
 		this.asker = source.asker;
 		this.ids = source.ids;
+		this.at = source.at;
 		this.#reread = reread;
 		this.rows = new RowsSource(
 			{
@@ -127,7 +136,8 @@ const WORKSPACE_ROWS = { order: TargetWorkspaceOrder, keyOf: (row: TargetWorkspa
 
 /**
  * The things side of `source` over `r`: each id's row where `ThingPlace` admits the asker (`placedOf`, which reads whom
- * they count as itself), at its place, its kind and name from the things' cache.
+ * they count as itself), at its place, else at `source.at` where their `Locate` there lets them in on it, not hidden
+ * (`locatedOf`: the open card's rule), its kind and name from the things' cache.
  */
 export function thingsView(
 	r: ListReads,
@@ -138,12 +148,22 @@ export function thingsView(
 		// A things side's keys are its thing ids.
 		const thing = id as ThingId;
 		const placed = placedOf(r, { thing, asker: source.asker }).value;
-		if (placed.kind === "denied") return undefined;
+		const workspace = placed.kind !== "denied" ? placed.workspace : usableAt(r, source, thing);
+		if (workspace === undefined) return undefined;
 		// A place's thing is there in the same commit (the store writes both).
 		const { kind, name } = r.c.things.get({ thing })!;
-		return { thing, workspace: placed.workspace, kind, name };
+		return { thing, workspace, kind, name };
 	};
 	return new TargetNamesView("things", source, THING_ROWS, rowOf, NOTHING_TO_REREAD, observer);
+}
+
+/** `source.at` when its asker's `Locate` there lets them in on `thing`, not hidden; else `undefined`. */
+function usableAt(r: ListReads, source: TargetThingsSource, thing: ThingId): WorkspaceId | undefined {
+	if (source.at === undefined) return undefined;
+	const located = locatedOf(r, { ...NOT_ASKED, workspace: source.at, thing, asker: source.asker }).value;
+	const usable =
+		located.kind === "ready" && (located.placement === "here" || located.placement === "above") && located.row.letIn;
+	return usable ? source.at : undefined;
 }
 
 /** A things side's rows: in their order, keyed by their thing. */

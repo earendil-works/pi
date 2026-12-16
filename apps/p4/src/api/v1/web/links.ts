@@ -1,18 +1,15 @@
-// The page's links to its own addresses (target §21, "The chrome" and "Back, reload, links"): both ways of the link
-// base, and the page's one listener for them. The link base is where such a link goes outside the page: a framing host
-// (the Radius shell) gives one, its page of the Pi; the host bridge contributes it to `LinkBase`, which the base's page
-// facet serves. `useLinkHref` puts an address under the base, so Copy Link and a Ctrl or middle click reach the host's
-// page, never the bare Pi origin; `ownAddress` takes a link's URL back to the address it names. A link site writes only
-// `<a href={href(path)}>`, and a plain click on it moves the page in place (`followLinks`), a `navigate` through the
-// history owner, never a load. Every other click stays the browser's: one it can't cancel, a modifier key or another
-// button (a new tab, a window, a download), a link with a target or a download, an edited one, a fragment of this page,
-// a link elsewhere or to an address the router does not read (`ownAddress`). `followLinks` is started by the base's
-// page facet. Browser only, but `ownAddress` is pure.
+// The page's links to its own addresses (target §21, "Back, reload, links"): the link base and the page's one listener.
+// Addresses go under the link base a framing host (the Radius shell) gives, so Copy Link and a Ctrl or middle click
+// reach the host's page, never the bare Pi origin. A plain click on an own link moves the page without a load
+// (`navigate`, which decides from the address whether it is a step); every other click stays the browser's. Browser
+// only, but `ownAddress` is pure.
 
 import { defineRegistry } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
 import { useCallback } from "react";
-import { navigate, routeOf } from "./route.ts";
+import { sameTarget } from "../../../things/target-key.ts";
+import type { ModalRouteId } from "../shared/ids.ts";
+import { currentAddress, modalRoutePath, navigate, pageOf, reactivateScreen, routeOf, useAddress } from "./route.ts";
 
 /**
  * The link base the page's host gave, checked, without a trailing `/`; `null` while none is given. The first
@@ -32,13 +29,29 @@ export function useLinkHref(): (path: string) => string {
 }
 
 /**
- * The address `url` names, when the page can show it: an http(s) URL on the page's own `origin`, its path and query;
- * or one under `base` (a link base, `null`: none), what follows the base at a segment boundary (nothing is `/`) and
- * its query; the fragment dropped, nothing decoded. `undefined` for any other URL, one that does not parse, and an
- * address that is not one local path (`//host/…`) or that the router does not read (`/x/<plugin>/…`, `/_p4/…`,
- * `/fonts/…`): those are the browser's to follow.
+ * The `href` of a link opening modal route `modalRoute` at `piece` over the page the address shows (`modalRoutePath`),
+ * under the host's link base (`useLinkHref`), as a function: one function while the page's part of the address and the
+ * base stay.
  */
-export function ownAddress(url: string, origin: string, base: string | null): string | undefined {
+export function useModalRouteHref(): (modalRoute: ModalRouteId, piece?: readonly string[]) => string {
+	const page = useAddress();
+	const href = useLinkHref();
+	return useCallback(
+		(modalRoute: ModalRouteId, piece: readonly string[] = []) => href(modalRoutePath(page, modalRoute, piece)),
+		[href, page],
+	);
+}
+
+/**
+ * The address `url` names, when the page can show it: an http(s) URL on the page's own `origin`, its path and query; or
+ * one under `base` (a link base, `null`: none), what follows the base at a segment boundary (nothing is `/`) and its
+ * query; the fragment dropped, nothing decoded. `undefined` for any other URL, one that does not parse, and an address
+ * that is not one local path (`//host/…`) or that the router does not read (`/x/<plugin>/…`, `/_p4/…`, `/fonts/…`):
+ * those are the browser's to follow. A modal route over the page shown at `here` (the address the page is at, its path
+ * and query) is the page's to open whatever that page is, one at an address the router does not read too: no service's
+ * URL is ever the page shown.
+ */
+export function ownAddress(url: string, origin: string, base: string | null, here: string): string | undefined {
 	let parsed: URL;
 	try {
 		parsed = new URL(url);
@@ -50,9 +63,11 @@ export function ownAddress(url: string, origin: string, base: string | null): st
 	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
 	const address =
 		parsed.origin === origin ? parsed.pathname + parsed.search : base === null ? undefined : underBase(parsed, base);
-	// `routeOf` reads its text against an origin of its own: `//host/me` would name another host's path there.
+	// `routeOf` reads its text against an origin of its own: `//host/x` would name another host's path there.
 	if (address === undefined || address.startsWith("//")) return undefined;
-	return routeOf(address).kind === "unknown" ? undefined : address;
+	if (routeOf(address).kind !== "unknown") return address;
+	const page = pageOf(address);
+	return page !== address && page === pageOf(here) ? address : undefined;
 }
 
 /** What `url` names under `base`, `useLinkHref`'s inverse; `undefined` when it is not under it. */
@@ -61,15 +76,17 @@ function underBase(url: URL, base: string): string | undefined {
 	if (url.origin !== at.origin) return undefined;
 	// A checked base has no trailing `/`, but a bare origin's path is `/`: its addresses start right after the origin.
 	const path = at.pathname === "/" ? "" : at.pathname;
+	// machine-paths: an address's path, never a machine's.
 	if (url.pathname !== path && !url.pathname.startsWith(`${path}/`)) return undefined;
 	return (url.pathname.slice(path.length) || "/") + url.search;
 }
 
 /**
  * For the base's page facet only (plugins never call it): follows a plain click on a link to an address of the page's
- * own, on the document, in place (`navigate`); `base` gives the link base at each click (`null`: none). Answers its
- * stop. It never asks `isTrusted` (Base UI clicks a menu item for a key) nor `isConnected` (a menu closing on the click
- * may have removed the link already).
+ * own, on the document, without a load (`navigate`: a step, or in place where the link names another piece of the modal
+ * route open); `base` gives the link base at each click (`null`: none). Answers its stop. It never asks `isTrusted`
+ * (Base UI clicks a menu item for a key) nor `isConnected` (a menu closing on the click may have removed the link
+ * already).
  */
 export function followLinks(base: () => string | null): () => void {
 	const followed = (event: MouseEvent) => {
@@ -77,13 +94,33 @@ export function followLinks(base: () => string | null): () => void {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		const link = linkOf(event);
 		if (link === undefined) return;
-		const address = ownAddress(link.href, location.origin, base());
+		const here = currentAddress();
+		const address = ownAddress(link.href, location.origin, base(), here);
 		if (address === undefined) return;
 		event.preventDefault();
-		navigate(address);
+		if (link.hasAttribute("data-p4-reactivate") && pageOf(here) === here && namesScreen(address, here))
+			reactivateScreen();
+		else navigate(address);
 	};
 	document.addEventListener("click", followed);
 	return () => document.removeEventListener("click", followed);
+}
+
+/** An arrival with an explicit app or view can name the screen already shown at its full address. */
+function namesScreen(address: string, here: string): boolean {
+	if (address === here) return true;
+	if (pageOf(address) !== address) return false;
+	const to = routeOf(address);
+	const current = routeOf(here);
+	if (to.kind !== "at" || current.kind !== "target" || !sameTarget(to.target, current.target)) return false;
+	const a = to.face;
+	const b = current.face;
+	const sameFace =
+		(a.kind === "app" && b.kind === "app" && a.app === b.app) ||
+		(a.kind === "view" && b.kind === "view" && a.view === b.view);
+	return (
+		sameFace && to.piece.length === current.piece.length && to.piece.every((part, i) => part === current.piece[i])
+	);
 }
 
 /** The link `event` was a click on, when the page may follow it in place; `undefined` for the browser's own. */

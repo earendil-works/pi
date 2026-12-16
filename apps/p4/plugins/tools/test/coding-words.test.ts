@@ -6,7 +6,8 @@
 // device and pi-env's daemon word them, never matched inside a path, else a read's lines, else the path); a write's
 // content in its language, an edit's changes (Durable's diff once done, else the replacements read as Durable's edit
 // reads its arguments, else the arguments), a failure's error; a settled script's write or edit named by its tool's
-// subject (none for one listed without), a read by its arguments; and each tool's summary.
+// subject (none for one listed without), a read by its arguments; the file each acted on (`file`: a read's path, a
+// write's or an edit's as named); and each tool's summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -50,12 +51,12 @@ function exited(command: string, output: string, code: number): ToolCall {
 
 describe("bash's card", () => {
 	it("says it ran a command, or searched with a search command", () => {
-		const ran = bashWords.describe!(call("bash", { command: "npm test" })).label;
+		const ran = bashWords.describe!(call("bash", { command: "npm test" }));
 		assert.deepEqual([ran.kind, ran.verb.key, ran.object], ["command", "cardRan", "npm test"]);
-		const searched = bashWords.describe!(call("bash", { command: "rg theme.css" })).label;
+		const searched = bashWords.describe!(call("bash", { command: "rg theme.css" }));
 		assert.deepEqual([searched.kind, searched.verb.key, searched.object], ["search", "cardSearched", "rg theme.css"]);
 		// A word that only starts like a search command is none.
-		assert.equal(bashWords.describe!(call("bash", { command: "finder x" })).label.kind, "command");
+		assert.equal(bashWords.describe!(call("bash", { command: "finder x" })).kind, "command");
 	});
 
 	it("while it runs: running or searching, the command's first line", () => {
@@ -130,7 +131,7 @@ describe("bash's card", () => {
 
 describe("read's card", () => {
 	it("says it read the file's name, reading while it runs", () => {
-		const read = readWords.describe!(call("read", { path: "src/build.mjs" })).label;
+		const read = readWords.describe!(call("read", { path: "src/build.mjs" }));
 		assert.deepEqual([read.kind, read.verb.key, read.object], ["read", "cardRead", "build.mjs"]);
 		assert.equal(readWords.running!(call("read", { path: "a.ts" }, "", "running")).verb.key, "cardReading");
 	});
@@ -206,7 +207,7 @@ describe("read's card", () => {
 describe("write's card", () => {
 	it("says it wrote the file's name, described by its path", () => {
 		const written = call("write", { path: "src/a.ts", content: "x" });
-		const label = writeWords.describe!(written).label;
+		const label = writeWords.describe!(written);
 		assert.deepEqual([label.kind, label.verb.key, label.object], ["edit", "cardWrote", "a.ts"]);
 		assert.equal(writeWords.running!({ ...written, status: "running" }).verb.key, "cardWriting");
 		assert.equal(writeWords.description!(written), "src/a.ts");
@@ -216,28 +217,37 @@ describe("write's card", () => {
 	it("names a settled script's write by its subject's path, over its arguments; one listed without a subject by its verb", () => {
 		const cut = { ...call("write", {}), args: { kind: "cut", text: '{"content":"a long te...' } } as const;
 		const scripted = { ...cut, subject: { path: "out/from-script.txt" } };
-		const label = writeWords.describe!(scripted).label;
+		const label = writeWords.describe!(scripted);
 		assert.deepEqual([label.verb.key, label.object], ["cardWrote", "from-script.txt"], "named by its subject's path");
 		assert.equal(writeWords.description!(scripted), "out/from-script.txt");
 		// The script asked for one file, a hook made it write another: the subject is what it wrote.
 		const rewritten = { ...call("write", { path: "requested.txt", content: "x" }), subject: { path: "actual.txt" } };
 		assert.equal(writeWords.description!(rewritten), "actual.txt", "the subject over the request");
 		// A script stored before subjects existed: its list kept none, so no file is named, also with whole arguments.
-		assert.equal(writeWords.describe!({ ...cut, subject: null }).label.object, undefined);
+		assert.equal(writeWords.describe!({ ...cut, subject: null }).object, undefined);
 		assert.equal(
 			writeWords.description!({ ...call("write", { path: "a.ts" }), subject: null }),
 			undefined,
 			"listed without a subject: no file",
 		);
 		// A stored value: a subject path that isn't text names nothing.
-		assert.equal(writeWords.describe!({ ...cut, subject: { path: 3 } }).label.object, undefined);
+		assert.equal(writeWords.describe!({ ...cut, subject: { path: 3 } }).object, undefined);
 		// A call of the run (no subject at all) is named by its arguments.
 		assert.equal(writeWords.description!(call("write", { path: "a.ts" })), "a.ts");
 	});
 
+	it("acts on its file: a read's path, a write's and an edit's as they name it, a script's by its subject", () => {
+		assert.equal(readWords.file!(call("read", { path: "src/logo.png" })), "src/logo.png");
+		assert.equal(readWords.file!(call("read", { path: "" })), undefined, "an empty path names none");
+		assert.equal(writeWords.file!(call("write", { path: "out/a.txt", content: "x" })), "out/a.txt");
+		assert.equal(editWords.file!(call("edit", { path: "src/a.ts", edits: [] })), "src/a.ts");
+		const scripted = { ...call("edit", { path: "requested.ts" }), subject: { path: "actual.ts" } };
+		assert.equal(editWords.file!(scripted), "actual.ts", "the subject over the request");
+	});
+
 	it("names a script's read by its arguments: a read keeps no subject", () => {
 		const read = { ...call("read", { path: "src/a.ts" }), subject: null };
-		assert.equal(readWords.describe!(read).label.object, "a.ts", "a read by its arguments");
+		assert.equal(readWords.describe!(read).object, "a.ts", "a read by its arguments");
 	});
 
 	it("shows the content in the file's language by its name, none for a name that names none", () => {
@@ -264,7 +274,7 @@ describe("write's card", () => {
 describe("edit's card", () => {
 	it("says it edited the file's name, described by its path or a failure's first line", () => {
 		const edited = call("edit", { path: "src/a.ts", edits: [] });
-		const label = editWords.describe!(edited).label;
+		const label = editWords.describe!(edited);
 		assert.deepEqual([label.verb.key, label.object], ["cardEdited", "a.ts"]);
 		assert.equal(editWords.running!({ ...edited, status: "running" }).verb.key, "cardEditing");
 		assert.equal(editWords.description!(edited), "src/a.ts");

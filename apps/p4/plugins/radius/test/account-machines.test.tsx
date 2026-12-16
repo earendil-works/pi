@@ -1,7 +1,7 @@
 // The Radius thing's machines (`account-machines.tsx`, `enrollment-sheet.tsx`) on page stand-ins:
 // - with 20 machines listed, one going offline renders that machine's row alone (the list keeps every other row);
 // - an enrollment code works once, so each opening of "Add a machine" asks Radius for a fresh code; reopened while an
-//   earlier ask is out, the sheet shows only the last ask's code, whichever answers first;
+//   earlier ask is out, the sheet shows only the last ask's code, whichever answers first, and no earlier ask's refusal;
 // - a code Radius refuses: the sheet says why, and New code asks again;
 // - the switch and adding a machine are separate acts: a switch under way leaves Add to press, and each refusal shows
 //   under its own control.
@@ -31,7 +31,14 @@ const account = ids.thing("radius", RadiusAccount);
 function Account({ readOnly }: { readonly readOnly: boolean }) {
 	const hold = useThing(RadiusAccount, pi, account, []);
 	return hold.kind === "ready" ? (
-		<RadiusAccountSettings held={hold.held} readOnly={readOnly} route={NO_ROUTE} thing={account} workspace={pi} />
+		<RadiusAccountSettings
+			held={hold.held}
+			readOnly={readOnly}
+			kept={null}
+			route={NO_ROUTE}
+			thing={account}
+			workspace={pi}
+		/>
 	) : null;
 }
 
@@ -187,6 +194,24 @@ describe("Add a machine", () => {
 		);
 		assert.ok(sh().includes("install code-2"), sh());
 		assert.deepEqual(on.errors, []);
+	});
+
+	// Astra, ERNDL-1793 round 1: a closed opening's late refusal showed under the newer opening's code.
+	it("shows no earlier opening's refusal over the last opening's code", async () => {
+		const answers = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		const on = await opened({ enroll: (n) => answers[n - 1]!.promise });
+		await openSheet(on);
+		await closeSheet(on);
+		await openSheet(on);
+		answers[1]!.resolve();
+		await waitFor(() => assert.ok(sh().includes("install code-2"), sh()));
+		answers[0]!.reject(new Error("first opening failed"));
+		// The first ask's answer came (New code is pressable again once no ask is out).
+		await waitFor(() =>
+			assert.equal(document.querySelector<HTMLButtonElement>("[data-radius-new-code]")?.disabled, false),
+		);
+		assert.ok(sh().includes("install code-2"), sh());
+		assert.ok(!document.body.textContent?.includes("first opening failed"), "no earlier opening's refusal");
 	});
 
 	it("says why when Radius refuses a code, and New code asks again", async () => {

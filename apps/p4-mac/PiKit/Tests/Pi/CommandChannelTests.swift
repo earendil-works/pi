@@ -1,5 +1,7 @@
 // The command channel's client (CommandChannel.swift) against a socket the test holds (HeldSocket), answering as p4's
-// server does (`apps/p4/src/local-socket.ts`).
+// server does (`apps/p4/src/local-socket.ts`): the origin, the owner link, and any server command by its name with its
+// arguments, its value decoded as the caller reads it, a command the Pi does not have told apart, anything else
+// unexpected.
 
 import Foundation
 import Testing
@@ -84,9 +86,8 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 	/// `owner-link` throws while its server does not listen yet (p4's `plugins/sign-in/owner.ts`).
 	@Test(
 		arguments: [
-			(#"{"kind":"unknown","name":"owner-link"}"#, "owner-link answered unknown"),
 			(#"{"kind":"failed","error":"Error: p4: the server does not listen yet"}"#, "owner-link answered failed"),
-			(#"{"kind":"answer"}"#, "an owner-link answer without a link"),
+			(#"{"kind":"answer"}"#, "owner-link answered no value the app reads"),
 		])
 	func `An owner link's answer p4 does not give, or its refusal, is unexpected`(_ answer: String, _ reason: String)
 		async throws
@@ -95,6 +96,59 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		defer { held.close() }
 		await #expect(throws: CommandChannelError.unexpected(reason)) {
 			try await CommandChannel(dataDirectory: held.directory).ownerLink(for: pi)
+		}
+	}
+
+	@Test func aCommandRunsByItsNameWithItsArgumentsItsValueDecoded() async throws {
+		struct Value: Decodable, Equatable { let kind: String }
+		let held = try HeldSocket(status: running, command: #"{"kind":"answer","value":{"kind":"grant"}}"#)
+		defer { held.close() }
+		let channel = CommandChannel(dataDirectory: held.directory)
+		#expect(try await channel.run("radius-pis", as: Value.self) == Value(kind: "grant"))
+		#expect(
+			try await channel.run("radius-open", args: ["server": "s", "path": "/a/b"], as: Value.self)
+				== Value(kind: "grant"))
+		#expect(
+			held.requests == [
+				#"{"kind":"command","name":"radius-pis"}"#,
+				#"{"args":{"path":"/a/b","server":"s"},"kind":"command","name":"radius-open"}"#,
+			])
+	}
+
+	@Test func aCommandThePiDoesNotHaveIsToldApart() async throws {
+		let held = try HeldSocket(status: running, command: #"{"kind":"unknown","name":"radius-pis"}"#)
+		defer { held.close() }
+		let channel = CommandChannel(dataDirectory: held.directory)
+		await #expect(throws: CommandChannelError.unknownCommand("radius-pis")) {
+			try await channel.run("radius-pis", as: String.self)
+		}
+		await #expect(throws: CommandChannelError.unknownCommand("owner-link")) { try await channel.ownerLink(for: pi) }
+	}
+
+	@Test func aCommandAskedWhileThePiStartsIsToldApart() async throws {
+		let held = try HeldSocket(status: starting, command: starting)
+		defer { held.close() }
+		await #expect(throws: CommandChannelError.starting) {
+			try await CommandChannel(dataDirectory: held.directory).run("radius-pis", as: String.self)
+		}
+	}
+
+	@Test(
+		arguments: [
+			(#"{"kind":"failed","error":"Error: no"}"#, "radius-pis answered failed"),
+			(#"{"kind":"invalid"}"#, "radius-pis answered invalid"),
+			(#"{"value":"x"}"#, "radius-pis answered nothing"),
+			(#"{"kind":"answer"}"#, "radius-pis answered no value the app reads"),
+			(#"{"kind":"answer","value":5}"#, "radius-pis answered no value the app reads"),
+			("[]", "no JSON object"),
+		])
+	func `A command's answer that is no value the app reads is unexpected`(_ answer: String, _ reason: String)
+		async throws
+	{
+		let held = try HeldSocket(status: running, command: answer)
+		defer { held.close() }
+		await #expect(throws: CommandChannelError.unexpected(reason)) {
+			try await CommandChannel(dataDirectory: held.directory).run("radius-pis", as: String.self)
 		}
 	}
 }

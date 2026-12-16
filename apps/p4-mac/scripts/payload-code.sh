@@ -1,13 +1,15 @@
-#!/usr/bin/env bash
-# The payload's code (ERNDL-1375): prints `<path>\t<identifier suffix>` for each file of scripts/payload-code.txt, and
-# fails unless the payload's Mach-O files are exactly those: each listed one there, a Mach-O file of its one
+#!/bin/bash
+# The payload's code (ERNDL-1375): prints `<path>\t<identifier suffix>` for each file of scripts/pins/payload-code.txt,
+# and fails unless the payload's Mach-O files are exactly those: each listed one there, a Mach-O file of its one
 # architecture, and no other Mach-O file. A payload path with a newline or a backslash is refused too: the manifest's
-# lines cannot hold it. sign-app.sh signs by this list (CI's allowlist, ERNDL-1089); smoke-app.sh checks each
-# signature on it.
+# lines cannot hold it. sign-app.sh signs by this list (CI's allowlist, ERNDL-1089); smoke-app.sh checks each signature
+# on it.
 #
 #   ./scripts/payload-code.sh <runtime folder>
 set -euo pipefail
-list="$(cd "$(dirname "$0")" && pwd)/payload-code.txt"
+unset CDPATH
+scripts="$(cd "$(dirname "$0")" && pwd)"
+list="$scripts/pins/payload-code.txt"
 cd "${1:?usage: payload-code.sh <runtime folder>}"
 fail() {
 	echo "payload-code: $*" >&2
@@ -19,7 +21,7 @@ fail() {
 odd="$(find . \( -name $'*\n*' -o -name '*\\*' \) -print -quit)"
 [ -z "$odd" ] || fail "a payload path holds a newline or a backslash: $odd"
 # The Mach-O files by content (scripts/mach-o-files.sh).
-found="$("$(dirname "$list")/mach-o-files.sh" .)"
+found="$("$scripts/mach-o-files.sh" .)"
 
 listed=""
 while IFS=$'\t' read -r path suffix architecture; do

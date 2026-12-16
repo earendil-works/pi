@@ -7,6 +7,7 @@ import {
 	invalid,
 	PROTOCOL_VERSION,
 	stackless,
+	thrownMessage,
 } from "../../src/data/internal.ts";
 
 describe("stackless", () => {
@@ -148,6 +149,29 @@ describe("helpers", () => {
 		expect(wrapped.toJSON()).toEqual({ code: "unavailable", message: "open notes: boom" });
 		expect(wrapped.cause).toBe(foreign);
 		expect(asChordError("text", "open").message).toBe("open: text");
+	});
+
+	it("thrownMessage reads any thrown value and never throws", () => {
+		expect(thrownMessage(new TypeError("boom"))).toBe("boom");
+		expect(thrownMessage("text")).toBe("text");
+		expect(thrownMessage(7)).toBe("7");
+		expect(thrownMessage(Object.create(null))).toBe("[an unprintable object]");
+		const getter = new Error("hidden");
+		Object.defineProperty(getter, "message", {
+			get: () => {
+				throw new Error("no message");
+			},
+		});
+		expect(thrownMessage(getter)).toBe("[an unprintable object]");
+		// An ordinary object: `String` reaches `Object.prototype.toString`, which reads the tag.
+		const tag = Object.create(Object.prototype, {
+			[Symbol.toStringTag]: {
+				get: () => {
+					throw new Error("no tag");
+				},
+			},
+		});
+		expect(thrownMessage(tag)).toBe("[an unprintable object]");
 	});
 });
 

@@ -2,9 +2,12 @@
 // commands, gives RadiusAccess the verified bearer, even without a model provider. A new sign-in, a sign-out or a
 // change of gateway invalidates access. A refresh must still identify the same principal and organization. A later
 // choice beats a slow one, and neither a failed sign-in nor a reload loses the current sign-in.
+//
+// The two cases that only read (the flows registered, who gets Manage: a person and a session of their own) share one
+// server; every other case signs the Pi's one Radius thing in or out, so it starts its own (the reload's: kindE2E's).
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -42,6 +45,7 @@ import {
 	USER_CODE,
 	vaultSeeded,
 } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
@@ -49,6 +53,7 @@ import { type AccountState, RadiusAccount, RadiusModels } from "../contract.ts";
 import { RadiusCredential } from "../credential.ts";
 import { LOGIN_FLOW } from "../own.ts";
 import { MODELS_KEY } from "../provider-sync.ts";
+import { RADIUS_BUILT_INS } from "./radius-world.ts";
 
 let radius: StandInRadius;
 let t: TestServer;
@@ -58,23 +63,25 @@ type Person = Extract<P4Principal, { kind: "person" }>;
 let owner: Person;
 let pi: WorkspaceId;
 
-beforeEach(async () => {
+/** Starts the stand-in Radius and a Pi that uses it. */
+async function start(...beside: string[]): Promise<void> {
 	radius = await startOAuthRadius();
 	process.env.P4_RADIUS_GATEWAY = radius.gateway;
-	t = await testServer({}, context);
+	t = await testServer({ leaveOut: onlyBuiltIns(...RADIUS_BUILT_INS, ...beside) }, context);
 	owner = await machineOwner(t, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	await vaultSeeded(t.host, context);
-});
+}
 
-afterEach(async () => {
+/** Closes what `start` started, then asserts the server reported no errors. */
+async function close(): Promise<void> {
 	// The case's own: what closing the server reports is not.
 	const errors = [...(t?.errors ?? [])];
 	await t?.close(context);
 	await radius?.close();
 	delete process.env.P4_RADIUS_GATEWAY;
 	assert.deepEqual(errors, []);
-});
+}
 
 /** The Radius thing as a Manage holder holds it. */
 type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
@@ -98,22 +105,28 @@ async function oneOf(kind: KindName, ctx: Ctx<P4Principal>): Promise<ThingId> {
 	return until((await ctx.get(OneThing, { kind })).thing, (thing) => thing !== "", within(`the one ${kind}`, ctx));
 }
 
-/** Finishes `flow` by device code (approved at once), or by API key for a Radius login. */
+/** pi-ai's Radius flow's way by device code, which the start answers its choice of way with. */
+const BY_DEVICE_CODE = { kind: "option", option: "device-code" } as const;
+
+/**
+ * Finishes `flow` by device code (approved at once: the start answers pi-ai's choice of way, so nothing is asked), or
+ * by API key for a Radius login (its key asked and answered).
+ */
 function finishedSignIn(method: "oauth" | "api_key", who: Person = owner, flow = LOGIN_FLOW): Promise<AttemptId> {
 	return t.host.root(
 		async (ctx) => {
 			const signIns = await ctx.get(CredentialSignIns, { person: who.person });
-			const attempt = await signIns.start({ flow, method }, ctx);
-			const asked = await until(
-				signIns.attempt,
-				(now) => now?.status === "working" && now.prompt !== null,
-				within("the sign-in's question", ctx),
-			);
-			const prompt = asked?.status === "working" ? asked.prompt : null;
-			await signIns.answer(
-				{ prompt: prompt!.prompt, value: method === "oauth" ? "device-code" : "radius-key" },
-				ctx,
-			);
+			const way = method === "oauth" ? BY_DEVICE_CODE : undefined;
+			const attempt = await signIns.start({ flow, method, way }, ctx);
+			if (method === "api_key") {
+				const asked = await until(
+					signIns.attempt,
+					(now) => now?.status === "working" && now.prompt !== null,
+					within("the sign-in's question", ctx),
+				);
+				const prompt = asked?.status === "working" ? asked.prompt : null;
+				await signIns.answer({ prompt: prompt!.prompt, value: "radius-key" }, ctx);
+			}
 			await until(signIns.attempt, (now) => now?.status === "done", within("the sign-in done", ctx));
 			return attempt;
 		},
@@ -150,7 +163,51 @@ function saying(key: string) {
 /** pi-ai's Radius model provider kind: a Radius login, with a sign-in of its own. */
 const RadiusLogin = builtInKindOf("radius")!;
 
+describe("the Pi's Radius sign-in's flow and Manage", () => {
+	before(() => start("sessions"));
+	after(close);
+	afterEach(() => {
+		assert.deepEqual(t.errors, [], "the case's own errors");
+	});
+
+	it("registers its own OAuth flow apart from a Radius login's", async () => {
+		assert.equal(LOGIN_FLOW, flowOf(RadiusAccount));
+		const flows = (await t.host.registry(CredentialFlows, context)).value;
+		assert.deepEqual(
+			flows.get(LOGIN_FLOW)?.value.methods.map(({ method }) => method),
+			["oauth"],
+			"Global Radius offers only OAuth",
+		);
+	});
+
+	it("is Manage's only: an Editor of Pi and a session's agents are denied it", async () => {
+		const ed = await person(t, { name: "Ed", in: [pi] }, context);
+		const session = await t.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const input = { model: null, location: null };
+			const by = { kind: "person", person: owner.person } as const;
+			return (await makeWorkspace(things, SessionWorkspace, { workspace: pi, name: "Work", input, by }, ctx))
+				.workspace;
+		}, context);
+		for (const principal of [ed, { kind: "worker", session: sessionOf(session) } as const]) {
+			const managed = await t.host.root(
+				async (ctx) => {
+					const thing = await oneOf(RadiusAccount.name, ctx);
+					const ref = await ctx.get(RadiusAccount.contract, { workspace: pi, thing }).catch(() => undefined);
+					return ref === undefined ? undefined : withTicks(ref, "manage");
+				},
+				context,
+				{ principal },
+			);
+			assert.equal(managed, undefined, `${principal.kind} has no Manage on the Radius thing`);
+		}
+	});
+});
+
 describe("the Pi's sign-in to Radius", () => {
+	beforeEach(() => start());
+	afterEach(close);
+
 	it("signs in and gives RadiusAccess its verified token without making a model provider", async () => {
 		assert.equal((await t.host.registry(RadiusAccess, context)).value, undefined);
 		assert.deepEqual(await accountUntil(() => true, "the sign-in"), { status: "signedOut" });
@@ -170,16 +227,6 @@ describe("the Pi's sign-in to Radius", () => {
 		const store = await thingsStore(t.host, context);
 		const places = await store.placesIn(pi, context);
 		assert.ok(!places.some((place) => place.kind === RadiusModels.name), "no model provider made");
-	});
-
-	it("registers its own OAuth flow apart from a Radius login's", async () => {
-		assert.equal(LOGIN_FLOW, flowOf(RadiusAccount));
-		const flows = (await t.host.registry(CredentialFlows, context)).value;
-		assert.deepEqual(
-			flows.get(LOGIN_FLOW)?.value.methods.map(({ method }) => method),
-			["oauth"],
-			"Global Radius offers only OAuth",
-		);
 	});
 
 	for (const method of ["oauth", "api_key"] as const) {
@@ -230,29 +277,6 @@ describe("the Pi's sign-in to Radius", () => {
 			asManager((account, ctx) => account.signOut({}, ctx), admin),
 			{ code: "forbidden" },
 		);
-	});
-
-	it("is Manage's only: an Editor of Pi and a session's agents are denied it", async () => {
-		const ed = await person(t, { name: "Ed", in: [pi] }, context);
-		const session = await t.host.root(async (ctx) => {
-			const things = await ctx.get(Things, {});
-			const input = { model: null, location: null };
-			const by = { kind: "person", person: owner.person } as const;
-			return (await makeWorkspace(things, SessionWorkspace, { workspace: pi, name: "Work", input, by }, ctx))
-				.workspace;
-		}, context);
-		for (const principal of [ed, { kind: "worker", session: sessionOf(session) } as const]) {
-			const managed = await t.host.root(
-				async (ctx) => {
-					const thing = await oneOf(RadiusAccount.name, ctx);
-					const ref = await ctx.get(RadiusAccount.contract, { workspace: pi, thing }).catch(() => undefined);
-					return ref === undefined ? undefined : withTicks(ref, "manage");
-				},
-				context,
-				{ principal },
-			);
-			assert.equal(managed, undefined, `${principal.kind} has no Manage on the Radius thing`);
-		}
 	});
 
 	it("signs out: RadiusAccess goes, its tokens are refused and the sign-in stays gone across a restart", async () => {
@@ -463,7 +487,7 @@ describe("the Pi's sign-in to Radius", () => {
 	it("answers the owner's commands: status, sign-in by device code, and sign-out", async () => {
 		radius.oauth.approveAtOnce = false;
 		const commands = (await t.host.registry(ServerCommands, context)).value;
-		const run = (name: string) => commands.get(name)!.run(context) as Promise<{ status: string; code?: string }>;
+		const run = async (name: string) => signInOf(await commands.get(name)!.run(context));
 		assert.deepEqual(await run("radius-status"), { status: "signedOut", problem: null });
 		const started = await run("radius-login");
 		assert.equal(started.status, "signingIn");
@@ -479,12 +503,12 @@ describe("the Pi's sign-in to Radius", () => {
 });
 
 describe("the commands' sign-in", () => {
-	/** Runs the owner's command `name`: its answer. */
+	beforeEach(() => start());
+	afterEach(close);
+
+	/** Runs the owner's command `name`: its answer's sign-in. */
 	const run = async (name: string) =>
-		(await (await t.host.registry(ServerCommands, context)).value.get(name)!.run(context)) as {
-			status: string;
-			problem?: unknown;
-		};
+		signInOf(await (await t.host.registry(ServerCommands, context)).value.get(name)!.run(context));
 
 	it("ends with the server: a device sign-in waiting when it stops throws nothing and writes nothing after", async () => {
 		radius.oauth.approveAtOnce = false;
@@ -560,8 +584,22 @@ describe("the commands' sign-in", () => {
 });
 
 describe("a reload of the Radius plugin", () => {
+	// The case's own Pi is the reload's (kindE2E): only the stand-in Radius it signs in to.
+	beforeEach(async () => {
+		radius = await startOAuthRadius();
+		process.env.P4_RADIUS_GATEWAY = radius.gateway;
+	});
+
+	afterEach(async () => {
+		await radius?.close();
+		delete process.env.P4_RADIUS_GATEWAY;
+	});
+
 	it("keeps the sign-in and its access", async () => {
-		const e = await kindE2E(context);
+		const e = await kindE2E(["radius"], context, [], {
+			leaveOut: onlyBuiltIns(...RADIUS_BUILT_INS),
+			bases: "installed",
+		});
 		try {
 			const access = await signInRadius(e.t.host, context);
 			const reloaded = await e.reload("radius");
@@ -578,3 +616,17 @@ describe("a reload of the Radius plugin", () => {
 		}
 	});
 });
+
+/** A sign-in command's `answer` without what it names beside the sign-in (`commands.test.ts` checks those). */
+function signInOf(answer: unknown): { status: string; code?: string; problem?: unknown } {
+	const {
+		server: _server,
+		settings: _settings,
+		...signIn
+	} = answer as {
+		status: string;
+		server: unknown;
+		settings: unknown;
+	};
+	return signIn;
+}

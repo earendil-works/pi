@@ -1,5 +1,5 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the subagents plugin's rules (target §9, "Subagents").
-// Run by hand (through `heavy.sh test`), not by `npm test`:
+// Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/subagents/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -7,6 +7,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const S = "plugins/subagents";
 const WORKER = [`${S}/test/worker.test.ts`];
 const PAGE = [`${S}/test/page.test.ts`];
+const PAGE_STAND_INS = [`${S}/test/page.stand-ins.test.tsx`];
 const STATES = [`${S}/test/states.test.ts`];
 
 /** The mutations, one per rule. */
@@ -160,7 +161,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/rows/user-row.tsx",
 		find: '!(author?.kind === "conversation" && author.main === true)',
 		replace: "!false",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "its instructions, as written",
 	},
 	{
@@ -168,13 +169,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/subagents-bar.tsx`,
 		find: "open?.(conversation);",
 		replace: "",
+		// The list opens from "+N", which shows only when the pills overflow their line: a browser's.
 		tests: PAGE,
 		fails: "data-subagent-title",
 	},
 	{
 		rule: "subagents: a subagent its worker never reported is starting",
 		file: `${S}/agent-list.tsx`,
-		find: 'return row.lastActivityAt === NO_TIME ? t("starting") : t("answered");',
+		find: 'return groupOf(row) === "running" ? t("starting") : t("answered");',
 		replace: 'return t("answered");',
 		tests: STATES,
 		fails: "starting, before its worker reported it",
@@ -182,8 +184,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: Files in a subagent's view opens at its folder, archived too",
 		file: "plugins/files/start.tsx",
-		find: "					: where.chosen;",
-		replace: "					: undefined;",
+		find: "=== conversation) ? undefined : where.chosen;",
+		replace: "=== conversation) ? undefined : undefined;",
 		tests: STATES,
 		fails: "data-files-path",
 	},
@@ -192,7 +194,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/session-composer.tsx",
 		find: 'placeholder={name === undefined ? undefined : t("placeholderTo", name)}',
 		replace: "placeholder={undefined}",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "its composer names it",
 	},
 	{
@@ -344,7 +346,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/card.tsx`,
 		find: "const conversation = resolved(call);",
 		replace: "const conversation: ConversationKey | undefined = undefined;",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "~c/",
 	},
 	{

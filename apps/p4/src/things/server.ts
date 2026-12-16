@@ -1,14 +1,4 @@
-// The things layer on the server: the store with its World (`store.ts`), `Gives` (what every thing's admission derives
-// from), the promised objects (`Things`, `People`, `OneThing`), `Workspace`, `Group` (with `GroupAccess`, what its
-// admission derives from), `Me`, `DefaultApp` (the install's default app), `OwnerAccess` (what `admitOwner` derives
-// from), every kind's data for workers and pages (`ThingKindsView`: with the versions each kind binds, and every
-// installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each kind's
-// data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each interface's owner
-// registration), `AccessHandles` (the store's index, decision 84), `PersonsRemoved` (the plugins' steps for removed
-// persons), `ThingCleanups` (the records' owners' steps for a deleted thing), `ThingValueWriters` (each thing
-// value's owner's writer, `thing-value.ts`), `ThingCalls` (the process's one count of running calls, `calls.ts`) and
-// `ThingRestores` (its one restore gate, `restores.ts`);
-// and the things layer's workspace kind `pi.things.pi`, the root.
+// The things layer on the server: its store and World, its objects, the registries kinds and admissions meet in.
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
@@ -17,6 +7,8 @@ import {
 	AccessHandles,
 	KindHooks,
 	PersonsRemoved,
+	PluginGroupSources,
+	PolicySnapshots,
 	Selections,
 	ThingCleanups,
 	ThingInterfaces,
@@ -24,21 +16,32 @@ import {
 	ThingMarks,
 	WorkspaceKinds,
 } from "./contract.server.ts";
-import { pluginPathOf } from "./contract.ts";
+import { managedByKey, pluginPathOf } from "./contract.ts";
 import { serveDefaultApp } from "./default-app-object.ts";
 import { serveGroup } from "./group-object.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import { kindView, ThingKindsView, workspaceKindView } from "./kinds-view.ts";
 import { serveLists } from "./list-objects.ts";
+import { type PolicyRefusal, policyRefusalOf } from "./makes.ts";
 import { serveMe } from "./me-object.ts";
+import { serveMovePreview } from "./move-preview.ts";
 import { serveMyMarks } from "./my-marks.ts";
 import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
 import { servePerson } from "./person-object.ts";
 import { stepsByContributor } from "./persons-removed.ts";
+import { pluginGroupManager } from "./plugin-groups.ts";
+import { servePluginInfo } from "./plugin-info-object.ts";
+import { servePolicyPush } from "./policy-push.ts";
+import { servePolicy } from "./policy-serve.ts";
+import { servePublicAddresses } from "./public-address-object.ts";
+import { serveRequestInbox } from "./request-objects.ts";
+import { RequestTypes, requestTypesOf } from "./request-server.ts";
 import { RestoreGate, ThingRestores } from "./restores.ts";
+import { serveRolePersons } from "./role-persons.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
+import { TextWriters } from "./text-source.ts";
 import { serveInterfaceReports } from "./thing-interface.ts";
 import { serveThingRecords } from "./thing-records.ts";
 import { ThingReferencesRegistry } from "./thing-references.ts";
@@ -73,49 +76,92 @@ export default defineFacet((host) => {
 	host.serve(Selections, {
 		compose: (table, { report }) => keyedEntries(table, (view) => ({ [view.name]: view }), report),
 	});
+	host.serve(RequestTypes, { compose: (table, { report }) => requestTypesOf(table, report) });
 	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
 	host.serve(PersonsRemoved, { compose: stepsByContributor });
+	host.serve(PluginGroupSources, {
+		compose: (table, { report }) =>
+			keyedEntries(
+				table,
+				(entry) => (entry === null ? undefined : { [managedByKey(pluginGroupManager(entry.source))]: entry }),
+				report,
+			),
+	});
 	host.serve(ThingCleanups, {
 		compose: (table, { report }) => keyedEntries(table, (cleanup) => ({ [cleanup.owner]: cleanup }), report),
 	});
 	host.serve(ThingValueWriters, {
 		compose: (table, { report }) => keyedEntries(table, (writer) => ({ [writer.name]: writer }), report),
 	});
+	host.serve(TextWriters, {
+		compose: (table, { report }) => keyedEntries(table, (writer) => ({ [writer.name]: writer }), report),
+	});
 	host.serve(ThingReferencesRegistry, { compose: (table) => table.map(({ value }) => value) });
 	// Every kind's and workspace kind's data for workers and pages, following the registries.
-	host.serve(ThingKindsView, (_params, _principal, self) => ({
-		kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
-			Object.fromEntries([...table].map(([name, item]) => [name, kindView(item.value, owners)])),
-		),
-		interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
-			Object.fromEntries(
-				// The owner's history handed on, not copied (values handed to Chord never change; see `kindView`).
-				[...owners].map(([name, item]) => [
-					name,
-					{ plugin: pluginPathOf(item), versions: item.value.versions as InterfaceIdentity[] },
-				]),
-			),
-		),
-		workspaceKinds: self.derive([self.registry(WorkspaceKinds)], ([table]) =>
-			Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value)])),
-		),
-	}));
+	host.serve(
+		ThingKindsView,
+		(_params, _principal, self) => {
+			// The refusals told last (see `policies`).
+			let lastPolicies: Record<string, PolicyRefusal> | undefined;
+			return {
+				kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
+					Object.fromEntries([...table].map(([name, item]) => [name, kindView(item.value, owners)])),
+				),
+				interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
+					Object.fromEntries(
+						// The owner's history handed on, not copied (values handed to Chord never change; see `kindView`).
+						[...owners].map(([name, item]) => [
+							name,
+							{ plugin: pluginPathOf(item), versions: item.value.versions as InterfaceIdentity[] },
+						]),
+					),
+				),
+				workspaceKinds: self.derive([self.registry(WorkspaceKinds)], ([table]) =>
+					Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value)])),
+				),
+				// Before the store installed a policy nothing is refused yet: a make waits for its policy anyway. An install
+				// that changes no refusal keeps the last value, so pages are sent nothing.
+				policies: self.derive([self.registry(ThingKinds), self.registry(PolicySnapshots)], ([table, now]) => {
+					const refused: Record<string, PolicyRefusal> = {};
+					if (now !== undefined)
+						for (const [name, { value }] of table) {
+							const refusal = policyRefusalOf(now, value.policy);
+							if (refusal !== undefined) refused[name] = refusal;
+						}
+					if (lastPolicies !== undefined && sameRefusals(lastPolicies, refused)) return lastPolicies;
+					lastPolicies = refused;
+					return refused;
+				}),
+			};
+		},
+		{
+			// Version 1 has this version's members but `policies` (unread by it).
+			accepts: { 1: {} },
+		},
+	);
 	// The things layer's own workspace kind, the root.
 	workspaceServer(host, Pi, {});
 	serveStore(host);
 	serveThingRecords(host);
 	serveInterfaceReports(host);
 	serveGives(host);
+	serveRolePersons(host);
+	servePolicy(host);
+	servePolicyPush(host);
 	serveLists(host);
+	serveMovePreview(host);
 	serveSelectionList(host);
 	serveOne(host);
 	serveThingsObjects(host);
+	serveRequestInbox(host);
 	serveWorkspace(host);
 	serveGroup(host);
 	serveMe(host);
+	servePublicAddresses(host);
 	servePerson(host);
 	serveDefaultApp(host);
+	servePluginInfo(host);
 	serveOwnerAccess(host);
 	serveMyMarks(host);
 });
@@ -124,4 +170,14 @@ export default defineFacet((host) => {
 function byKind<I>(entries: ReadonlyMap<string, TableItem<I>>): ReadonlyMap<KindName, TableItem<I>> {
 	// `keyedEntries` keys by the entry's own kind name: its keys are kind names, typed as text by `Object.entries`.
 	return entries as ReadonlyMap<KindName, TableItem<I>>;
+}
+
+/** Whether two kinds' refusals say the same: the same kinds, each with the same reason and layer. */
+function sameRefusals(a: Record<string, PolicyRefusal>, b: Record<string, PolicyRefusal>): boolean {
+	const names = Object.keys(a);
+	if (names.length !== Object.keys(b).length) return false;
+	return names.every((name) => {
+		const other = b[name];
+		return other !== undefined && other.key === a[name]!.key && other.by === a[name]!.by;
+	});
 }

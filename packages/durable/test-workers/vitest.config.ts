@@ -35,7 +35,14 @@ export default defineConfig({
 			miniflare: { serviceBindings: { PHOTO: () => new Response(twelveMegapixels()) } },
 		}),
 	],
-	test: { name: "durable-workers", include: ["*.test.ts"] },
+	test: {
+		name: "durable-workers",
+		include: ["*.test.ts"],
+		// The hang guard of a case and of a hook, as in Durable's Node config: no case races the machine's speed with a
+		// deadline of its own (ERNDL-1412: vitest's 5 s default failed cases in the gates with nothing wrong).
+		testTimeout: 120_000,
+		hookTimeout: 120_000,
+	},
 	resolve: {
 		conditions: ["source"],
 		alias: [

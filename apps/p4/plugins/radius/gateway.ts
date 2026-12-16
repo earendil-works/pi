@@ -2,7 +2,7 @@
 // rule (`radiusGateway`, `/v1/server`), shared with pi-ai's Radius provider.
 
 /** Radius's own gateway, whose shell is Radius's own (`DEFAULT_SHELL`). */
-const DEFAULT_GATEWAY = "https://radius.pi.dev";
+export const DEFAULT_GATEWAY = "https://radius.pi.dev";
 
 /** The Radius shell of the default gateway: the origin that frames a Pi's page there (cortex's `RADIUS_UI_ORIGIN`). */
 const DEFAULT_SHELL = "https://radius.earendil.com";

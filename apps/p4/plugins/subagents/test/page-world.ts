@@ -91,13 +91,16 @@ export function shown(selector: string): string {
 }
 
 /**
- * The host a case runs in: the session's own view, or the coding app's frame; `header` where its header (the
- * subagent's breadcrumb) is: in the view, or in the window's title bar.
+ * A host a case runs in: the session's own view, or the coding app's frame; `header` where its header (the subagent's
+ * breadcrumb) is, in the view; the coding app's frame has none (the window's title bar names no screen: the way back
+ * to main is the subagents bar, the rail and Back).
  */
 export type Host = {
 	readonly name: string;
 	readonly root: string;
-	readonly header: string;
+	readonly header: string | undefined;
+	/** Whether it shows the session with an area (tabs): a subagent's row, chip and sender line open its tab there. */
+	readonly area: boolean;
 	readonly address: (w: CodingWorld, piece: string) => string;
 };
 
@@ -106,12 +109,31 @@ export const HOSTS: readonly Host[] = [
 		name: "the session's own view",
 		root: "[data-transcript-session]",
 		header: "[data-transcript-session]",
+		area: false,
 		address: (w, piece) => pathTo([w.pi, w.p3, w.deployFix], `${piece}?view=pi.transcript.session`),
 	},
 	{
 		name: "the coding app's frame",
 		root: "[data-coding-session]",
-		header: "[data-title-bar]",
+		header: undefined,
+		area: true,
 		address: (w, piece) => pathTo([w.pi, w.p3, w.deployFix], `${piece}?app=pi.coding.app`),
 	},
 ];
+
+/**
+ * A page expression: subagent `conversation` shown in `host`, under its breadcrumb where the host has a header, else at
+ * its address (the coding app's frame).
+ */
+export function onSubagent(host: Host, conversation: ConversationKey): string {
+	return host.header === undefined
+		? `location.pathname.endsWith("/-/~c/${conversation}")`
+		: shown(`${host.header} [data-subagent-title="${conversation}"]`);
+}
+
+/** A page expression: the main conversation shown in `host`, no breadcrumb where it has a header, else its address. */
+export function onMain(host: Host): string {
+	return host.header === undefined
+		? `!location.pathname.includes("~c")`
+		: `document.querySelector("${host.header} [data-subagent-title]") === null`;
+}

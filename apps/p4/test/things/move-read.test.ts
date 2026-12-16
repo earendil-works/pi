@@ -1,33 +1,21 @@
-// Where a workspace may be moved on the page (`move-read.ts`, `mayGo`, the dialog's and the drag's one rule, target §8
-// "Moving a workspace"): Move at the destination, not where it is now, a destination kind holding workspaces, and the
-// moved workspace's own kind registered (the server moves no workspace of a kind no plugin registers now).
+// Where a workspace may be moved on the page (`move-read.ts`, `mayGo`, the dialog's rule, target §8
+// "Moving a workspace"): Move at the destination, a destination holding workspaces (its row's `leaf`, from the server's
+// catalog), not where it is now, never itself.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { mayGo } from "../../src/things/move-read.ts";
-import { TestArea, TestLeaf } from "./kinds.ts";
 
-/** The page's workspace kinds: the area holds workspaces, the leaf none. */
-const KINDS = { [TestArea.name]: { leaf: false }, [TestLeaf.name]: { leaf: true } };
-
-const moved = { kind: TestArea.name, parent: ids.workspace("pi") };
-const team = { workspace: ids.workspace("team"), kind: TestArea.name, move: true };
+const moved = { workspace: ids.workspace("moved"), parent: ids.workspace("pi") };
+const team = { workspace: ids.workspace("team"), leaf: false, move: true };
 
 describe("mayGo", () => {
-	it("takes a destination with Move, other than where it is now, of a kind holding workspaces", () => {
-		assert.equal(mayGo(KINDS, moved, team), true);
-		assert.equal(mayGo(KINDS, moved, { ...team, move: false }), false);
-		assert.equal(mayGo(KINDS, moved, { ...team, workspace: ids.workspace("pi") }), false);
-		assert.equal(mayGo(KINDS, moved, { ...team, kind: TestLeaf.name }), false);
-		assert.equal(mayGo(KINDS, moved, { ...team, kind: ids.kind("test.gone") }), false);
-	});
-
-	it("offers nothing for a workspace whose own kind no plugin registers now", () => {
-		assert.equal(
-			mayGo(KINDS, { ...moved, kind: ids.kind("test.gone") }, team),
-			false,
-			"a workspace of an unregistered kind goes nowhere",
-		);
+	it("takes a destination with Move, holding workspaces, other than where it is now and itself", () => {
+		assert.equal(mayGo(moved, team), true);
+		assert.equal(mayGo(moved, { ...team, move: false }), false, "no Move there");
+		assert.equal(mayGo(moved, { ...team, leaf: true }), false, "a leaf holds no workspaces");
+		assert.equal(mayGo(moved, { ...team, workspace: ids.workspace("pi") }), false, "where it is now");
+		assert.equal(mayGo(moved, { ...team, workspace: moved.workspace }), false, "never into itself");
 	});
 });

@@ -32,8 +32,16 @@ export function pluginsByName(
 }
 
 /**
+ * The run settings p4 gives where no plugin sets them: every queued steer joins the run at its next step together, and
+ * every queued follow-up starts one next run together (Durable's default places one per turn: two subagents' reports,
+ * or two corrections typed while the agent works, would each get a turn of their own).
+ */
+const P4_RUN_SETTINGS: RunSettings = { steeringMode: "all", followUpMode: "all" };
+
+/**
  * `HarnessSettings`' value: each top-level field from the first contribution (by plugin name) that sets it; another
  * that sets it too is reported, that field of it left out. An object field is one field (not merged across plugins).
+ * A field no contribution sets is p4's (`P4_RUN_SETTINGS`), else Durable's default.
  */
 export function runSettings(table: RegistryTable<RunSettings>, { report }: ComposeContext): RunSettings {
 	const settings: Record<string, unknown> = {};
@@ -51,7 +59,7 @@ export function runSettings(table: RegistryTable<RunSettings>, { report }: Compo
 		}
 	}
 	// Built from the contributions' own fields: each one a field of `RunSettings`.
-	return settings as RunSettings;
+	return { ...P4_RUN_SETTINGS, ...(settings as RunSettings) };
 }
 
 /**

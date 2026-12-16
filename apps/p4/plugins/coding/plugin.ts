@@ -1,8 +1,6 @@
-// The maker of the coding plugin's names (target §2, "Names"): each is `pi.coding.<short>`; and the tokens other
-// plugins name the coding app and the project kind's view by. A module of its own that imports nothing of the plugin's,
-// so every file declaring a name imports it without a cycle; the contract exports the tokens (`CodingApp`,
-// `ProjectView`) from here, and a file importing this one first (the side pane's width) finds the maker made: the
-// tokens are made beside it, never from another module that waits for it.
+// The maker of the coding plugin's names (`pi.coding.<short>`) and the tokens of the coding app and the project view.
+// It imports nothing of the plugin's, so every file declaring a name imports it without a cycle; the tokens are made
+// beside the maker, never in another module that waits for it, so a file importing this one first finds the maker made.
 
 import { plugin } from "@earendil-works/p4/v1";
 

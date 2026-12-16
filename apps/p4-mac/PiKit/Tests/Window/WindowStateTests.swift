@@ -22,32 +22,21 @@ import Testing
 	) {
 		var machine = WindowMachine(.checking(origin: origin), recovered: false, route: route)
 		#expect(machine.take(.checked(.valid(measured: true))) == [.load(origin: origin, route: address)])
-		#expect(machine.state == loading(document: false, asked: nil, navigating: true))
+		#expect(machine.state == loading(document: false, navigating: true))
 	}
 
 	@Test(arguments: [("/_p4/signed-in", "/w/pi"), ("/w/other", "/w/other"), (nil, "/w/pi")])
 	func `a route the window learns replaces it, one under p4 leaves it`(learned: String?, route: String) {
-		var machine = WindowMachine(shown(4), recovered: false, route: "/w/pi")
+		var machine = WindowMachine(shown(.asked(4)), recovered: false, route: "/w/pi")
 		_ = machine.take(.signInStarted(route: learned))
 		#expect(machine.route == route)
-		machine = WindowMachine(shown(4), recovered: false, route: "/w/pi")
+		machine = WindowMachine(shown(.asked(4)), recovered: false, route: "/w/pi")
 		_ = machine.take(.lost(route: learned))
 		#expect(machine.route == route)
 	}
 
-	@Test func `the window model's address and route of a page`() {
-		#expect(
-			PiWindowModel.address(of: "/w/pi?x=1#y", on: origin).absoluteString == "http://127.0.0.1:8789/w/pi?x=1#y")
-		#expect(
-			PiWindowModel.address(of: "//notes/today", on: origin).absoluteString
-				== "http://127.0.0.1:8789//notes/today", "a path, not a host")
-		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789/w/pi?x=1#y")!) == "/w/pi?x=1#y")
-		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789")!) == "/")
-		#expect(PiWindowModel.route(of: URL(string: "http://127.0.0.1:8789/_p4/signed-in")!) == nil)
-	}
-
 	@Test func `the window lost the Pi when a document cut off mid-load is covered with no navigation under way`() {
-		let cut = loading(cutOff: true, asked: 5)
+		let cut = loading(.asking(5), cutOff: true)
 		// The document's, not its handshakes': its bridge's bye or hello keeps it.
 		#expect(cut.then(.bye).state.lostThePi)
 		#expect(cut.then(.hello, .said(hello: 6)).state.lostThePi)
@@ -72,6 +61,14 @@ import Testing
 		#expect(row.state.trouble == row.trouble)
 		#expect(row.state.offersShowAnyway == row.offersShowAnyway)
 		#expect(row.state.lostThePi == row.lostThePi)
+	}
+
+	@Test(arguments: facts)
+	func `each state's Reload: in place on a page shown, a sign-in under the cover, at once while waiting for the Pi`(
+		_ row: Facts
+	) {
+		// Nothing while signed out or signing in: a browser's Reload never signs in.
+		#expect(row.state.reload == row.reload)
 	}
 
 	@Test(arguments: facts)
@@ -109,25 +106,14 @@ extension WindowStateTests {
 		let recoveredAfter: Bool
 		/// The window's last known route after the event.
 		let routeAfter: String?
-		/// The number of the latest `hello` after the event.
-		let latestHelloAfter: LatestHello
 		/// Where the row is written, where its failures point.
 		let sourceLocation: SourceLocation
-
-		/// The number of the latest `hello` a row expects after its event.
-		enum LatestHello: Sendable {
-			/// The one the state after it awaits, none if it awaits none.
-			case awaited
-			/// The window's before the event: the one the state before it awaited.
-			case kept
-		}
 
 		/// A row, named by what it shows; recovered as before and with the route before unless it says otherwise.
 		init(
 			_ note: String, _ from: WindowState, recovered: Bool = false, route: String? = nil,
 			_ event: WindowState.Event, _ to: WindowState, _ effects: [WindowState.Effect] = [],
-			recoveredAfter: Bool? = nil, learns: String? = nil, latestHelloAfter: LatestHello = .awaited,
-			sourceLocation: SourceLocation = #_sourceLocation
+			recoveredAfter: Bool? = nil, learns: String? = nil, sourceLocation: SourceLocation = #_sourceLocation
 		) {
 			self.note = note
 			self.from = from
@@ -138,7 +124,6 @@ extension WindowStateTests {
 			self.effects = effects
 			self.recoveredAfter = recoveredAfter ?? recovered
 			routeAfter = learns ?? route
-			self.latestHelloAfter = latestHelloAfter
 			self.sourceLocation = sourceLocation
 		}
 
@@ -152,12 +137,6 @@ extension WindowStateTests {
 			#expect(effects == self.effects, sourceLocation: sourceLocation)
 			#expect(machine.recovered == recoveredAfter, window, sourceLocation: sourceLocation)
 			#expect(machine.route == routeAfter, window, sourceLocation: sourceLocation)
-			let latestHello =
-				switch latestHelloAfter {
-				case .awaited: to.awaitedNumber
-				case .kept: from.awaitedNumber
-				}
-			#expect(machine.latestHello == latestHello, window, sourceLocation: sourceLocation)
 		}
 	}
 
@@ -166,6 +145,8 @@ extension WindowStateTests {
 		var state: WindowState
 		/// The debug line the cover shows.
 		var line: String
+		/// What the person's Reload does: given in every row, none included (a `let` has no default).
+		let reload: WindowState.Reload?
 		/// Whether the cover shows a loading indicator.
 		var spinner = false
 		/// Whether it takes the page's answers about the pointer with the values numbered 5.
@@ -301,28 +282,31 @@ extension WindowStateTests {
 
 	/// A page that says it has no sign-in signs the window out.
 	static let signingOut: [Transition] = [
-		Transition("a covered page", loading(asked: 5), .signedOut(sequence: 5), .signedOut(origin: origin)),
+		Transition("a covered page", loading(.asking(5)), .signedOut(sequence: 5), .signedOut(origin: origin)),
 		Transition(
-			"a page cut off", loading(cutOff: true, asked: 5), .signedOut(sequence: 5), .signedOut(origin: origin)),
-		Transition("a page shown, after its ready", shown(5), .signedOut(sequence: 5), .signedOut(origin: origin)),
-		Transition("a newer number", loading(asked: 5), .signedOut(sequence: 6), .signedOut(origin: origin)),
+			"a page cut off", loading(.asking(5), cutOff: true), .signedOut(sequence: 5), .signedOut(origin: origin)),
 		Transition(
-			"during a navigation away it waits for its end", loading(asked: 4, navigating: true, readyMeanwhile: true),
+			"a page shown, after its ready", shown(.asked(5)), .signedOut(sequence: 5), .signedOut(origin: origin)),
+		Transition("a newer number", loading(.asking(5)), .signedOut(sequence: 6), .signedOut(origin: origin)),
+		Transition(
+			"during a navigation away it waits for its end", loading(.answered(4), navigating: true),
 			.signedOut(sequence: 4), loadingHeard),
 		Transition(
-			"a newer one during a navigation away waits too", loading(asked: 4, navigating: true, readyMeanwhile: true),
+			"a newer one during a navigation away waits too", loading(.answered(4), navigating: true),
 			.signedOut(sequence: 5), loadingHeard),
 		Transition(
-			"a newer one on a page shown during a navigation away waits too", shown(4, navigating: true),
+			"a newer one on a page shown during a navigation away waits too", shown(.asked(4), navigating: true),
 			.signedOut(sequence: 5), shownHeard),
 		Transition(
 			"a page hello keeps it: the same document", loadingHeard, .hello,
 			.loading(
-				.init(origin: origin, document: true, navigation: WindowState.Navigation(signedOutMeanwhile: true))),
-			[.hello], latestHelloAfter: .kept),
+				.init(
+					origin: origin, document: true, bridge: .speaking(latestHello: 4),
+					navigation: WindowState.Navigation(signedOutMeanwhile: true))),
+			[.hello]),
 		Transition(
 			"a commit that may be followed by another drops it", loadingHeard,
-			.committed(document: true, settled: false), loading(asked: nil, navigating: true), [.hello]),
+			.committed(document: true, settled: false), loading(navigating: true), [.hello]),
 		Transition(
 			"a settled end applies it, also over a ready kept meanwhile", loadingHeard,
 			.navigationEnded(settled: true), .signedOut(origin: origin)),
@@ -331,16 +315,16 @@ extension WindowStateTests {
 			loadingHeard),
 		Transition(
 			"a commit drops it: the next document speaks for itself", loadingHeard,
-			.committed(document: true, settled: true), loading(asked: nil), [.hello]),
+			.committed(document: true, settled: true), loading(), [.hello]),
 		Transition(
-			"a page shown during a navigation away waits for its end", shown(4, navigating: true),
+			"a page shown during a navigation away waits for its end", shown(.asked(4), navigating: true),
 			.signedOut(sequence: 4), shownHeard),
 		Transition(
 			"a settled end applies it on a page shown", shownHeard, .navigationEnded(settled: true),
 			.signedOut(origin: origin)),
 		Transition(
 			"a commit drops it on a page shown", shownHeard, .committed(document: true, settled: true),
-			loading(asked: nil), [.hello]),
+			loading(), [.hello]),
 		Transition(
 			"a bye covering it keeps it", shownHeard, .bye,
 			.loading(
@@ -353,10 +337,10 @@ extension WindowStateTests {
 		[
 			Transition(
 				"Show anyway over the document gives the recovery back", fallback(.unreachable, document: true),
-				recovered: true, .showAnyway, shown(nil), recoveredAfter: false),
+				recovered: true, .showAnyway, shown(.silent(latestHello: nil)), recoveredAfter: false),
 			Transition(
 				"Show anyway over a page not ready", fallback(.notReady, document: true), recovered: true, .showAnyway,
-				shown(nil), recoveredAfter: false),
+				shown(.silent(latestHello: nil)), recoveredAfter: false),
 			Transition(
 				"a commit under the fallback takes its document away: an about: page",
 				fallback(.unreachable, document: true), recovered: true, .committed(document: false, settled: true),
@@ -386,14 +370,15 @@ extension WindowStateTests {
 	static let underTheFallback: [Transition] = [
 		Transition(
 			"the fallback keeps a navigation under way and a retry owed",
-			loading(asked: 4, navigating: true, retry: .owed), recovered: true, .lost(route: nil), lostWithARetryOwed,
-			[.giveAgain], latestHelloAfter: .kept),
+			loading(.asking(4), navigating: true, retry: .owed), recovered: true, .lost(route: nil), lostWithARetryOwed,
+			[.giveAgain]),
 		Transition(
 			"Show anyway brings them back", lostWithARetryOwed, recovered: true, .showAnyway,
-			shown(nil, navigating: true, retry: .owed), recoveredAfter: false),
+			shown(.silent(latestHello: 4), navigating: true, retry: .owed), recoveredAfter: false),
 		Transition(
-			"shown anyway, a settled end asks the retry owed", shown(nil, navigating: true, retry: .owed),
-			.navigationEnded(settled: true), shown(nil, retry: .asking), [.hello]),
+			"shown anyway, a settled end asks the retry owed",
+			shown(.silent(latestHello: 4), navigating: true, retry: .owed),
+			.navigationEnded(settled: true), shown(.silent(latestHello: 4), retry: .asking), [.hello]),
 		Transition(
 			"a commit under the fallback settles them", lostWithARetryOwed, .committed(document: true, settled: true),
 			fallback(.unreachable, document: true)),
@@ -402,7 +387,7 @@ extension WindowStateTests {
 			.committed(document: true, settled: false), fallback(.unreachable, document: true, navigating: true)),
 		Transition(
 			"a settled end asks the retry owed under the fallback", lostWithARetryOwed, .navigationEnded(settled: true),
-			fallback(.unreachable, document: true, retry: .asking), [.hello]),
+			fallback(.unreachable, document: true, latestHello: 4, retry: .asking), [.hello]),
 		Transition(
 			"an unsettled end under the fallback", lostWithARetryOwed, .navigationEnded(settled: false),
 			lostWithARetryOwed),
@@ -436,7 +421,7 @@ extension WindowStateTests {
 			[
 				Transition(
 					"a crash reloads in place once: \(page)", page, route: "/w/pi", .crashed,
-					loading(document: false, asked: nil, navigating: true),
+					loading(document: false, navigating: true),
 					[.giveAgain, .reload(origin: origin, route: "/w/pi")], recoveredAfter: true),
 				Transition(
 					"the Pi lost waits once and signs in again: \(page)", page, .lost(route: "/w/pi/s/1"),
@@ -452,8 +437,9 @@ extension WindowStateTests {
 				Transition(
 					"the Pi lost again is the fallback over the document there: \(page)", page, recovered: true,
 					.lost(route: nil),
-					fallback(.unreachable, document: page.page?.document ?? false, navigating: page.isNavigating),
-					[.giveAgain], latestHelloAfter: .kept),
+					fallback(
+						.unreachable, document: page.page?.document ?? false, latestHello: page.awaitedNumber,
+						navigating: page.isNavigating), [.giveAgain]),
 			]
 		}
 		+ [
@@ -470,309 +456,324 @@ extension WindowStateTests {
 				"a second redeem failed again", .redeeming(origin: origin, refusedOnce: true), recovered: true,
 				.redeemed(.failed), fallback(.unreachable), recoveredAfter: true),
 			Transition(
-				"a ready shown gives the recovery back", loading(asked: 4), recovered: true, .ready(sequence: 4),
-				shown(4), recoveredAfter: false),
+				"a ready shown gives the recovery back", loading(.asking(4)), recovered: true, .ready(sequence: 4),
+				shown(.asked(4)), recoveredAfter: false),
 			Transition(
-				"a ready kept shown at a navigation's end gives it back",
-				loading(asked: 4, navigating: true, readyMeanwhile: true), recovered: true,
-				.navigationEnded(settled: true), shown(4), recoveredAfter: false),
+				"a ready kept shown at a navigation's end gives it back", loading(.answered(4), navigating: true),
+				recovered: true, .navigationEnded(settled: true), shown(.asked(4)), recoveredAfter: false),
 			Transition(
-				"Show anyway gives it back", loading(asked: 4, slow: true), recovered: true, .showAnyway, shown(nil),
-				recoveredAfter: false, latestHelloAfter: .kept),
+				"Show anyway gives it back", loading(.asking(4), slow: true), recovered: true, .showAnyway,
+				shown(.silent(latestHello: 4)), recoveredAfter: false),
 		]
 
 	/// A failed script is owed to a navigation's end, else one fresh hello, whose failure ends it.
 	static let failedScripts: [Transition] = [
 		Transition(
-			"owed under a navigation", loading(asked: 4, navigating: true), .scriptFailed,
-			loading(asked: 4, navigating: true, retry: .owed)),
+			"owed under a navigation", loading(.asking(4), navigating: true), .scriptFailed,
+			loading(.asking(4), navigating: true, retry: .owed)),
 		Transition(
-			"owed under a navigation on a page shown", shown(4, navigating: true), .scriptFailed,
-			shown(4, navigating: true, retry: .owed)),
+			"owed under a navigation on a page shown", shown(.asked(4), navigating: true), .scriptFailed,
+			shown(.asked(4), navigating: true, retry: .owed)),
 		Transition(
-			"owed under a navigation, its retry asked", loading(asked: 4, navigating: true, retry: .asking),
-			.scriptFailed, loading(asked: 4, navigating: true, retry: .owed)),
+			"owed under a navigation, its retry asked", loading(.asking(4), navigating: true, retry: .asking),
+			.scriptFailed, loading(.asking(4), navigating: true, retry: .owed)),
 		Transition(
-			"owed under a navigation on a page shown, its retry asked", shown(4, navigating: true, retry: .asking),
-			.scriptFailed, shown(4, navigating: true, retry: .owed)),
+			"owed under a navigation on a page shown, its retry asked",
+			shown(.asked(4), navigating: true, retry: .asking),
+			.scriptFailed, shown(.asked(4), navigating: true, retry: .owed)),
 		Transition(
-			"asked at the navigation's settled end", loading(asked: 4, navigating: true, retry: .owed),
-			.navigationEnded(settled: true), loading(asked: 4, retry: .asking), [.hello]),
+			"asked at the navigation's settled end", loading(.asking(4), navigating: true, retry: .owed),
+			.navigationEnded(settled: true), loading(.asking(4), retry: .asking), [.hello]),
 		Transition(
-			"asked at the navigation's settled end on a page shown", shown(4, navigating: true, retry: .owed),
-			.navigationEnded(settled: true), shown(4, retry: .asking), [.hello]),
+			"asked at the navigation's settled end on a page shown", shown(.asked(4), navigating: true, retry: .owed),
+			.navigationEnded(settled: true), shown(.asked(4), retry: .asking), [.hello]),
 		Transition(
-			"asked at the end that shows a ready kept",
-			loading(asked: 4, navigating: true, readyMeanwhile: true, retry: .owed), .navigationEnded(settled: true),
-			shown(4, retry: .asking), [.hello]),
+			"asked at the end that shows a ready kept", loading(.answered(4), navigating: true, retry: .owed),
+			.navigationEnded(settled: true), shown(.asked(4), retry: .asking), [.hello]),
 		Transition(
-			"still owed at an unsettled end", shown(4, navigating: true, retry: .owed),
-			.navigationEnded(settled: false), shown(4, navigating: true, retry: .owed)),
+			"still owed at an unsettled end", shown(.asked(4), navigating: true, retry: .owed),
+			.navigationEnded(settled: false), shown(.asked(4), navigating: true, retry: .owed)),
 		Transition(
-			"a commit's hello carries it", shown(4, navigating: true, retry: .owed),
-			.committed(document: true, settled: true), loading(asked: nil), [.hello]),
+			"a commit's hello carries it", shown(.asked(4), navigating: true, retry: .owed),
+			.committed(document: true, settled: true), loading(), [.hello]),
 		Transition(
-			"none under way: one fresh hello", loading(asked: 4), .scriptFailed, loading(asked: 4, retry: .asking),
+			"none under way: one fresh hello", loading(.asking(4)), .scriptFailed, loading(.asking(4), retry: .asking),
 			[.hello]),
 		Transition(
-			"none under way, one owed: one fresh hello", loading(asked: 4, retry: .owed), .scriptFailed,
-			loading(asked: 4, retry: .asking), [.hello]),
+			"none under way, one owed: one fresh hello", loading(.asking(4), retry: .owed), .scriptFailed,
+			loading(.asking(4), retry: .asking), [.hello]),
 		Transition(
-			"none under way on a page shown: one fresh hello", shown(4), .scriptFailed, shown(4, retry: .asking),
-			[.hello]),
+			"none under way on a page shown: one fresh hello", shown(.asked(4)), .scriptFailed,
+			shown(.asked(4), retry: .asking), [.hello]),
 		Transition(
-			"shown anyway: one fresh hello", shown(nil), .scriptFailed, shown(nil, retry: .asking), [.hello]),
+			"shown anyway: one fresh hello", shown(.silent(latestHello: nil)), .scriptFailed,
+			shown(.silent(latestHello: nil), retry: .asking), [.hello]),
 		Transition(
-			"its number is the send, not its end", loading(asked: 4, retry: .asking), .said(hello: 5),
-			loading(asked: 5, retry: .asking), [.giveAgain]),
-		Transition("its run ends it", loading(asked: 4, retry: .asking), .delivered, loading(asked: 4)),
-		Transition("its run ends it on a page shown", shown(4, retry: .asking), .delivered, shown(4)),
+			"its number is the send, not its end", loading(.asking(4), retry: .asking), .said(hello: 5),
+			loading(.asking(5), retry: .asking), [.giveAgain]),
+		Transition("its run ends it", loading(.asking(4), retry: .asking), .delivered, loading(.asking(4))),
+		Transition("its run ends it on a page shown", shown(.asked(4), retry: .asking), .delivered, shown(.asked(4))),
 		Transition(
-			"its failure leaves a page shown shown, asking no more", shown(4, retry: .asking), .scriptFailed,
-			shown(4, retry: .asking)),
+			"its failure leaves a page shown shown, asking no more", shown(.asked(4), retry: .asking), .scriptFailed,
+			shown(.asked(4), retry: .asking)),
 		Transition(
-			"its failure gives a covered page the fallback", loading(asked: 4, retry: .asking), .scriptFailed,
-			fallback(.notReady, document: true), latestHelloAfter: .kept),
+			"its failure gives a covered page the fallback", loading(.asking(4), retry: .asking), .scriptFailed,
+			fallback(.notReady, document: true, latestHello: 4)),
 		Transition(
-			"its failure with no document of the Pi", loading(document: false, asked: nil, retry: .asking),
+			"its failure with no document of the Pi", loading(document: false, retry: .asking),
 			.scriptFailed, fallback(.notReady)),
 		Transition(
-			"a bye covers, the retry kept", shown(4, retry: .asking), .bye, loading(asked: nil, retry: .asking),
+			"a bye covers, the retry kept", shown(.asked(4), retry: .asking), .bye, loading(retry: .asking),
 			[.giveAgain]),
 	]
 
 	/// The 8 seconds offer Show anyway over a document and last while loading.
 	static let slow: [Transition] =
 		[
-			Transition("the 8 seconds pass", loading(asked: 4), .slow, loading(asked: 4, slow: true)),
+			Transition("the 8 seconds pass", loading(.asking(4)), .slow, loading(.asking(4), slow: true)),
 			Transition(
-				"a commit keeps them", loading(asked: 4, slow: true), .committed(document: true, settled: true),
-				loading(asked: nil, slow: true), [.hello]),
+				"a commit keeps them", loading(.asking(4), slow: true), .committed(document: true, settled: true),
+				loading(slow: true), [.hello]),
 			Transition(
-				"a page hello keeps them", loading(asked: 4, slow: true), .hello, loading(asked: nil, slow: true),
-				[.hello], latestHelloAfter: .kept),
+				"a page hello keeps them", loading(.asking(4), slow: true), .hello,
+				loading(.speaking(latestHello: 4), slow: true), [.hello]),
 			Transition(
-				"a crash's reload keeps them", loading(asked: 4, slow: true), .crashed,
-				loading(document: false, asked: nil, navigating: true, slow: true),
+				"a crash's reload keeps them", loading(.asking(4), slow: true), .crashed,
+				loading(document: false, navigating: true, slow: true),
 				[.giveAgain, .reload(origin: origin, route: "/")], recoveredAfter: true),
 			Transition(
-				"Show anyway shows the document", loading(asked: 4, slow: true), .showAnyway, shown(nil),
-				latestHelloAfter: .kept),
+				"Show anyway shows the document", loading(.asking(4), slow: true), .showAnyway,
+				shown(.silent(latestHello: 4))),
 			Transition(
 				"Show anyway keeps a navigation under way and a retry",
-				loading(asked: 4, navigating: true, retry: .owed, slow: true), .showAnyway,
-				shown(nil, navigating: true, retry: .owed), latestHelloAfter: .kept),
+				loading(.asking(4), navigating: true, retry: .owed, slow: true), .showAnyway,
+				shown(.silent(latestHello: 4), navigating: true, retry: .owed)),
 			Transition(
-				"shown anyway, the page's hello covers it and is answered", shown(nil), .hello, loading(asked: nil),
-				[.hello]),
+				"shown anyway, the page's hello covers it and is answered", shown(.silent(latestHello: nil)), .hello,
+				loading(), [.hello]),
 		]
 		+ [WindowState.Event.bye, .foreignHello].flatMap { event in
 			[
 				Transition(
-					"shown anyway, covered by \(event), stays silent", shown(nil), event,
-					loading(asked: nil, silent: true), [.giveAgain]),
+					"shown anyway, covered by \(event), stays silent", shown(.silent(latestHello: nil)), event,
+					loading(.silent), [.giveAgain]),
 				Transition(
-					"silent, \(event) keeps it so", loading(asked: nil, silent: true), event,
-					loading(asked: nil, silent: true), [.giveAgain]),
+					"silent, \(event) keeps it so", loading(.silent), event, loading(.silent), [.giveAgain]),
 			]
 		}
 		+ [
 			Transition(
-				"silent, the page's hello ends it", loading(asked: nil, silent: true), .hello, loading(asked: nil),
-				[.hello]),
+				"silent, the page's hello ends it", loading(.silent), .hello, loading(), [.hello]),
 			Transition(
-				"silent, a commit ends it", loading(asked: nil, silent: true),
-				.committed(document: true, settled: true), loading(asked: nil), [.hello]),
+				"silent, a commit ends it", loading(.silent),
+				.committed(document: true, settled: true), loading(), [.hello]),
 		]
 
 	/// A commit covers and has the app say hello, whose number the state waits for.
 	static let commits: [Transition] =
 		[
-			loading(document: false, asked: nil, navigating: true),
-			loading(asked: 3, navigating: true, readyMeanwhile: true), shown(3), shown(3, navigating: true),
+			loading(document: false, navigating: true),
+			loading(.answered(3), navigating: true), shown(.asked(3)),
+			shown(.asked(3), navigating: true),
 		].flatMap { state in
 			[
 				Transition(
 					"a commit of the Pi's document: \(state)", state, .committed(document: true, settled: true),
-					loading(asked: nil), [.hello]),
+					loading(), [.hello]),
 				Transition(
 					"a commit of an about: page counts for nothing: \(state)", state,
-					.committed(document: false, settled: true), loading(document: false, asked: nil), [.hello]),
+					.committed(document: false, settled: true), loading(document: false), [.hello]),
 			]
 		}
-		+ [loading(document: false, asked: nil, navigating: true), shown(3, navigating: true)].map { state in
+		+ [loading(document: false, navigating: true), shown(.asked(3), navigating: true)].map { state in
 			Transition(
 				"another navigation may still commit: it stays under way: \(state)", state,
-				.committed(document: true, settled: false), loading(asked: nil, navigating: true), [.hello])
+				.committed(document: true, settled: false), loading(navigating: true), [.hello])
 		}
-		+ [loading(asked: 3), shown(3)].map { state in
+		+ [loading(.asking(3)), shown(.asked(3))].map { state in
 			Transition(
-				"none was under way: \(state)", state, .committed(document: true, settled: false), loading(asked: nil),
-				[.hello])
+				"none was under way: \(state)", state, .committed(document: true, settled: false), loading(), [.hello])
 		}
 		+ [
 			Transition(
-				"the pointer is given again after the app's hello", loading(asked: nil), .said(hello: 4),
-				loading(asked: 4), [.giveAgain]),
+				"the pointer is given again after the app's hello", loading(), .said(hello: 4),
+				loading(.asking(4)), [.giveAgain]),
 			Transition(
-				"a fresh hello on a page shown moves the number its answers need", shown(3), .said(hello: 4), shown(4),
-				[.giveAgain]),
+				"a fresh hello on a page shown moves the number its answers need", shown(.asked(3)), .said(hello: 4),
+				shown(.asked(4)), [.giveAgain]),
 		]
 
 	/// Ready with the latest hello's number or a later one shows the document.
 	static let readies: [Transition] = [
-		Transition("its number", loading(asked: 4), .ready(sequence: 4), shown(4)),
-		Transition("later values", loading(asked: 4), .ready(sequence: 9), shown(4)),
+		Transition("its number", loading(.asking(4)), .ready(sequence: 4), shown(.asked(4))),
+		Transition("later values", loading(.asking(4)), .ready(sequence: 9), shown(.asked(4))),
 		Transition(
-			"kept during a navigation away", loading(asked: 4, navigating: true), .ready(sequence: 4),
-			loading(asked: 4, navigating: true, readyMeanwhile: true)),
+			"kept during a navigation away", loading(.asking(4), navigating: true), .ready(sequence: 4),
+			loading(.answered(4), navigating: true)),
 		Transition(
-			"a newer one kept during a navigation away", loading(asked: 4, navigating: true), .ready(sequence: 5),
-			loading(asked: 4, navigating: true, readyMeanwhile: true)),
+			"a newer one kept during a navigation away", loading(.asking(4), navigating: true), .ready(sequence: 5),
+			loading(.answered(4), navigating: true)),
 	]
 
 	/// The page's hello and bye cover, drop what is awaited and answer or give the pointer again.
 	static let pageHellos: [Transition] =
 		[
 			Transition(
-				"a page hello covers a page shown", shown(4), .hello, loading(asked: nil), [.hello],
-				latestHelloAfter: .kept),
+				"a page hello covers a page shown", shown(.asked(4)), .hello, loading(.speaking(latestHello: 4)),
+				[.hello]),
 			Transition(
-				"a page hello keeps a navigation under way", shown(4, navigating: true), .hello,
-				loading(asked: nil, navigating: true), [.hello], latestHelloAfter: .kept),
+				"a page hello keeps a navigation under way", shown(.asked(4), navigating: true), .hello,
+				loading(.speaking(latestHello: 4), navigating: true), [.hello]),
 			Transition(
-				"a page hello drops a ready kept", loading(asked: 4, navigating: true, readyMeanwhile: true), .hello,
-				loading(asked: nil, navigating: true), [.hello], latestHelloAfter: .kept),
+				"a page hello drops a ready kept", loading(.answered(4), navigating: true), .hello,
+				loading(.speaking(latestHello: 4), navigating: true), [.hello]),
 			Transition(
-				"a page hello with no document of the Pi", loading(document: false, asked: nil, navigating: true),
-				.hello, loading(document: false, asked: nil, navigating: true), [.hello]),
+				"a page hello with no document of the Pi", loading(document: false, navigating: true),
+				.hello, loading(document: false, navigating: true), [.hello]),
 			Transition(
-				"the answer's number is awaited", loading(asked: nil, navigating: true), .said(hello: 5),
-				loading(asked: 5, navigating: true), [.giveAgain]),
+				"the answer's number is awaited", loading(navigating: true), .said(hello: 5),
+				loading(.asking(5), navigating: true), [.giveAgain]),
 		]
 		+ [WindowState.Event.foreignHello, .bye].flatMap { event in
 			[
-				Transition("\(event) covers a page shown", shown(4), event, loading(asked: nil), [.giveAgain]),
+				Transition("\(event) covers a page shown", shown(.asked(4)), event, loading(), [.giveAgain]),
 				Transition(
-					"\(event) keeps a navigation under way", shown(4, navigating: true), event,
-					loading(asked: nil, navigating: true), [.giveAgain]),
+					"\(event) keeps a navigation under way", shown(.asked(4), navigating: true), event,
+					loading(navigating: true), [.giveAgain]),
 				Transition(
-					"\(event) drops what is awaited", loading(asked: 4), event, loading(asked: nil), [.giveAgain]),
+					"\(event) drops what is awaited", loading(.asking(4)), event, loading(), [.giveAgain]),
 				Transition(
-					"\(event) drops a ready kept", loading(asked: 4, navigating: true, readyMeanwhile: true), event,
-					loading(asked: nil, navigating: true), [.giveAgain]),
+					"\(event) drops a ready kept", loading(.answered(4), navigating: true), event,
+					loading(navigating: true), [.giveAgain]),
 			]
 		}
 
 	/// A navigation's end without a commit shows what was ready, also when another replaced it.
 	static let navigations: [Transition] = [
-		Transition("a navigation starts", loading(asked: 4), .navigationStarted, loading(asked: 4, navigating: true)),
-		Transition("a navigation starts on a page shown", shown(4), .navigationStarted, shown(4, navigating: true)),
 		Transition(
-			"a ready kept shows at a settled end", loading(asked: 4, navigating: true, readyMeanwhile: true),
-			.navigationEnded(settled: true), shown(4)),
+			"a navigation starts", loading(.asking(4)), .navigationStarted, loading(.asking(4), navigating: true)),
 		Transition(
-			"an unsettled end: another navigation is under way",
-			loading(asked: 4, navigating: true, readyMeanwhile: true), .navigationEnded(settled: false),
-			loading(asked: 4, navigating: true, readyMeanwhile: true)),
+			"a navigation starts on a page shown", shown(.asked(4)), .navigationStarted,
+			shown(.asked(4), navigating: true)),
 		Transition(
-			"an unsettled end of one whose start went unseen", loading(asked: 4), .navigationEnded(settled: false),
-			loading(asked: 4, navigating: true)),
+			"a ready kept shows at a settled end", loading(.answered(4), navigating: true),
+			.navigationEnded(settled: true), shown(.asked(4))),
 		Transition(
-			"an unsettled end of one whose start went unseen on a page shown", shown(4),
-			.navigationEnded(settled: false), shown(4, navigating: true)),
+			"an unsettled end: another navigation is under way", loading(.answered(4), navigating: true),
+			.navigationEnded(settled: false), loading(.answered(4), navigating: true)),
 		Transition(
-			"a navigation replacing one under way keeps the ready",
-			loading(asked: 4, navigating: true, readyMeanwhile: true), .navigationStarted,
-			loading(asked: 4, navigating: true, readyMeanwhile: true)),
+			"an unsettled end of one whose start went unseen", loading(.asking(4)), .navigationEnded(settled: false),
+			loading(.asking(4), navigating: true)),
 		Transition(
-			"a settled end with no ready kept", loading(asked: 4, navigating: true), .navigationEnded(settled: true),
-			loading(asked: 4)),
+			"an unsettled end of one whose start went unseen on a page shown", shown(.asked(4)),
+			.navigationEnded(settled: false), shown(.asked(4), navigating: true)),
 		Transition(
-			"the root's load failed", loading(document: false, asked: nil, navigating: true),
-			.navigationEnded(settled: true), loading(document: false, asked: nil)),
+			"a navigation replacing one under way keeps the ready", loading(.answered(4), navigating: true),
+			.navigationStarted, loading(.answered(4), navigating: true)),
 		Transition(
-			"a settled end on a page shown", shown(4, navigating: true), .navigationEnded(settled: true), shown(4)),
+			"a settled end with no ready kept", loading(.asking(4), navigating: true), .navigationEnded(settled: true),
+			loading(.asking(4))),
+		Transition(
+			"the root's load failed", loading(document: false, navigating: true),
+			.navigationEnded(settled: true), loading(document: false)),
+		Transition(
+			"a settled end on a page shown", shown(.asked(4), navigating: true), .navigationEnded(settled: true),
+			shown(.asked(4))),
 	]
 
 	/// A document cut off mid-load is marked.
 	static let cutOffs: [Transition] = [
-		Transition("a document cut off", loading(asked: 5), .cutOff, loading(cutOff: true, asked: 5)),
+		Transition("a document cut off", loading(.asking(5)), .cutOff, loading(.asking(5), cutOff: true)),
 		Transition(
-			"no document of the Pi", loading(document: false, asked: nil), .cutOff,
-			loading(document: false, asked: nil)),
+			"no document of the Pi", loading(document: false), .cutOff, loading(document: false)),
 	]
 
 	/// What each state shows, offers and trusts.
 	static let facts: [Facts] = [
-		Facts(state: .connecting, line: "connecting", spinner: true, trusted: false, navigations: .none),
-		Facts(state: .waitingForPi, line: "waiting for Pi", trusted: false, navigations: .none),
+		Facts(state: .connecting, line: "connecting", reload: nil, spinner: true, trusted: false, navigations: .none),
+		Facts(state: .waitingForPi, line: "waiting for Pi", reload: .askAgain, trusted: false, navigations: .none),
 		Facts(
-			state: .opening(origin: origin, document: false), line: "opening the sign-in", spinner: true,
+			state: .opening(origin: origin, document: false), line: "opening the sign-in", reload: nil, spinner: true,
 			trusted: false, navigations: .signInDocument(origin: origin)),
 		Facts(
-			state: .opening(origin: origin, document: true), line: "opening the sign-in", spinner: true,
+			state: .opening(origin: origin, document: true), line: "opening the sign-in", reload: nil, spinner: true,
 			trusted: false, navigations: .signInDocument(origin: origin)),
 		Facts(
-			state: .checking(origin: origin), line: "checking the sign-in", spinner: true, trusted: false,
+			state: .checking(origin: origin), line: "checking the sign-in", reload: nil, spinner: true, trusted: false,
 			navigations: .none),
 		Facts(
-			state: .redeeming(origin: origin, refusedOnce: false), line: "redeeming an owner link", spinner: true,
-			trusted: false, navigations: .none),
+			state: .redeeming(origin: origin, refusedOnce: false), line: "redeeming an owner link", reload: nil,
+			spinner: true, trusted: false, navigations: .none),
 		Facts(
-			state: .redeeming(origin: origin, refusedOnce: true), line: "redeeming an owner link", spinner: true,
-			trusted: false, navigations: .none),
-		Facts(state: .signedOut(origin: origin), line: "signed out", speaks: false),
-		Facts(state: .measuring(origin: origin), line: "measuring the window", spinner: true),
-		Facts(state: .measuring(origin: origin, helloOwed: true), line: "measuring the window", spinner: true),
-		Facts(state: loading(document: false, asked: nil), line: "loading: no document", spinner: true),
+			state: .redeeming(origin: origin, refusedOnce: true), line: "redeeming an owner link", reload: nil,
+			spinner: true, trusted: false, navigations: .none),
+		Facts(state: .signedOut(origin: origin), line: "signed out", reload: nil, speaks: false),
+		Facts(state: .measuring(origin: origin), line: "measuring the window", reload: .signIn, spinner: true),
 		Facts(
-			state: loading(document: false, asked: nil, navigating: true), line: "loading: no document, navigating",
+			state: .measuring(origin: origin, helloOwed: true), line: "measuring the window", reload: .signIn,
 			spinner: true),
-		Facts(state: loading(document: false, asked: 5), line: "loading: no document, asked 5", spinner: true),
-		Facts(state: loading(asked: nil), line: "loading: document", spinner: true),
-		Facts(state: loading(asked: 5), line: "loading: document, asked 5", spinner: true, answers: true),
-		Facts(state: loading(asked: 6), line: "loading: document, asked 6", spinner: true),
+		Facts(state: loading(document: false), line: "loading: no document", reload: .signIn, spinner: true),
 		Facts(
-			state: loading(asked: 5, navigating: true), line: "loading: document, asked 5, navigating", spinner: true,
+			state: loading(document: false, navigating: true), line: "loading: no document, navigating",
+			reload: .signIn, spinner: true),
+		Facts(
+			state: loading(.asking(5), document: false), line: "loading: no document, asked 5", reload: .signIn,
+			spinner: true),
+		Facts(state: loading(), line: "loading: document", reload: .signIn, spinner: true),
+		// The latest `hello`'s number, awaited no more: answers with it do not count.
+		Facts(state: loading(.speaking(latestHello: 5)), line: "loading: document", reload: .signIn, spinner: true),
+		Facts(
+			state: loading(.asking(5)), line: "loading: document, asked 5", reload: .signIn, spinner: true,
+			answers: true),
+		Facts(state: loading(.asking(6)), line: "loading: document, asked 6", reload: .signIn, spinner: true),
+		Facts(
+			state: loading(.asking(5), navigating: true), line: "loading: document, asked 5, navigating",
+			reload: .signIn, spinner: true, answers: true),
+		Facts(
+			state: loading(.asking(5), cutOff: true), line: "loading: document, cut off, asked 5", reload: .signIn,
+			spinner: true, answers: true, lostThePi: true),
+		Facts(
+			state: loading(.asking(5), cutOff: true, navigating: true),
+			line: "loading: document, cut off, asked 5, navigating", reload: .signIn, spinner: true, answers: true),
+		Facts(
+			state: loading(.answered(5), navigating: true),
+			line: "loading: document, asked 5, navigating, ready meanwhile", reload: .signIn, spinner: true,
 			answers: true),
 		Facts(
-			state: loading(cutOff: true, asked: 5), line: "loading: document, cut off, asked 5", spinner: true,
-			answers: true, lostThePi: true),
-		Facts(
-			state: loading(cutOff: true, asked: 5, navigating: true),
-			line: "loading: document, cut off, asked 5, navigating", spinner: true, answers: true),
-		Facts(
-			state: loading(asked: 5, navigating: true, readyMeanwhile: true),
-			line: "loading: document, asked 5, navigating, ready meanwhile", spinner: true, answers: true),
-		Facts(
 			state: loadingHeard, line: "loading: document, asked 4, navigating, ready meanwhile, signed out meanwhile",
-			spinner: true, answers: true),
-		Facts(state: loading(asked: nil, silent: true), line: "loading: document", spinner: true, speaks: false),
+			reload: .signIn, spinner: true, answers: true),
+		Facts(state: loading(.silent), line: "loading: document", reload: .signIn, spinner: true, speaks: false),
 		Facts(
-			state: loading(asked: 4, slow: true), line: "loading: document, asked 4, slow", spinner: true,
-			answers: true, trouble: .notReady, offersShowAnyway: true),
+			state: loading(.asking(4), slow: true), line: "loading: document, asked 4, slow", reload: .signIn,
+			spinner: true, answers: true, trouble: .notReady, offersShowAnyway: true),
 		Facts(
-			state: loading(asked: 5, retry: .owed, slow: true), line: "loading: document, asked 5, slow", spinner: true,
-			answers: true, trouble: .notReady, offersShowAnyway: true),
+			state: loading(.asking(5), retry: .owed, slow: true), line: "loading: document, asked 5, slow",
+			reload: .signIn, spinner: true, answers: true, trouble: .notReady, offersShowAnyway: true),
 		Facts(
-			state: loading(document: false, asked: nil, retry: .asking, slow: true), line: "loading: no document, slow",
-			spinner: true, trouble: .notReady),
-		Facts(state: shown(5), line: "shown", answers: true),
-		Facts(state: shown(4, navigating: true), line: "shown, navigating", answers: true),
-		Facts(state: shown(6), line: "shown"),
-		Facts(state: shown(nil), line: "shown", speaks: false),
-		Facts(state: shown(5, retry: .asking), line: "shown", answers: true),
-		Facts(state: shownHeard, line: "shown, navigating", answers: true),
-		Facts(state: fallback(.crashed), line: "fallback: crashed", trouble: .crashed),
+			state: loading(document: false, retry: .asking, slow: true), line: "loading: no document, slow",
+			reload: .signIn, spinner: true, trouble: .notReady),
+		Facts(state: shown(.asked(5)), line: "shown", reload: .inPlace, answers: true),
+		Facts(state: shown(.asked(4), navigating: true), line: "shown, navigating", reload: .inPlace, answers: true),
+		Facts(state: shown(.asked(6)), line: "shown", reload: .inPlace),
+		Facts(state: shown(.silent(latestHello: nil)), line: "shown", reload: .inPlace, speaks: false),
+		Facts(state: shown(.silent(latestHello: 5)), line: "shown", reload: .inPlace, speaks: false),
+		Facts(state: shown(.asked(5), retry: .asking), line: "shown", reload: .inPlace, answers: true),
+		Facts(state: shownHeard, line: "shown, navigating", reload: .inPlace, answers: true),
+		Facts(state: fallback(.crashed), line: "fallback: crashed", reload: .signIn, trouble: .crashed),
 		Facts(
-			state: fallback(.unreachable, document: true), line: "fallback: unreachable", trouble: .unreachable,
+			state: fallback(.unreachable, document: true), line: "fallback: unreachable", reload: .signIn,
+			trouble: .unreachable, offersShowAnyway: true),
+		Facts(
+			state: lostWithARetryOwed, line: "fallback: unreachable", reload: .signIn, trouble: .unreachable,
 			offersShowAnyway: true),
-		Facts(state: lostWithARetryOwed, line: "fallback: unreachable", trouble: .unreachable, offersShowAnyway: true),
-		Facts(state: fallback(.signInRefused), line: "fallback: signInRefused", trouble: .signInRefused),
 		Facts(
-			state: fallback(.notReady, document: true), line: "fallback: notReady", trouble: .notReady,
+			state: fallback(.signInRefused), line: "fallback: signInRefused", reload: .signIn, trouble: .signInRefused),
+		Facts(
+			state: fallback(.notReady, document: true), line: "fallback: notReady", reload: .signIn, trouble: .notReady,
 			offersShowAnyway: true),
+		Facts(
+			state: fallback(.notReady, document: true, latestHello: 5), line: "fallback: notReady", reload: .signIn,
+			trouble: .notReady, offersShowAnyway: true),
 	]
 }
 
@@ -780,55 +781,58 @@ extension WindowStateTests {
 
 private let origin = URL(string: "http://127.0.0.1:8789")!
 
-/// A covered state.
+/// A covered state; the app speaking and awaiting no `ready` unless `bridge` says otherwise.
 private func loading(
-	document: Bool = true, cutOff: Bool = false, asked: Int?, navigating: Bool = false, readyMeanwhile: Bool = false,
-	retry: WindowState.Retry = .clear, slow: Bool = false, silent: Bool = false
+	_ bridge: WindowState.Loading.Bridge = .speaking(latestHello: nil), document: Bool = true, cutOff: Bool = false,
+	navigating: Bool = false, retry: WindowState.Retry = .clear, slow: Bool = false
 ) -> WindowState {
-	let navigation = navigating ? WindowState.Navigation(readyMeanwhile: readyMeanwhile) : nil
-	return .loading(
+	.loading(
 		WindowState.Loading(
-			origin: origin, document: document, cutOff: cutOff, asked: asked, navigation: navigation, retry: retry,
-			slow: slow, silent: silent))
+			origin: origin, document: document, cutOff: cutOff, bridge: bridge,
+			navigation: navigating ? .init() : nil, retry: retry, slow: slow))
 }
 
-/// A shown state; shown anyway, without the bridge, if `asked` is none.
-private func shown(_ asked: Int?, navigating: Bool = false, retry: WindowState.Retry = .clear) -> WindowState {
-	.shown(WindowState.Shown(origin: origin, asked: asked, navigating: navigating, retry: retry))
+/// A shown state: asking, or shown anyway (silent).
+private func shown(_ bridge: WindowState.Shown.Bridge, navigating: Bool = false, retry: WindowState.Retry = .clear)
+	-> WindowState
+{
+	.shown(WindowState.Shown(origin: origin, bridge: bridge, navigation: navigating ? .init() : nil, retry: retry))
 }
 
-/// The fallback, with the page's navigation and retry it keeps.
+/// The fallback, with the page's navigation, retry and number of its latest `hello` it keeps.
 private func fallback(
-	_ reason: WindowState.Reason, document: Bool = false, navigating: Bool = false, retry: WindowState.Retry = .clear
+	_ reason: WindowState.Reason, document: Bool = false, latestHello: Int? = nil, navigating: Bool = false,
+	retry: WindowState.Retry = .clear
 ) -> WindowState {
 	.fallback(
-		WindowState.Fallback(origin: origin, reason: reason, document: document, navigating: navigating, retry: retry))
+		WindowState.Fallback(
+			origin: origin, reason: reason, document: document, latestHello: latestHello,
+			navigation: navigating ? .init() : nil, retry: retry))
 }
 
 /// The states with a page of the signed-in Pi.
 private let pages = [
-	loading(document: false, asked: nil, navigating: true), loading(asked: 5), loading(cutOff: true, asked: 5),
-	loading(asked: 5, navigating: true, readyMeanwhile: true), shown(5), shown(4, navigating: true),
+	loading(document: false, navigating: true), loading(.asking(5)), loading(.asking(5), cutOff: true),
+	loading(.answered(5), navigating: true), shown(.asked(5)), shown(.asked(4), navigating: true),
 ]
 
 /// The root's load, signed in to `origin`.
 private let rootLoads = (
-	state: loading(document: false, asked: nil, navigating: true),
+	state: loading(document: false, navigating: true),
 	effects: [WindowState.Effect.load(origin: origin, route: "/")]
 )
 
-/// A navigation away during which the document said `ready` and then `signedOut`.
-private let heard = WindowState.Navigation(readyMeanwhile: true, signedOutMeanwhile: true)
-
-/// A covered page that said `signedOut` during a navigation away.
-private let loadingHeard = WindowState.loading(.init(origin: origin, document: true, asked: 4, navigation: heard))
+/// A covered page that said `ready` and then `signedOut` during a navigation away.
+private let loadingHeard = WindowState.loading(
+	.init(origin: origin, document: true, bridge: .answered(4), navigation: .init(signedOutMeanwhile: true)))
 
 /// A page shown that said `signedOut` during a navigation away.
 private let shownHeard = WindowState.shown(
-	.init(origin: origin, asked: 4, navigating: true, signedOutMeanwhile: true))
+	.init(origin: origin, bridge: .asked(4), navigation: .init(signedOutMeanwhile: true)))
 
 /// The Pi lost again under a navigation with a retry owed: the fallback keeps both for Show anyway.
-private let lostWithARetryOwed = fallback(.unreachable, document: true, navigating: true, retry: .owed)
+private let lostWithARetryOwed = fallback(
+	.unreachable, document: true, latestHello: 4, navigating: true, retry: .owed)
 
 extension WindowMachine {
 	/// The window after `events`, one after the other.

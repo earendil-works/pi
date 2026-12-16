@@ -2,7 +2,7 @@
 
 import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { AttemptId, FlowName } from "./contract.ts";
 
 const authWeb = plugin("pi.auth");
@@ -21,18 +21,27 @@ export type SignInFormProps = {
 	readonly methods?: readonly string[];
 	/** The press's words; omitted: "Sign in". */
 	readonly label?: string;
-	/** How the press is drawn: a button (omitted; a form's or a card's one call to act), or a row among rows. */
+	/**
+	 * How the press is drawn: a button (omitted; a form's or a card's one call to act, the methods as choice rows above
+	 * it), or a row among rows (a Settings part's: with several methods, pressing it shows them, each starting its own).
+	 */
 	readonly press?: "button" | "row";
-	/** A secondary action drawn beside the press, in its row, until the press (a card's Not now). */
+	/** The row press's icon. */
+	readonly Icon?: ComponentType;
+	/** A secondary action at the left of the press's row, then under a line, until the press (a card's Not now). */
 	readonly secondary?: ReactNode;
 	readonly onDone: (attempt: AttemptId) => void;
 	readonly onUndone?: () => void;
 	readonly forThing?: SignInForThing;
 };
 
-/** A sign-in for a thing: the thing, and its attempt's start by `method` through it. */
+/**
+ * A sign-in for a thing: the thing, what inside it by its key (`target`, as its kind's server code starts the attempt
+ * with it: an MCP files thing's server; omitted: the thing itself), and its attempt's start by `method` through it.
+ */
 export type SignInForThing = {
 	readonly thing: ThingId;
+	readonly target?: string;
 	readonly start: (method: string, context: Context) => Promise<AttemptId>;
 };
 
@@ -41,7 +50,7 @@ export type SignInForThing = {
  * to open, a question, progress). Nothing starts until the person presses Sign in, which starts their attempt over the
  * page's link (the server reads the page's origin from Chord's admission of it, so a browser sign-in can come back to
  * Pi itself) and, for a browser method, opens the provider's page in a new tab; it resumes their running one of the
- * flow and thing; leaving it while the attempt runs cancels it. It hands the finished attempt's id to `onDone`, for a
- * make or a sign-in again (the credential stays on the server).
+ * flow, thing and target; leaving it while the attempt runs cancels it. It hands the finished attempt's id to
+ * `onDone`, for a make or a sign-in again (the credential stays on the server).
  */
 export const SignInForm = authWeb.component<SignInFormProps>("sign-in-form");

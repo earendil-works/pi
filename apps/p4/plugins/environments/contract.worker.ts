@@ -1,14 +1,13 @@
-// The environments plugin's contract for worker facets (`@earendil-works/p4/v1/worker/environments`, target §7, §19):
-// the machine interface's registries on session workers, for worker facets of any plugin: each machine kind's execution
-// environment and programs, keyed by kind (`MachineEnvs`), and starting a program where an environment the owner's part
-// gave runs (`MachineProcesses`). The owner's interface-wide harness part (`worker.ts`) asks the entry of a held
-// machine's kind for the environment at a location on it, so the part never names a kind; a kind with no entry on this
-// worker gives no environment. The first by plugin name keeps a kind contributed twice; the second is reported.
+// The environments plugin's contract for worker facets (`@earendil-works/p4/v1/worker/environments`, target §7, §19).
+// The owner's harness part asks the entry of a held machine's kind for its environment, so the part never names a kind;
+// a kind with no entry on this worker gives no environment. Programs start and HTTP requests leave only where an
+// environment the part gave runs (`MachineProcesses`, `MachineFetches`). Of a kind contributed twice, the first by
+// plugin name keeps it; the second is reported.
 
 import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
-import type { MachineId } from "./contract.ts";
+import type { MachineFetch, MachineId } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /**
@@ -42,8 +41,10 @@ export type MachineProcess = {
 /**
  * A machine kind's native side on a session's worker, for its machine `machine` held by the session's agent with Work
  * in `workspace` (where a kind's own server objects admit the agent): the execution environment at `location` on it,
- * and a program started in `location`'s folder there (rejects when it can't start: the folder or the program missing,
- * the machine unreachable).
+ * a program started in `location`'s folder there (rejects when it can't start: the folder or the program missing,
+ * the machine unreachable), an HTTP request sent from it (`MachineFetch`'s arguments; rejects as `fetch` does, and
+ * when the machine can't be reached), and its uploads folder (`MachineHost.uploads` on the server; rejects when the
+ * machine can't be reached).
  */
 export type MachineEnvironment = {
 	readonly kind: KindName;
@@ -55,6 +56,14 @@ export type MachineEnvironment = {
 		options: MachineProcessOptions,
 		context: Context,
 	): Promise<MachineProcess>;
+	fetch(
+		machine: MachineId,
+		workspace: WorkspaceId,
+		input: Parameters<MachineFetch>[0],
+		init: RequestInit | undefined,
+		context: Context,
+	): Promise<Response>;
+	uploads(machine: MachineId, workspace: WorkspaceId, context: Context): Promise<string>;
 };
 
 /** The machine kinds' environments on this worker, by kind name. */
@@ -63,8 +72,8 @@ export const MachineEnvs = environmentsPlugin.registry<
 	ReadonlyMap<KindName, MachineEnvironment>
 >(
 	"envs",
-	// 2: an entry's `process`.
-	{ version: 2 },
+	// An entry has `process`, `fetch` and `uploads`.
+	{ version: 4 },
 );
 
 /**
@@ -86,3 +95,35 @@ export type MachineProcessStarter = {
 export const MachineProcesses = environmentsPlugin.registry<MachineProcessStarter, MachineProcessStarter>("processes", {
 	version: 1,
 });
+
+/**
+ * HTTP requests from where the agents work: `fetch(env, context)` answers a fetch (`MachineFetch`) whose requests
+ * leave from the machine of `env`, an environment the harness gave for a location (`OpenHarness.env`, as for
+ * `MachineProcesses`), each request sent while the machine still lets the agents work there (its reference live with
+ * Work at that request, its kind's entry on this worker) and refused otherwise; `context` bounds what a request looks
+ * up first (a remote machine's target), a request's own `signal` the request.
+ */
+export type MachineFetcher = {
+	fetch(env: ExecutionEnv, context: Context): MachineFetch;
+};
+
+/**
+ * The machine part's fetcher. Contributor: the environments plugin's machine part, as for `MachineProcesses`.
+ * Consumers: plugins sending requests from where the agents work (the MCP servers of `mcp.json` files named by URL).
+ */
+export const MachineFetches = environmentsPlugin.registry<MachineFetcher, MachineFetcher>("fetches", { version: 1 });
+
+/**
+ * The uploads folder where the agents work: `folder(env, context)` answers the full path of the uploads folder on the
+ * machine of `env`, an environment the harness gave for a location (as for `MachineProcesses`), while the machine still
+ * lets the agents work there (refused otherwise). One folder per session below it, made by its writer when missing.
+ */
+export type MachineUploader = {
+	folder(env: ExecutionEnv, context: Context): Promise<string>;
+};
+
+/**
+ * The machine part's uploads folders. Contributor: the environments plugin's machine part, as for `MachineProcesses`.
+ * Consumers: plugins writing files for the session where the agents work (the model tools' images).
+ */
+export const MachineUploads = environmentsPlugin.registry<MachineUploader, MachineUploader>("uploads", { version: 1 });

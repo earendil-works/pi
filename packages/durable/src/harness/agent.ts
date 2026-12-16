@@ -217,11 +217,11 @@ export async function createAgent(tx: Tx, conversation: ConversationRecord): Pro
 
 /** Handlers of the selected extensions' hooks for a task name, in extension order. */
 export function agentHooks(
-	agent: Agent,
+	extensions: readonly Extension[],
 	taskName: string,
 ): { readonly extension: string; readonly handlers: object }[] {
 	const handlers: { readonly extension: string; readonly handlers: object }[] = [];
-	for (const extension of agent.extensions) {
+	for (const extension of extensions) {
 		for (const hook of extension.hooks ?? []) {
 			if (hook.task === taskName) handlers.push({ extension: extension.name, handlers: hook.handlers });
 		}
@@ -350,7 +350,7 @@ function filterTools<Tool extends ToolRegistration>(tools: Tool[], filter: Agent
 }
 
 /** Selected installed extensions: the stored array, or the default selection edited by `{ add, remove }`. */
-function selectExtensions<Tool extends ToolRegistration>(
+export function selectExtensions<Tool extends ToolRegistration>(
 	stored: AgentState["extensions"],
 	snapshot: RegistrySnapshot<Tool>,
 	settings: Settings,

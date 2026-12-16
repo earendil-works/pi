@@ -1,10 +1,10 @@
 // The port forwards' Settings part (`forwards-settings.tsx`, `forward-sheet.tsx`, `open-sheet.tsx`) in a browser on the
-// real server with the test carrier (`test/plugins/ports-carrier`), at the phone's and the desktop's widths, light and
-// dark: the owner forwards a port of a box machine in Pi's Settings (the sheet Back closes), opens its row's sheet (its
-// address with Open and Copy link, how it was opened), makes it public (its public address shows) and closes it; a
-// machine whose kind carries no forwards isn't shown, one that can't forward now says why; an Admin who is no owner
-// reads the forwards with nothing to press; a session's Settings lists only what its agents opened, read only.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// real server with the test carrier (`test/plugins/ports-carrier`): at a phone's width, the owner forwards a port of a
+// box machine in Pi's Settings, opens its row's sheet (its address with Open and Copy link, how it was opened), makes
+// it public (its public address shows) and closes it, a machine whose kind carries no forwards not shown; a session's
+// Settings lists only what its agents opened, read only. On page stand-ins (`forwards-settings.test.tsx`): the owner's
+// run at a desktop's width, a machine that can't forward now saying why (the open sheet closed by Back), and an Admin
+// who is no owner reading the forwards with nothing to press. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -21,8 +21,17 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { BROWSER_SKIP, ids, type PageWorld, pageWorld, SHOTS, within } from "@earendil-works/p4/v1/testing";
-import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	type PageWorld,
+	PHONE,
+	pageWorld,
+	SHOTS,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { THINGS_PROBE } from "../../../test/page-tools.ts";
 import { Bare, Box, type TestCarrier } from "../../../test/plugins/ports-carrier/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { PortsKind } from "../contract.ts";
@@ -54,89 +63,45 @@ async function carrierOf(w: PageWorld): Promise<TestCarrier> {
 }
 
 describe("port forwards' Settings", { skip: BROWSER_SKIP }, () => {
-	for (const { viewport, colorScheme } of LOOKS) {
-		const look = `${viewport.phone ? "phone" : "desktop"}-${colorScheme}`;
-		it(`the owner forwards a port, makes it public and closes it (${look})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE, TEST_CARRIER], as: "owner", viewport, colorScheme });
-			try {
-				const box = await machineIn(w, Box.name, "Build box");
-				const bare = await machineIn(w, Bare.name, "Old host");
-				await w.probe("settings-thing", { w: w.pi, t: await portsOf(w) });
-				await w.shows(`[data-ports-machine="${box}"]`);
-				assert.equal(await w.gone(`[data-ports-machine="${bare}"]`), true, "a kind carrying none isn't shown");
-				await w.page.browser.click(`[data-ports-forward-port="${box}"]`);
-				await w.shows("[data-ports-open-sheet]");
-				await w.page.browser.type("[data-ports-port]", "5173");
-				await w.page.browser.type("[data-ports-name]", "Web");
-				await w.page.browser.screenshot(join(SHOTS, `ports-open-${look}.png`));
-				await w.page.browser.click("[data-ports-submit]");
-				await w.shows('[data-ports-forward="f1"]');
-				await gone(w, "[data-ports-open-sheet]");
-				await w.page.browser.click('[data-ports-forward="f1"]');
-				await w.shows('[data-ports-sheet="f1"]');
-				assert.equal(
-					await w.page.browser.evaluate(
-						`document.querySelector('[data-ports-open="owner"]')?.getAttribute("href")`,
-					),
-					"https://fwd--box--f1.example",
-				);
-				await w.shows('[data-ports-copy="owner"]');
-				await w.page.browser.screenshot(join(SHOTS, `ports-sheet-${look}.png`));
-				await w.page.browser.click('[data-ports-public-switch="f1"]');
-				await w.shows('[data-ports-open="public"]');
-				await w.page.browser.click('[data-ports-close="f1"]');
-				await gone(w, '[data-ports-forward="f1"]');
-				assert.deepEqual(w.page.browser.errors, []);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
-
-	it("says why a machine can't forward now, and closes the open sheet with Back", async () => {
-		const w = await pageWorld({ plugins: [THINGS_PROBE, TEST_CARRIER], as: "owner", viewport: LOOKS[0]!.viewport });
+	// The desktop's run: `forwards-settings.test.tsx`.
+	it("the owner forwards a port, makes it public and closes it (phone)", async () => {
+		const look = "phone";
+		const w = await pageWorld({ plugins: [THINGS_PROBE, TEST_CARRIER], as: "owner", viewport: PHONE });
 		try {
 			const box = await machineIn(w, Box.name, "Build box");
+			const bare = await machineIn(w, Bare.name, "Old host");
 			await w.probe("settings-thing", { w: w.pi, t: await portsOf(w) });
+			await w.shows(`[data-ports-machine="${box}"]`);
+			assert.equal(await w.gone(`[data-ports-machine="${bare}"]`), true, "a kind carrying none isn't shown");
 			await w.page.browser.click(`[data-ports-forward-port="${box}"]`);
 			await w.shows("[data-ports-open-sheet]");
-			await w.page.browser.back();
-			await gone(w, "[data-ports-open-sheet]");
-			const problem = { message: { namespace: "pi.ports", key: "noCarrier", params: [] }, details: "offline" };
-			(await carrierOf(w)).setStatus(box, { kind: "unavailable", problem });
-			await w.shows('[data-ports-unavailable="noCarrier"]');
-			assert.equal(await w.gone(`[data-ports-forward-port="${box}"]`), true, "nothing to forward while unavailable");
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("lets an Admin who is no owner read the forwards with nothing to press", async () => {
-		const w = await pageWorld({ plugins: [THINGS_PROBE, TEST_CARRIER], viewport: LOOKS[0]!.viewport });
-		try {
-			await w.store((store, ctx) =>
-				store.setRole({ workspace: w.pi, party: w.party, role: "admin", source: BY, by: BY }, ctx),
-			);
-			const box = await machineIn(w, Box.name, "Build box");
-			await (await carrierOf(w)).open(
-				box,
-				{ port: 3000, opened: { kind: "person", person: w.party.person } },
-				context,
-			);
-			await w.probe("settings-thing", { w: w.pi, t: await portsOf(w) });
+			await w.page.browser.type("[data-ports-port]", "5173");
+			await w.page.browser.type("[data-ports-name]", "Web");
+			await w.page.browser.screenshot(join(SHOTS, `ports-open-${look}.png`));
+			await w.page.browser.click("[data-ports-submit]");
 			await w.shows('[data-ports-forward="f1"]');
-			assert.equal(await w.gone(`[data-ports-forward-port="${box}"]`), true, "no Forward a port");
+			await gone(w, "[data-ports-open-sheet]");
 			await w.page.browser.click('[data-ports-forward="f1"]');
 			await w.shows('[data-ports-sheet="f1"]');
-			assert.equal(await w.gone('[data-ports-close="f1"]'), true, "no Close");
+			assert.equal(
+				await w.page.browser.evaluate(`document.querySelector('[data-ports-open="owner"]')?.getAttribute("href")`),
+				"https://fwd--box--f1.example",
+			);
+			await w.shows('[data-ports-copy="owner"]');
+			await w.page.browser.screenshot(join(SHOTS, `ports-sheet-${look}.png`));
+			await w.page.browser.click('[data-ports-public-switch="f1"]');
+			await w.shows('[data-ports-open="public"]');
+			await w.page.browser.click('[data-ports-close="f1"]');
+			await gone(w, '[data-ports-forward="f1"]');
+			assert.deepEqual(w.page.browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
 		} finally {
 			await w.close();
 		}
 	});
 
 	it("lists in a session's Settings only what its agents opened", async () => {
-		const w = await pageWorld({ plugins: [THINGS_PROBE, TEST_CARRIER], as: "owner", viewport: LOOKS[0]!.viewport });
+		const w = await pageWorld({ plugins: [THINGS_PROBE, TEST_CARRIER], as: "owner", viewport: DESKTOP });
 		try {
 			const box = await machineIn(w, Box.name, "Build box");
 			const session = await w.store((store, ctx) =>

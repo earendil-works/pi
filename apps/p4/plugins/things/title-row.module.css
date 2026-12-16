@@ -1,7 +1,6 @@
 /* A screen's title row (title-row.tsx): one row, the title block giving way (truncated) before the buttons, each
- * keeping its size; the name in a heading's type with its mark before it and "· Settings" muted after it; the line
- * beside the title on a desktop, giving way before it, so the row is one line, and under it on a phone; the gear shown
- * pressed while the Settings show. Elanor's tokens only. */
+ * keeping its size; the name in a heading's type with its mark before it; the line beside the title on a desktop,
+ * giving way before it, so the row is one line, and under it on a phone. Elanor's tokens only. */
 
 .row {
 	display: flex;
@@ -59,23 +58,11 @@
 	white-space: nowrap;
 }
 
-/* The name (or its rename field) gives way, cut short; "· Settings" keeps its place after it. */
+/* The name (or its rename field) gives way, cut short. */
 .name {
 	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.face {
-	flex: none;
-	white-space: pre;
-	color: var(--semantic-color-text-secondary);
-	font-weight: normal;
-}
-
-.gear[aria-pressed="true"] {
-	background: var(--semantic-color-background-fill-selected);
-	color: var(--semantic-color-icon-on-selected-fill);
 }

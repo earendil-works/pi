@@ -12,8 +12,8 @@
 // shortest sequence of writes found that still fails. Once every hold is let go, the World holds nothing for them: no
 // role memo, view, watch or path (the workspace memos of containers are kept by design, `world.ts`).
 //
-// `P4_WORLD_SEEDS` sets how many seeds run (the suite's default is small; a full run takes 200 or more, through
-// `heavy.sh test`), `P4_WORLD_SEED` runs one.
+// `P4_WORLD_SEEDS` sets how many seeds run (the suite's default is small; a full run takes 200 or more),
+// `P4_WORLD_SEED` runs one.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
@@ -27,6 +27,7 @@ import {
 	NO_KIND,
 	NOT_ASKED,
 	type Party,
+	type PartyKey,
 	type PersonId,
 	type Reference,
 	type Role,
@@ -39,6 +40,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { partyOf } from "../../src/things/contract.ts";
 import { inviteLinks } from "../../src/things/invite-links.ts";
 import { managedList, shareList, thingsList } from "../../src/things/list-rows.ts";
 import { locatedOf } from "../../src/things/located.ts";
@@ -531,7 +533,7 @@ function callersOf(all: Everything): RefCaller[] {
 type Hold = {
 	readonly what: string;
 	readonly now: () => unknown;
-	readonly fresh: () => unknown;
+	readonly fresh: (all: Everything) => unknown;
 	readonly detach: () => void;
 };
 
@@ -576,6 +578,7 @@ const sortedEntries = (record: Readonly<Record<string, unknown>>) =>
 /** The first difference between the World and the reference now, or none. */
 async function compare(sequence: Sequence, holds: readonly Hold[]): Promise<Mismatch | undefined> {
 	const { engine, w } = sequence;
+	// No writes during a comparison: every hold checks the same fresh read of the file after the write.
 	const all = readEverything(w.path);
 	// One moment for both sides: a link's expiry is read against it.
 	const now = engine.listReads().now();
@@ -660,7 +663,7 @@ async function compare(sequence: Sequence, holds: readonly Hold[]): Promise<Mism
 		}
 	}
 	for (const hold of holds) {
-		const found = diff(`held ${hold.what}`, hold.now(), hold.fresh());
+		const found = diff(`held ${hold.what}`, hold.now(), hold.fresh(all));
 		if (found !== undefined) return found;
 	}
 	return undefined;
@@ -668,7 +671,7 @@ async function compare(sequence: Sequence, holds: readonly Hold[]): Promise<Mism
 
 /** Opens the holds a sequence keeps: each person's lists, `Locate`s, `Gives`, `ThingPlace`s and `RolePlaces`. */
 async function holdsOf(sequence: Sequence): Promise<Hold[]> {
-	const { engine, made, w } = sequence;
+	const { engine, made } = sequence;
 	const holds: Hold[] = [];
 	const reads = () => engine.listReads();
 	const places = made.workspaces.slice(0, 5);
@@ -714,14 +717,30 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 					detach: held.detach,
 				});
 			}
+			// The agents picker's all-at-once offer against the keyed rule (`offers`, what `setRole` checks): every agent
+			// party with a row, whose session puts in its agent.
+			const agents = latest(undefined);
+			const agentsHeld = (await engine.attachList(
+				{ list: "agents", workspace, asker: caller, query: "" },
+				agents.observer,
+			))!;
+			const firstAgents = agentsHeld.value;
+			holds.push({
+				what: `agents picker: ${what}`,
+				now: () =>
+					((agents.value() ?? firstAgents) as readonly { readonly partyKey: PartyKey }[])
+						.map(({ partyKey: key }) => key)
+						.sort(),
+				fresh: () => offeredAgentsNow(engine, caller),
+				detach: agentsHeld.detach,
+			});
 			const gives = latest(undefined);
 			const attached = (await engine.attach(workspace, caller, gives.observer))!;
 			const firstGives = attached.value;
 			holds.push({
 				what: `Gives: ${what}`,
 				now: () => sortedEntries((gives.value() ?? firstGives) as Record<string, unknown>),
-				fresh: () =>
-					sortedEntries(answersFrom(readEverything(w.path), KINDS, MAKE_KINDS, workspace, caller as RefCaller)),
+				fresh: (all) => sortedEntries(answersFrom(all, KINDS, MAKE_KINDS, workspace, caller as RefCaller)),
 				detach: attached.detach,
 			});
 			for (const thing of made.things.slice(0, 2)) {
@@ -746,14 +765,17 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 			holds.push({
 				what: `ThingPlace ${thing}: ${JSON.stringify(caller)}`,
 				now: () => placed.value() ?? firstPlaced,
-				fresh: () => placedFrom(readEverything(w.path), KINDS, thing, caller as RefCaller),
+				fresh: (all) => placedFrom(all, KINDS, thing, caller as RefCaller),
 				detach: value.detach,
 			});
 		}
 		for (const under of made.workspaces.slice(0, 2)) {
 			const told = latest(undefined);
 			const asker = caller as Caller & { kind: "person" | "agent" };
-			const attached = (await engine.attachRolePlaces({ under, asker, kinds: [] }, told.observer))!;
+			const attached = (await engine.attachRolePlaces(
+				{ under, asker, kind: undefined, containers: false, activity: false },
+				told.observer,
+			))!;
 			const first = attached.value;
 			const shownNow = () =>
 				((told.value() ?? first) as readonly RolePlaceRow[])
@@ -765,12 +787,28 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 			holds.push({
 				what: `RolePlaces under ${under}: ${JSON.stringify(caller)}`,
 				now: shownNow,
-				fresh: () => rolePlacesFrom(readEverything(w.path), under, caller as RefCaller),
+				fresh: (all) => rolePlacesFrom(all, under, caller as RefCaller),
 				detach: attached.detach,
 			});
 		}
 	}
 	return holds;
+}
+
+/**
+ * The agents `caller` is offered now by the keyed rule: each agent party with a row whose session puts in its agent.
+ */
+function offeredAgentsNow(engine: Engine, caller: Caller): PartyKey[] {
+	const offering = engine.rules.offering(engine.rules.who(caller));
+	const keys = new Set<PartyKey>();
+	for (const { partyKey: key } of engine.c.roles.rows()) {
+		const party = partyOf(key);
+		if (party.kind !== "agent" || keys.has(key)) continue;
+		const line = engine.c.workspaces.get({ workspace: party.session as string as WorkspaceId });
+		if (line === undefined || engine.rules.catalog().workspaceKind(line.kind)?.agent !== true) continue;
+		if (engine.rules.offers(offering, key)) keys.add(key);
+	}
+	return [...keys].sort();
 }
 
 /** How far a run got: the first mismatch after the write at `step`, or none. */

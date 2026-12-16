@@ -1,14 +1,19 @@
 // The registration's WebSocket channels (`remote-socket.ts`) on p4's real server against a fake relay
 // (`remote-world.ts`): each pairs on a socket of its own (`pi-server.channel.v1`, a ticket instead of a bearer when
 // offered, one bearer retry on a refused ticketed upgrade), pipes both ways and closes with p4's close; one p4
-// refuses is refused. A ticket is bounded and secret.
+// refuses is refused. A ticket is bounded and secret. A channel that ends closes the loopback socket it paused,
+// reading p4's answer to its close, not waiting out `ws`'s close timer.
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { WebSocket } from "ws";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { type WebSocket, WebSocketServer } from "ws";
 import { redacted } from "../problems.ts";
 import { parseRelayMessage } from "../remote-protocol.ts";
+import { socketChannel } from "../remote-socket.ts";
 import { named, PUBLIC_ORIGIN } from "./fake-relay.ts";
 import { type RemoteWorld, remoteWorld } from "./remote-world.ts";
 
@@ -124,5 +129,45 @@ describe("the WebSocket channels", () => {
 			kind: "refused",
 			code: 1011,
 		});
+	});
+});
+
+describe("a channel's end", () => {
+	// The loopback socket is paused until the channel pairs: closed paused, it never read p4's answer and held its
+	// socket until `ws`'s close timer (30 s) destroyed it.
+	it("closes the loopback socket it paused, reading p4's answer to its close", async (t) => {
+		// Only `ws`'s close timer is a `setTimeout` here: mocked, it never fires, so only a read close ends the socket.
+		t.mock.timers.enable({ apis: ["setTimeout"] });
+		const p4 = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+		const relay = createServer();
+		// The relay refuses the channel's socket: the channel ends before it pairs.
+		relay.on("upgrade", (_request, socket) => socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"));
+		try {
+			const closed = new Promise<number>((resolve) =>
+				p4.once("connection", (socket) => socket.once("close", (code) => resolve(code))),
+			);
+			await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
+			const ended = Promise.withResolvers<void>();
+			socketChannel(
+				{
+					id: "c1",
+					head: { method: "GET", path: "/", headers: [] },
+					headers: [],
+					target: { host: "127.0.0.1", port: (p4.address() as AddressInfo).port },
+					url: new URL(`ws://127.0.0.1:${(relay.address() as AddressInfo).port}/channel`),
+					ticket: undefined,
+					bearer: async () => "bearer",
+				},
+				{ data: () => {}, control: () => true, ended: () => ended.resolve() },
+				context,
+			);
+			await named(ended.promise, "the channel's end");
+			assert.equal(await named(closed, "p4's side of the loopback socket closed"), 1011);
+		} finally {
+			for (const client of p4.clients) client.terminate();
+			await new Promise((resolve) => p4.close(resolve));
+			relay.closeAllConnections();
+			await new Promise((resolve) => relay.close(resolve));
+		}
 	});
 });

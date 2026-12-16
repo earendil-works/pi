@@ -20,7 +20,7 @@ const counter = ids.thing("c1", CounterKind);
 
 /** The page: what its address shows, drawn by the page host (as the chrome's frame draws it). */
 function Page() {
-	return <PageView page={usePageView()} />;
+	return <PageView current page={usePageView()} />;
 }
 
 let page: PageStandIns;
@@ -70,7 +70,6 @@ it("counts with Write, shows the count with Read alone, and is gone without a ti
 	assert.deepEqual(page.errors, []);
 });
 
-// Page audit round 2 (recipes P5): a hand-made `<Text role="alert">` instead of the kit's `ErrorLine`.
 it("says why +1 was refused, on the kit's error line", async () => {
 	refusing = true;
 	await page.user.click(await page.screen.findByRole("button", { name: "+1" }));

@@ -1,8 +1,6 @@
-// The coding plugin on a session's worker: the project kind's tools for the agents (target §6, §8). `make` makes a
-// project right below a place where the agents may make one (as its kind's `make` says), as the agents, Private in its
-// make's commit when asked (`private`).
+// The coding plugin on a session's worker: the project kind's tools for the agents (target §6, §8).
 
-import { agentTool, bool, defineFacet, FolderPath, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
+import { agentTool, bool, defineFacet, obj, opt, str, TypedPath, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
 import { chord } from "@earendil-works/p4/v1/worker";
@@ -37,7 +35,7 @@ function make(here: SessionObjects["here"]) {
 		parameters: obj({
 			workspace: WorkspaceId,
 			name: str({ min: 1, max: 200 }),
-			folder: FolderPath,
+			folder: TypedPath,
 			machine: opt(str<MachineId>({ min: 1, max: 200 })),
 			model: opt(ModelChoiceOrNull),
 			private: opt(bool()),

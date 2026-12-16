@@ -1,12 +1,13 @@
-#!/usr/bin/env bash
-# A pi-env package's daemons as scripts/pi-env-daemons.txt pins them (ERNDL-1376): `<sha256> <mode> <path>` for each
-# file in its bin/ and `folder <mode> <path>/` for each folder, bin/ included, in byte order of the path. payload.sh
-# compares the checkout's packages/env with the list before it builds, sign-app.sh the payload's pi-env before the
-# first signature; neither compares the package's version (the list's header says why).
+#!/bin/bash
+# A pi-env package's daemons as scripts/pins/pi-env-daemons.txt pins them (ERNDL-1376): `<sha256> <mode> <path>` for
+# each file in its bin/ and `folder <mode> <path>/` for each folder, bin/ included, in byte order of the path.
+# sign-app.sh compares the payload's pi-env with the list before the first signature (apps/p4/scripts/install-pieces.ts
+# lists the release's bin/ the same way); neither compares the package's version (the list's header says why).
 # Moving the pins, from a released package (`npm pack @earendil-works/pi-env@<version>`, unpacked):
 #
 #   ./scripts/pi-env-daemons.sh <pi-env package folder>
 set -euo pipefail
+unset CDPATH
 cd "${1:?usage: pi-env-daemons.sh <pi-env package folder>}"
 {
 	find bin -type f

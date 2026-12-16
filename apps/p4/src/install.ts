@@ -1,12 +1,12 @@
-// Where p4's own files are. p4 runs from a source checkout (TypeScript, with the condition `source`: development,
-// the tests) or from its built package (JavaScript: the release). This module lies in one of three places: `src/` of
-// a checkout, `dist/main.js` (the command's bundle), or `dist/src/` (compiled one by one with the API, which
-// `/v1/testing` imports); `filesOf` finds p4's root from each.
+// Where p4's own files are, from a source checkout or from the built package.
+// This module lies in one of three places: `src/` of a checkout, `dist/main.js` (the command's bundle), or `dist/src/`
+// (compiled one by one with the API, which `/v1/testing` imports); `filesOf` finds p4's root from each.
 
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { AppApi } from "@earendil-works/chord/plugins";
 import { API } from "./app.ts";
+import type { Checkout } from "./start-check.ts";
 
 /** p4's files. */
 export type Files = {
@@ -30,6 +30,11 @@ export type Files = {
 	readonly command: readonly string[];
 	/** Node's arguments that run the background server's supervisor (`supervisor.ts`). */
 	readonly supervisor: readonly string[];
+	/**
+	 * What a restart starts, which it checks first (`start-check.ts`): a checkout's root (the repository's, with its
+	 * `package-lock.json` and `node_modules`), the command's entry and the worker's; none in a release.
+	 */
+	readonly checkout: Checkout | undefined;
 };
 
 /** p4's files as this module finds them from `file`, its own path: a TypeScript file is a source checkout's. */
@@ -37,14 +42,18 @@ export function filesOf(file: string): Files {
 	const dir = dirname(file);
 	const root = basename(dir) === "src" && basename(dirname(dir)) === "dist" ? dirname(dirname(dir)) : dirname(dir);
 	if (file.endsWith(".ts")) {
+		const worker = { entry: join(root, "src", "worker.ts"), execArgv: [...SOURCE_FLAGS, ...WORKER_V8_FLAGS] };
+		const command = { entry: join(root, "src", "bin.ts"), execArgv: SOURCE_FLAGS };
 		return {
 			root,
 			installed: false,
 			plugins: join(root, "plugins"),
-			worker: { entry: join(root, "src", "worker.ts"), execArgv: [...SOURCE_FLAGS, ...WORKER_V8_FLAGS] },
+			worker,
 			web: join(root, "src", "web", "page.tsx"),
-			command: [...SOURCE_FLAGS, join(root, "src", "bin.ts")],
+			command: [...command.execArgv, command.entry],
 			supervisor: [...SOURCE_FLAGS, join(root, "src", "supervisor.ts")],
+			// A checkout's p4 is its repository's `apps/p4`.
+			checkout: { root: dirname(dirname(root)), server: command, worker },
 		};
 	}
 	const dist = join(root, "dist");
@@ -56,6 +65,7 @@ export function filesOf(file: string): Files {
 		web: join(dist, "src", "web", "page.js"),
 		command: [join(dist, "p4.js")],
 		supervisor: [join(dist, "supervisor.js")],
+		checkout: undefined,
 	};
 }
 
@@ -94,6 +104,9 @@ export const PLUGINS = FILES.plugins;
 /** p4's root: a checkout's `apps/p4`, or the installed package (what ships as source sits below it). */
 export const ROOT = FILES.root;
 
+/** p4's root as its real path, resolved once at the start: the plugin builds' and the shipped docs' folder. */
+export const REAL_ROOT = realpathSync(ROOT);
+
 /** Whether this install is a release (`Files.installed`). */
 export const INSTALLED = FILES.installed;
 
@@ -109,17 +122,25 @@ export const COMMAND = FILES.command;
 /** Node's arguments that run the background server's supervisor. */
 export const SUPERVISOR = FILES.supervisor;
 
+/** What a restart of this install starts and checks first; none in a release. */
+export const CHECKOUT = FILES.checkout;
+
 /**
- * p4's API as plugin builds take it: `API` with the files it publishes, the built-in plugins' contracts
+ * The files p4's API publishes, as plugin builds take them: the built-in plugins' contracts
  * (`@earendil-works/p4/v1/<plugin>`, `/v1/<facet>/<plugin>`: `package.json` patterns onto each plugin's `contract.ts`
  * and `contract.<facet>.ts`). A plugin importing one gets a copy of the running p4's file, resolved under `source`
  * (the contracts ship as source in both layouts) and tracked, so an edit of a contract reloads every plugin that
- * copied it. The API's own modules are never copied.
+ * copied it. The API's own modules are never copied; those no kind hosts (the testing ones, whose registers install
+ * process-wide hooks) are refused to every facet.
  */
-export const PLUGIN_API: AppApi = {
-	...API,
-	files: { dir: realpathSync(FILES.root), modules: ["server", "worker", "web", "testing"], conditions: ["source"] },
+export const PLUGIN_API_FILES: NonNullable<AppApi["files"]> = {
+	dir: REAL_ROOT,
+	modules: ["server", "worker", "web", "web/kit", "testing", "testing/page", "testing/register"],
+	conditions: ["source"],
 };
+
+/** p4's API as plugin builds take it (`PLUGIN_API_FILES`). */
+export const PLUGIN_API: AppApi = { ...API, files: PLUGIN_API_FILES };
 
 /** p4's version: its `package.json`'s. */
 export function version(): string {

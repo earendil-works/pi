@@ -70,8 +70,11 @@ export async function mentionsWorld(look: MentionLook) {
 		 */
 		showDraft: async (draft: unknown, query = "", name = `${session}/1`) => {
 			await world.page.open(`${at}${query}`);
-			const key = JSON.stringify(`pi.transcript.composer:${world.party.person}:${name}`);
-			await world.page.browser.evaluate(`localStorage.setItem(${key}, ${JSON.stringify(JSON.stringify(draft))})`);
+			// The transcript's stored page slot `draft`, as the page writes it, the person's part of draft `name`.
+			const person = world.party.person;
+			const key = JSON.stringify(`pi.page-slot:${person}:pi.transcript.draft:${person}:${name}`);
+			const record = JSON.stringify({ version: 1, lastUse: Date.now(), value: draft, evict: "last" });
+			await world.page.browser.evaluate(`localStorage.setItem(${key}, ${JSON.stringify(record)})`);
 			await world.page.open(`${at}${query}`);
 			await world.shows("[data-composer] [data-message]");
 		},

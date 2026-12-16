@@ -85,9 +85,6 @@ function correctUpstream(model: ChatModel): ChatModel {
 	if (LONG_CONTEXT_PRICING_MODEL_IDS.has(model.id)) {
 		model.cost = withOpenAiLongContextPricing(OPENAI_STANDARD_COSTS[model.id] ?? model.cost);
 	}
-	// models.dev reports gpt-5-pro output as 272000 (a duplicate of the input sub-limit);
-	// the actual max output is 128000. Also propagates to the derived Azure clone.
-	if (model.id === "gpt-5-pro") model.maxTokens = 128000;
 	return model;
 }
 

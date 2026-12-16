@@ -2,10 +2,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- `pi-env http --token <hex>`: a mode that makes HTTP/1.1 requests from the machine it runs on (servers on its `localhost` or inside its VPN), over the wire protocol with an `http` operation: the response head and streamed body as events, cancellation, Node's error codes, the operating system's trust store, `https_proxy`/`http_proxy`/`no_proxy`, and idle connections reused for 30 s (`docs/http.md`). `connectionFetch(connection, options)` returns a standard `fetch` whose requests leave from that machine, starting the program at the first request and again after it ended; `openHttp(connection, options)` starts one program. Response bodies flow within a 1 MiB window the client grants as it reads (`httpCredit`), loopback hosts never go through a proxy, and `timeoutMs` is one deadline up to the response head. `hello` reports `exe`, the daemon binary's full path (`RemoteInfo.exe`).
+- `EnvPaths.uploads` and `remoteUploadsDir(info)`: the Uploads folder of p4's sessions on a machine (`~/Library/Application Support/Pi/uploads` on macOS, `~/.local/share/pi/uploads` on Linux, `%LOCALAPPDATA%\Pi\uploads` on Windows; `docs/paths.md`). `hello` reports `dataHome`, `LOCALAPPDATA` on Windows (`RemoteInfo.dataHome`).
+
+### Changed
+
+- `piFoldersOn` puts the config family folder on Windows in `<home>\.config\pi`, as on macOS (`docs/paths.md`).
+- The folders below Pi's family folders are lower case on every system: `Pi/env` and `Pi/tools` on macOS, `Pi\env`, `Pi\tools`, `Pi\logs` and `Pi\cache` on Windows, as on Linux (`docs/paths.md`). macOS's and Windows' file systems ignore case by default, so existing folders keep working.
+
 ### Fixed
 
 - A daemon that takes longer than 30 s to answer `hello` (a VM booting without KVM, say) no longer fails with `pi-env connection timed out`: the 30 s silence limit starts after `hello`, and only the 60 s start limit bounds the start ([#12648](https://github.com/earendil-works/pi/issues/12648)).
 - Kept terminals release the pseudo-terminal and input thread when the program exits, without losing replay. Closing the last terminal in a scope removes its empty runtime folder.
+- On Windows, aborting an `exec` command, its timeout and a lost connection kill everything the command started. Before, processes whose parent had already exited, such as `sleep` under Git Bash's `bash.exe` launcher, kept running. Each command now starts suspended and runs once it is in a job object of its own, so not even a child started at once escapes the job; kills no longer start `taskkill`. The Store's PowerShell and WinGet keep their children in the job (they left every job). Where no job can be set up, `exec` and `process` run the program anyway instead of failing. Closing a connection on Windows gives the daemon up to 2 s to end what its commands started before it is terminated, as `SIGTERM` does elsewhere. What a command leaves in the background after it settled keeps running, as before.
+- On Windows, a background process an `exec` command left running no longer keeps the daemon's stdout open after the daemon exits, which kept an SSH connection open until that process ended: commands inherit only their own standard handles.
 
 ## [1.10.0] - 2026-12-11
 

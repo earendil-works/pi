@@ -1,8 +1,6 @@
-// The PDF viewer: a PDF in the browser's own viewer, in a frame of a blob URL typed `application/pdf` (its bytes
-// fetched once through a single-use download address, released when the viewer leaves); the page CSP's `frame-src
-// blob:` (`server.ts`) lets it show. A browser without a viewer for PDFs in a page (`navigator.pdfViewerEnabled`:
-// Chrome on Android) fetches nothing and says to download it; a PDF whose bytes the route refused says it can't be
-// shown.
+// The PDF viewer: a PDF in the browser's own viewer, in a frame of a blob URL typed `application/pdf`.
+// The page CSP's `frame-src blob:` lets it show. A browser without a viewer for PDFs in a page
+// (`navigator.pdfViewerEnabled`: Chrome on Android) fetches nothing and says to download it.
 
 import type { Context } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -33,7 +31,7 @@ function PdfViewer(props: FileViewerProps) {
 }
 
 /** PDF `file` in the browser's viewer. */
-function PdfFrame({ file, place, onStatus }: FileViewerProps) {
+function PdfFrame({ file, onStatus }: FileViewerProps) {
 	const { t } = useMessages(messages);
 	const url = useViewerLoad(file, pdfOf, onStatus);
 	const failed = url === null;
@@ -43,7 +41,7 @@ function PdfFrame({ file, place, onStatus }: FileViewerProps) {
 	if (url === undefined || url === null) return null;
 	return (
 		<iframe
-			className={place === "pane" ? `${styles.frame} ${styles.tall}` : styles.frame}
+			className={styles.frame}
 			data-files-pdf=""
 			onLoad={() => onStatus({ kind: "shown" })}
 			src={url}

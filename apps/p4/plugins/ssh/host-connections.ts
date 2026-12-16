@@ -1,11 +1,19 @@
-// A session's worker's SSH connections (its `MachineEnvs` entry, `worker.ts`): one pi-env connection per host, made by
-// the worker itself for the target the server answers (`SshTargets`), for the host's environments and the programs
-// started there (pi-env's `openProcess`, killed with the connection), kept while that target stays the same and
-// replaced when it changed (a new address, route, master, or revision: a change of the host's trust or sign-in), the old one
-// closed. Closing latches first: a lookup still waiting when the entry's object ends opens nothing afterwards.
+// A session's worker's SSH connections (its `MachineEnvs` entry): one pi-env connection per host, for its environments,
+// its programs and the requests sent from it (`pi-env http`, `connectionFetch`). It is kept while the server's target
+// for the host stays the same, and replaced (the old one closed) when it changed. Closing latches first: a lookup still
+// waiting when the entry's object ends opens nothing afterwards. A request, like a program, looks up the target first:
+// a trust or key change replaces the connection before it.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
-import type { Connection, ExecutionEnv, openProcess, RemoteExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type {
+	Connection,
+	ConnectionFetch,
+	connectionFetch,
+	ExecutionEnv,
+	openProcess,
+	RemoteExecutionEnv,
+	RemoteInfo,
+} from "@earendil-works/p4/v1/worker";
 import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker/environments";
 import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
 import type { SshHostId } from "./contract.ts";
@@ -20,10 +28,12 @@ export type HostConnecting = SshConnecting & {
 	readonly lookup: (machine: SshHostId, workspace: WorkspaceId, context: Context) => Promise<SshTarget>;
 	readonly RemoteExecutionEnv: typeof RemoteExecutionEnv;
 	readonly openProcess: typeof openProcess;
+	/** pi-env's `connectionFetch`, for the requests sent from the machine. */
+	readonly connectionFetch: typeof connectionFetch;
 };
 
-/** A host's connection on this worker, and the target it was made for. */
-type Kept = { readonly target: SshTarget; readonly connection: Connection };
+/** A host's connection on this worker, the target it was made for, and its fetch. */
+type Kept = { readonly target: SshTarget; readonly connection: Connection; readonly http: ConnectionFetch };
 
 /** The worker's SSH connections, one per host, for the entry's object's life. */
 export class HostConnections {
@@ -42,7 +52,7 @@ export class HostConnections {
 		location: HarnessLocation,
 		context: Context,
 	): Promise<ExecutionEnv> {
-		const connection = await this.#connected(machine, workspace, context);
+		const { connection } = await this.#connected(machine, workspace, context);
 		return new this.#connecting.RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: location.folder });
 	}
 
@@ -54,19 +64,37 @@ export class HostConnections {
 		options: MachineProcessOptions,
 		context: Context,
 	): Promise<MachineProcess> {
-		const connection = await this.#connected(machine, workspace, context);
+		const { connection } = await this.#connected(machine, workspace, context);
 		return this.#connecting.openProcess(connection, { ...options, cwd: location.folder });
+	}
+
+	/** An HTTP request sent from SSH host `machine`, held in `workspace`, over the host's current connection. */
+	async fetch(
+		machine: SshHostId,
+		workspace: WorkspaceId,
+		input: string | URL | Request,
+		init: RequestInit | undefined,
+		context: Context,
+	): Promise<Response> {
+		const { http } = await this.#connected(machine, workspace, context);
+		return http.fetch(input, init);
+	}
+
+	/** What SSH host `machine`'s daemon, held in `workspace`, said in its `hello`, on its current connection. */
+	async info(machine: SshHostId, workspace: WorkspaceId, context: Context): Promise<RemoteInfo> {
+		const { connection } = await this.#connected(machine, workspace, context);
+		return connection.info(context.abortSignal);
 	}
 
 	/** Every connection closed, latched first: an environment on one fails from then on, and none is made after. */
 	close(): void {
 		this.#closed = true;
-		for (const { connection } of this.#kept.values()) connection.close();
+		for (const kept of this.#kept.values()) closeKept(kept);
 		this.#kept.clear();
 	}
 
 	/** Host `machine`'s connection for the target the server answers now. */
-	async #connected(machine: SshHostId, workspace: WorkspaceId, context: Context): Promise<Connection> {
+	async #connected(machine: SshHostId, workspace: WorkspaceId, context: Context): Promise<Kept> {
 		const target = await this.#connecting.lookup(machine, workspace, context);
 		// Closed while the lookup waited: a connection made now would outlive its owner.
 		if (this.#closed) throw new Error("ssh: the worker's SSH connections closed");
@@ -74,14 +102,21 @@ export class HostConnections {
 	}
 
 	/** Host `machine`'s kept connection while made for `target`, else a new one replacing it. */
-	#connectionFor(machine: SshHostId, target: SshTarget): Connection {
+	#connectionFor(machine: SshHostId, target: SshTarget): Kept {
 		const kept = this.#kept.get(machine);
-		if (kept !== undefined && sameTarget(kept.target, target)) return kept.connection;
-		kept?.connection.close();
+		if (kept !== undefined && sameTarget(kept.target, target)) return kept;
+		if (kept !== undefined) closeKept(kept);
 		const { connection } = connectTo(target, this.#connecting);
-		this.#kept.set(machine, { target, connection });
-		return connection;
+		const next = { target, connection, http: this.#connecting.connectionFetch(connection) };
+		this.#kept.set(machine, next);
+		return next;
 	}
+}
+
+/** Closes a kept connection, its fetch's program first. */
+function closeKept({ connection, http }: Kept): void {
+	http.close();
+	connection.close();
 }
 
 /** Whether two targets are the same, field by field. */

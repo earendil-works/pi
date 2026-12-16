@@ -1,14 +1,10 @@
-// The mcp plugin's texts people see: the MCP server's title and ticks, its Make form and Settings part with its
-// sign-in, what its connection's status and problems say, and the refusals a person can cause. Imported by the contract and by every
-// facet that renders.
+// The mcp plugin's texts people see. Imported by the contract and by every facet that renders.
 
 import { mcpPlugin } from "./plugin.ts";
 
 /** The mcp plugin's texts, by key. */
 export const messages = mcpPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "MCP servers",
 		kindTitle: "MCP server",
 		tickRead: "See its status and tools",
 		tickUse: "Use its tools",
@@ -26,8 +22,11 @@ export const messages = mcpPlugin.messages({
 			"Pi starts the program on This device, as the account Pi runs as, and talks to it over its input and output.",
 		missingUrl: "Enter the server's address (http:// or https://).",
 		missingCommand: "Enter the command that starts the server.",
-		badFolder: "The folder is a full path, starting with /.",
+		badFolder: "The folder is a full path, starting with / (or a drive, C:\\, on Windows).",
 		save: "Save",
+		alias: "Alias",
+		aliasPlaceholder: "Same as its name",
+		aliasLine: "Its tools are named after the alias (mcp__alias__tool), as pi names them.",
 		reconnect: "Reconnect",
 		tools: "Tools",
 		noTools: "The server offers no tools.",
@@ -40,6 +39,7 @@ export const messages = mcpPlugin.messages({
 		details: "Details",
 		copied: "Copied",
 		unreachable: "The server can't be reached. Check the address, and that the server is running.",
+		machineHttpUnsupported: "Pi on the session's machine is too old to send requests from there. Update it.",
 		httpStatus: (status: number) => `The server answered HTTP ${status}. Check the address.`,
 		notMcp: "The server didn't answer as an MCP server.",
 		serverError: "The server answered with an error.",
@@ -58,16 +58,20 @@ export const messages = mcpPlugin.messages({
 		addressChanged: "The server's address changed while you were signing in. Sign in again.",
 		stdioNeedsDevice: "Only people who may use This device can run a program on it.",
 		notConnected: "The server isn't connected.",
+		movingToSource: "Moving to the address its sign-in moved to.",
 		sourceFixed:
 			"This server's address and how Pi signs in to it come from another part of Pi, and can't be changed here.",
 		sourceGoneLabel: "an account no longer here",
 		sourceGoneProblem: "The account Pi signs in to this server with is no longer in Pi.",
+		// A change of the address of a server kept from an mcp.json file (this Pi's or its administrator's), refused.
+		keptField: (file: string) => `Its address is set in ${file} and can't be changed here.`,
 		signedInThrough: (label: string) => `Signed in through ${label}`,
 		filesTitle: "mcp.json",
 		filesTickRead: "See which files' servers run",
 		filesTickEdit: "Change which files' servers run",
-		filesNote: "Runs the MCP servers of mcp.json files where the agents work, as programs on the session's machine.",
-		machineFile: "The machine's file (~/.pi/p4/mcp.json)",
+		filesNote:
+			"Runs the MCP servers of mcp.json files where the agents work: programs on the session's machine, and addresses reached from it.",
+		machineFile: "The machine's file (~/.config/pi/mcp.json)",
 		projectFile: "The project's file (.pi/mcp.json)",
 		filesHidden: "Disabled here: no mcp.json servers run here and below.",
 		noMachine: "The agents can't work on this machine here, so its program can't start.",
@@ -76,6 +80,7 @@ export const messages = mcpPlugin.messages({
 		filesNone: "No mcp.json servers run here.",
 		filesOther: "A nearer mcp.json setting applies in this session.",
 		notLoaded: "Not loaded",
+		usesSettingsServer: (url: string) => `Uses the MCP server added in Settings for ${url}`,
 		fileOff: (path: string) => `${path} is there but isn't read here: its switch is off.`,
 		projectFileOff: (path: string) =>
 			`${path} is there but isn't read here: turn on "The project's file" above (Override here on the project first).`,

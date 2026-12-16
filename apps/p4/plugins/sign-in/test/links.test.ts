@@ -3,6 +3,7 @@
 // sign-in and no other's, also of another device of the same person, and also after the sign-in plugin reloaded since
 // the link opened (the base keeps the link table); the page and its scripts load signed out, and a request carrying
 // only a cookie is anonymous (no sign-in rides in a cookie).
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, createHost, type P4Principal, webSocketLink } from "@earendil-works/p4/v1";
@@ -65,7 +66,7 @@ describe("a sign-in's links", () => {
 		"closes a sign-in's open link on its revoke also after the sign-in plugin reloaded since it opened",
 		BUILDS,
 		async () => {
-			const e = await kindE2E(context);
+			const e = await kindE2E(["sign-in"], context);
 			try {
 				const ada = await e.person("Ada");
 				const issued = await e.t.host.root(

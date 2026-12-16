@@ -1,6 +1,8 @@
 // `useHeld`'s store (`src/api/v1/web/held-store.ts`), on a real host: two takes of one contract and params get one
 // reference and one object; one giving back keeps it; with no user it lingers, and a take inside the linger gets the
-// same reference with no new object; after the linger it is released and filed no more; past the cap the oldest
+// same reference with no new object; after the linger it is released and filed no more; a call out on a reference
+// (`keep`) keeps it past the linger, the cap and a drain until its give, then it lingers (nothing for a reference filed
+// no more or in another store); past the cap the oldest
 // lingering reference is released at the turn's end (a burst giving back and taking again keeps every reference), a
 // take of a lingering one takes it off the lingering list, and references in use never count; drained, every lingering
 // reference is released at once (one in use stays); other params hold apart; a reference that ended is left to its
@@ -13,8 +15,8 @@
 // no message, writes reaching it; a take within the linger reads at once and sends nothing; a member a reader watched
 // without naming it goes with the screen; released, nothing is kept. In a browser, on the base probe
 // (`test/plugins/base-probe/`): two components holding one `Counter` through `useHeld` share one object; both unmounted
-// and mounted again within the linger, the page holds no new one; a reader moved under another host never shows the
-// first host's reference; two readers of one refused hold make one attempt and one report.
+// and mounted again within the linger, the page holds no new one; two readers of one refused hold make one attempt and
+// one report (a reader moved under another host: `held-hooks.test.tsx`).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -137,6 +139,51 @@ describe("held references", () => {
 			(kind) => kind === "ended",
 		);
 		assert.equal(used.ref.state.value.kind, "live");
+	});
+
+	it("keeps a reference while a call is out: off the linger and out of the cap; its give lingers it again, once", async (t) => {
+		const { host } = await counting(t);
+		const store = new HeldStore(host, { lingerMs: 2_000, cap: 1 });
+		const kept = await take(store, "kept");
+		kept.give();
+		assert.equal(store.lingering, 1);
+		const give = store.keep(kept.ref);
+		assert.equal(store.lingering, 0, "a call out uses it: it lingers no more");
+		const other = await take(store, "other");
+		const more = await take(store, "more");
+		other.give();
+		more.give();
+		await eventually(
+			() => other.ref.state.value.kind,
+			(kind) => kind === "ended",
+		);
+		store.drain();
+		assert.equal(store.peek(Counted, "kept"), kept.ref, "neither the cap nor a drain releases a kept one");
+		const second = store.keep(kept.ref);
+		give();
+		give();
+		assert.equal(store.lingering, 0, "one give per keep: the second keep still holds it");
+		second();
+		assert.equal(store.lingering, 1, "given back: it lingers as any reference just left");
+		store.drain();
+		assert.equal(store.peek(Counted, "kept"), undefined);
+	});
+
+	it("keeps nothing for a reference filed no more (released) or never (another store's)", async (t) => {
+		const { host } = await counting(t);
+		const store = new HeldStore(host, { lingerMs: 2_000, cap: 4 });
+		const gone = await take(store, "gone");
+		gone.give();
+		store.drain();
+		store.keep(gone.ref)();
+		assert.equal(store.lingering, 0);
+		assert.equal(store.peek(Counted, "gone"), undefined, "nothing filed again");
+		const elsewhere = new HeldStore(host, { lingerMs: 2_000, cap: 4 });
+		const theirs = await take(elsewhere, "theirs");
+		store.keep(theirs.ref)();
+		assert.equal(elsewhere.lingering, 0, "the other store's take untouched");
+		assert.equal(store.peek(Counted, "theirs"), undefined);
+		theirs.give();
 	});
 
 	it("keeps the cap once per turn: a burst giving back past it and taking again finds every reference", async (t) => {
@@ -578,33 +625,6 @@ describe("held references on the page", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-refused-one]");
 			await page.browser.wait(`document.querySelectorAll("[data-refused]").length === 1`);
 			await eventually(reported, (count) => count === 2);
-		} finally {
-			await page.close(context);
-		}
-	});
-
-	it("a reader moved to another host never shows the first host's reference: each render reads its own host's", async () => {
-		const page = await openPage(
-			{
-				plugins: ["test/plugins/base-probe"],
-				leaveOut: ["chrome"],
-				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
-				viewport: DESKTOP,
-			},
-			context,
-		);
-		try {
-			await page.open("/w/pi?probe=hosts");
-			await page.browser.wait(`document.querySelector('[data-who="A"]') !== null`);
-			await page.browser.click("[data-switch-host]");
-			await page.browser.wait(`document.querySelector('[data-who="B"]') !== null`);
-			const reads = await page.browser.evaluate<[string, string][]>("globalThis.heldReads");
-			assert.deepEqual(
-				reads.filter(([host, who]) => host === "B" && who === "A"),
-				[],
-				JSON.stringify(reads),
-			);
-			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);
 		}

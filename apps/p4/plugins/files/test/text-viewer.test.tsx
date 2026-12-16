@@ -1,5 +1,6 @@
-// The text viewer (`text-viewer.tsx`) on page stand-ins: a file's text as it is, colored in the language its name says
-// (`codeLanguage`), plain for a name that names none; the card told it shows.
+// The text viewer (`text-viewer.tsx`) on page stand-ins: a file's text as it is, a line each, numbered, colored in the
+// language its name says (`codeLanguage`), plain for a name that names none; the card told it shows; a line asked
+// marked in the gutter and the text, the last for one past the end, the text and its numbers as they are.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,7 +25,7 @@ function file(name: string, text: string): ViewedFile {
 const SOURCE = "def a():\n    return 'b'\n";
 
 describe("the text viewer", () => {
-	it("shows a file's text as it is, colored in the language its name says, plain for a name that names none", async () => {
+	it("shows a file's text as it is, numbered by line, colored in the language its name says, plain for a name that names none", async () => {
 		const page = await pageStandIns({}, context);
 		const statuses: ViewerStatus[] = [];
 		const onStatus = (status: ViewerStatus) => void statuses.push(status);
@@ -33,10 +34,10 @@ describe("the text viewer", () => {
 			page.render(
 				<>
 					<div data-case="py">
-						<Viewer file={file("a.py", SOURCE)} place="pane" onStatus={onStatus} />
+						<Viewer file={file("a.py", SOURCE)} onStatus={onStatus} />
 					</div>
 					<div data-case="license">
-						<Viewer file={file("LICENSE", SOURCE)} place="pane" onStatus={onStatus} />
+						<Viewer file={file("LICENSE", SOURCE)} onStatus={onStatus} />
 					</div>
 				</>,
 			);
@@ -56,10 +57,42 @@ describe("the text viewer", () => {
 				);
 			});
 			assert.equal(py.textContent, SOURCE);
+			assert.equal(
+				document.querySelector('[data-case="py"] [data-files-gutter]')?.textContent,
+				"1\n2\n3",
+				"a number a line",
+			);
 			const license = document.querySelector('[data-case="license"] [data-files-text]');
 			assert.equal(license?.querySelector("span[style]") === null, true);
 			assert.equal(license?.textContent, SOURCE);
 			assert.deepEqual(statuses, [{ kind: "shown" }, { kind: "shown" }]);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("marks a line asked in the gutter and the text, the last for one past the end, the text as it is", async () => {
+		const page = await pageStandIns({}, context);
+		const Viewer = TEXT_VIEWER.component;
+		try {
+			page.render(
+				<>
+					<div data-case="second">
+						<Viewer file={file("a.py", SOURCE)} line={2} onStatus={() => {}} />
+					</div>
+					<div data-case="past">
+						<Viewer file={file("b.py", SOURCE)} line={40} onStatus={() => {}} />
+					</div>
+				</>,
+			);
+			const marks = (name: string) =>
+				[...document.querySelectorAll(`[data-case="${name}"] [data-files-line-mark]`)].map((mark) =>
+					mark.getAttribute("data-files-line-mark"),
+				);
+			await waitFor(() => assert.deepEqual(marks("second"), ["2", "2"], "line 2 in the gutter and the text"));
+			assert.deepEqual(marks("past"), ["3", "3"], "the last line: the text's final break starts it");
+			assert.equal(document.querySelector('[data-case="second"] [data-files-text]')?.textContent, SOURCE);
+			assert.equal(document.querySelector('[data-case="second"] [data-files-gutter]')?.textContent, "1\n2\n3");
 		} finally {
 			await page.close(context);
 		}

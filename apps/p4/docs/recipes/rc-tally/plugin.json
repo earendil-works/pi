@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "acme.tally",
+	"version": "1.0.0",
+	"title": "Tally",
+	"description": "A tally kind with ticks, settings, a view with its own address, agent tools and a later version of its contract.",
+	"icon": "how_to_vote"
+}

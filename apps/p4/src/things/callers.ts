@@ -1,7 +1,5 @@
-// Who calls, as a `Caller` (`contract.ts`), from its other forms: a caller key (`callerKey` of a principal, what
-// `Gives` and `Things.answerOf` take; params are server code's, so any other text is refused), a principal, and the
-// source a make names (`callerOf`, target §4: whom a kind's `making` writes as); and the source a principal writes as
-// (`sourceOfPrincipal`) and the one its acts are kept as in history (`actorOfPrincipal`).
+// Who calls, as a `Caller`, from its other forms; and the source and history actor a principal writes as.
+// A caller key comes in params, which are server code's, so any other text is refused.
 
 import { type CallerKey, invalid, type P4Principal, type PersonId, type SessionId } from "@earendil-works/p4/v1";
 import { type Caller, NEW_AGENTS, type Source, THINGS_PLUGIN } from "./contract.ts";

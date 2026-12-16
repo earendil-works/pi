@@ -10,7 +10,8 @@
 // link's work ended"): no call of an exited worker runs, and no change it made lands, once `state` says it is gone.
 // Every worker is forked from the kind's worker base, bundled once by `build` (the kit: right after the server
 // listens; a start waits for it, and fails when it did not build; decision "Workers start from the base code the server
-// booted with").
+// booted with"), or taken from a test harness's build memo (decision "A build memo for test harnesses": one bundle for
+// every workers component of the process with that entry and those conditions, each writing it into its own directory).
 
 import type { Context } from "../../context/index.ts";
 import { awaitWithContext, BACKGROUND_CONTEXT, withAbortSignal } from "../../context/index.ts";
@@ -25,7 +26,9 @@ import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "../plugins/base-inputs.ts";
 import type { Plugins, RolloutHost, RolloutStep } from "../plugins/plugins.ts";
 import type { PluginScript } from "../plugins/runtime.ts";
-import { buildWorkerBase, type WorkerBase } from "./base.ts";
+import type { BuildMemo } from "../surfaces/build-memo.ts";
+import { conditionsOf } from "../surfaces/bundle.ts";
+import { bundleWorkerBase, type WorkerBase, type WorkerBundle, workerBaseOf } from "./base.ts";
 import {
 	type CrossedError,
 	type CrossedReport,
@@ -54,6 +57,12 @@ export type WorkersOptions<P extends Principal, K extends KindShape> = {
 	 * the same between starts lets Node's compile cache know them; none: a new temporary directory.
 	 */
 	readonly baseDir?: string;
+	/**
+	 * Worker bases kept across the workers components of the process: a test harness's `BuildMemo` (from
+	 * `@earendil-works/chord/surfaces`; decision "A build memo for test harnesses"); none: the base is built for this
+	 * component.
+	 */
+	readonly memo?: BuildMemo;
 	/**
 	 * Node's compile cache for the workers (`NODE_COMPILE_CACHE` in their environment unless `env` sets it): forks load
 	 * the base and the packages it imports from compiled code; none: the server's environment decides.
@@ -407,11 +416,10 @@ class WorkersComponent implements Workers<HostKind> {
 
 	/** The worker base's build, started once. */
 	#built(): Promise<Base> {
-		const { entry, execArgv = [], baseDir } = this.#options;
-		this.#building ??= buildWorkerBase(entry, execArgv, baseDir)
+		this.#building ??= this.#bundle()
 			.then(
 				// Nothing is written until a fork (`file()`): a build that ends after the close touches no file.
-				(base): Base => ({ kind: "built", base }),
+				(bundle): Base => ({ kind: "built", base: workerBaseOf(bundle, this.#options.baseDir) }),
 				(error: unknown): Base => ({ kind: "failed", error }),
 			)
 			.then((outcome) => {
@@ -419,6 +427,15 @@ class WorkersComponent implements Workers<HostKind> {
 				return outcome;
 			});
 		return this.#building;
+	}
+
+	/** The worker base's bundle: a new build, or the harness's memo's (a close ends the wait for another's build). */
+	#bundle(): Promise<WorkerBundle> {
+		const { entry, execArgv = [], memo } = this.#options;
+		// The entry as the app gave it: esbuild resolves it (a directory's `/`, a package specifier), as without a memo.
+		const request = { entry, conditions: conditionsOf(execArgv) };
+		const build = () => bundleWorkerBase(request);
+		return memo === undefined ? build() : memo.workerBase(request, build, this.#closingContext);
 	}
 
 	/**

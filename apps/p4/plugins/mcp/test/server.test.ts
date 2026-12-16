@@ -34,11 +34,19 @@ import {
 	kindServer,
 	pluginFacet,
 	refused,
+	serveConfigFiles,
+	standInConfig,
 	within,
 } from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
+import {
+	type McpServerId,
+	McpServerKind,
+	type McpStatus,
+	type McpTransport,
+	type McpTransportInput,
+} from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
 import { McpStore } from "../store.ts";
@@ -65,13 +73,25 @@ beforeEach(async () => {
 	home = dir as FolderPath;
 	const runtime: PluginFacet<P4Principal> = {
 		name: "pi.server",
-		facet: defineFacet((host) =>
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
+			serveConfigFiles(host);
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, This device and the connection the data directory and home.
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, dataDir: dir, home }) as unknown as ServerRuntime,
-			}),
-		),
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						dataDir: dir,
+						stateDir: dir,
+						home,
+						// Read when used: server code holding a thing holds it through this host's root.
+						get host() {
+							return k.host;
+						},
+					}) as unknown as ServerRuntime,
+			});
+		}),
 	};
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,
@@ -92,7 +112,7 @@ afterEach(async () => {
 });
 
 /** Makes an MCP server named "Fake" reached through `transport` in `where` (Pi by default), as `person`. */
-function makeAs(person: Person, transport: McpTransport, where = k.pi): Promise<McpServerId> {
+function makeAs(person: Person, transport: McpTransportInput, where = k.pi): Promise<McpServerId> {
 	// The make made a thing of the MCP server kind.
 	return k.things.make(
 		{
@@ -161,12 +181,12 @@ describe("connecting", () => {
 		});
 	});
 
-	it("starts a stdio server's program in its folder, else in This device's home", async () => {
+	it("starts a stdio server's program in its folder (placed: as This device spells it), else in its home", async () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
 		const here = await k.workspace(session);
 		const agents: P4Principal = { kind: "worker", session };
-		const where = async (transport: McpTransport) => {
+		const where = async (transport: McpTransportInput) => {
 			const server = await makeAs(ann, transport, here);
 			return k.holding(agents, here, server, async (ref, ctx) => {
 				const use = withTicks(ref, "use")!;
@@ -177,9 +197,14 @@ describe("connecting", () => {
 		assert.deepEqual(await where(stdio()), { content: [{ type: "text", text: home }] }, "the home folder");
 		const folder = await realpath(tmpdir());
 		assert.deepEqual(
-			await where({ ...stdio(), folder: folder as FolderPath }),
+			await where({ ...stdio(), folder: `${folder}/./` }),
 			{ content: [{ type: "text", text: folder }] },
-			"its own folder",
+			"its own folder, as typed with a `.` and a trailing `/`: placed",
+		);
+		await assert.rejects(
+			makeAs(ann, { ...stdio(), folder: join(dir, "missing") }, here),
+			/can't be placed/,
+			"a missing folder refused",
 		);
 	});
 
@@ -420,18 +445,20 @@ describe("changes", () => {
 });
 
 describe("who may", () => {
-	it("gives Read to all, Edit (the transport, its change, Reconnect, the sign-in) to people, Use (the input schemas, the call) to agents", async () => {
+	it("gives Read to all, Edit (the transport, its change, the alias, Reconnect, the sign-in) to people, Use (the input schemas, the call) to agents", async () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
 		const here = await k.workspace(session);
 		const server = await makeAs(ann, { kind: "http", url: http.url }, here);
 		const leo = await k.person("Leo");
 		await k.role(k.pi, k.pi, { kind: "person", person: leo.person }, "viewer");
-		assert.deepEqual(await k.granted(leo, here, server), ["read", "source", "status", "tools"]);
+		assert.deepEqual(await k.granted(leo, here, server), ["alias", "read", "source", "status", "tools"]);
 		assert.deepEqual(await k.granted(ann, here, server), [
+			"alias",
 			"edit",
 			"read",
 			"reconnect",
+			"setAlias",
 			"setTransport",
 			"signIn",
 			"signOut",
@@ -443,6 +470,7 @@ describe("who may", () => {
 			"transport",
 		]);
 		assert.deepEqual(await k.granted({ kind: "worker", session }, here, server), [
+			"alias",
 			"call",
 			"inputSchemas",
 			"instructions",

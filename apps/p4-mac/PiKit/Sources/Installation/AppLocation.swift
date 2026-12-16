@@ -40,10 +40,20 @@ extension AppMoveError: LocalizedError {
 				localized: "Quit the Pi in \(app.deletingLastPathComponent().standardizedFileURL.path) first.",
 				bundle: .module)
 		case .otherApp(let app, _):
+			// What to do, with the app and its folder named as the Finder shows them (owner, 2026-12-15): p2's
+			// `Pi.app` is "Pi" in "Applications". Over 120 columns: the literal is the string catalog's key, kept whole.
 			String(
-				localized: "Another app is at \(app.standardizedFileURL.path). It was left as it is.", bundle: .module)
+				localized:
+					"Another app named “\(Self.finderName(of: app))” is already in \(Self.finderName(of: app.deletingLastPathComponent())). Move it to the Trash or rename it, then open Pi again.",
+				bundle: .module)
 		case .copyFailed(let line), .quarantineKept(let line): line
 		}
+	}
+
+	/// The name the Finder shows for the item at `url`: an app without its extension where the Finder hides it, a
+	/// folder in the person's language ("Applications").
+	static func finderName(of url: URL) -> String {
+		FileManager.default.displayName(atPath: url.standardizedFileURL.path)
 	}
 }
 

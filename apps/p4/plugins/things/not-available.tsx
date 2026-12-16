@@ -1,6 +1,5 @@
-// "Not available": what a host shows for a target or view this reader may not open, or that is gone (target §21,
-// "Fewer ticks"): a lock and one neutral line, naming nothing (no name, kind or icon of the target reaches the page);
-// and the line for a person or group no view is registered for.
+// "Not available": what a host shows for a target or view this reader may not open, or that is gone (target §21).
+// It names nothing: no name, kind or icon of the target reaches the page.
 
 import { EmptyState } from "@earendil-works/elanor-react";
 import { thingsMessages as messages } from "@earendil-works/p4/v1";

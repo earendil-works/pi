@@ -3,8 +3,8 @@
 // hold's `info` and `children`), `archived`, `people`, `picker`, `agents`, `locate`: of thing `t=`; `selection`: the
 // probe's Selection of the last hour, or of all with `all=`; `places`: the probe's Selection by place; `part`:
 // `ThingPart` of thing `t=` with `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace
-// `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer
-// as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
+// `w=`, with the filters the test sets in its params (`of=documents`, `from=above`, `purpose=...`, `query=...`), its
+// answer as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
 // replace the address in place, go to a new entry showing the archive list again (page-wide with
 // `screen=pi.page`), and go to a new entry with the query `requery=` names (the probe staying mounted), each keeping
 // `w=`. Test code: plain elements.
@@ -18,34 +18,28 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import {
-	KindMake,
-	type ListFrom,
-	type ListKind,
 	type MakeProps,
 	navigate,
 	type PagedHold,
-	PageRoot,
 	redirect,
 	SettingsIcon,
 	ThingPart,
 	thingPage,
 	useAction,
-	useAgentsPicker,
 	useArchived,
 	useLocate,
 	useMakeState,
 	useManagedThings,
 	usePeople,
-	usePicker,
-	useRoute,
 	useScreenId,
 	useSelection,
 	useThings,
 	useWorkspace,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
+import { KindMake, type ListKind, PageRoot, useAgentsPicker, usePicker, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useState } from "react";
 import { listsProbePlugin } from "./plugin.ts";
 import { ByPlace, Here, Recent } from "./views.ts";
@@ -183,10 +177,10 @@ function Probe({
 }
 
 /** The filters the address sets. */
-function filters(query: URLSearchParams): { kind?: ListKind; from?: ListFrom } {
+function filters(query: URLSearchParams): { kind?: ListKind; from?: "here" | "above" } {
 	const from = query.get("from");
 	return {
-		kind: query.get("of") === "notes" ? NotesKind : undefined,
+		kind: query.get("of") === "documents" ? DocumentKind : undefined,
 		from: from === "here" || from === "above" ? from : undefined,
 	};
 }
@@ -247,7 +241,7 @@ function PlacesProbe({ w }: { readonly w: WorkspaceId }) {
 }
 
 function Located({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
-	return <p data-answer>{JSON.stringify(useLocate({ workspace: w, thing: t }))}</p>;
+	return <p data-answer>{JSON.stringify(useLocate({ kind: "thing", workspace: w, thing: t }))}</p>;
 }
 
 /** `KindMake` of `kind`, and what its step handed over. */
@@ -261,7 +255,6 @@ function Make({ kind, w }: { readonly kind: KindName; readonly w: WorkspaceId })
 				onState={(state) => {
 					if (state.kind === "ready") setInput(state.input);
 				}}
-				suggestName={() => {}}
 				workspace={w}
 			/>
 			<p data-ready>{input === undefined ? "" : JSON.stringify(input)}</p>

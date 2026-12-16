@@ -1,7 +1,6 @@
-// The `DefaultApp` object (`default-app.ts`): the install's default app from the things store's one row, live, for
-// every person; its tick `set`, granted while the caller has the owner flag (`OwnerAccess`, live: the flag taken cuts
-// `setApp` off a held object), gives `setApp`, the store's `setDefaultApp`. A session's agent and the server get
-// none: the default is the page's, and server code reads the store.
+// The `DefaultApp` object: the install's default app, live, for every person; `setApp` for an owner.
+// The tick `set` is granted while the caller has the owner flag (`OwnerAccess`), live: the flag taken cuts `setApp` off
+// a held object. A session's agent and the server get none: the default is the page's, and server code reads the store.
 
 import {
 	type Admission,

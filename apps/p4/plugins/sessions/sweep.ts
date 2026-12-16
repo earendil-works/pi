@@ -1,8 +1,6 @@
-// The sweep of sessions gone (target §9, "Keeping a session's work going"): what a runner keeps for a session that
-// has no agent thing's row (its directory: an agent thing's removal that found no runner, its plugin reloading) is
-// deleted, each one reported as it goes (decision 125: nothing of a Pi's data goes silently). The start pass runs it
-// whenever the runner the route uses changes, before the pass starts its sessions (an order of its own: a start never
-// touches what the sweep deletes, see `start-pass.ts`).
+// The sweep of sessions gone (target §9): deletes what a runner keeps for a session with no agent thing's row.
+// Each deletion is reported as it goes: nothing of a Pi's data goes silently. The start pass runs it; a start never
+// touches what it deletes (`start-pass.ts`).
 
 import { type Context, type Reference, reportError, type SessionId } from "@earendil-works/p4/v1";
 import type { WorkerRunner } from "@earendil-works/p4/v1/server";

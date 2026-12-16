@@ -1,9 +1,10 @@
 // The chrome's page tests' world on page stand-ins (the browser's `chrome-page.ts`): the test app's tree (`A`, opening
 // with the test app, its children `C` and `O`, `N` below `A`, opening with the nested app, with a child `M`; a place
 // `Secret` beside them) seen by Anna (in `A` only), Kim (in `C` only) or Lea (in `O` only), on a page whose root is the
-// chrome's (`PageRoot`), the test app's page facet and the test plugins a case names beside it, at an address.
+// chrome's (`PageRoot`), the test app's page facet, the test plugins a case names and its own facets beside it, at an
+// address; and a host keeping the page's sign-in, as the host bridge's in an app or a framing shell (`HOST_KEEPS`).
 
-import type { Context, P4Principal, PluginFacet } from "@earendil-works/p4/v1";
+import { type Context, defineFacet, type P4Principal, type PluginFacet } from "@earendil-works/p4/v1";
 import { ids, Place, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -12,12 +13,15 @@ import {
 	type StandInPlace,
 	type StandInThing,
 } from "@earendil-works/p4/v1/testing/page";
-import { PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import { useRegistry } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
+import { piKeysStandIn } from "../../../test/command-menu-rows.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import framingHost from "../../../test/plugins/framing-host/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import testHome from "../../../test/plugins/test-home/web.tsx";
 import testTiles from "../../../test/plugins/test-tiles/web.tsx";
+import { HostKeepsSignIn } from "../contract.web.ts";
 
 /** The tree's places. */
 export const PI = ids.workspace("pi");
@@ -91,16 +95,25 @@ export function Root() {
 	return Frame === undefined ? null : <Frame />;
 }
 
-/** The chrome's page for `who` at `address`, the test app and `plugins` beside it, at `viewport`, drawn. */
+/**
+ * The chrome's page for `who` at `address`, the test app, `plugins` and the case's own `facets` beside it, at
+ * `viewport`, drawn.
+ */
 export async function chromeStandIns(
 	options: {
 		readonly who?: Who;
+		/** `who` is an owner of the Pi. */
+		readonly owner?: true;
 		readonly address: string;
 		readonly plugins?: readonly (keyof typeof PLUGINS)[];
 		readonly viewport?: Viewport;
 		/** The things in `A`, and the stand-ins serving their kinds' objects. */
 		readonly inA?: readonly StandInThing[];
 		readonly serve?: readonly StandIn[];
+		/** Facets of the case's own beside them (a contribution a case makes: the person's key changes). */
+		readonly facets?: readonly PluginFacet<P4Principal>[];
+		/** The commands plugin loaded too (the Pi's keys served): the command menu, for a case running commands from it. */
+		readonly commands?: true;
 	},
 	context: Context,
 ): Promise<PageStandIns> {
@@ -108,13 +121,14 @@ export async function chromeStandIns(
 	const facets: PluginFacet<P4Principal>[] = [
 		{ name: "test-app", facet: testApp },
 		...(options.plugins ?? []).map((name) => ({ name, facet: PLUGINS[name] })),
+		...(options.facets ?? []),
 	];
 	const page = await pageStandIns(
 		{
-			as: { person: ids.person(who), name: who[0]!.toUpperCase() + who.slice(1) },
+			as: { person: ids.person(who), name: who[0]!.toUpperCase() + who.slice(1), owner: options.owner === true },
 			tree: tree(who, options.inA ?? []),
-			serve: options.serve ?? [],
-			builtIns: ["chrome", "things", "layout", "preferences"],
+			serve: [...(options.serve ?? []), ...(options.commands ? [piKeysStandIn()] : [])],
+			builtIns: ["chrome", ...(options.commands ? ["commands"] : []), "things", "layout", "preferences"],
 			facets,
 			address: options.address,
 			...(options.viewport === undefined ? {} : { viewport: options.viewport }),
@@ -124,3 +138,11 @@ export async function chromeStandIns(
 	page.render(<Root />);
 	return page;
 }
+
+/** A host keeping the page's sign-in, as the host bridge says it in an app or a framing shell: no Sign out offered. */
+export const HOST_KEEPS: PluginFacet<P4Principal> = {
+	name: "x-host-keeps",
+	facet: defineFacet((_host, self) => {
+		self.contribute(HostKeepsSignIn, true);
+	}),
+};

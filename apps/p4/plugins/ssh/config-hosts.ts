@@ -1,7 +1,5 @@
-// `SshConfigHosts` on the server, for owners only (`admitOwner`): the `Host` aliases of the server user's
-// `~/.ssh/config` (patterns, negations and comments left out; its `Include`s not followed), each with the port and user
-// ssh gives it (`ssh -G`, a few at a time), for the Host field's suggestions. The configuration is the server user's own: other people never see
-// it, as they never use it (this machine's SSH setup is an owner's).
+// `SshConfigHosts` on the server: the server user's `~/.ssh/config` `Host` aliases, for the Host field's suggestions.
+// Owners only (`admitOwner`): the configuration is the server user's own, and this machine's SSH setup is an owner's.
 
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";

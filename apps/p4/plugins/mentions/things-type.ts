@@ -1,11 +1,8 @@
-// Thing kinds as mention types on the session's worker (target §6, "Thing kinds"): a kind that opted in with
-// `thingMention` on the page does on the worker too, `thingMention(self, Kind, { expand? })`. Nothing is held for it:
-// as a kind's tool does, the check and the expansion open the mentioned thing for their call (`getThing`, as the
-// session's agents: through the session, else at its place), so a mention reads exactly what a tool could. A thing is
-// readable while it opens with a tick granted; refused (gone, of another kind, no role where it is) it is unavailable.
-// Its expansion is the kind's own `expand` with the reference opened for the call, else the generic one: no content,
-// its id and kind only (whether any tool takes it is the agents' own lookup: no namespace is looked up per mention).
-// The kind is written in agent form (`pi__notes__notes`), as every listing the agents read names it.
+// Thing kinds as mention types on the session's worker (target §6, "Thing kinds").
+// Nothing is held: as a kind's tool does, the check and the expansion open the thing for their call as the agents, so a
+// mention reads exactly what a tool could. The generic expansion gives only the id and kind: no namespace is looked up
+// per mention. The kind is written in agent form (`pi__markdown_documents__document`), as every listing the agents read names it. The
+// kind and the id are the mention's ids, on its block also where the agents can't open the thing.
 
 import {
 	agentKind,
@@ -20,7 +17,7 @@ import {
 import { getThing } from "@earendil-works/p4/v1/worker/harness";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { type ThingSubject, thingMentionType } from "./contract.ts";
-import { type Availability, type Budget, mentionExpander } from "./contract.worker.ts";
+import { type Availability, type Budget, type MentionAttribute, mentionExpander } from "./contract.worker.ts";
 
 /** A thing kind as `thingMention` takes it: the parts of `ThingKind` `getThing` reads. */
 type MentionableKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "~input">;
@@ -29,8 +26,8 @@ type MentionableKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "
 export type ThingMentionWorker<K extends MentionableKind> = {
 	/**
 	 * What the model reads of the thing `ref` names (opened for this call as the agents, in `ctx`) within `budget`:
-	 * `unavailable` when the tick it reads with is not on `ref` (`withTicks`: no id, no content reach the model). The ids
-	 * with their kind come from the plugin. `cut`: what was left out and how to get it.
+	 * `unavailable` when the tick it reads with is not on `ref` (`withTicks`: no content reaches the model).
+	 * The ids with their kind come from the plugin. `cut`: what was left out and how to get it.
 	 */
 	readonly expand?: (
 		ref: Reference<K["contract"]>,
@@ -49,6 +46,9 @@ export type ThingMentionWorker<K extends MentionableKind> = {
 const READABLE: Availability = { kind: "readable" };
 const UNAVAILABLE: Availability = { kind: "unavailable" };
 
+/** A thing's block reads nothing past its ids. */
+const NO_ATTRIBUTES: readonly MentionAttribute[] = [];
+
 /** Makes things of `Kind` mentionable on the worker, expanded by `parts.expand` or generically. */
 export function thingMention<K extends MentionableKind>(
 	self: FacetSelf,
@@ -63,24 +63,24 @@ export function thingMention<K extends MentionableKind>(
 			// Every reference has `granted`, which TypeScript can't see of a generic kind's contract's reference.
 			return (ref as { readonly granted: ReadonlySet<string> }).granted.size > 0 ? ref : undefined;
 		} catch (error) {
-			// Unreachable as the agents (`getThing`'s one refusal, whatever the cause): no id, no content.
+			// Unreachable as the agents (`getThing`'s one refusal, whatever the cause): no content.
 			if (isChordError(error, "forbidden")) return undefined;
 			throw error;
 		}
 	};
 	mentionExpander(self, thingMentionType(Kind), {
+		ids: ({ thing }) => [
+			["kind", agentKind(Kind.name)],
+			["thing", thing],
+		],
 		available: async (subject, _at, ctx) => ((await opened(subject, ctx)) === undefined ? UNAVAILABLE : READABLE),
 		expand: async (subject, _at, budget, ctx) => {
 			const ref = await opened(subject, ctx);
 			if (ref === undefined) return { kind: "unavailable" };
-			const attributes = [
-				["kind", agentKind(Kind.name)],
-				["thing", subject.thing],
-			] as const;
 			if (parts.expand === undefined)
 				return {
 					kind: "expanded",
-					attributes,
+					attributes: NO_ATTRIBUTES,
 					content: [
 						{
 							type: "text",
@@ -92,8 +92,8 @@ export function thingMention<K extends MentionableKind>(
 			if (expanded.kind === "unavailable") return expanded;
 			const { content, cut } = expanded;
 			return cut === undefined
-				? { kind: "expanded", attributes, content }
-				: { kind: "expanded", attributes, content, cut };
+				? { kind: "expanded", attributes: NO_ATTRIBUTES, content }
+				: { kind: "expanded", attributes: NO_ATTRIBUTES, content, cut };
 		},
 	});
 }

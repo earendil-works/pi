@@ -355,7 +355,10 @@ export async function placeTarget(
 
 /** What archiving needs: a tool call's API, or the worker's Harness. */
 type ArchiveTarget = {
-	conversation(id: ConversationId, context: Context): Promise<{ abort(context: Context): Promise<void> } | undefined>;
+	conversation(
+		id: ConversationId,
+		context: Context,
+	): Promise<{ abort(context: Context): Promise<unknown> } | undefined>;
 	commit<T>(change: (tx: Tx) => T | Promise<T>, context: Context): Promise<T>;
 };
 

@@ -1,7 +1,6 @@
-// The ports plugin on a session's worker: the port forwards kind's harness part. While the nearest port forwards thing
-// the session holds (`override`: the last held) grants the agents Use, they get the forward tools (`agent-tools.ts`),
-// acting on the machine the calling conversation works on, read from the open harness (`SessionHarness`) at the call;
-// without Use (taken away, or none held, as in a quiet place) no tool.
+// The ports plugin on a session's worker: the port forwards kind's harness part.
+// The agents get the forward tools while the nearest port forwards thing the session holds (`override`: the last held)
+// grants them Use; without it (taken away, or none held, as in a quiet place) no tool.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { SessionHarness, thingHarness } from "@earendil-works/p4/v1/worker/harness";

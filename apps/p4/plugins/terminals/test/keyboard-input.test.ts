@@ -1,6 +1,7 @@
 // A terminal's keyboard (`keyboard-input.ts`) on a stand-in field (its value and cursor, its events), recording the
 // keys it encodes: an input method's Backspace with nothing before the field's cursor (after a paste emptied it) is
-// the key itself; its Enter takes the key row's sticky Ctrl, which then applies to nothing after it.
+// the key itself; its Enter takes the key row's sticky Ctrl, which then applies to nothing after it; a Ctrl key a command
+// takes is left alone (not encoded, not prevented: the dispatcher runs the command), any other is the program's.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -14,8 +15,11 @@ class Field extends EventTarget {
 	selectionEnd = 0;
 }
 
-/** A keyboard on a stand-in field: the keys it encoded, an input method's events, the key row's sticky Ctrl. */
-function keyboard() {
+/**
+ * A keyboard on a stand-in field: the keys it encoded, an input method's events, the key row's sticky Ctrl; the keys
+ * a command takes are those `commandKeys` names by `event.code`.
+ */
+function keyboard(commandKeys: readonly string[] = []) {
 	const field = new Field();
 	const keys: KeyInput[] = [];
 	let held = { ctrl: false, alt: false };
@@ -31,6 +35,7 @@ function keyboard() {
 			held = { ctrl: false, alt: false };
 			return taken;
 		},
+		takes: (event) => commandKeys.includes(event.code),
 	});
 	/** An input method's event: a keydown that says nothing (keyCode 229), then its `beforeinput`. */
 	const ime = (inputType: string) => {
@@ -69,6 +74,23 @@ describe("a terminal's keyboard", () => {
 		assert.deepEqual(
 			keys.map(({ code, ctrl }) => [code, ctrl === true]),
 			[["Enter", true]],
+		);
+	});
+
+	it("leaves a key a command takes to the dispatcher, and encodes the others", () => {
+		const { input, keys, field } = keyboard(["KeyK"]);
+		const press = (code: string, key: string) => {
+			const fields = { code, key, ctrlKey: true, shiftKey: true, altKey: false, metaKey: false, repeat: false };
+			const event = Object.assign(new Event("keydown", { cancelable: true }), fields);
+			field.dispatchEvent(event);
+			return event.defaultPrevented;
+		};
+		assert.equal(press("KeyK", "K"), false, "Ctrl+Shift+K: a command's (the menu's), left alone");
+		assert.equal(press("KeyR", "R"), true, "Ctrl+Shift+R: the program's");
+		input.stop();
+		assert.deepEqual(
+			keys.map(({ code }) => code),
+			["KeyR"],
 		);
 	});
 });

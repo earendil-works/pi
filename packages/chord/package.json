@@ -71,6 +71,11 @@
 			"types": "./dist/node/http/index.d.ts",
 			"import": "./dist/node/http/index.js"
 		},
+		"./files": {
+			"source": "./src/node/files/index.ts",
+			"types": "./dist/node/files/index.d.ts",
+			"import": "./dist/node/files/index.js"
+		},
 		"./workers": {
 			"source": "./src/node/workers/index.ts",
 			"types": "./dist/node/workers/index.d.ts",
@@ -149,7 +154,7 @@
 	"scripts": {
 		"clean": "node ../../scripts/package-files.mjs clean dist",
 		"build": "tsc -p tsconfig.build.json",
-		"test": "vitest --run",
+		"test": "vitest --run && vitest --run --config vitest.isolated.config.ts",
 		"prepublishOnly": "npm run clean && npm run build"
 	},
 	"keywords": [
@@ -193,10 +198,10 @@
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
 		"@types/ws": "8.18.2",
-		"miniflare": "5.20261023.2-beta",
+		"miniflare": "5.20261208.1",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
 		"vitest": "4.1.12",
-		"ws": "8.21.0"
+		"ws": "8.23.2"
 	}
 }

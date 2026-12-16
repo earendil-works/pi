@@ -1,11 +1,8 @@
-// A kind's own parts embedded where another view shows them (target §18): `ThingPart`, a thing's Settings part or one
-// of its kind's views, and `KindMake`, a thing kind's or a workspace kind's make form. Plain components, not
-// replaceable tokens: each renders what the kind's own plugin registered on the page (`thingPage`, `workspacePage`),
-// so there is nothing to replace. `ThingPart` finds the thing's kind from where it sits (`useLocate`: one keyed live
-// read), never from the caller; a part the kind's page doesn't register renders nothing. An embedded view isn't
-// hosted by the address: it keeps its piece in the part's own state (its navigation is no Back step). The part is
-// keyed by the thing (and a view by its id too): another thing is another mount, its piece starting anew. Base bundle
-// (through `/v1/web`): no JSX here.
+// A kind's own parts embedded where another view shows them (target §18): `ThingPart` and `KindMake`.
+// Plain components, not replaceable tokens: each renders what the kind's own plugin registered, so there is nothing to
+// replace. `ThingPart` finds the thing's kind from where it sits, never from the caller. An embedded view keeps its
+// piece in the part's own state, not the address (its navigation is no Back step). The part is keyed by the thing:
+// another thing is another mount, its piece starting anew. Base bundle: no JSX here.
 
 import type { KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";
@@ -29,12 +26,13 @@ export type ThingPartProps = {
 };
 
 /**
- * Thing `thing`'s part `part`, as its kind's plugin draws it, held as the person (its Settings part told `readOnly`):
+ * Thing `thing`'s part `part`, as its kind's plugin draws it, held as the person (its Settings part told `readOnly`, and
+ * who keeps the thing from which config file, `kept`, from its located row):
  * nothing while it loads, for a thing not let in (a bare row) or not available here, and for a part the kind doesn't
  * have.
  */
 export function ThingPart({ workspace, thing, part, readOnly }: ThingPartProps): ReactNode {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	const pages = useRegistry(ThingPages);
 	const row = locatedThing(located);
 	if (row === undefined || !row.letIn) return null;
@@ -49,6 +47,7 @@ export function ThingPart({ workspace, thing, part, readOnly }: ThingPartProps):
 					workspace,
 					thing,
 					readOnly: readOnly === true,
+					kept: row.kept,
 				});
 	}
 	const view = entry?.views.find((candidate) => candidate.id === part);

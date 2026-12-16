@@ -248,6 +248,7 @@ export class SessionImpl implements Session {
 	readonly #commitListeners = new Set<GuardedObserver<CommitPublication>>();
 	/** The Session's own listeners, such as its scheduler's: they keep memory in step with storage, so a throw fails it. */
 	readonly #internalListeners = new Set<(publication: ObservedCommit, context: Context) => void>();
+	readonly #noteListeners = new Set<(notes: readonly unknown[], context: Context) => void>();
 	readonly #closeListeners = new Set<() => void>();
 	readonly #host: TransactionHost;
 	/** The record cache under the guard, which the writer applies each batch to at its publication. */
@@ -801,6 +802,7 @@ export class SessionImpl implements Session {
 						const end = closeEnds(this.#failure).observer;
 						for (const observer of observers) observer.end(end);
 						this.#internalListeners.clear();
+						this.#noteListeners.clear();
 						this.#documents.clear();
 						this.#idleDocuments.clear();
 						this.#attachedDocuments.clear();
@@ -919,6 +921,18 @@ export class SessionImpl implements Session {
 		this.assertUsable();
 		this.#internalListeners.add(listener);
 		return () => this.#internalListeners.delete(listener);
+	}
+
+	/**
+	 * Internal: follow what stored commits noted (`Transaction.note()`), for the Harness. A listener is called at the
+	 * commit's publication, once memory adopted it and before its telemetry events, host dispatch, and own observers, so
+	 * a microtask it queues runs before every host observer of the commit and every wait the commit resolves. It runs no
+	 * host code itself.
+	 */
+	followNotes(listener: (notes: readonly unknown[], context: Context) => void): () => void {
+		this.assertUsable();
+		this.#noteListeners.add(listener);
+		return () => this.#noteListeners.delete(listener);
 	}
 
 	/**
@@ -1178,6 +1192,8 @@ export class SessionImpl implements Session {
 			return { kind: "adoption", error };
 		}
 		this.#indexTaskDocuments(tx, writes, documents, seq);
+		const notes = tx.notes();
+		if (notes !== undefined) for (const listener of [...this.#noteListeners]) listener(notes, context);
 		const failure = this.#publish(seq, writes, documents, context);
 		if (taken.length > 0) this.#release(taken);
 		for (const document of documents.stored) this.#touchDocument(addressId(document.record));

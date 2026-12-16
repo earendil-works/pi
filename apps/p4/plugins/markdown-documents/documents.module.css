@@ -1,0 +1,124 @@
+/*
+ * The documents plugin's parts: the view (a bar over the rendered document, or over the live editor), the comments.
+ * Elanor's tokens only.
+ */
+
+.view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+/* Sticks at the scroller's top: Comment shows for a selection however far down the reader is. */
+.bar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	background-color: var(--semantic-color-background-canvas);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The bar's actions keep to its end. */
+.end {
+	margin-inline-start: auto;
+}
+
+/* The document: a reading measure, its words selectable. */
+.text {
+	max-inline-size: var(--semantic-dimension-size-max-width-text);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.faded {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The live editor fills what the view leaves below the bar, scrolling in it. */
+.source {
+	flex: 1;
+	min-block-size: 50dvh;
+}
+
+/* The first block follows a hidden marker (`source-range.ts`): no gap above it, as if it were first. */
+.text [data-markdown-documents-block]:first-child + * {
+	margin-block-start: 0;
+}
+
+/* A comment's form and the comments not sent yet: a column above the document. */
+.form,
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: var(--semantic-dimension-size-max-width-text);
+	padding: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A comment's selected words, set off from what it says. */
+.quote {
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+.drafts {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.draft {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.draftBody {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* The words of the comments not sent yet, where the document shows them. */
+::highlight(pi-markdown-documents-comments) {
+	background-color: var(--semantic-color-background-fill-ghost-warning-hover);
+}
+
+/* A person's comments in the transcript: the document's chip over the comments. */
+.sent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.sentFrom {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}

@@ -44,6 +44,7 @@ function Tree({
 			machine={machine}
 			onExpanded={setShown}
 			onFiles={NOTHING}
+			onKeep={NOTHING}
 			onOpen={NOTHING}
 			onUpload={NOTHING}
 			root={root}
@@ -132,7 +133,7 @@ describe("the Files pane's tree", () => {
 		page.rendered("Row");
 		page.rendered("UploadCard");
 		setUploads(uploadsOf(placed, sent(1)));
-		await waitFor(() => assert.match(document.querySelector("[data-files-upload-row]")?.textContent ?? "", /1 B/));
+		await waitFor(() => assert.match(document.querySelector("[data-files-upload-row]")?.textContent ?? "", /1 byte/));
 		assert.deepEqual(page.rendered("Row"), [], "no row of the tree");
 		assert.equal(page.rendered("UploadCard").length, 1, "the upload's card");
 		assert.deepEqual(page.errors, []);
@@ -150,7 +151,10 @@ describe("the Files pane's tree", () => {
 			assert.equal(row?.getAttribute("draggable"), "true", `${name}'s row drags`);
 			const data = dragData();
 			fireEvent.dragStart(row as Element, { dataTransfer: data });
-			assert.deepEqual(droppedMentions(data as DataTransfer), [mentionPart(FileMention, { machine, path }, label)]);
+			assert.deepEqual(droppedMentions(data as DataTransfer), {
+				from: pi,
+				mentions: [mentionPart(FileMention, { machine, path }, label)],
+			});
 			assert.equal(data.getData("text/plain"), path);
 			assert.equal(data.effectAllowed, "copy");
 		}

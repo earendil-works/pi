@@ -1,12 +1,8 @@
-// The World's computed sources (target §14): what one caller sees in one workspace, told in the batch running (inside
-// the commit's `world.apply`), so its holders' frames are the commit's. The World asks a source again whole when access
-// may have changed for it (`world.ts`: a change at or above the workspace, the caller's person, the kinds), and patches
-// it by key when only what a row shows changed (a thing's name or view; a party's label, its own or as who set a row):
-// only those keys' rows are computed again, by the row function its last whole computation left (`Computed`). Two
-// shapes: a list's rows (`RowsSource`, `list-rows.ts`), kept in the list's order and told as the splices that turn the
-// rows before into the rows now (Chord's `sortedSplices`: a row equal to its row before keeps its object and sends nothing), a plain ordered
-// source (`self.ordered(attach)`) of immutable arrays; and one keyed value (`ValueSource`: where one target sits,
-// `Locate`), told whole when it differs.
+// The World's computed sources (target §14): what one caller sees in one workspace.
+// Told in the batch running (inside the commit's `world.apply`), so its holders' frames are the commit's. A source is
+// asked again whole when access may have changed for it, and patched by key when only what a row shows changed: only
+// those keys' rows are computed again, by the row function its last whole computation left (`Computed`). A list's rows
+// are told as splices (Chord's `sortedSplices`): a row equal to its row before keeps its object and sends nothing.
 
 import {
 	type Context,
@@ -39,13 +35,11 @@ export type Shows = "things" | "parties" | "workspaces";
  */
 export type RowKey = ThingId | PartyKey | WorkspaceId;
 
-/**
- * A computed list's source: what it is about, its order, how its rows are computed now, and, for one patched by key,
- * what its rows are keyed by and each row's key.
- */
+/** A computed list's source: what it is about (`SourceSpec`), its order and how its rows are computed now. */
 export type RowsSpec<S extends Schema> = SourceSpec & {
 	readonly order: OrderedMember<S>;
 	readonly compute: () => Computed<Static<S>>;
+	/** For a list patched by key: what its rows are keyed by and each row's key. */
 	readonly keyed: Keyed<Static<S>> | undefined;
 };
 

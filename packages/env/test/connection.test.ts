@@ -334,6 +334,32 @@ setInterval(() => {}, 1000);
 		}
 	});
 
+	it("lets the daemon clean up before it exits", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "pi-env-close-"));
+		const cleaned = join(directory, "cleaned");
+		try {
+			// A daemon that cleans up when its input ends or `SIGTERM` arrives, as pi-env's ends what its commands started.
+			// On Windows `kill` terminates at once, so the daemon must get to its input's end first.
+			const connection = connect(`
+const { writeFileSync } = require("node:fs");
+const cleanUp = () => setTimeout(() => {
+	writeFileSync(${JSON.stringify(cleaned)}, "");
+	process.exit(0);
+}, 100);
+process.stdin.on("end", cleanUp).resume();
+process.on("SIGTERM", cleanUp);
+setInterval(() => {}, 1000);
+`);
+			const starting = connection.info().catch((error: unknown) => error);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			await connection.close();
+			expect(existsSync(cleaned)).toBe(true);
+			await starting;
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
 	it("stops a start in flight through its signal and waits for it", async () => {
 		let stopped = false;
 		const connection = new Connection({

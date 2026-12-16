@@ -1,30 +1,32 @@
-// The folder target type: a folder on one of the Pi's machines (This device, or another machine kind's), written
-// through that machine's host by Chord's `FileSystemSyncRemote`, the same code for every machine. The machine is one
-// living in Pi (the owner picks it there), reached as the server through the environments plugin's keeper
-// (`MachineConnections`, `reachMachine`: by its kind, on the connection it keeps). Its path is absolute, resolved
-// through symbolic links, never in a folder the machine hides (Pi's own data folder), and never made. It is this Pi's
-// alone: two Pis never share a backup folder (a folder is on a machine's own disk; a Pi restored on a new machine backs
-// up to its own). A session's backup is deleted as its folder, its copies kept.
+// The folder target type: a folder on one of the Pi's machines, written through that machine's host by Chord's
+// `FileSystemSyncRemote`, the same code for every machine.
+// Its path is placed (links resolved) when the choice is stored, so a link to a folder and the folder are one target;
+// never in a folder the machine hides (Pi's own data folder), and never made. Two Pis never share a backup folder: a
+// folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own.
+// A session's backup is deleted as its folder, its copies kept.
 
-import { join } from "node:path";
 import {
+	appendedPath,
 	type Context,
 	contribute,
 	type FacetHost,
+	type FolderPath,
+	isFullPath,
 	obj,
 	type P4Principal,
+	pathBelow,
 	type SessionId,
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { type FileError, FileSystemSyncRemote, Things } from "@earendil-works/p4/v1/server";
+import { type FileError, FileSystemSyncRemote, placedFolder, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
 import type { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
-import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
+import { BackupTargets, type BackupTargetType, type Opened, type OpenTarget } from "./targets.ts";
 
 /** Contributes the folder target type on `host`, its slots named with this Pi server's device. */
 export function serveFolderTarget(host: FacetHost<P4Principal>): void {
@@ -48,11 +50,6 @@ type NotOpened = Exclude<Opened, { readonly kind: "open" }>;
 /** How the folder target reaches a machine's host: none when it is no machine there. */
 export type MachineReach = (machine: MachineId, context: Context) => Promise<MachineHost | undefined>;
 
-/** A folder path without its trailing `/` (`/` itself kept). */
-function placeOf(path: string): string {
-	return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
-}
-
 /** A folder's settings: the machine (a machine's thing id, living in Pi) and the folder's full path on it. */
 const FolderSettings = obj({ machine: str<MachineId>({ min: 1, max: 200 }), path: str({ min: 1, max: 4096 }) });
 
@@ -64,12 +61,10 @@ export function folderTarget(hosts: MachineReach, device: () => Promise<DeviceId
 		settings: FolderSettings,
 		// `openChoice` checked them against `FolderSettings` before this open.
 		open: (settings, context) => openFolder(settings as Static<typeof FolderSettings>, hosts, device, context),
-		complete: async (settings) => settings,
-		// A folder's place is its machine and its path, as written but for a trailing `/`: another path to the same
-		// folder (through a link) is another target.
+		// A folder's place is its machine and its placed path: a link to a folder and the folder are one target.
 		samePlace: (a, b) => {
 			const [left, right] = [a as Static<typeof FolderSettings>, b as Static<typeof FolderSettings>];
-			return left.machine === right.machine && placeOf(left.path) === placeOf(right.path);
+			return left.machine === right.machine && left.path === right.path;
 		},
 	};
 }
@@ -82,7 +77,12 @@ async function openFolder(
 	context: Context,
 ): Promise<Opened> {
 	const found = await foundFolder(settings, hosts, context);
-	return found.kind === "found" ? opened(found.host, found.root, device) : found;
+	if (found.kind !== "found") return found;
+	// Stored placed, from this open: the machine's spelling of the folder.
+	return {
+		...(await opened(found.host, found.root, device)),
+		settings: { machine: settings.machine, path: found.root },
+	};
 }
 
 /**
@@ -94,28 +94,33 @@ async function foundFolder(
 	{ machine, path }: Static<typeof FolderSettings>,
 	hosts: MachineReach,
 	context: Context,
-): Promise<{ readonly kind: "found"; readonly host: MachineHost; readonly root: string } | NotOpened> {
-	// The machines are POSIX (Windows: ERNDL-1059).
-	if (!path.startsWith("/")) return { kind: "invalid", message: messages.message("notAbsolute", path) };
+): Promise<{ readonly kind: "found"; readonly host: MachineHost; readonly root: FolderPath } | NotOpened> {
+	if (!isFullPath(path)) return { kind: "invalid", message: messages.message("notAbsolute", path) };
 	const host = await reached(hosts, machine, context);
 	if (host === undefined) return { kind: "unreachable", message: messages.message("machineUnavailable") };
-	const real = await host.env.canonicalPath(path, context);
-	if (!real.ok) return failed(real.error, path);
-	if (host.hidden.some((folder) => real.value === folder || real.value.startsWith(`${folder}/`))) {
+	const placed = await placedFolder(host.env, path, context);
+	if (!placed.ok) {
+		if (placed.error.code === "not_directory")
+			return { kind: "invalid", message: messages.message("notAFolder", path) };
+		return failed(placed.error, path);
+	}
+	if (host.hidden.some((folder) => pathBelow(folder, placed.value) !== undefined)) {
 		return { kind: "invalid", message: messages.message("insidePiData") };
 	}
-	const info = await host.env.fileInfo(real.value, context);
-	if (!info.ok) return failed(info.error, path);
-	if (info.value.kind !== "directory") return { kind: "invalid", message: messages.message("notAFolder", path) };
-	return { kind: "found", host, root: real.value };
+	return { kind: "found", host, root: placed.value };
 }
 
 /** The open target of the folder `root` on `host`, its slots named with this Pi's device. */
-async function opened(host: MachineHost, root: string, device: () => Promise<DeviceId>): Promise<Opened> {
+async function opened(
+	host: MachineHost,
+	root: string,
+	device: () => Promise<DeviceId>,
+): Promise<{ readonly kind: "open"; readonly target: OpenTarget }> {
 	const remote = new FileSystemSyncRemote(host.env, root);
 	const deleteSession = async (session: SessionId, ctx: Context) => {
 		// A session's backup is its folder, as `FileSystemSyncRemote` lays it out; gone already is done.
-		const removed = await host.env.remove(join(root, session), { recursive: true, force: true }, ctx);
+		// `root` is placed: a full path in its machine's spelling, so it has rules to join by.
+		const removed = await host.env.remove(appendedPath(root, session)!, { recursive: true, force: true }, ctx);
 		if (!removed.ok) throw removed.error;
 	};
 	// The machine's connection is the environments plugin's: it outlives this target.

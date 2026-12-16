@@ -71,7 +71,7 @@ function skippedOf(found: FoundSkills) {
 describe("where skills are found", () => {
 	it("finds project skills first, then the user's, each folder in pi's order", async () => {
 		await put("home/.agents/skills/a/SKILL.md", skill({ description: "user agents" }));
-		await put("home/.pi/p4/skills/b/SKILL.md", skill({ description: "user pi" }));
+		await put("home/.config/pi/skills/b/SKILL.md", skill({ description: "user pi" }));
 		await put("repo/.agents/skills/c/SKILL.md", skill({ description: "repo agents" }));
 		await put("repo/app/.agents/skills/d/SKILL.md", skill({ description: "working agents" }));
 		await put("repo/app/.pi/skills/e/SKILL.md", skill({ description: "working pi" }));
@@ -79,7 +79,7 @@ describe("where skills are found", () => {
 			["e", "project", "repo/app/.pi/skills/e/SKILL.md"],
 			["d", "project", "repo/app/.agents/skills/d/SKILL.md"],
 			["c", "project", "repo/.agents/skills/c/SKILL.md"],
-			["b", "user", "home/.pi/p4/skills/b/SKILL.md"],
+			["b", "user", "home/.config/pi/skills/b/SKILL.md"],
 			["a", "user", "home/.agents/skills/a/SKILL.md"],
 		]);
 	});
@@ -152,7 +152,7 @@ describe("what counts as a skill", () => {
 
 	it("lists a project and a user skill of one name both, the project's first", async () => {
 		const project = await put("repo/app/.pi/skills/commit/SKILL.md", skill({ description: "the project's" }));
-		const user = await put("home/.pi/p4/skills/commit/SKILL.md", skill({ description: "the user's" }));
+		const user = await put("home/.config/pi/skills/commit/SKILL.md", skill({ description: "the user's" }));
 		const found = await foundSkills(where(), context);
 		assert.deepEqual(
 			found.skills.map(({ description, path }) => [description, path]),

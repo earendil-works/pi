@@ -1,6 +1,8 @@
-// Global → Radius and Radius's models in Pi on the real server, against a stand-in Radius. Sign-in, sign-out,
-// the two independent switches, machines, and the read-only settings for non-owners and inherited accounts. In a
-// session's area, the sign-in's "Doesn't work?" sheet is that open alone, also with another pane focused.
+// Global → Radius and Radius's models in Pi on the real server, against a stand-in Radius. Sign-in by device code and
+// sign-out (on a desktop), the two independent switches, the machines (added back, the sync turned off and a machine
+// added, on a phone: its install sheet and Back). In a session's area, the sign-in's "Doesn't work?" unfolds in place,
+// no history step and no pane focused, also with another pane focused. The read-only settings for non-owners and from a place below are page
+// stand-ins' (`account-settings.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -20,7 +22,6 @@ import {
 	DESKTOP,
 	owner as machineOwner,
 	type PageWorld,
-	PHONE,
 	pageWorld,
 	SHOTS,
 	thingsStore,
@@ -29,7 +30,6 @@ import {
 import { address, areaWorld, settledArea } from "../../../test/coding-area.ts";
 import { at, historyMoves, LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { ORGANIZATION_NAME, signInRadius, USER, USER_CODE, vaultSeeded } from "../../../test/radius-stand-in.ts";
-import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccount, RadiusModels } from "../contract.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
@@ -55,60 +55,54 @@ async function account(w: PageWorld): Promise<ThingId> {
 }
 
 describe("Global → Radius", { skip: BROWSER_SKIP }, () => {
-	for (const { viewport, colorScheme } of LOOKS) {
-		const look = `${viewport.phone ? "phone" : "desktop"}-${colorScheme}`;
-		it(`the owner signs the Pi in to Radius by device code and signs it out (${look})`, async () => {
-			radius.oauth.approveAtOnce = false;
-			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport, colorScheme });
-			try {
-				await vaultSeeded(w.page.server.host, context);
-				await w.recordFrames();
-				await w.probe("settings-thing", { w: w.pi, t: await account(w) });
-				await w.shows('[data-radius-account="signedOut"]');
-				await w.shows("[data-things-fixed-line]");
-				await w.shows("[data-providers-start]");
-				assert.equal(await w.gone("[data-providers-method-item]"), true, "OAuth only");
-				assert.ok(
-					!(await w.holds()).some(
-						({ contract, params }) =>
-							contract === ThingsList.name && params.includes(builtInKindOf("radius")!.name),
-					),
-					"no model provider list for sign-in",
-				);
-				await w.page.browser.screenshot(join(SHOTS, `radius-signed-out-${look}.png`));
-				// The press opens Radius's page in a tab of its own: refused here, the way on is a device code.
-				await w.page.browser.evaluate("window.open = () => null");
-				await w.page.browser.click("[data-providers-start]");
-				await w.shows("[data-providers-doesnt-work]");
-				await w.page.browser.settled("[data-providers-doesnt-work]");
-				await w.page.browser.click("[data-providers-doesnt-work]");
-				await w.shows('[data-providers-other="device-code"]');
-				await w.page.browser.settled('[data-providers-other="device-code"]');
-				await w.page.browser.click('[data-providers-other="device-code"]');
-				await w.page.browser.wait(
-					`document.querySelector("[data-providers-device-code]")?.textContent === ${JSON.stringify(USER_CODE)}`,
-				);
-				await w.page.browser.screenshot(join(SHOTS, `radius-code-${look}.png`));
-				radius.oauth.approve();
-				await w.shows('[data-radius-account="signedIn"]');
-				const line = await w.page.browser.evaluate(
-					`document.querySelector("[data-radius-signed-in]")?.textContent`,
-				);
-				assert.equal(line, `${USER} (${ORGANIZATION_NAME})`);
-				await w.page.browser.screenshot(join(SHOTS, `radius-signed-in-${look}.png`));
-				await w.page.browser.click("[data-radius-sign-out]");
-				await w.shows("[data-radius-sign-out-confirm] [data-things-confirm-go]");
-				await w.page.browser.screenshot(join(SHOTS, `radius-sign-out-confirm-${look}.png`));
-				await w.page.browser.click("[data-radius-sign-out-confirm] [data-things-confirm-go]");
-				await w.shows('[data-radius-account="signedOut"] [data-providers-start]');
-				assert.equal(await w.gone("[data-radius-models]"), true);
-				assert.deepEqual(w.page.browser.errors, []);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
+	it("the owner signs the Pi in to Radius by device code and signs it out (desktop)", async () => {
+		radius.oauth.approveAtOnce = false;
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", ...LOOKS[0]! });
+		try {
+			await vaultSeeded(w.page.server.host, context);
+			await w.recordFrames();
+			await w.probe("settings-thing", { w: w.pi, t: await account(w) });
+			await w.shows('[data-radius-account="signedOut"]');
+			await w.shows("[data-things-fixed-line]");
+			await w.shows("[data-providers-start]");
+			assert.equal(await w.gone("[data-providers-method-item]"), true, "OAuth only");
+			assert.ok(
+				!(await w.holds()).some(
+					({ contract, params }) => contract === ThingsList.name && params.includes(builtInKindOf("radius")!.name),
+				),
+				"no model provider list for sign-in",
+			);
+			await w.page.browser.screenshot(join(SHOTS, "radius-signed-out-desktop-light.png"));
+			// The press opens Radius's page in a tab of its own: refused here, the way on is a device code.
+			await w.page.browser.evaluate("window.open = () => null");
+			await w.page.browser.click("[data-providers-start]");
+			await w.shows("[data-providers-doesnt-work]");
+			await w.page.browser.settled("[data-providers-doesnt-work]");
+			await w.page.browser.click("[data-providers-doesnt-work]");
+			await w.shows('[data-providers-other="device-code"]');
+			await w.page.browser.settled('[data-providers-other="device-code"]');
+			await w.page.browser.click('[data-providers-other="device-code"]');
+			await w.page.browser.wait(
+				`document.querySelector("[data-providers-device-code]")?.textContent === ${JSON.stringify(USER_CODE)}`,
+			);
+			await w.page.browser.screenshot(join(SHOTS, "radius-code-desktop-light.png"));
+			radius.oauth.approve();
+			await w.shows('[data-radius-account="signedIn"]');
+			const line = await w.page.browser.evaluate(`document.querySelector("[data-radius-signed-in]")?.textContent`);
+			assert.equal(line, `${USER} (${ORGANIZATION_NAME})`);
+			await w.page.browser.screenshot(join(SHOTS, "radius-signed-in-desktop-light.png"));
+			await w.page.browser.click("[data-radius-sign-out]");
+			await w.shows("[data-radius-sign-out-confirm] [data-things-confirm-go]");
+			await w.page.browser.screenshot(join(SHOTS, "radius-sign-out-confirm-desktop-light.png"));
+			await w.page.browser.click("[data-radius-sign-out-confirm] [data-things-confirm-go]");
+			await w.shows('[data-radius-account="signedOut"] [data-providers-start]');
+			assert.equal(await w.gone("[data-radius-models]"), true);
+			assert.deepEqual(w.page.browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 
 	it("switches Radius's models off and on without affecting tools or signing out", async () => {
 		radius.oauth.approveAtOnce = true;
@@ -143,21 +137,6 @@ describe("Global → Radius", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
-
-	it("tells an Admin who is no owner that only the owner signs in", async () => {
-		const w = await pageWorld({ plugins: [THINGS_PROBE], viewport: LOOKS[0]!.viewport, colorScheme: "light" });
-		try {
-			// An Admin of Pi, who has Manage on the Radius thing there.
-			await w.store((store, ctx) =>
-				store.setRole({ workspace: w.pi, party: w.party, role: "admin", source: BY, by: BY }, ctx),
-			);
-			await w.probe("settings-thing", { w: w.pi, t: await account(w) });
-			await w.shows("[data-radius-owner-only]");
-			assert.equal(await w.gone("[data-providers-start]"), true);
-		} finally {
-			await w.close();
-		}
-	});
 });
 
 /** Signs `w`'s Pi in, syncs, and deletes the machine of Radius server `gone` in Pi by hand, as the owner. */
@@ -180,142 +159,59 @@ async function signedInWithOneDeleted(w: PageWorld, gone: string): Promise<void>
 }
 
 describe("the Radius thing's machines", { skip: BROWSER_SKIP }, () => {
-	for (const { viewport, colorScheme } of LOOKS) {
-		const look = `${viewport.phone ? "phone" : "desktop"}-${colorScheme}`;
-		it(`the owner sees the machines, adds one back, turns the sync off and adds a machine (${look})`, async () => {
-			radius.machines.splice(0);
-			const kept = radius.add("Build box");
-			const deleted = radius.add("Old laptop", "offline");
-			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport, colorScheme });
-			try {
-				await signedInWithOneDeleted(w, deleted);
-				const path = `/w/${w.pi}?probe=settings-thing&w=${w.pi}&t=${await account(w)}`;
-				await w.probe("settings-thing", { w: w.pi, t: await account(w) });
-				await w.shows(`[data-radius-machine="${kept}"] [data-radius-in-pi="made"]`);
-				await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="deleted"]`);
-				assert.equal(
-					await w.page.browser.evaluate(
-						`document.querySelector('[data-radius-machine="${deleted}"] [data-radius-status]')?.dataset.radiusStatus`,
-					),
-					"offline",
-				);
-				await w.page.browser.screenshot(join(SHOTS, `radius-machines-${look}.png`));
-				await w.page.browser.click(`[data-radius-machine="${deleted}"] [data-radius-add]`);
-				await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="made"]`);
-				assert.deepEqual(
-					(await machinesIn(w.page.server.host, w.pi)).map((one) => one.server).sort(),
-					[kept, deleted].sort(),
-					"added back",
-				);
-				await w.page.browser.click("[data-radius-sync]");
-				await w.page.browser.wait(
-					`document.querySelector("[data-radius-sync]")?.getAttribute("aria-checked") === "false"`,
-				);
-				await w.page.browser.click("[data-radius-enroll]");
-				await w.shows('[data-radius-enrollment="shown"] [data-radius-install="sh"]');
-				assert.ok(
-					await w.page.browser.evaluate(
-						`document.querySelector('[data-radius-install="ps1"]')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`,
-					),
-					"the PowerShell command too",
-				);
-				await w.page.browser.screenshot(join(SHOTS, `radius-add-machine-${look}.png`));
-				await w.page.browser.back();
-				await at(w.page, path);
-				assert.equal(await w.gone("[data-radius-enrollment]"), true, "Back closes the sheet");
-				assert.deepEqual(w.page.browser.errors, []);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
-
-	it("shows an Admin who is no owner the machines and the switches, offering none of them", async () => {
+	it("the owner sees the machines, adds one back, turns the sync off and adds a machine (phone)", async () => {
 		radius.machines.splice(0);
 		const kept = radius.add("Build box");
-		const deleted = radius.add("Old laptop");
-		const w = await pageWorld({ plugins: [THINGS_PROBE], viewport: LOOKS[0]!.viewport, colorScheme: "light" });
+		const deleted = radius.add("Old laptop", "offline");
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", ...LOOKS[2]! });
 		try {
-			await w.store((store, ctx) =>
-				store.setRole({ workspace: w.pi, party: w.party, role: "admin", source: BY, by: BY }, ctx),
-			);
 			await signedInWithOneDeleted(w, deleted);
+			const path = `/w/${w.pi}?probe=settings-thing&w=${w.pi}&t=${await account(w)}`;
 			await w.probe("settings-thing", { w: w.pi, t: await account(w) });
 			await w.shows(`[data-radius-machine="${kept}"] [data-radius-in-pi="made"]`);
 			await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="deleted"]`);
-			assert.equal(await w.gone("[data-radius-add]"), true, "no Add it back");
-			assert.equal(await w.gone("[data-radius-enroll]"), true, "no Add a machine");
-			for (const each of ["[data-radius-models]", "[data-radius-tools]", "[data-radius-sync]"])
-				assert.equal(await disabled(w, each), true, `${each} read only`);
+			assert.equal(
+				await w.page.browser.evaluate(
+					`document.querySelector('[data-radius-machine="${deleted}"] [data-radius-status]')?.dataset.radiusStatus`,
+				),
+				"offline",
+			);
+			await w.page.browser.screenshot(join(SHOTS, "radius-machines-phone-light.png"));
+			await w.page.browser.click(`[data-radius-machine="${deleted}"] [data-radius-add]`);
+			await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="made"]`);
+			assert.deepEqual(
+				(await machinesIn(w.page.server.host, w.pi)).map((one) => one.server).sort(),
+				[kept, deleted].sort(),
+				"added back",
+			);
+			await w.page.browser.click("[data-radius-sync]");
+			await w.page.browser.wait(
+				`document.querySelector("[data-radius-sync]")?.getAttribute("aria-checked") === "false"`,
+			);
+			await w.page.browser.click("[data-radius-enroll]");
+			await w.shows('[data-radius-enrollment="shown"] [data-radius-install="sh"]');
+			assert.ok(
+				await w.page.browser.evaluate(
+					`document.querySelector('[data-radius-install="ps1"]')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`,
+				),
+				"the PowerShell command too",
+			);
+			await w.page.browser.screenshot(join(SHOTS, "radius-add-machine-phone-light.png"));
+			await w.page.browser.back();
+			await at(w.page, path);
+			assert.equal(await w.gone("[data-radius-enrollment]"), true, "Back closes the sheet");
 			assert.deepEqual(w.page.browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
 		} finally {
 			await w.close();
 		}
 	});
 });
 
-/** Whether `selector`'s switch is drawn disabled on `w`'s page. */
-function disabled(w: PageWorld, selector: string): Promise<boolean> {
-	return w.page.browser.evaluate(
-		`document.querySelector(${JSON.stringify(selector)})?.hasAttribute("data-disabled") === true`,
-	);
-}
-
-describe("the Radius thing from above", { skip: BROWSER_SKIP }, () => {
-	for (const viewport of [DESKTOP, PHONE]) {
-		const look = viewport.phone ? "phone" : "desktop";
-		it(`shows the owner its state read only, and opens it where it lives (${look})`, async () => {
-			radius.machines.splice(0);
-			const kept = radius.add("Build box");
-			const deleted = radius.add("Old laptop", "offline");
-			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
-			try {
-				await signedInWithOneDeleted(w, deleted);
-				const thing = await account(w);
-				// Team, a place below Pi: the Radius thing comes down from Pi, read only here.
-				await w.probe("settings-thing", { t: thing });
-				await w.shows("[data-things-thing-settings='above']:not([data-drawing])");
-				await w.shows('[data-radius-account="signedIn"]');
-				assert.equal(await w.page.browser.text("[data-radius-signed-in]"), `${USER} (${ORGANIZATION_NAME})`);
-				assert.match(await w.page.browser.text("[data-radius-account]"), new RegExp(radius.gateway));
-				await w.shows(`[data-radius-machine="${kept}"] [data-radius-in-pi="made"]`);
-				await w.shows(`[data-radius-machine="${deleted}"] [data-radius-in-pi="deleted"]`);
-				for (const each of ["[data-radius-models]", "[data-radius-tools]", "[data-radius-sync]"])
-					assert.equal(await disabled(w, each), true, `${each} read only`);
-				for (const absent of [
-					"[data-radius-sign-out]",
-					"[data-providers-start]",
-					"[data-radius-owner-only]",
-					"[data-radius-enroll]",
-					"[data-radius-add]",
-				])
-					assert.equal(await w.gone(absent), true, absent);
-				await w.page.browser.screenshot(join(SHOTS, `radius-from-above-${look}.png`));
-				// "Edit where it lives ›" opens it in Pi, one step; Back returns. The probe world has no page decision, so
-				// the move stays at the arrival address it pushes (a page with the chrome goes on to the full address).
-				const face = `/w/${w.team}?probe=settings-thing&w=${w.team}&t=${thing}`;
-				const index = (await w.page.browser.history()).index;
-				await w.page.browser.settled("[data-things-where-it-lives]");
-				await w.page.browser.click("[data-things-where-it-lives]");
-				await at(w.page, `/at/w/${w.pi}/t/${thing}/settings`);
-				assert.equal((await w.page.browser.history()).index, index + 1, "one step");
-				await w.page.browser.back();
-				await at(w.page, face);
-				await w.shows('[data-radius-account="signedIn"]');
-				assert.deepEqual(w.page.browser.errors, []);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
-});
-
 describe("the Radius thing in a session's area", { skip: BROWSER_SKIP }, () => {
-	// Astra, ERNDL-1770 review round 3: "Doesn't work?" (the sign-in form's sheet), unmarked, focused the Radius thing's
-	// pane in place before its sheet, so Back closing the sheet landed on the thing instead of the transcript.
-	it("opens the sign-in's \"Doesn't work?\" sheet as that open alone, also with the transcript focused", async () => {
+	// Astra, ERNDL-1770 review round 3: "Doesn't work?", unmarked, focused the Radius thing's pane in place, so Back
+	// landed on the thing instead of the transcript. Unfolded in place, it is a control's act alone.
+	it("unfolds the sign-in's \"Doesn't work?\" in place, no history step, also with the transcript focused", async () => {
 		radius.oauth.approveAtOnce = false;
 		const { w, deployFix } = await areaWorld(DESKTOP);
 		try {
@@ -336,10 +232,8 @@ describe("the Radius thing in a session's area", { skip: BROWSER_SKIP }, () => {
 			await settledArea(page);
 			const seen = (await historyMoves(page)).length;
 			await browser.click("[data-providers-doesnt-work]");
-			await browser.settled("[data-providers-doesnt-work-sheet]");
-			assert.deepEqual((await historyMoves(page)).slice(seen), ["pushState"], "the sheet's step alone");
-			await browser.back();
-			await browser.wait(`document.querySelector("[data-providers-doesnt-work-sheet]") === null`);
+			await browser.settled("[data-providers-doesnt-work-ways]");
+			assert.deepEqual((await historyMoves(page)).slice(seen), [], "no history step");
 			await at(page, address(deployFix));
 		} finally {
 			await w.close();

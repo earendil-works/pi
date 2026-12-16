@@ -8,64 +8,12 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
-# Run the check script (formatting, linting, and type checking)
+# Run the check script (formatting, linting and type checking of packages/* and apps/p4, the browser smoke check)
 echo "Running formatting, linting, and type checking..."
 npm run check
 if [ $? -ne 0 ]; then
   echo "❌ Checks failed. Please fix the errors before committing."
   exit 1
-fi
-
-# p2 has its own check (own biome.json, TypeScript 5.9; apps/ is outside the root Biome and tsc configs).
-# apps/ exists only in pi-private.
-if [ -d apps/p2 ]; then
-  for file in $STAGED_FILES; do
-    case "$file" in
-      apps/p2/*|packages/*|package.json|package-lock.json|tsconfig.json|tsconfig.base.json)
-        echo "Checking apps/p2..."
-        npm --prefix apps/p2 run check
-        if [ $? -ne 0 ]; then
-          echo "❌ apps/p2 checks failed."
-          exit 1
-        fi
-        break
-        ;;
-    esac
-  done
-fi
-
-# p4 has its own check (its own biome.json and tsconfig; the root check doesn't cover apps/p4's lint).
-for file in $STAGED_FILES; do
-  case "$file" in
-    apps/p4/*|packages/*|package.json|package-lock.json)
-      echo "Checking apps/p4..."
-      npm --prefix apps/p4 run check
-      if [ $? -ne 0 ]; then
-        echo "❌ apps/p4 checks failed."
-        exit 1
-      fi
-      break
-      ;;
-  esac
-done
-
-RUN_BROWSER_SMOKE=0
-for file in $STAGED_FILES; do
-  case "$file" in
-    packages/ai/*|packages/web-ui/*|package.json|package-lock.json)
-      RUN_BROWSER_SMOKE=1
-      break
-      ;;
-  esac
-done
-
-if [ $RUN_BROWSER_SMOKE -eq 1 ]; then
-  echo "Running browser smoke check..."
-  npm run check:browser-smoke
-  if [ $? -ne 0 ]; then
-    echo "❌ Browser smoke check failed."
-    exit 1
-  fi
 fi
 
 # Restage files that were previously staged and may have been modified by formatting

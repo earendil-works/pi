@@ -1,17 +1,18 @@
-// The backup plugin's store, once per server, and the only writer of its data: whether the Pi is backed up, where
-// backups go, and each session's backup state at the chosen target with how many sessions are in each state. The
-// backup thing and the plugin's remotes (`server.ts`) are doors to it. A session's state belongs to one target: a state
-// reported for another target, or before another one was chosen, says nothing of this one (a new target's sessions are
-// not backed up there yet), so it is neither counted nor listed, and a late report of the target before is dropped.
+// The backup plugin's store, once per server, and the only writer of its data: the Pi's backup and sessions' states.
+// A session's state belongs to one target: a state reported for another target, or before another one was chosen, says
+// nothing of this one (a new target's sessions are not backed up there yet), so it is neither counted nor listed, and a
+// late report of the target before is dropped.
 
 import {
 	and,
 	bool,
 	type Ctx,
+	checkValue,
 	EpochMs,
 	eq,
 	evolveTable,
 	type FacetHost,
+	int,
 	invalid,
 	type JsonValue,
 	json,
@@ -40,7 +41,7 @@ import { BackupState, BackupStatus, BackupTargetId, ChosenTarget, Counts, Target
 import { messages, stoppedMessage } from "./messages.ts";
 import { SessionBackupRow, StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
-import { BackupTargets, type BackupTargetType, completeChoice, openChoice } from "./targets.ts";
+import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
 
 /**
  * The backup's store, once per server: whether the Pi is backed up, where backups go, and each session's backup
@@ -94,6 +95,17 @@ const Settings = backupPlugin.document("settings", {
 	persist: true,
 	// One small value that rarely changes: a checkpoint each time keeps it a single row.
 	checkpointWhen: () => true,
+});
+
+/**
+ * The newest where-backups-go pick committed, by its number (`setTarget` numbers picks as they come in): in memory, the
+ * object's while it lives, so it moves only with a transaction that commits. A pick checked after a newer one was saved
+ * (its target opened slower) is refused at its commit, so the place stored is the latest pick's.
+ */
+const TargetPicks = backupPlugin.document("target-picks", {
+	schema: obj({ saved: int() }),
+	version: 1,
+	initial: () => ({ saved: 0 }),
 });
 
 /**
@@ -164,8 +176,8 @@ export const Sessions = evolveTable(SessionsV1, (t) =>
  */
 export const StateCounts = backupPlugin.document("counts", {
 	schema: Counts,
-	// 2: the chosen target's sessions only. Version 1 counted every row whatever its target; those rows are nobody's
-	// now (the sessions table's version 2), so its counts start again from none.
+	// 2: the chosen target's sessions only. Version 1's counts (every row whatever its target) migrate to none: its
+	// rows are no target's at the sessions table's version 2.
 	version: 2,
 	migrate: () => ({ ...NONE_COUNTED }),
 	initial: () => ({ ...NONE_COUNTED }),
@@ -192,6 +204,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const rows = self.table(Sessions);
 		const counts = self.document(StateCounts);
 		const things = self.get(Things, {});
+		// Where-backups-go picks, numbered as they come in; the newest committed is `TargetPicks`'. The count starts from
+		// the saved number at the first pick, not here: a live reload keeps the document, and Chord fills it in only
+		// after this factory ran.
+		const picksSaved = self.document(TargetPicks);
+		let picksAsked: number | undefined;
 		/**
 		 * Whether a workspace of session `session`'s id exists, live or archived (a report comes from that session's own
 		 * worker, so its kind needs no check).
@@ -224,11 +241,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					: { target: row.target, type: row.type, settings: row.settings as JsonValue };
 			}),
 			setTarget: async (asked, ctx) => {
-				const choice = asked === null ? null : await completeChoice(targets.value, asked, ctx);
-				if (choice !== null) await checkTarget(targets.value, choice, ctx);
+				picksAsked ??= picksSaved.value.saved;
+				const pick = ++picksAsked;
+				// Stored as one open answered it (a folder placed), never as asked: a failed open refuses.
+				const choice = asked === null ? null : await checkedChoice(targets.value, asked, ctx);
 				// Checked: installed, its settings of its schema.
 				const type = choice === null ? undefined : targets.value.get(choice.type)?.value;
 				await self.tx(async (tx) => {
+					const picks = await tx.draft(picksSaved);
+					if (pick < picks.saved)
+						throw invalid("args", "backup: a newer pick of where backups go was saved first", {
+							message: messages.message("targetSuperseded"),
+						});
+					picks.saved = pick;
 					if (choice === null) {
 						// No target: no session has a state anywhere.
 						if ((await tx.get(targetRows, PI)) !== undefined) Object.assign(await tx.draft(counts), NONE_COUNTED);
@@ -323,17 +348,30 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** Refuses `choice` unless it opens now with the target types `types`; the target opened is closed again. */
-async function checkTarget(
+/**
+ * `choice` as it is stored: refused unless it opens now with the target types `types` and the settings that open
+ * answered fit the type's schema; those settings (the target opened is closed again).
+ */
+async function checkedChoice(
 	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
 	choice: TargetChoice,
 	ctx: Ctx<P4Principal>,
-): Promise<void> {
+): Promise<TargetChoice> {
 	const opened = await openChoice(types, choice, ctx);
 	if (opened.kind !== "open") {
 		throw invalid("args", `backup: target ${choice.type} did not open (${opened.kind})`, { message: opened.message });
 	}
 	await opened.target.close(ctx);
+	// What the open added (an organization, a placed folder) came from outside the ask: the next open checks it against
+	// the type's schema, so a choice it would refuse is never stored over the one in force.
+	const wrong = checkValue(types.get(choice.type)!.value.settings, opened.settings);
+	if (wrong !== undefined) {
+		throw invalid("args", `backup: target ${choice.type} answered settings it can't open with: ${wrong}`, {
+			message: messages.message("badTargetSettings", wrong),
+		});
+	}
+	// Checked against the type's schema just now.
+	return { ...choice, settings: opened.settings as TargetChoice["settings"] };
 }
 
 /** Whether `a` and `b` are the same state: the same kind, reason and problem. */

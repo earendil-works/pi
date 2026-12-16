@@ -1,33 +1,27 @@
-// Reading the environment of the login shell on the server's machine: the values of some variables as a terminal the
-// person opens would have them (`shellValues`), and with them the startup files that made them (`readLoginShell`, what
-// `env-watch.ts` watches). The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell (`-l
-// -c`), started with a minimal environment (`loginShellEnv`: what a terminal starts its shell with, so a variable
-// exported where the server was started masks no startup file's), its input closed, killed after five seconds; its
-// command writes the values asked for to private files (`runLoginShell`), never to its output. Only `readLoginShell`
-// traces, and only zsh, which names the files it sources (`SOURCE_TRACE`: file names, never a command). bash is not
-// traced: its trace (`-x`) prints every command expanded, values included, to a descriptor a startup file may send
-// anywhere (its standard error, or a descriptor 3 it opens itself for `BASH_XTRACEFD`), so its known startup files are
-// watched alone, and a file one of them sources is not followed. fish's files are known. The values asked for are read
-// in memory, and nothing of them is logged, thrown or kept. nushell is not read. Windows has no login shell: the user's
-// and the system's variables come from the registry (`reg query`), the user's first.
+// Reading the environment of the login shell on the server's machine, as a terminal the person opens would have it.
+// The shell starts with a minimal environment (what a terminal starts its shell with), so a variable exported where the
+// server was started masks no startup file's. Its command writes the values to private files, never to its output;
+// they are read in memory, and nothing of them is logged, thrown or kept.
+//
+// Only zsh is traced, for the files it sources (`SOURCE_TRACE`: file names, never a command). bash's trace (`-x`)
+// prints every command expanded, values included, to a descriptor a startup file may send anywhere, so its known
+// startup files are watched alone and a file one of them sources is not followed. nushell is not read. Windows has no
+// login shell: the user's and the system's variables come from the registry, the user's first.
 
-import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
-
-/** What a program run printed: its exit code (`null`: killed), its output and its errors. */
-export type ShellOutput = { readonly code: number | null; readonly stdout: Buffer; readonly stderr: Buffer };
+import { type ProgramOutput, type ProgramTexts, runProgram } from "./run-program.ts";
 
 /**
  * Runs program `file` with `args` in `cwd` with environment `env`, its input closed; rejects (with a fixed text) when
- * it can't start, prints too much or runs too long, killed then.
+ * it can't start, prints too much or runs too long, killed then (`runShell`: the one runner with the read's limits).
  */
 export type RunShell = (
 	file: string,
 	args: readonly string[],
 	options: { readonly env: Readonly<Record<string, string | undefined>>; readonly cwd: string },
-) => Promise<ShellOutput>;
+) => Promise<ProgramOutput>;
 
 /** The machine a read runs on: its platform, the person's shell, home and environment, and how a program runs. */
 export type ShellSetup = {
@@ -52,17 +46,6 @@ export type ShellRead =
 	  }
 	| { readonly kind: "registry"; readonly values: ReadonlyMap<string, string> }
 	| { readonly kind: "skipped"; readonly shell: string };
-
-/**
- * The values of `names` set in the login shell `setup` describes now (Windows: its registry; none from a shell that is
- * not read), the shell untraced.
- */
-export async function shellValues(names: ReadonlySet<string>, setup: ShellSetup): Promise<ReadonlyMap<string, string>> {
-	if (setup.platform === "win32") return readRegistry(names, setup);
-	const kind = shellKind(setup.shell);
-	if (kind === "nu") return new Map();
-	return (await runLoginShell(setup, UNTRACED, names)).values;
-}
 
 /** Reads `names` from the login shell `setup` describes (Windows: its registry), with the files to watch. */
 export async function readLoginShell(names: ReadonlySet<string>, setup: ShellSetup): Promise<ShellRead> {
@@ -131,7 +114,7 @@ async function runLoginShell(
 	setup: ShellSetup,
 	trace: Trace,
 	names: ReadonlySet<string>,
-): Promise<{ readonly output: ShellOutput; readonly values: Map<string, string> }> {
+): Promise<{ readonly output: ProgramOutput; readonly values: Map<string, string> }> {
 	const asked = [...names].filter((name) => VARIABLE_NAME.test(name));
 	const folder = await mkdtemp(join(tmpdir(), "p4-shell-env-"));
 	try {
@@ -251,7 +234,11 @@ function shellKind(shell: string): ShellKind {
 }
 
 /** What shell `setup.shell` printed run with `args`, traced as `trace` says; `undefined`: it failed or ran too long. */
-async function shellOutput(setup: ShellSetup, trace: Trace, args: readonly string[]): Promise<ShellOutput | undefined> {
+async function shellOutput(
+	setup: ShellSetup,
+	trace: Trace,
+	args: readonly string[],
+): Promise<ProgramOutput | undefined> {
 	try {
 		return await setup.run(setup.shell, trace.kind === "none" ? args : [...trace.args, ...args], {
 			env: trace.kind === "none" ? setup.env : { ...setup.env, ...trace.env },
@@ -342,7 +329,7 @@ const REGISTRY_KEYS = [
 async function readRegistry(names: ReadonlySet<string>, setup: ShellSetup): Promise<Map<string, string>> {
 	const [user, system] = await Promise.all(
 		REGISTRY_KEYS.map(async (key) => {
-			let output: ShellOutput;
+			let output: ProgramOutput;
 			try {
 				output = await setup.run("reg", ["query", key], { env: setup.env, cwd: setup.home });
 			} catch {
@@ -408,61 +395,14 @@ const READ_TIMEOUT_MS = 5_000;
 /** How much a shell may print, output and errors each (zsh's source trace of a long startup is long). */
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
-/**
- * Runs a program as `RunShell` says: in a process group of its own on POSIX, so the timeout kills what its startup
- * files started too.
- */
+/** What a read's run rejects with. */
+const SHELL_TEXTS: ProgramTexts = {
+	start: "shell-env: the login shell could not start",
+	long: "shell-env: the login shell took too long",
+	much: "shell-env: the login shell printed too much",
+	stopped: "shell-env: the login shell's read was stopped",
+};
+
+/** Runs a program as `RunShell` says, through the one runner (`runProgram`) with the read's limits and texts. */
 export const runShell: RunShell = (file, args, { env, cwd }) =>
-	new Promise((resolve, reject) => {
-		const posix = process.platform !== "win32";
-		const child = spawn(file, args, {
-			env,
-			cwd,
-			stdio: ["ignore", "pipe", "pipe"],
-			detached: posix,
-			windowsHide: true,
-		});
-		const { stdout, stderr } = child;
-		const out: Buffer[] = [];
-		const err: Buffer[] = [];
-		const sizes = { out: 0, err: 0 };
-		const kill = () => {
-			try {
-				if (posix && child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-				else child.kill("SIGKILL");
-			} catch {
-				// Gone already.
-			}
-		};
-		let settled = false;
-		// Once: a descendant in another process group (the kill misses it) may hold the pipes open and go on printing,
-		// so each is destroyed (its writer then gets EPIPE) and what was read dropped.
-		const fail = (text: string) => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(timer);
-			kill();
-			for (const stream of [stdout, stderr]) stream.destroy();
-			out.length = 0;
-			err.length = 0;
-			reject(new Error(text));
-		};
-		const timer = setTimeout(() => fail("shell-env: the login shell took too long"), READ_TIMEOUT_MS);
-		stdout.on("data", (chunk: Buffer) => {
-			sizes.out += chunk.length;
-			if (sizes.out > MAX_OUTPUT_BYTES) fail("shell-env: the login shell printed too much");
-			else out.push(chunk);
-		});
-		stderr.on("data", (chunk: Buffer) => {
-			sizes.err += chunk.length;
-			if (sizes.err > MAX_OUTPUT_BYTES) fail("shell-env: the login shell printed too much");
-			else err.push(chunk);
-		});
-		child.on("error", () => fail("shell-env: the login shell could not start"));
-		child.on("close", (code) => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(timer);
-			resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
-		});
-	});
+	runProgram(file, args, { env, cwd, timeoutMs: READ_TIMEOUT_MS, maxBytes: MAX_OUTPUT_BYTES, texts: SHELL_TEXTS });

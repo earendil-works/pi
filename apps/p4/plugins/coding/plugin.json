@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.coding",
+	"title": "Coding",
+	"description": "The coding app and its workspace kinds: projects and their sessions.",
+	"icon": "code",
+	"requires": ["pi.layout", "pi.search", "pi.sessions", "pi.transcript"]
+}

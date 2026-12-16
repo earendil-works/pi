@@ -5,7 +5,7 @@
 use crate::errors::Failure;
 use crate::exec::{Control, Groups, running};
 #[cfg(unix)]
-use crate::exec::{Ending, Message, kill_group, register, start_waiter};
+use crate::exec::{Ending, Message, register, start_waiter};
 #[cfg(unix)]
 use crate::frame::{EVENT, Frame};
 #[cfg(unix)]
@@ -191,7 +191,9 @@ pub fn run(
         unix::spawn(&request).map_err(|error| Failure::new("spawn_error", error.to_string()))?;
     let master = Arc::new(master);
     let pid = child.id();
-    let registered = register(groups, pid);
+    // When the shell exits, its session's jobs are killed before it is reaped (its pid, the session's id, names no
+    // other process until then), as the jobs of a terminal that closes are: a background job does not outlive it.
+    let registered = register(groups, crate::sys::group(&child));
     let (input, inputs) = mpsc::channel::<Vec<u8>>();
     terminals.lock().unwrap().insert(
         id,
@@ -211,9 +213,7 @@ pub fn run(
     // A thread that cannot start (a task limit) fails the terminal; the started program is killed and reaped.
     let abandon = |mut child: std::process::Child, error: std::io::Error| {
         stop.store(true, Ordering::SeqCst);
-        kill_group(pid);
-        // Forgotten before it is reaped: then its pid may name another program, which a shutdown must not reach.
-        registered.forget(groups);
+        registered.end(groups);
         let _ = child.wait();
         terminals.lock().unwrap().remove(&id);
         Failure::new("spawn_error", error.to_string())
@@ -252,14 +252,7 @@ pub fn run(
     if let Err(error) = started {
         return Err(abandon(child, error));
     }
-    // When the shell exits, its session's jobs are killed before it is reaped (its pid, the session's id, names no
-    // other process until then), as the jobs of a terminal that closes are: a background job does not outlive it.
-    let group = match crate::sys::group(&child) {
-        Ok(group) => group,
-        Err(error) => return Err(abandon(child, error)),
-    };
     let ending = Ending {
-        group,
         groups: groups.clone(),
         registered,
     };

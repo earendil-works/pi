@@ -5,16 +5,19 @@
 // turned off drops its skills; of a name both the project and the user have, the project's, or the user's while the
 // project switch is off; a skill whose file keeps it from the model is left out; with no skill the section is
 // left out; the section comes after the AGENTS.md files' and the instructions'.
+// Project-only cases share a server: each has its own folder, session and worker. User skills and Pi's seeded
+// switches reach every session, so each case writing them has its own server and home.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type FolderPath, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
+	ids,
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
 	type TestServer,
@@ -23,6 +26,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
+import { harnessBuiltIns } from "../../../test/support.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { InstructionsKind, type SkillsId, SkillsKind } from "../contract.ts";
@@ -39,29 +43,36 @@ let h: TestHarness | undefined;
 /** The session's working folder, in This device's home. */
 let work: string;
 
-beforeEach(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	work = join(t.home, "work");
-	await mkdir(work);
-	const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
+const leaveOut = harnessBuiltIns("prompt", "mentions");
+
+async function startServer(): Promise<void> {
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER], leaveOut, bases: "installed" }, context);
+}
+
+async function startSession(): Promise<void> {
+	work = await mkdtemp(join(t!.home, "work-"));
+	const one = await t!.host.get(OneThing, { kind: ThisDevice.name }, context);
 	// This device's one thing is a machine.
 	const machine = (await until(one.thing, (thing) => thing !== "", within("This device", context))) as MachineId;
+	one.release();
 	h = await testHarness(
-		t,
-		{ plugins: [PROMPT, ENVIRONMENTS, MENTIONS], location: { machine, folder: work as FolderPath } },
+		t!,
+		{ plugins: [PROMPT, ENVIRONMENTS, MENTIONS], location: { machine, folder: ids.folder(work) } },
 		context,
 	);
-});
+}
 
-afterEach(async () => {
-	try {
-		await h?.close(context);
-	} finally {
-		await t?.close(context);
-		h = undefined;
-		t = undefined;
-	}
-});
+async function closeSession(): Promise<void> {
+	const session = h;
+	h = undefined;
+	await session?.close(context);
+}
+
+async function closeServer(): Promise<void> {
+	const server = t;
+	t = undefined;
+	await server?.close(context);
+}
 
 /** Writes skill `name` in `skills` (a skills folder under `folder`) with `frontmatter`'s lines; its file's path. */
 async function putSkill(folder: string, skills: string, name: string, frontmatter: string): Promise<string> {
@@ -88,7 +99,11 @@ async function pis(): Promise<SkillsId> {
 	return (await until(one.thing, (thing) => thing !== "", within("Pi's skills", context))) as SkillsId;
 }
 
-describe("the skills in the agent's prompt", () => {
+describe("the skills in the agent's prompt with user skills", () => {
+	beforeEach(startServer);
+	beforeEach(startSession);
+	afterEach(() => closeSession().finally(closeServer));
+
 	it("lists the skills where the conversation works, in pi's words, from the first request", async () => {
 		const review = await putSkill(work, ".pi/skills", "review", "description: Reviews code.");
 		const commit = await putSkill(t!.home, ".agents/skills", "commit", "name: commit\ndescription: Writes commits.");
@@ -117,17 +132,9 @@ describe("the skills in the agent's prompt", () => {
 		assert.deepEqual(h!.errors, []);
 	});
 
-	it("lists a skill created later", async () => {
-		h!.respond([fauxAssistantMessage("ok")]);
-		await h!.ask("hi", context);
-		assert.equal(h!.sections().get("skills"), undefined, "no skill, no section");
-		await putSkill(work, ".pi/skills", "review", "description: Reviews code.");
-		await sections((now) => now.get("skills")?.includes("<name>review</name>") === true);
-	});
-
 	it("drops the user's skills once their switch is off", async () => {
 		await putSkill(work, ".pi/skills", "review", "description: Reviews code.");
-		await putSkill(t!.home, ".pi/p4/skills", "commit", "description: Writes commits.");
+		await putSkill(t!.home, ".config/pi/skills", "commit", "description: Writes commits.");
 		await sections((now) => now.get("skills")?.includes("<name>commit</name>") === true);
 		await (await t!.host.get(SkillsStore, {}, context)).set(
 			{ thing: await pis(), switches: { user: false } },
@@ -139,7 +146,7 @@ describe("the skills in the agent's prompt", () => {
 
 	it("lists only the project's skill of a name the user has too", async () => {
 		const project = await putSkill(work, ".pi/skills", "review", "description: Reviews as the project does.");
-		await putSkill(t!.home, ".pi/p4/skills", "review", "description: Reviews as the user does.");
+		await putSkill(t!.home, ".config/pi/skills", "review", "description: Reviews as the user does.");
 		const now = await sections((value) => value.get("skills") !== undefined);
 		assert.ok(now.get("skills")!.includes(`<location>${project}</location>`), "the project's file");
 		assert.doesNotMatch(now.get("skills")!, /Reviews as the user does/);
@@ -147,7 +154,7 @@ describe("the skills in the agent's prompt", () => {
 
 	it("lists the user's skill of a name the project has too while the project switch is off", async () => {
 		await putSkill(work, ".pi/skills", "review", "description: Reviews as the project does.");
-		const user = await putSkill(t!.home, ".pi/p4/skills", "review", "description: Reviews as the user does.");
+		const user = await putSkill(t!.home, ".config/pi/skills", "review", "description: Reviews as the user does.");
 		await (await t!.host.get(SkillsStore, {}, context)).set(
 			{ thing: await pis(), switches: { project: false } },
 			context,
@@ -155,6 +162,21 @@ describe("the skills in the agent's prompt", () => {
 		const now = await sections((value) => value.get("skills")?.includes("Reviews as the user does.") === true);
 		assert.ok(now.get("skills")!.includes(`<location>${user}</location>`), "the user's file");
 		assert.doesNotMatch(now.get("skills")!, /Reviews as the project does/);
+	});
+});
+
+describe("the skills in the agent's prompt with project skills alone", () => {
+	before(startServer);
+	after(closeServer);
+	beforeEach(startSession);
+	afterEach(closeSession);
+
+	it("lists a skill created later", async () => {
+		h!.respond([fauxAssistantMessage("ok")]);
+		await h!.ask("hi", context);
+		assert.equal(h!.sections().get("skills"), undefined, "no skill, no section");
+		await putSkill(work, ".pi/skills", "review", "description: Reviews code.");
+		await sections((now) => now.get("skills")?.includes("<name>review</name>") === true);
 	});
 
 	it("leaves out a skill whose file keeps it from the model", async () => {

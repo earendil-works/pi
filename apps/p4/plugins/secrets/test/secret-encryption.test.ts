@@ -1,4 +1,5 @@
-// Authenticated secret values: round trips, binding integrity, tamper refusal and bounded persisted input.
+// Authenticated secret values: round trips, binding integrity, tamper refusal and bounded persisted input; sealed
+// values (kept outside the table) the same, bound to their vault and never opened as a row or a row as one.
 
 import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
@@ -8,7 +9,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
-import { decrypt, encrypt, type ValueBinding } from "../secret-encryption.ts";
+import { decrypt, encrypt, seal, unseal, type ValueBinding } from "../secret-encryption.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
 const BINDING: ValueBinding = {
@@ -131,6 +132,57 @@ describe("authenticated secret values", () => {
 			key.fill(0);
 			value.fill(0);
 			oversized.fill(0);
+		}
+	});
+});
+
+describe("sealed values", () => {
+	it("round trip with a fresh nonce, bound to their vault", () => {
+		const key = testKey();
+		const value = Uint8Array.from([7, 8, 9]);
+		let opened: Uint8Array | undefined;
+		try {
+			const first = seal(BINDING.vault, value, key);
+			const second = seal(BINDING.vault, value, key);
+			assert.notEqual(first.nonce, second.nonce, "two seals reused a nonce");
+			opened = unseal(first, key);
+			assert.ok(timingSafeEqual(opened, value), "unsealed value changed");
+			refused(() => unseal({ ...first, vault: ids.thing("another-vault") }, key));
+		} finally {
+			key.fill(0);
+			value.fill(0);
+			opened?.fill(0);
+		}
+	});
+
+	it("refuse changed components and the wrong key", () => {
+		const key = testKey();
+		const wrongKey = new Uint8Array(SECRET_KEY_BYTES).fill(9);
+		const value = Uint8Array.from([1, 2, 3]);
+		try {
+			const sealed = seal(BINDING.vault, value, key);
+			refused(() => unseal({ ...sealed, nonce: alterBase64(sealed.nonce) }, key));
+			refused(() => unseal({ ...sealed, ciphertext: alterBase64(sealed.ciphertext) }, key));
+			refused(() => unseal({ ...sealed, tag: alterBase64(sealed.tag) }, key));
+			refused(() => unseal(sealed, wrongKey));
+		} finally {
+			key.fill(0);
+			wrongKey.fill(0);
+			value.fill(0);
+		}
+	});
+
+	it("are no row, and a row is no sealed value", () => {
+		const key = testKey();
+		const value = Uint8Array.from([1, 2, 3]);
+		try {
+			const sealed = seal(BINDING.vault, value, key);
+			refused(() => decrypt({ ...BINDING, ...sealed }, key));
+			const row = encrypted(BINDING, value, key);
+			refused(() => unseal({ vault: row.vault, nonce: row.nonce, ciphertext: row.ciphertext, tag: row.tag }, key));
+		} finally {
+			key.fill(0);
+			value.fill(0);
 		}
 	});
 });

@@ -1,11 +1,7 @@
-// The machines (target §7, §14): the interface `pi.environments.machine` (`MachineV1`), which every machine kind
-// implements, and this plugin's own kind, This device (`pi.environments.this-device`), the machine p4 runs on. A
-// machine has a plain `status`; people use it with Use (start sessions there, later reach its files and terminals), the
-// agents run commands there with Work, neither giving a member. A new link starts with Use for everyone there and Work
-// for the agents; a share's guests get nothing (things-decisions 126). This device has no data and no tick of its own:
-// the things layer makes its one thing in Pi. `Machines { workspace }` is the machine picker's projection: the machines
-// a caller is let in on there, a whole list by name, each with whether the machine rule lets them use it and whether
-// the agents may work there. Data only (`@earendil-works/p4/v1/environments`): every facet imports it.
+// The machines (target §7, §14): the machine interface (`MachineV1`) and This device, the machine p4 runs on.
+// Use (people) and Work (agents) give no member. A new link starts with Use for everyone there and Work for the agents;
+// a share's guests get nothing.
+// Data only (`@earendil-works/p4/v1/environments`): every facet imports it.
 
 import {
 	bool,
@@ -48,6 +44,16 @@ export const MachineV1 = environmentsPlugin.interface("machine", {
 		work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },
 	},
 });
+
+/**
+ * A machine's fetch: a standard `fetch` whose requests leave from the machine, so they reach what only the machine
+ * reaches (a server on its `localhost`, one inside a network it is on). This device's is the plain fetch; a machine
+ * reached through pi-env sends them through `pi-env http` there. Generic: it knows HTTP, nothing on top of it.
+ */
+export type MachineFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+/** The plain fetch as a `MachineFetch` (This device's, the server's own), called without a receiver. */
+export const plainFetch: MachineFetch = (input, init) => fetch(input, init);
 
 /** A machine's id: a thing of any kind implementing `pi.environments.machine`. */
 export type MachineId = IdOf<typeof MachineV1>;

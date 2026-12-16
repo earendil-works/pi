@@ -1,6 +1,6 @@
 // The coding app's rule over `SessionParts` (`session-parts.ts`): `header` takes every entry and `side` every entry,
-// each in plugin order (the registry's order), the slots told apart by their tag; `toggles` the side entries a toggle
-// opens, not those only `open` opens. The page cases draw it.
+// each in plugin order (the registry's order), the slots told apart by their tag; `menu` the side entries the area's
+// "+" menu offers, not those only `open` opens. The page cases draw it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -11,11 +11,11 @@ import { frameParts } from "../session-parts.ts";
 
 const item = () => null;
 const pane = () => null;
-const title = messages.message("plugin");
+const title = messages.message("app");
 
 describe("the session frame's parts", () => {
 	it("gives no header items and no side entries with no entry", () => {
-		assert.deepEqual(frameParts([]), { header: [], side: [], toggles: [] });
+		assert.deepEqual(frameParts([]), { header: [], side: [], menu: [] });
 	});
 
 	it("takes every header item and every side entry, each in plugin order", () => {
@@ -35,12 +35,12 @@ describe("the session frame's parts", () => {
 			["a.pane", "b.pane"],
 		);
 		assert.deepEqual(
-			parts.toggles.map((entry) => entry.part),
+			parts.menu.map((entry) => entry.part),
 			["a.pane", "b.pane"],
 		);
 	});
 
-	it("gives a side entry only `open` opens no toggle", () => {
+	it("leaves a side entry only `open` opens out of the + menu", () => {
 		const entries: SessionPart[] = [
 			sidePart({ token: plugin("a").sidePart<undefined>("pane"), title, icon: DescriptionIcon, component: pane }),
 			sidePart({
@@ -57,9 +57,9 @@ describe("the session frame's parts", () => {
 			["a.pane", "a.file"],
 		);
 		assert.deepEqual(
-			parts.toggles.map((entry) => entry.part),
+			parts.menu.map((entry) => entry.part),
 			["a.pane"],
-			"only an entry a toggle opens gets one",
+			"only an entry the menu opens is in it",
 		);
 	});
 });

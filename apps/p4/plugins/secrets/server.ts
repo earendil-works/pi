@@ -1,12 +1,16 @@
-// The secrets plugin's server facet: server-only value operations, VaultV1's owner and the built-in file vault's key custody.
+// The secrets plugin's server facet: server-only value operations, VaultV1's owner, the built-in file vault's key custody,
+// the vault's part of a restore's carry-over (`restore-carry-over.ts`), the owner's recovery key (`vault-recovery.ts`)
+// and its check against a staged restore (`staged-recovery-key.ts`).
 
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
 	contribute,
 	defineFacet,
+	type FacetHost,
 	method,
 	obj,
+	type P4Principal,
 	type Reference,
 	ThingId,
 } from "@earendil-works/p4/v1";
@@ -22,21 +26,37 @@ import {
 import { Secrets } from "./contract.server.ts";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
-import { fileVaultBackend } from "./file-vault.ts";
+import { fileVaultBackend, fileVaultOf } from "./file-vault.ts";
+import { MacKeychainKind } from "./keychain-kind.ts";
+import { macKeychainBackend } from "./macos-vault.ts";
 import { SECRETS_OWNER } from "./own.server.ts";
 import { secretsPlugin } from "./plugin.ts";
-import { decrypt, encryptForVault, provisionVault, type ValueBinding, withVaultKey } from "./secret-encryption.ts";
+import { serveVaultCarryOver, VaultCarryOver } from "./restore-carry-over.ts";
+import {
+	decrypt,
+	encryptForVault,
+	provisionVault,
+	seal,
+	unseal,
+	type ValueBinding,
+	withVaultKey,
+} from "./secret-encryption.ts";
+import { stageRecoveryKey } from "./staged-recovery-key.ts";
 import {
 	sanitizeVaultError,
 	secretError,
 	serveVaultBackends,
+	type VaultBackend,
 	type VaultBackendLookup,
 	VaultBackends,
 	vaultBackendByKind,
 	vaultBackendLookup,
 } from "./vault-backends.ts";
 import { creationLock, serveVaultMigration } from "./vault-migration.ts";
-import { keyFor, type RegisteredVault } from "./vault-selection.ts";
+import { serveVaultRecovery } from "./vault-recovery.ts";
+import { keyFor, type RegisteredVault, usesVault } from "./vault-selection.ts";
+import { serveVaultSettings } from "./vault-settings.server.ts";
+import { VaultSettingsKind } from "./vault-settings.ts";
 
 const PUT_ATTEMPTS = 4;
 const CLEANUP_PAGE = 50;
@@ -52,19 +72,28 @@ const FileVaultProvisioner = secretsPlugin.local("file-provisioner", {
 	members: { provision: method(obj({ vault: ThingId })) },
 });
 
-export default defineFacet((host) => {
+export default defineFacet((host) =>
+	serveSecrets(host, process.platform === "darwin" ? macKeychainBackend() : undefined),
+);
+
+/** Serves Secrets and the custodians available on this server. */
+export function serveSecrets(host: FacetHost<P4Principal>, keychain: VaultBackend | undefined): void {
 	// A deleted thing's secrets are retired with it, in the things store's retirement of the thing.
 	contribute(host, secretsPlugin.id("cleanup"), (self) => {
 		const things = self.get(ThingRecords, {});
 		const values = self.get(EncryptedValueStore, {});
 		self.contribute(ThingCleanups, {
 			owner: SECRETS_OWNER,
-			retire: (thing, ctx) => removeAllBut(things, values, thing, undefined, ctx),
+			retire: (thing, ctx) => removeAllBut(things, values, thing, new Set(), ctx),
 		});
 	});
 	serveEncryptedValueStore(host);
 	serveVaultMigration(host);
 	serveVaultBackends(host);
+	serveVaultCarryOver(host, keychain !== undefined);
+	serveVaultRecovery(host);
+	serveVaultSettings(host);
+	thingServer(host, VaultSettingsKind, { implement: () => ({}) });
 	contribute(host, secretsPlugin.id("file-backend"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(
@@ -73,6 +102,10 @@ export default defineFacet((host) => {
 		);
 	});
 	thingInterface(host, VaultV1);
+	if (keychain !== undefined) {
+		thingServer(host, MacKeychainKind, { implement: () => ({}) });
+		contribute(host, secretsPlugin.id("keychain-backend"), (self) => self.contribute(VaultBackends, keychain));
+	}
 	thingServer(host, FileVaultKind, {
 		implement: () => ({}),
 		making: async ({ thing, by }, ctx) => {
@@ -108,6 +141,7 @@ export default defineFacet((host) => {
 			const runtime = self.registry(ServerRuntime);
 			const backends = vaultBackendLookup(self);
 			const builtInVault = self.get(OneThing, { kind: FileVaultKind.name });
+			const carryOver = self.get(VaultCarryOver, {});
 			self.open(
 				(ctx) => recoverWrites(things, values, ctx),
 				() => {},
@@ -163,17 +197,48 @@ export default defineFacet((host) => {
 					if (binding !== undefined) await removeValue(things, values, binding, context);
 					return null;
 				},
-				keepOnly: async ({ thing, token }, context) => {
+				keepOnly: async ({ thing, tokens }, context) => {
 					// Puts queued on the things store's line (a caller gone meanwhile) land first, so none outlives this.
 					await things.pending({ owner: SECRETS_OWNER }, context);
-					await removeAllBut(things, values, thing, token, context);
+					await removeAllBut(things, values, thing, new Set(tokens), context);
+					return null;
+				},
+				seal: async ({ value }, context) => {
+					const vault = await requiredVault(values, context);
+					return withVaultKey(backends.forKey(vault.vault, context), vault, context, (key) => ({
+						fingerprint: vault.fingerprint,
+						...seal(vault.vault, value, key),
+					}));
+				},
+				// The key the sealed value names, through the file vault's path for one no thing here records (the new
+				// Pi's, once a restore replaced its store): only that exact key opens it.
+				unseal: ({ sealed }, context) =>
+					withVaultKey(backends.forKey(sealed.vault, context), sealed, context, (key) => unseal(sealed, key)),
+				stageRecoveryKey: ({ staged, key }, context) =>
+					stageRecoveryKey(
+						staged,
+						key,
+						async () => {
+							// The attempt the vault's record carries: exported at this restore's start.
+							const attempt = await carryOver.attempt({}, context);
+							if (attempt === null) throw secretError("vault-failed");
+							return attempt;
+						},
+						fileVaultOf(backends.byKind(FileVaultKind.name)),
+						context,
+					),
+				unstageRecoveryKey: async ({ vault }, context) => {
+					// A vault this Pi uses or records is never one a failed restore wrote: the new Pi's own key stays.
+					const used = usesVault(await values.vaultSelection({}, context), vault);
+					if (used || (await backends.forVault(vault, context)) !== undefined) return null;
+					await fileVaultOf(backends.byKind(FileVaultKind.name)).removeKey(vault, context);
 					return null;
 				},
 			};
 		},
 		{ untraced: true },
 	);
-});
+}
 
 /** Ciphertext may outlive a failed put, but a Things row never points at a not-yet-written encrypted value. */
 async function put(
@@ -333,14 +398,14 @@ async function bindingFor(
 }
 
 /**
- * Removes every value of `thing` but `kept`'s (none: every one), without using the key custodian: a deleted thing's
+ * Removes every value of `thing` but `kept`'s (empty: every one), without using the key custodian: a deleted thing's
  * retirement, and `keepOnly`.
  */
 async function removeAllBut(
 	things: SecretRecordStore,
 	values: ValueStore,
 	thing: ThingId,
-	kept: string | undefined,
+	kept: ReadonlySet<string>,
 	context: Context,
 ): Promise<void> {
 	let after: string | undefined;
@@ -352,7 +417,7 @@ async function removeAllBut(
 			after === undefined ? {} : { after },
 		);
 		for (const { token } of page.items)
-			if (token !== kept) await removeValue(things, values, { token, thing }, context);
+			if (!kept.has(token)) await removeValue(things, values, { token, thing }, context);
 		after = page.next;
 	} while (after !== undefined);
 }

@@ -1,5 +1,5 @@
-// The machine kinds' connectors served (`MachineHosts`, `contract.server.ts`): the registry keyed by kind, the first
-// connector by plugin name keeping a kind (This device's is contributed in `server.ts`).
+// The machine kinds' connectors served (`MachineHosts`): the registry keyed by kind.
+// The first connector by plugin name keeps a kind.
 
 import type { FacetHost, KindName, P4Principal, TableItem } from "@earendil-works/p4/v1";
 import { type MachineConnector, MachineHosts } from "./contract.server.ts";

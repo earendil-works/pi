@@ -15,21 +15,12 @@ describe("the Workspace contract", () => {
 	it("gives each tick its methods", () => {
 		const gives = Object.fromEntries(ticksOf(Workspace).map(({ name, gives }) => [name, [...gives].sort()]));
 		assert.deepEqual(gives, {
-			present: ["makes"],
+			present: ["activity", "makes"],
 			make: ["makeThing", "makeWorkspace"],
-			move: ["archiveWorkspace", "moveReport", "moveThing", "moveWorkspace", "removeThing", "removeWorkspace"],
+			move: ["archiveWorkspace", "moveThing", "moveWorkspace", "removeThing", "removeWorkspace"],
 			rename: ["renameThing", "setName", "setOpensWith", "setView"],
 			hide: ["hideThing", "setShowsThings"],
-			share: [
-				"invite",
-				"invitePreview",
-				"makeGroup",
-				"removeGroup",
-				"revokeInvite",
-				"setPrivate",
-				"setRole",
-				"unsetRole",
-			],
+			share: ["invite", "makeGroup", "removeGroup", "revokeInvite", "roles", "setPrivate", "setRole", "unsetRole"],
 		});
 	});
 

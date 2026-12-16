@@ -1,7 +1,7 @@
-// A kind's seeded thing (its `seed`, target §3, §8): `OneSeeding`, the store's making of it (in Pi, through the make path,
-// fixed there: no caller removes, moves or links it elsewhere), at the store's start and when the kinds change, for a
-// kind registered while none of its plugin's exists; and `OneThing` for server code of any plugin, live: the thing its
-// plugin made of the kind, as the store's named query by maker finds it; that object only follows what is on disk.
+// A kind's seeded thing (its `seed`, target §3, §8): the store's making of it, and `OneThing` for server code.
+// It is made in Pi through the make path, fixed there (no caller removes, moves or links it elsewhere), at the store's
+// start and when the kinds change, for a kind registered while none of its plugin's exists. `OneThing` only follows
+// what is on disk.
 
 import {
 	type Ctx,
@@ -21,11 +21,15 @@ import { type MakeStore, make } from "./make.ts";
 import { isRestoreRefusal } from "./restores.ts";
 import type { Made } from "./tree.ts";
 
-/** What `OneSeeding` works with: the kinds registered now, a read transaction, and the store's make path. */
+/**
+ * What `OneSeeding` works with: the kinds registered now, a read transaction, the store's make path, and whom to tell
+ * a kind's seeded thing once found or made (the seeded kinds' pushers wait on it).
+ */
 export type SeedingStore = {
 	kinds(): ReadonlyMap<KindName, TableItem<KindInfo>>;
 	read<R>(fn: (tx: Tx) => Promise<R>, ctx: Ctx<P4Principal>): Promise<R>;
 	readonly make: MakeStore;
+	seeded(kind: KindName, thing: ThingId): void;
 };
 
 /**
@@ -107,16 +111,26 @@ export class OneSeeding {
 			try {
 				const by: Source = { kind: "plugin", plugin: pluginOfName(kind) };
 				const found = await read((tx) => store.tree.one(tx, kind, by), ctx);
-				if (found !== undefined) return found;
+				if (found !== undefined) {
+					this.#store.seeded(kind, found);
+					return found;
+				}
 				const workspace = (await read((tx) => store.tree.root(tx), ctx))!;
 				// A plugin reloaded during the reads: asked again of the new registrations, so the maker, the input and
 				// the schema `make` reads (at once, before its first wait) are one generation's.
 				if (!unchanged()) continue;
-				return await make(store, { makes: "thing", kind, workspace, name: seed.name, input: seed.input, by }, ctx, {
-					// A thing kind's make made a thing's id.
-					commit: (tx, made) => store.tree.makeOne(tx, made as Made<ThingId>),
-					structure: undefined,
-				});
+				const made = await make(
+					store,
+					{ makes: "thing", kind, workspace, name: seed.name, input: seed.input, by },
+					ctx,
+					{
+						// A thing kind's make made a thing's id.
+						commit: (tx, made) => store.tree.makeOne(tx, made as Made<ThingId>),
+						structure: undefined,
+					},
+				);
+				this.#store.seeded(kind, made);
+				return made;
 			} catch (error) {
 				if (!unchanged()) continue;
 				// A restore's refusal is expected: kept for the restore's end, never reported (nor counted as reported).

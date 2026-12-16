@@ -1,17 +1,17 @@
 // The session area's page tests' world and tools (`session-area.test.ts` on a desktop, `session-strip.test.ts` on a
-// phone): the coding world with `test/plugins/coding-side`'s entries and cards, its page recording history; notes made
-// in Deploy fix; an entry the owner's single-file plugin adds and removes; the addresses, the history moves, the area's
+// phone): the coding world with `test/plugins/coding-side`'s entries and cards, its page recording history; documents
+// made in Deploy fix; an entry the owner's single-file plugin adds and removes; the addresses, the history moves, the area's
 // groups and waits; the stored area's record.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import type { OpenedPage, Viewport } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "./coding-world.ts";
 import { type HistoryMove, historyMoves, pathTo, recordHistory } from "./page-tools.ts";
 import { TranscriptAnswer } from "./plugins/transcript-answer/contract.ts";
+import { pluginFile } from "./support.ts";
 import { BY } from "./things/kind-server.ts";
 
 /** The side entries and the card that opens one. */
@@ -88,10 +88,10 @@ export function sidePane(part: string): string {
 	return `side:${part}`;
 }
 
-/** Makes notes named `name` in Deploy fix: its id. */
-export function makeNotes(w: CodingWorld, name: string): Promise<ThingId> {
+/** Makes a document named `name` in Deploy fix: its id. */
+export function makeDocument(w: CodingWorld, name: string): Promise<ThingId> {
 	return w.store((store, ctx) =>
-		store.make({ kind: NotesKind.name, workspace: w.deployFix, name, input: {}, by: BY }, ctx),
+		store.make({ kind: DocumentKind.name, workspace: w.deployFix, name, input: {}, by: BY }, ctx),
 	);
 }
 
@@ -125,7 +125,7 @@ export async function areaWorld(
 	await opened(w, async () => {
 		await recordHistory(w.page);
 		await w.page.open(address(deployFix, piece));
-		await w.page.browser.wait(`document.querySelector("[data-coding-side-toggle='${NOTES}']") !== null`);
+		await w.page.browser.wait(`document.querySelector("[data-coding-add]") !== null`);
 	});
 	return { w, deployFix };
 }
@@ -139,14 +139,14 @@ export async function goneWorld(
 ): Promise<{ readonly w: CodingWorld; readonly deployFix: readonly WorkspaceId[]; readonly file: string }> {
 	const w = await codingWorld(viewport, "light", "owner");
 	const deployFix = [w.pi, w.p3, w.deployFix];
-	const file = join(w.page.server.userRoot, "gone-side.web.tsx");
+	const file = await pluginFile(w.page.server.userRoot, "gone-side", "web.tsx");
 	await opened(w, async () => {
 		await mkdir(w.page.server.userRoot, { recursive: true });
 		await writeFile(file, GONE_PLUGIN);
 		await w.page.server.apply(context);
 		await recordHistory(w.page);
 		await w.page.open(address(deployFix));
-		await w.page.browser.wait(`document.querySelector("[data-coding-side-toggle='${GONE}']") !== null`);
+		await w.page.browser.wait(`document.querySelector("[data-coding-add]") !== null`);
 	});
 	return { w, deployFix, file };
 }

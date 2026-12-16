@@ -1,5 +1,7 @@
-// The preferences plugin's page contract (`@earendil-works/p4/v1/web/preferences`): personal preference bindings on the
-// page and the registry of their /me editors.
+// Preferences' page contract (`@earendil-works/p4/v1/web/preferences`): bindings, the controls the person's own modal
+// route (the chrome's) puts in its Preferences section by group (`PreferenceViews`), the sections a plugin adds under
+// "Your preferences" (`PreferenceSections`), and the one choice control those preferences draw (`PreferenceChoice`, a
+// token: its implementation comes with the plugin's web facet).
 
 import {
 	type Context,
@@ -10,29 +12,102 @@ import {
 	type MessageData,
 	type Preference,
 } from "@earendil-works/p4/v1";
-import { useHeld } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { type OnPiece, plugin, useHeld } from "@earendil-works/p4/v1/web";
+import type { ComponentToken, RowData } from "@earendil-works/p4/v1/web/kit";
+import { type ComponentType, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { MyPreferences, readPreferenceValue } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { preferencesPlugin } from "./plugin.ts";
 
-/** An editor for a personal preference, shown on the signed-in person's /me page. */
+/**
+ * A personal preference in the person's own modal route: its title, the group it is listed in (a heading over the
+ * group's rows; none: with the others of none, last) and a line saying what it means, as data, and its control. The
+ * modal route draws the row (the title, the line under it, the control at its end) and groups and orders the rows; the
+ * plugin's `component` draws only the control, named by the row (`PreferenceControlProps`): a choice among values is
+ * `PreferenceChoice`, any other editor the plugin's own control, its failure under it.
+ */
 export type PreferenceView = {
 	readonly preference: Preference;
 	readonly title: MessageData;
-	readonly component: ComponentType;
+	readonly group?: MessageData;
+	readonly description?: MessageData;
+	readonly component: ComponentType<PreferenceControlProps>;
 };
 
-/** The /me preference editors in plugin and contribution order. */
+/**
+ * What a preference's control gets from the row it stands in: the id of the row's title (`aria-labelledby`: the
+ * control's name) and of its line (`aria-describedby`; `undefined`: the row has none).
+ */
+export type PreferenceControlProps = { readonly labelledBy: string; readonly describedBy: string | undefined };
+
+/** The preferences' controls of the person's own modal route, in plugin and contribution order. */
 export const PreferenceViews = preferencesPlugin.registry<readonly PreferenceView[], readonly PreferenceView[]>(
 	"views",
 	{ version: 1 },
 );
 
-/** Adds the preference's editor to /me. */
+/** Adds the preference's control to the person's own modal route, in its group. */
 export function preferenceView(self: FacetSelf, entry: PreferenceView): void {
 	collect(self, PreferenceViews, [entry]);
 }
+
+/**
+ * A section a plugin adds to the person's own modal route, under "Your preferences" after Preferences (the keys
+ * editor's): its `name`, its piece of the address (`?modal=pi.chrome.me/<name>`: kebab case, none of the modal route's
+ * own sections' names, `profile`, `preferences`, `sign-ins`), its title and icon in the navigation, and its component,
+ * drawn in the section's pane under its title.
+ */
+export type PreferenceSection = {
+	readonly name: string;
+	readonly title: MessageData;
+	readonly icon: ComponentType;
+	readonly component: ComponentType<PreferenceSectionProps>;
+};
+
+/**
+ * What a section gets: the segments after its name (`piece`, its own: `[]` at its start) and how it changes them
+ * (`onPiece`: in place, as every change inside the modal route is); `useHostedRoute(shape, piece, onPiece)` reads them
+ * with a shape of its own.
+ */
+export type PreferenceSectionProps = { readonly piece: readonly string[]; readonly onPiece: OnPiece };
+
+/** The sections plugins add to the person's own modal route, in plugin order, one per name. */
+export const PreferenceSections = preferencesPlugin.registry<
+	readonly PreferenceSection[],
+	readonly PreferenceSection[]
+>("sections", { version: 1 });
+
+/** Adds a section to the person's own modal route, under "Your preferences". */
+export function preferenceSection(self: FacetSelf, entry: PreferenceSection): void {
+	collect(self, PreferenceSections, [entry]);
+}
+
+/** One of a choice's values and its label as the person reads it. */
+export type ChoiceOption<T extends string | number> = { readonly value: T; readonly label: string };
+
+/** The choice's values are `T`s. A null value shows the placeholder. */
+export type PreferenceChoiceProps<T extends string | number> = PreferenceControlProps & {
+	readonly value: T | null;
+	readonly placeholder?: string;
+	readonly options: readonly ChoiceOption<T>[];
+	readonly onPick: (value: T, ctx: Context) => Promise<void>;
+	readonly data?: RowData;
+};
+
+/** The page's names of the preferences plugin: its component token. */
+const preferencesWeb = plugin("pi.preferences");
+
+/** `PreferenceChoice`'s token, over values of either type (`PreferenceChoice` gives it its callers' value type). */
+const PreferenceChoiceToken = preferencesWeb.component<PreferenceChoiceProps<string | number>>("choice");
+
+/**
+ * A preference's choice among `options`: Elanor's dropdown named by its row (`labelledBy`, `describedBy`), the chosen
+ * one checked, closed by Back as any popup. A pick other than `value` is saved at once (`onPick`, through an action of
+ * its own: the latest pick wins), a refusal under it.
+ */
+export const PreferenceChoice = PreferenceChoiceToken as ComponentToken<PreferenceChoiceProps<string | number>> &
+	// A token can't be generic; the choice hands `onPick` only values of `options`, the caller's `T`s.
+	(<T extends string | number>(props: PreferenceChoiceProps<T>) => ReactNode);
 
 /**
  * The person's live preference (its default until known, its last value while its provider is away) and a setter which

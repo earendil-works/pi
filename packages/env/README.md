@@ -48,8 +48,8 @@ const listing = await env.listFiles(".", { exclude: ["node_modules"] }, context)
 ```
 
 The deployed daemon goes to the remote's Tools folder, where its system keeps such files
-([docs/paths.md](docs/paths.md)): `~/Library/Application Support/Pi/Tools` on macOS, `~/.local/share/pi/tools` on Linux and Android (pi-env
-follows no `XDG_*` variable), `%LOCALAPPDATA%\Pi\Tools` on Windows. `remoteToolsDir(remote)` names
+([docs/paths.md](docs/paths.md)): `~/Library/Application Support/Pi/tools` on macOS, `~/.local/share/pi/tools` on Linux and Android (pi-env
+follows no `XDG_*` variable), `%LOCALAPPDATA%\Pi\tools` on Windows. `remoteToolsDir(remote)` names
 it for a detected system; `envPathsOn(platform, env, home)` gives pi-env's folders (data, state, Tools) on any
 platform, and `pi-env paths` prints them on a machine.
 
@@ -91,6 +91,19 @@ const server = await openProcess(connection, {
 	onStdout: (bytes) => parser.push(bytes),
 });
 server.write(`${JSON.stringify(initialize)}\n`);
+```
+
+`connectionFetch(connection, options)` returns a standard `fetch` whose requests leave from the connection's machine,
+so servers only it reaches (its `localhost`, a VPN it is in) answer ([docs/http.md](docs/http.md)): the operating
+system's trust store, its proxy variables (loopback always direct), streamed response bodies that wait on the machine
+while unread, `signal` and `redirect` as `fetch` has them. It starts `pi-env http` there at the first request and
+again after the program ended or a request failed as lost; a failed request is never resent. `close()` ends it.
+`openHttp(connection, options)` is the level below: one program, whose requests fail as lost once it ended. A daemon
+released before them fails with `not_supported`.
+
+```ts
+const machine = connectionFetch(connection);
+const response = await machine.fetch("https://mcp.corp.internal/mcp", { method: "POST", headers, body });
 ```
 
 A `Connection` starts its daemon with a command (`command`, which gets `serve --token <hex>` appended) or opens a byte

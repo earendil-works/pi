@@ -1,7 +1,6 @@
-// The page viewer: an HTML file as the static page it draws, in a sandboxed frame (`sandbox=""`: an origin of its own,
-// no scripts, forms or popups) of the page route (`Files.page`), whose own CSP shows only its inline styles and `data:`
-// pictures and fonts (a page's files beside it don't load); the page CSP's `frame-src 'self'` (`server.ts`) lets it
-// show. Its source is the text viewer's tab after it.
+// The page viewer: an HTML file as the static page it draws, in a sandboxed frame of the page route (`Files.page`).
+// `sandbox=""` gives it an origin of its own, no scripts, forms or popups; the route's CSP shows only its inline styles
+// and `data:` pictures and fonts (a page's files beside it don't load). The page CSP's `frame-src 'self'` lets it show.
 
 import type { Context } from "@earendil-works/p4/v1";
 import type { FileViewer, FileViewerProps, ViewedFile } from "./contract.web.ts";
@@ -20,12 +19,12 @@ export const PAGE_VIEWER: FileViewer = {
 };
 
 /** HTML file `file` as its page (see the file's head). */
-function PageViewer({ file, place, onStatus }: FileViewerProps) {
+function PageViewer({ file, onStatus }: FileViewerProps) {
 	const url = useViewerLoad(file, pageOf, onStatus);
 	if (url === undefined) return null;
 	return (
 		<iframe
-			className={place === "pane" ? `${styles.frame} ${styles.tall}` : styles.frame}
+			className={styles.frame}
 			data-files-page=""
 			onLoad={() => onStatus({ kind: "shown" })}
 			referrerPolicy="no-referrer"

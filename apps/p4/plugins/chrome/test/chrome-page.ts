@@ -15,10 +15,22 @@ import {
 	type StoreWrites,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { at, historyMoves, PAINTED, pathTo, recordHistory } from "../../../test/page-tools.ts";
+import { at, historyMoves, meOver, PAINTED, pathTo, piSettings, recordHistory } from "../../../test/page-tools.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { paging, personOf, type Tree, type Who } from "../../../test/test-app-page.ts";
-export { at, historyMoves, PAINTED, pathTo, personOf, recordHistory, type StoreWrites, type Tree, type Who };
+export {
+	at,
+	historyMoves,
+	meOver,
+	PAINTED,
+	pathTo,
+	personOf,
+	piSettings,
+	recordHistory,
+	type StoreWrites,
+	type Tree,
+	type Who,
+};
 
 /** A page signed in as `who`, its root the chrome; closed however `fn` ends. */
 export function chromePage(
@@ -93,7 +105,7 @@ export async function holdFrames(browser: Browser, when = "true"): Promise<void>
 
 /** What the chrome says when signing out failed, and when the server refused to end the sign-in. */
 export const SIGN_OUT_FAILED = "Signing out didn't work. Check the connection and try again.";
-export const SIGN_OUT_REFUSED = "This sign-in can't be ended here: another sign-in provider made it.";
+export const SIGN_OUT_REFUSED = "This browser can't be signed out here: another sign-in provider signed it in.";
 
 /** The chrome's failure line's text, `null` while there is none. */
 export const ERROR_TEXT = `(document.querySelector("[data-error-line]")?.textContent ?? null)`;

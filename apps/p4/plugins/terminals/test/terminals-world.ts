@@ -1,5 +1,5 @@
-// The Terminals pane's page tests' world (test code): a page on a session whose location is a folder of the case's
-// own on This device (its terminals plain `/bin/sh`), read by the owner, with the server restarted under it (the page
+// The Terminals pane's page tests' world (test code): a page on a session whose location is a folder of the case's own
+// on This device (its terminals plain `/bin/sh`), read by the owner, with the server restarted under it (the page
 // signed in again on the next server's origin: a restart listens on a new port) or a copy of the plugin to edit and
 // apply; and the helpers the pane's cases share (the pane's piece, typing into the shown terminal, what its screen
 // shows, the attach sockets opened).
@@ -107,7 +107,9 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					const project = await make(Project.name, pi, "webshop", { folder: dir });
 					const location = { machine: device, folder: dir };
-					made.session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
+					made.session = sessionOf(
+						await make(SessionWorkspace.name, project, "Deploy fix", { location: { kind: "folder", location } }),
+					);
 					made.path = [pi, project, made.session];
 					made.device = device;
 					const owner = (await machineOwner(server, ctx)).person;

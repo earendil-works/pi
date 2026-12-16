@@ -29,10 +29,13 @@ function stateDir(): string {
 	return dir;
 }
 
+/** The agent's waits (retries, heartbeat tick, local connect timeout, close wait) at a tenth of their real time. */
+const AGENT_ENV = { ...process.env, PI_ENV_AGENT_TIME_SCALE: "0.1" };
+
 /** Run a setup command of the daemon; resolves with its output and exit code. */
 function cli(args: string[], input = ""): Promise<{ code: number; stdout: string; stderr: string }> {
 	return new Promise((done) => {
-		const child = spawn(daemon, args, { stdio: ["pipe", "pipe", "pipe"] });
+		const child = spawn(daemon, args, { stdio: ["pipe", "pipe", "pipe"], env: AGENT_ENV });
 		let stdout = "";
 		let stderr = "";
 		child.stdout.on("data", (chunk: Buffer) => {
@@ -58,7 +61,7 @@ function lastJson(stdout: string): Record<string, unknown> {
 
 /** A running `pi-env agent`; killed when the tests end. */
 function startAgent(state: string): { child: ChildProcess; log: () => string } {
-	const child = spawn(daemon, ["agent", "--state", state], { stdio: ["ignore", "ignore", "pipe"] });
+	const child = spawn(daemon, ["agent", "--state", state], { stdio: ["ignore", "ignore", "pipe"], env: AGENT_ENV });
 	let log = "";
 	child.stderr?.on("data", (chunk: Buffer) => {
 		log += chunk.toString("utf8");
@@ -487,7 +490,7 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 				if (request.url === "/big") return { headers: { "content-type": "application/octet-stream" }, body: big };
 				if (request.url === "/upload") return { body: `${body.length}:${body.equals(upload)}` };
 				if (request.url === "/slow") return { body: "slow", delayMs: 300 };
-				if (request.url === "/hold") return { body: "held", delayMs: 5000 };
+				if (request.url === "/hold") return { body: "held", delayMs: 1500 };
 				if (request.url === "/status-999") return { status: 999, body: "odd" };
 				// An app that echoes the request into a header, as redirects with a return URL do.
 				if (request.url?.startsWith("/echo-header/"))

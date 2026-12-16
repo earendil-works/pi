@@ -11,10 +11,11 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type FolderPath } from "@earendil-works/p4/v1";
+import { checkValue, BACKGROUND_CONTEXT as context, type FolderPath } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
 import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import { COMPLETE_ENTRIES, COMPLETE_MAX, COMPLETE_MS, completeIn } from "../complete.ts";
+import { FilesCompleted } from "../contract.ts";
 
 let dir: string;
 
@@ -31,6 +32,8 @@ const host = (env: ExecutionEnv): MachineHost => ({
 	env,
 	hidden: [],
 	platform: "posix",
+	uploads: `${dir}/uploads`,
+	fetch,
 	home: dir as FolderPath,
 });
 
@@ -134,7 +137,7 @@ describe("dotted names in a step", () => {
 
 // Opus and Astra, ERNDL-710 path completion review: links were offered as files, unresolved.
 describe("a link in a step", () => {
-	it("to a folder is offered as a folder; one leading nowhere is not offered", async () => {
+	it("to a folder is offered as a folder, with what it leads to as placed; one leading nowhere is not offered", async () => {
 		await mkdir(join(dir, "real-folder"));
 		await symlink(join(dir, "real-folder"), join(dir, "linked-folder"));
 		await symlink(join(dir, "missing"), join(dir, "dangling"));
@@ -144,12 +147,12 @@ describe("a link in a step", () => {
 		assert.ok(!found.entries.some(({ name }) => name === "dangling"), "no link leading nowhere");
 		assert.deepEqual(
 			found.entries.find(({ name }) => name === "linked-folder"),
-			{ name: "linked-folder", kind: "directory" },
+			{ name: "linked-folder", kind: "directory", placed: join(dir, "real-folder") },
 			"a link to a folder is a folder",
 		);
 		assert.deepEqual(
 			found.entries.find(({ name }) => name === "linked-file"),
-			{ name: "linked-file", kind: "file" },
+			{ name: "linked-file", kind: "file", placed: join(dir, "file.txt") },
 		);
 	});
 });
@@ -169,7 +172,7 @@ describe("a link among equals", () => {
 				found.entries.slice(0, 2),
 				[
 					{ name: "target", kind: "directory" },
-					{ name: "z", kind: "directory" },
+					{ name: "z", kind: "directory", placed: outside },
 				],
 				"the folders first among equals, the linked one too",
 			);
@@ -206,6 +209,26 @@ describe("a folder slow to open", () => {
 		open();
 		await new Promise((turn) => setTimeout(turn, 20));
 		assert.equal(closed, true, "the late reader closed");
+	});
+});
+
+// Astra A and B, ERNDL-1769 round 2: a short link to a path past 4,096 characters made the whole answer invalid.
+describe("a link no answer can carry", () => {
+	it("is left out, as a link leading nowhere: the step answers its other entries, valid", async () => {
+		const ok = <T>(value: T) => ({ ok: true, value });
+		const long = `C:\\${"projects\\".repeat(500)}file.txt`;
+		const entries = [
+			{ name: "a.md", path: "C:\\a.md", kind: "file" },
+			{ name: "link", path: "C:\\link", kind: "symlink" },
+		];
+		const env = {
+			openDirReader: async () => ok({ next: async () => ok({ done: true, entries }), close: async () => {} }),
+			canonicalPath: async () => ok(long),
+			fileInfo: async () => ok({ kind: "file" }),
+		} as unknown as ExecutionEnv;
+		const found = await completeIn(host(env), "C:\\", "", context);
+		assert.deepEqual(found.entries, [{ name: "a.md", kind: "file" }], "the long link left out");
+		assert.equal(checkValue(FilesCompleted, { folder: "C:\\", ...found }), undefined, "a valid answer");
 	});
 });
 

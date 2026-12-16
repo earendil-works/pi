@@ -1,46 +1,19 @@
-// `AddThing` (target §18): the add sheet, one history entry (Back closes it, whatever step it shows): Recommended here
-// (what `Recommended` names for the place's workspace kind and the app drawing the page, `recommended.ts`), then More,
-// everything `makes` offers, Places (workspace kinds) and Things apart, each row naming its plugin and an override kind
-// with one from above reading "Override here"; in Things an interface implemented by more than one offered kind is one
-// row named by its heading ("Model provider"), whose pick lists its kinds as a step of its own, its back control
-// returning to the list (`add-offers.ts`, `offers-hold.tsx`); where the place's workspace kind folds configuration
-// (`workspacePage`'s `configuration`: a session), the configuration kinds (`isConfiguration`) not recommended there go
-// under one row after them, "Configuration" with its line and count, folded shut and opened in place (the fold is the
-// sheet's own state, kept across its steps, never stored or in the address), a search showing the matching ones in
-// Things, marked "Configuration"; one search field, bounded by the query's wire bound, filtering both and kept across
-// the steps. A pick of a kind shows its make step in the same sheet: its make form (`MakeProps`: the sheet's name field
-// inside it, one Make; an override kind's form gets the thing it overrides) or, for a kind without one, the name and
-// Make; its back control returns to where it was picked (the list, "All kinds", or the interface's step, its heading),
-// or with `start` (opened on one kind's form: "+ New"'s menu, Override here) closes the sheet. A kind made elsewhere
-// (the caller's `instead`, else the `MakeElsewhere` registry's entry: the coding app's Session opens its start screen)
-// does that when picked, no make step. Done, with `opens` what was made opens through the view host while the sheet is
-// open (the page takes the sheet's entry, so Back lands where the person was; a make answered after Back opens
-// nothing), then `onAdded` gets it; without, the sheet closes and `onAdded` gets it. The maker is Admin of what they
-// made.
+// `AddThing` (target §18): the add sheet, one history entry (Back closes it, whatever step it shows).
+// The Configuration fold is the sheet's own state, kept across its steps, never stored or in the address. With
+// `opens`, what was made opens while the sheet is still open, so the page takes the sheet's entry and Back lands where
+// the person was; a make answered after Back opens nothing.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { type KindName, NAME_MAX, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type KindName, NAME_MAX, type PluginName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Action,
-	type Added,
 	ArrowBackIcon,
 	ChevronRightIcon,
-	headingOf,
-	InterfaceHeadings,
-	isConfiguration,
-	KindMake,
-	type ListKind,
-	type MakeElsewhereEntry,
 	type MakeState,
-	PluginTitles,
 	Recommended,
-	recommendedAt,
 	SearchField,
 	SheetFrame,
-	ThingPages,
 	useAction,
-	useDialog,
-	useDrawingApp,
 	useKindIcon,
 	useLinks,
 	useMessages,
@@ -49,17 +22,31 @@ import {
 	useNarrowViewport,
 	useRegistry,
 	useWorkspace,
-	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { interfaceOffers, isFolded, type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
+import {
+	type Added,
+	headingOf,
+	InterfaceHeadings,
+	isConfiguration,
+	KindMake,
+	type ListKind,
+	type MakeElsewhereEntry,
+	recommendedAt,
+	ThingPages,
+	useDialog,
+	useDrawingApp,
+	usePluginInfo,
+	WorkspacePages,
+} from "@earendil-works/p4/v1/web/kit";
+import { type ComponentType, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { interfaceOffers, isFolded, type Offer, type Offered, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import makeStyles from "./make-step.module.css";
 import { OffersHold } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
-import { ChoiceList, ChoiceRow, FoldRow } from "./rows.tsx";
+import { ChoiceRow, FoldRow, RowList } from "./rows.tsx";
 import { INFO } from "./workspace-info.ts";
 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
@@ -122,7 +109,7 @@ export function AddThing({
 	return (
 		<SheetFrame onClose={sheet.close} title={t("newIn", info === undefined ? "" : names.place(info.kind, info.name))}>
 			<OffersHold kind={kind} workspace={workspace}>
-				{(offers, elsewhere) => (
+				{(offers, elsewhere, planned) => (
 					<div
 						className={styles.fields}
 						data-things-add-thing={workspace}
@@ -136,6 +123,7 @@ export function AddThing({
 							kind={kind}
 							offers={offers}
 							onAdded={added}
+							planned={planned}
 							start={start}
 							workspace={workspace}
 						/>
@@ -155,6 +143,7 @@ function Steps({
 	workspace,
 	kind,
 	offers,
+	planned,
 	start,
 	instead,
 	elsewhere,
@@ -164,6 +153,8 @@ function Steps({
 	readonly workspace: WorkspaceId;
 	readonly kind: ListKind | undefined;
 	readonly offers: readonly Offer[] | undefined;
+	/** The offers planned (`OffersHold`): known a moment before `offers` while the things list loads. */
+	readonly planned: readonly Offer[] | undefined;
 	readonly start: AddStart | undefined;
 	readonly instead: AddInstead | undefined;
 	readonly elsewhere: ReadonlyMap<KindName, MakeElsewhereEntry> | undefined;
@@ -171,7 +162,10 @@ function Steps({
 	readonly onAdded: (added: Added) => void;
 }) {
 	const { t } = useMessages(page);
-	const action = useAction();
+	// The sheet's one action, on the workspace whose Make the steps call (held here as well: the same reference), so a
+	// make out keeps it held.
+	const place = useWorkspace(workspace, NO_READ);
+	const action = useAction(place.kind === "ready" ? place.held.can.make : undefined);
 	const [made, setMade] = useState(false);
 	// The kind being made, kept as it was chosen: a `makes` that drops it meanwhile (another page made the one override
 	// thing here first) leaves the form and the make's refusal in place.
@@ -236,6 +230,7 @@ function Steps({
 		<Choices
 			kind={kind}
 			offers={offers}
+			planned={planned}
 			onChoose={choose}
 			onFold={() => setUnfolded(!unfolded)}
 			onGroup={setGroup}
@@ -255,6 +250,7 @@ function Choices({
 	workspace,
 	kind,
 	offers,
+	planned,
 	query,
 	setQuery,
 	unfolded,
@@ -265,6 +261,7 @@ function Choices({
 	readonly workspace: WorkspaceId;
 	readonly kind: ListKind | undefined;
 	readonly offers: readonly Offer[] | undefined;
+	readonly planned: readonly Offer[] | undefined;
 	readonly query: string;
 	readonly setQuery: (query: string) => void;
 	readonly unfolded: boolean;
@@ -275,9 +272,7 @@ function Choices({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const recommended = useRecommended(workspace, kind);
-	const folded = useFolded(workspace, kind, offers);
-	// Read once for the list, not per row: each registry read is a subscription of its own.
-	const titles = useRegistry(PluginTitles);
+	const folded = useFolded(workspace, kind, planned);
 	const icon = useKindIcon();
 	const headings = useRegistry(InterfaceHeadings);
 	const interfaces = useKindsData(["interfaces"])?.interfaces;
@@ -292,10 +287,16 @@ function Choices({
 	};
 	// A sheet narrowed to one kind or interface groups nothing: its kinds are what was asked for.
 	const foldedHere = folded ?? NONE_FOLDED;
-	const shown = offersOf(offers ?? [], recommended ?? [], foldedHere, query, kind === undefined ? titleOf : undefined);
+	const interfaceTitle = kind === undefined ? titleOf : undefined;
+	const shown = offersOf(offers ?? [], recommended ?? [], foldedHere, query, interfaceTitle);
+	// Held once for the list, not per row: the plugins of the rows that name theirs (never a folded Configuration's),
+	// asked as soon as the offers are planned, so in the sheet's first wave.
+	const plugins = usePluginInfo(
+		pluginsNamed(offersOf(planned ?? [], recommended ?? [], foldedHere, query, interfaceTitle), unfolded),
+	);
 	// `marked`: a folded kind a search shows in Things.
 	const row = (offer: Offer, marked: boolean) => {
-		const plugin = titles?.get(offer.plugin)?.title;
+		const plugin = plugins?.get(offer.plugin)?.title;
 		return (
 			<OfferRow
 				Icon={icon(offer.kind)}
@@ -303,7 +304,7 @@ function Choices({
 				marked={marked}
 				offer={offer}
 				onChoose={onChoose}
-				plugin={plugin === undefined ? undefined : text(plugin)}
+				plugin={plugin}
 			/>
 		);
 	};
@@ -339,26 +340,24 @@ function Choices({
 					{shown.recommended.length === 0 ? null : (
 						<Stack align="stretch" data-things-recommended="" gap="xSmall">
 							<Heading level={4}>{t("recommendedHere")}</Heading>
-							<ChoiceList>{shown.recommended.map((offer) => row(offer, false))}</ChoiceList>
+							<RowList>{shown.recommended.map((offer) => row(offer, false))}</RowList>
 						</Stack>
 					)}
 					{shown.places.length === 0 ? null : (
 						<Stack align="stretch" data-things-places="" gap="xSmall">
 							<Heading level={4}>{t("places")}</Heading>
-							<ChoiceList>{shown.places.map((offer) => row(offer, false))}</ChoiceList>
+							<RowList>{shown.places.map((offer) => row(offer, false))}</RowList>
 						</Stack>
 					)}
 					{shown.things.length === 0 ? null : (
 						<Stack align="stretch" data-things-things="" gap="xSmall">
 							<Heading level={4}>{t("things")}</Heading>
-							<ChoiceList>
-								{shown.things.map((choice) => choiceRow(choice, isFolded(choice, foldedHere)))}
-							</ChoiceList>
+							<RowList>{shown.things.map((choice) => choiceRow(choice, isFolded(choice, foldedHere)))}</RowList>
 						</Stack>
 					)}
 					{shown.configuration.length === 0 ? null : (
 						<Stack align="stretch" data-things-configuration="" gap="xSmall">
-							<ChoiceList>
+							<RowList>
 								<FoldRow
 									count={shown.configuration.length}
 									data={{ "data-things-configuration-fold": unfolded ? "open" : "folded" }}
@@ -368,7 +367,7 @@ function Choices({
 									open={unfolded}
 								/>
 								{unfolded ? shown.configuration.map((choice) => choiceRow(choice, false)) : null}
-							</ChoiceList>
+							</RowList>
 						</Stack>
 					)}
 				</Stack>
@@ -429,14 +428,14 @@ function GroupStep({
 	readonly onChoose: (offer: Offer) => void;
 }) {
 	const { t } = useMessages(page);
-	const text = useMessageText();
-	const titles = useRegistry(PluginTitles);
 	const icon = useKindIcon();
 	const recommended = useRecommended(workspace, kind);
 	const kinds = useMemo(
 		() => interfaceOffers(offers ?? [], recommended ?? [], group.name),
 		[offers, recommended, group.name],
 	);
+	// The plugins of the step's own rows, held once for it.
+	const plugins = usePluginInfo(useMemo(() => pluginsOf(kinds), [kinds]));
 	return (
 		<Stack align="stretch" data-things-interface-step={group.name} gap="medium">
 			<div>
@@ -445,9 +444,9 @@ function GroupStep({
 				</Button>
 			</div>
 			<Heading level={4}>{group.title}</Heading>
-			<ChoiceList>
+			<RowList>
 				{kinds.map((offer) => {
-					const plugin = titles?.get(offer.plugin)?.title;
+					const plugin = plugins?.get(offer.plugin)?.title;
 					return (
 						<OfferRow
 							Icon={icon(offer.kind)}
@@ -455,11 +454,11 @@ function GroupStep({
 							marked={false}
 							offer={offer}
 							onChoose={onChoose}
-							plugin={plugin === undefined ? undefined : text(plugin)}
+							plugin={plugin}
 						/>
 					);
 				})}
-			</ChoiceList>
+			</RowList>
 		</Stack>
 	);
 }
@@ -591,16 +590,10 @@ function MakeStep({
 		things === undefined || workspaces === undefined
 			? undefined
 			: (things.get(offer.kind)?.value.make ?? workspaces.get(offer.kind)?.value.make) !== undefined;
-	const [name, setName] = useState(offer.title);
-	// Once the person edits the name, a form's proposals no longer replace it.
-	const [named, setNamed] = useState(false);
-	const suggestName = useCallback(
-		(proposed: string) => {
-			if (!named) setName(proposed === "" ? offer.title : proposed);
-		},
-		[named, offer.title],
-	);
 	const [state, setState] = useState<MakeState<unknown>>(WAITING);
+	// The person's own name, once they edit it: from then on the form's proposal (`state.name`) doesn't show.
+	const [edited, setEdited] = useState<string | undefined>(undefined);
+	const name = edited ?? (state.name === undefined || state.name === "" ? offer.title : state.name);
 	const blocked = make === undefined || action.pending || madeAlready;
 	// This step's refusal: the sheet's one action is every step's, so a refusal of another step never shows here.
 	const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -644,13 +637,7 @@ function MakeStep({
 					<Icon />
 				</span>
 				<div className={makeStyles.headText}>
-					<NameInPlace
-						onChange={(edited) => {
-							setNamed(true);
-							setName(edited);
-						}}
-						value={name}
-					/>
+					<NameInPlace onChange={setEdited} value={name} />
 					<Text className={makeStyles.line}>
 						{name.trim() === offer.title ? t("inPlace", place) : t("kindIn", offer.title, place)}
 					</Text>
@@ -662,7 +649,6 @@ function MakeStep({
 					kind={offer.kind}
 					onState={setState}
 					overrides={overrides}
-					suggestName={suggestName}
 					workspace={workspace}
 				/>
 			) : null}
@@ -736,3 +722,26 @@ export function NameInPlace({
 
 /** What the recommendations read of the place. */
 const INFO_MAKES = ["info", "makes"] as const;
+
+/** The sheet's own hold of the workspace reads nothing: Make is a grant, in `held.can`. */
+const NO_READ = [] as const;
+
+/** The plugins `offers` name at their rows, each once: none for one saying "Override here". */
+function pluginsOf(offers: readonly Offer[]): readonly PluginName[] {
+	return [...new Set(offers.filter((offer) => !offer.overriding).map((offer) => offer.plugin))];
+}
+
+/**
+ * The plugins the rows of `shown` name: each offer drawn (Configuration's only while `unfolded`), but one saying
+ * "Override here"; an interface's row names none.
+ */
+function pluginsNamed(shown: Offered, unfolded: boolean): readonly PluginName[] {
+	const offers = (choices: readonly ThingChoice[]) =>
+		choices.flatMap((choice) => (choice.kind === "offer" ? [choice.offer] : []));
+	return pluginsOf([
+		...shown.recommended,
+		...shown.places,
+		...offers(shown.things),
+		...(unfolded ? offers(shown.configuration) : []),
+	]);
+}

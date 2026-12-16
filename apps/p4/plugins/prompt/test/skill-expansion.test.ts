@@ -125,7 +125,7 @@ describe("a mentioned skill", () => {
 
 	it("expands the user's skill of a name the project has too while the project switch is off", async () => {
 		await putSkill("review", "description: The project's review.", "The project's.\n");
-		await putSkill("review", "description: The user's review.", "The user's.\n", join(t!.home, ".pi/p4/skills"));
+		await putSkill("review", "description: The user's review.", "The user's.\n", join(t!.home, ".config/pi/skills"));
 		assert.match(textOf(await expanded("review")), /The project's\./, "the project's first");
 		const one = await t!.host.get(OneThing, { kind: SkillsKind.name }, context);
 		// The seeded thing of the skills kind.

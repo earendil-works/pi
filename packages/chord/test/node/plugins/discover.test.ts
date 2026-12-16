@@ -2,7 +2,7 @@
 // repositories or a root that is one, a repository of one plugin (facet files at its top or in `src/`) or of its
 // `chord.plugins` folders, scope folders, names as folders' paths, the nearest `package.json` and its install top,
 // what is reported, the first root winning a name, overlapping roots, symlinks, required roots, single-file plugins;
-// `inside` (a `..x` name lies inside, a `..` component leaves).
+// `inside` (a `..x` name lies inside, a `..` component leaves); the app's choice among the plugins (`chooseAmong`).
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, type Stats } from "node:fs";
@@ -12,7 +12,16 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { discoveryIo, inside, listPluginRoot, type Plugin, samePlugin } from "../../../src/node/plugins/discover.ts";
+import {
+	chooseAmong,
+	type Discovery,
+	discoveryIo,
+	inside,
+	listPluginRoot,
+	type Plugin,
+	type PluginRoot,
+	samePlugin,
+} from "../../../src/node/plugins/discover.ts";
 import { discoverPlugins } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
@@ -163,6 +172,81 @@ describe("discovery: a repository of one plugin", () => {
 });
 
 describe("discovery: roots", () => {
+	it("only selects plugin folders by name, keeping the root and ignoring even broken folders outside the selection", async () => {
+		const root = await realpath(await tempRoot());
+		await writeFiles(root, {
+			"package.json": JSON.stringify({ chord: { plugins: ["*"] } }),
+			"notes/server.ts": "",
+			"broken/server.ts": "",
+			"broken/server.js": "",
+			"empty/README.md": "",
+		});
+		const all = await discoverPlugins([{ path: root, required: true }], { kinds: KINDS }, context);
+		expect(all.problems).toHaveLength(2);
+		const select = (only: string[]) =>
+			discoverPlugins([{ path: root, required: true, only }], { kinds: KINDS }, context);
+		expect(await select(["notes"])).toEqual({ plugins: all.plugins, shadowed: [], problems: [] });
+		expect(await select([])).toEqual({ plugins: [], shadowed: [], problems: [] });
+		expect((await select(["empty"])).problems).toEqual([
+			{
+				path: join(root, "empty"),
+				root,
+				required: true,
+				error: "listed in chord.plugins, has no facet file",
+				claim: { kind: "exact", name: "empty" },
+			},
+		]);
+	});
+
+	it("only reports a missing folder or a single-file name and selects before the first root wins", async () => {
+		const root = await realpath(await tempRoot());
+		const other = await realpath(await tempRoot());
+		await writeFiles(root, {
+			"@a/suite/package.json": JSON.stringify({ chord: { plugins: ["*"] } }),
+			"@a/suite/polls/worker.ts": "",
+			"@a/suite/stats/worker.ts": "",
+			"broken/package.json": "{",
+			"notes/worker.ts": "",
+			"same/worker.ts": "",
+			"hello.worker.ts": "",
+		});
+		await writeFiles(other, { "notes/worker.ts": "", "same/worker.ts": "" });
+		const only = ["@a/suite/polls", "same", "missing", "hello"];
+		const { plugins, problems } = await discoverPlugins(
+			[{ path: root, only, required: true }, other],
+			{ kinds: KINDS },
+			context,
+		);
+		expect(plugins.map(({ name, root }) => [name, root])).toEqual([
+			["@a/suite/polls", root],
+			["notes", other],
+			["same", root],
+		]);
+		expect(problems).toEqual([
+			{
+				path: root,
+				root,
+				required: true,
+				error: 'only: "missing" is not a plugin folder of this root',
+				entry: "missing",
+			},
+			{
+				path: root,
+				root,
+				required: true,
+				error: 'only: "hello" is not a plugin folder of this root',
+				entry: "hello",
+			},
+			{
+				path: join(other, "same"),
+				root: other,
+				required: false,
+				error: `plugin "same" is in ${join(root, "same")} already`,
+				entry: "same",
+			},
+		]);
+	});
+
 	it("marks the plugins of a required root and records each plugin's root", async () => {
 		const app = await tempRoot();
 		const user = await tempRoot();
@@ -268,6 +352,8 @@ describe("discovery: roots", () => {
 				error: expect.stringMatching(/^package\.json: /),
 				root: await realpath(root),
 				required: true,
+				entry: "broken",
+				claim: { kind: "repository", name: "broken" },
 			},
 			{ path: missing, error: "the required root does not exist", root: missing, required: true },
 		]);
@@ -293,6 +379,413 @@ describe("discovery: roots", () => {
 		expect(problems.map(({ path, error }) => [path, error.startsWith("package.json: ")])).toEqual([
 			[await realpath(root), true],
 		]);
+	});
+});
+
+describe("roots in a stack: specificity (ERNDL-1839)", () => {
+	/** Two roots of the stack "owner", the Pi's own first. */
+	async function stacked(): Promise<{ own: string; shared: string; roots: PluginRoot[] }> {
+		const own = await tempRoot();
+		const shared = await tempRoot();
+		return {
+			own,
+			shared,
+			roots: [
+				{ path: own, stack: "owner" },
+				{ path: shared, stack: "owner" },
+			],
+		};
+	}
+
+	/** The shadowed plugins as `[name, dir relative to its root, by]`. */
+	function shadowsOf(discovery: Discovery): string[][] {
+		return discovery.shadowed.map(({ plugin, by }) => [plugin.name, plugin.dir.slice(plugin.root.length + 1), by]);
+	}
+
+	it("loads the more specific root's copy and lists the other as shadowed by it, no problem", async () => {
+		const { own, shared, roots } = await stacked();
+		await writePlugin(own, "acme-polls", { "server.ts": "" });
+		await writePlugin(shared, "acme-polls", { "server.ts": "" });
+		const found = await discoverPlugins(roots, { kinds: KINDS }, context);
+		expect(found.plugins.map(({ dir }) => dir)).toEqual([join(await realpath(own), "acme-polls")]);
+		expect(shadowsOf(found)).toEqual([["acme-polls", "acme-polls", join(await realpath(own), "acme-polls")]]);
+		expect(found.problems).toEqual([]);
+	});
+
+	it("names a single-file winner's file as what shadows", async () => {
+		const { own, shared, roots } = await stacked();
+		await writeFiles(own, { "hello.server.ts": "" });
+		await writePlugin(shared, "hello", { "server.ts": "" });
+		const found = await discoverPlugins(roots, { kinds: KINDS }, context);
+		expect(shadowsOf(found)).toEqual([["hello", "hello", join(await realpath(own), "hello.server.ts")]]);
+		expect(found.problems).toEqual([]);
+	});
+
+	it("keeps a broken more specific copy's name: its problem claims it, and the other copy is shadowed by it", async () => {
+		const { own, shared, roots } = await stacked();
+		await writeFiles(join(own, "acme-polls"), { "package.json": "{ not json", "server.ts": "" });
+		await writePlugin(shared, "acme-polls", { "server.ts": "" });
+		const found = await discoverPlugins(roots, { kinds: KINDS }, context);
+		const broken = join(await realpath(own), "acme-polls");
+		expect(found.plugins).toEqual([]);
+		expect(found.problems.map(({ path, claim, entry }) => ({ path, claim, entry }))).toEqual([
+			{ path: broken, claim: { kind: "repository", name: "acme-polls" }, entry: "acme-polls" },
+		]);
+		expect(shadowsOf(found)).toEqual([["acme-polls", "acme-polls", broken]]);
+	});
+
+	it("claims a broken repository's names and every name below it, a scope's sibling not", async () => {
+		const { own, shared, roots } = await stacked();
+		await writeFiles(join(own, "suite"), { "package.json": JSON.stringify({ chord: { plugins: "polls" } }) });
+		await writeFiles(join(own, "@acme", "polls"), { "package.json": "{" });
+		for (const name of ["suite/polls", "@acme/polls", "@acme/polls2"])
+			await writeFiles(join(shared, name), { "server.ts": "" });
+		await writeFiles(join(shared, "suite"), { "package.json": JSON.stringify({ chord: { plugins: ["polls"] } }) });
+		const found = await discoverPlugins(roots, { kinds: KINDS }, context);
+		expect(found.plugins.map(({ name }) => name)).toEqual(["@acme/polls2"]);
+		expect(found.shadowed.map(({ plugin }) => plugin.name)).toEqual(["@acme/polls", "suite/polls"]);
+		expect(found.problems.map(({ claim }) => claim)).toEqual([
+			{ kind: "repository", name: "@acme/polls" },
+			{ kind: "repository", name: "suite" },
+		]);
+	});
+
+	it("claims exactly a listed folder that is no plugin, and a single-file group with two files of a kind", async () => {
+		const { own, shared, roots } = await stacked();
+		await writeFiles(join(own, "suite"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["polls", "votes"] } }),
+			"votes/server.ts": "",
+		});
+		await writeFiles(own, { "solo.server.ts": "", "solo.server.js": "" });
+		await writeFiles(join(shared, "suite"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["polls", "stats"] } }),
+			"polls/server.ts": "",
+			"stats/server.ts": "",
+		});
+		await writeFiles(join(shared, "solo"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["polls"] } }),
+			"polls/server.ts": "",
+		});
+		await writeFiles(shared, { "solo.server.ts": "" });
+		const found = await discoverPlugins(roots, { kinds: KINDS }, context);
+		// `suite/polls` (listed in own, no directory) and `solo` (two server files) are claimed exactly; `suite/stats`
+		// and `solo/polls` load.
+		expect(found.plugins.map(({ name, root }) => [name, root])).toEqual([
+			["solo/polls", await realpath(shared)],
+			["suite/stats", await realpath(shared)],
+			["suite/votes", await realpath(own)],
+		]);
+		expect(found.shadowed.map(({ plugin }) => plugin.name).sort()).toEqual(["solo", "suite/polls"]);
+		expect(found.problems.map(({ claim }) => claim)).toEqual([
+			{ kind: "exact", name: "suite/polls" },
+			{ kind: "exact", name: "solo" },
+		]);
+	});
+
+	it("counts a claim for later roots only, never for a neighbour in its own listing", async () => {
+		const { own, shared, roots } = await stacked();
+		// The broken repository `suite` claims `suite` in the stack; the single-file `suite` beside it still loads.
+		await writeFiles(join(own, "suite"), { "package.json": "{" });
+		await writeFiles(own, { "suite.server.ts": "" });
+		await writePlugin(shared, "suite", { "server.ts": "" });
+		const found = await discoverPlugins(roots, { kinds: KINDS }, context);
+		expect(found.plugins.map(({ name, layout, root }) => [name, layout, root])).toEqual([
+			["suite", "file", await realpath(own)],
+		]);
+		expect(shadowsOf(found)).toEqual([["suite", "suite", join(await realpath(own), "suite.server.ts")]]);
+	});
+
+	it("shadows by the name as listed: a linked folder, a dotted name, a single-file plugin", async () => {
+		const { own, shared, roots } = await stacked();
+		const elsewhere = await tempRoot();
+		const linked = await writePlugin(elsewhere, "linked", { "server.ts": "" });
+		await symlink(linked, join(own, "linked"));
+		await writePlugin(own, "foo.bar", { "server.ts": "" });
+		await writeFiles(own, { "solo.server.ts": "" });
+		await writePlugin(shared, "linked", { "server.ts": "" });
+		await writePlugin(shared, "foo.bar", { "server.ts": "" });
+		await writeFiles(shared, { "solo.server.ts": "" });
+		const found = await discoverPlugins(roots, { kinds: KINDS }, context);
+		const real = await realpath(own);
+		expect(found.plugins.map(({ name, root }) => [name, root])).toEqual([
+			["foo.bar", real],
+			["linked", real],
+			["solo", real],
+		]);
+		expect(found.shadowed.map(({ plugin }) => plugin.name)).toEqual(["foo.bar", "linked", "solo"]);
+		expect(found.problems).toEqual([]);
+	});
+
+	it("keeps a taken name a problem across stacks: a root without one, another stack", async () => {
+		const builtIn = await tempRoot();
+		const { own, roots } = await stacked();
+		const other = await tempRoot();
+		await writePlugin(builtIn, "chrome", { "server.ts": "" });
+		await writePlugin(own, "chrome", { "server.ts": "" });
+		await writePlugin(own, "notes", { "server.ts": "" });
+		await writePlugin(other, "notes", { "server.ts": "" });
+		const found = await discoverPlugins(
+			[builtIn, ...roots, { path: other, stack: "other" }],
+			{ kinds: KINDS },
+			context,
+		);
+		expect(found.shadowed).toEqual([]);
+		expect(found.problems.map(({ path, root, entry }) => [path, root, entry])).toEqual([
+			[join(await realpath(own), "chrome"), await realpath(own), "chrome"],
+			[join(await realpath(other), "notes"), await realpath(other), "notes"],
+		]);
+	});
+
+	it("gives one physical path one owner: an own alias of a folder an earlier root loads is the own root's problem", async () => {
+		const { own, roots } = await stacked();
+		const links = await tempRoot();
+		const admin = await tempRoot();
+		const source = await writePlugin(admin, "source", { "server.ts": "" });
+		await symlink(source, join(links, "npm-source"));
+		await symlink(source, join(own, "alias"));
+		const found = await discoverPlugins([links, ...roots], { kinds: KINDS }, context);
+		expect(found.plugins.map(({ name, root }) => [name, root])).toEqual([["npm-source", await realpath(links)]]);
+		expect(found.shadowed).toEqual([]);
+		expect(found.problems.map(({ root, entry, error }) => [root, entry, error])).toEqual([
+			[await realpath(own), "alias", expect.stringMatching(/^plugin "alias" overlaps plugin "npm-source"/)],
+		]);
+	});
+
+	it("gives one file reached through a root and a link to it one owner: the later is a problem, never a shadow (Astra M3)", async () => {
+		const root = await realpath(await tempRoot());
+		const elsewhere = await tempRoot();
+		await writeFiles(root, { "p.server.ts": "", "q.server.ts": "" });
+		const alias = join(elsewhere, "alias");
+		await symlink(root, alias);
+		const found = await discoverPlugins(
+			[root, alias].map((path) => ({ path, stack: "owner" })),
+			{ kinds: KINDS },
+			context,
+		);
+		expect(found.plugins.map(({ name, root: at }) => [name, at])).toEqual([
+			["p", root],
+			["q", root],
+		]);
+		expect(found.shadowed).toEqual([]);
+		expect(found.problems.map(({ path, error }) => [path, error])).toEqual([
+			[join(root, "p.server.ts"), expect.stringMatching(/^plugin "p" overlaps plugin "p"/)],
+			[join(root, "q.server.ts"), expect.stringMatching(/^plugin "q" overlaps plugin "q"/)],
+		]);
+	});
+
+	it("names the earliest claim covering a name as what shadows it, of three roots (Astra)", async () => {
+		const [a, b, c] = [await tempRoot(), await tempRoot(), await tempRoot()];
+		await writeFiles(join(a, "suite"), { "package.json": "{" });
+		await writeFiles(join(b, "suite"), { "package.json": JSON.stringify({ chord: { plugins: ["p"] } }) });
+		await writeFiles(join(c, "suite"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["p"] } }),
+			"p/server.ts": "",
+		});
+		const found = await discoverPlugins(
+			[a, b, c].map((path) => ({ path, stack: "owner" })),
+			{ kinds: KINDS },
+			context,
+		);
+		expect(found.plugins).toEqual([]);
+		expect(shadowsOf(found)).toEqual([["suite/p", "suite/p", join(await realpath(a), "suite")]]);
+	});
+
+	it("names a problem's entry by its listing: a link's name, merge problems too; none in a root that is one repository", async () => {
+		const links = await tempRoot();
+		const copies = await tempRoot();
+		const broken = await tempRoot();
+		await writeFiles(broken, { "package.json": "{" });
+		await symlink(broken, join(links, "npm-broken-abc"));
+		await writePlugin(copies, "polls", { "server.ts": "" });
+		await symlink(join(copies, "polls"), join(links, "npm-polls-abc"));
+		const repository = await tempRoot();
+		await writeFiles(repository, {
+			"package.json": JSON.stringify({ chord: { plugins: ["npm-polls-abc", "missing"] } }),
+			"npm-polls-abc/server.ts": "",
+		});
+		const found = await discoverPlugins([links, repository], { kinds: KINDS }, context);
+		expect(found.problems.map(({ path, entry }) => [path, entry])).toEqual([
+			[await realpath(broken), "npm-broken-abc"],
+			[join(await realpath(repository), "missing"), undefined],
+			[join(await realpath(repository), "npm-polls-abc"), undefined],
+		]);
+	});
+
+	it("names a merge problem's entry by the losing plugin's listing: a scope's two segments, a single file's name, a link to a root of one repository's itself", async () => {
+		const first = await tempRoot();
+		const second = await tempRoot();
+		await writePlugin(join(first, "@acme"), "x", { "server.ts": "" });
+		await writeFiles(first, { "solo.server.ts": "" });
+		await writePlugin(join(second, "@acme"), "x", { "server.ts": "" });
+		await writeFiles(second, { "solo.server.ts": "" });
+		// `p`, a link to its own root: a repository folder, though its plugin's repository is the root.
+		await writePlugin(first, "p", { "server.ts": "" });
+		const mixed = await tempRoot();
+		await writeFiles(mixed, { "server.ts": "" });
+		await symlink(".", join(mixed, "p"));
+		const found = await discoverPlugins([first, second, mixed], { kinds: KINDS }, context);
+		expect(found.problems.map(({ root, entry }) => [root, entry])).toEqual([
+			[await realpath(second), "@acme/x"],
+			[await realpath(second), "solo"],
+			[await realpath(mixed), "p"],
+		]);
+	});
+
+	it("names a missing listed folder's entry by the link to its repository in a root of links (Opus)", async () => {
+		const links = await tempRoot();
+		const copy = await tempRoot();
+		await writeFiles(copy, {
+			"package.json": JSON.stringify({ chord: { plugins: ["polls", "missing"] } }),
+			"polls/server.ts": "",
+		});
+		await symlink(copy, join(links, "npm-suite-abc"));
+		const found = await discoverPlugins([links], { kinds: KINDS }, context);
+		expect(found.plugins.map(({ name }) => name)).toEqual(["npm-suite-abc/polls"]);
+		expect(found.problems.map(({ path, entry, claim }) => [path, entry, claim])).toEqual([
+			[join(await realpath(copy), "missing"), "npm-suite-abc", { kind: "exact", name: "npm-suite-abc/missing" }],
+		]);
+	});
+
+	it("composes with only: a folder the specific root doesn't select neither shadows nor claims; a selected one does", async () => {
+		const { own, shared } = await stacked();
+		await writePlugin(own, "a", { "server.ts": "" });
+		await writeFiles(join(own, "b"), { "package.json": "{", "server.ts": "" });
+		await writePlugin(shared, "a", { "server.ts": "" });
+		await writePlugin(shared, "b", { "server.ts": "" });
+		await writePlugin(shared, "c", { "server.ts": "" });
+		const found = await discoverPlugins(
+			[
+				{ path: own, stack: "owner", only: ["a", "c"] },
+				{ path: shared, stack: "owner" },
+			],
+			{ kinds: KINDS },
+			context,
+		);
+		const [real, sharedReal] = [await realpath(own), await realpath(shared)];
+		expect(found.plugins.map(({ name, root }) => [name, root])).toEqual([
+			["a", real],
+			["b", sharedReal],
+			["c", sharedReal],
+		]);
+		expect(shadowsOf(found)).toEqual([["a", "a", join(real, "a")]]);
+		expect(found.problems.map(({ error, claim }) => [error, claim])).toEqual([
+			['only: "c" is not a plugin folder of this root', undefined],
+		]);
+	});
+
+	it("claims only the selected names a broken repository of a root with only covers; its unselected sibling loads (Astra)", async () => {
+		for (const suite of ["suite", "@org/suite"]) {
+			const { own, shared } = await stacked();
+			await writeFiles(own, { [`${suite}/package.json`]: "{" });
+			await writeFiles(shared, {
+				[`${suite}/package.json`]: JSON.stringify({ chord: { plugins: ["a", "b"] } }),
+				[`${suite}/a/server.ts`]: "",
+				[`${suite}/b/server.ts`]: "",
+			});
+			const found = await discoverPlugins(
+				[
+					{ path: own, stack: "owner", only: [`${suite}/a`] },
+					{ path: shared, stack: "owner" },
+				],
+				{ kinds: KINDS },
+				context,
+			);
+			// One problem for the broken repository, which accounts for the selected name: no "not a plugin folder" beside it.
+			expect(found.problems.map(({ path, entry }) => [path, entry])).toEqual([
+				[join(await realpath(own), suite), suite],
+			]);
+			expect(shadowsOf(found)).toEqual([[`${suite}/a`, `${suite}/a`, join(await realpath(own), suite)]]);
+			expect(found.plugins.map(({ name }) => name)).toEqual([`${suite}/b`]);
+		}
+	});
+
+	it("claims the selected names of a repository broken as a whole whatever only selects of it, never of a valid one (Astra)", async () => {
+		const cases = [
+			{
+				how: "lists nothing",
+				own: { "suite/package.json": JSON.stringify({ chord: { plugins: [] } }) },
+				only: ["suite/a"],
+			},
+			{ how: "no plugin", own: { "suite/package.json": "{}" }, only: ["suite/a"] },
+			{ how: "no plugin, both selected", own: { "suite/package.json": "{}" }, only: ["suite", "suite/a"] },
+			{
+				how: "a valid listing without it",
+				own: { "suite/package.json": JSON.stringify({ chord: { plugins: ["b"] } }), "suite/b/server.ts": "" },
+				only: ["suite/a"],
+			},
+		] as const;
+		for (const { how, own: files, only } of cases) {
+			const { own, shared } = await stacked();
+			await writeFiles(own, files);
+			await writeFiles(shared, {
+				"suite/package.json": JSON.stringify({ chord: { plugins: ["a", "b"] } }),
+				"suite/a/server.ts": "",
+				"suite/b/server.ts": "",
+			});
+			const found = await discoverPlugins(
+				[
+					{ path: own, stack: "owner", only },
+					{ path: shared, stack: "owner" },
+				],
+				{ kinds: KINDS },
+				context,
+			);
+			const real = await realpath(own);
+			if (how === "a valid listing without it") {
+				// The selected name is no folder of a valid repository: a plain problem, no claim.
+				expect(found.problems.map(({ error, claim }) => [error, claim])).toEqual([
+					['only: "suite/a" is not a plugin folder of this root', undefined],
+				]);
+				expect([how, found.plugins.map(({ name }) => name)]).toEqual([how, ["suite/a", "suite/b"]]);
+				continue;
+			}
+			// One problem, the repository's, which accounts for every selected name of it.
+			expect([how, found.problems.map(({ path, entry }) => [path, entry])]).toEqual([
+				how,
+				[[join(real, "suite"), "suite"]],
+			]);
+			expect([how, shadowsOf(found)]).toEqual([how, [["suite/a", "suite/a", join(real, "suite")]]]);
+			expect([how, found.plugins.map(({ name }) => name)]).toEqual([how, ["suite/b"]]);
+		}
+	});
+
+	it("visits no part of a root that is one repository with only []; a selection visiting a broken one claims its names", async () => {
+		const { own, shared } = await stacked();
+		await writeFiles(own, { "package.json": JSON.stringify({ chord: { plugins: [] } }) });
+		const empty = await discoverPlugins([{ path: own, required: true, only: [] }], { kinds: KINDS }, context);
+		expect(empty).toEqual({ plugins: [], shadowed: [], problems: [] });
+		await writeFiles(own, {
+			"package.json": JSON.stringify({ chord: { plugins: ["a", "b", "b/sub"] } }),
+			"a/server.ts": "",
+			"b/server.ts": "",
+			"b/sub/server.ts": "",
+		});
+		await writePlugin(shared, "a", { "server.ts": "" });
+		const found = await discoverPlugins(
+			[
+				{ path: own, stack: "owner", required: true, only: ["a"] },
+				{ path: shared, stack: "owner" },
+			],
+			{ kinds: KINDS },
+			context,
+		);
+		const real = await realpath(own);
+		// The whole listing is broken: the root's problem (fatal at `load`: the root is required) claims the selected `a`.
+		expect(found.problems.map(({ path, error, required, entry }) => [path, error, required, entry])).toEqual([
+			[real, 'package.json: chord.plugins lists "b/sub" inside the listed "b"', true, undefined],
+		]);
+		expect(shadowsOf(found)).toEqual([["a", "a", real]]);
+		expect(found.plugins).toEqual([]);
+	});
+
+	it("is as today without stacks: the first root's plugin wins, the other is a problem", async () => {
+		const first = await tempRoot();
+		const second = await tempRoot();
+		await writePlugin(first, "same", { "server.ts": "" });
+		await writePlugin(second, "same", { "server.ts": "" });
+		const found = await discoverPlugins([first, second], { kinds: KINDS }, context);
+		expect(found.shadowed).toEqual([]);
+		expect(found.problems.map(({ entry }) => entry)).toEqual(["same"]);
 	});
 });
 
@@ -539,7 +1032,9 @@ describe("discovery: repositories of several plugins (chord.plugins)", () => {
 			},
 		};
 		const listed = await listPluginRoot(root, { kinds: ["web"] }, counting, context);
-		expect(listed.kind === "listed" ? listed.discovery.plugins.map(({ name }) => name) : listed).toEqual(["reader"]);
+		expect(listed.kind === "listed" ? listed.listing.discovery.plugins.map(({ name }) => name) : listed).toEqual([
+			"reader",
+		]);
 		expect(read).toEqual(["/"]);
 	});
 });
@@ -650,5 +1145,50 @@ describe("samePlugin", () => {
 		for (const other of others) {
 			expect(samePlugin(plugin, { ...plugin, ...other })).toBe(false);
 		}
+	});
+});
+
+describe("choosing among discovered plugins (ERNDL-1839)", () => {
+	/** A synthetic plugin `name` of root `/r`, required as `required`. */
+	const pluginOf = (name: string, required: boolean): Plugin => ({
+		name,
+		dir: `/r/${name}`,
+		root: "/r",
+		repo: `/r/${name}`,
+		required,
+		layout: "directory",
+		facets: { server: `/r/${name}/server.ts` },
+		package: undefined,
+	});
+	const [a, b, c, d] = [pluginOf("a", false), pluginOf("b", true), pluginOf("c", false), pluginOf("d", true)];
+	const found: Discovery = { plugins: [a, b, c, d], shadowed: [], problems: [] };
+
+	it("moves an excluded plugin to excluded with its reason, both lists in discovery's order", () => {
+		const choices = new Map([
+			["c", { kind: "exclude", reason: "Turned off" }],
+			["a", { kind: "exclude", reason: "Denied by the admin" }],
+		] as const);
+		const chosen = chooseAmong(found, choices);
+		expect(chosen.plugins).toEqual([b, d]);
+		expect(chosen.excluded).toEqual([
+			{ plugin: a, reason: "Denied by the admin" },
+			{ plugin: c, reason: "Turned off" },
+		]);
+		expect(chosen.choices).toBe(choices);
+	});
+
+	it("gives a plugin loaded with other requiredness a new record, and keeps the record of one loaded as it is or not named", () => {
+		const chosen = chooseAmong(
+			found,
+			new Map([
+				["a", { kind: "load", required: true }],
+				["b", { kind: "load", required: false }],
+				["c", { kind: "load", required: false }],
+			] as const),
+		);
+		expect(chosen.plugins).toEqual([{ ...a, required: true }, { ...b, required: false }, c, d]);
+		expect(chosen.plugins[2]).toBe(c);
+		expect(chosen.plugins[3]).toBe(d);
+		expect(chosen.excluded).toEqual([]);
 	});
 });

@@ -1,9 +1,6 @@
-// What a workspace kind's plugin adds to a move (target §8, "Moving a workspace"; §19, `MoveOptions`): one step of its
-// own after the move commits (the sessions plugin: a moved session works in its new project's folder). Asked before a
-// move with where it goes: an option with nothing to offer answers `undefined`; one that offers is a line with a
-// checkbox in the move's dialog, on or off at first as it says, run in order after the move. A drop moves at once only
-// when no option offers anything and the report is empty (`move-drop.ts`). Page registry and its helper only,
-// in the base's page code (`/v1/web`).
+// What a workspace kind's plugin adds to a move (`MoveOptions`, target §8, §19): one step of its own after the commit.
+// Asked before a move with where it goes: `undefined` offers nothing; an offer is a checkbox line in the move's dialog,
+// run in order after the move.
 
 import type { Context, FacetSelf, Host, KindName, MessageData, P4Principal, WorkspaceId } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";

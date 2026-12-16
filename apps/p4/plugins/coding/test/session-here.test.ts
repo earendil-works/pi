@@ -1,5 +1,6 @@
-// Who else is here in a session's header (`session-here.tsx`), on the coding world at the phone's width (400 px) and a
-// desktop's (1300 px): the owner's page on Deploy fix shows nothing while alone; Leo and Kim, each with a tab of their
+// Who else is here in a session's header (`session-here.tsx`; the header of a frame another app places, here
+// `test/plugins/coding-frame-probe`: the coding app's own session screen draws none), on the coding world at the
+// phone's width (400 px) and a desktop's (1300 px): the owner's page on Deploy fix shows nothing while alone; Leo and Kim, each with a tab of their
 // own (a host linked to the page's server, holding the session's `SessionPresence` as a page does), show as two
 // initials on a desktop, a people icon and "2" on a phone, named "Kim and Leo are here"; its press opens the Share
 // sheet, one list with the people here first and marked (the owner first, "(you)"), Ann, not here, after them (then the
@@ -7,7 +8,7 @@
 // hides it. The last other person leaving while Share is open leaves the sheet open, Back closing it. Share for 30
 // people: the actions on top, a filter by name, the people here first then by role and name, the
 // list's own scroll. With 1, 3 and 300 others (each with a tab of theirs): a desktop's initials at most three and "+N"
-// (two and "+N" in a narrow frame, at 900 px), a phone's count, the label naming two and "N more". Shots of each,
+// (two and "+N" in a narrow frame: two frames side by side at 900 px), a phone's count, the label naming two and "N more". Shots of each,
 // looked at.
 
 import assert from "node:assert/strict";
@@ -21,9 +22,10 @@ import {
 	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
-import { SessionPresence } from "@earendil-works/p4/v1/sessions";
+import { SessionPresence, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport, within } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
+import { pathTo } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 
 /** The looks: a phone's width and a desktop's. */
@@ -31,6 +33,17 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; read
 	{ name: "400", viewport: PHONE, phone: true },
 	{ name: "1300", viewport: DESKTOP, phone: false },
 ];
+
+/** The app placing the session frame: a frame for each session right in the address's place. */
+const FRAME_PROBE = "test/plugins/coding-frame-probe";
+
+/** The world at `viewport` with the frame probe. */
+function placing(viewport: Viewport): Promise<CodingWorld> {
+	return codingWorld(viewport, "light", "owner", [FRAME_PROBE]);
+}
+
+/** The address of p3 in the frame probe: Deploy fix's frame, with its header. */
+const placed = (w: CodingWorld) => pathTo([w.pi, w.p3], "?app=p4-coding-frame-probe.app");
 
 /** A person named `name` with a role (`role`, Participant unless given) in Deploy fix; their principal. */
 async function guest(
@@ -104,11 +117,11 @@ async function crowd(w: CodingWorld, count: number, from: number): Promise<{ rea
 for (const { name, viewport, phone } of LOOKS) {
 	describe(`who else is here at ${name} px`, { skip: BROWSER_SKIP }, () => {
 		it("shows the others here, opens Share with Here now, and follows them leaving", async () => {
-			const w = await codingWorld(viewport);
+			const w = await placing(viewport);
 			const tabs: ReturnType<typeof createHost<P4Principal>>[] = [];
 			try {
 				const { browser } = w.page;
-				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await w.page.open(placed(w));
 				await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
 				assert.equal(await shown(w), null, "alone: nothing");
 				const leo = await guest(w, "Leo");
@@ -177,11 +190,11 @@ for (const { name, viewport, phone } of LOOKS) {
 		// Page audit round 2 (coding-2 P1): the sheet was drawn only while someone else was here, so it vanished under the
 		// reader with its history entry kept, and the next Back closed an invisible sheet.
 		it("keeps the Share sheet open, with its entry, when the last other person leaves", async () => {
-			const w = await codingWorld(viewport);
+			const w = await placing(viewport);
 			let leos: ReturnType<typeof createHost<P4Principal>> | undefined;
 			try {
 				const { browser } = w.page;
-				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await w.page.open(placed(w));
 				await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
 				leos = await tab(w, await guest(w, "Leo"), w.deployFix);
 				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "1"`);
@@ -210,7 +223,7 @@ for (const { name, viewport, phone } of LOOKS) {
 		// Mario: dozens of people in the Share sheet. The actions on top, a filter above the list, the people here first
 		// then by role and name, the list scrolling in its own box.
 		it("Share for 30 people: actions on top, a filter, here first then by role and name, its own scroll", async () => {
-			const w = await codingWorld(viewport);
+			const w = await placing(viewport);
 			const tabs: ReturnType<typeof createHost<P4Principal>>[] = [];
 			try {
 				const { browser } = w.page;
@@ -220,7 +233,7 @@ for (const { name, viewport, phone } of LOOKS) {
 				);
 				// Two of them here: Guest 01 (a Viewer) and Guest 30 (a Participant).
 				for (const here of [people[0]!, people[29]!]) tabs.push(await tab(w, here, w.deployFix));
-				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await w.page.open(placed(w));
 				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "2"`);
 				await browser.click("[data-coding-here]");
 				await browser.wait(`document.querySelectorAll("[data-things-share-row]").length >= 31`);
@@ -286,10 +299,10 @@ for (const { name, viewport, phone } of LOOKS) {
 		});
 
 		it("stays compact with 1, 3 and 300 others", async () => {
-			const w = await codingWorld(viewport);
+			const w = await placing(viewport);
 			try {
 				const { browser } = w.page;
-				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await w.page.open(placed(w));
 				await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
 				// Each step's crowd stays while the next one joins: 1, then 3, then 300 in all.
 				const steps = [
@@ -319,7 +332,15 @@ for (const { name, viewport, phone } of LOOKS) {
 						await browser.screenshot(join(SHOTS, `here-${step.others}-${name}.png`));
 					}
 					if (!phone) {
-						// A narrow frame (a desktop 900 px wide: the frame beside the rail under 40rem): two and "+298".
+						// A narrow frame (a second session's frame beside it, a desktop 900 px wide: each under 40rem): two and
+						// "+298".
+						await w.store((store, ctx) =>
+							store.makeWorkspace(
+								{ kind: SessionWorkspace.name, workspace: w.p3, name: "Second", input: {}, by: BY },
+								ctx,
+							),
+						);
+						await browser.wait(`document.querySelector('[data-test-frames="2"]') !== null`);
 						await browser.size({ ...DESKTOP, width: 900 });
 						await browser.wait(
 							`[...document.querySelectorAll("[data-coding-here] [data-person-initial]")].filter((e) => e.checkVisibility()).length === 2`,

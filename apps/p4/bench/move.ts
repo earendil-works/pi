@@ -19,7 +19,7 @@
 //   views elsewhere, which a move doesn't reach (budget for the World's part: 40 ms);
 // - counted, on a world of its own that records telemetry (1,000 sessions; 100 quick): the query runs a move adds when
 //   1,000 `Workspace` objects below it are held (budget 0: a held `Workspace` reads its line from the World's cache).
-// Run from apps/p4 with Node 24+, through heavy.sh bench:
+// Run from apps/p4 with Node 24+, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/move.ts
 
 import { mock } from "node:test";
@@ -46,7 +46,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { Gives, ServerRuntime, type Subtree, serveSelections, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -237,7 +237,7 @@ const choice = (agentThing: string, session: SessionId, machine: ThingId, provid
 		{
 			agentThing: ids.thing(agentThing, AgentKind),
 			session,
-			model: { provider: ids.thing(provider, ModelProviderV1), model: ids.model("m"), thinking: "off" },
+			model: { provider: ids.thing(provider, ModelProviderV2), model: ids.model("m"), thinking: "off" },
 			location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/work") },
 			standIn: "",
 		},

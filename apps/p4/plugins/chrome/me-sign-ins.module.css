@@ -1,0 +1,56 @@
+/*
+ * The Sign-ins section's own parts (me-sign-ins.tsx). A sign-in's facts under its name: each fact whole where it fits,
+ * a dot between two on one line and none starting a line (each fact's dot sits in the room before it, and the room
+ * before a line's first fact lies outside the clipped box); in a narrow grid (a phone's sheet) one fact a line. A row's
+ * Sign out: Elanor's icon button at its own size, on a phone a finger's target of 48 px around it, unseen. Elanor's
+ * tokens only.
+ */
+.facts {
+	--fact-dot: var(--semantic-dimension-space-gap-medium);
+	display: block;
+	overflow: clip;
+}
+
+.factLine {
+	display: flex;
+	flex-wrap: wrap;
+	margin-inline-start: calc(-1 * var(--fact-dot));
+}
+
+.fact {
+	position: relative;
+	padding-inline-start: var(--fact-dot);
+}
+
+.fact::before {
+	position: absolute;
+	inset-inline-start: 0;
+	inline-size: var(--fact-dot);
+	text-align: center;
+	content: "·" / "";
+}
+
+@container elanor-grid (width < 40rem /* token: semantic.dimension.breakpoint.x-small */) {
+	.factLine {
+		flex-direction: column;
+	}
+}
+
+/*
+ * The target as large as a phone's other buttons (Elanor's x-large size) around the icon button: at its end it reaches
+ * the row's edge only (the row's inset, setting-row.module.css: the sheet's scroller clips anything past it), so it
+ * takes the rest at its start.
+ */
+@media (width < 48rem) {
+	.signOut::after {
+		position: absolute;
+		inset-block: calc((var(--semantic-dimension-size-small) - var(--semantic-dimension-size-x-large)) / 2);
+		inset-inline-start: calc(
+			var(--semantic-dimension-size-small) -
+			var(--semantic-dimension-size-x-large) +
+			var(--semantic-dimension-space-padding-small)
+		);
+		inset-inline-end: calc(-1 * var(--semantic-dimension-space-padding-small));
+		content: "";
+	}
+}

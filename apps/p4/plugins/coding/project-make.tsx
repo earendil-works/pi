@@ -1,10 +1,7 @@
-// The project's make form (`ProjectMake`, ERNDL-1275; `MakeProps`), as rows: its folder (the Folder row, the folder
-// picker `LocationPicker`: a machine the person may use, This device first, and a folder on it; required), the model
-// its sessions start with (the model picker's rows, prefilled from the nearest defaults the person reads and sent as
-// shown, never left to the server's nearest defaults, which may be ones the person can't read; the form waits until
-// those are known, and holds Make with why when they failed), and Private (people from above never see it: one commit). A pick is kept as made, also when its
-// machine's row goes from the live list: the make, checking the machine rule, refuses it, never a silent switch to this
-// device. Until a folder is picked the frame's Make is held, saying so.
+// The project's make form (`ProjectMake`): its folder, the model its sessions start with, and Private.
+// The model is prefilled from the nearest defaults the person reads and sent as shown, never left to the server's
+// nearest defaults, which may be ones the person can't read. A pick is kept as made, also when its machine's row goes
+// from the live list: the make, checking the machine rule, refuses it, never a silent switch to this device.
 
 import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
 import {

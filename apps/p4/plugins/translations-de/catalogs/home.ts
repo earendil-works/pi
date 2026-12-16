@@ -7,8 +7,9 @@ export const catalog = {
 	namespace: "pi.home",
 	locale: "de",
 	messages: {
-		plugin: "Startseite",
 		app: "Startseite",
+		welcome: (name: string) => `Willkommen, ${name}`,
+		setUp: "Dieses Pi einrichten",
 		apps: "Apps",
 		machinesTitle: "Rechner",
 		machinesWhy:

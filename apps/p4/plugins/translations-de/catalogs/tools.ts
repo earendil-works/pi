@@ -1,13 +1,12 @@
 // German catalog for pi.tools.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/tools";
 
 export const catalog = {
 	namespace: "pi.tools",
 	locale: "de",
 	messages: {
-		plugin: "Programmierwerkzeuge",
 		kindTitle: "Programmierwerkzeuge",
 		hiddenLine: "Hier deaktiviert: Agenten hier und darunter erhalten keine Programmierwerkzeuge.",
 		tickRead: "Ansehen, welche Werkzeuge aktiv sind",
@@ -45,6 +44,7 @@ export const catalog = {
 		content: "Inhalt",
 		error: "Fehler",
 		copy: "Kopieren",
+		openLine: (line: number) => `Zeile ${formatNumber(line)} öffnen`,
 		showAllLines: (count: number) => (count === 1 ? "Alles anzeigen" : `Alle ${count} Zeilen anzeigen`),
 		showFirstLines: (count: number) => `Die ersten ${count} Zeilen anzeigen`,
 		showLastLines: (count: number) => `Die letzten ${count} Zeilen anzeigen`,

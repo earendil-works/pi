@@ -1,11 +1,8 @@
-// A caller-checked write's check (target §8, §10, §11, §14): decided in the write's commit step
-// (`tx.check`), at its turn, by the access rules (`access-rules.ts`) over the caches through the step: the caller's
-// permission first (none for server code), then the write's structure (a missing or wrong target, ...), so a caller
-// the permission refuses learns nothing of the targets. Such a write's body only stages; it may read what it stages
-// (the caches, as of its turn) but refuses nothing. A write only server code or the store makes has no check: it
-// refuses in its body, which holds the store's line from its start through its commit step, so its refusal is decided
-// at its turn too. Here: the check's shape, the access rules a check reads through, and the permissions the store's
-// writes ask.
+// A caller-checked write's check: its shape, the access rules it reads through, and the permissions the writes ask.
+// Decided in the write's commit step (`tx.check`), at its turn: the caller's permission first, then the write's
+// structure, so a caller the permission refuses learns nothing of the targets. Such a write's body only stages and
+// refuses nothing. A write only server code or the store makes has no check: it refuses in its body, which holds the
+// store's line from its start through its commit step, so its refusal is decided at its turn too.
 
 import {
 	type CheckRead,
@@ -23,13 +20,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { AccessRules, type Asks, stepAccess, stepRoles } from "./access-rules.ts";
 import { type Caches, readsOf } from "./caches.ts";
+import type { RegisteredKind } from "./contract.server.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
-import type { KindInfo } from "./kind.ts";
 import { type KindsOver, kindsLookupOf } from "./lookup.ts";
 import { catalogOf, type MakeCatalog } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { offers } from "./picker.ts";
+import type { PolicyNow } from "./policy.ts";
 import { admin } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
@@ -77,9 +75,10 @@ export function permitted(
 	return caller === undefined || caller.kind === "server" ? undefined : permission(caller);
 }
 
-/** What checks read besides the caches: the registries now, and the store's live context. */
+/** What checks read besides the caches: the registries and the installed policy now, and the store's live context. */
 export type CheckSources = {
-	readonly kinds: () => ReadonlyMap<KindName, TableItem<KindInfo>>;
+	readonly kinds: () => ReadonlyMap<KindName, TableItem<RegisteredKind>>;
+	readonly policy: () => PolicyNow;
 	readonly workspaceKinds: () => ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
 	readonly interfaces: () => OwnerHistories;
 	readonly context: () => Ctx<P4Principal>;
@@ -91,7 +90,12 @@ export class Checks {
 	readonly #s: CheckSources;
 	/** The kinds and the Make catalog a check reads, built again when a registry's value changed. */
 	#kinds:
-		| { readonly inputs: readonly unknown[]; readonly kinds: KindsOver; readonly catalog: MakeCatalog }
+		| {
+				readonly inputs: readonly unknown[];
+				readonly kinds: KindsOver;
+				readonly policy: PolicyNow;
+				readonly catalog: MakeCatalog;
+		  }
 		| undefined;
 
 	constructor(c: Caches, sources: CheckSources) {
@@ -117,6 +121,7 @@ export class Checks {
 		return new AccessRules({
 			reads,
 			kinds: () => kinds,
+			policy: () => now.policy,
 			catalog: () => now.catalog,
 			accessOf: stepAccess(reads, kinds),
 			memo: stepRoles(),
@@ -124,15 +129,19 @@ export class Checks {
 		});
 	}
 
-	/** The registries' kinds and catalog now (a step check's: the registries' current values). */
+	/**
+	 * The registries' kinds, the installed policy and the catalog now (a step check's: their current values), built
+	 * again when one of them changed (the policy by the snapshot's identity).
+	 */
 	#kindsNow() {
-		const inputs = [this.#s.kinds(), this.#s.workspaceKinds(), this.#s.interfaces()] as const;
+		const inputs = [this.#s.kinds(), this.#s.workspaceKinds(), this.#s.interfaces(), this.#s.policy()] as const;
 		const known = this.#kinds;
 		if (known === undefined || inputs.some((value, i) => value !== known.inputs[i])) {
 			this.#kinds = {
 				inputs,
-				kinds: kindsLookupOf(inputs[0], inputs[2]),
-				catalog: catalogOf(inputs[0], inputs[1]),
+				kinds: kindsLookupOf(inputs[0], inputs[2], inputs[3]),
+				policy: inputs[3],
+				catalog: catalogOf(inputs[0], inputs[1], inputs[3]),
 			};
 		}
 		return this.#kinds!;
@@ -220,8 +229,8 @@ export function letInCheck(workspace: WorkspaceId, thing: ThingOrWorkspaceId, ca
 }
 
 /**
- * `caller` holds `Workspace` tick `tick` in `workspace` (Move, Rename, Hide, Share: their rung there reaches it), at the
- * write's turn; refused with `notGiven`.
+ * `caller` holds `Workspace` tick `tick` in `workspace` (Move, Rename, Hide, Share: their rung there reaches it), at
+ * the write's turn; refused with `notGiven`.
  */
 export function tickCheck(workspace: WorkspaceId, tick: string, caller: Caller): Permission {
 	return {
@@ -231,9 +240,9 @@ export function tickCheck(workspace: WorkspaceId, tick: string, caller: Caller):
 }
 
 /**
- * Share's check for a row or an invite (target §10, §11), at the write's turn: Share (Admin) in `workspace`, and for one
- * on `thing` the thing available there and the caller Admin on it as seen from there (rule (c): Admin where it lives,
- * or by a row on it), so nobody hands out more on a thing than they hold. Refused with `notGiven`.
+ * Share's check for a row or an invite (target §10, §11), at the write's turn: Share (Admin) in `workspace`, and for
+ * one on `thing` the thing available there and the caller Admin on it as seen from there (rule (c): Admin where it
+ * lives, or by a row on it), so nobody hands out more on a thing than they hold. Refused with `notGiven`.
  */
 export function shareCheck(
 	{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing?: ThingId },
@@ -253,7 +262,9 @@ export function shareCheck(
 	};
 }
 
-/** Move in `parent` and in `to` for `caller`, at the write's turn (moving a workspace right below `parent`, target §8). */
+/**
+ * Move in `parent` and in `to` for `caller`, at the write's turn (moving a workspace right below `parent`, target §8).
+ */
 export function moveWorkspaceCheck(
 	{ parent, to }: { readonly parent: WorkspaceId; readonly to: WorkspaceId },
 	caller: Caller,

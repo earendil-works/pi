@@ -1,20 +1,15 @@
-// The environments plugin's contract for server code (`@earendil-works/p4/v1/server/environments`). The machine rule
-// (target §14), for server code of any plugin: the one place that says who may use a machine. A person needs Use on it,
-// an agent Work, the server (trusted code) always may. The caller's answer on the machine comes from the things layer
-// (`givesTo`, `Things.answerOf`), which lists every tick the given ones give (things-decisions 193), so a person let in
-// only by a kind's own tick (an SSH host's Edit) sees the machine but may not use it (`machineAnswer` reads that answer
-// as the rule does: none for a thing that is no machine). A session's start location and `requires`, a move, the
-// machine picker (`Machines`) and later Files and Terminals ask it. And a machine's connection on the server (target
-// §7, §19): each machine kind's server facet contributes its connector to `MachineHosts` (keyed by kind, `hosts.ts`);
-// the keeper (`keeper.ts`) keeps one connection per machine, made through its kind's connector, shared by every caller
-// and closed only by the keeper: on `machineGone` (every machine kind's `deleted` calls it), on `reconnectMachine` (a
-// kind's data changed: an SSH host's new address), when its kind's connector changes, and at the keeper's end. Server
-// code reaches a machine's host through the keeper's registry (`MachineConnections`, `reachMachine`), and a machine
-// kind's `status` is the keeper's (`machineStatus`); a machine's home folder (`MachineHost.home`) through it too, or
-// through `machineHome` from code that has only a `ctx`. A connection never enters the machine interface: a remote
-// reference carries data, not handles.
+// The environments plugin's contract for server code (`@earendil-works/p4/v1/server/environments`, target §7, §14).
+// The machine rule is the one place that says who may use a machine: a person needs Use, an agent Work, the server
+// (trusted code) always may. The caller's answer lists every tick the given ones give, so a person let in only by a
+// kind's own tick (an SSH host's Edit) sees the machine but may not use it.
+//
+// The keeper keeps one connection per machine, shared by every caller and closed only by the keeper. A machine's HTTP
+// requests leave from it through the same host (`MachineHost.fetch`). A connection never enters the machine interface:
+// a remote reference carries data, not handles.
 
 import {
+	appendedPath,
+	BACKGROUND_CONTEXT,
 	type Caller,
 	type Context,
 	type Ctx,
@@ -31,6 +26,7 @@ import {
 	type ThingId,
 	type Watchable,
 	type WorkspaceId,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type {
 	AttachTerminalOptions,
@@ -40,7 +36,7 @@ import type {
 	TerminalOptions,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
+import { type MachineFetch, type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
@@ -117,7 +113,7 @@ export type MachineHost = {
 	readonly env: ExecutionEnv;
 	/**
 	 * The folder `~` names on the machine, a full path: the home of the account its connection runs as, as its kind's
-	 * connector knows it (This device's: the server option `home`). A new session works there unless it names another.
+	 * connector knows it (This device's: the server option `home`).
 	 */
 	readonly home: FolderPath;
 	/**
@@ -127,6 +123,17 @@ export type MachineHost = {
 	readonly hidden: readonly string[];
 	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
 	readonly platform: MachinePlatform;
+	/**
+	 * The machine's uploads folder, a full path (one folder per session below it, made when needed): Pi's uploads folder
+	 * where the machine's system puts it (pi-env's `envPathsOn` for This device, `remoteUploadsDir` from its daemon's
+	 * `hello` elsewhere).
+	 */
+	readonly uploads: string;
+	/**
+	 * HTTP requests leaving from the machine (`MachineFetch`): This device's plain fetch; through pi-env's `http` mode
+	 * on its connection elsewhere (pi-env's `connectionFetch`). Bound to the connection: a dropped one refuses them.
+	 */
+	readonly fetch: MachineFetch;
 	/**
 	 * The machine's kept terminals, through its pi-env connection (`keptTerminals`); absent where it has none (This
 	 * device on Node without a daemon). A kept terminal's program outlives the connection that started it.
@@ -157,6 +164,15 @@ export type KeptTerminals = {
 /** A machine's operating system family: POSIX (macOS, Linux, Android: `/bin/sh`, `/` paths) or Windows. */
 export type MachinePlatform = "posix" | "windows";
 
+/**
+ * The folder a machine's scratch folders go in (`machineScratch`), a full path in its spelling: `scratch` beside its
+ * uploads folder (`MachineHost.uploads`), in Pi's data family folder where the machine's system puts it.
+ */
+export function scratchRootOf(host: Pick<MachineHost, "uploads">): string {
+	// The uploads folder is a full path in its machine's spelling, so it has rules to join by.
+	return appendedPath(host.uploads, "../scratch")!;
+}
+
 /** A machine's open connection as its kind's connector made it: the host callers use, and its end. */
 export type MachineConnection = {
 	readonly host: MachineHost;
@@ -177,8 +193,8 @@ export type MachineConnector = {
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
 export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
 	"hosts",
-	// 2: a connector's host has `home`.
-	{ version: 2 },
+	// A connector's host has `home`, `fetch` and `uploads`.
+	{ version: 4 },
 );
 
 /** The keeper's side for server code: a machine's kept host, and its status as the keeper last saw it. */
@@ -196,8 +212,8 @@ export type MachineKeep = {
 
 /** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
 export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
-	// 2: a reached host has `home`.
-	version: 2,
+	// A reached host has `home`, `fetch` and `uploads`.
+	version: 4,
 });
 
 /**
@@ -222,6 +238,26 @@ export async function reachMachine(
 }
 
 /**
+ * A fetch whose requests leave from machine `machine` as the server reaches it in `workspace` through the keeper (`keep`
+ * answering `MachineConnections`' value now), reached again at each request (a host is valid only until its connection
+ * is dropped): a request is refused when the machine isn't there; a request's own `signal` ends its reach too.
+ */
+export function machineFetch(
+	things: Reference<typeof Things>,
+	keep: () => MachineKeep,
+	workspace: WorkspaceId,
+	machine: ThingId,
+): MachineFetch {
+	return async (input, init) => {
+		const signal = init?.signal ?? undefined;
+		const context = signal ? withAbortSignal(signal, BACKGROUND_CONTEXT) : BACKGROUND_CONTEXT;
+		const host = await reachMachine(things, keep(), workspace, machine, context);
+		if (host === undefined) throw new Error(`environments: machine ${machine} can't be reached here`);
+		return host.fetch(input, init);
+	};
+}
+
+/**
  * Machine `machine`'s status as the keeper last saw it, live: what a machine kind's `implement` answers as `status`.
  * `self` is the kind's object's.
  */
@@ -243,6 +279,41 @@ export async function machineHome(
 	ctx: Ctx<P4Principal>,
 ): Promise<FolderPath | null> {
 	return (await ctx.get(MachineKeeper, {})).home({ workspace, machine }, ctx);
+}
+
+/**
+ * A new scratch folder named `name` on machine `machine` as the server reaches it in `workspace`: made empty in the
+ * machine's scratch root (`scratchRootOf`), its parents with it, and answered placed; one already there is
+ * taken as it is (a retried make). `null` when the machine isn't there, is no machine, or its kind has no connector;
+ * a failed connect or a folder that can't be made rejects. For server code that has only a `ctx` (a workspace kind's
+ * `making`).
+ */
+export async function machineScratch(
+	workspace: WorkspaceId,
+	machine: MachineId,
+	name: string,
+	ctx: Ctx<P4Principal>,
+): Promise<FolderPath | null> {
+	return (await ctx.get(MachineKeeper, {})).scratch({ workspace, machine, name }, ctx);
+}
+
+/**
+ * `location` as typed (the harness's `LocationInput`) placed on its machine as the server reaches it in `workspace`:
+ * its folder the machine's spelling (`placedFolder` on that machine), the one `Location` a writer stores; refused in
+ * words when the machine isn't there or can't be reached, when the folder is missing, or when it is no folder. For
+ * server code that has only a `ctx`; code with a machine's host calls `placedFolder(host.env, …)`. `context` (`ctx` by
+ * default) is what the placement waits under: a caller's own cancellable one ends it early.
+ */
+export async function placedLocation(
+	workspace: WorkspaceId,
+	{ machine, folder }: { readonly machine: MachineId; readonly folder: string },
+	ctx: Ctx<P4Principal>,
+	context: Context = ctx,
+): Promise<{ machine: MachineId; folder: FolderPath }> {
+	return {
+		machine,
+		folder: await (await ctx.get(MachineKeeper, {})).place({ workspace, machine, path: folder }, context),
+	};
 }
 
 /**

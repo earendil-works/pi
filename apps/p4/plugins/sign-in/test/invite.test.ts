@@ -86,10 +86,19 @@ describe("the invite link's page", () => {
 		assert.ok(html.includes("Bearer "));
 	});
 
-	it("has the name form and links the page's stylesheets and its own, served beside it", async () => {
+	it("is served with the token in its path too, which the page reads when there is no fragment", async () => {
+		const page = await w.fetch(request(`${INVITE_PATH}inv1.s3cret`));
+		assert.equal(page.status, 200);
+		const html = await page.text();
+		assert.ok(
+			html.includes(`location.hash.slice(1) || location.pathname.slice(${JSON.stringify(INVITE_PATH)}.length)`),
+		);
+	});
+
+	it("has the name form and links the page's stylesheets under its address and its own, served beside it", async () => {
 		const html = await (await w.fetch(request(INVITE_PATH))).text();
 		assert.ok(html.includes("<form id=join hidden>") && html.includes("Your name"));
-		for (const href of ["/tokens.css", "/fonts/elanor/niphra-sans.css", "link.css"]) {
+		for (const href of [`${INVITE_PATH}tokens.css`, `${INVITE_PATH}fonts/elanor/niphra-sans.css`, "link.css"]) {
 			assert.ok(html.includes(`<link rel="stylesheet" href="${href}">`), href);
 		}
 		const sheet = await w.fetch(request(`${INVITE_PATH}link.css`));

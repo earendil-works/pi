@@ -1,0 +1,104 @@
+// Global → Radius (`account-settings.tsx`) on page stand-ins, for whom it is read only: an Admin who is no owner is
+// told that only the owner signs in, and sees the machines (one in Pi, one deleted there) and the switches, offering
+// none of them; seen from Team, a place below Pi, the things plugin's Settings face draws it read only for the owner
+// too (the sign-in, the machines, the switches; no sign-out, sign-in, owner's note, Add a machine or Add to Pi), and
+// "Edit where it lives" links to it in Pi. The owner's sign-in and sign-out, the switches, the machines and
+// the linked provider on the real server: `web.test.ts` (ERNDL-1768).
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, standInRows } from "@earendil-works/p4/v1/testing/page";
+import { Settings } from "@earendil-works/p4/v1/web";
+import { waitFor } from "@testing-library/dom";
+import type { RadiusMachineRow } from "../contract.ts";
+import { AccountPart, account, accountPage, pi, Rows, readOnly, team } from "./account-stand-ins.tsx";
+
+/** Machine `name` of the listing at Radius, `inPi` as the sync left it. */
+const machine = (n: number, name: string, inPi: RadiusMachineRow["inPi"]): RadiusMachineRow => ({
+	server: `00000000-0000-0000-0000-00000000000${n}`,
+	name,
+	status: "online",
+	lastSeenAt: "2026-12-13T10:00:00Z",
+	inPi,
+});
+const KEPT = machine(1, "Build box", "made");
+const DELETED = machine(2, "Old laptop", "deleted");
+
+/** The switches the owner alone turns. */
+const SWITCHES = ["[data-radius-models]", "[data-radius-tools]", "[data-radius-sync]"];
+
+/** Waits until both machines show as the sync left them in Pi. */
+function bothMachines(): Promise<void> {
+	return waitFor(() => {
+		for (const [row, inPi] of [
+			[KEPT, "made"],
+			[DELETED, "deleted"],
+		] as const)
+			assert.ok(
+				document.querySelector(`[data-radius-machine="${row.server}"] [data-radius-in-pi="${inPi}"]`) !== null,
+				`${row.name} ${inPi}`,
+			);
+	});
+}
+
+describe("Global → Radius, read only", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("tells an Admin who is no owner that only the owner signs in", async () => {
+		page = await accountPage({ owner: false, account: { status: "signedOut" } });
+		page.render(<AccountPart />);
+		await waitFor(() => assert.ok(document.querySelector("[data-radius-owner-only]") !== null, "only the owner"));
+		assert.ok(document.querySelector("[data-providers-start]") === null, "no sign-in");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows an Admin who is no owner the machines and the switches, offering none of them", async () => {
+		page = await accountPage({ owner: false, machines: standInRows("machines", Rows, [KEPT, DELETED]) });
+		page.render(<AccountPart />);
+		await bothMachines();
+		assert.ok(document.querySelector("[data-radius-add]") === null, "no Add it back");
+		assert.ok(document.querySelector("[data-radius-enroll]") === null, "no Add a machine");
+		for (const each of SWITCHES) assert.ok(readOnly(each), `${each} read only`);
+		assert.deepEqual(page.errors, []);
+	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		const look = viewport.phone ? "phone" : "desktop";
+		it(`shows the owner its state read only from a place below Pi, and opens it where it lives (${look})`, async () => {
+			page = await accountPage({ owner: true, machines: standInRows("machines", Rows, [KEPT, DELETED]) });
+			page.behavior.setViewport(viewport);
+			page.render(<Settings target={{ kind: "thing", workspace: team, thing: account }} />);
+			await waitFor(() =>
+				assert.ok(
+					document.querySelector("[data-things-thing-settings='above']:not([data-drawing])") !== null,
+					"the face from above, drawn",
+				),
+			);
+			await waitFor(() => assert.ok(document.querySelector('[data-radius-account="signedIn"]') !== null));
+			assert.equal(document.querySelector("[data-radius-signed-in]")?.textContent, "owner@example.com (Example)");
+			assert.match(document.querySelector("[data-radius-account]")?.textContent ?? "", /https:\/\/radius\.example/);
+			await bothMachines();
+			for (const each of SWITCHES) assert.ok(readOnly(each), `${each} read only`);
+			for (const absent of [
+				"[data-radius-sign-out]",
+				"[data-providers-start]",
+				"[data-radius-owner-only]",
+				"[data-radius-enroll]",
+				"[data-radius-add]",
+			])
+				assert.ok(document.querySelector(absent) === null, `no ${absent}`);
+			// A link: the base's one listener takes its click as one history step (`test/follow-links.test.ts`).
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector("[data-things-where-it-lives]")?.getAttribute("href"),
+					`/at/w/${pi}/t/${account}/settings`,
+					"Edit where it lives opens it in Pi",
+				),
+			);
+			assert.deepEqual(page.errors, []);
+		});
+	}
+});

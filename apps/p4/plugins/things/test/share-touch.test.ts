@@ -72,6 +72,8 @@ describe("Share's phone targets (Opus M2)", { skip: BROWSER_SKIP }, () => {
 			const sheet = `[data-things-link-sheet="${invite}"]`;
 			await press(w, `[data-things-link="${invite}"]`);
 			await w.page.browser.settled(sheet);
+			// The link's uses can arrive after the sheet itself settles.
+			await w.shows(`${sheet} [data-things-link-person]`);
 			await measure(`${sheet} [data-things-link-person]`, `${sheet} [data-things-link-revoke]`);
 			await w.page.browser.escape();
 			await w.page.browser.wait(`document.querySelector(${JSON.stringify(sheet)}) === null`);

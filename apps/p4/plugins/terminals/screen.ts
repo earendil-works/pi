@@ -1,8 +1,10 @@
-// A terminal's screen in the DOM: its rows (`row-drawing.ts`), the cursor, and a scrollbar while the rows shown are up
-// in the scrollback; the cell's size measured in the screen's font, the screen's size in cells, and which cells hold
-// text (a long press there is the browser's selection, elsewhere the field's Paste menu).
+// A terminal's screen in the DOM: its rows, the cursor, and a scrollbar while the rows shown are up in the scrollback.
+// It knows which cells hold text: a long press there is the browser's selection, elsewhere the field's Paste menu.
+// A row libghostty reports changed is drawn again only when its cells differ from what it shows: programs that repaint
+// their whole screen at each key (or scroll it by a line) rewrite rows with what they held, and rebuilding a row's
+// boxes, then laying them out and painting them, is most of a frame's cost.
 
-import type { Frame, VtTerminal } from "./ghostty.ts";
+import type { Cell, Frame, VtTerminal } from "./ghostty.ts";
 import { drawRow } from "./row-drawing.ts";
 import styles from "./terminal.module.css";
 
@@ -21,6 +23,9 @@ export class Screen {
 	readonly #cursor: HTMLElement;
 	readonly #scrollbar: HTMLElement;
 	#cell: CellSize = { width: 8, height: 16 };
+	/** The cells each row shows, by row, at `#drawnWidth` pixels a cell (boxes beyond ASCII take that width). */
+	#drawn: (readonly Cell[])[] = [];
+	#drawnWidth = 0;
 
 	constructor(content: HTMLElement) {
 		this.#content = content;
@@ -66,12 +71,21 @@ export class Screen {
 			rows.append(row);
 		}
 		while (rows.children.length > frame.rows) rows.lastElementChild?.remove();
+		this.#drawn.length = Math.min(this.#drawn.length, frame.rows);
+		if (this.#drawnWidth !== this.#cell.width) {
+			this.#drawn = [];
+			this.#drawnWidth = this.#cell.width;
+		}
 		const classes = { cell: styles.cell, block: `${styles.cell} ${styles.block}` };
 		for (const { y, cells, wrapped } of frame.changed) {
 			// Rows are only ever this screen's divs (made above).
 			const row = rows.children[y] as HTMLElement | undefined;
 			if (row === undefined) continue;
-			drawRow(row, cells, this.#cell.width, classes);
+			const shown = this.#drawn[y];
+			if (shown === undefined || !sameCells(shown, cells)) {
+				drawRow(row, cells, this.#cell.width, classes);
+				this.#drawn[y] = cells;
+			}
 			// Copying joins a soft-wrapped row with the next (`selection-hold.ts`).
 			row.toggleAttribute("data-wrapped", wrapped);
 		}
@@ -82,6 +96,7 @@ export class Screen {
 	/** Empties the screen (no terminal shown). */
 	clear(): void {
 		this.#rows.replaceChildren();
+		this.#drawn = [];
 		this.#cursor.hidden = true;
 		this.#scrollbar.hidden = true;
 	}
@@ -129,6 +144,18 @@ export class Screen {
 		this.#scrollbar.style.top = `${(offset / total) * 100}%`;
 		this.#scrollbar.style.height = `${Math.max((length / total) * 100, 4)}%`;
 	}
+}
+
+/** Whether two rows of cells draw alike. */
+function sameCells(a: readonly Cell[], b: readonly Cell[]): boolean {
+	if (a.length !== b.length) return false;
+	for (let i = 0; i < a.length; i++) {
+		const x = a[i]!;
+		const y = b[i]!;
+		if (x.text !== y.text || x.width !== y.width || x.fg !== y.fg || x.bg !== y.bg || x.flags !== y.flags)
+			return false;
+	}
+	return true;
 }
 
 /** The cell's size in `element`'s font: a run of 100 characters' width, the line's height. */

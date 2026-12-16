@@ -1,13 +1,13 @@
-// The sign-in providers (`SignInProviders`): one value per provider (its name, title and routes), composed
-// by name (a second of one name is reported, the first by plugin name kept), and their routes served under
-// `/_p4/sign-in/<name>/`, public (whoever signs in is no one yet), read from the registry at each request: a provider's
-// routes come and go with it; a name no provider contributes gets 404. A removed provider's sign-ins stay until
-// revoked. A provider's routes are `GET` and `POST` ones.
+// The sign-in providers' registry (`SignInProviders`) and their routes, served under `/_p4/sign-in/<name>/`, with the
+// relays' sign-in routes (`RelayedIdentities`, `relayed.ts`) first. The routes are public (whoever signs in is no one
+// yet) and read from the registries at each request, so a provider's routes come and go with it. A removed provider's
+// sign-ins stay until revoked.
 
 import { contribute, type FacetHost, keyedEntries, type P4Principal } from "@earendil-works/p4/v1";
 import { Http, type HttpRoute } from "@earendil-works/p4/v1/server";
-import { SIGN_IN_PREFIX, SignInProviders } from "./contract.server.ts";
+import { RelayedIdentities, SIGN_IN_PREFIX, SignInProviders } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
+import { relayedRoute } from "./relayed.ts";
 
 /** The methods a provider's routes may answer. */
 const METHODS = ["GET", "POST"] as const;
@@ -22,15 +22,17 @@ export function serveProviders(host: FacetHost<P4Principal>): void {
 	});
 	contribute(host, signInPlugin.id("routes"), (self) => {
 		const providers = self.registry(SignInProviders);
-		// One route per method under the prefix, dispatched at each request to the provider registered now: a
-		// provider's routes come and go with it, and a name no provider contributes gets 404.
+		const relays = self.registry(RelayedIdentities);
+		// One route per method under the prefix, dispatched at each request to the relay or provider registered now: a
+		// provider's routes come and go with it, and a name none contributes gets 404.
 		const dispatch =
 			(method: string): HttpRoute =>
 			(request, ctx) => {
 				const rest = request.params["*"] ?? "";
 				const slash = rest.indexOf("/");
 				const name = slash === -1 ? rest : rest.slice(0, slash);
-				const route = providers.value.get(name)?.routes[`${method} /${slash === -1 ? "" : rest.slice(slash + 1)}`];
+				const key = `${method} /${slash === -1 ? "" : rest.slice(slash + 1)}`;
+				const route = relayedRoute(relays.value, name, key) ?? providers.value.get(name)?.routes[key];
 				return route === undefined ? Promise.resolve({ kind: "error", status: 404 }) : route(request, ctx);
 			};
 		self.contribute(Http, {

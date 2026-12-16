@@ -1,25 +1,25 @@
 // The app's frame (`app-frame.tsx`, Astra's round-1 cases): the phone's drawer opens at the left edge; widening the
 // viewport with it open closes it through its sheet, so no invisible sheet keeps a history entry; a swipe opening it
 // takes the focus from the composer behind (a phone's caret handle would float over the drawer); the desktop's sidebar
-// resizes by its border, its width kept in the browser. The app places the chrome's items in the window's title bar
-// itself (`frame: "own"`): on a desktop leading the bar the switcher, the chrome's statuses (the owner's Plugins chip
-// while something changed, the connection only while not connected) and the collapse control, then the session's title
-// and buttons; on a phone ☰ first, the switcher at the drawer's head and the statuses at the end of the bar; none of
-// the chrome's own items over the app, a phone's buttons touch targets; in an app's window that row lies in the
-// titlebar area, beside the window's controls, and the phone's drawer starts its content below them.
-// The desktop's sidebar collapses to a rail and opens again by one control that keeps the focus, without moving or a
-// history step; the choice is kept per person on the device; the title bar stays as it was, the collapsed rail keeps
-// the account and Pi's ⚙ reachable and named in tooltips (the things switch left out), the list hidden with its scroll position and folds kept, the
-// start screen's composer in place; the phone keeps its drawer.
+// resizes by its border, its width kept in the browser. The window's title bar holds the chrome's end items (the
+// owner's Plugins chip while something changed, the connection only while not connected, the account) and of the app
+// only ☰ on a phone, a touch target opening the drawer, whose head holds the command menu's button alone; a desktop's bar
+// holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
+// the phone's drawer starts its content below them.
+// The desktop's sidebar collapses to a rail and opens again by one control in the rail's foot that keeps the focus;
+// the choice is kept per person on the device; the collapsed rail keeps Pi's ⚙ over its expand control, the control
+// staying where it was, ⚙ named in a tooltip (the things switch left out), the list hidden with its scroll position and folds kept, the start screen's
+// composer in place; the phone keeps its drawer. No history step as it collapses and opens, the control's place in the
+// foot, and the owner's Plugins chip at the bar's end, are page stand-ins' (`app-frame.stand-ins.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
-import { historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
+import { pathTo } from "../../../test/page-tools.ts";
+import { pluginFile } from "../../../test/support.ts";
 import { setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 import { frames } from "../../../test/transcript-page.ts";
 
@@ -30,15 +30,18 @@ const shown = (selector: string) =>
 /** A page expression: whether nothing matches `selector`. */
 const none = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) === null`;
 
-/** The window's title bar; the session's buttons in it, its title, and where the session works (`SessionLocation`). */
+/**
+ * The window's title bar; its end (the chrome's items); the page's items (the app's: ☰ on a phone); where the session
+ * works (`SessionLocation`), which is the composer's, never the bar's.
+ */
 const BAR = "[data-title-bar]";
-const HEADER = "[data-coding-session-header]";
-const TITLE = `${BAR} [data-title-bar-title]`;
-const LOCATION = `${TITLE} [data-sessions-location]`;
+const END = `${BAR} [data-title-bar-slot="end"]`;
+const ITEMS = `${BAR} [data-title-bar-slot="items"]`;
+const LOCATION = `${BAR} [data-sessions-location]`;
 
-/** The sidebar, its collapse control (in the title bar), its list and the list's scroller; the main area beside it. */
+/** The sidebar, its collapse control (in the rail's foot), its list and the list's scroller; the main area beside it. */
 const SIDEBAR = "[data-coding-sidebar]";
-const COLLAPSE = `${BAR} [data-coding-rail-collapse]`;
+const COLLAPSE = `${SIDEBAR} [data-coding-rail-foot] [data-coding-rail-collapse]`;
 const RAIL = `${SIDEBAR} [data-coding-rail]`;
 const SCROLL = `${SIDEBAR} [data-coding-rail-scroll]`;
 const MAIN = "[data-coding-app] > main";
@@ -48,7 +51,7 @@ const CONTROL = `["aria-label", "aria-expanded", "aria-pressed"].map(name => doc
 
 /** A page expression: the focused element's test hook among the collapsed rail's controls, else its tag. */
 const FOCUSED =
-	"(() => { const e = document.activeElement; for (const a of ['data-switcher-pi', 'data-switcher', 'data-coding-rail-collapse', 'data-account-menu', 'data-coding-pi-settings']) if (e?.hasAttribute(a)) return a; return e?.tagName ?? null; })()";
+	"(() => { const e = document.activeElement; for (const a of ['data-coding-rail-collapse', 'data-coding-pi-settings']) if (e?.hasAttribute(a)) return a; return e?.tagName ?? null; })()";
 
 /** A page expression: whether a tooltip naming a compact control shows `name`. */
 const tip = (name: string) =>
@@ -84,9 +87,6 @@ async function backTab(browser: Browser): Promise<void> {
 			modifiers: 8,
 		});
 }
-
-/** A user plugin's web facet that builds. */
-const WEB_OK = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
 
 describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 	it("opens the drawer at the left edge (phone)", async () => {
@@ -277,72 +277,61 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("keeps the title bar as it was, the account and Pi's ⚙ in the collapsed rail, each named in a tooltip, no things switch (desktop)", async () => {
+	it("keeps Pi's ⚙ over its expand control in the collapsed rail, the control where it was, ⚙ named in a tooltip, no things switch, no account (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			await openSession(w);
-			await browser.wait(shown(`${SIDEBAR} [data-account-menu]`));
-			// The bar's π, switcher and control where the expanded sidebar has them; the rail's names as it shows them.
-			const head = ["[data-switcher-pi]", "[data-switcher]", "[data-coding-rail-collapse]"];
-			const boxes = async () => Promise.all(head.map((selector) => browser.box(`${BAR} ${selector}`)));
-			const before = await boxes();
-			const app = await browser.text(`${BAR} [data-switcher]`);
-			const person = await browser.evaluate<string>(
-				`document.querySelector("${SIDEBAR} [data-account-menu] [data-person-initial]").nextElementSibling.textContent`,
-			);
 			const gear = await browser.evaluate<string>(
 				`document.querySelector("${SIDEBAR} [data-coding-pi-settings]").getAttribute("aria-label")`,
 			);
+			const open = await browser.box(COLLAPSE);
 			await collapse(browser);
-			assert.deepEqual(await boxes(), before, "the title bar's π, switcher and control stay as they were");
-			assert.equal(await browser.text(`${BAR} [data-switcher]`), app, "the switcher names the app");
-			assert.deepEqual(
-				await browser.evaluate(
-					`["[data-account-menu]", "[data-coding-pi-settings]"].map((s) => document.querySelector(${JSON.stringify(SIDEBAR)} + " " + s)?.getAttribute("aria-label") ?? null)`,
-				),
-				[person, gear],
-			);
+			const [control, settings] = [
+				await browser.box(COLLAPSE),
+				await browser.box(`${SIDEBAR} [data-coding-pi-settings]`),
+			];
+			assert.deepEqual([control.x, control.y], [open.x, open.y], "the control where it was");
+			assert.ok(settings.y + settings.height <= control.y, "⚙ over the expand control");
 			assert.equal(
 				await browser.evaluate(none(`${SIDEBAR} [data-coding-things-switch]`)),
 				true,
 				"no things switch in the collapsed rail: no list to fill",
 			);
-			// By the keyboard, from the account to the gear and back, each showing its name in a tooltip.
-			await browser.evaluate(`document.querySelector("${SIDEBAR} [data-account-menu]").focus()`);
-			await tab(browser);
+			assert.equal(await browser.evaluate(none(`${SIDEBAR} [data-account]`)), true, "the account is the bar's");
+			// By the keyboard, from the control up to the gear and back, the gear showing its name in a tooltip.
+			await browser.evaluate(`document.querySelector(${JSON.stringify(COLLAPSE)}).focus()`);
+			await backTab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
 			await browser.wait(tip(gear));
-			await backTab(browser);
-			assert.equal(await browser.evaluate(FOCUSED), "data-account-menu");
-			await browser.wait(tip(person));
-			// The switcher still switches apps while collapsed.
-			await browser.click(`${BAR} [data-switcher]`);
-			await browser.wait(shown('[data-switcher-popup] [data-switcher-app="pi.home.app"]'));
+			await tab(browser);
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse");
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
 		}
 	});
 
-	it("scrolls a short compact rail to its focused gear without moving the main area at large text sizes", async () => {
+	it("scrolls a short compact rail to its focused control without moving the main area at large text sizes", async () => {
 		// The rail below the title bar shorter than its foot at twice the text size.
 		const w = await codingWorld({ ...DESKTOP, height: 220 });
 		try {
 			const { browser } = w.page;
-			await w.page.open("/-/~plugins?app=pi.coding.app");
+			await w.page.open("/?app=pi.coding.app");
 			await browser.wait(shown(`${SIDEBAR} [data-coding-pi-settings]`));
 			await browser.evaluate('void (document.documentElement.style.fontSize = "200%")');
 			const width = (await browser.box(SIDEBAR)).width;
 			await collapse(browser);
-			await tab(browser);
-			await tab(browser);
+			// Up to the gear above it in the compact foot, then back down to the control at the foot's bottom.
+			await backTab(browser);
 			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
+			await tab(browser);
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse");
 			const scroll = await browser.evaluate<[number, number]>(`(() => {
 				const sidebar = document.querySelector("${SIDEBAR}");
 				return [sidebar.scrollTop, sidebar.closest("main").scrollTop];
 			})()`);
-			assert.equal(scroll[1], 0, "focusing the gear does not scroll the page's main area");
+			assert.equal(scroll[1], 0, "focusing the control does not scroll the page's main area");
 			assert.ok(scroll[0] > 0, "only the compact rail scrolls");
 			await browser.click(`${SIDEBAR} [data-coding-pi-settings]`);
 			await browser.wait(shown('[data-coding-pi-settings="on"]'));
@@ -396,7 +385,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shown(COLLAPSE));
 			await collapse(browser);
 			await browser.reload();
-			await browser.wait(shown("[data-coding-session-header]"));
+			await browser.wait(shown("[data-coding-session] [data-composer]"));
 			await browser.wait(shown(COLLAPSE));
 			assert.equal(
 				await browser.evaluate(`document.querySelector(${JSON.stringify(COLLAPSE)}).getAttribute("aria-expanded")`),
@@ -432,22 +421,22 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("keeps the chrome's statuses leading the title bar, expanded or collapsed (desktop)", async () => {
+	it("keeps the chrome's statuses at the title bar's end, expanded or collapsed (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser, server } = w.page;
 			// A plugin whose web facet fails to build: the owner's chip says so from the page's start.
 			await mkdir(server.userRoot, { recursive: true });
-			await writeFile(join(server.userRoot, "probe.web.tsx"), "export const broken = ;\n");
+			await writeFile(await pluginFile(server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
 			await server.apply(context);
 			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-			const chip = `${BAR} [data-coding-rail-head] [data-plugins-chip]`;
+			const chip = `${END} [data-plugins-chip]`;
 			await browser.wait(shown(chip));
 			await collapse(browser);
 			await browser.wait(shown(chip));
-			assert.equal(await browser.evaluate(none(`${HEADER} [data-plugins-chip]`)), true);
+			assert.equal(await browser.evaluate(none(`${ITEMS} [data-plugins-chip]`)), true);
 			assert.equal(await browser.evaluate(none(`${SIDEBAR} [data-plugins-chip]`)), true);
-			// The start screen, which has no title or buttons of its own on a desktop: the same.
+			// The start screen: the same.
 			await w.page.open("/?app=pi.coding.app");
 			await browser.wait(shown("[data-coding-start-composer]"));
 			await browser.wait(shown(chip));
@@ -501,97 +490,76 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
-
-	it("moves no history as it collapses and opens: neither is a step (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
-		try {
-			const { browser } = w.page;
-			await recordHistory(w.page);
-			await openSession(w);
-			const before = [await browser.evaluate<string>("location.href"), (await historyMoves(w.page)).length];
-			await collapse(browser);
-			await browser.click(COLLAPSE);
-			await browser.wait(shown(RAIL));
-			assert.deepEqual(
-				[await browser.evaluate<string>("location.href"), (await historyMoves(w.page)).length],
-				before,
-			);
-			assert.deepEqual(browser.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
 });
 
-describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
-	it("aligns New with a session's mark and label (desktop)", async () => {
+describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
+	it("starts a root session's name at New's plus, and a project's rows under its name (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			await openSession(w);
-			const row = `[data-coding-row="${w.loose}"]`;
-			await browser.wait(shown(`${row} svg`));
-			// These filled SVGs have different amounts of empty space in their viewBoxes. Measure their paths in page
-			// coordinates, not the matching buttons (or SVG boxes), which would pass even with the glyphs misaligned.
-			type Columns = readonly [marker: number, label: number];
-			const [session, ...rows] = await browser.evaluate<[Columns, Columns]>(`(() => {
+			const loose = `[data-coding-row="${w.loose}"] [data-coding-row-name]`;
+			await browser.wait(shown(loose));
+			await browser.wait(shown(`[data-coding-row="${w.deployFix}"] [data-coding-row-name]`));
+			// A session has no lead: its name starts at its level's edge, where a place's icon (and New's "+")
+			// starts. One level in is one icon and its gap: a project's session starts under the project's name, as
+			// New's label does.
+			const [edge, plus, name, label, child] = await browser.evaluate<number[]>(`(() => {
 				const q = (s) => document.querySelector(s);
-				const ink = (control, fraction) => {
-					const svg = control.querySelector('svg'), b = svg.getBBox();
-					return new DOMPoint(b.x + b.width * fraction, b.y).matrixTransform(svg.getScreenCTM()).x;
-				};
-				const columns = (lead, label) => {
-					const text = document.createRange(); text.selectNodeContents(label);
-					return [ink(lead, 0.5), text.getBoundingClientRect().left];
-				};
-				const row = q(${JSON.stringify(row)});
-				return [columns(row, row.querySelector('[data-coding-row-name]')),
-					columns(q('[data-coding-new]'), q('[data-coding-new] span'))];
+				const left = (label) => { const text = document.createRange(); text.selectNodeContents(label); return text.getBoundingClientRect().left; };
+				return [left(q(${JSON.stringify(loose)})), q('[data-coding-new] svg').getBoundingClientRect().left,
+					left(q(${JSON.stringify(`[data-coding-row="${w.p3}"] [data-coding-row-name]`)})), left(q('[data-coding-new] span')),
+					left(q(${JSON.stringify(`[data-coding-row="${w.deployFix}"] [data-coding-row-name]`)}))];
 			})()`);
-			for (const columns of rows) {
-				for (const i of [0, 1] as const) {
-					assert.ok(Math.abs(columns[i] - session[i]) < 0.5, `column ${i}: ${columns[i]} vs ${session[i]}`);
-				}
-			}
+			assert.ok(Math.abs(edge - plus) < 0.5, `a root session's name at ${edge}, New's "+" at ${plus}`);
+			assert.ok(Math.abs(label - name) < 0.5, `New's label at ${label}, the project's name at ${name}`);
+			assert.ok(Math.abs(child - name) < 0.5, `the project's session at ${child}, its name at ${name}`);
+			// The Archive empty: its note where an archived row's name would start, under "Archive".
+			await browser.click("[data-coding-archive-fold]");
+			await browser.wait(shown("[data-coding-archive-note]"));
+			const [note, archive] = await browser.evaluate<number[]>(`(() => {
+				const left = (label) => { const text = document.createRange(); text.selectNodeContents(label); return text.getBoundingClientRect().left; };
+				return [left(document.querySelector("[data-coding-archive-note]")), left(document.querySelector("[data-coding-archive-name]"))];
+			})()`);
+			assert.ok(Math.abs(note - archive) < 0.5, `the note at ${note}, "Archive" at ${archive}`);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector(${JSON.stringify(`[data-coding-item="${w.loose}"]`)}).querySelector("button[data-coding-fold]")`,
+				),
+				null,
+				"a session has no fold",
+			);
 		} finally {
 			await w.close();
 		}
 	});
 
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`leads the bar with the switcher and the statuses, the session's title and buttons after them (desktop, ${colorScheme})`, async () => {
+		it(`holds no item of the app in a desktop's bar, the sidebar and the main area right below it (desktop, ${colorScheme})`, async () => {
 			const w = await codingWorld(DESKTOP, colorScheme);
 			try {
 				const { browser } = w.page;
 				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-				await browser.wait(shown(`${TITLE} h1`));
-				await browser.wait(
-					shown(`${BAR} [data-title-bar-slot="leading"] [data-coding-rail-head] [data-switcher-pi]`),
-				);
-				assert.equal(await browser.evaluate(shown(`${BAR} [data-coding-rail-head] [data-switcher]`)), true);
-				// Connected: the bar says nothing of the connection; the session's items have none of the chrome's items.
-				await browser.wait(none(`${BAR} [data-connection]`));
-				assert.equal(await browser.evaluate(none(`${HEADER} :is([data-connection], [data-plugins-chip])`)), true);
-				assert.equal(
-					await browser.evaluate(`document.querySelector("${TITLE} h1").textContent.includes("Deploy fix")`),
-					true,
-					"the bar names the session",
-				);
-				assert.equal(
+				await browser.wait(shown("[data-coding-session] [data-composer]"));
+				await browser.wait(shown(`${END} [data-account]`));
+				assert.deepEqual(
 					await browser.evaluate(
-						`document.querySelector("${HEADER}")?.closest("[data-title-bar-slot]")?.dataset.titleBarSlot`,
+						`[...document.querySelectorAll(${JSON.stringify(`${ITEMS} :is(button, a)`)})].filter((e) => e.checkVisibility()).map((e) => e.outerHTML.slice(0, 60))`,
 					),
-					"trailing",
+					[],
+					"no item of the app in the bar",
 				);
+				// Connected: the bar says nothing of the connection.
+				await browser.wait(none(`${BAR} [data-connection]`));
+				// Views are added from the area's "+", after its tabs, not from the bar.
+				await browser.wait(shown("[data-coding-area] [data-pane-tabs] [data-coding-add]"));
+				assert.equal(await browser.evaluate(none(`${BAR} [data-coding-add]`)), true, "no + in the bar");
 				// The sidebar and the main area start right below the bar.
 				const bar = await browser.box(BAR);
 				for (const below of [SIDEBAR, MAIN]) assert.equal((await browser.box(below)).y, bar.y + bar.height, below);
-				// One line: where the session works sits beside its name.
-				await browser.wait(shown(LOCATION));
-				const name = await browser.box(`${TITLE} h1`);
-				const where = await browser.box(LOCATION);
-				assert.ok(where.x >= name.x + name.width, "where the session works sits after its name");
-				assert.ok(Math.abs(where.y + where.height / 2 - (name.y + name.height / 2)) <= 4, "on the name's line");
+				// Where the session works is the composer footer's, not the bar's.
+				await browser.wait(shown("[data-composer-footer] [data-sessions-location]"));
+				assert.equal(await browser.evaluate(none(LOCATION)), true, "no location in the bar");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -600,62 +568,45 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("shows the owner's Plugins chip leading the title bar while a plugin changed (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
-		try {
-			const { browser, server } = w.page;
-			await mkdir(server.userRoot, { recursive: true });
-			await writeFile(join(server.userRoot, "probe.web.tsx"), WEB_OK);
-			await server.apply(context);
-			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-			await browser.wait(shown(`${BAR} [data-coding-rail-head] [data-switcher]`));
-			assert.equal(await browser.evaluate(none("[data-plugins-chip]")), true);
-			await writeFile(join(server.userRoot, "probe.web.tsx"), `${WEB_OK}// edited\n`);
-			await browser.wait(shown(`${BAR} [data-coding-rail-head] [data-plugins-chip]`));
-			assert.equal(await browser.evaluate(none(`${HEADER} [data-plugins-chip]`)), true);
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
-
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`leads the bar with ☰ on a phone, the switcher at the drawer's head, the statuses at the bar's end (phone, ${colorScheme})`, async () => {
+		it(`has ☰ as the phone bar's one item of the app, a touch target opening the drawer, ⌘K alone at its head (phone, ${colorScheme})`, async () => {
 			const w = await codingWorld(PHONE, colorScheme);
 			try {
 				const { browser } = w.page;
 				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-				await browser.wait(shown(`${BAR} [data-title-bar-slot="leading"] [data-coding-rail-open]`));
-				assert.equal(
-					await browser.evaluate(none(`${BAR} [data-switcher]`)),
-					true,
-					"no switcher in the phone's bar",
-				);
-				// Every button of the bar's slots a touch target, as the chrome's own (phone-bar.test.ts); the title's
-				// line (where the session works) is text.
+				await browser.wait(shown(`${ITEMS} [data-coding-rail-open]`));
 				assert.deepEqual(
 					await browser.evaluate(
-						`[...document.querySelectorAll(${JSON.stringify(`${BAR} :is([data-title-bar-slot="leading"], [data-title-bar-slot="trailing"]) button`)})].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((b) => b.getAttribute("aria-label") + ": " + Math.round(b.getBoundingClientRect().width) + "x" + Math.round(b.getBoundingClientRect().height))`,
+						`[...document.querySelectorAll(${JSON.stringify(`${ITEMS} :is(button, a):not([hidden])`)})].filter((e) => e.checkVisibility()).map((e) => e.hasAttribute("data-coding-rail-open") ? "☰" : e.outerHTML.slice(0, 60))`,
+					),
+					["☰"],
+					"☰ the bar's one item of the app",
+				);
+				// Every button of the bar a touch target, as the chrome's own (phone-bar.test.ts).
+				assert.deepEqual(
+					await browser.evaluate(
+						`[...document.querySelectorAll(${JSON.stringify(`${BAR} button:not([hidden])`)})].filter((b) => b.checkVisibility()).filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((b) => b.getAttribute("aria-label") + ": " + Math.round(b.getBoundingClientRect().width) + "x" + Math.round(b.getBoundingClientRect().height))`,
 					),
 					[],
 					"touch targets in the phone's bar",
 				);
-				// On a phone where the session works goes under its name.
-				await browser.wait(shown(LOCATION));
-				const name = await browser.box(`${TITLE} h1`);
-				assert.ok(
-					(await browser.box(LOCATION)).y >= name.y + name.height - 1,
-					"where the session works under its name",
-				);
+				// Where the session works is the composer footer's, not the bar's.
+				await browser.wait(shown("[data-composer-footer] [data-sessions-location]"));
+				assert.equal(await browser.evaluate(none(LOCATION)), true, "no location in the bar");
 				assert.equal(await browser.evaluate(none("[data-coding-sidebar]")), true);
 				await browser.click("[data-coding-rail-open]");
 				// The drawer slides in: a tap aimed while it moves lands elsewhere.
 				await browser.settled("[data-coding-drawer]");
-				await browser.wait(shown("[data-coding-drawer] [data-coding-rail-head] [data-switcher]"));
-				// The statuses are the bar's on a phone, never the drawer's.
+				await browser.wait(shown("[data-coding-drawer] [data-coding-rail-head] [data-command-menu-button]"));
+				// Its head holds the command menu's button alone; the statuses and the account are the bar's.
 				assert.equal(
-					await browser.evaluate(none("[data-coding-drawer] [data-coding-rail-head] [data-connection]")),
+					await browser.evaluate(
+						`document.querySelectorAll("[data-coding-drawer] [data-coding-rail-head] :is(button, a)").length`,
+					),
+					1,
+				);
+				assert.equal(
+					await browser.evaluate(none("[data-coding-drawer] :is([data-connection], [data-account])")),
 					true,
 				);
 				assert.deepEqual(browser.errors, []);
@@ -674,15 +625,20 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-				await browser.wait(shown(`${TITLE} h1`));
-				const first = viewport.phone ? `${BAR} [data-coding-rail-open]` : `${BAR} [data-switcher-pi]`;
+				await browser.wait(shown("[data-coding-session] [data-composer]"));
+				// Its first control: ☰ on a phone, the chrome's end items on a desktop (no item of the app).
+				const first = viewport.phone ? `${ITEMS} [data-coding-rail-open]` : END;
+				await browser.wait(shown(first));
 				for (const area of titlebarAreas(viewport.width)) {
 					const where = JSON.stringify(area);
 					await setTitlebarArea(browser, area);
 					const bar = await browser.box(BAR);
 					assert.ok((await browser.box(first)).x >= area.x, `its first control after the window's: ${where}`);
-					const gear = await browser.box(`${HEADER} [data-coding-settings-gear]`);
-					assert.ok(gear.x + gear.width <= area.x + area.width, `its last control before the window's: ${where}`);
+					const items = await browser.box(ITEMS);
+					assert.ok(
+						items.x + items.width <= area.x + area.width,
+						`its last control before the window's: ${where}`,
+					);
 					assert.equal((await browser.box("[data-coding-app]")).y, bar.y + bar.height, `the app below: ${where}`);
 				}
 				assert.deepEqual(browser.errors, []);
@@ -701,11 +657,11 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 			const area = titlebarAreas(PHONE.width)[0]!;
 			await setTitlebarArea(browser, area);
 			await browser.click("[data-coding-rail-open]");
-			await browser.wait(shown("[data-coding-drawer] [data-switcher-pi]"));
+			await browser.wait(shown("[data-coding-drawer] [data-coding-rail-head]"));
 			assert.equal((await browser.box("[data-coding-drawer]")).y, 0, "the drawer at the window's top");
 			assert.ok(
-				(await browser.box("[data-coding-drawer] [data-switcher-pi]")).y >= area.y + area.height,
-				"π below the window's controls",
+				(await browser.box("[data-coding-drawer] [data-coding-rail-head]")).y >= area.y + area.height,
+				"the drawer's head below the window's controls",
 			);
 			assert.deepEqual(browser.errors, []);
 		} finally {

@@ -1,6 +1,5 @@
-// The page in a browser too old for it (one without the Navigation API, which the page's history moves through):
-// Elanor's empty state on the canvas, as the page signed out shows itself, its words the page's messages. It renders in
-// the page's one React root without a host.
+// The page in a browser too old for it (one without the Navigation API, which the page's history moves through).
+// It renders in the page's one React root without a host.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import { messages } from "./messages.ts";

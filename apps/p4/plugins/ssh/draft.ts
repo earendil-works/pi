@@ -1,13 +1,8 @@
-// `SshDraft { workspace, machine }` on the server: a person's page's way to stage secrets for an SSH host and to run
-// Test connection, for a make in the workspace (`machine` `""`) or for one host's Settings. Admitted, live, for a person
-// who may make SSH hosts in the workspace (a make) or holds Edit on that host (never a guest let in to look); each call
-// goes to the hosts' writer (`SshAccess`) as the person's own: what they stage is theirs alone (one per use of this
-// draft, a few at a time), and `run` with its `steps` and `presented` keys is their last test while it was asked
-// through this draft (another draft's shows none here). The rows are lists over the run in memory (`RunRows`), so a
-// step's change sends that step. The tests asked through one draft start in the order they came, so the last one asked
-// is the one that runs. A test is a network probe from the server's machine, so it is checked here first: in a make,
-// the person may make SSH hosts in the workspace; in Settings, they hold Edit on the host. The writer checks the rest
-// (this machine's own setup only for owners, a saved sign-in only at its own destination).
+// `SshDraft { workspace, machine }` on the server: a person's page's way to stage secrets and run Test connection.
+// What a person stages is theirs alone. The tests asked through one draft start in the order they came, so the last
+// one asked is the one that runs. A test is a network probe from the server's machine, so it is checked here first (may
+// make SSH hosts in the workspace, or Edit on the host); the writer checks the rest (this machine's own setup only for
+// owners, a saved sign-in only at its own destination).
 import {
 	type Admission,
 	type AdmitSelf,

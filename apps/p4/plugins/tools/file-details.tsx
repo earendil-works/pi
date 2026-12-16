@@ -1,23 +1,25 @@
-// The steps of edit and write opened in the steps view (their cards' `Detail`), each as `CodeBlock`s with words of their
-// own: an edit's Changes (once done, Durable's diff of the file: line numbers, context; while it runs or once it failed,
-// the replacements it asked for), a write's Content in the file's language; a failure's error below them. Never the
-// tool's sentence of success ("Successfully replaced 1 block(s)"): the changes say it.
+// The steps of edit and write opened in the steps view (their cards' `Detail`): an edit's Changes, a write's Content.
+// Never the tool's sentence of success ("Successfully replaced 1 block(s)"): the changes say it. Inside the session's
+// file links (`FileLinks`): an edit's line numbers open its file at their lines, and plain code its paths at a line.
 
 import { useMessages } from "@earendil-works/p4/v1/web";
+import { FileLinks } from "@earendil-works/p4/v1/web/files";
 import type { ToolCall } from "@earendil-works/p4/v1/web/transcript";
 import { CodeBlock } from "./code-block.tsx";
-import { editChanges, errorText, writtenContent } from "./coding-words.ts";
+import { editChanges, errorText, targetOf, writtenContent } from "./coding-words.ts";
 import { messages } from "./messages.ts";
 
-/** edit's step: its changes, then its error. */
+/** edit's step: its changes (their numbers linking to its file's lines), then its error. */
 export function EditDetail({ call }: { readonly call: ToolCall }) {
 	const { t } = useMessages(messages);
 	const changes = editChanges(call);
 	return (
-		<>
-			{changes === undefined ? null : <CodeBlock label={t("changes")} keep="start" {...changes} />}
+		<FileLinks session={call.session}>
+			{changes === undefined ? null : (
+				<CodeBlock label={t("changes")} keep="start" file={targetOf(call)} {...changes} />
+			)}
 			<ErrorBlock call={call} />
-		</>
+		</FileLinks>
 	);
 }
 
@@ -26,10 +28,10 @@ export function WriteDetail({ call }: { readonly call: ToolCall }) {
 	const { t } = useMessages(messages);
 	const content = writtenContent(call);
 	return (
-		<>
+		<FileLinks session={call.session}>
 			{content === undefined ? null : <CodeBlock label={t("content")} keep="start" {...content} />}
 			<ErrorBlock call={call} />
-		</>
+		</FileLinks>
 	);
 }
 

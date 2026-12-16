@@ -11,10 +11,14 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { WebSocket as NodeWebSocket, WebSocketServer } from "ws";
+import { actionOverlap } from "../../../test/action-overlap.ts";
 import { AttachSocket } from "../attach-socket.ts";
 import { liveHost } from "../host.ts";
 
 const pi = ids.workspace("pi");
+
+/** The view's latest run. */
+const runOf = () => actionOverlap;
 
 /** Nothing to do with what a socket delivers here: none opens. */
 const IGNORED = () => {};
@@ -28,6 +32,7 @@ function refusing(refusal: () => Error) {
 			asked.push(ctx);
 			throw refusal();
 		},
+		runOf,
 		{ onBytes: IGNORED, onMessage: IGNORED, onOpened: IGNORED, onState: IGNORED, onRefused: (e) => refused.push(e) },
 	);
 	return { socket, asked, refused };
@@ -81,6 +86,7 @@ describe("the attach socket's loop", () => {
 				if (asked.length === 1) liveHost({ kind: "restarting" });
 				return { url: `ws://127.0.0.1:${port}/attach` };
 			},
+			runOf,
 			{
 				onBytes: IGNORED,
 				onMessage: IGNORED,

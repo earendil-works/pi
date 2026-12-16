@@ -1,14 +1,9 @@
 // `MachineTerminals { workspace, machine }` on the server: this Pi's kept terminals on one machine, for its Settings.
-// Admitted by the machine rule for a person (Use there, live), as Files is. The list is the machine's own
-// (`listTerminals` of this Pi's scope), behind a private ordered source (`KeptRows`, one per workspace and machine,
-// shared by every reader) attached only while a list reads it: one reader then reads the machine, again
-// `REFRESH_MS` after each read completes, and at once after a kill (a pass that starts after the kill, so a row it ended
-// never comes back); a detached source reads nothing. A read that fails (no live host, the machine out of reach, no
-// pi-env daemon there) fails the list with its words, never shows an empty one; the next read that succeeds heals it.
-// Each kept terminal is matched to the row holding it through its tag (`kept-tag.ts`): a session's (live while the
-// session is a workspace; its name the reader's to look up), or lost when no row holds it. A kill ends a session's
-// terminal as a forced close does (`TerminalHost.close`: program killed, then its row removed; refused while the
-// program may still run; the page asks first); a lost one only on the machine.
+// Admitted by the machine rule for a person (Use there, live), as Files is. The list sits behind a private source
+// (`KeptRows`, one per workspace and machine, shared by every reader) that reads the machine once for all readers, only
+// while a list reads it: `REFRESH_MS` after each read completes, and at once after a kill (a pass that starts after
+// the kill, so a row it ended never comes back). A read that fails fails the list with its words, never shows an empty
+// one; the next read that succeeds heals it.
 
 import {
 	type Admission,
@@ -57,7 +52,8 @@ import { terminalsPlugin } from "./plugin.ts";
  * `kill` ends one (see `kill`), then reads them again, after any read under way, while a list reads them.
  */
 const KeptRows = terminalsPlugin.local("kept-rows", {
-	version: 1,
+	// 2: a row's folder in either system's spelling (`FolderPath`: a Windows one too).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	members: { rows: MachineTerminalOrder, kill: method(obj({ kept: KeptId })) },
 });

@@ -4,10 +4,21 @@
 
 ### Added
 
+- Exported `mergeHeaders()`: one set of request headers over another, names compared case-insensitively, as `Models` merges an auth's and a request's headers
 - Added the optional `catchRedirect` member to `AuthInteraction` (types `AuthRedirectRequest`, `AuthRedirectAccepts`, `AuthRedirect`): an app can catch a browser sign-in's redirect itself, for example on its own web server, instead of the flow's loopback callback server; `Models.login` forwards it. The Radius browser sign-in uses it, and also takes the pasted redirect URL and falls back to a free port when its callback port is taken. See [OAuth Providers](README.md#oauth-providers)
 - Added optional `source` to `ModelsStoreEntry`: where a provider fetched a persisted catalog from, for providers whose source can change between runs (Radius stores its gateway's origin). Stores keep it verbatim
 - Added the issuing gateway to Radius OAuth credentials (`gateway`, its origin), recorded at sign-in and at each refresh
 - Added optional `default` to the `select` login prompt (`AuthPrompt`): the option an app may pick without asking. The Anthropic, OpenAI Codex and Radius logins set it to their browser login; apps that ignore it ask as before
+- Added `@earendil-works/pi-ai/providers/model-data-generated-at` with `getBuiltinModelDataGeneratedAt()`: when the built-in model data was generated, read from its manifest alone, so an app that loads providers one at a time can tell whether a remote catalog is newer without importing `providers/all` (every provider). `providers/all` re-exports it as before
+- Added `@earendil-works/pi-ai/providers/openrouter-user-models` with `personalizeOpenRouterCatalog()`, so an app can narrow a catalog to an OpenRouter key's models without loading the OpenRouter provider and its model data. Its context parameter now takes only `credential`, `baseUrl` and `signal` (a full `RefreshModelsContext` still fits). `providers/openrouter` re-exports it as before
+- Added Cloudflare's Clef 2 decision model (`@cf/cloudflare/clef-2`) to `cloudflare-workers-ai`. System One classifiers now read their image count limit from `inputLimits.images.maxPerRequest`: 32 for Clef 2, four for the other Clef models on Workers AI ([#13210](https://github.com/earendil-works/pi/issues/13210))
+- Added optional `chatApis`, `classifierApis` and `imageApis` to `Provider`: the APIs it implements per model type, also before it lists a model on them. `createProvider()` fills them from its `api`, `classifiers` and `images` maps; a single `api` implementation lists the APIs of the models the provider was created with. The Radius provider sets them. Unset changes nothing: callers also count an API on which the provider lists a model
+- Added a classifier API registry to `@earendil-works/pi-ai/compat` (`registerClassifierApiProvider()`, `getClassifierApiProvider()`), next to the chat and image ones, with every built-in classifier API registered. The image registry now also holds `pi-image`
+- Added `ClientIdentity.client`: a product token appended to `"detailed"` and `"short"` `User-Agent` values (default `pi-ai`; an empty string appends none); `getClientName()` returns it. `mergeClientIdentity` merges it field by field, and custom `User-Agent` values are sent unchanged
+
+### Changed
+
+- The `User-Agent` sent to providers ends in the client token: `pi/<version> (<platform>; <runtime>; <arch>) pi-ai` (detailed) and `pi pi-ai` (short, was `pi`). On Bedrock the token is appended to the AWS SDK user agent
 
 ### Fixed
 

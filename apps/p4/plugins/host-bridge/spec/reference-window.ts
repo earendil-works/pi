@@ -75,7 +75,7 @@ export class ReferenceWindow {
 	#navigating = false;
 	#refusedOnce = false;
 	#helloOwed = false;
-	/** A failed script's fresh `hello` (D1): none owed, owed until no navigation is under way, or asked. */
+	/** A failed script's fresh `hello`: none owed, owed until no navigation is under way, or asked. */
 	#retry: "clear" | "owed" | "asking" = "clear";
 	#slow = false;
 	/**
@@ -327,7 +327,7 @@ export class ReferenceWindow {
 		}
 	}
 
-	/** A failed script (D1): aborted by a navigation, owed to its end; else one fresh `hello`; its failure ends it. */
+	/** A failed script: aborted by a navigation, owed to its end; else one fresh `hello`; its failure ends it. */
 	#scriptFailed(): WindowEffect[] {
 		if (this.#navigating) {
 			this.#retry = "owed";
@@ -370,7 +370,7 @@ export class ReferenceWindow {
 		return [];
 	}
 
-	/** Loads the last known route (the owner's amendment): `/` only when there is none. */
+	/** Loads the last known route: `/` only when there is none. */
 	#load(): WindowEffect[] {
 		this.#loading();
 		return [{ kind: "load", route: this.#route ?? "/" }];

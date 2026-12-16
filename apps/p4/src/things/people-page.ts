@@ -1,6 +1,4 @@
-// People on the page (target §10, §18): a person held by id (`usePerson`: a page holds one only for the person themself
-// or an owner, whom it admits), a `Hold` with the members its holder reads, and who the caller is (`useMe`: data, the
-// page's one `Me`). Hooks only, in the base's page code (`/v1/web`).
+// People on the page (target §10, §18): a person held by id (`usePerson`) and who the caller is (`useMe`).
 
 import type { PersonId } from "@earendil-works/p4/v1";
 import { type Hold, type Read, useHeld } from "@earendil-works/p4/v1/web";

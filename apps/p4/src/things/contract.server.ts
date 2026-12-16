@@ -24,6 +24,7 @@ import {
 	type FollowObserver,
 	GroupId,
 	int,
+	type JsonValue,
 	KindName,
 	lit,
 	map,
@@ -43,6 +44,7 @@ import {
 	Problem,
 	queries,
 	type RefState,
+	type Schema,
 	type Self,
 	SourceKey,
 	type Static,
@@ -58,7 +60,9 @@ import {
 	WorkspaceId,
 	WorkspacePath,
 } from "@earendil-works/p4/v1";
+import type { KeptDeclaration } from "@earendil-works/p4/v1/server";
 import type { ArchivedSource } from "./archived-lists.ts";
+import { BlockSchema } from "./block.ts";
 import type { Asker } from "./callers.ts";
 import {
 	ATTENTION,
@@ -66,6 +70,10 @@ import {
 	CleanupSource,
 	callerKeyOf,
 	Item,
+	KeptClaim,
+	KeptFile,
+	KeptFrom,
+	KeptRemoval,
 	ManagedBy,
 	type NEW_AGENTS,
 	OpensWith,
@@ -75,6 +83,7 @@ import {
 import type { RegisteredHooks } from "./hooks.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
+import type { KindFacts } from "./kind-facts.ts";
 import type { LineInfo } from "./line-infos.ts";
 import type { ComputedSource, KeyedSource } from "./list-rows.ts";
 import type { ArchivedRow, RolePlaceRow } from "./lists.ts";
@@ -83,18 +92,65 @@ import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import { MovedUses, MoveReport } from "./moves.ts";
 import { PersonGroup } from "./person.ts";
-import type { AgentsSource, PickCursor, Picked } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { CurrentSchema, JudgedRowSchema, type LockedKeep, type PolicyNow } from "./policy.ts";
+import { PolicyReport } from "./policy-report.ts";
 import type { PathAsker } from "./presence-paths.ts";
+import type { MovePulseSource } from "./pulses.ts";
+import { RequestInboxFields, StoredRequestPage } from "./request-contract.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
+import { RunsStored } from "./tables.ts";
 import type { TargetThing, TargetWorkspace } from "./target-names.ts";
 import type { TargetThingsSource, TargetWorkspacesSource } from "./target-names-view.ts";
 import type { WorkspaceActivity, WorkspaceKindInfo } from "./workspace.ts";
 import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
+
+/** A plugin's roster scope. Its subjects have identities in `provider`, independent of `scope`. */
+export const PluginRosterScope = obj({ plugin: PluginName, provider: str({ min: 1 }), scope: str({ min: 1 }) });
+
+/** A plugin's roster scope (see `PluginRosterScope`). */
+export type PluginRosterScope = Static<typeof PluginRosterScope>;
+
+/** A connected source may sync a roster. A verified source has finished syncing it and can be offered for new roles. */
+export type PluginGroupSource = { readonly kind: "connected" | "verified"; readonly source: PluginRosterScope };
+
+/** Connected roster scopes by their group-manager keys. `null` withdraws a contribution. */
+export const PluginGroupSources = thingsPlugin.registry<
+	PluginGroupSource | null,
+	ReadonlyMap<string, TableItem<PluginGroupSource>>
+>("plugin-group-sources", { version: 2 });
+
+/**
+ * Where others reach this Pi through a plugin that relays it: `origin`, the Pi's own origin there (a copied address
+ * starts with it); `joinUrl`, where its invite links start (`<joinUrl>/<invite>.<secret>`), no trailing `/`.
+ */
+export type PublicAddress = { readonly origin: string; readonly joinUrl: string };
+
+/**
+ * This Pi's public addresses (target §10): at most one contribution (`null` withdraws it; a second is reported, the
+ * first kept), `undefined` with none. The invite links and the page's copied addresses are made from it.
+ */
+export const PublicAddresses = thingsPlugin.registry<PublicAddress | null, PublicAddress | undefined>(
+	"public-addresses",
+	{ version: 1 },
+);
+
+/** A verified group snapshot. Memberships name the subjects enrolled in the same scope. */
+export const PluginGroupSnapshot = obj({
+	source: PluginRosterScope,
+	groups: arr(obj({ subject: str({ min: 1 }), name: str({ min: 1, max: 200 }), members: arr(str({ min: 1 })) })),
+});
+
+/** A verified roster from one scope of a plugin. Subjects are stable across that plugin's scopes. */
+export const PluginPeopleSnapshot = obj({
+	source: PluginRosterScope,
+	exclude: opt(str()),
+	members: arr(obj({ subject: str({ min: 1 }), name: str({ min: 1, max: 200 }), person: opt(PersonId) })),
+});
 
 /**
  * Why a redemption was refused, as the link's page words it: no such link, a wrong secret, used up or revoked
@@ -141,7 +197,10 @@ export const Spent = union([obj({ kind: lit("spent") }), obj({ kind: lit("lost")
 /** Whether spending a one-use link was this completion's (see `Spent`). */
 export type Spent = Static<typeof Spent>;
 
-/** A thing: its id, kind, name, own default view (`""`: none), maker. */
+/**
+ * A thing: its id, kind, name, own default view (`""`: none), maker, and who keeps it from which config file (`null`:
+ * nobody).
+ */
 export const ThingRow = obj({
 	thing: ThingId,
 	kind: KindName,
@@ -149,7 +208,17 @@ export const ThingRow = obj({
 	view: str<ViewId>(),
 	madeBy: Source,
 	madeAt: num<EpochMs>(),
+	kept: union([KeptFrom, nul()]),
 });
+
+/** A thing kept from a config file, as a keeper's sweep reads it: its id, kind and who keeps it from where. */
+export const KeptRow = obj({ thing: ThingId, kind: KindName, kept: KeptFrom });
+
+/** A thing kept from a config file (see `KeptRow`). */
+export type KeptRow = Static<typeof KeptRow>;
+
+/** A keeper's things from one file (`kept.ofKeeper`): by keeper and file. */
+const KEPT_QUERIES = { ofKeeper: obj({ keeper: PluginName, file: KeptFile }) };
 
 /**
  * A workspace: its id, its workspace kind, name and what it opens with (a view, an app or `null`), the workspace
@@ -243,7 +312,16 @@ const MAKE_FIELDS = {
 /** What a make hands over (target §8, server code): see `ThingsStore.make`. */
 export const MakeArgs = obj(MAKE_FIELDS);
 
-const SERVER_MAKE_OPTIONS = { key: opt(str({ min: 1, max: 200 })), fixed: opt(lit(true)) };
+/**
+ * A server make's options: its key, fixed, a keeper's claim, and a kind's input as prepared elsewhere (`prepared`: JSON
+ * by the kind's own `prepared` schema, checked in the make; Chord has no JSON-value schema, so `unknown()` read as JSON).
+ */
+const SERVER_MAKE_OPTIONS = {
+	key: opt(str({ min: 1, max: 200 })),
+	fixed: opt(lit(true)),
+	kept: opt(KeptClaim),
+	prepared: opt(unknown() as Schema<JsonValue>),
+};
 
 /** A committed make whose `made` has not succeeded yet: its thing, how often its hooks failed, the last error. */
 export const MadePending = obj({ thing: ThingOrWorkspaceId, attempts: int(), error: opt(str()) });
@@ -305,6 +383,58 @@ export const WorldFacts = obj({
 /** A row's facts as the World holds them (see `WorldFacts`). */
 export type WorldFacts = Static<typeof WorldFacts>;
 
+/**
+ * The writes of what a thing runs after its make, and its row as the judgements read it (target §4, "Policy";
+ * `runs-facts.ts`): the owner of a kind whose things run something marks a thing, writes, and settles the mark.
+ */
+const RUNS_MEMBERS = {
+	/**
+	 * Marks `thing` changing with a new token, replacing any unresolved mark at once (the row stays closed for everyone
+	 * until a settle of this token); refused when it has no live row of a kind whose things run something.
+	 */
+	markRuns: method(obj({ thing: ThingId }), obj({ token: str() })),
+	/**
+	 * Settles `thing`'s mark `token` with its store's committed value: set with what it runs; `unknown` leaves it
+	 * changing. Dropped when the row's mark isn't `token` (a newer mark, the row gone or made again).
+	 */
+	settleRuns: method(obj({ thing: ThingId, token: str(), current: CurrentSchema })),
+	/** Thing `thing`'s live row as the judgements read it now (`null`: none). */
+	judgedRow: method(obj({ thing: ThingId }), union([nul(), JudgedRowSchema])),
+};
+
+/**
+ * What the seeded kinds' pushers (`policy-push.ts`) read and write in the store (target §4, "Policy"): the lock
+ * requests and the seeded things they wake on, the records of what was pushed (`policy-records.ts`), and a lock's
+ * binding and settling (`policy-locks.ts`), each fenced by its request's serial. Things-layer code only.
+ */
+const PUSH_MEMBERS = {
+	/** Each locked kind's request now: its serial (a bind's and a settle's fence) and when it was made. */
+	lockRequests: map(obj({ serial: int(), at: EpochMs })),
+	/** Each seeded kind's seeded thing, once made (what a pusher and a conversion wait on). */
+	seeds: map(ThingId),
+	/** Kind `kind`'s records, by field: the file value last pushed to each (a removed field's older record absent). */
+	pushed: method(obj({ kind: KindName }), map(unknown())),
+	/** Clears kind `kind`'s records of `fields` (before their push). */
+	clearPushed: method(obj({ kind: KindName, fields: arr(str()) })),
+	/** Records `value` pushed to kind `kind`'s `field` by a step of `generation`; refused past the field's removal. */
+	setPushed: method(obj({ kind: KindName, field: str(), value: unknown(), generation: int() })),
+	/** Binds kind `kind`'s gated lock request `serial` to its seed and the converted values of its locked fields. */
+	bindLock: method(obj({ kind: KindName, serial: int(), seed: ThingId, values: map(unknown()) })),
+	/** Settles kind `kind`'s gated lock request `serial`: verified (each locked field as read), or failed and why. */
+	settleLock: method(
+		obj({
+			kind: KindName,
+			serial: int(),
+			outcome: union([
+				obj({ kind: lit("verified"), read: map(unknown()) }),
+				obj({ kind: lit("failed"), why: str() }),
+			]),
+		}),
+	),
+	/** Gates kind `kind`'s released or held closed lock request `serial` again, before a retry. */
+	regateLock: method(obj({ kind: KindName, serial: int() })),
+};
+
 /** A restore's id (`Things.beginRestore`): what ends it, so a late end of one never ends the next. */
 export type RestoreId = Brand<string, "pi.things.restore">;
 export const RestoreId = str<RestoreId>();
@@ -316,15 +446,27 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
 	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore`, `endRestore`,
-	// `markRestoreStuck` and `stuckRestore`.
-	version: 16,
+	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answers it).
+	// 18: `syncPluginPeople` and `syncPluginGroups`. 19: kept things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`,
+	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
+	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries. 23: the seeded
+	// kinds' pushes and locks (`PUSH_MEMBERS`).
+	version: 23,
 	params: {},
 	members: {
+		...RUNS_MEMBERS,
+		...PUSH_MEMBERS,
 		things: queries(ThingRow, {
 			one: obj({ thing: ThingId }),
 			ofIds: obj({ things: arr(ThingId) }),
 			ofMaker: obj({ sourceKey: SourceKey, kind: KindName }),
 		}),
+		/** The things kept from config files (see `Things.kept`). */
+		kept: queries(KeptRow, KEPT_QUERIES),
+		/** Who keeps `thing` from which file (see `Things.keptOf`). */
+		keptOf: method(obj({ thing: ThingId }), union([KeptFrom, nul()])),
+		/** Whether a restore is under way now (see `Things.restoring`). */
+		restoring: bool(),
 		workspaces: queries(WorkspaceRow, {
 			one: obj({ workspace: WorkspaceId }),
 			ofIds: obj({ workspaces: arr(WorkspaceId) }),
@@ -359,7 +501,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * (`Workspace.makeThing`'s, not the server), only a kind the caller's `makes` offers in `workspace` at the commit
 		 * (`mayNotMake`), the caller's own rung read there. With `key` (server code only, no `caller`), its id derives from
 		 * the key (`keyed-make.ts`): a live thing of that id is answered and nothing made. With `fixed: true`, only
-		 * server code, in Pi and without a key: a fresh thing fixed from its first commit. Answers its id.
+		 * server code, in Pi and without a key: a fresh thing fixed from its first commit. With `kept` (server code only,
+		 * in Pi, with a key, not fixed): a thing kept from a config file (see `Things.make`). Answers its id.
 		 */
 		make: method(obj({ ...MAKE_FIELDS, ...SERVER_MAKE_OPTIONS, caller: opt(Caller) }), ThingId),
 		/**
@@ -373,15 +516,16 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/**
 		 * Removes thing `thing`, living in `workspace`: removing is deleting (target §8; its kind's `deleted` runs after the
 		 * commit); a fixed one is refused (`fixedStays`). With `caller` (`Workspace.removeThing`'s, not the server), Move
-		 * in `workspace` checked in the same operation as the write.
+		 * in `workspace` checked in the same operation as the write, and a kept one refused (`keptStays`). With `kept`
+		 * (server code only), a kept removal (see `Things.remove`).
 		 */
-		remove: method(obj({ workspace: WorkspaceId, thing: ThingId, caller: opt(Caller) })),
+		remove: method(obj({ workspace: WorkspaceId, thing: ThingId, caller: opt(Caller), kept: opt(KeptRemoval) })),
 		/**
 		 * Moves thing `thing` from workspace `from`, where it lives, into `workspace` in one commit (target §8): its place
 		 * and nothing else changes (its rows and switches stay with it). With `caller` (`Workspace.moveThing`'s, not the
 		 * server), checked in the same operation as the write: Move at both ends, the caller let in on the thing at
-		 * `from`, and, when `from` is above `workspace`, the thing not hidden on its way down; not fixed; one of an
-		 * `override` kind per workspace (`mayNotMove`, `fixedStays`, `oneHere`).
+		 * `from`, and, when `from` is above `workspace`, the thing not hidden on its way down; not fixed and not kept,
+		 * whoever moves it; one of an `override` kind per workspace (`mayNotMove`, `fixedStays`, `keptStays`, `oneHere`).
 		 */
 		move: method(obj({ workspace: WorkspaceId, from: WorkspaceId, thing: ThingId, caller: opt(Caller) })),
 		/**
@@ -429,6 +573,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		markRestoreStuck: method(obj({ restore: RestoreId, problem: Problem })),
 		/** Why the restore under way is stuck; `null` while none is (see `Things.stuckRestore`). */
 		stuckRestore: union([Problem, nul()]),
+		/** The installed policy's report (`PolicyReportView`); `null` until the store installed one. */
+		policyReport: union([nul(), PolicyReport]),
 		/**
 		 * The committed makes whose `made` has not succeeded yet (target §4): per thing, how often its hooks failed and
 		 * the last error.
@@ -497,6 +643,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), PersonId),
 		/** Renames a person (`Person.renamePerson`, their own; target §10); refused for none. */
 		renamePerson: method(obj({ person: PersonId, name: str({ min: 1, max: 200 }) })),
+		syncPluginPeople: method(PluginPeopleSnapshot, arr(obj({ subject: str(), person: PersonId }))),
+		syncPluginGroups: method(PluginGroupSnapshot),
 		/**
 		 * Removes person `person` from the Pi (`Person.removePerson`, an owner's; target §10), in one commit: their role
 		 * rows, group memberships, marks and the invite links they made go with their row, and their sign-ins end after
@@ -504,6 +652,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * checked at the write's turn.
 		 */
 		removePerson: method(obj({ person: PersonId, caller: opt(Caller) })),
+		/** Revokes a roster-created non-owner's direct grants in one commit, checked as an owner at the write's turn. */
+		revokeDirectAccess: method(obj({ person: PersonId, caller: Caller })),
 		/**
 		 * Gives person `person` the owner flag (`owner: true`) or takes it (`AllPeople.setOwner`, an owner's; target §10,
 		 * §11), in one commit with their row at Pi: on, `(Pi, person, Admin)` written by the system as the owner,
@@ -550,26 +700,6 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * `workspace` and the group's manager check, asked at the write's turn; refused for none.
 		 */
 		removeGroup: method(obj({ workspace: WorkspaceId, group: GroupId, caller: opt(Caller) })),
-		/**
-		 * What a newcomer coming in by an invite like this would get on each thing at `workspace` the caller is let in on
-		 * (Share's invite preview; see `Workspace.invitePreview`): the link's rung at `workspace` or on `target`, with the
-		 * rows of `group`; and, apart, the things implementing `agentsOn` the place's own agents (a session's) work on now. Checked as `createInvite`
-		 * is (Share there, Admin on the thing, the group's manager); nothing written.
-		 */
-		invitePreview: method(
-			obj({
-				workspace: WorkspaceId,
-				target: opt(ThingId),
-				role: Rung,
-				group: opt(GroupId),
-				agentsOn: opt(KindName),
-				caller: opt(Caller),
-			}),
-			obj({
-				things: arr(obj({ thing: ThingId, ticks: arr(str()) })),
-				agents: arr(ThingId),
-			}),
-		),
 		/**
 		 * Writes an invite link to `workspace`, or to `target`'s thing there (target §10; see `Workspace.invite`): giving
 		 * `role`, for `uses` (1 when left out), valid `expires` ms (7 days when left out), joining `group`, made by `by` (a
@@ -656,6 +786,10 @@ export const ThingsStore = thingsPlugin.local("store", {
 		recordIsBound: method(ThingRecordRow, bool()),
 		/** Removes one committed record (its owner's, of its thing). Safe to repeat. */
 		removeRecord: method(ThingRecordRow),
+		inboxPage: method(obj({ ...RequestInboxFields, person: PersonId }), StoredRequestPage),
+		inboxCount: method(obj({ person: PersonId }), int()),
+		inboxChanges: queries(str(), { latest: obj({ person: PersonId }) }),
+		requestAccessRevision: str(),
 	},
 });
 
@@ -692,28 +826,45 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
 /**
  * The things layer for server code of any plugin (target §2, §4): making a thing (what `makeThing` calls, with names:
  * a local contract takes data, not tokens), deleting, renaming and naming one wherever it lives (a plugin's things it
- * keeps in step with the world outside: the Radius plugin's machines), the machine's owner, and the answer a caller
+ * keeps in step with the world outside: a plugin's machines at a service), the machine's owner, and the answer a caller
  * gets for a thing now. Trusted: server code only.
  */
 export const Things = thingsPlugin.local("things", {
 	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things. 4: `kindOf`. 5: `make`'s
-	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `markRestoreStuck` and `stuckRestore`.
-	version: 7,
+	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `markRestoreStuck` and `stuckRestore`. 8: kept
+	// things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`, `restoring`. 9: `markRuns`, `settleRuns`, `judgedRow`.
+	version: 9,
 	params: {},
 	members: {
 		/**
 		 * Makes a thing (see `ThingsStore.make`); answers its id. With `key`, its id derives from the key, so a thing
 		 * deleted and made again comes back under the same id; a live one is answered and nothing made. With
-		 * `fixed: true`, only in Pi and without a key: a fresh thing that cannot be moved or removed.
+		 * `fixed: true`, only in Pi and without a key: a fresh thing that cannot be moved or removed. With `kept` (in Pi,
+		 * with a key, not fixed; target §8 "Kept things"): a thing kept in step with a config file, marked with its keeper,
+		 * layer and file in its first commit, which commits only while `kept.generation` is the file's current one (else
+		 * `staleConfig`, its `making`'s work undone); its kind's `making` gets `kept`. A live thing of the id is answered:
+		 * one kept by `kept.keeper` from `kept.file` in Pi gets the claim's layer (written only when it differs, fenced
+		 * the same way); any other (a plain keyed thing, one moved out of Pi) refuses (`keptOtherwise`).
 		 */
 		make: method(obj({ ...MAKE_FIELDS, ...SERVER_MAKE_OPTIONS }), obj({ thing: ThingId })),
 		/** Makes a workspace (see `ThingsStore.makeWorkspace`); answers its id. */
 		makeWorkspace: method(MakeArgs, obj({ workspace: WorkspaceId })),
 		/**
 		 * Deletes `thing` wherever it lives now (see `ThingsStore.remove`: its kind's `deleted` runs; a fixed one is
-		 * refused); one gone already is left. Safe to repeat.
+		 * refused); one gone already is left. Safe to repeat. With `kept`, a keeper's removal, one write in Pi: at its
+		 * commit the thing must still be kept by `kept.keeper` from `kept.file` (else `keptChanged`, a thing gone meanwhile
+		 * included) and `kept.generation` the file's current one (else `staleConfig`); either refusal removes nothing.
 		 */
-		remove: method(obj({ thing: ThingId })),
+		remove: method(obj({ thing: ThingId, kept: opt(KeptRemoval) })),
+		/** A keeper's live kept things from one file (`ofKeeper`: index `by_keeper`), in id order. */
+		kept: queries(KeptRow, KEPT_QUERIES),
+		/** Whether `thing` is kept, and by whom from where; `null`: not kept, or gone. One keyed read. */
+		keptOf: method(obj({ thing: ThingId }), union([KeptFrom, nul()])),
+		/**
+		 * Whether a restore is under way now (`beginRestore` until `endRestore`): a keeper writes nothing meanwhile and
+		 * passes again when it turns false.
+		 */
+		restoring: bool(),
 		/** Renames `thing` wherever it lives; one gone is left. */
 		rename: method(obj({ thing: ThingId, name: str({ min: 1, max: 200 }) })),
 		/** `thing`'s name now; `null` once it is gone. */
@@ -792,6 +943,7 @@ export const Things = thingsPlugin.local("things", {
 		pi: method(obj({}), WorkspaceId),
 		/** The kind of thing `thing` now (a keyed read of its row); `null`: no such thing. */
 		kindOf: method(obj({ thing: ThingId }), union([KindName, nul()])),
+		...RUNS_MEMBERS,
 	},
 });
 
@@ -806,13 +958,27 @@ export const WorkspaceKindOf = thingsPlugin.local("workspace-kind", {
 });
 
 /**
+ * Whether a workspace of workspace kind `kind` exists in this Pi, live or archived, not removed (one below a removed
+ * workspace counts as removed): `Things.hasWorkspaceOfKind`'s rule, live (target §20, "The backup restores only a new
+ * Pi": the onboarding follows it while it offers a restore). Read again by the method's rule at each commit that may
+ * change it: a line of the kind made, archived or restored, any line removed (a cut) or an archived one. Server code
+ * only.
+ */
+export const HasWorkspaceOfKind = thingsPlugin.local("has-workspace-of-kind", {
+	version: 1,
+	params: { kind: KindName },
+	members: { exists: bool() },
+});
+
+/**
  * Persons for other plugins' server code (target §10), a facade over the things store's (ERNDL-1290): their names, and
  * the people writes a sign-in makes (a person made by a provider, a provider's groups, an invite link redeemed and
  * spent, the machine's owner). Trusted: server code only.
  */
 export const People = thingsPlugin.local("people", {
 	// 2: `named`, `owner`, `createPerson`, `setProviderGroups`, `redeemInvite`, `spendInvite` (the sign-in plugin's).
-	version: 2,
+	// 3: `syncPluginPeople` and `syncPluginGroups`.
+	version: 3,
 	params: {},
 	members: {
 		persons: queries(PersonName, { ofIds: obj({ persons: arr(PersonId) }) }),
@@ -822,6 +988,10 @@ export const People = thingsPlugin.local("people", {
 		owner: method(obj({}), PersonName),
 		/** Makes a person named `name`, made by `madeBy` (a sign-in provider's first sign-in of them); answers their id. */
 		createPerson: method(obj({ name: str({ min: 1, max: 200 }), madeBy: Source }), PersonId),
+		/** Reconciles one verified roster without granting access. Returns the local person of each enrolled subject. */
+		syncPluginPeople: method(PluginPeopleSnapshot, arr(obj({ subject: str(), person: PersonId }))),
+		/** Applies the verified group snapshot of a connected plugin. */
+		syncPluginGroups: method(PluginGroupSnapshot),
 		/** Sets the groups provider `provider` puts `person` in (by name; see `ThingsStore.setProviderGroups`). */
 		setProviderGroups: method(obj({ provider: str(), person: PersonId, groups: arr(str({ min: 1, max: 200 })) })),
 		/** Redeems invite link `link` for a signed-in `person` or a newcomer named `name` (see `ThingsStore.redeemInvite`). */
@@ -857,15 +1027,26 @@ export const OnPath = thingsPlugin.local("on-path", {
 });
 
 /**
- * Pi's id, for an object held as `""` (`Workspace`, `SelectionList`): one object for every holder, the World's (Pi is
+ * The persons who have a role at a live place at or below `workspace` (directly, through a group, on a thing there;
+ * `""`: Pi, anywhere) or are owners, by id, sorted, live, whole: whom a plugin that lets people in from elsewhere lets
+ * in. Server code only. Held, not host-lifetime: with no holder nothing computes it.
+ */
+export const RolePersons = thingsPlugin.local("role-persons", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	members: { persons: arr(PersonId) },
+});
+
+/**
+ * Pi's id, for an object held as `""` (`Workspace`, `SelectionList`, `ThingsList`'s admission): one object for every holder, the World's (Pi is
  * made before the World first opens and never goes, so its id is fixed for the store's life). Served with `Workspace`'s
  * sources (`workspace-object.ts`).
  */
 export const PiWorkspace = thingsPlugin.local("pi-workspace", { version: 1, params: {}, members: { pi: WorkspaceId } });
 
 /**
- * The id an object held for `workspace` (`Workspace`, `SelectionList`) is about: itself, or Pi's for `PI_WORKSPACE`
- * (`useWorkspace(PI_WORKSPACE)`).
+ * The id an object held for `workspace` (`Workspace`, `SelectionList`, `ThingsList`) is about: itself, or Pi's for
+ * `PI_WORKSPACE` (`useWorkspace(PI_WORKSPACE)`).
  */
 export function heldIdOf(workspace: WorkspaceId, self: Pick<AdmitSelf, "get">): Watchable<WorkspaceId> {
 	return workspace === PI_WORKSPACE ? self.get(PiWorkspace, {}).pi : constant(workspace);
@@ -950,16 +1131,6 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
 	/**
-	 * A page of the agents a picker offers, read now (`source`: where, for whom, what was searched): at most `count` of
-	 * the agents' walk from `after`, with where it stopped; `undefined` once ended.
-	 */
-	agents(
-		source: AgentsSource,
-		after: PickCursor | undefined,
-		count: number,
-		context: Context,
-	): Promise<Picked | undefined>;
-	/**
 	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Share list's head), live;
 	 * `undefined` once ended.
 	 */
@@ -1017,6 +1188,24 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<boolean> | undefined>;
+	/**
+	 * Attaches to the pulse of workspace kind `kind`'s lines (`HasWorkspaceOfKind`, `pulses.ts`): a count raised at each
+	 * commit that may change whether a workspace of the kind stands; `undefined` once ended.
+	 */
+	kindPulse(
+		kind: KindName,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<number> | undefined>;
+	/**
+	 * Attaches to the pulse of move `source` (`MovePreview`, `pulses.ts`): a count raised at each commit that can change
+	 * its report; `undefined` once ended.
+	 */
+	movePulse(
+		source: MovePulseSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<number> | undefined>;
 	/** Pi's id: fixed for the store's life (`Workspace { workspace: "" }` holds Pi). */
 	pi(): WorkspaceId;
 	/** Attaches to `workspace`'s line as `Workspace.info` shows it (`null`: none); `undefined` once ended. */
@@ -1047,6 +1236,16 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<GroupAttachment | undefined>;
+	/**
+	 * Attaches to thing `thing`'s judgement as a thing of kind `kind` (`ThingBlocks` follows it): told at every commit
+	 * touching its row and every policy install that changes it; `undefined` once ended.
+	 */
+	judged(
+		thing: ThingId,
+		kind: KindName,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<Judged> | undefined>;
 };
 
 /**
@@ -1055,6 +1254,45 @@ export type AccessHandle = {
  * store's (server code is trusted: no other plugin contributes a handle).
  */
 export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 1 });
+
+/**
+ * The installed policy snapshot (target §4, "Policy"): the things store's, a changing native value, read-only (no write
+ * method anywhere); `undefined` while the store isn't open. Composed: the store's one contribution.
+ */
+export const PolicySnapshots = thingsPlugin.registry<PolicyNow | undefined, PolicyNow | undefined>("policy", {
+	version: 1,
+});
+
+/** A thing's judgement: its block (`null`: admitted) and its committed `runs` (`null`: none, or not set). */
+export const Judged = obj({ block: union([nul(), BlockSchema]), runs: union([nul(), RunsStored]) });
+
+/** A thing's judgement (see `Judged`). */
+export type Judged = Static<typeof Judged>;
+
+/**
+ * Thing `thing`'s judgement as a thing of kind `kind`, live (target §4, "Policy"): what server admission, connection
+ * gates and keepers read. A thing with no live row is `gone` whatever the policy. Server code only.
+ */
+export const ThingBlocks = thingsPlugin.local("blocks", {
+	version: 1,
+	params: { thing: ThingId, kind: KindName },
+	members: { judged: Judged },
+});
+
+/**
+ * The things keepers keep from config files, as each declares them (`keepThingsFrom(...).declarations`): the store
+ * resolves them per id, the strongest layer's winning (`policy-store.ts`). Composed: the concatenation.
+ */
+export const KeptDeclarations = thingsPlugin.registry<readonly KeptDeclaration[], readonly KeptDeclaration[]>(
+	"kept-declarations",
+	{ version: 1 },
+);
+
+/**
+ * The things a switch keeps while it is locked on (a plugin's MCP server and models): protected from removal while the
+ * lock holds. Composed: the list.
+ */
+export const LockedKeeps = thingsPlugin.registry<LockedKeep, readonly LockedKeep[]>("locked-keeps", { version: 1 });
 
 /**
  * Attaches to the World through the store's handle in `handles` (`self.registry(AccessHandles)`) with `attach`: waits
@@ -1089,29 +1327,35 @@ export type BindingIdentity = {
 export type ServedBinding = BindingIdentity & { readonly contract: Contract };
 
 /**
- * A kind as the server registered it (`thingServer`): its data, and the versions it binds: its current one and each
- * older one its `accepts` serves with no refusal, oldest first.
+ * A kind as the server registered it (`thingServer`): its data, the versions it binds (its current one and each older
+ * one its `accepts` serves with no refusal, oldest first), and its facts as policy reads them, built once.
  */
-export type RegisteredKind = KindInfo & { readonly served: readonly ServedBinding[] };
+export type RegisteredKind = KindInfo & { readonly served: readonly ServedBinding[]; readonly policy: KindFacts };
 
 /**
  * Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported).
+ * 2: a kind's policy facts.
  */
 export const ThingKinds = thingsPlugin.registry<RegisteredKind, ReadonlyMap<KindName, TableItem<RegisteredKind>>>(
 	"kinds",
-	{ version: 1 },
+	{ version: 2 },
 );
 
 /** An interface as its owner registered it (`thingInterface`): its name and every version's identity, oldest first. */
-export type InterfaceEntry = { readonly name: KindName; readonly versions: readonly InterfaceIdentity[] };
+export type InterfaceEntry = {
+	readonly name: KindName;
+	readonly versions: readonly InterfaceIdentity[];
+	/** Whether device policy may restrict the kinds implementing it (`thingInterface`'s `restrict`). */
+	readonly restrict: boolean;
+};
 
 /**
  * Every interface's owner registration, by name, with its plugin (one plugin owns a name: its object `<name>.kind` is
- * served once).
+ * served once). 2: `restrict`.
  */
 export const ThingInterfaces = thingsPlugin.registry<InterfaceEntry, ReadonlyMap<KindName, TableItem<InterfaceEntry>>>(
 	"interfaces",
-	{ version: 1 },
+	{ version: 2 },
 );
 
 /**
@@ -1126,9 +1370,9 @@ export const WorkspaceKinds = thingsPlugin.registry<
 /** A kind's or workspace kind's hooks on the server, by its name (`thingServer`'s, `workspaceServer`'s). */
 export type KindHook = RegisteredHooks & { readonly kind: KindName };
 
-/** The kinds' and workspace kinds' hooks, by name (one name space: one plugin serves a name). */
+/** The kinds' and workspace kinds' hooks, by name (one name space: one plugin serves a name). 2: `policy`. */
 export const KindHooks = thingsPlugin.registry<KindHook, ReadonlyMap<KindName, TableItem<KindHook>>>("kind-hooks", {
-	version: 1,
+	version: 2,
 });
 
 /** Every declared mark, by name, each with its plugin (`serveMarks`: the first by plugin name wins a name). */

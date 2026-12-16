@@ -1,9 +1,7 @@
-// `pi.control.agent-plugins { session }` on the server (`agent-contract.ts`, target §21): a session's agents' apply
-// and restart, held by that session's worker only. Each call first asks whether the session's agents hold Work on This
-// device, the server's machine (the machine rule, as a session's location asks it): the power of a shell on that
-// machine, where `p4 apply` and `p4 restart` run. Asked at the call, so a role taken back refuses the next call. The
-// apply is the base's one apply path; the restart answers, then the server closes and its supervisor starts it again,
-// refused on a server no supervisor runs (it would only stop).
+// `pi.control.agent-plugins { session }` on the server: a session's agents' apply, restart, config report, plugin list
+// and switch, held by its worker only.
+// Each call asks whether the session's agents hold Work on This device, the server's machine: the power of a shell
+// there, where `p4 apply`, `p4 restart` and `p4 plugin` run. Asked at the call, so a role taken back refuses the next call.
 
 import {
 	allow,
@@ -15,20 +13,21 @@ import {
 	forbidden,
 	type P4Principal,
 } from "@earendil-works/p4/v1";
-import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { type ApplyResult, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
-import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/environments";
+import { type ApplyResult, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { AgentPlugins } from "./agent-contract.ts";
+import { agentsHoldWork } from "./contract.server.ts";
 import { messages } from "./messages.ts";
+import { pluginList, switchedAnswer } from "./plugin-list.ts";
 import { restartSupervised } from "./restart.ts";
+import { SourcesObject } from "./sources-object.ts";
 
 /** When this server process started: one value for its life, also across a reload of the control plugin. */
 const STARTED = epochOf(performance.timeOrigin);
 
 /** What a session's agents without Work on This device read. */
 const NO_WORK =
-	"control: applying and restarting need Work on This device (the server's machine) for this session's agents: " +
-	"ask a person for that role";
+	"control: applying, restarting, switching plugins and changing plugin sources need Work on This device (the " +
+	"server's machine) for this session's agents: ask a person for that role";
 
 /** What a restart on a server no supervisor runs says. */
 const NO_SUPERVISOR =
@@ -41,17 +40,16 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 		AgentPlugins,
 		({ session }, _principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
+			const sources = self.get(SourcesObject, {});
 			/** Refuses unless the session's agents hold Work on This device. */
 			const mayControl = async (ctx: Ctx<P4Principal>) => {
-				const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
-				const agents = { kind: "agent", session } as const;
-				// A session's id is its workspace's.
-				const answer =
-					device === "" ? undefined : await machineAnswer(await ctx.get(Things, {}), session, device, agents, ctx);
-				if (!machineAvailable(agents, answer)) throw forbidden(NO_WORK, { message: messages.message("noWork") });
+				if (!(await agentsHoldWork(session, ctx)))
+					throw forbidden(NO_WORK, { message: messages.message("noWork") });
 			};
 			return {
 				started: constant(STARTED),
+				failedStarts: constant([...runtime.value.failedStarts]),
+				log: constant(runtime.value.log),
 				apply: async (_args, ctx) => {
 					await mayControl(ctx);
 					const applied = await runtime.value.apply(ctx);
@@ -59,7 +57,50 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 				},
 				restart: async (_args, ctx) => {
 					await mayControl(ctx);
-					return restartSupervised(runtime.value, NO_SUPERVISOR);
+					return restartSupervised(runtime.value, NO_SUPERVISOR, ctx);
+				},
+				sources: async (_args, ctx) => {
+					await mayControl(ctx);
+					return sources.list({}, ctx);
+				},
+				install: async ({ source, turnOn }, ctx) => {
+					await mayControl(ctx);
+					return sources.add({ source, turnOn: turnOn ?? [] }, ctx);
+				},
+				removeSource: async (args, ctx) => {
+					await mayControl(ctx);
+					return sources.removeSource(args, ctx);
+				},
+				update: async (args, ctx) => {
+					await mayControl(ctx);
+					return sources.update(args, ctx);
+				},
+				retrySource: async (args, ctx) => {
+					await mayControl(ctx);
+					return sources.retrySource(args, ctx);
+				},
+				checkUpdates: async (_args, ctx) => {
+					await mayControl(ctx);
+					return sources.checkUpdates({}, ctx);
+				},
+				config: async ({ check }, ctx) => {
+					await mayControl(ctx);
+					const { config } = runtime.value;
+					const report =
+						check === true ? await config.check(ctx) : { files: await config.reports(ctx), checked: false };
+					return { files: [...report.files], checked: report.checked };
+				},
+				list: async (_args, ctx) => {
+					await mayControl(ctx);
+					return { plugins: (await pluginList(runtime.value, ctx)).plugins };
+				},
+				switch: async (request, ctx) => {
+					await mayControl(ctx);
+					return switchedAnswer(
+						runtime.value,
+						await runtime.value.plugins.change({ kind: "switch", request }, ctx),
+						ctx,
+					);
 				},
 			};
 		},

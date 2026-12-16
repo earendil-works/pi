@@ -4,7 +4,8 @@
 // of language keeps the rows More added, and More reads the folder no more (page audit round 2, M1). Over
 // a machine's tree (`files-stand-in.ts`; the browser's `picker.test.ts`, ERNDL-1768): the folder picker lists only
 // folders and picks the folder shown; a folder that can't be listed says why, and Retry lists it once it can be; a
-// filter narrows the folders loaded; folders a page at a time (More), and no More past the folders; the file
+// filter narrows the folders loaded; hidden folders shown only by the menu at the crumbs; folders a page at
+// a time (More), and no More past the folders; the file
 // picker lists folders, then files and links, and picks a file by a tap; a start is resolved first (a link, a trailing
 // `/`), so the folder picked is; a link's answer that comes after the picker closed picks nothing, and one that comes
 // after it left the link's place goes nowhere; the path line goes to the folders above; without a start the picker
@@ -269,6 +270,35 @@ describe("the pickers over a machine's tree", () => {
 		await lists(["src"]);
 		await page.user.click(document.querySelector<HTMLElement>("[data-files-use]")!);
 		assert.deepEqual(picked, ["/r/webshop"], "the folder shown is picked");
+		assert.deepEqual(page.errors, []);
+	});
+
+	/** Turns hidden entries on through the "…" menu at the crumbs (once: jsdom never ends the menu's closing). */
+	const showHidden = async () => {
+		await page.user.click(document.querySelector<HTMLElement>("[data-files-listing-menu]")!);
+		const item = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-files-show-hidden]");
+			assert.ok(found !== null, "the menu's item");
+			return found;
+		});
+		await page.user.click(item);
+	};
+
+	it("hidden folders show only once the menu at the crumbs shows them, read again then", async () => {
+		const files = tree();
+		files.set("/r/.cache", { kind: "directory" });
+		await open(files);
+		page.render(picker("folder", "/r"));
+		await at("/r");
+		await lists(["webshop"], "the dot folder left out");
+		const reads = files.asked.length;
+		await showHidden();
+		await lists([".cache", "webshop"], "every folder once shown");
+		assert.ok(files.asked.length > reads, "the folder read again for its hidden entries");
+		await page.user.click(document.querySelector<HTMLElement>("[data-files-listing-menu]")!);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-files-show-hidden]")?.textContent, "Hide hidden files"),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 

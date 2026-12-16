@@ -1,7 +1,5 @@
-// The owner check for objects outside the things layer (target §10): `OwnerAccess`, whether a caller has the owner flag
-// now (read live from the things store, as `Me` reads it), and `admitOwner`, the admission of an object only owners
-// hold (the control plugin's `pi.control.plugins`): every other person, a session's agent and the
-// server are denied, and taking the flag cuts a held object off. Exported from `/v1/server`.
+// The owner check for objects outside the things layer (target §10), and the admission of objects only owners hold.
+// The flag is read live from the things store, as `Me` reads it; taking it cuts a held object off.
 
 import {
 	type Admission,

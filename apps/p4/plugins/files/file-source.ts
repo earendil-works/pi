@@ -1,24 +1,13 @@
-// The `file` mention type's search on the page (ERNDL-710), apart from its components so it can be tested alone, one
-// per place the source looks in (`FileScope`), each item keyed by what it names (`fileKey`: two places' finds show
-// once). In the composer's own place a plain query searches below the working
-// folder (`Files.search`), labelled relative to it; a path-shaped one completes one folder at a time
-// (`Files.complete`), its items said relative in the working folder, else `~/…` only where the query starts `~/`, else
-// in full (`stepLabel`): the folder's entries and "Mention this folder", first where the query ends in its `/` (the
-// folder just entered: Enter mentions it, the arrows reach its entries), else last. In another place (a folder or a workspace
-// a chip adds) a plain query searches below that place's folder, each item said so it means something outside it
-// (`~/…` or full, never relative to the composer's folder), beside the place's name where it is another workspace, and
-// a path-shaped query finds nothing there: a path is read in the composer's own place, one folder at a time, so `../`
-// or `~/` never means two folders at once (on two machines). A folder's label ends in a slash (the chip spec), so its
-// text (`@src/`) is what the person types to name it; a folder picked in the composer's own place, from either, goes
-// on inside it (`continueWith`), unless its name holds what ends the `@` trigger's match (a space, `,;:!?"`), which the
-// person can't go on typing in: that folder is mentioned as it is, as one found in another place always is (going on
-// would read the path in the composer's own place). The folder a step is in is mentioned by its row, or by a space
-// typed after its text (the composer turns a text naming an item into its chip: a step's items are named by the text
-// typed, `typed`, also where they are said otherwise). The machine's home folder is the source's (`Files`' followed
-// `home`: a path, a search with no working folder and another place's labels need it). Each found item keeps the
-// server's score (one scale for every place and both of the server's searches, so an exact match in one place ranks
-// above loose ones in another). A folder the machine says isn't there or isn't one is nothing found; any other failure
-// (the machine unreachable, Use gone) fails the search, so the list says why.
+// The `file` mention type's search on the page, apart from its components so it can be tested alone.
+// Items are keyed by what they name, so two places' finds show once. A path-shaped query is read only in the composer's
+// own place, one folder at a time, and finds nothing in another place, so `../` or `~/` never means two folders at
+// once (on two machines). A folder picked in the composer's own place goes on inside it, unless its name holds what
+// ends the `@` trigger's match (a space, `,;:!?"`), which the person can't go on typing in: then it is mentioned as it
+// is, as one found in another place always is (going on would read the path in the composer's own place).
+//
+// Each item keeps the server's score: one scale for every place and both of the server's searches, so an exact match in
+// one place ranks above loose ones in another. A folder the machine says isn't there or isn't one is nothing found; any
+// other failure (the machine unreachable, Use gone) fails the search, so the list says why.
 
 import type { Context, Reference } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -157,10 +146,13 @@ async function completed(
 		if (namesNothing(error)) return [];
 		throw error;
 	}
-	const items: SourceItem<FileSubject>[] = found.entries.map(({ name, kind }, index) => {
-		const path = filePath(step.folder, name);
+	// The folder as the machine spells it (`complete` placed it), never as typed: the chips' paths and keys are its.
+	const items: SourceItem<FileSubject>[] = found.entries.map(({ name, kind, placed }, index) => {
+		const listed = filePath(found.folder, name);
+		// A link's subject is what it leads to, as placed: one file, one key, through a link or not.
+		const path = placed ?? listed;
 		const folder = kind === "directory";
-		const said = stepLabel(path, step.typed, start, homeFolder);
+		const said = stepLabel(listed, step.typed, start, homeFolder);
 		const label = folder ? folderLabel(said) : said;
 		return {
 			key: fileKey({ machine, path }),
@@ -175,13 +167,14 @@ async function completed(
 		};
 	});
 	// First in a folder just entered (nothing typed after its `/`), so Enter mentions it; else last, below the entries
-	// the typed start names.
-	const label = folderLabel(stepLabel(step.folder, step.typed, start, homeFolder));
+	// the typed start names. Typed as the query is, when it names the folder itself: a share's root typed without its
+	// last separator (`\\server\share`) becomes a chip at Space or Send, not only once its `\` is typed.
+	const label = folderLabel(stepLabel(found.folder, step.typed, start, homeFolder));
 	items.push({
-		key: fileKey({ machine, path: step.folder }),
-		subject: { machine, path: step.folder },
+		key: fileKey({ machine, path: found.folder }),
+		subject: { machine, path: found.folder },
 		label,
-		...typedAs(step.typed, label),
+		...typedAs(step.prefix === "" ? query : step.typed, label),
 		hint: mentionFolder,
 		icon: FolderIcon,
 		score: step.prefix === "" ? found.entries.length + 1 : 0,

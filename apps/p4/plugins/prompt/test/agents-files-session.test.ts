@@ -4,7 +4,7 @@
 // and wrapped in the row (a long one too), the row as wide as the list; as the real server finds them, the session
 // working on This device in a folder of the case's own, the server's machine's home in a short folder of its own. A
 // switch's files left out, no file at all, a nearer thing above, and the project's and Global's lists are
-// `agents-files-session.test.tsx`'s (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `agents-files-session.stand-ins.test.tsx`'s (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -68,8 +68,8 @@ async function filesWorld(viewport: Viewport): Promise<FilesWorld> {
 	homeBefore = process.env.HOME;
 	// The server's machine's global file is read with Node's `homedir()`, which reads `HOME` (the worker inherits it).
 	process.env.HOME = home;
-	await mkdir(join(home, ".pi/p4"), { recursive: true });
-	const global = join(home, ".pi/p4/AGENTS.md");
+	await mkdir(join(home, ".config/pi"), { recursive: true });
+	const global = join(home, ".config/pi/AGENTS.md");
 	await writeFile(global, "Answer briefly.");
 	const work = join(
 		folder,
@@ -98,7 +98,7 @@ async function filesWorld(viewport: Viewport): Promise<FilesWorld> {
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					const project = await make(Project.name, pi, "webshop", { folder: work });
 					const session = await make(SessionWorkspace.name, project, "Fix", {
-						location: { machine, folder: work },
+						location: { kind: "folder", location: { machine, folder: work } },
 					});
 					made.path = [pi, project, session];
 					const owner = (await machineOwner(server, ctx)).person;

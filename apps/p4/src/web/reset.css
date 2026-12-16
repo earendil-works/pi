@@ -1,6 +1,7 @@
 /*
- * The page's reset: box sizing, the canvas and the text in the brand's tokens, and the root filling the window. Base
- * UI's scrollbar hiding, whose inline `<style>` page.tsx turns off for the CSP, is Elanor's own CSS.
+ * The page's reset: box sizing, the canvas and the text in the brand's tokens, the root filling the window, and what
+ * can be selected. Base UI's scrollbar hiding, whose inline `<style>` page.tsx turns off for the CSP, is Elanor's own
+ * CSS.
  */
 
 *,
@@ -24,12 +25,31 @@ html {
 	background: var(--semantic-color-background-canvas);
 }
 
+/*
+ * Safari (macOS and iOS) reads only `-webkit-user-select`, and Chord's build adds no prefixes. No cursor here: the
+ * initial `cursor: auto` shows the text cursor only over text that can be selected or edited (WebKit, Blink and Gecko
+ * all check `user-select`), so the cursor follows what content opts in to. A `cursor: default` here would inherit
+ * into that content and hide it.
+ */
 body {
 	height: 100%;
 	margin: 0;
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+/* WebKit can refuse editing or caret placement inside `user-select: none`. */
+:where(input, textarea, [contenteditable], [role="textbox"]) {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+:where(pre, code, samp):not(:where(a, button) *) {
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* Portals render outside the root, which isolates its stacking context. */

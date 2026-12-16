@@ -1,5 +1,5 @@
-// How much of a turn the transcript shows, a personal preference (p3's `detail`, carried over as a setting on /me): the
-// rest of the turn goes on its run's lines and into the steps view.
+// How much of a turn the transcript shows, a setting in the person's own modal route: the rest goes on its run's lines
+// and into the steps view.
 
 import { oneOf } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";
@@ -10,6 +10,11 @@ import { transcriptPlugin } from "./plugin.ts";
  * runs of calls on lines. 4: its thinking open in full and each call a row of its own, no lines.
  */
 export type Detail = 1 | 2 | 3 | 4;
+
+/** Whether answers with more tool calls are shown as notes in the activity row. */
+export function groupsNotes(detail: Detail): boolean {
+	return detail === 1;
+}
 
 /** The person's detail level, for all of their pages. */
 export const DetailLevel = transcriptPlugin.preference<Detail>("detail", {

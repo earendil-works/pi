@@ -1,7 +1,8 @@
 // Where a thing opened in a session's area is seen from (`thing-place.ts`) on page stand-ins: from its own place
 // (`ThingPlace`) where the reader's `Locate` there gives a usable row; else from the session where a usable row lets
 // them in there (asked only then), a thing coming down from a place where they have no role (a guest of the session);
-// denied where neither does. A row hidden in the session is no usable one: what a Hide holder would get were it
+// unavailable where neither does; a failure at home (its place's hold, or its Locate there) is failed, with no
+// fallback. A row hidden in the session is no usable one: what a Hide holder would get were it
 // shown. The owner's case, hidden in the session and read at its home, needs the World: `session-things.test.ts`.
 
 import assert from "node:assert/strict";
@@ -11,11 +12,12 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	deny,
+	Locate,
 	type ThingId,
 	ThingPlace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -50,8 +52,8 @@ const TREE: StandInPlace = {
 			kind: ids.kind("pi.coding.project"),
 			name: "p3",
 			things: [
-				{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"] },
-				{ thing: shelved, kind: NotesKind.name, name: "Shelved", ticks: ["read"], hidden: true },
+				{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"] },
+				{ thing: shelved, kind: DocumentKind.name, name: "Shelved", ticks: ["read"], hidden: true },
 			],
 			children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Deploy fix", ticks: [] }],
 		},
@@ -60,7 +62,7 @@ const TREE: StandInPlace = {
 			kind: ids.kind("pi.coding.project"),
 			name: "Other",
 			ticks: [],
-			things: [{ thing: secret, kind: NotesKind.name, name: "Secret", ticks: ["read"] }],
+			things: [{ thing: secret, kind: DocumentKind.name, name: "Secret", ticks: ["read"] }],
 		},
 	],
 };
@@ -131,11 +133,51 @@ describe("where a thing in a session's area is seen from", () => {
 	});
 
 	it("denies a thing neither the session nor its place lets the reader in on", async () => {
-		assert.equal(await placed(secret, new Map()), "denied");
+		assert.equal(await placed(secret, new Map()), "unavailable");
 	});
 
 	it("denies a thing hidden in the session whose place denies the reader, or names a place they aren't let in at", async () => {
-		assert.equal(await placed(shelved, new Map()), "denied", "its place denies");
-		assert.equal(await placed(shelved, new Map([[shelved, p3]])), "denied", "no usable row at its place");
+		assert.equal(await placed(shelved, new Map()), "unavailable", "its place denies");
+		assert.equal(await placed(shelved, new Map([[shelved, p3]])), "unavailable", "no usable row at its place");
 	});
+
+	// Astra, milestone 3: a failure at home fell through to the session as though refused (the fallback is for a
+	// refusal or an unusable row only).
+	for (const [what, fail] of [
+		["its place's hold", (page: PageStandIns) => page.behavior.failHolds(ThingPlace, "test hold down")],
+		["its home's Locate", (page: PageStandIns) => failLocateAt(page, p3)],
+	] as const) {
+		it(`answers ${what} failing as failed, never the session's row`, async () => {
+			page = await pageStandIns(
+				{
+					as: { person: ids.person("kim"), name: "Kim" },
+					tree: TREE,
+					serve: [thingPlace(new Map([[plan, p3]]))],
+					allowWarnings: "a hold the test breaks is reported",
+				},
+				context,
+			);
+			fail(page);
+			page.render(<Placed thing={plan} />);
+			await waitFor(() =>
+				assert.equal(document.querySelector<HTMLElement>("[data-placed]")?.dataset.placed, "failed"),
+			);
+		});
+	}
 });
+
+/**
+ * Fails `page`'s holds of `Locate` at `workspace` only ("test hold down"). The stand-ins' `behavior.failHolds` fails a
+ * contract everywhere; this case needs the session's `Locate` to stay open, so that falling through to the session
+ * (the rule broken) answers its row, not failed.
+ */
+function failLocateAt(page: PageStandIns, workspace: WorkspaceId): void {
+	const hold = page.host.hold.bind(page.host);
+	Object.assign(page.host, {
+		hold: (...args: Parameters<typeof hold>) => {
+			const params = args[1] as { readonly workspace?: string };
+			if (args[0].name === Locate.name && params.workspace === workspace) throw new Error("test hold down");
+			return hold(...args);
+		},
+	});
+}

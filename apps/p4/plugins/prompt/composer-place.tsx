@@ -1,10 +1,6 @@
-// Where the prompt plugin's composer completions look (the skills' `@` source, the prompt templates' `/` source), in
-// the composer's own place only: in a session where the composer's conversation works, before a session (the start
-// screen) where the session will work, as the scope says it: `null`, This device at its home; left out, where a
-// session made there would work (the nearest Session defaults' location, else This device at its home). A source there
-// reports what the server lists at that location (held as the person: the machine rule decides; nothing for a reader
-// the machine isn't given to), kept by the switches of the kind's thing in effect at the place (none in effect:
-// nothing).
+// Where the prompt plugin's composer completions look (the skills' `@` source, the prompt templates' `/` source).
+// Only in the composer's own place. A source reports what the server lists there, held as the person (the machine rule
+// decides), kept by the switches of the kind's thing in effect at the place (none in effect: nothing).
 
 import { type IdOf, idOf, type JsonValue, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";

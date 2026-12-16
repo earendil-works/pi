@@ -1518,7 +1518,12 @@ location are dropped.
   key's object failed `waiting` over a link (refused there: a new hold is a new request, and a relay's failed route
   resolves again for it) holds anew; a broken remote object leaves the index for good (also after it recovers); a
   private retry after `too_large/part` (below) is never indexed. Within one commit, the watch callbacks of several
-  references sharing a replica run in subscription order, not hold order. No hold survives its last reference.
+  references sharing a replica run in subscription order, not hold order. No hold survives its last reference. **The
+  shared object keeps the data its key names, never a consumer's contract** (decision "A shared remote object keeps no
+  consumer's contract"): its type's name and the contract's current version as data (members, grants, fingerprint);
+  its references may hold different copies of one contract (each plugin generation bundles its own, whose `hostAddress`
+  is that generation's code), and a copy kept by the shared object would keep its generation alive after a reload for
+  as long as the hold lives. A private retry places with the retrying reference's own contract (below).
 - **`ref.state`** is a `NativeWatchable` (slice 3b) of a tagged value; watches get each new state:
 
   ```ts
@@ -1566,8 +1571,10 @@ location are dropped.
   { hold, hops }` message, which also re-runs a refused hold's start: the host address, binding; design audit 2026-10-27;
   on a parked object it passes on to the failed dependencies, §6); success goes `loading`, then `live`. A retry of a
   shared hold the provider refused restarts it for every reference sharing it; after `too_large/part` the retrying
-  reference alone moves to a new private remote object, placed anew, keeping its own watches, subscriptions, calls and
-  last values (the others stay failed until they retry). A provider
+  reference alone moves to a new private remote object, placed anew by its own contract (its own `hostAddress`: its
+  path and the address its hold names from that one placement; one that throws fails only it, broken; a reference
+  released while its placement runs holds nothing), keeping its own watches, subscriptions, calls and last values (the
+  others stay failed until they retry). A provider
   tells a pending hold's consumer each failure (`failed`, with the rest of its backoff window for a transient one),
   each new cause of an object parked on a failed dependency, and the next attempt (`loading`).
 - **Parked calls** (slice 3b): calls made while the reference is loading are queued in order, each waiting at most the
@@ -3232,6 +3239,20 @@ self.onLive(async (ctx) => {                                    // set up, wait 
   reported and called again with the current value after a backoff (1 s doubling to 60 s;
   a change during the backoff calls at once; success resets it). The source ending (a released reference, its object's
   end) ends the routine without a report; a retired document does not end it (the call has `retired: true`).
+- **A source with no value yet** (ERNDL-1851): a source failed before its first value, or with none until something
+  follows it (a reference's `listOf` or `whileFollowed` member, a derive over one: section 11), is waited for, as
+  `watch` waits (`openWhenValued`, section 11), and its first value is the first call (a failure before it calls
+  nothing). The routine follows the source before anything watches it, until its watch follows it, for cost: a derive
+  over several followed members, followed first, follows them one by one with nothing watching it and computes once;
+  were a waiting watch its first follower, each member's arrival would recompute it, reading every member up to the
+  next one without a value (n members: about n²/2 reads at start). It asks the source in the turn it started following
+  it, so a value the follow gave at once (a member over a document of this host) is where its watch opens; otherwise
+  it takes its watch in the turn the wait found a value (or a failure after one: the watch then opens at the failure
+  and its first call waits for the next value), before anything else can change it. A source that ended (before the
+  routine started, or while it waited) ends it at once and quietly: a watch would reject with the end, or open at the
+  value an ended reference keeps (section 7), and a call with that value would act on a source that is gone. An `on`
+  over a member of a reference released before the routine started is reported, though: the reference throws its end
+  where the routine takes its source (section 7).
 - **`onLive(fn)`:** called once when the object goes live. Returning ends it until the next reload or activation;
   throwing is reported and restarts it after the same backoff (reset after a run of at least a minute); an abort is
   no error.
@@ -3700,7 +3721,12 @@ type ReloadReport = {
   attempt makes without effects (declared twice; persisted data outside a stable identity; contributions outside a
   host-lifetime object; a document or job at an older version, or at its version with another schema), and hands out
   inert handles (`self.queries`, `self.liveQuery` and `self.count` among them: a recorded `exposes` makes or changes
-  no column-set binding; a column set is checked when a read opens, not by the closure rule). **An admitted type**
+  no column-set binding; a column set is checked when a read opens, not by the closure rule). A reference's handle
+  knows its followed members (the list rule's), its ordered members (a list's) and the names its `queries` members
+  declare (a reader's); a list, a live query or a count takes only such a named query or one of the object's own
+  (`self.queries`), so one given anything else (the reference itself, a `queries` member without its name, a name
+  not declared, a method, a state, keyed, ordered or followed member, a table) is refused in staging as an attempt
+  refuses it, and `self.query` given a named query too. **An admitted type**
   (slice 14 §2.5): its new `admit` runs against a recording `self` of what an admission declares with; its new
   factory is rehearsed with the object's current admitted value only when that value was decided under an
   `admission` schema of the new one's fingerprint. Otherwise (another fingerprint; an object denied, parked or
@@ -3958,11 +3984,25 @@ Order: the server, then every running worker by the same rules, then the clients
   the folders its `chord.plugins` lists (a glob following links inside it), or, without the list, one plugin whose facet
   files are at its top or in `src/`; no `package.json` per plugin. Chord names a plugin by its folder's path inside its
   root (`notes`, `acme-suite/polls`): builds, marks, reload reports and installs know it by that; found by directory
-  listing (no source parsing; the first root wins a path). How plugins name what they declare is the app's (p4:
+  listing (no source parsing; the first root wins a path, of roots in one stack the more specific one: "Discovery"
+  below). How plugins name what they declare is the app's (p4:
   `plugin("<name>")`); dependencies between plugins resolve by contract name at runtime. A plugin carries the contracts
   it was written against (decision "Contracts come from where the plugin's code came from"): plugins of one root import
   each other's files by relative path (copied into the importer's script); others take contracts as an npm dependency at
   a fixed version (built in slice 12, which removed slice 10's imports by plugin name).
+- **Selecting plugin folders:** `{ path, only: ["notes", "suite/polls"] }` discovers just those folders, by exact plugin
+  name in that root. Without `only` discovery takes everything as above; `only: []` takes nothing. A name that isn't a
+  plugin folder (a single-file plugin too) is a discovery problem. Other folders give neither a plugin nor a problem,
+  even in a required root. The roots' merge rules apply among the selected plugins (the first root, or the more specific
+  root of a stack); a folder left out holds no name and claims none in its stack (a broken repository's claim covers
+  only the selected names in it; a repository visited for a selected name is checked as a whole: an invalid or empty
+  listing, or no plugin, is its problem and claims those names). A root that is one repository is visited only for a
+  selection with names: with `only: []` its listing isn't read, so even a broken one reports nothing; a selection
+  visiting a broken one reports the root's problem, which claims the selected names and is fatal only in a required
+  root. Selection changes neither the root nor what its plugins may import. The watcher still scans the tree, but
+  entries in folders `only` leaves out don't raise `set` or mark a plugin just for being there. A file copied from one
+  by a running facet (by relative path or through the app's API) still counts: an edit of it or a change to its
+  directory's listing dirties its readers.
 - **Loader D:** one esbuild script per facet (its own files, copied files of other plugins, its npm `dependencies`
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet
   kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with
@@ -3983,23 +4023,44 @@ Order: the server, then every running worker by the same rules, then the clients
   install top's when that is another file): every discovery compares it, so other bytes (a first `package.json` too) ask
   for an install without an event, and an install counts the bytes its own discovery read, a later edit asking again; an
   install rebuilds every facet whose build bundled a package from that top. esbuild is an optional peer dependency.
+  A new repository comes from git (a shallow fetch of a ref) or npm (the packed package, its scripts not run,
+  extracted): `installPlugin` stages it in a hidden folder of the root, checks it as discovery sees it, renames it into
+  place and installs its dependencies; `fetchPlugin(source, dir, ctx, { npmCommand, maxUnpackedBytes })` is its fetch
+  alone, for an app that checks a repository before anything reads it (an inert preview): it writes the repository into
+  `dir` (made: an existing one is refused) and nothing else (no discovery, no naming, no dependencies), refusing an npm
+  package whose archive holds more than the bound decompressed (its entries with their tar headers, counted from the
+  gzip stream: the most extracting it can write, whatever the headers claim) before extracting it. Every command of an
+  install (git, npm, tar) runs in a process group of its own (`command.ts`; a process tree through `taskkill` on
+  Windows), killed with whatever it started and awaited, its killer too, when the context aborts (rejecting with its
+  reason), its output bounded to its last 64 KiB in a failure's message.
 - **The reload loop:** the marks say what an apply would change, computed by comparing disk with what runs (decision
   "One file watcher: changed is what differs from what runs"), never latched from file events: a read (Windows reports
   one as an event), a `touch`, a `chmod`, a checkout or a save of the same bytes mark nothing, and a change and its
-  revert leave no mark. One file watcher (`src/node/files/`, Chord's own) keeps what is on disk under the roots (but
-  the installed ones), the base directories, the plugin repositories linked from outside the roots and the directories
-  of the files what runs read: every entry's kind and stamp (device, inode, size, modification time), each link's
-  target, each directory's names, and the hash of each file someone compares. An `fs.watch` event, of any kind and
-  with any name or none (an overflow), only asks it to look again: a debounced rescan of the tree or directory it
-  concerns, which lists and stats and reads a compared file only when its stamp changed or while it is racy (modified
-  within 5 s of the moment its hash was taken: a quick rewrite of the same size can keep the stamp). Windows and macOS
-  watch a tree with one recursive watch (on Windows a watch on a directory keeps its ancestors from being renamed:
-  one at the tree's top leaves plugin folders renamable); Linux and Android one watch per directory, made as scans find
-  them (Node's recursive watch there walks `node_modules`); every target's ancestors are watched alone, so a target
-  removed or made again is seen. Nothing under `node_modules` or `.git` is watched, listed or read; a dependency
-  changes by an install. A root is installed only when the app marks it (`{ path, installed: true }`: shipped with the
-  app, changed only by an upgrade, which restarts); Chord infers nothing from a path, and every other root is source.
-  An installed root's plugins, and a plugin it links, are discovered once and built, never watched or compared.
+  revert leave no mark. One file watcher (`src/node/files/`; apps make their own from `@earendil-works/chord/files`)
+  keeps what is on disk under the roots (but the installed ones), the base directories, the plugin repositories linked
+  from outside the roots and the directories of the files what runs read: every entry's kind and stamp (device, inode,
+  size, modification time), each link's target, each directory's names, and the hash of each file someone compares. An
+  `fs.watch` event, of any kind and with any name
+  or none (an overflow), only asks it to look again: a debounced rescan of the tree or directory it concerns, which
+  lists and stats and reads a compared file only when its stamp changed or while it is racy (modified within 5 s of the
+  moment its hash was taken: a quick rewrite of the same size can keep the stamp). Windows and macOS watch a tree with
+  one recursive watch (on Windows a watch on a directory keeps its ancestors from being renamed: one at the tree's top
+  leaves plugin folders renamable); Linux and Android one watch per directory, made right before a scan lists it (Node's
+  recursive watch there walks `node_modules`); every target's ancestors are watched alone, so a target removed or made
+  again is seen. Every watch a target's first scan needs is made before that scan lists what it serves (its ancestors
+  and a recursive watch first, each directory before its listing elsewhere): a change before the watch is in the
+  listing, one after it is an event, so a server's start scans each tree once (a watch made later, after an event or a
+  replaced directory, still asks for a rescan of what it serves). A rescan asked for some paths scans those paths, not
+  the trees covering them: a build's view its folder's subtree, the entries of the directories its copied files lie in
+  and its links; a reread and a newly wanted file their own entries (decision "One scan for a server's start"). Nothing
+  under `node_modules` or `.git` is watched, listed or read; a dependency changes by an install; neither name is in any
+  listing. Nor is a discovered directory plugin's `test/` folder watched once discovery found the plugin (no build reads
+  a plugin's tests): it stays its parent's entry, but no tree lists it and an event beneath it concerns no tree; a build
+  that reads from one has it watched from then on and is made again with it listed. A rescan's part keeps its
+  directory's listing true to what it found (a new directory on its way is scanned whole), so names never disagree with
+  entries. A root is installed only when the app marks it (`{ path, installed: true }`: shipped with the app, changed
+  only by an upgrade, which restarts); Chord infers nothing from a path, and every other root is source. An installed
+  root's plugins, and a plugin it links, are discovered once and built, never watched or compared.
   - **What runs** of a facet is its running record: the kind's first set (made at first use: what a host loads), then
     what a rollout shipped to every host of every step (`rollout`): the files its build read with the hash of the bytes
     it read (its own and copied ones), the targets of the links its imports and its facet file went through (every link
@@ -4007,14 +4068,15 @@ Order: the server, then every running worker by the same rules, then the clients
     links, and each file is handed back to it by its real path, so modules are what they would be without links kept),
     the names of each directory outside its plugin's folder one of its files lies in (and of that directory's parent for
     an `index.*` file: `shared/foo.ts` beside `shared/foo/index.ts` changes what `../shared/foo` resolves to), and its
-    plugin folder's files, those three as the file watcher's layout showed them when the build started and still shows
-    after a rescan of them at its end (its view). A part the start did not show (a directory not listed yet, a link not
-    read yet) or that changed while the build ran counts as differing, also one that came back (a link switched and
-    restored: the layout keeps each names set and each link target as one object until it changes, so the start and the
-    end compare by identity): at most one extra rebuild, never a resolution blessed that the build did not make (a
-    `foo.ts` removed while esbuild took `foo/index.ts`, back before the rollout). The limit: a change undone again
-    between two scans, seen by esbuild alone, is not seen. Nothing in `node_modules` or `.git` is part of a view (never
-    watched: a plugin linked into `node_modules` is never compared). Plugin folders never nest (discovery refuses
+    plugin folder's files but its `test/` folder's (never part of a folder view; a build that read from it lists that
+    folder and every directory beneath it instead), those three as the file watcher's layout showed them when the build
+    started and still shows after a rescan of them at its end (its view). A part the start did not show (a directory not
+    listed yet, a link not read yet) or that changed while the build ran counts as differing, also one that came back (a
+    link switched and restored: the layout keeps each names set and each link target as one object until it changes, so
+    the start and the end compare by identity): at most one extra rebuild, never a resolution blessed that the build did
+    not make (a `foo.ts` removed while esbuild took `foo/index.ts`, back before the rollout). The limit: a change undone
+    again between two scans, seen by esbuild alone, is not seen. Nothing in `node_modules` or `.git` is part of a view
+    (never watched: a plugin linked into `node_modules` is never compared). Plugin folders never nest (discovery refuses
     overlapping plugins), so a folder's files are its plugin's alone.
   - **A plugin is dirty** while a facet's record differs from disk (a file's bytes, gone, a link's target, a listing, a
     file added or removed anywhere in its folder, assets too), was built as another plugin record (`samePlugin`: its
@@ -4040,17 +4102,22 @@ Order: the server, then every running worker by the same rules, then the clients
     rollout brings, a revert to what the build read matches it.
   - **Installs** are computed too: a plugin asks for one while the bytes of its `package.json` (with its install top's
     when that is another file) are not the ones installed (as first found, or as its last install read them); a revert
-    clears. The bytes are the last discovery's (read through links as discovery reads them, every file on the way
-    watched) until a scan asked for at that discovery has read them whatever their stamps (one it could not reach or
-    read keeps them until the next discovery); links are followed component by component, a linked directory's too. An
-    install counts what its discovery read as installed at once, whatever its caller does next, then verifies: an edit
-    made while it ran asks again. **`set`** (discover again) is latched: raised when an entry comes or goes where
-    discovery looks (anything under a root or a repository linked into one from outside it, outside every plugin; a
-    plugin's folder or its `src/`, a facet file at its top or in its `src/`, a single-file plugin's file) or a
-    `package.json` a plugin installs from, or its repository's, holds other bytes through its links (each of a group
-    edited together; an edit of the file it links to, or a link switched to other bytes); cleared by a discovery that
-    read every root and started after it. An install top no discovered plugin has any more is forgotten (a build started
-    before its last install counts as stale when it runs).
+    clears. What is installed is kept per physical plugin (its name and directory): a plugin found at another directory
+    under its name (a link flipped to a fresh copy, another root's copy winning the name) is a new copy, its package
+    installed as found (none, when it has none); a first `package.json` added in place asks for an install; an install
+    that ends credits a plugin only while it is still at the directory it ran in. The bytes are the last discovery's
+    (read through links as discovery reads them, every file on the way watched) until a scan asked for at that discovery
+    has read them whatever their stamps (one it could not reach or read keeps them until the next discovery); links are
+    followed component by component, a linked directory's too. An install counts what its discovery read as installed at
+    once, whatever its caller does next, then verifies: an edit made while it ran asks again; it dirties the plugins
+    installing at its top then (not a copy that won the name meanwhile) and those whose running code bundled from it.
+    **`set`** (discover again) is latched: raised when an entry comes or goes where discovery looks (outside every
+    plugin: anything under a root or a repository linked into one from outside it, limited with `only` to the selected
+    folders and the entries and manifests on the way to them; a plugin's folder or its `src/`, a facet file at its top
+    or in its `src/`, a single-file plugin's file) or a `package.json` a plugin installs from, or its repository's,
+    holds other bytes through its links (each of a group edited together; an edit of the file it links to, or a link
+    switched to other bytes); cleared by a discovery that read every root and started after it. An install top no
+    discovered plugin has any more is forgotten (a build started before its last install counts as stale when it runs).
   - **`base`** names changes of base code (the app restarts its hosts), the files, in order (empty when none), that
     differ from the bytes a running base artifact read (each base bundle hashes what its loader hands esbuild; the
     server's own code is recorded after the start by bundling its entry, nothing written or run), are gone, or are
@@ -4082,23 +4149,95 @@ Order: the server, then every running worker by the same rules, then the clients
   - **Discovery** is not watched for what it reads: every build (an apply's, a reload's) runs discovery again in full
     over the roots but the installed ones (each listed once, its first complete listing kept), after the roots' first
     scans, and takes its result: whatever discovery would find, a build finds, for any layout. A plugin that builds
-    otherwise now is built again with its new record: its files moved, or another root wins it with the same files
-    (its import rules and `load`'s requiredness are that root's); a directory plugin whose `package.json` has other
-    bytes asks for an install (every plugin using that `package.json`), and one that became a single-file plugin loses
-    its install mark (it has no manifest to install from). Discovery follows the file watcher's read rules: each of its
-    calls takes a descriptor of the watcher's limiter under the build's context and the component's close (no call
-    starts after the close, and a caller waiting for the discovery stops at once); a call that finds no descriptor is
-    no answer, never a missing entry or an invalid manifest: the root it was listing keeps its last complete listing
-    whole (its path goes into the `compare_failed` report) and `set` stays until a discovery reads every root (the
-    change it stands for may be in that root), and a discovery of a root with no complete listing yet fails (the next
-    use tries again); a facet file gone since a kept listing fails its build, the plugin keeping its loaded facet. First
-    uses at once share one first discovery. It costs about 2 ms per build for a plugin root of 19 plugins, 4 ms for 48,
-    8 ms for 100 (`benchmarks.md`).
+    otherwise now is built again with its new record: its files moved, or another root wins it with the same files (its
+    import rules are that root's), or its requiredness changed (the app's choice, else its root's); a directory plugin
+    whose `package.json` has other bytes asks for an install (every plugin using that `package.json`), and one that
+    became a single-file plugin loses its install mark (it has no manifest to install from). **Roots in a stack** (`{
+    path, stack }`, ERNDL-1839: a Pi's own plugin root over the family's shared one, as skills and prompts take the most
+    specific copy): of the roots of one stack the earlier is more specific, and a plugin whose name an earlier root of
+    its stack holds, or claims with a broken folder, is shadowed: listed apart (`shadowed`, with the path of what holds
+    the name), no problem, never built. A repository folder that is no plugin (an invalid `package.json` or
+    `chord.plugins`, no facet file) claims its name and every name below it (`suite` covers `suite/polls`, `@acme/polls`
+    never `@acme/polls2`); a listed folder or a single-file group that is no plugin claims exactly its name; a root's
+    claims count for the later roots of its stack only, the earliest claim covering a name naming what shadows it. So a
+    broken more specific copy keeps the name: nothing loads under it at discovery and its problem shows (unlike a build
+    that fails at a reload, which keeps the plugin's loaded facet: old code kept, not discovery taking the other copy
+    again). Between roots of different stacks or of none a taken name stays a problem; an overlap is a problem before
+    any shadowing, so one physical path has one owner (a single file reached through a root and a link to it too). A
+    shadowed plugin still owns its paths: an edit inside it asks for nothing, a facet file coming or going raises `set`,
+    a copy of one of its files stays its root's. A problem names the root whose listing reported it and, in a root of
+    repositories, the top-level `entry` it came from (a repository folder or a link, `acme-polls`; a merge's problem its
+    losing plugin's), so an app attributes a problem by listing, never by real path. A record that changed under a name
+    (another copy wins it, or it moved) drops the name's builds at that discovery, those under way too, before any
+    kind's first set reads them. Discovery follows the file watcher's read rules: each of its calls takes a descriptor
+    of the watcher's limiter under the build's context and the component's close (no call starts after the close, and a
+    caller waiting for the discovery stops at once); a call that finds no descriptor is no answer, never a missing entry
+    or an invalid manifest: the root it was listing keeps its last complete listing whole (its path goes into the
+    `compare_failed` report) and `set` stays until a discovery reads every root (the change it stands for may be in that
+    root), and a discovery of a root with no complete listing yet fails (the next use tries again); a facet file gone
+    since a kept listing fails its build, the plugin keeping its loaded facet. First uses at once share one first
+    discovery. It costs about 2 ms per build for a plugin root of 19 plugins, 4 ms for 48, 8 ms for 100
+    (`benchmarks.md`).
+  - **A selection** (ERNDL-1839): the app's `select(found, ctx)` hook runs after every discovery (each build, the first
+    use, an install's), with the merged discovery read-only (`found.plugins` the candidates, `found.shadowed`,
+    `found.problems` with `root`, `entry` and `claim`), and answers per Chord name `load { required }` or `exclude {
+    reason }` (display text); a plugin it does not name loads as its root says. An excluded plugin is one discovery did
+    not find, on every host: never built, no facet of it loaded as that plugin, in no set, removed by the next apply
+    that takes it when it runs (the existing removal path: `Built.removed`, every host reloaded without it, its records
+    retired), and no failure or problem; it is listed in `discovery.excluded` with its reason, and `discovery.choices`
+    is the map the hook answered (by identity), so the app pairs its own judgement with the discovery installed. It
+    still owns its paths (its folder is on disk): an edit inside it asks for nothing, a copy of one of its files stays
+    its root's (and evaluates in the importer's script, as any copy), its linked repository stays watched, its
+    `package.json` stays tracked by name (an edit made while it is off asks for an install once it is chosen), and an
+    install of a plugin sharing its install top credits it too. That sets it apart from a folder `PluginRoot.only`
+    leaves out, which is not discovered at all (no row, no path owner, no name holder). Requiredness is per plugin: the
+    answer's `required` is written onto the `Plugin` record (a new record only when it differs), which ships to every
+    host with the script, so the server and every worker reject `load` on the same answer (the runtime checks each
+    shipped `Plugin.required`); a root's `required` flag still makes its own discovery problems (missing, an invalid
+    package) fatal. A requiredness change rebuilds the plugin once (the record differs). The hook rejects only when it
+    has no answer or for what must stop the app (a required plugin missing): that discovery fails (the first use's
+    `load` rejects with it, an apply ships nothing) and the next use asks again. The hook reads `found` only: a call of
+    the component's discovering methods from it waits for itself. Discoveries run one at a time in the order they start,
+    so the hook's answers are installed in the order they were asked: a stalled install's discovery never publishes over
+    a later switch's. The next starts once the one before installed, failed or was cancelled (its caller's abort ends an
+    active discovery, whose late answer is dropped; a first use's discovery runs in the component's own context, so a
+    first-use caller's abort ends only its wait), or at the close. A kind's first set whose builds ran while a newer
+    discovery was published is made again from that one (the builds still valid reused), so an apply that read the newer
+    discovery finds the set as it chose. A chosen plugin with a facet of a made kind whose current set lacks it is
+    dirty: its removal shipped into the set, a host failed the step so its records stayed, and it was chosen again; the
+    next apply taking it ships it, so new hosts get it. So is one the set holds a facet of that it no longer has (a
+    failed build, an addition no host took): the next apply taking it drops that facet. A host reloads its kind's
+    complete set, so a script one reports it added or changed, an apply's build's or not (one shipped earlier that no
+    host took), counts as running from then on, as does one a host's load took and one a step or reload that threw was
+    given (it may have committed): a later removal of it is named and delivered. A build compares with the discovery as
+    of its call (what an apply's marks were computed from), so a discovery published meanwhile hides no change from it,
+    and with a kind's first set made while it waited for its discovery (made from a discovery in between): a plugin that
+    set holds otherwise builds too. A `Built` reflects the discovery it was made from: an app serializes its direct
+    `build`, `rollout` and `reload` calls with its applies and never ships a `Built` after a later discovery excluded
+    one of its plugins (it would bring it back until the next apply that takes it). Cost: the hook once per discovery,
+    the split one pass.
+  - **A scoped apply** (ERNDL-1839): `applyOnly(which, steps, ctx)` is `apply` restricted to the Chord names `which`
+    takes (a switch's one name, a source's link name and the names below it): on `apply`'s queue, with its verify and
+    discovery (the hook asked again), it builds the taken plugins that are dirty, new or build otherwise now and removes
+    the taken names that still run and are no longer chosen or found (a stray, named only by what runs, included); every
+    other plugin keeps its marks for the next apply. Another root winning a taken name replaces it on every host; not
+    taken, the old code runs and the name stays dirty. The one limit: a kind's first set is made at its first use (the
+    first worker, or a scoped apply's step of a kind not used yet) with every chosen plugin of it from the latest
+    discovery: a kind with no set has no earlier build to keep. A facet built earlier (an apply that stopped before the
+    kind's set) is reused, its edit since still pending; one never built is built from disk now.
   - A build is per plugin (a failed one keeps its old code); `rollout` runs the app's steps in order (server, workers,
     clients; decision "Slice 7b's open points" (3)). A reload control (a button, a CLI, an agent tool) is the app's. One
     base bundle per surface (host packages and the app runtime) is an app's startup optimization, the web's in slice
     11. The costs (a rescan of 1,663 files about 10 ms, an apply's verify about 20 µs per file read besides):
     `benchmarks.md`.
+- **A test harness's facet build cache** (decision "A facet build cache for test harnesses"): `FacetCache`, passed to
+  `createPlugins` and `testPlugin` as `cache` by a test harness only, keeps the facets a test run's processes build for
+  the run's checkout (`under`) in the run's own directory, under the build memo's contract that the checkout does not
+  change during the run. Only a plugin whose root, folder, repository, linked repositories and API files lie there is
+  kept and taken, by its absolute paths and a key of the build options, the plugin's record and Node's and esbuild's
+  versions; a test's copy builds every time. A hit needs every file the build read to be that regular file, through no
+  link, with the bytes it read (a tripwire, not a validation of resolution); a failed build, one through a link and one
+  bundling a package are never kept. Production builds every facet.
 - Project plugins, trust, snapshots, scopes and npm/git package installs: `apps/p2/docs/plugin-loading.md` (still the
   reference for those; not in 7c).
 
@@ -4151,8 +4290,8 @@ app's API publishes are the API's, so a plugin copies the running app's, as it u
   frozen at the importer's build) or a registry entry (one live instance).
 - **Base code** is the API modules, bootstrap (hosts, store, components such as `createHttp` and `createWorkers`, which
   take settings and process values and return facets) and one start-data facet serving process values as core
-  objects. Every implementation, the harness and core registry providers included, is a plugin; the app's own root is
-  required (a failure at startup stops the app).
+  objects. Every implementation, the harness and core registry providers included, is a plugin; the app says which
+  plugins are required (a failure at startup stops the app: `select`), by default its own root's.
 - **Single-file plugins:** `<name>.<kind>.ts(x)` at the top of a root that is no repository, grouped by name, no
   `package.json`, importing only the API; a folder of the same name replaces it as the same plugin.
 - **Installs** from git (a branch, tag or commit cloned into `<root>/<repository>`) or npm (`<root>/<name>`,
@@ -4449,7 +4588,8 @@ await http.close(ctx);                                // before host.close: drai
 - **A request's scope:** one `host.root` with its principal (an explicit `undefined`: anonymous; an anonymous scope
   gets no remote object served here, `forbidden` → 403) spans matching, wraps, the route and the response until its
   body is written or abandoned; its signal aborts on disconnect. `HttpRequest`: `method`, `path`, `params`, `query`,
-  `headers`, `origin`, `provenance`, `nonce`, `json(limit?)` (1 MiB; 400, 413), `body(limit?)`.
+  `headers`, `origin`, `provenance`, `framer` (the origin allowed to frame its page, a relay's shell), `nonce`,
+  `json(limit?)` (1 MiB; 400, 413), `body(limit?)`.
 - **Patterns** (D8): exact segments, `:name`, a trailing `/*`; decoded segments with `/`, `\`, NUL, `.` or `..` are
   400; the most specific match wins segment by segment; a pattern from two contributions is a reported conflict, the
   first by plugin name wins; `HEAD` falls back to `GET`; no route: 404. A route is a function or `{ handler, page?,
@@ -4521,33 +4661,38 @@ without polling).
   from that snapshot: an edit of the app's source after the build (an agent half way through a change) reaches no
   worker; a server restart applies it (the kit gives the inputs, each with its bytes' hash as the build read it, to the
   watcher's `base` mark). A base that does not build fails every start of the kind (the kit reports it as `base_build`;
-  the server runs on). What it holds: the app's files and workspace
-  packages linked into `node_modules` (by their real paths); external, loaded by Node at each fork from where the build
-  resolved them: Node builtins and every package resolved under a `node_modules` directory (native addons and packages
-  reading their own files work as installed; they change only through an install, which needs a restart anyway).
-  Resolution as the child's Node does it (its `execArgv` `--conditions`, `main` only, `tsconfig.json` paths as esbuild
-  reads them); every imported module runs (`sideEffects: false` drops nothing); `import.meta.url`, `.dirname`,
-  `.filename`, `__dirname` and `__filename` name each module's source file. Split at each dynamic `import()` with a
-  literal specifier: the entry and the chunks it imports statically load at each fork, a lazily imported module and the
-  packages it imports only when the worker first imports it (an app's lazily loaded providers stay lazy; a module still
-  runs after its imports, but modules that do not import each other may run in another order than unbundled); a
-  variable-specifier import resolves at run time against its module's source file, outside the snapshot. ES modules,
-  each with its source map beside it (`<name>.mjs.map`, linked), forked without `--enable-source-maps`: Node would
-  parse the whole map at the first stack made text (Chord makes a kept error's stack text at once), about 1M positions
-  and 50 MiB of a p2 session worker's heap for its life; stack traces name the bundle's files and functions, and an app
-  that wants them mapped passes the flag in `execArgv`, at that cost. `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork).
-  The files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of
-  them), removed at `close`. The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
-  `processLock`, `processLockState`, and what an app's own runner uses to work as the component does: the crossing of
-  errors and reports over the control channel, `crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, and the
-  rollout's comparison of what a worker runs with a set, `startSetOf`, `sameStart` (a starting worker by its start set,
-  D144) and `runsAll` (a ready one by what it says); such a runner's process link is the root's `TellingLink`, which
-  tells who closed it, ERNDL-1309): a worker entry importing it loads no esbuild. Plugins are unaffected: workers
-  evaluate the server's
-  built scripts. Cost: a build at start (the kit's test worker 55-100 ms, p2's session worker 215-250 ms, 4.2 MB of
-  code); a fork then loads the entry and its static chunks (the kit's test worker 60 ms instead of 360 ms from source,
-  p2's 350 ms instead of 760 ms; on a phone, splitting and the child entry took p2's fork from 690 to 301 loaded
-  modules, no provider SDK or esbuild among them, about 300 ms less to `workerMain`).
+  the server runs on). What it holds: the app's files and workspace packages linked into `node_modules` (by their real
+  paths); external, loaded by Node at each fork from where the build resolved them: Node builtins and every package
+  resolved under a `node_modules` directory (native addons and packages reading their own files work as installed; they
+  change only through an install, which needs a restart anyway). Resolution as the child's Node does it (its `execArgv`
+  `--conditions`, `main` only, `tsconfig.json` paths as esbuild reads them); every imported module runs (`sideEffects:
+  false` drops nothing); `import.meta.url`, `.dirname`, `.filename`, `__dirname` and `__filename` name each module's
+  source file. Split at each dynamic `import()` with a literal specifier: the entry and the chunks it imports statically
+  load at each fork, a lazily imported module and the packages it imports only when the worker first imports it (an
+  app's lazily loaded providers stay lazy; a module still runs after its imports, but modules that do not import each
+  other may run in another order than unbundled); a variable-specifier import resolves at run time against its module's
+  source file, outside the snapshot. ES modules, each with its source map beside it (`<name>.mjs.map`, linked), forked
+  without `--enable-source-maps`: Node would parse the whole map at the first stack made text (Chord makes a kept
+  error's stack text at once), about 1M positions and 50 MiB of a p2 session worker's heap for its life; stack traces
+  name the bundle's files and functions, and an app that wants them mapped passes the flag in `execArgv`, at that cost.
+  `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork). The
+  files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of them),
+  removed at `close`. A test harness's build memo (`createWorkers({ memo })`, decision "A build memo for test
+  harnesses") hands every workers component of the process with the same entry and conditions the bundle the first one
+  built, kept for the process's life with no check before a reuse, under the harness's contract that the memo's
+  directories do not change meanwhile; only an absolute, normalized entry naming a file whose real path lies under them
+  is kept, any other is built every time. Each component writes the files into its own directory, removes only that one,
+  and its `inputs` are the build's record. Production passes none: a server builds each kind's base once per start. The
+  worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`, `processLock`, `processLockState`, and
+  what an app's own runner uses to work as the component does: the crossing of errors and reports over the control
+  channel, `crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, and the rollout's comparison of what a worker
+  runs with a set, `startSetOf`, `sameStart` (a starting worker by its start set, D144) and `runsAll` (a ready one by
+  what it says); such a runner's process link is the root's `TellingLink`, which tells who closed it, ERNDL-1309): a
+  worker entry importing it loads no esbuild. Plugins are unaffected: workers evaluate the server's built scripts. Cost:
+  a build at start (the kit's test worker 55-100 ms, p2's session worker 215-250 ms, 4.2 MB of code); a fork then loads
+  the entry and its static chunks (the kit's test worker 60 ms instead of 360 ms from source, p2's 350 ms instead of 760
+  ms; on a phone, splitting and the child entry took p2's fork from 690 to 301 loaded modules, no provider SDK or
+  esbuild among them, about 300 ms less to `workerMain`).
 - **Keep-alive** (D9, R3, Q5): the child reports when `host.activity`'s references, jobs and lingering objects and the
   app's `busy` counts flip between all zero and not (local calls do not count; the first state with `ready`, which
   also carries the load report); the server stops a worker idle for `idleMs` (5 min).
@@ -4736,7 +4881,7 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   its file, in a package the base imports too, a template or conditional target every file it matches (decision "Lazy
   page modules"); built in the base child, which a surface's `close()` or its context's abort kills, or taken from a
   harness's build memo: decision "A build memo for test harnesses", a base kept for a test process's life by its
-  request, under the harness's contract that the checkout does not change meanwhile); at page load the kind's
+  request, under the harness's contract that the checkout does not change meanwhile; the same memo keeps worker bases); at page load the kind's
   current plugin set as one combined file named by its hash, later changed plugins one script each, each a script that
   registers itself (no eval); new scripts apply in place (`host.reload` in the page), their stylesheets (named by their
   content) loaded before and each plugin left with the stylesheet of the code it runs; pages learn of them through an
@@ -4770,7 +4915,9 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   light theme (`ThemeChoice`, remote on the server, a preference kept per the host's principal key like the locale
   choice), the system preference chooses between them; a page writes the active theme as CSS variables on `:root`
   (`--<role>`, its `web` extras), a terminal looks a role up (`terminalColor`: true colour or the nearest of 256).
-  Plugins scope their CSS with CSS modules.
+  Plugins scope their CSS with CSS modules. A facet's stylesheet names each CSS module in its source map by its path
+  relative to the plugin, as a script's map names its files, so the same files build the same stylesheet, and the same
+  content-hashed name, in any checkout.
 - `chord/react`: `HostProvider`, `useHold`, `useWatch`, `useRegistry(R)` (`R` may be `undefined`: no value; a value
   usable when the component renders is there in its first render, read with `host.usableRegistry`, one commit;
   otherwise it comes once usable, through `host.registry`; a value read for another registry or host is never shown
@@ -5082,8 +5229,10 @@ const accepted = checkAccepts(NotesV2, {
   `changeTick(name, { label?, gives? })` (a label alone keeps the fingerprint) and `splitTick(from, { to: { label?,
   gives? }, … })` (new names only, at least two; ticks that gave `from` give all of them), for a local contract's keyed
   members `keyed`, `addKeyed`, `removeKeyed` (slice 7b; owner,
-  2026-10-26: keyed members' versions are mapped per key), and for event members `event`, `addEvent`, `removeEvent`
-  (decision "Events: fire-and-forget members"). Every version is materialized and fingerprinted at declaration, so an old plugin's own copy of
+  2026-10-26: keyed members' versions are mapped per key), for event members `event`, `addEvent`, `removeEvent`
+  (decision "Events: fire-and-forget members"), and `addMembers({ state?, methods?, events? })`, a group of new
+  members at once, each added and typed as its single add would be (a group a plugin spreads into a new declaration,
+  such as p4's shared text, added to an existing one; decision "A group of members added at once"). Every version is materialized and fingerprinted at declaration, so an old plugin's own copy of
   v1 computes the same fingerprint; no build step, no generated files, no hand-copied fingerprints. Edits compose in
   order, each checked against the draft as it stands; at the end of a version its ticks are checked against its
   members (every name exists, no cycle) and the names against the history (a name is a member or a tick, never both).

@@ -1,0 +1,6 @@
+/* A problem's notice (problem-notice.tsx): its title's words. */
+
+.said {
+	-webkit-user-select: text;
+	user-select: text;
+}

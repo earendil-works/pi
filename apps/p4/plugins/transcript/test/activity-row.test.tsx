@@ -11,6 +11,7 @@ import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { type SessionSide, SessionSideProvider } from "../contract.web.ts";
 import { LiveStore } from "../live-store.ts";
 import { ActivityRow, NO_STEPS } from "../rows/activity-row.tsx";
 import type { CallRef, Step } from "../rows.ts";
@@ -84,7 +85,6 @@ function callStep(at: number, done: boolean): Step {
 					isError: false,
 				})
 			: undefined,
-		turn: undefined,
 	};
 	return { kind: "call", call };
 }
@@ -101,9 +101,6 @@ describe("a run's line", () => {
 			conversation: ids.conversation("1"),
 		} as unknown as TranscriptShared;
 		const page = await pageStandIns({}, context);
-		// Elanor's Ticker adds listeners with an AbortSignal: jsdom takes only its own realm's.
-		const nativeAbort = globalThis.AbortController;
-		globalThis.AbortController = window.AbortController;
 		try {
 			page.render(
 				<TranscriptContext value={shared}>
@@ -122,7 +119,6 @@ describe("a run's line", () => {
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
-			globalThis.AbortController = nativeAbort;
 		}
 	});
 
@@ -139,8 +135,6 @@ describe("a run's line", () => {
 			waiting: { show: () => () => {} },
 		} as unknown as TranscriptShared;
 		const page = await pageStandIns({}, context);
-		const nativeAbort = globalThis.AbortController;
-		globalThis.AbortController = window.AbortController;
 		const thirty = Array.from({ length: 30 }, (_, at) => callStep(at, true));
 		const view = (steps: readonly Step[]) => (
 			<TranscriptContext value={shared}>
@@ -160,7 +154,6 @@ describe("a run's line", () => {
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
-			globalThis.AbortController = nativeAbort;
 		}
 	});
 
@@ -172,8 +165,6 @@ describe("a run's line", () => {
 		const conversation = ids.conversation("1");
 		const shared = { model: { live }, session, conversation } as unknown as TranscriptShared;
 		const page = await pageStandIns({}, context);
-		const nativeAbort = globalThis.AbortController;
-		globalThis.AbortController = window.AbortController;
 		/** A steps view showing run `call0`, then `call1` once pressed; and which of the two show as marked. */
 		function Showing() {
 			const [run, setRun] = useState("call0");
@@ -184,19 +175,21 @@ describe("a run's line", () => {
 		}
 		try {
 			page.render(
-				<TranscriptContext value={shared}>
-					{[0, 1, 2].map((at) => (
-						<ActivityRow
-							key={at}
-							line={`act${at}`}
-							steps={[callStep(at, true)]}
-							state="settled"
-							after={false}
-							answeredAt={undefined}
-						/>
-					))}
-					<Showing />
-				</TranscriptContext>,
+				<SessionSideProvider value={AREA}>
+					<TranscriptContext value={shared}>
+						{[0, 1, 2].map((at) => (
+							<ActivityRow
+								key={at}
+								line={`act${at}`}
+								steps={[callStep(at, true)]}
+								state="settled"
+								after={false}
+								answeredAt={undefined}
+							/>
+						))}
+						<Showing />
+					</TranscriptContext>
+				</SessionSideProvider>,
 			);
 			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-activity]").length, 3));
 			await waitFor(() => assert.ok(document.querySelector('[data-marked="true false"]') !== null));
@@ -207,7 +200,9 @@ describe("a run's line", () => {
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
-			globalThis.AbortController = nativeAbort;
 		}
 	});
 });
+
+/** A session area around the lines and the steps view: a line is marked only where its area's view shows its run. */
+const AREA: SessionSide = { area: "area", open: () => {} };

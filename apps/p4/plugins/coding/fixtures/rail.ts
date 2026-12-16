@@ -19,8 +19,9 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
+import { WorkspaceMention } from "@earendil-works/p4/v1/mentions";
+import { SessionDefaultsKind, SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
 	type Destination,
@@ -57,15 +58,16 @@ export const RAIL = {
 	webshop: "ws-webshop" as WorkspaceId,
 	experiments: "ws-experiments" as WorkspaceId,
 	fixDeploy: "ws-fix-deploy" as WorkspaceId,
+	api: "ws-api" as WorkspaceId,
 	rateLimit: "ws-rate-limit" as WorkspaceId,
 	loose: "ws-loose" as WorkspaceId,
 	defaults: "th-defaults" as ThingId,
+	piDefaults: "th-pi-defaults" as ThingId,
 	tools: "th-tools" as ThingId,
 	plan: "th-plan" as ThingId,
 	anthropic: "th-anthropic" as ThingId,
 	openai: "th-openai" as ThingId,
-	hiddenNotes: "th-hidden" as ThingId,
-	agent: "th-agent" as ThingId,
+	hiddenDocument: "th-hidden" as ThingId,
 } as const;
 
 /** The kinds the fixtures name. */
@@ -74,10 +76,9 @@ export const KINDS = {
 	session: SessionWorkspace.name,
 	defaults: SessionDefaultsKind.name,
 	tools: CodingToolsKind.name,
-	notes: NotesKind.name,
+	document: DocumentKind.name,
 	provider: "pi.providers.anthropic" as KindName,
 	openai: "pi.providers.openai" as KindName,
-	agent: AgentKind.name,
 	board: "acme.boards.board" as KindName,
 	room: "acme.boards.room" as KindName,
 } as const;
@@ -94,7 +95,7 @@ const registeredApp = (app: ViewId): RegisteredApp => ({
 	route: undefined,
 	settingsPiece: undefined,
 	listed: true,
-	frame: undefined,
+	chrome: undefined,
 });
 
 const CODING_APP = registeredApp(APPS.coding);
@@ -107,7 +108,7 @@ const FIXTURE_APPS: RegisteredApps = {
 
 /**
  * A recorded call of the rail's (`RailActs`, and a level's granted calls by the rail's name for them), by name and its
- * first argument.
+ * first argument (`leave`'s both, as `{ session, next }`).
  */
 export type Call = {
 	readonly act: keyof RailActs | "open" | "rename" | "hide" | "archive" | "remove";
@@ -145,6 +146,12 @@ export const railFixtures = {
 		}),
 	/** Pi's session Loose ends, Pi › pi expanded with two sessions, webshop folded, Experiments opening in Board. */
 	tree: () => fixture({ levels: treeLevels(), expanded: [RAIL.project] }),
+	/** The tree with webshop expanded and nothing in it. */
+	emptyPlace: () =>
+		fixture({
+			levels: treeLevels().map((each) => (each.path.at(-1) === RAIL.webshop ? { ...each, children: [] } : each)),
+			expanded: [RAIL.project, RAIL.webshop],
+		}),
 	/** Many rows at one level. */
 	manyRows: () =>
 		fixture({
@@ -184,27 +191,66 @@ export const railFixtures = {
 				}),
 			],
 		}),
-	/** Things on: pi's own and from above, a fixed one, a hidden one (the reader holds Hide), a session expanded. */
+	/** Things on: pi's own and from above, a fixed one, a hidden one (the reader holds Hide). */
 	things: () =>
 		fixture({
-			levels: [
-				...treeLevels(),
-				level(RAIL.fixDeploy, [RAIL.pi, RAIL.project, RAIL.fixDeploy], {
-					kind: KINDS.session,
-					children: undefined,
-				}),
-			],
-			expanded: [RAIL.project, RAIL.fixDeploy],
+			levels: treeLevels(),
+			expanded: [RAIL.project],
 			switches: { showThings: true },
 			things: {
-				[RAIL.fixDeploy]: ready([thing(RAIL.agent, KINDS.agent, "Agent", null, { fixed: true })]),
 				[RAIL.project]: ready([
 					thing(RAIL.defaults, KINDS.defaults, "Defaults", null, { fixed: true }),
-					thing(RAIL.plan, KINDS.notes, "Release plan", null),
+					thing(RAIL.plan, KINDS.document, "Release plan", null),
 					thing(RAIL.tools, KINDS.tools, "Coding tools", RAIL.pi),
 					thing(RAIL.anthropic, KINDS.provider, "Anthropic", RAIL.pi),
 					thing(RAIL.openai, KINDS.openai, "OpenAI", RAIL.pi),
-					thing(RAIL.hiddenNotes, KINDS.notes, "Old notes", RAIL.pi, { hidden: true }),
+					thing(RAIL.hiddenDocument, KINDS.document, "Old drafts", RAIL.pi, { hidden: true }),
+				]),
+			},
+		}),
+	/**
+	 * Things on, an `override` kind at three levels: Pi's session defaults, the project's overriding them, its folder
+	 * api inheriting both (each listing nearest last); the project's document named as Pi's coding tools.
+	 */
+	overridden: () =>
+		fixture({
+			levels: [
+				...treeLevels().map((each) =>
+					each.path.at(-1) === RAIL.project ? { ...each, children: [place(RAIL.api, "api")] } : each,
+				),
+				level(RAIL.api, [RAIL.pi, RAIL.project, RAIL.api], { children: [] }),
+			],
+			expanded: [RAIL.project, RAIL.api],
+			switches: { showThings: true },
+			things: {
+				[RAIL.project]: ready([
+					thing(RAIL.piDefaults, KINDS.defaults, "Defaults", RAIL.pi),
+					thing(RAIL.tools, KINDS.tools, "Coding tools", RAIL.pi),
+					thing(RAIL.defaults, KINDS.defaults, "Defaults", null),
+					thing(RAIL.plan, KINDS.document, "coding Tools", null),
+				]),
+				[RAIL.api]: ready([
+					thing(RAIL.piDefaults, KINDS.defaults, "Defaults", RAIL.pi),
+					thing(RAIL.tools, KINDS.tools, "Coding tools", RAIL.pi),
+					thing(RAIL.defaults, KINDS.defaults, "Defaults", RAIL.project),
+				]),
+			},
+		}),
+	/**
+	 * Things on, names alike at pi: the two providers under their one heading both "Work", a note living there and a
+	 * disabled one both "Notes" (documents).
+	 */
+	sameNames: () =>
+		fixture({
+			levels: treeLevels(),
+			expanded: [RAIL.project],
+			switches: { showThings: true },
+			things: {
+				[RAIL.project]: ready([
+					thing(RAIL.anthropic, KINDS.provider, "Work", RAIL.pi),
+					thing(RAIL.openai, KINDS.openai, "Work", RAIL.pi),
+					thing(RAIL.plan, KINDS.document, "Notes", null),
+					thing(RAIL.hiddenDocument, KINDS.document, "Notes", RAIL.pi, { hidden: true }),
 				]),
 			},
 		}),
@@ -214,7 +260,21 @@ export const railFixtures = {
 			levels: treeLevels(),
 			expanded: [RAIL.project],
 			switches: { showThings: true },
-			things: { [RAIL.project]: ready([thing(RAIL.plan, KINDS.notes, "Release plan", null, { letIn: false })]) },
+			things: { [RAIL.project]: ready([thing(RAIL.plan, KINDS.document, "Release plan", null, { letIn: false })]) },
+		}),
+	/** Things on, a thing kept from a config file (Move here: none offered on it). */
+	keptRow: () =>
+		fixture({
+			levels: treeLevels(),
+			expanded: [RAIL.project],
+			switches: { showThings: true },
+			things: {
+				[RAIL.project]: ready([
+					thing(RAIL.plan, KINDS.document, "Release plan", null, {
+						kept: { keeper: "pi.mcp" as PluginName, layer: "pi", file: "mcp.json" },
+					}),
+				]),
+			},
 		}),
 	/** Things on, the level's listing still loading. */
 	thingsLoading: () =>
@@ -265,8 +325,7 @@ const FIXTURE_KINDS: Readonly<Record<string, KindView>> = Object.fromEntries(
 	[
 		kindView(KINDS.defaults, { override: true }),
 		kindView(KINDS.tools, { override: true }),
-		kindView(KINDS.notes),
-		kindView(KINDS.agent),
+		kindView(KINDS.document),
 		kindView(KINDS.provider, { implements: PROVIDER_INTERFACE }),
 		kindView(KINDS.openai, { implements: PROVIDER_INTERFACE }),
 	].map((view) => [view.name, view]),
@@ -299,8 +358,13 @@ export const PINNED: CodingRailSection = {
 	section: Stub,
 };
 
+/** The mention types on the fixtures' page: workspaces, sessions and documents (no other thing kind is mentionable). */
+const MENTION_TYPES: ReadonlyMap<string, unknown> = new Map(
+	[WorkspaceMention.name, SessionMention.name, DocumentKind.name].map((name) => [name, undefined]),
+);
+
 /** The coding plugin's session rows' look (stand-ins). */
-const BUILT_IN_ROWS: readonly CodingRailRow[] = [{ kind: KINDS.session, icon: Stub, line: Stub }];
+const BUILT_IN_ROWS: readonly CodingRailRow[] = [{ kind: KINDS.session, mark: Stub, line: Stub }];
 
 /** A plugin's look for boards, with an action of its own. */
 export const BOARD_ROWS: CodingRailRow = {
@@ -367,7 +431,7 @@ export function mayOf(ticks: {
 /** Every tick a held level gives (an Editor's and Share holder's). */
 const ALL: LevelMay = mayOf({ rename: true, move: true, hide: true, share: true });
 
-/** A held level at `path` (its last id `workspace`), present with every tick, `makes` a notebook and a session. */
+/** A held level at `path` (its last id `workspace`), present with every tick, `makes` a document and a session. */
 export function level(
 	workspace: WorkspaceId,
 	path: readonly WorkspaceId[],
@@ -379,7 +443,7 @@ export function level(
 		name: workspace,
 		opensWith: null,
 		present: true,
-		makes: [KINDS.notes, KINDS.session],
+		makes: [KINDS.document, KINDS.session],
 		may: ALL,
 		children: [],
 		...over,
@@ -388,17 +452,17 @@ export function level(
 
 /** A present place's child row. */
 function place(workspace: WorkspaceId, name: string): ChildRow {
-	return { workspace, kind: KINDS.project, name, presence: present(0) };
+	return { workspace, kind: KINDS.project, name, leaf: false, presence: present(0) };
 }
 
 /** A present session's child row, last active at `touchedAt`. */
 function session(workspace: WorkspaceId, name: string, touchedAt: number): ChildRow {
-	return { workspace, kind: KINDS.session, name, presence: present(touchedAt) };
+	return { workspace, kind: KINDS.session, name, leaf: true, presence: present(touchedAt) };
 }
 
-/** An inert child row (on the reader's way). */
+/** An inert child row (on the reader's way: a place holding workspaces). */
 function inertRow(workspace: WorkspaceId, kind: KindName, name: string): ChildRow {
-	return { workspace, kind, name, presence: { kind: "inert" } };
+	return { workspace, kind, name, leaf: false, presence: { kind: "inert" } };
 }
 
 /** A present child's facts. */
@@ -432,6 +496,8 @@ function thing(
 		available: true,
 		letIn: true,
 		fixed: false,
+		kept: null,
+		blocked: null,
 		shares: false,
 		ticks: [],
 		...over,
@@ -487,6 +553,9 @@ function fixture(state: State): RailFixture {
 		setSwitches: record("setSwitches"),
 		toggle: record("toggle"),
 		copyLink: record("copyLink"),
+		leave: (session, next) => {
+			calls.push({ act: "leave", arg: { session, next } });
+		},
 	};
 	// The state's levels as the views would hold them: answered at once (one answer per level), nothing held.
 	const answers = new Map<WorkspaceId, LevelAnswer<FixtureLevel>>([
@@ -495,18 +564,25 @@ function fixture(state: State): RailFixture {
 	]);
 	const answerOf = (workspace: WorkspaceId | undefined) =>
 		(workspace === undefined ? undefined : answers.get(workspace)) ?? ON_ITS_WAY;
+	// A level's name alone, as an inherited thing's origin reads it.
+	const names = new Map<WorkspaceId, LevelAnswer<string>>(
+		[...answers].map(([id, answer]) => [
+			id,
+			answer.kind === "ready" ? { kind: "ready", value: answer.value.name } : answer,
+		]),
+	);
 	const source: LevelSource = {
 		useLevel: answerOf,
 		useRowLevel: answerOf,
 		usePathLevel: answerOf,
 		useFacts: answerOf,
+		useName: (workspace) => names.get(workspace) ?? ON_ITS_WAY,
 		useThings: (workspace) => things[workspace] ?? LISTING,
 		useGrouping: () => FIXTURE_GROUPING,
 	};
 	const base = {
 		root: RAIL.pi,
 		// Pi opens with the coding app: the address names it with `?app=`.
-		choice: { kind: "app", app: APPS.coding },
 		rows: new Map((state.rows ?? BUILT_IN_ROWS).map((row) => [row.kind, row])),
 		actions: state.actions ?? [],
 		apps: FIXTURE_APPS,
@@ -521,12 +597,13 @@ function fixture(state: State): RailFixture {
 		// As composed: by order.
 		sections: [...(state.sections ?? BUILT_IN_SECTIONS)].sort((a, b) => a.order - b.order),
 		iconOf: () => Stub,
+		mentionTypes: MENTION_TYPES,
 		thingName: (_kind, name) => name,
+		kindTitle: (kind) => kind,
 		switches: state.switches ?? { showThings: false },
 		// The state as named: nothing selected, the named levels open as the address opened them.
 		state: {
 			useSelected: () => false,
-			useSelectedAmong: () => false,
 			useOpening: (workspace) => (expanded.has(workspace) ? "path" : "folded"),
 		},
 		menus: railMenusOf(base),

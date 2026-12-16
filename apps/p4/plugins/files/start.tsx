@@ -1,16 +1,10 @@
-// Where Files starts in a session: the session's location (its agent thing's `location`: a machine and a folder), else
-// This device at its home folder (which only the machine knows: `Files.home`), else nowhere, which the pane says. The pane opens there without a piece of
-// its own; a tool card's link resolves a relative path against it. A pane in a subagent's view starts where that
-// subagent works (its run's place while one is under way, else its chosen one: target §9 "Subagents"). Outside a
-// session (the start screen, a place a chip names) it starts where a session made there would work: the nearest
-// session defaults' location (`usePlaceStart`), else This device at its home (`useHomeStart`), as the `file` mention
-// source searches each scope. A view of a conversation (`ConversationStart`) reads where a subagent works only in a
-// conversation's view, main or subagent, starts where its run under way works while one is (a main conversation moved
-// to another machine keeps working where its run started until its next run: target §9), else where it is chosen to
-// work; that read follows the session's conversations, which every conversation's activity changes, so what it draws
-// with is one object while it says the same and renders only when it changes. A read that fails (the session's agent
-// thing, its main conversation, the defaults, This device's list) is a failure the reader is shown, never another
-// machine. Each answer is one object while it says the same.
+// Where Files starts in a session: the session's location, else This device at its home, else nowhere (the pane says).
+// A conversation's view starts where its run under way works, else where it is chosen to work (target §9). Outside a
+// session it starts where a session made there would work: the nearest session defaults' location, else This device.
+//
+// The conversation's read follows the session's conversations, which every conversation's activity changes: each
+// answer is one object while it says the same, so it renders only when it changes. A read that fails is shown as a
+// failure, never as another machine.
 
 import { type IdOf, idOf, type SessionId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -76,7 +70,8 @@ export function useHomeStart(workspace: WorkspaceId): FilesStart {
 
 /**
  * Where Files starts in workspace `workspace` before or without a session there: where a session made there would work,
- * the nearest session defaults' location (`null`, none, or none the reader may read: This device at its home).
+ * the nearest session defaults' folder (a scratch folder, made only with its session: its machine at its home; `null`,
+ * none, or none the reader may read: This device at its home).
  */
 export function usePlaceStart(workspace: WorkspaceId): FilesStart {
 	const nearest = useNearestDefaults(workspace);
@@ -89,9 +84,11 @@ export function usePlaceStart(workspace: WorkspaceId): FilesStart {
 			? LOADING
 			: nearest.kind === "failed"
 				? { kind: "failed", error: nearest.error }
-				: location !== null
-					? { kind: "at", machine: location.machine, folder: location.folder }
-					: homeStart(devices, errorText),
+				: location?.kind === "folder"
+					? { kind: "at", machine: location.location.machine, folder: location.location.folder }
+					: location?.kind === "scratch"
+						? { kind: "at", machine: location.machine, folder: undefined }
+						: homeStart(devices, errorText),
 	);
 }
 
@@ -126,9 +123,8 @@ type StartChildren = (start: FilesStart) => ReactNode;
 
 /**
  * Where Files starts in a view of session `session` bound to `conversation`, drawn by `children`: where that
- * conversation works (its run's place while one is under way, else its chosen one), else the session's start
- * (`useFilesStart`). Loading until the session's main conversation is known; its failure is the start's. `children`
- * draws again only when the start changes, not at each activity of the session that the read follows.
+ * conversation works (its chosen place), else the session's start (`useFilesStart`). Loading until the session's main
+ * conversation is known; its failure is the start's. `children` draws again only when the start changes.
  */
 export function ConversationStart({
 	session,
@@ -142,16 +138,9 @@ export function ConversationStart({
 	const main = useMainConversation(session);
 	const where = useConversationLocation(session, conversation);
 	const sessions = useFilesStart(session);
-	// Where it works now: its run's place (`null`: nowhere) while one is under way, else its chosen one; the main
-	// conversation's chosen one is the session's start.
+	// Where it works now: its chosen place; the main conversation's is the session's start.
 	const at =
-		where.kind !== "ready"
-			? undefined
-			: where.running !== undefined
-				? where.running
-				: main.kind === "ready" && main.main === conversation
-					? undefined
-					: where.chosen;
+		where.kind !== "ready" || (main.kind === "ready" && main.main === conversation) ? undefined : where.chosen;
 	const start = useKept(
 		main.kind === "failed"
 			? { kind: "failed", error: main.error }

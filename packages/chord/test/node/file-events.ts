@@ -1,6 +1,6 @@
 // Waiting for macOS FSEvents by its own deliveries instead of a fixed time, for tests that edit files a watcher follows:
-// in a test file (`settleFileEvents` in plugins/support.ts) and in the processes tests start (app.test.ts' start
-// scripts). No vitest here: a plain Node process imports it.
+// in a test file (`settleFileEvents` in plugins/support.ts) and in the processes tests start (`runStart`'s start
+// scripts in app/support.ts). No vitest here: a plain Node process imports it.
 
 import { type FSWatcher, mkdtempSync, watch } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";

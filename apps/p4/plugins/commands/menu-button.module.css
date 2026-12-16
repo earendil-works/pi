@@ -1,0 +1,13 @@
+/* The command menu's buttons: the tooltip's words, then its key; the phone's touch target. Elanor's tokens only. */
+
+.tip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The phone's button: a touch target of 48 px, as the chrome's own. */
+.touch {
+	block-size: var(--semantic-dimension-size-x-large);
+	inline-size: var(--semantic-dimension-size-x-large);
+}

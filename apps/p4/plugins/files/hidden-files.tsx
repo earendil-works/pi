@@ -1,0 +1,66 @@
+// Whether the person's listings show hidden entries (`hiddenName`: dotfiles but a project's own, a desktop's junk): one
+// choice per person and device (a stored page slot), off at first, which every listing on the page follows
+// (`useListings`: the Files pane's tree and rows, the folder and file pickers), so a choice made in one holds in the
+// others; changed by an item of a listing's "…" menu (`ShowHiddenItem`: the Files pane's folder menu on a desktop;
+// `HiddenMenu` on a phone, where "Upload here…" is a row, and in the pickers).
+
+import { IconButton } from "@earendil-works/elanor-react";
+import { bool } from "@earendil-works/p4/v1";
+import {
+	Menu,
+	MoreHorizIcon,
+	useMessages,
+	usePageSlot,
+	usePopup,
+	VisibilityIcon,
+	VisibilityOffIcon,
+} from "@earendil-works/p4/v1/web";
+import { messages } from "./messages.ts";
+import { filesWeb } from "./web-plugin.ts";
+
+/** Whether listings show hidden entries, on this device (see the file's head). */
+export const ShowHidden = filesWeb.pageSlot("show-hidden", { initial: false, stored: { version: 1, schema: bool() } });
+
+/** A menu's item turning hidden entries on or off in every listing (`ShowHidden`), worded as what it does. */
+export function ShowHiddenItem() {
+	const { t } = useMessages(messages);
+	const [shown, setShown] = usePageSlot(ShowHidden);
+	return (
+		<Menu.Item
+			data-files-show-hidden={shown ? "shown" : "hidden"}
+			icon={shown ? <VisibilityOffIcon /> : <VisibilityIcon />}
+			onClick={() => setShown(!shown)}
+		>
+			{t(shown ? "hideHidden" : "showHidden")}
+		</Menu.Item>
+	);
+}
+
+/** A "…" menu holding only `ShowHiddenItem`, beside the crumbs of folder `name`. */
+export function HiddenMenu({ name }: { readonly name: string }) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	return (
+		<Menu.Root popup={popup}>
+			<Menu.Trigger
+				render={
+					<IconButton
+						aria-label={t("folderMenu", name)}
+						data-files-listing-menu=""
+						density="compact"
+						hierarchy="tertiary"
+					/>
+				}
+			>
+				<MoreHorizIcon />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup>
+						<ShowHiddenItem />
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}

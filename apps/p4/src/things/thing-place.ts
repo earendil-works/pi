@@ -1,10 +1,7 @@
-// Where a thing lives (target §14), shared through `/v1`: `ThingPlace`, a keyed live read on the server, for a caller who
-// knows a thing's id and not its place (the harness's `getThing` after the session refused it). It answers the
-// workspace the thing lives in for a caller let in on it there: their rung at that place by rule (c) with X = L (an
-// inherited role, or a row on the thing alone) gives them at least one tick on the thing's kind. One denial for every
-// other case (gone, archived, no role there, a kind with no tick for them), so it is no existence oracle; a move to a
-// place where they aren't let in denies them without the new id ever being sent. Served by the things layer's World
-// (`list-objects.ts`, `located.ts`).
+// Where a thing lives (`ThingPlace`, target §14), for a caller who knows a thing's id and not its place.
+// It answers only a caller whose rung at that place by rule (c) with X = L gives at least one tick on the thing's kind.
+// One denial for every case they aren't let in (gone, archived, no role there, no tick on the kind), so it is no
+// existence oracle; a move to a place where they aren't let in denies them without the new id ever being sent.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 

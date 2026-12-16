@@ -1,5 +1,5 @@
 // How a server is reached as typed: an address is http(s) with a host; a command line gives the program and its
-// arguments, a folder is a full path or none; a transport shows as the text that gives it back; a new server is named
+// arguments, a folder is a full path (POSIX's or a Windows drive's) or none; a transport shows as the text that gives it back; a new server is named
 // after the address's host or the package a command starts.
 
 import assert from "node:assert/strict";
@@ -29,7 +29,16 @@ describe("the fields' text", () => {
 			kind: "ready",
 			transport: { kind: "stdio", command: "npx", args: ["-y", "@acme/files"], folder: "/srv" },
 		});
+		assert.deepEqual(checkedTransport({ ...stdio, folder: "C:\\srv" }), {
+			kind: "ready",
+			transport: { kind: "stdio", command: "npx", args: ["-y", "@acme/files"], folder: "C:\\srv" },
+		});
 		assert.deepEqual(checkedTransport({ ...stdio, folder: "srv" }), { kind: "missing", key: "badFolder" });
+		assert.deepEqual(
+			checkedTransport({ ...stdio, folder: " /srv" }),
+			{ kind: "missing", key: "badFolder" },
+			"as typed",
+		);
 		assert.deepEqual(checkedTransport({ ...stdio, command: " " }), { kind: "missing", key: "missingCommand" });
 	});
 
@@ -38,6 +47,8 @@ describe("the fields' text", () => {
 			{ kind: "http", url: "https://mcp.acme.dev/mcp" },
 			{ kind: "stdio", command: "uvx", args: ["mcp server", ""], folder: ids.folder("/srv") },
 			{ kind: "stdio", command: "node", args: [] },
+			// Astra A, round 1: a trim took the last character of a name ending in a space.
+			{ kind: "stdio", command: "npx", args: [], folder: ids.folder("C:\\会議\u3000") },
 		];
 		for (const transport of transports) {
 			const back = checkedTransport(draftOf(transport));
@@ -56,5 +67,6 @@ describe("a new server's name", () => {
 		assert.equal(nameOf({ kind: "stdio", command: "npx", args: ["-y", "@acme/files", "/tmp"] }), "files");
 		assert.equal(nameOf({ kind: "stdio", command: "uvx", args: ["mcp-server-fetch"] }), "mcp-server-fetch");
 		assert.equal(nameOf({ kind: "stdio", command: "/usr/local/bin/acme-mcp", args: ["--stdio"] }), "acme-mcp");
+		assert.equal(nameOf({ kind: "stdio", command: "C:\\tools\\acme-mcp.exe", args: [] }), "acme-mcp.exe");
 	});
 });

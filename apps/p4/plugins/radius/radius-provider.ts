@@ -1,9 +1,16 @@
-// pi-ai's Radius provider on the server, for one object's life (`radiusProviderLoader`): the Pi's credential and
-// Radius's models each build it once, at the gateway this Pi uses, instead of at every bearer read or catalog read.
+// pi-ai's Radius provider on the server, at the gateway this Pi uses: one made now (`loadRadius`), and one for an
+// object's life (`radiusProviderLoader`), which the Pi's credential builds once instead of at every bearer read.
 
 import type { Provider } from "@earendil-works/p4/v1";
 import { loadProvider } from "@earendil-works/p4/v1/server";
 import { RADIUS_PROVIDER } from "./own.ts";
+
+/** A new pi-ai Radius provider at the gateway this Pi uses; throws when pi-ai has none or the gateway is wrong. */
+export async function loadRadius(): Promise<Provider> {
+	const provider = await loadProvider(RADIUS_PROVIDER);
+	if (provider === undefined) throw new Error("radius: pi-ai has no Radius provider");
+	return provider;
+}
 
 /**
  * pi-ai's Radius provider for one object's life (at the gateway this Pi uses): made at the first call and the same one
@@ -14,8 +21,7 @@ export function radiusProviderLoader(): () => Promise<Provider> {
 	let loaded: Promise<Provider> | undefined;
 	return () => {
 		if (loaded === undefined) {
-			// pi-ai has a Radius provider: the plugin is built on it.
-			const loading = loadProvider(RADIUS_PROVIDER).then((provider) => provider!);
+			const loading = loadRadius();
 			loaded = loading;
 			loading.catch(() => {
 				if (loaded === loading) loaded = undefined;

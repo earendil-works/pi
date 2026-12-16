@@ -45,6 +45,7 @@ const SERVED: StandIn = {
 				definition: (args, ctx) =>
 					calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
 				list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
+				typed: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "typed", args }, ctx),
 			}),
 			{
 				admit: ({ workspace }) =>
@@ -55,6 +56,8 @@ const SERVED: StandIn = {
 			ModelProviderModels,
 			(_params, _principal, _admitted, self) => ({
 				providerName: constant("Faux"),
+				refreshedAt: constant({ kind: "none" as const }),
+				defined: constant(""),
 				models: MODELS.list(self, "models").value,
 			}),
 			{ admit: () => constant(allow({})) },

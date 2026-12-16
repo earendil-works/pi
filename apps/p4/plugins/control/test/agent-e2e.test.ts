@@ -7,6 +7,7 @@
 // answer. Restart: the server restarts (a new server pid) and the worker with it; the restart's call answers on the
 // next worker and the run goes on after it. In both the script's one call did not fail and the model's next answer
 // reaches the transcript. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdir, writeFile } from "node:fs/promises";
@@ -18,6 +19,7 @@ import { BROWSER_SKIP, Browser, callAnswer, DESKTOP } from "@earendil-works/p4/v
 import { type CopiedApp, copyApp } from "../../../test/copied.ts";
 import { askServer } from "../../../test/local-socket.ts";
 import { type SupervisedPi, supervisedPi } from "../../../test/supervised.ts";
+import { manifestOf, written } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 
 /**
@@ -73,10 +75,15 @@ async function startedTurn(
 ): Promise<Ran> {
 	const dataDir = join(tmpdir(), `p4-agent-${name}-${process.pid}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-	// The copy's own test model provider, and the test's plugin making one in Pi.
-	await cp(join(copy.app, "src/api/v1/testing/faux-model-provider"), join(dataDir, "plugins", "faux-model-provider"), {
-		recursive: true,
-	});
+	// The copy's own test model provider, one of its shipped plugins (it is named `pi.test-model-provider`, a name only
+	// Pi's own plugins take), and the test's plugin making one in Pi.
+	await cp(
+		join(copy.app, "src/api/v1/testing/faux-model-provider"),
+		join(copy.app, "plugins", "faux-model-provider"),
+		{
+			recursive: true,
+		},
+	);
 	await cp(AGENT_RESTART, join(dataDir, "plugins", "agent-restart"), { recursive: true });
 	await writeFile(join(dataDir, "agent-restart-script.json"), JSON.stringify(script));
 	const pi = await supervisedPi(t, copy.command, dataDir, ASK_MS);
@@ -86,12 +93,12 @@ async function startedTurn(
 	const { pi: piId } = setup.answer.value as { readonly pi: string };
 	const before = await pi.serverPid();
 	assert.ok(before !== undefined);
-	for (const [file, text] of Object.entries(edits)) await writeFile(join(dataDir, "plugins", file), text);
+	for (const [file, text] of Object.entries(edits)) await written(join(dataDir, "plugins", file), text);
 	const browser = await Browser.start();
 	pi.closeFirst(() => browser.close());
 	await browser.size(DESKTOP);
 	await browser.open(`${pi.origin}${pi.link}`);
-	await browser.wait(present("[data-account-menu]"));
+	await browser.wait(present("[data-account]"));
 	await browser.open(`${pi.origin}/w/${piId}?app=pi.coding.app`);
 	const field = "[data-coding-start-composer] [data-message]";
 	await browser.wait(present(field));
@@ -156,7 +163,7 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 			if (!plugins.includes("edited")) throw new Error("not applied: " + plugins.join(", "));
 		`;
 			// A worker facet: the apply reloads the session's worker too, the one whose script asked for it.
-			const edits = { "edited.worker.ts": WORKER_OK };
+			const edits = { "edited/plugin.json": manifestOf("edited"), "edited/worker.ts": WORKER_OK };
 			const { browser } = await startedTurn(t, "apply", [callAnswer("codemode", { code }), AFTER_APPLY], edits);
 			assert.equal(
 				await ranThrough(

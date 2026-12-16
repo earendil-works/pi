@@ -751,8 +751,8 @@ the object's `state` changed, which a new holder also reads itself; `end(error)`
 binds to, or why it waits) and
 `UnboundRequest` (what the unbound index holds). Also on `ChordHost` for `remote/`: `revoke` (a parent's `revoke` message), `compression`, `count(kind,
 delta)` (the keep-alive counts), `cycle(chain, id, closing)` (the `invalid/cycle` error naming a chain by labels),
-`unplaced` (the path of remote references failed for a part past the limits) and `pathOf(Type, params, principal)`
-(placing one anew on `retry`).
+`unplaced` (the path of remote references failed for a part past the limits) and `placementOf(Type, params,
+principal)` (placing one anew on `retry`: its path and hold address from one placement).
 
 Inside the directory: `ChordHost` (types, objects by identity, facets, the batch, the backoff map, the endings new
 instances wait for, its links and the heartbeat timer, its routes and the parent path, the publication and the

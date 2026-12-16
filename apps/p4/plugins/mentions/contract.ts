@@ -1,10 +1,5 @@
-// The mentions plugin's contract (`@earendil-works/p4/v1/mentions`, target §6, §18): a mention type, declared once as
-// data by its owner (`defineMentionType`: its name and the schema of what a mention of it names, its `subject`); where
-// a mention is looked for and shown (`MentionWhere`, and the places a source looks in, `MentionScope`); a mention as
-// the composer holds it (`MentionChip`) and as a send and a drag carry it (`MentionPart`, made typed by `mentionPart`);
-// the session worker's `Mentions` object, whose `check` says which mentions the agent may read; the type of a thing
-// kind's mentions (`thingMentionType`, `ThingSubject`); and the plugin's own types, people and agents (`PartyMention`)
-// and workspaces (`WorkspaceMention`). Data only; every facet imports it.
+// The mentions plugin's contract (`@earendil-works/p4/v1/mentions`, target §6, §18): mention types, chips and parts.
+// Data only; every facet imports it.
 
 import {
 	arr,
@@ -26,7 +21,7 @@ import {
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ConversationKey, type Location } from "@earendil-works/p4/v1/harness";
+import { ConversationKey, type LocationInput } from "@earendil-works/p4/v1/harness";
 import { mentionsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -75,7 +70,7 @@ export function defineMentionType<R extends JsonValue>(name: string, subject: Sc
  */
 export type MentionScope = {
 	readonly workspace: WorkspaceId;
-	readonly location?: Location | null | undefined;
+	readonly location?: LocationInput | null | undefined;
 };
 
 /** Where a source looks and where a chip shows: the workspace, and inside a session its id and conversation. */
@@ -105,8 +100,15 @@ export const MentionPart = obj({
 /** A mention as a send carries it (see `MentionPart`). */
 export type MentionPart = Static<typeof MentionPart>;
 
-/** A mention of `type` naming `subject`, labelled `label`, as a send and a drag carry it: its subject typed by its type. */
-export function mentionPart<R extends JsonValue>(type: MentionType<R>, subject: R, label: string): MentionPart {
+/**
+ * A mention of `type` naming `subject`, labelled `label`, as a send and a drag carry it: its subject typed by its type
+ * (also in the answer, so a chip made of it keeps its JSON subject).
+ */
+export function mentionPart<R extends JsonValue>(
+	type: MentionType<R>,
+	subject: R,
+	label: string,
+): MentionPart & { readonly subject: R } {
 	return { kind: "mention", type: type.name, subject, label };
 }
 

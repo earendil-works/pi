@@ -4,11 +4,12 @@
 // page in place (no load): one on the page's origin, one under the link base (its address the base stripped), Enter on
 // a focused link, a click dispatched by script (never asked whether it is trusted), a link targeting `_SELF`, a menu's
 // link item that closes the menu on the click, and a link its own handler removed before the listener ran (one move,
-// never asked whether the link is still there). Every other click stays the browser's: one it can't cancel, one with a
-// modifier key or the middle button, a link with `target="_blank"` or `_top` or `download`, an editable one, a fragment
-// of this page, a link elsewhere or to an address the router does not read (a plugin's route, the base's), and a click
-// a handler before it prevented. A last listener on the window reads what the page did with each click on a link, then
-// keeps the browser from following it.
+// never asked whether the link is still there), each a step; and a link opening a modal route over the page shown, also
+// at an address the router does not read (a step). Every other click stays the browser's: one it can't cancel, one with
+// a modifier key or the middle button, a link with `target="_blank"` or `_top` or `download`, an editable one, a
+// fragment of this page, a link elsewhere or to an address the router does not read (a plugin's route, the base's), and
+// a click a handler before it prevented. A last listener on the window reads what the page did with each click on a
+// link, then keeps the browser from following it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -48,8 +49,8 @@ type Followed = { readonly name: string; readonly link: string; readonly at: str
 
 const FOLLOWED: readonly Followed[] = [
 	// Never asked whether a click is trusted: Base UI clicks a menu item for a key.
-	{ name: "follows a click dispatched by script", link: "plain", at: "/me?plain=1" },
-	{ name: "follows a link whose target is _SELF", link: "self", at: "/me?self=1" },
+	{ name: "follows a click dispatched by script", link: "plain", at: "/?plain=1" },
+	{ name: "follows a link whose target is _SELF", link: "self", at: "/?self=1" },
 ];
 
 /** A click the page leaves to the browser: on the probe's link `link`, dispatched with `init`. */
@@ -120,10 +121,10 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 		await page.browser.click(`[data-link="plain"]`);
 		assert.deepEqual(
 			await clicked(),
-			{ prevented: true, at: "/me?plain=1", document: "first" },
+			{ prevented: true, at: "/?plain=1", document: "first" },
 			"a plain click moves the page in place",
 		);
-		await page.browser.wait(`document.querySelector('[data-base-probe="me"]') !== null`);
+		await page.browser.wait(`document.querySelector('[data-base-probe="home"]') !== null`);
 		assertClean(page);
 	});
 
@@ -131,13 +132,13 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 		const link = `[data-link="based"]`;
 		await hrefIs(
 			() => page.browser.evaluate<string | null>(`document.querySelector('${link}')?.getAttribute("href") ?? null`),
-			`${LINK_BASE}/me?based=1`,
+			`${LINK_BASE}/?based=1`,
 			"the link's href under the link base",
 		);
 		await page.browser.click(link);
 		assert.deepEqual(
 			await clicked(),
-			{ prevented: true, at: "/me?based=1", document: "first" },
+			{ prevented: true, at: "/?based=1", document: "first" },
 			"a link under the link base goes to its address in place",
 		);
 		assertClean(page);
@@ -148,7 +149,7 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 		await page.browser.enter();
 		assert.deepEqual(
 			await clicked(),
-			{ prevented: true, at: "/me?plain=1", document: "first" },
+			{ prevented: true, at: "/?plain=1", document: "first" },
 			"Enter on a link moves the page in place",
 		);
 		assertClean(page);
@@ -171,7 +172,7 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 		await page.browser.click(`[data-link="menu"]`);
 		assert.deepEqual(
 			await clicked(),
-			{ prevented: true, at: "/me?menu=1", document: "first" },
+			{ prevented: true, at: "/?menu=1", document: "first" },
 			"a menu's link item moves the page in place",
 		);
 		assertClean(page);
@@ -185,7 +186,7 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 		await page.browser.click(`[data-link="removed"]`);
 		assert.deepEqual(
 			await clicked(),
-			{ prevented: true, at: "/me?removed=1", document: "first" },
+			{ prevented: true, at: "/?removed=1", document: "first" },
 			"a link gone from the document still moves the page in place",
 		);
 		assert.deepEqual(
@@ -202,6 +203,24 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 			assertClean(page);
 		});
 	}
+
+	it("follows a link to a modal route over the page shown, a step, also at an address the router does not read", async () => {
+		for (const at of [START, "/no-such-screen?probe=links"]) {
+			if (at !== START) {
+				await page.open(at);
+				await page.browser.wait(`document.querySelector('[data-link="modal-route"]') !== null`);
+				await page.browser.evaluate(RECORD);
+			}
+			await page.browser.click(`[data-link="modal-route"]`);
+			assert.deepEqual(
+				await clicked(),
+				{ prevented: true, at: `${at}&modal=p4-test-base-probe.probe`, document: "first" },
+				at,
+			);
+			assert.deepEqual(await page.browser.evaluate("window.__navs"), ["push"], `${at}: a step`);
+		}
+		assertClean(page);
+	});
 
 	it("leaves a click a handler prevented as it is", async () => {
 		await page.browser.click(`[data-link="prevented"]`);

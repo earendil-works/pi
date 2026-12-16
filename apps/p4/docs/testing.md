@@ -4,7 +4,7 @@
 
 Node 26.3.1 or newer. In a fresh worktree, after `npm ci --ignore-scripts`, run `npm run hydrate:model-data` once at
 the root: pi-ai's generated model data is gitignored, and the checks and tests need it. Some tests need `npm run
-build`. Which of these a change runs before it lands: [process.md](process.md) "Check".
+build`. Which of these a change runs before it lands: [process.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md) "Check".
 
 Tests of This device and Files need this machine's pi-env daemon (`piEnvDaemons().local`, `base.md`): on your own
 machine `npm run build:daemon` in `packages/env` (cargo); elsewhere prebuilt only, never cargo: `P4_PI_ENV_DAEMONS`
@@ -16,19 +16,109 @@ server's start itself.
 
 | Command (in `apps/p4`) | What |
 | --- | --- |
-| `npm run check` | Biome and TypeScript, `bench/**` included (the root check skips `apps/`) |
+| `npm run check` | Biome and TypeScript, `bench/**` included; the root `npm run check` runs it too, beside the packages' checks |
 | `npm run check:doc-imports` | every name the docs' code imports from `@earendil-works/p4/v1…` type-checked against the entry points and contracts, each miss with its doc and line (`scripts/check-doc-imports.sh`; prose mentions such as "`X` (`/v1/web`)" are grepped by hand) |
-| `node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 <file>` | one test file |
-| `npm test` | the whole suite (with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too): in the background after a change to the base, `/v1*`, the things layer, the harness, Chord or Durable; not a condition for the push ([process.md](process.md) "Check") |
-| `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> node … --test <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
-| `npm run test:page`; one file: `node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below); `npm test` runs them after the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern) |
-| `P4_LOCAL_PI_ENV=1 node … --test plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
+| `npm test -- <files>` | some test files, through the runner ("Running the suite"): the only way to run them, never `node --test <file>`. `--name <pattern>` runs only the cases it matches (Node's `--test-name-pattern`; repeat it for several); `--node-arg <arg>` gives every test process a Node argument (`--node-arg=--import=<hook>`, `--node-arg=--cpu-prof`) |
+| `npm test` | the whole suite through the runner (`scripts/test.ts`, "Running the suite" below), the stand-ins included; with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too. `npm test -- <files>` runs some files the same way |
+| `npm run test:timings` | the whole suite, then its timings written into `test/timings.json` (this checkout's own, gitignored) |
+| `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> npm test -- <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
+| `npm run test:page`; one file: `npm test -- ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below), grouped ("Running the suite"); `npm test` runs them beside the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern). One beside a browser test of its name is `<name>.stand-ins.test.tsx` (`test/api-surface.test.ts` refuses `x.test.tsx` beside `x.test.ts`); `npm run check` type-checks them all |
+| a third party's plugin repository: `node --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"`; its page tests with `--import @earendil-works/p4/v1/testing/page` (which loads the register first) | p4 installed as the repository's dev dependency, resolved as anyone who installs it gets it: no `--conditions=source`, so `/v1*` load from p4's `dist`. Node strips types from no file under `node_modules`, and plugins ship as source, so a test importing another plugin's contract from npm needs the register's hook: it strips the types of an ESM `.ts` (a `type: module` package) or `.mts` there; CommonJS TypeScript fails in Node's own loader, with or without it (`test/testing-register.test.ts`). A facet importing either register is refused at its build (`test/plugin-api-boundary.test.ts`) |
+| `npm run test:examples` | the example plugin's tests (`examples/hello`: `p4 plugin new`'s output, which `npm run examples:write` regenerates; `test/plugin-scaffold.test.ts` keeps it equal), the server tests with the register hook, the page tests with the page register |
+| `P4_LOCAL_PI_ENV=1 npm test -- plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
 | `node --conditions=source --disable-warning=ExperimentalWarning plugins/<p>/test/mutations.ts --rule=<rule>` | the mutation check |
+
+## Running the suite
+
+`npm test` runs every test file of apps/p4 (`scripts/test.ts`, its plan `scripts/test-plan.ts`), one process per
+file except for slow cases and grouped stand-ins. What it does:
+
+- **As many at once as the machine takes:** half the CPUs for the test files (a file's process uses about two at
+  its busiest: its server, workers and esbuild), a third for the browser files, bounded by memory (1.5 GiB a file, 2.5
+  GiB a browser file). More is slower: on 24 CPUs 12 at once ran fastest, 16 and 24 only made each file slower. Set
+  them with `--concurrency`, `--browser-concurrency`, `--heavy-concurrency`, `--groups` or `P4_TEST_CONCURRENCY`.
+- **Longest first**, by the seconds `test/timings.json` records for each file (a file it doesn't know first), so no long
+  file starts last. The file is each checkout's own (gitignored); `npm run test:timings` records a run's into it.
+- **Slow cases** (rule 3, "Slow cases": a title ending in ` (slow)`, a case that waits out a real product bound) run
+  beside the main pool from the start, one job per file (`<file>.slow`, `--test-name-pattern`); the rest of the
+  file skips them (`--test-skip-pattern`). Both jobs run the file's hooks; the timings record their sum. With
+  `--name` or `--serial` there's no separate slow job (`--record` refuses `--name`).
+- **Heavy files** (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of p4 or apply with
+  builds) run at most a few at once. `test/command.test.ts` also limits the command cases in each job to half the
+  available CPUs (at least two cases): each starts its own processes, and too many simultaneous server builds run past
+  the command's start limit.
+- **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
+  are asked for; without, they run with the rest and their browser cases skip.
+- **Only what a change needs** (`--changed`, the landing gates; `scripts/test-changes.ts`): every non-browser file and
+  stand-in runs, but of the browser files only those the change needs. All of them when it changes the base (`src/`,
+  `/v1*` and its testing helpers), Chord, Durable, p4's shared test code (`test/` but its test files, `test/plugins/`)
+  or p4's dependencies (`package.json`, the lockfile); else each changed plugin's own browser files
+  (`plugins/<p>/test/`), every browser file that imports that plugin's code (through a relative path or
+  `@earendil-works/p4/v1/<p>`, followed through the helpers it imports: the import graph, not names), and a browser
+  file the change edits itself. A browser file left out still runs its other cases. The change is `--range <a..b>`,
+  else the merge base with origin/main to the working tree; the run prints which browser files it picked and why. A
+  plugin's page also shows other plugins' code that no import names (the chrome, a kind's row in another app), so a
+  round ends with one run of every browser file (`npm test` without `--changed`).
+- **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process with
+  `--test-isolation=none`, so jsdom, React and the register's compiles load once per group instead of once per file
+  (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
+- **One build of each facet a run:** every job shares the run's facet build cache (`P4_FACET_CACHE`, read by
+  `src/api/v1/testing/facet-cache.ts`; Chord's decision "A facet build cache for test harnesses"), a new folder made
+  for the run and removed when the runner exits, however it ends (one the caller set is used as it is and kept). A
+  facet of the checkout's built-in plugins one test server built serves every later one, in any process, while every
+  file it read holds the bytes it read; a copy of a plugin builds every time, and so does a test plugin a test server
+  loads (it finds them through a root of links it makes per server); `pluginFacet` and `testPlugin` take a test plugin
+  from the cache. Its contract is the build memo's: a test never edits the checkout. A file run outside the runner builds its own
+  facets.
+- **A temporary folder of the run's own:** every process the runner starts gets `TMPDIR` (and `TEMP`, `TMP`) set to a
+  new folder under the user's cache folder (`~/.cache/p4-tests/`, `~/Library/Caches/p4-tests/`,
+  `%LOCALAPPDATA%\p4-tests\`), removed when the runner exits; leftovers of a run killed hard go after a day. A system
+  temporary folder holds whatever every program left in it (35,000 entries on one machine), and esbuild lists every
+  ancestor folder of a file it bundles in full, once per build: a test server building a copy of the plugins under it
+  took a second or more per plugin, against 30 to 100 ms elsewhere (the vanilla files: 18 minutes and 20,500 CPU-s
+  before, 4.4 minutes and 3,900 CPU-s after). So run test files through the runner (`npm test -- <files>`), not
+  `node --test <file>`. The mutation runner (`test/mutate.ts`, rule 12) uses the same helper (`scripts/test-temp.ts`):
+  its copy of p4 and the tests it launches use one temporary folder per run, removed at exit.
+- **Node's compile cache** for the test processes (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
+  at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
+  A session worker uses its Pi's own `cacheDir/node`. `warmWorkers` ("Fast tests") links just `node` to a compile
+  cache in this run's temporary folder (`P4_TEST_WORKER_CACHE`). Outside the runner nothing is shared. The runner's
+  tests (`plugins/runner/test/runner.test.ts`) do this for real and stand-in workers alike: each still forks, and the
+  stand-in takes the real control messages from `test/worker-control.ts` without loading the server's whole API.
+- **One process per job, including the reporter.** The runner starts a single file directly, a stand-in group with
+  `--test --test-isolation=none`. Both write synchronously to the job's log (`--logs <dir>`, by default a temporary
+  folder). With Node's default process isolation, force exit can drop the last events on the pipe from the child
+  before even the reporter sees them. The runner prints a line per job, the failed jobs' logs and the spec reporter's
+  totals. Use `--name` to select cases, never `.only`: Node honours it in a file run directly.
+- **Exit and time limits.** Node ends the process after the tests and hooks (`--test-force-exit`), even with an open
+  socket or timer. The case timeout is 120 s (rule 3). The whole job has a separate hard limit (`--file-timeout`,
+  1800 s by default), also for a hang outside any case. At the limit the runner sends SIGTERM, then SIGKILL 10 s
+  later if needed, to the job's process group (on Windows, just the job's process).
+
+**A grouped stand-in file** shares its process with the other files of its group, one file after another: their root
+hooks, module state and globals are one. So a stand-in file:
+
+- registers its hooks inside its `describe`, or makes a root-level hook touch only its own file's state (a root
+  `afterEach` runs after every case of the group: `page?.close(context)` on the file's own `page` is fine, it is
+  `undefined` outside the file's cases);
+- leaves no state behind: no module-level value another file reads, no global (`window`, `document`, `globalThis`,
+  `process.env`, a prototype) changed and not restored, no listener on `process`, no timer or interval running, no
+  page left open (every case closes its page, as "Closing" says);
+- never counts on loading a module first (the register loads React DOM with the first window, for every file).
+
+**Other suites in a gate.** Chord's suite (on Node 24, and its node, surfaces and store tests again on Node 26) runs
+only when the change touches `packages/chord`, a workspace package Chord depends on (its `package.json`'s
+dependencies, followed through theirs: today pi-schema and pi-telemetry) or the lockfile: `node
+scripts/test-changes.ts chord --range <a..b>` says whether, and why. p2's tests no longer run in the gates.
+
+When a grouped file fails and passes alone, a file before it in its group left something behind: `npm test --
+--ungrouped <files>` runs them one per process. `npm test -- --serial` is the serial run (one process at a time, each
+file whole: nothing grouped or moved to the slow lane; rule 9).
 
 ## What runs where: the tiers
 
 A plugin's tests live in `plugins/<name>/test/`; no build reads it and no release ships it. The base's own tiers are
-in [base.md](base.md). What a test may import:
+in [base.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/base.md). What a test may import:
 
 | | built-in plugin's test | third party's test |
 | --- | --- | --- |
@@ -36,6 +126,7 @@ in [base.md](base.md). What a test may import:
 | by relative path: the shared helpers under `apps/p4/test/` (`test/until.ts`, `test/page-tools.ts`, `test/sessions-server.ts`, `test/harness-world.ts`, ...: built on `/v1*`, `src/` and p4's own test plugins, never on a plugin's files); never another plugin's files (`test/api-surface.test.ts`) | yes | no |
 | Chord directly | `NodeSqliteDatabase`, for a plan test | no |
 | Testing Library (`@testing-library/dom`, `@testing-library/user-event`), with page stand-ins | yes | yes (optional peers of p4: the plugin's repository installs them with `jsdom`) |
+| another plugin's contract installed from npm (`.ts` under `node_modules`) | no (a built-in imports another's contract through `/v1/<plugin>`) | yes, with `--import @earendil-works/p4/v1/testing/register` ("Commands") |
 
 | Tier | Helper | What is real | Who has it |
 | --- | --- | --- | --- |
@@ -44,9 +135,9 @@ in [base.md](base.md). What a test may import:
 | the things layer | `world(ctx, facets)` (`test/things/world.ts`) | the things store and the World, with the test kinds (`test/things/kinds.ts`) | built-in |
 | a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart`, `close` | `/v1/testing` |
 | the harness runtime | `harnessWorld(ctx)` (`test/harness-world.ts`; the harness plugin's own tests: `plugins/harness/test/world.ts`, on its module) | a worker host with stand-in `HeldThing`s and settings the test sets, on a sessions server (`test/sessions-server.ts`) | built-in plugins' tests (harness, sessions, environments, tools, prompt) |
-| end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) a folder in its own temporary root, so a session it makes never works in the real home | `/v1/testing`; `kindE2E` built-in |
-| a kind implementing an interface | its contract's case set from `/v1/testing`, called with a setup: `machineConnectorCases(name, setup)` (a machine kind's connector, `MachineV1`), `modelProviderCases` (`ModelProviderV1`), `vaultBackendCases` (a vault's key custody, `VaultV1`) | the cases every implementation must pass, as `describe`/`it` | `/v1/testing`; models `plugins/environments/test/machine-kit.test.ts`, `plugins/providers/test/model-provider-kit.test.ts`, `plugins/secrets/test/vault-kit.test.ts` |
-| the page, stand-ins | `pageStandIns({ tree, selections, serve, kinds, workspaceKinds, builtIns, facets, components, address, viewport }, ctx)` (`*.test.tsx`) | the plugin's own components and every `/v1/web` hook in jsdom, on a real page host linked in memory to a stand-in server the test seeds and changes live: milliseconds a case ("The page, stand-ins" below) | `/v1/testing/page` |
+| end to end | `testServer({ plugins, admin?, sharedRoot? }, ctx)` (`admin: { folder }`: a device policy folder of the test's own, trusted as the test's user's; none by default, the machine's `/etc/pi` never read; `sharedRoot`: a shared plugin root of the test's own, in one stack after the Pi's own `userRoot` as `p4 server` lays out the two owner roots, so a name both hold loads from the Pi's own: `plugins/docs/test/server.test.ts`); for a kind, `kindE2E(edited, ctx, plugins?, options?)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) a folder in its own temporary root, so a session it makes never works in the real home | `/v1/testing`; `kindE2E` built-in |
+| a kind implementing an interface | its contract's case set from `/v1/testing`, called with a setup: `machineConnectorCases(name, setup)` (a machine kind's connector, `MachineV1`), `modelProviderCases` (`ModelProviderV5`; `request` for a provider whose auth is per model), `vaultBackendCases` (a vault's key custody, `VaultV1`) | the cases every implementation must pass, as `describe`/`it` | `/v1/testing`; models `plugins/environments/test/machine-kit.test.ts`, `plugins/providers/test/model-provider-kit.test.ts`, `plugins/secrets/test/vault-kit.test.ts` |
+| the page, stand-ins | `pageStandIns({ tree, people, groups, selections, serve, kinds, workspaceKinds, builtIns, facets, components, address, viewport, sizes }, ctx)` (`*.test.tsx`) | the plugin's own components and every `/v1/web` hook in jsdom, on a real page host linked in memory to a stand-in server the test seeds and changes live: milliseconds a case ("The page, stand-ins" below) | `/v1/testing/page` |
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 
 Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
@@ -55,16 +146,31 @@ Never pass a built-in's folder in `plugins` too: discovery refuses it as a dupli
 **Plugins under test** are repositories: each directory in `plugins` is linked into a root of their own, so one with
 `chord.plugins` loads every plugin it lists, one without loads as one plugin (its facets at its top or in `src/`), and
 the Plugins tab and `server.plugins` name each by its folder's path there (`polls`, `acme-suite/stats`;
-`ids.pluginPath("polls")` in a test). `leaveOut` names built-in folders (`["notes"]`); with it the built-in root is
-replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
-behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`. Leaving out
+`ids.pluginPath("polls")` in a test). The plugins under test are required (one that fails fails the start); a plugin
+meant to fail alone goes in `dataDir`'s `plugins/` (the owner's root). `leaveOut` names built-in folders
+(`["radius"]`); a name that isn't one is refused. A built-in left out (or missing from a `builtIn` copy) is no longer
+required, and a required plugin's `requires` skips it (`omitted`, read from the checkout's manifests).
+The server gives Chord the built-in root with `only` naming the folders to keep: the checkout's plugins keep their
+paths, so the run's facet cache serves them even when different servers keep different plugins. Leaving out
 the chrome (a component test with its own page root) also has the server serve Chord's `LocaleChoice` with no pick:
 every page holds it from its start, and on a Pi only the chrome serves it.
 
-**The page base kept per test process** (ERNDL-1586): in a checkout, the page base the first `testServer` of a test
+For which plugins to keep and which to copy, see [Fast tests](#fast-tests).
+
+**A `builtIn` copy** (a copy of `apps/p4/plugins/` a test edits) is the server's built-in root and also where its
+contracts come from: `testServer` writes p4's contract patterns (`@earendil-works/p4/v1/<plugin>`,
+`/v1/<facet>/<plugin>`) into the copy's `package.json`, rebased onto it, and builds against that. So the copy's plugins
+import the copy's contracts: an edit of a copied contract marks the plugins that import it, and every build finds them
+in a root watched from the start. Without that, they would import the checkout's, outside every root: an edit of the
+copy's would reach no importer, and the first apply would build every plugin again (a folder a build's start did not
+list counts as changed). A plugin left out with `leaveOut` doesn't run or ask for discovery, but its contract is still
+a file of the root: editing it or changing its directory's listing marks its importers.
+
+**The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
-base after the file's first; plugin facets build per server, as before. The contract: a test process never edits the
-checkout (a test edits a copy). The harness checks it at the process's exit: a kept base's input outside
+base after the file's first; plugin facets use the run's facet cache. `starting` shares both caches.
+The contract: a test process never edits the checkout (a test edits a copy). The harness checks it at the process's
+exit: a kept base's input outside
 `node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
 reaches the test processes started after it, and fails the test processes then running whose base read the file (at
 their exit, though their tests passed: their results may come from the old base); rerun those files. The check sees
@@ -86,7 +192,7 @@ the store itself.
 | --- | --- | --- |
 | `until(member, done, ctx)` | `/v1` | waits until a watchable passes `done` (not after a call on the same reference) |
 | `person(server, { name, in?, role? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person given `role` (Editor by default) in `in`'s workspaces; the machine's owner (`test/identities.test.ts`) |
-| `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
+| `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("d1", DocumentKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text, but `ids.folder`, minted as a placed folder is: joined, its schema checked, so a folder the machine would spell otherwise is realpathed first; `test/ids.test.ts`) |
 | `within("what", ctx)` | `/v1/testing` | names a wait (no deadline: a case that timed out prints the waits it began) |
 | `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | polls what no watchable shows; GC check |
 | `kindServer(plugin, Kind, ctx, beside?)`: `host`, `world` (`KindServerHost`: `path`, `errors`, `reload`, `stop`), `things`, `pi`, `person`, `workspace`, `thingIn`, `role`, `holding`, `granted`, `holders`, `count`, `reload`, `giving`, `worker`, `close` | `/v1/testing` | a kind's setup, each with its doc comment |
@@ -96,11 +202,12 @@ the store itself.
 | `Place`, `TEST_PLACES` | `/v1/testing` | the places test plugin: a workspace kind holding things, people and workspaces (`testServer({ plugins: [TEST_PLACES] })`) |
 | `BY`, `editorIn`, `kindServerOn`, `Person`, `refusalKey`, `workerObjects` | `test/things/kind-server.ts` | a kind's tests' helpers only built-ins use: the kind server's maker and its person made an Editor, its variant with the whole test host and a choice of telemetry (a bench's), a person's principal, a refusal's key, the session's objects a part gets |
 | `recorded`, `first`, `pages`, `assertPlans` | `test/things/plans.ts` | query plans |
-| `testModelProvider`, `TEST_MODEL_PROVIDER`, `callAnswer`, `callsAnswer` | `/v1/testing` | a faux model provider, its script's answers texts, a tool call or a round of them ([recipes.md](recipes.md)) |
+| `testModelProvider`, `TEST_MODEL_PROVIDER`, `callAnswer`, `callsAnswer` | `/v1/testing` | a faux model provider, its script's answers texts, a tool call or a round of them ([recipes.md](recipes.md)); also an image model (`faux-image`, one PNG) and a classifier model (`faux-classifier`, fixed answers) for tools that call them |
 | `testHarness(server, { plugins, settings? }, ctx)`: `held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
 | `pageWorld({ plugins, as, viewport, colorScheme })`: `store`, `thing`, `person`, `group`, `workspace`, `role`, `hide`, `rename`, `recordFrames`, `holds`, `probe` | `/v1/testing` | a page test's world: a test server with the plugins under test and Team, a `Place`, its person by role (owner, guest, a rung); real data written as server code; what the page holds. One plugin under test is the page's root, a probe (the chrome and home are left out): `probe(name, params)` opens `/w/<w>?probe=<name>&w=<w>&…` (Team unless `params.w`), and the probe reads `probe`, `w` and its own params from the query to draw the component under test. A probe page has no page decision, so it doesn't resolve an arrival address (`/at/…`): a move from it stays at the arrival address the open pushes, and a test that needs the canonical address after a move uses a chrome world (`paging(…, { chrome: true })`) |
-| `onEveryPage`, `LOOKS`, frame recorder and gate (`recordFrames`, `sentHolds`, `gateFrames`, ...), `recordAttribute`, `recordHistory`, `historyMoves`, `at(page, path)`, `pathTo`, `press`, `THINGS_PROBE` | `test/page-tools.ts` | the role-by-look matrix on the things probe; what the page sends; history calls; wait for an address; a click on what is drawn for good |
+| `onPages`, `EVERY_ROLE`, `DESKTOP_LIGHT`, `LOOKS`, frame recorder and gate (`recordFrames`, `sentHolds`, `gateFrames`, ...), `recordAttribute`, `recordHistory`, `historyMoves`, `at(page, path)`, `pathTo`, `press`, `THINGS_PROBE` | `test/page-tools.ts` | a component's browser runs on the things probe (one per page person, `EVERY_ROLE`, or the one run its case needs); what the page sends; history calls; wait for an address; a click on what is drawn for good |
 | `paging(who, fn, { viewport, chrome, plugins })` | `test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome) |
+| `codingStandIns(options, ctx)`, `agentsStandIn(sessions, opens?)`, `agentRow(session)` | `test/coding-stand-ins.tsx`, `test/agent-stand-in.ts` | the coding app's world on page stand-ins (Pi > p3 > Deploy fix, the chrome's frame), for the coding plugin's tests and those of plugins drawn in its frame (the subagents'); a session's agent thing, its lists and choices written as the sessions plugin writes them ("The page, stand-ins") |
 | `sessionsServer`, `asAgents(host, session, fn, ctx)`, `agentThingOf` | `test/sessions-server.ts` | the sessions plugin on a kind server (the sessions plugin's own tests: `plugins/sessions/test/sessions.ts`, on its module); what a session's agents do to their agent thing, through its contract |
 
 A things module's test imports `@earendil-works/p4/v1` first.
@@ -118,9 +225,12 @@ plugin's contract.
 ## The rules
 
 1. **One case per rule, named after the rule.** The file header lists what it pins; one `describe` per
-   mechanism; each case sets up in `beforeEach` (a server per case), never in an earlier case.
+   mechanism; each case sets up what is its own in `beforeEach`, never in an earlier case. **One server per file**
+   when no case changes what the others share. The header says why sharing is safe ([Fast tests](#fast-tests)).
 2. **Wait on the effect.** Use `until` for a change made elsewhere, `eventually` only for what no watchable shows. No
-   sleeps, no frame counts. **Click what is drawn for good:** `click` aims at the element's box, then clicks; a row or
+   sleeps, no frame counts. The config reader's file system calls go through `ConfigIo` (`src/config/walk.ts`): a test
+   gates a read or flips a file between a walk and a read there, and drives a publisher's settle with mocked timers
+   (`test/config/`). **Click what is drawn for good:** `click` aims at the element's box, then clicks; a row or
    line drawn later above it (a list's late rows, a loading line's final text, a menu completing) moves it, and the
    click lands on whatever is there. First wait for what the page still draws around the target (`formDrawn`,
    `plugins/sessions/test/web.test.ts`).
@@ -131,6 +241,8 @@ plugin's contract.
    before the teardown leaves or closes it. A case names and ends only the waits its own body began, never those of a
    case running beside it (`concurrency: true`).
    A timed rule (a debounce, an idle stop) paces its steps by what the code did; elapsed time is only a lower bound.
+   For example, `test/skeleton.test.ts` checks that `WorkerBusy` keeps an unheld worker alive: the probe in the worker
+   marks two quiet idle intervals from when its host saw the last release, not when the client sent it.
    - A client's `get` waits the host's default 60 s: across slow work (an apply, a runner reload, a worker's start
      under load) use `client.hold(…)` plus `until(ref.state, (s) => s.kind === "live", within(…))`
      (`plugins/runner/test/runner-e2e.test.ts`, "a reload of the runner plugin").
@@ -138,6 +250,9 @@ plugin's contract.
      and to need over 120 s under the whole suite's load, runs as `it(name, BUILDS, fn)` with `const BUILDS = {
      timeout: 600_000 }` and a comment giving the measured times; its socket asks use `BUILDS.timeout`
      (`plugins/runner/test/runner-e2e.test.ts`, `BUILDS`).
+   - **Slow cases.** A case that waits out a real product bound (the harness's ready bound, 10 s; the backup's ordinary
+     flush) ends its title in ` (slow)`, with a comment naming the bound. Every gate runs it. Keep one such case per
+     bound, none for a bound handed in at construction ([Fast tests](#fast-tests)).
 4. **Access.** Every object refuses whom it does not serve (`refused(p, "forbidden")`): each tick alone, the owner,
    the agent, an outsider, and a grant changed while held.
 5. **Reload** every facet you touch while in use (a list open, a worker held): nothing lost, no error.
@@ -147,7 +262,7 @@ plugin's contract.
    grows with the tree, not the change.
 8. **GC.** Every cache is a `WeakMap` keyed by its owner, with no module-level strong caches (they keep old code alive
    after a reload). Drop the owner and assert `await collected([ref])`.
-9. **Serial and loaded.** The suite passes with `--test-concurrency=1` and with four `npm test` at once.
+9. **Serial and loaded.** The suite passes with `npm test -- --serial` and with two `npm test` at once.
 10. **No leaks.** A failed case still closes its sockets, browsers and processes (`afterEach`, `finally`). A kept
     terminal outlives the connection and the server: the terminals plugin's tests use `closeTerminalTest`
     (`plugins/terminals/test/kept-terminals.ts`) with the test Pi's id and the closes in order, at final teardown
@@ -166,23 +281,103 @@ plugin's contract.
     - A rule's `find` stays in its file exactly once: a change that moves the code updates the rule in the same commit.
       `--check` checks every rule's `find` and runs nothing; `test/mutation-paths.test.ts` runs it over every runner.
 
+## Fast tests
+
+For a `.test.ts` without a browser, start at the lowest tier that runs the rule: a function, `testPlugin` for one
+facet, `kindServer` for a kind's grants, lists and reload. Don't start a Pi just to call a method.
+
+**Count starts first.** In one run 687 server starts took about a quarter of the jobs' total time. A full `testServer`
+takes about 0.5 s alone (1.4 s under load). Chord spends about 250 ms evaluating the plugins' server code even with
+builds cached. With just the built-ins a case needs, a start can take 65 ms.
+
+- **Share the server, not the case's data** (rule 1). `plugins/files/test/server.test.ts`: 31 cases, 17 s with a
+  server each, 2.4 s with one. Give each case its own people, folders, things and sessions. If a case changes Pi's
+  settings, owner or plugins, applies or restarts, give it its own server (`beforeEach`/`afterEach` in a separate
+  `describe`). `test/skeleton.test.ts` shares only in "session workers". Before the first fork, `warmWorkers`
+  (`test/worker-cache.ts`) shares just the run's bytecode cache: about 900 ms cold, 440 ms warm. Call once per fresh
+  Pi, not again on restart:
+
+  ```ts
+  before(async () => {
+      t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: onlyBuiltIns("runner") }, context);
+      await warmWorkers((await t.host.registry(ServerRuntime, context)).value.cacheDir);
+      runner = (await t.host.registry(WorkerRunners, context)).value!;
+  });
+  after(() => t?.close(context));
+  beforeEach(async () => {
+      id = ids.session(`s${++sessions}`);
+      await letIn(t.host, id, ANN, context);
+  });
+  afterEach(() => runner.stop(id));
+  ```
+
+- **Every test plugin has its `plugin.json`** (plugins.md §1, "The manifest"): the tested root (`plugins`) is required
+  as a whole, so a folder there without one, or with a name it may not take (`pi.*`), fails the start naming it.
+  `TEST_MODEL_PROVIDER` and `TEST_PLACES` among `plugins` load as Pi's own (`pi.test-model-provider`,
+  `pi.test-places`).
+- **Name what runs.** `plugins: []` still loads every built-in. `leaveOut: onlyBuiltIns()` keeps none; name the
+  folders to keep (`test/support.ts`), including whoever serves the registries you wait on. A contract import alone
+  needs no running plugin. Keep the full set when that's the test ("publishes nothing for a clean apply with nothing
+  edited", `plugins/control/test/plugins-e2e.test.ts`).
+- **A tool in a conversation:** `testServer({ plugins: [TEST_MODEL_PROVIDER], leaveOut: harnessBuiltIns("terminals") },
+  context)` keeps the built-ins `testHarness` needs plus terminals (`test/support.ts`). Give each case its own
+  `testHarness(t, { plugins: [TERMINALS], location }, context)` (`plugins/terminals/test/worker.test.ts`). Its worker
+  runs in-process: no `warmWorkers`.
+- **Copy only the plugin you edit.** Pass the copy in `shipped` (it loads as one of Pi's own, so its `pi.*` name is its
+  to take) and `leaveOut` the original. Copying all of `plugins/`
+  rebuilds every facet of every plugin: the run's facet cache serves the checkout's, not copies. Keep `builtIn: copy`
+  for a change to the root itself, such as a contract edit that must reach its importers ("A `builtIn` copy" above).
+  `kindE2E` copies the folders in its first argument (`[]` for no edits); the third adds test plugins, the fourth
+  takes `leaveOut` and `bases` (`plugins/radius/test/sync.test.ts`):
+
+  ```ts
+  const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
+  const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
+  ```
+
+- **Plugin-only apply:** `bases: "installed"` skips recording and comparing base files (first apply about 0.7 s
+  instead of 2.2 s). Watching, builds and rollout still run; a restart keeps the choice. Keep the checkout's default
+  `"recorded"` for a base comparison or "restart needed". With installed bases, `await pageHtml(t.port)` before
+  editing a web-only plugin: holding the owner's Plugins view won't build it, and only a built script can be marked
+  changed (`plugins/control/test/plugins-e2e.test.ts`). For startup or extra core facets `starting` (`test/support.ts`)
+  takes the same options last: `starting(t, facets, plugins, builtIn, 0, { leaveOut, bases: "installed" })`.
+- **Wait on the event** (rules 2 and 3). `await e.reload("radius")` edits, waits for the watcher's mark and applies
+  once. Don't apply in a loop. Answer held calls so close needn't wait for them to drain. Wake a sync (`syncNow`)
+  unless testing the interval itself. Then hand it in at construction: `MachineSync` gets `passMs: PASS_MS` (a minute)
+  on the server, `passMs: SHORT_PASS_MS` in `plugins/radius/test/sync.test.ts`, "the wait between passes". Wait for
+  the machine the second pass makes and check it came no sooner. For a process use a test entry, not an environment
+  switch: `test/quick-supervisor.ts` passes `supervise` 5 ms to count five retries. `test/command.test.ts` checks the
+  real waits separately ("waits 1 s before starting a crashed server again, then 2 s after the next crash (slow)").
+
+**Measure through the runner.** It gives each run its own `TMPDIR` (a crowded `/tmp` made esbuild over ten times
+slower). From `apps/p4`, compare the same file alone before and after. The runner prints seconds per job; its log
+folder holds the cases' times. To find the slowest files, sort the run's output (`run.log`) by seconds:
+
+```sh
+npm test -- test/skeleton.test.ts
+npm test -- test/skeleton.test.ts --name 'a worker starts' --node-arg=--cpu-prof --node-arg=--cpu-prof-dir=<a folder outside the checkout>
+npm test -- --no-page > run.log
+grep -E '\.test\.ts(\.slow)? \([0-9.]+ s' run.log | sort -t '(' -k2,2nr | head
+```
+
 ## A kind's tests
 
 ```ts
-// plugins/notes/test/server.test.ts: its setup; "denies Leo once his None row on the notebook lands"
+// plugins/markdown-documents/test/server.test.ts: its setup; "denies Leo once his None row on the document lands: live
+// on the same hold"
 beforeEach(async () => {
-	n = await kindServer({ name: NOTES, root: ROOT, server: notesServer }, NotesKind, context);
+	n = await kindServer({ name: DOCUMENTS, root: ROOT, server: documentsServer }, DocumentKind, context);
 });
 
 afterEach(() => n.close());
 
 		const leo = await n.person("Leo");
-		const notebook = await n.thingIn(n.pi);
-		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
-			assert.notEqual(notes.list, undefined);
-			await n.role(n.pi, notebook, { kind: "person", person: leo.person }, "none");
+		const document = await documentIn();
+		await n.holding(leo, n.pi, document, async (ref, ctx) => {
+			assert.notEqual(ref.newest, undefined);
+			await n.role(n.pi, document, { kind: "person", person: leo.person }, "none");
 			await until(
-				notes.state,
+				ref.state,
 				(state) => state.kind === "failed" && state.cause.kind === "denied",
 				within("Leo denied", ctx),
 			);
@@ -211,7 +406,7 @@ afterEach(() => n.close());
   session's objects (`here`, `agent`) as in production; the server starts no worker of its own for it (nothing routes to
   it but the fixture's own linked worker). A shaping kind's thing made there is held through the agents' role a moment
   after the make: `await h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) =>
-  !held.granted.has("write")` after a role change). An acting kind's thing (a notebook, a tally) is never held: use it
+  !held.granted.has("write")` after a role change). An acting kind's thing (a document, a tally) is never held: use it
   at once, `h.held` would wait until its deadline. Then `h.respond([...])` with pi-ai's faux steps
   (`fauxToolCall("codemode", { code })` runs a script; a direct tool is the model's own tool call) and `h.ask(text,
   ctx)` (the settled submission's record). `h.results()` and `h.sections()` read the main conversation's latest request
@@ -231,7 +426,7 @@ afterEach(() => n.close());
   name and archive), for a part that writes A and reads its own writes back on the worker
   (`plugins/subagents/test/worker.test.ts`).
 - **A kind's agent tools (acting):** through `testHarness` and a script, as the model calls them: the tool's answer as
-  the script returns it, a refusal as its error's line (`plugins/notes/test/worker.test.ts`,
+  the script returns it, a refusal as its error's line (`plugins/markdown-documents/test/worker.test.ts`,
   `plugins/sessions/test/tools.test.ts`). Run calls a script makes at once (`Promise.all`) when a tool changes part of a
   thing: both changes must hold. A fault in the middle of a call (a read failing before the write, a Stop during a wait)
   runs the tool's declaration on stubbed session objects and a stubbed call scope, the harness's and Durable's halves
@@ -243,9 +438,9 @@ afterEach(() => n.close());
   `createHost`, load `THINGS`, a `pi.server` facet serving `ServerRuntime` (`RUNTIME` of `test/things/world.ts`;
   without one the things store waits until the case times out) and your server facet, write two rows, then `assertPlans` rows `[name, reads, index]`
   (`"<store>:<table>:<index>"`, or `undefined` for the key; `first` for a keyed read, `pages` for a paged one). Model:
-  `plugins/sessions/test/plans.test.ts`; the notes queries:
-  `plugins/notes/test/plans.test.ts`.
-- **The store alone** with a mocked clock (`plugins/notes/test/store.test.ts`); messages with `checkCatalog`
+  `plugins/sessions/test/plans.test.ts`; the documents query:
+  `plugins/markdown-documents/test/plans.test.ts`.
+- **The store alone** with a mocked clock (`plugins/sessions/test/store.test.ts`); messages with `checkCatalog`
   (`test/things/catalog.ts`).
 
 ## The page, stand-ins
@@ -259,15 +454,16 @@ view at an address. What is faked is the server side and the browser:
 
 | Faked | How |
 | --- | --- |
-| the things layer's server | a model the test seeds (`tree`: Pi and the places below, the person's ticks at each, facts, marks, things; `selections`; `preferences`; `defaultApp`), served as `Workspace` (info, makes, children, activity: given by `present`), `ThingsList`, `ManagedThingsList`, `SelectionList` (paged by 50, `more`), `Locate`, `Me`, `MyMarks`, `MyPreferences`, `DefaultApp`, `ThingKindsView` (the kinds the test names, `kinds` and `workspaceKinds`, Pi always among the workspace kinds, each viewed as the server registers it, at its current version: an add sheet offers the kinds both `makes` and the test name; no interface's owner is installed, so the add sheet draws no interface's heading, and a case about one stays in the browser); no World and no access rules: the ticks, rows and order are the seed's. People, archive, pickers, `RolePlaces` and invite links: [ERNDL-1738 Page stand-ins: the remaining things-layer lists](https://linear.app/earendil/issue/ERNDL-1738) (planned), until then served by the test as any other contract (the next rows) |
+| the things layer's server | a model the test seeds (`tree`: Pi and the places below, the person's ticks at each, facts, marks, things, a place's or a thing's `people` as Share lists them (`StandInShareRow`, with what `PartyInherited` and `PrivatePreview` answer), a place's `invites` (`StandInLink`, with a link's people) and `archived`, the person's own `role` rows; `people` (`StandInPiPerson`, with their role rows) and `groups` of the Pi; the sessions' `agents` the agents picker offers; `selections`; `preferences`; `defaultApp`), served as `Workspace` (info, makes, children, each a leaf unless its kind is among the workspace kinds holding workspaces, activity: given by `present`, and a place's seeded `roles`: given by `share`), `ThingsList`, `ManagedThingsList`, `SelectionList` (paged by 50, `more`), `Locate` (at the workspace as given, as the things layer takes it, so `PI_WORKSPACE` locates nothing; a person or a group: their row in the place's `people`; else a group at its home, its managing place, else Pi, as itself; else refused: a person present only through a group is a browser case), `Me`, `MyMarks`, `MyPreferences`, `DefaultApp`, `ThingKindsView` (the kinds the test names, `kinds` and `workspaceKinds`, Pi always among the workspace kinds, each viewed as the server registers it, at its current version: an add sheet offers the kinds both `makes` and the test name; no interface's owner is installed, so the add sheet draws no interface's heading, and a case about one stays in the browser); the people lists (`test/stand-in-people.test.tsx`): `ShareList` (a place's `people`, or a thing's seen from a place at or below where it lives: none from elsewhere), `InviteLinks` (for a person with Share there), `ArchivedList` (paged by 50, `more`; present or inert), `RolePlaces` (present or inert at `under`: the places at or below it where the person is present, each with the nearest own `role` on its way and its path from Pi, by `kind`, `containers` and `makes`), `PickerList` (the Pi's people and groups, groups for an invite: every seeded group at every place, so a case about what a place or a purpose offers stays in the browser) and `AgentsPicker` (the seeded `agents`, `StandInAgent`: newest first, or by folded name once `search` sets a query, paged by 50, each search recorded) for a person with Share, `AllPeople`, `AllGroups` (each group's managing place and how many are in it) and `AllInviteLinks` (every place's links) for an owner, `Person` (only for a row of the Pi's `people`: themself with Rename, others for an owner; seed the page's own person there to hold theirs, their row then being who `Me` says they are: a rename or an owner made, live; a row naming them otherwise than `as` is refused at the start) and `Group` (its seed's info, members, one row a person, and ticks); changed live by `setPeople`, `setInvites`, `setArchived`, `setPiPeople` and `setGroups`, every list showing them following. As the things layer admits them, `ShareList`, `InviteLinks` and the pickers take the place's id as given (`PI_WORKSPACE` refused), the archive and `RolePlaces` stand for Pi at it. No World and no access rules: the ticks, rows and order are the seed's. A person's second source in one group (a second row) is a browser case |
 | a kind's object | `serve: [standIn(Kind, ({ self, answer }) => members)]`, admitted with the thing's seeded ticks, live (none, or a thing of another kind: denied), named by its row; its lists' rows `standInRows(name, Order, rows)`, its values `standInValue(v)` (each a source the test sets, followed with `watch(self)` or read as a list with `list(self, …)`) |
-| any other contract | a `StandIn` of the test's own, `{ serve: (host, calls) => host.serve(Contract, factory, { admit }) }`: Chord's own serve on the stand-in server's host, its members from `standInValue` and `standInRows` (a list: `rows.list(self, "list").value`, the rows' `StandInList` in `serve` too), its methods recording themselves (`calls.record(call)`, or `calls.answer(call, ctx)` to record and answer as `answers` says, `calls.respond(call, ctx)` to answer one recorded already); `RolePlaces` so: `test/page-stand-ins.test.tsx`, "serves a contract with a `StandIn` of the test's own" |
+| any other contract | a `StandIn` of the test's own, `{ serve: (host, calls) => host.serve(Contract, factory, { admit }) }`: Chord's own serve on the stand-in server's host, its members from `standInValue` and `standInRows` (a list: `rows.list(self, "list").value`, the rows' `StandInList` in `serve` too), its methods recording themselves (`calls.record(call)`, or `calls.answer(call, ctx)` to record and answer as `answers` says, `calls.respond(call, ctx)` to answer one recorded already); so in `test/page-stand-ins.test.tsx`, "serves a contract with a `StandIn` of the test's own" (one the base serves can't be served again: a list the base serves fails by `behavior.failHolds`); a contract a session's worker serves (`hostAddress: Session({ session })`, `AgentConversation`) by a `StandIn` with `session`: served on that session's stand-in worker host, which the stand-in server reaches as the server's route reaches a worker (a link made when a hold first routes there, trusted both ways), one host per session named, closed after the page and the server; a hold at a session no stand-in names is refused (`forbidden`), whether or not another is named |
 | other plugins' components | `components: [componentOf(Token, Fake)]`; or a built-in's real page facet, `builtIns: ["things", "layout", …]`, built as a Pi builds it (most pages want `things`: `SheetFrame`, the rows, `PageView`) |
-| the calls the page makes | each recorded in `log.calls` as it is made, once: `MyMarks.set` and `MyPreferences.set` change the model; `SelectionList.more` loads the next page; a kind's stand-in answers its own methods (its `answer` passing one to `answers`); every other (`Workspace`'s, `DefaultApp.setApp`, …) is answered by `answers(call)`, refused where it answers `undefined` |
-| the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`) and `navigation` (its entries named as a browser names them: their addresses in full, an id each, `currententrychange` telling the entry left); the window's listening methods called bare (`addEventListener`); media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; no layout (`ResizeObserver` never calls back, an element's `scrollTo` moves nothing, a range's rects are empty, an element has no animations, an input event no target ranges: what Elanor's composer and Base UI call); `AbortController` and `AbortSignal` stay Node's, and the DOM's `addEventListener` takes Node's signal (jsdom alone refuses it; a window's controller as the global would keep closed windows alive; a bridge per signal and window, ended when the window closes: `test/stand-in-window.test.tsx`); an asset imported by `?url` (a `.wasm`) is its `file:` URL, never fetched. A popup positioned by Floating UI reads its anchor as out of view (every rect is empty), so a list that takes keys only while its anchor shows (Elanor's composer suggestions: Escape, arrows, Enter and Tab) takes none: those keys are a browser case's |
+| the calls the page makes | each recorded in `log.calls` as it is made, once: `MyMarks.set` and `MyPreferences.set` change the model; `SelectionList.more` and `ArchivedList.more` load the next page; a kind's stand-in answers its own methods (its `answer` passing one to `answers`); every other (`Workspace`'s, `DefaultApp.setApp`, …) is answered by `answers(call)`, refused where it answers `undefined` |
+| a hold that fails | `behavior.failHolds(Contract, words)`: the page's new acquisitions of the contract from then on answer `failed` with `words` (as a hold the host refused: the held store's report of it is no error of the page), `null` acquires them as usual again. Only a new acquisition fails: a reference held already or lingering (a reader mounted again within the linger takes it back) stays as it is, and a refusal its readers share lasts until its last reader leaves; so fail a contract before the page first holds it. Never patch `page.host` for it |
+| the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`, a traversal's `popstate` after its entry change; `back("popstate")` tells Back by `popstate` alone, as WebKit tells a cross-origin frame) and `navigation` (its entries named as a browser names them: their addresses in full, an id each, `currententrychange` telling the entry left); the window's listening methods called bare (`addEventListener`); media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; a size for the elements a test names (`sizes: [{ selector, height?, width? }]`: their `clientHeight` and `clientWidth`, so a virtual list's scroller draws its rows; size only, no layout: their content, their scroll and every other box stay jsdom's); no layout (`ResizeObserver` never calls back, an element's `scrollTo` moves nothing, a range's rects are empty, an element has no animations, an input event no target ranges: what Elanor's composer and Base UI call); no capture: an element's `setPointerCapture` is recorded as a browser records it (`hasPointerCapture` true for the one element holding that pointer until its release, another's capture, or the end of the dispatch of the pointer's `pointerup` or `pointercancel`, which every listener it reaches still sees, however its propagation went), but no event is redirected to it and no `gotpointercapture` or `lostpointercapture` fires (a capture's effect on where moves go is a browser case's); `AbortController` and `AbortSignal` stay Node's, and the DOM's `addEventListener` takes Node's signal (jsdom alone refuses it; a window's controller as the global would keep closed windows alive; a bridge per signal and window, ended when the window closes: `test/stand-in-window.test.tsx`); an asset imported by `?url` (a `.wasm`) is its `file:` URL, never fetched. A popup positioned by Floating UI reads its anchor as out of view (every rect is empty), so a list that takes keys only while its anchor shows (Elanor's composer suggestions: Escape, arrows, Enter and Tab) takes none: those keys are a browser case's |
 
 ```tsx
-// plugins/coding/test/rail-foot.test.tsx (excerpts)
+// plugins/coding/test/rail-foot.stand-ins.test.tsx (excerpts)
 function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): Promise<PageStandIns> {
 	return pageStandIns(
 		{
@@ -288,18 +484,24 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 		await waitFor(() => assert.equal(gear()?.dataset.codingPiSettings, "on"));
 ```
 
-- **Driving it:** `render(node)` (under the page's host, its Markdown engines and the code colors' Shiki, one Shiki as
-  the page's, and its page holds: a page test drawing a tool step's code or a transcript loads Shiki and its grammars in
-  jsdom), `screen` (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters:
+- **Driving it:** `render(node)` (under React's StrictMode, always: every component renders twice and every mount is
+  replayed, its effects run, cleaned up and run again, so a write during render, a side effect run twice and an effect
+  that doesn't clean up show in the case, and a case that fails under it has its bug in the component, fixed there;
+  under the page's host, its Markdown engines and the code colors' Shiki, one Shiki as the page's, and its page holds: a
+  page test drawing a tool step's code or a transcript loads Shiki and its grammars in jsdom; `rendered` counts commits,
+  so a render counts once), `screen` (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters:
   `setFacts`, `setMark`, `setTicks` (a place's: a tick list, `"inert"` or `"none"`, denied; a thing's `[]`: not let in,
-  out of the things list, bare in the management listing), `rename`, `addChild`, `removeChild`, `setThings` (marks given
-  with a thing are its own; without them it keeps those it had), `setRows` (a row left out ages out; the rows kept keep
-  their place in the order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`), `back()`
-  and `forward()` (the person's, synchronous), `history` (`index`, `url`, `urls()`); `host` and `server` are the two
-  Chord hosts. Text goes into an editor (the composer's field) by `insertText(element, text)` (`/v1/testing/page`): one
-  `insertText` input carrying the whole text, as a browser's input method commits it (the browser driver's `type`), at
-  the caret a click put in the field (`await page.user.click(field)` first: unlike the driver's `type` it doesn't
-  click; with no caret in the field it throws, changing nothing);
+  out of the things list, bare in the management listing), `setMakes` (what the person may make at a place; it and a seed's `makes` sorted as the server sorts them), `rename`,
+  `addChild`, `removeChild`, `setThings` (marks given
+  with a thing are its own; without them it keeps those it had), `setPeople` (a place's or a thing's), `setInvites`,
+  `setArchived`, `setPiPeople`, `setGroups`, `setRows` (a row left out ages out; the rows kept keep
+  their place in the order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`,
+  `failHolds`), `back()` and `forward()` (the person's, synchronous; `back("popstate")` WebKit's frame's Back),
+  `history` (`index`, `url`, `urls()`); `host` and `server` are the two Chord hosts. Text goes into an editor (the
+  composer's field) by `insertText(element, text)` (`/v1/testing/page`): one `insertText` input carrying the whole
+  text, as a browser's input method commits it (the browser driver's `type`), at the caret a click put in the field
+  (`await page.user.click(field)` first: unlike the driver's `type` it doesn't click; with no caret in the field it
+  throws, changing nothing);
   `user.keyboard` types a key at a time, and an editor reads that differently (a list answering `@Le` makes a chip at
   the next space). Keys stay `user.keyboard`'s, but a list that takes keys only while its anchor shows takes none here
   (the Faked table, "the browser"): a case pressing Escape, arrows, Enter or Tab in the composer's suggestions keeps
@@ -314,7 +516,9 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   for as long as the case needs: the browser's `recordFrames`, `sentHolds`, `gateFrames`, `heldFrames`,
   `releaseFrames`; `test/stand-in-frames.test.tsx`; waves of one round trip stay a browser case's, `open-request-waves`),
   `rendered(name)` (the renders of a component by its function's name since the last
-  read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key),
+  read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key;
+  a component the case loads from its source, never a built-in's from `builtIns`: Chord's plugin build minifies its
+  names, so a count of its renders stays a browser case's, which counts them by the row they draw),
   and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them, and every
   `reportWarning`: a member a component reads and never uses, page.md "Holds"; `close` throws on one written as the
   page unmounts). A test that warns on purpose says why: `pageStandIns({ …, allowWarnings: "<why>" })`, its warnings
@@ -324,42 +528,87 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   timer), closes both hosts and the window, and lets go of every media query listener; each step runs also when one
   before it threw, what failed thrown together. A start that fails closes what it opened and throws its own error. A
   case closes its page in `afterEach`.
-- **Waits:** Testing Library's `findBy…` and `waitFor`, with no deadline of their own (the register sets it): the
-  case timeout is the guard, and a case that times out prints the waits it still waits for (one that answered or
-  failed is forgotten), as `within` does: each by its line in the test file and that line's source (a wrapped call's
-  next lines too; a helper's wait with its callers' lines: `at x.test.tsx:14: const shows = … \n from
-  x.test.tsx:231: await shows('[data-suggestion="X now"]');`), user-event's calls among them (they run through the same
-  wrapper), so a mutation's `fails` names the wait's expression (`test/timed-out.test.ts`; such a wait runs on until
-  the file ends, as `--test-force-exit` ends it). First among them what the case's page reported so far (`errors`,
-  each in one line: once the case failed, its teardown's check of them is not reported), for the page the case started
-  or rendered on (one opened in a `beforeEach` too). A case gives its page to its teardown as soon as it has it, before
-  rendering or waiting, so a first render that throws still closes the page and its error shows in `errors`. Inside
-  `waitFor` as everywhere, assert on text, counts and `=== null`, never with an element as an operand ("Footguns", "An
-  element in a comparing assertion"): `waitFor` polls, so a check that fails once before it passes runs that failure
-  too.
+- **Waits:** Testing Library's `findBy…` and `waitFor`, with no deadline of their own (the register sets it): the case
+  timeout is the guard, and a case that times out prints the waits it still waits for (one that answered or failed is
+  forgotten, unlike `within`'s, which stay), named as `within` names its waits: each by its line in the test file and
+  that line's source (a wrapped call's next lines too; a helper's wait with its callers' lines: `at x.test.tsx:14: const
+  shows = … \n from x.test.tsx:231: await shows('[data-suggestion="X now"]');`), user-event's calls among them (they run
+  through the same wrapper), so a mutation's `fails` names the wait's expression (`test/timed-out.test.ts`; such a wait
+  runs on until the file ends, as `--test-force-exit` ends it). First among them what the case's page reported so far
+  (`errors`, each in one line: once the case failed, its teardown's check of them is not reported), for the page the
+  case started or rendered on (one opened in a `beforeEach` too). A case gives its page to its teardown as soon as it
+  has it, before rendering or waiting, so a first render that throws still closes the page and its error shows in
+  `errors`. Inside `waitFor` as everywhere, assert on text, counts and `=== null`, never with an element as an operand
+  ("Footguns", "An element in a comparing assertion"): `waitFor` polls, so a check that fails once before it passes runs
+  that failure too.
 - **The identity rule's shape** (page.md, "Identity"): render the component, bump it with nothing changed, the
   hook's answer is the same object (`Object.is`); change the source (`behavior.setFacts`, `setTicks`), the answer is a
   new one. The base runs every exported hook's fixture this way on stand-ins: `test/hook-identity-stand-ins.test.tsx`.
 - An object nothing serves stays loading: a contract the test needs is served by `standIn` (a kind's) or a `StandIn`
   of its own (any other).
+- **A session's conversations** (built-in plugins' tests): `conversationStandIn(session, ctx, ticks?)`
+  (`test/conversation-stand-in.ts`) serves `AgentConversation` on the session's worker host (`StandIn.session`), its
+  view Durable's own from a Durable harness in memory, followed as the sessions plugin's worker follows it (attached at
+  a conversation's first hold: Durable's window of its newest entries, `null` for a key that is no conversation of the
+  session), written as the browser tests' writers write: `writes` as the answer writer
+  (`test/plugins/transcript-answer/writes.ts`: an answer, a step, a call, an input with its mentions, a branch, a run,
+  a script's `open`), `probe`
+  as the probe (`test/plugins/transcript-probe/writes.ts`: a fixture of entries, an answer streaming in `pi.live`, a run
+  going on, messages by their senders, a follow-up queued through Durable while a run goes on (after `busy`: queued on
+  an idle conversation, Durable starts a run, which fails at once here, no model), a compaction, a stop, a failure, the
+  probe's entry kind, calls, live slots and scripts; its page facet draws its entry kind and tool card, given in
+  `facets`); no model answers here, so a case about a real run (an answer released, a queue running on, a
+  run an abort stops) stays in the browser; give the transcript's scroller a size (`sizes`) and it draws the rows.
+  Its calls (`entries`, `image`, `submit`, `withdraw`, `abort`, and the composer's `Mentions.check` on the worker) are
+  recorded and answered by the case's `answers`: the pages before Durable's window are the case's. Image references
+  are not mapped on stand-ins (the view is Durable's, not the sessions plugin's): a case about images stays in the
+  browser. Close it after the page. The session's agent thing (A) beside them: `agentsStandIn(sessions, opens?)`
+  (`test/agent-stand-in.ts`), each session's A with its `conversations`, `subagents`, archived subagents and choices
+  as lists, in the order the sessions plugin serves them, its `main` a value, each conversation's `ConversationChoice`
+  made of them, and loading until `opens` settles when given; `agentRow(session)` is A in the session's tree. A case
+  writes A as the sessions plugin does: `register`, `report`, `archive` and `setMain` keep the lists and the choices
+  together (`withSubagents` registers and reports a number of them), and what A serves through them is held against
+  what a real server's serves after the same writes (`test/agent-stand-in.test.tsx`: each held before the changes,
+  every list in its order, main and the choices compared, the times the writes' own). The transcript's and the coding
+  app's worlds serve it (`plugins/transcript/test/transcript-stand-ins.tsx`, `test/coding-stand-ins.tsx`: give
+  `codingStandIns` an `agents` of every session of its tree and of `conversations`); the subagents' world writes it
+  (`plugins/subagents/test/subagents-stand-ins.tsx`).
 
 **Which tier.** Page stand-ins for what the components decide: the rows drawn from a seed and how they change live,
-a grant change, the exact history moves of an act, a sheet and Back, the calls a control makes, renders per row, a
-hook's identity. `openPage` for what only a browser has: the look at both widths, light and dark (screenshots),
+what a component shows as a grant changes (its controls coming and going), the exact history moves of an act, a
+sheet and Back as the page's recorded history takes them, the calls a control makes, renders per row, a hook's
+identity. `openPage` for what only a browser has: the look (the layout at the width a step needs, colours),
 visibility by hit test, layout and geometry (a menu opening upward, a drag), focus and scrolling, the real history's
 traversals across documents and reloads, request waves, and the World's own rules (who sees what) through the real
-server. A rule tested on stand-ins keeps a browser twin only for what the browser adds (`rail-foot.test.ts` keeps the
-menu's direction and the phone's real drawer; `notes-view.test.ts` the renders in the production build).
+server. And for these, each kept as one browser run:
+
+- a sheet's traversal and its `history.state` marker on the real Navigation API
+  (`plugins/chrome/test/history-moves.test.ts`, "a sheet's open is a push, its close a traversal, a pick from it a
+  replace, on a phone"; `page-sheets`, `corner-button`, `share-back`, `manage-dialog`);
+- focus a component sets where CSS may hide the target: jsdom makes an input in a `visibility: hidden` box the
+  active element, Chromium doesn't (`plugins/coding/test/place-picker.test.ts`, "opens with its search focused on a
+  desktop only"); the list, search, pick and history steps around it move, the focus step stays;
+- the stored result where it is itself the rule, one real run (`plugins/tools/test/web.test.ts`, "an Editor of Pi
+  switches bash off at once"; the other splits' one run on the real store);
+- a grant change in the middle of an edit, through the real server (`plugins/sessions/test/defaults-form.test.ts`,
+  "keeps what it read of the one it overrides once that can't be read any more");
+- one run per role only where the assertions differ by who reads (`plugins/things/test/add-thing.test.ts`: owner,
+  editor and guest);
+- render invariants under the real link's timing and the production build (`plugins/coding/test/render-counts.test.ts`;
+  `plugins/transcript/test/transcript-view.test.ts` the renders per frame in the production build).
+
+A rule tested on stand-ins keeps a browser twin only for what the browser adds (`rail-foot.test.ts` keeps the menu's
+direction and the phone's real drawer), at the one width its browser-only step needs.
 
 ## UI tests
 
-- **The driver** (`Browser`, `src/api/v1/testing/browser.ts`): `wait(expression)`, `click(selector)` (waits until enabled,
-  visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
-  it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
-  that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is truthy, so a check that
-  awaits reads `evaluate` once its state is reached, or polls it with `eventually`. Assert on the plain values
-  `evaluate` returns (text, counts, `=== null` computed in the page; "Footguns", "An element in a comparing
-  assertion").
+- **The driver** (`Browser`, `src/api/v1/testing/browser.ts`): `wait(expression)`, `click(selector)` (waits until
+  enabled, visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`,
+  `back`/`history()`; it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A
+  `wait` expression that throws counts as "not yet". `wait` takes the expression's value as it is: a promise is
+  truthy, so a check that awaits reads `evaluate` once its state is reached, or polls it with `eventually`.
+  Assert on the plain values `evaluate` returns (text, counts, `=== null` computed in the page; "Footguns", "An
+  element in a comparing assertion").
 - **The service worker is on** in every page test, as in production (`src/web/public/sw.js`, page.md "Installable and
   offline"): each page's browser context and origin are its own, so no test meets another's worker. It keeps the page
   and its code, never data; a page opened again while its server is down starts from it (`page.open` succeeds, the
@@ -368,7 +617,7 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   caches once then, no polling. Its context is off the record, so Chromium's installability check answers
   `in-incognito` and stops there (a normal profile answers none): assert the manifest and the icons yourself
   (`test/installable-page.test.ts`).
-- **One Chromium per test process** (ERNDL-1587): each `Browser` (an `openPage`'s too) is a page in a browser context
+- **One Chromium per test process**: each `Browser` (an `openPage`'s too) is a page in a browser context
   and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
   each page emulates focus. The Chromium starts at the first page, again once it died, and closes when the file's tests
   end (one still starting then is cancelled: its process stopped, its profile removed); a page asked for after that (a
@@ -381,13 +630,17 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   `plugins/chrome/test/chrome-page.ts` `openPages`). The clipboard is Chromium's, shared by every page of the process: a
   test that reads it checks for text only it wrote (a look's own, `plugins/transcript/test/transcript-view.test.ts`
   "Copy on an answer").
-- **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
-  `page.server.errors` empty. `browser.errors` holds every `reportWarning` line too (`browser.warnings` alone, after
+- **One run per look that matters:** a browser case runs at the width or colour scheme its browser-only step needs
+  (`PHONE` or `DESKTOP`, light or dark), at both only where its assertions differ by them (the fit at a phone's width
+  and a desktop's, a colour compared), and once per reader only where they differ by who reads; each case ends with
+  `page.browser.errors` and `page.server.errors` empty. `browser.errors` holds every `reportWarning` line too (`browser.warnings` alone, after
   `openPage({ …, allowWarnings: "<why>" })` or `browser.allowWarnings(why)`); `browser.leave()` takes the page to
   `about:blank`, so what its mounted components read and never used is reported before the last look (`paging` and
-  the hooks world's `closeChecked` do it). A test server's `errors` holds its failures only: an apply's note that it still waits
-  (every minute it goes on, as under load) is no failure and goes to `waiting`. `onEveryPage` runs a component on its probe without the chrome;
-  an app loops over `LOOKS` (`test/page-tools.ts`) with `openPage`.
+  the hooks world's `closeChecked` do it). A test server's `errors` holds its failures only: an apply's note that it
+  still waits (every minute it goes on, as under load) is no failure and goes to `waiting`. `onPages(component, runs,
+  check)` (`test/page-tools.ts`) runs a component on the things probe without the chrome, one case per run of `runs`
+  (`EVERY_ROLE`: the owner, an Editor and a guest at `DESKTOP_LIGHT`; or the one run its case needs), each leaving the
+  page before its checks; an app opens its page with `openPage` at the look it needs (`LOOKS`).
 - **Visibility, not existence.** `querySelector(...) !== null` passes on a page rendered hidden or blank, and
   `x?.closest(...) !== null` passes when `x` is missing. Wait for the element itself, then assert
   `checkVisibility({ visibilityProperty: true, opacityProperty: true })` (`click` and `settled` only hit-test).
@@ -401,13 +654,14 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   | a phone sheet opened | `["pushState"]` |
   | a pick from an open sheet (it replaces the sheet's entry) | `["replaceState"]`: open and pick, `["pushState", "replaceState"]` |
   | the sheet's close button | `["traverseTo"]` |
-  | a navigation the page settles (the switcher's Home) | `["pushState", "replaceState"]` |
+  | a navigation the page settles (the corner menu's Home) | `["pushState", "replaceState"]` |
   | the browser's Back | none: assert `(await browser.history()).index` and `at` |
 
   To prove nothing more moved, `evaluate(TRACK_TRAVERSALS)`, then `evaluate(TRAVERSALS_SETTLED)`
   (`test/held-traversals.ts`), never a count of frames.
 - **What the page sends:** after `recordFrames(page)`, `sentHolds` (id, contract, params) and `sentFrames` (holds,
-  releases, calls, follows; a `follow` after its hold is one more wave). `gateFrames`/`releaseFrames` keep a hold loading as long as the case needs.
+  releases, calls, follows; a `follow` after its hold is one more wave). `gateFrames`/`releaseFrames` keep a hold
+  loading as long as the case needs.
   `recordAttribute` catches every value an attribute takes, also before paint.
 - **The first wave:** bring the page to the step before the open (a workspace's `/settings`, its kind's row
   `[data-things-kind-group="<kind>"]`, the thing's ⋯ `[data-things-row-more="<id>"]`), `gateFrames(page, "")` to hold
@@ -415,11 +669,11 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   `eventually(() => heldFrames(page), …)` until it holds every hold of the open, sent before any answer (`gatedFrames`
   returns too early); release; assert `sentFrames` has no `follow` for those hold ids. The counts per open:
   `test/open-request-waves.test.ts`.
-- **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
-  open `/me`; click `[data-switcher]`, then `[data-switcher-popup] [data-switcher-app="<app>"]` (π is
-  `[data-switcher-pi]`); over a whole-page view with no bar, `[data-corner-button]`, then in `[data-corner-popup]`
-  (`[data-switcher-home]` there); assert what opened is visible (`plugins/chrome/test/switcher-view.test.ts`). An app not listed (`listed: false`) has no entry: open
-  its address.
+- **An app from its address:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
+  open the place's address with `?app=<app>` (at home `/?app=<app>`), or the app's tile on home
+  (`[data-app-tiles]`); over a whole-page view with no bar, `[data-corner-button]`, then in `[data-corner-popup]`
+  `[data-switcher-app="<app>"]` (`[data-switcher-home]` there); assert what opened is visible
+  (`plugins/chrome/test/corner-button.test.ts`). An app not listed (`listed: false`) has no entry: open its address.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`useLinks().open`); entries at
@@ -434,16 +688,20 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   earlier one.
   A link site's click needs no case of its own: the base's one listener follows it, and its rules (the modifier keys
   among them) are pinned once, in `test/follow-links.test.ts`; a site's case clicks the link and waits for the address
-  (`at`). The real new-tab clicks are the switcher's and the apps sheet's (`plugins/chrome/test/`,
+  (`at`). The real new-tab clicks are the corner menu's and the apps sheet's (`plugins/chrome/test/`,
   `clickElsewhere`): the platform's new-tab modifier, Cmd on macOS (where Ctrl and a click is a context menu, no click)
   and Ctrl elsewhere.
-- **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
-  `plugins/chrome/test/plugins-chip.test.ts`). A built-in: copy its folder (it imports other plugins only through their
-  contracts, `@earendil-works/p4/v1/<plugin>`, so it builds alone), `leaveOut` the original and pass the copy in
-  `plugins` (`countedCopy` in `plugins/notes/test/notes-view.test.ts`; each copy passed is a repository of its own in
-  the tested root), or `testServer({ builtIn })` on a copy of
-  `plugins/` (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
-  (`plugins/control/test/plugins-e2e.test.ts`).
+- **An apply while open:** a new plugin goes into `server.userRoot`, a folder with its `plugin.json` (`manifestOf(name)`,
+  `test/support.ts`; a single file or a folder without one is refused, listed and never run); the next `apply` loads it
+  (no dirty mark comes: `plugins/chrome/test/plugins-chip.test.ts`). A built-in: copy its folder (it imports other
+  plugins only through their contracts, `@earendil-works/p4/v1/<plugin>`, so it builds alone), `leaveOut` the original
+  and pass the copy in `shipped` (`plugins/host-bridge/test/test-pi.ts`; each copy passed is a repository of its own in
+  a root of Pi's own plugins, `server.shippedRoot`, where a copy put while the server runs loads at the next apply:
+  `plugins/search/test/server-install.test.ts`; `kindE2E(["backup"], ctx)` does it for the folders it names). Copy only what the case edits: the
+  other built-ins then load from the checkout, whose builds the run's facet cache serves (a copy builds every time,
+  every part of every plugin in it). `testServer({ builtIn })` on a copy of the whole `plugins/` is for a case that
+  needs the built-in root itself to change. Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each
+  step's `failed` (`plugins/control/test/plugins-e2e.test.ts`).
 
 ## Footguns
 
@@ -452,18 +710,18 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
 ```ts
 // wrong
 await new Promise((r) => setTimeout(r, 200));
-await Promise.race([until(notes.name, (n) => n === "Ideas", ctx), timeout(2000)]);
+await Promise.race([until(ref.newest, ({ version }) => version === 2, ctx), timeout(2000)]);
 // right: the case timeout is the guard; `within` names the wait if it hangs
-await until(notes.name, (name) => name === "Ideas", within("the new name", ctx));
+await until(ref.newest, ({ version }) => version === 2, within("version 2", ctx));
 ```
 
 **A deadline hidden in a hold.** `readyTimeout` races the machine like any other deadline.
 
 ```ts
 // wrong
-const ref = await ctx.get(NotesKind.contract, params, { readyTimeout: 500 });
+const ref = await ctx.get(DocumentKind.contract, params, { readyTimeout: 500 });
 // right: the host's default wait; the case timeout is the guard
-const ref = await ctx.get(NotesKind.contract, params);
+const ref = await ctx.get(DocumentKind.contract, params);
 ```
 
 **An element in a comparing assertion** takes the machine's memory instead of failing. A failing `assert.equal` or
@@ -507,39 +765,39 @@ await browser.click("[data-pane-close]");
 
 ## Reference code
 
-- A kind: `plugins/notes/test/server.test.ts`: its setup, a live regrant ("follows the roles live, on the same
-  hold"), holders across a reload ("keep each caller's pages across a reload of the plugin"), counted work ("is one
-  keyed lookup per holder per note"), GC ("is collected"); a shaping part `plugins/environments/test/worker.test.ts`
-  (`giving`); a kind's agent tools `plugins/notes/test/worker.test.ts` (scripts through `testHarness`); end to end with
-  an edit and an apply `plugins/notes/test/e2e.test.ts`.
+- A kind: `plugins/markdown-documents/test/server.test.ts`: its setup, a live regrant ("denies Leo once his None row
+  on the document lands: live on the same hold"), holders across a reload ("is followed live by a holder across a
+  reload of the plugin"), GC ("is collected"); counted work `plugins/html-widgets/test/server.test.ts` ("is one run of
+  the newest's query however many hold the widget"); a shaping part `plugins/environments/test/worker.test.ts` (`giving`); a kind's agent tools
+  `plugins/markdown-documents/test/worker.test.ts` (scripts through `testHarness`); end to end with an edit and an apply
+  `plugins/backup/test/e2e.test.ts` ("is kept through a reload of the plugin while the owner holds it").
 - A facet alone: `plugins/runner/test/worker.test.ts` (`testPlugin`, mocked timers).
-- Page stand-ins: `plugins/coding/test/rail-foot.test.tsx` (a built-in's real facets, history moves, a sheet),
-  `plugins/notes/test/notes-view.test.tsx` (a kind's stand-in, its list's rows, renders per row),
-  `plugins/sessions/test/session-mark.test.tsx` (a Selection and a level, a mark set live),
+- Page stand-ins: `plugins/coding/test/rail-foot.stand-ins.test.tsx` (a built-in's real facets, history moves, a sheet),
+  `plugins/markdown-documents/test/document-view.stand-ins.test.tsx` (a kind's stand-in over a shared text's owner, a
+  stored edit mode),
+  `plugins/sessions/test/session-mark.stand-ins.test.tsx` (a Selection and a level, a mark set live),
   `docs/recipes/rc-counter/test/counter-view.test.tsx` (the page host drawing a kind's view at its address),
   `test/page-stand-ins.test.tsx` (every seed and setter).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts`;
-  `plugins/chrome/test/history-moves.test.ts` (exact history calls), `plugins/chrome/test/page-sheets.test.ts` (visibility
-  by hit test).
+  `plugins/chrome/test/history-moves.test.ts` (exact history calls), `plugins/chrome/test/page-sheets.test.ts`
+  (visibility by hit test).
 - A unit with a GC case: `plugins/transcript/test/conversation-model.test.ts`.
 - Helpers: `test/until.ts`, `test/mutate.ts` (`survivors`), `src/api/v1/testing/` (`/v1/testing`: `kindServer`,
-  `thingsStore`, `pageWorld`), `test/page-tools.ts` (the frame recorder and gate, `onEveryPage`),
+  `thingsStore`, `pageWorld`), `test/page-tools.ts` (the frame recorder and gate, `onPages`),
   `test/things/plans.ts`, `test/transcript-page.ts` (`COUNT_RENDERS`, renders counted through
   React's DevTools hook),
   `src/api/v1/testing/browser.ts` (`click`).
 
 ## Don't copy
 
-- `readyTimeout` on holds (`test/things/world.ts`, `test/topology.ts`
-  (`READY`), `test/things/make.test.ts`, and per-test ones in sessions, backup, coding, environments,
-  control): deadlines.
-- `plugins/transcript/test/transcript-view.test.ts`: one world shared by many cases in a `before`.
+- `readyTimeout` on holds (`test/topology.ts`'s `READY`, `test/things/make.test.ts`, and per-test ones in sessions,
+  backup, coding, control): deadlines.
 - `plugins/coding/test/mutations.ts` (and sessions', providers'): rules without `fails`, so a page that never loads
   counts as caught.
 
 ## Performance and benches
 
-Performance work reads [performance.md](performance.md): benches, `bench:compare`, profiles, counters and the 55 MiB
+Performance work reads [performance.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/performance.md): benches, `bench:compare`, profiles, counters and the 55 MiB
 worker budget. A change's checks don't run benches: `npm run check` type-checks `bench/**`, and a change that breaks a
 bench fixes it to compile. A change about cost runs its bench against main (`bench:compare`).
 

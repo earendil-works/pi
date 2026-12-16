@@ -1,10 +1,20 @@
-// Home's Radius card for the owner: sign this Pi in, then offer remote access, then show its page at Radius.
-// Each step can wait until later on this device, though not while its act is under way. A sign-in that needs renewing
-// says why and offers the same sign-in form as Global → Radius. A read the card needs that fails (Pi's info, the Radius
-// thing's listing or hold) says why on the card, to the owner only. The card reads the sign-in (`account`) through its
-// hold; only the signed-in step watches remote access, and only its last step the link's status.
+// Home's Radius card for the owner, unpadded and compact (Home's box pads it): sign this Pi in, then offer remote
+// access, then show its page at Radius. A step can wait until later on this device, though not while its act is under
+// way. A failed read says why on the card, to the owner only. It reads the sign-in through its hold; only the
+// signed-in step watches remote access, and only its last step the link's status.
 
-import { Button, ButtonLink, Card, Heading, Link, Notice, Stack, Text } from "@earendil-works/elanor-react";
+import {
+	Button,
+	ButtonLink,
+	Card,
+	Heading,
+	Link,
+	List,
+	Notice,
+	Separator,
+	Stack,
+	Text,
+} from "@earendil-works/elanor-react";
 import { type IdOf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -22,7 +32,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import { STATUS } from "./account-remote.tsx";
-import type { HeldAccount, Managed } from "./account-settings.tsx";
+import type { Managed } from "./account-settings.tsx";
 import { type AccountState, RadiusAccount } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { SETTINGS } from "./own.ts";
@@ -54,11 +64,11 @@ export function RadiusSetupCard() {
 const INFO = ["info"] as const;
 
 /** The card saying why a read it needs failed (`error`). */
-function Failed({ error }: { readonly error: unknown }) {
+function Failed({ error }: { readonly error: string }) {
 	const { t } = useMessages(messages);
 	return (
 		<StepCard step="failed" title={t("setupTitle")}>
-			<ErrorLine failure={error} />
+			<ErrorLine text={error} />
 		</StepCard>
 	);
 }
@@ -68,7 +78,7 @@ function InPi({ pi }: { readonly pi: WorkspaceId }) {
 	const listed = useThings(pi, { kind: RadiusAccount });
 	switch (listed.kind) {
 		case "loading":
-		case "denied":
+		case "unavailable":
 			return null;
 		case "failed":
 			return <Failed error={listed.error} />;
@@ -119,24 +129,22 @@ function Steps({
 			return signInLater ? (
 				<Later onOpen={() => setSignInLater(false)} step="sign-in-later" />
 			) : (
-				<SignIn held={held} manage={manage} onLater={() => setSignInLater(true)} />
+				<SignIn manage={manage} onLater={() => setSignInLater(true)} />
 			);
 		case "signInAgain":
-			return <SignInAgain account={account} held={held} manage={manage} settings={settings} />;
+			return <SignInAgain account={account} manage={manage} settings={settings} />;
 		case "signedIn":
-			return <SignedIn account={account} held={held} manage={manage} settings={settings} />;
+			return <SignedIn account={account} manage={manage} settings={settings} />;
 	}
 }
 
 /** Signed in: remote access to turn on (or put off), or, once on, the Pi's page at Radius. */
 function SignedIn({
 	account,
-	held,
 	manage,
 	settings,
 }: {
 	readonly account: Extract<AccountState, { readonly status: "signedIn" }>;
-	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly settings: string;
 }) {
@@ -147,7 +155,7 @@ function SignedIn({
 	return remoteLater ? (
 		<Later onOpen={() => setRemoteLater(false)} step="remote-later" />
 	) : (
-		<Remote account={account} held={held} manage={manage} onLater={() => setRemoteLater(true)} />
+		<Remote account={account} manage={manage} onLater={() => setRemoteLater(true)} />
 	);
 }
 
@@ -164,10 +172,11 @@ function StepCard({
 	readonly children?: ReactNode;
 }) {
 	return (
-		<Card data-radius-setup={step}>
-			<Stack gap="medium">
-				<Stack gap="small">
-					<Heading level={2} size={4}>
+		<Card padded={false} data-radius-setup={step}>
+			{/* Stretched: its list and its button row take the card's whole width. */}
+			<Stack align="stretch" gap="small">
+				<Stack gap="xSmall">
+					<Heading level={3} size={4}>
 						{title}
 					</Heading>
 					{text === undefined ? null : <Text>{text}</Text>}
@@ -178,21 +187,17 @@ function StepCard({
 	);
 }
 
-/** What signing in brings, and Not now beside Sign in to Radius. */
-function SignIn({
-	held,
-	manage,
-	onLater,
-}: {
-	readonly held: HeldAccount;
-	readonly manage: Managed;
-	readonly onLater: () => void;
-}) {
+/** What connecting brings, three points, and Not now, a tertiary button, before Sign in to Radius. */
+function SignIn({ manage, onLater }: { readonly manage: Managed; readonly onLater: () => void }) {
 	const { t } = useMessages(messages);
 	return (
-		<StepCard step="sign-in" text={t("setupWhy")} title={t("setupTitle")}>
+		<StepCard step="sign-in" title={t("setupConnect")}>
+			<List.Root>
+				<List.Item>{t("setupAnywhere")}</List.Item>
+				<List.Item>{t("setupModels")}</List.Item>
+				<List.Item>{t("setupMachines")}</List.Item>
+			</List.Root>
 			<RadiusSignIn
-				held={held}
 				manage={manage}
 				press="button"
 				secondary={
@@ -209,44 +214,46 @@ function SignIn({
 function Later({ step, onOpen }: { readonly step: "sign-in-later" | "remote-later"; readonly onOpen: () => void }) {
 	const { t } = useMessages(messages);
 	return (
-		<Card data-radius-setup={step}>
-			<div className={styles.line}>
+		<Card padded={false} data-radius-setup={step}>
+			<Stack align="center" direction="row" gap="auto" wrap="wrap">
 				<Text>{t(step === "sign-in-later" ? "laterSignInLine" : "laterRemoteLine")}</Text>
 				<Button data-radius-open-step="" hierarchy="secondary" onClick={onOpen}>
 					{t(step === "sign-in-later" ? "signIn" : "laterRemoteOpen")}
 				</Button>
-			</div>
+			</Stack>
 		</Card>
 	);
 }
 
-/** Signed in, remote access off: who it is, and Turn on remote access, an explicit choice, beside Not now. */
+/**
+ * Signed in, remote access off: who it is, then Not now (a tertiary button) and Turn on remote access, an explicit
+ * choice.
+ */
 function Remote({
 	account,
-	held,
 	manage,
 	onLater,
 }: {
 	readonly account: Extract<AccountState, { readonly status: "signedIn" }>;
-	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly onLater: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
+	const action = useAction(manage);
 	return (
 		<StepCard step="remote" text={t("signedInLine", account.user, account.organization)} title={t("setupTitle")}>
-			<Stack align="center" direction="row" gap="small">
+			<Separator />
+			<Stack align="center" direction="row" gap="auto" wrap="wrap">
+				{/* Put off only once the turn-on answered: unmounted meanwhile, its refusal would show nowhere. */}
+				<Button data-radius-later="" disabled={action.pending} hierarchy="tertiary" onClick={onLater}>
+					{t("notNow")}
+				</Button>
 				<Button
 					data-radius-remote=""
 					disabled={action.pending}
 					onClick={() => action.run((ctx) => manage.setRemote({ on: true }, ctx))}
 				>
 					{t("turnOnRemote")}
-				</Button>
-				{/* Put off only once the turn-on answered: unmounted meanwhile, its refusal would show nowhere. */}
-				<Button data-radius-later="" disabled={action.pending} hierarchy="tertiary" onClick={onLater}>
-					{t("notNow")}
 				</Button>
 			</Stack>
 			<ErrorLine text={action.error} />
@@ -263,8 +270,8 @@ function Reachable({ manage, settings }: { readonly manage: Managed; readonly se
 	const status = useWatch(manage.remoteStatus);
 	if (status === undefined) return null;
 	return (
-		<Card data-radius-setup="on">
-			<div className={styles.line}>
+		<Card padded={false} data-radius-setup="on">
+			<Stack align="center" direction="row" gap="auto" wrap="wrap">
 				<Text>{t("reachableLine")}</Text>
 				{status.status === "online" && status.url !== null ? (
 					<Link data-radius-setup-link="" href={status.url} rel="noopener noreferrer" target="_blank">
@@ -275,7 +282,7 @@ function Reachable({ manage, settings }: { readonly manage: Managed; readonly se
 						{t(STATUS[status.status])}
 					</ButtonLink>
 				)}
-			</div>
+			</Stack>
 		</Card>
 	);
 }
@@ -283,23 +290,21 @@ function Reachable({ manage, settings }: { readonly manage: Managed; readonly se
 /** Renew the Pi's sign-in here, or open its settings. */
 function SignInAgain({
 	account,
-	held,
 	manage,
 	settings,
 }: {
 	readonly account: Extract<AccountState, { readonly status: "signInAgain" }>;
-	readonly held: HeldAccount;
 	readonly manage: Managed;
 	readonly settings: string;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<StepCard step={`sign-in-again-${account.why}`} title={t("setupTitle")}>
-			<Notice.Root live={false} semantic="warning">
+			<Notice.Root className={styles.notice} live={false} semantic="warning">
 				<Notice.Icon />
 				<Notice.Title>{t(account.why)}</Notice.Title>
 			</Notice.Root>
-			<RadiusSignIn held={held} manage={manage} press="button" />
+			<RadiusSignIn manage={manage} press="button" />
 			<RowList>
 				<ActionRow data={{ "data-radius-open-settings": "" }} href={settings} label={t("openSettings")} />
 			</RowList>

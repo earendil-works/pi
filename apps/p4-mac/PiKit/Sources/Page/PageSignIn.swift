@@ -14,13 +14,6 @@
 // from a page still loading. Here the app sees the refusal at once and asks for a fresh link.
 
 import Foundation
-import WebKit
-
-/// Where p4's page reads its sign-in token: the origin's local storage under this key (p4's `SIGN_IN_STORAGE`).
-let signInStorageKey = "pi.sign-in"
-
-/// p4's page that answers 200 to a valid sign-in as `Bearer`, 401 otherwise (p4's `SIGNED_IN_PATH`).
-let signedInPath = "/_p4/signed-in"
 
 /// What `/_p4/signed-in` says of the sign-in kept in the document's storage.
 enum KeptSignIn: Equatable {
@@ -47,81 +40,6 @@ enum Redemption: Equatable {
 	case failed
 }
 
-/// Checks the sign-in kept for `origin` in the document of `/_p4/signed-in` that `page` shows.
-@MainActor
-func checkKeptSignIn(on origin: URL, in page: WebPage) async -> KeptSignIn {
-	await check(nil, on: origin, in: page)
-}
-
-/// Checks the sign-in `token` (another window's) for `origin` from the document of `/_p4/signed-in` that `page`
-/// shows, keeping nothing.
-@MainActor
-func checkSignIn(_ token: String, on origin: URL, in page: WebPage) async -> KeptSignIn {
-	await check(token, on: origin, in: page)
-}
-
-/// Asks `/_p4/signed-in` about `token`, or about the one the document keeps if none.
-///
-/// A refused one is never removed: the document's copy of the origin's storage may lag behind a newer one another
-/// window kept, and a removal would delete that (Astra, review round 40); a redeem replaces it, and p4's page removes a
-/// refused one itself.
-@MainActor
-private func check(_ token: String?, on origin: URL, in page: WebPage) async -> KeptSignIn {
-	var arguments = arguments(origin)
-	// `null` for none: a kept `""` is a value like any other.
-	arguments["token"] = token ?? NSNull()
-	let answer = try? await page.callJavaScript(
-		documentCheck + """
-			const kept = token ?? localStorage.getItem(key);
-			if (kept === null) return "none";
-			try {
-				const answer = await fetch(origin + path, {
-					headers: { authorization: "Bearer " + kept }, cache: "no-store", redirect: "error",
-					signal: AbortSignal.timeout(timeout),
-				});
-				if (answer.status === 200) return { valid: kept };
-				return answer.status === 401 ? { refused: kept } : "failed";
-			} catch {
-				return "failed";
-			}
-			""", arguments: arguments)
-	let found = answer as? [String: Any]
-	if let valid = found?["valid"] as? String { return .valid(valid) }
-	if let refused = found?["refused"] as? String { return .refused(refused) }
-	return answer as? String == "none" ? .none : .failed
-}
-
-/// Redeems the owner `link` (`CommandChannel.ownerLink` gives only links of `origin` with a token) in the document of
-/// `/_p4/signed-in` that `page` shows, as p4's link page does, and keeps the sign-in token p4 answers with.
-///
-/// Only the token counts: the window loads its own route, wherever the answer's `open` says the link's page would go.
-@MainActor
-func redeem(_ link: URL, on origin: URL, in page: WebPage) async -> Redemption {
-	var arguments = arguments(origin)
-	// The token as p4's link page reads it (`location.hash`), posted to the link's page without it.
-	arguments["link"] = link.path(percentEncoded: true)
-	arguments["token"] = link.fragment(percentEncoded: true) ?? ""
-	let answer = try? await page.callJavaScript(
-		documentCheck + """
-			try {
-				const answer = await fetch(origin + link, {
-					method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
-					cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeout),
-				});
-				if (answer.status === 403) return "refused";
-				if (answer.status !== 200) return "failed";
-				const signIn = (await answer.json())?.token;
-				if (typeof signIn !== "string" || signIn === "") return "failed";
-				localStorage.setItem(key, signIn);
-				return { kept: signIn };
-			} catch {
-				return "failed";
-			}
-			""", arguments: arguments)
-	if let kept = (answer as? [String: Any])?["kept"] as? String { return .kept(kept) }
-	return answer as? String == "refused" ? .refused : .failed
-}
-
 /// What keeping another window's sign-in did.
 enum Keeping: Equatable {
 	/// It is kept.
@@ -132,39 +50,125 @@ enum Keeping: Equatable {
 	case failed
 }
 
-/// Keeps `token`, a sign-in another window of the Pi kept, in the document of `origin/_p4/signed-in` that `page` shows,
-/// whose storage may not have it yet (WebKit hands a change of an origin's storage to each web content process later);
-/// only over `over`, what the document held when read (none, or a refused one): another one there by then is not
-/// overwritten (Astra, review round 41).
-@MainActor
-func keep(_ token: String, over: String?, on origin: URL, in page: WebPage) async -> Keeping {
-	var arguments = arguments(origin)
-	arguments["token"] = token
-	arguments["over"] = over ?? NSNull()
-	let answer = try? await page.callJavaScript(
-		documentCheck + """
-			if (localStorage.getItem(key) !== over) return "other";
-			localStorage.setItem(key, token);
-			return "kept";
-			""", arguments: arguments)
-	switch answer as? String {
-	case "kept": return .kept
-	case "other": return .other
-	default: return .failed
+/// The sign-in's steps, each a script run in the document of `/_p4/signed-in` a page shows.
+enum PageSignIn {
+	/// Runs a script in the page's document: WebKit's page (PageHost.swift), or a stand-in.
+	protocol Evaluator {
+		/// Runs `script` as the body of an async function with `arguments` as its parameters, in the page's main frame
+		/// and world: what it returned.
+		///
+		/// - Throws: The script threw, or its document went away under it.
+		func evaluate(_ script: String, arguments: sending [String: Any]) async throws -> Any?
 	}
-}
 
-/// The scripts' first step: the document is still `origin/_p4/signed-in`.
-private let documentCheck = """
-	if (location.origin !== origin || location.pathname !== path) return "failed";
+	/// Where p4's page reads its sign-in token: the origin's local storage under this key (p4's `SIGN_IN_STORAGE`).
+	static let storageKey = "pi.sign-in"
 
-	"""
+	/// Checks the sign-in kept for `origin` in the document of `/_p4/signed-in` that `page` shows.
+	static func checkKept(on origin: URL, in page: some Evaluator) async -> KeptSignIn {
+		await ask(about: nil, on: origin, in: page)
+	}
 
-/// The arguments every script gets: the Pi's origin as the browser serializes it, p4's path and key, and the time a
-/// request may take, in milliseconds.
-private func arguments(_ origin: URL) -> [String: Any] {
-	[
-		"origin": Origin(origin)?.serialized ?? "", "path": signedInPath, "key": signInStorageKey,
-		"timeout": Int(CommandChannel.timeout / .milliseconds(1)),
-	]
+	/// Checks the sign-in `token` (another window's) for `origin` from the document of `/_p4/signed-in` that `page`
+	/// shows, keeping nothing.
+	static func check(_ token: String, on origin: URL, in page: some Evaluator) async -> KeptSignIn {
+		await ask(about: token, on: origin, in: page)
+	}
+
+	/// Asks `/_p4/signed-in` about `token`, or about the one the document keeps if none.
+	///
+	/// A refused one is never removed: the document's copy of the origin's storage may lag behind a newer one another
+	/// window kept, and a removal would delete that; a redeem replaces it, and p4's page removes a refused one itself.
+	private static func ask(about token: String?, on origin: URL, in page: some Evaluator) async -> KeptSignIn {
+		var arguments = arguments(origin)
+		// `null` for none: a kept `""` is a value like any other.
+		arguments["token"] = token ?? NSNull()
+		let answer = try? await page.evaluate(
+			documentCheck + """
+				const kept = token ?? localStorage.getItem(key);
+				if (kept === null) return "none";
+				try {
+					const answer = await fetch(origin + path, {
+						headers: { authorization: "Bearer " + kept }, cache: "no-store", redirect: "error",
+						signal: AbortSignal.timeout(timeout),
+					});
+					if (answer.status === 200) return { valid: kept };
+					return answer.status === 401 ? { refused: kept } : "failed";
+				} catch {
+					return "failed";
+				}
+				""", arguments: arguments)
+		let found = answer as? [String: Any]
+		if let valid = found?["valid"] as? String { return .valid(valid) }
+		if let refused = found?["refused"] as? String { return .refused(refused) }
+		return answer as? String == "none" ? .none : .failed
+	}
+
+	/// Redeems the owner `link` (`CommandChannel.ownerLink` gives only links of `origin` with a token) in the document
+	/// of `/_p4/signed-in` that `page` shows, as p4's link page does, and keeps the sign-in token p4 answers with.
+	///
+	/// Only the token counts: the window loads its own route, wherever the answer's `open` says the link's page would
+	/// go.
+	static func redeem(_ link: URL, on origin: URL, in page: some Evaluator) async -> Redemption {
+		var arguments = arguments(origin)
+		// The token as p4's link page reads it (`location.hash`), posted to the link's page without it.
+		arguments["link"] = link.path(percentEncoded: true)
+		arguments["token"] = link.fragment(percentEncoded: true) ?? ""
+		let answer = try? await page.evaluate(
+			documentCheck + """
+				try {
+					const answer = await fetch(origin + link, {
+						method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }),
+						cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeout),
+					});
+					if (answer.status === 403) return "refused";
+					if (answer.status !== 200) return "failed";
+					const signIn = (await answer.json())?.token;
+					if (typeof signIn !== "string" || signIn === "") return "failed";
+					localStorage.setItem(key, signIn);
+					return { kept: signIn };
+				} catch {
+					return "failed";
+				}
+				""", arguments: arguments)
+		if let kept = (answer as? [String: Any])?["kept"] as? String { return .kept(kept) }
+		return answer as? String == "refused" ? .refused : .failed
+	}
+
+	/// Keeps `token`, a sign-in another window of the Pi kept, in the document of `origin/_p4/signed-in` that `page`
+	/// shows, only over `over`, what the document held when read (none, or a refused one).
+	///
+	/// The document's storage may not have it yet: WebKit hands a change of an origin's storage to each web content
+	/// process later. Another one there by then is not overwritten.
+	static func keep(_ token: String, over: String?, on origin: URL, in page: some Evaluator) async -> Keeping {
+		var arguments = arguments(origin)
+		arguments["token"] = token
+		arguments["over"] = over ?? NSNull()
+		let answer = try? await page.evaluate(
+			documentCheck + """
+				if (localStorage.getItem(key) !== over) return "other";
+				localStorage.setItem(key, token);
+				return "kept";
+				""", arguments: arguments)
+		switch answer as? String {
+		case "kept": return .kept
+		case "other": return .other
+		default: return .failed
+		}
+	}
+
+	/// The scripts' first step: the document is still `origin/_p4/signed-in`.
+	private static let documentCheck = """
+		if (location.origin !== origin || location.pathname !== path) return "failed";
+
+		"""
+
+	/// The arguments every script gets: the Pi's origin as the browser serializes it, p4's path and key, and the time
+	/// a request may take, in milliseconds.
+	private static func arguments(_ origin: URL) -> [String: Any] {
+		[
+			"origin": Origin(origin)?.serialized ?? "", "path": PageRoute.signedInPath, "key": storageKey,
+			"timeout": Int(CommandChannel.timeout / .milliseconds(1)),
+		]
+	}
 }

@@ -1,24 +1,36 @@
-// A shown conversation's paths read as mentions (`path-mentions.ts`): a followed path is
-// asked once however many follow it, and only once a reader is there; its followers are told its answer, a path naming
-// nothing stays unfound; a new reader asks every followed path again, and an answer of the reader it replaced is
-// dropped; a failed ask keeps nothing, so the next follower asks again; a path no longer followed is not asked again.
+// A shown conversation's paths read as mentions (`path-mentions.ts`): a followed path is asked once however many
+// follow it, and only once a reader is there; its followers are told its answer, how the reader labels it kept with it;
+// a path naming nothing stays unfound; a new reader asks every followed path again, and an answer of the reader it
+// replaced is dropped; a failed ask keeps nothing, so the next follower asks again; a path no longer followed is not asked again.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
+import type { PathSubject } from "@earendil-works/p4/v1/web/mentions";
 import { PathMentions } from "../path-mentions.ts";
 
 const FILE = "pi.files.file" as MentionTypeName;
 
+/** A chip labelled by the words that wrote its path. */
+const AS_WRITTEN = (written: string) => written;
+
 /** A reader whose asks wait until the test answers them: each ask's path and its answer. */
 function reader() {
-	const asks: { path: string; answer: (subject: JsonValue | undefined) => void; fail: () => void }[] = [];
+	const asks: {
+		path: string;
+		answer: (subject: JsonValue | undefined, label?: (written: string) => string) => void;
+		fail: () => void;
+	}[] = [];
 	return {
 		asks,
 		read: (path: string) =>
-			new Promise<JsonValue | undefined>((answer, reject) =>
-				asks.push({ path, answer, fail: () => reject(new Error("the link went down")) }),
+			new Promise<PathSubject<JsonValue> | undefined>((answer, reject) =>
+				asks.push({
+					path,
+					answer: (subject, label = AS_WRITTEN) => answer(subject === undefined ? undefined : { subject, label }),
+					fail: () => reject(new Error("the link went down")),
+				}),
 			),
 	};
 }
@@ -41,7 +53,17 @@ describe("a conversation's paths", () => {
 		one.asks[0]!.answer({ path: "/w/a.ts" });
 		await settled();
 		assert.equal(told, 2);
-		assert.deepEqual(paths.found("a.ts"), { type: FILE, subject: { path: "/w/a.ts" } });
+		assert.deepEqual(paths.found("a.ts"), { type: FILE, subject: { path: "/w/a.ts" }, label: AS_WRITTEN });
+	});
+
+	it("keep how the reader labels what a path names", async () => {
+		const paths = new PathMentions();
+		const one = reader();
+		paths.setReader({ type: FILE, read: one.read });
+		paths.follow("src", () => {});
+		one.asks[0]!.answer({ path: "/w/src" }, (written) => `${written}/`);
+		await settled();
+		assert.equal(paths.found("src")?.label("src"), "src/");
 	});
 
 	it("leave a path naming nothing unfound", async () => {
@@ -68,7 +90,7 @@ describe("a conversation's paths", () => {
 		assert.equal(paths.found("a.ts"), undefined);
 		two.asks[0]!.answer({ path: "/new/a.ts" });
 		await settled();
-		assert.deepEqual(paths.found("a.ts"), { type: FILE, subject: { path: "/new/a.ts" } });
+		assert.deepEqual(paths.found("a.ts"), { type: FILE, subject: { path: "/new/a.ts" }, label: AS_WRITTEN });
 	});
 
 	it("keep nothing of a failed ask: the next follower asks again", async () => {

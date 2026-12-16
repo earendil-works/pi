@@ -1,5 +1,5 @@
 // The app's messages to the page (BridgeOutbox.swift), over a stand-in page that runs their scripts when the test
-// says, and the bridge's part of the window's table's effects.
+// says.
 
 import CoreGraphics
 import Foundation
@@ -35,7 +35,7 @@ import Testing
 		outbox.update(values(top: 52))
 		#expect(outbox.sequence == 2)
 		#expect(outbox.sendHello() == 3)
-		outbox.isSpeaking = false
+		_ = outbox.fallSilent()
 		#expect(outbox.sendHello() == nil, "silent")
 	}
 
@@ -73,9 +73,9 @@ import Testing
 		_ = outbox.sendHello()
 		outbox.update(values(top: 52))
 		outbox.sendPointer(at: CGPoint(x: 10, y: 8), ask: 1)
-		outbox.isSpeaking = false
+		_ = outbox.fallSilent()
 		#expect(outcomes.isEmpty, "no hello was on its way")
-		outbox.isSpeaking = true
+		outbox.speak()
 		outbox.page = page
 		outbox.origin = origin
 		let hello = try #require(outbox.sendHello())
@@ -107,8 +107,8 @@ import Testing
 		case .signInAnew:
 			outbox.origin = origin
 		case .fallSilent:
-			outbox.isSpeaking = false
-			outbox.isSpeaking = true
+			_ = outbox.fallSilent()
+			outbox.speak()
 		}
 		let hello = try #require(outbox.sendHello())
 		page.holds = false
@@ -177,6 +177,49 @@ import Testing
 		try await until("the latest runs") { page.runs == ["pointer 1", "pointer 3"] }
 	}
 
+	@Test func `only a drag's latest point goes out once the one before was run, and its drop after it`() async throws {
+		let page = StandInPage()
+		page.holds = true
+		defer { page.release() }
+		let outbox = connected(to: page)
+		outbox.sendOver(at: CGPoint(x: 10, y: 20))
+		outbox.sendOver(at: CGPoint(x: 11, y: 20))
+		outbox.sendOver(at: CGPoint(x: 12, y: 20))
+		try await until("the first point runs") { page.runs == ["over 10,20"] }
+		// The drop is the drag's last word: a point still waiting never comes after it.
+		outbox.sendDrop(at: CGPoint(x: 12, y: 20))
+		page.holds = false
+		page.finishRun()
+		try await until("the drop runs") { page.runs == ["over 10,20", "drop 12,20"] }
+		outbox.sendOver(at: nil)
+		try await until("the drag left") { page.runs.last == "over nil" }
+	}
+
+	@Test func `an ask for a file's address goes out while the app speaks, and is not sent while it is silent`()
+		async throws
+	{
+		let page = StandInPage()
+		let outbox = connected(to: page)
+		#expect(outbox.sendDownload(ask: 1, file: "1.1"))
+		try await until("the ask runs") { page.runs == ["download 1"] }
+		_ = outbox.fallSilent()
+		#expect(!outbox.sendDownload(ask: 2, file: "1.1"))
+		#expect(!BridgeOutbox().sendDownload(ask: 3, file: "1.1"), "no page")
+	}
+
+	@Test func `a route to show goes out while the app speaks, and nowhere while it is silent`() async throws {
+		let page = StandInPage()
+		let outbox = connected(to: page)
+		outbox.sendNavigate(to: "/")
+		try await until("the route runs") { page.runs == ["navigate /"] }
+		_ = outbox.fallSilent()
+		outbox.sendNavigate(to: "/w/a")
+		outbox.speak()
+		outbox.sendNavigate(to: "/w/b")
+		try await until("the next route runs") { page.runs.count == 2 }
+		#expect(page.runs == ["navigate /", "navigate /w/b"])
+	}
+
 	@Test func `a pointer given while the app is silent goes nowhere, also once it speaks again`() async throws {
 		// Kept, it would go out behind the one on its way once the app speaks again.
 		let page = StandInPage()
@@ -185,9 +228,9 @@ import Testing
 		let outbox = connected(to: page)
 		outbox.sendPointer(at: CGPoint(x: 10, y: 8), ask: 1)
 		try await until("the first pointer runs") { page.runs == ["pointer 1"] }
-		outbox.isSpeaking = false
+		_ = outbox.fallSilent()
 		outbox.sendPointer(at: CGPoint(x: 20, y: 8), ask: 2)
-		outbox.isSpeaking = true
+		outbox.speak()
 		let hello = try #require(outbox.sendHello())
 		page.holds = false
 		page.finishRun()
@@ -235,17 +278,16 @@ import Testing
 		outbox.update(values(top: 52))
 		try await until("the values after them ran") { page.runs == ["hello 1", "hello 2", "values 3"] }
 		#expect(outcomes == [.delivered])
-		outbox.isSpeaking = false
-		#expect(outcomes == [.delivered], "falling silent delivers no hello that ran")
+		#expect(!outbox.fallSilent(), "falling silent finds no hello that ran on its way")
 	}
 
 	@Test func `values changed while the app is silent go with the hello after it, not on their own`() async throws {
 		let page = StandInPage()
 		let outbox = connected(to: page)
-		outbox.isSpeaking = false
+		_ = outbox.fallSilent()
 		outbox.update(values(top: 1))
 		outbox.update(values(top: 2))
-		outbox.isSpeaking = true
+		outbox.speak()
 		let hello = try #require(outbox.sendHello())
 		try await until("the hello runs") { page.runs.contains("hello \(hello)") }
 		#expect(page.messages == [.hello(sequence: hello, values: values(top: 2))])
@@ -278,7 +320,9 @@ import Testing
 		#expect(outcomes == [.failed, .delivered, .failed], "a failure since the latest hello")
 	}
 
-	@Test func `a hello on its way as the app falls silent is delivered at once, its outcome dropped`() async throws {
+	@Test func `a hello on its way as the app falls silent is told by falling silent, its outcome dropped`()
+		async throws
+	{
 		// Show anyway between a retry's hello and its outcome would leave the retry asking.
 		let page = StandInPage()
 		page.holds = true
@@ -288,31 +332,30 @@ import Testing
 		outbox.onScript = { outcomes.append($0) }
 		_ = outbox.sendHello()
 		try await until("the hello runs") { page.runs == ["hello 1"] }
-		outbox.isSpeaking = false
-		#expect(outcomes == [.delivered])
+		#expect(outbox.fallSilent())
 		page.failRun()
-		outbox.isSpeaking = true
+		outbox.speak()
 		page.holds = false
 		outbox.update(values(top: 52))
 		try await until("the values after it ran") { page.runs == ["hello 1", "values 2"] }
-		#expect(outcomes == [.delivered], "its failure dropped")
-		outbox.isSpeaking = false
-		#expect(outcomes == [.delivered], "none on its way: nothing reported")
+		#expect(outcomes.isEmpty, "its failure dropped")
+		#expect(!outbox.fallSilent(), "none on its way")
 	}
 
-	@Test func `a hello waiting to go out as the app falls silent is delivered at once and never runs`() async throws {
+	@Test func `a hello waiting to go out as the app falls silent is told by falling silent and never runs`()
+		async throws
+	{
 		let page = StandInPage()
 		let outbox = connected(to: page)
 		var outcomes: [BridgeOutbox.ScriptOutcome] = []
 		outbox.onScript = { outcomes.append($0) }
 		_ = outbox.sendHello()
-		outbox.isSpeaking = false
-		#expect(outcomes == [.delivered])
-		outbox.isSpeaking = true
+		#expect(outbox.fallSilent())
+		outbox.speak()
 		outbox.update(values(top: 52))
 		try await until("the values after it run") { page.runs.contains("values 2") }
 		#expect(page.runs == ["values 2"])
-		#expect(outcomes == [.delivered])
+		#expect(outcomes.isEmpty)
 	}
 
 	@Test func `a hello on its way as the app signs in anew is never reported`() async throws {
@@ -325,9 +368,8 @@ import Testing
 		_ = outbox.sendHello()
 		try await until("the hello runs") { page.runs == ["hello 1"] }
 		outbox.origin = origin
-		outbox.isSpeaking = false
-		#expect(outcomes.isEmpty, "not on its way once signed in anew")
-		outbox.isSpeaking = true
+		#expect(!outbox.fallSilent(), "not on its way once signed in anew")
+		outbox.speak()
 		page.holds = false
 		page.finishRun()
 		outbox.update(values(top: 52))
@@ -335,81 +377,21 @@ import Testing
 		#expect(outcomes.isEmpty, "its run dropped")
 	}
 
-	@Test func `the table's hello goes out, and the table takes said with its number`() async throws {
-		let page = StandInPage()
-		let outbox = connected(to: page)
-		#expect(outbox.execute(.hello) == .said(hello: 1))
-		try await until("the hello runs") { !page.messages.isEmpty }
-		#expect(page.messages == [.hello(sequence: 1, values: SafeAreas())])
-	}
-
-	/// Why the app says no `hello` the table asked for.
-	enum Unsaid: CaseIterable {
-		/// It is silent (shown anyway, or signed out).
-		case silent
-		/// The window has no values yet.
-		case unmeasured
-	}
-
-	@Test(arguments: Unsaid.allCases)
-	func `a hello the app does not say is delivered, as nothing said can fail`(unsaid: Unsaid) async throws {
-		let page = StandInPage()
-		let outbox = BridgeOutbox()
-		outbox.page = page
-		outbox.origin = origin
-		switch unsaid {
-		case .silent:
-			outbox.update(SafeAreas())
-			outbox.isSpeaking = false
-		case .unmeasured:
-			break
-		}
-		#expect(outbox.execute(.hello) == .delivered)
-		// Speaking and measured again, so values go out: a hello that went out would hold their number 1.
-		outbox.isSpeaking = true
-		if unsaid == .unmeasured { outbox.update(SafeAreas()) }
-		outbox.update(values(top: 52))
-		// The values after it take the first number, and are the first to run: no hello went out.
-		try await until("the values after it run") { !page.messages.isEmpty }
-		#expect(page.runs == ["values 1"])
-	}
-
-	/// The Pi's origin, as the window's table names it.
-	nonisolated static let pi = URL(string: "http://127.0.0.1:8789")!
-
-	// Shown anyway; covered after it (a `bye`), loading and still silent; signed out.
-	@Test(arguments: [
-		WindowState.shown(WindowState.Shown(origin: pi, asked: nil)),
-		.loading(WindowState.Loading(origin: pi, document: true, silent: true)), .signedOut(origin: pi),
-	])
-	func `a silent window is sent nothing, also when its values change`(state: WindowState) async throws {
-		let page = StandInPage()
-		let outbox = connected(to: page)
-		outbox.speak(as: state)
-		outbox.update(values(top: 52))
-		outbox.sendPointer(at: CGPoint(x: 10, y: 8), ask: 1)
-		#expect(outbox.execute(.hello) == .delivered)
-		outbox.speak(as: .shown(WindowState.Shown(origin: Self.pi, asked: 4)))
-		outbox.update(values(top: 53))
-		// The values once it speaks again are the first to run: nothing went out while it was silent.
-		try await until("the values once it speaks run") { !page.messages.isEmpty }
-		#expect(page.runs == ["values 2"])
-	}
-
-	@Test(arguments: [
-		WindowState.Effect.ask, .wait, .open(origin: pi), .check(origin: pi), .redeem(origin: pi),
-		.load(origin: pi, route: "/"), .reload(origin: pi, route: "/"), .giveAgain,
-	])
-	func `an effect that is not the bridge's sends nothing and leads to no event`(effect: WindowState.Effect)
+	@Test func `a silent outbox sends nothing, also when the values change, and speaking again sends only what comes`()
 		async throws
 	{
 		let page = StandInPage()
 		let outbox = connected(to: page)
-		#expect(outbox.execute(effect) == nil)
+		#expect(!outbox.fallSilent(), "no hello on its way")
 		outbox.update(values(top: 52))
-		// The values after it take the first number, and are the first to run: the effect sent nothing.
-		try await until("the values after it run") { !page.messages.isEmpty }
-		#expect(page.runs == ["values 1"])
+		outbox.sendPointer(at: CGPoint(x: 10, y: 8), ask: 1)
+		#expect(outbox.sendHello() == nil)
+		#expect(!outbox.fallSilent(), "silent already")
+		outbox.speak()
+		outbox.update(values(top: 53))
+		// The values once it speaks again are the first to run: nothing went out while it was silent.
+		try await until("the values once it speaks run") { !page.messages.isEmpty }
+		#expect(page.runs == ["values 2"])
 	}
 
 	@Test func `messages waiting to go out keep no released page alive`() {
@@ -426,55 +408,5 @@ import Testing
 		}
 		// The main actor has not yielded: no message has gone out yet.
 		#expect(released == nil)
-	}
-}
-
-/// A page that runs the outbox's scripts as the test says: each run is recorded as it starts, and ends at once, or,
-/// while the page `holds`, when the test ends it.
-private final class StandInPage: BridgeOutbox.Page {
-	/// The messages whose scripts started, in order.
-	private(set) var messages: [HostMessage] = []
-	/// The origin each script started for.
-	private(set) var origins: [Origin] = []
-	/// Whether a run waits for the test to end it.
-	var holds = false
-	/// The runs waiting for the test, the oldest first.
-	private var waiting: [CheckedContinuation<Void, any Error>] = []
-
-	/// A script's failure, as WebKit throws one.
-	private struct Failure: Error {}
-
-	/// The messages whose scripts started, by kind and number: `hello 1`, `values 2`, `pointer 3`.
-	var runs: [String] {
-		messages.map { message in
-			switch message {
-			case .hello(let sequence, _): "hello \(sequence)"
-			case .values(let sequence, _): "values \(sequence)"
-			case .pointer(let ask, _): "pointer \(ask)"
-			}
-		}
-	}
-
-	func runScript(_ message: HostMessage, origin: Origin) async throws {
-		messages.append(message)
-		origins.append(origin)
-		guard holds else { return }
-		try await withCheckedThrowingContinuation { waiting.append($0) }
-	}
-
-	/// Ends the run that waited longest: it ran.
-	func finishRun() {
-		waiting.removeFirst().resume()
-	}
-
-	/// Ends the run that waited longest: it failed.
-	func failRun() {
-		waiting.removeFirst().resume(throwing: Failure())
-	}
-
-	/// Holds no run from now and ends every one still waiting, as run: a test that ends early strands no task.
-	func release() {
-		holds = false
-		while !waiting.isEmpty { finishRun() }
 	}
 }

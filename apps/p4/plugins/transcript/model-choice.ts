@@ -1,7 +1,6 @@
-// A conversation's model choice as the composer's `ModelPicker` shows it (Ramiz's model choice in p3's max-roam): a
-// pick shows at once, before the server takes it; if refused, the previous choice shows again and a notice above the
-// field says why, naming the thinking level when only it changed, else the model. The picker never hands over the
-// choice it shows (`ModelPicker`: picked again, it changes nothing).
+// A conversation's model choice as the composer's `ModelPicker` shows it: a pick shows before the server takes it.
+// If refused, the previous choice shows again with a notice saying why. The picker never hands over the choice it
+// shows: picked again, it changes nothing.
 
 import type { Context } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
@@ -11,10 +10,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
-/**
- * What sets the composer's conversation's model: the agent thing's `setModel` where the person has Configure (p3: the
- * session object's, with Manage).
- */
+/** What sets the composer's conversation's model: the agent thing's `setModel` where the person has Configure. */
 export type ModelSetter = (model: ModelChoice, context: Context) => Promise<unknown>;
 
 /** The choice to show, the notice of refused picks, and the picks. */
@@ -53,8 +49,8 @@ export function useModelChoice(
 	if (pending !== undefined && showing === undefined) setPending(undefined);
 	const chosen = showing === undefined ? saved : showing.choice;
 	const dismiss = useCallback(() => setNotice(undefined), []);
-	// A pick's call: its refusal in the reader's words.
-	const { run } = useAction();
+	// A pick's calls: two picks may be in flight (each one counts), a refusal in the reader's words.
+	const { overlap } = useAction();
 	// `t` may be a new function each render; read through a ref when a pick fails, so `choose` keeps its identity while
 	// an answer streams (the footer is memoized on it).
 	const { t } = useMessages(messages);
@@ -72,7 +68,7 @@ export function useModelChoice(
 			};
 			setPending(mine);
 			setNotice(undefined);
-			void run((ctx) => setter(next, ctx)).then((result) => {
+			void overlap((ctx) => setter(next, ctx)).then((result) => {
 				if (result.kind === "done") {
 					// Taken: drop the pick's own choice from `over`. Else after picks medium, high, medium the pick stays
 					// pending while the row is medium and hides a later change back to high from outside.
@@ -90,7 +86,7 @@ export function useModelChoice(
 				setNotice((now) => ({ text: now === undefined ? line : `${now.text}; ${line}`, onClose: dismiss }));
 			});
 		},
-		[setter, chosen, saved, showing, dismiss, run],
+		[setter, chosen, saved, showing, dismiss, overlap],
 	);
 	// One answer while its parts are: a caller may key a memo on it.
 	return useMemo(() => ({ chosen, notice, choose }), [chosen, notice, choose]);

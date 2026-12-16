@@ -1,7 +1,8 @@
 // The pure rules of what a workspace has and what a role gives (`rules.ts`; target §8, §11): `accessHere` (from above
 // what is shown here, by its switch else the place's default, `showsThings`; one of an override kind hidden makes the
-// place quiet for its kind, but one shown by its own switch; then the things living here; a gone place has nothing), and `ticksOfRole` (a role's ticks from a kind's rung table per audience, plugin roles adding theirs;
-// none for `none`).
+// place quiet for its kind, but one shown by its own switch; a locked kind's seed coming down through every hide and
+// quiet place; then the things living here; a gone place has nothing), and `ticksOfRole` (a role's ticks from a kind's
+// rung table per audience, plugin roles adding theirs; none for `none`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -27,7 +28,10 @@ const DEFAULTS = ids.kind("test.defaults");
 const TOOLS = ids.kind("test.tools");
 
 /** Which kinds override: Defaults and tools (a nearer one replaces those above), the note adds up. */
-const KINDS = { overrides: (kind: ReturnType<typeof ids.kind>) => kind === DEFAULTS || kind === TOOLS };
+const KINDS = {
+	overrides: (kind: ReturnType<typeof ids.kind>) => kind === DEFAULTS || kind === TOOLS,
+	lockedSeed: () => undefined,
+};
 
 /** What P has: a note and Defaults living there. */
 const ABOVE: WorkspaceAccess = {
@@ -127,6 +131,32 @@ describe("accessHere", () => {
 	it("adds what lives here, at its place here", () => {
 		assert.deepEqual(listed(accessHere(ABOVE, entries(false, {}, { own: DEFAULTS }), KINDS)), ["own@s"]);
 		assert.deepEqual(listed(accessHere(ABOVE, entries(true, {}, { own: NOTE }), KINDS)), ["d@p", "n@p", "own@s"]);
+	});
+
+	it("lets a locked kind's seeded thing down through a quiet place and its own hide, its hide quieting nothing", () => {
+		// Defaults locked: Pi's (`d`) is its seed.
+		const locked = {
+			...KINDS,
+			lockedSeed: (kind: ReturnType<typeof ids.kind>) => (kind === DEFAULTS ? ids.thing("d") : undefined),
+		};
+		assert.deepEqual(listed(accessHere(ABOVE, entries(false), locked)), ["d@p"], "through a quiet place");
+		const above: WorkspaceAccess = {
+			things: new Map<ReturnType<typeof ids.thing>, ThingHere>([
+				...ABOVE.things,
+				[ids.thing("t"), { kind: TOOLS, at: P }],
+			]),
+			own: P,
+		};
+		assert.deepEqual(
+			listed(accessHere(above, entries(true, { d: false }), locked)),
+			["d@p", "n@p", "t@p"],
+			"its hide ignored",
+		);
+		assert.deepEqual(
+			listed(accessHere(ABOVE, entries(true, { d: false }), KINDS)),
+			["n@p"],
+			"unlocked: hidden again",
+		);
 	});
 
 	it("gives a place below a gone one nothing", () => {

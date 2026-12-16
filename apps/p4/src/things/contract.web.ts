@@ -1,17 +1,16 @@
-// The things layer's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
-// (`thing-page.ts`), apps (`appView`, `apps.ts`), a target's path rows (`path-rows.ts`), the view host
-// (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useErrorText`,
-// `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
-// `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
-// tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`, `SheetFrame`,
-// `RowSheet`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`, `ErrorLine`, `NotAvailable`,
-// `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New"
-// recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
-// (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded
-// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and
-// moves to a target (`useLinks`, `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
-// (`hosted-view-scope.ts`). Tokens,
-// data and hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
+// The things layer's contract for web facets (target §5): `thingPage` and `workspacePage` (`thing-page.ts`), apps
+// (`appView`, `apps.ts`), modal routes (`modalRouteView`, `modal-routes.ts`; what the page draws over its main area,
+// `modal-route-view.ts`), the view host (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`;
+// `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it
+// overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page
+// components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
+// `SheetFrame`, `RowSheet`, `ConfirmSheet`, `ConfirmPopover`, `PersonDetails`, `PersonName`, `MoveDialog`, `ErrorLine`,
+// `NotAvailable`, `PickerShell`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New" recommends
+// (`Recommended`, `recommended.ts`), the options of moving a workspace (`move-options.ts`), the list hooks
+// (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws
+// (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`, `Destination`, `view-host.ts`,
+// `destination.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and
+// hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
 // (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open page.
 
 import type {
@@ -62,11 +61,14 @@ export {
 	useAllInviteLinks,
 	useAllPeople,
 	useArchived,
+	useInviteLink,
 	useInviteLinks,
 	useLocate,
 	useManagedThings,
 	usePeople,
+	usePersonRoles,
 	usePicker,
+	usePrivatePreview,
 	useRolePlaces,
 	useSelection,
 	useThings,
@@ -74,18 +76,19 @@ export {
 } from "./lists-page.ts";
 export { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 export { useMakeState } from "./make-state.ts";
+export { type ModalRouteShown, useModalRouteView } from "./modal-route-view.ts";
 export {
-	type DraggedWorkspace,
-	type DragProps,
-	useWorkspaceDrag,
-	type WorkspaceDrag,
-	type WorkspaceDropTarget,
-} from "./move-drag.ts";
-export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
+	type ModalRouteProps,
+	ModalRoutes,
+	type ModalRouteView,
+	modalRouteView,
+	type RegisteredModalRoute,
+	type RegisteredModalRouteProps,
+} from "./modal-routes.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
-export { type Names, useAgentName, useKindIcon, useNames } from "./names.ts";
-export { type OverriddenStart, type ReadOf, useOverriddenStart } from "./overridden-start.ts";
-export { type OverrideState, overrideStateOf } from "./override-state.ts";
+export { type Names, useKindIcon, useNames } from "./names.ts";
+export { type OverriddenStart, useOverriddenStart } from "./overridden-start.ts";
+export { inEffectOf, type OverrideState, overrideStateOf } from "./override-state.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export {
 	type PageContent,
@@ -95,14 +98,13 @@ export {
 	usePageStep,
 	usePageView,
 } from "./page-view.ts";
-export { type PathRows, usePathRows } from "./path-rows.ts";
 export { useMe, usePerson } from "./people-page.ts";
 export { type PiSetting, PiSettings } from "./pi-settings.ts";
+export { usePublicHref } from "./public-href.ts";
 export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";
 export {
 	ActionRow,
 	CheckRow,
-	ChoiceList,
 	ChoiceRow,
 	InputRow,
 	type PickOption,
@@ -117,20 +119,11 @@ export {
 } from "./row-tokens.ts";
 export { targetKey } from "./target-key.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
-export { useThingAs } from "./thing-as-page.ts";
 export {
 	headingOf,
 	type InterfaceHeading,
 	InterfaceHeadings,
-	type InterfaceView,
-	type InterfaceViewProps,
-	type InterfaceViewSet,
-	InterfaceViews,
 	interfaceHeading,
-	interfaceViews,
-	type PluginTitle,
-	PluginTitles,
-	pluginTitle,
 	type SettingsManage,
 	type ThingFace,
 	type ThingManage,
@@ -165,27 +158,31 @@ export {
 	workspaceView,
 } from "./views.ts";
 
-/** What `HostedView` takes: the target, the view (an id its host resolved), its piece, and where its changes go. */
+/**
+ * What `HostedView` takes: the target, the view (an id its host resolved; left out, the one the view order picks in a
+ * tab), its piece, and where its changes go.
+ */
 export type HostedViewProps = {
 	readonly target: Target;
-	readonly view: ViewId;
+	readonly view?: ViewId;
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 };
 
 /**
  * Shows a registered view of `target` as a hosted part (target §18, §21): hands it its piece and receives each change.
- * A view not offered to this reader shows "Not available"; no app is applied inside it.
+ * Without `view`, the one the view order picks in a tab, else the target's generic Settings face where the order ends
+ * there; a view not offered to this reader shows "Not available"; no app is applied inside it.
  */
 export const HostedView = thingsWeb.component<HostedViewProps>("hosted-view");
 
 /**
  * The page host's rendering: draws the page it's given. A frame gives it what still draws, `useDrawnPage(usePageView())`
  * (the chrome's frame calls them once and renders this), and whether that is the page decided for the address now
- * (`current`, `true` when left out; a frame passes `false` for a page only still drawn while the next address loads, so
- * no correction of its piece replaces the next address's entry).
+ * (`current`: `false` for a page only still drawn while the next address loads, so no correction of its piece replaces
+ * the next address's entry; a frame that draws only the decided page passes `true`).
  */
-export const PageView = thingsWeb.component<{ readonly page: PageShown; readonly current?: boolean }>("page-view");
+export const PageView = thingsWeb.component<{ readonly page: PageShown; readonly current: boolean }>("page-view");
 
 /** What a sheet frame shows: its title, its content, and what a dismissal asks of its owner. */
 export type SheetFrameProps = {
@@ -196,8 +193,9 @@ export type SheetFrameProps = {
 };
 
 /**
- * The frame every sheet and dialog draws in: Elanor's modal from 48rem of the viewport, a full-screen drawer below
- * (target §18). Its owner opens and closes it through `useSheet` and renders it while its sheet is open.
+ * The frame every sheet and dialog draws in: Elanor's modal from 48rem of the viewport (40rem wide, growing with its
+ * content), a full-screen drawer below (target §18). Its owner opens and closes it through `useSheet` and renders it
+ * while its sheet is open.
  */
 export const SheetFrame = thingsWeb.component<SheetFrameProps>("sheet-frame");
 
@@ -251,12 +249,39 @@ export type ConfirmSheetProps = {
 };
 
 /**
- * The one confirm, a question before an act (target §18): its title, what happens, optional rows, Cancel at the start
- * and the act at the end (the danger colour when it takes something away), a refusal above them; a small sheet on a
- * phone, a small modal on a wide viewport, its own history entry (Back closes it). Rendered while it is asked: it opens
- * as it mounts and calls `onClose` once it ended.
+ * The confirm of an act with no row to anchor to, a question before it (target §18): its title, what happens, optional
+ * rows, Cancel at the start and the act at the end (the danger colour when it takes something away), a refusal above
+ * them; a small sheet on a phone, a small modal on a wide viewport, its own history entry (Back closes it). Rendered
+ * while it is asked: it opens as it mounts and calls `onClose` once it ended. A row's act asks in place instead
+ * (`ConfirmPopover`).
  */
 export const ConfirmSheet = thingsWeb.component<ConfirmSheetProps>("confirm-sheet");
+
+/** What a row's act asks in place: see `ConfirmPopover`. */
+export type ConfirmPopoverProps = {
+	/** The row's act button: it opens the question, which is anchored to it. */
+	readonly trigger: ReactElement;
+	readonly title: string;
+	/** What happens, in words (no counts). */
+	readonly text: ReactNode;
+	/** The act's button: "Sign out", "Delete". */
+	readonly act: string;
+	/** Runs the act (its answer unused); done, the question closes. */
+	readonly onConfirm: (ctx: Context) => Promise<void>;
+	/** Test and probe hooks the popover carries. */
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+};
+
+/**
+ * A row's act asked in place (target §18): a popover beside its act button (`trigger`), at the button's start, at every
+ * width (it covers its own row's words, never another row's act), its title, what happens, Cancel (focused as it
+ * opens) and the act in the danger colour, a refusal above them. While the act is out only its outcome closes it (Back
+ * still does, the act's context then aborted, as a `ConfirmSheet`'s); refused, it stays open saying why; done, it
+ * closes. Closed, the focus goes back to the trigger, unless the act took the row away or the owner moved the focus on
+ * (to the next row): then the focus is the owner's. The return skips the trigger's own Base UI focus handlers,
+ * so its tooltip stays closed. Tab and hover still open it.
+ */
+export const ConfirmPopover = thingsWeb.component<ConfirmPopoverProps>("confirm-popover");
 
 /** A workspace, or a thing as seen from a workspace: what the generic Settings view shows. */
 export type SettingsTarget =
@@ -264,9 +289,9 @@ export type SettingsTarget =
 	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
 
 /**
- * The generic Settings view of a workspace or a thing (target §18). `titled: "host"`: the host's own header names the
- * thing (`ThingTitle`, renamed in place there), so a thing's face draws no head of its own (no icon, name or line),
- * only the kind's status line above its rows. `manage`: the Manage rows the host wants its faces to offer (an app with
+ * The generic Settings view of a workspace or a thing (target §18). `titled: "host"`: the host names the target (a
+ * session's pane, by its tab), so the face draws no head of its own (no icon, name or line, so no Rename row), only
+ * the kind's status line above its rows. `manage`: the Manage rows the host wants its faces to offer (an app with
  * its own Move, Archive and Delete elsewhere leaves them out); left out, every one the kind's face allows.
  */
 export const Settings = thingsWeb.component<{
@@ -342,10 +367,8 @@ export type Moving =
 	  }
 	| { readonly moving: "thing"; readonly from: WorkspaceId; readonly thing: ThingId; readonly name: string };
 
-/** What `MoveDialog` moves and where it starts. */
+/** What `MoveDialog` moves. */
 export type MoveDialogProps = Moving & {
-	/** The destination chosen already (a drop's), else none. */
-	readonly to?: WorkspaceId;
 	/** After the move committed (and its options' steps ran), with where it went. */
 	readonly onMoved?: (to: WorkspaceId) => void;
 	readonly onClose: () => void;
@@ -356,18 +379,6 @@ export type MoveDialogProps = Moving & {
  * move would take and the kinds' options; then Move.
  */
 export const MoveDialog = thingsWeb.component<MoveDialogProps>("move-dialog");
-
-/**
- * What a drop that moved a workspace at once says, with its Undo, for a few seconds or until the page navigates (a
- * stand-in until Elanor has a toast). The app places it.
- */
-export const MovedNotice = thingsWeb.component<{
-	/** The moved workspace's name and its destination's, as the app shows them. */
-	readonly name: string;
-	readonly toName: string;
-	readonly onUndo: () => void;
-	readonly onDone: () => void;
-}>("moved-notice");
 
 /**
  * The invite sheet (target §10, §18): the role, the target (this place or one thing, `thing` to begin with), uses,
@@ -381,13 +392,15 @@ export const Invite = thingsWeb.component<{
 
 /**
  * The people with a role at `workspace`, or on `thing` there (target §18): each party's role, where it is set and why;
- * for a Share holder the role menus, Add people, Invite link, the open links and (a workspace's) Private. With `here`
+ * for a Share holder the role menus, Add access, Invite link, the open links and (a workspace's) Private. With `here`
  * (who has the place open now: a session's people), those first and marked "here now", the reader's row "(you)".
+ * Set `inSheet` when Share is already inside a sheet so Add access can use the same surface.
  */
 export const Share = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly thing?: ThingId;
 	readonly here?: ReadonlySet<PersonId>;
+	readonly inSheet?: boolean;
 }>("share");
 
 /** Share of the workspace or of `thing` there, in a sheet (a modal on a desktop, a phone's drawer). */
@@ -405,7 +418,7 @@ export const FromLabel = thingsWeb.component<{ readonly from: WorkspaceId | null
 
 /**
  * A person's details as they and the owners see them (target §10, §18): their name (with Rename for themself), the
- * owner flag and their groups; nothing for anyone else. The person page and `/me` show it.
+ * owner flag and their groups; nothing for anyone else. The person page and the person's own modal route show it.
  */
 export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>("person-details");
 
@@ -413,12 +426,12 @@ export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>(
 export const PersonName = thingsWeb.component<{ readonly person: PersonId }>("person-name");
 
 /**
- * The one failure line of the page, under the control whose act failed: what a refused call says (`text`, as
- * `useAction` gives it, the server's words in the reader's language) or what a refused list's failure says
- * (`failure`, rendered with `useErrorText`); its words whole, wrapping where its place is narrow, in the negative
- * colour, announced as an alert, marked for the tests (`data-error-line`); nothing while there is neither.
+ * The one failure line of the page, under the control whose act failed: its `text`, what a refused call says (as
+ * `useAction` gives it) or a hold's or a list's failure (its `error`), the words in the reader's language; whole,
+ * wrapping where its place is narrow, in the negative colour, announced as an alert, marked for the tests
+ * (`data-error-line`); nothing without words.
  */
-export const ErrorLine = thingsWeb.component<{ readonly text?: string; readonly failure?: unknown }>("error-line");
+export const ErrorLine = thingsWeb.component<{ readonly text?: string }>("error-line");
 
 /**
  * "Not available": what a host shows for a target or view this reader may not open, or that is gone (target §21,
@@ -447,34 +460,8 @@ export type PickerShellProps = {
  */
 export const PickerShell = thingsWeb.component<PickerShellProps>("picker-shell");
 
-/**
- * Thing `thing`'s name as seen from `workspace`, for a host's header that titles its Settings face (the coding app's
- * headers): plain text in the header's type, pressed (where the workspace gives Rename) a text field in place, as the
- * face's own title (Enter or leaving it saves a changed name, Escape cancels, a refusal shows under it).
- */
-export const ThingTitle = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly thing: ThingId }>(
-	"thing-title",
-);
-
-/**
- * Place `workspace`'s name, for a host's header that titles its Settings face (a place's, a session's): plain text in
- * the header's type, pressed (with the place's Rename) a text field in place.
- */
-export const WorkspaceTitle = thingsWeb.component<{ readonly workspace: WorkspaceId }>("workspace-title");
-
-/** A `TitleRow`'s gear: its label, whether Settings show, whether they are all there is (pressed, inert), its press. */
-export type TitleGear = {
-	readonly label: string;
-	readonly shown: boolean;
-	readonly only: boolean;
-	readonly onToggle: () => void;
-	readonly data?: Readonly<Record<`data-${string}`, string>>;
-};
-
 /** What a `TitleRow` takes; `level` its heading's level (the page's own, 1; in an app, 2). */
 export type TitleRowProps = {
-	/** First in the row. */
-	readonly lead?: ReactNode;
 	/** Before the title (a kind's icon). */
 	readonly mark?: ReactNode;
 	readonly name: string;
@@ -482,21 +469,16 @@ export type TitleRowProps = {
 	readonly title?: ReactNode;
 	/** Beside the title on a desktop, giving way before it (the row stays one line); under it on a phone. */
 	readonly line?: ReactNode;
-	/** The screen's own buttons, before the gear. */
+	/** The screen's own buttons, at the row's end. */
 	readonly actions?: ReactNode;
-	readonly gear?: TitleGear;
-	/** Last in the row. */
-	readonly end?: ReactNode;
 	readonly level: 1 | 2;
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 };
 
 /**
- * The one title row of a screen (target §18: a placed session frame's header, the chrome's row over a page no app
- * draws): `lead`, the title block (`mark`, the name, "· Settings" muted after it while its Settings show, `line` beside
- * it on a desktop, under it on a phone), `actions`, the gear, `end`. The title gives way first (truncated), every
- * button keeps its size. The gear opens and closes the shown thing's Settings, pressed while they show; one whose
- * screen is Settings alone is pressed and inert.
+ * The title row of a screen drawn in a pane's content, where no title bar names it (target §18: a placed session
+ * frame's header): the title block (`mark`, the name, `line` beside it on a desktop, under it on a phone), then
+ * `actions`. The title gives way first (truncated), every button keeps its size.
  */
 export const TitleRow = thingsWeb.component<TitleRowProps>("title-row");
 

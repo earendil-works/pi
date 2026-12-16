@@ -10,12 +10,15 @@
 // (`FileShown`: an upload landing on it shows). A followed read that fails answers why as its value (`ReadFailure`),
 // with a `refresh` to read again. For a person with Use on the machine there (the machine rule), live:
 // no Files kind, no ticks of its own. The routes' paths are the plugin's own (`own.ts`): others get the addresses from
-// `Files`.
+// `Files`. The MIME types file names say are a registry any plugin adds to (`FileTypes`, `fileTypes`), on the server
+// (the download route's types) and on the page (the File pane's foot).
 
 import {
 	arr,
 	bool,
+	collect,
 	type EpochMs,
+	type FacetSelf,
 	FolderPath,
 	int,
 	listOf,
@@ -29,18 +32,21 @@ import {
 	Server,
 	type Static,
 	str,
+	type TableItem,
+	TypedPath,
 	union,
 	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
+import { PlacedFilePath } from "./file-mention.ts";
 import { filesPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 
-/** A full path on a machine (POSIX: starting with `/`), a file's or a folder's, checked at the wire. */
-export const FilePath = str({ min: 1, max: 4096, pattern: "^/" });
+/** A full path on a machine as typed (`TypedPath`: either system's spelling), a file's or a folder's. */
+export const FilePath = TypedPath;
 
 /**
  * A name of an entry in a folder: no `/`, `\\` or NUL, never `.` or `..` (what the routes' addresses take as a name),
@@ -147,11 +153,20 @@ export const FilesFound = obj({
 export type FilesFound = Static<typeof FilesFound>;
 
 /**
- * What a completion found in a folder: its best entries by name (dotted ones last unless the start typed is dotted,
- * then folders first, then by rank; a link as a file), and whether a bound cut the folder's read (`partial`).
+ * What a completion found in a folder: the folder as the machine spells it (placed: what the entries' paths start
+ * with), its best entries by name (dotted ones last unless the start typed is dotted, then folders first, then by rank;
+ * a link as what it leads to, with `placed`: that file or folder as the machine spells it, so a link and its target
+ * are one file), and whether a bound cut the folder's read (`partial`).
  */
 export const FilesCompleted = obj({
-	entries: arr(obj({ name: str(), kind: oneOf("file", "directory") })),
+	folder: FolderPath,
+	entries: arr(
+		obj({
+			name: str(),
+			kind: oneOf("file", "directory"),
+			placed: opt(PlacedFilePath),
+		}),
+	),
 	partial: bool(),
 });
 
@@ -181,8 +196,10 @@ export const FILES_PAGE = 200;
  */
 export const Files = filesPlugin.remote("files", {
 	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
-	// `FolderListing` of its own. An older holder gets `contract_mismatch` (a page from before reloads).
-	version: 6,
+	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too), `folder`,
+	// `complete`'s placed folder; 8: `search`'s `only` (folders alone, a location picker's search). An older holder gets
+	// `contract_mismatch` (a page from before reloads).
+	version: 8,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -194,19 +211,25 @@ export const Files = filesPlugin.remote("files", {
 	methods: {
 		/** Reads the machine's home folder again (a Retry after a failure). */
 		refresh: method(obj({})),
+		/**
+		 * Folder `path` placed: as the machine spells it, links resolved (`placedFolder`), what a page stores as a
+		 * location's folder (a picked one); refused when it is missing or no folder.
+		 */
+		folder: method(obj({ path: FilePath }), FolderPath),
 		/** What `path` names, resolved through links (never `symlink`): a one-off probe (a link's target, a place). */
 		info: method(obj({ path: FilePath }), FileEntry),
 		/**
 		 * The files and folders below folder `folder` best matching `query` on their paths relative to it (the
 		 * machine's daemon search where it has one, else the composer's ranking within the search's bounds): the
-		 * `file` mention type's source.
+		 * `file` mention type's source. With `only: "folders"`, the folders alone, ranked on their own paths (a
+		 * location's search).
 		 */
-		search: method(obj({ folder: FilePath, query: str({ max: 200 }) }), FilesFound),
+		search: method(obj({ folder: FilePath, query: str({ max: 200 }), only: opt(lit("folders")) }), FilesFound),
 		/**
 		 * Folder `folder`'s entries whose names best match `prefix` (all for an empty one), read once within a bound,
 		 * folders first: the `@` path completion's one step.
 		 */
-		complete: method(obj({ folder: FilePath, prefix: str({ max: 255, pattern: "^[^/]*$" }) }), FilesCompleted),
+		complete: method(obj({ folder: FilePath, prefix: str({ max: 255, pattern: "^[^/\\\\]*$" }) }), FilesCompleted),
 		/** File `path`'s content: its text when it is UTF-8 of at most `FILES_TEXT_MAX` bytes, else only its size. */
 		read: method(obj({ path: FilePath }), FileContent),
 		/**
@@ -230,7 +253,7 @@ export const Files = filesPlugin.remote("files", {
 		upload: method(obj({ folder: FilePath, name: FileName }), obj({ url: str() })),
 		/**
 		 * Where a browser sends a file attached to a message in the workspace (a composer's upload): the workspace's
-		 * uploads folder on the machine, `UPLOADS_FOLDER/<workspace>` in its home, made when missing; the file's full
+		 * folder in the machine's uploads folder (`MachineHost.uploads`), made when missing; the file's full
 		 * path there, under a name no other upload takes (a random prefix before `name`, `<8 hex>-<name>`, `name` cut
 		 * to fit the machine's longest), and its upload address as `upload` answers it.
 		 */
@@ -240,23 +263,29 @@ export const Files = filesPlugin.remote("files", {
 	},
 });
 
-/** The uploads folders' folder in a machine's home, relative to it: one folder per workspace below it. */
-export const UPLOADS_FOLDER = ".pi/p4/uploads";
-
 /** The most bytes one upload carries: 2 GiB. */
 export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
 
 /**
  * Folder `path`'s entries of one machine as a person reaches it from `workspace` (one object per screen: `screen`),
- * folders first, then by name (`FolderEntryOrder`); with `folders`, only its folders (a folder picker's). Admitted as
+ * folders first, then by name (`FolderEntryOrder`); with `folders`, only its folders (a folder picker's); without
+ * `hidden`, none whose name a listing hides (`hiddenName`: dotfiles but a project's own, a desktop's junk). Admitted as
  * `Files` is. The folder is read whole once while the list is followed and kept for every screen of it, read again
  * after an upload landed in it or at `refresh` (a Retry, a refresh asked): a change made otherwise shows at the next
  * read. `entries` shows `FILES_PAGE` at first, `more` adds as many (no read); `status` says how the read stands, a
  * failure with its words (so a holder never takes a failed read for an empty folder), and `refresh` reads again.
  */
 export const FolderListing = filesPlugin.remote("folder", {
-	version: 1,
-	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool(), screen: str({ max: 200 }) },
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`.
+	version: 3,
+	params: {
+		workspace: WorkspaceId,
+		machine: MachineId,
+		path: FilePath,
+		folders: bool(),
+		hidden: bool(),
+		screen: str({ max: 200 }),
+	},
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
 	admission: obj({}),
@@ -275,7 +304,8 @@ export const FolderListing = filesPlugin.remote("folder", {
  * of reach, is its failure with its words. Admitted as `Files` is.
  */
 export const FileShown = filesPlugin.remote("file", {
-	version: 1,
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -286,3 +316,25 @@ export const FileShown = filesPlugin.remote("file", {
 		refresh: method(obj({})),
 	},
 });
+
+/**
+ * A file type a name says: an extension (lower case, no dot) and the MIME type of files named so (`text/x-rust` for
+ * `rs`): what the File pane's foot says, and what the download route types the file by (on the server: a plugin adds
+ * there from its server facet). A download is an attachment, never shown on Pi's origin, so no type makes it run
+ * there; how a file shows is its viewers' (`FileViewers`).
+ */
+export type FileType = { readonly extension: string; readonly type: string };
+
+/**
+ * Every file type, by extension in plugin order (the first by plugin name wins an extension; a second is reported), on
+ * each host its facets' (the server's and the page's); the files plugin's own are the extensions it knows
+ * (`file-type.ts`), on both.
+ */
+export const FileTypes = filesPlugin.registry<readonly FileType[], ReadonlyMap<string, TableItem<FileType>>>("types", {
+	version: 1,
+});
+
+/** Adds `types` to the MIME types file names say. */
+export function fileTypes(self: FacetSelf, types: readonly FileType[]): void {
+	collect(self, FileTypes, types);
+}

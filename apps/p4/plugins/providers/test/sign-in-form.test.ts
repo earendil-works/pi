@@ -4,13 +4,12 @@
 // first method (OAuth: one press, its choice answered with its default, then the provider's address as a link opening a
 // new tab, never navigating the page); switching to the API key ends that attempt; the key is masked with a show
 // toggle; the finished attempt makes the thing; its Settings part shows its provider, "Signed in", its models and, for
-// its maker (Manage), Sign in again (a login whose key follows an environment variable, its status saying so:
-// `model-provider-settings.test.tsx`, ERNDL-1768); pi-ai's texts in the person's words (`pi-ai-texts.ts`: Anthropic's other way under "Doesn't
-// work?" and its way of signing in asked plainly, a code from an older sign-in said with what to do, Try again going on
+// its maker (Manage), Sign in again; pi-ai's texts in the person's words (`pi-ai-texts.ts`: Anthropic's other way under
+// "Doesn't work?" and its way of signing in asked plainly, a code from an older sign-in said with what to do, Try again going on
 // with the way the person picked and Sign in another way asking again); Try again asking again after a way the provider
 // doesn't offer, and after an attempt this page made no choice in; Anthropic's browser login on this loopback page
 // (pi-ai listening on the server's loopback): the browser's return finishes it by itself, and the address pasted under
-// "Doesn't work?", whole or as `code#state`, does too (the page that can't come back: `auth/test/sign-in-form.test.tsx`).
+// "Doesn't work?", whole or as `code#state`, does too (the page that can't come back: `auth/test/sign-in-form.stand-ins.test.tsx`).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -362,10 +361,10 @@ describe("Anthropic's browser login on a loopback page", { skip: BROWSER_SKIP },
 				await w.shows("[data-providers-doesnt-work]");
 				await b.settled("[data-providers-doesnt-work]");
 				await b.click("[data-providers-doesnt-work]");
-				await w.shows("[data-providers-doesnt-work-sheet] [data-providers-prompt]");
-				await b.settled("[data-providers-doesnt-work-sheet] [data-providers-prompt]");
-				await b.type("[data-providers-doesnt-work-sheet] [data-providers-prompt]", pasted(back, state));
-				await b.click("[data-providers-doesnt-work-sheet] [data-providers-submit]");
+				await w.shows("[data-providers-doesnt-work-ways] [data-providers-prompt]");
+				await b.settled("[data-providers-doesnt-work-ways] [data-providers-prompt]");
+				await b.type("[data-providers-doesnt-work-ways] [data-providers-prompt]", pasted(back, state));
+				await b.click("[data-providers-doesnt-work-ways] [data-providers-submit]");
 				await w.shows("[data-providers-done]");
 				assert.deepEqual(tokens.codes, ["pasted"]);
 				assert.deepEqual(b.errors, []);

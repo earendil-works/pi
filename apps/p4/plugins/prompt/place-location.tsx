@@ -1,26 +1,13 @@
-// Where an agent at a place works, for the prompt plugin's page parts that list what a location gives (the AGENTS.md
-// files', the skills' and the prompt templates' Settings parts, the skills' `@` source, the templates' `/` source). In
-// a session: where a conversation works now (its run's place while it runs, else its chosen one; the main conversation
-// when none is named). Before or without a session: where a new session there starts, the nearest Session defaults'
-// location, else This device at its home (as the reader sees This device there: none listed, its home isn't theirs to
-// look at). And `PlaceList`, the list under a Settings part's switches at every place: in a session for its main
-// conversation's agent, at a project or Global for a new session's, shown only under the thing in effect at the place
-// as the reader sees it (the place's things of the kind, the last let in on and not disabled there); shown under
-// another thing, one line says a nearer one applies.
+// Where an agent at a place works, for the prompt plugin's page parts that list what a location gives, and `PlaceList`.
+// Without a session, the fallback This device at its home is taken as the reader sees This device there: none listed,
+// its home isn't theirs to look at. `PlaceList` shows only under the thing in effect at the place as the reader sees
+// it; under another thing, one line says a nearer one applies.
 
-import {
-	type FolderPath,
-	type KindName,
-	type SessionId,
-	sessionOf,
-	type ThingId,
-	type ThingListRow,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { type SessionId, sessionOf, type ThingId, type ThingListRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { overrideStateOf, useErrorText, useLocate, useThings } from "@earendil-works/p4/v1/web";
+import { inEffectOf, useErrorText, useLocate, useThings } from "@earendil-works/p4/v1/web";
 import { useConversationLocation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 import { type ComponentType, type ReactNode, useMemo } from "react";
 import type { AgentsFilesKind, SkillsKind, TemplatesKind } from "./contract.ts";
@@ -36,7 +23,7 @@ export type PlaceLocation =
 	| { readonly kind: "nowhere" }
 	| { readonly kind: "denied" }
 	| { readonly kind: "failed"; readonly error: string }
-	| { readonly kind: "at"; readonly machine: MachineId; readonly folder: FolderPath | typeof HOME_FOLDER };
+	| { readonly kind: "at"; readonly machine: MachineId; readonly folder: string };
 
 const READING: PlaceLocation = { kind: "reading" };
 
@@ -44,10 +31,10 @@ const NOWHERE: PlaceLocation = { kind: "nowhere" };
 
 const DENIED: PlaceLocation = { kind: "denied" };
 
-/** Where `session`'s `conversation` (its main one when `undefined`) works now: its run's place, else its chosen one. */
+/** Where `session`'s `conversation` (its main one when `undefined`) works now: its chosen place. */
 export function useConversationHere(session: SessionId, conversation: ConversationKey | undefined): PlaceLocation {
 	const location = useConversationLocation(session, conversation);
-	const at = location.kind === "ready" ? (location.running === undefined ? location.chosen : location.running) : null;
+	const at = location.kind === "ready" ? location.chosen : null;
 	const placed = usePlaced(at?.machine, at?.folder);
 	switch (location.kind) {
 		case "loading":
@@ -62,15 +49,19 @@ export function useConversationHere(session: SessionId, conversation: Conversati
 }
 
 /**
- * Where a new session at `workspace` starts: the nearest Session defaults' location, else This device's home; not
- * known while the defaults failed (never This device's home for a place whose defaults name another).
+ * Where a new session at `workspace` starts: the nearest Session defaults' folder (a scratch folder, empty when made:
+ * its machine's home, whose files apply in every folder there), else This device's home; not known while the defaults
+ * failed (never This device's home for a place whose defaults name another).
  */
 export function useNewSessionHere(workspace: WorkspaceId): PlaceLocation {
 	const nearest = useNearestDefaults(workspace);
 	// Held beside the defaults, not after them: one wave either way.
 	const home = useHomeHere(workspace);
 	const at = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
-	const placed = usePlaced(at?.machine, at?.folder);
+	const placed = usePlaced(
+		at?.kind === "folder" ? at.location.machine : at?.machine,
+		at?.kind === "folder" ? at.location.folder : at === undefined || at === null ? undefined : HOME_FOLDER,
+	);
 	switch (nearest.kind) {
 		case "loading":
 			return READING;
@@ -89,7 +80,7 @@ export function useHomeHere(workspace: WorkspaceId): PlaceLocation {
 		switch (devices.kind) {
 			case "loading":
 				return READING;
-			case "denied":
+			case "unavailable":
 				return DENIED;
 			case "failed":
 				return { kind: "failed", error: errorText(devices.error) };
@@ -103,10 +94,7 @@ export function useHomeHere(workspace: WorkspaceId): PlaceLocation {
 }
 
 /** `machine`'s `folder` as a location, one object while both stay; `undefined` without a machine. */
-function usePlaced(
-	machine: MachineId | undefined,
-	folder: FolderPath | typeof HOME_FOLDER | undefined,
-): PlaceLocation | undefined {
+function usePlaced(machine: MachineId | undefined, folder: string | undefined): PlaceLocation | undefined {
 	return useMemo(
 		() => (machine === undefined || folder === undefined ? undefined : { kind: "at", machine, folder }),
 		[machine, folder],
@@ -120,7 +108,7 @@ type ListedKind = typeof AgentsFilesKind | typeof SkillsKind | typeof TemplatesK
 export type ListAt = {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
-	readonly folder: FolderPath | typeof HOME_FOLDER;
+	readonly folder: string;
 	readonly heading: "session" | "new";
 };
 
@@ -150,7 +138,7 @@ export function PlaceList(props: PlaceListProps) {
  * No request of its own: every Settings part is drawn by `ThingPart`, which holds this same Locate.
  */
 function useSessionHere(workspace: WorkspaceId, thing: ThingId): SessionId | undefined {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	return located.kind === "ready" && located.path.at(-1)?.kind === SessionWorkspace.name
 		? sessionOf(workspace)
 		: undefined;
@@ -184,15 +172,12 @@ export function useInEffect(workspace: WorkspaceId, kind: ListedKind): InEffect 
 			case "loading":
 				return LOADING;
 			// The place's list refused: nothing of the kind is in effect as the reader sees it.
-			case "denied":
+			case "unavailable":
 				return NONE_IN_EFFECT;
 			case "failed":
 				return listed;
 			case "ready":
-				return {
-					kind: "ready",
-					row: overrideStateOf(listed.rows, kind.name, NO_KINDS, NO_ACTIONS).inEffect ?? null,
-				};
+				return { kind: "ready", row: inEffectOf(listed.rows, kind.name) ?? null };
 		}
 	}, [listed, kind]);
 }
@@ -200,10 +185,6 @@ export function useInEffect(workspace: WorkspaceId, kind: ListedKind): InEffect 
 const LOADING = { kind: "loading" } as const;
 
 const NONE_IN_EFFECT = { kind: "ready", row: null } as const;
-
-/** No kinds to make and no actions: only what is in effect is asked of `overrideStateOf`. */
-const NO_KINDS: readonly KindName[] = [];
-const NO_ACTIONS = { move: false, hide: false };
 
 /**
  * The list at `location` under `heading`, when the thing shown is the one in effect at the place as the reader sees it;

@@ -1,12 +1,10 @@
-// bash's step opened in the steps view (its card's `Detail`): one terminal block (`CodeBlock`), the command once after
-// its prompt (`$ npm test`), then its output's last lines (live while it runs) until "Show all N lines", the output as
-// the command wrote it (empty lines and trailing spaces kept); a failed command's block marked in the negative colour.
-// Under it, in the negative colour, why it failed when its exit code doesn't say it (a timeout, an abort: Durable's
-// error diagnostics but `exit_code`), and, when Durable spilled the output to a file, one quiet line naming it. Copy
-// copies the command and the output as written.
+// bash's step opened in the steps view (its card's `Detail`): the command after its prompt and its output in one block.
+// The output shows as the command wrote it (empty lines and trailing spaces kept), the files it names at a line linked
+// to them (`FileLinks`: `src/app.ts:12:5` opens the file at line 12).
 
 import { Text } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
+import { FileLinks } from "@earendil-works/p4/v1/web/files";
 import type { ToolCall } from "@earendil-works/p4/v1/web/transcript";
 import styles from "./code-block.module.css";
 import { CodeBlock } from "./code-block.tsx";
@@ -23,7 +21,7 @@ export function CommandDetail({ call }: { readonly call: ToolCall }) {
 	const errors = commandErrors(call);
 	const spilled = call.diagnostics.find((each) => each.code === "full_output")?.message.replace(FULL_OUTPUT, "");
 	return (
-		<>
+		<FileLinks session={call.session}>
 			<CodeBlock
 				label={t("terminal")}
 				code={call.output}
@@ -42,6 +40,6 @@ export function CommandDetail({ call }: { readonly call: ToolCall }) {
 					{t("fullOutput", spilled)}
 				</Text>
 			)}
-		</>
+		</FileLinks>
 	);
 }

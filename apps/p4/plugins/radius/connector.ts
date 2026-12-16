@@ -1,19 +1,24 @@
-// The Radius machine's connector on the server (`MachineHosts`, target §7): the keeper calls it for a machine's first
-// reach and after each drop. A pi-env connection whose byte stream goes through the server's relay
-// (`machine-channels.ts`, the server's own ticket, asked anew at each start: a relay that restarted gives another), so
-// every channel opens in one place, where its outcome becomes the machine's last problem and a disconnect closes it.
-// The connect waits for the agent's `hello`, so a machine that can't be reached now (not connected, offline, removed at
-// Radius) makes it unavailable (`machineStatus`). The host is the whole machine from `/`, its platform the system
-// pi-env reports, its kept terminals through the same connection, which `connections` keeps by host for the machine's
-// forward carrier (`machine-forwards.ts`). The keeper closes what a connect opened.
+// The Radius machine's connector on the server (`MachineHosts`, target §7), for a machine's first reach and each drop.
+// Its byte stream goes through the server's relay, so every channel opens in one place, where its outcome becomes the
+// machine's last problem and a disconnect closes it. The relay's ticket is asked anew at each start: a relay that
+// restarted gives another. The connect waits for the agent's `hello`, so a machine that can't be reached now makes it
+// unavailable. Its HTTP requests go through `pi-env http` on the same connection (`connectionFetch`). `connections`
+// keeps each connection by host for the machine's forward carrier. The keeper closes what a connect opened.
 
 import { BACKGROUND_CONTEXT, type Context, type FolderPath, type Reference } from "@earendil-works/p4/v1";
-import { Connection, RemoteExecutionEnv } from "@earendil-works/p4/v1/server";
+import {
+	Connection,
+	connectionFetch,
+	placedFolder,
+	RemoteExecutionEnv,
+	remoteUploadsDir,
+} from "@earendil-works/p4/v1/server";
 import {
 	keptTerminals,
 	type MachineConnection,
 	type MachineConnector,
 	type MachineHost,
+	type MachinePlatform,
 } from "@earendil-works/p4/v1/server/environments";
 import { RadiusMachine, type RadiusMachineId } from "./contract.ts";
 import type { RadiusChannels } from "./machine-channels.ts";
@@ -48,24 +53,38 @@ async function connectMachine(
 		transport: async (token, events) =>
 			relayed(await channels.target({ machine, holder }, BACKGROUND_CONTEXT), token, events),
 	});
-	let os: string;
+	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
+	let platform: MachinePlatform;
 	let home: FolderPath;
+	let uploads: string;
 	try {
 		const info = await connection.info(context.abortSignal);
-		os = info.os;
-		home = info.home as FolderPath;
+		platform = info.os === "windows" ? "windows" : "posix";
+		uploads = remoteUploadsDir(info);
+		// The account's home as the machine spells it (`$HOME` can name it through a link), once per connect.
+		const placed = await placedFolder(env, info.home, context);
+		if (!placed.ok) throw placed.error;
+		home = placed.value;
 	} catch (error) {
 		connection.close();
 		throw error;
 	}
-	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
+	const http = connectionFetch(connection);
 	const host: MachineHost = {
 		env,
 		hidden: [],
-		platform: os === "windows" ? "windows" : "posix",
+		platform,
 		home,
+		uploads,
 		terminals: keptTerminals(connection),
+		fetch: http.fetch,
 	};
 	connections.set(host, connection);
-	return { host, close: () => connection.close() };
+	return {
+		host,
+		close: () => {
+			http.close();
+			connection.close();
+		},
+	};
 }

@@ -1,16 +1,20 @@
-// Searching models by name (`SessionModels.list` on the server, the model picker and the Settings part on the page):
-// each word of the query a prefix of a word of the provider's names (its own, "Personal Radius", and its pi-ai
-// provider's, "Radius"), the model's name or its id, folded as names are.
-// Plain functions: every host imports them; the model picker matches by the same rule and ranks on top of it
-// (`model-list.ts`).
+// Searching models by name: each word of the query a prefix of a word of the provider's names, the model's name or id.
+// Plain functions: every host imports them (the server, the model picker, the Settings part); the model picker ranks on
+// top of the same rule (`model-list.ts`).
 
 import type { ModelInfo, ProviderRows } from "./contract.ts";
 
-/** `rows` filtered by `query` (see the file's head); a provider with no model left is left out. No query: all. */
-export function filtered(rows: readonly ProviderRows[], query: string | undefined): ProviderRows[] {
+/**
+ * `rows` filtered by `query` (see the file's head); a provider with no model left is left out. No query: all. Chat
+ * models' rows and image or classifier models' alike.
+ */
+export function filtered<
+	M extends { readonly name: string; readonly model: string },
+	R extends Pick<ProviderRows, "name" | "providerName"> & { readonly models: readonly M[] },
+>(rows: readonly R[], query: string | undefined): R[] {
 	const words = searchWords(query ?? "");
 	if (words.length === 0) return [...rows];
-	const result: ProviderRows[] = [];
+	const result: R[] = [];
 	for (const row of rows) {
 		const provider = providerWords(row);
 		const models = row.models.filter((model) =>

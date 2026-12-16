@@ -24,12 +24,14 @@ import {
 	defineTask,
 	defineTool,
 	type EntryRecord,
+	GenerationTask,
 	type Harness,
 	type JsonObject,
 	LiveDoc,
 	type LiveState,
 	MemoryStorage,
 	ProviderDoc,
+	type RunEnd,
 	type SubmissionId,
 	type TaskId,
 	UsageDoc,
@@ -1144,6 +1146,8 @@ describe("blocking threshold compaction", () => {
 		await history(chat);
 		chat.setup.settings.compaction = BLOCKING;
 		chat.faux.summaries.push(failure("bad request"));
+		const ends: RunEnd[] = [];
+		addHooks(chat.setup.registry, GenerationTask, { onRunEnd: (end) => void ends.push(end) });
 		const requests = chat.faux.agentRequests.length;
 		const input = await chat.root.submit({ type: "input", content: text("u4", 200) }, context);
 		expect(await input.wait(context)).toMatchObject({
@@ -1151,6 +1155,17 @@ describe("blocking threshold compaction", () => {
 			reason: "model_error",
 			detail: "Compaction failed: Summarization failed: bad request",
 		});
+		// Its run's end says the same, and ends at the input: the compaction appended nothing.
+		const user = (await chat.root.entries({}, 1, undefined, context)).items[0]!;
+		expect(ends).toEqual([
+			expect.objectContaining({
+				kind: "unanswered",
+				reason: "model_error",
+				detail: "Compaction failed: Summarization failed: bad request",
+				first: user.id,
+				last: user.id,
+			}),
+		]);
 		expect(chat.faux.agentRequests).toHaveLength(requests);
 		expect((await kinds(chat.root)).at(-1)).toBe("pi.user");
 		const state = await live(chat);

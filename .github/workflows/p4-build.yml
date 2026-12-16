@@ -1,0 +1,136 @@
+# Builds p4 for one commit: a run's one build, which Pi Roam, the command-line install, and the Mac app both ship
+# (apps/p4/docs/install.md, "The build"; p4-release.yml still builds its own for its release test).
+#
+#   p4  the Node, pi-env and p4 pieces with their manifest (`pieces:p4:local`, apps/p4/scripts/install-pieces.ts),
+#       tried as installed on this runner (`pieces:p4:trial`, install-trial.ts), then packed as one tar,
+#       `p4-build.tar` (the manifest and files/), checked as its takers check it, and uploaded as it is
+#       (`archive: false`) for the caller's `retention-days`. No key, no environment, no secret: it runs the commit's
+#       code and publishes nothing.
+#
+# p4-mac-ci.yml and p4-mac-release.yml call it with their commit; their p4-mac-build.yml job assembles the app's
+# runtime from the tar (apps/p4-mac/scripts/payload.sh). For the nightly, p4-mac-release.yml's publish-roam job uploads
+# the pieces and the manifest to dl's pi-roam. Each checks the tar (apps/p4-mac/scripts/unpack-build.sh) first.
+#
+# A caller grants the job `contents: read` at least: it asks for no more, and a called workflow can't have more than its
+# caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued
+# behind another run's build.
+
+name: p4-build
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Full SHA of the commit to build
+        required: true
+        type: string
+      retention-days:
+        description: How many days the build's tar is kept (a release's 30, Mac CI's 7, as its Pi-unsigned.zip)
+        required: true
+        type: number
+    outputs:
+      sha256:
+        description: The sha256 of the build's tar, which a job checks before it unpacks it
+        value: ${{ jobs.p4.outputs.sha256 }}
+      artifact:
+        description: The name of the artifact that holds the build's tar
+        # The file's name, as `archive: false` names the artifact after it.
+        value: p4-build.tar
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  p4:
+    # Always this runner, Linux x64: a piece's bytes depend on the system that writes it (install.md, "The pieces").
+    runs-on: ubuntu-latest
+    # Two release builds' worth of installs, about 400 MB of downloads and the release test: well below this.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      # The pieces' Node also runs the scripts: the archives are written by its zlib.
+      - name: Read the pinned Node version
+        id: node
+        run: |
+          source apps/p4-mac/scripts/pins/pins.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      # pi-ai's generated model data is gitignored; the build of pi-ai (`build:offline`) and the release test need it.
+      - name: Install the checkout
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+
+      # release:p4:local refuses to build without every daemon in packages/env/bin; the p4 piece leaves them out, and the
+      # pi-env pieces are the pinned release's: the same release here.
+      - name: Get pi-env's daemons
+        run: |
+          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pins/pi-env-daemons.txt)"
+          mkdir "$RUNNER_TEMP/pi-env"
+          npm pack "@earendil-works/pi-env@$version" --pack-destination "$RUNNER_TEMP/pi-env"
+          tar -xzf "$RUNNER_TEMP/pi-env/earendil-works-pi-env-$version.tgz" -C "$RUNNER_TEMP/pi-env"
+          mkdir -p packages/env/bin
+          cp -R "$RUNNER_TEMP/pi-env/package/bin/." packages/env/bin
+          chmod -R 755 packages/env/bin
+
+      # dl takes a manifest only with the publish's commit as its `sha`: a checkout the install changed would say
+      # `-dirty`.
+      - name: Build the pieces
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          npm run pieces:p4:local -- --out "$RUNNER_TEMP/pieces"
+          built="$(jq -r .sha "$RUNNER_TEMP/pieces/manifest.json")"
+          [ "$built" = "$SHA" ] || { echo "::error::The manifest names $built, not $SHA"; exit 1; }
+
+      # This runner's pieces installed as the installer lays them out, p4 run through its launcher (start, apply, a
+      # session's worker, stop; none of its processes has P4_PI_ENV_DAEMONS or ESBUILD_BINARY_PATH), then p4's release
+      # test against the build, on its Node. On Linux every case runs but the nested install's (the build has no
+      # package.json to install again).
+      - name: Try the pieces as installed
+        run: npm run pieces:p4:trial -- --pieces "$RUNNER_TEMP/pieces" --out "$RUNNER_TEMP/trial"
+
+      # The tar is checked here as every job that takes it checks it (apps/p4-mac/scripts/unpack-build.sh), with this
+      # runner's GNU tar: a tar the takers would refuse fails its maker.
+      - name: Pack the pieces
+        id: pack
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          tar -cf "$RUNNER_TEMP/out/p4-build.tar" -C "$RUNNER_TEMP/pieces" manifest.json files
+          sha256="$(sha256sum "$RUNNER_TEMP/out/p4-build.tar" | cut -c1-64)"
+          apps/p4-mac/scripts/unpack-build.sh "$RUNNER_TEMP/out/p4-build.tar" "$sha256" "$RUNNER_TEMP/unpacked"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Pi Roam's pieces"
+            echo
+            echo "| Piece | Bytes |"
+            echo "| --- | --- |"
+            jq -r '[.pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[] | "| \(.file) | \(.size) |"' \
+              "$RUNNER_TEMP/pieces/manifest.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the pieces
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/out/p4-build.tar
+          archive: false
+          retention-days: ${{ inputs.retention-days }}
+          if-no-files-found: error

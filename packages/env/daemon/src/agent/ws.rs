@@ -6,7 +6,7 @@
 //! socket switched to nonblocking mode for that moment. Writers write in blocking mode, so a slow uplink blocks them:
 //! that is the backpressure toward the sources they relay.
 
-use super::net::Stream;
+use crate::net::Stream;
 use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -166,7 +166,7 @@ impl Socket {
         }
         let socket = Arc::downgrade(self);
         std::thread::spawn(move || {
-            std::thread::sleep(CLOSE_WAIT);
+            std::thread::sleep(super::scaled(CLOSE_WAIT));
             if let Some(socket) = socket.upgrade() {
                 socket.terminate();
             }

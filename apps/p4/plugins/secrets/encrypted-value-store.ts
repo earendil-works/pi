@@ -1,10 +1,13 @@
 // Secrets' private ciphertext table: exact binding checks and atomic replacement, with no plaintext or keys.
 
 import {
+	and,
 	bool,
+	eq,
 	type FacetHost,
 	lit,
 	method,
+	ne,
 	nul,
 	obj,
 	opt,
@@ -29,6 +32,7 @@ import {
 const ASSOCIATION = { token: str(), thing: ThingId };
 const VALUE_COLUMNS = { ...ASSOCIATION, vault: ThingId, nonce: str(), ciphertext: str(), tag: str() };
 const EncryptedValue = obj(VALUE_COLUMNS);
+const Binding = obj(ASSOCIATION);
 
 const EncryptedValues = secretsPlugin.table("encrypted-values", {
 	version: 1,
@@ -53,13 +57,30 @@ const InsertResult = union([
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	version: 1,
+	// 2: `adopt`. 3: `dropSource`. 4: Settings' binding query and selection watch.
+	version: 4,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),
+		bindings: queries(Binding, { all: obj({}) }),
+		selection: union([VaultSelection, nul()]),
 		vaultSelection: method(obj({}), VaultSelection),
 		advance: method(VaultSelectionChange, VaultSelection),
 		registerKey: method(RegisteredVault),
+		/**
+		 * Makes `primary` the primary vault and drops every value of another vault: a restored Pi whose own key is not
+		 * on this machine adopting the new Pi's (a restore's carry-over). The values dropped could never be read here;
+		 * their things ask to sign in again, as for a missing value. `source`, the restored migration's source whose key
+		 * is here, stays the migration's source with its values, for `finish` to move to `primary`; a selection whose
+		 * source is no longer `source` keeps none.
+		 */
+		adopt: method(obj({ primary: RegisteredVault, source: union([RegisteredVault, nul()]) })),
+		/**
+		 * Ends the migration from source `source` and drops its values: a restored Pi whose backup was taken during a
+		 * migration, the source's key not on this machine (a restore's carry-over); nothing when `source` is not the
+		 * migration's source.
+		 */
+		dropSource: method(RegisteredVault),
 		insert: method(obj({ row: EncryptedValue }), InsertResult),
 		read: method(obj(ASSOCIATION), union([EncryptedValue, nul()])),
 		replace: method(obj({ row: EncryptedValue }), bool()),
@@ -76,6 +97,9 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 		(_params, self) => {
 			const values = self.table(EncryptedValues);
 			const selection = self.document(VaultSelectionDocument);
+			const byToken = {
+				all: (_params: Record<string, never>) => query(EncryptedValues).orderBy((row) => row.token, "asc"),
+			};
 			return {
 				rows: self.queries(
 					values,
@@ -83,10 +107,21 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						map: (row) => row,
 						reads: ["token", "thing", "vault", "nonce", "ciphertext", "tag"],
 					},
-					{
-						all: (_params: Record<string, never>) => query(EncryptedValues).orderBy((row) => row.token, "asc"),
-					},
+					byToken,
 				),
+				bindings: self.queries(
+					values,
+					{ map: ({ token, thing }) => ({ token, thing }), reads: ["token", "thing"] },
+					byToken,
+				),
+				selection: self.derive([selection], ([state]) => {
+					try {
+						return checkedVaultSelection(state);
+					} catch {
+						// Invalid custody closes the settings; key-free cleanup can still use the store.
+						return null;
+					}
+				}),
 				vaultSelection: async () => checkedVaultSelection(selection.value),
 				advance: async (change, context) => {
 					await self.tx(async (tx) => {
@@ -110,6 +145,39 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						}
 						return null;
 					}, context),
+				adopt: ({ primary, source }, context) =>
+					self.tx(async (tx) => {
+						const { activeMigration } = checkedVaultSelection(selection.value);
+						const kept =
+							source !== null &&
+							activeMigration !== null &&
+							"source" in activeMigration &&
+							activeMigration.source.vault === source.vault &&
+							activeMigration.source.fingerprint === source.fingerprint &&
+							source.vault !== primary.vault &&
+							source.fingerprint !== primary.fingerprint
+								? source
+								: null;
+						const state = await tx.draft(selection);
+						state.primaryVault = primary;
+						state.activeMigration = kept === null ? null : { source: kept };
+						tx.deleteWhere(values, (row) =>
+							kept === null
+								? ne(row.vault, primary.vault)
+								: and(ne(row.vault, primary.vault), ne(row.vault, kept.vault)),
+						);
+						return null;
+					}, context),
+				dropSource: (source, context) =>
+					self.tx(async (tx) => {
+						const { activeMigration } = checkedVaultSelection(selection.value);
+						if (activeMigration === null || !("source" in activeMigration)) return null;
+						if (activeMigration.source.vault !== source.vault) return null;
+						const state = await tx.draft(selection);
+						state.activeMigration = null;
+						tx.deleteWhere(values, (row) => eq(row.vault, source.vault));
+						return null;
+					}, context),
 				insert: ({ row }, context) =>
 					self.tx(async (tx) => {
 						if ((await tx.get(values, { token: row.token })) !== undefined) return { kind: "collision" };
@@ -118,13 +186,12 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						tx.put(values, row);
 						return { kind: "inserted" };
 					}, context),
-				read: (binding, context) =>
-					self.tx(async (tx) => {
-						const row = await tx.get(values, { token: binding.token });
-						if (row === undefined) return null;
-						checkBinding(row, binding);
-						return row;
-					}, context),
+				read: async (binding, context) => {
+					const row = await values.get({ token: binding.token }, context);
+					if (row === undefined) return null;
+					checkBinding(row, binding);
+					return row;
+				},
 				replace: ({ row }, context) =>
 					self.tx(async (tx) => {
 						const { token, vault, nonce, ciphertext, tag } = row;

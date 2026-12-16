@@ -1,10 +1,6 @@
-// The rules of access, without any state (target §8, §11; ERNDL-1503): what things a workspace has available (living
-// there, or coming down from above unless hidden there: its switch, else its default; one of an `override` kind
-// hidden there hides that kind from above, things-decisions 235), and what a caller's role on one
-// of them gives (the kind's rung table: `rung-table.ts`). Who has which role is `role-at.ts`'s (who wins over the walk)
-// and `thing-rung.ts`'s (a thing from above); the World (`world.ts`) and a write's check (`access-rules.ts`) compute
-// with these and nothing else. Whom something is available to is a role, never a list of parties: what a workspace
-// has available is the same for everyone.
+// The rules of access without state (target §8, §11): what a workspace has available and what a role on a thing gives.
+// The World and a write's check compute with these and nothing else. Whom something is available to is a role, never a
+// list of parties: what a workspace has available is the same for everyone.
 
 import type { ItemKey, KindName, Static, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Answer as AnswerSchema } from "./contract.server.ts";
@@ -49,13 +45,18 @@ export type KindsLookup = {
 	overrides(kind: KindName): boolean;
 	/** The interface it implements as registered now (`""`: none, or a kind no plugin registers; target §7). */
 	interfaceOf(kind: KindName): KindName;
+	/**
+	 * The seeded thing a lock binds on the kind, requested or in force (`undefined`: no lock, or its seed not bound
+	 * yet): it comes down from Pi through every hide and quiet place.
+	 */
+	lockedSeed(kind: KindName): ThingId | undefined;
 };
 
 /**
  * What a caller gets for one thing they are let in on (`Answer` of `contract.server.ts`, its schema): its ticks, sorted
  * (at least one, but on a workspace's own: presence lets in there), the thing's kind and the version of its contract
  * they were read at, how far above it lives (0: here), its name, and only on a workspace's own the workspaces above it
- * the caller is present in, nearest first (item 96), and what they may make there.
+ * the caller is present in, nearest first (things-decisions 96), and what they may make there.
  */
 export type Answer = Static<typeof AnswerSchema>;
 
@@ -72,12 +73,13 @@ export const GONE: WorkspaceAccess = { things: new Map(), own: undefined };
  * What a workspace has available (target §8, "Things come down"): from above, what is shown here (the switch for it,
  * else the default); then the things living here. One of an `override` kind hidden here makes the place quiet for
  * that kind: every one of it from above is hidden here as in a quiet place, but one shown here by its own switch
- * (none falling back to one further up). A map from above is shared, so it is copied, never changed.
+ * (none falling back to one further up). A locked kind's seeded thing comes down everywhere: no switch and no quiet
+ * place hides it, and hiding it makes no kind quiet. A map from above is shared, so it is copied, never changed.
  */
 export function accessHere(
 	above: WorkspaceAccess,
 	own: WorkspaceEntries,
-	kinds: Pick<KindsLookup, "overrides">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
 ): WorkspaceAccess {
 	if (above === GONE) return GONE;
 	if (own.showsThings && own.things.size === 0 && own.switches.size === 0) {
@@ -87,7 +89,8 @@ export function accessHere(
 	const here = new Map<ThingId, ThingHere>();
 	for (const [thing, given] of above.things) {
 		const shownByDefault = own.showsThings && !quiet?.has(given.kind);
-		if (own.switches.get(thingItemKey(thing)) ?? shownByDefault) here.set(thing, given);
+		if (kinds.lockedSeed(given.kind) === thing || (own.switches.get(thingItemKey(thing)) ?? shownByDefault))
+			here.set(thing, given);
 	}
 	for (const [thing, kind] of own.things) here.set(thing, { kind, at: own.workspace });
 	return { things: here, own: own.workspace };
@@ -100,12 +103,14 @@ export function accessHere(
 function quietKinds(
 	above: WorkspaceAccess,
 	own: WorkspaceEntries,
-	kinds: Pick<KindsLookup, "overrides">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
 ): ReadonlySet<KindName> | undefined {
 	if (!hidesAny(own.switches)) return undefined;
 	const quiet = new Set<KindName>();
 	for (const [thing, given] of above.things) {
-		if (own.switches.get(thingItemKey(thing)) === false && kinds.overrides(given.kind)) quiet.add(given.kind);
+		if (own.switches.get(thingItemKey(thing)) !== false || !kinds.overrides(given.kind)) continue;
+		// A locked kind's seed hidden by an old switch still comes down: it quiets nothing.
+		if (kinds.lockedSeed(given.kind) !== thing) quiet.add(given.kind);
 	}
 	return quiet;
 }
@@ -126,7 +131,7 @@ export function ticksOfRole(table: RungTable, role: RoleAnswer, audience: Audien
 
 /**
  * The answer for a thing of kind `kind` (`ticks` its caller's, sorted), living `depth` workspaces above, named `name`:
- * `undefined` when the ticks let nobody in (decision 146: at least one tick lets in).
+ * `undefined` when the ticks let nobody in (things-decisions 146: at least one tick lets in).
  */
 export function thingAnswerOf(
 	kind: KindName,
@@ -139,7 +144,7 @@ export function thingAnswerOf(
 	return { kind, version: kinds.versionOf(kind), ticks, depth, name, implements: kinds.interfaceOf(kind) };
 }
 
-/** Whether two answers say the same: field by field. */
+/** Whether two answers say the same, field by field. */
 export function sameAnswer(a: Answer | undefined, b: Answer | undefined): boolean {
 	if (a === b) return true;
 	if (a === undefined || b === undefined) return false;

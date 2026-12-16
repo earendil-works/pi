@@ -1,19 +1,19 @@
-// What still draws while the next address loads (target §21; `drawnPage`, `useDrawnPage`, `PageView`'s `current`), in
-// a browser in the real frame, desktop and phone, on the app links probe (`test/plugins/app-link-probe/`) and a user
+// What still draws while the next address loads (target §21; `drawnPage`, `useDrawnPage`, `PageView`'s `current`), in a
+// browser in the real frame, desktop and phone, on the app links probe (`test/plugins/app-link-probe/`) and a user
 // plugin's app `other.app` written into the Pi's plugin root and applied while A's page waits for its `Locate`. It
 // follows the live registry, for the chrome's parts too (`useDrawingApp`, through `test/plugins/drawing-monitor`): an
-// app registered meanwhile is the app the kept page's opens go to, its links reading nothing; one whose plugin is removed is drawn
-// and bound no more, the chrome staying with what it holds (an open account sheet); one whose plugin is reloaded draws its new registration, never the old, and never corrects the
-// next page's address for a piece or a bar it changed, at any level of its piece (a view it hosts too); its own address
-// is corrected once drawn for it again, on Back, also with the app still mounted (Back before the next page is decided,
-// or C readable again after it was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its target; a
-// denied arrival ends the app bound; a move inside one app keeps `useLinks`' identity; a stale link inside one app is
-// corrected once, one history write, at the app's level and a hosted route's. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// app registered meanwhile is the app the kept page's opens go to, its links reading nothing; one whose plugin is
+// removed is drawn and bound no more, the chrome staying with what it draws (the person's own modal route); one whose
+// plugin is reloaded draws its new registration, never the old, and never corrects the next page's address for a piece
+// it changed or kept, at any level of its piece (a view it hosts too); its own address is corrected once drawn for it
+// again, on Back, also with the app still mounted (Back before the next page is decided, or C readable again after it
+// was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its target; a denied arrival ends the app
+// bound; a move inside one app keeps `useLinks`' identity; a stale link inside one app is corrected once, one history
+// write, at the app's level and a hosted route's. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
@@ -30,6 +30,7 @@ import {
 	recordHistory,
 	releaseFrames,
 } from "./page-tools.ts";
+import { pluginFile } from "./support.ts";
 import { paging } from "./test-app-page.ts";
 
 const PROBE = "p4-app-link-probe.app";
@@ -79,11 +80,11 @@ function Other({ path }) {
 }`;
 
 /**
- * The app `other.app` as a user plugin for its reloads: `version` on its root (`data-other`), placing the chrome's items
- * itself where `own`, a piece of one segment where `route` (none of its own without), a link to A (`[data-go]`) and a
- * button pushing its piece `new` (`[data-push]`).
+ * The app `other.app` as a user plugin for its reloads: `version` on its root (`data-other`), a piece of one segment
+ * where `route` (none of its own without), a link to A (`[data-go]`) and a button pushing its piece `new`
+ * (`[data-push]`).
  */
-function reloadable(version: string, own: boolean, route: boolean): string {
+function reloadable(version: string, route: boolean): string {
 	return `import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import { appView, useLinks } from "@earendil-works/p4/v1/web";
 const other = plugin("other");
@@ -92,7 +93,6 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
 		id: other.app("app"), title: messages.message("title"), icon: () => null, component: Other,
-		${own ? `frame: "own",` : ""}
 		${route ? "route: { parse: (piece) => ({ value: piece[0], inner: piece.slice(1) }), format: (value) => (value ? [value] : []) }," : ""}
 	});
 });
@@ -145,7 +145,7 @@ const WATCHED = ["test/plugins/drawing-monitor", "test/plugins/app-link-probe"];
 
 /** Writes `other.app` (`sibling` its sibling link's workspace, `version` its registration's) and applies it. */
 async function installOther(page: OpenedPage, sibling: string, version: string): Promise<string> {
-	const file = join(page.server.userRoot, "other.web.tsx");
+	const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 	await mkdir(page.server.userRoot, { recursive: true });
 	await writeFile(file, OTHER.replaceAll("SIBLING", sibling).replaceAll("VERSION", version));
 	await page.server.apply(context);
@@ -232,7 +232,7 @@ for (const [form, viewport] of [
 						await page.browser.evaluate(PAINTED);
 						assert.equal(await mark(page, "drawing"), "other.app");
 						if (change === "removed") {
-							await rm(file);
+							await rm(dirname(file), { recursive: true });
 							await page.server.apply(context);
 							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 							await page.browser.evaluate(PAINTED);
@@ -263,20 +263,20 @@ for (const [form, viewport] of [
 			});
 		}
 
-		// A reload of the app still drawn, its piece or its frame changed: it draws as its new registration says, and the
+		// A reload of the app still drawn, its piece changed or kept: it draws as its new registration says, and the
 		// address, the next page's by now, is never corrected for it; the kept page's own address is, once it is current.
-		for (const change of ["piece", "bar", "removed"] as const) {
+		for (const change of ["piece", "kept", "removed"] as const) {
 			it(`never moves the next page's address for a kept app reloaded (${change})`, async () => {
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
-						const load = async (version: string, own: boolean, route: boolean) => {
-							await writeFile(file, reloadable(version, own, route));
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
+						const load = async (version: string, route: boolean) => {
+							await writeFile(file, reloadable(version, route));
 							await page.server.apply(context);
 						};
 						await mkdir(page.server.userRoot, { recursive: true });
-						await load("1", true, true);
+						await load("1", true);
 						const start = pathTo([pi, A, C], "/-/details?app=other.app");
 						const destination = pathTo([pi, A], "?app=p4-test-app.app");
 						const arrival = `/at/w/${A}?from=other.app`;
@@ -285,9 +285,9 @@ for (const [form, viewport] of [
 						await page.browser.wait(
 							`document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other="1"] [data-go]') !== null`,
 						);
-						// The frame's padding for an app placing the chrome's items, and whether the chrome's own are in the bar.
-						const bar = `[document.querySelector("[data-frame]").dataset.bar ?? "none", document.querySelector("[data-title-bar] [data-account-menu]") === null ? "none" : "chrome"]`;
-						assert.deepEqual(await page.browser.evaluate(bar), ["own", "none"]);
+						// The chrome's bar, its account at the end, over the app.
+						const bar = `document.querySelector("[data-title-bar] [data-account]") !== null`;
+						await page.browser.wait(bar);
 						// A's page waits for its Locate while Other still draws C.
 						await gateFrames(page, LOCATE);
 						await page.browser.click("[data-go]");
@@ -295,22 +295,22 @@ for (const [form, viewport] of [
 						await gatedFrames(page);
 						await page.browser.evaluate(PAINTED);
 						if (change === "removed") {
-							await rm(file);
+							await rm(dirname(file), { recursive: true });
 							await page.server.apply(context);
 							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 							await page.browser.evaluate(PAINTED);
-							// Nothing left to draw, the chrome stays and puts its own items back: "a later address keeps the page
-							// drawn before it, chrome and all" (target §21); only the first address's load draws no chrome.
-							assert.deepEqual(await page.browser.evaluate(bar), ["none", "chrome"]);
+							// Nothing left to draw, the chrome stays: "a later address keeps the page drawn before it, chrome and
+							// all" (target §21); only the first address's load draws no chrome.
+							assert.equal(await page.browser.evaluate(bar), true, "the chrome's bar kept");
 							assert.equal(await mark(page, "drawing"), "none");
 						} else {
-							// Its own items gone either way; "piece": no route of its own any more, so `details` is none of its.
-							await load("2", false, change === "bar");
+							// "piece": no route of its own any more, so `details` is none of its.
+							await load("2", change === "kept");
 							await page.browser.wait(
 								`document.documentElement.dataset.registrations === "2" && document.querySelector('[data-other="2"]') !== null`,
 							);
 							await page.browser.evaluate(PAINTED);
-							assert.deepEqual(await page.browser.evaluate(bar), ["none", "chrome"]);
+							assert.equal(await page.browser.evaluate(bar), true, "the chrome's bar kept");
 						}
 						assert.equal(
 							await page.browser.evaluate("location.pathname + location.search"),
@@ -323,7 +323,7 @@ for (const [form, viewport] of [
 						if (change !== "removed") {
 							// Back to C: corrected only now, its own address current ("piece": the start, in place).
 							await page.browser.back();
-							await at(page, change === "bar" ? start : pathTo([pi, A, C], "?app=other.app"));
+							await at(page, change === "kept" ? start : pathTo([pi, A, C], "?app=other.app"));
 							await page.browser.wait(`document.querySelector('[data-other="2"]') !== null`);
 							await page.browser.forward();
 							await at(page, destination);
@@ -335,15 +335,16 @@ for (const [form, viewport] of [
 		}
 
 		// The chrome stays while the next address loads after the kept app is removed (target §21: "a later address keeps
-		// the page drawn before it, chrome and all"), so what it holds stays too: the account's sheet, a phone's.
+		// the page drawn before it, chrome and all"), so what it draws stays too: the person's own modal route, opened from
+		// the account, a phone's.
 		if (viewport.phone) {
-			it("keeps the chrome and its open account sheet while the next address loads after the kept app is removed", async () => {
+			it("keeps the chrome and the modal route it draws while the next address loads after the kept app is removed", async () => {
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 						await mkdir(page.server.userRoot, { recursive: true });
-						await writeFile(file, reloadable("1", false, true));
+						await writeFile(file, reloadable("1", true));
 						await page.server.apply(context);
 						await recordFrames(page);
 						await page.open(pathTo([pi, A, C], "/-/details?app=other.app"));
@@ -355,18 +356,18 @@ for (const [form, viewport] of [
 						await page.browser.click("[data-go]");
 						await at(page, `/at/w/${A}?from=other.app`);
 						await gatedFrames(page);
-						await press({ page }, "[data-account-menu]");
-						await page.browser.wait(`document.querySelector("[data-account-sheet]") !== null`);
-						await rm(file);
+						await press({ page }, "[data-account]");
+						await page.browser.wait(`document.querySelector("[data-me]") !== null`);
+						await rm(dirname(file), { recursive: true });
 						await page.server.apply(context);
 						await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 						await page.browser.evaluate(PAINTED);
 						assert.deepEqual(
 							await page.browser.evaluate(
-								`[document.querySelector("[data-title-bar] [data-account-menu]") !== null, document.querySelector("[data-account-sheet]") !== null, history.state?.p4sheet !== undefined]`,
+								`[document.querySelector("[data-title-bar] [data-account]") !== null, document.querySelector("[data-me]") !== null, location.search.endsWith("&modal=pi.chrome.me")]`,
 							),
 							[true, true, true],
-							"the chrome's bar, and the account sheet open in its history entry",
+							"the chrome's bar, and the modal route open over the address loading",
 						);
 						await releaseFrames(page);
 					},
@@ -383,7 +384,7 @@ for (const [form, viewport] of [
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 						const load = async (version: string, child: string) => {
 							await writeFile(file, hosting(version, child));
 							await page.server.apply(context);
@@ -476,13 +477,13 @@ for (const [form, viewport] of [
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 						const load = async (version: string) => {
 							await writeFile(
 								file,
 								change === "inner"
 									? hosting(version, version === "1" ? "items" : "wide")
-									: reloadable(version, false, version === "1" || change === "push"),
+									: reloadable(version, version === "1" || change === "push"),
 							);
 							await page.server.apply(context);
 						};
@@ -555,9 +556,9 @@ for (const [form, viewport] of [
 				await paging(
 					who,
 					async (page, { pi, A, C, person, secret }, writes) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 						const load = async (version: string) => {
-							await writeFile(file, reloadable(version, false, version === "1"));
+							await writeFile(file, reloadable(version, version === "1"));
 							await page.server.apply(context);
 						};
 						await mkdir(page.server.userRoot, { recursive: true });
@@ -575,7 +576,7 @@ for (const [form, viewport] of [
 						if (change === "unreadable") {
 							// Kim is in C alone: C turns unreadable with no readable place above it, the app staying on it.
 							await writes.role(party, "none", { workspace: C });
-							await page.browser.wait(`document.documentElement.dataset.pageReader === "denied"`);
+							await page.browser.wait(`document.documentElement.dataset.pageReader === "unavailable"`);
 							await page.browser.evaluate(PAINTED);
 							assert.equal(await page.browser.evaluate(address), start, "unreadable in place");
 							assert.equal(await mark(page, "drawing"), "other.app");
@@ -586,7 +587,7 @@ for (const [form, viewport] of [
 							);
 							await at(page, `/at/w/${secret}?from=other.app`);
 							await page.browser.wait(
-								`document.documentElement.dataset.pageReader === "denied" && document.documentElement.dataset.drawing === "none" && document.querySelector("[data-things-not-available]") !== null`,
+								`document.documentElement.dataset.pageReader === "unavailable" && document.documentElement.dataset.drawing === "none" && document.querySelector("[data-things-not-available]") !== null`,
 							);
 						}
 						await load("2");
@@ -673,7 +674,7 @@ for (const [form, viewport] of [
 						const stale = pathTo([pi, A, O], `${level === "outer" ? "/-/old" : "/-/details/old"}?app=other.app`);
 						const to = change === "good" ? clean : stale;
 						await mkdir(page.server.userRoot, { recursive: true });
-						await writeFile(join(page.server.userRoot, "other.web.tsx"), linking(to, level));
+						await writeFile(await pluginFile(page.server.userRoot, "other", "web.tsx"), linking(to, level));
 						await page.server.apply(context);
 						await recordFrames(page);
 						await recordHistory(page);
@@ -729,7 +730,7 @@ for (const [form, viewport] of [
 						);
 						await at(page, `/at/w/${secret}?from=other.app`);
 						await browser.wait(
-							`document.documentElement.dataset.pageReader === "denied" && document.documentElement.dataset.drawing === "none"`,
+							`document.documentElement.dataset.pageReader === "unavailable" && document.documentElement.dataset.drawing === "none"`,
 						);
 						await browser.back();
 						await at(page, clean);

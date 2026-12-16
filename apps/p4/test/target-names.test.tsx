@@ -10,10 +10,11 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { HostProvider } from "@earendil-works/chord/react";
 import { BACKGROUND_CONTEXT as context, TargetNames, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { HostProvider, type TargetNamesAnswer, useTargetNames } from "@earendil-works/p4/v1/web";
+import { type TargetNamesAnswer, useTargetNames } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { Suspense, startTransition, use, useLayoutEffect } from "react";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";

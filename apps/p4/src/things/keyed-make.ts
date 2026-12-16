@@ -1,29 +1,25 @@
-// Things server code keeps with a key (target §4, "Things kept by server code keep their id"): server code that keeps a
-// thing mirroring something outside p4 (the Radius plugin's model provider, a Radius machine) makes it with `key`, and
-// its id derives from that key (`derivedId`), so a thing deleted and made again comes back under the same id and
-// everything naming it (a session's model choice, a conversation's location) works again. The id is a UUIDv5 whose
-// namespace is Pi's id (stable within one Pi, another in every other Pi) and whose name is the kind's name and the key
-// (one kind's keys never give another kind's ids); every other id is a UUIDv7 (an older one a v4), so the two never
-// meet. Only `Things.make` takes a key, so no make over the wire takes a plugin's id first.
+// Things server code keeps with a key (target §4): the id derives from the key, so a thing made again keeps its id.
+// The id is a UUIDv5 under Pi's id (stable within one Pi), named by the kind's name and the key (one kind's keys never
+// give another kind's ids); every other id is a UUIDv7 (an older one a v4), so the two never meet. Only `Things.make`
+// takes a key, so no make over the wire takes a plugin's id first.
 //
-// The store's jobs are keyed by the thing's id (`pi.things.making`, `pi.things.made`, `pi.things.retire`), and Chord
-// joins a start to an unsettled run of the same key. Reused at once, an id breaks both ways: the earlier thing's
-// retirement (its kind's `deleted`, the records' cleanups) clears what the new thing's `making` wrote, and a delete of
-// the new thing joins that retirement and loses its own. So a keyed make (`KeyedMakes.make`) runs one at a time per id
-// (a second one waits, then finds the first one's thing), and the id's row on disk decides: a live thing is answered
-// and nothing is made (keeping a thing is safe to repeat), an archived one refuses (restore it), and with none the make
-// waits until no run keyed by the id is unsettled before anything of it runs; cancelled with its `ctx`. A thing whose
-// workspace a removal cut stands until the removal's sweep reaches it.
+// The store's jobs are keyed by the thing's id, and Chord joins a start to an unsettled run of the same key. Reused at
+// once, an id breaks both ways: the earlier thing's retirement clears what the new thing's `making` wrote, and a delete
+// of the new thing joins that retirement and loses its own. So keyed makes run one at a time per id, and the id's row
+// decides: a live thing is answered, an archived one refuses, and with none the make waits until no run keyed by the
+// id is unsettled. A thing whose workspace a removal cut stands until the removal's sweep reaches it.
 //
-// A key is the kind's, not the caller's plugin's: a plugin making a kind another plugin owns (the Radius plugin's MCP
-// server, the mcp plugin's kind) qualifies its key with its own name (`<plugin>Plugin.id(...)`), so no other maker of
-// the kind takes its thing.
+// A keyed make of a live thing takes its live step under the claim (`LiveStep`): a plain one answers the thing as is;
+// a kept one (`kept.ts`) checks the thing is its keeper's from its file and writes its layer when it changed. A live
+// step that finds the thing gone meanwhile (a delete that won the race) has the id's row read again under the same
+// claim, so the make ends in a fresh thing, never in a no-op.
+//
+// A key is the kind's, not the caller's plugin's: a plugin making another plugin's kind qualifies its key with its own
+// name (`<plugin>Plugin.id(...)`), so no other maker of the kind takes its thing.
 //
 // Never await a keyed make of a thing inside its own kind's `deleted`: the make waits for that retirement, which waits
-// for the hook (the Radius plugin's `gone` starts its pass without awaiting it). Known gap: a blocked run (its `finish`
-// failed five times, or it is of a version the code doesn't take) keeps its key, but `running` lists it without one, so
-// the wait doesn't see it, and a later start of its job keyed by the id joins it. Left as it is (decided): both are
-// rare, and Chord reports each.
+// for the hook. Known gap, left as decided: a blocked run keeps its key but `running` lists it without one, so the
+// wait doesn't see it and a later start keyed by the id joins it; both are rare, and Chord reports each.
 
 import { createHash } from "node:crypto";
 import {
@@ -47,11 +43,21 @@ export type KeyedRun =
 	| { readonly phase: "running" | "finishing"; readonly key?: string }
 	| { readonly phase: "blocked" };
 
+/**
+ * A keyed make's step on a live thing of its id, under the claim: answered (`"live"`, changed or not), or gone
+ * meanwhile (`"gone"`: the id's row is read again).
+ */
+export type LiveStep = (thing: ThingId, ctx: Ctx<P4Principal>) => Promise<"live" | "gone">;
+
+/** A plain keyed make's live step: the live thing is answered as it is. */
+export const ANSWER_LIVE: LiveStep = async () => "live";
+
 /** Where a keyed make finds its id's thing on disk: none, a live one, or one an archive took. */
 export type Standing = "none" | "live" | "archived";
 
-/** What keyed makes read of the store: Pi's id, the jobs keyed by a thing's id, and a thing's row on disk. */
+/** What keyed makes read of the store. */
 export type KeyedStore = {
+	/** Pi's id. */
 	pi(): WorkspaceId;
 	/** The unsettled runs of each of the store's jobs keyed by a thing's id (`making`, `made`, `retire`). */
 	readonly runs: readonly Watchable<readonly KeyedRun[]>[];
@@ -77,18 +83,20 @@ export class KeyedMakes {
 
 	/**
 	 * Makes the thing of kind `kind` kept under `key` through `makeAt` (the make path, given the derived id), one keyed
-	 * make of an id at a time; answers its id, a live one's without making anything (the file's head).
+	 * make of an id at a time; answers its id, a live one's after its `live` step, without making anything (the file's
+	 * head).
 	 */
 	async make(
 		kind: KindName,
 		key: string,
 		makeAt: (thing: ThingId) => Promise<unknown>,
+		live: LiveStep,
 		ctx: Ctx<P4Principal>,
 	): Promise<ThingId> {
 		const thing = derivedId(this.#store.pi(), kind, key);
 		await this.#claim(thing, ctx);
 		try {
-			return await this.#make(thing, makeAt, ctx);
+			return await this.#make(thing, makeAt, live, ctx);
 		} finally {
 			this.#release(thing);
 		}
@@ -132,22 +140,32 @@ export class KeyedMakes {
 	}
 
 	/**
-	 * `make`'s work under the id's claim. Live and archived are decided by the first read: a removal's sweep may take an
+	 * `make`'s work under the id's claim. Live and archived are decided by the read: a removal's sweep may take an
 	 * archived row (and start its retirement) at any time, and only a keyed make under the claim writes the id's row.
-	 * None: made once no run keyed by the id is unsettled, with no second read (no row of the id can appear meanwhile).
+	 * Live: its `live` step; one that found it gone has the row read again. None: made once no run keyed by the id is
+	 * unsettled, with no second read (no row of the id can appear meanwhile).
 	 */
-	async #make(thing: ThingId, makeAt: (thing: ThingId) => Promise<unknown>, ctx: Ctx<P4Principal>): Promise<ThingId> {
-		switch (await this.#store.standing(thing, ctx)) {
-			case "live":
-				return thing;
-			case "archived":
-				throw invalid("args", `things: ${thing} is archived: restore it`, {
-					message: messages.message("keptArchived"),
-				});
-			case "none":
-				await this.#settled(thing, ctx);
-				await makeAt(thing);
-				return thing;
+	async #make(
+		thing: ThingId,
+		makeAt: (thing: ThingId) => Promise<unknown>,
+		live: LiveStep,
+		ctx: Ctx<P4Principal>,
+	): Promise<ThingId> {
+		for (;;) {
+			switch (await this.#store.standing(thing, ctx)) {
+				case "live":
+					// Gone between the read and the step (a delete committed meanwhile): read again under the same claim.
+					if ((await live(thing, ctx)) === "live") return thing;
+					break;
+				case "archived":
+					throw invalid("args", `things: ${thing} is archived: restore it`, {
+						message: messages.message("keptArchived"),
+					});
+				case "none":
+					await this.#settled(thing, ctx);
+					await makeAt(thing);
+					return thing;
+			}
 		}
 	}
 

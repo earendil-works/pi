@@ -1,16 +1,16 @@
-// Every registered kind's and workspace kind's data for workers and pages (target §3, "Live kind data"):
-// `ThingKindsView`, one object for anyone connected, following the server's `ThingKinds` and `WorkspaceKinds`
-// registries (each kind as its own plugin registered it), a kind's ticks and labels read from the registered contract
-// (`ticksOf`), never from a copy, with the interface it implements. Plain data: no code, no schema.
+// Every registered kind's and workspace kind's data for workers and pages (`ThingKindsView`, target §3).
+// A kind's ticks and labels are read from the registered contract, never from a copy. Plain data: no code, no schema.
 
 import {
 	arr,
 	bool,
+	evolve,
 	KindName,
 	map,
 	nul,
 	num,
 	obj,
+	oneOf,
 	opt,
 	PluginName,
 	PluginPath,
@@ -20,6 +20,8 @@ import {
 	ticksOf,
 	union,
 } from "@earendil-works/p4/v1";
+// The config layers straight from their file: `/v1` re-exports this module, a value read at load needs its source.
+import { ConfigLayer } from "../api/v1/shared/config-layer.ts";
 import type { RegisteredKind } from "./contract.server.ts";
 import { pluginOfName, TickFor } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
@@ -82,10 +84,17 @@ export const WorkspaceKindView = obj({
 /** A workspace kind's data as workers and pages read it (see `WorkspaceKindView`). */
 export type WorkspaceKindView = Static<typeof WorkspaceKindView>;
 
+/** Why the installed device policy refuses making a kind, and the layer that does (`makes.ts` `PolicyRefusal`). */
+export const PolicyRefusalView = obj({
+	key: oneOf("policyInvalid", "policyNoMake", "policyNotListed", "policyLocked"),
+	by: ConfigLayer,
+});
+
 /**
- * Every registered kind's and workspace kind's data, by name, for workers and pages: plain data, for anyone connected.
+ * Every registered kind's and workspace kind's data, by name, for workers and pages: plain data, for anyone connected
+ * (version 1).
  */
-export const ThingKindsView = thingsPlugin.remote("kinds", {
+const ThingKindsViewV1 = thingsPlugin.remote("kinds", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -99,6 +108,13 @@ export const ThingKindsView = thingsPlugin.remote("kinds", {
 		interfaces: map(obj({ plugin: PluginPath, versions: arr(IdentityValue) })),
 	},
 });
+
+/**
+ * Every registered kind's and workspace kind's data (version 2): version 1's, and the kinds the installed device
+ * policy refuses to make, by name, each with why and by which layer (`policies`, target §4 "Policy"): apart from
+ * `kinds`, so a policy change leaves every kind's data as it is.
+ */
+export const ThingKindsView = evolve(ThingKindsViewV1, (e) => e.addState("policies", map(PolicyRefusalView)));
 
 /**
  * `info` as workers and pages read it, with the interfaces' owners `owners` installed now: plain data, made once per

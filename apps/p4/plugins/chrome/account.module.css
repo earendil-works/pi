@@ -1,0 +1,14 @@
+/* The account (account.tsx): in a desktop's bar at most a sidebar's width, shrinking within the bar's end items down to
+ * a few letters (always clickable), the person's name truncating with an ellipsis (the link's name stays whole).
+ * Elanor's tokens only. */
+
+.trigger {
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	max-inline-size: var(--semantic-dimension-size-sidebar);
+}
+
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

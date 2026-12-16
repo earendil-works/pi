@@ -1,7 +1,6 @@
-// The switches of the skills or prompt templates thing in effect for a session's agents, read on the worker from what
-// they hold at the moment a send needs them (a skill mention's expansion, a template's fill): both kinds are `override`
-// kinds, so the nearest held applies (the holding lists a slot's things nearest last). None held, or none the agents
-// may read: no switches, so nothing is offered.
+// The switches of the skills or prompt templates thing in effect for a session's agents, read on the worker at a send.
+// Both kinds are `override` kinds, so the nearest held applies. None held, or none the agents may read: no switches, so
+// nothing is offered.
 
 import { type NativeWatchable, type Reference, withTicks } from "@earendil-works/p4/v1";
 import type { Holding } from "@earendil-works/p4/v1/worker/harness";

@@ -1,6 +1,6 @@
-// The sign-in links' page (`link-page.ts`) in a browser, on a phone and a desktop: an invite link opened by a browser
-// signed in as no one asks "Your name", offering the inviter's note, in the brand's look (its stylesheets load, the
-// field and the button at least 48 px high); the name typed joins as a new person of that name, signed in, at the
+// The sign-in links' page (`link-page.ts`) in a browser, on a phone and a desktop: an invite link (its token in the
+// fragment, or in the path) opened by a browser signed in as no one asks "Your name", offering the inviter's note, in
+// the brand's look (its stylesheets load, the field and the button at least 48 px high); the name typed joins as a new person of that name, signed in, at the
 // workspace; the link used up, the page says so; each refusal worded by its reason (no such link, a place gone).
 // A refused link (an owner link or an invite) in a browser still signed in says so too, naming the person (as text)
 // and Pi's own address for next time, with a Continue to Pi link (a phone's touch target) that opens Pi on that
@@ -178,9 +178,11 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 		it(`asks a newcomer their name, offering the note, then joins as them (${form})`, async () => {
 			const { pi, family, link } = await invited();
 			await browser.size(viewport);
-			const url = `http://127.0.0.1:${server.port}${INVITE_PATH}#${link}`;
+			// The phone's link carries the token in the fragment, the desktop's in the path (a link through a relay).
+			const url = `http://127.0.0.1:${server.port}${INVITE_PATH}${form === "phone" ? "#" : ""}${link}`;
 			await browser.open(url);
 			await browser.wait(`${drawn("#join")} && document.getElementById("name").value === "for Leo"`);
+			assert.equal(await browser.evaluate("location.pathname + location.hash"), INVITE_PATH, "the token dropped");
 			assert.equal(await browser.evaluate(`document.getElementById("status").hidden`), true);
 			// The brand's look: its tokens load, the page's UI font, and the touch targets are a phone's.
 			assert.equal(

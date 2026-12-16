@@ -2,15 +2,14 @@
 // providers (each provider thing its own, its models by name with their words folded once, a provider offering none
 // left out, a model keeping its listed object while its row stays), the groups' order (the one in use, the recently
 // chosen on this device, the rest nearest first), the
-// search's matches by rank with `search.ts`'s rule, equal ranks in the groups' order, no model folded again while
-// searching, and the device's record of the providers chosen (a broken record is none).
+// search's matches by rank with `search.ts`'s rule, equal ranks in the groups' order, and no model folded again while
+// searching.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { ModelProviderV1, type ProviderId, type ProviderRows } from "../contract.ts";
-import { groupedModels, listedProviders, rankedModels, recentProviders, usedProvider } from "../model-list.ts";
-import { providersPlugin } from "../plugin.ts";
+import { ModelProviderV2, type ProviderId, type ProviderRows } from "../contract.ts";
+import { groupedModels, listedProviders, rankedModels } from "../model-list.ts";
 import { searchWords } from "../search.ts";
 
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -21,7 +20,7 @@ const model = (id: string, name: string) => ({
 	contextWindow: 1,
 	cost: COST,
 });
-const provider = (id: string): ProviderId => ids.thing(id, ModelProviderV1);
+const provider = (id: string): ProviderId => ids.thing(id, ModelProviderV2);
 
 const ANTHROPIC = provider("a");
 const OPENAI = provider("o");
@@ -193,36 +192,5 @@ describe("rankedModels", () => {
 
 	it("folds case and accents as names fold", () => {
 		assert.deepEqual(ranked("SÖNNET"), ["sonnet-5"]);
-	});
-});
-
-describe("the providers chosen on this device", () => {
-	const RECENT = providersPlugin.id("recent-providers");
-	let store: Map<string, string>;
-	beforeEach(() => {
-		store = new Map();
-		Object.defineProperty(globalThis, "localStorage", {
-			configurable: true,
-			value: {
-				getItem: (key: string) => store.get(key) ?? null,
-				setItem: (key: string, value: string) => store.set(key, value),
-			},
-		});
-	});
-	afterEach(() => {
-		Reflect.deleteProperty(globalThis, "localStorage");
-	});
-
-	it("records when a model of a provider was chosen", () => {
-		assert.equal(recentProviders().size, 0);
-		usedProvider(OPENAI);
-		assert.equal(typeof recentProviders().get(OPENAI), "number");
-	});
-
-	it("reads a broken record as none, and leaves out entries that are not times", () => {
-		store.set(RECENT, "{not json");
-		assert.equal(recentProviders().size, 0);
-		store.set(RECENT, JSON.stringify({ [OPENAI]: 5, broken: "x" }));
-		assert.deepEqual([...recentProviders()], [[OPENAI, 5]]);
 	});
 });

@@ -48,6 +48,7 @@
 	font: var(--semantic-typography-code-secondary);
 	font-variant-ligatures: none;
 	white-space: pre;
+	-webkit-user-select: text;
 	user-select: text;
 }
 
@@ -149,7 +150,6 @@
 	opacity: 1;
 	background: transparent;
 	color: transparent;
-	user-select: text;
 	pointer-events: auto;
 	-webkit-touch-callout: default;
 }

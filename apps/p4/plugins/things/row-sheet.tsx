@@ -1,32 +1,22 @@
-// The small sheets (target §20, "Workspace Settings": one rule for every row; one frame for menus, row sheets and
-// confirms): on a phone a bottom sheet sized to its content under a drag handle (Back, a tap outside or a swipe down
-// closes it), on a wide viewport a small modal of the same content. Each opens when it mounts and is its own history
-// entry (`useDialog`), so `{open && <RowSheet onClose={() => setOpen(false)} ...>}` is Back-correct; a sheet opened
-// from inside one (a confirm, Move…) stacks on it.
-// - `RowSheet`: a row's sheet. Tapping a row of a Settings face (a thing, a party of Share, an open invite link) opens
-//   it, every action for that row in one place, its removal last in the danger colour with a muted line saying what it
-//   does. The head: the row's icon in a soft square, its name and one line (what it is and where); with `onRename`,
-//   the name renamed in place when its rows call `rename()` (Enter or leaving it saves, Escape cancels, a refusal
-//   under it). Rename-only (`rename: "only"`, a desktop menu's Rename): it opens with the name a focused field and
-//   closes once the edit is saved or cancelled.
-// - `ConfirmSheet`: a question before an act: its title, what happens, optional rows (a `CheckRow`), Cancel at the
-//   start and the act at the end (the danger colour when it takes something away), a refusal above them. While the act
-//   is out only its outcome closes it: Cancel, a tap outside, Escape and a swipe wait. Back can't wait (the history
-//   moved): the sheet ends, and the act's context is aborted, so the act's call stops being waited for and code after
-//   it (a navigation) checks `ctx.abortSignal` and does nothing off-screen. The sheet gone with its owner (the act
-//   removed the thing its owner showed) aborts nothing.
+// The small sheets (target §20, "Workspace Settings"): `RowSheet` and `ConfirmSheet`, one frame for menus, row sheets
+// and confirms.
+// Each opens when it mounts and is its own history entry (`useDialog`), so `{open && <RowSheet ...>}` is Back-correct;
+// a sheet opened from inside one (a confirm, Move…) stacks on it.
+//
+// While a `ConfirmSheet`'s act is out only its outcome closes it. Back can't wait (the history moved): the sheet ends
+// and the act's context is aborted, so code after the call (a navigation) checks `ctx.abortSignal` and does nothing
+// off-screen. The sheet gone with its owner (the act removed the thing its owner showed) aborts nothing.
 
 import { Button, Drawer, IconButton, Modal } from "@earendil-works/elanor-react";
 import { thingsMessages as messages, NAME_MAX, withAbortSignal } from "@earendil-works/p4/v1";
+import { CloseIcon, useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import {
-	CloseIcon,
+	CommandScopeProvider,
 	type ConfirmSheetProps,
 	type RowSheetProps,
-	useAction,
 	useDialog,
-	useMessages,
-	useNarrowViewport,
-} from "@earendil-works/p4/v1/web";
+	useOverlayCommandScope,
+} from "@earendil-works/p4/v1/web/kit";
 import {
 	type ComponentType,
 	type KeyboardEvent,
@@ -68,10 +58,33 @@ export function SmallSheet({
 	readonly busy?: boolean;
 	readonly children: (close: () => void, Title: FrameTitle, narrow: boolean) => ReactNode;
 }) {
-	const narrow = useNarrowViewport();
 	const { sheet, open } = useDialog(onClose);
 	if (!open) return null;
-	const close = () => sheet.close();
+	return (
+		<OpenSheet busy={busy} close={() => sheet.close()} data={data} focus={focus} kind={kind}>
+			{children}
+		</OpenSheet>
+	);
+}
+
+/** An open small sheet, a modal command scope on its popup (target §21, "Commands and keys"). */
+function OpenSheet({
+	close,
+	data,
+	kind,
+	focus,
+	busy,
+	children,
+}: {
+	readonly close: () => void;
+	readonly data: Data | undefined;
+	readonly focus: RefObject<HTMLInputElement | null> | undefined;
+	readonly kind: "row" | "confirm";
+	readonly busy: boolean;
+	readonly children: (close: () => void, Title: FrameTitle, narrow: boolean) => ReactNode;
+}) {
+	const narrow = useNarrowViewport();
+	const scope = useOverlayCommandScope();
 	const dismissed = (opened: boolean) => {
 		if (!opened && !busy) close();
 	};
@@ -81,9 +94,9 @@ export function SmallSheet({
 				<Drawer.Portal>
 					<Drawer.Backdrop />
 					<Drawer.Viewport>
-						<Drawer.Popup className={styles.sheet} initialFocus={focus} {...data}>
+						<Drawer.Popup className={styles.sheet} initialFocus={focus} ref={scope.ref} {...data}>
 							<span aria-hidden className={styles.handle} />
-							{children(close, Drawer.Title, true)}
+							<CommandScopeProvider scope={scope}>{children(close, Drawer.Title, true)}</CommandScopeProvider>
 						</Drawer.Popup>
 					</Drawer.Viewport>
 				</Drawer.Portal>
@@ -97,9 +110,10 @@ export function SmallSheet({
 					<Modal.Popup
 						className={kind === "row" ? styles.modal : styles.confirmModal}
 						initialFocus={focus}
+						ref={scope.ref}
 						{...data}
 					>
-						{children(close, Modal.Title, false)}
+						<CommandScopeProvider scope={scope}>{children(close, Modal.Title, false)}</CommandScopeProvider>
 					</Modal.Popup>
 				</Modal.Viewport>
 			</Modal.Portal>
@@ -156,7 +170,10 @@ export function RowSheetView({ Icon, title, line, onClose, children, note, onRen
 										onChange={(event) => setEditing(event.currentTarget.value)}
 										onKeyDown={(event: KeyboardEvent) => {
 											if (event.key === "Enter") save();
-											if (event.key === "Escape") ended();
+											if (event.key !== "Escape") return;
+											// The field takes Escape (see `TitleInPlace`): it ends the edit, never also a dialog under it.
+											event.stopPropagation();
+											ended();
 										}}
 										value={editing}
 									/>
@@ -197,13 +214,14 @@ export function ConfirmSheet({
 	// Delete's move to the place's Settings).
 	const running = useRef<AbortController | undefined>(undefined);
 	const gone = useRef(false);
-	// A layout effect's cleanup runs before the sheet's release at the unmount, which ends the sheet.
-	useLayoutEffect(
-		() => () => {
+	// A layout effect's cleanup runs before the sheet's release at the unmount, which ends the sheet; mounted again (an
+	// unmount replayed), the sheet is not gone.
+	useLayoutEffect(() => {
+		gone.current = false;
+		return () => {
 			gone.current = true;
-		},
-		[],
-	);
+		};
+	}, []);
 	const ended = () => {
 		if (!gone.current) running.current?.abort();
 		onClose();

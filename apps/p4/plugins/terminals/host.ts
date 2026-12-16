@@ -1,13 +1,8 @@
-// The terminals host on the server (`TerminalHost`, one per Pi, held for the plugin's life): every terminal of every
-// session as a `RunningTerminal`, each attached to its machine's kept terminal (pi-env keeps the program, not the
-// connection: `MachineHost.terminals`, reached through the keeper). At its start (the server's, or a reload of this
-// plugin) it reads the stored terminals and reattaches each from offset 0, replaying the machine's kept output into a
-// fresh headless terminal; one whose kept terminal is gone is marked ended. A lost attachment (a dropped connection, a
-// machine offline) is tried again, continuing where the output stopped, backing off while the machine can't be
-// reached. It follows each session holding terminals: archived or removed (the server gets nothing there any more,
-// confirmed by `Things.archivedOf`), the session's programs are killed and its rows deleted. Its own objects reach it
-// through the plugin's registry `RunningTerminals`; each session's screens (title, reachability, last output) are
-// watched on the host itself (`watchScreens`), every held terminal's until its row goes, an ended one's title kept.
+// The terminals host on the server (`TerminalHost`, one per Pi, held for the plugin's life).
+// pi-env keeps the program, not the connection: at its start (the server's, or a reload of this plugin) the host
+// reattaches each stored terminal from offset 0, replaying the machine's kept output into a fresh headless terminal; a
+// lost attachment is tried again where the output stopped, backing off while the machine can't be reached. A session
+// archived or removed (confirmed by `Things.archivedOf`) has its programs killed and its rows deleted.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -33,8 +28,15 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import type { Location } from "@earendil-works/p4/v1/harness";
-import { callerKey, type RemoteTerminal, SessionAccess, Things } from "@earendil-works/p4/v1/server";
+import type { LocationInput } from "@earendil-works/p4/v1/harness";
+import {
+	callerKey,
+	type FileError,
+	placedFolder,
+	type RemoteTerminal,
+	SessionAccess,
+	Things,
+} from "@earendil-works/p4/v1/server";
 import {
 	type KeptTerminals,
 	MachineConnections,
@@ -55,7 +57,8 @@ import { type CallResult, noTerminal, type StoredTerminal, TerminalsStore } from
 /** A terminal to open: where, its name (`""`: none), who opens it, its first size and the opener's light or dark. */
 export type Opening = {
 	readonly session: SessionId;
-	readonly location: Location;
+	/** Where it opens, as asked: placed on its machine before its row is written (the machine's spelling is stored). */
+	readonly location: LocationInput;
 	readonly name: string;
 	readonly opener: Caller;
 	readonly cols: number;
@@ -145,8 +148,8 @@ export class TerminalHost {
 	readonly #sessions = new Map<SessionId, FollowedSession>();
 	readonly #retries = new Map<TerminalId, { timer: ReturnType<typeof setTimeout>; delay: number }>();
 	/**
-	 * Keep the last connection even after exit: once the session is archived, we can no longer look up its machine
-	 * to close the holder that keeps the output.
+	 * The last connection, kept even after exit: an archived session's machine can't be looked up, so this is what
+	 * closes the holder that keeps the output.
 	 */
 	readonly #through = new Map<TerminalId, KeptTerminals>();
 	/** The agents' keyed calls running now, by session and key: a rerun meanwhile waits for the first. */
@@ -268,8 +271,12 @@ export class TerminalHost {
 	 */
 	async open(opening: Opening): Promise<RunningTerminal> {
 		const ctx = this.#own();
-		const { session, location, name, opener, cols, rows, scheme } = opening;
-		const terminals = await this.#keptTerminals(session, location, ctx);
+		const { session, name, opener, cols, rows, scheme } = opening;
+		const at = await this.#terminalHost(session, opening.location.machine, ctx);
+		const { terminals } = at;
+		const placed = await placedFolder(at.env, opening.location.folder, ctx);
+		if (!placed.ok) throw unplaced(opening.location.folder, placed.error);
+		const location = { machine: opening.location.machine, folder: placed.value };
 		const ghostty = await this.#vtModule();
 		// A terminal's id is made here.
 		const terminal = uuidv7() as TerminalId;
@@ -409,7 +416,7 @@ export class TerminalHost {
 		return running;
 	}
 
-	/** Lets `running` go: it closes, and its session is no longer followed once it has no terminal. */
+	/** Lets `running` go: it closes, and its session stops being followed once it has no terminal. */
 	#let(running: RunningTerminal): void {
 		const { session, terminal } = running.row;
 		running.attachment?.detach();
@@ -460,7 +467,7 @@ export class TerminalHost {
 	}
 
 	/**
-	 * Kills `row`'s program, trying the last attachment's connection first (an archived session no longer reaches its
+	 * Kills `row`'s program, trying the last attachment's connection first (an archived session doesn't reach its
 	 * machine); resolves once the machine closed it or said it is gone (`ENOENT`), else refuses: the machine can't be
 	 * reached (`unreachable`'s words), keeps no terminals, or refused the close.
 	 */
@@ -475,7 +482,7 @@ export class TerminalHost {
 				// The keeper may have replaced this connection since the last attachment.
 			}
 		}
-		const terminals = await this.#keptTerminals(row.session, row.location, ctx);
+		const { terminals } = await this.#terminalHost(row.session, row.location.machine, ctx);
 		try {
 			await terminals.close(this.#scopeOf(), kept);
 		} catch (error) {
@@ -495,7 +502,7 @@ export class TerminalHost {
 		let remote: RemoteTerminal;
 		const early = new Early(running);
 		try {
-			const terminals = await this.#keptTerminals(session, location, ctx);
+			const { terminals } = await this.#terminalHost(session, location.machine, ctx);
 			const kept = running.row.kept === "" ? await this.#adopt(running, terminals, ctx) : running.row.kept;
 			if (running.closed) return;
 			if (kept === undefined) {
@@ -637,11 +644,19 @@ export class TerminalHost {
 		await this.#store.clear({ session }, ctx);
 	}
 
-	/** The kept terminals of `location`'s machine as the server reaches it from `session`; refused when it can't. */
-	async #keptTerminals(session: SessionId, location: Location, ctx: Ctx): Promise<KeptTerminals> {
-		const at = await this.#reach(session, location.machine, ctx);
-		if (at.terminals === undefined) throw noKeptTerminals(location.machine);
-		return at.terminals;
+	/**
+	 * Machine `machine` as the server reaches it from `session`, with its kept terminals; refused when it can't, and on
+	 * Windows, where pi-env's daemon has no terminal (its PTY is Unix only) and would answer only `not_supported`.
+	 */
+	async #terminalHost(
+		session: SessionId,
+		machine: MachineId,
+		ctx: Ctx,
+	): Promise<MachineHost & { readonly terminals: KeptTerminals }> {
+		const at = await this.#reach(session, machine, ctx);
+		if (at.platform === "windows") throw noWindowsTerminals(machine);
+		if (at.terminals === undefined) throw noKeptTerminals(machine);
+		return { ...at, terminals: at.terminals };
 	}
 
 	/** Machine `machine` as the server reaches it from `session` now; refused when it isn't there or can't be reached. */
@@ -762,6 +777,24 @@ function interrupted() {
 export function noKeptTerminals(machine: MachineId) {
 	return invalid("args", `terminals: machine ${machine} can't keep terminals (no pi-env daemon)`, {
 		message: messages.message("noKeptTerminals"),
+	});
+}
+
+/** The refusal of folder `path`, which its machine couldn't place (`error`: what it answered), in words. */
+function unplaced(path: string, error: FileError) {
+	const message =
+		error.code === "not_found"
+			? messages.message("folderMissing", path)
+			: error.code === "not_directory"
+				? messages.message("notAFolder", path)
+				: messages.message("folderUnreadable", path, error.message);
+	return invalid("args", `terminals: the folder ${path} can't be placed: ${error.message}`, { message });
+}
+
+/** The refusal of a Windows machine: pi-env's daemon keeps no terminals there yet. */
+function noWindowsTerminals(machine: MachineId) {
+	return invalid("args", `terminals: machine ${machine} runs Windows, where terminals aren't available yet`, {
+		message: messages.message("noWindowsTerminals"),
 	});
 }
 

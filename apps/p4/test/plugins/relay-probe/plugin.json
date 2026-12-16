@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "p4-test-relay-probe",
+	"version": "0.0.0",
+	"title": "Relay probe",
+	"description": "A test plugin of p4's suite: relay probe."
+}

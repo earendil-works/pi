@@ -1,87 +1,191 @@
-/* The subagents on the page (subagents-bar.tsx, agent-list.tsx, subagent-title.tsx, card.tsx): the bar, one quiet line
- * in the composer's column (its width and inset, so it starts where the field starts) in the composer footer's type and
- * muted colour: a pill per subagent (cut on a desktop, "+N" after them opening the list; scrolling sideways on a
- * phone); the list in its popover above the bar (as high as the room above, its rows scrolling under the filter), a compact row per conversation (the open button over the mark, the name, the model, the state and the
- * last activity; ⋯ after it), the archived fold; a subagent's breadcrumb (‹, the session › the subagent, ⋯); a card's
- * subagent name. Rows are at least the phone's touch height. Elanor's tokens only. */
+/* The subagents on the page (subagents-bar.tsx, agent-list.tsx, subagent-title.tsx, card.tsx): the bar, a line in the
+ * transcript's dock above the composer, hanging with the composer's field so it starts where the field starts, holding
+ * the summary chip (Elanor's soft, round chip, as round as the composer: its working mark, its title muted at rest, the
+ * counts in the secondary colour, a failed count in the negative one); the list in Elanor's popover over the
+ * conversation, as wide as the composer's field, its rows as Elanor's menu items space theirs: groups under a label, two
+ * lines a row (the name and its time; then what it does), the shown one's row selected, Archive in the time's place on
+ * hover and focus where a pointer hovers, the archived fold; a subagent's breadcrumb (‹, the session › the subagent,
+ * ⋯); a call's result (its verb, the subagent's chip). On touch every control is at least a finger's size. Elanor's
+ * tokens only. */
 
+/*
+ * The bar starts where the composer's field starts: it hangs out of the dock with the field, by the length the
+ * conversation's column gives in a wide view (`--transcript-composer-hang-inset`, the transcript's `TranscriptColumn`).
+ */
 .bar {
 	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	box-sizing: border-box;
-	inline-size: 100%;
-	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
-	margin-inline: auto;
-	padding-inline: var(--semantic-dimension-space-padding-large);
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.chips {
-	position: relative;
-	display: flex;
-	flex: 1 1 auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-	overflow: hidden;
-}
-
-.chip {
+/* "Main" in a subagent's view: the summary's chip, its title in the primary colour. */
+.mainChip {
 	flex: none;
-	max-inline-size: 12rem;
+	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* Out of the flow ("+N" follows the last shown pill), still measured. */
-.chip[data-cut] {
-	position: absolute;
-	visibility: hidden;
+.summary {
+	max-inline-size: 100%;
+	font: var(--semantic-typography-ui-secondary);
 }
 
-.more {
-	flex: none;
-	margin: 0;
-	border: 0;
-	border-radius: var(--semantic-dimension-radius-small);
-	padding: 0 var(--semantic-dimension-space-padding-x-small);
-	min-block-size: var(--semantic-dimension-size-small);
-	background: none;
-	color: inherit;
-	font: inherit;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.more:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+.summaryTitle {
+	overflow: hidden;
 	color: var(--semantic-color-text-primary);
+	text-overflow: ellipsis;
+	transition: color var(--semantic-transition-feedback);
 }
 
-.more:focus-visible,
-.open:focus-visible,
-.fold:focus-visible,
-.cardName:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+/* At rest the title steps back: nothing works, nothing asks for the eye. */
+.summary[data-subagents-summary-state="resting"] .summaryTitle {
+	color: var(--semantic-color-text-secondary);
 }
 
-.popup {
+.count {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* The counts after the title, each after a middle dot, which a screen reader leaves out. */
+.summaryTitle + .count::before,
+.count + .count::before {
+	content: "·" / "";
+	padding-inline: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.count[data-subagents-count="failed"] {
+	color: var(--semantic-color-text-negative);
+}
+
+/*
+ * The popover's place above the chip: as far from it as the chip is from the composer's field (the conversation's gap
+ * and the composer's own padding), a padding of the positioner, so the popover's room shrinks by it too.
+ */
+.trayPlace {
+	--subagents-tray-gap: calc(
+		var(--semantic-dimension-space-gap-small) +
+		var(--semantic-dimension-space-padding-small)
+	);
+
+	padding-block-end: var(--subagents-tray-gap);
+}
+
+/*
+ * Elanor's popover, as wide as the composer's column; its rows scroll under its title. Every line of it starts (and
+ * ends) where the composer's words do: the composer's text inset (Elanor's composer padding, its icon inset and indent,
+ * as `--composer-text-inset` counts it inside Elanor's composer), less the popover's own padding.
+ */
+.tray {
+	--subagents-line: calc(
+		var(--semantic-dimension-space-padding-small) +
+		(var(--semantic-dimension-size-medium) - var(--semantic-dimension-size-icon)) /
+		2 +
+		var(--semantic-dimension-size-icon) /
+		5 -
+		var(--semantic-dimension-space-padding-medium)
+	);
+
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: var(--anchor-width);
+	/* At most about nine of its rows (a title and eight two-line rows, a finger's height each), as Elanor's dropdowns
+	 * stop at ten of theirs, and never more than the room above the chip: past them it scrolls. */
+	max-block-size: min(
+		calc(var(--available-height) - var(--subagents-tray-gap)),
+		calc(var(--semantic-dimension-size-x-large) * 9)
+	);
+	max-inline-size: var(--available-width);
+	overflow: hidden;
+}
+
+/*
+ * A subagent's tab: its transcript over its composer, filling the view's box and never scrolling itself (the
+ * transcript scrolls its own rows), as the session view's conversation does; its size the box's, never its content's.
+ */
+.pane {
 	display: flex;
+	flex: 1;
 	flex-direction: column;
-	box-sizing: border-box;
-	inline-size: min(34rem, var(--available-width));
-	max-block-size: var(--available-height);
-	padding: var(--semantic-dimension-space-padding-x-small);
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	contain: size;
+}
+
+/* The list takes the focus as a focused row goes: no ring of its own. */
+.list:focus {
+	outline: none;
+}
+
+.trayTitle {
+	display: flex;
+	flex: none;
+	align-items: baseline;
+	min-inline-size: 0;
+	padding-inline: var(--subagents-line);
+	font: var(--semantic-typography-ui-label);
+	white-space: nowrap;
 }
 
 .list {
 	display: flex;
-	flex: 1;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+}
+
+.groups {
+	flex: 0 1 auto;
+	min-block-size: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+/* Groups as Elanor's menu groups: a label (in the rows' type, muted: a label as large as Elanor's would outweigh the
+ * names under it), the items under it. */
+.group {
+	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
-	min-block-size: 0;
+}
+
+.group + .group {
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+
+.groupHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--subagents-line);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/*
+ * Archive all: in the label's type and colour, on its baseline, quiet until pointed at (Elanor's tertiary button
+ * otherwise speaks in the link colour and the primary type, louder than the rows it acts on); its words end where the
+ * rows' times end, its own inline padding hanging outside the column.
+ */
+.groupHead > button {
+	margin-inline: auto calc(var(--semantic-dimension-space-control-padding-inline-x-small) * -1);
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+}
+
+@media (hover: hover) {
+	.groupHead > button:hover {
+		color: var(--semantic-color-text-primary);
+	}
 }
 
 .cut {
@@ -91,44 +195,42 @@
 }
 
 .rows {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.popup .rows {
-	flex: 0 1 auto;
-	min-block-size: 0;
-	overflow-y: auto;
-}
-
+/* A row as Elanor's menu item: its padding and corners, the ghost fill on hover. */
 .row {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
+	position: relative;
+	border-radius: var(--semantic-dimension-radius-small);
 }
 
 .open {
 	display: grid;
-	flex: 1;
-	grid-template-columns: auto minmax(4rem, 1fr) minmax(0, 9rem) minmax(0, 10rem) auto;
+	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
-	min-block-size: var(--semantic-dimension-size-large);
+	column-gap: var(--semantic-dimension-space-control-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-medium);
 	margin: 0;
 	border: 0;
-	border-radius: var(--semantic-dimension-radius-small);
-	padding: 0 var(--semantic-dimension-space-padding-x-small);
-	background: none;
+	border-radius: inherit;
+	padding-block: var(--semantic-dimension-space-control-padding-block-small);
+	padding-inline: var(--subagents-line);
+	background: var(--semantic-color-background-fill-ghost-neutral);
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-secondary);
 	text-align: start;
 	cursor: pointer;
 }
 
-.open:hover {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+/* The shown conversation's row: Elanor's selected fill, as a list's selected row takes it. */
+.open[aria-current] {
+	background: var(--semantic-color-background-fill-secondary);
 }
 
 .name {
@@ -139,58 +241,193 @@
 	white-space: nowrap;
 }
 
+/* A fork's mark after its name: Elanor's call-split icon, a small icon's size, muted. */
 .forked {
-	color: var(--semantic-color-text-secondary);
+	flex: none;
+	align-self: center;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
 }
 
-.meta,
-.state,
-.ago {
+/* The time, in the second line's type on the name's baseline; a running one after the working mark. */
+.when {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	align-self: center;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+/* The second line, under the name and its time, a step down. */
+.what {
+	grid-column: 1 / -1;
+	font: var(--semantic-typography-ui-tertiary);
 	overflow: hidden;
 	color: var(--semantic-color-text-secondary);
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
+.failed {
+	color: var(--semantic-color-text-negative);
+}
+
+/*
+ * A row's actions (Open in full view, Archive; an archived one's Restore). Where a pointer hovers, in its time's
+ * place, centred on the row, shown on hover and keyboard focus (the time gives way to them); without hover always, after
+ * the row's words, which keep their room.
+ */
+.rowActions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.row:has(.rowActions) {
+	display: flex;
+	align-items: center;
+}
+
+.row:has(.rowActions) .open {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+@media (hover: hover) {
+	.row:hover .open {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	.rowActions {
+		position: absolute;
+		inset-block-start: 50%;
+		inset-inline-end: var(--subagents-line);
+		translate: 0 -50%;
+		opacity: 0;
+		transition: opacity var(--semantic-transition-feedback);
+	}
+
+	/* Hidden, they take no press: a tap on a touch laptop's row end hits the row, not an unseen action. */
+	.row:not(:hover):not(:has(:focus-visible)) .rowActions {
+		pointer-events: none;
+	}
+
+	/* The actions' room kept at the row's end, under its time and beside its second line: shown, they cover no word. */
+	.row:has(.rowActions) .when {
+		display: inline-flex;
+		justify-content: end;
+		min-inline-size: calc(2 * var(--semantic-dimension-size-small) + var(--semantic-dimension-space-gap-xx-small));
+	}
+
+	.row:has(.rowActions) .what {
+		padding-inline-end: calc(2 * var(--semantic-dimension-size-small) + var(--semantic-dimension-space-gap-xx-small));
+	}
+
+	/* The keyboard's focus shows them too; the focus the popover gives its first row as it opens does not. */
+	.row:hover .rowActions,
+	.row:has(:focus-visible) .rowActions {
+		opacity: 1;
+	}
+
+	.row:has(.rowActions):hover .when,
+	.row:has(.rowActions):has(:focus-visible) .when {
+		visibility: hidden;
+	}
+}
+
+/* The archived ones: one more section after the groups, spaced as they are. */
+.archivedFold {
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+}
+
+/* Its heading: a group label (its type, colour and line), the chevron after the word. */
 .fold {
 	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-block-size: var(--semantic-dimension-size-large);
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-small);
 	margin: 0;
 	border: 0;
-	padding: 0 var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	padding-inline: var(--subagents-line);
 	background: none;
 	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
+	font: var(--semantic-typography-ui-tertiary);
 	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.fold:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+		color: var(--semantic-color-text-primary);
+	}
 }
 
 .chevron {
 	inline-size: var(--semantic-dimension-size-icon-small);
 	block-size: var(--semantic-dimension-size-icon-small);
+	transition: transform var(--semantic-transition-movement-disclosure);
 }
 
 .fold[data-panel-open] .chevron {
 	transform: rotate(90deg);
 }
 
-.restore {
-	flex: none;
-	min-block-size: var(--semantic-dimension-size-large);
-	border: 0;
-	padding: 0 var(--semantic-dimension-space-padding-small);
-	background: none;
-	color: var(--semantic-color-text-link);
-	font: var(--semantic-typography-ui-secondary);
-	cursor: pointer;
-}
-
 .empty {
 	margin: 0;
-	padding: var(--semantic-dimension-space-padding-x-small);
+	padding: var(--semantic-dimension-space-control-padding-block-small) var(--subagents-line);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Elanor's focus halo, as the icon buttons beside them draw it. */
+.open:focus-visible,
+.fold:focus-visible,
+.crumbLink:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+/* A touch's targets at least a finger's size: the rows, their controls and the chip's hit area (beyond its edge). */
+@media (pointer: coarse) {
+	.open,
+	.fold {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	.groupHead > button {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+
+	/* A row's actions keep Elanor's size; a finger's target is an unseen area around each, side by side, never
+	 * overlapping (page.md, "Phone and desktop"). */
+	.rowActions {
+		gap: calc(var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small));
+	}
+
+	.rowActions > * {
+		position: relative;
+	}
+
+	.rowActions > *::after {
+		content: "";
+		position: absolute;
+		inset: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
+	}
+
+	.summary::after {
+		content: "";
+		position: absolute;
+		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
+		inset-inline: 0;
+	}
 }
 
 .crumb {
@@ -224,11 +461,6 @@
 	color: var(--semantic-color-text-primary);
 }
 
-.crumbLink:focus-visible {
-	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
-	outline-offset: var(--semantic-dimension-border-width-focus-ring);
-}
-
 .sessionName {
 	overflow: hidden;
 	color: var(--semantic-color-text-secondary);
@@ -249,44 +481,20 @@
 	text-overflow: ellipsis;
 }
 
-.cardName {
-	border: 0;
-	padding: 0;
-	background: none;
-	color: var(--semantic-color-text-link);
-	font: inherit;
-	cursor: pointer;
-}
-
-span.cardName {
-	color: inherit;
-	cursor: auto;
+/* A call's result: its verb in the secondary colour, then the subagent's chip, on one line that wraps when narrow. */
+.cardResult {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 .refused {
 	color: var(--semantic-color-text-negative);
 	font: var(--semantic-typography-ui-secondary);
-}
-
-@media (width < 48rem) {
-	/* One line that scrolls sideways under a finger, no scrollbar. */
-	.chips {
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	.open {
-		grid-template-columns: auto minmax(0, 1fr) auto;
-		min-block-size: var(--semantic-dimension-size-x-large);
-	}
-
-	.open .meta,
-	.open .ago {
-		display: none;
-	}
-
-	.fold,
-	.restore {
-		min-block-size: var(--semantic-dimension-size-x-large);
-	}
+	-webkit-user-select: text;
+	user-select: text;
 }

@@ -1,20 +1,12 @@
-// The session's own tools for its agents (`pi__sessions__session`, target §6, §9, §20): `make` makes a session in a
-// workspace where the agents may make one (its own agents wait for a person's message: Send is a people's tick); `read`
-// and `edit` read and change the calling session's settings, in the fields Session defaults have (`model`, `location`,
-// `shared`, `opensWith`: what a session starts with is what it then has), plus its `name` and a `thinking` level alone.
-// `edit` changes only the fields given, each through the method that owns it, as the agents (the session's objects,
-// held as them): the model and the location through the agent thing's `setModel` and `moveLocation` (Configure); the
-// name and what it opens with through its `Workspace`'s `setName` and `setOpensWith` (Rename); shared or Private
-// through `setPrivate` (Share, Admin). The main agent changes the session: its model and location are the session's
-// default for new top-level conversations and the main conversation's own (the agent thing's `main`), as a person's
-// pick in the session does; a subagent (a task-owned conversation) changes only its own model and location, never the
-// session's other settings. A location is a folder and, by
-// its id or a name exactly one machine of the session has, a machine (left out: the one the conversation works on); it
-// applies from the conversation's next run (the harness pins a run's location at its start). Every tick is checked
-// before the first write; each field is its own commit, the server's checks first (a model the providers don't offer,
-// Work on the machine). A model choice is one value (plugins.md §2's exception): `thinking` alone keeps the model the
-// calling conversation runs on now (Durable's agent), so of two edits at once the last commit wins. Nothing is held
-// beyond the session's objects.
+// The session's own tools for its agents (`pi__sessions__session`, target §6, §9, §20): make, read and edit a session.
+// A made session's agents wait for a person's message: Send is a people's tick. `edit` writes each field through the
+// method that owns it, as the agents. The main agent changes the session (its defaults and the main conversation's
+// own); a subagent changes only its own model and location. Both apply from the conversation's next request or tool
+// call, also in the run that made the edit (the harness reads the location at each call).
+//
+// Every tick is checked before the first write; each field is its own commit, the server's checks first. A model choice
+// is one value (plugins.md §2's exception): `thinking` alone keeps the model the calling conversation runs on now, so
+// of two edits at once the last commit wins. Nothing is held beyond the session's objects.
 
 import {
 	agentTool,
@@ -37,7 +29,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { type ConversationKey, conversationKey, type ModelChoice, ThinkingLevel } from "@earendil-works/p4/v1/harness";
-import { type ModelId, ModelProviderV1, type ProviderId } from "@earendil-works/p4/v1/providers";
+import { type ModelId, ModelProviderV2, type ProviderId } from "@earendil-works/p4/v1/providers";
 import { chord, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
@@ -52,13 +44,12 @@ import {
 } from "@earendil-works/p4/v1/worker/harness";
 import {
 	DefaultsFields,
+	LocationChoiceInputOrNull,
 	LocationOrNull,
 	ModelChoiceOrNull,
-	type SessionDefaults,
 	SessionWorkspace,
 	ViewOrNull,
 } from "./contract.ts";
-import { moveWork } from "./move-work.ts";
 import { PlaceInput, placeOf } from "./place.ts";
 
 /** What the session's tools read of the worker's settings: the main conversation the agent thing names. */
@@ -91,13 +82,15 @@ function makeSession(here: SessionObjects["here"]) {
 		description:
 			`Makes a session in a workspace (${WORKSPACE_FROM}): a place with an agent of its own. \`shared: false\` ` +
 			"makes it Private (only people given a role in it, and Admins from above, see it); left out, `shared`, " +
-			"`model` and `location` follow the nearest session defaults. Its own agents wait for a person's message. " +
+			'`model` and `location` follow the nearest session defaults. `location`: `{ kind: "folder", location: ' +
+			'{ machine, folder } }`, or `{ kind: "scratch", machine }` (a new empty folder made for it on that ' +
+			"machine); `null` is a scratch folder on This device. Its own agents wait for a person's message. " +
 			`Answers \`{ session }\`. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: WorkspaceId,
 			name: str({ min: 1, max: 200 }),
 			model: opt(ModelChoiceOrNull),
-			location: opt(LocationOrNull),
+			location: opt(LocationChoiceInputOrNull),
 			shared: opt(bool()),
 		}),
 		structuredOutputSchema: obj({ session: SessionId }),
@@ -111,7 +104,7 @@ function makeSession(here: SessionObjects["here"]) {
 	});
 }
 
-/** A session's settings' fields: its name and the fields of Session defaults. */
+/** A session's settings' fields: its name and the fields of Session defaults, its location the one it works in. */
 const SETTINGS = {
 	name: str(),
 	model: ModelChoiceOrNull,
@@ -124,7 +117,7 @@ const SETTINGS = {
 const SessionSettings = obj(SETTINGS);
 
 /** A session's settings (see `SessionSettings`). */
-type SessionSettings = SessionDefaults & { readonly name: string };
+type SessionSettings = Static<typeof SessionSettings>;
 
 /** What `read` and `edit` say a session's `model` and `location` are, once for both. */
 const MODEL_AND_LOCATION =
@@ -191,11 +184,12 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 			"settings are not yours to change. `location`: `folder`, a full path, and `machine`, a machine's id or a name " +
 			"exactly one machine here has (left out: the one you work on; needs Work there). `model` takes a model's " +
 			`\`provider\` and \`model\` (a mentioned model's, \`<mention type="pi.providers.model" …/>\`, or a row of ` +
-			`${agentTool(ModelProviderV1.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
+			`${agentTool(ModelProviderV2.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
 			"the level of the model you run on now (a mentioned level's `level`); a model that thinks less uses its " +
 			"nearest level. To change model and level, give both in one call. `name` renames the session; " +
 			"`shared: false` makes it Private (needs Share, Admin). Change only what you were asked to; a mention alone " +
-			"is no request to switch. Model and location apply from your next run (after this answer). Answers the " +
+			"is no request to switch. Model and location apply at once: from your next tool call (later calls of the same " +
+			"script too) and your next request. Answers the " +
 			`settings as written and \`note\`: from when; ${MODEL_AND_LOCATION}.`,
 		parameters: obj({
 			name: opt(str({ min: 1, max: 200 })),
@@ -279,13 +273,13 @@ async function applyEdit(
 			: location === null
 				? NOWHERE
 				: await placeOf(here, location, before.location, ctx);
-	const session = conversation === main;
-	// The writes the server checks most come first: a model the providers don't offer, Work on a machine.
-	if (configure !== undefined && model !== undefined) {
-		if (session) await configure.setModel({ model }, ctx);
-		await configure.setModel({ conversation, model }, ctx);
-	}
-	if (configure !== undefined && to !== undefined) await moveWork(configure, conversation, to.location, ctx);
+	// The writes the server checks most come first: a model the providers don't offer, Work on a machine. The main
+	// conversation's model is the session's default too, in the same commit (the store's rule, as for a move).
+	if (configure !== undefined && model !== undefined) await configure.setModel({ conversation, model }, ctx);
+	const moved =
+		configure !== undefined && to !== undefined
+			? await configure.moveLocation({ conversation, location: to.location }, ctx)
+			: undefined;
 	if (rename !== undefined && name !== undefined) await rename.setName({ name }, ctx);
 	if (rename !== undefined && opensWith !== undefined)
 		await rename.setOpensWith({ opensWith: opensWith === null ? null : { kind: "view", view: opensWith } }, ctx);
@@ -293,13 +287,13 @@ async function applyEdit(
 	return {
 		name: name ?? before.name,
 		model: model === undefined ? before.model : model,
-		location: to === undefined ? before.location : to.location,
+		location: moved === undefined ? before.location : moved,
 		shared: shared ?? before.shared,
 		opensWith: opensWith === undefined ? before.opensWith : opensWith,
 		note:
-			to === undefined || to.location === null
-				? "Settings written; a model or location applies from your next run (after this answer)."
-				: `You'll work in ${to.location.folder} on ${to.name} from your next run (after this answer).`,
+			to === undefined || moved === undefined || moved === null
+				? "Settings written; a model or location applies from your next tool call or request."
+				: `You work in ${moved.folder} on ${to.name} from your next tool call or request.`,
 	};
 }
 

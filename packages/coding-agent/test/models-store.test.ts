@@ -1,3 +1,4 @@
+// vitest: isolated (FileModelsStore shares read state with the first path a process opens, module-level)
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

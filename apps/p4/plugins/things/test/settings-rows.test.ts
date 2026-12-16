@@ -2,12 +2,14 @@
 // one rule for every row) in a browser, on the real store, at both widths: a thing's row opens its Settings face, its
 // ⋯ its sheet; a thing living here whose sheet renames it in place, offers Move…, opens it and deletes it behind its
 // question; a thing from above with its origin whose sheet (no Settings row: the row goes there) opens it and hides it
-// here, where it stays, and Hidden here showing it again; a kind's things past one as one row with their count folding
-// their rows open in place, a pick its Settings face. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// here, where it stays, and Hidden here showing it again; only the nearest override showing (the desktop's run). On page
+// stand-ins (ERNDL-1768): the override's phone run (`settings-rows.stand-ins.test.tsx`), and a kind's things past one as
+// one row folding open in place, a pick its Settings face (`workspace-settings.stand-ins.test.tsx`). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { FACE, inPi, renameIn } from "./share-page.ts";
@@ -20,7 +22,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		it(`a thing here: its row opens its Settings face; its ⋯'s sheet renames it in place, offers Move…, opens it, deletes it after asking (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
-				const plan = await w.thing("Plan", { kind: NotesKind.name });
+				const plan = await w.thing("Plan", { kind: DocumentKind.name });
 				const sheet = `[data-things-thing-sheet="${plan}"]`;
 				const row = `${FACE} [data-things-list] [data-things-row="${plan}"]`;
 				const more = `${row} ~ [data-things-row-more="${plan}"]`;
@@ -57,7 +59,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await inPi(w);
-				const up = await w.thing("Groceries", { kind: NotesKind.name, workspace: w.pi });
+				const up = await w.thing("Groceries", { kind: DocumentKind.name, workspace: w.pi });
 				const sheet = `[data-things-thing-sheet="${up}"]`;
 				const row = `${FACE} [data-things-list] [data-things-row="${up}"]`;
 				await w.probe("settings");
@@ -90,52 +92,31 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`only the nearest override shows, with its source until overridden locally (${form})`, async () => {
-			const w = await pageWorld({ as: "owner", plugins: [THINGS_PROBE], viewport });
-			try {
-				const kind = ids.kind("pi.prompt.agents-files");
-				const child = await w.workspace("Project", w.team);
-				const team = await w.thing("Team files", { kind });
-				await w.probe("settings", { w: child });
-				const inherited = `[data-things-row="${team}"]`;
-				await w.page.browser.wait(
-					`document.querySelector('${inherited}')?.textContent === "Team files (from Team)"`,
-				);
-				const local = await w.thing("Local files", { kind, workspace: child });
-				const row = `[data-things-row="${local}"]`;
-				await w.shows(row);
-				assert.equal(await w.page.browser.text(row), "Local files");
-				assert.ok(await w.gone(inherited));
-				assert.deepEqual(w.page.browser.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`a kind's things past one: one row with their count, folding open in place, a pick its Settings face (${form})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
-			try {
-				const plan = await w.thing("Plan", { kind: NotesKind.name });
-				await w.thing("Map", { kind: NotesKind.name });
-				const group = `${FACE} [data-things-list] [data-things-kind-group="${NotesKind.name}"]`;
-				await w.probe("settings");
-				await w.page.browser.wait(`document.querySelector(${JSON.stringify(group)})?.textContent.endsWith("2")`);
-				assert.ok(await w.gone(`${FACE} [data-things-row="${plan}"]`), "no row of its own");
-				await press(w, group);
-				const items = `${FACE} [data-things-list] [data-things-kind-item]`;
-				await w.page.browser.wait(`document.querySelectorAll(${JSON.stringify(items)}).length === 2`);
-				assert.equal(
-					await w.page.browser.evaluate<string>(
-						`document.querySelector(${JSON.stringify(group)}).getAttribute("aria-expanded")`,
-					),
-					"true",
-				);
-				await press(w, `${items}[data-things-kind-item="${plan}"]`);
-				await w.page.browser.wait(`location.pathname.endsWith(${JSON.stringify(`/t/${plan}/settings`)})`);
-				assert.deepEqual(w.page.browser.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
+		// The desktop's run; the phone's is on page stand-ins (`settings-rows.stand-ins.test.tsx`).
+		it(
+			`only the nearest override shows, with its source until overridden locally (${form})`,
+			{ skip: viewport.phone === true },
+			async () => {
+				const w = await pageWorld({ as: "owner", plugins: [THINGS_PROBE], viewport });
+				try {
+					const kind = ids.kind("pi.prompt.agents-files");
+					const child = await w.workspace("Project", w.team);
+					const team = await w.thing("Team files", { kind });
+					await w.probe("settings", { w: child });
+					const inherited = `[data-things-row="${team}"]`;
+					await w.page.browser.wait(
+						`document.querySelector('${inherited}')?.textContent === "Team files (from Team)"`,
+					);
+					const local = await w.thing("Local files", { kind, workspace: child });
+					const row = `[data-things-row="${local}"]`;
+					await w.shows(row);
+					assert.equal(await w.page.browser.text(row), "Local files");
+					assert.ok(await w.gone(inherited));
+					assert.deepEqual(w.page.browser.errors, []);
+				} finally {
+					await w.close();
+				}
+			},
+		);
 	}
 });

@@ -1,6 +1,4 @@
-// What the plugin's panes show while they wait or can't: what a path names (`Spot`: `FileShown`, followed, so an upload
-// landing on it shows; its failure with Retry), a failure in the panes' words (`Failure`), and a machine's `Files` as a
-// pane holds them (`HeldPart`: why it can't, said).
+// What the plugin's panes show while they wait or can't: what a path names, a failure, a machine's `Files` as held.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
@@ -25,26 +23,27 @@ const ENTRY = ["entry"] as const;
 
 /**
  * What `path` names on `machine` from `workspace` (`FileShown`, links resolved, followed: an upload landing on it
- * shows), drawn by `children`; loading as the pane's, and a failure in its words with Retry.
+ * shows), drawn by `children`; loading as `loading` (left out: the panes' line), and a failure in its words with Retry.
  */
 export function Spot({
 	workspace,
 	machine,
 	path,
+	loading = <Loading />,
 	children,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
 	readonly path: string;
+	readonly loading?: ReactNode;
 	readonly children: (entry: FileEntry) => ReactNode;
 }) {
-	const { t } = useMessages(messages);
 	const failureText = useFailureText();
 	const hold = useHeld(FileShown, { workspace, machine, path }, ENTRY);
 	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
 	switch (hold.kind) {
 		case "loading":
-			return <Text className={styles.faded}>{t("loading")}</Text>;
+			return loading;
 		case "unavailable":
 			return <Unavailable why={hold.why} />;
 		case "failed":
@@ -62,6 +61,12 @@ export function Spot({
 			);
 		}
 	}
+}
+
+/** The panes' line while what they show loads. */
+function Loading() {
+	const { t } = useMessages(messages);
+	return <Text className={styles.faded}>{t("loading")}</Text>;
 }
 
 /** A failure in the pane's words, with Retry where reading again may help (`onRetry`). */
@@ -90,20 +95,21 @@ export function Failure({
 }
 
 /**
- * `hold`'s files drawn by `children`; loading as the panes draw it, unavailable (no Use on the machine) in the host's
+ * `hold`'s files drawn by `children`; loading as `loading` (left out: the panes' line), unavailable (no Use on the machine) in the host's
  * words, else as the page says it, and a failure in its words.
  */
 export function HeldPart<const R extends Read<typeof Files>>({
 	hold,
+	loading = <Loading />,
 	children,
 }: {
 	readonly hold: Hold<typeof Files, R>;
+	readonly loading?: ReactNode;
 	readonly children: (held: Held<typeof Files, R>) => ReactNode;
 }) {
-	const { t } = useMessages(messages);
 	switch (hold.kind) {
 		case "loading":
-			return <Text className={styles.faded}>{t("loading")}</Text>;
+			return loading;
 		case "unavailable":
 			return (
 				<div data-files-refused="">

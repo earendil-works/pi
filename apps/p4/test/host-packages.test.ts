@@ -1,22 +1,27 @@
 // The page's host packages beyond React and Elanor (`KINDS.web` in `src/app.ts`, handed out by `src/web/page.tsx`):
-// React DOM (with its client), Marked, Elanor's Markdown and the six Base UI parts Elanor is built on. Base UI resolves from p4
-// to Elanor's own copy, so the page hands out one instance, the one Elanor's components hold their React contexts in.
-// The packages probe (`test/plugins/packages-probe/`, a web facet with no packages of its own), built as p4 builds a
-// web facet, leaves every package it imports to the page. In a browser it loads only while the page hands each out: it
-// renders each, its React DOM is `/v1/web`'s, its Base UI collapsible is Elanor's and opens inside Elanor's root, its
-// accordion and popover open, and the icons `/v1/web` added for Max roam draw. That case runs once, at the desktop's
-// width in light: what it tests is which module instance a facet gets, and it draws nothing of its own; it is skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// React DOM (with its client), Marked, Elanor's Markdown and the six Base UI parts Elanor is built on. Base UI resolves
+// from p4 to Elanor's own copy, so the page hands out one instance, the one Elanor's components hold their React
+// contexts in. The packages probe (`test/plugins/packages-probe/`, a web facet with no packages of its own), built as
+// p4 builds a web facet, leaves every package it imports to the page. In a browser it loads only while the page hands
+// each out: it renders each, its React DOM is `/v1/web`'s, its Base UI collapsible is Elanor's and opens inside
+// Elanor's root, its accordion and popover open, and the icons `/v1/web` added for Max roam draw. That case runs once,
+// at the desktop's width in light: what it tests is which module instance a facet gets, and it draws nothing of its
+// own; it is skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. The page kit (`/v1/web/kit`) is the page's only:
+// a server or a worker facet importing it is refused, as one importing `/v1/web` is.
 
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildFacet, discoverPlugins } from "@earendil-works/chord/plugins";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
 import { API, KINDS } from "../src/app.ts";
+import { PLUGIN_API } from "../src/install.ts";
 import { eventually } from "./until.ts";
 
 /** The `package.json` that `specifier` resolves to from `from` (a file URL), as a real path. */
@@ -37,6 +42,7 @@ const IMPORTED = [
 	"@earendil-works/elanor-react",
 	"@earendil-works/p4/v1",
 	"@earendil-works/p4/v1/web",
+	"@earendil-works/p4/v1/web/kit",
 	"marked",
 	"react-dom",
 	"react-dom/client",
@@ -67,6 +73,31 @@ describe("the page's host packages", () => {
 		if (built.kind === "failed") assert.fail(`the probe does not build:\n${built.errors.join("\n")}`);
 		const required = [...built.source.matchAll(/require\("([^"]+)"\)/g)].map(([, specifier]) => specifier);
 		assert.deepEqual(required.sort(), IMPORTED, "each package the probe imports is left to the page");
+	});
+
+	it("the page kit is the page's: a server or worker facet importing it is refused, as `/v1/web` is", async (t) => {
+		const root = await mkdtemp(join(tmpdir(), "p4-kit-"));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		await mkdir(join(root, "kit-reader"));
+		const reads = 'import { PageRoot } from "@earendil-works/p4/v1/web/kit";\nexport default PageRoot;\n';
+		for (const kind of ["server", "worker"] as const) await writeFile(join(root, "kit-reader", `${kind}.ts`), reads);
+		const { plugins } = await discoverPlugins(
+			[{ path: root, required: true }],
+			{ kinds: Object.keys(KINDS) },
+			context,
+		);
+		const reader = plugins.find((plugin) => plugin.name === "kit-reader")!;
+		for (const kind of ["server", "worker"] as const) {
+			const built = await buildFacet(
+				reader,
+				kind,
+				{ hostPackages: KINDS[kind].hostPackages, platform: "node", api: PLUGIN_API },
+				context,
+			);
+			assert.equal(built.kind, "failed", kind);
+			if (built.kind === "failed")
+				assert.match(built.errors.join("\n"), new RegExp(`v1/web/kit": not available to ${kind} facets`), kind);
+		}
 	});
 
 	it(
@@ -121,7 +152,7 @@ describe("the page's host packages", () => {
 					"merged",
 					"Elanor's useRender renders the element given, with the props its mergeProps merged",
 				);
-				assert.equal(await browser.evaluate(`document.querySelectorAll("[data-icons] svg[data-icon]").length`), 19);
+				assert.equal(await browser.evaluate(`document.querySelectorAll("[data-icons] svg[data-icon]").length`), 18);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

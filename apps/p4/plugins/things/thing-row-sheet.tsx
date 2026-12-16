@@ -1,15 +1,7 @@
-// A thing row's sheet on a place's Settings face (target §20; the one rule for every row, groups mock 10, 11, 15): the
-// row's ⋯ opens it (its tap opens the thing's Settings face), shown only where the sheet holds an action for the
-// reader (`row-actions.ts`, the rule its rows are drawn by). Open is a separate action for content, also used in a
-// session's Things list.
-// - A thing living here: Open, Rename (its name in place, Rename's tick), Move… and Delete (Move's tick, behind a
-//   question); a fixed thing (This device, the vault) no Move or Delete, its line saying why.
-// - A thing from above: Open, Override here (an override kind `makes` offers the reader here: the add sheet on its form,
-//   starting from this one; none where it can't be made, as session defaults in a session),
-//   Hide here (Hide's tick: hidden here and below; it stays where it lives; for an override kind none of the kind
-//   from above applies here and below, its note in the kind's words: `thingPage`'s `hiddenLine`).
+// A thing row's sheet on a place's Settings face (target §20): the row's ⋯ opens it, its tap the thing's Settings face.
+// The ⋯ shows only where the sheet holds an action for the reader (`row-actions.ts`, the rule its rows are drawn by).
 
-import type { KindName, ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ConfigLayer, KeptFrom, KindName, ManagedRow, MessageData, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -20,18 +12,16 @@ import {
 	MoveUpIcon,
 	RowList,
 	RowSheet,
-	ThingPages,
 	useAction,
 	useKindIcon,
 	useMessages,
 	useMessageText,
 	useNames,
-	useOpenThing,
 	useRegistry,
 	useWorkspace,
 	VisibilityOffIcon,
-	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
+import { ThingPages, useOpenThing, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
@@ -82,17 +72,22 @@ export function ThingRowSheet({
 	const fixedLine = useFixedLine(workspace);
 	const text = useMessageText();
 	const hiddenLine = pageOfKind?.hiddenLine === undefined ? t("hiddenOverride") : text(pageOfKind.hiddenLine);
-	const note = here
-		? row.fixed
-			? fixedLine?.line
-			: move === undefined
-				? undefined
-				: t("deleteNote")
-		: hide === undefined
-			? undefined
-			: overrides
-				? hiddenLine
-				: t("hideNote", from);
+	const note =
+		row.blocked !== null
+			? text(blockedLine(row.blocked))
+			: here
+				? row.fixed
+					? fixedLine?.line
+					: row.kept !== null
+						? text(keptLine(row.kept))
+						: move === undefined
+							? undefined
+							: t("deleteNote")
+				: hide === undefined
+					? undefined
+					: overrides
+						? hiddenLine
+						: t("hideNote", from);
 	return (
 		<RowSheet
 			data={{ "data-things-thing-sheet": row.thing }}
@@ -237,6 +232,51 @@ export function useFixedLine(workspace: WorkspaceId): { readonly kind: KindName;
 	const line = pages.get(info.kind)?.value.fixedLine;
 	return { kind: info.kind, line: line === undefined ? t("fixedLine") : text(line) };
 }
+
+/**
+ * Why a kept thing has no Move or Delete (target §8, "Kept things"): where it is set, by the layer of its file's entry,
+ * and to edit the file. The row sheet's note and the thing's Settings face both say it so.
+ */
+export function keptLine(kept: KeptFrom): MessageData {
+	return page.message(KEPT_LINE[kept.layer], kept.file);
+}
+
+/** Why device policy holds a row's thing back (a list row's `blocked`). */
+export type RowBlock = NonNullable<ManagedRow["blocked"]>;
+
+/**
+ * Why device policy holds a thing back (target §4, "Device policy"), as a manager's row and its Settings face say it:
+ * not allowed by a layer, being checked or applied, a lock that can't be applied or that keeps another thing, or its
+ * plugin missing.
+ */
+export function blockedLine(block: RowBlock): MessageData {
+	const by = block.by ?? "";
+	switch (block.reason) {
+		case "noMake":
+		case "notListed":
+		case "notAllowed":
+		case "invalid":
+			return page.message("blockedByPolicy", by);
+		case "checking":
+			return page.message("blockedChecking");
+		case "applying":
+			return page.message("blockedApplying");
+		case "unapplied":
+			return page.message("blockedUnapplied", by);
+		case "locked":
+			return page.message("blockedNotAppliedHere");
+		case "unregistered":
+		case "gone":
+			return page.message("notAvailable");
+	}
+}
+
+/** A kept thing's line, by its layer. */
+const KEPT_LINE = {
+	admin: "keptAdmin",
+	organization: "keptOrganization",
+	pi: "keptPi",
+} as const satisfies Readonly<Record<ConfigLayer, string>>;
 
 /** A hold reading no member. */
 const NO_READ = [] as const;

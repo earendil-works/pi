@@ -1,13 +1,9 @@
-// `AgentConversation` served on a session's worker (target §9, "Reaching the worker"): one conversation as the people
-// let in on the session's agent thing see it, admitted from their answer on it (`admitBySessionAccess`). Behind it, one
-// local object per conversation (`Followed`) follows Durable's view once, however many people read it, across the
-// harnesses the worker opens (Chord's `self.follow(over, attach)`: a reload of the harness plugin replaces the harness
-// and the view continues), and maps it once to images as references (`image-references.ts`). Every holder reads (each
-// of the agent thing's ticks gives Read), so every holder shares that one follow. A send is a person's, recorded as the
-// input's author from the call's caller (target §6, "Who sent an input"), steering a run under way or queued until it
-// ends as its sender chose (`whenBusy`); a queued one is taken back only by its sender
-// (`withdraw`, Durable's abort of a queued submission), never by a Stop holder: a Stop withdraws everyone's at once,
-// this one message alone is its sender's. The transcript plugin draws it on the page.
+// `AgentConversation` served on a session's worker (target §9): one conversation, admitted by its agent thing.
+// One local object per conversation follows Durable's view once, however many people read it (every holder reads),
+// across the harnesses the worker opens (a reload of the harness plugin replaces the harness and the view continues),
+// and maps it once to images as references. A send's author is the call's caller. A queued send is taken back only by
+// its sender, never by a Stop holder: a Stop withdraws every person's typed message at once, each kept for its sender
+// (`returned`, `take`), this one message alone is its sender's. A compaction asked by hand is `hand-compaction.ts`'s.
 import {
 	type Context,
 	type FacetHost,
@@ -16,6 +12,7 @@ import {
 	type P4Principal,
 	unknown,
 	until,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import {
 	ConversationKey,
@@ -30,19 +27,24 @@ import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/h
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
 import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type SendPart } from "./contract.ts";
+import { compactByHand } from "./hand-compaction.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
-import { stopConversation } from "./stop.ts";
+import { observeReturns, type ReturnRow, ReturnsDoc, stopConversation } from "./stop.ts";
+
+/** One of a person's rows of `ReturnsDoc` as `AgentConversation.returned` gives it: without the person. */
+type Returned = Omit<ReturnRow, "person">;
 
 /**
  * One conversation's view, followed once for every reader of it: `raw` as Durable gives it (`null` for a key that is
- * no conversation of the session), `view` with images as references.
+ * no conversation of the session), `view` with images as references, and `returns`, its `ReturnsDoc` while followed
+ * (`null` for a key that is no conversation).
  */
 export const Followed = sessionsPlugin.local("followed-conversation", {
-	version: 1,
+	version: 2,
 	params: { conversation: ConversationKey },
-	members: { raw: unknown(), view: unknown() },
+	members: { raw: unknown(), view: unknown(), returns: whileFollowed(unknown()) },
 });
 
 /** Serves `AgentConversation` on `host`, and the one follow per conversation behind it. */
@@ -60,11 +62,15 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 		const mapped = viewMapper();
 		// Cast: `raw` is Durable's view, `unknown` on this local contract.
 		const view = self.derive([raw], ([value]) => (value === null ? null : mapped(value as ConversationView)));
-		return { raw, view };
+		const returns = self.follow(harness, async (open: OpenHarness, observer, ctx) => {
+			if ((await open.durable.conversation(id, ctx)) === undefined) return { value: null, detach: () => {} };
+			return observeReturns(open, id, observer, ctx);
+		});
+		return { raw, view, returns };
 	});
 	host.serve(
 		AgentConversation,
-		({ conversation }, _principal, _admitted, self) => {
+		({ conversation }, principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const id = conversationId(conversation);
 			// The harness may still be opening when a call comes (a worker just started): the call waits for it as long as
@@ -77,11 +83,26 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 				return { harness: value!, conversation: found };
 			};
 			// Every holder reads: each of the agent thing's ticks gives Read (target §3: an editing tick gives the reading
-			// one), and a caller with none is refused. A tick added to the agent thing must give Read too (as Stop does;
-			// so must ERNDL-1266's archive tick, at Stop's level), or its holders would follow a view they may not read.
+			// one), and a caller with none is refused. A tick added to the agent thing must give Read too (as Stop and
+			// Archive do), or its holders would follow a view they may not read.
 			const followed = self.get(Followed, { conversation });
+			// One object per person (the host's principal key): the person's own rows of the conversation's returns.
+			const person = principal?.kind === "person" ? principal.person : undefined;
 			return {
 				view: () => followed.view,
+				returned: () => {
+					let shown: Returned[] = [];
+					return self.derive([followed.returns], ([value]) => {
+						// Cast: `returns` is the `ReturnsDoc`'s value, `unknown` on the local contract.
+						const rows = (value as { readonly items: readonly ReturnRow[] } | null)?.items ?? [];
+						const mine = person === undefined ? [] : rows.filter((row) => row.person === person);
+						// Another person's rows changing changes not this one's: the same value, nothing sent.
+						if (mine.length === shown.length && mine.every((row, at) => row.item === shown[at]!.item))
+							return shown;
+						shown = mine.map(({ item, said, mentions }) => ({ item, said, mentions }));
+						return shown;
+					});
+				},
 				entries: async (query: EntriesQuery, ctx: Context) => entriesOf((await open(ctx)).conversation, query, ctx),
 				image: async (ref: ImageRef, ctx: Context) => {
 					const { conversation: found } = await open(ctx);
@@ -123,7 +144,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					return null;
 				},
 				// Only its sender: the queued input's author is the caller (by person, so any of their sign-ins). Read from
-				// the followed view, which the page offered it from: an input placed or withdrawn since is no longer in it
+				// the followed view, which the page offered it from: an input placed or withdrawn since is not in it
 				// (`gone`), and one placed between that read and the abort is Durable's `already_placed`.
 				withdraw: async ({ item }, ctx) => {
 					const caller = authorOf(ctx.principal);
@@ -137,9 +158,28 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const result = await found.durable.abortSubmission(queued.id, ctx, id);
 					return result === "aborted" ? "withdrawn" : "gone";
 				},
+				// Takes one back for the caller: true for the one take that removed it (two composers, two devices: one gets
+				// it), false when it is gone already or another person's.
+				take: async ({ item }, ctx) => {
+					const caller = authorOf(ctx.principal);
+					const { harness: found } = await open(ctx);
+					return found.durable.commit(async (tx) => {
+						const kept = (await tx.doc(ReturnsDoc, id)).items;
+						const at = kept.findIndex((each) => each.item === item && each.person === caller.person);
+						if (at < 0) return false;
+						kept.splice(at, 1);
+						return true;
+					}, ctx);
+				},
 				// A person's Stop, counted: its subagents' reporters report each stop once.
 				abort: async (ctx) => {
 					await stopConversation((await open(ctx)).harness, conversation, ctx);
+					return null;
+				},
+				// Answered once the compaction ended; refused when it made no summary (nothing to cut, or a failure).
+				compact: async ({ instructions }, ctx) => {
+					const { harness: found, conversation: opened } = await open(ctx);
+					await compactByHand(found, opened, ctx, instructions);
 					return null;
 				},
 			};

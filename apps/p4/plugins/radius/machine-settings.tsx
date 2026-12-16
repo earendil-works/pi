@@ -1,11 +1,7 @@
-// The Radius machine's Settings face: its status line under its name (Ready or Unavailable, the keeper's, plain: anyone
-// let in reads it), and its Settings part for Edit: the last connection problem and its details while the status isn't
-// Ready, then as rows the machine's Radius id and, for an owner, its state at Radius as the sync last listed it, live
-// (online, offline, last seen, or no longer listed; why the listing failed, when it did) and "Remove from Radius"
-// (asked first in the one confirm: Radius forgets the machine and disconnects its agent; with the sync on, this thing
-// goes too), never where the part is read only (shown from above). A person below Editor sees none of it. Then, for
-// everyone, what other plugins add to every machine's Settings (`MachineSettingsExtras`). One column, desktop and
-// phone alike.
+// The Radius machine's Settings face: its status line under its name and its Settings part for Edit.
+// The status line is plain: anyone let in reads it; a person below Editor sees none of the part. "Remove from Radius"
+// is never shown where the part is read only.
+// One column, desktop and phone alike.
 
 import { InlineCode, Text } from "@earendil-works/elanor-react";
 import { formatTime } from "@earendil-works/p4/v1";
@@ -25,7 +21,6 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { MachineSettingsExtras } from "@earendil-works/p4/v1/web/environments";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import type { Listing, RadiusMachine, RadiusMachineRow } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -146,7 +141,7 @@ function Listed({
 				{readOnly || listed === "gone" ? null : (
 					<ActionRow
 						danger
-						data={{ ...PANE_OPENS, "data-radius-remove": "" }}
+						data={{ "data-radius-remove": "" }}
 						label={t("remove")}
 						onChoose={() => setConfirming(true)}
 					/>

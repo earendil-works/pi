@@ -1,6 +1,5 @@
-// A pi-env connection's byte stream through the server's relay (`relay.ts`), for the server's own connections and a
-// worker's alike: it connects to the relay's socket, writes `<ticket> <token>\n`, waits for `ok` (or `error <key>`,
-// which fails the start with that key), then passes bytes. Imports only Node and types, so both facets use it.
+// A pi-env connection's byte stream through the server's relay, for the server's own connections and a worker's alike.
+// Imports only Node and types, so both facets use it.
 
 import { connect } from "node:net";
 import type { Transport, TransportEvents } from "@earendil-works/p4/v1/worker";

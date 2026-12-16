@@ -27,7 +27,10 @@ export const messages = radiusPlugin.messages({
 			"Radius models, tools, machines and remote access stop until you sign in again. Model providers with their own sign-in keep working.",
 		signOutConfirm: "Sign out",
 		setupTitle: "Radius",
-		setupWhy: "Open this Pi from anywhere, with Radius models, your machines and backups.",
+		setupConnect: "Connect your Radius account",
+		setupAnywhere: "Link this Pi and open it from anywhere",
+		setupModels: "Use your Radius subscription and model providers",
+		setupMachines: "Reach your machines and backups",
 		notNow: "Not now",
 		laterSignInLine: "Not signed in to Radius.",
 		laterRemoteLine: "Remote access is off.",
@@ -62,6 +65,8 @@ export const messages = radiusPlugin.messages({
 		modelsSignedIn: "Signed in through Global → Radius",
 		modelsSignedOut: "Global → Radius needs a sign-in",
 		modelsSignIn: "Radius models use this Pi's sign-in: sign in under Global → Radius.",
+		/** Radius's models in Pi while pi-ai's Radius provider can't be read. */
+		modelsUnlisted: "Radius's models can't be listed right now.",
 		toolsSwitch: "Add Radius tools to Pi",
 		toolsHint:
 			"An MCP server named radius shows in Pi while this Pi is signed in to Radius, so agents can use Radius's tools. Deleting it in Pi turns this off. Turning this off deletes it.",
@@ -124,8 +129,6 @@ export const messages = radiusPlugin.messages({
 		remoteRateLimited: "This Pi tried to reach Radius too often. It tries again in a minute.",
 		remoteLost: "This Pi lost its connection to Radius. It tries again.",
 		remoteSignIn: "Radius",
-		remoteSigningIn: "Signing in…",
-		remoteSignInFailed: "Radius couldn't sign you in to this Pi. Reload to try again.",
 		// This device's port forwards, carried on the link.
 		forwardsSignedOut:
 			"This Pi isn't signed in to Radius, so it can't forward ports. An owner signs it in at Settings → Radius.",

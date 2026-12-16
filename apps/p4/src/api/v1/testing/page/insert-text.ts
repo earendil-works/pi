@@ -1,12 +1,9 @@
-// Text written into an editable element on a page stand-in as a browser writes an input method's commit or a dictation
-// (DevTools' `Input.insertText`, the browser driver's `type`): one `beforeinput` and one `input` of type `insertText`
-// carrying the whole text, no key events. Testing Library's `user.keyboard` types a key at a time, which an editor reads
-// differently: a list answering a prefix of the text (`@Le`) makes a chip at the next space. Where the editor lets the
-// input through (a caret in its text) the text goes into the DOM at the selection, as the browser puts it there; where it
-// takes the input itself (`preventDefault`, a caret beside a chip) it does not. It writes at the caret a click put in
-// the element (`await page.user.click(field)` first): unlike the browser driver's `type` it doesn't click, and with no
-// caret in the element it throws before anything happens (a browser's input method writes where the caret is: text
-// typed at a caret elsewhere would land in another element while this one got the events).
+// Text written into an editable element on a page stand-in as a browser writes an input method's commit or a dictation.
+// One `beforeinput` and one `input` of type `insertText` carry the whole text, no key events: Testing Library's
+// `user.keyboard` types a key at a time, which an editor reads differently (a list answering a prefix like `@Le` makes
+// a chip at the next space). It doesn't click: it writes at the caret a click put in the element, and with none there
+// it throws before anything happens (a browser's input method writes where the caret is: text typed at a caret
+// elsewhere would land in another element while this one got the events).
 
 /**
  * Writes `text` at the caret in `element` (a click put it there) in one input, as a browser's `Input.insertText` does;

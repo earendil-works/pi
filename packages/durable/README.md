@@ -77,7 +77,7 @@ What happened:
 
 Every async call takes a Chord `Context`, which carries cancellation and its current `TelemetrySpan`. `BACKGROUND_CONTEXT` never cancels and uses a NOOP span. The Harness owns the root adapter; adapters are never stored in a `Context`. Cancelling a wait only cancels that wait, never the work.
 
-`HarnessOptions.identity` sets how model requests identify the app to providers (a pi-ai `ClientIdentity`), merged over `DEFAULT_HARNESS_IDENTITY` (`{ attribution: PI_ATTRIBUTION }`: OpenRouter, NVIDIA NIM, and OpenCode attribution headers name pi). It applies to generation, compaction, hooks, and tools, over the identity the host's `Models` was created with. Pass your app's attribution, for example `{ attribution: { name: "my-app", url: "https://my-app.example" } }`, or `{ attribution: null }` to send none.
+`HarnessOptions.identity` sets how model requests identify the app to providers (a pi-ai `ClientIdentity`), merged over `DEFAULT_HARNESS_IDENTITY` (`{ attribution: PI_ATTRIBUTION, client: "pi-durable" }`: OpenRouter, NVIDIA NIM, and OpenCode attribution headers name pi). It applies to generation, compaction, hooks, and tools, over the identity the host's `Models` was created with. Pass your app's attribution, for example `{ attribution: { name: "my-app", url: "https://my-app.example" } }`, or `{ attribution: null }` to send none.
 
 `HarnessOptions.telemetry` accepts a host-owned `TelemetryContext` from `@earendil-works/pi-telemetry`, with optional `propagation` and `metrics` capabilities; omitted, it is a no-op. `DURABLE_TELEMETRY_SCHEMA`, exported from the package root, documents its typed spans, events, and metrics. Attributes contain IDs and control metadata, never messages, arguments, or results; IDs point to the transcript.
 
@@ -470,7 +470,7 @@ import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 registry.install(createCodemodeExtension({ sandbox: new CodemodeSandbox({ memoryLimitBytes: 256 * 1024 * 1024 }) }));
 ```
 
-The extension also adds a `codemode` prompt section listing the namespaces of the tools scripts can call, one line each, and the names of the other tools the model is not offered. For the tools the model is offered it says only what scripts get from those that do not resolve to their text (`` `tools.bash()` to `{ output, exitCode, ... }` ``), which their declarations do not tell. Scripts look up APIs with `api(...)` (pi-codemode's `discover()`): a namespace's signatures, or an index of its tool names when it is large; tools by name, with their whole description; or a search, `{ query, namespace? }`. Answers are journaled like any global's, so a resumed script sees what the first run saw. `searchTools()`, `describeTool()`, and `describeNamespace()` still answer for scripts written against them. `inlineBudget` (estimated tokens, default 0) adds tool declarations to the section as far as it allows. Group tools into namespaces by declaring one on the extension that brings them, `namespace: { name, description, instructions? }`, for example one extension per MCP server: the section lists every selected extension's namespace with its one-line description (also before it has tools), and `api()` shows its instructions with its tools. A tool may declare its own `namespace` instead, so one extension can group its tools in several namespaces (one per MCP server); such a namespace is listed only while one of its tools is there, so the section changes as its tools come and go. Write a tool's description so its first sentence stands alone (indexes and search results show only that), put the contract (formats, ids, units, paging) in the parameter and output field descriptions, which every signature shows, and word errors so they say the fix. The result reads like the coding agent's: a header, the script's output, and on failure the calls already made; text past `max_output_tokens` is cut, with the full text in a temp file. Its `details.calls` list the script's tool calls in order (name, arguments cut for display, status, duration, error), each with its `subject` whole where the tool declares `subject()` (a script's `write` keeps the `{ path }` it wrote), so a UI can show what the script made after the run ended. Scripts also get `models.*`: the model catalog, `models.classify()`, and `models.generateImages()`, which run as nested calls of internal tools (`models: false` turns them off). On Cloudflare, pass a `RemoteCodemodeSandbox` instead. Closing the sandbox while a script runs (for example when shutting down) is not an outcome: the script resumes with the next process's sandbox. A failed nested call rejects in the script with its error text, unless the tool declares a schema and returned its own value with the error: `tools.bash` resolves with `{ output, exitCode, ... }` also for a nonzero exit, so scripts check `exitCode`. `store(key, value)` and `load(key)` keep JSON values per conversation; a fork sees them as they were at its entry.
+The extension also adds a `codemode` prompt section listing the namespaces of the tools scripts can call, one line each, and the names of the other tools the model is not offered. For the tools the model is offered it says only what scripts get from those that do not resolve to their text (`` `tools.bash()` to `{ output, exitCode, ... }` ``), which their declarations do not tell. Scripts look up APIs with `api(...)` (pi-codemode's `discover()`): a namespace's signatures, or an index of its tool names when it is large; tools by name, with their whole description; or a search, `{ query, namespace? }`. Answers are journaled like any global's, so a resumed script sees what the first run saw. `searchTools()`, `describeTool()`, and `describeNamespace()` still answer for scripts written against them. `inlineBudget` (estimated tokens, default 0) adds tool declarations to the section as far as it allows. Group tools into namespaces by declaring one on the extension that brings them, `namespace: { name, description, instructions? }`, for example one extension per MCP server: the section lists every selected extension's namespace with its one-line description (also before it has tools), and `api()` shows its instructions with its tools. A tool may declare its own `namespace` instead, so one extension can group its tools in several namespaces (one per MCP server); such a namespace is listed only while one of its tools is there, so the section changes as its tools come and go. Write a tool's description so its first sentence stands alone (indexes and search results show only that), put the contract (formats, ids, units, paging) in the parameter and output field descriptions, which every signature shows, and word errors so they say the fix. The result reads like the coding agent's: a header, the script's output, and on failure the calls already made; text past `max_output_tokens` is cut, with the full text in a temp file. Its `details.calls` list the script's tool calls in order (name, arguments cut for display, status, duration, error), each with its `subject` whole where the tool declares `subject()` (a script's `write` keeps the `{ path }` it wrote), so a UI can show what the script made after the run ended. Scripts also get `models.*`: the model catalog, `models.classify()`, and `models.generateImages()`, which run as nested calls of internal tools (`models: false` turns them off). On Cloudflare, pass a `RemoteCodemodeSandbox` instead. Closing the sandbox while a script runs (for example when shutting down) is not an outcome: the script resumes with the next process's sandbox. A failed nested call rejects in the script with its error text, unless the tool declares a schema and returned its own value with the error: `tools.bash` resolves with `{ output, exitCode, ... }` also for a nonzero exit, so scripts check `exitCode`. `store(key, value)` and `load(key)` keep JSON values per conversation; a fork sees them as they were at its entry. The model calls tools the section names directly at times: such a call, of a tool only scripts reach, fails saying to call it from a script, as `` `await tools.<name>(args)` ``, where the bare "Tool X is not available" left the model guessing.
 
 Tools that arrive while a script runs, such as those of an MCP server that is still connecting: mark the namespace `pending: true`, declared on its extension (`namespace`, or `namespaces` for several) before it has tools. Its tools are named `<namespace>__<tool>`. While none of them are there, the section lists the namespace as connecting. A script may call `tools.<namespace>__<tool>` (or `tools.<namespace>.<tool>`, spelled in any case) already: the nested call (`executeTool()` with `namespace`) resolves the name among the namespace's tools, waits until the tool is installed, at most a minute, and then runs under the tool's name; every registry change looks again. Once no declaration marks the namespace pending, a call to a tool it did not bring fails as unavailable, saying which tools the namespace has; one still pending after the minute fails saying it is still connecting. So the extension drops `pending` when the server's tools are listed or its connection failed. `api()` answers from the tools as they were when the script started, and says how to reach a connecting namespace's tools.
 
@@ -627,7 +627,7 @@ render(await transcript.fillGap(gap, context)); // the next page of a gap item
 const resumed = await root.watch(context, transcript.resume);
 ```
 
-Entries never change once committed, so a merge only adds; one that adds nothing returns the same `items` array. See `test/examples/31-transcript.ts`.
+Entries never change once committed, so a merge only adds; one that adds nothing returns the same `items` array, and an item that stays (an entry, the `earlier` marker, a gap whose bounds stay) keeps its object, so a UI may key a gap's state by its item. An empty window at or before `newest`, such as an older value, changes nothing. See `test/examples/31-transcript.ts`.
 
 Watches are Chord's `WatchHandle` (exported by `@earendil-works/chord/watch`; Durable re-exports it). The listener gets one `WatchCall` per call, tagged by `kind`, and the newest commit's context: `{ kind: "value", value, ops, retired }`. Chord's watches also have `{ kind: "failed", error }` calls for failures a source recovers from; Durable's failures are final, so a Durable watch never sends one and ends instead. A watch ends once, and `closed` (or `stop()`) gives a `WatchEnd` tagged by `kind`: `stopped`, `aborted` (its acquisition context was aborted), `ended` (the Harness closed, or a task document's task ended), `listener_error`, or `failed` (the Harness failed). An ended watch keeps its last value and no longer references the Harness.
 
@@ -785,7 +785,7 @@ const Guard = defineExtension({
 });
 ```
 
-- **Generation:** `beforeRequest` (replace the messages of one request), `beforeProviderRequest` (replace the provider request body of one request, e.g. to set a provider-specific field), `afterResponse`, `onYield` (continue the run with another user message, or tasks that decide whether the answer stands), `afterTools` (runs once a round's tools are done; may return tasks to run before the round ends), and `afterRun` (tasks to run before the run ends). Tasks are built with `hookTask()` (below).
+- **Generation:** `beforeRequest` (replace the messages of one request), `beforeProviderRequest` (replace the provider request body of one request, e.g. to set a provider-specific field), `afterResponse`, `onYield` (continue the run with another user message, or tasks that decide whether the answer stands), `afterTools` (runs once a round's tools are done; may return tasks to run before the round ends), `afterRun` (tasks to run before the run ends), and `onRunEnd` (observe every run's end, [below](#seeing-every-run-end)). Tasks are built with `hookTask()` (below).
 - **Tools:** `beforeTool` (block, rewrite arguments, or make the call wait, below) and `afterTool` (replace the result). `afterTool` sees every result a tool task writes, also the error results the Harness writes itself (unavailable, invalid, blocked, interrupted, restart limit, aborted), told apart by their diagnostic code; past `settings.restartLimit` it no longer runs. On an abort it runs inside the abort handler, so a slow hook delays `abort()`.
 
 To limit a hook to some conversations, select its extension only there, for example with `configure({ extensions: { add: [Guard] } })`.
@@ -882,6 +882,31 @@ const Reviewer = defineExtension({
 - **`afterTools` tasks run before the round ends.** One that completes with `{ terminate: true }` ends the run, as a round whose calls all asked to terminate; one that wants the agent to change course submits a steer in its terminal commit. Any other result than `null` or an `AfterToolsDecision` is reported and ignored.
 - **Parking:** these tasks may sleep on a signal, for example a person's answer, so the Session holds no process while it waits.
 
+### Seeing every run end
+
+An `onRunEnd` hook observes each run's end, however it ended: answered, ended by a `terminate` round, failed with any `runFailure` reason, aborted, or reset. It suits state a host keeps in memory per run, such as a status line or a timer that should stop when the run does:
+
+```typescript
+const Status = defineExtension({
+	name: "status",
+	hooks: [
+		hook(GenerationTask, {
+			onRunEnd: (end, api) => {
+				// end.kind: "answered" (reason "answer" or "terminate", `answer`, `cut` when its after-answer tasks were stopped)
+				// or "unanswered" (reason and detail as in `pi.live.runFailure`)
+				statusLine.set(api.conversationId, end.kind === "answered" ? "done" : `stopped: ${end.reason}`);
+			},
+		}),
+	],
+});
+```
+
+- **Once, after the end is committed:** the commit that ends a run is the only one that reports it. The hook is called one microtask after that commit is published, before the waits that commit resolves continue and before the conversation's next run asks any hook, so the end of one run always comes before the start of the next, also when the next run started in the same commit. When `afterRun` holds the run, `Submission.wait()` already resolved at the answer, before the run's end.
+- **What it gets:** `end.taskId` (the generation that ended it, unique per end), and `end.first` and `end.last`, which bound the run's history for `api.entries({ minEntryId: first, maxEntryId: last })`. `api` reads committed state only; the hook has no task, no memos, and cannot change anything.
+- **Never awaited:** a slow hook delays nothing, and its context aborts when the Harness closes. A throw or rejection is reported through `onReport` against the hook's extension, except a rejection after that abort.
+- **Not on continuations:** an `onYield` continuation, the next request after a tool round, and a handoff are the same run; a reset or a write while idle ends no run.
+- **Not redelivered:** the process that commits the end calls the hook, or none does: a crash right after the end loses the call, and a reopened Harness never makes it. A run a crash or close cut off ends in the next process, which calls it then. Work that must not be lost goes into a task (`afterRun`), and `pi.live.runFailure` keeps why the newest run failed.
+
 ## More Conversations and Forks
 
 ```typescript
@@ -893,7 +918,7 @@ A fork sees its parent's entries up to `entryId` and continues independently. It
 
 ## Abort and Subagents
 
-`await root.abort(context)` stops a conversation: queued inputs are withdrawn (queued writes stay), every task of its current work is aborted, and the call resolves once the conversation is idle.
+`await root.abort(context)` stops a conversation: queued inputs are withdrawn (queued writes stay, and so do inputs submitted with `onAbort: "keep"`), every task of its current work is aborted, and the call resolves once the conversation is idle, with the inputs it withdrew (`ConversationAbortResult`, `{ withdrawn }`, each its `pi.inbox` item with its conversation). They are decided in the commit that marks the run, so a host can hand each back to its sender without missing one that arrived while it prepared the abort.
 
 A conversation can be **owned** by a task. A subagent tool creates its child inside `api.commit()` with `ownership: { kind: "task", taskId: api.taskId }`, then drives it through `api.conversation(id)`:
 
@@ -1029,6 +1054,13 @@ Each conversation keeps token and cost totals in `docs["pi.usage"]`: per `provid
 const usage = await harness.usage(context); // { models: { "openai/gpt-6-sol": Usage }, tools: {...} }
 ```
 
+A host adds spend that is no entry, such as a prompt cache refresh it sends itself, with `recordUsage(tx, conversationId,
+bucket, key, usage)` in a commit of its own: the same totals, in the same keys.
+
+```typescript
+await harness.commit((tx) => recordUsage(tx, conversationId, "models", `${provider}/${model}`, usage), context);
+```
+
 ## Storage
 
 | Backend | Import | Notes |
@@ -1151,6 +1183,7 @@ node --conditions=source --experimental-strip-types test/examples/13-chat.ts
 | [45-review-on-yield](test/examples/45-review-on-yield.ts) | An `onYield` review task whose `{ continue }` sends the agent back, and a queued user message winning over it |
 | [46-after-tools-terminate](test/examples/46-after-tools-terminate.ts) | An `afterTools` task asking a person whether to go on: a steer, then `{ terminate: true }` |
 | [47-fit-images](test/examples/47-fit-images.ts) | Images fitted to the model's limits before they are stored: an attached photo with `fitImage`, a tool's screenshot with the `fit-images` extension |
+| [48-run-ends](test/examples/48-run-ends.ts) | An `onRunEnd` hook seeing every run end: an answer, a model error, an abort, and a queued follow-up's run after the first |
 | [00](test/examples/00-conversation.ts)–[12](test/examples/12-recovery.ts) | The layers underneath: sessions, documents, forks, watches, the Harness, agent configuration, reload, extension state, tasks, recovery |
 
 Examples that call OpenAI need `OPENAI_API_KEY`; most use the faux provider otherwise.

@@ -1,13 +1,47 @@
-// The control plugin's web facet: the cards of the agents' apply and restart (`cards.tsx`), and its texts.
+// The control plugin's web facet: the cards of the agents' apply, restart, config, list, switch and plugin source tools
+// (`cards.tsx`), and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
-import { APPLY_CARD, RESTART_CARD } from "./cards.tsx";
+import {
+	APPLY_CARD,
+	CHECK_UPDATES_CARD,
+	CONFIG_CARD,
+	INSTALL_CARD,
+	LIST_CARD,
+	REMOVE_CARD,
+	RESTART_CARD,
+	RETRY_CARD,
+	SOURCES_CARD,
+	SWITCH_CARD,
+	UPDATE_CARD,
+} from "./cards.tsx";
 import { messages } from "./messages.ts";
-import { APPLY_TOOL, RESTART_TOOL } from "./tool-names.ts";
+import {
+	APPLY_TOOL,
+	CHECK_UPDATES_TOOL,
+	CONFIG_TOOL,
+	INSTALL_TOOL,
+	LIST_TOOL,
+	REMOVE_TOOL,
+	RESTART_TOOL,
+	RETRY_TOOL,
+	SOURCES_TOOL,
+	SWITCH_TOOL,
+	UPDATE_TOOL,
+} from "./tool-names.ts";
 
 export default defineFacet((_host, self) => {
 	toolCard(self, APPLY_TOOL, APPLY_CARD);
 	toolCard(self, RESTART_TOOL, RESTART_CARD);
+	toolCard(self, CONFIG_TOOL, CONFIG_CARD);
+	toolCard(self, LIST_TOOL, LIST_CARD);
+	toolCard(self, SWITCH_TOOL, SWITCH_CARD);
+	toolCard(self, SOURCES_TOOL, SOURCES_CARD);
+	toolCard(self, CHECK_UPDATES_TOOL, CHECK_UPDATES_CARD);
+	toolCard(self, INSTALL_TOOL, INSTALL_CARD);
+	toolCard(self, REMOVE_TOOL, REMOVE_CARD);
+	toolCard(self, UPDATE_TOOL, UPDATE_CARD);
+	toolCard(self, RETRY_TOOL, RETRY_CARD);
 	self.contribute(Translations, messages.translations);
 });

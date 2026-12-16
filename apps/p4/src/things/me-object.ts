@@ -1,6 +1,6 @@
-// The `Me` object: who the caller is, for themselves (target §18's `useMe`): a person's name and owner flag read live
-// from the things store (their sign-in's name, and no owner flag, while their row is gone: their sign-ins end with
-// them), a session's agent as itself. The server holds none.
+// The `Me` object: who the caller is, for themselves (target §18's `useMe`). The server holds none.
+// A person's name and owner flag are read live from the things store; while their row is gone, their sign-in's name and
+// no owner flag (their sign-ins end with them).
 
 import { constant, type FacetHost, forbidden, type P4Principal } from "@earendil-works/p4/v1";
 import { ThingsStore } from "./contract.server.ts";

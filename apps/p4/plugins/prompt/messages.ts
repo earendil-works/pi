@@ -1,12 +1,10 @@
-// The prompt plugin's texts people see: the plugin's and the kinds' titles, the ticks' labels, the Settings parts'
-// texts and the skill mention's. Imported by the kinds and the web facet.
+// The prompt plugin's texts people see.
 
 import { promptPlugin } from "./plugin.ts";
 
 /** The prompt plugin's texts, by key. */
 export const messages = promptPlugin.messages({
 	en: {
-		plugin: "Prompt",
 		kindTitle: "Instructions",
 		// What hiding the AGENTS.md files from above means at a place (`thingPage`'s `hiddenLine`).
 		agentsFilesHidden: "Disabled here: no AGENTS.md files are read here and below.",
@@ -69,6 +67,7 @@ export const messages = promptPlugin.messages({
 		templatesNew: "New sessions here offer:",
 		templatesSkipped: "Left out:",
 		templateNameUnusable: "Its name can't be typed after / (it holds a space, or is empty).",
+		templateNameCommand: (name: string) => `/${name} is the composer's own command.`,
 		argumentHint: (hint: string) => `Arguments: ${hint}`,
 	},
 });

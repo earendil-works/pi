@@ -1,14 +1,23 @@
-/* A person's initial in a soft circle (person-initial.tsx): Account's and who is in a session's. */
+/* A person's initial in a soft circle (person-initial.tsx): Account's and who is in a session's. Its placer may size it
+ * (`--person-initial-size`, `--person-initial-font`: the account's 20 px in a rail's icon column, the person's own
+ * modal route's head); a session's members keep the 32 px default. Its fill stays apart from a row's hover. */
 
 .initial {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	inline-size: var(--semantic-dimension-size-medium);
-	block-size: var(--semantic-dimension-size-medium);
+	inline-size: var(--person-initial-size, var(--semantic-dimension-size-medium));
+	block-size: var(--person-initial-size, var(--semantic-dimension-size-medium));
 	border-radius: 50%;
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	background: var(--semantic-color-background-fill-secondary);
 	color: var(--semantic-color-text-primary);
-	font: var(--semantic-typography-ui-label);
+	font: var(--person-initial-font, var(--semantic-typography-ui-label));
+}
+
+/* Large: home's welcome. */
+.initial[data-size="large"] {
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	font: var(--semantic-typography-heading-app-4);
 }

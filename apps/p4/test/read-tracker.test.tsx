@@ -17,10 +17,10 @@ import { afterEach, describe, it } from "node:test";
 import { type Contract, BACKGROUND_CONTEXT as context, defineFacet, Workspace } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { type Hold, pageHold, useHeldEach, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type Hold, pageHold, useHeld, useHeldEach, useWorkspace } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { type ReactNode, StrictMode, useEffect, useState } from "react";
-import { type AnyHeld, heldOf, resourceOf } from "../src/api/v1/web/access.ts";
+import { heldOf, RESOURCE } from "../src/api/v1/web/access.ts";
 import { namedHolder, ReadTracker } from "../src/api/v1/web/read-tracker.ts";
 
 const pi = ids.workspace("pi");
@@ -127,6 +127,12 @@ function Moving({ places }: { readonly places: readonly (typeof pi)[] }) {
 	);
 }
 
+/** Holds Team reading `info`, shows its name. */
+function TeamReader() {
+	const hold = useHeld(Workspace, { workspace: team }, INFO);
+	return <p>{hold.kind === "ready" ? hold.held.data.info.name : "-"}</p>;
+}
+
 /** A page hold keeping Pi with `info` followed for the page's life, using nothing of it (it shows its kind for the test). */
 function UnusedHold() {
 	const hold = useWorkspace(pi, INFO);
@@ -175,14 +181,14 @@ function render(page: PageStandIns, node: ReactNode): void {
 	);
 }
 
-/** Marks its unmount. */
+/** Marks its unmount; mounted again (StrictMode's replayed mount, every page stand-in's), it is mounted. */
 function Sentinel() {
-	useEffect(
-		() => () => {
+	useEffect(() => {
+		sentinel.unmounted = false;
+		return () => {
 			sentinel.unmounted = true;
-		},
-		[],
-	);
+		};
+	}, []);
 	return null;
 }
 
@@ -196,10 +202,12 @@ async function unmounted(page: PageStandIns): Promise<void> {
 describe("a hook call's tracker", () => {
 	const Type = Workspace as unknown as Contract;
 	const ref = { info: undefined, granted: undefined };
+	/** The reader's own memo (no reader subscribed: the answer is this test's). */
+	const own = { last: undefined };
 	/** A ready answer of `info` with `value`. */
 	const answer = (value: unknown) => {
-		const held = heldOf(Type, ref, undefined, INFO, "info", [value]);
-		return { kind: "ready", held, connection: "current" } as const;
+		const held = heldOf(Type, ref, undefined, INFO, "info", [value], own);
+		return { kind: "ready", held } as const;
 	};
 
 	it("keeps the shared values, can and plain; the same wrapper while the answer is, a new one when it changes", () => {
@@ -229,13 +237,25 @@ describe("a hook call's tracker", () => {
 		assert.equal(tracker.wrap([second, first])[1], both[0], "and the first, back in second place");
 	});
 
-	it("keeps a retained hold's identity when an entry before it goes (useHeldEach)", async () => {
+	it("keeps a retained hold's identity when an entry before it goes (useHeldEach), beside a second reader", async () => {
 		const page = await opened();
 		try {
-			page.render(<Moving places={[pi, team]} />);
+			// A second reader of Team's `info`, mounted with the list and subscribed before it: its `Held` is the one the
+			// read set's readers share, yet the list keeps its own.
+			page.render(
+				<>
+					<TeamReader />
+					<Moving places={[pi, team]} />
+				</>,
+			);
 			await waitFor(() => assert.equal(document.querySelector('[data-probe="moving"]')?.textContent, "Root,Team"));
 			const before = moving;
-			page.render(<Moving places={[team]} />);
+			page.render(
+				<>
+					<TeamReader />
+					<Moving places={[team]} />
+				</>,
+			);
 			await waitFor(() => assert.equal(moving.length, 1));
 			assert.equal(moving[0], before[1], "Team's state, grant and data did not change");
 		} finally {
@@ -243,11 +263,11 @@ describe("a hook call's tracker", () => {
 		}
 	});
 
-	it("files a wrapper under the shared Held's reference (useAction's resource)", () => {
+	it("carries the shared Held's Resource on its wrapper (what useAction owns its calls by)", () => {
 		const tracker = new ReadTracker({}, namedHolder("probe"));
 		const first = answer({ name: "Pi" });
 		const [wrapped] = tracker.wrap([first]);
-		assert.equal(resourceOf((wrapped as typeof first).held as AnyHeld), resourceOf(first.held));
+		assert.equal((wrapped as typeof first).held[RESOURCE], first.held[RESOURCE], "the wrapper names the held object");
 	});
 
 	it("checks nothing for a remount in one commit (an unmount and a mount before the microtask)", async () => {

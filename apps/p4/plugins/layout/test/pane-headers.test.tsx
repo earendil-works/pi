@@ -8,7 +8,7 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { type PaneId, PaneLayout, type PaneNode, parsePaneTree } from "@earendil-works/p4/v1/web/layout";
+import { applyPaneEdit, type PaneId, PaneLayout, type PaneNode, parsePaneTree } from "@earendil-works/p4/v1/web/layout";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 
@@ -30,12 +30,12 @@ function Host() {
 		title: pane,
 		closable: false,
 		header: <Filter pane={pane} />,
-		render: () => <p data-content={pane}>{pane}</p>,
+		content: <p data-content={pane}>{pane}</p>,
 	}));
 	return (
 		<PaneLayout
 			focused={focused}
-			onChange={setTree}
+			onChange={(edit) => setTree((now) => applyPaneEdit(now, edit))}
 			onClose={() => undefined}
 			onFocus={(pane) => {
 				setFocused(pane);

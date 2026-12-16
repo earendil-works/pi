@@ -1,18 +1,22 @@
-// The paths a shown conversation's answers write, read as mentions (target §18, "An answer's mentions"): the first
-// mention type with a `PathReader` reads them, rendered once per shown conversation (`path-reader.tsx`), so what it
-// holds to read (where the conversation works, its machine's files) is held once, never per path. Its `read` is asked
-// once per path while it stays the reader; the answers are kept by path in `PathMentions`, which each path's chip
-// follows for its own path alone (`useSyncExternalStore`), so an answer arriving draws one chip, never a whole answer.
-// A new `read` (the conversation moved to another folder or machine) asks every followed path again; a failed ask
-// keeps nothing, so the path's next follower asks again.
+// The paths a shown conversation's answers write and its calls act on (`ToolCard.file`), read as mentions (target §18,
+// "An answer's mentions").
+// The reader is rendered once per shown conversation, so what it holds to read is held once, never per path. Answers
+// are kept by path and each chip follows its own path alone, so an answer arriving draws one chip, never a whole
+// answer.
+// A new `read` (the conversation moved) asks every followed path again; a failed ask keeps nothing, so the next
+// follower asks again.
 
 import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import type { PathRead } from "@earendil-works/p4/v1/web/mentions";
-import { createContext } from "react";
+import { createContext, use, useCallback, useSyncExternalStore } from "react";
 
-/** What a path names: a mention's type and subject. */
-export type PathFound = { readonly type: MentionTypeName; readonly subject: JsonValue };
+/** What a path names: a mention's type and subject, and how its chip is labelled from the words that wrote it. */
+export type PathFound = {
+	readonly type: MentionTypeName;
+	readonly subject: JsonValue;
+	readonly label: (written: string) => string;
+};
 
 /** A type's reader: its name and its `read`. */
 export type Reader = { readonly type: MentionTypeName; readonly read: PathRead<JsonValue> };
@@ -70,12 +74,14 @@ export class PathMentions {
 		if (reader === undefined || this.#answers.has(path)) return;
 		this.#answers.set(path, ASKING);
 		reader.read(path).then(
-			(subject) => {
+			(named) => {
 				// An answer of a reader replaced meanwhile is not this one's.
 				if (this.#reader !== reader) return;
 				this.#answers.set(
 					path,
-					subject === undefined ? NOTHING : { kind: "found", found: { type: reader.type, subject } },
+					named === undefined
+						? NOTHING
+						: { kind: "found", found: { type: reader.type, subject: named.subject, label: named.label } },
 				);
 				this.#tell(path);
 			},
@@ -93,3 +99,19 @@ export class PathMentions {
 
 /** A shown conversation's paths; none outside a transcript (an answer's paths stay as written). */
 export const PathMentionsContext = createContext<PathMentions | undefined>(undefined);
+
+/**
+ * What `path` names in the shown conversation around the caller (`PathMentionsContext`), followed: `undefined` while it
+ * is read, where it names nothing, and outside a transcript.
+ */
+export function usePathFound(path: string): PathFound | undefined {
+	const paths = use(PathMentionsContext);
+	const follow = useCallback(
+		(changed: () => void) => (paths === undefined ? NOT_FOLLOWED : paths.follow(path, changed)),
+		[paths, path],
+	);
+	return useSyncExternalStore(follow, () => paths?.found(path));
+}
+
+/** The end of no following. */
+const NOT_FOLLOWED = () => {};

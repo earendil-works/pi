@@ -1,11 +1,9 @@
-// The transcript plugin's texts people see (decision 65): the session's own view, the list's edges and button, the
-// rows' words (markers, notices, the activity's summary and the generic card), the composer's texts and its figures
-// (context, cache hit rate, cost: `figures.tsx`), and when a message was written, in the reader's language.
+// The transcript plugin's texts people see, in the reader's language.
 
-import { formatNumber, formatTime } from "@earendil-works/p4/v1";
+import { formatBytes, formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";
 
-// Module constants: `formatTime` caches its formatter per language and options object (Ramiz's, 0aadb2233).
+// Module constants: `formatTime` caches its formatter per language and options object.
 /** A time of day, 24-hour, as Max's Message spec has it: 14:05. */
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
@@ -43,11 +41,10 @@ function exactDollars(amount: number): string {
 /** The transcript plugin's texts, by key. */
 export const messages = transcriptPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "Transcript",
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
 		missing: "This conversation isn't here.",
+		messageUnavailable: "This message is unavailable.",
 		/** Where the composer goes when the session's agent thing isn't there for the reader (no reason given). */
 		composerUnavailable: "You can't send to this conversation here.",
 		loading: "Loading…",
@@ -58,6 +55,8 @@ export const messages = transcriptPlugin.messages({
 		gap: "Load more",
 		/** A load that failed: the conversation's view, an earlier page, a gap's page; each with Retry. */
 		conversationFailed: "Couldn't load the conversation.",
+		revealFailed: "Couldn't load this message.",
+		findingMessage: "Finding message…",
 		earlierFailed: "Couldn't load earlier messages.",
 		gapFailed: "Couldn't load these messages.",
 		toEnd: "Scroll to the end",
@@ -128,13 +127,19 @@ export const messages = transcriptPlugin.messages({
 		outputNotKept: "This call's output isn't kept after it ends.",
 		runningNow: "Running…",
 		copy: "Copy",
-		/** The detail level on /me: its title and each level's name. */
-		detail: "Transcript detail",
+		/** The detail level in the person's own modal route: its group, its title, what it means and each level's name. */
+		detailGroup: "Transcript",
+		detail: "Detail level",
+		detailHint: "How much of each turn the transcript shows",
 		detailLevel: (level: number): string =>
 			level === 1 ? "Answers only" : level === 2 ? "Standard" : level === 3 ? "With thinking" : "Every step",
 		message: "Message",
-		placeholder: "Message the agent…",
+		placeholder: "Message Pi…",
 		placeholderTo: (name: string) => `Message ${name}…`,
+		// Above the composer's field while some model is offered here and none is chosen.
+		noModelChosen: "No model is chosen",
+		// The action of the notice above the composer while no model answers: it opens the model picker.
+		chooseModel: "Choose model",
 		// Above an archived subagent's composer: a send brings it back.
 		restoresSubagent: "Sending restores this subagent",
 		send: "Send",
@@ -142,6 +147,23 @@ export const messages = transcriptPlugin.messages({
 		steer: "Steer",
 		queue: "Queue",
 		stop: "Stop",
+		/** The composer's keys as the keys editor lists them (`composer-keys.ts`). */
+		sendCommand: "Send message",
+		queueCommand: "Queue message",
+		stopCommand: "Stop the agent",
+		// The command menu's commands (`menu-commands.tsx`).
+		stopRun: "Stop run",
+		detailCommand: "Detail level…",
+		// Compact context… (`menu-commands.tsx`): its page's heading, asking for the query (as Rename session's does),
+		// and its one item, the query its instructions (pi's word: `/compact [instructions]`).
+		compactCommand: "Compact context…",
+		compactTitle: "Custom instructions for the summary (optional)",
+		compactNow: "Compact now",
+		compactWith: (instructions: string) => `Compact with: ${instructions}`,
+		// The composer's own commands in its `/` list (`compact-completion.tsx`): their group, `/compact`'s hint.
+		commandsTitle: "Commands",
+		// pi's own words for `/compact` in its `/` list.
+		compactHint: "[instructions] · Manually compact the session context",
 		close: "Close",
 		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",
 		suggestions: "Suggestions",
@@ -153,6 +175,9 @@ export const messages = transcriptPlugin.messages({
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
 		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		// Said after the words a type's own chip shows, which name it first: what it is.
+		mentionOpensAfter: (what: string) => `, ${what}`,
+		mentionOpensAfterWarned: (what: string, warning: string) => `, ${what}: ${warning}`,
 		unavailable: "Pi can't read this",
 		notRead: "Pi couldn't read this",
 		pasted: "Pasted",
@@ -171,6 +196,15 @@ export const messages = transcriptPlugin.messages({
 		attach: "Attach files",
 		uploading: (name: string) => `Uploading ${name}`,
 		uploadFailedTip: (why: string) => `Upload failed: ${why}`,
+		/** A file held until the send (a new session's composer): its size in its chip, and its tooltip. */
+		fileSize: (bytes: number) => formatBytes(bytes),
+		uploadsAtSend: "Uploads when you send",
+		/** A send waiting on its files, above the field, and how far they went. */
+		sendingOnce: (files: number) =>
+			files === 1 ? "Sending once the file has uploaded" : `Sending once ${files} files have uploaded`,
+		/** Why a send's files didn't upload where it went: nothing there takes files, or one failed. */
+		attachNothing: "nothing here takes files",
+		filesNotUploaded: "The files didn't upload.",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
@@ -181,6 +215,11 @@ export const messages = transcriptPlugin.messages({
 			names.length === 1
 				? `Not sent: ${names[0]} started uploading before an update. Send once it has landed, or remove it.`
 				: `Not sent: ${names.join(", ")} started uploading before an update. Send once they have landed, or remove them.`,
+		/** A send holding files the code before a reload of the plugin held: this code never had them. */
+		uploadUnheld: (names: readonly string[]) =>
+			names.length === 1
+				? `Not sent: ${names[0]} was attached before an update. Attach it again, or remove it.`
+				: `Not sent: ${names.join(", ")} were attached before an update. Attach them again, or remove them.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 file wasn't" : `${names.length} files weren't`} attached: ${names
 				.map((name) => `${name} is larger than ${limit}`)
@@ -216,6 +255,7 @@ export const messages = transcriptPlugin.messages({
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} of ${formatNumber(count)}`,
 		pictureActions: "Actions",
 		pictureDownload: "Download",
+		pictureOpen: "Open in tab",
 		pictureClose: "Close",
 		picturePrevious: "Previous image",
 		pictureNext: "Next image",

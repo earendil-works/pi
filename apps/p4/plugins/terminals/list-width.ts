@@ -1,11 +1,10 @@
-// The width of the Terminals pane's list as the person drags its border (or steps it with the arrow keys), kept per
-// browser in its storage (a full storage keeps it for this page only); none kept: the list's own narrow default (its
-// stylesheet's). The border is a splitter, its value the width laid out as a share of the pane (percent, with the range
-// the stylesheet clamps it to: its minimum width, half the pane), measured whenever the list's or the pane's box changes
-// size (the pane resized clamps it too).
+// The width of the Terminals pane's list as the person drags its border, kept per person on this device.
+// It is stored once a drag ends, not at every move.
 
+import { nullable, num } from "@earendil-works/p4/v1";
+import { usePageSlot } from "@earendil-works/p4/v1/web";
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useState } from "react";
-import { terminalsPlugin } from "./plugin.ts";
+import { terminalsWeb } from "./web-plugin.ts";
 
 /** The splitter's value and range: the list's width laid out and its least and most, in percent of the pane. */
 export type SplitterRange = { readonly now: number; readonly min: number; readonly max: number };
@@ -21,15 +20,20 @@ export type ListWidth = {
 	readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 };
 
-/** Where the browser keeps the width: its storage is the origin's, every plugin's, so the key is the plugin's name. */
-const KEY = terminalsPlugin.id("list-width");
+/** The width the person set (px; `null`: the default; 0 kept as 0, the stylesheet clamping it to its minimum). */
+const Width = terminalsWeb.pageSlot<number | null>("list-width", {
+	initial: null,
+	stored: { version: 1, schema: nullable(num()) },
+});
 
 /** How far an arrow key moves the border (px). */
 const KEY_STEP = 16;
 
 /** The list's width and how its splitter changes it; `list` is the list's element, measured when a drag starts. */
 export function useListWidth(list: { readonly current: HTMLElement | null }): ListWidth {
-	const [width, setWidth] = useState<number | undefined>(readWidth);
+	const [kept, keep] = usePageSlot(Width);
+	// While a drag moves the border: its width, the slot set once it ends.
+	const [dragged, setDragged] = useState<number | undefined>(undefined);
 	const [measured, setMeasured] = useState<SplitterRange>(UNMEASURED);
 	// The splitter says the width laid out: the default's, or one the stylesheet clamped (also when the pane resizes).
 	useLayoutEffect(() => {
@@ -43,16 +47,8 @@ export function useListWidth(list: { readonly current: HTMLElement | null }): Li
 		observer.observe(pane);
 		return () => observer.disconnect();
 	}, [list]);
-	const keep = (next: number) => {
-		setWidth(next);
-		try {
-			storage()?.setItem(KEY, String(next));
-		} catch {
-			// A full storage (or one refusing writes): the width stays for this page only.
-		}
-	};
 	return {
-		width,
+		width: dragged ?? kept ?? undefined,
 		measured,
 		onPointerDown: (event) => {
 			const element = list.current;
@@ -63,12 +59,13 @@ export function useListWidth(list: { readonly current: HTMLElement | null }): Li
 			const from = event.clientX;
 			const start = element.getBoundingClientRect().width;
 			// The list is at the pane's end: a drag towards the start widens it.
-			const move = (moved: globalThis.PointerEvent) => setWidth(Math.max(0, start - (moved.clientX - from)));
+			const move = (moved: globalThis.PointerEvent) => setDragged(Math.max(0, start - (moved.clientX - from)));
 			const end = (ended: globalThis.PointerEvent) => {
 				handle.removeEventListener("pointermove", move);
 				handle.removeEventListener("pointerup", end);
 				handle.removeEventListener("pointercancel", end);
 				keep(Math.max(0, start - (ended.clientX - from)));
+				setDragged(undefined);
 			};
 			handle.addEventListener("pointermove", move);
 			handle.addEventListener("pointerup", end);
@@ -106,20 +103,4 @@ function rangeOf(element: HTMLElement, pane: HTMLElement): SplitterRange {
 /** `before` when `now` says the same, else `now`. */
 function sameRange(before: SplitterRange, now: SplitterRange): SplitterRange {
 	return before.now === now.now && before.min === now.min && before.max === now.max ? before : now;
-}
-
-/** The width kept in this browser, if any. */
-function readWidth(): number | undefined {
-	// The browser's storage is a trust boundary: anything may be there.
-	const kept = Number(storage()?.getItem(KEY) ?? Number.NaN);
-	return Number.isFinite(kept) && kept > 0 ? kept : undefined;
-}
-
-/** The page's storage, or `undefined` where the browser refuses it (a sandboxed frame). */
-function storage(): Storage | undefined {
-	try {
-		return localStorage;
-	} catch {
-		return undefined;
-	}
 }

@@ -1,17 +1,16 @@
-// The sender line (`SenderLine` of contract.web.ts): who sent a message that is not the reader's, above its text, as
-// every transcript shows it (Max's Message spec, "Who it is from"; Ramiz's p3 c6fedb0e8, `message-sender.tsx`). A
-// subagent's opens its view on a press where the host opens conversations (`useOpenConversation`: the session's own
-// view, the coding app's frame), an archived one's too.
+// The sender line (`SenderLine`): who sent a message that is not the reader's, above its text (Max's Message spec).
 
 import { Message } from "@earendil-works/elanor-react";
-import { SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { ShapesIcon, SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import type { SenderLineProps } from "./contract.web.ts";
 import { useOpenConversation } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./transcript.module.css";
 
-/** The sender line (`Message.Sender`): a person's name; a robot as tall as the letters, then an agent's name. */
+/**
+ * The sender line (`Message.Sender`): a person's name; a robot as tall as the letters, then an agent's name; shapes,
+ * then the name a plugin signs with.
+ */
 export function MessageSenderLine(props: SenderLineProps) {
 	const { sender } = props;
 	const { t } = useMessages(messages);
@@ -28,10 +27,21 @@ export function MessageSenderLine(props: SenderLineProps) {
 					{sender.title ?? t("anAgent")}
 				</Message.Sender>
 			);
+		case "plugin":
+			return (
+				<Message.Sender data-transcript-sender={sender.kind}>
+					{/* A plugin's code, not a person or an agent: its shape apart from both. */}
+					<ShapesIcon aria-hidden />
+					{sender.name}
+				</Message.Sender>
+			);
 	}
 }
 
-/** A subagent's sender line: a robot and its name (with a failure or a stop), opening its view where the host can. */
+/**
+ * A subagent's sender line: a robot and its name (with a failure or a stop), opening it where the host can: beside the
+ * conversation shown (a tab of the area), else in its view.
+ */
 function SubagentSender({ sender }: { readonly sender: Extract<SenderLineProps["sender"], { kind: "subagent" }> }) {
 	const { t } = useMessages(messages);
 	const open = useOpenConversation();
@@ -53,12 +63,11 @@ function SubagentSender({ sender }: { readonly sender: Extract<SenderLineProps["
 				name
 			) : (
 				<button
-					{...PANE_OPENS}
 					// The name with its outcome ("reviewer · failed"): a label of the name alone would hide it.
 					aria-label={t("openSubagent", words)}
 					className={styles.senderOpen}
 					data-transcript-sender-open={sender.conversation}
-					onClick={() => open(sender.conversation)}
+					onClick={() => open(sender.conversation, "beside")}
 					type="button"
 				>
 					{name}

@@ -1,22 +1,21 @@
-// The reporter on a session's worker (target §9, "A is served on the server"; Durable §5.6, §8.2, §9.1, §9.3): what the
-// session's agents do, from Durable's committed state, sent to the server as `OwnAgent.report`. It follows, with one
-// synchronous observer per reported conversation that only records (`advance`), each conversation's view: its run
-// (`pi.live`), its newest entry (the conversation's last activity, a top-level conversation's newest message and final
-// answer (`finalAnswer`: never a step of a run)) and the model its agent uses (`pi.agent`); and the open harness's
-// deadline (its earliest sleep), and the session's settings (a move changes where a conversation works). The main
-// conversation (the settings' `main`: followed again when it moves) is always reported, and each subagent the settings
-// name (the agent thing's registry: a conversation's choices with a `name`); one that leaves is reported ended and its
-// observer detached. A conversation is reported once observed (its attachment answered, or a change came first, which
-// is the newer view: Durable §9.1), never with a made-up state before. Whether a conversation is top-level comes from
-// its record (no owner), never from its id. Where each works is the harness's resolution, read again only after a
-// settings change or a run starting or ending (a run pins it), and only outside the observers. It sends on a change of
-// what a report carries (field by field: streamed partials and tool output change none of it), one report at a time,
-// the changes since the last applied one folded into the next; a worker's first report, the next after `sendWhole` and
-// the next after a report whose answer didn't arrive (applied or not: unknown) are whole. The fence's `seq` is the
-// server's: a reporter that starts again on the same worker (a reload of this facet) counts from 1, is answered
-// `behind` with the row's `seq`, and goes on after it with a whole report (the rule at `fence`, `store.ts`). The next
-// wake is reported for the server's start pass (a worker stays up while a sleep is armed: the harness counts it busy);
-// `stale` can't come from the worker the base records and is reported; `gone` (the agent thing went) ends it.
+// The reporter on a session's worker: what the session's agents do, from Durable's committed state, sent to the server
+// as `OwnAgent.report` (target §9, "A is served on the server").
+//
+// Each reported conversation has one synchronous observer that only records. A conversation is reported once observed,
+// never with a made-up state before. Whether it is top-level comes from its record (no owner), never from its id.
+// Where each works is the harness's resolution, read again only after a settings change, and only outside the
+// observers.
+//
+// The session's newest message (`lastMessageAt`, its place in the lists) is its newest input or final answer, never a
+// step of a run: a working agent's tool calls would move its session in every list at each step.
+//
+// It sends on a change of what a report carries (streamed partials and tool output change none of it), one report at a
+// time, the changes since the last applied one folded into the next. A report after one whose answer didn't arrive is
+// whole: whether that one applied is unknown. The fence's `seq` is the server's: a reporter started again on the same
+// worker counts from 1, is answered `behind` with the row's `seq`, and goes on after it with a whole report.
+//
+// The next wake is reported for the server's start pass: a worker stays up while a sleep is armed. `stale` can't come
+// from the worker the base records and is reported; `gone` (the agent thing went) ends it.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -33,7 +32,7 @@ import {
 	reportError,
 	untilAborted,
 } from "@earendil-works/p4/v1";
-import { type ConversationKey, conversationId, type ModelChoice } from "@earendil-works/p4/v1/harness";
+import { type ConversationKey, conversationId, INPUT_ENTRY, type ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
 import {
 	type ConversationView,
@@ -50,7 +49,7 @@ import {
 	type SessionSettings as Settings,
 } from "@earendil-works/p4/v1/worker/harness";
 import type { ConversationInfo, LocationOrNull, ModelChoiceOrNull, RunState } from "./contract.ts";
-import { OwnAgent, type Report } from "./own.ts";
+import { MAIN_NAME, OwnAgent, type Report } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the reporter on `host`. */
@@ -94,7 +93,7 @@ type Seen = {
 	 * in no report: its run, model and times are unknown, never an idle stand-in.
 	 */
 	observed: boolean;
-	/** No owner: a top-level conversation, whose newest message and answer are the session's. */
+	/** No owner: a top-level conversation, whose newest message and answer are the session's (`#now`). */
 	topLevel: boolean;
 	model: ModelChoiceOrNull;
 	run: RunState;
@@ -102,6 +101,8 @@ type Seen = {
 	startedAt: EpochMs;
 	/** Its newest entry's time (`NO_TIME`: none with a time yet). */
 	lastActivityAt: EpochMs;
+	/** Its newest input's or final answer's time (see the file's head). */
+	lastMessageAt: EpochMs;
 	/** Its newest final answer's time (`finalAnswer`). */
 	answeredAt: EpochMs;
 	/** Where it works, as last resolved, with the reporter's `moves` then (resolved again once they moved on). */
@@ -137,8 +138,8 @@ export class Reporter {
 	#stopDeadline: (() => void) | undefined;
 	readonly #followed = new Map<ConversationKey, Followed>();
 	/**
-	 * Counts the changes that may move where conversations work: a settings change, a run starting or ending (a run
-	 * pins its location; an owner's pin is its followers' too). A location resolved at an older count is read again.
+	 * Counts the changes that may move where conversations work: the settings'. A location resolved at an older count is
+	 * read again.
 	 */
 	#moves = 0;
 	#applied: Applied | undefined;
@@ -164,7 +165,6 @@ export class Reporter {
 		this.#detachAll();
 		this.#harness = harness;
 		if (harness === undefined) return;
-		// Each change of the deadline is reported.
 		void harness.deadline.watch(this.#context).then(
 			(watch) => {
 				if (this.#harness !== harness) return void watch.stop();
@@ -194,7 +194,7 @@ export class Reporter {
 				this.#followed.delete(key);
 			}
 		}
-		this.#follow(harness, main, "main");
+		this.#follow(harness, main, MAIN_NAME);
 		for (const [key, { name }] of conversations) {
 			if (name === undefined || key === main) continue;
 			const followed = this.#followed.get(key);
@@ -237,6 +237,7 @@ export class Reporter {
 			run: IDLE,
 			startedAt: NO_TIME,
 			lastActivityAt: NO_TIME,
+			lastMessageAt: NO_TIME,
 			answeredAt: NO_TIME,
 			location: undefined,
 			info: undefined,
@@ -282,8 +283,9 @@ export class Reporter {
 	}
 
 	/**
-	 * Records conversation `seen`'s view `value`: its run (`pi.live`), model (`pi.agent`) and times (its newest entry);
-	 * a report is due only when one of them changed (a streamed partial or tool output changes none).
+	 * Records conversation `seen`'s view `value`: its run (`pi.live`), model (`pi.agent`) and times (its newest entry,
+	 * input or final answer); a report is due only when one of them changed (a streamed partial or tool output changes
+	 * none).
 	 */
 	#record(seen: Seen, value: ConversationView): void {
 		// The view's documents are JSON by kind; `pi.live`'s shape is Durable's `LiveState` (absent: no run yet).
@@ -291,12 +293,16 @@ export class Reporter {
 		const run = runOf(live ?? NO_LIVE, seen);
 		const model = modelOf(value);
 		const topLevel = value.conversation.owner === undefined;
-		let { lastActivityAt, answeredAt } = seen;
+		let { lastActivityAt, lastMessageAt, answeredAt } = seen;
 		for (const entry of value.entries) {
 			const at = timeOf(entry.model);
 			if (at === undefined) continue;
 			lastActivityAt = latest(lastActivityAt, at);
-			if (entry.kind === "pi.assistant" && finalAnswer(entry.model)) answeredAt = latest(answeredAt, at);
+			if (entry.kind === INPUT_ENTRY) lastMessageAt = latest(lastMessageAt, at);
+			else if (entry.kind === "pi.assistant" && finalAnswer(entry.model)) {
+				answeredAt = latest(answeredAt, at);
+				lastMessageAt = latest(lastMessageAt, at);
+			}
 		}
 		const sameRunNow = sameRun(seen.run, run);
 		if (
@@ -305,14 +311,13 @@ export class Reporter {
 			sameModel(seen.model, model) &&
 			seen.topLevel === topLevel &&
 			seen.lastActivityAt === lastActivityAt &&
+			seen.lastMessageAt === lastMessageAt &&
 			seen.answeredAt === answeredAt
 		)
 			return;
-		// A run starting or ending moves its pin, and its followers' with it.
-		if (seen.observed && (run.kind === "busy") !== (seen.run.kind === "busy")) this.#moves++;
 		if (!sameRunNow) seen.run = run;
 		if (!sameModel(seen.model, model)) seen.model = model;
-		Object.assign(seen, { observed: true, topLevel, lastActivityAt, answeredAt, info: undefined });
+		Object.assign(seen, { observed: true, topLevel, lastActivityAt, lastMessageAt, answeredAt, info: undefined });
 		this.changed();
 	}
 
@@ -325,8 +330,8 @@ export class Reporter {
 	}
 
 	/**
-	 * Resolves where each observed conversation works whose location the last moves made stale (a settings change, a
-	 * run starting or ending): one harness read each, the others kept. A location equal to the one kept keeps its
+	 * Resolves where each observed conversation works whose location the last moves made stale (a settings change): one
+	 * harness read each, the others kept. A location equal to the one kept keeps its
 	 * object, so an unchanged row stays the one the last report carried.
 	 */
 	async #locate(harness: OpenHarness): Promise<void> {
@@ -362,7 +367,7 @@ export class Reporter {
 			if (!seen.observed || seen.location?.moves !== this.#moves) return undefined;
 			if (seen.run.kind === "busy") busy++;
 			if (seen.topLevel) {
-				lastMessageAt = latest(lastMessageAt, seen.lastActivityAt);
+				lastMessageAt = latest(lastMessageAt, seen.lastMessageAt);
 				answeredAt = latest(answeredAt, seen.answeredAt);
 			}
 			seen.info ??= {

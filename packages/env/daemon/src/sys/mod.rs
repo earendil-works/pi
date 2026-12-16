@@ -1,5 +1,5 @@
 //! What differs between operating systems: error names, positional reads, temporary directories, opening readers,
-//! and starting and killing commands. Each implementation follows what Node (libuv) does on that system.
+//! and starting and killing commands (`spawn`, `Child`, `Group`). Each implementation follows what Node (libuv) does on that system.
 
 #[cfg(unix)]
 mod unix;
@@ -10,6 +10,19 @@ pub use unix::*;
 mod windows;
 #[cfg(windows)]
 pub use windows::*;
+
+/// Where and with which environment a program starts.
+pub struct Launch<'a> {
+    pub cwd: &'a str,
+    pub env: &'a serde_json::Map<String, serde_json::Value>,
+    pub inherit_env: bool,
+}
+
+/// A started program's stdin: empty, or a pipe the daemon writes.
+pub enum Input {
+    Null,
+    Pipe,
+}
 
 /// How a string command runs: the shell, its arguments before the command, and how the command reaches it.
 pub struct ShellConfig {

@@ -47,7 +47,7 @@ const RESERVED = ["/opt/pi-env", "/.p2-vfs"];
 const PROTECTED = [
 	"~/.pi",
 	"~/Library/Application Support/Pi",
-	"~/Library/Logs/Pi/Env",
+	"~/Library/Logs/Pi/env",
 	"~/.local/share/pi/env",
 	"~/.local/share/pi/tools",
 	"~/.local/state/pi/env",

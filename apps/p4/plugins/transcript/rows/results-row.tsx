@@ -1,10 +1,6 @@
-// What a turn's calls made for the reader (Max's Transcript spec, "Result"): each call's result as its tool's card
-// draws it (`Result`: a file written, an artifact), one below the other, after the turn's answer under a quiet heading
-// in the cards' own summary words ("Wrote 2 files", the run's line's words for these calls), or in place right after
-// its call (`inline`, no heading: the run's line around it names the call). A settled script's calls that made
-// something show at the script's place, in its calls' order, as calls of the run (`nestedToolCall`). Outside the run's
-// line, which folds the work away: the result is what the work was for. Each re-renders at the frames that change its
-// own call's slot.
+// What a turn's calls made for the reader (Max's Transcript spec, "Result"), each as its tool's card draws it.
+// Outside the run's line, which folds the work away: the result is what the work was for. Each re-renders at the frames
+// that change its own call's slot.
 
 import { Text } from "@earendil-works/elanor-react";
 import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";

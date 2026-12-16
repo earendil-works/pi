@@ -1,8 +1,6 @@
-// What Files' two routes share at their start (the download and the upload): the address's workspace, machine and
-// path (`downloadPath`, `uploadPath`) checked against their schemas (a trust boundary: the URL), `Files` held as the
-// request's person (the machine rule admits: 403 when it doesn't), the hold watched so a loss of it aborts the transfer
-// (`abortWhenLost`), and the machine reached. The transfer's context carries that abort into every call on the
-// machine; `release` gives the hold back, once.
+// What Files' download and upload routes share at their start: the address checked, `Files` held, the machine reached.
+// The address is checked against its schema: a trust boundary (the URL). The hold is watched so a loss of it aborts the
+// transfer; the transfer's context carries that abort into every call on the machine.
 
 import {
 	type Context,
@@ -10,6 +8,7 @@ import {
 	checkValue,
 	isChordError,
 	type Reference,
+	segmentsPath,
 	WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
@@ -51,8 +50,10 @@ export async function startTransfer(
 	ctx: Ctx,
 ): Promise<Started> {
 	const { workspace: asked, machine: named, "*": names } = params;
-	const path = `/${names ?? ""}`;
-	if (!valid(WorkspaceId, asked) || !valid(MachineId, named) || !valid(FilePath, path)) return refused(400);
+	// No path after the machine is its root, as `uploadPath` and `downloadPath` spell it (`pathSegments` of `/`: none).
+	const path = segmentsPath(names === undefined || names === "" ? [] : names.split("/"));
+	if (path === undefined || !valid(WorkspaceId, asked) || !valid(MachineId, named) || !valid(FilePath, path))
+		return refused(400);
 	// Each checked against its brand's schema just above.
 	const workspace = asked as WorkspaceId;
 	const machine = named as MachineId;

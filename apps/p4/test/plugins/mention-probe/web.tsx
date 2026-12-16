@@ -1,8 +1,9 @@
 // The mention probe's page side: a slow type registered first (its group arrives late and must join below), a plans
 // type found at once, a second `@` entry naming the plans only (its trigger with Elanor's defaults written out: merged
 // with the mentions plugin's `{ character: "@" }`), a `/` plain completion, two `#` plain completions that report only
-// when the test says (`window.probeDirect[x | y].report(query, labels)`, the query each was last rendered with in
-// `.query`), a button beside Send and three in the row below that insert their letter (a phone shows two and More).
+// when the test says (`window.probeDirect[x | y].report(query, labels)`, done unless it says the source still searches;
+// the query each was last rendered with in `.query`), a button beside Send and three in the row below that insert their
+// letter (a phone shows two and More).
 // The slow source's searches wait for the test: `window.probeSearches[query].answer(labels)` (or `.refuse(why)`, a
 // refusal); `aborted` says whether its context was cancelled.
 
@@ -21,8 +22,11 @@ declare global {
 			string,
 			{ answer: (labels: readonly string[]) => void; refuse: (why: string) => void; aborted: boolean }
 		>;
-		/** The `#` sources by name: the query each was last rendered with, and a report for any query. */
-		probeDirect: Record<string, { query: string; report: (query: string, labels: readonly string[]) => void }>;
+		/** The `#` sources by name: the query each was last rendered with, and a report for any query (done by default). */
+		probeDirect: Record<
+			string,
+			{ query: string; report: (query: string, labels: readonly string[], done?: boolean) => void }
+		>;
 	}
 }
 
@@ -133,11 +137,11 @@ function directSource(name: string) {
 			window.probeDirect ??= {};
 			window.probeDirect[name] = {
 				query,
-				report: (asked, labels) =>
+				report: (asked, labels, done = true) =>
 					report({
 						query: asked,
 						items: labels.map((label) => ({ key: label, label, score: 50, insert: label })),
-						done: true,
+						done,
 					}),
 			};
 		}, [query, report, name]);

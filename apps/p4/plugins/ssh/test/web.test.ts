@@ -1,11 +1,12 @@
 // The ssh plugin's page side (`web.tsx`, `ssh-host-make.tsx`, `ssh-host-settings.tsx`, the fields and the test panel)
-// in a browser on the real store, at the phone's and the desktop's widths. Making a host against a disposable sshd:
+// in a browser on the real store. Making a host against a disposable sshd, at the phone's and the desktop's widths:
 // Host, Port, User; the name follows `user@host` until edited; a pasted key; Test connection shows the steps live, the
-// new host key waits for Trust, then every step passes and Make makes the host. Settings, light and dark: Anna, an
+// new host key waits for Trust, then every step passes and Make makes the host. Settings at a phone's width: Anna, an
 // Editor, sees the status line, the Connection, Sign-in (Pi's key with its public key) and Host key sections, and saves
-// the user she adds (Save only once something changed), the one server error the unreachable host's terminals list
-// reports taken out; read only (seen from a place below), the same as words with nothing to press; Anna as a
-// Participant (Use only) sees nothing of it. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (the make also
+// the user she adds (Save only once something changed), stored, the one server error the unreachable host's terminals
+// list reports taken out; read only (seen from a place below), the same as words with nothing to press; Anna as a
+// Participant (Use only) sees nothing of it. The sections, the save and the read-only face at a desktop's width:
+// `ssh-host-settings.test.tsx` (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (the make also
 // without an sshd).
 
 import assert from "node:assert/strict";
@@ -122,99 +123,97 @@ describe("making an SSH host", { skip: BROWSER_SKIP === false ? SSHD_SKIP : BROW
 });
 
 describe("an SSH host's Settings", { skip: BROWSER_SKIP }, () => {
-	for (const { viewport, colorScheme } of LOOKS) {
-		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`shows Anna, an Editor, its sections, and saves the user she adds (${look})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport, colorScheme });
-			try {
-				const box = await buildBox(w);
-				await w.probe("settings-thing", { t: box });
-				await w.shows("[data-ssh-settings] [data-ssh-host]");
-				for (const section of [
-					"[data-ssh-status]",
-					"[data-ssh-connection]",
-					"[data-ssh-sign-in-section]",
-					"[data-ssh-host-key]",
-				])
-					assert.ok(await visible(w, section), section);
-				assert.equal(
-					await w.page.browser.evaluate(`document.querySelector("[data-ssh-host]").value`),
-					"build.example",
-				);
-				const signIn = (await stored(w, box))?.signIn;
-				assert.equal(
-					await w.page.browser.evaluate(`document.querySelector("[data-ssh-public-key]")?.textContent`),
-					signIn?.kind === "managed" ? signIn.publicKey : "",
-				);
-				assert.equal(
-					await w.page.browser.evaluate(`document.querySelector("[data-ssh-save-address]").disabled`),
-					true,
-					"Save waits for a change",
-				);
-				await w.page.browser.type("[data-ssh-user]", "root");
-				await w.page.browser.screenshot(join(SHOTS, `ssh-host-settings-${look.replace(", ", "-")}.png`));
-				await w.page.browser.click("[data-ssh-save-address]");
-				await eventually(
-					() => stored(w, box),
-					(row) => row?.address.user === "root",
-				);
-				assert.deepEqual(w.page.browser.errors, []);
-				// The Settings end with the machine's terminals (the terminals plugin's part), which read build.example: it
-				// can't be reached, and the list's source failing is the server's to report, once: the one error this case
-				// expects.
-				const errors = w.page.server.errors as unknown[];
-				const at = await eventually(
-					() =>
-						w.page.server.errors.findIndex(
-							(error) =>
-								error.kind === "host" &&
-								error.error.kind === "follow_failed" &&
-								error.error.object.startsWith("pi.terminals.kept-rows"),
-						),
-					(index) => index >= 0,
-				);
-				errors.splice(at, 1);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
+	it("shows Anna, an Editor, its sections, and saves the user she adds (phone)", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE], viewport: PHONE });
+		try {
+			const box = await buildBox(w);
+			await w.probe("settings-thing", { t: box });
+			await w.shows("[data-ssh-settings] [data-ssh-host]");
+			for (const section of [
+				"[data-ssh-status]",
+				"[data-ssh-connection]",
+				"[data-ssh-sign-in-section]",
+				"[data-ssh-host-key]",
+			])
+				assert.ok(await visible(w, section), section);
+			assert.equal(
+				await w.page.browser.evaluate(`document.querySelector("[data-ssh-host]").value`),
+				"build.example",
+			);
+			const signIn = (await stored(w, box))?.signIn;
+			assert.equal(
+				await w.page.browser.evaluate(`document.querySelector("[data-ssh-public-key]")?.textContent`),
+				signIn?.kind === "managed" ? signIn.publicKey : "",
+			);
+			assert.equal(
+				await w.page.browser.evaluate(`document.querySelector("[data-ssh-save-address]").disabled`),
+				true,
+				"Save waits for a change",
+			);
+			// build.example can't be reached: the server's attempt fails some time after the page shows, and the status
+			// line's problem with its Details comes in above the Connection, moving Save down. Wait for it, so a click
+			// aimed at Save lands on it (testing.md rule 2, "Click what is drawn for good").
+			await w.shows("[data-ssh-settings] [data-ssh-details-toggle]");
+			await w.page.browser.type("[data-ssh-user]", "root");
+			await w.page.browser.click("[data-ssh-save-address]");
+			await eventually(
+				() => stored(w, box),
+				(row) => row?.address.user === "root",
+			);
+			assert.deepEqual(w.page.browser.errors, []);
+			// The Settings end with the machine's terminals (the terminals plugin's part), which read build.example: it
+			// can't be reached, and the list's source failing is the server's to report, once: the one error this case
+			// expects.
+			const errors = w.page.server.errors as unknown[];
+			const at = await eventually(
+				() =>
+					w.page.server.errors.findIndex(
+						(error) =>
+							error.kind === "host" &&
+							error.error.kind === "follow_failed" &&
+							error.error.object.startsWith("pi.terminals.kept-rows"),
+					),
+				(index) => index >= 0,
+			);
+			errors.splice(at, 1);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 
-	for (const viewport of [DESKTOP, PHONE]) {
-		it(`shows Anna, an Editor, its state read only, nothing to press (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
-			try {
-				const box = await buildBox(w);
-				await w.probe("settings-part-read-only", { t: box });
-				await w.shows('[data-ssh-settings="read"] [data-ssh-trusted]');
-				for (const section of [
-					"[data-ssh-status]",
-					"[data-ssh-connection]",
-					"[data-ssh-sign-in-section]",
-					"[data-ssh-host-key]",
-				])
-					assert.ok(await visible(w, section), section);
-				assert.equal(await w.page.browser.text("[data-ssh-address-host]"), "Host: build.example");
-				const signIn = (await stored(w, box))?.signIn;
-				assert.equal(
-					await w.page.browser.evaluate(`document.querySelector("[data-ssh-public-key]")?.textContent`),
-					signIn?.kind === "managed" ? signIn.publicKey : "",
-				);
-				for (const absent of [
-					"[data-ssh-host]",
-					"[data-ssh-test-run]",
-					"[data-ssh-save-address]",
-					"[data-ssh-sign-in-replace]",
-					"[data-ssh-check-again]",
-				])
-					assert.equal(await w.gone(absent), true, absent);
-				assert.deepEqual(w.page.browser.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
+	it("shows Anna, an Editor, its state read only, nothing to press (phone)", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE], viewport: PHONE });
+		try {
+			const box = await buildBox(w);
+			await w.probe("settings-part-read-only", { t: box });
+			await w.shows('[data-ssh-settings="read"] [data-ssh-trusted]');
+			for (const section of [
+				"[data-ssh-status]",
+				"[data-ssh-connection]",
+				"[data-ssh-sign-in-section]",
+				"[data-ssh-host-key]",
+			])
+				assert.ok(await visible(w, section), section);
+			assert.equal(await w.page.browser.text("[data-ssh-address-host]"), "Host: build.example");
+			const signIn = (await stored(w, box))?.signIn;
+			assert.equal(
+				await w.page.browser.evaluate(`document.querySelector("[data-ssh-public-key]")?.textContent`),
+				signIn?.kind === "managed" ? signIn.publicKey : "",
+			);
+			for (const absent of [
+				"[data-ssh-host]",
+				"[data-ssh-test-run]",
+				"[data-ssh-save-address]",
+				"[data-ssh-sign-in-replace]",
+				"[data-ssh-check-again]",
+			])
+				assert.equal(await w.gone(absent), true, absent);
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 
 	it("shows Anna as a Participant, with Use only, nothing of it", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], ...LOOKS[0]!, as: "participant" });

@@ -7,11 +7,13 @@
 // inlined. The bundle is split at each dynamic `import()` esbuild can follow: the entry module and the chunks it imports
 // statically load at each fork, a lazily imported module (pi-ai's provider APIs and the packages they import) only when
 // the worker imports it. Every file is an ES module with its source map beside it (`<name>.mjs.map`, linked from its
-// last line; an inline one would be text of the module V8 keeps, and Node keeps its decoded copy), written at the first
-// fork (`file()`; a handle never forked writes nothing) into one private directory its handle owns and removes: a new temporary one, or
-// one the caller names (the kit's per kind in the data directory: the same path at every start, so Node's compile cache
-// knows the files). Every file the build read is recorded with its bytes' hash
-// (`BaseInputs`), as its one read hands them to esbuild.
+// last line; an inline one would be text of the module V8 keeps, and Node keeps its decoded copy). The build
+// (`bundleWorkerBase`) keeps its files in memory, with every file it read and its bytes' hash (`BaseInputs`, as its one
+// read hands them to esbuild); a handle (`workerBaseOf`) writes them at the first fork (`file()`; a handle never forked
+// writes nothing) into one private directory it owns and removes: a new temporary one, or one the caller names (the
+// kit's per kind in the data directory: the same path at every start, so Node's compile cache knows the files). Several
+// handles may share one bundle (a test harness's build memo, decision "A build memo for test harnesses"), each with its
+// own directory.
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
@@ -21,7 +23,27 @@ import { pathToFileURL } from "node:url";
 import type { Loader, Plugin } from "esbuild";
 import { esbuildBuild } from "../esbuild.ts";
 import { type BaseInputs, readRecorded, recordedSources } from "../plugins/base-inputs.ts";
-import { conditionsOf } from "../surfaces/bundle.ts";
+
+/** What a worker base is built from: its entry and the conditions its imports resolve with. */
+export type WorkerBaseRequest = {
+	/** As esbuild takes it: a path (a relative one from the working directory) or a package specifier. */
+	readonly entry: string;
+	/** The workers' `--conditions` (`conditionsOf` their `execArgv`): imports resolve as the child's Node resolves them. */
+	readonly conditions: readonly string[];
+};
+
+/** A worker base's build: its files in memory, and the files it read. */
+export type WorkerBundle = {
+	readonly files: readonly BundleFile[];
+	/** The files esbuild read for it with their bytes' hashes. */
+	readonly inputs: BaseInputs;
+};
+
+/** One output file of the bundle: its name in the bundle's directory and its contents. */
+type BundleFile = {
+	readonly name: string;
+	readonly contents: Uint8Array;
+};
 
 /** A worker kind's bundled base: the file workers are forked from, and the files it was built from. */
 export interface WorkerBase {
@@ -48,16 +70,15 @@ const MODULE_FILENAME = "__chordModuleFilename";
 const ENTRY_NAME = "worker";
 
 /**
- * Bundles `entry` for workers forked with `execArgv` (its `--conditions` resolve imports as the child's Node would),
- * in memory; its files are written at the handle's first `file()`, into `dir` (a private directory the handle owns:
- * emptied first, removed by `remove`) or, without one, a new temporary directory. Rejects with esbuild's failure.
+ * Bundles `request`'s entry in memory, its imports resolved with its conditions as the child's Node would. Rejects with
+ * esbuild's failure.
  */
-export async function buildWorkerBase(entry: string, execArgv: readonly string[], dir?: string): Promise<WorkerBase> {
+export async function bundleWorkerBase(request: WorkerBaseRequest): Promise<WorkerBundle> {
 	// Built as if at the file system's root: the source map's paths relative to it, made absolute by `sourceRoot`.
-	const root = parse(resolve(entry)).root;
+	const root = parse(resolve(request.entry)).root;
 	const inputs = new Map<string, string>();
 	const result = await esbuildBuild({
-		entryPoints: [{ in: entry, out: ENTRY_NAME }],
+		entryPoints: [{ in: request.entry, out: ENTRY_NAME }],
 		// One flat directory: every chunk imports the others as `./<name>`, and the source maps' paths stay relative to
 		// the root.
 		outdir: root,
@@ -72,7 +93,7 @@ export async function buildWorkerBase(entry: string, execArgv: readonly string[]
 		format: "esm",
 		platform: "node",
 		// Node's own resolution: the child's conditions, `main` only (no `module` condition or field).
-		conditions: conditionsOf(execArgv),
+		conditions: [...request.conditions],
 		mainFields: ["main"],
 		// Every imported module runs, as Node runs it: `sideEffects: false` and pure annotations drop none (the entry's
 		// own package may say it, as Chord's does).
@@ -101,8 +122,18 @@ export async function buildWorkerBase(entry: string, execArgv: readonly string[]
 		plugins: [installedPackages(), moduleLocations(inputs), recordedSources(inputs)],
 		logLevel: "silent",
 	});
-	const files = result.outputFiles.map((output) => ({ name: basename(output.path), contents: output.contents }));
-	return new BundleFiles(files, inputs, dir);
+	return {
+		files: result.outputFiles.map((output) => ({ name: basename(output.path), contents: output.contents })),
+		inputs,
+	};
+}
+
+/**
+ * A handle on `bundle`'s files: written at its first `file()` into `dir` (a private directory the handle owns: emptied
+ * first, removed by `remove`) or, without one, a new temporary directory. Each handle writes and removes only its own.
+ */
+export function workerBaseOf(bundle: WorkerBundle, dir?: string): WorkerBase {
+	return new BundleFiles(bundle, dir);
 }
 
 /** Marks the resolver's own call, so the plugin does not resolve it again. */
@@ -178,12 +209,6 @@ function moduleLocations(inputs: Map<string, string>): Plugin {
 	};
 }
 
-/** One output file of the bundle: its name in the bundle's directory and its contents. */
-interface BundleFile {
-	readonly name: string;
-	readonly contents: Uint8Array;
-}
-
 /**
  * The bundle as files: written at the first `file()` (a named directory is shared with later starts: a handle whose
  * owner closed before forking must never touch it) into its named directory (emptied first: the files of an earlier
@@ -196,9 +221,9 @@ class BundleFiles implements WorkerBase {
 	/** Where the files were written; `undefined` before the first `file()` and after `remove`. */
 	#dir: string | undefined;
 
-	constructor(files: readonly BundleFile[], inputs: BaseInputs, named: string | undefined) {
-		this.#files = files;
-		this.inputs = inputs;
+	constructor(bundle: WorkerBundle, named: string | undefined) {
+		this.#files = bundle.files;
+		this.inputs = bundle.inputs;
 		this.#named = named;
 	}
 

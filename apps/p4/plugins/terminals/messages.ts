@@ -1,6 +1,4 @@
-// The terminals plugin's texts people read: the side pane's (its list or switcher, New and Kill, its empty state, its
-// footer's place and state, the key row, paste), a machine's kept terminals in its Settings, and the
-// server's refusals. Imported by every facet that renders and by the server's refusals.
+// The terminals plugin's texts people read: its pane's, a machine's kept terminals in Settings, the server's refusals.
 
 import { terminalsPlugin } from "./plugin.ts";
 
@@ -24,18 +22,22 @@ export const messages = terminalsPlugin.messages({
 		exitedShort: (code: number) => `exited ${code}`,
 		endedShort: "ended",
 		newTerminal: "New terminal",
+		/** Open terminal, the command (`commands.ts`). */
+		openTerminal: "Open terminal",
 		/** The splitter between the terminal and the desktop's list of terminals. */
 		resizeList: "Resize the list of terminals",
 		/** New's tooltip: where the terminal opens ("This device · ~/webshop"). */
 		newTerminalAt: (where: string) => `New terminal: ${where}`,
 		newTerminalOn: "New terminal on…",
-		/** The empty pane: where New opens. */
+		/** The empty pane's footer: where New opens. */
 		opensAt: (where: string) => `Opens on ${where}`,
 		newElsewhere: "On another machine…",
 		/** A place in words: the machine's name, then the folder. */
 		machineFolder: (machine: string, folder: string) => `${machine} · ${folder}`,
 		machineGone: "a machine no longer here",
-		empty: "No terminal is open in this session.",
+		empty: "No terminals in this session",
+		/** The desktop's list with no terminal in it. */
+		noTerminals: "No terminals",
 		nowhere: "This session works nowhere, so no terminal can open here.",
 		kill: (number: number) => `Kill terminal ${number}`,
 		remove: (number: number) => `Remove terminal ${number}`,
@@ -81,6 +83,8 @@ export const messages = terminalsPlugin.messages({
 		left: "Left",
 		right: "Right",
 		paste: "Paste",
+		/** The command menu's Paste (target §21, "Commands and keys"). */
+		pasteCommand: "Paste into terminal",
 		/** Reading the clipboard was refused: how to paste anyway. */
 		pasteTouch: "The clipboard can't be read. Long-press the terminal to paste.",
 		pasteKey: (key: string) => `The clipboard can't be read. Press ${key} in the terminal to paste.`,
@@ -93,6 +97,11 @@ export const messages = terminalsPlugin.messages({
 		/** The server's refusals. */
 		restarting: "Terminals are restarting. Try again in a moment.",
 		noKeptTerminals: "This machine can't keep terminals: it needs a newer pi-env daemon.",
+		noWindowsTerminals: "Terminals aren't available on Windows yet.",
+		/** A folder to open at that its machine can't place. */
+		folderMissing: (path: string) => `There is no folder ${path} on this machine.`,
+		notAFolder: (path: string) => `${path} is a file, not a folder.`,
+		folderUnreadable: (path: string, why: string) => `The folder ${path} can't be read: ${why}`,
 		noTerminal: "This terminal no longer exists.",
 		noSignIn: "Terminals open only in a signed-in browser.",
 		notPresent: "You aren't in this session.",

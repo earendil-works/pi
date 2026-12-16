@@ -1,8 +1,6 @@
-// The terminals store on the server (`TerminalsStore`): every session's terminals, keyed by (session, terminal), with
-// their number in the session, name, location, opener, opening time, the machine's id of their kept terminal, their
-// program's run and the agents' read cursor; and the agents' keyed calls, so a replayed tool call is done once. Hot
-// details (a screen's title and size, output) never reach it. Server code of this plugin only: it checks no caller
-// (`Terminals` and `TerminalTools` admit and check the machine rule).
+// The terminals store on the server (`TerminalsStore`): every session's terminals, keyed by (session, terminal), and
+// the agents' keyed calls, so a replayed tool call is done once. Hot details (a screen's title and size, output) never
+// reach it. It checks no caller: `Terminals` and `TerminalTools` admit them and check the machine rule.
 
 import {
 	and,
@@ -11,7 +9,9 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
+	evolveTable,
 	type FacetHost,
+	FolderColumn,
 	int,
 	invalid,
 	json,
@@ -30,6 +30,7 @@ import {
 	type Tx,
 	union,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { Location } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -80,7 +81,8 @@ export type CallBegun = Static<typeof CallBegun>;
 
 /** Every session's terminals and the agents' keyed calls; their named queries and every write. */
 export const TerminalsStore = terminalsPlugin.local("store", {
-	version: 1,
+	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 2,
 	params: {},
 	members: {
 		/** Session `session`'s terminals as its list shows them, oldest first. */
@@ -123,14 +125,21 @@ export const TerminalsStore = terminalsPlugin.local("store", {
 const TerminalColumn = str<TerminalId>();
 
 /** One row per terminal. Index `by_opened`: a session's terminals in the order they opened. */
-const Terminals = terminalsPlugin.table("terminals", {
+export const TerminalsV1 = terminalsPlugin.table("terminals", {
 	version: 1,
 	columns: {
 		session: SessionId,
 		terminal: TerminalColumn,
 		number: int(),
 		name: str(),
-		location: json(Location, { version: 1 }),
+		// Version 1's cell, frozen: a POSIX folder only.
+		location: json(
+			obj({
+				machine: str<MachineId>({ min: 1, max: 200 }),
+				folder: str({ min: 1, max: 4096, pattern: "^/" }),
+			}),
+			{ version: 1 },
+		),
 		opener: json(Caller, { version: 1 }),
 		openedAt: EpochMs,
 		run: json(TerminalRun, { version: 1 }),
@@ -140,6 +149,21 @@ const Terminals = terminalsPlugin.table("terminals", {
 	key: ["session", "terminal"],
 	indexes: { by_opened: ["session", "openedAt"] },
 });
+
+/**
+ * One row per terminal (see `TerminalsV1`), version 2: its location stored without pattern or bounds (a column takes
+ * none: the wire's `Location` checks them), so a folder in either system's spelling; a version 1 cell is one already.
+ */
+const Terminals = evolveTable(TerminalsV1, (t) =>
+	t.json(
+		"location",
+		// A version 1 cell passed its stricter schema when it was written: a value of this one too.
+		json(obj({ machine: str<MachineId>(), folder: FolderColumn }), {
+			version: 2,
+			migrate: (old) => old as Location,
+		}),
+	),
+);
 
 /** One row per keyed call of the agents. Index `by_time`: a session's calls by when they began. */
 const Calls = terminalsPlugin.table("calls", {

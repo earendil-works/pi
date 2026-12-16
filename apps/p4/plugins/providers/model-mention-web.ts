@@ -1,18 +1,9 @@
-// The model choice's mention types on the page (target §18, "Mentions on the page"): the `@` sources of models and of
-// thinking levels, each a group of its own. Models: those the agents working in the place the source looks in may use
-// (the list renders it once per place: the composer's own, then those its chips add; a model two places offer shows
-// once, keyed by its provider and id): the session's own agents in its own workspace, a new session's anywhere else (a
-// start screen's place, a chip's, which never names a session), held whole once per page and shared with the
-// composer's model picker. Thinking levels only in the composer's own place. A bare `@` lists every model in the order the
-// picker shows them before anything is typed (the nearest provider first, a provider's models by name) and every
-// thinking level in Durable's order: the categories show without typing. A typed query lists only what it matches by
-// a word, a prefix or a substring (a score of `MATCH_MIN` or more; letters merely in order would bury people, things
-// and files under every model): a model ranked by its name, its id, and its provider's names with its name (its own,
-// "Personal Radius", and its pi-ai provider's, "Radius": `rankLabel`), the newest first among equal matches, labelled
-// by its name, its hint its provider's own name (so two logins of one provider are told apart); a level
-// labelled `thinking <level>`. Neither is opened by cmd+K (`purpose: "open"`: nothing found). A click on a model's chip
-// (the generic one) opens its provider's Settings face at the composer's place (`openProvider`: seen from there, as the
-// session's agents see it); a thinking level's chip opens nothing.
+// The model choice's mention types on the page (target §18, "Mentions on the page"): `@` sources of models and levels.
+// The models are held whole once per page and shared with the composer's model picker. A typed query lists only what it
+// matches by a word, a prefix or a substring (a score of `MATCH_MIN` or more): letters merely in order would bury
+// people, things and files under every model. A model's hint is its provider's own name, so two logins of one provider
+// are told apart. A model's chip opens its provider's Settings face at the composer's place: seen from there, as the
+// session's agents see it.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
 import { THINKING_LEVELS } from "@earendil-works/p4/v1/harness";
@@ -55,7 +46,10 @@ export function openProvider({ provider }: ModelSubject, _label: string, where: 
 /** The lowest score a typed query lists: a substring (`rankLabel`'s 50), a word or a prefix; not letters in order. */
 const MATCH_MIN = 50;
 
-/** How many items a source reports at most: the mentions plugin's bound per source (its `topItems`, not in its contract). */
+/**
+ * How many items a source reports at most: the mentions plugin's bound per source (its `topItems`, not in its
+ * contract).
+ */
 const ITEMS_MAX = 20;
 
 /** A model's key in the list: its provider's thing and its id (two providers may offer one model id). */
@@ -137,7 +131,9 @@ function rankedModels(rows: readonly ProviderRows[], query: string): readonly So
 	return items.slice(0, ITEMS_MAX).map((item, at) => ({ ...item, score: item.score - at / 1_000 }));
 }
 
-/** A model's item: labelled by its name, its provider's own name the hint, naming the provider's thing and the model. */
+/**
+ * A model's item: labelled by its name, its provider's own name the hint, naming the provider's thing and the model.
+ */
 function modelItem(
 	provider: ProviderRows["provider"],
 	providerLabel: string,

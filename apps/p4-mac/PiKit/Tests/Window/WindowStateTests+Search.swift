@@ -83,7 +83,7 @@ extension WindowStateTests.Search {
 		case pageEffectsOnlyWithAPage
 		/// A navigation's settled end that applies a `signedOut` kept meanwhile with a retry owed asks exactly that
 		/// `hello`, which the silent app answers `delivered`; no other move into `signedOut` asks one
-		/// (`navigationEnded` asks the owed `hello` before it applies the `signedOut`, as the reference host does,
+		/// (`pageNavigationEnded` asks the owed `hello` before it applies the `signedOut`, as the reference window does,
 		/// until ERNDL-1474 decides otherwise).
 		case theSignedOutHelloExactly
 		/// A load and a reload carry the last known route, the root when there is none (`load(_:)`: "the root only
@@ -93,7 +93,7 @@ extension WindowStateTests.Search {
 		// MARK: Events
 
 		/// An event outside the states it is for leaves the state, the recovery and the route and asks for nothing
-		/// (the table's rows; the number is `theLatestHelloExactly`'s).
+		/// (the table's rows).
 		case anEventMovesOnlyItsStates
 		/// A run started again starts a sign-in step over, its recovery and route kept (`Event.runStarted`: "a sign-in
 		/// step's effect went with the run before"; anywhere else the window picks up where it is).
@@ -150,6 +150,9 @@ extension WindowStateTests.Search {
 		/// A `signedOut` kept meanwhile only with a navigation under way (`Navigation.signedOutMeanwhile`: "applied
 		/// when the navigation ends without a commit, dropped by a commit").
 		case aSignedOutKeptOnlyDuringANavigation
+		/// A `ready` kept meanwhile only over a document of the Pi with a navigation under way (`Loading.Bridge.answered`:
+		/// "the document said that `ready` during a navigation away from it").
+		case aReadyKeptOnlyOverADocumentDuringANavigation
 		/// A navigation replacing one under way, or ended unsettled, keeps what was kept; a settled end leaves none
 		/// under way and nothing kept (`navigationStarted`: "a navigation replacing one under way keeps what the
 		/// document said meanwhile"; `navigationEnded`).
@@ -188,7 +191,7 @@ extension WindowStateTests.Search {
 
 		/// From a page into the fallback, the page's document (none after a crash), its navigation, its retry (ended by
 		/// a failed script) and its `signedOut` kept over a document come along (`fallback(_:_:document:)`: "keeping
-		/// a page's navigation under way and its retry for Show anyway").
+		/// what the page had for Show anyway").
 		case theFallbackKeepsThePage
 		/// The fallback waits for the person: it stays the fallback with its origin and reason, except for Show anyway
 		/// over a document, a sign-in, or a settled end that applies a `signedOut` kept meanwhile; a `said`, a `bye`, a
@@ -202,20 +205,19 @@ extension WindowStateTests.Search {
 		// MARK: The hello's number
 
 		/// The latest `hello`'s number: none outside a page and the fallback, the one said, none once its document
-		/// left (a `bye`, a `hello` in another version, a commit, a crash), else kept (`WindowMachine.latestHello`).
+		/// left (a `bye`, a `hello` in another version, a commit, a crash), else kept (`WindowState.latestHello`).
 		case theLatestHelloExactly
-		/// The number a state awaits is the latest `hello`'s (`Loading.asked`, `Shown.asked`).
-		case theAwaitedNumberIsTheLatestHellos
 		/// The number a state awaits changes only to the one the app said, or to none (`Event.said`).
 		case theAwaitedNumberComesOnlyFromSaid
+		/// A `hello` that ran or can no longer fail asks for nothing: the window model takes it also inside another
+		/// transition (the bridge falling silent), whose effects come first (`Event.delivered`).
+		case deliveredAsksForNothing
 
 		// MARK: The bridge
 
 		/// The table's `speaksBridge` agrees with the fields: silent only shown anyway, covered after it, and signed
-		/// out (`speaksBridge`; `Loading.silent`).
+		/// out (`speaksBridge`; `Bridge.silent`).
 		case theBridgeSpeaksAsTheFieldsSay
-		/// Silent after Show anyway, the window awaits no `hello` (`Loading.silent`: "the app still says nothing").
-		case silenceAndAskingNeverBoth
 		/// The app falls silent only by Show anyway or signing out (ERNDL-1474, section 5; `speaksBridge`).
 		case theBridgeFallsSilentOnlyByShowAnywayOrSigningOut
 		/// The app speaks again only by the page's `hello`, a commit, or a page that ends (a crash, the Pi lost, a
@@ -315,7 +317,7 @@ extension WindowStateTests.Search {
 					switch event {
 					case .ready(let sequence): from.readyCounts(sequence) && !from.isNavigating
 					case .navigationEnded(settled: true):
-						from.isCovered && from.keptReady && !from.keptSignedOut && from.awaitedNumber != nil
+						from.keptReady && !from.keptSignedOut
 					case .showAnyway: from.hasADocumentToShow
 					default: false
 					}
@@ -364,7 +366,7 @@ extension WindowStateTests.Search {
 				switch event {
 				case .committed, .crashed: return !to.keptSignedOut
 				case .signedOut(let sequence):
-					let counts = from.signedOutCounts(sequence, latestHello: step.from.latestHello) && from.isNavigating
+					let counts = from.signedOutCounts(sequence, latestHello: from.latestHello) && from.isNavigating
 					return to.keptSignedOut == (from.keptSignedOut || counts)
 				default:
 					if case .fallback = to, StateKind(from) != .fallback {
@@ -374,6 +376,8 @@ extension WindowStateTests.Search {
 				}
 			case .aSignedOutKeptOnlyDuringANavigation:
 				return !to.keptSignedOut || to.isNavigating
+			case .aReadyKeptOnlyOverADocumentDuringANavigation:
+				return !to.keptReady || (to.isNavigating && to.hasDocument)
 			case .aNavigationReplacedKeepsWhatWasKeptAndOneEndedSettlesIt:
 				switch event {
 				case .navigationStarted, .navigationEnded(settled: false):
@@ -402,14 +406,14 @@ extension WindowStateTests.Search {
 				let signsOut =
 					switch event {
 					case .signedOut(let sequence):
-						from.signedOutCounts(sequence, latestHello: step.from.latestHello) && !from.isNavigating
+						from.signedOutCounts(sequence, latestHello: from.latestHello) && !from.isNavigating
 					case .navigationEnded(settled: true): from.keptSignedOut
 					default: false
 					}
 				return (StateKind(to) == .signedOut) == signsOut
 			case .aSignedOutThatDoesNotCountChangesNothing:
 				guard case .signedOut(let sequence) = event,
-					!from.signedOutCounts(sequence, latestHello: step.from.latestHello)
+					!from.signedOutCounts(sequence, latestHello: from.latestHello)
 				else {
 					return true
 				}
@@ -434,11 +438,12 @@ extension WindowStateTests.Search {
 				switch (event, to) {
 				case (.showAnyway, .shown): return before.document
 				case (.signInStarted, .connecting): return true
-				case (.navigationEnded(settled: true), .signedOut): return before.signedOutMeanwhile
+				case (.navigationEnded(settled: true), .signedOut): return before.navigation?.signedOutMeanwhile == true
 				case (.said, .fallback(let after)), (.bye, .fallback(let after)), (.foreignHello, .fallback(let after)),
 					(.delivered, .fallback(let after)):
 					var unchanged = after
 					unchanged.retry = before.retry
+					unchanged.latestHello = before.latestHello
 					return unchanged == before && effects.isEmpty
 				case (_, .fallback(let after)): return after.origin == before.origin && after.reason == before.reason
 				default: return false
@@ -456,18 +461,16 @@ extension WindowStateTests.Search {
 						nil
 					case (.said(let hello), _): hello
 					case (.bye, _), (.foreignHello, _), (.committed, _), (.crashed, _): nil
-					default: step.from.latestHello
+					default: from.latestHello
 					}
-				return step.to.latestHello == expected
-			case .theAwaitedNumberIsTheLatestHellos:
-				return to.awaitedNumber == nil || to.awaitedNumber == step.to.latestHello
+				return to.latestHello == expected
+			case .deliveredAsksForNothing:
+				return event != .delivered || effects.isEmpty
 			case .theAwaitedNumberComesOnlyFromSaid:
 				let said: Int? = if case .said(let hello) = event { hello } else { nil }
 				return [nil, said, from.awaitedNumber].contains(to.awaitedNumber)
 			case .theBridgeSpeaksAsTheFieldsSay:
 				return to.speaksBridge == !to.isSilent
-			case .silenceAndAskingNeverBoth:
-				return !(to.isCovered && to.isSilent) || to.awaitedNumber == nil
 			case .theBridgeFallsSilentOnlyByShowAnywayOrSigningOut:
 				guard !from.isSilent, to.isSilent else { return true }
 				return event == .showAnyway || StateKind(to) == .signedOut
@@ -507,7 +510,7 @@ extension WindowStateTests.Search {
 				guard event == .slow, case .loading(var loading) = from else { return true }
 				loading.slow = true
 				return to == .loading(loading) && step.to.recovered == step.from.recovered
-					&& step.to.route == step.from.route && step.to.latestHello == step.from.latestHello
+					&& step.to.route == step.from.route && to.latestHello == from.latestHello
 					&& effects.isEmpty
 			case .showAnywayIsOfferedExactlyWhereItShows:
 				guard event == .showAnyway, !from.isShown else { return true }
@@ -536,8 +539,8 @@ extension WindowStateTests.Search {
 		case loadingSilent
 		/// The document's load failed after its commit.
 		case loadingCutOff
-		/// A `ready` kept during a navigation away.
-		case loadingReadyDuringANavigation
+		/// A `ready` kept.
+		case loadingWithAReadyKept
 		/// A `signedOut` kept during a navigation away.
 		case loadingSignedOutDuringANavigation
 		/// The 8 s passed with a retry owed.
@@ -573,23 +576,23 @@ extension WindowStateTests.Search {
 			case (.redeemingRefusedOnce, .redeeming(_, let refusedOnce)): refusedOnce
 			case (.signedOut, .signedOut): true
 			case (.measuringWithAHelloOwed, .measuring(_, let helloOwed)): helloOwed
-			case (.loadingSilent, .loading(let loading)): loading.silent
+			case (.loadingSilent, .loading): state.isSilent
 			case (.loadingCutOff, .loading(let loading)): loading.cutOff
-			case (.loadingReadyDuringANavigation, .loading(let loading)): loading.navigation?.readyMeanwhile == true
+			case (.loadingWithAReadyKept, .loading): state.keptReady
 			case (.loadingSignedOutDuringANavigation, .loading(let loading)):
 				loading.navigation?.signedOutMeanwhile == true
 			case (.loadingSlowWithARetryOwed, .loading(let loading)): loading.slow && loading.retry == .owed
-			case (.shownAnyway, .shown(let shown)): shown.asked == nil
-			case (.shownSignedOutDuringANavigation, .shown(let shown)): shown.signedOutMeanwhile
+			case (.shownAnyway, .shown): state.isSilent
+			case (.shownSignedOutDuringANavigation, .shown): state.keptSignedOut
 			case (.shownAskingARetry, .shown(let shown)): shown.retry == .asking
 			case (.fallbackCrashed, .fallback(let fallback)): fallback.reason == .crashed
 			case (.fallbackUnreachable, .fallback(let fallback)): fallback.reason == .unreachable
 			case (.fallbackSignInRefused, .fallback(let fallback)): fallback.reason == .signInRefused
 			case (.fallbackNotReady, .fallback(let fallback)): fallback.reason == .notReady
-			case (.fallbackNavigating, .fallback(let fallback)): fallback.navigating
+			case (.fallbackNavigating, .fallback): state.isNavigating
 			case (.fallbackWithARetryOwed, .fallback(let fallback)): fallback.retry == .owed
 			case (.fallbackAskingARetry, .fallback(let fallback)): fallback.retry == .asking
-			case (.fallbackSignedOutDuringANavigation, .fallback(let fallback)): fallback.signedOutMeanwhile
+			case (.fallbackSignedOutDuringANavigation, .fallback): state.keptSignedOut
 			default: false
 			}
 		}
@@ -670,11 +673,13 @@ extension WindowStateTests.Search {
 			case (.signedOut, .loading), (.signedOut, .shown): true
 			case (.lost, .loading), (.lost, .shown): true
 			case (.hello, .measuring), (.hello, .loading), (.hello, .shown): true
-			case (.foreignHello, .measuring), (.foreignHello, .loading), (.foreignHello, .shown): true
-			case (.bye, .measuring), (.bye, .loading), (.bye, .shown): true
+			case (.foreignHello, .measuring), (.foreignHello, .loading), (.foreignHello, .shown),
+				(.foreignHello, .fallback):
+				true
+			case (.bye, .measuring), (.bye, .loading), (.bye, .shown), (.bye, .fallback): true
 			case (.committed, .opening), (.committed, .measuring): true
 			case (.navigationEnded, .opening): true
-			case (.said, .loading), (.said, .shown): true
+			case (.said, .loading), (.said, .shown), (.said, .fallback): true
 			case (.delivered, .loading), (.delivered, .shown), (.delivered, .fallback): true
 			case (.scriptFailed, .loading), (.scriptFailed, .shown), (.scriptFailed, .fallback): true
 			case (.committed, .loading), (.committed, .shown), (.committed, .fallback): true
@@ -877,7 +882,7 @@ extension WindowStateTests.Search {
 				hasher.combine(state.hasDocument)
 				hasher.combine(window.recovered)
 				hasher.combine(window.route)
-				hasher.combine(window.latestHello)
+				hasher.combine(state.latestHello)
 			}
 		}
 	}
@@ -914,8 +919,8 @@ extension WindowState {
 	/// Whether the app says nothing to the page: shown anyway, covered after it, or signed out.
 	fileprivate var isSilent: Bool {
 		switch self {
-		case .loading(let loading): loading.silent
-		case .shown(let shown): shown.asked == nil
+		case .loading(let loading): loading.bridge == .silent
+		case .shown(let shown): if case .silent = shown.bridge { true } else { false }
 		case .signedOut: true
 		case .connecting, .waitingForPi, .opening, .checking, .redeeming, .measuring, .fallback: false
 		}
@@ -944,8 +949,12 @@ extension WindowState {
 	/// numbers use too.
 	var awaitedNumber: Int? {
 		switch self {
-		case .loading(let loading): loading.asked
-		case .shown(let shown): shown.asked
+		case .loading(let loading):
+			switch loading.bridge {
+			case .asking(let hello), .answered(let hello): hello
+			case .speaking, .silent: nil
+			}
+		case .shown(let shown): if case .asked(let hello) = shown.bridge { hello } else { nil }
 		default: nil
 		}
 	}
@@ -960,7 +969,7 @@ extension WindowState {
 	/// Whether a `ready` numbered `sequence` counts: over a document of the Pi loading, with the number it awaits
 	/// or a later one.
 	fileprivate func readyCounts(_ sequence: Int) -> Bool {
-		guard case .loading(let loading) = self, loading.document, let asked = loading.asked else { return false }
+		guard case .loading(let loading) = self, loading.document, let asked = awaitedNumber else { return false }
 		return sequence >= asked
 	}
 
@@ -974,30 +983,29 @@ extension WindowState {
 		}
 	}
 
+	/// The navigation away from the page under way, of a page loading or shown, or one the fallback follows.
+	private var pageNavigation: Navigation? {
+		switch self {
+		case .loading(let loading): loading.navigation
+		case .shown(let shown): shown.navigation
+		case .fallback(let fallback): fallback.navigation
+		default: nil
+		}
+	}
+
 	/// Whether a navigation away from the page is under way, also one the fallback follows.
 	var isNavigating: Bool {
-		switch self {
-		case .loading(let loading): loading.navigation != nil
-		case .shown(let shown): shown.navigating
-		case .fallback(let fallback): fallback.navigating
-		default: false
-		}
+		pageNavigation != nil
 	}
 
 	/// Whether a `ready` was kept during a navigation away.
 	fileprivate var keptReady: Bool {
-		guard case .loading(let loading) = self else { return false }
-		return loading.navigation?.readyMeanwhile == true
+		if case .loading(let loading) = self, case .answered = loading.bridge { true } else { false }
 	}
 
 	/// Whether a `signedOut` was kept during a navigation away.
 	fileprivate var keptSignedOut: Bool {
-		switch self {
-		case .loading(let loading): loading.navigation?.signedOutMeanwhile == true
-		case .shown(let shown): shown.signedOutMeanwhile
-		case .fallback(let fallback): fallback.signedOutMeanwhile
-		default: false
-		}
+		pageNavigation?.signedOutMeanwhile == true
 	}
 
 	/// Whether the 8 s passed in `loading`.

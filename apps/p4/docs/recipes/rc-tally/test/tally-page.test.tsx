@@ -1,5 +1,6 @@
 // The tally's page parts on page stand-ins: the goal's field follows the goal another person sets once nothing typed is
-// unsent, and writes nothing on a focus and blur alone; the seen mark's hook hands back a refused write's words. Run
+// unsent, writes nothing on a focus and blur alone, and writes a value typed back to the goal while the write before is
+// out; the seen mark's hook hands back a refused write's words. Run
 // with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test ./test/tally-page.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -19,8 +20,16 @@ const tally = ids.thing("t1", TallyKind);
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** The page with the tally in Pi (the reader holds Read and Edit), its goal `goal`, every `setGoal` taken. */
-async function opened(node: ReactNode, goal: ReturnType<typeof standInValue<number>>): Promise<PageStandIns> {
+/**
+ * The page with the tally in Pi (the reader holds Read and Edit), its goal `goal`, every `setGoal` taken (the first one
+ * once `first` resolves, when given).
+ */
+async function opened(
+	node: ReactNode,
+	goal: ReturnType<typeof standInValue<number>>,
+	first?: Promise<void>,
+): Promise<PageStandIns> {
+	let goals = 0;
 	page = await pageStandIns(
 		{
 			builtIns: ["things"],
@@ -37,6 +46,8 @@ async function opened(node: ReactNode, goal: ReturnType<typeof standInValue<numb
 					counted: () => self.events<{ count: number }>(),
 					add: (args, ctx) => answer("add", args, ctx),
 					setGoal: async ({ goal: next }) => {
+						goals += 1;
+						if (goals === 1) await first;
 						goal.set(next);
 						return null;
 					},
@@ -53,7 +64,7 @@ async function opened(node: ReactNode, goal: ReturnType<typeof standInValue<numb
 function Settings() {
 	const hold = useThing(TallyKind, pi, tally, SETTINGS_READ);
 	return hold.kind === "ready" ? (
-		<TallySettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={tally} workspace={pi} />
+		<TallySettings held={hold.held} readOnly={false} kept={null} route={NO_ROUTE} thing={tally} workspace={pi} />
 	) : null;
 }
 
@@ -83,6 +94,26 @@ describe("the goal's field", () => {
 		await on.user.click(field()!);
 		await on.user.tab();
 		assert.deepEqual(setGoals(on), [2], "a focus and blur alone write nothing");
+	});
+
+	// Astra, ERNDL-1793 round 2: typed back to the goal while the write before was out, the revert sent nothing.
+	it("writes a value typed back to the goal while the write before is out (a revert)", async () => {
+		const goal = standInValue<number>(1);
+		const first = Promise.withResolvers<void>();
+		const on = await opened(<Settings />, goal, first.promise);
+		try {
+			await waitFor(() => assert.equal(field()?.value, "1"));
+			await on.user.type(field()!, "2");
+			await on.user.tab();
+			await waitFor(() => assert.deepEqual(setGoals(on), [12]));
+			await on.user.click(field()!);
+			await on.user.keyboard("{End}{Backspace}");
+			await on.user.tab();
+			await waitFor(() => assert.deepEqual(setGoals(on), [12, 1], "the revert went, after the first"));
+		} finally {
+			first.resolve();
+		}
+		assert.deepEqual(on.errors, []);
 	});
 });
 

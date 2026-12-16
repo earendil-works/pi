@@ -1,0 +1,82 @@
+/*
+ * The sign of a working agent (`WorkingMark`, working-mark.tsx): as wide and tall as a small control's icon. A six-dot
+ * braille cell whose blue head runs clockwise (pi's terminal loader, smoothed): the frames of a sprite strip per color
+ * scheme (`working-light.png`, `working-dark.png`), one cell wide each, stepped through. At rest the same six dots drawn
+ * alike, none a head (every frame of the strip has one): the same cell, so starting and stopping moves nothing.
+ * Reduced motion: still, its colour saying it works.
+ */
+
+.mark {
+	display: inline-block;
+	flex: none;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	background: url("./working-light.png") 0 0 / auto 100% no-repeat;
+}
+
+.mark[data-working] {
+	animation: comet 800ms steps(20) infinite;
+}
+
+/* At rest: six equal dots where the strip's are (columns at about a third and two thirds, rows at a quarter, the middle
+ * and three quarters), each as large as the strip's resting dots. */
+.mark:not([data-working]) {
+	--working-dot: var(--semantic-color-icon-secondary);
+	--working-dot-size: calc(var(--semantic-dimension-size-x-small) * 0.085);
+	--working-dot-edge: calc(var(--working-dot-size) * 1.25);
+
+	background:
+		radial-gradient(
+			circle at 31% 23%,
+			var(--working-dot) var(--working-dot-size),
+			transparent var(--working-dot-edge)
+		),
+		radial-gradient(
+			circle at 65% 23%,
+			var(--working-dot) var(--working-dot-size),
+			transparent var(--working-dot-edge)
+		),
+		radial-gradient(
+			circle at 31% 50%,
+			var(--working-dot) var(--working-dot-size),
+			transparent var(--working-dot-edge)
+		),
+		radial-gradient(
+			circle at 65% 50%,
+			var(--working-dot) var(--working-dot-size),
+			transparent var(--working-dot-edge)
+		),
+		radial-gradient(
+			circle at 31% 77%,
+			var(--working-dot) var(--working-dot-size),
+			transparent var(--working-dot-edge)
+		),
+		radial-gradient(
+			circle at 65% 77%,
+			var(--working-dot) var(--working-dot-size),
+			transparent var(--working-dot-edge)
+		);
+	opacity: var(--semantic-number-opacity-disabled);
+}
+
+[data-color-scheme="dark"] .mark[data-working] {
+	background-image: url("./working-dark.png");
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-color-scheme]) .mark[data-working] {
+		background-image: url("./working-dark.png");
+	}
+}
+
+@keyframes comet {
+	to {
+		background-position-x: calc(var(--semantic-dimension-size-x-small) * -20);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mark[data-working] {
+		animation: none;
+	}
+}

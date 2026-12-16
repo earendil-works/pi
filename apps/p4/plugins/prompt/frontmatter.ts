@@ -1,9 +1,6 @@
-// A Markdown file's frontmatter read as pi reads it (`skill-file.ts`, `template-file.ts`): the part between a first
-// line `---` and the next line starting `---`, its fields, and the rest, trimmed, as the body; without one the whole
-// text is the body. The frontmatter is YAML; the plugins have no YAML library, so this reads the part of YAML these
-// files use: top-level `key: value` lines, a plain value (its indented lines after it folded in with spaces, a ` #`
-// comment dropped), a single- or double-quoted one, and a block one (`|` keeps its lines, `>` folds them). Nested keys
-// are ignored.
+// A Markdown file's frontmatter read as pi reads it, for skill and prompt template files.
+// The plugins have no YAML library, so this reads only the part of YAML these files use: top-level `key: value` lines
+// with plain, quoted or block values; nested keys are ignored.
 
 /** A file's frontmatter fields, each its value as text, and its body. */
 export type Frontmatter = { readonly fields: ReadonlyMap<string, string>; readonly body: string };

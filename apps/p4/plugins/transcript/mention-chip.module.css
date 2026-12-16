@@ -1,14 +1,16 @@
 /*
  * A mention's chip: a sent chip that opens what it names is a link or a button with no look of its own (the chip
- * inside draws it); tooltips keep their line breaks. Either is laid out as an inline block, as wide as its content: the
- * chip's own bound in percent (Elanor's `Mention` takes at most 75% of its container) would cut it to 75% of itself,
- * `@…`. So the link or button takes the bound, against the message, and the chip fills it. It is inline content:
- * Prose's flow spacing (a margin above every element after another in a list item, inline elements but buttons
- * spared) would push a second chip of a tight list's item below the line. The generic chip's `@` is there for copying and screen readers,
- * not to see. Elanor's tokens only.
+ * inside draws it), one that opens nothing a drag source alike; tooltips keep their line breaks. Each is laid out as
+ * an inline block, as wide as its content: the chip's own bound in percent (Elanor's `Mention` takes at most 75% of
+ * its container) would cut it to 75% of itself, `@…`. So the wrapper takes the bound, against the message, and the
+ * chip fills it. It is inline content: Prose's flow spacing (a margin above every element after another in a list
+ * item, inline elements but buttons spared) would push a second chip of a tight list's item below the line. The
+ * generic chip's `@` is there for copying and screen readers, not to see; what a type's own chip is, for screen readers
+ * alone. Elanor's tokens only.
  */
 
-.open {
+.open,
+.drag {
 	display: inline-block;
 	max-inline-size: 75%;
 	margin-block: 0;
@@ -18,11 +20,15 @@
 	font: inherit;
 	color: inherit;
 	text-decoration: none;
-	cursor: pointer;
 	vertical-align: top;
 }
 
-.open > * {
+.open {
+	cursor: pointer;
+}
+
+.open > *,
+.drag > * {
 	max-inline-size: 100%;
 }
 
@@ -30,11 +36,21 @@
 	white-space: pre-wrap;
 }
 
-.at {
+.at,
+.open[data-mention-after]::after {
 	position: absolute;
 	inline-size: 1px;
 	block-size: 1px;
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
+}
+
+/*
+ * What a type's own chip that opens says after its words (what it is, its type's word), as generated text: a screen
+ * reader names the chip with it; it is never seen, and no part of the message's text. What the chip draws itself stays
+ * in that text (a file chip's unseen path and its `@<label>` for a copy).
+ */
+.open[data-mention-after]::after {
+	content: attr(data-mention-after);
 }

@@ -1,14 +1,9 @@
-// A removed thing's or workspace's retirement (target §4, §22): a persisted `pi.things.retire` job started in the
-// commit that removed it (`retireIn`), one run per thing (its key). Its run waits until a plugin registers the kind
-// (`untilRegistered`), then runs its `deleted` hook and the plugins' cleanups of a deleted thing (`ThingCleanups`: each
-// owner of a record bound to the thing, waited for until its plugin contributes its step; the secrets plugin retires
-// the secrets) in the same retrying attempt; the kind is kept even after an uninstall. A failure retries the whole
-// retirement with backoff, and a run cut off by crashes waits for new code of what it runs before it runs again (the
-// kind's hooks or a participating owner's cleanup, by value: `jobs.ts`). A crash or reload resumes the run (`rerun`:
-// every step is safe to repeat). A new thing's `making` runs before the commit that makes it (`make.ts`); what it
-// prepared for an id that does not stand is cleared by the same retirement. A call on the thing (or, for a workspace,
-// on a thing held in it) that ran beside a try may have written after it: the try runs again once no call runs, until
-// one had no call beside it (`untilQuiet`, `calls.ts`; target §22).
+// A removed thing's or workspace's retirement (target §4, §22): a persisted `pi.things.retire` job, one run per thing.
+// The run waits until a plugin registers the kind (kept even after an uninstall), then runs its `deleted` hook and the
+// plugins' cleanups (each waited for until its plugin contributes it) in the same retrying attempt. Every step is safe
+// to repeat, so a crash or reload resumes the run. What a new thing's `making` prepared for an id that does not stand
+// is cleared by the same retirement. A call on the thing that ran beside a try may have written after it: the try runs
+// again once no call runs, until one had no call beside it.
 
 import {
 	type Ctx,
@@ -78,6 +73,7 @@ export type DeleteOf =
  * calls.
  */
 export type LifecycleStore = {
+	/** The registered hooks. */
 	readonly hooks: HooksRegistry;
 	/** What clears `row` as registered now (see `DeleteOf`). */
 	deleteOf(row: RetireArgs): DeleteOf;

@@ -1,7 +1,6 @@
 // The owner rule of the Radius plugin: the Pi's sign-in to Radius is the owner's (it bills the owner's organization and
-// opens the Pi to the owner's Radius account), so only an owner signs it in or out
-// and changes what uses it. A declaration policy the rungs can't express (an Admin need not be an owner), checked where it
-// applies.
+// opens the Pi to the owner's Radius account), so only an owner signs it in or out and changes what uses it. A
+// declaration policy the rungs can't express (an Admin need not be an owner), checked where it applies.
 
 import { type Ctx, forbidden, type MessageData, type P4Principal, type PersonId } from "@earendil-works/p4/v1";
 import { callerKey, OwnerAccess } from "@earendil-works/p4/v1/server";

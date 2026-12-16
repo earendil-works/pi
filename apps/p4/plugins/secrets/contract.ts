@@ -1,7 +1,7 @@
-// The secrets plugin's contract (`@earendil-works/p4/v1/secrets`): the vault interface and Pi's built-in file-vault
-// kind.
+// The secrets plugin's contract (`@earendil-works/p4/v1/secrets`): the vault interface, Pi's built-in file-vault kind,
+// and the owner's recovery key (`VaultRecovery`: shown in Settings, typed on a new Pi's restore card).
 
-import { obj } from "@earendil-works/p4/v1";
+import { method, obj, Server, str } from "@earendil-works/p4/v1";
 import { secretsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -20,4 +20,22 @@ export const FileVaultKind = secretsPlugin.thing("file", {
 	seed: { name: "Built-in key vault", input: {} },
 	input: obj({}),
 	ticks: {},
+});
+
+/**
+ * The owner's recovery key, for the owner only (`admitOwner`): `recoveryKey()` answers the primary vault's key as text
+ * (`recovery-key.ts`), read on the server at each call, never in state; refused with `no-recovery-key` for a vault that
+ * keeps its own key (not the built-in file vault) or no vault. The owner types it on a new Pi's restore card, where the
+ * restore checks it before the restart (`Secrets.stageRecoveryKey`).
+ */
+export const VaultRecovery = secretsPlugin.remote("recovery", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	// An owner-only object's admission carries no data.
+	admission: obj({}),
+	state: {},
+	methods: {
+		recoveryKey: method(obj({}), str()),
+	},
 });

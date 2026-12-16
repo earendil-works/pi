@@ -1,6 +1,7 @@
-// The chrome's destinations that are places are links, on page stand-ins: the corner menu's Home and apps and the
-// account menu's own page are link items, and Pi's "This Pi → Plugins" row is a link (Ctrl or middle click opens them
-// elsewhere, Copy link copies them), not buttons that move the page.
+// The chrome's destinations that are places are links, on page stand-ins: the corner menu's Home, apps and the person's
+// own modal route are link items, the account is a link to that modal route over the page shown, and Pi's "This Pi →
+// Plugins" row is a link (Ctrl or middle click opens them elsewhere, Copy link copies them), not buttons that move the
+// page.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -8,7 +9,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { AccountMenu } from "../account-menu.tsx";
+import { BarAccount } from "../account.tsx";
 import { DesktopCorner } from "../corner-button.tsx";
 import { PluginsSettingRow } from "../plugins-page.tsx";
 
@@ -53,16 +54,16 @@ describe("the chrome's links", () => {
 		page.render(
 			<>
 				<DesktopCorner page={{ kind: "nothing" }} />
-				<AccountMenu />
+				<BarAccount />
 				<PluginsSettingRow />
 			</>,
 		);
-		await waitFor(() => assert.equal(linkOf("[data-chrome-plugins-row]")?.includes("~plugins"), true));
+		await waitFor(() => assert.equal(linkOf("[data-chrome-plugins-row]")?.includes("app=pi.chrome.plugins"), true));
 		await press(page, '[data-corner-button="desktop"]');
 		await waitFor(() => assert.equal(linkOf("[data-corner-popup] [data-switcher-home]"), "/"));
+		assert.equal(linkOf("[data-corner-popup] [data-account-me]"), "/?modal=pi.chrome.me");
 		await page.user.keyboard("{Escape}");
-		await press(page, "[data-account-menu]");
-		await waitFor(() => assert.equal(linkOf("[data-account-popup] [data-account-me]"), "/me"));
+		await waitFor(() => assert.equal(linkOf("[data-account]"), "/?modal=pi.chrome.me"));
 		assert.deepEqual(page.errors, []);
 	});
 });

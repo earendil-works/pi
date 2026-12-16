@@ -104,6 +104,7 @@ describe("Cloudflare Workers AI System One", () => {
 	});
 
 	it.each([
+		["@cf/cloudflare/clef-2", 0.24],
 		["@cf/cloudflare/clef", 0.24],
 		["@cf/cloudflare/clef-flash", 0.038],
 		["@cf/cloudflare/clef-omni", 0.15],
@@ -186,19 +187,37 @@ describe("Cloudflare Workers AI System One", () => {
 		expect(bodies[0]?.input).not.toHaveProperty("assets");
 	});
 
-	it("rejects more than four images for Clef before sending", async () => {
+	// #13210: the image limit is per model, read from `inputLimits.images.maxPerRequest`.
+	it.each([
+		["@cf/cloudflare/clef-2", 32],
+		["@cf/cloudflare/clef", 4],
+		["@cf/cloudflare/clef-flash", 4],
+		["@cf/cloudflare/clef-omni", 4],
+	])("rejects more images than %s takes before sending", async (id, maxImages) => {
 		const { models } = setup();
-		const clef = models.getModelOfType("classifier", "cloudflare-workers-ai", "@cf/cloudflare/clef-flash");
-		if (!clef) throw new Error("missing Cloudflare Clef Flash model");
+		const clef = models.getModelOfType("classifier", "cloudflare-workers-ai", id);
+		if (!clef) throw new Error(`missing Cloudflare ${id} model`);
+		expect(clef.inputLimits?.images?.maxPerRequest).toBe(maxImages);
 		const fetch = vi.fn(async () => Response.json({ result: clefOutput, success: true }));
 		const image = { type: "image" as const, data: "cG5n", mimeType: "image/png" };
 
-		const result = await models.classify(clef, { ...context, images: Array(5).fill(image) }, { ...auth, fetch });
+		const atLimit = await models.classify(
+			clef,
+			{ ...context, images: Array(maxImages).fill(image) },
+			{ ...auth, fetch },
+		);
+		expect(atLimit.stopReason).toBe("stop");
+		expect(fetch).toHaveBeenCalledTimes(1);
 
-		expect(fetch).not.toHaveBeenCalled();
-		expect(result.stopReason).toBe("error");
-		expect(result.errorMessage).toBe(
-			"Cloudflare Workers AI accepts at most 4 images for @cf/cloudflare/clef-flash, got 5",
+		const overLimit = await models.classify(
+			clef,
+			{ ...context, images: Array(maxImages + 1).fill(image) },
+			{ ...auth, fetch },
+		);
+		expect(fetch).toHaveBeenCalledTimes(1);
+		expect(overLimit.stopReason).toBe("error");
+		expect(overLimit.errorMessage).toBe(
+			`Cloudflare Workers AI accepts at most ${maxImages} images for ${id}, got ${maxImages + 1}`,
 		);
 	});
 

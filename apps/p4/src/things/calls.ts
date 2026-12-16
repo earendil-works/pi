@@ -1,14 +1,14 @@
-// The calls running on each thing and in each workspace (target §22, step 3): every method of a kind's object runs
-// counted under its thing and under the workspace it is held in (`thingServer`), and so does each `made` hook the
-// things store runs. A removed thing's retirement and a gone workspace's telling run through `untilQuiet`: a call under
-// the id that ran beside a run may have written after it, so the run runs again once no call runs, until a run had
-// none beside it. One set per server process: the things facet creates it and serves it base-internal (`ThingCalls`);
-// a restart starts it empty, and nothing from before the restart still runs.
+// The calls running on each thing and in each workspace (target §22, step 3).
+// A removed thing's retirement and a gone workspace's telling run through `untilQuiet`: a call under the id that ran
+// beside a run may have written after it, so the run runs again once no call runs, until a run had none beside it.
+// One set per server process: a restart starts it empty, and nothing from before the restart still runs.
 
 import { awaitWithContext, type Ctx, type P4Principal } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";
 
-/** What a cleanup watching an id keeps of it: how many calls started since it watched, its watchers and idle waiters. */
+/**
+ * What a cleanup watching an id keeps of it: how many calls started since it watched, its watchers and idle waiters.
+ */
 type Watched = { starts: number; watchers: number; idle: PromiseWithResolvers<void> | undefined };
 
 /** What a watch reads of its id's calls when a cleanup run starts (`CallWatch.mark`). */

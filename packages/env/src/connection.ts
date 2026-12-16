@@ -20,6 +20,11 @@ const SILENCE_LIMIT_MS = 30_000;
 /** How long starting the daemon and its `hello` may take. */
 const START_TIMEOUT_MS = 60_000;
 /**
+ * How long a closed connection's daemon has on Windows to end what its commands started and exit before it is
+ * terminated. Elsewhere `kill` sends `SIGTERM`, on which the daemon does the same; Windows has no such signal.
+ */
+const STOP_GRACE_MS = 2000;
+/**
  * How long an aborted request waits for the daemon's answer to its cancel before it settles as aborted on its own. A live
  * daemon answers within a round trip, with its own result (an `exec`'s spill file); a connection that died unnoticed (a
  * rebooting host) would otherwise hold the request until the keepalive gives up.
@@ -53,6 +58,11 @@ export interface RemoteInfo {
 	os: string;
 	arch: string;
 	home: string;
+	/**
+	 * Windows: the folder the user's local data is in (`LOCALAPPDATA`), as the daemon's environment says; absent on other
+	 * systems and from older daemons (`remoteUploadsDir` then takes the default).
+	 */
+	dataHome?: string;
 	tmpdir: string;
 	/** Path separator: `/`, or `\\` on Windows. */
 	separator: string;
@@ -61,6 +71,8 @@ export interface RemoteInfo {
 	/** Windows: per-drive working directories (`C:` → `C:\\work`) of the `=C:` variables. */
 	driveCwds: Record<string, string>;
 	pid: number;
+	/** The daemon binary's full path, which starts its other modes (`openHttp`); absent from older daemons. */
+	exe?: string;
 	/** Operations added to protocol 1 that this daemon supports, such as `listFiles`; absent from older daemons. */
 	features?: string[];
 }
@@ -581,8 +593,14 @@ function spawnTransport(
 	return {
 		write: (data) => child.stdin.write(data),
 		close: () => {
+			// The end of its input stops the daemon as `SIGTERM` does.
 			child.stdin.end();
-			child.kill();
+			if (process.platform === "win32") {
+				const stop = setTimeout(() => child.kill(), STOP_GRACE_MS);
+				void exited.then(() => clearTimeout(stop));
+			} else {
+				child.kill();
+			}
 			return exited;
 		},
 	};

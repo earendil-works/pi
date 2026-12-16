@@ -1,5 +1,6 @@
 // A fixed thing's Settings (made in its workspace's own commit; target §8 "Things a workspace is made with") in a
-// browser, on the real store, at both widths, light and dark: its face with Rename and no Move or Delete though linked
+// browser, on the real store (its face and its row's sheet at both widths on page stand-ins,
+// `settings-fixed.stand-ins.test.tsx`, ERNDL-1768): its face with Rename and no Move or Delete though linked
 // only there, the line saying why right under its head (no Manage heading) worded by its workspace kind (or the things
 // layer's), shown only once that kind is known; its row's sheet on the workspace's face saying the same, with no Move
 // or Delete. One nobody is let in on (Global's Subagents, an agents' tick alone): its row opens its face too, with its
@@ -20,7 +21,11 @@ const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 const THINGS_PROBE = ["test/plugins/things-probe"];
 
 describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
-	for (const { viewport, colorScheme } of LOOKS) {
+	// One run, the desktop's in light: the line never showing the generic words first (every value its marker took). The
+	// face, its line and its row's sheet at both widths are on page stand-ins (`settings-fixed.stand-ins.test.tsx`).
+	for (const { viewport, colorScheme } of LOOKS.filter(
+		(look) => !look.viewport.phone && look.colorScheme === "light",
+	)) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 		it(`has Rename and no Move or Delete, its line worded by its workspace kind, its row's sheet saying it (${look})`, async () => {
 			const w = await pageWorld({ plugins: [...THINGS_PROBE, "test/plugins/fixed-probe"], viewport, colorScheme });

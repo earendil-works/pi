@@ -1,13 +1,10 @@
-// The coding plugin's texts people see (decision 65): the project kind's titles, the app's screens (start, project,
-// session frame and its area, rail, its menu and dialogs) and the refusals a person can cause. Imported by the kinds,
-// the server and the page.
+// The coding plugin's texts people see: the project kind's titles, the app's screens and the refusals people cause.
 
 import { codingPlugin } from "./plugin.ts";
 
 /** The coding plugin's texts, by key. */
 export const messages = codingPlugin.messages({
 	en: {
-		plugin: "Coding",
 		app: "Coding",
 		project: "Project",
 		projectView: "Project",
@@ -16,18 +13,26 @@ export const messages = codingPlugin.messages({
 		whatToDo: "What do you want to do?",
 		startApp: "Start app",
 		startAppLine: "What everyone sees first, at home.",
+		/** The start screen's sentence: "Start a session in <place> that works in <folder on machine>". */
+		startIn: "Start a session in",
+		startWorkingIn: "that works in",
 		whereTitle: "Where the session is made",
 		findPlace: "Find a place",
+		/** The end of Where's list: a project made at the root, chosen at once. */
+		newProject: "New project…",
 		sessionName: "Session",
 		cantStartHere: "A session can't be started here.",
 		chooseModelFirst: "Choose a model first.",
 		firstNotSent: "The session was made, but this message couldn't be sent to it.",
+		/** The start screen closed while a send waited for the place to load: nothing was made. */
+		startClosed: "The start screen closed before this message was sent.",
+		/** A failed first message's session takes the next send (its location shown read only). */
+		sendsIntoKept: "Sending again goes into the session already started, working where shown.",
 		notAvailable: "Not available",
 		name: "Name",
 		folder: "Folder",
 		chooseFolder: "Choose its folder.",
 		chooseFolderShort: "Choose",
-		plugins: "Plugins",
 		model: "Model",
 		next: "Next",
 		make: "Make",
@@ -37,22 +42,30 @@ export const messages = codingPlugin.messages({
 		expandRail: "Expand sidebar",
 		resizeRail: "Resize the sidebar",
 		settings: "Settings",
-		globalSettings: "Global settings",
-		settingsOf: (kind: string) => `${kind} settings`,
-		settingsPath: "Settings path",
 		// The rail's top row.
 		new: "New",
+		searchMessages: "Search messages",
+		clearSearch: "Clear search",
+		searchCoverage: "Older messages may be missing.",
+		searching: "Searching…",
+		searchEmpty: "No matching messages.",
+		searchMatches: (count: number) => (count === 1 ? "1 result" : `${count} results shown`),
+		searchUnavailable: "Message search is unavailable.",
+		searchRetry: "Retry",
 		// The rail foot's things switch: what a press does.
 		showThings: "Show things",
 		hideThings: "Hide things",
-		older: (count: number) => `${count} older`,
 		nothingArchived: "Nothing archived.",
+		// An open place with nothing to show, where its rows would start.
+		nothingHere: "Nothing here yet.",
 		moreArchived: "More",
-		restore: (name: string) => `Restore ${name}`,
+		restore: "Restore",
 		archivedIn: (place: string) => `in ${place}`,
 		deleteArchived: (name: string) => `Delete ${name}`,
-		hiddenCount: (count: number) => `${count} disabled`,
-		fromAboveCount: (count: number) => `${count} inherited`,
+		// The rail's things (things on): a level's group's name below the root, for assistive technology (the root's
+		// label is its word, "Global"), the fold of the disabled ones (the inherited ones': `fromAbove`).
+		things: "Things",
+		disabled: "Disabled",
 		loadingThings: "Loading…",
 		thingsFailed: "The things here couldn't be loaded.",
 		fixed: "Fixed: it comes with this place",
@@ -61,7 +74,10 @@ export const messages = codingPlugin.messages({
 		expand: (name: string) => `Show what is in ${name}`,
 		collapse: (name: string) => `Hide what is in ${name}`,
 		actions: (name: string) => `Actions for ${name}`,
-		newInPlace: (name: string) => `New in ${name}`,
+		// The rail's top "+ New" and its ⋯ (rail-new.tsx).
+		newMore: "More to make",
+		newKind: (kind: string) => `New ${kind}`,
+		newAny: "New thing…",
 		// The row menu.
 		open: "Open",
 		newIn: (name: string) => `New in ${name}…`,
@@ -69,6 +85,15 @@ export const messages = codingPlugin.messages({
 		copyLink: "Copy link",
 		newThing: "New…",
 		openSettings: "Open settings",
+		// The command menu's commands (`commands.tsx`, `pane-commands.tsx`).
+		newSession: "New session",
+		renameProject: "Rename project…",
+		archiveProject: "Archive project",
+		deleteProject: "Delete project…",
+		restoreProject: "Restore project…",
+		showSidebar: "Show sidebar",
+		hideSidebar: "Hide sidebar",
+		closeSidePanel: "Close side panel",
 		hide: "Disable here",
 		show: "Enable here",
 		share: "Share…",
@@ -100,9 +125,13 @@ export const messages = codingPlugin.messages({
 		views: "Views",
 		closeView: (view: string) => `Close ${view}`,
 		unseen: "New",
+		// The "+" adding a view to a session's area (`add-view.tsx`).
+		addView: "Add a view",
 		// Things · N in a session's header (`session-things.tsx`).
 		sessionThings: (count: number) => `Things · ${count}`,
 		sessionThingsTitle: "This session's things",
+		// The tip of the recall button beside a tab group's "+" (`recall-things.tsx`): the things it holds.
+		thingsNotShown: (count: number) => (count === 1 ? "1 thing not shown" : `${count} things not shown`),
 		// Who else is here, in a session's header (`session-here.tsx`).
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} is here` : `${names} are here`),
 		hereMore: (count: number) => `${count} more`,

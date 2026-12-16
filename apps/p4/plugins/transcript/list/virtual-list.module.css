@@ -1,8 +1,7 @@
 /*
- * The transcript's virtual list (Max's Transcript spec): a scroller filling its pane, its content a column (the
- * transcript's reading width, centered), the spacers never chosen as scroll anchors, the fade at the top (rows that
- * scroll up fade out below it), and the actions over the lower edge: the to-end button, which fades and scales in and
- * out. Elanor's tokens only.
+ * The transcript's virtual list (Max's Transcript spec): a scroller filling its pane, its content the conversation's
+ * column, the spacers never chosen as scroll anchors, the fade at the top (rows that scroll up fade out below it), and
+ * the actions over the lower edge: the to-end button, which fades and scales in and out. Elanor's tokens only.
  */
 
 .list {
@@ -13,7 +12,13 @@
 	flex: 1;
 }
 
+/*
+ * Positioned, so it contains its rows' absolute elements (the visually hidden ", " of a call row): with `.list` as their
+ * containing block, those in rows below the scroller's edge stretched the pane's own scroller, which then scrolled the
+ * whole conversation, composer and all, up off its place.
+ */
 .scroller {
+	position: relative;
 	flex: 1;
 	min-block-size: 0;
 	overflow-y: auto;
@@ -21,17 +26,11 @@
 }
 
 /*
- * The column's room at each side of its rows' text: wider than what reaches past the text (the Ticker line's fill,
- * Elanor's 16 px hang), so that fill keeps a margin to the pane's edge and the list never scrolls sideways.
+ * The rows in the conversation's column (its width and keylines: `../column.module.css`), starting the fade's height
+ * lower, so the start of the conversation is clear of it.
  */
 .content {
-	inline-size: 100%;
-	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
-	margin-inline: auto;
-	/* The fade's height above the first row, so the start of the conversation is clear of it. */
 	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
-	padding-inline: var(--semantic-dimension-space-padding-xx-large);
-	box-sizing: border-box;
 }
 
 .spacer {
@@ -40,6 +39,23 @@
 
 .row {
 	padding-block: var(--semantic-dimension-space-gap-small);
+}
+
+/* The first row stays first as an earlier page arrives below it: never the browser's anchor (`virtual-list.tsx`). */
+.firstRow {
+	overflow-anchor: none;
+}
+
+/* A requested streaming anchor lets the page put the committed row back by its measured top. */
+.rowWithAlias {
+	position: relative;
+}
+
+.anchorAlias {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	overflow-anchor: none;
 }
 
 .fade {
@@ -99,4 +115,9 @@
 
 .room[data-closing] {
 	transition: height var(--semantic-transition-movement-disclosure);
+}
+.row[data-reveal-entry] {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: 1px solid var(--semantic-color-focus-halo);
+	outline-offset: 3px;
 }

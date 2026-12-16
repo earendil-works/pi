@@ -1,25 +1,18 @@
-// Which skills there are for one location, found on the server through the location's machine (`SkillsList`'s source,
-// `skills-object.ts`): only on that machine, never the server's own unless it is that machine. Where, in pi's order
-// (project skills first): the working folder's `.pi/skills`, then `.agents/skills` in the working folder and each
-// folder above it up to the git root (the nearest folder holding a `.git`), or up to `/` without one (project skills);
-// then the home's `.pi/p4/skills` and `.agents/skills` (user skills; the walk's `.agents/skills` in the home counts as
-// a user one only). In each of these skills folders, pi's discovery: a folder holding a `SKILL.md` is a skill (nothing
-// below it is looked at); any other folder is looked into, entries starting with `.` and `node_modules` skipped, links
-// followed; a loose `.md` file counts too, as pi counts one: right in a `.pi` skills folder, below the top of an
-// `.agents` one (a `SKILL.md` always). Each file's frontmatter (`skill-file.ts`) gives the skill's name (else its
-// folder's name), its description and whether the model may invoke it; a `SKILL.md` without a description is listed as
-// skipped (a loose file without a description isn't a skill at all). Every skill is listed, also one whose name an
-// earlier one has: the holder settles a name clash after the switches (`offered.ts`). Entries are taken by name, so
-// the same files give the same list. Not done as pi does: ignore files (`.gitignore` and the like) are not read, and a
-// skill reached twice through a link counts twice (the holder leaves the second out as a name taken); a link to a
-// folder holding the one it is in is not followed. The look tells what a watch must cover beyond the skills folders:
-// the targets of the links it followed, and the folders (a `.git` created or removed moves them). Only an absence
-// means "nothing there": any other failure fails the look (`machine-paths.ts`). Each path is full, as the agent reads
-// the file.
+// Which skills there are for one location, found on the server through the location's machine (`SkillsList`'s source).
+// Only on that machine, never the server's own unless it is that machine. It looks in pi's folders, in pi's order
+// (project skills first), by pi's discovery. Every skill is listed, also one whose name an earlier one has: the holder
+// settles a name clash after the switches (`offered.ts`). Entries are taken by name, so the same files give the same
+// list.
+//
+// Not done as pi does: ignore files (`.gitignore` and the like) are not read, and a skill reached twice through a link
+// counts twice (the holder leaves the second out as a name taken); a link to a folder holding the one it is in is not
+// followed. The look tells what a watch must cover beyond the skills folders: the links' targets, and the folders (a
+// `.git` created or removed moves them). Only an absence means "nothing there": any other failure fails the look. Each
+// path is full, as the agent reads the file.
 
-import type { Context } from "@earendil-works/p4/v1";
+import { appendedPath, type Context, lastName, parentPath, pathBelow } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
-import { answered, entriesOf, fromRoot, pathParts, present, type Where } from "./machine-paths.ts";
+import { answered, entriesOf, fromRoot, present, type Where } from "./machine-paths.ts";
 import type { WatchTarget } from "./project-context.ts";
 import { skillFile } from "./skill-file.ts";
 import type { FoundSkills, Skill, SkillSource, Skipped } from "./skills-list.ts";
@@ -40,7 +33,7 @@ export async function foundSkills(at: Where, context: Context): Promise<FoundSki
 	const walked = await Promise.all(
 		roots.map(async (root) => {
 			const real = present(await at.env.canonicalPath(root.path, context));
-			return real === undefined ? [] : filesIn(at.env, root.path, pathParts(real), root, true, linked, context);
+			return real === undefined ? [] : filesIn(at.env, root.path, real, root, true, linked, context);
 		}),
 	);
 	const files = walked.flatMap((paths, i) => paths.map((path) => ({ path, source: roots[i]!.source })));
@@ -62,10 +55,10 @@ export async function foundSkills(at: Where, context: Context): Promise<FoundSki
 }
 
 /**
- * What to watch for the skills at `at` (`found`: the last look's there, for what it reached): every skills folder, whole,
- * missing ones too (creating one is a change); each folder's `.git` from the working folder up (one created or removed
- * moves the git root, so other folders count); and the targets of the links the look followed, which a folder's watch
- * doesn't see.
+ * What to watch for the skills at `at` (`found`: the last look's there, for what it reached): every skills folder,
+ * whole, missing ones too (creating one is a change); each folder's `.git` from the working folder up (one created or
+ * removed moves the git root, so other folders count); and the targets of the links the look followed, which a
+ * folder's watch doesn't see.
  */
 export async function skillsWatchTargets(
 	at: Where,
@@ -108,7 +101,7 @@ async function rootsOf({ env, home, folder }: Where, context: Context): Promise<
 		...walked
 			.filter((path) => path !== userAgents)
 			.map((path) => ({ path, source: "project", loose: "below" }) as const),
-		{ path: await join([home, ".pi", "p4", "skills"]), source: "user", loose: "top" },
+		{ path: await join([home, ".config", "pi", "skills"]), source: "user", loose: "top" },
 		{ path: userAgents, source: "user", loose: "below" },
 	];
 }
@@ -127,7 +120,7 @@ async function upToGitRoot(env: ExecutionEnv, folder: string, context: Context):
 }
 
 /**
- * The skill files in `dir` of skills folder `root` (`top`: `dir` is its top; `real`: `dir`'s real path, by parts): its
+ * The skill files in `dir` of skills folder `root` (`top`: `dir` is its top; `real`: `dir`'s real path): its
  * `SKILL.md` when it has one, else those of each folder in it and its loose `.md` files that count (see the file's
  * head), in name order. Each link followed goes into `linked` (a watch target of its own); a link to a folder holding
  * `dir` is not followed (it would list itself without end), one to anywhere else is.
@@ -135,7 +128,7 @@ async function upToGitRoot(env: ExecutionEnv, folder: string, context: Context):
 async function filesIn(
 	env: ExecutionEnv,
 	dir: string,
-	real: readonly string[],
+	real: string,
 	root: Root,
 	top: boolean,
 	linked: WatchTarget[],
@@ -154,9 +147,11 @@ async function filesIn(
 		entries.map(async (entry) => {
 			if (entry.name.startsWith(".") || entry.name === "node_modules") return [];
 			if (entry.kind === "directory") {
-				const into = entry.real === undefined ? [...real, entry.name] : pathParts(entry.real);
+				// A name appended to a real path by its machine's rules: a path again.
+				const into = entry.real ?? appendedPath(real, entry.name)!;
 				if (entry.real !== undefined) {
-					if (holds(into, real)) return [];
+					// A link to the folder or one above it would list itself without end.
+					if (pathBelow(entry.real, real) !== undefined) return [];
 					linked.push({ path: entry.real, recursive: true, exclude: EXCLUDED });
 				}
 				return filesIn(env, entry.path, into, root, false, linked, context);
@@ -167,11 +162,6 @@ async function filesIn(
 		}),
 	);
 	return found.flat();
-}
-
-/** Whether the folder of parts `outer` holds (or is) the folder of parts `inner`. */
-function holds(outer: readonly string[], inner: readonly string[]): boolean {
-	return outer.length <= inner.length && outer.every((part, i) => part === inner[i]);
 }
 
 /** Whether two lists of paths are the same, path by path. */
@@ -192,10 +182,11 @@ const SKILL_FILE = "SKILL.md";
 
 /** Whether `path` is a `SKILL.md` (not a loose `.md` file). */
 function isSkillFile(path: string): boolean {
-	return pathParts(path).at(-1) === SKILL_FILE;
+	return lastName(path) === SKILL_FILE;
 }
 
 /** The name of the folder holding the file at `path`: a skill's name when its frontmatter gives none. */
 function folderName(path: string): string {
-	return pathParts(path).at(-2) ?? "";
+	// An entry's path is full on its machine: it has a folder.
+	return lastName(parentPath(path)!);
 }

@@ -3,7 +3,8 @@
 // on the route (a person with Use is let in; Use withheld refuses with the rule's message; Use withdrawn while held
 // ends the hold and a running download); never anyone but a person; Pi's data folder listed, read, searched, completed
 // and downloaded like any other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's
-// listing (`FolderListing`) folders first, then by name, More widening it with no read (page audit round 2, M1: each
+// listing (`FolderListing`) folders first, then by name, hidden entries left out but a project's dotfiles (all with
+// `hidden`), More widening it with no read (page audit round 2, M1: each
 // page read and sorted the folder again), a failed read its status's failure, never an empty folder, read again at
 // `refresh`; what a shown path names (`FileShown`), a path not there its failure until a `refresh` finds it; a file
 // read as text up to the limit, else only its size; the home folder, followed (a failure its value); the route's ranges, its single-use URL (signed in as the calling sign-in, for its file only), one asked
@@ -11,12 +12,15 @@
 // bytes, its 400 and 404; the page route: an HTML file inline under a CSP of its own (sandboxed, its styles only,
 // framed by the page's origin), signed in by the address `page` answers for every request within the hour, `page`
 // refused for a file that isn't HTML and the route's 404 for one.
+//
+// One server for the file's cases: each case works in a folder of its own and with people of its own (Use given or
+// withheld per person), and what they share (Pi, This device, Pi's data folder) none of them changes.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { dirname, join } from "node:path";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
@@ -45,6 +49,7 @@ import {
 	FolderListing,
 	type FolderRead,
 } from "../contract.ts";
+import { fileSearch } from "../file-source.ts";
 import { downloadPath, pagePath } from "../own.ts";
 
 /** A test relay framed by a shell, as the Radius plugin's relay is (`test/plugins/relay-probe`). */
@@ -58,7 +63,7 @@ let device: MachineId;
 /** A folder of the case's own on This device, resolved. */
 let dir: string;
 
-beforeEach(async () => {
+before(async () => {
 	server = await testServer({ plugins: [RELAY_PROBE] }, context);
 	await server.host.root(async (ctx) => {
 		const things = await thingsStore(server.host, ctx);
@@ -67,11 +72,17 @@ beforeEach(async () => {
 		// This device's one thing implements the machine interface.
 		device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
 	}, context);
+});
+
+after(async () => {
+	await server?.close(context);
+});
+
+beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-")));
 });
 
 afterEach(async () => {
-	await server.close(context);
 	await rm(dir, { recursive: true, force: true });
 });
 
@@ -107,10 +118,16 @@ function refusal(code: string, key: string): (error: unknown) => boolean {
 /** The names of `entries`. */
 const names = (entries: readonly FileEntry[]) => entries.map((entry) => entry.name);
 
-/** `who`'s listing of folder `path` on This device in Pi (only its folders with `folders`), on a screen of its own. */
-async function listingOf(who: P4Principal, path: string, folders = false): Promise<Reference<typeof FolderListing>> {
+/** Which entries a listing holds: only folders (`folders`), hidden ones too (`hidden`). */
+type Shown = { readonly folders: boolean; readonly hidden: boolean };
+
+/** A listing's entries as the Files pane holds them at first: every kind, hidden ones left out. */
+const PANE: Shown = { folders: false, hidden: false };
+
+/** `who`'s listing of folder `path` on This device in Pi (the entries `shown` names), on a screen of its own. */
+async function listingOf(who: P4Principal, path: string, shown = PANE): Promise<Reference<typeof FolderListing>> {
 	const client = await server.client(who, context);
-	return client.get(FolderListing, { workspace: pi, machine: device, path, folders, screen: "s1" }, context);
+	return client.get(FolderListing, { workspace: pi, machine: device, path, ...shown, screen: "s1" }, context);
 }
 
 /**
@@ -268,8 +285,8 @@ describe("Pi's data folder", () => {
 
 	it("is in its parent's listing", async () => {
 		const data = await realpath(server.dataDir);
-		const parent = data.slice(0, data.lastIndexOf("/"));
-		const listing = await listingOf(await someone(), parent, true);
+		const parent = dirname(data);
+		const listing = await listingOf(await someone(), parent, { folders: true, hidden: true });
 		let shown = await listed(listing);
 		while (shown.moreAfter) {
 			await listing.more({}, context);
@@ -308,6 +325,54 @@ describe("a search", () => {
 	});
 });
 
+describe("a placed folder", () => {
+	it("is the folder as the machine spells it: `folder` and `complete`'s answer, a link resolved, a typed spelling joined", async () => {
+		const { files } = await filesOf(await someone());
+		await mkdir(join(dir, "src"));
+		await writeFile(join(dir, "src", "app.ts"), "");
+		await symlink(join(dir, "src"), join(dir, "linked"));
+		assert.equal(await files.folder({ path: `${dir}/./src/` }, context), join(dir, "src"));
+		assert.equal(await files.folder({ path: join(dir, "linked") }, context), join(dir, "src"));
+		const completed = await files.complete({ folder: `${dir}/linked/`, prefix: "ap" }, context);
+		assert.deepEqual(completed, {
+			folder: join(dir, "src"),
+			entries: [{ name: "app.ts", kind: "file" }],
+			partial: false,
+		});
+		await refused(files.folder({ path: join(dir, "missing") }, context), "invalid", "notFound");
+		await refused(files.folder({ path: join(dir, "src", "app.ts") }, context), "invalid", "notFolder");
+	});
+});
+
+describe("one file, one chip key", () => {
+	it("through a link: `./linked` offers the folder it leads to, as `./linked/`'s Mention this folder; a file link too", async () => {
+		// Astra A, round 1: a leaf link's chip kept the link's path, a key of its own beside its folder's.
+		const { files } = await filesOf(await someone());
+		await mkdir(join(dir, "real"));
+		await writeFile(join(dir, "a.txt"), "");
+		await symlink(join(dir, "real"), join(dir, "linked"));
+		await symlink(join(dir, "a.txt"), join(dir, "file-link"));
+		const search = fileSearch(
+			files,
+			device,
+			{ kind: "base", working: dir },
+			await realpath(server.home),
+			"Mention this folder",
+		);
+		const leaf = (await search("./linked", context)).find(({ label }) => label === "linked/");
+		const inside = (await search("./linked/", context)).find(({ hint }) => hint === "Mention this folder");
+		assert.deepEqual(
+			[leaf?.subject.path, leaf?.continueWith],
+			[join(dir, "real"), "./linked/"],
+			"a link's chip is what it leads to",
+		);
+		assert.equal(leaf?.key, inside?.key);
+		const file = (await search("./file-li", context)).find(({ label }) => label === "file-link");
+		assert.equal(file?.subject.path, join(dir, "a.txt"));
+		assert.equal(file?.key, (await search("./a.t", context)).find(({ label }) => label === "a.txt")?.key);
+	});
+});
+
 describe("a folder's listing", () => {
 	it("is folders first, then by name; only the folders for a folder picker", async () => {
 		await mkdir(join(dir, "b"));
@@ -324,7 +389,38 @@ describe("a folder's listing", () => {
 			["directory", "directory", "file", "file", "symlink"],
 		);
 		assert.equal(moreAfter, false);
-		assert.deepEqual(names((await listed(await listingOf(ann, dir, true))).rows), ["Z", "b"], "only the folders");
+		const folders = await listed(await listingOf(ann, dir, { folders: true, hidden: false }));
+		assert.deepEqual(names(folders.rows), ["Z", "b"], "only the folders");
+	});
+
+	it("leaves hidden entries out but a project's own dotfiles, and holds every one with hidden", async () => {
+		await mkdir(join(dir, ".git"));
+		await mkdir(join(dir, ".github"));
+		await mkdir(join(dir, "src"));
+		for (const name of [".DS_Store", ".env.local", ".gitignore", ".zsh_history", "Thumbs.db", "a.txt"])
+			await writeFile(join(dir, name), "");
+		const ann = await someone();
+		const shown = await listed(await listingOf(ann, dir));
+		assert.deepEqual(
+			names(shown.rows),
+			[".github", "src", ".env.local", ".gitignore", "a.txt"],
+			"hidden entries left out",
+		);
+		assert.deepEqual(shown.status, { kind: "read", count: 5 });
+		const all = await listed(await listingOf(ann, dir, { folders: false, hidden: true }));
+		assert.deepEqual(names(all.rows), [
+			".git",
+			".github",
+			"src",
+			".DS_Store",
+			".env.local",
+			".gitignore",
+			".zsh_history",
+			"Thumbs.db",
+			"a.txt",
+		]);
+		const folders = await listed(await listingOf(ann, dir, { folders: true, hidden: false }));
+		assert.deepEqual(names(folders.rows), [".github", "src"], "a picker's folders, hidden ones left out");
 	});
 
 	// Page audit round 2 (M1): each More read and sorted the whole folder again, 10,000 entries at 200 a page reading
@@ -453,15 +549,26 @@ describe("the download route", () => {
 		assert.equal(past.status, 416);
 	});
 
-	it("types media by its name, every other file as bytes, each an attachment", async () => {
+	it("types a file by the type its name says, a name none says as bytes, each an attachment", async () => {
 		await writeFile(join(dir, "beep.wav"), "RIFF");
 		await writeFile(join(dir, "a.txt"), "hello");
+		await writeFile(join(dir, "x.svg"), "<svg/>");
+		await writeFile(join(dir, "blob.unknownext"), "?");
 		const auth = { authorization: `Bearer ${server.token(await someone())}` };
 		const sound = await get(route(join(dir, "beep.wav")), auth);
 		assert.equal(sound.headers.get("content-type"), "audio/wav");
 		assert.match(sound.headers.get("content-disposition") ?? "", /^attachment;/, "a navigation saves it");
-		const text = await get(route(join(dir, "a.txt")), auth);
-		assert.equal(text.headers.get("content-type"), "application/octet-stream");
+		assert.equal((await get(route(join(dir, "a.txt")), auth)).headers.get("content-type"), "text/plain");
+		const drawing = await get(route(join(dir, "x.svg")), auth);
+		assert.equal(drawing.headers.get("content-type"), "image/svg+xml");
+		assert.match(
+			drawing.headers.get("content-disposition") ?? "",
+			/^attachment;/,
+			"saved, never shown on Pi's origin",
+		);
+		assert.equal(drawing.headers.get("x-content-type-options"), "nosniff");
+		const other = await get(route(join(dir, "blob.unknownext")), auth);
+		assert.equal(other.headers.get("content-type"), "application/octet-stream");
 	});
 
 	it("is signed in once by the address `download` answers", async () => {

@@ -1,27 +1,34 @@
 // The rail's views (`rail-view.tsx`, `rail-sections.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`) over its fixtures on
 // page stand-ins, with the things' real page facet (the rows' sheets) and the row token drawn by the test's own row
-// view, no Pi behind them. Page audit round 2: an open level refused says "Not available" and one failed its words, never nothing
-// (D8); a fixed thing's row has its lock (D12, target §20); a plugin action answering after its menu was dismissed
-// closes no menu opened since (D11); a menu Back closed lets go of the levels it held (round 1, contexts C10); the
-// start opener changing with a move in the app renders no row (round 1, contexts P6).
+// view, no Pi behind them: an open level refused says "Not available" and one failed its words, never nothing; an open
+// place with nothing to show says so where its rows would start (with things on once its things are in and none),
+// one with rows and the root never; a fixed thing's menu starts with saying so (target §20); a plugin action answering
+// after its menu was dismissed closes no menu opened since; a menu Back closed lets go of the levels it held; the start
+// opener changing with a move in the app renders no row. A row's menu over the model it is given (not the app frame's)
+// runs its item, at both widths.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { DESKTOP } from "@earendil-works/p4/v1/testing";
+import type { ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, Translations } from "@earendil-works/p4/v1";
+import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { componentOf, navigate } from "@earendil-works/p4/v1/web";
+import { componentOf, navigate, type WholeHold } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { act, useMemo, useState } from "react";
 import { type RailAction, RailRowView } from "../contract.web.ts";
-import { RAIL, type RailFixture, railFixtures } from "../fixtures/rail.ts";
+import { fixtureHref, RAIL, type RailFixture, railFixtures } from "../fixtures/rail.ts";
 import { messages } from "../messages.ts";
 import { type LevelSource, type RailInputs, railMenusOf, railModelOf } from "../rail-model.ts";
 import { RailRowViewImpl } from "../rail-row-view.tsx";
 import { PlacesSection } from "../rail-sections.tsx";
 import { RailViewImpl } from "../rail-view.tsx";
 import { StartOpener } from "../start.tsx";
+
+/** The coding plugin's texts, as its web facet contributes them. */
+const TEXTS = defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+});
 
 /** The row token drawn by this test's own row view (the test's module graph: its contexts are the test's). */
 const ROW_VIEW = [componentOf(RailRowView, RailRowViewImpl)];
@@ -34,9 +41,16 @@ afterEach(async () => {
 });
 
 /** The rail over `fixture`'s state, the coding plugin's Places section in its place, its inputs changed by `over`. */
-async function rail(fixture: RailFixture, over: Partial<RailInputs> = {}): Promise<PageStandIns> {
+async function rail(
+	fixture: RailFixture,
+	over: Partial<RailInputs> = {},
+	viewport: Viewport = DESKTOP,
+): Promise<PageStandIns> {
 	const model = modelOf(fixture, over);
-	const opened = await pageStandIns({ builtIns: ["things"], components: ROW_VIEW, viewport: DESKTOP }, context);
+	const opened = await pageStandIns(
+		{ builtIns: ["things"], components: ROW_VIEW, facets: [{ name: "coding-texts", facet: TEXTS }], viewport },
+		context,
+	);
 	opened.render(<RailViewImpl model={model} />);
 	return opened;
 }
@@ -50,6 +64,9 @@ function modelOf(fixture: RailFixture, over: Partial<RailInputs> = {}) {
 	};
 	return railModelOf({ ...inputs, menus: railMenusOf(inputs) });
 }
+
+/** A level's listing in, with nothing in it. */
+const NO_THINGS: WholeHold<ManagedRow> = { kind: "ready", rows: [] };
 
 /** The text of the nested level under `workspace`'s row. */
 const below = (workspace: string) => document.querySelector(`[data-coding-item="${workspace}"]`)?.textContent ?? "";
@@ -65,12 +82,73 @@ describe("the rail's levels", () => {
 		);
 	});
 
-	it("draws a fixed thing's lock, named, and none on a thing that isn't fixed", async () => {
+	it("says Nothing here yet in an open place with nothing to show, where its rows would start", async () => {
+		page = await rail(railFixtures.emptyPlace());
+		const note = "[data-coding-empty-note]";
+		await waitFor(() => assert.ok(document.querySelector(`[data-coding-row="${RAIL.fixDeploy}"]`) !== null));
+		await waitFor(() => assert.ok(document.querySelector(note) !== null, "the empty place's note"));
+		assert.ok(
+			document.querySelector(`[data-coding-level="${RAIL.project}"] ${note}`) === null,
+			"no note where there are rows",
+		);
+		assert.equal(document.querySelectorAll(note).length, 1, "one note: none at the root");
+		// In webshop's level, where its rows would be (one level in, under its name).
+		assert.equal(
+			document.querySelector(note)?.closest("[data-coding-level]")?.getAttribute("data-coding-level"),
+			RAIL.webshop,
+			"the note in the empty place's level",
+		);
+		assert.equal(document.querySelector(note)?.textContent, "Nothing here yet.");
+	});
+
+	it("with things on, says Nothing here yet only once the place's things are in and none", async () => {
+		const fixture = railFixtures.emptyPlace();
+		const on = { switches: { showThings: true } };
+		const note = () => document.querySelector("[data-coding-empty-note]");
+		// Webshop's listing on its way (the fixture's): loading is no answer.
+		page = await rail(fixture, on);
+		await waitFor(() => assert.ok(below(RAIL.webshop).includes("Loading"), below(RAIL.webshop)));
+		assert.ok(note() === null, "loading isn't empty");
+		await page.close(context);
+		// In, and none.
+		const { source } = fixture.inputs;
+		const none: LevelSource = {
+			...source,
+			useThings: (workspace) => {
+				const listed = source.useThings(workspace);
+				return workspace === RAIL.webshop ? NO_THINGS : listed;
+			},
+		};
+		page = await rail(fixture, { ...on, source: none });
+		await waitFor(() => assert.ok(note() !== null, "no things either: the note"));
+	});
+
+	it("starts a fixed thing's menu with saying so, and no other thing's", async () => {
 		page = await rail(railFixtures.things());
-		await waitFor(() => assert.ok(document.querySelector(`[data-coding-item="${RAIL.defaults}"]`) !== null));
-		const lock = document.querySelector(`[data-coding-item="${RAIL.defaults}"] [data-coding-fixed]`);
-		assert.equal(lock?.getAttribute("aria-label") ?? null, "Fixed: it comes with this place");
-		assert.ok(document.querySelector(`[data-coding-item="${RAIL.plan}"] [data-coding-fixed]`) === null);
+		const more = (thing: string) => document.querySelector(`[data-coding-item="${thing}"] [data-coding-more]`);
+		const menu = () => document.querySelector("[data-coding-menu]");
+		await waitFor(() => assert.ok(more(RAIL.defaults) !== null));
+		await page.user.click(more(RAIL.defaults)!);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-coding-menu] [data-coding-fixed]")?.textContent,
+				"Fixed: it comes with this place",
+			),
+		);
+		// The note labels the group of items it explains, as Elanor's group labels do.
+		await waitFor(() =>
+			assert.ok(
+				document
+					.querySelector("[data-coding-menu] [data-coding-fixed]")
+					?.parentElement?.querySelector("[data-coding-action]") != null,
+				"the note heads its items' group",
+			),
+		);
+		fireEvent.keyDown(menu()!, { key: "Escape" });
+		await waitFor(() => assert.ok(menu() === null, "the menu closed"));
+		await page.user.click(more(RAIL.plan)!);
+		await waitFor(() => assert.ok(document.querySelector("[data-coding-menu] [data-coding-action]") !== null));
+		assert.ok(document.querySelector("[data-coding-menu] [data-coding-fixed]") === null, "no note on Plan's");
 	});
 });
 
@@ -102,6 +180,37 @@ describe("the rail's menu", () => {
 		assert.equal(more()?.getAttribute("aria-expanded"), "true", "the late answer closed the menu opened since");
 	});
 });
+
+for (const viewport of [DESKTOP, PHONE]) {
+	const form = viewport.phone ? "phone" : "desktop";
+	// Opus and Astra, 4b round 1: the menu read the app frame's model, so a view over a fixture threw on its ⋯.
+	it(`opens a row's menu over the model it is given and runs an item (${form})`, async () => {
+		const fixture = railFixtures.tree();
+		page = await rail(fixture, {}, viewport);
+		const more = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>(`[data-coding-item="${RAIL.project}"] [data-coding-more]`);
+			assert.ok(found !== null, "the project's ⋯");
+			return found;
+		});
+		await page.user.click(more);
+		// Settings is a link to the place's Settings face (copied, opened elsewhere as any link).
+		const settings = "[data-coding-action='pi.coding.settings']";
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector(settings)?.getAttribute("href"),
+				fixtureHref({ kind: "workspace", workspace: RAIL.project }, { kind: "settings" }),
+			),
+		);
+		await page.user.click(document.querySelector<HTMLElement>("[data-coding-action='pi.coding.copy-link']")!);
+		// The menu read the levels of the model it was given (the fixture's source), the call through its act.
+		await waitFor(() =>
+			assert.deepEqual(fixture.calls, [
+				{ act: "copyLink", arg: fixtureHref({ kind: "workspace", workspace: RAIL.project }) },
+			]),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+}
 
 describe("the rail's menu and Back", () => {
 	it("lets go of the levels an open menu held once Back closed it", async () => {

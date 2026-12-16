@@ -1,11 +1,9 @@
-// `useMakeState(onState, state, deps)` (target §18, `MakeProps`): how a make form tells its frame how it stands, the
-// one way every form reports. It reports in a layout effect: a change of the form (a tick, a pick, typed text) is a
-// discrete event, whose update React renders and commits before the browser handles the next event, and a layout
-// effect runs inside that commit, its `onState` update flushed with it; so the frame's Make, pressed right after a
-// change, always sends what the form shows. A passive effect runs after paint, and a press could land between: Make
-// would send the state before the change. It reports when one of `deps` changed (each by identity, as React compares an
-// effect's): the values the state is made of, never one made afresh in each render. The frame's update renders the
-// form again with the same `deps`, so nothing is told twice and nothing loops.
+// `useMakeState` (target §18, `MakeProps`): how a make form tells its frame how it stands, the one way forms report.
+// It reports in a layout effect: a change of the form is a discrete event, committed before the browser handles the
+// next one, and the layout effect's `onState` update is flushed in that commit; so Make, pressed right after a change,
+// always sends what the form shows. A passive effect runs after paint, and a press landing between would send the state
+// before the change. It reports when one of `deps` changed (by identity): the values the state is made of, never one
+// made afresh in each render. The frame's update renders the form again with the same `deps`, so nothing loops.
 
 import { type DependencyList, useLayoutEffect } from "react";
 import type { MakeState } from "./hooks.ts";

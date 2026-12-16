@@ -1,10 +1,11 @@
 // The Plugins page's Restart (`plugins-page.tsx`, `pi.control.plugins`' `restart()`) end to end: a copy of p4
-// (`test/copied.ts`) whose base files a case edits, its owner signed in in a browser through the owner link, the coding
-// app's Plugins page open. Under `p4 server` (no supervisor: a restart would only stop it) an edited base file is named
+// (`test/copied.ts`) whose base files a case edits, its owner signed in in a browser through the owner link, the
+// chrome's Plugins app open. Under `p4 server` (no supervisor: a restart would only stop it) an edited base file is named
 // in the "Restart needed" row before any apply, and no Restart is offered. Under `p4 start` (its supervisor) the row
 // has Restart, which asks first in the one confirm; confirmed, the server answers and restarts (a new server pid), and
 // the page comes back on the new base: reloaded (the page's base changed), the row gone. Phone (400 px) and desktop
 // (1300 px), with screenshots of the row and the confirm. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -34,8 +35,8 @@ const DESKTOP: Viewport = { width: 1300, height: 900, phone: false };
 /** Where the shots go: `P4_SHOTS`, else `/tmp/p4-shots/`. */
 const SHOTS = process.env.P4_SHOTS ?? "/tmp/p4-shots";
 
-/** The Plugins page, in the coding app at home. */
-const PLUGINS_PAGE = "/-/~plugins?app=pi.coding.app";
+/** The Plugins page, the chrome's Plugins app at home. */
+const PLUGINS_PAGE = "/?app=pi.chrome.plugins";
 
 /** The page's base file a case edits: an edit is "restart needed", and a restart reloads open pages. */
 const PAGE_BASE = "src/web/page.tsx";
@@ -89,7 +90,7 @@ async function ownersPage(
 	const url = new URL(link, origin);
 	await browser.size(viewport);
 	await browser.open(`${origin}${url.pathname}${url.search}${url.hash}`);
-	await browser.wait(present("[data-account-menu], [data-account-sheet], [data-place]"));
+	await browser.wait(present("[data-account], [data-place]"));
 	await browser.open(`${origin}${PLUGINS_PAGE}`);
 	await browser.wait(present("[data-chrome-plugins]"));
 	return browser;

@@ -19,7 +19,7 @@ export const page = thingsPlugin.messages(
 			opensWithDefault: "Its default view",
 			// Opens with's default where an Opens with above names an app (it holds below), and its two groups.
 			opensWithAbove: (app: string) => `Inherited: ${app}`,
-			settings: "Settings",
+			// The Settings path's menu of the places above, folded (`settings-path.tsx`).
 			settingsOf: (name: string) => `Settings of ${name}`,
 			// The Settings face's way up: the Settings of the place it is seen from, or of a place's parent.
 			settingsUp: (place: string) => `${place} Settings`,
@@ -42,8 +42,6 @@ export const page = thingsPlugin.messages(
 			showHere: "Enable",
 			thisPi: "This Pi",
 			ownersOnly: "owners only",
-			startApp: "Start app",
-			startAppLine: "What everyone sees at this Pi's address",
 			noneFoundHere: "Nothing matches.",
 			topFixed: "The top of this Pi: it can't be moved or archived.",
 			hidden: "Disabled",
@@ -51,6 +49,18 @@ export const page = thingsPlugin.messages(
 			// workspace kind words none.
 			fixed: "Part of its workspace",
 			fixedLine: "Part of this workspace: it can't be removed or moved.",
+			// A kept thing's line (target §8, "Kept things"), by the layer of its config file's entry.
+			keptPi: (file: string) => `Set in this Pi's ${file}. Edit the file to change or remove it.`,
+			keptAdmin: (file: string) => `Set by this machine's administrator in ${file}.`,
+			keptOrganization: (file: string) => `Set by your organization in ${file}.`,
+			// A thing device policy holds back (target §4, "Device policy"): a manager's row says why, beside Delete.
+			blockedByPolicy: (by: string): string =>
+				by === "organization" ? "Not allowed by your organization's policy" : "Not allowed by device policy",
+			blockedChecking: "Being checked",
+			blockedApplying: "Being applied",
+			blockedUnapplied: (by: string): string =>
+				by === "organization" ? "Your organization's policy can't be applied" : "Device policy can't be applied",
+			blockedNotAppliedHere: "Not applied here",
 			notAvailable: "Not available",
 			// An app drawing a place it can't show (`app-cannot-show.tsx`): its line and the ways on.
 			appCannotShow: (app: string, place: string) => `${app} can't show ${place}.`,
@@ -108,23 +118,44 @@ export const page = thingsPlugin.messages(
 			groupNone: "None",
 			createLink: "Create link",
 			inviteLinkOnce: "Copy it now: the link shows only this once.",
+			inviteLinkLocal: "This link works only on this device: this Pi has no address others can reach.",
 			inviteLink: "The invite link",
 			inviteLinkFor: (note: string) => `The invite link (${note})`,
 			copy: "Copy",
 			// Share (target §11, §18): its people, role menus, Why?, Add people, the links, Private.
 			share: "Share",
+			// The commands on a hosted view's target (`target-commands.tsx`).
+			copyLink: "Copy link",
+			shareCommand: "Share…",
+			copyInviteLink: "Copy invite link…",
+			inviteAs: "Copy a link that invites as",
+			inviteDefaults: "one person, valid 7 days",
 			shareOf: (name: string) => `Share ${name}`,
-			addPeople: "Add people",
-			addPeoplePeople: "People and groups",
-			addPeopleAgents: "Agents",
-			addPeopleFind: "Find people and groups",
-			addAgentsFind: "Find agents",
-			addPeopleAmong: "Who",
-			addPeopleRole: "Their role",
-			addPeopleMissing: "Pick someone first.",
-			addPeopleGo: "Add",
-			addAgentPrivate: (name: string) =>
-				`${name} becomes Private: people with inherited roles, but Admins, no longer see it.`,
+			peopleWithAccess: "People with access",
+			sharingOptions: "Sharing options",
+			addPeople: "Add access",
+			addPeopleBack: "Back to Share",
+			grantAccess: "Grant access",
+			pickerRecipientType: "Recipient type",
+			pickerPeople: "People",
+			pickerAgents: "Agents",
+			pickerSearchPeople: "Search people",
+			pickerSearchGroups: "Search groups",
+			pickerSearchSessions: "Search sessions",
+			pickerSearchWorkspaces: "Search sessions or workspaces",
+			pickerBrowseWorkspaces: "Browse by workspace",
+			pickerAllSessions: "All sessions",
+			pickerOtherSessions: "Other sessions",
+			pickerBackToTab: (tab: string) => `Back to ${tab}`,
+			pickerBackWorkspaces: "Back to workspaces",
+			pickerBackSessions: "Back to sessions",
+			pickerSessionStarted: (at: number) => `Started ${formatTime(at, UNTIL)}`,
+			pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
+			pickerMemberCount: (count: number) => (count === 1 ? "1 member" : `${count} members`),
+			pickerAgentScope: "Access applies to this session’s main agent and subagents.",
+			clearRecipientSearch: "Clear recipient search",
+			addAgentPrivate:
+				"Pi makes this session private to limit who can use the agents’ new access. Only admins keep inherited access.",
 			inviteLinkOpen: "Invite link",
 			roleOf: (name: string) => `Role of ${name}`,
 			useInherited: (role: string, from: string) => `Use inherited (${role} ${from})`,
@@ -237,6 +268,12 @@ export const page = thingsPlugin.messages(
 				`${name}'s roles and group memberships go, their open invite links are revoked and their sign-ins end. What they made stays, and so do the roles they gave others.`,
 			removeAct: "Remove",
 			removeFromPiNote: "Remove takes them out of every place; what they made stays.",
+			revokeDirectAccess: "Revoke direct access",
+			revokeDirectAccessTitle: (name: string) => `Revoke direct access for ${name}?`,
+			revokeDirectAccessText: (provider: string) =>
+				`This removes direct grants across this Pi, including on individual items. They may still have access through groups. Manage synced memberships in ${provider}.`,
+			managedRosterPerson: (provider: string) => `Managed by ${provider}. Change organization membership there.`,
+			managedRosterGroup: (provider: string) => `Managed by ${provider}. Change this group and its members there.`,
 			ownerNotManaged: "Owners can't be removed or signed out. Remove them as owner first.",
 			// Making a person an owner and removing one (`person-manage.tsx`, `OwnerAct`).
 			makeOwner: "Make owner",
@@ -302,7 +339,7 @@ export const page = thingsPlugin.messages(
 			manage: "Manage",
 			moveOpen: "Move…",
 			move: "Move",
-			// The person and group pages (target §10) and `/me`'s details.
+			// The person and group pages (target §10) and the details in the person's own modal route.
 			personView: "Person",
 			groupView: "Group",
 			owner: "Owner",
@@ -318,8 +355,12 @@ export const page = thingsPlugin.messages(
 			// The group page's Delete question.
 			deleteGroupText: (name: string, members: number) =>
 				`${members === 0 ? `Nobody is in ${name}.` : members === 1 ? `Its member leaves ${name} and stays in this Pi.` : `Its ${members} members leave ${name} and stay in this Pi.`} The roles and open invite links of ${name} go. This can't be undone.`,
+			// The reader's account rows (`account-rows.tsx`): Pi's Settings face's You group, their own page, their own
+			// party sheet's way there.
 			account: "Account",
-			yourSignIns: "Your sign-ins",
+			profile: "Profile",
+			preferences: "Preferences",
+			yourAccount: "Your account",
 			managedByNamed: (name: string) => `Managed by ${name}`,
 			managedElsewhere: "Managed by a workspace elsewhere",
 			managedByOwners: "Managed by the owners",
@@ -345,8 +386,6 @@ export const page = thingsPlugin.messages(
 			moveChoices: (count: number, what: string, thing: string) => `${what}: ${count} here use ${thing}`,
 			moveUnseenThing: "a thing you can't see",
 			moveArchivedLeftOut: "Archived places below aren't counted.",
-			movedTo: (name: string, to: string) => `${name} moved to ${to}`,
-			moveUndo: "Undo",
 			// A thing row's ⋯, opening its sheet (its tap opens its Settings face or the thing).
 			rowActions: (name: string) => `Actions for ${name}`,
 		},

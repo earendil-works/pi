@@ -1,9 +1,6 @@
-// The skill mention type on the page (target §18, "Mentions on the page"): the `@` source of skills, in the composer's
-// own place only (a chip's place adds none; cmd+K opens none). It lists the skills an agent there gets, where
-// `composer-place.tsx` says the agent works. The list comes from the server (`SkillsList`, held as the person: the
-// machine rule decides; none for a reader the machine isn't given to), kept by the switches of the skills thing in
-// effect at the place (none in effect: no skills). Skills whose file keeps them out of the agent's prompt are offered
-// too: a person may name one. Ranked as `found-search.ts` says. Its chip is the generic one, opening nothing.
+// The skill mention type on the page (target §18, "Mentions on the page"): the composer's `@` source of skills.
+// Only in the composer's own place (a chip's place adds none; cmd+K opens none). The list is held as the person: the
+// machine rule decides. Skills whose file keeps them out of the agent's prompt are offered too: a person may name one.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
 import { BuildIcon, useHeld, useMessages } from "@earendil-works/p4/v1/web";

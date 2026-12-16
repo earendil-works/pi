@@ -1,0 +1,35 @@
+// German catalog for pi.markdown-documents.
+
+import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import type { messages } from "@earendil-works/p4/v1/markdown-documents";
+
+export const catalog = {
+	namespace: "pi.markdown-documents",
+	locale: "de",
+	messages: {
+		kindTitle: "Dokument",
+		tickRead: "Lesen",
+		tickWrite: "Schreiben",
+		view: "Dokument",
+		edit: "Bearbeiten",
+		done: "Fertig",
+		source: "Markdown",
+		empty: "Dieses Dokument ist leer.",
+		unsaved: "Diese Kommentare können auf diesem Gerät nicht aufbewahrt werden.",
+		comment: "Kommentieren",
+		commentLabel: "Dein Kommentar",
+		add: "Hinzufügen",
+		cancel: "Abbrechen",
+		comments: (count: number) => (count === 1 ? "1 Kommentar zum Senden" : `${count} Kommentare zum Senden`),
+		deleted: "Sein Text wurde gelöscht.",
+		send: "Senden",
+		clear: "Verwerfen",
+		remove: "Entfernen",
+		tooLarge: "Das Dokument wäre größer als 2 MiB.",
+		noSession: "Kommentare gehen an den Agenten der Sitzung, in der ein Dokument liegt: dieses liegt in keiner.",
+		mayNotSend: "Du darfst dem Agenten dieser Sitzung keine Nachrichten senden.",
+		tooLong: "Diese Kommentare sind zu lang, um sie zusammen zu senden: sende weniger.",
+		cannotAdd:
+			"Dieser Kommentar kann jetzt nicht hinzugefügt werden: Die zu sendenden Kommentare haben sich geändert. Sende oder verwirf sie zuerst.",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

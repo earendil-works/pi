@@ -2,7 +2,7 @@
 // the ones after it (the address's view, Opens with, its kind's own views, the all-workspace views offered on its kind,
 // those offered on every kind, Settings); an asked id counts only where it is offered (a view offered on other kinds
 // is not); inside a host a view that never nests is skipped at every step. A thing: asked, Opens with, its kind's
-// first, its interface's first, Settings. A person or group: asked, the first, else none. The view choices (Opens
+// first, Settings. A person or group: asked, the first, else none. The view choices (Opens
 // with's list): each id once, in the order's order.
 
 import assert from "node:assert/strict";
@@ -36,6 +36,7 @@ function entry<P>(view: string, nests = true): HostedEntry<P> {
 		route: undefined,
 		area: "main",
 		nests,
+		keepMounted: false,
 	};
 }
 
@@ -127,20 +128,19 @@ describe("the view choices", () => {
 });
 
 describe("the order of a thing", () => {
-	const own = entry<HostedThingProps>("pi.notes.notes");
-	const other = entry<HostedThingProps>("notes.full");
-	const shared = entry<HostedThingProps>("machines.status");
+	const own = entry<HostedThingProps>("pi.markdown-documents.document");
+	const other = entry<HostedThingProps>("documents.full");
 
-	it("takes asked, Opens with, its kind's first, its interface's first, Settings", () => {
-		const thing = { asked: "machines.status", opensWith: "notes.full", own: [own, other], shared: [shared] };
-		assert.equal(picked(orderThing(thing)), "machines.status");
-		assert.equal(picked(orderThing({ ...thing, asked: undefined })), "notes.full");
-		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: null })), "pi.notes.notes");
+	it("takes asked, Opens with, its kind's first, Settings", () => {
+		const thing = { asked: "documents.full", opensWith: "pi.markdown-documents.document", own: [own, other] };
+		assert.equal(picked(orderThing(thing)), "documents.full");
+		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: "documents.full" })), "documents.full");
 		assert.equal(
-			picked(orderThing({ asked: undefined, opensWith: null, own: [], shared: [shared] })),
-			"machines.status",
+			picked(orderThing({ ...thing, asked: undefined, opensWith: null })),
+			"pi.markdown-documents.document",
 		);
-		assert.equal(picked(orderThing({ asked: undefined, opensWith: null, own: [], shared: [] })), "settings");
+		assert.equal(picked(orderThing({ asked: "machines.status", opensWith: null, own: [] })), "settings");
+		assert.equal(picked(orderThing({ asked: undefined, opensWith: null, own: [] })), "settings");
 	});
 });
 

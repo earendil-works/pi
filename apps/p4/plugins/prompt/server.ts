@@ -1,21 +1,14 @@
-// The prompt plugin on the server: the instructions kind (`thingServer`: the things layer admits every caller) over
-// the store's documents. A caller's object pins its thing's document and reads the text live; `set` writes it; a
-// make's input is the first text; the value goes with the thing. The AGENTS.md files kind, the same way over its own
-// store: its switches read live, `set` writes those given, a make's input the first ones, gone with the thing (the
-// plugin's one thing in Pi is fixed; nearer ones people make can go). And the AGENTS.md files a location gives, for the
-// kind's Settings part (`agents-files-object.ts`): the server's own machine read through an environment of the facet's.
-// The skills kind and the prompt templates kind, the same way over their stores (`switches-store.ts`); the skills a
-// location gives (`skills-object.ts`), for the skills part on a session's worker, the kind's Settings part and the `@`
-// source; and the prompt templates a location gives (`templates-object.ts`), for the prompt templates' Settings part
-// and a session's worker.
+// The prompt plugin on the server: its kinds over their stores, and the lists of what a location gives.
+// The things layer admits every caller. The plugin's one AGENTS.md files thing in Pi is fixed; nearer ones can go.
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { NodeExecutionEnv, thingServer } from "@earendil-works/p4/v1/server";
 import { serveAgentsFilesList } from "./agents-files-object.ts";
-import { AgentsFilesStore, serveAgentsFilesStore } from "./agents-files-store.ts";
-import { AgentsFilesKind, InstructionsKind } from "./contract.ts";
+import { AgentsFilesStore, ALL_ON, serveAgentsFilesStore } from "./agents-files-store.ts";
+import { AgentsFilesKind, InstructionsKind, SWITCHES } from "./contract.ts";
 import { serveSkillsList } from "./skills-object.ts";
 import { PromptStore, serveStore } from "./store.ts";
+import { switchesPolicy } from "./switches-policy.ts";
 import { serveSwitchesKinds } from "./switches-store.ts";
 import { serveTemplatesList } from "./templates-object.ts";
 
@@ -59,6 +52,11 @@ export default defineFacet((host) => {
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(AgentsFilesStore, {})).clear({ thing }, ctx);
 		},
+		policy: switchesPolicy(
+			SWITCHES,
+			async (thing, ctx) => (await (await ctx.get(AgentsFilesStore, {})).switches.get(thing, ctx)) ?? ALL_ON,
+			async (thing, switches, ctx) => (await ctx.get(AgentsFilesStore, {})).set({ thing, switches }, ctx),
+		),
 	});
 	// Reads only files by their full paths: its working folder is never used.
 	serveAgentsFilesList(host, new NodeExecutionEnv({ cwd: "/" }));

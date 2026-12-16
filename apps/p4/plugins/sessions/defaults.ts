@@ -1,53 +1,117 @@
-// The session defaults on the server (`pi.sessions.defaults`, target §20): each defaults thing's
-// values, one row per thing in a table of its own (`DefaultsStore`), written by its `making` before the commit that
-// makes it, set with Edit, and gone with the thing; the things its values name (a location's machine, a model's
-// provider) are indexed columns, so a move's report counts the defaults naming a thing without reading every row
-// (`references.ts`). `nearestDefaults` reads the nearest one at or above a workspace, as the server: the session
-// workspace kind's `making` where a session is made (`session.ts`), the coding plugin's project kind for what a
-// project's own Defaults leave out.
+// The session defaults on the server (`pi.sessions.defaults`, target §20): each defaults thing's values, one row each.
+// The things its values name (a location's machine, a model's provider) are indexed columns, so a move's report counts
+// the defaults naming a thing without reading every row. A folder is placed on its machine before it is written (the
+// folder as the machine spells it). A stored location has no pattern or bounds (a Windows folder too); version 1's
+// cells, a POSIX folder only, are read as they are. From version 3 a location is a choice (`LocationChoice`): a folder,
+// or a scratch folder made for each session; an older cell's folder is a folder choice, and its `null` (This device's
+// home then) is read as the first choice, a scratch folder on This device.
 
 import {
 	arr,
+	bool,
 	type Ctx,
 	eq,
+	evolveTable,
 	type FacetHost,
 	idOf,
 	inArray,
 	json,
+	lit,
 	method,
+	nul,
 	obj,
+	opt,
 	type P4Principal,
 	queries,
 	query,
+	type Schema,
 	type Static,
 	str,
 	ThingId,
 	ThingsList,
 	type Tx,
+	union,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { DefaultsFields, FIRST_DEFAULTS, SessionDefaults, SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
+import { placedLocation } from "@earendil-works/p4/v1/server/environments";
+import {
+	DefaultsFields,
+	FIRST_DEFAULTS,
+	LocationChoiceOrNull,
+	ModelChoiceOrNull,
+	SessionDefaults,
+	SessionDefaultsId,
+	SessionDefaultsKind,
+	ViewOrNull,
+} from "./contract.ts";
+import { withPlacedChoice } from "./placed-fields.ts";
 import { sessionsPlugin } from "./plugin.ts";
-import { machineOf, providerOf } from "./tables.ts";
+import { LocationOrNullV1, NO_MACHINE, providerOf, StoredLocation, StoredLocationOrNull } from "./tables.ts";
+
+/** The defaults (`SessionDefaults`) as a cell stores them, with `location` as its location's schema. */
+function storedDefaults<L>(location: Schema<L>) {
+	return obj({ model: ModelChoiceOrNull, location, shared: bool(), opensWith: ViewOrNull });
+}
 
 /**
  * Each defaults thing's values, and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none;
  * indexes `by_machine`, `by_provider`).
  */
-const Rows = sessionsPlugin.table("defaults", {
+export const RowsV1 = sessionsPlugin.table("defaults", {
 	version: 1,
 	columns: {
 		sessionDefaults: SessionDefaultsId,
-		defaults: json(SessionDefaults, { version: 1 }),
+		// As version 1 stores them: a POSIX folder only.
+		defaults: json(storedDefaults(LocationOrNullV1), { version: 1 }),
 		machine: str<MachineId>(),
 		provider: str<ProviderId>(),
 	},
 	key: ["sessionDefaults"],
 	indexes: { by_machine: ["machine", "sessionDefaults"], by_provider: ["provider", "sessionDefaults"] },
 });
+
+/** The defaults as a version 2 cell stores them: a location or `null` (This device's home then). */
+const DefaultsV2 = storedDefaults(StoredLocationOrNull);
+
+/**
+ * Each defaults thing's values (see `RowsV1`), version 2: the location stored without pattern or bounds
+ * (`StoredLocationOrNull`); a version 1 cell is one already, read as it is.
+ */
+export const RowsV2 = evolveTable(RowsV1, (t) =>
+	t.json(
+		"defaults",
+		// A version 1 cell passed its stricter schema when it was written: a value of this one too.
+		json(DefaultsV2, { version: 2, migrate: (old) => old as Static<typeof DefaultsV2> }),
+	),
+);
+
+/** A location choice as a cell stores it (`LocationChoiceOrNull`), its folder without pattern or bounds. */
+const StoredChoiceOrNull = union([
+	obj({ kind: lit("folder"), location: StoredLocation }),
+	obj({ kind: lit("scratch"), machine: str<MachineId>() }),
+	nul(),
+]);
+
+/**
+ * Each defaults thing's values (see `RowsV2`), version 3: the location a choice (`StoredChoiceOrNull`); an older
+ * cell's folder becomes a folder choice, its `null` stays (now the first choice: a scratch folder on This device).
+ */
+const Rows = evolveTable(RowsV2, (t) =>
+	t.json(
+		"defaults",
+		json(storedDefaults(StoredChoiceOrNull), {
+			version: 3,
+			// Versions 1 and 2 passed `storedDefaults(StoredLocationOrNull)` (version 1's a stricter one) when written.
+			migrate: (old) => {
+				const { location, ...rest } = old as Static<typeof DefaultsV2>;
+				return { ...rest, location: location === null ? null : { kind: "folder", location } } as SessionDefaults;
+			},
+		}),
+	),
+);
 
 /** A defaults thing as a move's report reads it: its id and the things its values name (none: `NO_MACHINE`, ...). */
 export const DefaultsNames = obj({
@@ -59,9 +123,13 @@ export const DefaultsNames = obj({
 /** A defaults thing as a move's report reads it (see `DefaultsNames`). */
 export type DefaultsNames = Static<typeof DefaultsNames>;
 
+/** `DefaultsFields` as the store writes them: a folder placed. */
+const PLACED_FIELDS = { ...DefaultsFields, location: opt(LocationChoiceOrNull) };
+
 /** The defaults things' values: one by thing, and the writes. Server code of this plugin only: it checks no caller. */
 export const DefaultsStore = sessionsPlugin.local("defaults-store", {
-	version: 1,
+	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too); 3: the location a choice.
+	version: 3,
 	params: {},
 	members: {
 		/** Defaults thing `sessionDefaults`' values (none: no such thing). */
@@ -72,7 +140,7 @@ export const DefaultsStore = sessionsPlugin.local("defaults-store", {
 		 * Changes defaults thing `sessionDefaults`' values in one commit: each field of `fields` given replaces its own,
 		 * the others kept as stored then (two changes at once both hold). Answers the values written.
 		 */
-		setFields: method(obj({ sessionDefaults: SessionDefaultsId, fields: obj(DefaultsFields) }), SessionDefaults),
+		setFields: method(obj({ sessionDefaults: SessionDefaultsId, fields: obj(PLACED_FIELDS) }), SessionDefaults),
 		/** Removes defaults thing `sessionDefaults`' values. Safe to repeat. */
 		remove: method(obj({ sessionDefaults: SessionDefaultsId })),
 		/**
@@ -97,7 +165,7 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 			tx.put(rows, {
 				sessionDefaults,
 				defaults,
-				machine: machineOf(defaults.location),
+				machine: chosenMachine(defaults.location),
 				provider: providerOf(defaults.model),
 			});
 		return {
@@ -151,7 +219,7 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 		};
 	});
 	thingServer(host, SessionDefaultsKind, {
-		implement: ({ thing: sessionDefaults, self }) => {
+		implement: ({ thing: sessionDefaults, workspace, self }) => {
 			const store = self.get(DefaultsStore, {});
 			return {
 				defaults: () => {
@@ -159,7 +227,10 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 					// No row only once the thing went (its `making` wrote one): the first values.
 					return self.derive([row], ([{ rows: found }]) => found[0] ?? FIRST_DEFAULTS);
 				},
-				setFields: (fields, ctx) => store.setFields({ sessionDefaults, fields }, ctx),
+				setFields: async (asked, ctx) => {
+					const fields = await withPlacedChoice(asked, (location) => placedLocation(workspace, location, ctx));
+					return store.setFields({ sessionDefaults, fields }, ctx);
+				},
 			};
 		},
 		making: async ({ thing: sessionDefaults, input }, ctx) => {
@@ -169,6 +240,12 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 			await (await ctx.get(DefaultsStore, {})).remove({ sessionDefaults }, ctx);
 		},
 	});
+}
+
+/** The machine a location choice names, its row's `machine` (`NO_MACHINE`: the first choice, This device's found later). */
+function chosenMachine(location: LocationChoiceOrNull): MachineId {
+	if (location === null) return NO_MACHINE;
+	return location.kind === "folder" ? location.location.machine : location.machine;
 }
 
 /**

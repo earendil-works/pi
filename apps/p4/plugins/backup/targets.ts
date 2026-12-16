@@ -1,9 +1,7 @@
-// Where backups go: the target types (`BackupTargets`), a registry other plugins may contribute to: each target type
-// names itself, the schema of its settings and how to open a target with them; the backup store keeps the owner's
-// choice as `{ type, settings }` (`TargetChoice`), the settings opaque to it, and opens it through `openChoice`. A
-// folder on one of the Pi's machines is the first target type, Radius the next (ERNDL-1161: then revisited as kinds,
-// a credential being a thing's secret, target §15); any storage after it. Here while only this plugin contributes: it
-// moves to the plugin's `contract.server.ts` (`/v1/server/backup`) with the first other plugin that contributes one.
+// Where backups go: the target types (`BackupTargets`), a registry other plugins may contribute to.
+// The backup store keeps the owner's choice as `{ type, settings }`, the settings opaque to it. Here while only this
+// plugin contributes: it moves to the plugin's `contract.server.ts` (`/v1/server/backup`) with the first other plugin
+// that contributes one.
 
 import {
 	type Context,
@@ -38,12 +36,13 @@ export type OpenTarget = {
 };
 
 /**
- * What opening a target gave: the target; or why not, as the owner reads it. `unreachable`: it may work later (another
- * machine asleep, a drive unplugged, the network down): retried by itself. `invalid`: it cannot work until the owner
- * changes it (a path that is a file, a target inside the Pi's own data).
+ * What opening a target gave: the target with its settings as a choice stores them (what the page cannot know added:
+ * Radius' organization; a folder placed on its machine), from that one open; or why not, as the owner reads it.
+ * `unreachable`: it may work later (another machine asleep, a drive unplugged, the network down): retried by itself.
+ * `invalid`: it cannot work until the owner changes it (a path that is a file, a target inside the Pi's own data).
  */
 export type Opened =
-	| { readonly kind: "open"; readonly target: OpenTarget }
+	| { readonly kind: "open"; readonly target: OpenTarget; readonly settings: unknown }
 	| { readonly kind: "unreachable"; readonly message: MessageData }
 	| { readonly kind: "invalid"; readonly message: MessageData };
 
@@ -59,11 +58,6 @@ export type BackupTargetType = {
 	readonly label: MessageData;
 	readonly settings: Schema;
 	open(settings: unknown, context: Context): Promise<Opened>;
-	/**
-	 * The settings `settings` (of `settings`' schema) as a choice stores them, completed with what the page cannot know
-	 * (Radius: the organization this Pi is signed in to); unchanged for a type with nothing to add.
-	 */
-	complete(settings: unknown, context: Context): Promise<unknown>;
 	/** Whether settings `a` and `b` (both of `settings`' schema) name the same place. */
 	samePlace(a: unknown, b: unknown): boolean;
 };
@@ -71,7 +65,8 @@ export type BackupTargetType = {
 /** The target types, by name: plugins contribute them (the first by plugin name wins a name). */
 export const BackupTargets = backupPlugin.registry<BackupTargetType, ReadonlyMap<string, TableItem<BackupTargetType>>>(
 	"targets",
-	{ version: 1 },
+	// 2: `open` answers the settings a choice stores: one open places them and checks them.
+	{ version: 2 },
 );
 
 /** Serves `BackupTargets` on `host`: the first by plugin name wins a target type's name. */
@@ -90,18 +85,6 @@ export function serveTargets(host: FacetHost<P4Principal>): void {
  * settings do not fit that type's schema (checked at every open: the type that wins its name may have changed since
  * the choice was set), else what the type's `open` answers.
  */
-/** Choice `choice` as it is stored: its type's `complete`, once its settings are of its schema (else unchanged). */
-export async function completeChoice(
-	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
-	choice: TargetChoice,
-	context: Context,
-): Promise<TargetChoice> {
-	const type = types.get(choice.type)?.value;
-	// Refused by `openChoice` next, with why.
-	if (type === undefined || checkValue(type.settings, choice.settings) !== undefined) return choice;
-	return { ...choice, settings: await type.complete(choice.settings, context) };
-}
-
 export async function openChoice(
 	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
 	choice: TargetChoice,

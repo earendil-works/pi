@@ -1,8 +1,6 @@
 // The page's holds (`pageHold`, `/v1/web`): components a plugin contributes to hold objects for the page's life, so
-// screens and pickers open without a fetch (the person's roots for the switcher, `Me`, the model providers' lists).
-// Each holds through `useHeld` and renders nothing; the chrome's frame renders every one, outside every view. Its hooks
-// are tracked by no read tracker (`read-tracker.ts`): it reads what later readers need, never what it renders. Tokens
-// and data, in the base's page code (`/v1/web`).
+// screens and pickers open without a fetch.
+// Their hooks are tracked by no read tracker: a hold reads what later readers need, never what it renders.
 
 import type { FacetHost, FacetSelf, P4Principal, PluginPath } from "@earendil-works/p4/v1";
 import type { ComponentType } from "react";

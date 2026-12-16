@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Makes the update channel's next appcast and deltas for a notarized Pi.dmg (ERNDL-1384), as CI's publish job runs it
 # before scripts/publish.sh uploads them, with Sparkle's tools (scripts/sparkle-tools.sh) and the channel's EdDSA key:
 #
@@ -10,7 +10,7 @@
 #      404: the channel's first build). The feed is at most 1 MiB and its signature verified; every line it lists is
 #      then checked before anything is downloaded: a URL among the channel's files (<feed URL>'s folder, then files/),
 #      each item's DMG `Pi-<version>.dmg` of a version older than the new one, no version twice, of the new app's
-#      minimum macOS (another one: below), a length of at most 100 MB (ERNDL-1375) and an EdDSA signature of Sparkle's
+#      minimum macOS (another one: below), a length of at most 150 MB (ERNDL-1375) and an EdDSA signature of Sparkle's
 #      form. Then the DMGs of the 7 newest builds, which the deltas start from, each checked against its length and
 #      signature;
 #   3. Sparkle's generate_appcast on those DMGs and the new one, named Pi-<version>.dmg: the feed keeps the 7 newest
@@ -42,6 +42,7 @@
 #
 #   SPARKLE_PRIVATE_KEY=<base64> ./scripts/appcast.sh <Sparkle's bin> <Pi.dmg> <feed URL> <channel version> <folder>
 set -euo pipefail
+unset CDPATH
 usage="usage: SPARKLE_PRIVATE_KEY=<base64> appcast.sh <Sparkle's bin> <Pi.dmg> <feed URL> <channel version> <folder>"
 [ $# = 5 ] || {
 	echo "$usage" >&2
@@ -74,7 +75,7 @@ prefix="${feed%/*}/files/"
 # The versions a feed keeps, and so the most deltas a build gets (owner, 2026-12-08).
 versions=7
 # A DMG's most bytes (ERNDL-1375), and a feed's (dl's limit).
-dmg_bytes=100000000
+dmg_bytes=150000000
 feed_bytes=1048576
 
 # All of this run's files, beside <folder> (on its volume, so the last step is a rename of out/).
@@ -162,8 +163,8 @@ macos="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$info")" ||
 name="Pi-$version.dmg"
 
 # 2. The channel's feed, in the state it should be; every line of it checked, then the newest builds downloaded.
-status="$(curl -sS --retry 3 --max-time 120 --max-filesize "$feed_bytes" -H 'Cache-Control: no-cache' \
-	-o "$work/feed.xml" -w '%{http_code}' "$feed")" || fail "cannot read $feed"
+status="$(curl -sS --retry 3 --max-time 120 --max-filesize "$feed_bytes" -A 'pi-release/appcast' \
+	-H 'Cache-Control: no-cache' -o "$work/feed.xml" -w '%{http_code}' "$feed")" || fail "cannot read $feed"
 : >"$work/listed"
 case "$current $status" in
 	"none 404") echo "appcast: $feed has no feed yet: the channel's first build" ;;
@@ -189,8 +190,8 @@ done <"$work/listed"
 # The 7 newest, as `<version>\t<length>\t<signature>`: the builds the deltas start from.
 grep '^item' "$work/listed" | cut -f2,4,5 | sort -r | head -"$versions" >"$work/old" || true
 while IFS=$'\t' read -r old length signature; do
-	curl -sSf --retry 3 --max-time 600 --max-filesize "$dmg_bytes" -o "$archives/Pi-$old.dmg" "${prefix}Pi-$old.dmg" ||
-		fail "cannot download ${prefix}Pi-$old.dmg"
+	curl -sSf --retry 3 --max-time 600 --max-filesize "$dmg_bytes" -A 'pi-release/appcast' \
+		-o "$archives/Pi-$old.dmg" "${prefix}Pi-$old.dmg" || fail "cannot download ${prefix}Pi-$old.dmg"
 	check_signed "$archives/Pi-$old.dmg" "$length" "$signature"
 done <"$work/old"
 cp "$dmg" "$archives/$name"

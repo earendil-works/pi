@@ -1,12 +1,8 @@
-// The things store's own tables (data model F: on disk only what people set): things, the workspace tree (each
-// workspace's own line: no workspace is a thing), each thing's place, the records plugins bind to things, role rows
-// (target §11), switches and the install's default home view, with the indexes their named queries and writes search;
-// the people tables are `people.ts`'s. Version 1; the roles build changed them in place and starts from fresh data
-// (target §23). What a write tells besides the rows it changed (`Changes`).
+// The things store's own tables (data model F: on disk only what people set), with the indexes their queries search.
+// Version 1: a store starts from fresh data (target §23); a table's later versions migrate an older store (data.md).
 //
-// The archive (target §8, "Archived workspaces"; `archive.ts`): every table of a workspace's content has `archivedAt`,
-// 0 while live, else the value of the archive that took the row (one value per archive, `ArchiveClock`); the store's
-// caches keep only live rows (`caches.ts`: a cache's `where`), each table's index `live` is what such a cache loads by.
+// Every table of a workspace's content has `archivedAt`: 0 while live, else the value of the archive that took the row
+// (one per archive, `ArchiveClock`). The store's caches keep only live rows, loaded by each table's index `live`.
 
 import {
 	arr,
@@ -18,9 +14,11 @@ import {
 	int,
 	json,
 	KindName,
+	lit,
 	NO_TIME,
 	nul,
 	obj,
+	opt,
 	PartyKey,
 	PersonId,
 	type PluginName,
@@ -90,11 +88,28 @@ const ROW_FACTS = {
 };
 
 /**
- * Every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its name, its own
- * default view (`""`: none), who made it and when, whether it is a fixed thing (written in its workspace's make
- * commit, never changed: target §8), and its row facts.
+ * What a thing runs as its row stores it (`policy-compile.ts` `ThingRuns`): a URL, or a program with its arguments and folder
+ * (`null`: the server's home).
  */
-export const Things = thingsPlugin.table("things", {
+export const RunsStored = union([
+	obj({ kind: lit("url"), url: str() }),
+	obj({ kind: lit("command"), command: str(), args: arr(str()), folder: union([nul(), str()]) }),
+]);
+
+/** A thing's `runsState` (what it runs, `policy.ts`): no fact recorded yet (an older thing, never judged). */
+export const UNJUDGED = 0;
+/** A thing's `runsState`: its fact is recorded, `runs` its committed value. */
+export const SET = 1;
+/** A change of what it runs is marked and not settled yet: the thing is closed for everyone until it is. */
+export const CHANGING = 2;
+
+/**
+ * Version 1 of every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its
+ * name, its own default view (`""`: none), who made it and when, whether it is a fixed thing (written in its
+ * workspace's make commit, never changed: target §8), and its row facts. Kept for the history and for the test that
+ * opens an old store.
+ */
+export const ThingsV1 = thingsPlugin.table("things", {
 	version: 1,
 	columns: {
 		thing: ThingId,
@@ -109,17 +124,54 @@ export const Things = thingsPlugin.table("things", {
 		...ARCHIVED_AT,
 	},
 	key: ["thing"],
-	// A plugin's seeded thing of a kind (`one.ts`), and the cleanup's "made by a source"; the live rows (the cache's load).
+	// A plugin's seeded thing of a kind (`one.ts`), and the cleanup's "made by a source"; the live rows (the cache's
+	// load).
 	indexes: { by_maker: ["madeByKey", "kind"], live: ["archivedAt", "thing"] },
 	exposes: ThingColumns,
 });
 
+/** A thing nobody keeps from a config file (`keptBy`). Declared before `Things`: `evolveTable` runs its edit at once. */
+export const NOT_KEPT = "" as PluginName;
+
 /**
- * The tree: each workspace's own line (a workspace is no thing, target §8): its workspace kind, name, what it opens with
- * (`view`: a view, or an app when `opensApp`; `""`: none), who made it and when; its parent (`""`: Pi, the root),
+ * Every thing (version 2): version 1's columns, and who keeps it in step with a config file and from where (target
+ * §8, "Kept things"): the keeper's name (`keptBy`, `NOT_KEPT`: nobody), the config layer of the entry it was kept
+ * from (`keptLayer`, display only: written once the entry's value is applied), and the file's name (`keptFile`).
+ * Written in a kept make's first commit, never added to a live thing; only a kept make's live step changes the layer.
+ * Old rows get the defaults: nobody keeps them.
+ */
+export const ThingsV2 = evolveTable(ThingsV1, (t) =>
+	t
+		.add("keptBy", str<PluginName>({ default: NOT_KEPT }))
+		.add("keptLayer", str({ default: "" }))
+		.add("keptFile", str({ default: "" }))
+		// A keeper's things from one file (`ThingsStore.kept.ofKeeper`).
+		.index("by_keeper", ["keptBy", "keptFile", "thing"]),
+);
+
+/**
+ * Every thing (version 3): version 2's columns, and what it runs for device policy (target §4, "Policy"; only things
+ * of a kind whose things run something have one): its fact's state (`runsState`: `UNJUDGED` until the activation pass
+ * records it, `SET`, `CHANGING` while a change is marked), the committed value when set (`runs`, placed), and the
+ * mark's token while changing (`runsMark`, `""` otherwise). Old rows are unjudged.
+ */
+export const Things = evolveTable(ThingsV2, (t) =>
+	t
+		.add("runsState", int({ default: UNJUDGED }))
+		.add("runs", opt(json(RunsStored, { version: 1 })))
+		.add("runsMark", str({ default: "" }))
+		// The activation pass's pages: a kind's live things not set yet.
+		.index("pending_runs", ["runsState", "kind", "archivedAt", "thing"])
+		// A kind's live things (the cache's `byKind`): what a change of the kind's policy judges again.
+		.index("by_kind", ["kind", "archivedAt"]),
+);
+
+/**
+ * The tree: each workspace's own line (a workspace is no thing, target §8): its workspace kind, name, what it opens
+ * with (`view`: a view, or an app when `opensApp`; `""`: none), who made it and when; its parent (`""`: Pi, the root),
  * whether it is Private (rows from above stop here but Admin's) and whether things from above show here by default, its
  * path from the root as text (each id and a `/`, itself last; `pathOf` reads it as ids): children by parent, a subtree
- * by the text's prefix (decision 107), one statement rewriting a moved subtree's (`replacePrefix`); its row facts (a
+ * by the text's prefix, one statement rewriting a moved subtree's (`replacePrefix`); its row facts (a
  * session's activity and summary); and its archive (see the file's head).
  */
 export const Workspaces = thingsPlugin.table("workspaces", {
@@ -150,11 +202,12 @@ export const Workspaces = thingsPlugin.table("workspaces", {
 	},
 	key: ["workspace"],
 	// Children by parent (and kind); a subtree by the path text's prefix (and kind); a scope's lines by activity and by
-	// attention (the views' plans); a kind's lines by folded name and by activity (the agents' picker walks); the live
-	// lines (the cache's load); the lines one archive took under a path (a restore's); whether any archived line lies
-	// under a path (a move's report, and the archive list's seeks past each archived subtree: `archived` an equality, so
-	// the subtree's range seeks); a parent's archived children (read by nothing since the archive list seeks by path;
-	// dropped with the tables' version reset before the release, ERNDL-1192, not by a version of its own).
+	// attention (the views' plans); a kind's lines by folded name and by activity (stored; no cache keeps them in order
+	// since the agents picker became a view reading its sessions' lines by key); the live lines (the cache's load); the
+	// lines one archive took under a path (a restore's); whether any archived line lies under a path (a move's report,
+	// and the archive list's seeks past each archived subtree: `archived` an equality, so the subtree's range seeks); a
+	// parent's archived children (read by nothing: the archive list seeks by path; it goes with the tables' version
+	// reset before the release, not by a version of its own).
 	indexes: {
 		live: ["archivedAt", "workspace"],
 		archived_under: ["archivedAt", "pathText"],
@@ -208,8 +261,8 @@ const SecretsV1 = thingsPlugin.table("secrets", {
 
 /**
  * A secret's ordinary Thing and whether its ciphertext write has been committed, keyed by token. Version 2 keeps the
- * writes not yet committed here too (`committed: false`); a version 1 row was a committed one, and the writes version 1
- * kept apart (`PendingSecretsV1`) move here as the store goes live (`movePendingSecrets`).
+ * writes not yet committed here too (`committed: false`); a version 1 row is a committed one, and the writes version 1
+ * keeps apart (`PendingSecretsV1`) move here as the store goes live (`movePendingSecrets`).
  */
 export const Secrets = evolveTable(SecretsV1, (t) =>
 	t
@@ -218,15 +271,15 @@ export const Secrets = evolveTable(SecretsV1, (t) =>
 		.index("by_commit_thing", ["committed", "thing"]),
 );
 
-/** The owner of every record before records had owners: the secrets plugin's name (the column's default). */
+/** The owner of every record stored without one: the secrets plugin's name (the column's default). */
 export const SECRETS_OWNER = "pi.secrets" as PluginName;
 
 /**
  * Records a plugin binds to a thing (`ThingRecords`): its token (unique across owners), the thing, whether its write
  * was committed, and the plugin owning it (`owner`), whose cleanup step runs when the thing is retired
- * (`ThingCleanups`). Version 3 of `Secrets` adds the owner: every row before it is the secrets plugin's. Its stored
- * name still reads "secrets", for old stores; the name is settled at the clean first release (stores reset to version
- * 1).
+ * (`ThingCleanups`). Version 3 of `Secrets` adds the owner: every row of an earlier version is the secrets plugin's.
+ * Its stored name reads "secrets", for stores of earlier versions; the name is settled at the clean first release
+ * (stores reset to version 1).
  */
 export const ThingRecords = evolveTable(Secrets, (t) =>
 	t
@@ -238,7 +291,7 @@ export const ThingRecords = evolveTable(Secrets, (t) =>
 
 /**
  * Version 1's secret writes not yet committed to `secrets`: still declared so a store of version 1 keeps them until
- * they move into `Secrets` as `committed: false`; nothing writes it any more.
+ * they move into `Secrets` as `committed: false`; nothing writes it.
  */
 export const PendingSecretsV1 = thingsPlugin.table("pending-secrets", {
 	version: 1,
@@ -366,6 +419,17 @@ export const Switches = thingsPlugin.table("switches", {
 	},
 });
 
+/**
+ * The last value from the config files pushed to each seeded kind's field (the file-change record: a field is pushed
+ * again only once the file's value differs from it; `policy-records.ts`). Read whole at open: a row per field a file
+ * sets. No generation is stored: the config reader counts them per process.
+ */
+export const PolicyPushed = thingsPlugin.table("policy-pushed", {
+	version: 1,
+	columns: { kind: KindName, field: str(), value: json(unknown(), { version: 1 }) },
+	key: ["kind", "field"],
+});
+
 /** The install's default app (row `home`; `DefaultApp`): its app id, set by an owner. No row: none set. */
 export const HomeMark = thingsPlugin.table("home", {
 	version: 1,
@@ -391,6 +455,11 @@ export type Changes = {
 	 * the archive lists at and above them are asked after it (the caches tell nothing of an archived row).
 	 */
 	readonly archivedUnder: Set<WorkspaceId>;
+	/**
+	 * The live workspaces right below which the write removed archived workspaces: the World's pulses reading archived
+	 * lines are told after it (`pulses.ts`; a restore's lines coming back tell them through the caches).
+	 */
+	readonly archivedRemoved: Set<WorkspaceId>;
 	readonly retiring: Retiring;
 };
 

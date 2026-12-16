@@ -1,6 +1,4 @@
-// The ssh plugin's texts people see: the SSH host's title and Edit tick, its Make and Settings forms (address,
-// sign-in, host key), Test connection's steps and findings, what a failed connection says, and the refusals a person
-// can cause. Imported by the contract and by every facet that renders.
+// The ssh plugin's texts people see.
 
 import { sshPlugin } from "./plugin.ts";
 
@@ -109,6 +107,6 @@ export const messages = sshPlugin.messages({
 		details: "Details",
 		duplicateKeyType: "Two trusted keys of one type: trust the keys the host presents now.",
 		testTimedOut: "The test took too long and was stopped: test again.",
-		notOnWindows: "SSH hosts aren't available on Windows yet: p4 on Windows is in progress (ERNDL-1059).",
+		notOnWindows: "SSH hosts aren't available on Windows yet: Pi Roam on Windows is in progress (ERNDL-1059).",
 	},
 });

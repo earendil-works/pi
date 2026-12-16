@@ -1,7 +1,6 @@
-/* The folder picker (location-picker.tsx, location-sheet.tsx): the pill in the model picker's ghost look (the text
- * colour, not a link's), a settings row's value with its › (the row's whole area its press), the browsing state's bar
- * (the files plugin's folder picker draws the rest); the frame is the one picker's (`PickerShell`). Elanor's tokens
- * only. */
+/* The folder picker's triggers (location-picker.tsx): the pill in the model picker's ghost look (the text colour, not a
+ * link's), a settings row's value with its › (the row's whole area its press), a header's line, a toolbar's icon; the
+ * choices are the command menu's (location-page.tsx). Elanor's tokens only. */
 
 .pill {
 	min-inline-size: 0;
@@ -15,6 +14,24 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/*
+ * The phrase look's pill stands in a sentence, at its type: its ⌄ as large as the computer icon in its words (1.2em),
+ * not Elanor's 20px, which stood larger than the words and below their middle. Elanor's Button has no icon-size knob:
+ * this reads its icon slots, the button's `aria-hidden` children (a change of its markup needs one here too).
+ */
+.phrase > [aria-hidden="true"] {
+	inline-size: 1.2em;
+	block-size: 1.2em;
+}
+
+/* The phrase look's computer icon, inline before the machine's name, as tall as the text. */
+.machineIcon {
+	inline-size: 1.2em;
+	block-size: 1.2em;
+	margin-inline-end: 0.2em;
+	vertical-align: -0.25em;
 }
 
 .read {
@@ -54,25 +71,6 @@
 	color: var(--semantic-color-icon-secondary);
 }
 
-.path {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.bar {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.barTitle {
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 /* A session header's line (`look: "line"`): the line under the title in the secondary type, in the link colour, one
  * line truncating, as the read-only line (session-location.module.css). */
 .line {
@@ -97,9 +95,10 @@
 	outline-offset: var(--semantic-dimension-border-width-focus-ring);
 }
 
-/* The popover holding the choices (the picker frame's, `data-side` on a popover only) keeps its full height, whatever
- * it lists: its rows come as they load, a folder's listing after its loading line or a short filtered list, and a
- * popover that grew past the room below its trigger moves a frame later, out from under a press aimed at it then. */
-[data-side]:has(> .choices) {
-	block-size: min(32rem, 80vh);
+/* The icon look (a composer's footer): centred on its row, whose items sit on their text's baseline (an icon has none),
+ * whole and unclipped (the footer cuts its items' overflow, the focus ring's halo included). */
+.icon {
+	flex: none;
+	align-self: center;
+	overflow: visible;
 }

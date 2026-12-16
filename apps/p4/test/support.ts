@@ -1,7 +1,7 @@
 // What the tests of the whole share besides `/v1/testing`'s `testServer`: the probe's directory (a plugin under test
 // that drives a session's worker), the agents probe's (the route's `SessionAccess` as a test sets it, in the sessions
-// plugin's place), the built-ins a page with no built-in app leaves out (`WITHOUT_APPS`), a test person and letting a
-// principal in on a session (`letIn`), a single-file worker plugin serving one value (`constantPlugin`), a single-file
+// plugin's place), which built-ins to leave out (`onlyBuiltIns`, `signInBuiltIns`, `harnessBuiltIns`, `WITHOUT_APPS`),
+// a test person, letting a principal in on a session (`letIn`), a worker plugin serving one value (`constantPlugin`), a single-file
 // server plugin contributing a script of a page with no sign-in (`scriptPlugin`) and the page's HTML (`pageHtml`), a
 // server starting in the test's process with the server's own facets (`starting`) and a facet holding its start
 // (`held`), and for launched processes (the command's and the release's tests, the bench) a foreground `p4 server`
@@ -12,6 +12,7 @@
 
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
+import { globSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -30,10 +31,23 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
-import { ids, type ServerError } from "@earendil-works/p4/v1/testing";
-import { DEFAULT_PI, inOneDirectory, type PiDirs, piDirsOn, pisDirsOn, XDG_VARIABLES } from "../src/files.ts";
+import { ids, type ServerError, type TestServerOptions } from "@earendil-works/p4/v1/testing";
+import { FACET_CACHE } from "../src/api/v1/testing/facet-cache.ts";
+import { builtInRoot, MEMO, omittedNames } from "../src/api/v1/testing/test-server.ts";
+import { openConfig } from "../src/config/config-reader.ts";
+import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
+import {
+	DEFAULT_PI,
+	type FileKind,
+	inOneDirectory,
+	type PiDirs,
+	piDirsOn,
+	pisDirsOn,
+	XDG_VARIABLES,
+} from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local-socket.ts";
+import { NO_PLUGIN_POLICY } from "../src/plugin-policy.ts";
 import { SERVER_MODULE, type ServerEnd, startServer } from "../src/server.ts";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
 
@@ -62,7 +76,7 @@ export function piDirsIn(home: string, name = DEFAULT_PI): PiDirs {
 }
 
 /** The folders the Pis of a temporary home `home` keep their files in on this platform. */
-export function pisDirsIn(home: string): PiDirs {
+export function pisDirsIn(home: string): Readonly<Record<FileKind, string>> {
 	return pisDirsOn(process.platform, {}, home);
 }
 
@@ -74,11 +88,18 @@ export async function written(path: string, text: string): Promise<void> {
 
 /**
  * This process's environment with the home `home` and no `XDG_VARIABLES`, for `p4` launched on a temporary home: the
- * machine's own XDG directories are never touched.
+ * machine's own XDG directories are never touched. On Windows the home is `USERPROFILE` (Node's `homedir()`), and a
+ * Pi's folders other than its config are `LOCALAPPDATA`'s: it is dropped, so the folders are the home's own, as
+ * `piDirsIn` has them (else a case would list, and stop, the person's own Pis). Windows reads a variable's name in any
+ * case (`LocalAppData` is `LOCALAPPDATA` there): inherited ones go whatever their case.
  */
 export function envWithHome(home: string): NodeJS.ProcessEnv {
-	return withoutXdg({ ...process.env, HOME: home });
+	const kept = Object.entries(process.env).filter(([name]) => !HOME_VARIABLES.has(name.toUpperCase()));
+	return withoutXdg({ ...Object.fromEntries(kept), HOME: home, USERPROFILE: home });
 }
+
+/** The variables that name a home or its app data folders, by their names in upper case. */
+const HOME_VARIABLES = new Set(["HOME", "USERPROFILE", "LOCALAPPDATA"]);
 
 /** `env` with its `XDG_VARIABLES` removed (`process.env` itself too: a test's process then uses its home's defaults). */
 export function withoutXdg(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -97,15 +118,16 @@ export const AGENTS_PROBE = fileURLToPath(new URL("./plugins/agents-probe/", imp
 
 /**
  * What a test server with the agents probe leaves out: the sessions plugin, the other server of `SessionAccess`, and
- * the coding plugin, which builds on it (its project kind reads the sessions plugin's nearest defaults).
+ * the plugins that build on it: the coding plugin (its project kind reads the sessions plugin's nearest defaults) and
+ * search (it contributes to the sessions plugin's `SessionRemoved`, which no plugin would serve then).
  */
-export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
+export const WITHOUT_SESSIONS = ["sessions", "coding", "search"] as const;
 
 /**
  * What a page with no built-in app leaves out: Home and the coding app (global apps: home draws the first in plugin
  * order where no default is set); with the coding app the plugins contributing to its registries (a contribution to a
  * registry no plugin serves is reported on the page), the plugins that read the environments plugin's machine
- * connections on the server (the backup, Files, the login import: an object of theirs held waits for that registry and
+ * connections on the server (the backup and Files: an object of theirs held waits for that registry and
  * is reported once it waited long), the SSH hosts, Radius machines and terminals, which contribute to its machine
  * registries, and Auth and the MCP servers (which contribute their flow to Auth).
  */
@@ -121,11 +143,57 @@ export const WITHOUT_APPS = [
 	"prompt",
 	"backup",
 	"files",
-	"login-import",
 	"radius",
 	"terminals",
 	"mcp",
 ] as const;
+
+/**
+ * The built-in folders the base can't run without (ERNDL-1842's derivation): sign-in authenticates every link, the
+ * chrome fills the page's root, things draws the base's page components, the host bridge uncovers the page in an app's
+ * window, control serves the owner's plugin state and apply, runner starts every session's worker.
+ */
+export const REQUIRED_BUILT_INS = ["sign-in", "chrome", "things", "host-bridge", "control", "runner"] as const;
+
+/** `testServer`'s `leaveOut` to keep only the built-in folders named, none for `onlyBuiltIns()`. */
+export function onlyBuiltIns(...keep: string[]): string[] {
+	// Each built-in has a manifest at its folder's top. Don't count unrelated directories in a checkout.
+	const names = globSync("*/plugin.json", { cwd: PLUGINS }).map(dirname);
+	for (const name of keep) assert.ok(names.includes(name), `onlyBuiltIns: no built-in plugin ${name}`);
+	return names.filter((name) => !keep.includes(name));
+}
+
+/**
+ * `testServer`'s `leaveOut` for a real sign-in and the built-ins under test.
+ * - sign-in contributes to backup (`RestoreCarryOvers`), whose targets read environments (`MachineConnections`)
+ *   and radius (`RadiusAccess`).
+ * - radius contributes to ports (`ForwardCarriers`), mcp (`McpSignInSources`), sign-in (`SignInProviders`),
+ *   auth (`CredentialFlows`) and providers (`ModelDefinitions`).
+ * - providers needs auth, backup, secrets (`Secrets`) and shell-env (`ShellVariableFollowers`).
+ */
+export function signInBuiltIns(...tested: string[]): string[] {
+	return onlyBuiltIns(
+		"providers",
+		"auth",
+		"backup",
+		"secrets",
+		"shell-env",
+		"environments",
+		"radius",
+		"ports",
+		"mcp",
+		"sign-in",
+		...tested,
+	);
+}
+
+/**
+ * `testServer`'s `leaveOut` for `testHarness` with `TEST_MODEL_PROVIDER` and the built-ins under test.
+ * Providers serves the faux provider's interface; sessions makes the harness's workspace.
+ */
+export function harnessBuiltIns(...tested: string[]): string[] {
+	return signInBuiltIns("sessions", ...tested);
+}
 
 /** A person the tests sign in as. */
 export const ANN: P4Principal = { kind: "person", person: ids.person("ann"), name: "Ann" };
@@ -292,6 +360,24 @@ export async function childrenOf(pid: number): Promise<{ readonly pid: number; r
 	return children;
 }
 
+/** A test plugin's `plugin.json` naming it `name` (version 1.0.0, its name its title). */
+export function manifestOf(name: string): string {
+	return JSON.stringify({ name, version: "1.0.0", title: name, description: `The test plugin ${name}.` });
+}
+
+/**
+ * The path of plugin `name`'s file `file` in `root` (a facet: `web.tsx`), its folder made and its `plugin.json`
+ * (`manifestOf(name)`) written when it has none: a plugin is a folder with its manifest.
+ */
+export async function pluginFile(root: string, name: string, file: string): Promise<string> {
+	const manifest = join(root, name, "plugin.json");
+	await mkdir(dirname(manifest), { recursive: true });
+	await writeFile(manifest, manifestOf(name), { flag: "wx" }).catch((error: NodeJS.ErrnoException) => {
+		if (error.code !== "EEXIST") throw error;
+	});
+	return join(root, name, file);
+}
+
 /** The contract of a plugin `constantPlugin` writes: one value on a session's worker. */
 export function constantContract(name: string) {
 	return plugin(name).remote(name, {
@@ -303,7 +389,7 @@ export function constantContract(name: string) {
 }
 
 /**
- * The source of single-file worker plugin `name` (`<name>.worker.ts`, written into a root) serving
+ * The source of worker plugin `name`'s facet (`<name>/worker.ts` beside `manifestOf(name)`, written into a root) serving
  * `constantContract(name)` with `value`: a test writes it again with another value and applies it.
  */
 export function constantPlugin(name: string, value: string): string {
@@ -350,7 +436,8 @@ export type Facets = readonly { name: string; facet: ReturnType<typeof defineFac
 /**
  * A server starting on a new data directory with the built-in plugins (`builtIn`: p4's own, or a copy a case edits),
  * `facets`, and the data directory's user root (`plugins`, not required) holding `plugins`' files, listening on `port`
- * (0: a free one), This device's home a folder of the case's own; what its `onStop` and `onError` heard.
+ * (0: a free one), This device's home a folder of the case's own; what its `onStop` and `onError` heard. Shares
+ * `testServer`'s page memo and facet cache, with the same `leaveOut` and `bases` choices.
  */
 export async function starting(
 	t: TestContext,
@@ -358,30 +445,38 @@ export async function starting(
 	plugins: Readonly<Record<string, string>> = {},
 	builtIn = PLUGINS,
 	port = 0,
+	options: Pick<TestServerOptions, "leaveOut" | "bases"> = {},
 ) {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-server-"));
 	// This device's home, a folder of the case's own: nothing the server does reaches the real home.
 	const home = await realpath(await mkdtemp(join(tmpdir(), "p4-server-home-")));
 	const root = join(dataDir, "plugins");
 	await mkdir(root, { recursive: true });
-	for (const [file, source] of Object.entries(plugins)) await writeFile(join(root, file), source);
+	for (const [file, source] of Object.entries(plugins)) await written(join(root, file), source);
 	const ends: ServerEnd[] = [];
 	const errors: ServerError[] = [];
+	const config = await openConfig(await configPlaces(dataDir, NO_ADMIN), context);
 	const started = startServer(
 		{
 			dirs: inOneDirectory(dataDir),
+			config,
 			home,
-			roots: [
-				{ path: builtIn, required: true },
-				{ path: root, required: false },
-			],
-			bases: { kind: "recorded", bootstrap: SERVER_MODULE },
+			policy: NO_PLUGIN_POLICY,
+			// The Pi's own plugin root is `inOneDirectory`'s (`root`).
+			shipped: [await builtInRoot(builtIn, options.leaveOut, context)],
+			omitted: await omittedNames(builtIn, options.leaveOut ?? []),
+			bases: options.bases === "installed" ? { kind: "installed" } : { kind: "recorded", bootstrap: SERVER_MODULE },
+			memo: MEMO,
+			...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),
 			port,
 			version: "test",
 			worker: WORKER,
 			facets,
 			onStop: (end) => void ends.push(end),
 			supervised: false,
+			failedStarts: [],
+			// No case reaches pi.dev.
+			modelCatalogOrigin: null,
 			onError: (error) => void errors.push(error),
 		},
 		context,

@@ -1,12 +1,15 @@
 // Test support for the app kit (slice 13): an app started in a temporary data directory with a temporary plugins root,
 // the tests' API (Chord's surface as `@test/app/v1`), a worker kind whose entry is the fixture worker, and requests to
-// it as a browser or a command-line client would make them.
+// it as a browser or a command-line client would make them; a start script run in a child Node process.
 
-import { type FileHandle, mkdtemp, open, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { type FileHandle, mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, vi } from "vitest";
+import { promisify } from "node:util";
+import { vi } from "vitest";
+import { afterEachTest } from "../../../../../vitest.support-hooks.ts";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { type Address, hostKind, int, method, remote, str, unknown } from "../../../src/contracts/index.ts";
 import type { Principal } from "../../../src/data/index.ts";
@@ -54,7 +57,7 @@ export const WORKER_ENTRY = fileURLToPath(new URL("../fixtures/app/worker.ts", i
 
 const made: string[] = [];
 
-afterEach(async () => {
+afterEachTest(async () => {
 	for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
 });
 
@@ -267,4 +270,49 @@ export async function recordSyncs(
 		return Reflect.apply(original, this, []);
 	});
 	return { syncs, restore: () => spy.mockRestore() };
+}
+
+/**
+ * Runs a start script in `dir` (a child Node process, the script its entry: what the kit scans): `head` at its top, a
+ * server started with an empty plugins root (`started`, its reports in `errors`, `named()` the base files its marks name
+ * by file name, `until(files)` waiting until they are `files`: comma-separated, `none` for none, `settle()` waiting
+ * until its watches deliver an edit's events: `FileEvents`), then `body`; what it printed, by line.
+ */
+export async function runStart(dir: string, head: readonly string[], body: readonly string[]): Promise<string[]> {
+	await mkdir(join(dir, "plugins"));
+	const app = fileURLToPath(new URL("../../../src/node/app/index.ts", import.meta.url));
+	const ctx = fileURLToPath(new URL("../../../src/context/index.ts", import.meta.url));
+	const events = fileURLToPath(new URL("../file-events.ts", import.meta.url));
+	await writeFile(
+		join(dir, "start.ts"),
+		[
+			`import { closeSync, constants, openSync, readdirSync, readlinkSync, unlinkSync, writeSync } from "node:fs";`,
+			`import { writeFile } from "node:fs/promises";`,
+			`import { basename } from "node:path";`,
+			`import { BACKGROUND_CONTEXT as context } from ${JSON.stringify(ctx)};`,
+			`import { startServer } from ${JSON.stringify(app)};`,
+			`import { FileEvents } from ${JSON.stringify(events)};`,
+			...head,
+			// Made before the server watches anything; `settle()` waits until its watches deliver an edit's events.
+			"const fileEvents = new FileEvents();",
+			"const settle = () => fileEvents.settle();",
+			"const errors: { kind: string }[] = [];",
+			'const named = () => started.plugins.state.value.base.map((path) => basename(path)).join(",") || "none";',
+			"const until = async (files: string) => { while (named() !== files) await new Promise((resolve) => setTimeout(resolve, 20)); };",
+			"const started = await startServer({",
+			`\tname: "chord-test", dataDir: ${JSON.stringify(join(dir, "data"))}, root: ${JSON.stringify(join(dir, "plugins"))},`,
+			'\tapi: { name: "@test/app", versions: ["v1"], modules: { "@test/app/v1": {} } }, kinds: { server: { platform: "node" } },',
+			'\tprincipal: { server: { kind: "server" }, owner: { kind: "owner" } }, onError: (error) => errors.push(error),',
+			"}, context);",
+			...body,
+			"await started.close(context);",
+			"await fileEvents.close();",
+		].join("\n"),
+	);
+	const { stdout } = await promisify(execFile)(
+		process.execPath,
+		["--conditions=source", "--experimental-strip-types", "--no-warnings", join(dir, "start.ts")],
+		{ timeout: 30_000 },
+	);
+	return stdout.trim().split("\n");
 }

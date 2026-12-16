@@ -1,29 +1,15 @@
-// The sign-in form (its token is `SignInForm` from `/v1/web/auth`): one flow's sign-in on the person's own page, over
-// `CredentialSignIn`, as rows. It picks the method (one choice row per method the form offers, the chosen one checked)
-// and starts nothing until the person presses Sign in (a button, or a row among rows). The press starts the person's
-// attempt over the page's link (one for no thing through `CredentialSignIn`, one for a thing through the thing; the
-// server reads the page's origin from Chord's admission of the link, so a browser sign-in comes back to Pi itself) and,
-// for a browser method, opens the provider's page in a new tab (`provider-tab.ts`). The flow's choice of way (pi-ai's
-// "browser or a code") is answered by the start's way (`SignInWay`, on the server as the flow asks it, so no page
-// answers it however many show the attempt): by its default (the press), by an option ("Doesn't work?"'s other way,
-// `doesnt-work.tsx`; Try again after a failure the same way may survive, an old or wrong paste or time running out,
-// repeating the way the attempt was answered, its `chose`), or asked of the person (Try again after any other failure,
-// and Sign in another way). Where this browser comes back to the flow's address
-// (`browser-return.ts`: Pi's page on a loopback origin for a loopback-only flow, or the address on the page's own
-// origin), the return finishes it and "Doesn't work?" also takes the address the browser ended on; where it can't (a
-// phone or another computer sent to its own `localhost`), pasting that address is a numbered step of its own from the
-// start. Whatever is pasted for an address (the address, its query, `code#state`, a bare code) goes to the flow as that
-// address. The steps (`attempt-steps.tsx`) show what the flow sends, its texts as the server said them (`Said`);
-// Cancel ends a running attempt. It resumes the person's running attempt of this flow and thing by a method it offers
-// (after a reload or on another device; one by another method its press replaces), and hands the finished attempt's id
-// on. Leaving the form while the attempt runs cancels it. The credential is never in the page.
+// The sign-in form (`SignInForm` from `/v1/web/auth`): one flow's sign-in on the person's own page, as rows.
+// It starts nothing until the person presses Sign in (as a row among rows, with several methods the press first shows
+// them, each a press of its own). "Doesn't work?" unfolds its ways in place, under the steps. The server reads the
+// page's origin from Chord's admission of the link, so a browser sign-in comes back to Pi itself. The flow's choice of way is answered on the server by the start's
+// way (`SignInWay`), so no page answers it however many show the attempt. It resumes only the person's attempt of its
+// flow, thing and target. Leaving the form while the attempt runs cancels it. The credential is never in the page.
 
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Button, Separator, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
-	ChoiceList,
 	ChoiceRow,
 	ErrorLine,
 	NotAvailable,
@@ -57,6 +43,7 @@ export function SignInFormView({
 	methods: only,
 	label,
 	press = "button",
+	Icon,
 	secondary,
 	onDone,
 	onUndone,
@@ -71,20 +58,27 @@ export function SignInFormView({
 	const flows = held?.data.flows;
 	const attempt = held?.data.attempt;
 	const action = useAction(held);
+	const cancelling = useAction(held);
 	const methods = flows
 		?.find((offered) => offered.flow === flow)
 		?.methods.filter(({ method }) => only?.includes(method) ?? true);
-	// The person's attempt of this flow for this thing by a method this form offers, if any (a running one is resumed,
-	// whichever of those methods it runs). One by another method is not this form's: its press replaces it.
+	// The person's attempt of this flow for this thing and target by a method this form offers, if any (a running one is
+	// resumed, whichever of those methods it runs). One by another method is not this form's: its press replaces it; nor
+	// one for another target in the same thing (another server of one MCP files thing).
 	const mine =
 		attempt !== null &&
 		attempt !== undefined &&
 		attempt.flow === flow &&
 		attempt.thing === (forThing?.thing ?? null) &&
+		attempt.target === (forThing?.target ?? "") &&
 		methods?.some(({ method }) => method === attempt.method) === true
 			? attempt
 			: undefined;
 	const [method, setMethod] = useState<string | undefined>(undefined);
+	// The row press's methods shown, to pick one (a row press with several methods).
+	const [picking, setPicking] = useState(false);
+	// The attempt whose "Doesn't work?" is unfolded: another attempt (Try again, another way) shows it folded.
+	const [helpFor, setHelpFor] = useState<AttemptId | undefined>(undefined);
 	const chosen = method ?? mine?.method ?? methods?.[0]?.method;
 	const shown = mine !== undefined && mine.method === chosen ? mine : undefined;
 	const tab = useProviderTab(shown);
@@ -119,6 +113,7 @@ export function SignInFormView({
 	};
 	// Sign in: the default way, a tab for a browser method.
 	const signIn = (by: string) => {
+		setPicking(false);
 		openTab(by);
 		begin(by, BY_DEFAULT);
 	};
@@ -136,7 +131,8 @@ export function SignInFormView({
 	};
 	// "Doesn't work?"'s other way: the attempt again, its choice answered with `other`.
 	const startOther = (by: string, other: string) => begin(by, { kind: "option", option: other });
-	const cancel = (id: AttemptId) => action.run((ctx) => sign!.cancel({ attempt: id }, ctx));
+	// Cancel runs its own calls: pressed while a start or an answer is out, it still goes.
+	const cancel = (id: AttemptId) => cancelling.run((ctx) => sign!.cancel({ attempt: id }, ctx));
 	const asked = shown?.status === "working" ? shown.prompt : null;
 	// The person's answer: a paste for an address goes as one.
 	const answer = (prompt: PromptId, value: string) => {
@@ -144,11 +140,17 @@ export function SignInFormView({
 		const sent = returnTo === undefined ? value : pastedReturn(value, returnTo);
 		return action.run((ctx) => sign!.answer({ prompt, value: sent }, ctx));
 	};
+	// "Doesn't work?"'s paste: taken, the ways fold while the flow finishes with it.
+	const answerFolding = async (prompt: PromptId, value: string) => {
+		const sent = await answer(prompt, value);
+		if (sent.kind === "done") setHelpFor(undefined);
+		return sent;
+	};
 	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make. The
 	// action's call outlives the component (`run` holds its own context, and its answer sets nothing shown).
 	const cancelRunning = useEffectEvent(() => {
 		const running = mine?.status === "working" ? mine.attempt : undefined;
-		if (running !== undefined) void action.run((ctx) => sign!.cancel({ attempt: running }, ctx));
+		if (running !== undefined) void cancelling.run((ctx) => sign!.cancel({ attempt: running }, ctx));
 	});
 	useEffect(() => {
 		mounted.current = true;
@@ -181,11 +183,13 @@ export function SignInFormView({
 	const paste = pasted !== undefined && !offDefault && stranded === undefined ? pasted : undefined;
 	const inPlace = paste !== undefined ? null : asked;
 	const others = ours?.others ?? [];
+	const offersHelp = waiting && !offDefault && (paste !== undefined || others.length > 0);
+	const helping = offersHelp && helpFor === shown?.attempt;
 	const words = label ?? t("signIn");
 	return (
 		<div className={styles.form} data-providers-sign-in={flow}>
-			{methods.length > 1 && chosen !== undefined ? (
-				<ChoiceList>
+			{press === "button" && methods.length > 1 && chosen !== undefined ? (
+				<RowList>
 					{methods.map(({ method: id, label: name }) => (
 						<ChoiceRow
 							current={id === chosen}
@@ -201,7 +205,7 @@ export function SignInFormView({
 							}}
 						/>
 					))}
-				</ChoiceList>
+				</RowList>
 			) : null}
 			{shown === undefined || chosen === undefined ? null : (
 				<AttemptSteps
@@ -219,33 +223,71 @@ export function SignInFormView({
 				<>
 					<RowList>
 						<ActionRow
-							data={{ "data-providers-start": "" }}
+							data={{ "data-providers-start": picking ? "open" : "" }}
 							disabled={action.pending}
+							Icon={Icon}
 							label={words}
-							onChoose={() => signIn(chosen)}
+							onChoose={() => (methods.length > 1 ? setPicking(!picking) : signIn(chosen))}
 						/>
+						{picking
+							? methods.map(({ method: id, label: name }) => (
+									<ActionRow
+										data={{ "data-providers-method-start": id }}
+										disabled={action.pending}
+										key={id}
+										label={text(name)}
+										onChoose={() => signIn(id)}
+									/>
+								))
+							: null}
 					</RowList>
 					{secondary === undefined ? null : <div className={styles.actions}>{secondary}</div>}
 				</>
-			) : (
+			) : // A secondary action goes first, at the left, the press at the right (a card's button row, under a line).
+			secondary === undefined ? (
 				<div className={styles.actions}>
 					<Button data-providers-start="" disabled={action.pending} onClick={() => signIn(chosen)}>
 						{words}
 					</Button>
-					{secondary}
 				</div>
+			) : (
+				// The form's own gap is tighter than a card's: the line keeps a card's gap on both sides, as other cards do.
+				<Stack align="stretch" gap="small">
+					<Separator />
+					<Stack align="center" direction="row" gap="auto" wrap="wrap">
+						{secondary}
+						<Button data-providers-start="" disabled={action.pending} onClick={() => signIn(chosen)}>
+							{words}
+						</Button>
+					</Stack>
+				</Stack>
 			)}
+			{helping && shown !== undefined ? (
+				<DoesntWork
+					onAnswer={answerFolding}
+					onOther={(other) => {
+						// Folded at once: the ended attempt's paste is no longer the step.
+						setHelpFor(undefined);
+						startOther(shown.method, other);
+					}}
+					others={others}
+					paste={paste}
+					pending={action.pending}
+					providerName={providerName}
+				/>
+			) : null}
 			{shown?.status !== "working" ? null : (
 				<div className={styles.actions}>
-					{waiting && !offDefault && (paste !== undefined || others.length > 0) ? (
-						<DoesntWork
-							onAnswer={answer}
-							onOther={(other) => startOther(shown.method, other)}
-							others={others}
-							paste={paste}
-							pending={action.pending}
-							providerName={providerName}
-						/>
+					{offersHelp && !helping ? (
+						<Button
+							data-providers-doesnt-work=""
+							density="compact"
+							hierarchy="tertiary"
+							onClick={() => setHelpFor(shown.attempt)}
+							type="button"
+						>
+							{t("doesntWork")}
+						</Button>
 					) : null}
 					<Button
 						data-providers-cancel=""
@@ -258,7 +300,7 @@ export function SignInFormView({
 					</Button>
 				</div>
 			)}
-			<ErrorLine text={action.error} />
+			<ErrorLine text={action.error ?? cancelling.error} />
 		</div>
 	);
 }

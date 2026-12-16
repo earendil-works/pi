@@ -1,24 +1,13 @@
-// The AGENTS.md files kind's page parts: its make form (`AgentsFilesMake`: the note and the switches, starting from the
-// AGENTS.md files it overrides when the sheet gives one ("Override here", or "+ New" where one applies from above),
-// else all on; always ready, the frame's Make hands all three on) and its Settings part (`AgentsFilesSettings`: a short
-// note and the switches, shown to a reader and turned by a caller with Edit, each turn saved at once, unless the host
-// shows the part read-only). Under the switches, at every place, the files an agent there gets (`PlaceList`, shared with
-// the skills): in a session, its main conversation's agent, where it works now ("This session's agent gets:"); at a
-// project or Global, a new session's, where new sessions there start (the nearest Session defaults' location, else This device's home: "New sessions here
-// get:"). One row lists them, one full path a line, in prompt order, each whole, as the server finds them there
-// (`AgentsFilesList`, held as the person: the machine rule decides), kept by the switches shown. The switches are those
-// of the thing in effect at the place as the reader sees it (the place's things of the kind, the last let in on and not
-// disabled there): shown under another thing (a nearer one overrides it), the part says so in one line instead, and
-// holds no list. A reader the machine isn't given to sees one line saying the files can't be shown; so do "Reading…",
-// a machine that can't be reached, a session working nowhere, and none found. Read only whatever the reader may edit.
-// One column, desktop and phone alike.
+// The AGENTS.md files kind's make form (`AgentsFilesMake`) and Settings part (`AgentsFilesSettings`).
+// The make form starts from the switches of the AGENTS.md files it overrides when the sheet gives one, else all on.
+// The files listed under the switches are held as the person (the machine rule decides), and only under the thing in
+// effect at the place as the reader sees it: under another thing (a nearer one overrides it), one line says so.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
-	type ReadOf,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -29,9 +18,8 @@ import {
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { memo, useMemo, useState } from "react";
+import { memo, useState } from "react";
 import { AgentsFilesList, applied } from "./agents-files-list.ts";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -49,26 +37,19 @@ export function AgentsFilesMake({ overrides, ...props }: Props) {
 }
 
 /**
- * The make form starting from `thing`'s switches (the AGENTS.md files it overrides), as `useOverriddenStart` keeps them:
- * the first read, also once they can't be read any more, or every switch on where they can't be read from the start.
+ * The make form starting from `thing`'s switches (the AGENTS.md files it overrides), as `useOverriddenStart` keeps
+ * them: the first read, also once they stop being readable, or every switch on where they can't be read from the start.
  */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
-	const { start } = useOverriddenStart(AgentsFilesKind, props.workspace, thing, useSwitches, ALL_ON);
-	return start === undefined ? null : <MakeForm {...props} start={start} />;
-}
-
-/** The three switches, as Read gives them; `undefined` until all three are in. One object while the three stay. */
-function useSwitches(read: ReadOf<typeof AgentsFilesKind> | undefined): AgentsFilesSwitches | undefined {
-	const serverGlobal = useWatch(read?.serverGlobal);
-	const machineGlobal = useWatch(read?.machineGlobal);
-	const workingFolder = useWatch(read?.workingFolder);
-	return useMemo(
-		() =>
-			serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined
-				? undefined
-				: { serverGlobal, machineGlobal, workingFolder },
-		[serverGlobal, machineGlobal, workingFolder],
+	const { start } = useOverriddenStart(
+		AgentsFilesKind,
+		props.workspace,
+		thing,
+		FILE_SWITCHES,
+		({ serverGlobal, machineGlobal, workingFolder }) => ({ serverGlobal, machineGlobal, workingFolder }),
+		ALL_ON,
 	);
+	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
@@ -89,13 +70,16 @@ function MakeForm({ onState, start }: Props & { readonly start: AgentsFilesSwitc
  * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the files they
  * give at the place shown; nothing without Read.
  */
-export function AgentsFilesSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof AgentsFilesKind>) {
+export function AgentsFilesSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof AgentsFilesKind, typeof FILE_SWITCHES>) {
 	const action = useAction(held);
 	const { t } = useMessages(messages);
-	// `undefined` without Read (Edit gives it).
-	const switches = useSwitches(held.can.read);
+	const switches = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
-	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
 		<Stack gap="xxSmall">
@@ -170,8 +154,8 @@ function Line({ line }: { readonly line: PlaceLine }) {
 	return <RowNote data={{ "data-agents-files-state": line }}>{t(LINES[line])}</RowNote>;
 }
 
-/** The switches, in the order the agent reads their files. */
-const SWITCHES = ["serverGlobal", "machineGlobal", "workingFolder"] as const;
+/** The switches, in the order the agent reads their files: what the part's and the form's holds read. */
+export const FILE_SWITCHES = ["serverGlobal", "machineGlobal", "workingFolder"] as const;
 
 /** The three switch rows showing `values`; without `onTurn` they can't be turned. */
 function Switches({
@@ -186,7 +170,7 @@ function Switches({
 	const { t } = useMessages(messages);
 	return (
 		<RowList>
-			{SWITCHES.map((name) => (
+			{FILE_SWITCHES.map((name) => (
 				<SwitchRow
 					checked={values[name]}
 					data={{ "data-agents-files-switch": name }}

@@ -1,36 +1,47 @@
-// The `p4` command (its usage below). It asks the server and its supervisor over their sockets in the data directory
-// (`local-socket.ts`): one that answers runs, and says what it is; one that holds its socket but does not answer is
-// hung, never taken for gone. Where a Pi keeps its files: `files.ts`. `restore` starts a new Pi and restores it
-// through the backup plugin's commands, as a new Pi's first start does from its page.
+// The `p4` command (its usage below), asking the server and its supervisor over their sockets in the data directory.
+// One that holds its socket but does not answer is hung, never taken for gone. `restore` starts a new Pi and restores
+// it through the backup plugin's commands, as a new Pi's first start does from its page.
 
 // First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { type JsonValue, reportError } from "@earendil-works/p4/v1";
-import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import { type ConfigFileReport, configReportLines, type JsonValue, reportError } from "@earendil-works/p4/v1";
+import type { ApplyAnswer, ConfigCheck, LayerRead, PluginListAnswer, SwitchAnswer } from "@earendil-works/p4/v1/server";
+import { configSourceText } from "./api/v1/shared/config-layer.ts";
+import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
+import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
+import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
+import { type PiConfig, shownPiPointer } from "./config/pi-config.ts";
+import { configPlaces, NO_ADMIN } from "./config/places.ts";
+import { NODE_IO } from "./config/walk.ts";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
 	dirsOf,
 	existingDataDir,
+	FAILED_STARTS,
+	type FailedStart,
+	type FileKind,
 	isPiName,
-	keepConfig,
-	keepPort,
-	keptPort,
+	keepPickedPort,
 	openPiDirs,
+	PICKED_PORT_FILE,
 	type PiDirs,
 	pis,
 	RESTART_EXIT,
-	readConfig,
 	serverLog,
+	sourceDirs,
+	UntrustedFolder,
+	undeclaredPort,
 } from "./files.ts";
-import { COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
+import { CHECKOUT, COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
 import {
 	ASK_MS,
 	applyNotDone,
@@ -45,17 +56,25 @@ import {
 	serverSocket,
 	supervisorSocket,
 } from "./local-socket.ts";
-import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
+import { type CommandRun, pluginCheckCommand } from "./plugin-kit/commands.ts";
+import { type PluginPolicy, PolicyRefused, pluginPolicyOf } from "./plugin-policy.ts";
+import { RequiredFailed, RequiredRefused } from "./required-plugins.ts";
+import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
+import { changeCommand, installCommand, rowsCommand, type SourcePi } from "./source-command.ts";
 import { watchStalls } from "./stall-watch.ts";
+import { startCheck } from "./start-check.ts";
+import { lastStartFailure, START_FILE, type StartFailure, startFailureLines } from "./start-result.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>] [--json]
           [--from <folder> | --radius] [--device <id>]
 
 A Pi (--pi <name>; without it the Pi named "default") keeps its files where this system puts each kind: its config
-(pi.json, plugins/), its data, its log and its cache. On macOS its config is in ~/.config/pi/pis/<name>, the rest in
-~/Library (Application Support/Pi/Pis/<name>, Logs/Pi/Pis/<name>, Caches/Pi/Pis/<name>); on Linux in pi/pis/<name>
-of each XDG base directory (XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_STATE_HOME, XDG_CACHE_HOME, by default ~/.config,
-~/.local/share, ~/.local/state, ~/.cache). p4 paths says where. --dir keeps all of a Pi in one directory.
+(pi.json, plugins/), its data, its log and its cache. On macOS its config is in ~/.config/pi/server/<name>, the rest
+in ~/Library (Application Support/Pi/pis/<name>, Logs/Pi/pis/<name>, Caches/Pi/pis/<name>); on Linux its config in
+pi/server/<name> of XDG_CONFIG_HOME, the rest in pi/pis/<name> of XDG_DATA_HOME, XDG_STATE_HOME and XDG_CACHE_HOME
+(by default ~/.config, ~/.local/share, ~/.local/state, ~/.cache). Every Pi also loads the plugins of plugins/ in the
+config's family folder (~/.config/pi on macOS, pi of XDG_CONFIG_HOME on Linux); of two with one name, its own. p4
+paths says where. --dir keeps all of a Pi in one directory, its plugins too.
 
 Commands:
   (none)     Start the Pi's server in the background unless it runs; print its port and, with a sign-in plugin, an
@@ -66,7 +85,32 @@ Commands:
   restart    Stop, then start in the background
   apply      Build the plugins changed since the server started or last applied, and roll them out to it and its workers
   list       The Pis on this machine and their state
-  paths      Where the Pi keeps its files: config, data, state (its log), cache
+  paths      Where the Pi keeps its files: config, its plugin roots (its own first), data, state (its log), cache
+  config [check] [--json]
+             The Pi's config files: each layer's sources (the device policy's and the Pi's own) and the parts they may
+             show, their problems, and what each file's owner did with each entry. check reads everything again and
+             waits for the owners' reports; exit 1 on a problem, an entry not applied or held, or an owner not heard.
+             Without a running server: pi.json in full, the other files' sources and syntax
+  plugin check [<folder>] [--json]
+             Check a plugin's repository (the working folder by default) as p4 would load it: one line per finding,
+             or the findings as JSON; exit 1 on an error
+  plugin off|on <names…> [--only]
+             Turn plugins off or on in the running Pi (only its server writes its switches; a stopped Pi takes
+             pi.json's plugins.off and plugins.on): refused with why when another plugin needs one turned off or one
+             turned on needs another (name them too, or --only to switch the named ones alone); exit 1 when refused
+             or not done on every host yet
+  plugin list [--json]
+             The running Pi's plugins: where each comes from, its name, whether it is on, what locks it, how it stands
+  plugin install <source> [--yes]
+             Install a plugin source on the running Pi: npm:<package>[@<version|range|tag>], git:<host>/<path>[@<ref>],
+             a git URL, or a folder. It shows what it found and asks first (--yes: doesn't; without a terminal --yes
+             is needed); exit 1 when it didn't install and roll out
+  plugin remove <source> | update [<source>] | retry <source>
+             Remove an added source (its plugins stop, their data stays); update one source, or every source with an
+             update; try a source's install or link again. Exit 1 when it didn't go through
+  plugin check-updates | sources [--json]
+             Every plugin source with its version and state; check-updates asks each source's registry or remote
+             first (reads only)
   restore    Make a new Pi from a backup and start it, as plain p4 does (its port and the restored owner's sign-in
              link). Without --from it starts the new Pi and asks: a folder on this computer, your Radius account
              (--radius: without asking; signs this Pi in to Radius, printing a code to approve, when it isn't), or a
@@ -80,15 +124,30 @@ Options:
   --port <n>    The port for this start (also restore's), on 127.0.0.1 (0: a free one). Without it a Pi listens on its own port:
                 ${DEFAULT_PORT} for the default Pi, else a free one taken at its first start and kept
   --wait <s>    For stop and restart: how long the server gets to stop before it is killed (at least 1; default 10)
-  --json        For paths: print them as one JSON object
+  --json        For paths, list, plugin check, plugin list, plugin check-updates and plugin sources: print JSON
+  --only        For plugin off|on: switch the named plugins alone, none that needs them or that they need
+  --yes         For plugin install: install without asking
   --from <path> For restore: a backup folder on this computer
   --radius      For restore: your Radius account
   --device <id> For restore: whose backup, when the folder holds several Pis'
   --version     Print p4's version
   --help        Print this help`;
 
-/** How long a background start may take. */
+/**
+ * How long a background start may go without a status answer (no server socket answers while its supervisor runs:
+ * a config refusal comes before the server takes its socket, the supervisor may be between tries). A start that
+ * answers `starting` is waited for as long as it does: a long start (an install) says its steps.
+ */
 const START_MS = 30_000;
+
+/**
+ * How long `p4 config` asks a running server: its `check` answers within its own 30 s (`CHECK_MS`: reading every file
+ * again, the OS stores, the settle, every owner's report), the rest is the socket's margin.
+ */
+const CONFIG_ASK_MS = 60_000;
+
+/** A restore's carry-over file in the data folder (the backup plugin's, `plugins/backup/own.server.ts`): no config. */
+const CARRY_OVER = "restore-carry-over.json";
 
 /**
  * How long a stop waits by default before the server, its supervisor and its workers are killed, and then for the kill.
@@ -116,6 +175,18 @@ const MACHINES_MS = 30_000;
 /** No holder of a socket (also for a data directory that does not exist). */
 const NONE = { kind: "none" } as const;
 
+/** What the text says for each state of a listed Pi (`ListedPi`), free to change; the JSON gives the codes. */
+const STATE_LABELS = {
+	running: "running",
+	starting: "starting",
+	stopped: "stopped",
+	notAnswering: "not answering",
+	supervisorNotAnswering: "supervisor not answering",
+	unproven: "held by a process that could not prove it is this Pi's server",
+	supervisorUnproven: "supervisor's pipe held by a process that could not prove it is this Pi's",
+	unknown: "unknown",
+} as const satisfies Readonly<Record<ListedPi["state"], string>>;
+
 /**
  * The variable a background start hands its supervisor the Pi's opened directories in (JSON, `PiDirs`): each start of
  * its server, also after a crash, opens the directories this command resolved, whatever a link or a variable says by
@@ -124,13 +195,13 @@ const NONE = { kind: "none" } as const;
 const PINNED_DIRS = "P4_PI_DIRS";
 
 /**
- * What every command says on Windows first. Its words "p4 on Windows is in progress (ERNDL-1059)" are in every refusal
+ * What every command says on Windows first. Its words "Pi Roam on Windows is in progress" are in every refusal
  * of what Windows does not have yet (the ssh plugin's SSH hosts), so a search for them finds all of it. The built-in
  * key vault works there, its key protected only by the profile's access list (`WINDOWS_KEY_FILES` in the secrets
  * plugin's `file-vault.ts`), which this warning says.
  */
 const WINDOWS_IN_PROGRESS =
-	"p4: p4 on Windows is in progress (ERNDL-1059): a stop that has to kill ends each process at once, with no clean close, SSH hosts aren't available yet, and the built-in key vault keeps its key unencrypted beside the data directory, protected only by your profile's access list";
+	"p4: Pi Roam on Windows is in progress (ERNDL-1059): a stop that has to kill ends each process at once, with no clean close, SSH hosts aren't available yet, and the built-in key vault keeps its key unencrypted beside the data directory, protected only by your profile's access list";
 
 /** The command line's flags. */
 type Flags = {
@@ -142,6 +213,8 @@ type Flags = {
 	readonly from?: string;
 	readonly radius?: boolean;
 	readonly device?: string;
+	readonly only?: boolean;
+	readonly yes?: boolean;
 };
 
 const { values, positionals } = commandLine();
@@ -159,9 +232,11 @@ function commandLine() {
 				port: { type: "string" },
 				wait: { type: "string" },
 				json: { type: "boolean" },
+				only: { type: "boolean" },
 				from: { type: "string" },
 				radius: { type: "boolean" },
 				device: { type: "string" },
+				yes: { type: "boolean" },
 				version: { type: "boolean" },
 				help: { type: "boolean" },
 			},
@@ -177,14 +252,20 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	if (process.platform === "win32") console.error(WINDOWS_IN_PROGRESS);
 	// A trust boundary: the command line.
 	const starts = command === "start" || command === "server" || command === "restart" || command === "restore";
-	if (rest.length > 0 || (flags.pi !== undefined && flags.dir !== undefined)) usage();
+	// Only `plugin` takes words after the command (its verb and the verb's own), and `config` its `check`.
+	const configCheck = command === "config" && rest.length === 1 && rest[0] === "check";
+	if ((rest.length > 0 && command !== "plugin" && !configCheck) || (flags.pi !== undefined && flags.dir !== undefined))
+		usage();
 	if (flags.pi !== undefined && !isPiName(flags.pi)) usage();
 	if (flags.port !== undefined && !(starts && /^\d{1,5}$/.test(flags.port) && Number(flags.port) <= 65535)) usage();
 	const stops = command === "stop" || command === "restart";
 	// At least 1 s: a shorter wait would give a healthy server's first answer no time, and kill it unasked.
 	if (flags.wait !== undefined && !(stops && /^\d{1,4}(\.\d+)?$/.test(flags.wait) && Number(flags.wait) >= 1)) usage();
 	if (command === "list" && (flags.pi !== undefined || flags.dir !== undefined)) usage();
-	if (flags.json === true && command !== "paths") usage();
+	// `plugin`'s verbs say whether they take it.
+	if (flags.json === true && !["paths", "list", "plugin", "config"].includes(command)) usage();
+	if (flags.only === true && command !== "plugin") usage();
+	if (flags.yes === true && command !== "plugin") usage();
 	const restores = command === "restore";
 	const restoreFlags = flags.from !== undefined || flags.radius === true || flags.device !== undefined;
 	if ((restoreFlags && !restores) || (flags.from !== undefined && flags.radius === true)) usage();
@@ -198,13 +279,16 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		if (command === "server") await serve(dirs, port);
 		else if (command === "start") await start(dirs, port);
 		else if (command === "restart") {
+			await startable(dirs);
 			await stop(dirs.data, waitMs);
 			await start(dirs, port);
 		} else if (command === "stop") await stop(dirs.data, waitMs);
-		else if (command === "status") await status(dirs.data);
+		else if (command === "status") await status(dirs);
 		else if (command === "apply") await apply(dirs.data);
-		else if (command === "list") await list();
+		else if (command === "list") await list(flags.json === true);
 		else if (command === "paths") paths(dirs, flags.json === true);
+		else if (command === "plugin") await pluginCommand(rest, flags);
+		else if (command === "config") await config(dirs, configCheck, flags.json === true);
 		else if (command === "restore") {
 			if (flags.from !== undefined) await requireMissingOrEmpty(dirs.data);
 			await restore(dirs, port, fromFlags(flags), flags.device);
@@ -215,6 +299,65 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	}
 }
 
+/**
+ * Refuses a restart that would not start (`start-check.ts`): this command's own checkout, which the start runs, not
+ * installed, built or loading; or the Pi's config as it is now, which the start would refuse (the device policy's file:
+ * unreadable, or its plugins section with a problem). The server keeps running.
+ */
+async function startable(dirs: PiDirs): Promise<void> {
+	const check = await startCheck(CHECKOUT, context);
+	if (check.kind === "unbuilt") {
+		throw new Error(
+			["p4: not restarted: it would not start; the server keeps running", ...check.problems].join("\n  "),
+		);
+	}
+	const refused = await configRefusal(dirs);
+	if (refused !== undefined) {
+		throw new Error(
+			[
+				"p4: not restarted: the start would refuse its config; the server keeps running",
+				...startFailureLines(refused),
+			].join("\n  "),
+		);
+	}
+}
+
+/** Why a start now would refuse the config of the Pi with `dirs`, as `serve` reads and compiles it; none when it wouldn't. */
+async function configRefusal(dirs: PiDirs): Promise<StartFailure | undefined> {
+	let config: Awaited<ReturnType<typeof openConfig>>;
+	try {
+		config = await openConfig(await configPlaces(dirs.config), context);
+	} catch (error) {
+		if (error instanceof ConfigRefused) return startFailureOf(error);
+		throw error;
+	}
+	try {
+		await pluginPolicyOf(config.boot, config.reader.adminPlaces, homedir(), context);
+		return undefined;
+	} catch (error) {
+		if (error instanceof PolicyRefused) return startFailureOf(error);
+		throw error;
+	} finally {
+		config.reader.close();
+	}
+}
+
+/**
+ * The starts that died before serving which the supervisor handed this one (`FAILED_STARTS`), removed from the
+ * environment; none without it.
+ */
+function failedStarts(): FailedStart[] {
+	const text = process.env[FAILED_STARTS];
+	delete process.env[FAILED_STARTS];
+	if (text === undefined) return [];
+	// A trust boundary: the environment (set by this Pi's supervisor).
+	const starts = JSON.parse(text) as unknown;
+	const valid = (start: { readonly at?: unknown; readonly exit?: unknown }) =>
+		typeof start.at === "number" && typeof start.exit === "string";
+	if (Array.isArray(starts) && starts.every(valid)) return starts as FailedStart[];
+	throw new Error(`p4: ${FAILED_STARTS} names no failed starts`);
+}
+
 /** The directories a supervisor pinned for its server (`PINNED_DIRS`), removed from the environment; none: `undefined`. */
 function pinnedDirs(): PiDirs | undefined {
 	const text = process.env[PINNED_DIRS];
@@ -222,8 +365,11 @@ function pinnedDirs(): PiDirs | undefined {
 	if (text === undefined) return undefined;
 	// A trust boundary: the environment (set by this command's background start).
 	const dirs = JSON.parse(text) as { readonly [kind in keyof PiDirs]?: unknown };
-	const kinds = ["config", "data", "state", "cache"] as const;
-	if (kinds.every((kind) => typeof dirs[kind] === "string" && isAbsolute(dirs[kind]))) return dirs as PiDirs;
+	const kinds: readonly FileKind[] = ["config", "data", "state", "cache"];
+	const absolute = (path: unknown): boolean => typeof path === "string" && isAbsolute(path);
+	if (kinds.every((kind) => absolute(dirs[kind])) && Array.isArray(dirs.plugins) && dirs.plugins.every(absolute)) {
+		return dirs as PiDirs;
+	}
 	throw new Error(`p4: ${PINNED_DIRS} names no directories of a Pi`);
 }
 
@@ -232,7 +378,6 @@ function pinnedDirs(): PiDirs | undefined {
  * 1: a supervisor starts it again).
  */
 async function serve(resolved: PiDirs, port: number | undefined): Promise<void> {
-	const dirs = await openPiDirs(resolved);
 	const started = Promise.withResolvers<RunningServer>();
 	const end = (code: number): void =>
 		void started.promise
@@ -245,38 +390,151 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 				},
 			);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => end(0));
-	const kept = await keptPort(dirs);
-	// A supervisor runs its server with an IPC channel (it hears that the server listens): only then does a restart start
-	// it again.
+	// A supervisor runs its server with an IPC channel (it hears that the server listens, or why its start failed): only
+	// then does a restart start it again.
 	const supervised = process.send !== undefined;
-	const server = await startServer(
+	let server: RunningServer;
+	try {
+		server = await startedServer(resolved, port, supervised, end);
+	} catch (error) {
+		return refused(error);
+	}
+	started.resolve(server);
+	watchStalls((ms) => reportError("p4", `the event loop was blocked for ${(ms / 1000).toFixed(1)} s`, context));
+	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
+	const link = supervised ? "" : await opening(server.dataDir);
+	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
+	process.send?.({ kind: "listening", port: server.port });
+}
+
+/**
+ * The server of the Pi with the directories `resolved`, started: its directories opened, its config read before
+ * anything starts (a device policy that can't be read, or a config others may change, refuses), its port chosen.
+ */
+async function startedServer(
+	resolved: PiDirs,
+	port: number | undefined,
+	supervised: boolean,
+	end: (code: number) => void,
+): Promise<RunningServer> {
+	// Its plugin roots aren't checked here: the start checks those its device policy loads (`startServer`).
+	const dirs = await openPiDirs(resolved, []);
+	const config = await openConfig(await configPlaces(dirs.config), context);
+	let listenOn: { readonly port: number; readonly keep: boolean };
+	let policy: PluginPolicy;
+	try {
+		listenOn = await portOf(port, config.boot.layers.pi, dirs.data);
+		// The device policy over plugins, compiled once from the state the start read: it holds for the server's life.
+		policy = await pluginPolicyOf(config.boot, config.reader.adminPlaces, homedir(), context);
+	} catch (error) {
+		config.reader.close();
+		throw error;
+	}
+	return startServer(
 		{
 			dirs,
-			roots: [
-				// A release's own plugins change only by an upgrade, which restarts: installed; a checkout passes nothing.
-				INSTALLED ? { path: PLUGINS, required: true, installed: true } : { path: PLUGINS, required: true },
-				{ path: join(dirs.config, "plugins"), required: false },
-			],
+			config,
+			policy,
+			// p4's own plugins; a release's change only by an upgrade, which restarts: installed. The rest of the roots
+			// (the device policy's, the sources', the owner's two, `PiDirs.plugins`) come from the policy and the dirs.
+			shipped: [{ path: PLUGINS }],
+			...(INSTALLED ? { installed: true } : {}),
 			// A checkout's bases are recorded for an apply's answer (this script is the server's own code); a release's not.
 			bases: INSTALLED ? { kind: "installed" } : { kind: "recorded", bootstrap: import.meta.filename },
-			port: port ?? kept.port,
+			port: listenOn.port,
+			...(listenOn.keep ? { keepPort: (picked: number) => keepPickedPort(dirs.data, picked) } : {}),
 			version: version(),
 			worker: WORKER,
 			onStop: (why) => end(exitCodeOf(why)),
 			supervised,
+			failedStarts: failedStarts(),
+			modelCatalogOrigin: configuredCatalog(),
 			onError: (error) => reportError(`p4: ${error.kind}`, error.error, context),
 		},
 		context,
 	);
-	started.resolve(server);
-	watchStalls((ms) => reportError("p4", `the event loop was blocked for ${(ms / 1000).toFixed(1)} s`, context));
-	// A start with `--port` keeps no port, but the Pi is there from its first start on (`p4 list`).
-	if (port === undefined && !kept.kept) await keepPort(dirs.config, server.port);
-	else await keepConfig(dirs.config);
-	// A supervisor hears that the server listens; its log gets no owner link (`p4` prints a fresh one).
-	const link = supervised ? "" : await opening(dirs.data);
-	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
-	process.send?.("listening");
+}
+
+/**
+ * Ends a start that failed with `error`: its problems on stderr (another error whole to the log alone), and to a
+ * supervisor, which keeps them for `p4 start` and `p4 status` (`start-result.ts`); exits 1 only once that is sent.
+ */
+async function refused(error: unknown): Promise<never> {
+	const failure = startFailureOf(error);
+	// What a required plugin threw is the log's alone: its problems name it without.
+	if (failure.code === "other" || error instanceof RequiredFailed)
+		reportError("p4: the server failed to start", error, context);
+	for (const line of startFailureLines(failure)) console.error(`p4: ${line}`);
+	const send = process.send?.bind(process);
+	if (send !== undefined)
+		await new Promise<void>((resolve) => send({ kind: "start-failed", failure }, () => resolve()));
+	process.exit(1);
+}
+
+/**
+ * The start failure `error` is: the config's, the device policy's, the port's or the required plugins' refusal, or
+ * another (its error to the log).
+ */
+function startFailureOf(error: unknown): StartFailure {
+	if (error instanceof ConfigRefused) {
+		return {
+			code: "config",
+			problems: error.problems.map((problem) => ({
+				path: configSourceText(problem.source),
+				...(problem.line !== undefined
+					? { at: `line ${problem.line}, column ${problem.column}` }
+					: problem.at === undefined
+						? {}
+						: { at: problem.at }),
+				text: problem.text,
+			})),
+		};
+	}
+	if (error instanceof PolicyRefused) {
+		return {
+			code: "policy",
+			problems: error.problems.map(({ source, at, text }) => ({
+				...(source === undefined ? {} : { path: configSourceText(source) }),
+				// Cut back as `p4 config` shows a place in pi.json.
+				...(at === "" ? {} : { at: shownPiPointer(at) }),
+				text,
+			})),
+		};
+	}
+	if (error instanceof UntrustedFolder)
+		return { code: "config", problems: [{ path: error.path, text: error.reason }] };
+	if (error instanceof ListenFailed) return { code: "port", problems: [{ text: error.message }] };
+	// A required plugin missing, refused or denied, or one that failed to start: by name, what it threw in the log.
+	if (error instanceof RequiredRefused || error instanceof RequiredFailed)
+		return { code: "plugins", problems: error.problems.map((text) => ({ text })) };
+	return { code: "other", problems: [{ text: "the server failed to start; see the log" }] };
+}
+
+/**
+ * The port a start listens on, the first that applies: `--port` (this start only, nothing kept), the Pi's `pi.json`
+ * (`pi`, its layer at the start), the port the Pi picked before (`<data>/port.json`), else 8799 for the default Pi and
+ * a free one for others, then kept (`keep`).
+ */
+async function portOf(
+	flag: number | undefined,
+	pi: LayerRead<PiConfig>,
+	dataDir: string,
+): Promise<{ readonly port: number; readonly keep: boolean }> {
+	if (flag !== undefined) return { port: flag, keep: false };
+	const declared = pi.kind === "read" ? pi.value.port : undefined;
+	if (declared !== undefined) return { port: declared, keep: false };
+	const undeclared = await undeclaredPort(dataDir);
+	return { port: undeclared.port, keep: !undeclared.picked };
+}
+
+/** Where the server fetches live model catalogs: a bad `P4_MODEL_CATALOG` turns them off, never stops the server. */
+function configuredCatalog(): string | null {
+	try {
+		return modelCatalogOrigin();
+	} catch (error) {
+		reportError("p4: no live model catalogs", error, context);
+		return null;
+	}
 }
 
 /**
@@ -308,7 +566,8 @@ async function startedOn(
 	resolved: PiDirs,
 	port: number | undefined,
 ): Promise<{ readonly dataDir: string; readonly running: Running }> {
-	const dirs = await openPiDirs(resolved);
+	// Its plugin roots aren't checked here: the server's start checks those its device policy loads.
+	const dirs = await openPiDirs(resolved, []);
 	const dataDir = dirs.data;
 	let supervisor: ChildProcess | undefined;
 	const server = await serverOn(dataDir);
@@ -328,31 +587,53 @@ async function startedOn(
 }
 
 /**
- * The server of the Pi with the directories `dirs` once it runs. Fails at once when nothing holds the data directory's
- * sockets while no supervisor of this command's can still take them: none was spawned, or it exited (a busy port,
- * another server). A supervisor of another `p4` started at the same moment may hold them instead of ours: that one is
- * waited for. Else fails after 30 s. The error says which: the early end names the exit, the late one the time waited;
- * both name the log.
+ * The server of the Pi with the directories `dirs` once it runs, each new step of its start printed. Fails at once when
+ * nothing holds the data directory's sockets while no supervisor of this command's can still take them: none was
+ * spawned, or it exited, saying why from the failure it kept (`start.json`: each problem's file, place and reason), else
+ * that it exited. A supervisor of another `p4` started at the same moment may hold them instead of ours: that one is
+ * waited for. A server answering `starting` is waited for; 30 s without an answer (`START_MS`) ends the wait saying it
+ * is still starting, never that it failed. Each error names the log.
  */
 async function untilRunning(dirs: PiDirs, spawned: ChildProcess | undefined): Promise<Running> {
 	let exited = spawned === undefined;
 	spawned?.once("exit", () => {
 		exited = true;
 	});
-	const deadline = Date.now() + START_MS;
 	const dataDir = dirs.data;
 	const log = serverLog(dirs.state);
+	let answered = Date.now();
+	let step: string | undefined;
 	for (;;) {
 		const server = await serverOn(dataDir);
 		if (server.kind === "running") return server;
+		if (server.kind === "starting") {
+			answered = Date.now();
+			if (server.step !== undefined && server.step !== step) console.error(`starting: ${server.step}`);
+			step = server.step;
+		}
 		if (exited && server.kind === "unproven") throw new Error(unprovenHolder(serverSocket(dataDir)));
 		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
-			throw new Error(`p4: the server did not start: it exited; see ${log}`);
+			throw new Error(await whyNotStarted(dirs.state, log));
 		}
-		if (Date.now() > deadline)
-			throw new Error(`p4: the server did not start within ${START_MS / 1000} s; see ${log}`);
+		if (Date.now() - answered > START_MS) throw new Error(stillStarting(log));
 		await sleep(50);
 	}
+}
+
+/** Why the start of the Pi with the state folder `stateDir` failed: its kept failure's problems, else that it exited. */
+async function whyNotStarted(stateDir: string, log: string): Promise<string> {
+	const kept = await lastStartFailure(stateDir);
+	if (kept === undefined) return `p4: the server did not start: it exited; see ${log}`;
+	return [
+		"p4: the server did not start:",
+		...startFailureLines(kept.failure).map((line) => `  ${line}`),
+		`see ${log}`,
+	].join("\n");
+}
+
+/** What a start that answered nothing for `START_MS` says: still starting, not failed. */
+function stillStarting(log: string): string {
+	return `p4: still starting after ${START_MS / 1000} s; \`p4 status\` says when it runs; see ${log}`;
 }
 
 /**
@@ -438,12 +719,19 @@ function untilDeadline(deadline: number): number {
 }
 
 /** Says whether the server runs, and what it is. */
-async function status(path: string): Promise<void> {
-	const dataDir = (await existingDataDir(path)) ?? path;
+async function status(dirs: PiDirs): Promise<void> {
+	const dataDir = (await existingDataDir(dirs.data)) ?? dirs.data;
 	const server = await serverOn(dataDir);
 	if (server.kind !== "running") {
 		const state = await stateOf(dataDir, server);
-		console.log(`${state === "stopped" ? "not running" : state}\n  data directory  ${dataDir}`);
+		const lines = [`${state === "stopped" ? "not running" : STATE_LABELS[state]}`, `  data directory  ${dataDir}`];
+		// A start that failed since the last that listened: why (the supervisor kept it).
+		const kept = state === "stopped" ? await lastStartFailure(dirs.state) : undefined;
+		if (kept !== undefined) {
+			lines.push(`  last start      failed ${new Date(kept.at).toISOString()}`);
+			for (const line of startFailureLines(kept.failure)) lines.push(`    ${line}`);
+		}
+		console.log(lines.join("\n"));
 		process.exitCode = 1;
 		return;
 	}
@@ -456,8 +744,15 @@ async function status(path: string): Promise<void> {
 		["workers", server.workers.length === 0 ? "none" : server.workers.join(" ")],
 		["version", server.version],
 		["started", new Date(server.startedAt).toISOString()],
+		...(server.failedStarts.length === 0 ? [] : [["failed starts", failedText(server.failedStarts)]]),
 	];
 	console.log(["running", ...rows.map(([name, value]) => `  ${String(name).padEnd(16)}${value}`)].join("\n"));
+}
+
+/** The starts that died before this one served, for `status`: "2 before this one: exit 1 at …, exit 1 at …". */
+function failedText(starts: readonly FailedStart[]): string {
+	const each = starts.map(({ at, exit }) => `${exit} at ${new Date(at).toISOString()}`);
+	return `${starts.length} before this one: ${each.join(", ")} (the log says why)`;
 }
 
 /** Builds the changed plugins and rolls them out (the control plugin's command `apply`); exit 1 when a step stopped. */
@@ -478,14 +773,239 @@ async function apply(path: string): Promise<void> {
 	console.log("applied");
 }
 
+/** One verb of `p4 plugin`: the words it takes after it, the flags it takes, and its body. */
+type PluginVerb = {
+	readonly args: { readonly min: number; readonly max: number };
+	/** The flags it takes besides none (`--pi` and `--dir` only where it asks a Pi). */
+	readonly flags: readonly (keyof Flags)[];
+	run(args: readonly string[], flags: Flags): Promise<CommandRun>;
+};
+
 /**
- * Prints where the Pi with the directories `dirs` keeps its files, by kind, and its log file: one per line, or one JSON
- * object (`json`). Makes and checks nothing: a Pi that never started has its paths too.
+ * `p4 plugin`'s verb `name`, or `undefined` for none p4 has. A function, not a table: the command runs at this
+ * module's top, before a constant below it is made.
+ */
+function pluginVerb(name: string | undefined): PluginVerb | undefined {
+	switch (name) {
+		case "check":
+			return {
+				args: { min: 0, max: 1 },
+				flags: ["json"],
+				run: ([folder = "."], flags) => pluginCheckCommand(folder, flags.json === true, version(), context),
+			};
+		case "on":
+		case "off":
+			return {
+				args: { min: 1, max: Number.POSITIVE_INFINITY },
+				flags: ["only", "pi", "dir"],
+				run: (names, flags) => pluginSwitch(names, name === "on", flags),
+			};
+		case "list":
+			return { args: { min: 0, max: 0 }, flags: ["json", "pi", "dir"], run: (_args, flags) => pluginList(flags) };
+		case "install":
+			return {
+				args: { min: 1, max: 1 },
+				flags: ["pi", "dir", "yes"],
+				run: async ([source = ""], flags) => installCommand(source, flags.yes === true, await sourcePi(flags)),
+			};
+		case "remove":
+		case "retry":
+			return {
+				args: { min: 1, max: 1 },
+				flags: ["pi", "dir"],
+				run: async ([source], flags) => changeCommand(`plugin-${name}`, source, await sourcePi(flags)),
+			};
+		case "update":
+			return {
+				args: { min: 0, max: 1 },
+				flags: ["pi", "dir"],
+				run: async ([source], flags) => changeCommand("plugin-update", source, await sourcePi(flags)),
+			};
+		case "check-updates":
+		case "sources":
+			return {
+				args: { min: 0, max: 0 },
+				flags: ["pi", "dir", "json"],
+				run: async (_args, flags) =>
+					rowsCommand(name === "check-updates", flags.json === true, await sourcePi(flags)),
+			};
+		default:
+			return undefined;
+	}
+}
+
+/**
+ * `p4 plugin on|off <names…> [--only]`: the switch through the Pi's server (only the server writes its store), what it
+ * answered printed; exit 1 when refused, not delivered everywhere, or no server runs. A name that is no plugin name is
+ * refused before anything is asked.
+ */
+async function pluginSwitch(names: readonly string[], on: boolean, flags: Flags): Promise<CommandRun> {
+	for (const name of names) {
+		const problem = pluginNameProblem(name);
+		if (problem !== undefined) return { output: `p4: ${name}: ${problem}\n`, code: 1 };
+	}
+	const args = { plugins: [...names], on, ...(flags.only === true ? { others: "leave" } : {}) };
+	// As long as an apply: its rollout builds what turns on and reloads every running worker.
+	const reply = await askPlugins(flags, "plugin-switch", args, APPLY_MS);
+	if (reply.kind === "none")
+		return { output: `p4: not running: start it, or set it in pi.json's plugins.${on ? "on" : "off"}\n`, code: 1 };
+	// The control plugin's answer (`SwitchAnswer`), from the server of this install on the owner's own socket.
+	const answer = reply.value as SwitchAnswer;
+	return { output: lines(answer.lines), code: answer.ok ? 0 : 1 };
+}
+
+/** `p4 plugin list [--json]`: the Pi's plugins as its server lists them; `--json` one object for programs, version 1. */
+async function pluginList(flags: Flags): Promise<CommandRun> {
+	const reply = await askPlugins(flags, "plugin-list", null, ASK_MS);
+	if (reply.kind === "none") return { output: "p4: not running: start it to list its plugins\n", code: 1 };
+	// The control plugin's answer (`PluginListAnswer`), from the server of this install on the owner's own socket.
+	const answer = reply.value as PluginListAnswer;
+	return {
+		output: flags.json === true ? `${JSON.stringify({ v: 1, plugins: answer.plugins })}\n` : lines(answer.lines),
+		code: 0,
+	};
+}
+
+/**
+ * Asks the server of the Pi `flags` names to run the control plugin's command `name` with `args`: its answer, or
+ * `none` when no server runs there; any other reply fails the command saying why.
+ */
+async function askPlugins(
+	flags: Flags,
+	name: string,
+	args: JsonValue,
+	waitMs: number,
+): Promise<{ readonly kind: "answer"; readonly value: unknown } | { readonly kind: "none" }> {
+	const dataDir = await existingDataDir(dirsOf(flags).data);
+	const reply = dataDir === undefined ? NONE : await askServer(dataDir, { kind: "command", name, args }, waitMs);
+	if (reply.kind === "none") return NONE;
+	if (reply.kind !== "answered" || reply.answer.kind !== "answer") {
+		throw new Error(`p4: no answer to ${name} on ${dataDir}: ${described(reply)}`);
+	}
+	return { kind: "answer", value: reply.answer.value };
+}
+
+/** `texts`, a line each. */
+function lines(texts: readonly string[]): string {
+	return texts.map((text) => `${text}\n`).join("");
+}
+
+/**
+ * `p4 plugin <verb> [words…]`: the verb's body with its words, its output printed and its exit code taken. A verb
+ * p4 doesn't have, a word count or a flag it doesn't take is refused with the usage.
+ */
+async function pluginCommand([verb, ...args]: readonly string[], flags: Flags): Promise<void> {
+	const known = pluginVerb(verb);
+	if (known === undefined || args.length < known.args.min || args.length > known.args.max) usage();
+	const given = (Object.keys(flags) as (keyof Flags)[]).filter((flag) => flags[flag] !== undefined);
+	if (given.some((flag) => !known.flags.includes(flag))) usage();
+	const { output, code } = await known.run(args, flags);
+	process.stdout.write(output);
+	process.exitCode = code;
+}
+
+/** How the source verbs reach the Pi `flags` names and the person at this terminal. */
+async function sourcePi(flags: Flags): Promise<SourcePi> {
+	return {
+		dataDir: await existingDataDir(dirsOf(flags).data),
+		ask: askServer,
+		interactive: process.stdin.isTTY === true,
+		confirm: async (question) => {
+			const prompts = answers();
+			try {
+				return /^y(es)?$/i.test(await prompts.ask(question));
+			} finally {
+				prompts.close();
+			}
+		},
+		cwd: process.cwd(),
+	};
+}
+
+/** What `p4 config` prints with `--json`, version 1, stable. */
+type ConfigOutput = {
+	readonly v: 1;
+	readonly files: readonly ConfigFileReport[];
+	readonly checked: boolean;
+	readonly pending: readonly string[];
+};
+
+/**
+ * `p4 config` (`check`: read everything again and wait for the owners' reports): the running server's answer (the
+ * control plugin's command `config` or `config-check`), else, with no server, what the command reads itself
+ * (`offlineReports`). Exit 1 for a check that found a problem, an entry not applied or held, or an owner not heard.
+ */
+async function config(dirs: PiDirs, check: boolean, json: boolean): Promise<void> {
+	const dataDir = await existingDataDir(dirs.data);
+	const online = dataDir === undefined ? undefined : await configOnline(dataDir, check);
+	const answer = online ?? { files: await configOffline(dirs), checked: true };
+	const pending = answer.files.flatMap(({ name, pending }) => pending.map((reporter) => `${name}: ${reporter}`));
+	const output: ConfigOutput = { v: 1, files: answer.files, checked: answer.checked, pending };
+	if (json) console.log(JSON.stringify(output));
+	else {
+		for (const line of configReportLines(answer.files)) console.log(line);
+		// Said also when nobody is pending: a file that never settled within the check's time.
+		if (check && !answer.checked) console.log("not checked: the check ran out of time; `p4 config check` again");
+	}
+	if (check && !clean(output)) process.exitCode = 1;
+}
+
+/** Whether a check found nothing wrong: every file settled, no problem, no entry not applied or held, nobody pending. */
+function clean(output: ConfigOutput): boolean {
+	return (
+		output.checked &&
+		output.pending.length === 0 &&
+		output.files.every(
+			({ problems, entries }) =>
+				problems.length === 0 && entries.every(({ status }) => status !== "not-applied" && status !== "held"),
+		)
+	);
+}
+
+/**
+ * The running server's config report (`check`: its check), asked again while it starts, until `CONFIG_ASK_MS`;
+ * `undefined` when no server holds the socket. A server that does not answer, or answers no report, fails.
+ */
+async function configOnline(dataDir: string, check: boolean): Promise<ConfigCheck | undefined> {
+	const name = check ? "config-check" : "config";
+	const deadline = Date.now() + CONFIG_ASK_MS;
+	for (;;) {
+		const reply = await askServer(dataDir, { kind: "command", name }, Math.max(deadline - Date.now(), 1));
+		if (reply.kind === "none") return undefined;
+		if (reply.kind !== "answered") throw new Error(`p4: no config from ${dataDir}: ${described(reply)}`);
+		const { answer } = reply;
+		if (answer.kind === "answer") {
+			// A trust boundary of a kind: the control plugin's answer from this install's server, a report (`ConfigCheck`) or
+			// a failure's text.
+			const failed = answer.value as { readonly kind?: string; readonly text?: string };
+			if (failed.kind === "failed") throw new Error(`p4: ${failed.text}`);
+			return answer.value as ConfigCheck;
+		}
+		if (answer.kind !== "starting" || Date.now() >= deadline) {
+			throw new Error(`p4: no config from ${dataDir}: ${described(reply)}`);
+		}
+		await sleep(200);
+	}
+}
+
+/** What `p4 config` reads itself with no server: the Pi's config at this machine's places (`offlineReports`). */
+async function configOffline(dirs: PiDirs): Promise<readonly ConfigFileReport[]> {
+	// With `--dir` the config is the data folder: p4's own files there are no config.
+	const skip = dirs.config === dirs.data ? new Set([PICKED_PORT_FILE, START_FILE, CARRY_OVER]) : new Set<string>();
+	return offlineReports(await configPlaces(dirs.config), skip, context);
+}
+
+/**
+ * Prints where the Pi with the directories `dirs` keeps its files, by kind, its plugin roots and its log file: one per
+ * line (a line per plugin root), or one JSON object (`json`). Makes and checks nothing: a Pi that never started has its
+ * paths too.
  */
 function paths(dirs: PiDirs, json: boolean): void {
-	const all = { ...dirs, log: serverLog(dirs.state) };
+	const all = { ...dirs, log: serverLog(dirs.state), ...sourceDirs(dirs.data) };
 	if (json) console.log(JSON.stringify(all));
-	else for (const [kind, path] of Object.entries(all)) console.log(`${kind.padEnd(6)}  ${path}`);
+	else
+		for (const [kind, path] of Object.entries(all))
+			for (const one of [path].flat()) console.log(`${kind.padEnd(7)}  ${one}`);
 }
 
 /**
@@ -538,7 +1058,7 @@ async function restore(
 	} finally {
 		prompts.close();
 	}
-	const restarted = await untilRestarted(dataDir, running.startedAt);
+	const restarted = await untilRestarted({ ...resolved, data: dataDir }, running.startedAt);
 	console.log(`p4 on ${dataDir}, port ${restarted.port}${await opening(dataDir)}`);
 }
 
@@ -697,62 +1217,146 @@ async function choose(prompts: Answers, question: string, options: readonly stri
 	}
 }
 
-/** The server on `dataDir` once it runs again after a start at `before`: a restart into the restored Pi. */
-async function untilRestarted(dataDir: string, before: number): Promise<Running> {
-	const deadline = Date.now() + START_MS;
+/**
+ * The server on `dirs.data` once it runs again after a start at `before`: a restart into the restored Pi. Waited for
+ * as `untilRunning` waits: while a server answers, as long as it takes; 30 s without an answer is still starting; its
+ * supervisor gone, the failure it kept.
+ */
+async function untilRestarted(dirs: PiDirs, before: number): Promise<Running> {
+	const log = serverLog(dirs.state);
+	let answered = Date.now();
 	for (;;) {
-		const server = await serverOn(dataDir);
+		const server = await serverOn(dirs.data);
 		if (server.kind === "running" && server.startedAt !== before) return server;
-		if (Date.now() > deadline) throw new Error(`p4: the restored Pi did not start within ${START_MS / 1000} s`);
+		if (server.kind === "running" || server.kind === "starting") answered = Date.now();
+		if (server.kind === "none" && (await supervisorOn(dirs.data)).kind === "none") {
+			throw new Error(await whyNotStarted(dirs.state, log));
+		}
+		if (Date.now() - answered > START_MS) throw new Error(stillStarting(log));
 		await sleep(200);
 	}
 }
 
-/** Lists the Pis of this machine (`pis`) that started once, each with its state, port and data directory. */
-async function list(): Promise<void> {
-	const rows: string[][] = [];
-	for (const pi of await pis()) {
-		const row = await rowOf(pi.name, pi.dirs).catch((error: unknown) => [
-			pi.name,
-			"unknown",
-			"-",
-			error instanceof Error ? error.message : String(error),
-		]);
-		if (row !== undefined) rows.push(row);
+/**
+ * A Pi's server as `status` and `list` find it (`stateOf`): a code, stable in `list --json` (programs match it), and
+ * its label (`STATE_LABELS`) for people, free to change.
+ */
+type PiState =
+	| "running"
+	| "starting"
+	| "stopped"
+	| "notAnswering"
+	| "supervisorNotAnswering"
+	| "unproven"
+	| "supervisorUnproven";
+
+/**
+ * A Pi as `list` lists it. One value prints as text and as `list --json`, so the two never disagree. Tagged by
+ * `state` because a Pi p4 could not ask has nothing to report but why. `port` may be missing: a stopped Pi's port is
+ * its config's, and a start with `--port` keeps none, or the config is another shell's. `dataDir` is the real path once
+ * `existingDataDir` accepted it, the directory the Pi's server and channels use, so a program that keys a Pi by it gets
+ * one key whatever links lead there; a refused one has none, so it is the path as built, its error naming the real one.
+ */
+type ListedPi =
+	| { readonly name: string; readonly state: PiState; readonly port?: number; readonly dataDir: string }
+	| { readonly name: string; readonly state: "unknown"; readonly dataDir: string; readonly error: string };
+
+/**
+ * Lists the Pis of this machine (`pis`) that started once, each with its state, port and data directory: as aligned
+ * text, or as one JSON object (`json`) for programs.
+ */
+async function list(json: boolean): Promise<void> {
+	const listed: ListedPi[] = [];
+	for (const { name, dirs } of await pis()) {
+		const pi = await listedOf(name, dirs);
+		if (pi !== undefined) listed.push(pi);
 	}
-	if (rows.length === 0) console.log(`no Pi yet: \`p4\` starts the default one (${DEFAULT_PI})`);
+	if (json) console.log(JSON.stringify({ v: 1, pis: listed }));
+	else printListed(listed);
+}
+
+/** The Pi `name` as listed; `undefined` before its first start. */
+async function listedOf(name: string, dirs: PiDirs): Promise<ListedPi | undefined> {
+	let found: string | undefined;
+	try {
+		found = await existingDataDir(dirs.data);
+	} catch (error) {
+		return notAsked(name, dirs.data, error);
+	}
+	if (found === undefined) return undefined;
+	return asked(name, dirs.config, found).catch((error: unknown) => notAsked(name, found, error));
+}
+
+/**
+ * The Pi `name` whose data directory `dataDir` exists, as its server and supervisor say; `undefined` before its first
+ * start.
+ */
+async function asked(name: string, configDir: string, dataDir: string): Promise<ListedPi | undefined> {
+	const server = await serverOn(dataDir);
+	const state = await stateOf(dataDir, server);
+	// A Pi is there once it started (its data folder holds `server/` then), and while anything holds its sockets.
+	const started = await stat(join(dataDir, "server")).then(
+		(stats) => stats.isDirectory(),
+		() => false,
+	);
+	if (!started && state === "stopped") return undefined;
+	const port =
+		server.kind === "running"
+			? server.port
+			: ((await declaredPort(configDir)) ?? (await undeclaredPort(dataDir)).port);
+	return { name, state, port: port === 0 ? undefined : port, dataDir };
+}
+
+/**
+ * The port the Pi's `pi.json` in `configDir` declares, as its next start would take it: read by the config reader once
+ * (its walk, ownership, schema and rules: a file it refuses whole declares none), for `p4 list` alone.
+ */
+async function declaredPort(configDir: string): Promise<number | undefined> {
+	const reader = new ConfigReader(await configPlaces(configDir, NO_ADMIN), NODE_IO, process.env, { kind: "once" });
+	try {
+		const pi = (await reader.boot(context)).layers.pi;
+		return pi.kind === "read" ? pi.value.port : undefined;
+	} finally {
+		reader.close();
+	}
+}
+
+/**
+ * The Pi `name` that p4 could not ask, failing with `error`. The error is made well formed: a socket's answer quoted in
+ * it is cut at a length (`local-socket.ts`), which can split a character, and JSON with a lone surrogate is not valid
+ * I-JSON (RFC 7493; RFC 8259 leaves its reading unpredictable). The other strings come whole: a name `isPiName`
+ * checked, a state of ours, a path decoded from the file system.
+ */
+function notAsked(name: string, dataDir: string, error: unknown): ListedPi {
+	const why = error instanceof Error ? error.message : String(error);
+	return { name, state: "unknown", dataDir, error: why.toWellFormed() };
+}
+
+/** Prints the Pis as aligned columns (an error where the data directory goes), or that there is none. */
+function printListed(listed: readonly ListedPi[]): void {
+	if (listed.length === 0) console.log(`no Pi yet: \`p4\` starts the default one (${DEFAULT_PI})`);
+	const rows = listed.map((pi) =>
+		pi.state === "unknown"
+			? [pi.name, STATE_LABELS[pi.state], "-", pi.error]
+			: [pi.name, STATE_LABELS[pi.state], String(pi.port ?? "-"), pi.dataDir],
+	);
 	const width = (column: number): number => Math.max(...rows.map((row) => row[column]!.length));
 	for (const [name, state, port, dir] of rows) {
 		console.log(`${name!.padEnd(width(0))}  ${state!.padEnd(width(1))}  ${port!.padEnd(width(2))}  ${dir}`);
 	}
 }
 
-/** The Pi `name`'s row of `p4 list`: name, state, port, data directory; `undefined` before its first start. */
-async function rowOf(name: string, dirs: PiDirs): Promise<string[] | undefined> {
-	const dataDir = await existingDataDir(dirs.data);
-	if (dataDir === undefined) return undefined;
-	const server = await serverOn(dataDir);
-	const state = await stateOf(dataDir, server);
-	// A Pi is there once it started (it has its config then), and while anything holds its sockets: its config may be
-	// another shell's (another `XDG_CONFIG_HOME`).
-	const config = await readConfig(dirs.config);
-	if (config === undefined && state === "stopped") return undefined;
-	const port = server.kind === "running" ? server.port : config?.port;
-	return [name, state, String(port ?? "-"), dataDir];
-}
-
 /**
  * What `status` and `list` say of the server on `dataDir`: hung, as it says, or, with no server, starting while its
  * supervisor says it supervises (between two starts), not answering when the supervisor is hung, else stopped.
  */
-async function stateOf(dataDir: string, server: ServerStatus | NoAnswer): Promise<string> {
-	if (server.kind === "silent") return "not answering";
-	if (server.kind === "unproven") return "held by a process that could not prove it is this Pi's server";
+async function stateOf(dataDir: string, server: ServerStatus | NoAnswer): Promise<PiState> {
+	if (server.kind === "silent") return "notAnswering";
+	if (server.kind === "unproven") return "unproven";
 	if (server.kind !== "none") return server.kind;
 	const supervisor = await supervisorOn(dataDir);
-	if (supervisor.kind === "silent") return "supervisor not answering";
-	if (supervisor.kind === "unproven")
-		return "supervisor's pipe held by a process that could not prove it is this Pi's";
+	if (supervisor.kind === "silent") return "supervisorNotAnswering";
+	if (supervisor.kind === "unproven") return "supervisorUnproven";
 	return supervisor.kind === "supervising" ? "starting" : "stopped";
 }
 

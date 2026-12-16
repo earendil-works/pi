@@ -1,10 +1,9 @@
-// One terminal shown on the page: its attach socket (`attach-socket.ts`), a libghostty-vt terminal on the page fed
-// with what the socket delivers (`output-pump.ts`; each socket starts with a snapshot, which makes the terminal anew),
-// drawn into DOM rows (`screen.ts`), the keyboard (`keyboard-input.ts`), the pointer (`pointer-input.ts`) and the
-// selection (`selection-hold.ts`); its size follows its box in cells, both told to the server; its colours are a
-// palette over the page's (`terminal-palette.ts`, pi's TUI rule), the page's colours told to the server. The page's terminal never answers the program: the server's own terminal does.
+// One terminal shown on the page: its attach socket feeding a libghostty-vt terminal drawn into DOM rows.
+// Each socket starts with a snapshot, which makes the terminal anew. Its size in cells and the page's colours are told
+// to the server. The page's terminal never answers the program: the server's own terminal does.
 
 import type { ConnectionState, Context } from "@earendil-works/p4/v1";
+import type { Action } from "@earendil-works/p4/v1/web";
 import { AttachSocket } from "./attach-socket.ts";
 import type { Colors, Ghostty, KeyInput, VtTerminal } from "./ghostty.ts";
 import { ghosttyOf } from "./ghostty-module.ts";
@@ -22,6 +21,8 @@ import type { StickyModifiers } from "./typed-change.ts";
 export type TerminalSessionOptions = {
 	/** A fresh single-use address of the terminal's attach socket (`Terminals.attach`). */
 	readonly attach: (context: Context) => Promise<{ readonly url: string }>;
+	/** The view's latest `useAction` `overlap`, through which each attach is asked. */
+	readonly runOf: () => Action["overlap"];
 	/** The screen with the field: it takes the pointer. */
 	readonly area: HTMLElement;
 	/** Where the rows are drawn, in the terminal's font. */
@@ -29,6 +30,8 @@ export type TerminalSessionOptions = {
 	readonly field: HTMLTextAreaElement;
 	/** The key row's sticky modifiers; asking takes them. */
 	readonly modifiers: () => StickyModifiers;
+	/** Whether a command takes a key pressed in the field (the view's `useCommandTakes`). */
+	readonly takes: (event: KeyboardEvent) => boolean;
 	/** The connection as the view shows it: `connected` once the socket's snapshot is in the terminal. */
 	readonly onState: (state: ConnectionState) => void;
 	/**
@@ -84,7 +87,7 @@ export class TerminalSession {
 				if (!this.#restoring) this.#draw();
 			},
 		});
-		this.#socket = new AttachSocket(options.attach, {
+		this.#socket = new AttachSocket(options.attach, options.runOf, {
 			onBytes: (bytes) => this.#bytes(bytes),
 			onMessage: (message) => this.#message(message),
 			// What the last socket delivered is stale: the new one starts with a snapshot, and its counts with 0.
@@ -106,6 +109,7 @@ export class TerminalSession {
 			encodePaste: (text) => this.#vt?.encodePaste(text),
 			send,
 			modifiers: options.modifiers,
+			takes: options.takes,
 		});
 		this.#pointer = new PointerInput(options.area, {
 			vt: () => this.#vt,

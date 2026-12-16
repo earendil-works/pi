@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS, thingsStore } from "@earendil-works/p4/v1/testing";
 import { at, floodHeld, pathTo, recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
@@ -125,26 +125,26 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	// ERNDL-1476: a thing's address naming its view holds that view's object while `Locate` loads; `Locate` decides.
 	it("a thing's link naming its view, to a reader not let in: Not available, nothing of the view shown", async () => {
 		await paging("anna", async (page, tree, writes) => {
-			// A Participant of A, with her own None row on the secret notes: neither let in nor managing them.
+			// A Participant of A, with her own None row on the secret plan: neither let in nor managing it.
 			const anna = personOf(tree, "anna");
 			await writes.role(anna, "participant", { workspace: tree.A });
-			const secret = await writes.thing("Secret notes", { kind: NotesKind.name, workspace: tree.A });
+			const secret = await writes.thing("Secret plan", { kind: DocumentKind.name, workspace: tree.A });
 			await writes.role(anna, "none", { workspace: tree.A, thing: ids.thing(secret) });
-			const mine = await writes.thing("Open notes", { kind: NotesKind.name, workspace: tree.A });
-			// From the document's start: whether the notes view ever drew anything (its empty state, the thing's name).
+			const mine = await writes.thing("Open plan", { kind: DocumentKind.name, workspace: tree.A });
+			// From the page's start: whether the document view ever drew anything (its empty state, the thing's name).
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: `window.drawn = false;
 					new MutationObserver(() => {
-						if (/No notes yet|Secret notes/.test(document.body?.textContent ?? "")) window.drawn = true;
+						if (/This document is empty|Secret plan/.test(document.body?.textContent ?? "")) window.drawn = true;
 					}).observe(document, { subtree: true, childList: true, characterData: true });`,
 			});
-			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=pi.notes.notes`));
+			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=pi.markdown-documents.document`));
 			await notAvailable(page);
 			assert.equal(await page.browser.evaluate("window.drawn"), false);
-			// The same link to a notebook she is let in on: the view, its address as it was.
-			const open = pathTo([tree.pi, tree.A], `/t/${mine}?view=pi.notes.notes`);
+			// The same link to a document she is let in on: the view, its address as it was.
+			const open = pathTo([tree.pi, tree.A], `/t/${mine}?view=pi.markdown-documents.document`);
 			await page.open(open);
-			await page.browser.wait(`document.body.textContent.includes("No notes yet")`);
+			await page.browser.wait(`document.body.textContent.includes("This document is empty")`);
 			await at(page, open);
 		});
 	});
@@ -154,14 +154,17 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		await paging(
 			"anna",
 			async (page, { pi, A, C }, writes) => {
-				const notes = await writes.thing("Accessible notes", { kind: NotesKind.name, workspace: ids.workspace(A) });
+				const plan = await writes.thing("Accessible plan", {
+					kind: DocumentKind.name,
+					workspace: ids.workspace(A),
+				});
 				await recordFrames(page);
 				const cases = [
 					{ wrong: pathTo([pi, C]), contract: "pi.things.workspace", id: C },
 					{
-						wrong: pathTo([A], `/t/${notes}?view=pi.notes.notes`),
-						contract: "pi.notes.notes",
-						id: notes,
+						wrong: pathTo([A], `/t/${plan}?view=pi.markdown-documents.document`),
+						contract: "pi.markdown-documents.document",
+						id: plan,
 					},
 				];
 				for (const { wrong, contract, id } of cases) {
@@ -198,7 +201,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 					kind: ids.kind("p4-test-chrome-kinds.card"),
 					workspace: ids.workspace(A),
 				});
-				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=pi.notes.notes`));
+				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=pi.markdown-documents.document`));
 				await page.browser.wait(`document.querySelector('[data-card="front"]') !== null`);
 				await at(page, pathTo([pi, A], `/t/${card}/-/second?view=p4-test-chrome-kinds.front`));
 			},

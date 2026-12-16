@@ -45,10 +45,11 @@ import {
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { CLEANUP_RERUNS, type RunningCalls, ThingCalls } from "../../src/things/calls.ts";
 import { KindHooks, ThingsStore } from "../../src/things/contract.server.ts";
 import type { CleanupSource } from "../../src/things/contract.ts";
+import { FIRST_DELAY } from "../../src/things/jobs.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
@@ -65,8 +66,8 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
 /** A kind whose `deleted` and `workspaceGone` hooks do as `behaviour` says, recording each call. */
 const Fragile = testNames.thing("fragile", { version: 1, ticks: { use: { label: label("use") } } });
 
-/** What the hooks do now: hang until their run is cut off, take a while whatever happens, throw, or clear. */
-let behaviour: "hang" | "slow" | "throw" | "clear" = "clear";
+/** What the hooks do now: hang until cut off, wait for the test even across an abort, throw, or clear. */
+let behaviour: "hang" | Promise<void> | "throw" | "clear" = "clear";
 /**
  * The things `deleted` was called for, the workspaces `workspaceGone` was, the persons a `PersonsRemoved` step was
  * asked about.
@@ -76,11 +77,11 @@ const calls: string[] = [];
 const told: string[] = [];
 const signedOut: string[] = [];
 
-/** Does as `behaviour` says (deaf to the abort when slow: the store attempt it runs on drains for as long). */
+/** Does as `behaviour` says (deaf to the abort while gated: the store attempt it runs on drains for as long). */
 async function behave(ctx: Context): Promise<void> {
 	if (behaviour === "throw") throw new Error("not yet");
-	if (behaviour === "slow") await new Promise((resolve) => setTimeout(resolve, 1_000));
-	if (behaviour === "hang") await untilAborted(ctx);
+	if (behaviour === "hang") return untilAborted(ctx);
+	if (behaviour !== "clear") await behaviour;
 }
 
 const facet = () =>
@@ -151,6 +152,7 @@ async function crashedFiveTimes(
 		w = await open(ids.workspace(w.path), more);
 		if (crash < 5) await again(w, crash + 1);
 	}
+	await eventually(() => w.errors.some(({ kind }) => kind === "job_interrupted"), Boolean);
 	return w;
 }
 
@@ -161,9 +163,12 @@ const reached = (list: readonly string[], count: number) =>
 		(now) => now >= count,
 	);
 
-/** For a while nothing more is added to `list` (it has `count` entries) and job `job` has one run: it waits. */
+/** The host, its registries and SQLite run in this process: let the current work's microtasks settle. */
+const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+/** After a crash limit, a reload or a hook call, nothing more runs and the job is still pending. */
 async function waiting(w: World, job: string, list: readonly string[], count: number): Promise<void> {
-	await new Promise((resolve) => setTimeout(resolve, 300));
+	await turn();
 	assert.equal(list.length, count, "nothing more runs while the run waits");
 	assert.equal(w.runs(job), 1, "the run waits for the calls beside it");
 }
@@ -187,7 +192,7 @@ async function removed(w: World) {
 /** `calls` has `count` entries. */
 const called = (count: number) => reached(calls, count);
 
-/** Nothing more is called for a while: the retire run waits. */
+/** Nothing more is called: the retire run waits. */
 const waits = (w: World, count: number) => waiting(w, "pi.things.retire", calls, count);
 
 /** A removed thing whose `deleted` hangs, cut off by five crashes: the world of the start that chained its run. */
@@ -248,19 +253,27 @@ describe("a removed thing's delete (`pi.things.retire`)", () => {
 		const reported = t.mock.method(console, "error", () => {});
 		behaviour = "throw";
 		const w = await open();
+		// The real 1 s and 2 s backoffs run in pending-makes.test.ts. Let each failure commit before advancing.
+		t.mock.timers.enable({ apis: ["setTimeout"] });
 		const thing = await removed(w);
-		await called(2);
+		await turn();
+		assert.equal(calls.length, 1);
+		t.mock.timers.tick(FIRST_DELAY);
+		await turn();
+		assert.equal(calls.length, 2);
 		assert.ok(
 			reported.mock.calls.some((call) =>
 				String(call.arguments[0]).includes(`the retirement of ${Fragile.name} ${thing}`),
 			),
 		);
 		behaviour = "clear";
+		t.mock.timers.tick(2 * FIRST_DELAY);
+		t.mock.timers.reset();
 		await eventually(
 			() => w.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
-		assert.ok(calls.every((each) => each === thing));
+		assert.deepEqual(calls, [thing, thing, thing]);
 	});
 
 	it("is never given up: five crashes, then no sixth run until new code: a reload of the kind's plugin", async () => {
@@ -278,7 +291,10 @@ describe("a removed thing's delete (`pi.things.retire`)", () => {
 	it("after five crashes, a reload of another kind's plugin is no new code for it: still no sixth run", async () => {
 		const { w } = await retireCrashedFiveTimes();
 		// The board's plugin composes new registry entries for every kind, Fragile's contribution unchanged.
+		const hooks = await w.host.registry(KindHooks, context);
+		const before = hooks.value;
 		await w.reload(BOARD_PATH, context);
+		await until(hooks, (now) => now !== before, within("the board hooks reloaded", context));
 		await waits(w, 5);
 	});
 
@@ -311,7 +327,10 @@ describe("a removed thing's delete (`pi.things.retire`)", () => {
 		const w = await crashedFiveTimes(first, (_next, run) => reached(cleanings, run), [hanging, unrelated]);
 		await waiting(w, "pi.things.retire", cleanings, 5);
 		// Another owner's cleanup, holding no record of the thing, reloaded: not what the retirement runs.
+		const cleanups = await w.host.registry(ThingCleanups, context);
+		const before = cleanups.value;
 		await w.reload(other, context, cleanup(other, async () => {}).facet);
+		await until(cleanups, (now) => now !== before, within("the other cleanup reloaded", context));
 		await waiting(w, "pi.things.retire", cleanings, 5);
 		// The owner's corrected cleanup is new code: the run goes on and clears.
 		await w.reload(
@@ -410,7 +429,7 @@ describe("a workspace's removal (`pi.things.remove`) and its telling (`pi.things
 		const w = await crashedFiveTimes(first, async () => {});
 		// Started again in this process: nothing more is cleared.
 		const left = w.rows("workspaces").length;
-		await new Promise((resolve) => setTimeout(resolve, 300));
+		await turn();
 		assert.equal(w.rows("workspaces").length, left);
 		assert.ok(left > 1);
 		assert.equal(w.runs("pi.things.remove"), 1);
@@ -534,7 +553,7 @@ describe("the steps for removed persons (`pi.things.sign-out`)", () => {
 });
 
 describe("a reload of the things plugin while a store job runs", () => {
-	it("a question asked meanwhile is answered by the next World alone, and a thing held across it stays live", async () => {
+	it("a question asked meanwhile is answered by the next World alone, and a thing held across it stays live", async (t) => {
 		const w = await open();
 		const store = await w.host.get(ThingsStore, {}, context);
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
@@ -555,17 +574,22 @@ describe("a reload of the things plugin while a store job runs", () => {
 		(await held.state.watch(context)).start(async (call) => {
 			if (call.kind === "value") states.push(call.value.kind);
 		});
-		behaviour = "slow";
+		const gate = Promise.withResolvers<void>();
+		t.after(() => gate.resolve());
+		behaviour = gate.promise;
 		await removed(w);
 		await called(1);
 		await w.reload("pi.things", context);
 		// The delete still runs: asked now, the question is the next store's World's alone (5 computes at depth 5).
 		const computes = w.count(thingsPlugin.id("world-computes"));
-		const asked = await w.host.get(
+		const asking = w.host.get(
 			Gives,
 			{ workspace: at, callerKey: callerKeyOf({ kind: "person", person: ada }) },
 			context,
 		);
+		// Let the question reach the host before the old job can drain and its replacement run.
+		setImmediate(gate.resolve);
+		const asked = await asking;
 		await eventually(
 			() => w.runs("pi.things.retire"),
 			(count) => count === 0,
@@ -842,8 +866,13 @@ describe("running calls beside a retirement or a telling (target §22)", () => {
 		LEDGER.throwOn = 2;
 		await store.remove({ workspace: space, thing: things[0]! }, context);
 		await reached(LEDGER.deleted, 1);
+		t.mock.timers.enable({ apis: ["setTimeout"] });
 		call.open();
 		await call.ended();
+		await turn();
+		assert.equal(LEDGER.deleted.length, 2);
+		t.mock.timers.tick(FIRST_DELAY);
+		t.mock.timers.reset();
 		await settled(w, "pi.things.retire");
 		assert.equal(LEDGER.deleted.length, 3);
 		assert.equal(LEDGER.rows.size, 0);

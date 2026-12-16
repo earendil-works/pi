@@ -1,8 +1,6 @@
-// `AgentsFilesList` (`pi.prompt.agents-files-list`): the AGENTS.md files an agent working at one location gets, as the
-// server finds them on the location's machine, for the AGENTS.md files' Settings part. Served on the server
-// (`agents-files-object.ts`), admitted by the machine rule (a person with Use on the machine at `workspace`), live: a
-// file created, emptied or removed changes the list. Every file each switch could give is listed with its switch; the
-// holder keeps those its switches turn on. Plugin-internal, data only: the server and the page import it.
+// `AgentsFilesList` (`pi.prompt.agents-files-list`): the AGENTS.md files an agent working at one location gets.
+// Live, admitted by the machine rule (a person with Use on the machine at `workspace`). Every file each switch could
+// give is listed with its switch; the holder keeps those its switches turn on.
 
 import {
 	int,
@@ -51,7 +49,8 @@ export const FileOrder = ordered(FileRow, { key: ["source", "path"], order: ["po
  */
 export const AgentsFilesList = promptPlugin.remote("agents-files-list", {
 	// 2: `files` is a list of every candidate, how the look stands `status` (version 1's holders are refused).
-	version: 2,
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 3,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it, and whether it is the server's own.

@@ -1,18 +1,21 @@
 // A thing's or a workspace's Share as rows, the one Share there is (target §18 `Share`): the Settings faces draw it
 // (`thing-settings.tsx`, `workspace-settings.tsx`) and the `Share` token is it, in the sheet every other way in opens
-// (a rail row's ⋯ Share…, `ManageDialog`, a session's people). For a Share holder first Add people, Make group (a
-// workspace's) and Invite link as action rows and a workspace's Private switch, so they stay in reach however many
-// parties there are; then each party with a role on it (`usePeople`) as one row in one list: with `here` (who has the
-// place open now: a session's people sheet) those first, marked "here now" (a dot on their initial) and the reader's
+// (a rail row's ⋯ Share…, `ManageDialog`, a session's people). People with access lists each party with a role
+// (`usePeople`). Add access replaces that list inside its sheet, or opens a sheet from Settings. The other sharing
+// controls follow the list. With `here` (who has the place open now), those first, marked "here now" (a dot on
+// their initial) and the reader's
 // own row named "(you)"; then by role, owners first, then by name (`hereFirst`, `shareOrder`). Each row has its kind's
 // icon, its name, its role and where it is set at the end ("Owner · from Pi", "Editor"); pressing it opens the party's
-// sheet: its name (a link to its page where that admits the reader), its role (the role menu for a Share holder, an
-// owner's locked), where it is set, and why, and for an owner reading another person's row Make owner or Remove as
-// owner (`OwnerAct`). Past `FILTER_FROM` parties a filter by name above the list; the list scrolls in a box of its own.
-// Then the open invite links (`LinkRows`), only when there are some.
+// sheet: its name (a link to its page where that admits the reader; on the reader's own row their account instead),
+// its role (the role menu for a Share holder, an owner's locked), where it is set, and why, and for an owner reading
+// another person's row Make owner or Remove as owner (`OwnerAct`). Past `FILTER_FROM` parties a filter by name above
+// the list; the list scrolls in a box of its own. Open invite links (`LinkRows`) sit with the other sharing controls.
 
+import { Button, Heading, Stack } from "@earendil-works/elanor-react";
 import {
 	matchesWords,
+	NO_THING,
+	PartyInherited,
 	type PersonId,
 	RUNGS,
 	type Rung,
@@ -35,7 +38,7 @@ import {
 	RowSheet,
 	SearchField,
 	useAction,
-	useAllPeople,
+	useHeld,
 	useLinks,
 	useLocate,
 	useMe,
@@ -45,11 +48,13 @@ import {
 	usePeople,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { type ComponentType, createElement, memo, useMemo, useState } from "react";
-import { AddPeople } from "./add-people.tsx";
+import { MeModalRoute, meRoute } from "@earendil-works/p4/v1/web/chrome";
+import { useAllPeople, useModalRouteHref } from "@earendil-works/p4/v1/web/kit";
+import { type ComponentType, createElement, memo, useEffect, useMemo, useRef, useState } from "react";
+import { AddPeople, AddPeopleDialog } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { useFromWords } from "./from-label.tsx";
+import { HoldError } from "./hold-error.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -57,21 +62,22 @@ import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
 import { MachineOwnerLine, OwnerAct, usePeopleActs } from "./person-manage.tsx";
 import { PrivateSwitch } from "./private-switch.tsx";
 import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
-import { hereFirst, inheritedChoice, isHere, shareOrder } from "./share-order.ts";
+import { hereFirst, isHere, shareOrder } from "./share-order.ts";
 import styles from "./share-rows.module.css";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
 
 /**
  * Thing `thing`'s Share at `workspace`, or the workspace's own without `thing`, as rows (see the file's head): a Share
- * holder's actions and a workspace's Private switch first, then the parties' one list, then the open links. A memo part:
- * a page drawing it renders it again only when its props change.
+ * holder can open an Add access step, then return to the same list. A memo part: a page drawing it renders it again
+ * only when its props change.
  */
 export const ShareRows = memo(function ShareRows({
 	workspace,
 	thing,
 	here,
 	headed = true,
+	inSheet = false,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing?: ThingId;
@@ -79,18 +85,22 @@ export const ShareRows = memo(function ShareRows({
 	readonly here?: ReadonlySet<PersonId>;
 	/** Under the "Share" heading (a Settings face); a sheet titled Share draws none. */
 	readonly headed?: boolean;
+	readonly inSheet?: boolean;
 }) {
 	const { t } = useMessages(page);
 	const people = usePeople(workspace, { thing });
 	// The place (or the thing there) located: its path names where inherited roles come from, the same hold a Settings
 	// face holds for its own path (no other read, no later wave).
-	const located = useLocate(thing === undefined ? { workspace } : { workspace, thing });
+	const located = useLocate(
+		thing === undefined ? { kind: "workspace", workspace } : { kind: "thing", workspace, thing },
+	);
 	const placed = locatedThing(located);
 	const share = useShareTicks(workspace, thing === undefined || placed?.shares === true);
 	const kind = placed?.kind;
 	const rows = people.kind === "ready" ? people.rows : undefined;
 	const roles = usePluginRoles(
 		share !== undefined || rows?.some((row) => row.extras.length > 0) === true ? { workspace, kind } : undefined,
+		share,
 	);
 	// The plugin roles' labels, made once per change of the roles: every party's row takes the same array.
 	const labels = useMemo(() => labelsOf(roles), [roles]);
@@ -112,6 +122,17 @@ export const ShareRows = memo(function ShareRows({
 	const label = usePartyLabel();
 	const [query, setQuery] = useState("");
 	const [open, setOpen] = useState<"add" | "group" | "invite" | undefined>(undefined);
+	const addButton = useRef<HTMLButtonElement>(null);
+	const restoreAddFocus = useRef(false);
+	const backToAccess = () => {
+		restoreAddFocus.current = true;
+		setOpen(undefined);
+	};
+	useEffect(() => {
+		if (open !== undefined || !restoreAddFocus.current) return;
+		restoreAddFocus.current = false;
+		addButton.current?.focus();
+	}, [open]);
 	// The party whose sheet is open, by its key (its row read live from the list).
 	const [party, setParty] = useState<string | undefined>(undefined);
 	// Where a role row written here sits: the thing's home (what makes a session Private).
@@ -120,76 +141,89 @@ export const ShareRows = memo(function ShareRows({
 	const filtering = sorted !== undefined && sorted.length > FILTER_FROM;
 	const found =
 		filtering && query !== "" ? sorted.filter((row) => matchesWords(label(row.party, row.name), query)) : sorted;
+	const adding = share !== undefined && open === "add" ? { home, people, roles, share, thing, workspace } : undefined;
+	if (adding !== undefined && inSheet) {
+		return <AddPeople {...adding} inSheet onClose={backToAccess} />;
+	}
 	return (
-		<>
+		<Stack
+			align="stretch"
+			data-things-share-actions={share === undefined ? undefined : (thing ?? workspace)}
+			gap="large"
+		>
 			{headed ? <RowHeading>{t("share")}</RowHeading> : null}
+			<Stack align="stretch" gap="small">
+				<Stack align="center" direction="row" gap="auto" wrap="wrap">
+					<Heading level={3} size={5}>
+						{t("peopleWithAccess")}
+					</Heading>
+					{share === undefined ? null : (
+						<Button
+							className={styles.touchTarget}
+							data-things-add-people=""
+							iconStart={<AddIcon />}
+							onClick={() => setOpen("add")}
+							ref={addButton}
+						>
+							{t("addPeople")}
+						</Button>
+					)}
+				</Stack>
+				{filtering ? (
+					<SearchField
+						autoFocus={false}
+						data={{ "data-things-share-search": "" }}
+						onChange={setQuery}
+						placeholder={t("searchPeople")}
+						value={query}
+					/>
+				) : null}
+				{/* A Settings face waits for the parties' list to draw. The other sections draw while it loads. */}
+				<div className={styles.list} data-things-awaits="" data-things-share-list="">
+					{people.kind === "loading" ? null : (
+						<RowList data={{ "data-things-share": thing ?? workspace }}>
+							{found?.map((row) => (
+								<PartyRow
+									from={row.from === null ? undefined : fromWords(origins.get(row.from))}
+									here={here !== undefined && isHere(row, here)}
+									key={row.partyKey}
+									onOpen={setParty}
+									reader={reader}
+									roles={labels}
+									row={row}
+								/>
+							))}
+						</RowList>
+					)}
+				</div>
+				<ErrorLine text={people.kind === "failed" ? people.error : undefined} />
+			</Stack>
 			{share === undefined ? null : (
-				<RowList data={{ "data-things-share-actions": thing ?? workspace }}>
-					<ActionRow
-						data={{ ...PANE_OPENS, "data-things-add-people": "" }}
-						Icon={AddIcon}
-						label={t("addPeople")}
-						onChoose={() => setOpen("add")}
-					/>
-					{thing === undefined ? (
-						<ActionRow
-							data={{ ...PANE_OPENS, "data-things-make-group-open": "" }}
-							Icon={GroupIcon}
-							label={t("makeGroup")}
-							onChoose={() => setOpen("group")}
-						/>
-					) : null}
-					<ActionRow
-						data={{ ...PANE_OPENS, "data-things-invite-open": "" }}
-						Icon={LinkIcon}
-						label={t("inviteLinkOpen")}
-						onChoose={() => setOpen("invite")}
-					/>
-				</RowList>
-			)}
-			{thing === undefined && share !== undefined ? (
-				<PrivateSwitch rows={sorted} share={share} workspace={workspace} />
-			) : null}
-			{filtering ? (
-				<SearchField
-					autoFocus={false}
-					data={{ "data-things-share-search": "" }}
-					onChange={setQuery}
-					placeholder={t("searchPeople")}
-					value={query}
-				/>
-			) : null}
-			{/* The parties once they are in: a Settings face waits for this list to draw (`data-things-awaits`); the
-			rest of Share (its actions, its links) holds and draws at once, so its reads go out in the first wave. */}
-			<div className={styles.list} data-things-awaits="" data-things-share-list="">
-				{people.kind === "loading" ? null : (
-					<RowList data={{ "data-things-share": thing ?? workspace }}>
-						{found?.map((row) => (
-							<PartyRow
-								from={row.from === null ? undefined : fromWords(origins.get(row.from))}
-								here={here !== undefined && isHere(row, here)}
-								key={row.partyKey}
-								onOpen={setParty}
-								reader={reader}
-								roles={labels}
-								row={row}
+				<Stack align="stretch" gap="small">
+					<Heading level={3} size={6}>
+						{t("sharingOptions")}
+					</Heading>
+					<RowList>
+						{thing === undefined ? (
+							<ActionRow
+								data={{ "data-things-make-group-open": "" }}
+								Icon={GroupIcon}
+								label={t("makeGroup")}
+								onChoose={() => setOpen("group")}
 							/>
-						))}
+						) : null}
+						<ActionRow
+							data={{ "data-things-invite-open": "" }}
+							Icon={LinkIcon}
+							label={t("inviteLinkOpen")}
+							onChoose={() => setOpen("invite")}
+						/>
 					</RowList>
-				)}
-			</div>
-			<ErrorLine failure={people.kind === "failed" ? people.error : undefined} />
-			{share === undefined ? null : <LinkRows share={share} thing={thing} workspace={workspace} />}
-			{share !== undefined && open === "add" ? (
-				<AddPeople
-					home={home}
-					onClose={() => setOpen(undefined)}
-					rows={sorted}
-					share={share}
-					thing={thing}
-					workspace={workspace}
-				/>
-			) : null}
+					{thing === undefined ? <PrivateSwitch share={share} workspace={workspace} /> : null}
+					<LinkRows share={share} thing={thing} workspace={workspace} />
+				</Stack>
+			)}
+			{adding === undefined ? null : <AddPeopleDialog {...adding} onClose={backToAccess} />}
 			{share !== undefined && open === "group" ? (
 				<MakeGroup onClose={() => setOpen(undefined)} workspace={workspace} />
 			) : null}
@@ -208,7 +242,7 @@ export const ShareRows = memo(function ShareRows({
 					workspace={workspace}
 				/>
 			)}
-		</>
+		</Stack>
 	);
 });
 
@@ -244,7 +278,6 @@ const PartyRow = memo(function PartyRow({
 	return (
 		<ValueRow
 			data={{
-				...PANE_OPENS,
 				"data-things-share-row": row.partyKey,
 				...(here ? { "data-things-share-here": "" } : {}),
 			}}
@@ -294,11 +327,11 @@ function RoleLine({
 
 /**
  * A party's sheet (the one rule for every row, groups mock 12-13): the head (its icon, its name, its role and where it
- * is set), Open its page (a person's or a group's, where it admits the reader), Role (a pick of the rungs, Use inherited
- * where one comes from above; the plugin roles as check rows), why it has the role, for an owner reading another
- * person's row Make owner or Remove as owner (`OwnerAct`), then its removal for a Share holder: "Remove from here" for
- * a role set here, "Not here" for one from above (they stop coming in here and keep it above); an owner's row has none
- * (owners reach every place).
+ * is set), Open its page (a person's or a group's, where it admits the reader; Your account on the reader's own row),
+ * Role (a pick of the rungs, Use inherited where one comes from above; the plugin roles as check rows), why it has the
+ * role, for an owner reading another person's row Make owner or Remove as owner (`OwnerAct`), then its removal for a
+ * Share holder: "Remove from here" for a role set here, "Not here" for one from above (they stop coming in here and keep
+ * it above); an owner's row has none (owners reach every place).
  */
 function PartySheet({
 	row,
@@ -325,30 +358,43 @@ function PartySheet({
 	const text = useMessageText();
 	const label = usePartyLabel();
 	const links = useLinks();
-	const action = useAction();
+	const action = useAction(share);
 	const fromWords = useFromWords();
 	// The place above a role comes from, by name ("keeps Global"), and this place's.
 	const aboveName = (row.from === null ? undefined : origins.get(row.from)) ?? "";
 	const placeName = origins.get(workspace) ?? "";
 	const name = label(row.party, row.name);
 	const offered = row.party.kind === "agent" ? roles.agents : roles.people;
-	const inherit = inheritedChoice(row);
+	const me = useMe();
+	const own = me?.kind === "person" && row.party.kind === "person" && row.party.person === me.person;
+	const modalHref = useModalRouteHref();
 	const target = row.opens ? targetOf(row.party, workspace) : undefined;
+	// The reader's own row leads to their account, the one place they edit themself, not to their person page.
+	const opens = own
+		? { label: t("yourAccount"), href: modalHref(MeModalRoute, meRoute.format(PROFILE)) }
+		: target === undefined
+			? undefined
+			: { label: t("openPage", name), href: links.href(target) };
 	const editable = share !== undefined && !row.owner;
-	// One write at a time: each is built from the row as last drawn, so a second one sent before the first's answer
-	// would undo it (a second extra role dropping the first).
+	// Use inherited is offered only with the party's own row here (what `unsetRole` removes): its rung from above, the
+	// World's (held while the sheet shows and offers it).
+	const inheritedHold = useHeld(
+		PartyInherited,
+		editable && row.rowHere ? { workspace, thing: thing ?? NO_THING, party: row.partyKey } : undefined,
+		INHERITED,
+	);
+	const inherit = inheritedHold.kind === "ready" ? inheritedHold.held.data.inherited : null;
+	// One write at a time (`run`: a second is busy): each is built from the row as last drawn, so a second one sent before
+	// the first's answer would undo it (a second extra role dropping the first).
 	const choose = (choice: RoleChoice) =>
-		share === undefined || action.pending ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
+		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, offered, thing, ctx));
 	const labels = labelsOf(roles);
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;
 	const removal = !editable ? undefined : row.from === null ? "remove" : "notHere";
-	const me = useMe();
 	// An owner reading another person's row (on their own nothing is offered, so nothing is held).
 	const owning =
-		me?.kind === "person" && me.owner && row.party.kind === "person" && row.party.person !== me.person
-			? row.party.person
-			: undefined;
+		me?.kind === "person" && me.owner && row.party.kind === "person" && !own ? row.party.person : undefined;
 	return (
 		<RowSheet
 			data={{ "data-things-party-sheet": row.partyKey }}
@@ -369,11 +415,11 @@ function PartySheet({
 			{() => (
 				<>
 					<RowList>
-						{target === undefined ? null : (
+						{opens === undefined ? null : (
 							<ValueRow
 								data={{ "data-things-party-open": row.partyKey }}
-								label={t("openPage", name)}
-								href={links.href(target)}
+								label={opens.label}
+								href={opens.href}
 							/>
 						)}
 						{editable ? (
@@ -398,7 +444,8 @@ function PartySheet({
 													label: t(
 														"useInherited",
 														t(RUNG_WORD[inherit.role]),
-														fromWords(origins.get(inherit.from)),
+														// A row on the thing itself (a group's) is this place's.
+														fromWords(inherit.from === null ? placeName : origins.get(inherit.from)),
 													),
 												},
 											]),
@@ -420,6 +467,8 @@ function PartySheet({
 								))
 							: null}
 					</RowList>
+					{/* Use inherited's read: its words where it failed or was refused, while it is asked. */}
+					<HoldError hold={inheritedHold} />
 					<RowNote>
 						<WhyLine onThing={onThing} origins={origins} roles={labels} row={row} />
 					</RowNote>
@@ -459,5 +508,11 @@ function PersonOwnerAct({ person }: { readonly person: PersonId }) {
 	);
 }
 
+/** The profile section of the person's own modal route: where the reader's own row leads. */
+const PROFILE = { kind: "profile" } as const;
+
 /** Use inherited's value among the role's picks (no rung is named so). */
 const INHERIT = "inherit";
+
+/** What a party sheet reads of `PartyInherited`. */
+const INHERITED = ["inherited"] as const;

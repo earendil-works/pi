@@ -1,11 +1,7 @@
-// The names the harness installs tools under (target §6, "Names"): each must be what a code-mode script calls, as it is
-// (a fixed point of pi-codemode's `toCodemodeIdentifier`: `pi__x__y__a-b` would alias `pi__x__y__a_b`); a tool behind
-// code mode that a part gives is named under its kind's or interface's agent form, one kebab-case verb after it, or,
-// in a namespace of its own, under that namespace (`mcp__github__list_issues` in `mcp__github`): the one exception
-// names.md makes, so such a namespace is an MCP server's, `mcp__<server>`, as pi names them; a kind's tool (`thingTools`) gives a kebab-case verb, which
-// the harness installs under the kind's agent form. Direct tools (Durable's `read`, `bash`) and an always-installed
-// extension's keep their names, checked by the first rule only. A tool that fails is left out of its extension,
-// reported once.
+// The names the harness installs tools under (target §6, "Names").
+// Each must be what a code-mode script calls, as it is: a fixed point of pi-codemode's `toCodemodeIdentifier`
+// (`pi__x__y__a-b` would alias `pi__x__y__a_b`). A part's namespace of its own is the one exception names.md makes, so
+// it is an MCP server's, `mcp__<server>`. A tool that fails is left out of its extension, reported once.
 
 import { agentTool, toolOfAgent } from "@earendil-works/p4/v1";
 import { toCodemodeIdentifier } from "@earendil-works/p4/v1/worker";

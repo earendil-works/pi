@@ -1,12 +1,8 @@
-// One session store's uploads to the backup target, on the session's worker: Chord's `uploadSession` from the store's
-// outbox, run by a `FlushScheduler` soon after each commit (about 200 ms after an urgent one), with the last sequence
-// the target holds kept beside the store, per target (`backup/<target id>/`). Ported from p2's backup
-// (`apps/p2/plugins/backup/uploader.ts`) without its accounts (no target here has one yet); the relay's refusals
-// (`uploads.ts`) become states: no target is `paused` (`no_target`), a target not reachable `retrying`, an invalid
-// one `stopped` (`invalid_target`), each with the target's own reason (its message: the folder missing, the account
-// signed out); any other failure `retrying` with the plugin's message and the failure's words as details.
+// One session store's uploads to the backup target, on the session's worker: Chord's `uploadSession` from the outbox.
+// The last sequence the target holds is kept beside the store, per target (`backup/<target id>/`).
 
 import { randomBytes } from "node:crypto";
+// machine-paths: this worker's own data folder, on the server's machine (never a machine's path).
 import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT,
@@ -90,8 +86,9 @@ export class BackupUploader {
 			...(options.intervalMs === undefined ? {} : { intervalMs: options.intervalMs }),
 			...(options.urgentMs === undefined ? {} : { urgentMs: options.urgentMs }),
 		});
-		// Whatever the store holds that the target does not (commits from before a restart), soon.
-		this.#scheduler.notify(false);
+		// Whatever the store holds that the target does not (commits from before a restart, or all of it for a target just
+		// chosen or backup just turned on) goes at once, as an urgent commit does: the person sees it synced, not 5 s later.
+		this.#scheduler.notify(true);
 	}
 
 	/** The store committed; `urgent` for what should leave the machine soon (`isUrgentCommit`). */

@@ -1,4 +1,5 @@
-// Public Secrets operations: make-time ownership, encrypted round trips, replacement races and provisional cleanup.
+// Public Secrets operations: make-time ownership, encrypted round trips, replacement races and provisional cleanup;
+// sealed values kept outside the table (`seal`, `unseal`).
 
 import assert from "node:assert/strict";
 import crypto, { timingSafeEqual } from "node:crypto";
@@ -30,10 +31,10 @@ import {
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
-import { ids, owner as machineOwner, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, standInConfig, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { RecordWrites } from "../../../test/things/faults.ts";
 import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
-import { type World, world } from "../../../test/things/world.ts";
+import { type World, type WorldOptions, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { MAX_SECRET_VALUE_BYTES, Secrets } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
@@ -55,6 +56,7 @@ const SECOND = Uint8Array.from({ length: 127 }, (_, index) => (59 * index + 19) 
 const ERROR_MESSAGES = {
 	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
 	"item-missing": { text: "Secret value is missing", message: messages.message("itemMissing") },
+	"item-unreadable": { text: "Secret value is unreadable", message: messages.message("itemUnreadable") },
 	"key-missing": { text: "Secret vault key is missing", message: messages.message("keyMissing") },
 	"vault-failed": { text: "Secret vault failed", message: messages.message("vaultFailed") },
 } as const;
@@ -64,7 +66,8 @@ function runtime(dataDir: string): PluginFacet<P4Principal> {
 		name: "pi.server",
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
-				compose: () => ({ dataDir, machine: { user: "ann", hostname: "test" } }) as unknown as Runtime,
+				compose: () =>
+					({ dataDir, machine: { user: "ann", hostname: "test" }, config: standInConfig() }) as unknown as Runtime,
 			}),
 		),
 	};
@@ -122,12 +125,16 @@ function custodian(t: TestContext) {
 	};
 }
 
-async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = []) {
+async function setup(
+	t: TestContext,
+	more: readonly PluginFacet<P4Principal>[] = [],
+	options: Pick<WorldOptions, "reloadDrainTimeout"> = {},
+) {
 	const root = await mkdtemp(join(tmpdir(), "p4-secrets-operations-"));
 	const dataDir = join(root, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	const plugins = [runtime(dataDir), SECRETS, ...more];
-	const running = await world(context, plugins);
+	const running = await world(context, plugins, options);
 	const opened = [running];
 	t.after(async () => {
 		for (const instance of [...opened].reverse()) await instance.close(context);
@@ -296,11 +303,31 @@ describe("Secrets operations", () => {
 			const page = await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 100, context);
 			return page.items.map(({ token }) => token);
 		};
-		await secrets.keepOnly({ thing, token: kept }, context);
+		await secrets.keepOnly({ thing, tokens: [kept] }, context);
 		assert.deepEqual(await held(), [kept]);
 		await readValue(secrets, thing, kept, FIRST);
 		await secrets.keepOnly({ thing }, context);
 		assert.deepEqual(await held(), []);
+	});
+
+	it("keepOnly keeps every one of `tokens`", async (t) => {
+		const { secrets, thingSecrets, thing } = await setup(t);
+		const [a, b, c, d] = [
+			await secrets.put({ thing, value: FIRST }, context),
+			await secrets.put({ thing, value: FIRST }, context),
+			await secrets.put({ thing, value: FIRST }, context),
+			await secrets.put({ thing, value: FIRST }, context),
+		];
+		await secrets.keepOnly({ thing, tokens: [a, b, c] }, context);
+		const page = await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 100, context);
+		assert.deepEqual(new Set(page.items.map(({ token }) => token)), new Set([a, b, c]));
+		assert.ok(d !== undefined);
+		await secrets.keepOnly({ thing, tokens: [c] }, context);
+		const left = await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 100, context);
+		assert.deepEqual(
+			left.items.map(({ token }) => token),
+			[c],
+		);
 	});
 
 	it("stores a secret during making and keeps it after the Thing commits", async (t) => {
@@ -563,9 +590,10 @@ describe("Secrets operations", () => {
 		}
 	});
 
+	// Hand Chord a short reload drain bound: the gate keeps the call stuck until the reload cuts it off.
 	for (const stage of ["reserve", "commit"] as const) {
 		it(`recovers a put paused in ${stage} when Secrets reloads`, async (t) => {
-			const { running, secrets, thing } = await setup(t);
+			const { running, secrets, thing } = await setup(t, [], { reloadDrainTimeout: 5 });
 			const saved = await secrets.put({ thing, value: FIRST }, context);
 			const entered = Promise.withResolvers<void>();
 			const release = Promise.withResolvers<void>();
@@ -606,7 +634,8 @@ describe("Secrets operations", () => {
 		});
 	}
 
-	it("recovers on reload while the previous Secrets attempt still awaits a key", async (t) => {
+	// Keep Chord's real 5 s reload drain bound for a put still waiting on its key.
+	it("recovers on reload while the previous Secrets attempt still awaits a key (slow)", async (t) => {
 		const { running, probe, secrets, thing } = await setup(t);
 		const saved = await secrets.put({ thing, value: FIRST }, context);
 		const pause = probe.pauseNextKey();
@@ -898,6 +927,32 @@ describe("Secrets operations", () => {
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
+	it("seals with the primary vault's key and opens only with that exact key, untampered", async (t) => {
+		const { running, secrets, vault } = await setup(t);
+		const sealed = await secrets.seal({ value: FIRST }, context);
+		assert.equal(sealed.vault, vault);
+		const opened = await secrets.unseal({ sealed }, context);
+		try {
+			assert.ok(timingSafeEqual(opened, FIRST), "unsealed value changed");
+		} finally {
+			opened.fill(0);
+		}
+		const flipped = (encoded: string) => {
+			const bytes = Buffer.from(encoded, "base64");
+			bytes[0] = bytes[0]! ^ 1;
+			return bytes.toString("base64");
+		};
+		await refused(
+			secrets.unseal({ sealed: { ...sealed, ciphertext: flipped(sealed.ciphertext) } }, context),
+			"item-unreadable",
+		);
+		await refused(secrets.unseal({ sealed: { ...sealed, tag: flipped(sealed.tag) } }, context), "item-unreadable");
+		await refused(secrets.unseal({ sealed: { ...sealed, fingerprint: "a".repeat(64) } }, context), "key-missing");
+		await refused(secrets.unseal({ sealed: { ...sealed, vault: ids.thing("other-vault") } }, context), "key-missing");
+		// Sealing writes nothing to the table.
+		assert.equal(encryptedValueCount(running), 0);
+	});
+
 	it("refuses missing or malformed vault selection metadata without consulting the key file", async (t) => {
 		const { running, openAt, probe, secrets, values, thing, vault } = await setup(t);
 		const token = await secrets.put({ thing, value: FIRST }, context);
@@ -1177,7 +1232,8 @@ describe("Secrets operations", () => {
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
-	it("retries the owner's retirement when secret retirement fails", async (t) => {
+	// The things store's job retries after its real 1 s first delay.
+	it("retries the owner's retirement when secret retirement fails (slow)", async (t) => {
 		t.mock.method(console, "error", () => {});
 		const { running, things, secrets, thingSecrets, workspace, thing } = await setup(t);
 		HOOKS.length = 0;

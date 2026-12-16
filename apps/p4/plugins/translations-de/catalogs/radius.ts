@@ -29,7 +29,10 @@ export const catalog = {
 			"Bis du dich wieder anmeldest, kannst du Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff nicht nutzen. Separat angemeldete Modellanbieter bleiben angemeldet.",
 		signOutConfirm: "Abmelden",
 		setupTitle: "Radius",
-		setupWhy: "Öffne dieses Pi von überall, mit Radius-Modellen, deinen Rechnern und Sicherungen.",
+		setupConnect: "Verbinde dein Radius-Konto",
+		setupAnywhere: "Verknüpfe dieses Pi und öffne es von überall",
+		setupModels: "Nutze dein Radius-Abo und deine Modellanbieter",
+		setupMachines: "Greife auf deine Rechner und Sicherungen zu",
 		notNow: "Nicht jetzt",
 		laterSignInLine: "Nicht bei Radius angemeldet.",
 		laterRemoteLine: "Der Fernzugriff ist aus.",
@@ -67,6 +70,7 @@ export const catalog = {
 		modelsSignedIn: "Über Global → Radius angemeldet",
 		modelsSignedOut: "Global → Radius braucht eine Anmeldung",
 		modelsSignIn: "Radius-Modelle nutzen die Anmeldung dieses Pi: Melde es unter Global → Radius an.",
+		modelsUnlisted: "Die Radius-Modelle lassen sich gerade nicht auflisten.",
 		toolsSwitch: "Radius-Werkzeuge zu Pi hinzufügen",
 		toolsHint:
 			"Ein MCP-Server namens radius erscheint in Pi, solange dieses Pi bei Radius angemeldet ist, damit Agenten die Werkzeuge von Radius verwenden können. Wenn du ihn in Pi löschst, wird dies ausgeschaltet. Wenn du dies ausschaltest, wird er gelöscht.",
@@ -130,9 +134,6 @@ export const catalog = {
 		remoteRateLimited: "Dieses Pi hat Radius zu oft zu erreichen versucht. Es versucht es in einer Minute erneut.",
 		remoteLost: "Dieses Pi hat die Verbindung zu Radius verloren. Es versucht es erneut.",
 		remoteSignIn: "Radius",
-		remoteSigningIn: "Anmeldung…",
-		remoteSignInFailed:
-			"Radius konnte dich nicht bei diesem Pi anmelden. Lade die Seite neu, um es erneut zu versuchen.",
 		forwardsSignedOut:
 			"Dieses Pi ist nicht bei Radius angemeldet und kann daher keine Ports weiterleiten. Ein Eigentümer meldet es unter Einstellungen → Radius an.",
 		forwardsRemoteOff:

@@ -1,8 +1,8 @@
 // A person's own sign-ins (`mine.ts`, `MySignIns`): the caller's rows only, without their subject or principal, each
 // with its provider's title (none for a provider not there), the latest used first (made in another order), 50 a page,
 // the caller's own among them wherever it falls; the same for two of the person's devices (nothing in it is one
-// device's); ending one of theirs ends it (and closes its links), an id that isn't theirs ends nothing; a worker and
-// the server are refused.
+// device's); ending one of theirs ends it (and closes its links), an id that isn't theirs ends nothing; new code of the
+// plugin is taken while a person holds it; a worker and the server are refused.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -173,7 +173,8 @@ describe("a person's own sign-ins", () => {
 			await w.host.root(
 				async (ctx) => {
 					const mine = await ctx.get(MySignIns, {});
-					// Followed, as `/me` follows it (a list has a value, and keeps its pages, only while followed).
+					// Followed, as the person's own modal route follows it (a list has a value, and keeps its pages, only while
+					// followed).
 					(await mine.list.watch(ctx)).start(async () => {});
 					const page = await until(mine.list, ({ rows }) => rows.length > 0, ctx);
 					assert.deepEqual(
@@ -222,6 +223,37 @@ describe("a person's own sign-ins", () => {
 			const [onPhone, onDesktop] = [await seen(phone.signIn), await seen(desktop.signIn)];
 			assert.deepEqual(onPhone, onDesktop);
 			assert.deepEqual(onPhone, [desktop.signIn, phone.signIn].sort());
+		} finally {
+			await w.close(context);
+		}
+	});
+
+	// ERNDL-1854: a reload's staging refused the list over `SignIns`' named query, so an apply of the plugin failed.
+	it("takes new code of the plugin while a person holds it: the list keeps listing", async () => {
+		const w = await signInWorld(context);
+		try {
+			const ada = (await person(w, { name: "Ada" }, context)).person;
+			const signIns = await w.host.get(SignIns, {}, context);
+			const issue = (label: string) =>
+				signIns.issue(
+					{ person: ada, name: "Ada", provider: "test", subject: ada, label, kind: "browser" },
+					context,
+				);
+			const laptop = await issue("laptop");
+			const principal: P4Principal = { kind: "person", person: ada, name: "Ada", signIn: laptop.signIn };
+			await w.host.root(
+				async (ctx) => {
+					const mine = await ctx.get(MySignIns, {});
+					await until(mine.list, ({ rows }) => rows.length === 1, ctx);
+					// Staging rehearses the held object's new factory; a failed reload throws.
+					await w.reload("pi.sign-in", context);
+					await issue("phone");
+					const listed = await until(mine.list, ({ rows }) => rows.length === 2, ctx);
+					assert.deepEqual(listed.rows.map(({ label }) => label).sort(), ["laptop", "phone"]);
+				},
+				context,
+				{ principal },
+			);
 		} finally {
 			await w.close(context);
 		}

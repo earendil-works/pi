@@ -1,5 +1,5 @@
 // Driving p4 from outside a kind, on a real server (`testServer`) with the test model provider: server code sets a place
-// up (a project, a notebook, a session); each person acts through their own reference
+// up (a project, a document, a session); each person acts through their own reference
 // over a link signed in as them (a role given and removed, a role on one thing, invite, move and remove, archive and
 // restore, a session's input and transcript); a secret kept for a thing; the backup given a target.
 import assert from "node:assert/strict";
@@ -14,6 +14,7 @@ import {
 	type FolderPath,
 	INVITE_PATH,
 	idOf,
+	MovePreview,
 	type P4Principal,
 	type SessionId,
 	type ThingOrWorkspaceId,
@@ -27,7 +28,7 @@ import {
 import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { type NotebookId, NotesKind } from "@earendil-works/p4/v1/notes";
+import { type DocumentId, DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { callerKey, makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
@@ -52,7 +53,7 @@ let folder: FolderPath;
 let owner: PagePerson;
 let ann: PagePerson;
 let home: WorkspaceId;
-let notebook: NotebookId;
+let document: DocumentId;
 let session: SessionId;
 /** The caller key of `session`'s agents (their worker's principal). */
 let agents: CallerKey;
@@ -64,7 +65,7 @@ beforeEach(async () => {
 	// People come from sign-ins; a test makes them with `person` and names the machine's owner with `owner`.
 	owner = await machineOwner(t, context);
 	ann = await person(t, { name: "Ann" }, context);
-	({ home, notebook } = await asServer(async (ctx) =>
+	({ home, document } = await asServer(async (ctx) =>
 		setUpHome(await ctx.get(Things, {}), { owner: owner.person, folder }, ctx),
 	));
 	const provider = await testModelProvider(t, { workspace: home, by: owner, script: ["Hello, Ann."] }, context);
@@ -102,10 +103,10 @@ function ticksOf(
 }
 
 describe("a place from server code", () => {
-	it("makes Home for the owner with a notebook its sessions' agents write", async () => {
-		assert.deepEqual(await ticksOf(home, notebook, callerKey(owner)), ["read", "write"]);
+	it("makes Home for the owner with a document its sessions' agents write", async () => {
+		assert.deepEqual(await ticksOf(home, document, callerKey(owner)), ["read", "write"]);
 		// It comes down into the session: its own agents, Editors there, get at most Participant on it (enough to write).
-		assert.deepEqual(await ticksOf(session, notebook, agents), ["read", "write"]);
+		assert.deepEqual(await ticksOf(session, document, agents), ["read", "write"]);
 	});
 });
 
@@ -117,20 +118,20 @@ describe("people", () => {
 			const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
 			await share.setRole({ party: ANN(), role: "editor" }, ctx);
 		});
-		assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read", "write"]);
+		assert.deepEqual(await ticksOf(home, document, callerKey(ann)), ["read", "write"]);
 		await as(owner, async (ctx) => {
 			const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
 			await share.unsetRole({ party: ANN() }, ctx);
 		});
-		assert.equal(await ticksOf(home, notebook, callerKey(ann)), undefined);
+		assert.equal(await ticksOf(home, document, callerKey(ann)), undefined);
 	});
 
-	it("gives Ann a role on the notebook alone", async () => {
+	it("gives Ann a role on the document alone", async () => {
 		await as(owner, async (ctx) => {
 			const share = withTicks(await ctx.get(Workspace, { workspace: home }), "share")!;
-			await share.setRole({ party: ANN(), role: "viewer", thing: notebook }, ctx);
+			await share.setRole({ party: ANN(), role: "viewer", thing: document }, ctx);
 		});
-		assert.deepEqual(await ticksOf(home, notebook, callerKey(ann)), ["read"]);
+		assert.deepEqual(await ticksOf(home, document, callerKey(ann)), ["read"]);
 	});
 
 	it("invites by a link whose secret is only in its fragment", async () => {
@@ -161,7 +162,7 @@ describe("move, remove and archive", () => {
 	it("moves a thing below in one commit, and deletes it", async () => {
 		const { thing: list } = await as(owner, async (ctx) => {
 			const make = withTicks(await ctx.get(Workspace, { workspace: home }), "make")!;
-			return make.makeThing({ kind: NotesKind.name, name: "To do", input: {} }, ctx);
+			return make.makeThing({ kind: DocumentKind.name, name: "To do", input: {} }, ctx);
 		});
 		await as(owner, async (ctx) => {
 			const move = withTicks(await ctx.get(Workspace, { workspace: work }), "move")!; // Move here and at `from`
@@ -180,10 +181,11 @@ describe("move, remove and archive", () => {
 				.workspace;
 		});
 		const parent = await as(owner, async (ctx) => {
+			// The report, live while held (Move on the parent); nothing written.
+			const preview = await ctx.get(MovePreview, { parent: home, workspace: work, to: away });
+			// What comes down from Home now and won't below Away: the document and the model provider.
+			assert.deepEqual(preview.report.value.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
 			const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
-			const report = await move.moveReport({ workspace: work, to: away }, ctx); // nothing written
-			// What comes down from Home now and won't below Away: the notebook and the model provider.
-			assert.deepEqual(report.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
 			await move.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
 			const info = (await ctx.get(Workspace, { workspace: work })).info.value;
 			return info.present ? info.parent : undefined;
@@ -253,17 +255,17 @@ describe("a secret", () => {
 			const vault = (await ctx.get(OneThing, { kind: FileVaultKind.name })).thing;
 			await until(vault, (id) => id !== "", within("the file vault", ctx));
 			const secrets = await ctx.get(Secrets, {});
-			const token = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
+			const token = await secrets.put({ thing: document, value: new TextEncoder().encode("sk-123") }, ctx);
 			// Keep `token` in your plugin's store, never the value; read it back only for as long as the callback runs.
 			const value = await withSecret(
 				secrets,
-				{ thing: notebook, token },
+				{ thing: document, token },
 				(bytes) => new TextDecoder().decode(bytes),
 				ctx,
 			);
 			assert.equal(value, "sk-123");
-			await secrets.remove({ thing: notebook, token }, ctx);
-			await assert.rejects(secrets.get({ thing: notebook, token }, ctx));
+			await secrets.remove({ thing: document, token }, ctx);
+			await assert.rejects(secrets.get({ thing: document, token }, ctx));
 		});
 	});
 });

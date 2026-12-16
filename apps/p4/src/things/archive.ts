@@ -1,24 +1,18 @@
-// The archive (target §8, "Archived workspaces"): archiving a workspace is one commit that sets one `archivedAt`, a
-// value no other archive has (`ArchiveClock`), on every live row of its subtree: the lines, the things living there and
-// their places, the role rows at its workspaces and on its things, the switches there; the role rows naming its
-// sessions' agents elsewhere; the marks on all of these. The store's caches keep only live rows (`caches.ts`), so the commit takes them out of the World:
-// the subtree is no workspace of anyone's until it is restored (nothing holds it, nothing lists it but the archive lists
-// at and above its parent, read on disk). A restore is one commit too, through the nearest live workspace above: exactly what that
-// archive took (a row archived before by another archive keeps its own value), and each archived workspace between
-// with every row at it (its line, things, role rows, switches, marks; not its other children), since a live row's
-// ancestors are live. A role row sits at a workspace or on a thing (which lives in one workspace, archived with it). A
-// row's stamp is the archive that holds it out, the value of a place it names that is archived (a row about a session's
-// agent sits at a place too: an archive of either takes it while it is live, and an archived one keeps the stamp it
-// has), and a restore is one
+// The archive (target §8, "Archived workspaces"): archiving and restoring a workspace's subtree, each one commit.
+// An archive sets one `archivedAt`, a value no other archive has (`ArchiveClock`), on every live row of the subtree;
+// the store's caches keep only live rows, so the commit takes them out of the World. A restore, through the nearest
+// live workspace above, brings back exactly what that archive took (a row archived before by another archive keeps its
+// own value), and each archived workspace between with every row at it, since a live row's ancestors are live.
+//
+// A row's stamp is the archive that holds it out: the value of a place it names that is archived (a row about a
+// session's agent sits at a place too: an archive of either takes it while it is live). A restore is one
 // computation over that rule: a row of an archive it involves comes back iff every workspace it names is live after it,
 // else it takes the stamp of one it names that stays archived. A restore tells the archive lists it changes after its
 // commit (`Changes.archivedUnder`): the caches tell nothing of archived rows (an archive's lines leaving them do).
 //
 // Every read is in the write's own transaction, before its writes: the transaction holds the store's line from its
-// start through its commit, so the caches (what an archive takes is live: their rows) and its SQL (what a restore
-// brings back is archived: on disk) are as of its turn, and what it finds is what its commit changes. The decision is
-// its check's, at the commit step (`tx.check`: Move at the parent, then the structure over the caches through the step
-// and what the reads found).
+// start through its commit, so the caches and its SQL are as of its turn, and what it finds is what its commit changes.
+// The decision is its check's, at the commit step (`tx.check`).
 
 import {
 	and,
@@ -54,6 +48,9 @@ export type ArchiveArgs = { readonly parent: WorkspaceId; readonly workspace: Wo
 
 /** Whether one is archived after the write. */
 export type ArchivedAfter = { readonly archived: boolean };
+
+/** A restore's answer (`after`) and the things it brought back (`things`: none for a workspace already live). */
+export type Restored = { readonly after: ArchivedAfter; readonly things: readonly ThingId[] };
 
 /**
  * What an archive found at its turn: the live subtree it takes; or a workspace archived already (nothing to do), with
@@ -91,7 +88,9 @@ type Restore = {
  * (back elsewhere, or held out), grouped by that stamp.
  */
 type RestorePlan = {
+	/** Its target's archive value and each workspace between's. */
 	readonly values: readonly EpochMs[];
+	/** The subtree its target's archive took (index `archived_under`), and the workspaces between. */
 	readonly coming: readonly WorkspaceId[];
 	/** The places whose rows come back: the workspaces coming back and the things living there. */
 	readonly places: readonly ThingOrWorkspaceId[];
@@ -118,8 +117,8 @@ export class ArchiveWrites {
 	readonly #making: (workspaces: ReadonlySet<WorkspaceId>, things: ReadonlySet<ThingId>) => boolean;
 
 	/**
-	 * Writes in `t`, reading the live rows from `c`; `making` tells whether a committed make whose `made` has not run yet
-	 * acts in the workspaces or on the things (an archive waits for it: its hook would write in a workspace nobody
+	 * Writes in `t`, reading the live rows from `c`; `making` tells whether a committed make whose `made` has not run
+	 * yet acts in the workspaces or on the things (an archive waits for it: its hook would write in a workspace nobody
 	 * holds).
 	 */
 	constructor(
@@ -133,18 +132,26 @@ export class ArchiveWrites {
 	}
 
 	/**
-	 * Archives workspace `workspace`, right below `parent`, with everything live in its subtree, under `permission` (none:
-	 * server code): one value for every row it takes. One archived already changes nothing. Its lines leave the caches in
-	 * its commit, which asks the archive lists at, above and below them (`list-watches.ts`).
+	 * Archives workspace `workspace`, right below `parent`, with everything live in its subtree, under `permission`
+	 * (none: server code): one value for every row it takes. One archived already changes nothing. Its lines leave the
+	 * caches in its commit, which asks the archive lists at, above and below them (`list-watches.ts`). `kept` throws,
+	 * in the check, when its subtree may not be archived (a thing a locked switch keeps lives there: `store.ts`).
 	 */
 	async archive(
 		tx: Tx,
 		args: ArchiveArgs,
 		permission: Permission | undefined,
 		check: CheckIn,
+		kept: () => void,
 	): Promise<ArchivedAfter> {
 		const found = await this.#archiving(tx, args.workspace);
-		check({ permission, structure: (asks) => archiveRefusal(asks.reads, args, found) });
+		check({
+			permission,
+			structure: (asks) => {
+				archiveRefusal(asks.reads, args, found);
+				if (found.kind === "archive") kept();
+			},
+		});
 		if (found.kind !== "archive") return ARCHIVED;
 		const value = await this.#nextValue(tx);
 		const t = this.#t;
@@ -169,22 +176,23 @@ export class ArchiveWrites {
 		permission: Permission | undefined,
 		check: CheckIn,
 		changes: Pick<Changes, "archivedUnder">,
-	): Promise<ArchivedAfter> {
+	): Promise<Restored> {
 		const found = await this.#restoring(tx, args);
 		check({ permission, structure: (asks) => restoreRefusal(asks.reads, args, found) });
-		if (found.kind !== "restore") return LIVE;
-		// The first workspace coming back changes the archive lists at and above the parent; those between were archived, so
-		// no list at them is open.
+		if (found.kind !== "restore") return NOTHING_RESTORED;
+		// The first workspace coming back changes the archive lists at and above the parent; those between were archived,
+		// so no list at them is open.
 		changes.archivedUnder.add(args.parent);
-		this.#writeRestore(tx, await this.#restorePlan(tx, found));
-		return LIVE;
+		const plan = await this.#restorePlan(tx, found);
+		this.#writeRestore(tx, plan);
+		return { after: LIVE, things: plan.things };
 	}
 
 	/**
 	 * Takes the rows of `workspaces` and of `things` (living there) whose `archivedAt` is 0 into archive `value`: their
 	 * lines, the things' places, the role rows at them and the switches there, and the role rows elsewhere naming their
-	 * sessions' agents. A row an archive took before keeps its stamp: a place it names is archived with it, and a restore
-	 * gives it the stamp of one staying archived until every one it names is live.
+	 * sessions' agents. A row an archive took before keeps its stamp: a place it names is archived with it, and a
+	 * restore gives it the stamp of one staying archived until every one it names is live.
 	 */
 	#take(tx: Tx, workspaces: readonly WorkspaceId[], things: readonly ThingId[], value: EpochMs): void {
 		const t = this.#t;
@@ -202,15 +210,12 @@ export class ArchiveWrites {
 	}
 
 	/**
-	 * What restoring `found` changes, every read before any write (a read after a bulk write on its table is refused):
-	 * the archives it involves (its target's and each workspace between's values), the workspaces coming back (the
-	 * subtree its target's archive took, index `archived_under`, and those between), the things whose places come back;
-	 * and the rows naming parties that do not simply come back with their workspace, each with the workspace whose stamp
-	 * it takes (none: back). A row of an involved archive comes back iff every workspace it names is live after the
-	 * restore: the one it sits in, and for a row naming a session's agent that session. One that stays out takes the
-	 * stamp of a workspace it names that stays archived, whose restore brings it back. Reads, each one statement naming
-	 * the involved archives and the workspaces or agents whole (a row of one archive may sit in a workspace of another:
-	 * one an archive below took while it was live), so the values bound grow with the workspaces coming back and the
+	 * What restoring `found` changes (`RestorePlan`), every read before any write (a read after a bulk write on its
+	 * table is refused). A row of an involved archive comes back iff every workspace it names is live after the restore:
+	 * the one it sits in, and for a row naming a session's agent that session. One that stays out takes the stamp of a
+	 * workspace it names that stays archived, whose restore brings it back. Each read is one statement naming the
+	 * involved archives and the workspaces or agents whole (a row of one archive may sit in a workspace of another: one
+	 * an archive below took while it was live), so the values bound grow with the workspaces coming back and the
 	 * archives, never their product: the rows in the workspaces coming back that name an agent (index `live`), the rows
 	 * elsewhere naming their agents (`archived_party`, `archived_item`), then a line per workspace holding rows out;
 	 * O(the rows restored and those they name).
@@ -327,8 +332,9 @@ export class ArchiveWrites {
 	}
 
 	/**
-	 * What restoring `workspace` through `parent` brings back, read on disk at the write's turn: its archive's value and the
-	 * workspaces between `parent` and it (each with its value); or its line live, or no workspace of it below `parent`.
+	 * What restoring `workspace` through `parent` brings back, read on disk at the write's turn: its archive's value and
+	 * the workspaces between `parent` and it (each with its value); or its line live, or no workspace of it below
+	 * `parent`.
 	 */
 	async #restoring(tx: Tx, { parent, workspace }: ArchiveArgs): Promise<Restoring> {
 		const t = this.#t;
@@ -366,6 +372,9 @@ const CLOCK = { clock: "archive" } as const;
 const NO_HOLDER = "" as WorkspaceId;
 const ARCHIVED: ArchivedAfter = { archived: true };
 const LIVE: ArchivedAfter = { archived: false };
+
+/** A restore of a workspace already live: nothing brought back. */
+const NOTHING_RESTORED: Restored = { after: LIVE, things: [] };
 const NO_ARCHIVE: Archiving = { kind: "none" };
 const NONE: Restoring = { kind: "none" };
 
@@ -402,7 +411,10 @@ export function restoreRefusal(c: Reads, { parent, workspace }: ArchiveArgs, fou
 	}
 }
 
-/** The keys of the agents of sessions `workspaces` (what role rows naming them carry), built once per archive or restore. */
+/**
+ * The keys of the agents of sessions `workspaces` (what role rows naming them carry), built once per archive or
+ * restore.
+ */
 export function agentKeysOf(workspaces: readonly WorkspaceId[]): readonly PartyKey[] {
 	return workspaces.map((workspace) => partyKey({ kind: "agent", session: sessionOf(workspace) }));
 }
@@ -424,7 +436,10 @@ export function closesSession(role: Role, place: WorkspaceId, session: Workspace
 /** A role row as a restore reads it: where it sits (a workspace or a thing) and its party's key. */
 type PlacedRow = { readonly at: ThingOrWorkspaceId; readonly key: PartyKey; readonly role: Role };
 
-/** Which role rows a restore's write moves: at `places`, of the involved archives `values`, naming `keys` or none of `without`. */
+/**
+ * Which role rows a restore's write moves: at `places`, of the involved archives `values`, naming `keys` or none of
+ * `without`.
+ */
 type RoleMove = {
 	readonly places: readonly ThingOrWorkspaceId[];
 	readonly values: readonly EpochMs[];

@@ -1,6 +1,4 @@
-// A machine's kept terminals over its pi-env connection (`MachineHost.terminals`, `KeptTerminals`): pi-env's kept
-// terminal calls bound to one connection, for every machine kind whose connector holds one (This device in its daemon
-// modes, SSH hosts, Radius machines). Server code reaches them through the keeper as it reaches the machine's files.
+// A machine's kept terminals (`KeptTerminals`): pi-env's kept terminal calls bound to one pi-env connection.
 
 import {
 	attachTerminal,

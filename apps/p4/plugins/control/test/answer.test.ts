@@ -1,12 +1,15 @@
 // The control plugin's answer to `apply` (`answer.ts`): the apply's record as it is, and the lines `p4 apply` prints from
 // it: one per host, each failure's lines indented under its host, the step that stopped the apply, the base files that
-// need a restart and a base not compared.
+// need a restart and a base not compared; and the restart tool's text, with the starts that died before the new server
+// served; a plugin source answer's lines and whether it failed (`sourceAnswer`: a refusal, a failure, a pending outcome,
+// an owed rollout, a failing host or a stopped step fail; listed already doesn't).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ApplyRecord } from "@earendil-works/p4/v1";
+import type { ApplyRecord, PluginSourceKey } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { applyAnswer } from "../answer.ts";
+import { applyAnswer, restartedText, sourceAnswer, sourceRowLines } from "../answer.ts";
+import type { InstallAnswer, SourceRow, SourcesChanged } from "../contract.ts";
 
 /** A record with `fields` over one that rolled out nothing and needs nothing. */
 function recordWith(fields: Partial<ApplyRecord>): ApplyRecord {
@@ -79,7 +82,7 @@ describe("the apply's answer", () => {
 			"p4 restart",
 		);
 		assert.deepEqual(answer.lines, [
-			"restart needed: /p4/src/api/v1/index.ts, /p4/src/api/v1/worker.ts (p4 restart applies it)",
+			"restart needed: /p4/src/api/v1/index.ts, /p4/src/api/v1/worker.ts (p4 restart applies it once the checkout is installed and built)",
 			"base not compared: server: Error: a syntax error",
 		]);
 		// The agents' apply tool names its restart tool instead.
@@ -87,7 +90,126 @@ describe("the apply's answer", () => {
 			applyAnswer(
 				recordWith({ restartNeeded: ["/p4/src/server.ts"] }),
 				"pi__control__plugins__restart",
-			).lines.includes("restart needed: /p4/src/server.ts (pi__control__plugins__restart applies it)"),
+			).lines.includes(
+				"restart needed: /p4/src/server.ts (pi__control__plugins__restart applies it once the checkout is installed and built)",
+			),
+		);
+	});
+});
+
+describe("the restart's answer", () => {
+	it("says the server restarted, and the starts that died before it served with the log that says why", () => {
+		assert.equal(restartedText([], "/s/logs/server.log"), "The server restarted; your run goes on.");
+		assert.equal(
+			restartedText(
+				[
+					{ at: ids.epochMs(0), exit: "exit 1" },
+					{ at: ids.epochMs(1000), exit: "signal SIGKILL" },
+				],
+				"/s/logs/server.log",
+			),
+			"The server restarted, but 2 starts died before it served (exit 1 at 1970-01-01T00:00:00.000Z, signal " +
+				"SIGKILL at 1970-01-01T00:00:01.000Z) and its supervisor started it again; the server's log says why: " +
+				"/s/logs/server.log. Your run goes on.",
+		);
+	});
+});
+
+describe("a plugin source answer", () => {
+	const source = "npm:@acme/polls" as PluginSourceKey;
+	const v12 = { kind: "npm", name: "@acme/polls", version: "1.2.0" } as const;
+
+	it("an install applied with every host reloaded: its line and the record's, not failed", () => {
+		const record = recordWith({
+			steps: [{ name: "server", hosts: [{ kind: "reloaded", host: "server", failed: [] }] }],
+		});
+		const answer: InstallAnswer = {
+			kind: "installed",
+			source,
+			label: "npm:@acme/polls",
+			outcome: { kind: "installed", artifact: v12 },
+			plugins: [ids.plugin("acme.polls")],
+			rollout: { kind: "applied", record },
+			switched: null,
+			restartNeeded: false,
+		};
+		assert.deepEqual(sourceAnswer(answer, "p4 restart"), {
+			lines: ["installed npm:@acme/polls 1.2.0", "server  server  reloaded"],
+			failed: false,
+		});
+	});
+
+	it("fails on a refusal, a failure, a pending outcome, an owed rollout and a failing host; listed already doesn't", () => {
+		const failedHost = recordWith({
+			steps: [{ name: "server", hosts: [{ kind: "failed", host: "server", lines: ["boom"] }] }],
+		});
+		const of = (fields: Partial<SourcesChanged>) =>
+			sourceAnswer(
+				{
+					kind: "changed",
+					sources: [{ source, label: "npm:@acme/polls", outcome: { kind: "removed" } }],
+					neededBy: [],
+					rollout: { kind: "applied", record: null },
+					restartNeeded: false,
+					...fields,
+				},
+				"p4 restart",
+			).failed;
+		assert.equal(sourceAnswer({ kind: "refused", why: "no" }, "p4 restart").failed, true);
+		assert.equal(sourceAnswer({ kind: "failed", why: "offline" }, "p4 restart").failed, true);
+		assert.equal(sourceAnswer({ kind: "listed", source }, "p4 restart").failed, false);
+		assert.equal(of({}), false, "a removal rolled out");
+		assert.equal(of({ sources: [{ source, label: "x", outcome: { kind: "pending", why: "restart" } }] }), true);
+		assert.equal(of({ rollout: { kind: "owed", record: null, why: "a host failed" } }), true);
+		assert.equal(of({ rollout: { kind: "applied", record: failedHost } }), true);
+	});
+
+	it("names the plugins needing a removed one", () => {
+		const answer = sourceAnswer(
+			{
+				kind: "changed",
+				sources: [{ source, label: "npm:@acme/polls", outcome: { kind: "removed" } }],
+				neededBy: [{ plugin: ids.plugin("ana.mine"), requires: ids.plugin("acme.polls") }],
+				rollout: { kind: "none" },
+				restartNeeded: false,
+			},
+			"p4 restart",
+		);
+		assert.deepEqual(answer.lines, ["removed npm:@acme/polls", "ana.mine needs acme.polls, which is gone"]);
+	});
+});
+
+describe("the sources' lines", () => {
+	it("say each source's label, version running and state, its last check or that it's pinned", () => {
+		const row = (source: string, fields: Partial<SourceRow>): SourceRow => ({
+			source: source as PluginSourceKey,
+			label: source,
+			listing: { layer: "app", file: null, shadows: [] },
+			pinned: false,
+			running: null,
+			wanted: null,
+			repository: "r",
+			plugins: [],
+			boundary: [],
+			state: { kind: "ready" },
+			update: null,
+			...fields,
+		});
+		const v = (version: string) => ({ kind: "npm", name: "@acme/polls", version }) as const;
+		assert.deepEqual(
+			sourceRowLines([
+				row("npm:@acme/polls", {
+					running: v("1.2.0"),
+					update: { checkedAt: ids.epochMs(1), result: { kind: "available", to: v("1.3.0"), blocked: null } },
+				}),
+				row("git:github.com/acme/tools", { state: { kind: "failed", why: "offline", at: ids.epochMs(1) } }),
+				row("npm:@acme/pinned", { running: v("2.0.0"), pinned: true }),
+			]),
+			[
+				"npm:@acme/polls            1.2.0         update available: 1.3.0",
+				"git:github.com/acme/tools  —             couldn't install: offline (p4 plugin retry git:github.com/acme/tools)",
+				"npm:@acme/pinned           2.0.0         pinned",
+			],
 		);
 	});
 });

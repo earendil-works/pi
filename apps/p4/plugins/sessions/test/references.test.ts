@@ -14,7 +14,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import type { Subtree } from "@earendil-works/p4/v1/server";
 import { ids, Place, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { TestBox } from "../../../test/test-machine.ts";
@@ -35,7 +35,7 @@ afterEach(() => s.close());
 /** Defaults whose location is on `machine`. */
 const on = (machine: string): SessionDefaults => ({
 	model: null,
-	location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/d") },
+	location: { kind: "folder", location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/d") } },
 	shared: true,
 	opensWith: null,
 });
@@ -107,7 +107,7 @@ describe("the two reads", () => {
 	const padding = Array.from({ length: 1000 }, (_, i) => `empty-${i}`);
 	const at = (machine: string) => ({ machine: ids.thing(machine, MachineV1), folder: ids.folder("/w") });
 	const model = (provider: string) => ({
-		provider: ids.thing(provider, ModelProviderV1),
+		provider: ids.thing(provider, ModelProviderV2),
 		model: ids.model("m"),
 		thinking: "off" as const,
 	});

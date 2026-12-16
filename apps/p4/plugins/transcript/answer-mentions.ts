@@ -1,12 +1,9 @@
-// What an answer mentions (target §18, "Mentions on the page"): an answer is the agent's text, with no mentions stored
-// beside it, so the transcript reads the forms agents write by themselves (and the mentions prompt section asks for)
-// and draws each as the chip of the mention it names, never guessing. A label after `@` (`@deploy.md`, `@Anna Lee`)
-// names a mention the conversation's inputs carry, or a person of the session, by that exact label; a path (in a code
-// span, as a link's target, a `file://` address, or a full or `~/` path in the text) goes to the mention type that
-// reads paths, which decides what it names (`PathReader`, `path-mentions.ts`). Everything else stays as written. Pure
-// functions; `known-mentions.ts` keeps a conversation's labels, `answer-chips.tsx` draws.
+// What an answer mentions (target §18, "Mentions on the page").
+// An answer is the agent's text with no mentions stored beside it, so the transcript reads the forms agents write by
+// themselves (and the mentions prompt section asks for), never guessing: a label after `@` only by that exact label,
+// a path only as the mention type that reads paths decides.
 
-import type { PersonId } from "@earendil-works/p4/v1";
+import { fileUrlPath, isFullPath, type PersonId } from "@earendil-works/p4/v1";
 import { inputMentions } from "@earendil-works/p4/v1/harness";
 import { type MentionTypeName, PartyMention } from "@earendil-works/p4/v1/mentions";
 import type { TranscriptItem } from "@earendil-works/p4/v1/web";
@@ -83,10 +80,10 @@ export type Run =
 	| { readonly kind: "path"; readonly text: string; readonly path: string; readonly label: string };
 
 /**
- * Where a mention in text may start: an `@`, a `file://` address, or a full or `~/` path at a word's start (after
- * the text's start, a space or an opening parenthesis).
+ * Where a mention in text may start: an `@`, a `file://` address, or a full (`/…`, a Windows drive's `C:\…`) or `~/`
+ * path at a word's start (after the text's start, a space or an opening parenthesis).
  */
-const STARTS = /@|file:\/\/|(?<=^|[\s(])~?\//g;
+const STARTS = /@|file:\/\/|(?<=^|[\s(])(?:~?\/|~\\|[A-Za-z]:[\\/])/g;
 
 /** The end of a path in text: the first space, quote, angle bracket, backtick or parenthesis. */
 const PATH_RUN = /^[^\s<>"'`()]+/;
@@ -169,20 +166,27 @@ const FILE_NAME = /^\.?[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\.\p{L}[\p{L}\p{N}]{0,9}$/u
 /** A dotfile's name alone (`.gitignore`). */
 const DOT_FILE = /^\.[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u;
 
+/** A Windows drive's full path (`C:\…`, `C:/…`): a path, though it starts like an address's scheme. */
+const DRIVE_PATH = /^[A-Za-z]:[\\/]/;
+
 /**
- * `written` as a path, its `file://` scheme and a line after it left out: full (`/…`), from home (`~`, `~/…`), relative
- * with a `/` in it, or a file's name alone; `undefined` for anything else (code, an address, a word).
+ * `written` as a path, its `file://` scheme and a line after it left out: full (`/…`, a Windows drive's `C:\…`; a root
+ * alone only as a `file:` URL), from home (`~`, `~/…`, `~\…`), relative with a separator in it (`/`, or Windows'
+ * `\`), or a file's name alone; `undefined` for anything else (code, an address, a word).
  */
 export function pathOf(written: string): string | undefined {
 	if (written.length === 0 || written.length > PATH_MAX || NOT_PATH.test(written)) return undefined;
-	const path = written.startsWith("file://") ? fileAddress(written) : SCHEME.test(written) ? undefined : written;
+	const url = written.startsWith("file://");
+	const path = url ? fileAddress(written) : !DRIVE_PATH.test(written) && SCHEME.test(written) ? undefined : written;
 	if (path === undefined) return undefined;
 	const bare = path.replace(LINE, "");
-	if (bare === "~" || bare.startsWith("~/")) return bare;
-	// Another person's home (`~anna/`) only the machine's shell knows; `//` starts a network share.
-	if (bare.startsWith("~") || bare.startsWith("//")) return undefined;
-	if (bare.startsWith("/")) return bare.length > 1 ? bare : undefined;
-	if (bare.includes("/")) return /[\p{L}\p{N}]/u.test(bare) ? bare : undefined;
+	if (bare === "~" || bare.startsWith("~/") || bare.startsWith("~\\")) return bare;
+	// Another person's home (`~anna/`) only the machine's shell knows; `//` and `\\` start a network share.
+	if (bare.startsWith("~") || bare.startsWith("//") || bare.startsWith("\\\\")) return undefined;
+	// A root alone is a path only as a `file:` URL (`file:///C:/`): in prose a lone `/` or `C:\` names nothing.
+	if (isFullPath(bare)) return url || /[\\/]./.test(bare) ? bare : undefined;
+	// A `\` first is an escape in code (`\n`, `\d`), never a relative path's.
+	if (/[\\/]/.test(bare) && !bare.startsWith("\\")) return /[\p{L}\p{N}]/u.test(bare) ? bare : undefined;
 	return FILE_NAME.test(bare) || DOT_FILE.test(bare) ? bare : undefined;
 }
 
@@ -194,7 +198,7 @@ function fileAddress(address: string): string | undefined {
 	const url = URL.parse(address);
 	if (url === null || (url.host !== "" && url.host !== "localhost")) return undefined;
 	try {
-		return decodeURIComponent(url.pathname);
+		return fileUrlPath(url);
 	} catch {
 		return undefined;
 	}

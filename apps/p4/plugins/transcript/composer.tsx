@@ -1,24 +1,11 @@
-// The composer (`Composer` of contract.web.ts) on Elanor's Composer (Max's Composer spec), ported from p3's transcript
-// plugin: words and chips (mentions of every mention type, long pastes, quoted answers) in one field; the placing view
-// quotes into it through its handle (`ComposerHandle`). Enter sends and Shift+Enter adds a line; on a touch screen
-// Enter adds a line and only the send button sends. Send and Enter steer an agent that is working, Alt+Enter queues the
-// message until its run ended; in a session Send's menu offers both (`send-menu.tsx`). While the agent works and the
-// field is empty, Stop replaces Send, and Escape stops (only then: something written, even a space, keeps the run
-// going). The draft is per person and draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties
-// the field at once, so one can go on writing; a refused one comes back, chips and all, before what was written since,
-// with the reason above the field; a queued message taken back to edit
-// (the transcript's Edit) comes back the same way, with no reason, and the focus goes to the field. Above the field,
-// Elanor's notices: a state the placing view gives (`state`: no model to answer, a warning without a ×), an event it
-// gives (`notice`: a refused pick, with a ×), the draft not saved, the draft's last failure, and its files'
-// (`upload-notices.tsx`). The composer's parts (`ComposerParts`): the completions at their triggers
-// (`suggestions.tsx`), buttons beside Send and in the row below (`composer-buttons.tsx`), and how files attach
-// (`attachers.tsx`): given an `Attach`, a file pasted, dropped on the field or the view (`ComposerHandle.attach`) or
-// picked with Attach (the first of the controls) goes in as an upload chip at the caret and uploads at once
-// (`uploads.ts`); a send holding uploads under way leaves the field at once and goes once they landed, one holding a
-// failed upload sends nothing. A mention still typed as text at the open `@` sends as its chip where the list names it
-// (`TriggerNamed`, `suggestions.tsx`). Mentions dropped on the view go in as chips at the caret
-// (`ComposerHandle.insert`). Given `check`, it marks the mentions the agent can't read (`mention-marks.ts`).
-// The completions look where the composer is and in the places its chips add (`chip-scopes.ts`).
+// The composer (`Composer` of contract.web.ts) on Elanor's Composer (Max's Composer spec): words and chips in a field.
+// While the agent works, Escape stops only with the field empty: something written, even a space, keeps the run going.
+// A send empties the field at once, so one can go on writing; a refused one comes back, chips and all, before what was
+// written since. A send holding uploads under way leaves the field at once and goes once they landed; one holding a
+// failed upload sends nothing. The draft is per person and draft key; a reload of the plugin or the page keeps it.
+// A press on a control above the field (a notice's, the placing view's header's) keeps the focus in the text (a phone's
+// keyboard stays up). Outside a session (a new-session screen), files are held as pending chips until a send, which
+// uploads them where the session it makes writes (`FilesAtSend`); a send waiting on its files says so above the field.
 
 import {
 	Composer,
@@ -30,9 +17,10 @@ import {
 import { checkValue, type PersonId } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { useAction, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useAction, useKeyMatch, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
+	type KeyboardEvent,
 	memo,
 	type ReactNode,
 	type RefObject,
@@ -45,12 +33,13 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { Attachers } from "./attachers.tsx";
+import { Attachers, useAttachParts } from "./attachers.tsx";
 import { useChipScopes } from "./chip-scopes.ts";
 import {
 	ChipPlaceContext,
 	chipDeletion,
 	chipSelectable,
+	isUpload,
 	type Message,
 	type MessageChip,
 	pastedValue,
@@ -62,9 +51,17 @@ import {
 	type UploadChip,
 } from "./chips.tsx";
 import styles from "./composer.module.css";
-import { ComposerButtons } from "./composer-buttons.tsx";
-import { type Attach, type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
+import { ComposerButtons, keepFocusOnControls } from "./composer-buttons.tsx";
+import { Queue, Send, Stop } from "./composer-keys.ts";
+import {
+	type Attach,
+	type AttachReport,
+	type ComposerPart,
+	ComposerParts,
+	type ComposerProps,
+} from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
+import { useFilesAtSend } from "./files-at-send.tsx";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { type MentionMarks, mentionMarks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
@@ -75,9 +72,8 @@ import { useTouch } from "./touch.ts";
 import { UploadNotices } from "./upload-notices.tsx";
 import { type DraftUploads, useDraftUploads } from "./uploads.ts";
 
-/** The slots a composer takes in a session, and without one (`ComposerProps.slots`). */
+/** The slots a composer takes unless its placing view picks (`ComposerProps.slots`): all of them. */
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "suggestions", "attach"];
-const NO_SESSION_SLOTS: readonly ComposerPart["slot"][] = ["footer", "suggestions"];
 
 /** The composer, rendered once the person is known: the draft is theirs. */
 export function MessageComposer(props: ComposerProps) {
@@ -92,8 +88,9 @@ export function MessageComposer(props: ComposerProps) {
  */
 function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const { t } = useMessages(messages);
-	// The calls the composer makes (a send, a stop): their refusals in the reader's words go to the draft.
-	const { run } = useAction();
+	// The calls the composer makes (a send, a stop): each one counts, a send while the one before is out included (they
+	// overlap, never busy); their refusals in the reader's words go to the draft.
+	const { overlap } = useAction();
 	const touch = useTouch();
 	const store = useDraftStore(props.person, props.draft);
 	const uploads = useDraftUploads(props.person, props.draft, store);
@@ -101,19 +98,21 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	useEffect(() => uploads.follow(), [uploads]);
 	const actions = useRef<ComposerActions<MessageChip>>(null);
 	// The latest props for the handlers below, so the handlers keep their identity and the memoized parts do not render.
-	const latest = useRef({ props, run });
+	const latest = useRef({ props, overlap });
 	useLayoutEffect(() => {
-		latest.current = { props, run };
+		latest.current = { props, overlap };
 	});
 	const stoppable = props.stop !== undefined;
 	const stop = useCallback(() => {
-		const { props, run } = latest.current;
+		const { props, overlap } = latest.current;
 		const { stop } = props;
 		if (stop === undefined) return;
-		void run(stop).then((result) => {
+		void overlap(stop).then((result) => {
 			if (result.kind === "failed") store.failed(result.error);
 		});
 	}, [store]);
+	// Where the sends holding files upload them: the `attach` parts rendered at each one's session until it settles.
+	const { filesAt, targets } = useFilesAtSend();
 	// The mention the text at the open trigger names: a send makes it a chip.
 	const named = useRef<TriggerNamed | undefined>(undefined);
 	// How a send goes while Send's menu submits it (`sendAs`); else the keys say.
@@ -122,11 +121,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		(value: Message, details: ComposerSubmitDetails) => {
 			const at = named.current;
 			named.current = undefined;
-			const whenBusy = picked.current ?? whenBusyOf(details.event);
+			// Elanor sends on no key of its own (`onPromptKey`): a press of Send and a form's submit steer.
+			const whenBusy = picked.current ?? "steer";
 			const message = (at === undefined ? undefined : withChipAt(value, at.at, at.chip)) ?? value;
-			// Enter submits even when the send button is disabled: drop an empty message here.
+			// Enter submits even when the send button is disabled: drop an empty message here. A file is something sent,
+			// whatever its name (its chip reads as its name until it lands).
 			const parts = toParts(message);
-			if (parts.every((part) => typeof part === "string" && part.trim() === "")) return;
+			if (!message.some(isUpload) && parts.every((part) => typeof part === "string" && part.trim() === "")) return;
 			// A failed upload sends nothing: its notice stays (spec, "Send with a failed file"); nor one the code before a
 			// reload started: its notice says to wait or remove it.
 			const sending = uploads.sending(message);
@@ -141,21 +142,40 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			const sendNumber = store.sent();
 			uploads.dismissLeftOut();
 			const send = (sent: Message, sentParts: readonly SendPart[]) => {
-				const { props, run } = latest.current;
-				void run((ctx) => props.send(sentParts, whenBusy, ctx)).then((result) => {
+				const { props, overlap } = latest.current;
+				void overlap((ctx) => props.send(sentParts, whenBusy, ctx)).then((result) => {
 					if (result.kind === "failed") store.refused(sent, result.error, sendNumber);
 				});
 			};
 			latest.current.props.notice?.onClose();
-			if (sending.kind === "ready") send(message, parts);
-			// Sent once its files landed; one failing puts it back where it was sent, its failed chip saying so with its
-			// notice (no focus taken: the person may be writing elsewhere).
-			else
-				void sending.landed.then((landed) =>
-					landed === undefined ? store.returned(message, sendNumber) : send(landed, toParts(landed)),
-				);
+			switch (sending.kind) {
+				case "ready":
+					send(message, parts);
+					return;
+				case "waiting":
+					// Sent once its files landed; one failing puts it back where it was sent, its failed chip saying so
+					// with its notice (no focus taken: the person may be writing elsewhere).
+					void sending.landed.then((landed) =>
+						landed === undefined ? store.returned(message, sendNumber) : send(landed, toParts(landed)),
+					);
+					return;
+				case "deferred": {
+					// The send uploads its held files where it goes; any failure puts the message back, files held again.
+					const deferred = sending.files;
+					const { props, overlap } = latest.current;
+					const files = filesAt(deferred, t("filesNotUploaded"));
+					void overlap((ctx) => props.send(parts, whenBusy, ctx, files)).then((result) => {
+						files.end();
+						if (result.kind !== "failed") return deferred.settle("sent");
+						deferred.settle("back");
+						// Its files said why on their chips and notice; any other refusal is the send's.
+						if (files.failed()) store.returned(message, sendNumber);
+						else store.refused(message, result.error, sendNumber);
+					});
+				}
+			}
 		},
-		[store, uploads, touch],
+		[store, uploads, touch, t, filesAt],
 	);
 	// Elanor's `submit` calls `onSubmit` at once, or not at all.
 	const sendAs = useCallback((whenBusy: WhenBusy) => {
@@ -166,25 +186,56 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			picked.current = undefined;
 		}
 	}, []);
+	const isSend = useKeyMatch(Send);
+	const isQueue = useKeyMatch(Queue);
+	// The field's own keys, the person's to change: Queue queues, Send steers (not on a touch screen, where Enter adds a
+	// line and only the send button sends). Elanor's own key (`submitShortcut`, mod+Enter) is held back when it is
+	// neither, so only the person's keys send; any other key goes on to Elanor's editor (a line, a chip's Backspace).
+	const onPromptKey = useCallback(
+		(event: KeyboardEvent<HTMLDivElement>) => {
+			const native = event.nativeEvent;
+			// An input method's keys are its own, and an open list at the caret takes Enter first.
+			if (native.isComposing || event.defaultPrevented || event.currentTarget.hasAttribute("data-popup-open"))
+				return;
+			const queue = isQueue(native);
+			if (queue || (!touch && isSend(native))) {
+				event.preventDefault();
+				sendAs(queue ? "followUp" : "steer");
+			} else if (native.key === "Enter" && !native.shiftKey && (native.metaKey || native.ctrlKey))
+				event.preventDefault();
+		},
+		[isSend, isQueue, touch, sendAs],
+	);
 	// Not on a touch screen: the focus would raise the keyboard unasked.
 	const focusText = useCallback(() => {
 		if (!touch) actions.current?.focus({ at: "caret" });
 	}, [touch]);
-	const slots = props.slots ?? (props.where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
+	const slots = props.slots ?? ALL_SLOTS;
 	const attaching = slots.includes("attach");
-	// How files attach here: the first `attach` part's report while the slot is taken (none: the composer takes no
-	// files; the slot dropped, its parts' last report goes with them).
+	// Outside a session, files are held until a send makes one, while any `attach` part could take them there.
+	const holding = attaching && props.where.session === undefined;
+	const attachParts = useAttachParts();
+	// How files attach here: the `attach` parts' report while the slot is taken in a session (none: the composer takes
+	// no files; the slot dropped, its parts' last report goes with them).
 	const [reported, setAttach] = useState<Attach>();
-	const attach = attaching ? reported : undefined;
-	const attachable = attach !== undefined;
+	const onReport = useCallback(
+		(report: AttachReport) => setAttach(report.kind === "attach" ? report.attach : undefined),
+		[],
+	);
+	const attach = attaching && !holding ? reported : undefined;
+	const attachable = holding ? attachParts.length > 0 : attach !== undefined;
 	const onAttach = useCallback(
 		(files: File[], details: ComposerAttachDetails<MessageChip>) => {
-			if (attach === undefined) return;
-			const chips = uploads.attach(files, attach);
+			const chips = holding ? uploads.hold(files) : attach === undefined ? [] : uploads.attach(files, attach);
 			if (chips.length > 0) details.insert(spaced(chips));
 		},
-		[attach, uploads],
+		[attach, holding, uploads],
 	);
+	// The failures' Retry: held files go again with a send of the draft; else every failed upload again.
+	const retry = useCallback(() => {
+		if (holding) actions.current?.submit();
+		else uploads.retry();
+	}, [holding, uploads]);
 	useImperativeHandle(
 		props.ref,
 		() => ({
@@ -210,12 +261,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		store.dismiss();
 		focusText();
 	}, [store, focusText]);
-	// The placing view's notice and state by their fields: a new object of the same words renders nothing; the
-	// notice's `onClose` read when its × is pressed.
-	const { footer, where, placeholder } = props;
+	// The placing view's notice by its fields: a new object of the same words renders nothing; its `onClose` read when
+	// its × is pressed.
+	const { footer, header, where, placeholder } = props;
 	const noticeText = props.notice?.text;
-	const stateText = props.state?.text;
-	const stateLive = props.state?.live;
 	const closeNotice = useCallback(() => {
 		latest.current.props.notice?.onClose();
 		focusText();
@@ -235,7 +284,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const field = useMemo(
 		() => (
 			<Composer.InputGroup data-composer-field="">
-				<Composer.Prompt aria-label={t("message")} data-message="" placeholder={placeholder ?? t("placeholder")} />
+				<Composer.Prompt
+					aria-label={t("message")}
+					data-message=""
+					onKeyDown={onPromptKey}
+					placeholder={placeholder ?? t("placeholder")}
+				/>
 				<Composer.Controls className={styles.controls}>
 					{attachable ? (
 						<Composer.Attach
@@ -250,15 +304,23 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				</Composer.Controls>
 			</Composer.InputGroup>
 		),
-		[t, stoppable, stop, where, controls, placeholder, attachable, menu],
+		[t, stoppable, stop, where, controls, placeholder, attachable, menu, onPromptKey],
 	);
 	// The completions look in the composer's place and in the places the draft's chips add.
-	const scopes = useChipScopes(store, where, props.location);
+	const { location } = props;
+	const scopes = useChipScopes(store, where, location);
 	const suggestions = useMemo(
 		() => (suggesting ? <MessageSuggestions named={named} scopes={scopes} where={where} /> : null),
 		[where, scopes, suggesting],
 	);
-	const marks = useMemo(() => mentionMarks(() => latest.current.props.check), []);
+	const marks = useMemo(
+		() =>
+			mentionMarks(
+				() => latest.current.props.check,
+				() => latest.current.overlap,
+			),
+		[],
+	);
 	useEffect(() => marks.close, [marks]);
 	// A check that arrives or changes (the hold went live, a reload) asks again, a restored draft's chips included; one
 	// that goes (Send withdrawn) clears the marks and drops an ask under way.
@@ -269,16 +331,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		() => (
 			<>
 				<StoppingPanel stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
-					<Composer.Header>
-						{stateText === undefined ? null : (
-							<Notice.Root data-composer-state="" key={stateText} live={stateLive} semantic="warning">
-								<Notice.Icon />
-								<Notice.Title>{stateText}</Notice.Title>
-							</Notice.Root>
-						)}
+					{/* A press on a notice's ×, Retry or action keeps the focus in the text: a phone's keyboard stays up, and
+					    nothing moves under the tap. */}
+					<Composer.Header className={styles.notices} onMouseDown={keepFocusOnControls}>
+						{header}
 						{noticeText === undefined ? null : <EventNotice onClose={closeNotice} text={noticeText} />}
 						<DraftNotices onClose={onClose} store={store} />
-						<UploadNotices focus={focusText} uploads={uploads} />
+						<UploadNotices focus={focusText} retry={retry} uploads={uploads} />
 					</Composer.Header>
 					{field}
 					{footed ? (
@@ -289,7 +348,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					) : null}
 				</StoppingPanel>
 				{suggestions}
-				{attaching ? <Attachers onAttach={setAttach} where={where} /> : null}
+				{attaching && !holding ? <Attachers onReport={onReport} where={where} /> : null}
 			</>
 		),
 		[
@@ -297,10 +356,9 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			footer,
 			footed,
 			footers,
+			header,
 			noticeText,
 			closeNotice,
-			stateText,
-			stateLive,
 			suggestions,
 			store,
 			stoppable,
@@ -311,22 +369,28 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			marks,
 			uploads,
 			attaching,
+			holding,
+			onReport,
+			retry,
 		],
 	);
 	return (
-		<DraftRoot
-			actions={actions}
-			draft={props.draft}
-			marks={marks}
-			onAttach={attachable ? onAttach : undefined}
-			onSubmit={onSubmit}
-			store={store}
-			touch={touch}
-			uploads={uploads}
-			where={where}
-		>
-			{content}
-		</DraftRoot>
+		<>
+			<DraftRoot
+				actions={actions}
+				draft={props.draft}
+				marks={marks}
+				onAttach={attachable ? onAttach : undefined}
+				onSubmit={onSubmit}
+				store={store}
+				touch={touch}
+				uploads={uploads}
+				where={where}
+			>
+				{content}
+			</DraftRoot>
+			{targets}
+		</>
 	);
 }
 
@@ -361,7 +425,7 @@ const DraftRoot = memo(function DraftRoot(props: {
 				// chip of a type this page doesn't have, or a subject its schema refuses, shows as words: say its label.
 				if (entry === undefined || checkValue(entry.type.subject, chip.subject) !== undefined) return chip.label;
 				// Checked against the type's schema just above: the subject the type's `describe` takes.
-				return text(entry.page.describe?.(chip.subject as never) ?? entry.page.title);
+				return text(entry.page.describe?.(chip.subject) ?? entry.page.title);
 			}
 			case "paste":
 				return t("pastedText");
@@ -393,8 +457,9 @@ const DraftRoot = memo(function DraftRoot(props: {
 					onSubmit={props.onSubmit}
 					onValueChange={store.edit}
 					renderChip={renderChip}
-					// On a touch screen Enter adds a line; only the send button sends.
-					submitShortcut={props.touch ? "mod-enter" : "enter"}
+					// Elanor's own key, which the field holds back unless it is Send or Queue (`onPromptKey`): Enter adds a line
+					// unless the person's Send is Enter.
+					submitShortcut="mod-enter"
 					toText={toText}
 					value={value}
 				>
@@ -409,7 +474,7 @@ const DraftRoot = memo(function DraftRoot(props: {
  * The composer's panel, where Escape stops the run under Stop's own rule: only when `stop` is given (the agent works,
  * the holder has Stop) and the field is empty (Elanor's `empty`, the same the button reads: a space is something
  * written). An open popup (the suggestions) takes Escape first: it is handled on bubbling. An input method's Escape is
- * its own (it cancels the composition, Astra, round 2): a composing key event is left to it, as Elanor's editor does.
+ * its own (it cancels the composition): a composing key event is left to it, as Elanor's editor does.
  */
 function StoppingPanel({
 	stop,
@@ -421,6 +486,7 @@ function StoppingPanel({
 	readonly children: ReactNode;
 }) {
 	const { empty } = Composer.useStatus();
+	const isStop = useKeyMatch(Stop);
 	return (
 		<Composer.Panel
 			className={styles.panel}
@@ -430,7 +496,7 @@ function StoppingPanel({
 				if (!event.currentTarget.contains(event.relatedTarget)) onFocus();
 			}}
 			onKeyDown={(event) => {
-				if (event.key !== "Escape" || event.nativeEvent.isComposing || event.defaultPrevented) return;
+				if (!isStop(event.nativeEvent) || event.nativeEvent.isComposing || event.defaultPrevented) return;
 				if (stop === undefined || !empty) return;
 				event.preventDefault();
 				stop();
@@ -461,11 +527,6 @@ function SendOrStop({
 	) : (
 		<SendMenu disabled={empty} key="send" sendAs={sendAs} />
 	);
-}
-
-/** How a send by `event` goes: Alt+Enter queues it as a follow-up; Enter, a press of Send and a form's submit steer. */
-function whenBusyOf(event: Event | undefined): WhenBusy {
-	return event instanceof KeyboardEvent && event.altKey ? "followUp" : "steer";
 }
 
 /** The notices above the field for draft `store`: the draft not saved (a state, no ×), the last failure. */

@@ -4,7 +4,7 @@
 // its make form, and its harness part's section (which files, by which switch, in which order, read how); the prompt
 // context's files (read again on a change and a switch turned, their follow ended with its last holder, a joined read
 // outliving the caller that started it) and their list in a session's Settings.
-// Run by hand (through `heavy.sh test`; the page rule with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
+// Run by hand (the page rule with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/prompt/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -216,17 +216,19 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "turning one switch keeps the others",
-		file: `${P}/agents-files-store.ts`,
-		find: "if (given.serverGlobal !== undefined) draft.serverGlobal = given.serverGlobal;",
-		replace: "draft.serverGlobal = given.serverGlobal ?? false;",
+		file: `${P}/switches-policy.ts`,
+		find: "(draft as Record<string, boolean>)[field] = to;",
+		replace:
+			"for (const key of Object.keys(draft)) (draft as Record<string, boolean>)[key] = key === field ? to : false;",
 		tests: FILES_SERVER,
 		fails: "another switch changed with the one turned",
 	},
 	{
 		rule: "a switch already off stays off when another is turned",
-		file: `${P}/agents-files-store.ts`,
-		find: "if (given.machineGlobal !== undefined) draft.machineGlobal = given.machineGlobal;",
-		replace: "draft.machineGlobal = given.machineGlobal ?? true;",
+		file: `${P}/switches-policy.ts`,
+		find: "(draft as Record<string, boolean>)[field] = to;",
+		replace:
+			"for (const key of Object.keys(draft)) (draft as Record<string, boolean>)[key] = key === field ? to : true;",
 		tests: FILES_SERVER,
 		fails: "the switch that was off came back on",
 	},
@@ -542,22 +544,15 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/prompt/place-location.tsx",
 		find: "inEffect.row !== null && inEffect.row.thing !== thing",
 		replace: "false",
-		tests: ["plugins/prompt/test/agents-files-session.test.tsx"],
+		tests: ["plugins/prompt/test/agents-files-session.stand-ins.test.tsx"],
 		fails: "the nearer setting's line",
-	},
-	{
-		rule: "the switches' hook answers one object while both switches stay",
-		file: `${P}/switches-form.tsx`,
-		find: "return useMemo(() => (user === undefined || project === undefined ? undefined : { user, project }), [user, project]);",
-		replace: "return user === undefined || project === undefined ? undefined : { user, project };",
-		tests: [`${P}/test/switches-form.test.tsx`],
 	},
 	{
 		rule: "a skill's row takes its fields: one skill changing draws its row alone",
 		file: `${P}/skills-form.tsx`,
 		find: "const SkillRow = memo(function SkillRow({",
 		replace: "const SkillRow = (function SkillRow({",
-		tests: [`${P}/test/skills-form.test.tsx`],
+		tests: [`${P}/test/skills-form.stand-ins.test.tsx`],
 	},
 ];
 

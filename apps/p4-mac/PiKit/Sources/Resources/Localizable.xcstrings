@@ -58,7 +58,7 @@
       "extractionState": "manual"
     },
     "Reload": {
-      "comment": "A button on the window's cover when Pi's page failed or is slow: signs in again and loads the page anew",
+      "comment": "A button on the window's cover when Pi's page failed or is slow (signs in again and loads the page anew), and the View menu's item (⌘R) that loads the page again",
       "extractionState": "manual"
     },
     "Show Anyway": {
@@ -169,8 +169,128 @@
       "comment": "Says on the window's cover why Pi didn't start: starting it ended without a reason from Pi",
       "extractionState": "manual"
     },
-    "Another app is at %@. It was left as it is.": {
-      "comment": "Says in the alert why Pi couldn't be moved to Applications: another app (not a copy of this one) has its name there; %@ is its path, as /Applications/Pi.app",
+    "This Mac": {
+      "comment": "The source of the Pis on this Mac: the title of their section in the menus of Pis",
+      "extractionState": "manual"
+    },
+    "Switch Pi": {
+      "comment": "The Pi switcher in the window's bar: its accessibility label; its value is the window's Pi's name",
+      "extractionState": "manual"
+    },
+    "Running": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: its server runs",
+      "extractionState": "manual"
+    },
+    "Starting": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: its server is starting",
+      "extractionState": "manual"
+    },
+    "Stopped": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: nothing runs it",
+      "extractionState": "manual"
+    },
+    "Not answering": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: something holds its socket and does not answer",
+      "extractionState": "manual"
+    },
+    "Unknown": {
+      "comment": "A Pi's state, said for its dot in the Pi switcher and the menus of Pis: not known yet",
+      "extractionState": "manual"
+    },
+    "Looking for Pis…": {
+      "comment": "A line in a menu of Pis, under a source's title, while the source has not answered yet",
+      "extractionState": "manual"
+    },
+    "Couldn't list the Pis.": {
+      "comment": "A line in a menu of Pis, under a source's title, when the source's last refresh failed; its Pis shown are the ones it had before",
+      "extractionState": "manual"
+    },
+    "New Window": {
+      "comment": "File menu: opens a new window on the Pi of the window in front",
+      "extractionState": "manual"
+    },
+    "New Window for Pi": {
+      "comment": "File menu: a submenu of the Pis; a pick opens a new window on that Pi",
+      "extractionState": "manual"
+    },
+    "Starting %@…": {
+      "comment": "The window's cover while it waits for a Pi that is starting; %@ is the Pi's name, as dev",
+      "extractionState": "manual"
+    },
+    "%@ isn't running.": {
+      "comment": "The window's cover while it waits for a Pi that is stopped; %@ is the Pi's name, as dev. The command that starts it and Copy follow",
+      "extractionState": "manual"
+    },
+    "Copy": {
+      "comment": "A button on the window's cover beside the command that starts a stopped Pi: copies the command",
+      "extractionState": "manual"
+    },
+    "%@ isn't answering.": {
+      "comment": "The window's cover while it waits for a Pi whose socket is held but does not answer; %@ is the Pi's name, as dev",
+      "extractionState": "manual"
+    },
+    "%@ isn't on this Mac any more.": {
+      "comment": "The window's cover while it waits for a Pi this Mac no longer lists (removed while the window showed it); %@ is the Pi's name, as dev",
+      "extractionState": "manual"
+    },
+    "Pi switcher's value": {
+      "comment": "The Pi switcher's value, for accessibility: the window's Pi's name (%1$@, as dev), then its state's words (%2$@, as Starting)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Back": {
+      "comment": "Goes back in the window's page history: the bar's button and the History menu's item",
+      "extractionState": "manual"
+    },
+    "Forward": {
+      "comment": "Goes forward in the window's page history: the bar's button and the History menu's item",
+      "extractionState": "manual"
+    },
+    "History": {
+      "comment": "The menu that moves the window's page: Home, Back and Forward, as Safari's",
+      "extractionState": "manual"
+    },
+    "Home": {
+      "comment": "Shows the Pi's home page, as the window shows it when switched to the Pi: the bar's button (the Pi logo) and the History menu's item",
+      "extractionState": "manual"
+    },
+    "Another app named “%@” is already in %@. Move it to the Trash or rename it, then open Pi again.": {
+      "comment": "Says in the alert why Pi couldn't be moved to Applications and what to do: another app (not a copy of this one) has its name there. The first %@ is that app's name as the Finder shows it (as Pi), the second the folder's (as Applications)",
+      "extractionState": "manual"
+    },
+    "Radius": {
+      "comment": "The title of the menus' section of the Radius account's Pis while the account names no organization",
+      "extractionState": "manual"
+    },
+    "Sign In to %@…": {
+      "comment": "An item in a menu of Pis while a source's account is signed out: it opens the default Pi's Settings where the person signs in; %@ is the source's title, as Radius",
+      "extractionState": "manual"
+    },
+    "This app can't show this Pi.": {
+      "comment": "A line under a Pi in a menu of Pis whose page this app cannot show (a Pi of an older version, listed by the Radius account)",
+      "extractionState": "manual"
+    },
+    "%@ is offline.": {
+      "comment": "The window's cover while it waits for a Pi of the Radius account that Radius lists offline; %@ is the Pi's name",
+      "extractionState": "manual"
+    },
+    "Signed out of %@.": {
+      "comment": "The window's cover while it waits for a Pi of an account the default Pi is signed out of; %@ is the account's source's title, as Radius. Sign In to Radius… follows",
+      "extractionState": "manual"
+    },
+    "%@ isn't in your Radius account.": {
+      "comment": "The window's cover while it waits for a Pi of the Radius account that the account no longer lists, or whose account no longer has Pi; %@ is the Pi's name",
+      "extractionState": "manual"
+    },
+    "Waiting for %@…": {
+      "comment": "The window's cover while it waits for a Pi of the Radius account whose status Radius does not know (not offline); %@ is the Pi's name",
       "extractionState": "manual"
     }
   },

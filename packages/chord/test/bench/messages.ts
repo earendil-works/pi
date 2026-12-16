@@ -9,7 +9,7 @@
 //     two locales and a pack overriding one of each.
 // Each case: 2,000 warm runs, then 7 bursts of 10,000; the median of the bursts' µs per run (min and max beside it).
 // On a checkout without `renderMessage` (origin/main before ERNDL-1320) its rows are skipped.
-// Run by hand from packages/chord (not in CI), through heavy.sh bench:
+// Run by hand from packages/chord (not in CI), on an otherwise idle machine:
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/messages.ts
 import { performance } from "node:perf_hooks";
 import * as chord from "../../src/index.ts";

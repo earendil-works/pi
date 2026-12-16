@@ -112,6 +112,59 @@ describe("AgentSession tool orchestration", () => {
 		expect(persisted?.type === "message" && persisted.message).toMatchObject({ nestedCalls: result.nestedCalls });
 	});
 
+	it("answers the model's direct call of a tool it does not have with an active tool's directCallError", async () => {
+		const harness = await createHarness({
+			initialActiveToolNames: [],
+			extensionFactories: [
+				orchestratorExtension,
+				(pi) => {
+					pi.registerTool({
+						name: "guide",
+						label: "guide",
+						description: "Says where tools are.",
+						parameters: Type.Object({}),
+						exposure: "model-only",
+						directCallError: (name, loadout) => {
+							if (name === "boom") throw new Error("guide failed");
+							if (name === "ghost") return "ghost is elsewhere";
+							return loadout.callable.some((tool) => tool.name === name)
+								? `Call ${name} through run_tools`
+								: undefined;
+						},
+						execute: async (_id, _params, _signal, _onUpdate, ctx) => {
+							const nested = await ctx.executeTool("ghost", {});
+							return { content: nested.result.content, details: {} };
+						},
+					});
+				},
+			],
+		});
+		harnesses.push(harness);
+		await harness.session.bindExtensions({});
+		const errors: string[] = [];
+		harness.session.extensionRunner.onError((error) => errors.push(`${error.event}: ${error.error}`));
+		const call = async (name: string) => {
+			harness.setResponses([
+				fauxAssistantMessage([fauxToolCall(name, {})], { stopReason: "toolUse" }),
+				fauxAssistantMessage("done"),
+			]);
+			await harness.session.prompt("go");
+			const result = harness.session.messages.findLast(
+				(message): message is ToolResultMessage => message.role === "toolResult",
+			);
+			return (result?.content[0] as { text: string }).text;
+		};
+
+		expect(await call("helper")).toBe("Call helper through run_tools");
+		expect(await call("nope")).toBe("Tool nope not found");
+		// A throw is reported, and the call gets the loop's text.
+		expect(await call("boom")).toBe("Tool boom not found");
+		expect(errors).toEqual(["direct_call_error: guide failed"]);
+		// Calls tools make keep the loop's text: the hook answers only the model.
+		expect(await call("ghost")).toBe("ghost is elsewhere");
+		expect(await call("guide")).toBe("Tool ghost not found");
+	});
+
 	it("registers codemode and tool_search inactive until they are named", async () => {
 		const extensionFactories = [createCodemodeExtension(), createToolSearchExtension()];
 		const plain = await createHarness({ extensionFactories });

@@ -1,0 +1,268 @@
+/* The board view, as a widget's canvas: a bar along the top, the board under it filling the rest. Elanor's tokens only;
+   an item's colour is a palette name drawn through the variables below, per theme. */
+
+.board {
+	/* The palette, per theme: Elanor's semantic colours (the senders' six are theme-aware hues). No semantic text colour
+	   is orange: the data-viz palette's is (the same in both themes). */
+	--canvas-ink: var(--semantic-color-text-primary);
+	--canvas-gray: var(--semantic-color-text-secondary);
+	--canvas-red: var(--semantic-color-text-message-sender-2);
+	--canvas-orange: var(--semantic-color-background-fill-data-viz-200);
+	--canvas-yellow: var(--semantic-color-text-message-sender-6);
+	--canvas-green: var(--semantic-color-text-message-sender-3);
+	--canvas-blue: var(--semantic-color-text-message-sender-1);
+	--canvas-violet: var(--semantic-color-text-message-sender-4);
+
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-block-size: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+/* The bar: one row, scrolling sideways where the view is narrower than it. */
+.bar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.group {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	flex: none;
+	border: 0;
+	margin: 0;
+	padding: 0;
+}
+
+.divider {
+	flex: none;
+	align-self: stretch;
+	inline-size: 1px;
+	margin-block: var(--semantic-dimension-space-gap-x-small);
+	background: var(--semantic-color-border-secondary);
+}
+
+.spacer {
+	flex: 1;
+}
+
+.swatch {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	padding: 0;
+	border: 2px solid var(--semantic-color-background-surface);
+	border-radius: 50%;
+	outline: 1px solid var(--semantic-color-border-secondary);
+	cursor: pointer;
+}
+
+.swatch[aria-pressed="true"] {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+/* A width's sample, the size of an Elanor icon. */
+.sample {
+	inline-size: 20px;
+	block-size: 20px;
+}
+
+/* Who is here: a chip per person or agent, in their colour. */
+.who {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	flex: none;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.who li,
+.chip {
+	padding: 0 var(--semantic-dimension-space-gap-x-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	color: var(--semantic-color-background-canvas);
+	font-size: var(--semantic-font-size-small, 0.75rem);
+	line-height: 1.6;
+	white-space: nowrap;
+}
+
+.who li:has(.chip) {
+	padding: 0;
+}
+
+.chip {
+	border: 0;
+	cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 1px;
+}
+
+/* The board: a tinted dot grid that pans and zooms with it (`--canvas-grid-*`, set by the view from its camera). */
+.paper {
+	position: relative;
+	flex: 1;
+	min-block-size: 0;
+	overflow: hidden;
+	background-color: var(--semantic-color-background-canvas);
+	background-image:
+		radial-gradient(circle, var(--semantic-color-border-secondary) 1px, transparent 1.5px),
+		linear-gradient(
+			var(--semantic-color-background-fill-ghost-neutral),
+			var(--semantic-color-background-fill-ghost-neutral)
+		);
+	background-size:
+		var(--canvas-grid-size, 24px) var(--canvas-grid-size, 24px),
+		100% 100%;
+	background-position:
+		var(--canvas-grid-x, 0) var(--canvas-grid-y, 0),
+		0 0;
+}
+
+.surface {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+	cursor: crosshair;
+}
+
+/* The pointer: what a press does with the tool picked. */
+.surface[data-cursor="text"] {
+	cursor: text;
+}
+
+.surface[data-cursor="grab"] {
+	cursor: grab;
+}
+
+.surface[data-cursor="grabbing"] {
+	cursor: grabbing;
+}
+
+.surface[data-cursor="default"] {
+	cursor: default;
+}
+
+.text {
+	font-family: var(--semantic-font-family-ui);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* Another's cursor: a dot in their colour, their name beside it. */
+.cursor {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	pointer-events: none;
+	transform: translate(-4px, -4px);
+	transition:
+		left 80ms linear,
+		top 80ms linear;
+}
+
+.dot {
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.name {
+	padding: 0 var(--semantic-dimension-space-gap-x-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: currentColor;
+	font-size: var(--semantic-font-size-small, 0.75rem);
+	line-height: 1.6;
+	white-space: nowrap;
+}
+
+.name > span {
+	color: var(--semantic-color-background-canvas);
+}
+
+/* A text being written: a field over the board, growing with its words. */
+.editor {
+	position: absolute;
+	pointer-events: auto;
+}
+
+.field {
+	field-sizing: content;
+	min-inline-size: 2ch;
+	padding: 0;
+	border: 0;
+	outline: 1px dashed var(--semantic-color-focus-ring);
+	background: transparent;
+	font-family: var(--semantic-font-family-ui);
+	line-height: 1.25;
+	resize: none;
+	overflow: hidden;
+	white-space: pre-wrap;
+}
+
+.note {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline: 0;
+	margin: 0;
+	text-align: center;
+	color: var(--semantic-color-text-secondary);
+	pointer-events: none;
+}
+
+.status {
+	position: absolute;
+	inset-inline: var(--semantic-dimension-space-gap-small);
+	inset-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+/* Send to the agent: a note under the bar's button. */
+.sendPopup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: min(22rem, calc(100vw - 2 * var(--semantic-dimension-space-gap-large)));
+	padding: var(--semantic-dimension-space-gap-small);
+}
+
+.sendActions {
+	display: flex;
+	justify-content: flex-end;
+}
+
+/* A person's board sent, in the transcript: the board's chip and what was sent over the note. */
+.sent {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.sentFrom {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.sentWhat {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

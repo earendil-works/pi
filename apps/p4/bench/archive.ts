@@ -7,7 +7,7 @@
 // member sees it: its opening (to the first page: its seeks read and judged) and a change reaching it (one more session
 // archived: until the list shows it first), and the heap the open list holds (after full collections, its source's
 // rows: every visible archived session); and Pi's archive list, the coding rail's, as the same member sees it: its
-// opening and the same change reaching it. Run from apps/p4 with Node 26, through heavy.sh bench:
+// opening and the same change reaching it. Run from apps/p4 with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/archive.ts
 
 import { mock } from "node:test";

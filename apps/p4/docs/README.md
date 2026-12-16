@@ -7,8 +7,8 @@ the agent's runtime). A plugin runs as facets on three hosts: the server (`serve
 plugins' contracts (`plugins.md` §1). A plugin is a folder of
 a repository, named by its one `plugin("<name>")` call (the built-ins `pi.<plugin>`); a repository is one plugin or the
 folders its `package.json` lists in `chord.plugins` (`plugins.md` §1, "Layouts"). The things layer
-(`src/things`, in the base) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a thing; the
-World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
+(`src/things`, in the base) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a
+thing; the World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
 
 **How we work** ([process.md](process.md)): small commits on main, seen running first in a Pi served from your own
 checkout whose agent edits it ([developing.md](developing.md)). Chord and Durable change only with Mario's yes, the API
@@ -34,9 +34,11 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   and what a make hands over", "I want to test my kind's server side"; a setting, one thing in Pi, events or a later
   change only when you need them. Its tests: `testing.md` "A kind's tests".
 - **target-api:** §3, §4, §24; §5 for its view, §14 for lists. Changing stored data: the next task.
-- **Source:** notes, the model kind: `plugins/notes/contract.ts` (`NotesKind`), `store.ts` (`NotesStore`),
-  `server.ts` (a paged list per caller `notesList`, a page read now `pageOf`); tested in `test/server.test.ts`, its
-  plans in `test/plans.test.ts` (the `notes.ofNotebook` rows). The smallest
+- **Source:** the model kind is Markdown documents (`pi.markdown-documents`, which took over notes):
+  `plugins/markdown-documents/contract.ts` (`DocumentKind`, its text's members), `server.ts` (`thingServer` with the
+  text, `Text.start` in `making`); tested in `test/server.test.ts`. A store with a table and a named query read live:
+  `plugins/html-widgets/store.ts` (`WidgetsStore`), `server.ts` (`newestOf`), its plans in `test/plans.test.ts`. The
+  smallest
   kind with data: `plugins/sessions/defaults.ts`. A kind with tools and no view: `plugins/tools/`. A kind with a
   Settings part and no view: `plugins/prompt/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
@@ -74,10 +76,10 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
   tool"; for hooks "I want a gate on my kind's tool". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
-- **Source:** an acting kind's tools: `plugins/notes/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
-  `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone: `plugins/prompt/worker.ts`;
-  files read through the request's environment: `plugins/prompt/project-context.ts`; `plugins/harness/compose.ts`,
-  `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
+- **Source:** an acting kind's tools: `plugins/markdown-documents/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
+  `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone:
+  `plugins/prompt/worker.ts`; files read through the request's environment: `plugins/prompt/project-context.ts`;
+  `plugins/harness/compose.ts`, `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
 - **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.
 - **Skip:** `testing.md` "The page, stand-ins" and "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
 
@@ -96,18 +98,18 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### A view or other page UI
 - **Docs:** core, `page.md`; about 51k.
 - **Recipes:** "I want a view for my kind, and its piece of the address", "I want it right on a phone and a desktop",
-  "I want my screen's title and buttons in the window's title bar", "I want a sheet that Back closes", "I want the
+  "I want a control in the window's title bar", "I want a sheet that Back closes", "I want the
   built-in Settings and Share", "I want texts in the reader's language", "I want to test my page components fast".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
-- **Source:** `plugins/notes/notes-view.tsx`, `src/things/thing-page.ts`, `src/api/v1/web/held.ts`,
+- **Source:** `plugins/markdown-documents/document-view.tsx`, `src/things/thing-page.ts`, `src/api/v1/web/held.ts`,
   `src/things/lists-page.ts`, `plugins/coding/rail-sections.tsx` (a list) (`page.md` "Reference code").
 - **Chord:** `packages/chord/docs/shared-holds/design.md`; `packages/chord/src/react/`.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### An app
 - **Docs:** core, `page.md`, `apps.md`; about 60k.
-- **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded", "I want my screen's title
-  and buttons in the window's title bar"; "I want a settings screen per
+- **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded", "I want a control in the
+  window's title bar"; "I want a settings screen per
   level in my app", "I want an app for home" or "I want a header item or a side pane in a session" only when you
   build that; for the coding app's extension points "I want my plugin's settings on a place's Settings face", "I want my
   workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my own
@@ -117,6 +119,13 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Source:** `plugins/coding/web.tsx` (global, its own registries), `coding-app.tsx`, `app-frame.tsx`,
   `app-route.ts`, `rail-model.ts`, `settings-route.tsx` (`apps.md` "Reference code").
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
+
+### A plugin in its own repository (outside p4's checkout, shared on npm)
+- **Docs:** `writing-plugins.md` (about 3k), then the row above for what the plugin does; core where it sends you.
+- **Recipes:** "I want the smallest plugin: a counter" (the starter `p4 plugin new` writes, renamed).
+- **Source:** `docs/recipes/rc-counter/`; `config/` (the tsconfig and Biome bases); `src/api/v1/testing-register.ts`
+  (the tests' hook); `examples/hello` (the scaffold's output, `npm run examples:write`).
+- **Skip:** `things.md`, `base.md`, `sessions.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions
 - **Docs:** this README to "Lookup", `process.md`, `developing.md`, `names.md`; `plugins.md` §1; `testing.md`
@@ -168,15 +177,27 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `data.md` | 4.9k | changing stored data: versions, migrations, the test that opens the old store |
 | `testing.md` | 14k | tests |
 | `performance.md` | 4.9k | benches, profiles, counters, the worker budget, cost rules |
+| `install.md` | 3.5k | installing Pi Roam from a terminal (planned): the pieces on dl, the manifest, the install folder |
 | `things.md` | 8.3k | the things layer |
 | `base.md` | 9.1k | server, workers, runner, command, apply, the API, the test harness |
 | `harness.md` | 12k | the agent's worker side |
 | `sessions.md` | 12k | sessions and the transcript |
 | `page.md` | 14k | the web facet; Elanor and Max's specs ("The look") |
-| `apps.md` | 8.4k | apps, the frame, settings, the switcher |
+| `apps.md` | 8.4k | apps, the frame, settings, switching apps |
 | `recipes.md` | 44k | task-first checked code, by heading |
+| `writing-plugins.md` | 3.1k | a plugin in its own repository: make, check, test, configure, share |
 | `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 97k | why the things layer is as it is, by item number |
+| `radius-sharing.md` | 6.7k | sharing a Pi through Radius: links at its Radius address, Radius accounts, the access report |
+| `pi-roam.md` | 1.5k | what Pi and Pi Roam are, for agents in every Pi: the overview the docs tools start with |
+
+**Docs agents read.** A Pi's agents read the shipped docs through the docs plugin's tools as `pi:<topic>` (the list is
+`SHIPPED_DOCS` in `src/shipped-docs.ts`): `pi-roam.md`, `writing-plugins.md`, `plugins.md`, `recipes.md` (with `recipes/`), `names.md`,
+`testing.md`, `data.md`, `harness.md`, `page.md`, `apps.md`, and by section `things.md`, `sessions.md`,
+`target-api.md`. They ship in p4's package and must stand alone: a link between them names another shipped doc
+(`[plugins.md](plugins.md)`, read as `pi:plugins`) or a recipe's file; a link to any other doc of this folder is its
+repository address (`https://github.com/earendil-works/pi/blob/main/apps/p4/docs/process.md`).
+`test/shipped-docs.test.ts` holds both on the packed files.
 
 ### The code
 
@@ -184,7 +205,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | --- | --- |
 | `src/` | the base (a restart changes it): `bin.ts` (the command), `server.ts`, `worker.ts`, `app.ts`, `web/` |
 | `src/api/v1/` | the API plugins import |
-| `plugins/` | the built-in plugins, one repository (`plugins/package.json`: `"chord": { "plugins": ["*"] }`, no `package.json` per plugin), one line each in `../README.md`; `notes` is the model kind |
+| `plugins/` | the built-in plugins, one repository (`plugins/package.json`: `"chord": { "plugins": ["*"] }`, no `package.json` per plugin), one line each in `../README.md`; `markdown-documents` is the model kind (it took over notes) |
 | `test/`, `bench/` | the base's tests, its harness, benches; a plugin's tests are in its `test/` |
 
 ### Chord: what to read for which question

@@ -1,7 +1,9 @@
 // The sessions plugin's tests' server: the shared sessions server (`test/sessions-server.ts`) on this plugin's own server
 // facet, loaded as a module of its files (a case may reach into them), with the agent thing's store (`AgentStore`).
 
-import type { Context, P4Principal, PluginFacet, Reference } from "@earendil-works/p4/v1";
+import { type Context, defineFacet, type P4Principal, type PluginFacet, type Reference } from "@earendil-works/p4/v1";
+import { ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
+import { standInConfig } from "@earendil-works/p4/v1/testing";
 import { type SessionsServer as Shared, sessionsServer as shared } from "../../../test/sessions-server.ts";
 import type { Recording } from "../../../test/things/world.ts";
 import sessionsFacet from "../server.ts";
@@ -21,6 +23,26 @@ export {
 
 /** The sessions plugin's name. */
 export const SESSIONS = "pi.sessions";
+
+/** The store tests' base: no catalog origin to ping and no runner, so the start pass waits. */
+export function storeBase(currentWorker: ServerRuntime["currentWorker"]): PluginFacet<P4Principal> {
+	return {
+		name: "pi.server",
+		facet: defineFacet((facet) => {
+			facet.serve(ServerRuntime, {
+				// Only the fields the things layer and sessions read on a store host.
+				compose: () =>
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						modelCatalogOrigin: null,
+						currentWorker,
+					}) as ServerRuntime,
+			});
+			facet.serve(WorkerRunners, { compose: () => undefined });
+		}),
+	};
+}
 
 /** A sessions server with the agent thing's store. */
 export type SessionsServer = Shared & { readonly store: Reference<typeof AgentStore> };

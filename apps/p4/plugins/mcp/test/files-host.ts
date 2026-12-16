@@ -13,13 +13,17 @@ import { ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { thisDevicePrograms } from "../../../test/this-device.ts";
 import { FileServers } from "../file-servers.ts";
+import { McpFilesKind } from "../files-kind.ts";
+
+/** The MCP files thing the agents hold. */
+const FILES = ids.thing("files", McpFilesKind);
 
 const location: Location = { machine: ids.thing("this-device", MachineV1), folder: ids.folder(process.argv[2]!) };
 const programs = await thisDevicePrograms(context);
 const files = new FileServers();
 files.attach({ env: ({ folder }: Location) => programs.env(folder, context) } as unknown as OpenHarness);
 files.attachStarter(() => programs.starter);
-files.want({ machineFile: true, projectFile: false });
+files.want({ thing: FILES, switches: { machineFile: true, projectFile: false }, signIns: {} });
 files.sync({ [conversationKey(ROOT_CONVERSATION_ID)]: location });
 await files.ready(context);
 const told = () => {

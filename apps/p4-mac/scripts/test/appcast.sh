@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/appcast.sh (ERNDL-1384): the channel's next appcast and deltas, with the Sparkle tools of PiKit's resolved
-# package (the version scripts/sparkle.env pins), a throwaway EdDSA key, apps holding Sparkle (lib.sh) in HFS+ DMGs as
+# package (the version scripts/pins/pins.env pins), a throwaway EdDSA key, apps holding Sparkle (lib.sh) in HFS+ DMGs as
 # dmg.sh makes them, and a stand-in of dl (scripts/test/stand-in-dl.py) on which each test publishes what the script
 # made, as publish.sh does. A channel's first build gets a signed feed of one item; a later one a delta from each of
 # the seven newest builds, and the feed keeps the newest seven. Each refused: an old build changed on the channel; a
@@ -56,7 +56,7 @@ dmg() {
 	rm -f "$dmg"
 	# hdiutil create fails now and then on CI's runner ("Resource busy"): tried again, its last answer said.
 	for attempt in 1 2 3 4 5; do
-		said="$(hdiutil create -volname Pi -srcfolder "$stage" -fs HFS+ -format ULMO "$dmg" 2>&1)" && break
+		said="$(hdiutil create -volname Pi -srcfolder "$stage" -fs HFS+ -format ULFO "$dmg" 2>&1)" && break
 		[ "$attempt" != 5 ] || fail "hdiutil create: $said"
 		rm -f "$dmg"
 		sleep 2
@@ -126,7 +126,7 @@ test_the_channels_first_build_gets_a_feed_of_one_signed_item() {
 	stand_in_channel
 	build 0
 	before="$(ls "$HOME/Library/Caches/Sparkle_generate_appcast" 2>/dev/null || true)"
-	expect_success appcast 0 | grep -qF "has no feed yet: the channel's first build" || fail "not a first build"
+	expect_success_saying "has no feed yet: the channel's first build" appcast 0
 	[ "$(cat "$scratch/out-0/upload")" = "$(printf 'Pi-%s.dmg\nappcast.xml' "$(version 0)")" ] || fail "upload list"
 	publish "$scratch/out-0"
 	[ "$(listed | cut -f1-3)" = "$(printf 'item\t%s\t%sPi-%s.dmg' "$(version 0)" "${feed%/*}/files/" "$(version 0)")" ] ||

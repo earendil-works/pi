@@ -1,10 +1,10 @@
-// p4's typed ids (target §2, "Typed ids"): every id, key, registry name, time, path and view id as a brand (Chord's
-// `Brand`, a type-only name: the same JSON, check and fingerprint as the plain schema), each a type and a schema
-// constant of one name. Each brand's values are made in one place (named on each), with its one cast; everything read
-// back comes typed through these schemas. A thing of one kind is `IdOf<typeof Kind>` (the things layer's `kind.ts`).
-// The base declares them, as its principals and the page's address hold them; `/v1` exports this module's names.
+// p4's typed ids (target §2, "Typed ids"), each a brand: type-only, the same JSON, check and fingerprint as the plain
+// schema. Each brand's values are made in one place (named on each), with its one cast; everything read back comes
+// typed through these schemas. The base declares them, as its principals and the page's address hold them.
 
 import { type Brand, int, str } from "@earendil-works/chord";
+import { checkValue } from "./check-value.ts";
+import { FULL_PATH_PATTERN, normalPath, PLACED_PATH_PATTERN } from "./full-paths.ts";
 
 /** A workspace's id. Made by the things layer's make (a workspace's line) and the page's address parser. */
 export type WorkspaceId = Brand<string, "workspace">;
@@ -62,17 +62,17 @@ export type KindName = Brand<string, "kind">;
 export const KindName = str<KindName>();
 
 /**
- * A plugin's name as it declares it (`plugin("pi.notes")`), the part of every name it declares before the short name:
- * what stored rows name a plugin by (a source, a manager) and what kinds, offers and plugin titles are grouped by. Made
- * by `plugin(...)` and, from a declared name, by the things layer's `pluginOfName`.
+ * A plugin's name as it declares it (`plugin("pi.markdown-documents")`), the part of every name it declares before the
+ * short name: what stored rows name a plugin by (a source, a manager) and what kinds, offers and plugin titles are
+ * grouped by. Made by `plugin(...)` and, from a declared name, by the things layer's `pluginOfName`.
  */
 export type PluginName = Brand<string, "plugin">;
 export const PluginName = str<PluginName>();
 
 /**
  * Chord's name of a plugin: its folder's path inside its root (`notes`, `acme-suite/polls`), never stored. Made where
- * Chord's plugins component hands the base its plugins: the discovery's rows, the marks, a report's failures, a worker's
- * report, a registry row's contributor.
+ * Chord's plugins component hands the base its plugins: the discovery's rows, the marks, a report's failures, a
+ * worker's report, a registry row's contributor.
  */
 export type PluginPath = Brand<string, "pluginPath">;
 export const PluginPath = str<PluginPath>();
@@ -102,9 +102,42 @@ export function epochPlus(at: EpochMs, ms: number): EpochMs {
 /** No time: a time column's value while nothing happened yet (0, before every real time; never `NULL`). */
 export const NO_TIME = 0 as EpochMs;
 
-/** A full folder path on a machine (POSIX: starting with `/`), checked by its schema at the wire. */
+/**
+ * A placed folder: a full path on a machine as the machine spells it (`/home/anna`, `C:\Users\anna`), its links
+ * resolved, its case and Unicode form the disk's. Minted only by `placedFolder` (`/v1/server`, through the machine's
+ * environment), so every stored or answered folder is one and two of them name one folder exactly when they are `===`.
+ * Its schema checks the joined spelling (`PLACED_PATH_PATTERN`) at the wire: a tripwire for a path that skipped the
+ * machine. A request takes a `TypedPath`.
+ */
 export type FolderPath = Brand<string, "folder">;
-export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: "^/" });
+export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: PLACED_PATH_PATTERN });
+
+/**
+ * A full path as a person, an agent or a program typed it (POSIX's `/…`, Windows' `C:\…`, `c:/…/`, a share's), in a
+ * request: the server places it on its machine (`placedFolder`) before it stores or answers it.
+ */
+export const TypedPath = str({ min: 1, max: 4096, pattern: FULL_PATH_PATTERN });
+
+/** A full path as typed (see `TypedPath`). */
+export type TypedPath = string;
+
+/**
+ * The placed spelling of a machine's own full path `real` (a realpath it answered), joined and checked against
+ * `FolderPath`'s schema (its length too: a short link can name a long folder), or why it is none. The one cast to the
+ * brand: `placedFolder` (`/v1/server`) mints through it, and the base's home (`src/server.ts`).
+ */
+export function mintedFolder(
+	real: string,
+): { readonly ok: true; readonly value: FolderPath } | { readonly ok: false; readonly why: string } {
+	const joined = normalPath(real);
+	if (joined === undefined) return { ok: false, why: `${real} is no full path` };
+	const wrong = checkValue(FolderPath, joined);
+	// The machine's spelling, joined, checked against the brand's own schema.
+	return wrong === undefined ? { ok: true, value: joined as FolderPath } : { ok: false, why: `${joined}: ${wrong}` };
+}
+
+/** A stored column of placed folders: no pattern (a column takes none: `FolderPath`'s is checked at the wire). */
+export const FolderColumn = str<FolderPath>();
 
 /** A sign-in's id: made only by the sign-in plugin's `issue`, read off a token by its parse (`signInOf`). */
 export type SignInId = Brand<string, "signIn">;
@@ -116,9 +149,9 @@ export const WorkspacePath = str<WorkspacePath>();
 
 /**
  * A view's or an app's id, as a pattern: a plugin name and a short name (`<plugin>.<short>`, made by `plugin(...).view`
- * and `.app`), dot-separated kebab-case parts each starting with a letter, at most 256 characters. They appear in addresses as they are: in
- * `?view=` and `?app=`, and inside a path segment (they hold no `/` or `~`). The one rule the page's `VIEW_ID` and
- * `DefaultApp.setApp` check.
+ * and `.app`), dot-separated kebab-case parts each starting with a letter, at most 256 characters. They appear in
+ * addresses as they are: in `?view=` and `?app=`, and inside a path segment (they hold no `/` or `~`). The one rule the
+ * page's `VIEW_ID` and `DefaultApp.setApp` check.
  */
 export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$";
 
@@ -126,5 +159,14 @@ export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-
 export type ViewId = Brand<string, "view">;
 export const ViewId = str<ViewId>({ pattern: VIEW_ID_PATTERN });
 
-/** Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }` holds the root workspace. */
+/**
+ * A modal route's id (target §21, "Modal routes"): a view id's characters (`VIEW_ID_PATTERN`), a brand of its own, so
+ * it goes nowhere a view's or an app's id goes. Made by `plugin(...).modalRoute` and the page's address parser.
+ */
+export type ModalRouteId = Brand<string, "modal-route">;
+
+/**
+ * Pi, whatever its id, for `Workspace`, `SelectionList` and `ThingsList` (`Workspace { workspace: PI_WORKSPACE }` holds
+ * the root workspace); never in a thing's params, whose workspace a kind reads as an id.
+ */
 export const PI_WORKSPACE = "" as WorkspaceId;

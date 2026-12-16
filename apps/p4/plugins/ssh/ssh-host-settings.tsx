@@ -1,18 +1,13 @@
-// The SSH host's Settings part, for Edit: a status line (Ready, or Unavailable with the last problem) with Test
-// connection, then three sections. Connection: Host, Port, User, saved through `setAddress` once something changed (a
-// new host or port first passes the host-key check, whose Trust saves the keys with it).
-// Sign-in: how the host is signed in to (Pi's key with its public key, a pasted key's type and fingerprint, "Password
-// saved", this machine's setup), and Replace: a new sign-in, staged, saved through `setSignIn`. Host key: the trusted
-// keys' fingerprints, and Check again. Of tests that overlap, only the one started last shows. Read only (shown from
-// above): the status line, the address, the sign-in and the host key as words, nothing to press. A person below Editor
-// (Use only) sees none of it: all of it is Edit's. Then, for everyone, what other plugins add to every machine's
-// Settings (`MachineSettingsExtras`). One column, desktop and phone alike.
+// The SSH host's Settings part, for Edit. One column, desktop and phone alike.
+// Shown from above it is read only: words, nothing to press. A person with Use only sees none of it. A new host or port
+// first passes the host-key check, whose Trust saves the keys with it. Of tests that overlap, only the one started
+// last shows.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import type { Context } from "@earendil-works/p4/v1";
 import {
 	type Access,
 	ErrorLine,
-	type Held,
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
@@ -53,14 +48,7 @@ export function SshHostSettings({ workspace, thing, readOnly, held }: ThingSetti
 			{!editable ? null : readOnly ? (
 				<ReadHost address={address} edit={edit} signIn={signIn} thing={thing} workspace={workspace} />
 			) : (
-				<HostSettings
-					address={address}
-					edit={edit}
-					held={held}
-					signIn={signIn}
-					thing={thing}
-					workspace={workspace}
-				/>
+				<HostSettings address={address} edit={edit} signIn={signIn} thing={thing} workspace={workspace} />
 			)}
 			<MachineSettingsExtras machine={thing} readOnly={readOnly} workspace={workspace} />
 		</>
@@ -75,14 +63,12 @@ export function SshHostSettings({ workspace, thing, readOnly, held }: ThingSetti
 function HostSettings({
 	workspace,
 	thing,
-	held,
 	edit,
 	address,
 	signIn,
 }: {
 	readonly workspace: ThingSettingsProps<typeof SshHost>["workspace"];
 	readonly thing: ThingSettingsProps<typeof SshHost>["thing"];
-	readonly held: Held<typeof SshHost.contract>;
 	readonly edit: Editing;
 	readonly address: SshAddress;
 	readonly signIn: SignInView;
@@ -90,12 +76,21 @@ function HostSettings({
 	const { t } = useMessages(messages);
 	const drafting = useHeld(SshDraft, { workspace, machine: thing }, DRAFT);
 	const draft = drafting.kind === "ready" ? drafting.held : undefined;
-	// One per act, so each says its own: a test, saving the Connection, saving or staging a sign-in.
-	const testing = useAction(held);
-	const saving = useAction(held);
-	const signing = useAction(held);
-	// One act at a time: each stages the sign-in being replaced, or saves what another tests.
-	const busy = testing.pending || saving.pending || signing.pending;
+	// One per act, so each says its own: a test (the draft's calls: one out keeps the draft held), saving the
+	// Connection, saving or staging a sign-in.
+	const testing = useAction(draft);
+	// The fields' own check, automatic: an action of its own (`overlap`), so a press (Trust, Test) is never busy behind
+	// it; the newest test's ticket decides what shows.
+	const checking = useAction(draft);
+	const saving = useAction(edit);
+	const signing = useAction(edit);
+	// One act at a time: each stages the sign-in being replaced, or saves what another tests. A press may overtake the
+	// automatic check (`pressing`), nothing else may.
+	const pressing = testing.pending || saving.pending || signing.pending;
+	const busy = pressing || checking.pending;
+	// Which test started last, a press's or the fields' own check: only its refusal shows, so an older one's never
+	// masks or outlives it.
+	const [latest, setLatest] = useState<"press" | "check">("press");
 	const saved = useMemo(() => draftOf(address), [address]);
 	// The address as edited; none: the host's own, as another editor changes it too.
 	const [edited, setEdited] = useState<AddressDraft | undefined>(undefined);
@@ -141,30 +136,35 @@ function HostSettings({
 	 * Tests the address typed with `keys` (none: the host's own while its host and port stay): the host key only
 	 * (`hostKey`), or the whole connection, with the sign-in being replaced, else the saved one where it may go.
 	 */
-	const test = (keys: readonly string[], scope: "hostKey" | "connection") =>
-		testing.run(async (ctx) => {
-			if (draft === undefined || checked === undefined) return;
-			const ticket = ++newest.current;
-			setCurrent(undefined);
-			const prepared =
-				scope === "connection" && replacing !== undefined && signInComplete(replacing)
-					? await readySignIn(replacing, draft.plain, ctx)
-					: undefined;
-			// Overtaken (a newer test, a change, a cancel) while its sign-in was staged: never sent, nothing of it kept.
-			if (ticket !== newest.current) return;
-			if (prepared !== undefined) setReplacing(prepared.draft);
-			// The saved sign-in only at its own destination: never at a new host or port, nor a saved secret with new keys.
-			const savedHere = !moved && !(keys.length > 0 && secret);
-			const choice = scope === "hostKey" ? undefined : (prepared?.choice ?? (savedHere ? SAVED_SIGN_IN : undefined));
-			const args: TestArgs = {
-				address: checked,
-				hostKeys: [...keys],
-				...(choice === undefined ? {} : { signIn: choice }),
-				...(prepared?.install === undefined ? {} : { install: prepared.install }),
-			};
-			const started = await draft.plain.test(args, ctx);
-			if (ticket !== newest.current) return;
-			setCurrent(prepared === undefined ? { run: started } : { run: started, signIn: prepared.choice });
+	const testCall = (keys: readonly string[], scope: "hostKey" | "connection") => async (ctx: Context) => {
+		if (draft === undefined || checked === undefined) return;
+		const ticket = ++newest.current;
+		setCurrent(undefined);
+		const prepared =
+			scope === "connection" && replacing !== undefined && signInComplete(replacing)
+				? await readySignIn(replacing, draft.plain, ctx)
+				: undefined;
+		// Overtaken (a newer test, a change, a cancel) while its sign-in was staged: never sent, nothing of it kept.
+		if (ticket !== newest.current) return;
+		if (prepared !== undefined) setReplacing(prepared.draft);
+		// The saved sign-in only at its own destination: never at a new host or port, nor a saved secret with new keys.
+		const savedHere = !moved && !(keys.length > 0 && secret);
+		const choice = scope === "hostKey" ? undefined : (prepared?.choice ?? (savedHere ? SAVED_SIGN_IN : undefined));
+		const args: TestArgs = {
+			address: checked,
+			hostKeys: [...keys],
+			...(choice === undefined ? {} : { signIn: choice }),
+			...(prepared?.install === undefined ? {} : { install: prepared.install }),
+		};
+		const started = await draft.plain.test(args, ctx);
+		if (ticket !== newest.current) return;
+		setCurrent(prepared === undefined ? { run: started } : { run: started, signIn: prepared.choice });
+	};
+	/** Runs test `call` on a press (`testing`): the newest test started, so its outcome is the one shown. */
+	const pressTest = (call: (ctx: Context) => Promise<void>) =>
+		testing.run((ctx) => {
+			setLatest("press");
+			return call(ctx);
 		});
 	const saveAddress = () =>
 		saving.run(async (ctx) => {
@@ -205,25 +205,28 @@ function HostSettings({
 				<StatusLines edit={edit} />
 				<TestButton
 					disabled={checked === undefined || busy || draft === undefined}
-					onTest={() => test(trusted, "connection")}
-					testing={testing.pending}
+					onTest={() => pressTest(testCall(trusted, "connection"))}
+					testing={testing.pending || checking.pending}
 				/>
 				<DraftLine drafting={drafting} />
 				{shown === undefined ? null : (
 					<TestPanel
-						disabled={busy}
-						onTrust={(keys) => {
-							setTrusted(keys);
-							// A saved secret doesn't go along to a new key: the sign-in comes again with it.
-							if (secret && replacing === undefined) setReplacing(freshSignIn(signIn.kind));
-							test(keys, "connection");
-						}}
+						disabled={pressing}
+						onTrust={(keys) =>
+							pressTest(async (ctx) => {
+								// Only a Trust that runs marks the keys trusted (a press while another is out is busy).
+								setTrusted(keys);
+								// A saved secret doesn't go along to a new key: the sign-in comes again with it.
+								if (secret && replacing === undefined) setReplacing(freshSignIn(signIn.kind));
+								await testCall(keys, "connection")(ctx);
+							})
+						}
 						machine={thing}
 						run={shown}
 						workspace={workspace}
 					/>
 				)}
-				<ErrorLine text={testing.error} />
+				<ErrorLine text={latest === "check" ? checking.error : testing.error} />
 			</Stack>
 			<Connection
 				canSave={
@@ -244,7 +247,10 @@ function HostSettings({
 					// Once per address: leaving Port for a button after Host checked it starts no second check.
 					if (!moved || trusted.length > 0 || busy || settled.current === checked) return;
 					settled.current = checked;
-					test([], "hostKey");
+					void checking.overlap((ctx) => {
+						setLatest("check");
+						return testCall([], "hostKey")(ctx);
+					});
 				}}
 				secretAgain={needsSecret && !secretReady}
 				typed={typed}
@@ -268,7 +274,7 @@ function HostSettings({
 						data-ssh-check-again
 						disabled={busy || draft === undefined || checked === undefined}
 						hierarchy="tertiary"
-						onClick={() => test([], "hostKey")}
+						onClick={() => pressTest(testCall([], "hostKey"))}
 					>
 						{t("checkAgain")}
 					</Button>
@@ -308,7 +314,9 @@ function TestButton({
 	);
 }
 
-/** The Connection section: the address fields as typed, a line when the sign-in must come again, Save and its refusal. */
+/**
+ * The Connection section: the address fields as typed, a line when the sign-in must come again, Save and its refusal.
+ */
 function Connection({
 	typed,
 	secretAgain,

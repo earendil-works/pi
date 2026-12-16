@@ -1,24 +1,17 @@
-// The coding tools' cards' words (Max's Ticker spec, "Label"; target §18, "Tool cards"): each call's verb in the past
-// tense and what it acted on ("Ran npm test", "Searched rg theme.css", "Read build.mjs", "Wrote build.mjs", "Edited
-// build.mjs": a file by its name, a settled script's by the path its tool's summary kept), in the present while it runs
-// ("Running npm test", a command's first line only); its step's description (a failure's first line, a command's reason
-// when its exit code doesn't say it, else a command's last output line, a read's lines, a file's path; a file tool's
-// known failure in its words: "No such file: server/secrets.json"); a failed command's word ("exit 1", "timed out",
-// "aborted"; a script's command's from the error code mode keeps of it); a run's summary per tool ("Ran 2 commands");
-// and what the steps' details show (`command-detail.tsx`, `file-details.tsx`): a command's errors, a write's content in
-// its file's language (a read's output too), an edit's changes (Durable's diff once done, else the replacements asked
-// for, read as Durable reads them) in its file's, a failure's error. The cards are joined in `coding-cards.tsx`.
+// The coding tools' cards' words (Max's Ticker spec, "Label"; target §18, "Tool cards").
+// A settled script's call names its file by the path its tool's summary kept. An edit's changes are Durable's diff once
+// done, else the replacements asked for, read as Durable reads them.
 
-import type { MessageData } from "@earendil-works/p4/v1";
+import { lastName, type MessageData } from "@earendil-works/p4/v1";
 import { codeLanguage } from "@earendil-works/p4/v1/web";
 import type { CallStatus, CardCall, Label, StepCode, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import type { DiffForm } from "./diff-lines.tsx";
 import { messages } from "./messages.ts";
 
-/** A coding tool's card's words, description, failure, input and its output's language. */
+/** A coding tool's card's words, description, failure, file, input and its output's language. */
 export type CodingWords = Pick<
 	ToolCard,
-	"describe" | "running" | "description" | "failure" | "summary" | "input" | "outputLanguage"
+	"describe" | "running" | "description" | "failure" | "file" | "summary" | "input" | "outputLanguage"
 >;
 
 /** Whether a call failed: an error, or cut by a restart. */
@@ -32,7 +25,7 @@ export function callFailed(status: CallStatus): boolean {
  * or how it ended ("exit 1", "timed out", "aborted"). Its step is its terminal block (`command-detail.tsx`).
  */
 export const bashWords: CodingWords = {
-	describe: (call) => ({ label: commandLabel(commandOf(call), "cardRan", "cardSearched") }),
+	describe: (call) => commandLabel(commandOf(call), "cardRan", "cardSearched"),
 	running: (call) => commandLabel(firstLine(commandOf(call)) ?? "", "cardRunning", "cardSearching"),
 	// A failure's reason or first line says what went wrong; a success's last line is its result.
 	description: (call) =>
@@ -75,32 +68,41 @@ export function commandErrors(call: ToolCall): string | undefined {
 }
 
 /**
- * read's words: "Read" the file's name; described by the lines it read, else by its path; no input; its output in the
- * file's language.
+ * read's words: "Read" the file's name; described by the lines it read, else by its path; its file the one it read; no
+ * input; its output in the file's language.
  */
 export const readWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(readPath(call), "read", "cardRead") }),
+	describe: (call) => fileLabel(readPath(call), "read", "cardRead"),
 	running: (call) => fileLabel(readPath(call), "read", "cardReading"),
 	description: (call) => fileFailure(call, readPath(call)) ?? readRangeOf(call) ?? readPath(call),
+	file: readPath,
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
 	outputLanguage: (call) => fileLanguage(readPath(call)),
 };
 
-/** write's words: "Wrote" the file's name, described by its path. Its step shows its content (`file-details.tsx`). */
+/**
+ * write's words: "Wrote" the file's name, described by its path, its file the one it wrote. Its step shows its content
+ * (`file-details.tsx`).
+ */
 export const writeWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(targetOf(call), "edit", "cardWrote") }),
+	describe: (call) => fileLabel(targetOf(call), "edit", "cardWrote"),
 	running: (call) => fileLabel(targetOf(call), "edit", "cardWriting"),
 	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
+	file: targetOf,
 	summary: (count) => ({ message: messages.message("wroteFiles", count), count }),
 };
 
-/** edit's words: "Edited" the file's name, described by its path. Its step shows its changes (`file-details.tsx`). */
+/**
+ * edit's words: "Edited" the file's name, described by its path, its file the one it edited. Its step shows its changes
+ * (`file-details.tsx`).
+ */
 export const editWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(targetOf(call), "edit", "cardEdited") }),
+	describe: (call) => fileLabel(targetOf(call), "edit", "cardEdited"),
 	running: (call) => fileLabel(targetOf(call), "edit", "cardEditing"),
 	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
+	file: targetOf,
 	summary: (count) => ({ message: messages.message("editedFiles", count), count }),
 };
 
@@ -203,7 +205,7 @@ function fileLabel(
 	kind: Label["kind"],
 	verb: "cardRead" | "cardReading" | "cardWrote" | "cardWriting" | "cardEdited" | "cardEditing",
 ): Label {
-	const name = path?.split("/").findLast((part) => part !== "");
+	const name = path === undefined ? undefined : lastName(path) || undefined;
 	return { kind, verb: messages.message(verb), ...(name === undefined ? {} : { object: name }) };
 }
 

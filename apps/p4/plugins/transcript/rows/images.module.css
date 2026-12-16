@@ -1,0 +1,6 @@
+/* A message's or a result's pictures (images.tsx): the grid. */
+
+.grid {
+	-webkit-user-select: none;
+	user-select: none;
+}

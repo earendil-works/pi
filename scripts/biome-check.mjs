@@ -1,21 +1,47 @@
 // Runs `biome check --error-on-warnings` for the biome.json in the current directory.
 // Native Biome has no Android (Termux) binary. There, fall back to Biome's
 // Node WASM bindings, which check one file at a time.
-// Usage: node scripts/biome-check.mjs [--write]
+// With --changed, only the files changed against origin/main (their merge base, uncommitted and untracked files
+// included) under the current directory: a run over every file costs ~20 CPU-seconds, a changed file milliseconds.
+// Usage: node scripts/biome-check.mjs [--write] [--changed]
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { matchesGlob, posix } from "node:path";
+import { matchesGlob } from "node:path";
 import { MemoryFileSystem, main, Workspace } from "@biomejs/wasm-nodejs";
 
+// Past this many changed files one run over everything is as cheap, and the command line stays short.
+const MAX_CHANGED = 500;
 const write = process.argv.includes("--write");
+const changed = process.argv.includes("--changed") ? changedFiles() : undefined;
+if (changed?.length === 0) process.exit(0);
+
+/**
+ * The files changed against origin/main under the current directory, relative to it; undefined (check everything)
+ * without an origin/main or past MAX_CHANGED files, where one run over everything is as cheap and the command line
+ * stays short.
+ */
+function changedFiles() {
+	const git = (...args) => {
+		const result = spawnSync("git", args, { encoding: "utf8" });
+		return result.status === 0 ? result.stdout.split("\n").filter(Boolean) : undefined;
+	};
+	const [base] = git("merge-base", "origin/main", "HEAD") ?? [];
+	if (base === undefined) return undefined;
+	const files = new Set([
+		...(git("diff", "--name-only", "--relative", "--diff-filter=d", base) ?? []),
+		...(git("ls-files", "--others", "--exclude-standard") ?? []),
+	]);
+	return files.size > MAX_CHANGED ? undefined : [...files];
+}
 
 // Same platform table as @biomejs/biome/bin/biome.
 const hasNativeBinary = ["win32", "darwin", "linux"].includes(process.platform) && ["x64", "arm64"].includes(process.arch);
 
 if (hasNativeBinary) {
 	const biomeBin = createRequire(import.meta.url).resolve("@biomejs/biome/bin/biome");
-	const args = ["check", "--error-on-warnings", ...(write ? ["--write"] : []), "."];
+	const paths = changed === undefined ? ["."] : ["--no-errors-on-unmatched", "--files-ignore-unknown=true", ...changed];
+	const args = ["check", "--error-on-warnings", ...(write ? ["--write"] : []), ...paths];
 	const result = spawnSync(process.execPath, [biomeBin, ...args], { stdio: "inherit" });
 	if (result.error) throw result.error;
 	process.exit(result.status ?? 1);
@@ -42,17 +68,12 @@ const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclud
 			}
 		}
 		return included;
-	});
+	})
+	.filter((path) => changed === undefined || changed.includes(path));
 
-// The WASM workspace cannot read the disk. GritQL plugins referenced by
-// biome.json must be preloaded into its in-memory file system, keyed by the
-// configured path relative to the project ("./a.grit" becomes "a.grit").
+// The WASM workspace cannot read the disk: each file's text is handed to it.
 main();
-const fileSystem = new MemoryFileSystem();
-for (const plugin of configuration.plugins ?? []) {
-	fileSystem.insert(posix.normalize(plugin), readFileSync(plugin));
-}
-const workspace = Workspace.withFileSystem(fileSystem);
+const workspace = Workspace.withFileSystem(new MemoryFileSystem());
 const { projectKey } = workspace.openProject({ path: process.cwd(), openUninitialized: true });
 workspace.updateSettings({ projectKey, configuration, workspaceDirectory: "./" });
 

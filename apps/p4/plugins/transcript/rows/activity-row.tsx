@@ -1,14 +1,9 @@
-// A run of the agent's work between two texts as one line (p3's activity wheel, on Elanor's Ticker): while the agent
-// works, each step rolls in as it happens, the newest facing the reader in the present tense ("Running npm test") and
-// breathing, a failed one negative, the newest thought below the line (`Ticker.Detail`); once the run is over the line
-// rolls to its summary in the past tense ("Read 3 files, ran 2 commands · 6 steps") and turns quiet. The run's time and
-// a chevron end the line; pressed, it shows the run in the steps view (`steps-view.tsx`). The words are the tool
-// cards' (`ToolCards`): the transcript knows no tool by name. It rolls only for what this element saw happen (`live`):
-// a conversation opened again mounts its lines at their newest item. It re-renders when a step comes or a call's status
-// changes, never for a call's output or a streamed token: a streaming thought and a streaming call's words are
-// components of their own over the streaming answer. A thought that arrives while the reader watches is written in
-// letter by letter (`WrittenIn`, the Text reveal spec); one there before shows at once. A line waiting for its run's
-// first step shows itself to `WaitingLines`, for an answer that takes its place (`in-place.ts`).
+// A run of the agent's work between two texts as one line (an activity wheel, on Elanor's Ticker).
+// The words are the tool cards' (`ToolCards`): the transcript knows no tool by name. It rolls only for what this
+// element saw happen (`live`): a conversation opened again mounts its lines at their newest item. It re-renders when a
+// step comes or a call's status changes, never for a call's output or a streamed token: a streaming thought and a
+// streaming call's words are components of their own. The braille comet starting a running line is a stand-in until
+// the design's own sign of a working agent.
 
 import { Ticker } from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId, TableItem } from "@earendil-works/p4/v1";
@@ -21,7 +16,6 @@ import {
 	useMessageText,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import {
 	memo,
 	type ReactElement,
@@ -52,6 +46,8 @@ import { useRunShown } from "../steps-shown.ts";
 import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "../streaming-steps.ts";
 import { useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
+import styles from "./rows.module.css";
+import { WorkingMarkView } from "./working-mark.tsx";
 
 /** No steps: the run's line before anything of it is committed. */
 export const NO_STEPS: readonly Step[] = [];
@@ -154,21 +150,21 @@ export function ActivityRow(props: {
 	return (
 		<Ticker.Root ref={root} active={going} live={watched}>
 			<Ticker.Line
+				className={styles.line}
 				data-transcript-activity=""
 				render={
 					press === undefined
 						? undefined
 						: (line, { value }) => (
-								<button
-									{...line}
-									{...PANE_OPENS}
-									type="button"
-									aria-expanded={open}
-									onClick={() => press(value)}
-								/>
+								<button {...line} type="button" aria-expanded={open} onClick={() => press(value)} />
 							)
 				}
 			>
+				{going ? (
+					<span className={styles.working} data-transcript-working="">
+						<WorkingMarkView working />
+					</span>
+				) : null}
 				<Ticker.Viewport>{items}</Ticker.Viewport>
 				<Ticker.End aria-hidden>
 					<RunTime from={startOf(steps, streaming)} to={going ? undefined : endOf(steps, streaming)} />

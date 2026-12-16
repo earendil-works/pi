@@ -1,5 +1,5 @@
 // Which tool calls ended while a transcript watched (`arrivals.ts`): a script's call seen running and then ending (its
-// slot's summary) is told once, with its last details and its script's turn's author; one ending in the same moment as
+// slot's summary) is told once, with its last details; one ending in the same moment as
 // its script is told from the script's result (its details the last seen); a running script's call first seen ended,
 // or only in its result (its argument from the cut text), is told too, but not one already ended when the script was
 // first seen (a reload); a call over when the transcript came and one that ended with an error are never told; a
@@ -7,7 +7,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SessionId } from "@earendil-works/p4/v1";
-import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { Arrivals } from "../arrivals.ts";
 import type { ArrivedCall } from "../contract.web.ts";
@@ -16,7 +15,6 @@ import type { CallRef } from "../rows.ts";
 
 const SESSION = "s1" as SessionId;
 const OPEN = "pi__things__workspace__open";
-const ANNA: InputAuthor = { kind: "person", person: "p1" as never, name: "Anna" };
 
 /** Arrivals following `OPEN`, and what they told. */
 function arrivals() {
@@ -26,7 +24,7 @@ function arrivals() {
 		(tool) => tool === OPEN,
 		(call) => told.push(call),
 	);
-	a.refs(new Map([["s1", { turn: ANNA, args: { code: "x" } } as unknown as CallRef]]));
+	a.refs(new Map([["s1", { args: { code: "x" } } as unknown as CallRef]]));
 	return { a, told };
 }
 
@@ -63,14 +61,14 @@ const result = (toolCallId: string, toolName: string, details?: object, isError 
 const DETAILS = { thing: "t1", workspace: "w1", to: { person: "p1", name: "Anna" } };
 
 describe("arrivals", () => {
-	it("tells a script's call seen running once, when its summary comes, with its details and turn", () => {
+	it("tells a script's call seen running once, when its summary comes, with its details", () => {
 		const { a, told } = arrivals();
 		a.items([]);
 		a.live(script(), nested({}));
 		assert.deepEqual(told, []);
 		a.live(script(), nested({ status: "done", details: DETAILS, summary: { isError: false } }));
 		a.live(script(), nested({ status: "done", details: DETAILS, summary: { isError: false } }));
-		assert.deepEqual(told, [{ name: OPEN, session: SESSION, args: { thing: "t1" }, details: DETAILS, turn: ANNA }]);
+		assert.deepEqual(told, [{ name: OPEN, session: SESSION, args: { thing: "t1" }, details: DETAILS }]);
 	});
 
 	it("tells a call seen running with details with them when its ended slot has none (Durable clears progress)", () => {
@@ -154,7 +152,7 @@ describe("arrivals", () => {
 		a.live(new Map([["s1", { callId: "s1", name: OPEN, status: "done" } as LiveSlot]]), new Map());
 		assert.deepEqual(told, []);
 		a.items([result("s1", OPEN, DETAILS)]);
-		assert.deepEqual(told, [{ name: OPEN, session: SESSION, args: { code: "x" }, details: DETAILS, turn: ANNA }]);
+		assert.deepEqual(told, [{ name: OPEN, session: SESSION, args: { code: "x" }, details: DETAILS }]);
 	});
 
 	it("tells a running script's calls first seen ended, or only in its result; never those ended before it was seen", () => {

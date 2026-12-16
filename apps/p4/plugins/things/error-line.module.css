@@ -8,4 +8,6 @@
 	color: var(--semantic-color-text-negative);
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
 }

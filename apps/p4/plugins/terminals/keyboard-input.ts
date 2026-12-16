@@ -1,11 +1,9 @@
-// A terminal's keyboard: a hidden field (a textarea) that takes keys and text. Keys that type nothing (Enter, arrows,
-// Ctrl+C) are encoded from `keydown`. Text is taken from what changes in the field, not from `keydown`: on Android
-// every key of an on-screen keyboard arrives as keyCode 229 ("Unidentified"), and the keyboard composes words in the
-// field, corrects them and deletes from them. Gboard types "teh" (sent as typed), then corrects it to "the ": the field
-// goes from "teh" to "the ", which sends two Backspaces and "he " (`typedChange`). The field keeps what was typed since
-// the last key that moved the terminal's cursor some other way (Enter, arrows, a paste), so the keyboard's idea of the
-// text matches the field's. A field kept empty by cancelling every insertion would not: the keyboard would delete and
-// correct text the field never had, which changes nothing and sends nothing.
+// A terminal's keyboard: a hidden textarea that takes keys and text.
+// Text is taken from what changes in the field, not from `keydown`: on Android every key of an on-screen keyboard
+// arrives as keyCode 229, and the keyboard composes, corrects and deletes in the field (Gboard correcting "teh" to
+// "the " sends two Backspaces and "he "). The field keeps what was typed since the last key that moved the cursor some
+// other way (Enter, arrows, a paste), so the keyboard's idea of the text matches the field's; in a field kept empty the
+// keyboard would delete and correct text the field never had, which sends nothing.
 
 import type { KeyInput } from "./ghostty.ts";
 import { type StickyModifiers, stickyKey, typedChange } from "./typed-change.ts";
@@ -18,6 +16,8 @@ export type KeyboardSink = {
 	readonly send: (bytes: Uint8Array) => void;
 	/** The key row's modifiers for this key; asking takes them (they apply once). */
 	readonly modifiers: () => StickyModifiers;
+	/** Whether a command takes `event` from the field (`useCommandTakes`): the field then leaves it to the dispatcher. */
+	readonly takes: (event: KeyboardEvent) => boolean;
 };
 
 /** A long line in the field starts over once nothing is composed, so the field stays small. */
@@ -146,6 +146,9 @@ export class KeyboardInput {
 		const ctrl = event.ctrlKey || sticky.ctrl;
 		// Plain characters arrive as text input, which also covers on-screen keyboards and input methods.
 		if (!named && !ctrl && !alt) return;
+		// A key a command takes (Cmd+K's Ctrl+Shift+K, a key the person bound to the terminal's own commands) is the
+		// dispatcher's: left alone, it runs the command, and the program never sees it.
+		if (this.#sink.takes(event)) return;
 		const bytes = this.#sink.encodeKey({
 			code: event.code,
 			key: event.key,

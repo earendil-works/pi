@@ -12,7 +12,7 @@ import WebKit
 		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/elsewhere"}"#) })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
-		#expect(await redeem(Self.link(pi), on: Self.origin(pi), in: page) == .kept("signed-in"))
+		#expect(await PageSignIn.redeem(Self.link(pi), on: Self.origin(pi), in: page) == .kept("signed-in"))
 		#expect(try await Self.kept(in: page) == "signed-in")
 		let post = try #require(pi.requests.first { $0.hasPrefix("POST ") })
 		#expect(post.hasPrefix("POST /_p4/sign-in/owner/ "))
@@ -30,7 +30,7 @@ import WebKit
 			})
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
-		#expect(await redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
+		#expect(await PageSignIn.redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
 		#expect(pi.requests.filter { $0.hasPrefix("POST ") }.count == 1)
 		#expect(elsewhere.requests.isEmpty, "the redirect's target got: \(elsewhere.requests)")
 		#expect(try await Self.kept(in: page) == nil)
@@ -41,7 +41,7 @@ import WebKit
 			Self.p4 { _ in "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
-		#expect(await redeem(Self.link(pi), on: Self.origin(pi), in: page) == .refused)
+		#expect(await PageSignIn.redeem(Self.link(pi), on: Self.origin(pi), in: page) == .refused)
 	}
 
 	@Test(arguments: [#"{"open":"/"}"#, #"{"token":"","open":"/"}"#, #"{"token":1}"#, "signed in", "null"])
@@ -49,7 +49,7 @@ import WebKit
 		let pi = try RecordingServer(Self.p4 { _ in Self.answer(body) })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
-		#expect(await redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
+		#expect(await PageSignIn.redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
 		#expect(try await Self.kept(in: page) == nil)
 	}
 
@@ -57,7 +57,7 @@ import WebKit
 		let pi = try RecordingServer(Self.p4 { _ in Self.answer("null") })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
-		#expect(await checkKeptSignIn(on: Self.origin(pi), in: page) == .none)
+		#expect(await PageSignIn.checkKept(on: Self.origin(pi), in: page) == .none)
 		#expect(pi.requests.count == 1, "the document's load only: \(pi.requests)")
 	}
 
@@ -73,7 +73,7 @@ import WebKit
 			defer { pi.close() }
 			let page = try await Self.signInDocument(of: pi)
 			_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
-			#expect(await checkKeptSignIn(on: Self.origin(pi), in: page) == found, "\(status)")
+			#expect(await PageSignIn.checkKept(on: Self.origin(pi), in: page) == found, "\(status)")
 			let asked = try #require(pi.requests.last, "\(status)")
 			#expect(asked.hasPrefix("GET /_p4/signed-in "), "\(status)")
 			#expect(Self.header("authorization", of: asked) == "Bearer kept-token", "\(status)")
@@ -90,8 +90,8 @@ import WebKit
 		for try await _ in page.load(Self.origin(pi).appending(path: "other")) {}
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
 		let asked = pi.requests.count
-		#expect(await checkKeptSignIn(on: Self.origin(pi), in: page) == .failed)
-		#expect(await redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
+		#expect(await PageSignIn.checkKept(on: Self.origin(pi), in: page) == .failed)
+		#expect(await PageSignIn.redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
 		#expect(pi.requests.count == asked, "\(pi.requests)")
 		#expect(try await Self.kept(in: page) == "kept-token")
 	}
@@ -115,7 +115,7 @@ import WebKit
 		defer { newerKept.signal() }
 		let page = try await Self.signInDocument(of: pi)
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
-		let check = Task { await checkKeptSignIn(on: Self.origin(pi), in: page) }
+		let check = Task { await PageSignIn.checkKept(on: Self.origin(pi), in: page) }
 		try await until("the check asked") {
 			pi.requests.contains { $0.hasPrefix("GET /_p4/signed-in ") && Self.header("authorization", of: $0) != nil }
 		}
@@ -134,20 +134,20 @@ import WebKit
 			})
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
-		#expect(await checkSignIn("good-token", on: Self.origin(pi), in: page) == .valid("good-token"))
-		#expect(await checkSignIn("revoked-token", on: Self.origin(pi), in: page) == .refused("revoked-token"))
+		#expect(await PageSignIn.check("good-token", on: Self.origin(pi), in: page) == .valid("good-token"))
+		#expect(await PageSignIn.check("revoked-token", on: Self.origin(pi), in: page) == .refused("revoked-token"))
 		#expect(try await Self.kept(in: page) == nil, "checked, not kept")
-		#expect(await keep("good-token", over: nil, on: Self.origin(pi), in: page) == .kept)
+		#expect(await PageSignIn.keep("good-token", over: nil, on: Self.origin(pi), in: page) == .kept)
 		#expect(try await Self.kept(in: page) == "good-token")
 		// Only over what the document held when read: another one there is not overwritten.
-		#expect(await keep("newer-token", over: "revoked-token", on: Self.origin(pi), in: page) == .other)
+		#expect(await PageSignIn.keep("newer-token", over: "revoked-token", on: Self.origin(pi), in: page) == .other)
 		#expect(try await Self.kept(in: page) == "good-token")
-		#expect(await keep("newer-token", over: "good-token", on: Self.origin(pi), in: page) == .kept)
+		#expect(await PageSignIn.keep("newer-token", over: "good-token", on: Self.origin(pi), in: page) == .kept)
 		#expect(try await Self.kept(in: page) == "newer-token")
 		// An empty one is one like any other, not none.
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', '')")
-		#expect(await keep("good-token", over: nil, on: Self.origin(pi), in: page) == .other)
-		#expect(await keep("good-token", over: "", on: Self.origin(pi), in: page) == .kept)
+		#expect(await PageSignIn.keep("good-token", over: nil, on: Self.origin(pi), in: page) == .other)
+		#expect(await PageSignIn.keep("good-token", over: "", on: Self.origin(pi), in: page) == .kept)
 	}
 
 	@Test func theStepsFailInAnotherOriginsSignInDocumentAskingNothing() async throws {
@@ -158,10 +158,10 @@ import WebKit
 		defer { other.close() }
 		let page = try await Self.signInDocument(of: other)
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
-		#expect(await checkKeptSignIn(on: Self.origin(pi), in: page) == .failed)
-		#expect(await redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
-		#expect(await keep("handed-token", over: "kept-token", on: Self.origin(pi), in: page) == .failed)
-		#expect(await checkSignIn("handed-token", on: Self.origin(pi), in: page) == .failed)
+		#expect(await PageSignIn.checkKept(on: Self.origin(pi), in: page) == .failed)
+		#expect(await PageSignIn.redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
+		#expect(await PageSignIn.keep("handed-token", over: "kept-token", on: Self.origin(pi), in: page) == .failed)
+		#expect(await PageSignIn.check("handed-token", on: Self.origin(pi), in: page) == .failed)
 		#expect(pi.requests.isEmpty && other.requests.count == 1, "\(pi.requests), \(other.requests)")
 		#expect(try await Self.kept(in: page) == "kept-token", "no other Pi's sign-in kept here")
 	}

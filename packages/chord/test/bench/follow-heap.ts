@@ -8,7 +8,7 @@
 // caches the first sources make are no source's). Each case runs in a process of its own, with `--no-flush-bytecode`
 // (V8's bytecode flushing frees megabytes mid-run and hides small growth: ERNDL-1289 decision 4) and no telemetry
 // recorder (D24); the heap is read after repeated collections.
-// Run by hand from packages/chord (not in CI), through heavy.sh for numbers that count (D79):
+// Run by hand from packages/chord (not in CI), pinned to otherwise idle CPUs (`taskset`) for numbers that count:
 //   node --conditions=source --experimental-strip-types test/bench/follow-heap.ts
 import { spawnSync } from "node:child_process";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";

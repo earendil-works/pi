@@ -1,17 +1,27 @@
-// Code drawn colored where it shows (target §18): `CodeText` draws code in its language, `CodeLines` draws lines with
-// colors a caller gathers (a diff's two sides) and tells which lines are on screen. Lines go in blocks of
-// `BLOCK_LINES`, inline spans in the caller's `<pre>` or `<code>` (which gives the font), so the text reads, selects
-// and copies as it is; an `IntersectionObserver` tells which blocks show (the first until it does), and only their lines
-// take the colors' spans (`code-colors.ts` says why). A block gets only its own lines' colors (none: one empty value),
-// so a block scrolled away keeps no colors of a window shown before, and draws again only once they change; a block
-// holding an end of the page's selection stays as it is until the selection moves, so scrolling never drops a
-// selection. Written with `createElement`: `/v1/web` loads as plain modules (Node strips types but runs no JSX).
+// Code drawn colored where it shows (`CodeText`, `CodeLines`, target §18), in blocks of `BLOCK_LINES`.
+// Lines are inline spans in the caller's `<pre>` or `<code>`, so the text reads, selects and copies as it is. Only the
+// blocks on screen take the colors' spans (`code-colors.ts` says why); a block scrolled away keeps none. A block
+// holding an end of the page's selection stays until the selection moves, so scrolling never drops a selection.
+// Written with `createElement`: `/v1/web` loads as plain modules (Node strips types but runs no JSX).
 
 import { HighlightedCode, type HighlightedLines } from "@earendil-works/elanor-react";
-import { createElement, Fragment, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+	createElement,
+	Fragment,
+	memo,
+	type ReactNode,
+	useEffect,
+	useEffectEvent,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { BLOCK_LINES, type CodeColors, type ShownLines, useLineColors } from "./code-colors.ts";
 
-/** What `CodeLines` draws: `lines` with `colors`, `onShown` told the lines on screen as they change. */
+/**
+ * What `CodeLines` draws: `lines` with `colors`, `onShown` told the lines on screen as they change (the latest one
+ * given, so an inline callback is fine).
+ */
 export type CodeLinesProps = {
 	readonly lines: readonly string[];
 	readonly colors: CodeColors;
@@ -36,6 +46,9 @@ export const CodeLines = memo(function CodeLines({ lines, colors, onShown, line 
 	const root = useRef<HTMLSpanElement>(null);
 	const blocks = Math.ceil(lines.length / BLOCK_LINES);
 	const held = useSelectedBlocks(root);
+	// The latest `onShown` at each report: a caller's inline callback, new at every render, keeps the observer (and the
+	// lines it told last), so telling it renders nothing that tells it again.
+	const tell = useEffectEvent((shown: ShownLines) => onShown(shown));
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another count of blocks is other blocks to watch.
 	useEffect(() => {
 		const element = root.current;
@@ -54,11 +67,11 @@ export const CodeLines = memo(function CodeLines({ lines, colors, onShown, line 
 			const to = (Math.max(...showing) + 1) * BLOCK_LINES;
 			if (told?.from === from && told.to === to) return;
 			told = { from, to };
-			onShown(told);
+			tell(told);
 		});
 		for (const block of element.children) observer.observe(block);
 		return () => observer.disconnect();
-	}, [blocks, onShown]);
+	}, [blocks]);
 	const parts: ReactNode[] = [];
 	for (let block = 0; block < blocks; block++) {
 		const from = block * BLOCK_LINES;

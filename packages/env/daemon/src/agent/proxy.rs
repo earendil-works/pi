@@ -13,11 +13,11 @@
 //!   response head Radius would refuse (a status outside 200–599, or a head too large for a control message), since
 //!   Radius closes the whole host socket for it.
 
-use super::http::{self, Body};
-use super::net::{self, Stream};
 use super::relay::{Channel, FRAME_BINARY, FRAME_END, Host, MAX_CONTROL_BYTES, Sockets};
 use super::visitors::Visit;
 use super::ws::{self, Socket, WsMessage};
+use crate::http1::{self, Body};
+use crate::net::{self, Stream};
 use serde_json::{Value, json};
 use std::io::{BufReader, Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpStream};
@@ -313,10 +313,10 @@ fn relay_http(
         });
     }
     let mut reader = BufReader::new(local);
-    let head = http::read_head(&mut reader).map_err(before)?;
+    let head = http1::read_head(&mut reader).map_err(before)?;
     let control = response_control(id, &head, target).ok_or(Failure::Unrelayable)?;
     host.send_text(control);
-    let mut body = Body::new(reader, http::framing(&request.method, &head));
+    let mut body = Body::new(reader, http1::framing(&request.method, &head));
     let mut buffer = vec![0u8; BODY_CHUNK];
     loop {
         let read = body.read(&mut buffer).map_err(|_| Failure::AfterResponse)?;
@@ -336,8 +336,8 @@ fn relay_http(
 
 /// The serialized `response` control message for the local server's `head`; `None` when Radius would refuse it and
 /// close the host socket with every channel: a status outside 200–599 (such as 101 or 999), or a message over
-/// MAX_CONTROL_BYTES (Radius allows 256 headers, as many as `http::read_head` reads).
-fn response_control(id: &str, head: &http::Head, target: &Target) -> Option<String> {
+/// MAX_CONTROL_BYTES (Radius allows 256 headers, as many as `http1::read_head` reads).
+fn response_control(id: &str, head: &http1::Head, target: &Target) -> Option<String> {
     if !(200..=599).contains(&head.status) {
         return None;
     }
@@ -465,7 +465,7 @@ fn open_pair(
     if !sockets.add_stream(&tcp) {
         return None;
     }
-    let protocol = http::header(&request.headers, "sec-websocket-protocol")
+    let protocol = http1::header(&request.headers, "sec-websocket-protocol")
         .and_then(|offered| {
             offered
                 .split(',')
@@ -517,7 +517,7 @@ fn connect_local(port: u16) -> std::io::Result<TcpStream> {
         SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
         SocketAddr::from((Ipv6Addr::LOCALHOST, port)),
     ];
-    net::connect_any(&addresses, LOCAL_TIMEOUT)
+    net::connect_any(&addresses, super::scaled(LOCAL_TIMEOUT))
 }
 
 /// The request's headers for the local server (see the module comment); `Host` and framing are added by the caller.
@@ -627,7 +627,15 @@ mod tests {
     fn passes_on_only_response_heads_radius_accepts() {
         let id = "0123abcd-4567-4890-abcd-ef0123456789";
         let response = |status: u16, headers: Vec<(String, String)>| {
-            response_control(id, &http::Head { status, headers }, &target())
+            response_control(
+                id,
+                &http1::Head {
+                    status,
+                    version: 1,
+                    headers,
+                },
+                &target(),
+            )
         };
         let control = response(
             302,

@@ -1,10 +1,9 @@
-// Pi's private `ssh-agent`, the one place a key Pi made is usable from (`SshAccess` feeds it from the vault over stdin;
-// connections ask it through `IdentityAgent`). It is tied to the server: started at the first need, its pid kept in
-// `<dataDir>/ssh/agent.pid`, so a server starting after a crash stops the agent the crashed one left (an agent alive
-// keeps signing), and stopped, awaited, with its object. Its socket's folder is derived from the data directory, so the
-// next server finds and replaces it; it lives in the temporary folder, not the data directory, because a Unix socket's
-// path is short (about 100 bytes, less on macOS), and goes when the agent exits. A key leaves it only confirmed: a
-// removal is checked against the agent's list, and one that can't be confirmed stops the agent, every key with it.
+// Pi's private `ssh-agent`, the one place a key Pi made is usable from.
+// It is tied to the server: its pid is kept in `<dataDir>/ssh/agent.pid`, so a server starting after a crash stops
+// the agent the crashed one left (an agent alive keeps signing). Its socket lives in the temporary folder, not the data
+// directory, because a Unix socket's path is short (about 100 bytes, less on macOS); the folder is derived from the
+// data directory, so the next server finds and replaces it. A key leaves it only confirmed: a removal is checked
+// against the agent's list, and one that can't be confirmed stops the agent, every key with it.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";

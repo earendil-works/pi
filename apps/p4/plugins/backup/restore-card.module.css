@@ -1,0 +1,5 @@
+/* The owner's restore card (`restore-card.tsx`): its actions at the right of its line. Elanor's tokens only. */
+
+.actions {
+	margin-inline-start: auto;
+}

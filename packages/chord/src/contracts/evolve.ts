@@ -105,7 +105,46 @@ interface MemberEditor<K extends Kind, V extends MembersShape, T extends TicksSh
 		schema: S,
 	): Editor<K, PutEvent<V, M, S>, T, C | [M, "event"]>;
 	removeEvent<M extends EventNames<V> & string>(member: M): Editor<K, DropEvent<V, M>, DropGiven<T, M>, C>;
+	/**
+	 * Adds a group of new members at once, each as `addState`, `addMethod` and `addEvent` would, in that order and typed
+	 * as they are: what a member group a kind spreads into a new declaration (a shared text's) is to an existing one.
+	 * Other properties of `members` are not read. A new member is given by naming it in a tick edit of the same version.
+	 */
+	addMembers<const A extends AddedMembers>(members: A): Editor<K, PutMembers<V, A>, T, C | AddedChanges<A>>;
 }
+
+/** A group of new members (`addMembers`): state members, methods and event members, by name. */
+type AddedMembers = {
+	readonly state?: { readonly [member: string]: Schema | Followed };
+	readonly methods?: { readonly [member: string]: Method };
+	readonly events?: { readonly [member: string]: Schema };
+};
+
+/** The names of side `S` of the added members `A`. */
+type AddedNames<A extends AddedMembers, S extends keyof AddedMembers> = keyof NonNullable<A[S]> & string;
+
+/** The members with the added members `A` put on each side. */
+type PutMembers<V extends MembersShape, A extends AddedMembers> = {
+	[S in keyof V | "events"]: S extends "state" | "methods"
+		? {
+				[M in keyof V[S] | AddedNames<A, S>]: M extends AddedNames<A, S>
+					? NonNullable<A[S]>[M]
+					: V[S][M & keyof V[S]];
+			}
+		: S extends "events"
+			? {
+					[M in keyof NonNullable<V["events"]> | AddedNames<A, "events">]: M extends AddedNames<A, "events">
+						? NonNullable<A["events"]>[M]
+						: NonNullable<V["events"]>[M & keyof NonNullable<V["events"]>];
+				}
+			: V[S & keyof V];
+};
+
+/** The changes the added members `A` make: each as its single add records them. */
+type AddedChanges<A extends AddedMembers> =
+	| { [M in AddedNames<A, "state">]: [M, "state"] }[AddedNames<A, "state">]
+	| { [M in AddedNames<A, "methods">]: [M, "args" | "result"] }[AddedNames<A, "methods">]
+	| { [M in AddedNames<A, "events">]: [M, "event"] }[AddedNames<A, "events">];
 
 /**
  * Edits of a remote contract: the member edits, its admission, and its ticks (D149). Tick edits compose in order;
@@ -439,6 +478,14 @@ class Draft {
 	removeEvent(member: string): object {
 		if (!this.#members.events.delete(member)) throw new Error(`${this.#path(member, "event")}: no such event member`);
 		return this.#ungiven(member);
+	}
+
+	addMembers(members: AddedMembers): object {
+		for (const [member, schema] of Object.entries(members.state ?? {})) this.addState(member, schema);
+		for (const [member, method] of Object.entries(members.methods ?? {}))
+			this.addMethod(member, method.args, method.result);
+		for (const [member, schema] of Object.entries(members.events ?? {})) this.addEvent(member, schema);
+		return this;
 	}
 
 	addTick(tick: string, declaration: unknown): object {

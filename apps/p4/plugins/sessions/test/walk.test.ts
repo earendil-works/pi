@@ -1,19 +1,19 @@
 // The end-to-end walk (ERNDL-1250 test 18, moved here from ERNDL-1252): a real p4 server with the built-in plugins
-// and the walk's test plugin (a model provider kind whose part gives a faux provider scripted with the notes tools'
-// turn); a session made in a workspace with a notebook and the provider there; a send to its agent starts its worker
+// and the walk's test plugin (a model provider kind whose part gives a faux provider scripted with the document tools'
+// turn); a session made in a workspace with a document and the provider there; a send to its agent starts its worker
 // (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code
-// mode on the notes kind's real tools, as the session's agent: Groceries gets Eggs, written by the session's agent
-// party. The session's agents are made Viewers of their session while the script waits between its two writes: the
-// notes kind's tools stay offered (they act through `getThing`: their list doesn't follow grants), and the second
-// write's call is refused with its fix (the first note kept, the script failing there). The run still answers:
-// demoting a session's own agents mid-run doesn't end its turn.
+// mode on the document kind's real tools, as the session's agent: Groceries' text becomes Eggs. The session's
+// agents are made Viewers of their session while the script waits between its two writes: the document kind's tools
+// stay offered (they act through `getThing`: their list doesn't follow grants), and the second write's call is refused
+// with its fix (the first write kept, the script failing there). The run still answers: demoting a session's own agents
+// mid-run doesn't end its turn.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, sessionOf, until, withTicks } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	ids,
@@ -56,7 +56,7 @@ describe("the end-to-end walk", () => {
 			);
 			const { thing: groceries } = await makeThing(
 				things,
-				NotesKind,
+				DocumentKind,
 				{ workspace: home, name: "Groceries", input: {}, by: BY },
 				ctx,
 			);
@@ -78,31 +78,29 @@ describe("the end-to-end walk", () => {
 			const agents = await ctx.get(AgentStore, {});
 			const [row] = (await agents.agents.ofSession.page({ session }, 1, ctx)).items;
 			// Named as a model provider: the agent thing's store takes it unchecked.
-			const named = ids.thing(provider, ModelProviderV1);
+			const named = ids.thing(provider, ModelProviderV2);
 			await agents.setModel(
 				{ agentThing: row!.agentThing, model: { provider: named, model: ids.model("m1"), thinking: "off" } },
 				ctx,
 			);
 			const walk = await ctx.get(Walk, { session });
 			const gate = await ctx.get(WalkGate, {});
-			const sent = walk.send({ text: "Add eggs and coffee to Groceries.", notebook: groceries }, ctx);
+			const sent = walk.send({ text: "Add eggs and coffee to Groceries.", document: groceries }, ctx);
 			await until(gate.entered, (entered) => entered, within("the script at the gate", ctx));
-			const before = await walk.notesTools(ctx);
+			const before = await walk.documentTools(ctx);
 			// The session's agents made Viewers of their session: Groceries, from above, read only to them (rule (c)).
 			await store.setRole(
 				{ workspace: session, party: { kind: "agent", session }, role: "viewer", source: BY, by: BY },
 				ctx,
 			);
-			// The notes kind's tools are the same: what the agents may do is the server's answer at each call.
-			const notesTools = [
-				"pi__notes__notes__add",
-				"pi__notes__notes__edit",
-				"pi__notes__notes__make",
-				"pi__notes__notes__order",
-				"pi__notes__notes__read",
-				"pi__notes__notes__remove",
+			// The document kind's tools are the same: what the agents may do is the server's answer at each call.
+			const documentTools = [
+				"pi__markdown_documents__document__edit",
+				"pi__markdown_documents__document__make",
+				"pi__markdown_documents__document__read",
+				"pi__markdown_documents__document__write",
 			];
-			assert.deepEqual([before, await walk.notesTools(ctx)], [notesTools, notesTools]);
+			assert.deepEqual([before, await walk.documentTools(ctx)], [documentTools, documentTools]);
 			await gate.open(ctx);
 			const { status, tool } = await sent;
 			// Demoting the session's own agents mid-run doesn't end the turn: the providers stay while the pair loads.
@@ -111,13 +109,16 @@ describe("the end-to-end walk", () => {
 				tool,
 				new RegExp(`you may read ${groceries} but not write it \\(ask a person for a role there\\)`),
 			);
-			assert.match(tool, /pi__notes__notes__add \(ok\), walk__wait \(ok\), pi__notes__notes__add \(error\)/);
-			// The notebook as its owner reads it (its order: newest first).
-			const notes = await t.host.root(
+			assert.match(
+				tool,
+				/pi__markdown_documents__document__write \(ok\), walk__wait \(ok\), pi__markdown_documents__document__write \(error\)/,
+			);
+			// The document as its owner reads it: the first write's text, the second refused.
+			const now = await t.host.root(
 				async (octx) => {
-					const ref = await octx.get(NotesKind.contract, { workspace: home, thing: groceries });
+					const ref = await octx.get(DocumentKind.contract, { workspace: home, thing: groceries });
 					try {
-						return (await withTicks(ref, "read")!.page({}, octx)).rows;
+						return await withTicks(ref, "read")!.readText({}, octx);
 					} finally {
 						ref.release();
 					}
@@ -125,10 +126,7 @@ describe("the end-to-end walk", () => {
 				ctx,
 				{ principal: await owner(t, ctx) },
 			);
-			assert.deepEqual(
-				notes.map(({ text, author }) => [text, author]),
-				[["Eggs", { kind: "agent", session }]],
-			);
+			assert.equal(now.markdown, "Eggs");
 		}, context);
 	});
 });

@@ -1,40 +1,49 @@
-// The MCP server kind on the server (`thingServer`): its object over the store (how it is reached, under Edit) and its
-// connection (`McpConnection`, shared by every holder: status and tools under Read, input schemas and `call` under
-// Use, `reconnect` under Edit), and its hooks. A make and `setTransport` store the transport: an address that parses;
-// a stdio one runs a program on This device, so a person must pass the machine rule there, in the place they make or
-// change it, as the session they start would (`checkMachine`): Use of This device. Server code may. `signIn` adopts the
-// caller's finished sign-in of the MCP server flow (`sign-in-flow.ts`) that `startSignIn` started for this server, and
-// keeps it (`McpSignIns`, the store's one writer, with Secrets); `signOut` drops it. `deleted` drops the stored data
-// (Secrets drops the thing's secrets); the connection ends with its last holder.
+// The MCP server kind on the server (`thingServer`): its object over the store, its connection and its hooks. A stdio
+// transport runs a program on This device, so making or changing one passes the machine rule there, as the session it
+// starts would (`checkMachine`): Use of This device (server code may), and its folder placed there (This device's
+// spelling is stored; a missing folder refuses). `setAlias` stores the alias, which names its tools only: the sign-in
+// stays the thing's. `signIn` adopts only the caller's finished sign-in that `startSignIn` started for this server. A
+// server kept from this Pi's or its administrator's mcp.json (`pi-file.ts`) takes no transport over the wire
+// (`keptField`): its file says it; its sign-in, alias and reconnect work as for any server. The connection is shared
+// by every holder and ends with its last holder. Device policy may restrict what its servers reach: a make's input is
+// prepared (its transport placed) once, judged, and handed to `making`.
 
-import {
-	type Caller,
-	type Ctx,
-	type FacetHost,
-	forbidden,
-	invalid,
-	type P4Principal,
-	type PersonId,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { callerOf, OneThing, Things, thingServer } from "@earendil-works/p4/v1/server";
+import { type Ctx, type FacetHost, forbidden, invalid, type P4Principal } from "@earendil-works/p4/v1";
+import { callerOf, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
-import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/environments";
 import { McpConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
-import { McpServerKind, type McpTransport } from "./contract.ts";
+import { McpServerKind } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { MCP_FLOW } from "./own.ts";
+import { placedTransport } from "./own.server.ts";
+import { MCP_FLOW, McpPrepared, personOf, runsOfTransport } from "./own.ts";
 import { McpSignIns } from "./sign-ins.ts";
 import { McpStore } from "./store.ts";
 
 /** Serves the MCP server kind on `host`. */
 export function serveMcpServer(host: FacetHost<P4Principal>): void {
 	thingServer(host, McpServerKind, {
+		// Device policy may restrict what its servers reach (`allow`, `deny`): a server's prepared input is its transport
+		// placed, which runs its URL or its program; the store recovers a thing's fact from its document.
+		policy: {
+			restrict: {
+				runs: {
+					prepared: McpPrepared,
+					prepare: async ({ transport, source }, { workspace, by }, ctx) => ({
+						transport: await placedTransport(transport, workspace, callerOf(by), ctx),
+						...(source === undefined ? {} : { source }),
+					}),
+					runsOf: ({ transport }) => runsOfTransport(transport),
+					recover: async (thing, ctx) => {
+						await (await ctx.get(McpStore, {})).recover({ server: thing }, ctx);
+					},
+				},
+			},
+		},
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(McpStore, {});
 			const signIns = self.get(McpSignIns, {});
+			const things = self.get(Things, {});
 			const connection = self.get(McpConnection, { server: thing });
 			const sources = self.registry(McpSignInSources);
 			// Pinned for this object: loaded before it goes live, kept while it lives.
@@ -48,6 +57,7 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 			};
 			return {
 				transport: () => self.derive([stored], ([value]) => value.transport),
+				alias: () => self.derive([stored], ([value]) => value.alias),
 				source: () =>
 					self.derive([stored, sources], ([{ source }, byName]) =>
 						source === "" ? null : { label: byName.get(source)?.label ?? messages.message("sourceGoneLabel") },
@@ -60,8 +70,19 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				instructions: () => connection.instructions,
 				setTransport: async ({ transport }, ctx) => {
 					await unsourced(ctx);
-					await checkTransport(transport, workspace, caller, ctx);
-					await signIns.setTransport({ server: thing, transport }, ctx);
+					// Kept from its first commit and never marked later: nothing marks it between this read and the write.
+					const kept = await things.keptOf({ thing }, ctx);
+					if (kept !== null) {
+						throw invalid("args", `mcp: ${thing}'s address is set in the ${kept.layer} layer's ${kept.file}`, {
+							message: messages.message("keptField", kept.file),
+						});
+					}
+					const placed = await placedTransport(transport, workspace, caller, ctx);
+					await signIns.setTransport({ server: thing, transport: placed, writer: { kind: "caller" } }, ctx);
+					return null;
+				},
+				setAlias: async ({ alias }, ctx) => {
+					await signIns.setAlias({ server: thing, alias }, ctx);
 					return null;
 				},
 				reconnect: (ctx) => connection.reconnect(ctx),
@@ -93,9 +114,11 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				call: (args, ctx) => connection.call(args, ctx),
 			};
 		},
-		making: async ({ thing, workspace, input, by }, ctx) => {
+		// Its input placed once before (`prepare`, or the keeper of this Pi's mcp.json), and judged by device policy.
+		making: async ({ thing, prepared, by }, ctx) => {
 			const signIns = await ctx.get(McpSignIns, {});
-			const { transport, source } = input;
+			// The kind says what its things run: every make of it is prepared.
+			const { transport, source } = prepared!;
 			if (source !== undefined) {
 				// Only the source's plugin makes one (its server code: `by` names it), at the source's address.
 				if (by.kind !== "plugin") {
@@ -106,41 +129,11 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				await signIns.makeWithSource({ server: thing, transport, source, by: by.plugin }, ctx);
 				return;
 			}
-			await checkTransport(transport, workspace, callerOf(by), ctx);
-			await signIns.setTransport({ server: thing, transport }, ctx);
+			// A new server's document, its transport in it: from Settings, or from this Pi's mcp.json.
+			await signIns.make({ server: thing, transport }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(McpSignIns, {})).deleted({ server: thing }, ctx);
 		},
-	});
-}
-
-/** The person `caller` is: Edit, which gives the sign-in, is people's (server code signs in nowhere). */
-function personOf(caller: Caller): PersonId {
-	if (caller.kind !== "person") throw invalid("args", "mcp: only a person signs in at an MCP server");
-	return caller.person;
-}
-
-/**
- * Refuses an HTTP `transport` whose address doesn't parse (the schema checks its shape only), and `caller` a stdio one
- * in `workspace` unless the machine rule lets them use This device there; server code always may.
- */
-async function checkTransport(
-	transport: McpTransport,
-	workspace: WorkspaceId,
-	caller: Caller,
-	ctx: Ctx<P4Principal>,
-): Promise<void> {
-	if (transport.kind === "http") {
-		if (URL.canParse(transport.url)) return;
-		throw invalid("args", "mcp: the server's address is no web address", { message: messages.message("missingUrl") });
-	}
-	if (caller.kind === "server") return;
-	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
-	const answer =
-		device === "" ? undefined : await machineAnswer(await ctx.get(Things, {}), workspace, device, caller, ctx);
-	if (machineAvailable(caller, answer)) return;
-	throw forbidden("mcp: a stdio server runs a program on This device, which the caller may not use here", {
-		message: messages.message("stdioNeedsDevice"),
 	});
 }

@@ -9,11 +9,19 @@ import type { AnyKind, KindName, WorkspaceKind } from "@earendil-works/p4/v1";
 import type { RegisteredKind } from "../../../../things/contract.server.ts";
 import type { OwnerHistories } from "../../../../things/interface.ts";
 import { servedOf } from "../../../../things/interface-accepts.ts";
+import { kindFactsOf } from "../../../../things/kind-facts.ts";
 import { type KindView, kindView, type WorkspaceKindView, workspaceKindView } from "../../../../things/kinds-view.ts";
 import { Pi } from "../../../../things/workspace.ts";
 
 /** No interface's owner installed (`kindView`'s `owners`). */
 const NO_OWNERS: OwnerHistories = new Map();
+
+/** The names of the workspace kinds holding workspaces among Pi and `workspaceKinds` (`RolePlaces`' `containers`). */
+export function containerKinds(workspaceKinds: readonly WorkspaceKind[]): ReadonlySet<KindName> {
+	return new Set(
+		[Pi, ...workspaceKinds].filter((Kind) => !workspaceKindView(Kind.info).leaf).map((Kind) => Kind.name),
+	);
+}
 
 /** What `ThingKindsView` answers for `kinds` and `workspaceKinds` (see the file's head). */
 export function kindsViewOf(
@@ -28,7 +36,11 @@ export function kindsViewOf(
 		kinds: Object.fromEntries(
 			kinds.map((Kind) => {
 				// `thingServer`'s registration, its current version the one bound.
-				const registered: RegisteredKind = { ...Kind.info, served: servedOf([Kind.info.versions.at(-1)!]) };
+				const registered: RegisteredKind = {
+					...Kind.info,
+					served: servedOf([Kind.info.versions.at(-1)!]),
+					policy: kindFactsOf(Kind.info, undefined),
+				};
 				return [Kind.name, kindView(registered, NO_OWNERS)];
 			}),
 		),

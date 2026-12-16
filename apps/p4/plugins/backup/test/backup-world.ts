@@ -1,15 +1,18 @@
 // The setup of the backup plugin's server tests (plugin tier): its server facet as production builds it, with the
 // plugins it reaches (the things plugin for the owner and the backup thing, the sessions plugin for the sessions there
 // are, the environments plugin for the machines), the owner, this device's machine id, Pi, the data directory and a
-// folder of the test's own; and the owner's calls on the backup thing.
+// folder of the test's own; the owner's calls on the backup thing; and a live reload of the plugin with fresh code.
 
-import { mkdtemp, rm } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	createHost,
 	type Host,
 	idOf,
 	type KindName,
@@ -67,7 +70,8 @@ export async function withBackup(
 		...more,
 	];
 	const t = await testPlugin(PLUGIN, { kind: "server", stubs }, context);
-	const folder = await mkdtemp(join(tmpdir(), "p4-backup-target-"));
+	// Real: a stored folder is the path its open placed (macOS's /var is /private/var).
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-target-")));
 	try {
 		const store = await thingsStore(t.host, context);
 		const { person, name } = await machineOwner(t, context);
@@ -190,4 +194,25 @@ export async function archive({ t, pi }: BackupWorld, session: SessionId): Promi
 export async function opened({ t }: BackupWorld, type: string, settings: unknown): Promise<Opened> {
 	const found = (await t.host.registry(BackupTargets, context)).value.get(type)!.value;
 	return found.open(settings, context);
+}
+
+/** The facets each host is loaded with, caught (by `catchLoads`) so a case can reload one plugin with new code. */
+export type CaughtLoads = (host: Host<P4Principal>) => readonly PluginFacet<P4Principal>[];
+
+/** Catches every host's `load` from now on, for `reloadBackup`. */
+export function catchLoads(t: TestContext): CaughtLoads {
+	// Every host's class: the one `createHost` makes.
+	const prototype = Object.getPrototypeOf(createHost<P4Principal>({ onError: () => {} })) as Host<P4Principal>;
+	const load = t.mock.method(prototype, "load");
+	return (host) => load.mock.calls.filter((call) => call.this === host).at(-1)!.arguments[0];
+}
+
+/** Reloads the world's backup plugin with fresh code (a new facet of it), as an apply does. */
+export async function reloadBackup(world: BackupWorld, caught: CaughtLoads): Promise<void> {
+	const fresh = await pluginFacet(builtInPlugin("backup"), "server", context);
+	const facets = caught(world.t.host).map((each) =>
+		each.name === world.t.plugin.name ? { ...each, facet: fresh.facet } : each,
+	);
+	const report = await world.t.host.reload(facets, context);
+	assert.deepEqual(report.failed, [], "the backup plugin reloaded");
 }

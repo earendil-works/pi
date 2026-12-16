@@ -14,7 +14,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { builtInPlugin, ids, pluginFacet, testPlugin, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
@@ -40,9 +40,9 @@ const LATER = {
 	),
 };
 
-/** Runs `test` on the environments plugin's server facet with the things and notes plugins. */
+/** Runs `test` on the environments plugin's server facet with the things and markdown documents plugins. */
 async function withHosts(test: (t: Awaited<ReturnType<typeof testPlugin>>, pi: WorkspaceId) => Promise<void>) {
-	const stubs = [await pluginFacet(builtInPlugin("notes"), "server", context), LATER];
+	const stubs = [await pluginFacet(builtInPlugin("markdown-documents"), "server", context), LATER];
 	const t = await testPlugin(ROOT, { kind: "server", stubs }, context);
 	try {
 		await test(t, await (await t.host.get(Things, {}, context)).pi({}, context));
@@ -73,13 +73,13 @@ describe("a machine's host", () => {
 		await withHosts(async (t, pi) => {
 			const things = await t.host.get(Things, {}, context);
 			const keep = (await t.host.registry(MachineConnections, context)).value;
-			const { thing: notebook } = await makeThing(
+			const { thing: document } = await makeThing(
 				things,
-				NotesKind,
-				{ workspace: pi, name: "Notes", input: {}, by: BY },
+				DocumentKind,
+				{ workspace: pi, name: "Plan", input: {}, by: BY },
 				context,
 			);
-			assert.equal(await reachMachine(things, keep, pi, notebook, context), undefined);
+			assert.equal(await reachMachine(things, keep, pi, document, context), undefined);
 			assert.equal(await reachMachine(things, keep, pi, ids.thing("no-such-thing"), context), undefined);
 		});
 	});

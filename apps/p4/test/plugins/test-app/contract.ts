@@ -11,10 +11,10 @@ export const TestAppApp = testAppPlugin.app("app");
 
 /** The app `p4-test-app.nested`, which `TestNested` workspaces open with. */
 export const TestNestedApp = testAppPlugin.app("nested");
-/** An app that decides whether the chrome shows (`frame: "app"`), not listed. */
+/** An app that decides whether the chrome shows (`chrome: "app"`), not listed. */
 export const TestKioskApp = testAppPlugin.app("kiosk");
-/** An app that places the chrome's items in the title bar itself (`frame: "own"`), as the coding app, not listed. */
-export const TestOwnApp = testAppPlugin.app("own");
+/** An app filling the title bar with its items, not listed. */
+export const TestFilledApp = testAppPlugin.app("filled");
 
 /** A kind whose workspaces open with the app `p4-test-app.app`: it and everything below draw in it. */
 export const TestApp = testAppPlugin.workspace("app", {

@@ -1,20 +1,34 @@
-// The page's history owner (`src/api/v1/web/page-history.ts`) on a recorded window (`RecordedWindow`): an idle
-// owner moves at once; a traversal holds the moves asked after it until it committed, then they are made in the order
-// asked; a replace asked during a traversal lands on the entry it goes to, after the replaces asked before it and ahead
-// of a waiting push, also behind a second traversal waiting; two pushes during a traversal are both made; the person's
+// The page's history owner (`src/api/v1/web/page-history.ts`) on a recorded window (`RecordedWindow`): an idle owner
+// moves at once; a traversal holds the moves asked after it until it committed, then they are made in the order asked;
+// a replace asked during a traversal lands on the entry it goes to, after the replaces asked before it and ahead of a
+// waiting push, also behind a second traversal waiting; two pushes during a traversal are both made; the person's
 // traversal drops every waiting move, a stack's push told it was not made; a stack's push is told it was made once its
 // operation ended, never earlier; a replace whose state reads nothing writes nothing; a write the browser refuses is
 // reported, its asker told it was not made, nothing thrown; a navigation lets what `onNavigate` registered leave the
-// sheets first, and is made as the step it answers (a push, or a replace of the stack's entry); one owner per window,
-// gone with it.
+// sheets first, and is made as the step it answers (a push, or a replace of the stack's entry); a way back (`backTo`,
+// the modal route's close) lets the sheets leave first, then traverses to the entry below where it is at the address
+// asked, so Forward comes back, else replaces in place, never off the site, decided on the entry the page is at when it
+// is made, nothing where it decides none; the owner never traverses to another document's entry (one from before a
+// reload): a way back and a replace repeating that entry replace in place, no load; a replace's address made from the
+// entry it is made on reads the entry a traversal on its way lands on, and its state is told that address; one owner
+// per window, gone with it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { RecordedWindow, turn } from "../src/api/v1/testing/page/recorded-window.ts";
-import { historyOf, PageHistory } from "../src/api/v1/web/page-history.ts";
+import { historyOf, PageHistory, type Replacement } from "../src/api/v1/web/page-history.ts";
+import { pageOf } from "../src/api/v1/web/route.ts";
 import { collected } from "./until.ts";
 
 const plain = () => ({});
+
+/** A replace to `url`, its state `{}`. */
+const to =
+	(url: string): Replacement =>
+	() => ({ url, state: {} });
+
+/** A way back to the page under the modal route at the entry it is made on, its state `{}`. */
+const toPage: Replacement = (here) => ({ url: pageOf(here), state: {} });
 
 /** Makes the window's next `pushState` or `replaceState` throw as a browser refusing it does (WebKit, 100 in 10 s). */
 function refusingOnce(window: RecordedWindow, call: "pushState" | "replaceState"): void {
@@ -43,7 +57,7 @@ describe("the page's history moves", () => {
 		const history = new PageHistory(window);
 		history.push("/b", plain);
 		assert.deepEqual(window.urls(), ["/a", "/b"], "pushed at once");
-		history.replace("/c", plain);
+		history.replace(to("/c"));
 		assert.deepEqual(window.urls(), ["/a", "/c"], "replaced at once");
 		assert.deepEqual(window.calls, ["pushState", "replaceState"]);
 	});
@@ -67,8 +81,8 @@ describe("the page's history moves", () => {
 			if (waiting) history.traverse("e1");
 			history.traverse("e0");
 			history.push("/b", plain);
-			history.replace("/a?v=1", plain);
-			history.replace("/a?v=2", plain);
+			history.replace(to("/a?v=1"));
+			history.replace(to("/a?v=2"));
 			for (let round = 0; round < 3; round++) await turn();
 			assert.equal(window.entries[0]!.url, "/a?v=2", waiting ? "waiting" : "on its way");
 			assert.deepEqual(window.urls(), ["/a?v=2", "/b"]);
@@ -92,7 +106,7 @@ describe("the page's history moves", () => {
 		let dropped = 0;
 		history.traverse("e1");
 		history.push("/me", plain);
-		history.replace("/home?v=1", plain);
+		history.replace(to("/home?v=1"));
 		history.pushStack(plain, {
 			made: () => undefined,
 			notMade: () => {
@@ -119,7 +133,7 @@ describe("the page's history moves", () => {
 	it("a replace whose state reads nothing to write writes nothing", () => {
 		const window = new RecordedWindow([{ url: "/a" }]);
 		const history = new PageHistory(window);
-		history.replace("/a?x", () => undefined);
+		history.replace(() => undefined);
 		assert.deepEqual(window.calls, [], "no write");
 	});
 
@@ -171,10 +185,31 @@ describe("no two entries in a row show one address", () => {
 		assert.deepEqual(window.urls(), ["/a", "/w/s?app=x", "/w/s?app=y"], "another query is another address");
 	});
 
+	// Page audit round 2 (base-web P6): `[A, A+stack]`, the stack closing, a navigation to A before the close landed was
+	// pushed on A once it landed: `[A, A]`, and the next Back showed A again.
+	it("a navigation asked during a traversal to where it lands renews that entry; one elsewhere is pushed", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }]);
+		const history = new PageHistory(window);
+		history.traverse("e0");
+		history.push("/a", () => ({ key: "new" }));
+		await turn();
+		// The stack's entry stays ahead, for Forward (the sheets pass it); no entry is pushed over A.
+		assert.deepEqual(
+			[window.urls(), window.index, window.calls],
+			[["/a", "/a"], 0, ["traverseTo e0", "replaceState"]],
+			"renewed in place, no entry pushed",
+		);
+		assert.deepEqual(window.entries[0]!.state, { key: "new" }, "the navigation's state: a new screen");
+		history.traverse("e0");
+		history.push("/b", plain);
+		await turn();
+		assert.deepEqual(window.urls(), ["/a", "/b"]);
+	});
+
 	it("a replace that repeats the entry below is made, then the page goes back to that entry", async () => {
 		const window = new RecordedWindow([{ url: "/w/s" }, { url: "/w/s/-/~side/files" }]);
 		const history = new PageHistory(window);
-		history.replace("/w/s", plain);
+		history.replace(to("/w/s"));
 		assert.deepEqual([window.url, window.index], ["/w/s", 1], "replaced at once");
 		await turn();
 		assert.deepEqual(
@@ -187,13 +222,110 @@ describe("no two entries in a row show one address", () => {
 	it("a replace keeping its address (a stack of sheets' entry over its base) or giving another one moves nothing more", async () => {
 		const window = new RecordedWindow([{ url: "/a" }, { url: "/a" }]);
 		const history = new PageHistory(window);
-		history.replace("/a", plain);
-		history.replace("/b", plain);
+		history.replace(to("/a"));
+		history.replace(to("/b"));
 		await turn();
 		assert.deepEqual(
 			[window.urls(), window.index, window.calls],
 			[["/a", "/b"], 1, ["replaceState", "replaceState"]],
 		);
+	});
+});
+
+describe("a way back (the modal route's close)", () => {
+	it("traverses to the entry below where it is at the address asked, so Forward comes back", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/a?modal=x.y" }]);
+		const history = new PageHistory(window);
+		history.backTo(toPage);
+		await turn();
+		assert.deepEqual([window.index, window.calls], [0, ["traverseTo e0"]], "back, nothing written");
+		window.traverse(1);
+		assert.equal(window.url, "/a?modal=x.y", "Forward comes back to the entry left");
+	});
+
+	it("replaces in place where the entry below is another address, or there is none: never off the site", () => {
+		for (const entries of [[{ url: "/b" }, { url: "/a?modal=x.y" }], [{ url: "/a?modal=x.y" }]]) {
+			const window = new RecordedWindow(entries);
+			const history = new PageHistory(window);
+			history.backTo((here, state) => ({ url: pageOf(here), state: { state, url: pageOf(here) } }));
+			assert.deepEqual(
+				[window.url, window.calls, window.entries.at(-1)!.state],
+				["/a", ["replaceState"], { state: null, url: "/a" }],
+				entries.map(({ url }) => url).join(" "),
+			);
+		}
+	});
+
+	it("is decided on the entry the page is at when it is made, after a traversal on its way", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/a?modal=x.y" }, { url: "/a?modal=x.y" }]);
+		const history = new PageHistory(window);
+		history.traverse("e1");
+		history.backTo(toPage);
+		for (let round = 0; round < 2; round++) await turn();
+		assert.deepEqual([window.index, window.calls], [0, ["traverseTo e1", "traverseTo e0"]]);
+	});
+
+	it("moves nothing where it decides no way back", () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/a?modal=x.y" }]);
+		new PageHistory(window).backTo(() => undefined);
+		assert.deepEqual([window.index, window.calls], [1, []]);
+	});
+
+	// Review round 2 (A, lower priority): a link to the page under the modal route from an open sheet left Back reopening
+	// it.
+	it("lets the sheets leave first, as a navigation to where the page is", () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/a?modal=x.y" }]);
+		const history = new PageHistory(window);
+		const told: boolean[] = [];
+		history.onNavigate((here) => {
+			told.push(here);
+			return "stay";
+		});
+		history.backTo(toPage);
+		assert.deepEqual(told, [true], "told it goes where the page is");
+	});
+});
+
+// Review round 2 (A.4): Close after a reload traversed to the entry from before it, loading the page anew.
+describe("an entry of another document (one from before a reload)", () => {
+	it("a way back never traverses there: it replaces in place", async () => {
+		const window = new RecordedWindow([{ url: "/a", sameDocument: false }, { url: "/a?modal=x.y" }]);
+		const history = new PageHistory(window);
+		history.backTo(toPage);
+		await turn();
+		assert.deepEqual([window.urls(), window.index, window.calls], [["/a", "/a"], 1, ["replaceState"]]);
+	});
+
+	it("a replace repeating it makes no traversal", async () => {
+		const window = new RecordedWindow([{ url: "/w/s", sameDocument: false }, { url: "/w/s/-/~side/files" }]);
+		const history = new PageHistory(window);
+		history.replace(to("/w/s"));
+		await turn();
+		assert.deepEqual([window.index, window.calls], [1, ["replaceState"]]);
+	});
+});
+
+describe("a replace's address made from the entry it is made on", () => {
+	it("reads the entry a traversal on its way lands on, and its state is told the address", async () => {
+		const window = new RecordedWindow([{ url: "/a" }, { url: "/a?modal=x.y" }]);
+		const history = new PageHistory(window);
+		const told: (string | undefined)[] = [];
+		history.backTo(toPage);
+		// A correction asked while the close is on its way: made on the entry it lands on, so it brings no modal route back.
+		history.replace((here) => {
+			const url = `${pageOf(here)}${pageOf(here).includes("?") ? "&" : "?"}app=z.app`;
+			told.push(url);
+			return { url, state: {} };
+		});
+		await turn();
+		assert.deepEqual([window.urls(), window.index, told], [["/a?app=z.app", "/a?modal=x.y"], 0, ["/a?app=z.app"]]);
+	});
+
+	it("keeps the entry's own address where it makes it so", () => {
+		const window = new RecordedWindow([{ url: "/a" }]);
+		const history = new PageHistory(window);
+		history.replace((here) => ({ url: here, state: { kept: true } }));
+		assert.deepEqual([window.url, window.entries[0]!.state], ["/a", { kept: true }]);
 	});
 });
 

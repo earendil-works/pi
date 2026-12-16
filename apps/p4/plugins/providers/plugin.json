@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.providers",
+	"title": "Model providers",
+	"description": "The model provider interface and its kinds, and where a login comes from.",
+	"icon": "key",
+	"requires": ["pi.secrets", "pi.auth"]
+}

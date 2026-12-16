@@ -57,11 +57,28 @@ env conformance suite and `test/differential.test.ts` check each rule below.
 - The working directory must exist (`spawn_error`).
 - Environment: with `inheritEnv` (default), the daemon's environment, then `shellEnv`, then `env`; without it, only
   `env`.
+- A command inherits only its own stdin, stdout and stderr, not the daemon's connection to the client, so nothing it
+  leaves running keeps that connection open: on Unix every other descriptor is close-on-exec, and on Windows a
+  command is started with a list of the handles it inherits.
 - Each command gets a new session (process group), default signal dispositions and an empty signal mask. Timeout,
   abort and `cleanup()` kill the group with `SIGKILL`.
+- On Windows each command runs in a job object of its own, and timeout, abort, `cleanup()` and a lost connection end
+  the job: everything the command started, also processes whose parent already exited (which `taskkill /T` misses),
+  and the command's descendants outside the job while their parent runs (a packaged app's children leave every job).
+  Packaged command-line apps that start other programs and whose manifests disable write virtualization, the Store's
+  PowerShell (`pwsh.exe`, `pwsh-preview.exe`) and WinGet (`winget.exe`) under `WindowsApps`, are started so that their
+  children stay in their package, and so in the job; other packaged apps' children would then run in their package,
+  which may redirect their writes. The command starts suspended and runs once it is in its job, so nothing it starts misses the job.
+  Nothing may break away from it either, unlike `setsid` on Unix: Git Bash's runtime starts every child with
+  `CREATE_BREAKAWAY_FROM_JOB` where the job allows it, so a program that asks to break away fails to start that child.
+  A command whose job cannot be set up runs anyway, without one: a kill reaches only its descendants found from it,
+  not those whose parent already exited, and a terminated daemon leaves it running.
+- What a command leaves running in the background (`server &`, `start /b server`) keeps running once the command
+  settled, also after the connection ends, as under Node.
 - After the process exits, output is still collected until both pipes end, or 100 ms pass without output; the timeout
   still applies meanwhile. The pipes are closed when the command settles, even if a descendant keeps them open.
-- An abort settles as `aborted`; `cleanup()` kills without aborting, so the command settles with exit code 137.
+- An abort settles as `aborted`; `cleanup()` kills without aborting, so the command settles with exit code 137
+  (`SIGKILL`; 1 on Windows).
 - A process killed by a signal reports `128 + signal`.
 - Spill: once the output crosses `spill.afterBytes` or `spill.afterLines` (counted over raw chunks in arrival order, as
   Node counts), the complete raw output goes to `pi-output-<uuid>.log` in a fresh `tmp-` directory.

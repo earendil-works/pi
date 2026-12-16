@@ -179,13 +179,13 @@ export async function prepareOutput(out: string, force: boolean): Promise<string
 }
 
 /** Whether `path` is `directory` or lies in it, by path segments. */
-function within(path: string, directory: string): boolean {
+export function within(path: string, directory: string): boolean {
 	const from = relative(directory, path);
 	return from === "" || !(from === ".." || from.startsWith(`..${sep}`) || isAbsolute(from));
 }
 
 /** `path` with its existing part resolved through links: the part that does not exist yet is appended as it is. */
-async function realOf(path: string): Promise<string> {
+export async function realOf(path: string): Promise<string> {
 	try {
 		return await realpath(path);
 	} catch (error) {

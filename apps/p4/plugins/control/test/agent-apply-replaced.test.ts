@@ -3,6 +3,7 @@
 // the call's answer is lost. The tool says so as no failure (`{ kind: "replaced" }`, not an error result), and the
 // apply goes on to its end: its record arrives as the owner's `lastApply`. On a real server (`testServer`) whose
 // built-in plugins are a copy the case edits, its runner's worker step held until the old object's drain ran out.
+// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { appendFile, cp, mkdtemp, rm } from "node:fs/promises";
@@ -29,16 +30,20 @@ import { ControlPlugins } from "../contract.ts";
 const BUILT_IN = fileURLToPath(new URL("../../", import.meta.url));
 
 let dataDir: string;
-let builtIn: string;
+let control: string;
 let t: TestServer;
 let h: TestHarness;
 
 before(async () => {
 	dataDir = await mkdtemp(join(tmpdir(), "p4-control-replaced-"));
-	builtIn = join(dataDir, "builtin");
-	await cp(BUILT_IN, builtIn, { recursive: true, filter: (path) => basename(path) !== "test" });
-	t = await testServer({ dataDir, builtIn, plugins: [TEST_MODEL_PROVIDER] }, context);
-	h = await testHarness(t, { plugins: [join(builtIn, "control")] }, context);
+	// A copy of the control plugin, edited below, in the built-in one's place; the others load from the checkout.
+	control = join(dataDir, "control");
+	await cp(join(BUILT_IN, "control"), control, { recursive: true, filter: (path) => basename(path) !== "test" });
+	t = await testServer(
+		{ dataDir, plugins: [TEST_MODEL_PROVIDER], shipped: [control], leaveOut: ["control"] },
+		context,
+	);
+	h = await testHarness(t, { plugins: [control] }, context);
 });
 
 after(async () => {
@@ -54,7 +59,7 @@ describe("the agents' apply reloading the control plugin itself", () => {
 	it("says its answer was lost, as no failure, and the apply goes on to its record", async () => {
 		const owners = await (await t.client(await machineOwner(t, context), context)).get(ControlPlugins, {}, context);
 		const last = owners.lastApply.value?.seq ?? 0;
-		await appendFile(join(builtIn, "control", "server.ts"), "\nexport const edited = 1;\n");
+		await appendFile(join(control, "server.ts"), "\nexport const edited = 1;\n");
 		// The worker step held until the replaced object's drain ran out: the call waiting on it is released.
 		const runner = (await t.host.registry(WorkerRunners, context)).value!;
 		const reload = runner.reload.bind(runner);

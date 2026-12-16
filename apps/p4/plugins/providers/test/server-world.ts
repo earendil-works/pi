@@ -4,75 +4,47 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
 	type AuthPrompt,
-	bool,
+	allow,
 	type Context,
 	type Credential,
 	type Ctx,
+	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type Host,
 	type KindName,
-	lit,
+	listOf,
 	obj,
-	opt,
 	type P4Principal,
 	type PluginFacet,
 	type Provider,
 	type Reference,
+	Server,
 	type SessionId,
 	sessionOf,
-	str,
-	union,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	type Attempt,
-	AttemptId,
-	CredentialSignIn,
-	type FlowName,
-	flowOf,
-	type LoginSource,
-} from "@earendil-works/p4/v1/auth";
+import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
 import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
+import { builtInPlugin, ids, pluginFacet, type TestThings, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { agentThingOf } from "../../../test/sessions-server.ts";
 import { BY, editorIn } from "../../../test/things/kind-server.ts";
 import { Board } from "../../../test/things/kinds.ts";
 import type { World } from "../../../test/things/world.ts";
 import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
-import { LoginSourceInfo, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { builtInModelProvider, ModelInfo, ModelProviderV2, ProviderId, ProviderTypeId } from "../contract.ts";
 import { labelsOf, piAiFlow, type SignInLabels } from "../credential-flows.ts";
-import type { ProviderSignIn } from "../own.server.ts";
+import { ModelProviderAccount, type ProviderSignIn } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
 
-/** A test provider with the built-in kinds' member history, served the same way. */
+/** A test provider with the built-in kinds' member history, served the same way (`builtInModelProvider`). */
 export function testProviderKind(name: string) {
-	return providersPlugin
-		.thing(name, {
-			implements: ModelProviderV1,
-			version: 1,
-			make: { atLeast: "editor", for: "people" },
-			ticks: {},
-			input: obj({ attempt: AttemptId }),
-		})
-		.evolve((e) =>
-			e.addState(
-				"source",
-				union([
-					obj({ kind: lit("stored") }),
-					obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
-				]),
-			),
-		)
-		.evolve((e) => e.state("source", union([LoginSourceInfo, obj({ kind: lit("radius") })])), {
-			input: obj({ attempt: opt(AttemptId), source: opt(lit("radius")) }),
-		})
-		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput });
+	return builtInModelProvider(name);
 }
 
 /** A person's principal. */
@@ -119,29 +91,36 @@ export type ProvidersServer = {
 	/** Opens the same stores and file vault on a fresh server host. */
 	restart(): Promise<ProvidersServer>;
 	close(): Promise<void>;
+	/** The server's cache directory (pi.dev's catalogs are saved in its `models` folder). */
+	readonly cacheDir: string;
 };
+
+/** How a providers server starts: where it fetches live model catalogs (a test's stand-in; none by default). */
+export type ProvidersServerOptions = { readonly modelCatalogOrigin?: string };
 
 /**
  * Starts the providers plugin's server facet on the things plugin's test host, beside `providers` (test providers,
- * each contributed with its flow) and `more`.
+ * each contributed with its flow) and `more`, with `options`.
  */
 export async function providersServer(
 	providers: readonly TestProvider[] = [],
 	more: readonly PluginFacet<P4Principal>[] = [],
+	options: ProvidersServerOptions = {},
 ): Promise<ProvidersServer> {
 	const root = await vaultRoot("p4-providers");
-	return startProvidersServer(root, providers, more);
+	return startProvidersServer(root, providers, more, options);
 }
 
 /** Starts it as `providersServer` does on the data directory under `root` (`root/data`: an old store put there). */
 export function providersServerIn(root: string): Promise<ProvidersServer> {
-	return startProvidersServer(root, [], []);
+	return startProvidersServer(root, [], [], {});
 }
 
 async function startProvidersServer(
 	root: string,
 	providers: readonly TestProvider[],
 	more: readonly PluginFacet<P4Principal>[],
+	options: ProvidersServerOptions,
 ): Promise<ProvidersServer> {
 	const { w, stop, close } = await vaultWorld(
 		root,
@@ -153,7 +132,7 @@ async function startProvidersServer(
 			{ name: "providers-test", facet: testFacet(providers) },
 			...more,
 		],
-		{ home: ids.folder(join(root, "home")) },
+		{ home: ids.folder(join(root, "home")), ...options },
 	);
 	const { host } = w;
 	const things = await thingsStore(host, context);
@@ -214,7 +193,7 @@ async function startProvidersServer(
 				context,
 			);
 			// A thing of a model provider kind: the test's model provider.
-			return ids.thing(made, ModelProviderV1);
+			return ids.thing(made, ModelProviderV2);
 		},
 		thing: async () => {
 			const made = await things.make(
@@ -222,13 +201,14 @@ async function startProvidersServer(
 				context,
 			);
 			// The store tests' model provider: the store keys its rows by any thing's id.
-			return ids.thing(made, ModelProviderV1);
+			return ids.thing(made, ModelProviderV2);
 		},
 		restart: async () => {
 			await stop();
-			return startProvidersServer(root, providers, more);
+			return startProvidersServer(root, providers, more, options);
 		},
 		close,
+		cacheDir: join(root, "cache"),
 	};
 }
 
@@ -239,19 +219,17 @@ export async function holdProviderSignIn(
 		person = ids.person("test-provider"),
 		flow,
 		credential,
-		source,
 		provider,
 		providerType,
 	}: Omit<ProviderSignIn, "attempt" | "person"> & {
 		readonly person?: Person["person"];
 		readonly credential: Credential;
-		readonly source?: LoginSource;
 	},
 	ctx: Context,
 ): Promise<ProviderSignIn> {
 	const signIns = await host.get(CredentialSignIns, { person }, ctx);
 	try {
-		const attempt = await signIns.hold({ flow, credential, source }, ctx);
+		const attempt = await signIns.hold({ flow, credential }, ctx);
 		return { provider, providerType, person, flow, attempt };
 	} finally {
 		signIns.release();
@@ -264,6 +242,14 @@ export function storedProvider(w: Pick<World, "path">, provider: ProviderId) {
 	return db
 		.prepare(`SELECT * FROM "pi.providers.model-providers:pi.providers.model-providers" WHERE provider = ?`)
 		.get(provider);
+}
+
+/** Every model provider's id in the store's persisted rows, in key order. */
+export function storedProviderIds(w: Pick<World, "path">): ProviderId[] {
+	using db = new DatabaseSync(w.path, { readOnly: true });
+	const rows = db.prepare(`SELECT provider FROM "pi.providers.model-providers:pi.providers.model-providers"`).all();
+	// The column holds model provider ids.
+	return rows.map((row) => row.provider as ProviderId);
 }
 
 /** Whether `value` is attempt `attempt` waiting for an answer, done, or ended. */
@@ -305,4 +291,43 @@ export function signInLabels(provider: Provider): SignInLabels {
 /** Answers every prompt of a pi-ai login with `answer` (for flows run outside an attempt). */
 export function answering(answer: string) {
 	return async (_prompt: AuthPrompt) => answer;
+}
+
+/** An account's models as a list (an ordered member is read only by a list), for the cases to read. */
+export const AccountModels = providersPlugin.remote("test-account-models", {
+	version: 1,
+	params: { provider: ProviderId, providerType: ProviderTypeId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { models: listOf(ModelInfo) },
+});
+
+/** Serves `AccountModels`, which `accountModelsOf` reads: a facet a case starts its server with. */
+export const accountModels: PluginFacet<P4Principal> = {
+	name: "test.account-models",
+	facet: defineFacet((host) =>
+		host.serve(
+			AccountModels,
+			({ provider, providerType }, _principal, _admitted, self) => ({
+				models: self.list("models", self.get(ModelProviderAccount, { provider, providerType }).rows).value,
+			}),
+			{ admit: () => constant(allow({})) },
+		),
+	),
+};
+
+/** The account's models (of `provider` at `providerType`) once `ready` holds for them, read as a list. */
+export async function accountModelsOf(
+	s: ProvidersServer,
+	provider: ProviderId,
+	providerType: string,
+	ready: (rows: readonly ModelInfo[]) => boolean = () => true,
+): Promise<readonly ModelInfo[]> {
+	return s.host.root(async (ctx) => {
+		const ref = await ctx.get(AccountModels, { provider, providerType: own.providerType(providerType) });
+		const watch = await ref.models.watch(ctx);
+		const { rows } = await until(ref.models, ({ rows }) => ready(rows), within("the account's models", ctx));
+		await watch.stop();
+		return rows;
+	}, context);
 }

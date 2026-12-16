@@ -1,9 +1,10 @@
-// Which actions a thing row's sheet offers the reader at a place (target §20, "A place's Settings"; the sheet:
-// `thing-row-sheet.tsx`): the one rule the sheet draws its rows by and a place's rows ask before giving a ⋯, so no ⋯
-// opens a sheet empty of actions (a seeded thing only agents are let in on, at its place: no Open, no Rename, fixed).
+// Which actions a thing row's sheet offers the reader at a place (target §20, "A place's Settings").
+// The one rule the sheet draws its rows by and a place's rows ask before giving a ⋯, so no ⋯ opens a sheet empty of
+// actions (a seeded thing only agents are let in on, at its place: no Open, no Rename, fixed).
 
 import { type KindView, type ManagedRow, mayMake, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ThingPages, useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ThingPages } from "@earendil-works/p4/v1/web/kit";
 import { useCallback } from "react";
 import { useKindsData } from "./kinds-data.ts";
 
@@ -13,11 +14,11 @@ export type SheetActions = {
 	readonly open: boolean;
 	/** Rename (let in, living here, the workspace's Rename). */
 	readonly rename: boolean;
-	/** Move… (let in, living here, not fixed, the workspace's Move). */
+	/** Move… (let in, living here, neither fixed nor kept, the workspace's Move). */
 	readonly move: boolean;
 	/** Override here (from above, shown, an `override` kind the reader's `makes` offers here). */
 	readonly override: boolean;
-	/** Delete (living here, not fixed, the workspace's Move). */
+	/** Delete (living here, neither fixed nor kept, the workspace's Move). */
 	readonly remove: boolean;
 	/** Hide here (from above, the workspace's Hide). */
 	readonly hide: boolean;
@@ -48,9 +49,9 @@ export function useSheetActions(
 			return {
 				open: row.letIn && (destination === "view" || (pages?.get(row.kind)?.value.views.length ?? 0) > 0),
 				rename: here && row.letIn && rename,
-				move: here && !row.fixed && row.letIn && move,
+				move: here && !row.fixed && row.kept === null && row.letIn && move,
 				override: overridable(row, kinds) && makes !== undefined && mayMake(makes, { name: row.kind }),
-				remove: here && !row.fixed && move,
+				remove: here && !row.fixed && row.kept === null && move,
 				hide: !here && hide,
 			};
 		},

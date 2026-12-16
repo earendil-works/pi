@@ -1,16 +1,14 @@
-// A thing's renamable title and its Settings face's Rename row meeting in the scope around them (`title-scope.ts`,
-// `ThingTitleScope`; the row in `thing-settings.tsx`'s Manage) on page stand-ins: the row shows only while a renamable
-// title of the thing is in the scope (none for a face its host names without one, as a session's pane does, nor for a
-// host's title outside every scope), and starts that title's edit: the host's `ThingTitle`, or the face's own head;
-// Escape ends it. The browser case (the coding app's header): `plugins/coding/test/coding-app.test.ts`.
+// A thing's renamable title and its Settings face's Rename row meeting in the scope the face provides around them
+// (`title-scope.ts`; the row in `thing-settings.tsx`'s Manage) on page stand-ins: the row shows only while the face's
+// own head names the thing (none for a face its host names, as a session's pane does), and starts the edit of the name
+// in that head; Escape ends it.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
-import { Settings, ThingTitle } from "@earendil-works/p4/v1/web";
-import { ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
+import { Settings } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
 
@@ -35,23 +33,9 @@ const TREE: StandInPlace = {
 
 const TARGET = { kind: "thing", workspace: team, thing: gong } as const;
 
-/**
- * The gong's Settings face, titled by a host that draws `ThingTitle` in a scope around both (`"title"`), by one drawing
- * it with no scope (`"unscoped"`), by one that draws none, or its own.
- */
-function Face({ host }: { readonly host: "title" | "unscoped" | "none" | "own" }) {
-	const scope = useThingTitleScope();
-	const face = (
-		<>
-			{host === "title" || host === "unscoped" ? (
-				<header data-host-title="">
-					<ThingTitle thing={gong} workspace={team} />
-				</header>
-			) : null}
-			<Settings manage={MANAGE} target={TARGET} titled={host === "own" ? undefined : "host"} />
-		</>
-	);
-	return host === "title" ? <ThingTitleScope.Provider value={scope}>{face}</ThingTitleScope.Provider> : face;
+/** The gong's Settings face, titled by its host (`"host"`, no head of its own) or with its own head (`"own"`). */
+function Face({ titled }: { readonly titled: "host" | "own" }) {
+	return <Settings manage={MANAGE} target={TARGET} titled={titled === "host" ? "host" : undefined} />;
 }
 
 const MANAGE = ["move", "delete"] as const;
@@ -69,49 +53,28 @@ describe("a thing's Rename row starts its title's edit in place", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
-	it("offers none where no renamable title of the thing shows", async () => {
+	it("offers none where the host names the face", async () => {
 		page = await pageStandIns({ tree: TREE, builtIns: ["things"] }, context);
-		page.render(<Face host="none" />);
+		page.render(<Face titled="host" />);
 		await waitFor(() => assert.ok(document.querySelector("[data-things-move-open]") !== null, "Manage drew"));
 		assert.ok(document.querySelector("[data-things-rename-start]") === null, "no Rename row without a title");
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("offers none for a host's title outside every scope", async () => {
+	it("starts the edit of the name in the face's own head, and Escape ends it", async () => {
 		page = await pageStandIns({ tree: TREE, builtIns: ["things"] }, context);
-		page.render(<Face host="unscoped" />);
-		await waitFor(() => assert.ok(document.querySelector("[data-things-move-open]") !== null, "Manage drew"));
-		await waitFor(() =>
-			assert.ok(document.querySelector("[data-host-title] [data-things-rename-open]") !== null, "the title drew"),
-		);
-		assert.ok(document.querySelector("[data-things-rename-start]") === null, "no Rename row outside a scope");
-		assert.deepEqual(page.errors, []);
-	});
-
-	it("starts the host's ThingTitle's edit, and Escape ends it", async () => {
-		page = await pageStandIns({ tree: TREE, builtIns: ["things"] }, context);
-		page.render(<Face host="title" />);
+		page.render(<Face titled="own" />);
 		await page.user.click(await renameRow());
 		const field = await waitFor(() => {
-			const found = document.querySelector<HTMLInputElement>("[data-host-title] [data-things-rename]");
-			assert.ok(found !== null, "the header's title is a field");
+			const found = document.querySelector<HTMLInputElement>("[data-things-head] [data-things-rename]");
+			assert.ok(found !== null, "the head's field");
 			return found;
 		});
 		assert.equal(field.value, "Gong");
 		assert.ok(document.activeElement === field, "the field has the focus");
 		await page.user.keyboard("{Escape}");
 		await waitFor(() =>
-			assert.ok(document.querySelector("[data-host-title] [data-things-rename]") === null, "the title again"),
-		);
-		assert.deepEqual(page.errors, []);
-	});
-
-	it("starts the face's own head's edit where no host names it", async () => {
-		page = await pageStandIns({ tree: TREE, builtIns: ["things"] }, context);
-		page.render(<Face host="own" />);
-		await page.user.click(await renameRow());
-		await waitFor(() =>
-			assert.ok(document.querySelector("[data-things-head] [data-things-rename]") !== null, "the head's field"),
+			assert.ok(document.querySelector("[data-things-head] [data-things-rename]") === null, "the name again"),
 		);
 		assert.deepEqual(page.errors, []);
 	});

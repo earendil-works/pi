@@ -198,6 +198,18 @@ export const HOST_MESSAGES: readonly MessageCase[] = [
 		expect: "report",
 	},
 	{ name: "pointer without a number", message: { kind: "pointer", version: 1, at: null }, expect: "report" },
+	{ name: "download", message: { kind: "download", version: 1, ask: 1, file: "1.1" }, expect: "take" },
+	{ name: "download without a file", message: { kind: "download", version: 1, ask: 1 }, expect: "report" },
+	{ name: "over the page", message: { kind: "over", version: 1, at: { x: 120, y: 300.5 } }, expect: "take" },
+	{ name: "over: it left", message: { kind: "over", version: 1, at: null }, expect: "take" },
+	{ name: "over without a point", message: { kind: "over", version: 1 }, expect: "report" },
+	{ name: "drop", message: { kind: "drop", version: 1, at: { x: 120, y: 300 } }, expect: "take" },
+	{ name: "drop nowhere", message: { kind: "drop", version: 1, at: null }, expect: "report" },
+	{
+		name: "download of an empty file id",
+		message: { kind: "download", version: 1, ask: 1, file: "" },
+		expect: "report",
+	},
 ];
 
 /** How a host takes what the page sends. */
@@ -294,6 +306,80 @@ export const PAGE_MESSAGES: readonly MessageCase[] = [
 		message: { kind: "pointer", version: 1, sequence: 1, ask: 4, control: { x: 0, y: 0, width: -1, height: 1 } },
 		expect: "report",
 	},
+	{
+		name: "drag of two files",
+		message: {
+			kind: "drag",
+			version: 1,
+			files: [
+				{ file: "1.1", name: "notes.md" },
+				{ file: "1.2", name: "会議\u3000メモ.md" },
+			],
+		},
+		expect: "take",
+	},
+	{
+		name: "drag of a name of 255 supplementary characters",
+		message: { kind: "drag", version: 1, files: [{ file: "1.1", name: "\u{1F600}".repeat(255) }] },
+		expect: "take",
+	},
+	{ name: "drag of no file", message: { kind: "drag", version: 1, files: [] }, expect: "report" },
+	{
+		name: "drag of 101 files",
+		message: {
+			kind: "drag",
+			version: 1,
+			files: Array.from({ length: 101 }, (_, at) => ({ file: `1.${at + 1}`, name: `f${at}` })),
+		},
+		expect: "report",
+	},
+	{
+		name: "drag of a name with a slash",
+		message: { kind: "drag", version: 1, files: [{ file: "1.1", name: "../evil" }] },
+		expect: "report",
+	},
+	{
+		name: "drag of the name ..",
+		message: { kind: "drag", version: 1, files: [{ file: "1.1", name: ".." }] },
+		expect: "report",
+	},
+	{
+		name: "drag of the name .",
+		message: { kind: "drag", version: 1, files: [{ file: "1.1", name: "." }] },
+		expect: "report",
+	},
+	{
+		name: "drag of a name with a NUL",
+		message: { kind: "drag", version: 1, files: [{ file: "1.1", name: "a\u0000b" }] },
+		expect: "report",
+	},
+	{
+		name: "drag of a name of 256 characters",
+		message: { kind: "drag", version: 1, files: [{ file: "1.1", name: "n".repeat(256) }] },
+		expect: "report",
+	},
+	{
+		name: "drag of a file id of 65 characters",
+		message: { kind: "drag", version: 1, files: [{ file: "f".repeat(65), name: "a" }] },
+		expect: "report",
+	},
+	{
+		name: "drag of a file with a field more",
+		message: { kind: "drag", version: 1, files: [{ file: "1.1", name: "a", size: 3 }] },
+		expect: "report",
+	},
+	{
+		name: "download, an address",
+		message: { kind: "download", version: 1, ask: 2, url: "http://127.0.0.1:4000/x/pi.files/download/w/m/a?s=1" },
+		expect: "take",
+	},
+	{ name: "download, none", message: { kind: "download", version: 1, ask: 2, url: null }, expect: "take" },
+	{
+		name: "download of an empty address",
+		message: { kind: "download", version: 1, ask: 2, url: "" },
+		expect: "report",
+	},
+	{ name: "download without a number", message: { kind: "download", version: 1, url: null }, expect: "report" },
 ];
 
 /**

@@ -1,16 +1,9 @@
 // The backup thing's Settings part (target §5, §20 "Flat settings screens"): what the owner reads and sets about the
-// Pi's backup, embeddable in any app's settings screen (`<ThingPart workspace={pi} thing={backup} part="Settings" />`).
-// As rows: the switch "Back up this Pi"; where backups go, its value the folder picker (`LocationPicker`: a folder on
-// one of the machines the owner may use in Pi, This device's home, a recent folder or one browsed to; a pick is the
-// target at once, the folder checked and opened, a refusal saying why), or the owner's Radius account (a row choosing
-// it, the organization the Pi is signed in to completed on the server; refused while signed out), with Clear (nowhere)
-// while one is chosen and a note that another place is a new backup; then, once a place is chosen, Sessions: how many
-// are in each state there, each opening the sessions in it in a sheet (the longest in it first, a page at a time,
-// named by one names hold per page of them, `useTargetNames`: a session the reader may not hold keeps the generic
-// label). How the server's own store stands is the thing's status line (`BackupStatusLine`).
-// One column on a phone and a desktop alike. Nothing without Manage (the part's reads are Manage's: its registration's
-// `read`, so the page host draws a failed hold and leaves out a refused one). Read only (shown from above), the same
-// rows with nothing to change: the switch drawn disabled, where backups go as words, no Use Radius or Clear.
+// Pi's backup, embeddable in any app's settings screen. One column on a phone and a desktop alike.
+// Nothing without Manage: the part's reads are Manage's (its registration's `read`), so the page host draws a failed
+// hold and leaves out a refused one.
+// While backups are on, for Pi's owner, a note to keep the recovery key, with the secrets plugin's row showing it
+// (`RecoveryKeyRow`).
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { FolderPath, WorkspaceId } from "@earendil-works/p4/v1";
@@ -26,7 +19,9 @@ import {
 	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
+	useComponent,
 	useHeld,
+	useMe,
 	useMessages,
 	useMessageText,
 	useScreenId,
@@ -34,9 +29,9 @@ import {
 	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { RecoveryKeyRow } from "@earendil-works/p4/v1/web/secrets";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import styles from "./backup.module.css";
 import type { BackupId, BackupKind, BackupNow, BackupState, BackupTargetId, ChosenTarget, Counts } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -61,14 +56,29 @@ export function BackupSettings({
 	const { enabled, target, counts } = held.data;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
+	// The newest pick of where backups go: an older one's refusal (the store refuses a pick a newer one overtook) is no
+	// one's to read.
+	const latestPick = useRef(0);
 	const manage = held.can.manage;
 	// The reads are Manage's: a holder without it has no part (its hold is refused before it draws).
 	if (manage === undefined) return null;
 	const folder = folderOf(target);
-	const choose = (location: Location) =>
-		action.run((ctx) =>
-			manage.setTarget({ type: "folder", settings: { machine: location.machine, path: location.folder } }, ctx),
-		);
+	// A pick while the one before is out goes too (`overlap`); the latest wins: the store orders the saves, the part drops
+	// an overtaken pick's answer.
+	const choose = (location: Location) => {
+		const pick = ++latestPick.current;
+		return action.overlap(async (ctx) => {
+			try {
+				await manage.setTarget(
+					{ type: "folder", settings: { machine: location.machine, path: location.folder } },
+					ctx,
+				);
+			} catch (error) {
+				if (pick !== latestPick.current) return;
+				throw error;
+			}
+		});
+	};
 	return (
 		<div className={styles.part} data-backup-settings="">
 			<RowList>
@@ -117,10 +127,35 @@ export function BackupSettings({
 			</RowList>
 			{readOnly ? null : <RowNote>{t("newPlace")}</RowNote>}
 			<ErrorLine text={action.error} />
+			{enabled && !readOnly ? <SaveRecoveryKey /> : null}
 			{target === null ? null : (
 				<Sessions backup={thing} counts={counts} target={target.target} workspace={workspace} />
 			)}
 		</div>
+	);
+}
+
+/**
+ * While backups are on, for Pi's owner: keep the recovery key (a backup never holds it, and restoring this Pi needs it
+ * to bring the logins back), with the secrets plugin's row showing it. Nothing for anyone else: only the owner can read
+ * the key.
+ */
+function SaveRecoveryKey() {
+	const { t } = useMessages(messages);
+	const Row = useComponent(RecoveryKeyRow);
+	const me = useMe();
+	if (me?.kind !== "person" || !me.owner) return null;
+	return (
+		<>
+			<RowNote>
+				<span data-backup-save-recovery-key="">{t("saveRecoveryKey")}</span>
+			</RowNote>
+			{Row === undefined ? null : (
+				<RowList>
+					<Row />
+				</RowList>
+			)}
+		</>
 	);
 }
 
@@ -138,10 +173,7 @@ function Sessions({ counts, ...place }: Place & { readonly counts: Counts }) {
 			<RowList>
 				{STATES.map((each) => (
 					<ValueRow
-						// Only a row that opens its sheet is an open: a zero count's row is plain.
-						data={
-							counts[each] === 0 ? { "data-backup-state": each } : { ...PANE_OPENS, "data-backup-state": each }
-						}
+						data={{ "data-backup-state": each }}
 						key={each}
 						label={t(each)}
 						onChoose={
@@ -178,7 +210,7 @@ const SESSIONS = "sessions";
 /** A folder target's place, as the part reads it from the chosen target (another type's: none). */
 function folderOf(target: ChosenTarget | null): Location | undefined {
 	if (target?.type !== "folder") return undefined;
-	// The store checked them against the folder type's schema when they were chosen (a full path).
+	// machine-paths: stored as the folder target's open placed it (a placed folder), checked against its schema then.
 	const { machine, path } = target.settings as { machine: MachineId; path: FolderPath };
 	return { machine, folder: path };
 }

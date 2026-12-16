@@ -51,6 +51,8 @@ export class Resources {
 	private readonly options: ResourceOptions;
 	private current: MutableModels;
 	private settingsValue: MobileSettings = {};
+	/** The Harness's settings from `settingsValue`, made once per change of it (`harnessSettings`). */
+	private harnessValue: HarnessSettings | undefined;
 	private readonly errors = new Map<ResourceError["resource"], string>();
 	private readonly fingerprints = new Map<string, string>();
 	/** Resources that failed once and are read again before their error is reported. */
@@ -106,30 +108,27 @@ export class Resources {
 		return [...this.errors].map(([resource, message]) => ({ resource, message }));
 	}
 
-	// Durable reads settings at each decision. Requests/tool invocations already
-	// in progress keep the decisions/code they took; later phases read new values.
+	/**
+	 * The Harness's settings from settings.json. Durable reads them at each decision, the document retention on every
+	 * commit and document read: one object per change of settings.json (frozen, its values copied once), not a new one
+	 * with a copy of every setting per read. Requests and tool invocations already in progress keep the decisions they
+	 * took; later phases read the new object.
+	 */
 	harnessSettings(): HarnessSettings {
-		const resources = this;
-		return {
-			get stream() {
-				return resources.settings.stream;
-			},
-			get retry() {
-				return resources.settings.retry;
-			},
-			get compaction() {
-				return resources.settings.compaction;
-			},
-			get toolExecution() {
-				return resources.settings.toolExecution;
-			},
-			get steeringMode() {
-				return resources.settings.steeringMode;
-			},
-			get followUpMode() {
-				return resources.settings.followUpMode;
-			},
-		};
+		if (this.harnessValue === undefined) {
+			const { stream, retry, compaction, toolExecution, steeringMode, followUpMode } = structuredClone(
+				this.settingsValue,
+			);
+			this.harnessValue = deepFreeze({
+				...(stream === undefined ? {} : { stream }),
+				...(retry === undefined ? {} : { retry }),
+				...(compaction === undefined ? {} : { compaction }),
+				...(toolExecution === undefined ? {} : { toolExecution }),
+				...(steeringMode === undefined ? {} : { steeringMode }),
+				...(followUpMode === undefined ? {} : { followUpMode }),
+			});
+		}
+		return this.harnessValue;
 	}
 
 	/** Watch the configuration files and load them; resolves after the first load. */
@@ -188,6 +187,7 @@ export class Resources {
 			if (!this.changed("settings", content)) return;
 			const settings = parseSettings(content);
 			this.settingsValue = settings;
+			this.harnessValue = undefined;
 			this.errors.delete("settings");
 			changed = true;
 		});
@@ -298,4 +298,13 @@ export class Resources {
 		await this.modelStore.close();
 		this.listeners.clear();
 	}
+}
+
+/** `value`, frozen with everything in it (settings.json's plain data). */
+function deepFreeze<T>(value: T): T {
+	if (value && typeof value === "object" && !Object.isFrozen(value)) {
+		Object.freeze(value);
+		for (const each of Object.values(value)) deepFreeze(each);
+	}
+	return value;
 }

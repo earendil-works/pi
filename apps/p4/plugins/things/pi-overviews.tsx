@@ -24,22 +24,19 @@ import {
 	RowNote,
 	RowSheet,
 	SheetFrame,
-	useAllGroups,
-	useAllInviteLinks,
-	useAllPeople,
-	useDialog,
 	useLinks,
 	useMessages,
-	usePlaceAt,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useAllGroups, useAllInviteLinks, useAllPeople, useDialog, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";
 import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
+import { pluginsNamedBy, usePeopleTexts } from "./people-lines.ts";
 import { PersonManageRows, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
@@ -73,7 +70,7 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allPeople")}>
 			<RowNote>{t("allPeopleLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			<ErrorLine text={signIns.kind === "failed" ? signIns.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noPeopleYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-people": "" }}>
@@ -112,9 +109,9 @@ function PersonRowView({
 }) {
 	const { t } = useMessages(page);
 	const placeAt = usePlaceAt();
-	const [first] = row.roles;
+	const first = row.firstRole;
 	const roles =
-		first === undefined
+		first === null
 			? t("noRoles")
 			: t(
 					"rolesCount",
@@ -123,7 +120,7 @@ function PersonRowView({
 						first.role === "none" ? t("roleNone") : t(RUNG_WORD[first.role]),
 						placeAt(first.workspace, first.place),
 					),
-					row.roles.length,
+					row.roleCount,
 				);
 	const used =
 		signIns === null ? t("noSignIns") : signIns === undefined ? undefined : t("signInsCount", signIns.count);
@@ -197,7 +194,7 @@ function PersonSheetFrame({
 							? t("personView")
 							: t("personSheetLine", t("signInsLine", signIns.count, signIns.lastUsedAt))
 			}
-			note={shown.owner ? undefined : t("removeFromPiNote")}
+			note={shown.owner || shown.roster !== undefined ? undefined : t("removeFromPiNote")}
 			onClose={onClose}
 			title={shown.name}
 		>
@@ -239,14 +236,27 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 		() => (listed.kind === "ready" ? [...listed.rows].sort((a, b) => a.name.localeCompare(b.name)) : undefined),
 		[listed],
 	);
+	const texts = usePeopleTexts(
+		useMemo(
+			() =>
+				pluginsNamedBy(
+					(rows ?? []).map(({ managedBy }) => managedBy),
+					[],
+				),
+			[rows],
+		),
+	);
 	if (!open) return null;
-	const manager = (row: PiGroupRow) =>
-		row.managedBy.kind === "workspace" ? placeAt(row.managedBy.workspace, row.place) : t("managedByOwnersShort");
+	const manager = (row: PiGroupRow) => {
+		const { managedBy } = row;
+		if (managedBy.kind === "workspace") return placeAt(managedBy.workspace, row.place);
+		return managedBy.kind === "people" ? t("managedByOwnersShort") : texts.manager(managedBy, undefined);
+	};
 	const at = (row: PiGroupRow): WorkspaceId => (row.managedBy.kind === "workspace" ? row.managedBy.workspace : pi);
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allGroups")}>
 			<RowNote>{t("allGroupsLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noGroupsYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-groups": "" }}>
 				{rows?.map((row) => (
@@ -296,7 +306,7 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allLinks")}>
 			<RowNote>{t("allLinksLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noLinksYet")}</RowNote> : null}
 			{places.map(({ place, workspace, links }) => (
 				<div data-things-all-links-place={workspace} key={workspace}>

@@ -1,7 +1,6 @@
-// A session's worker uploads its store through the server's `SessionBackup`: a slot's body sent in chunks of at most
-// `CHUNK_BYTES` (Chord carries bytes only as whole method arguments), streamed on to the target as they arrive (the
-// relay, `uploads.ts`). A worker only uploads its own store, or its copy (`copyName`), which the server names from the
-// worker's principal. Ported from p2's backup (`apps/p2/plugins/backup/chunked-remote.ts`), with copies.
+// A session's worker uploads its store through the server's `SessionBackup`, in chunks of at most `CHUNK_BYTES`:
+// Chord carries bytes only as whole method arguments. A worker only uploads its own store, or its copy, which the
+// server names from the worker's principal.
 
 import { type Context, type Ctx, invalid, type P4Principal, type Reference } from "@earendil-works/p4/v1";
 import type { PutBatchResult, SessionSyncUploader, SyncBody } from "@earendil-works/p4/v1/worker";

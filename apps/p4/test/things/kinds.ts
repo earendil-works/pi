@@ -32,6 +32,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { catalogOf } from "../../src/things/makes.ts";
+import { OPEN_POLICY } from "./policies.ts";
 
 const testNames = plugin("test");
 
@@ -313,7 +314,7 @@ export const spacesFacet = spacesFacetOf({ session: true });
 export const SPACES: PluginFacet<P4Principal> = { name: SPACES_PLUGIN, facet: spacesFacet };
 
 /** No kinds and no workspace kinds: the make catalog of an index tested without kinds' data (`makes` empty). */
-export const NO_CATALOG = () => catalogOf(new Map(), new Map());
+export const NO_CATALOG = () => catalogOf(new Map(), new Map(), OPEN_POLICY);
 
 /**
  * What the fixed things' fixtures record and how a test steers them (`FIXED_FACET`): each hook's calls (`making` and

@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.chrome",
+	"title": "Page frame",
+	"description": "The page's frame: the app switcher and tiles, the Plugins page, the person's settings, appearance and language.",
+	"icon": "menu",
+	"requires": ["pi.sign-in", "pi.control", "pi.things"]
+}

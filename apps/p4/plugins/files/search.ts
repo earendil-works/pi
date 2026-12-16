@@ -1,13 +1,8 @@
-// A search for files by name below a folder on a machine (`Files.search`, the `file` mention type's source, ERNDL-710):
-// the folder listed whole within bounds (`SEARCH_BOUNDS`: entries and time), each entry ranked by its path relative to
-// the folder on the composer's one scale (`rankLabel`), the best `SEARCH_MAX` answered, dotted paths (`dotted`: a
-// dotfile, anything in a dot folder) after the rest unless the query is dotted itself. Through the machine's
-// `listFiles` (pi-env's daemon: hidden files listed, what git ignores skipped, `node_modules` left out) where it has
-// one; else, or where its daemon is older than `listFiles`, a walk over `openDirReader` here, breadth first, skipping
-// `.git` and `node_modules`. One deadline for the whole listing, its entries counted as read (skipped ones too); a cut by
-// either bound says so (`partial`); the caller's cancellation stops it. No cache: each query lists again; this is the
-// fallback where the machine's daemon has no search (`file-index.ts`). Both searches score their answers on the same
-// scale (`orderedScores`), so the page can order the finds of several places together.
+// A search for files by name below a folder on a machine (`Files.search`, the `file` mention type's source), or for
+// folders alone (`only: "folders"`, a location's search).
+// The fallback where the machine's daemon has no search (`file-index.ts`): no cache, each query lists again, whole
+// within bounds (`SEARCH_BOUNDS`: entries and one deadline for the whole listing); a cut says so (`partial`). Both
+// searches score on the same scale (`orderedScores`), so the page can order the finds of several places together.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withCancel } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
@@ -22,17 +17,25 @@ export const SEARCH_BOUNDS = { entries: 20_000, ms: 2_000 } as const;
 /** How many files one search answers at most: a source's top 20. */
 export const SEARCH_MAX = 20;
 
-/** The best `SEARCH_MAX` entries below `folder` (resolved) on `at` for `query`, and whether the listing was cut. */
+/** What a search answers: every entry, or folders alone (`Files.search`'s `only`). */
+export type SearchOnly = "folders" | undefined;
+
+/**
+ * The best `SEARCH_MAX` entries below `folder` (resolved) on `at` for `query` (folders alone for `only: "folders"`),
+ * and whether the listing was cut.
+ */
 export async function searchFiles(
 	at: MachineHost,
 	folder: string,
 	query: string,
 	context: Context,
+	only: SearchOnly = undefined,
 ): Promise<FilesFound> {
 	const listing = await listed(at, folder, context);
 	const last = !dotted(query);
 	const ranked: Ranked[] = [];
 	for (const { path, kind } of listing.entries) {
+		if (only === "folders" && kind !== "directory") continue;
 		const score = rankLabel(query, path);
 		// A link is offered as a file: what it names is the reader's to resolve.
 		if (score > 0)
@@ -118,8 +121,8 @@ async function listed(at: MachineHost, folder: string, context: Context): Promis
 const CUT: Listing = { entries: [], truncated: true };
 
 /**
- * `work` within `bound`: its value, or `undefined` once `bound` ended (the deadline) even if `work` doesn't heed it; the
- * caller's cancellation (`caller`) throws.
+ * `work` within `bound`: its value, or `undefined` once `bound` ended (the deadline) even if `work` doesn't heed it;
+ * the caller's cancellation (`caller`) throws.
  */
 async function bounded<T>(work: Promise<T>, bound: Context, caller: Context): Promise<T | undefined> {
 	try {
@@ -135,8 +138,8 @@ async function bounded<T>(work: Promise<T>, bound: Context, caller: Context): Pr
 const READ_BATCH = 1000;
 
 /**
- * `folder` walked breadth first over `openDirReader` until `bound` ends or `until` passes (the deadline: `truncated`) or
- * `SEARCH_BOUNDS.entries` entries were read, every entry counted, also those skipped (`.git`, `node_modules`: never
+ * `folder` walked breadth first over `openDirReader` until `bound` ends or `until` passes (the deadline: `truncated`)
+ * or `SEARCH_BOUNDS.entries` entries were read, every entry counted, also those skipped (`.git`, `node_modules`: never
  * opened). An unreadable folder is passed over; the caller's cancellation throws.
  */
 async function walked(

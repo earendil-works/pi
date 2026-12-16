@@ -2,7 +2,7 @@
 // attempt through the person's `CredentialSignIn` (questions, their answers, the flow's notices), the credential in no
 // value the page gets; a cancel ends the attempt; a new start replaces the running one (the old id adopts nothing); a
 // flow of no model provider runs through the same attempts, and adopting it into a model provider is refused; a sign-in
-// for a thing hands the thing to its flow and names it in its attempt; only a person signs in; pi-ai's texts are said
+// for a thing hands the thing and the start's target to its flow and names the thing in its attempt; only a person signs in; pi-ai's texts are said
 // on the server as Auth's messages, a flow's own as it said them; a failure ends the attempt in the flow's own words
 // (`failures: "own"`) or, pi-ai's (the default), without what a provider's server answered: a failure no rule takes in
 // general words with at most its status.
@@ -451,15 +451,17 @@ describe("signing in", () => {
 		});
 	});
 
-	it("runs a sign-in its kind started for a thing: the flow gets it, the attempt and the adopt name it", async () => {
+	it("runs a sign-in its kind started for a thing: the flow gets it and the start's target, the attempt and the adopt name it", async () => {
 		const seen: (string | null)[] = [];
+		const targets: unknown[] = [];
 		const forThing = defineFacet((_host, self) =>
 			self.contribute(CredentialFlows, [
 				{
 					flow: own.flow("test.thing"),
 					methods: [{ method: "oauth", label: { namespace: "test", key: "oauth", params: [] } }],
-					run: async (_interaction, { thing }) => {
+					run: async (_interaction, { thing, target }) => {
 						seen.push(thing);
+						targets.push(target);
 						return {};
 					},
 				},
@@ -473,9 +475,12 @@ describe("signing in", () => {
 		// Server code (a kind, behind its thing's tick) starts it, with the person's own sign-ins.
 		const sign = await s.host.get(CredentialSignIns, { person: ann.person }, context);
 		try {
-			const attempt = await sign.start({ flow, method: "oauth", thing }, context);
+			const value = { alias: "web", url: "https://web.example/mcp" };
+			const attempt = await sign.start({ flow, method: "oauth", thing, target: { key: "web", value } }, context);
 			const done = await until(sign.attempt, (value) => at(value, attempt, "done"), within("done", context));
 			assert.equal(done?.thing, thing);
+			assert.equal(done?.target, "web", "the attempt names the target by its key");
+			assert.deepEqual(targets, [value], "the flow gets the target's value, as it was given");
 			await refused(sign.adopt({ attempt, flow, thing: other }, context), "invalid", "noAttempt");
 			await refused(sign.adopt({ attempt, flow: own.flow("test.other"), thing }, context), "invalid", "noAttempt");
 			assert.deepEqual(await sign.adopt({ attempt, flow, thing }, context), { flow, thing, credential: {} });

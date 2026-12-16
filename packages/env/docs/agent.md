@@ -80,8 +80,8 @@ Where they go is the platform's convention, as for every Pi tool ([paths.md](pat
 
 | directory | macOS | Linux, Android | Windows |
 |---|---|---|---|
-| data | `~/Library/Application Support/Pi/Env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\Env` |
-| state | `~/Library/Logs/Pi/Env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
+| data | `~/Library/Application Support/Pi/env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\env` |
+| state | `~/Library/Logs/Pi/env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\logs\env` |
 
 `--state DIR` puts both in `DIR`, and the service then runs the agent with `--state DIR`. Both directories have mode
 0700. Every file is written atomically (a temporary file renamed over it).
@@ -159,7 +159,8 @@ killed, as on the end of stdin. Stopping the agent (SIGTERM, SIGINT, SIGHUP) kil
 Sessions are independent; each runs on threads of its own, as `serve` does (no async runtime).
 
 Env channel sessions have the operations `forwards`, `forwardSet` and `forwardRemove` ([protocol.md](protocol.md),
-"Forwards"), and `hello.features` lists `forwards`.
+"Forwards"), and `hello.features` lists `forwards`. Their `hello.exe` names the agent's binary (the service runs
+`<data>/bin/pi-env`), which a client runs with `process` to start `pi-env http` ([http.md](http.md)).
 
 ### Forward proxy
 

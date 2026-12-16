@@ -35,7 +35,16 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { AgentKind, type AgentThingId, SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { builtInPlugin, ids, type KindServer, pluginFacet, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	pluginFacet,
+	serveConfigFiles,
+	standInConfig,
+	thingsStore,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import fauxServer from "../src/api/v1/testing/faux-model-provider/server.ts";
 import type { ThingsHost } from "../src/api/v1/testing/things-host.ts";
 import { usedRunner } from "../src/server.ts";
@@ -96,6 +105,11 @@ export type SessionsServer = {
 	removed(): SessionId[];
 	/** This device's home (the server option's stand-in), in the test's own folder. */
 	readonly home: FolderPath;
+	/**
+	 * A real folder on This device for a location named `name` (`"/a"`, `"/work/p3"`), made in the test's own folder:
+	 * its full path, as the machine spells it, so a write that places it stores it unchanged.
+	 */
+	folder(name: string): Promise<FolderPath>;
 	/** Makes session `name` below `parent` (Pi by default) as server code with `input`, its `made` run; its id. */
 	session(name: string, input?: object, parent?: WorkspaceId): Promise<SessionId>;
 	/** Session `session`'s agent thing. */
@@ -201,14 +215,21 @@ export async function sessionsServer(
 	const base: PluginFacet<P4Principal> = {
 		name: "pi.server",
 		facet: defineFacet((facet) => {
+			serveConfigFiles(facet);
 			facet.serve(ServerRuntime, {
-				// What the sessions, things and environments plugins read of it: the machine, This device's home and Pi's
-				// data directory, the current workers, and the host the start pass starts workers through (recording them).
+				// What the sessions, things, environments and providers plugins read of it: the machine, This device's home,
+				// Pi's data, state and cache directories, the current workers, and the host the start pass starts workers through
+				// (recording them).
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
 						home,
 						dataDir: join(own, "data"),
+						stateDir: join(own, "state"),
+						cacheDir: join(own, "cache"),
+						// No live model catalog: the shipped models.
+						modelCatalogOrigin: null,
 						currentWorker: (session: SessionId) => current.get(session),
 						runner,
 						host: recording,
@@ -255,6 +276,11 @@ export async function sessionsServer(
 		newRunner: () => n.world.reload("pi.server", context),
 		removed: () => runners.flatMap((runner) => runner.removed),
 		home,
+		folder: async (name) => {
+			const folder = join(own, "folders", name);
+			await mkdir(folder, { recursive: true });
+			return ids.folder(folder);
+		},
 		session: async (name, input = {}, parent = n.pi) => {
 			const session = sessionOf(
 				await n.things.makeWorkspace(

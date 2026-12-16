@@ -1,85 +1,38 @@
 // The subagents' list and breadcrumb (`agent-list.tsx`, `subagent-title.tsx`, `agents.ts`) on page stand-ins: a
-// refused agent thing says so in the breadcrumb, never a blank name for good; Archive waits while one is under way; a
-// name filter typed stays shown while it filters.
+// refused agent thing says so in the breadcrumb, never a blank name for good; a row's Archive and Archive all wait
+// while one is under way; Archive all archives every done one; the groups (failed first, its reason); in a subagent's
+// view Main first and the shown one's row selected; a name filter typed stays shown while it filters.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import {
-	allow,
-	type Context,
-	constant,
-	BACKGROUND_CONTEXT as context,
-	type JsonValue,
-	ordered,
-	sessionOf,
-} from "@earendil-works/p4/v1";
-import { ListedProvider, SessionModels } from "@earendil-works/p4/v1/providers";
-import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	type PageStandIns,
-	pageStandIns,
-	type StandIn,
-	standIn,
-	standInRows,
-} from "@earendil-works/p4/v1/testing/page";
+import { type Context, BACKGROUND_CONTEXT as context, type JsonValue, sessionOf } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { AgentList } from "../agent-list.tsx";
-import { useAgents } from "../agents.ts";
+import { type AgentLists, agentOf, agentsStandIn, withSubagents } from "../../../test/agent-stand-in.ts";
+import { sessionModels } from "../../../test/coding-stand-ins.tsx";
+import { AgentList, type ListOpens } from "../agent-list.tsx";
 import { SubagentTitleView } from "../subagent-title.tsx";
 
 const pi = ids.workspace("pi");
 const session = ids.workspace("session");
-const agent = ids.thing("agent", AgentKind);
+const agent = agentOf(sessionOf(session));
 
-const Conversations = ordered(ConversationInfo, { key: ["conversation"] });
-const Settings = ordered(ConversationSetting, { key: ["conversation"] });
+const first = ids.conversation("2");
 
-/** The main conversation (`1`) and `count` subagents, idle. */
-const rowsOf = (count: number): ConversationInfo[] =>
-	Array.from({ length: count + 1 }, (_, at) => ({
-		conversation: ids.conversation(String(at + 1)),
-		name: `agent-${at}`,
-		model: null,
-		location: null,
-		run: { kind: "idle" },
-		lastActivityAt: ids.epochMs(at + 1),
-	}));
-
-const ROWS = rowsOf(10);
-const main = ROWS[0]!.conversation;
-const first = ROWS[1]!.conversation;
-
-const MODELS: StandIn = {
-	serve: (host) => {
-		const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
-		listed.serve(host);
-		host.serve(
-			SessionModels,
-			(_params, _principal, _admitted, self) => ({
-				providers: constant([]),
-				listed: listed.list(self, "listed").value,
-				complete: constant(true),
-				definition: async () => null,
-				list: async () => [],
-			}),
-			{ admit: () => constant(allow({})) },
-		);
-	},
-};
-
-const conversations = standInRows("conversations", Conversations, ROWS);
-const settings = standInRows(
-	"settings",
-	Settings,
-	ROWS.slice(1).map((row) => ({ conversation: row.conversation, name: row.name })),
-);
+/** Session's agent thing, with 10 subagents (`2` to `11`), fresh for each page. */
+let lists: AgentLists;
 
 /** Each archive call, held until the test settles it. */
 const calls: { readonly settle: (answer: JsonValue | undefined) => void }[] = [];
 
 /** The page: A with Read and Archive. */
 function opened(): Promise<PageStandIns> {
+	const agents = agentsStandIn([sessionOf(session)]);
+	lists = agents.lists(sessionOf(session));
+	withSubagents(lists, 10);
 	return pageStandIns(
 		{
 			builtIns: ["things"],
@@ -96,26 +49,7 @@ function opened(): Promise<PageStandIns> {
 					},
 				],
 			},
-			serve: [
-				conversations,
-				settings,
-				MODELS,
-				standIn(AgentKind, ({ self, answer }) => ({
-					conversations: conversations.list(self, "conversations").value,
-					archivedConversations: conversations.list(self, "archivedConversations").value,
-					settings: settings.list(self, "settings").value,
-					model: constant(null),
-					location: constant(null),
-					main: constant(main),
-					setModel: (args, ctx) => answer("setModel", args, ctx),
-					moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
-					setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
-					setMain: (args, ctx) => answer("setMain", args, ctx),
-					addAgent: (args, ctx) => answer("addAgent", args, ctx),
-					setTools: (args, ctx) => answer("setTools", args, ctx),
-					archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
-				})),
-			],
+			serve: [...agents.standIns, sessionModels()],
 			answers: (_call, _context: Context) =>
 				new Promise<JsonValue | undefined>((settle) => {
 					calls.push({ settle });
@@ -125,21 +59,23 @@ function opened(): Promise<PageStandIns> {
 	);
 }
 
-/** The list as the bar opens it. */
-function Listed() {
-	const hold = useAgents(sessionOf(session));
-	return hold.kind !== "ready" ? null : (
-		<AgentList agents={hold.agents} onOpen={() => {}} session={sessionOf(session)} />
-	);
+/** The list as the summary opens it, `shown` the conversation shown (the main one by default). */
+function Listed({ shown = ROOT_CONVERSATION }: { readonly shown?: ConversationKey }) {
+	return <AgentList opens={IN_PLACE} session={sessionOf(session)} shown={shown} />;
 }
 
-const archiveItem = () => document.querySelector<HTMLElement>(`[data-subagents-more="agent-1"]`);
+/** The list's opens where the host has no area: a row's press opens in full view (nothing here). */
+const IN_PLACE: ListOpens = { kind: "full", full: () => {} };
+
+/** The text of what `selector` finds ("" for nothing). */
+const text = (selector: string) => document.querySelector(selector)?.textContent ?? "";
+
+const archiveButton = () => document.querySelector<HTMLButtonElement>(`[data-subagents-archive="agent-1"]`);
 
 describe("the subagents' list and breadcrumb", () => {
 	let page: PageStandIns | undefined;
 	afterEach(async () => {
 		for (const call of calls.splice(0)) call.settle(null);
-		conversations.set(ROWS);
 		await page?.close(context);
 	});
 
@@ -157,14 +93,101 @@ describe("the subagents' list and breadcrumb", () => {
 	it("lets Archive wait while one is under way", async () => {
 		page = await opened();
 		page.render(<Listed />);
-		await waitFor(() => assert.ok(archiveItem() !== null));
-		await page.user.click(archiveItem()!);
-		await page.user.click(await page.screen.findByText("Archive"));
+		await waitFor(() => assert.ok(archiveButton() !== null));
+		await page.user.click(archiveButton()!);
 		await waitFor(() => assert.equal(calls.length, 1));
-		await page.user.click(archiveItem()!);
-		await waitFor(() =>
-			assert.ok(document.querySelector("[data-subagents-archive]")?.hasAttribute("data-disabled") === true),
+		// Waiting, they keep the focus (`aria-disabled`, not `disabled`): a pressed one never drops it.
+		await waitFor(() => assert.equal(archiveButton()!.getAttribute("aria-disabled"), "true", "its own waits"));
+		assert.equal(
+			document.querySelector("[data-subagents-archive-done]")?.getAttribute("aria-disabled"),
+			"true",
+			"Archive all too",
 		);
+		await page.user.click(archiveButton()!);
+		assert.equal(calls.length, 1, "no second call");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("archives every done one with Archive all; a failed one first, under its heading, with its reason", async () => {
+		page = await opened();
+		const rows = withSubagents(lists, 4);
+		for (let at = 6; at <= 11; at++) lists.archive(ids.conversation(String(at)));
+		lists.report(
+			rows.map((row) =>
+				row.name === "agent-1"
+					? { ...row, run: { kind: "failed" as const, reason: "Rate limited" } }
+					: row.name === "agent-2"
+						? { ...row, run: { kind: "busy" as const } }
+						: row,
+			),
+		);
+		page.render(<Listed />);
+		await waitFor(() =>
+			assert.deepEqual(
+				[...document.querySelectorAll<HTMLElement>("[data-subagents-group]")].map(
+					(group) =>
+						`${group.dataset.subagentsGroup}:${[...group.querySelectorAll<HTMLElement>("[data-subagents-row]")].map((row) => row.dataset.subagentsRow).join()}`,
+				),
+				["failed:agent-1", "running:agent-2", "done:agent-4,agent-3"],
+			),
+		);
+		assert.ok(text('[data-subagents-row="agent-1"]').includes("Rate limited"), "its reason");
+		assert.ok(document.querySelector('[data-subagents-row="main"]') === null, "no Main in the main view");
+		await page.user.click(document.querySelector<HTMLElement>("[data-subagents-archive-done]")!);
+		await waitFor(() => assert.equal(calls.length, 1));
+		calls.shift()!.settle(null);
+		await waitFor(() => assert.equal(calls.length, 1));
+		calls.shift()!.settle(null);
+		assert.deepEqual(
+			page.log.calls.filter(({ method }) => method === "archiveAgent").map(({ args }) => args),
+			[
+				{ conversation: rows[4]!.conversation, archived: true },
+				{ conversation: rows[3]!.conversation, archived: true },
+			],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("in a subagent's view puts Main first, the way back, and selects the shown one's row", async () => {
+		page = await opened();
+		page.render(<Listed shown={first} />);
+		await waitFor(() => assert.ok(document.querySelector('[data-subagents-row="main"]') !== null));
+		assert.equal(
+			document.querySelector<HTMLElement>("[data-subagents-rows] [data-subagents-row]")?.dataset.subagentsRow,
+			"main",
+			"Main first",
+		);
+		assert.equal(
+			document.querySelector('[data-subagents-row="agent-1"] button')?.getAttribute("aria-current"),
+			"true",
+			"the shown one selected",
+		);
+		assert.equal(document.querySelectorAll("[data-subagents-rows] [aria-current]").length, 1, "it alone");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("offers Open in full view beside a row where a row's press opens a tab; Main opens in full view", async () => {
+		page = await opened();
+		const pressed: string[] = [];
+		page.render(
+			<AgentList
+				opens={{
+					kind: "tab",
+					tab: (conversation) => pressed.push(`tab:${conversation}`),
+					full: (conversation) => pressed.push(`full:${conversation}`),
+				}}
+				session={sessionOf(session)}
+				shown={first}
+			/>,
+		);
+		await page.user.click(await page.screen.findByRole("button", { name: "Open agent-2 in full view" }));
+		await page.user.click(document.querySelector<HTMLElement>('[data-subagents-row="agent-2"] button')!);
+		await page.user.click(document.querySelector<HTMLElement>('[data-subagents-row="main"] button')!);
+		assert.deepEqual(pressed, [
+			`full:${ids.conversation("3")}`,
+			`tab:${ids.conversation("3")}`,
+			`full:${ROOT_CONVERSATION}`,
+		]);
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -181,8 +204,8 @@ describe("the subagents' list and breadcrumb", () => {
 			return found;
 		});
 		await page.user.type(filter, "agent-1");
-		conversations.set(rowsOf(3));
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-subagents-row]").length, 2));
+		for (let at = 5; at <= 11; at++) lists.archive(ids.conversation(String(at)));
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-subagents-row]").length, 1));
 		assert.ok(document.querySelector("[data-subagents-filter]") !== null, "the filter still shows");
 		assert.deepEqual(page.errors, []);
 	});

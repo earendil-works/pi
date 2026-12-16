@@ -1,6 +1,5 @@
-// What p4 is to its base, its API and its tests: its API (the package and its versions), its facet kinds, and its
-// principals (decisions "The principal is identity only", 2026-11-13, and "The owner is a person", 2026-11-22): who
-// someone is, never what they may do. What a person may do, being the owner among it, is data of apps and plugins,
+// What p4 is to its base, its API and its tests: its API package and versions, its facet kinds and its principals.
+// A principal is who someone is, never what they may do: that (being the owner among it) is data of apps and plugins,
 // read live by admissions. The API's modules ship this file.
 
 import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
@@ -44,6 +43,7 @@ export const KINDS = {
 		hostPackages: [
 			"@earendil-works/p4/v1",
 			"@earendil-works/p4/v1/web",
+			"@earendil-works/p4/v1/web/kit",
 			"react",
 			"react/jsx-runtime",
 			"react-dom",

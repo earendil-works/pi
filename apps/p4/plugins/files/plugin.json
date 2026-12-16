@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.files",
+	"title": "Files",
+	"description": "A machine's files from a session: browsing, previews, downloads and uploads, and the composer's attachments.",
+	"icon": "folder_open",
+	"requires": ["pi.sign-in"]
+}

@@ -1,33 +1,36 @@
-// The rows a settings list is made of: what the tokens of `row-tokens.ts` (`/v1/web`) draw, on one grid (the icon
-// column, the label at the start, the end); the file's head there says what each row is. The things plugin's own
-// views draw these directly, and `FoldRow`, which has no token: a row folding the rows below it open in place.
+// The rows a settings list is made of, on one grid: what the tokens of `row-tokens.ts` (`/v1/web`) draw.
+// The things plugin's own views draw these directly, and `FoldRow`, which has no token.
 
-import { Checkbox, IconButton, Input, Menu, Switch } from "@earendil-works/elanor-react";
+import { Checkbox, IconButton, Input, Search, Switch } from "@earendil-works/elanor-react";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import {
-	type ActionRowProps,
 	CheckIcon,
-	type CheckRowProps,
 	ChevronRightIcon,
-	type ChoiceRowProps,
+	CloseIcon,
 	ExpandLessIcon,
 	ExpandMoreIcon,
-	type InputRowProps,
-	type More,
+	Menu,
 	MoreHorizIcon,
-	type PickOption,
-	type PickRowProps,
-	type RowData,
-	type RowListProps,
-	type RowNoteProps,
-	type SearchFieldProps,
-	type SwitchRowProps,
-	type TextRowProps,
 	useNarrowViewport,
 	usePopup,
-	type ValueRowProps,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type CSSProperties, type ReactNode, useId, useState } from "react";
+import type {
+	ActionRowProps,
+	CheckRowProps,
+	ChoiceRowProps,
+	InputRowProps,
+	More,
+	PickOption,
+	PickRowProps,
+	RowData,
+	RowListProps,
+	RowNoteProps,
+	SearchFieldProps,
+	SwitchRowProps,
+	TextRowProps,
+	ValueRowProps,
+} from "@earendil-works/p4/v1/web/kit";
+import { type ComponentType, type CSSProperties, type ReactNode, useId, useRef, useState } from "react";
 import { SmallSheet } from "./row-sheet.tsx";
 import styles from "./rows.module.css";
 
@@ -70,12 +73,14 @@ function Item({
 	disabled,
 	tone,
 	expanded,
+	current,
+	depth,
 	data,
 	more,
 }: {
 	readonly Icon: ComponentType | undefined;
 	readonly children: ReactNode;
-	/** A button, a link (to `href`), or neither. */
+	/** A button (pressed: `onClick`), a link (to `href`), or neither. */
 	readonly as: "div" | "button" | "link";
 	readonly href?: string;
 	readonly onClick?: () => void;
@@ -83,6 +88,8 @@ function Item({
 	readonly tone?: "action" | "plain" | "danger";
 	/** A button folding rows open: whether they are (`aria-expanded`). */
 	readonly expanded?: boolean;
+	readonly current?: boolean;
+	readonly depth?: number;
 	readonly data?: RowData;
 	readonly more?: More;
 }) {
@@ -93,6 +100,9 @@ function Item({
 		"data-more": more === undefined ? undefined : "",
 		"data-iconless": Icon === undefined ? "" : undefined,
 		"data-tone": tone,
+		"data-current": current === true ? "" : undefined,
+		"aria-current": current === true ? ("true" as const) : undefined,
+		style: depth === undefined ? undefined : ({ "--row-depth": depth } as CSSProperties),
 		...data,
 	};
 	const content = (
@@ -112,7 +122,7 @@ function Item({
 					{content}
 				</button>
 			) : as === "link" ? (
-				<a {...shared} href={href} onClick={onClick}>
+				<a {...shared} href={href}>
 					{content}
 				</a>
 			) : (
@@ -142,12 +152,12 @@ function MoreButton({ more }: { readonly more: More }) {
 }
 
 /** A label and a switch; read only without `onChange` (or while `disabled`: a write out). */
-export function SwitchRow({ label, description, checked, onChange, disabled, Icon, data }: SwitchRowProps) {
+export function SwitchRow({ label, description, checked, onChange, disabled, more, Icon, data }: SwitchRowProps) {
 	const off = onChange === undefined || disabled === true;
 	const id = useId();
 	return (
-		// The whole row is the switch's label: a press anywhere on it turns it.
-		<Item as="div" disabled={onChange === undefined} Icon={Icon}>
+		// The whole row is the switch's label: a press anywhere on it turns it; its ⋯ stands apart, after it.
+		<Item as="div" disabled={onChange === undefined} Icon={Icon} more={more}>
 			<label className={styles.switchLabel} htmlFor={id}>
 				<Label description={description} label={label} />
 				<Switch.Root checked={checked} disabled={off} id={id} onCheckedChange={(on) => onChange?.(on)} {...data}>
@@ -169,11 +179,11 @@ function Label({ label, description }: { readonly label: ReactNode; readonly des
 	);
 }
 
-/** A label after its icon and a checkbox at the end; the whole row its label. */
-export function CheckRow({ label, checked, onChange, Icon, data }: CheckRowProps) {
+/** A label and a checkbox at the end; the whole row its label. */
+export function CheckRow({ label, checked, onChange, data }: CheckRowProps) {
 	const id = useId();
 	return (
-		<Item as="div" Icon={Icon}>
+		<Item as="div" Icon={undefined}>
 			<label className={styles.switchLabel} htmlFor={id}>
 				<span className={styles.label}>{label}</span>
 				<Checkbox.Root checked={checked} id={id} onCheckedChange={(on: boolean) => onChange(on)} {...data}>
@@ -185,10 +195,10 @@ export function CheckRow({ label, checked, onChange, Icon, data }: CheckRowProps
 }
 
 /**
- * A label and its value: with `onChoose` the whole row is its button and ends with ›; with `control`, the caller's
- * control stands at its end in the value's place.
+ * A label and its value: with `onChoose` the whole row is its button and ends with ›, with `href` its link; with
+ * `control`, the caller's control stands at its end in the value's place.
  */
-export function ValueRow({ label, value, control, onChoose, href, more, Icon, data }: ValueRowProps) {
+export function ValueRow({ label, description, value, control, onChoose, href, more, Icon, data }: ValueRowProps) {
 	const end = (
 		<span className={styles.end}>
 			{control ?? <span className={styles.value}>{value}</span>}
@@ -204,7 +214,7 @@ export function ValueRow({ label, value, control, onChoose, href, more, Icon, da
 			more={more}
 			onClick={onChoose}
 		>
-			<span className={styles.label}>{label}</span>
+			<Label description={description} label={label} />
 			{end}
 		</Item>
 	);
@@ -214,17 +224,18 @@ export function ValueRow({ label, value, control, onChoose, href, more, Icon, da
  * A label and the chosen value's label; a press opens `options` (the chosen one checked), a pick applies it at once
  * (`onPick`): a menu on a wide viewport, a small sheet of choices on a phone. Read only without `onPick`.
  */
-export function PickRow<V extends string>({ label, options, value, onPick, data }: PickRowProps<V>) {
+export function PickRow<V extends string>({ label, description, options, value, onPick, data }: PickRowProps<V>) {
 	const narrow = useNarrowViewport();
 	const shown = options.find((option) => option.value === value)?.label ?? "";
-	if (onPick === undefined) return <ValueRow data={data} label={label} value={shown} />;
-	const props = { label, options, value, onPick, shown, data };
+	if (onPick === undefined) return <ValueRow data={data} description={description} label={label} value={shown} />;
+	const props = { label, description, options, value, onPick, shown, data };
 	return narrow ? <PickSheetRow {...props} /> : <PickMenuRow {...props} />;
 }
 
 /** What a `PickRow`'s two forms take: its props and the chosen value's label. */
 type PickProps<V extends string> = {
 	readonly label: ReactNode;
+	readonly description: ReactNode | undefined;
 	readonly options: readonly PickOption<V>[];
 	readonly value: V;
 	readonly onPick: (value: V) => void;
@@ -232,11 +243,19 @@ type PickProps<V extends string> = {
 	readonly data: RowData | undefined;
 };
 
-/** The row's label and the chosen value's, then ›: the face both forms press. */
-function PickFace({ label, shown }: { readonly label: ReactNode; readonly shown: string }) {
+/** The row's label (its line under it) and the chosen value's, then ›: the face both forms press. */
+function PickFace({
+	label,
+	description,
+	shown,
+}: {
+	readonly label: ReactNode;
+	readonly description: ReactNode | undefined;
+	readonly shown: string;
+}) {
 	return (
 		<>
-			<span className={styles.label}>{label}</span>
+			<Label description={description} label={label} />
 			<span className={styles.end}>
 				<span className={styles.value}>{shown}</span>
 				<ChevronRightIcon />
@@ -246,13 +265,13 @@ function PickFace({ label, shown }: { readonly label: ReactNode; readonly shown:
 }
 
 /** A wide viewport's `PickRow`: Elanor's menu of the values. */
-function PickMenuRow<V extends string>({ label, options, value, onPick, shown, data }: PickProps<V>) {
+function PickMenuRow<V extends string>({ label, description, options, value, onPick, shown, data }: PickProps<V>) {
 	const popup = usePopup();
 	return (
 		<li className={styles.item}>
-			<Menu.Root {...popup}>
+			<Menu.Root popup={popup}>
 				<Menu.Trigger render={<button className={styles.row} data-iconless="" type="button" {...data} />}>
-					<PickFace label={label} shown={shown} />
+					<PickFace description={description} label={label} shown={shown} />
 				</Menu.Trigger>
 				<Menu.Portal>
 					<Menu.Positioner align="end" sideOffset={4}>
@@ -276,7 +295,7 @@ function PickMenuRow<V extends string>({ label, options, value, onPick, shown, d
 }
 
 /** A phone's `PickRow`: a small sheet titled by the label, one choice per value (✓ on the chosen); a pick closes it. */
-function PickSheetRow<V extends string>({ label, options, value, onPick, shown, data }: PickProps<V>) {
+function PickSheetRow<V extends string>({ label, description, options, value, onPick, shown, data }: PickProps<V>) {
 	const [open, setOpen] = useState(false);
 	return (
 		<li className={styles.item}>
@@ -288,14 +307,14 @@ function PickSheetRow<V extends string>({ label, options, value, onPick, shown, 
 				type="button"
 				{...data}
 			>
-				<PickFace label={label} shown={shown} />
+				<PickFace description={description} label={label} shown={shown} />
 			</button>
 			{open ? (
 				<SmallSheet data={{ "data-pick-sheet": "" }} kind="row" onClose={() => setOpen(false)}>
 					{(close, Title) => (
 						<>
 							<Title className={styles.pickTitle}>{label}</Title>
-							<ChoiceList>
+							<RowList>
 								{options.map((option) => (
 									<ChoiceRow
 										data={{ "data-pick-option": option.value }}
@@ -309,7 +328,7 @@ function PickSheetRow<V extends string>({ label, options, value, onPick, shown, 
 										}}
 									/>
 								))}
-							</ChoiceList>
+							</RowList>
 						</>
 					)}
 				</SmallSheet>
@@ -332,12 +351,11 @@ export function InputRow({
 	secret = false,
 	autoFocus = false,
 	end,
-	Icon,
 	data,
 }: InputRowProps) {
 	const id = useId();
 	return (
-		<Item as="div" Icon={Icon}>
+		<Item as="div" Icon={undefined}>
 			<label className={styles.inputLabel} htmlFor={id}>
 				<Label description={description} label={label} />
 			</label>
@@ -383,7 +401,7 @@ export function TextRow({ text, empty, onChoose, whole, data }: TextRowProps) {
 
 /**
  * An action: its icon, its label in the link colour (the danger colour with `danger`, the text's with `plain`); the
- * whole row its button.
+ * whole row its button, or its link with `href`.
  */
 export function ActionRow({ label, Icon, onChoose, href, danger, plain, disabled, data }: ActionRowProps) {
 	return (
@@ -436,68 +454,81 @@ export function FoldRow({
 	);
 }
 
-/** A list of `ChoiceRow`s: a `RowList`. */
-export function ChoiceList({ children }: { readonly children: ReactNode }) {
-	return <RowList>{children}</RowList>;
-}
-
 /** A choice (see the file's head), on the rows' one grid; `data` its test and probe hooks. */
-export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, disabled, more, data }: ChoiceRowProps) {
-	const narrow = useNarrowViewport();
-	const shared = {
-		className: styles.row,
-		"data-narrow": narrow ? "" : undefined,
-		"data-more": more === undefined ? undefined : "",
-		"data-current": current === true ? "" : undefined,
-		"data-iconless": Icon === undefined ? "" : undefined,
-		// The chosen option, not the page shown: "true", never "page".
-		"aria-current": current === true ? ("true" as const) : undefined,
-		style: depth === undefined ? undefined : ({ "--row-depth": depth } as CSSProperties),
-		...data,
-	};
-	const content = (
-		<>
-			{Icon === undefined ? null : (
-				<span className={styles.icon}>
-					<Icon />
-				</span>
-			)}
-			<span className={styles.label}>{name}</span>
-			<span className={styles.end}>{end}</span>
-		</>
-	);
+export function ChoiceRow({
+	Icon,
+	name,
+	description,
+	end,
+	onChoose,
+	href,
+	current,
+	depth,
+	disabled,
+	more,
+	data,
+}: ChoiceRowProps) {
 	return (
-		<li className={styles.item}>
-			{href === undefined ? (
-				<button {...shared} disabled={disabled} onClick={onChoose} type="button">
-					{content}
-				</button>
-			) : (
-				<a {...shared} href={href} onClick={onChoose}>
-					{content}
-				</a>
-			)}
-			{more === undefined ? null : <MoreButton more={more} />}
-		</li>
+		<Item
+			as={href === undefined ? "button" : "link"}
+			current={current}
+			data={data}
+			depth={depth}
+			disabled={disabled}
+			href={href}
+			Icon={Icon}
+			more={more}
+			onClick={onChoose}
+		>
+			<Label label={name} description={description} />
+			<span className={styles.end}>{end}</span>
+		</Item>
 	);
 }
 
 /** The one search field above a list (see the file's head); `onChange` gets each keystroke's text. */
-export function SearchField({ placeholder, value, onChange, autoFocus = true, data }: SearchFieldProps) {
+export function SearchField({ placeholder, value, onChange, autoFocus = true, clearLabel, data }: SearchFieldProps) {
 	const narrow = useNarrowViewport();
+	const input = useRef<HTMLInputElement>(null);
+	const props = {
+		"aria-label": placeholder,
+		// A list's search, asked for by opening it; not on a phone, whose keyboard would cover the list.
+		autoFocus: autoFocus && !narrow,
+		maxLength: QUERY_MAX,
+		onValueChange: onChange,
+		placeholder,
+		value,
+		...data,
+	};
+	const clear = () => {
+		onChange("");
+		input.current?.focus();
+	};
 	return (
 		// Room for the field's focus ring: a sheet's scrolling body would cut it at the top.
 		<div className={styles.search}>
-			<Input
-				aria-label={placeholder}
-				// A list's search, asked for by opening it; not on a phone, whose keyboard would cover the list.
-				autoFocus={autoFocus && !narrow}
-				maxLength={QUERY_MAX}
-				onValueChange={(next: string) => onChange(next)}
-				placeholder={placeholder}
-				value={value}
-				{...data}
-			/>
+			{clearLabel === undefined ? (
+				<Input {...props} />
+			) : (
+				<Search
+					{...props}
+					ref={input}
+					type="search"
+					endAdornment={
+						value === "" ? undefined : (
+							<IconButton aria-label={clearLabel} density="compact" hierarchy="tertiary" onClick={clear}>
+								<CloseIcon />
+							</IconButton>
+						)
+					}
+					onKeyDown={(event) => {
+						if (event.key !== "Escape" || value === "" || event.nativeEvent.isComposing) return;
+						event.preventDefault();
+						event.stopPropagation();
+						clear();
+					}}
+				/>
+			)}
 		</div>
 	);
 }

@@ -1,15 +1,11 @@
-// The tools plugin's texts people see (decision 65): the coding tools' title, their ticks' labels (as Share's preview
-// and the management listing show them), their Settings part's switches and the coding tools' cards' words (their
-// verbs, their runs' summaries, a read's lines, a command's exit code, a file tool's failure). Imported by the kind and
-// the web facet.
+// The tools plugin's texts people see.
 
+import { formatNumber } from "@earendil-works/p4/v1";
 import { toolsPlugin } from "./plugin.ts";
 
 /** The tools plugin's texts, by key. */
 export const messages = toolsPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "Coding tools",
 		kindTitle: "Coding tools",
 		// What hiding the coding tools from above means at a place (`thingPage`'s `hiddenLine`).
 		hiddenLine: "Disabled here: agents here and below get no coding tools.",
@@ -54,6 +50,8 @@ export const messages = toolsPlugin.messages({
 		content: "Content",
 		error: "Error",
 		copy: "Copy",
+		// A diff's line number, a link to that line of the file.
+		openLine: (line: number) => `Open line ${formatNumber(line)}`,
 		showAllLines: (count: number) => (count === 1 ? "Show all" : `Show all ${count} lines`),
 		showFirstLines: (count: number) => `Show the first ${count} lines`,
 		showLastLines: (count: number) => `Show the last ${count} lines`,

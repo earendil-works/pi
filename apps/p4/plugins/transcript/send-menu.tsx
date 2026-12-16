@@ -1,11 +1,8 @@
-// Send with its menu (Max's Composer spec, "Sending while the agent works"): a right click on Send, or a long press on
-// a touch screen, opens a small menu just above it, its end on Send's end: Steer and Queue, each with its keys (none on
-// a touch screen, which has none to show). Picking one sends the message that way. Send itself and Enter steer,
-// Alt+Enter queues (the composer reads the key); with nothing written there is nothing to send, and no menu.
+// Send with its menu of Steer and Queue (Max's Composer spec, "Sending while the agent works").
 
-import { Composer, ContextMenu, KeyboardKey, KeyboardShortcut } from "@earendil-works/elanor-react";
+import { Composer, KeyboardKey, KeyboardShortcut } from "@earendil-works/elanor-react";
 import type { WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { useMessages, usePopup } from "@earendil-works/p4/v1/web";
+import { ContextMenu, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { Fragment, useMemo, useRef } from "react";
 import styles from "./composer.module.css";
 import { messages } from "./messages.ts";
@@ -29,9 +26,20 @@ export function SendMenu({
 	const { t } = useMessages(messages);
 	const touch = useTouch();
 	const actions = Composer.useActions();
-	const popup = usePopup();
+	const opened = usePopup();
 	// Read in the same event as the change: the press a long press ends with must not send as well.
 	const open = useRef(false);
+	// The menu's popup, its change noted in `open` as it happens (the spread keeps the answer's link to its overlay).
+	const popup = useMemo(
+		() => ({
+			...opened,
+			onOpenChange: (next: boolean) => {
+				open.current = next;
+				opened.onOpenChange(next);
+			},
+		}),
+		[opened],
+	);
 	const button = useRef<HTMLButtonElement>(null);
 	// Placed against Send, not the pointer (a context menu's default).
 	const anchor = useMemo(
@@ -40,14 +48,7 @@ export function SendMenu({
 	);
 	const keys = touch ? undefined : /Mac|iPhone|iPad/.test(navigator.platform) ? APPLE_KEYS : OTHER_KEYS;
 	return (
-		<ContextMenu.Root
-			disabled={disabled}
-			open={popup.open}
-			onOpenChange={(next) => {
-				open.current = next;
-				popup.onOpenChange(next);
-			}}
-		>
+		<ContextMenu.Root disabled={disabled} popup={popup}>
 			<ContextMenu.Trigger render={<span className={styles.sendMenuTrigger} />}>
 				<Composer.Submit
 					aria-label={t("send")}

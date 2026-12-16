@@ -1,63 +1,67 @@
-// The window's title bar (target §21 "The chrome"): the chrome's one row at the window's top, the same on a desktop
-// and a phone, in an app's window laid into its titlebar area beside the window's controls (frame.module.css). No app
-// or view draws a bar of its own; they fill this one with items (`title-bar-items.tsx`: `TitleBarItem`,
-// `TitleBarTitle`), which render where they are declared, so they keep their context, and portal into the bar's slot
-// they ask for. In order: "leading", the title (the page's icon, title and subtitle; it takes the room left, and its
-// empty space drags the window), "trailing". The chrome's own items come first in "leading" (the switcher) and last in
-// "trailing" (the statuses, the account), given by the frame; an app that places them itself (`frame: "own"`) gets
-// none.
+// The window's title bar (target §21 "The chrome"): the chrome's one row at the window's top, desktop and phone.
+// No app or view draws a bar of its own: they may put items and a title in this one (`title-bar-items.tsx`). The row:
+// the page's items in tree order with ⋯ for those that don't fit (`title-bar-fold.ts`, `title-bar-more.tsx`), the
+// page's title where it gives one (the latest mounted, taking only the room the items leave), then the chrome's end items (the statuses
+// and the account, never folded). The chrome names nothing itself: no app, no title of its own.
 
 import { Layout, TopNavigation } from "@earendil-works/elanor-react";
-import { createContext, type ReactNode, type RefCallback, useCallback, useContext, useMemo, useState } from "react";
-import type { TitleBarSlotName } from "./contract.web.ts";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import styles from "./title-bar.module.css";
+import { type BarItem, useFold } from "./title-bar-fold.ts";
+import { MoreItems } from "./title-bar-more.tsx";
 
-/** A slot of the bar: one an item asks for, or the title's. */
-type BarSlot = TitleBarSlotName | "title";
-
-/** An element per slot; `null` while it isn't drawn. */
-type SlotElements = { readonly [S in BarSlot]: HTMLElement | null };
-
-/** The title bar as its items see it: where each slot's items go, and which title shows. */
+/** The title bar as its items and titles see it: where they go, the items mounted, and which title shows. */
 type TitleBarState = {
-	/** The bar's element for each slot; `null`: no bar now (a whole-page view, the chrome hidden). */
-	readonly targets: SlotElements;
+	/** The bar's row for the items; `null`: no bar now (a whole-page view, the chrome hidden). */
+	readonly row: HTMLElement | null;
+	/** The bar's place for the title; `null` while it isn't drawn. */
+	readonly titlePlace: HTMLElement | null;
+	/** The items mounted, in mount order (the bar sorts them by tree order). */
+	readonly items: readonly BarItem[];
+	/** Mounts `item`; the answer unmounts it. */
+	readonly mountItem: (item: BarItem) => () => void;
 	/** The title mounted last, by its id: it alone shows. */
 	readonly title: string | undefined;
 	/** Mounts title `id` (the latest mounted wins); the answer unmounts it. */
 	readonly mountTitle: (id: string) => () => void;
-	/** The bar's element for `slot`, told by the bar as it draws it, `null` as it goes. */
-	readonly setBarSlot: (slot: BarSlot, element: HTMLElement | null) => void;
+	/** The bar's row, told by the bar as it draws it, `null` as it goes. */
+	readonly setRow: (element: HTMLElement | null) => void;
+	/** The bar's place for the title, told as it draws it, `null` as it goes. */
+	readonly setTitlePlace: (element: HTMLElement | null) => void;
 };
 
-const NO_ELEMENTS: SlotElements = { leading: null, trailing: null, title: null };
-
-/** Outside the chrome's frame: every item renders nothing. */
+/** Outside the chrome's frame: every item and title renders nothing. */
 const NO_BAR: TitleBarState = {
-	targets: NO_ELEMENTS,
+	row: null,
+	titlePlace: null,
+	items: [],
+	mountItem: () => () => {},
 	title: undefined,
 	mountTitle: () => () => {},
-	setBarSlot: () => {},
+	setRow: () => {},
+	setTitlePlace: () => {},
 };
 
 const TitleBarContext = createContext<TitleBarState>(NO_BAR);
 
-/** The title bar's state around the frame: its slots' elements and the titles mounted. */
+/** The title bar's state around the frame: its row and title place, the items and the titles mounted. */
 export function TitleBarProvider({ children }: { readonly children: ReactNode }) {
-	const [targets, setTargets] = useState(NO_ELEMENTS);
+	const [row, setRow] = useState<HTMLElement | null>(null);
+	const [titlePlace, setTitlePlace] = useState<HTMLElement | null>(null);
+	const [items, setItems] = useState<readonly BarItem[]>([]);
 	const [titles, setTitles] = useState<readonly string[]>([]);
-	const setBarSlot = useCallback(
-		(slot: BarSlot, element: HTMLElement | null) =>
-			setTargets((now) => (now[slot] === element ? now : { ...now, [slot]: element })),
-		[],
-	);
+	const mountItem = useCallback((item: BarItem) => {
+		setItems((now) => [...now, item]);
+		return () => setItems((now) => now.filter((mounted) => mounted !== item));
+	}, []);
 	const mountTitle = useCallback((id: string) => {
 		setTitles((now) => [...now, id]);
 		return () => setTitles((now) => now.filter((mounted) => mounted !== id));
 	}, []);
+	const title = titles.at(-1);
 	const state = useMemo<TitleBarState>(
-		() => ({ targets, title: titles.at(-1), mountTitle, setBarSlot }),
-		[targets, titles, mountTitle, setBarSlot],
+		() => ({ row, titlePlace, items, mountItem, title, mountTitle, setRow, setTitlePlace }),
+		[row, titlePlace, items, mountItem, title, mountTitle],
 	);
 	return <TitleBarContext.Provider value={state}>{children}</TitleBarContext.Provider>;
 }
@@ -67,47 +71,46 @@ export function useTitleBar(): TitleBarState {
 	return useContext(TitleBarContext);
 }
 
-/** The chrome's own items: first in "leading", last in "trailing". */
-export type ChromeItems = { readonly leading: ReactNode; readonly trailing: ReactNode };
-
 /**
- * The bar in the viewport's `form`, with the chrome's own items (`chrome`), none for an app that places them itself.
- * On a desktop the chrome's own trailing items keep to half the bar, so the switcher keeps the other half (a phone's
- * are few, icons).
+ * The bar in the viewport's `form`, with the chrome's own items at its `end`. On a desktop the end keeps to half the
+ * bar (a phone's are few, icons).
  */
-export function TitleBar({
-	form,
-	chrome,
-}: {
-	readonly form: "desktop" | "phone";
-	readonly chrome: ChromeItems | undefined;
-}) {
-	const { setBarSlot } = useTitleBar();
-	const refs = useMemo(() => slotRefs(setBarSlot), [setBarSlot]);
+export function TitleBar({ form, end }: { readonly form: "desktop" | "phone"; readonly end: ReactNode }) {
+	const { items, setRow, setTitlePlace } = useTitleBar();
+	const [header, setHeader] = useState<HTMLElement | null>(null);
+	const [holder, setHolder] = useState<HTMLElement | null>(null);
+	const [ending, setEnding] = useState<HTMLElement | null>(null);
+	const [panel, setPanel] = useState<HTMLElement | null>(null);
+	const [row, setOwnRow] = useState<HTMLElement | null>(null);
+	// The row told to the items' state and kept for the fold.
+	const rowRef = useCallback(
+		(element: HTMLElement | null) => {
+			setOwnRow(element);
+			setRow(element);
+		},
+		[setRow],
+	);
+	const folded = useFold({ elements: { header, row, holder, end: ending, panel }, items });
 	return (
-		<Layout.Header data-title-bar="" data-top-bar={form} render={<TopNavigation.Root className={styles.bar} />}>
-			<div className={styles.slot} data-title-bar-slot="leading">
-				{chrome?.leading}
-				<div className={styles.items} ref={refs.leading} />
+		<Layout.Header
+			data-title-bar=""
+			data-top-bar={form}
+			ref={setHeader}
+			render={<TopNavigation.Root className={styles.bar} />}
+		>
+			<div className={styles.slot} data-title-bar-slot="items">
+				<div className={styles.row} ref={rowRef} />
+				<MoreItems folded={folded} form={form} onPanel={setPanel} />
+				<div hidden ref={setHolder} />
 			</div>
-			<div className={styles.title} data-title-bar-slot="title" ref={refs.title} />
+			<div className={styles.title} data-title-bar-slot="title" ref={setTitlePlace} />
 			<div
-				className={chrome === undefined || form === "phone" ? styles.slot : `${styles.slot} ${styles.bounded}`}
-				data-title-bar-slot="trailing"
+				className={form === "phone" ? styles.slot : `${styles.slot} ${styles.bounded}`}
+				data-title-bar-slot="end"
+				ref={setEnding}
 			>
-				<div className={styles.items} ref={refs.trailing} />
-				{chrome?.trailing}
+				{end}
 			</div>
 		</Layout.Header>
 	);
-}
-
-/** One ref callback per slot, telling the bar's state its element. */
-function slotRefs(setBarSlot: TitleBarState["setBarSlot"]): { readonly [S in BarSlot]: RefCallback<HTMLElement> } {
-	const ref =
-		(slot: BarSlot): RefCallback<HTMLElement> =>
-		(element) => {
-			setBarSlot(slot, element);
-		};
-	return { leading: ref("leading"), trailing: ref("trailing"), title: ref("title") };
 }

@@ -1,7 +1,6 @@
-// The list's glide to its end (Max's Transcript spec, "Going back to the end"): from at most one height of the list
-// before the end (a farther start jumps there first), in the time of Elanor's `movement.scroll` on its ease-out curve,
-// toward the end as it is in each frame (rows measured during the glide move it). The motion tokens are 0 when the
-// person prefers reduced motion, so the glide is then one step.
+// The list's glide to its end (Max's Transcript spec, "Going back to the end").
+// It starts at most one list height before the end (a farther start jumps there first) and aims at the end as it is in
+// each frame: rows measured during the glide move it. The motion tokens are 0 under reduced motion: one step then.
 
 /** A glide under way: `stop` leaves the list where it is. */
 export type Glide = { readonly stop: () => void };

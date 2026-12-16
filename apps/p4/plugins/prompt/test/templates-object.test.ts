@@ -68,7 +68,12 @@ beforeEach(async () => {
 			await makeWorkspace(
 				things,
 				SessionWorkspace,
-				{ workspace: project, name: "Fix", input: { location: { machine, folder: ids.folder(work) } }, by: BY },
+				{
+					workspace: project,
+					name: "Fix",
+					input: { location: { kind: "folder", location: { machine, folder: ids.folder(work) } } },
+					by: BY,
+				},
 				ctx,
 			)
 		).workspace;
@@ -128,7 +133,7 @@ describe("the prompt templates a location gives", () => {
 			"review",
 			'---\ndescription: Reviews.\nargument-hint: "[focus]"\n---\nGo.\n',
 		);
-		const user = await putTemplate(w!.t.home, "commit", "Writes commits.\n", ".pi/p4/prompts");
+		const user = await putTemplate(w!.t.home, "commit", "Writes commits.\n", ".config/pi/prompts");
 		const found = await listed(held(), (value) => value.templates.length === 2, "both templates");
 		assert.deepEqual(found.templates, [
 			{ name: "review", description: "Reviews.", argumentHint: "[focus]", path: project, source: "project" },
@@ -139,7 +144,7 @@ describe("the prompt templates a location gives", () => {
 
 	it("lists a project and a user template of one name both, for the holder to choose by its switches", async () => {
 		const project = await putTemplate(w!.work, "commit");
-		const user = await putTemplate(w!.t.home, "commit", undefined, ".pi/p4/prompts");
+		const user = await putTemplate(w!.t.home, "commit", undefined, ".config/pi/prompts");
 		const found = await listed(held(), (value) => value.templates.length === 2, "both files");
 		assert.deepEqual(
 			found.templates.map(({ path, source }) => [path, source]),
@@ -178,7 +183,7 @@ describe("the prompt templates a location gives", () => {
 
 	it("looks from the machine's home when no folder is given", async () => {
 		await putTemplate(w!.work, "review");
-		await putTemplate(w!.t.home, "commit", undefined, ".pi/p4/prompts");
+		await putTemplate(w!.t.home, "commit", undefined, ".config/pi/prompts");
 		const found = await listed(held(HOME_FOLDER), (value) => value.templates.length > 0, "the first look");
 		assert.deepEqual(names(found), ["commit"], "the home's templates, not the working folder's");
 	});

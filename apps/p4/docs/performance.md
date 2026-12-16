@@ -22,8 +22,8 @@ idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's 
 `providers`, `route`, `backup`, `deletion` (what counting the calls running on a thing costs per awaited call, in
 time and heap, against the call unwrapped: about 95 ns, within its 150 ns budget, and about 360 bytes, the reaction
 ending the count and the id's map entry, repeating one thing or going round many; deletes beside calls; with `things`'
-heap per held thing, about 380 bytes per held object for the method wrappers of a 6-method kind) and `transcript` (in
-a browser).
+heap per held thing, about 380 bytes per held object for the method wrappers of a 6-method kind), `terminals` (what
+the page reads out of libghostty-vt per frame before it draws a terminal) and `transcript` (in a browser).
 
 On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`startServer` in
 `src/server.ts`, `open` in `src/worker.ts`), so Chord's NOOP adapter records nothing there. Counters are read only where
@@ -93,10 +93,10 @@ server's start, launch a copy of p4 (`copyApp("p4")` of `test/copied.ts` gives i
 node --cpu-prof --cpu-prof-dir=/tmp/prof <copy.command…> server --dir <data dir> --port 0
 ```
 
-and stop it with SIGINT once it printed its port. Read the idle share first: on [ERNDL-1515 Server start: esbuild
-plugin builds dominate (15 of 16.7 s idle waiting), a build cache across starts](https://linear.app/earendil/issue/ERNDL-1515)
-the main thread was idle 15 of 16.7 s, waiting on esbuild's plugin builds in a child process; module loading took
-about 0.4 s and Chord's code about 0.4 s. An idle main thread is a wait on something else, not slow JavaScript.
+and stop it with SIGINT once it printed its port. Read the idle share first: in one measured start the main thread
+was idle 15 of 16.7 s, waiting on esbuild's plugin builds in a child process (a build cache across starts is open:
+[ERNDL-1515 Server start: esbuild plugin builds dominate (15 of 16.7 s idle waiting), a build cache across
+starts](https://linear.app/earendil/issue/ERNDL-1515)); module loading took about 0.4 s and Chord's code about 0.4 s. An idle main thread is a wait on something else, not slow JavaScript.
 Workers are forked with `WORKER_V8_FLAGS` (`src/install.ts`); to profile them, put `--cpu-prof` in `NODE_OPTIONS`:
 the runner forks them with the server's environment (`plugins/runner/worker-process.ts`).
 
@@ -178,8 +178,8 @@ fixture: pin it at two sizes when the rule is "constant".
 ```
 
   On page stand-ins the same hook counts in milliseconds: `rendered(name)` answers each render of a component since the
-  last read, by key (`plugins/notes/test/notes-view.test.tsx`: an add renders only its row); a count that needs the
-  production build or frames stays in the browser.
+  last read, by key (`plugins/transcript/test/session-view.stand-ins.test.tsx`: a change the view doesn't show renders it
+  not); a count that needs the production build or frames stays in the browser.
 
 ## Rules
 
@@ -200,7 +200,7 @@ fixture: pin it at two sizes when the rule is "constant".
 - **Pin work, not time.** Counts, plans, holds sent and renders per frame are the same on a loaded machine; elapsed
   time is not. A test never asserts an upper bound on time; time and memory go to a bench.
 - **Wait for the effect on every holder, then read the counters** (`until` per holder, as
-  `plugins/notes/test/server.test.ts`'s counted-work case does). A delta read before the last holder saw the change
+  `plugins/html-widgets/test/server.test.ts`'s counted-work case does). A delta read before the last holder saw the change
   misses its work.
 - **Relative bounds.** A per-frame bound (`renders <= drawn + 2`) survives a slow page; an absolute render count does
   not.
@@ -215,15 +215,15 @@ luck.
 
 ```ts
 // wrong
-const before = n.count("chord.query.probes");
-await by.ref.add!({ text }, by.ctx);
-assert.equal(n.count("chord.query.probes") - before, 3);
-// right: plugins/notes/test/server.test.ts, "is one keyed lookup per holder per note"
-const before = [n.count("chord.query.runs"), n.count("chord.query.probes")];
-await by.ref.add!({ text }, by.ctx);
+const before = n.count("chord.query.runs");
+await ann.ref.writeVersion!({ html: "<p>two</p>" }, ann.ctx);
+assert.equal(n.count("chord.query.runs") - before, 1);
+// right: plugins/html-widgets/test/server.test.ts, "is one run of the newest's query however many hold the widget"
+const before = n.count("chord.query.runs");
+await ann.ref.writeVersion!({ html: "<p>two</p>" }, ann.ctx);
 await Promise.all(
 	holders.held.map(({ ref, ctx }) =>
-		until(ref.list!, (list) => list.rows[0]?.text === text, within(text, ctx)),
+		until(ref.newest!, ({ version }) => version === 2, within("version 2", ctx)),
 	),
 );
 ```
@@ -255,7 +255,7 @@ after a start, whichever comes first: time them in the order a Pi meets them.
 - Benches: `bench/skeleton.ts` (phases in a Pi's order, both layouts, settled memory), `bench/support/result.ts`,
   `bench/support/memory.ts`, `bench/compare/`; a bench's quick test `bench/test/skeleton.test.ts`.
 - Counted work: `test/things/admission.test.ts` ("40 things held in one workspace by one caller"),
-  `plugins/notes/test/server.test.ts` ("is one keyed lookup per holder per note").
+  `plugins/html-widgets/test/server.test.ts` ("is one run of the newest's query however many hold the widget").
 - Plans: `plugins/sessions/test/plans.test.ts`, `test/things/plans.ts`.
 - The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts` (its renders per frame)
   with `page-tools.ts`.

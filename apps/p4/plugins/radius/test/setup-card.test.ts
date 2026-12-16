@@ -1,9 +1,10 @@
 // Home's Radius card (`setup-card.tsx`, the Radius plugin's `RadiusSetup` drawn by the home app) in a browser on a
 // fresh Pi with every built-in plugin, its Radius a fake relay (`fake-relay.ts`, which also answers the sign-in side),
-// at the phone's and the desktop's widths: the owner's home shows the card first; Sign in to Radius signs in by device
-// code with the shared sign-in form, and Radius's models take the place of the first-login ask. The next step
-// offers remote access; Not now puts a step off across a reload. A failed refresh offers a fresh sign-in in place.
-// A member gets no card. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// at the phone's and the desktop's widths: the owner's home shows the card in its setup, right after Models; Sign in to
+// Radius signs in by device code with the shared sign-in form, and Radius's models take the place of the first-login
+// ask. The next step offers remote access; Not now puts a step off across a reload. A failed refresh offers a fresh sign-in in place.
+// A member getting no card is page stand-ins' (`setup-card.test.tsx`, ERNDL-1768). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -27,7 +28,6 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { ORGANIZATION, PRINCIPAL, signInRadius, USER_CODE, vaultSeeded } from "../../../test/radius-stand-in.ts";
-import { BY } from "../../../test/things/kind-server.ts";
 import { RadiusModels } from "../contract.ts";
 import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
 
@@ -46,11 +46,8 @@ after(async () => {
 	delete process.env.P4_RADIUS_SHELL;
 });
 
-/** A fresh Pi's page signed in as its owner, or as Leo, a Viewer of Pi; Pi's id. */
-async function freshPi(
-	viewport: Viewport,
-	who: "owner" | "member",
-): Promise<{ readonly page: OpenedPage; readonly pi: WorkspaceId }> {
+/** A fresh Pi's page signed in as its owner; Pi's id. */
+async function freshPi(viewport: Viewport): Promise<{ readonly page: OpenedPage; readonly pi: WorkspaceId }> {
 	let pi: WorkspaceId | undefined;
 	const page = await openPage(
 		{
@@ -58,17 +55,9 @@ async function freshPi(
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
-					const store = await thingsStore(server.host, rctx);
-					const at = store.pi;
-					pi = at;
-					if (who === "owner") {
-						const person = (await machineOwner(server, ctx)).person;
-						return { kind: "person", person, name: "Anna" } satisfies P4Principal;
-					}
-					const leo = await store.createPerson({ name: "Leo", madeBy: BY }, ctx);
-					const party = { kind: "person", person: leo } as const;
-					await store.setRole({ workspace: at, party, role: "viewer", source: BY, by: BY }, ctx);
-					return { kind: "person", person: leo, name: "Leo" } satisfies P4Principal;
+					pi = (await thingsStore(server.host, rctx)).pi;
+					const person = (await machineOwner(server, ctx)).person;
+					return { kind: "person", person, name: "Anna" } satisfies P4Principal;
 				}, ctx),
 		},
 		context,
@@ -98,8 +87,8 @@ async function requestCode(browser: OpenedPage["browser"], form: string): Promis
 	);
 }
 
-/** Whether the Radius card is the first of home's column, as a page script. */
-const RADIUS_FIRST = `document.querySelector("[data-home-app]")?.firstElementChild?.firstElementChild?.matches("[data-radius-setup]") === true`;
+/** Whether the Radius card is home's setup's box right after Models' (the first-login ask's), as a page script. */
+const RADIUS_AFTER_MODELS = `(() => { const box = document.querySelector("[data-home-setup] > div > [data-radius-setup]")?.parentElement; return box?.previousElementSibling?.firstElementChild?.matches("[data-sessions-first-login]") === true; })()`;
 
 /** The model providers of kind `kind` living in Pi `pi` of `page`'s server. */
 async function providersIn(page: OpenedPage, pi: WorkspaceId, kind: KindName): Promise<number> {
@@ -117,13 +106,13 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 		it(`signs the Pi in by device code, then offers remote access, then shows the Pi's page at Radius (${form})`, async () => {
 			relay.oauth.approveAtOnce = false;
 			relay.refusing = undefined;
-			const { page, pi } = await freshPi(viewport, "owner");
+			const { page, pi } = await freshPi(viewport);
 			try {
 				const { browser } = page;
 				await page.open("/");
 				await browser.wait(present('[data-radius-setup="sign-in"]'));
-				assert.equal(await browser.evaluate(RADIUS_FIRST), true, "the card comes first");
 				await browser.wait(present('[data-sessions-first-login="owner"]'));
+				assert.equal(await browser.evaluate(RADIUS_AFTER_MODELS), true, "the card comes right after Models");
 				await browser.settled('[data-radius-setup="sign-in"] [data-providers-start]');
 				await browser.screenshot(join(SHOTS, `radius-setup-sign-in-${form}.png`));
 				await requestCode(browser, '[data-radius-setup="sign-in"]');
@@ -149,7 +138,7 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`puts a step off to one line with Not now, kept across a reload, and opens it again (${form})`, async () => {
-			const { page } = await freshPi(viewport, "owner");
+			const { page } = await freshPi(viewport);
 			try {
 				const { browser } = page;
 				await page.open("/");
@@ -181,7 +170,7 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 			it(`offers a fresh sign-in on Home when a refresh fails: ${why} (${form})`, async () => {
 				relay.oauth.approveAtOnce = true;
 				relay.oauth.expiresIn = 1;
-				const { page } = await freshPi(viewport, "owner");
+				const { page } = await freshPi(viewport);
 				try {
 					const { browser } = page;
 					const access = await signInRadius(page.server.host, context);
@@ -207,7 +196,7 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 
 	it("leaves a Radius login's OAuth attempt to the model provider while Home stays signed out", async () => {
 		relay.oauth.approveAtOnce = false;
-		const { page, pi } = await freshPi(DESKTOP, "owner");
+		const { page, pi } = await freshPi(DESKTOP);
 		try {
 			const { browser } = page;
 			await page.open("/");
@@ -232,21 +221,6 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`!${present("[data-sessions-first-login]")}`);
 			assert.equal(await providersIn(page, pi, RadiusLogin.name), 1, "the Radius login was made");
 			assert.equal(await browser.evaluate(present(start)), true, "Global Radius is still signed out");
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(page.server.errors, []);
-		} finally {
-			await page.close(context);
-		}
-	});
-
-	it("shows a member present in Pi no card", async () => {
-		const { page } = await freshPi(DESKTOP, "member");
-		try {
-			const { browser } = page;
-			await page.open("/");
-			await browser.wait(present('[data-app-tile="pi.coding.app"]'));
-			await browser.wait(present('[data-sessions-first-login="member"]'));
-			assert.equal(await browser.evaluate(present("[data-radius-setup]")), false);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
 		} finally {

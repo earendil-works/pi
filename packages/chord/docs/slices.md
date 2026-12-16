@@ -363,6 +363,12 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   same rules (`testing.ts`). Tests in `test/node/plugins/discover.test.ts`, `install.test.ts`, `build.test.ts`,
   `watcher.test.ts`, `plugins.test.ts`, `testing.test.ts`; example 102; decisions "A plugin is a folder of a
   repository".
+- **The fetch alone** (built 2026-12-15, no slice of its own; ERNDL-1737): `fetchPlugin(source, dir, ctx, { npmCommand,
+  maxUnpackedBytes })` in `node/plugins/install.ts`, `installPlugin`'s fetch half (git's shallow fetch of a ref, npm's
+  pack with `--ignore-scripts` refused over the bytes of its archive decompressed, then extracted), writing the
+  repository into a folder it makes and nothing else; every install command in a process group (`command.ts`; a tree
+  through `taskkill` on Windows) killed and awaited, its killer too, on abort, its output bounded to a 64 KiB tail.
+  Tests in `test/node/plugins/install.test.ts` ("fetchPlugin"), `command.test.ts`, `command-win32.test.ts`.
 - **A facet is bound to its plugin's directory** (built 2026-12-07, no slice of its own; ERNDL-1548): a loaded facet is
   kept at a reload only when its script has the same digest and comes from the same plugin directory (`pluginFile`'s):
   `SetEntry.dir`, `LoadedScript` (`surfaces/loaded.ts`; a client's scripts bind none), the runtime's entries and
@@ -376,10 +382,18 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   its `under`, checking nothing before a reuse: the harness's contract is that those directories do not change
   meanwhile. One build per request at a time; a failed build is never kept; a joiner's wait is bounded by its own
   context. `changedInputs()` (synchronous, `node_modules` skipped, a gone input counted) names the kept inputs whose
-  bytes changed, for the harness's exit check (p4 fails a test process with them). `webSurface({ memo })` passes it
-  to `SurfaceBuild`, which resolves its conditions once for the key and the build alike; production passes none.
-  Tests in `test/node/surfaces/build-memo.test.ts` (with a GC case) and `surface-build.test.ts` (the describe "a build
-  memo"); decisions "A build memo for test harnesses".
+  bytes changed, for the harness's exit check (p4 fails a test process with them). `webSurface({ memo })` passes it to
+  `SurfaceBuild`, which resolves its conditions once for the key and the build alike; production passes none. Tests in
+  `test/node/surfaces/build-memo.test.ts` (with a GC case) and `surface-build.test.ts` (the describe "a build memo");
+  decisions "A build memo for test harnesses". Worker bases too (2026-12-15): `workerBase(request, build, context)`
+  keeps a worker base by its entry as spelled and its conditions; `createWorkers({ memo })` takes it, the entry handed
+  to esbuild as given. One rule for both kinds, checked synchronously: an absolute, normalized entry naming a file whose
+  real path lies under `under` is kept; a relative entry, one not normalized, a link out, a directory, a package
+  specifier or a path missing its extension is built every time. `base.ts` splits the build (`bundleWorkerBase`: the
+  files in memory and the inputs) from the handle (`workerBaseOf`: its own directory, its own `remove`). Chord's workers
+  test support passes one memo per test file over the checkout, failing the file at its end when `changedInputs()` names
+  a file. Tests in `build-memo.test.ts` (the describe "worker bases", a real worker base's GC), `base.test.ts` ("handles
+  sharing one bundle") and `workers-memo.test.ts`.
 - **Every file a build reads is an input** (built 2026-12-08, no slice of its own; ERNDL-1586): a facet's own or
   copied file of an extension `LOADERS` doesn't name (`.txt`) is read, hashed and loaded with esbuild's `"default"`
   loader (`node/plugins/build.ts`), so an apply's sweep sees its edit; packages stay unread. Tests in
@@ -398,6 +412,21 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `fingerprints.ts` removed. Tests in `test/node/files/` and `test/node/plugins/watcher.test.ts`,
   `running-records.test.ts`, `base-records.test.ts`, `package-records.test.ts`; the module's and the watcher's tests
   also on Windows (last access on); decision "One file watcher: changed is what differs from what runs".
+- **Roots in a stack** (built 2026-12-15, no slice of its own; ERNDL-1839): `PluginRoot.stack`, shadowing by
+  specificity and the claims of broken folders in `mergeRootListings` (`node/plugins/discover.ts`: `shadowed`,
+  `DiscoveryProblem.entry` and `claim`, `pathOwners`), shadowed plugins as path owners in the component and the
+  watcher, a winner change dropping the name's builds, what is installed kept per physical plugin
+  (`package-records.ts`). Tests in `test/node/plugins/discover.test.ts`, `plugins.test.ts`, `watcher.test.ts`,
+  `package-records.test.ts` (each a describe naming ERNDL-1839); decision "Roots in a stack: a Pi's own plugins over
+  the shared ones".
+- **A selection of plugins** (built 2026-12-15, no slice of its own; ERNDL-1839): `PluginsOptions.select`, `chooseAmong`
+  and `PluginsDiscovery` (`excluded`, `choices`) in `node/plugins/discover.ts` and `plugins.ts`, requiredness per
+  plugin on the `Plugin` record, discoveries one at a time in order, excluded plugins as path owners and name holders
+  in the watcher (`nameHolders`), a kind's first set made again from a discovery published during its builds, the made
+  kinds' membership in the dirty check (`PluginWatcher.sets` by kind), `applyOnly` (a scoped apply on `apply`'s queue).
+  Tests in `discover.test.ts`, `plugins.test.ts`, `watcher.test.ts` (each a describe naming ERNDL-1839); example
+  `test/examples/103-plugin-selection.ts`; decision "The app chooses which discovered plugins load; required per
+  plugin".
 
 ## The slices
 
@@ -557,7 +586,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 21, 23 | a base change answers restart needed: `Plugins.changedBase` naming the files, an apply's sweep reading every tracked file so every save before it counts (D136, D172, D179; per reader, reads bounded, `compare_failed`: D154), the kit's `applyChanges` answering `restartNeeded`, a base that did not build recorded as never built, the start's inventory owning new base files, a base file a plugin uses marking both, roots marked `installed` and their links unwatched (D210), base builds and scans in the base child killed at close, the surfaces' context ended by the kit before the HTTP drain, `WebScripts`/`TuiScripts` v2 with a tagged building state followed by `self.follow`, a plugin's published files encoded once (no live rebuild: decision "A base change answers restart needed") | base changes (ERNDL-1294, 2026-11-29) |
 | 21, 23 | the marks' `base` names the changed base files (in order, empty when none), kept from the comparisons events and sweeps start, never a sweep of its own; the same array `changedBase` answers | the changed base files in the marks (ERNDL-1315, 2026-11-30) |
 | 21 | a plugin is a folder of a repository: roots of repositories, `chord.plugins` folders or one plugin (top or `src/`), names by folder path, dependencies from the nearest `package.json` installed per install top (npm's workspace rule), install marks from what is installed, builds copying root files with per-file dependency checks, `tops` and `links` (decision "A plugin is a folder of a repository") | ERNDL-1542 |
-| 23 | a build memo for test harnesses: `BuildMemo` keeping a base bundle per request for the process's life under the harness's contract (no validation), single flight, `changedInputs()` for an exit check, `webSurface({ memo })` with the conditions resolved once (decision "A build memo for test harnesses") | ERNDL-1586 |
+| 23 | a build memo for test harnesses: `BuildMemo` keeping a base bundle per request for the process's life under the harness's contract (no validation), single flight, `changedInputs()` for an exit check, `webSurface({ memo })` with the conditions resolved once; worker bases by entry and conditions, `createWorkers({ memo })`; only an absolute, normalized entry naming a file whose real path lies under its directories is kept (decision "A build memo for test harnesses") | ERNDL-1586 |
 | 21 | every file a build reads is an input: a facet's own or copied file of an extension without a loader of Chord's (`.txt`) read, recorded and loaded with esbuild's default (decision "Every file a build reads is an input") | ERNDL-1586 |
 | 24 | Durable integration: `chord(fn, context)` (Q6), a `RegistryReader` over composed registries; the harness object and its model and env registries are p3's (base code, owner, 2026-10-27) | 8 (Chord parts), p3 |
 | 24 | `StoreStorage` | 6b |

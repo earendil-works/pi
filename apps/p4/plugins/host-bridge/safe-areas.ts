@@ -1,6 +1,7 @@
 // The host's values as CSS custom properties on `:root`, named after the environment variables they stand in for
 // (`--safe-area-inset-*`, `--titlebar-area-*`): no app's web view reports safe areas or a titlebar area itself.
-// A reload of the plugin leaves them for the next code's `hello`, so the layout does not jump; a removal takes them off.
+// A reload of the plugin leaves them for the next code's `hello`, so the layout does not jump; a removal takes them
+// off.
 //
 // A property changed on `:root` makes the engine resolve the style of every element again, as each inherits it: on
 // p4's page that is most of a frame's time. The titlebar area's width changes with each frame of a live resize, so

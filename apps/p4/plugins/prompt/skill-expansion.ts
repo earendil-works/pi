@@ -1,11 +1,7 @@
-// The skill mention type on the session's worker (target §6, "Mentions"): a mentioned skill, looked up by its name in
-// what the skills thing in effect offers where the conversation works (the nearest the agents hold,
-// `held-switches.ts`; the skills the worker's `SkillsHeld` keeps there, as the prompt's section reads them, one per
-// name after the switches, `offered.ts`), so the mention names the skill `@` offered, also one kept from the model's
-// list. Its `SKILL.md` is read through the environment the conversation's tools get there, as the agents. It expands
-// to pi's skill block: `<skill name location>`, the folder its references are relative to, and the file's text without
-// its frontmatter. A name not offered there (none held too), or a conversation with no machine for its tools, is
-// unavailable, saying why; a file that can't be read fails.
+// The skill mention type on the session's worker (target §6, "Mentions"): a mentioned skill expanded to pi's block.
+// The name is looked up in what the skills thing in effect offers where the conversation works, one per name after the
+// switches, so the mention names the skill `@` offered, also one kept from the model's list. Its `SKILL.md` is read
+// through the environment the conversation's tools get there, as the agents.
 
 import type { Context, FacetSelf, NativeWatchable } from "@earendil-works/p4/v1";
 import type { Holding } from "@earendil-works/p4/v1/worker/harness";
@@ -46,6 +42,7 @@ export function skillMentionWorker(
 	holding: NativeWatchable<Holding | undefined | null>,
 ): void {
 	mentionExpander(self, SkillMention, {
+		ids: ({ name }) => [["name", name]],
 		available: async (subject, at, ctx) =>
 			(await skillAt(subject, at, held, holding, ctx)).kind === "skill" ? READABLE : UNAVAILABLE,
 		expand: async (subject, at, _budget, ctx) => {
@@ -88,10 +85,7 @@ async function expanded(skill: Skill, tools: ToolsAt, context: Context): Promise
 	const block = `<skill name="${skill.name}" location="${skill.path}">\nReferences are relative to ${folder.value}.\n\n${body}\n</skill>`;
 	return {
 		kind: "expanded",
-		attributes: [
-			["name", skill.name],
-			["path", skill.path],
-		],
+		attributes: [["path", skill.path]],
 		content: [{ type: "text", text: block }],
 	};
 }

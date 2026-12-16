@@ -1,8 +1,7 @@
-// A store's uploads following its backup (`StoreUploads`): one `BackupUploader` for the chosen target while the store
-// is backed up, stopped when it no longer is (`paused`: `off`) or no target is chosen (`paused`: `no_target`), and made
-// anew for another target (its bookmark is its own). While nothing uploads, the outbox's cap (`pause.ts`) counts. The
-// same for a session's store (its worker, `worker.ts`) and the server's own (`server-backup.ts`): they differ only in
-// what "backed up" means, where a status goes and how an uploader reaches the target.
+// A store's uploads following its backup (`StoreUploads`): one `BackupUploader` for the chosen target while backed up.
+// The uploader is made anew for another target (its bookmark is its own). While nothing uploads, the outbox's cap
+// (`pause.ts`) counts. Shared by a session's store and the server's own: they differ only in what "backed up" means,
+// where a status goes and how an uploader reaches the target.
 
 import {
 	BACKGROUND_CONTEXT,

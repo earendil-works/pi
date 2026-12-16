@@ -1,10 +1,8 @@
-// Secrets a person staged for an SSH host, on the server: a password, a pasted private key with its passphrase, or
-// Pi's key made for a new host, each under a one-time handle the page hands to a make, a sign-in change or a test,
-// never the secret itself (target §15: a secret comes as a one-time handle), a few per person at a time, one per use
-// of each of their drafts (staging again replaces it; Pi's key is handed out again while it waits). Only the person
-// who staged a secret may use its handle; a make or a sign-in change takes it (into the vault), a test only reads it;
-// one left alone is dropped after a while, and every one when the server's object ends. A pasted key is checked as it is staged: it must open
-// (with its passphrase) in a throwaway agent, which also tells its public key.
+// Secrets a person staged for an SSH host, on the server, each under a one-time handle, never the secret (target §15).
+// A few per person at a time, one per use of each of their drafts (staging again replaces it). Only the person who
+// staged a secret may use its handle; a make or sign-in change takes it into the vault, a test only reads it; one left
+// alone is dropped after a while, and every one when the server's object ends. A pasted key must open (with its
+// passphrase) in a throwaway agent as it is staged, which also tells its public key.
 
 import { randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
@@ -30,12 +28,12 @@ export type Staged =
 /**
  * What a staged secret is for: its draft (the make's or a host's Settings) and its use there (the sign-in's password,
  * the password installing Pi's key, a pasted key, Pi's key). A draft keeps one secret per use: staging again replaces
- * it, so a form opened and closed again never piles up secrets.
+ * it, so a form opened and closed again never piles up secrets. `carried`: a restore's carried sign-in, of no draft,
+ * so it never replaces a secret staged through a page (nor one another): its make takes it or its caller drops it.
  */
-export type StagedFor = {
-	readonly draft: DraftOf;
-	readonly use: "signIn" | "install" | "pasted" | "managed";
-};
+export type StagedFor =
+	| { readonly draft: DraftOf; readonly use: "signIn" | "install" | "pasted" | "managed" }
+	| { readonly carried: true };
 
 /** How many staged secrets one person may have waiting. */
 const MAX_STAGED = 5;
@@ -109,6 +107,13 @@ export class Staging {
 		return staged;
 	}
 
+	/** Drops `person`'s secret under `handle`, cleared: whether it was still there (no make or change took it). */
+	drop(person: PersonId, handle: string): boolean {
+		if (this.#entries.get(handle)?.person !== person) return false;
+		this.#drop(handle);
+		return true;
+	}
+
 	/** Drops every staged secret, cleared. */
 	close(): void {
 		for (const handle of [...this.#entries.keys()]) this.#drop(handle);
@@ -134,8 +139,9 @@ export class Staging {
 
 const NONE: ReadonlySet<string> = new Set();
 
-/** Whether `a` and `b` are the same draft's same use. */
+/** Whether `a` and `b` are the same draft's same use (a carried secret is no other's). */
 function sameUse(a: StagedFor, b: StagedFor): boolean {
+	if ("carried" in a || "carried" in b) return false;
 	return a.use === b.use && a.draft.workspace === b.draft.workspace && a.draft.machine === b.draft.machine;
 }
 

@@ -11,7 +11,8 @@
 // clock: no interval anywhere in the plugin, no timer or stamp without an event. Failures: a folder's watch that can't
 // start or breaks starts over once (every watch closed, read and watched anew), and a second failure stops following,
 // told once with why, logged in one line (folder and code, never a value); a first read that fails starts over the same
-// way; a shell that is not read stops at once. Windows' registry: a helper starts after the first read, each line it
+// way; a later read that fails while watched is told once and the watch goes on, the next good read telling every
+// value again, then that it resumed; a shell that is not read stops at once. Windows' registry: a helper starts after the first read, each line it
 // prints reads once, its end starts over once, a second end stops; it is stopped with the watch. Close ends the
 // watches, the helper and the timer, and a read under way tells nothing after it. On this machine, a folder's real
 // watch (`fs.watch`) tells an entry's change, a missing folder as missing, and its folder removed, or made again at its
@@ -79,6 +80,8 @@ type Machine = {
 	readonly timers: Timer[];
 	readonly log: string[];
 	readonly told: [string, string | undefined][];
+	/** What the watch told of its reads failing and resuming, in order. */
+	readonly readsTold: ("unread" | "resumed")[];
 	readonly stopped: StopReason[];
 	reads: number;
 	/** How many stamps were taken. */
@@ -117,6 +120,7 @@ beforeEach(() => {
 		timers: [],
 		log: [],
 		told: [],
+		readsTold: [],
 		stopped: [],
 		reads: 0,
 		stamped: 0,
@@ -207,6 +211,8 @@ async function drained(): Promise<void> {
 function watching(): EnvWatch {
 	return new EnvWatch(m.deps, {
 		changed: (name, value) => m.told.push([name, value]),
+		unread: () => m.readsTold.push("unread"),
+		resumed: () => m.readsTold.push("resumed"),
 		stopped: (reason) => m.stopped.push(reason),
 	});
 }
@@ -569,8 +575,41 @@ describe("a folder's watch failing", () => {
 		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY"]));
 		await drained();
 		assert.deepEqual(m.log, ["shell-env: the login shell could not be read"], "once, a fixed text");
+		assert.deepEqual(m.readsTold, ["unread"], "told once");
 		assert.deepEqual(m.stopped, []);
 		assert.deepEqual(open(), ["/home/ann"], "still watched: a change reads again");
+		watch.close();
+	});
+
+	it("tells every value again at the read that succeeds after a failed one, then that it resumed", async () => {
+		m.stamps.set("/home/ann/.zshrc", "1");
+		m.answer = () => shell({ OPENAI_API_KEY: "sk-1" });
+		const watch = watching();
+		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY"]));
+		await drained();
+		assert.deepEqual(m.told, [
+			["OPENAI_API_KEY", "sk-1"],
+			["GEMINI_API_KEY", undefined],
+		]);
+		m.answer = () => new Error("unreadable");
+		watch.follow(new Set(["OPENAI_API_KEY", "GEMINI_API_KEY", "XAI_API_KEY"]));
+		await drained();
+		assert.deepEqual(m.readsTold, ["unread"]);
+		m.answer = () => shell({ OPENAI_API_KEY: "sk-1" });
+		m.stamps.set("/home/ann/.zshrc", "2");
+		m.folders.get("/home/ann")?.onEvent({ kind: "change", name: ".zshrc" });
+		settle();
+		await drained();
+		assert.deepEqual(
+			m.told.slice(2),
+			[
+				["OPENAI_API_KEY", "sk-1"],
+				["GEMINI_API_KEY", undefined],
+				["XAI_API_KEY", undefined],
+			],
+			"every value again, an unchanged one too",
+		);
+		assert.deepEqual(m.readsTold, ["unread", "resumed"]);
 		watch.close();
 	});
 

@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.preferences",
+	"title": "Preferences",
+	"description": "Versioned personal values, their controls, and the sections plugins add to a person's settings.",
+	"icon": "settings"
+}

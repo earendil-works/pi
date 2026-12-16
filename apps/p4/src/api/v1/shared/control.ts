@@ -1,11 +1,10 @@
-// The control messages between the server and a session worker: messages beside the link's frames on one IPC channel
-// (`{ p4: message }`, V8 serialization, so a `Map` crosses as it is; the IPC link takes only its frames). The base's
-// worker speaks them, a runner sends them; reports and errors cross as Chord's workers cross them, and a runner decides
-// what a worker runs as Chord's workers decide it (`sameStart`, `runsAll`).
+// The control messages between the server and a session worker, beside the link's frames on one IPC channel.
+// `{ p4: message }` in V8 serialization, so a `Map` crosses as it is; the IPC link takes only its frames. Reports,
+// errors and what a worker runs follow Chord's workers (`sameStart`, `runsAll`).
 
 import type { PluginScript } from "@earendil-works/chord/plugins/runtime";
 import type { CrossedError, CrossedReport, Runs } from "@earendil-works/chord/workers/child";
-import type { SessionId } from "./ids.ts";
+import type { PluginName, SessionId } from "./ids.ts";
 
 export {
 	type CrossedError,
@@ -33,8 +32,12 @@ export type ToWorker =
 			/** How long it idles before it stops itself. */
 			readonly idleMs: number;
 			readonly scripts: readonly PluginScript[];
+			/** The plugins excluded on purpose (`ServerRuntime.excluded`): what its reporter drops reports about. */
+			readonly excluded: readonly PluginName[];
 	  }
 	| { readonly kind: "reload"; readonly scripts: readonly PluginScript[] }
+	/** The plugins excluded on purpose, changed since the worker was last told: its reporter's filter, no reload. */
+	| { readonly kind: "excluded"; readonly names: readonly PluginName[] }
 	| { readonly kind: "shutdown" };
 
 /**

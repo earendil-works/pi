@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.home",
+	"title": "Home",
+	"description": "The home app: a fresh Pi's home, the Pi Roam intro, the app tiles and the first-start cards.",
+	"icon": "apps",
+	"requires": ["pi.providers"]
+}

@@ -124,6 +124,19 @@ export class PluginError extends Error {
 	}
 }
 
+/**
+ * A thrown value's message, never throwing: an error's `message`, any other value as `String` gives it. A value neither
+ * conversion reads (no prototype, a throwing getter or `toString`: what plugin code may throw) is named by its type
+ * alone.
+ */
+export function thrownMessage(error: unknown): string {
+	try {
+		return error instanceof Error ? String(error.message) : String(error);
+	} catch {
+		return `[an unprintable ${typeof error}]`;
+	}
+}
+
 /** An `invalid` error with the given reason: a plugin throws it for arguments or params it refuses. */
 export function invalid(
 	reason: ChordErrorReason<"invalid">,

@@ -1,9 +1,8 @@
-// The app tiles (`app-tiles.tsx`) on page stand-ins (`chrome-stand-ins.tsx`, the test app's tree with the tiles' test
-// plugin and a second global app; the browser's `app-tiles.test.ts`, ERNDL-1768): the app switcher's entries as
-// tiles, in its order (every app in plugin order), but for the app drawing the page; each tile names its app and is a
-// link to where the switcher's entry goes (at home the app's home, on a path the place's arrival address in the app),
-// a plain click moving the page there; under a framing host's link base each tile's link is the base's, a plain click
-// still on the page.
+// The app list (`app-tiles.tsx`) on page stand-ins (`chrome-stand-ins.tsx`, the test app's tree with the tiles' test
+// plugin and a second global app; ERNDL-1768): the app switcher's entries as rows, in its order (every app in plugin
+// order), but for the app drawing the page; each row names its app, says Launch and is a link to where the switcher's
+// entry goes (at home the app's home, on a path the place's arrival address in the app), a plain click moving the page
+// there; under a framing host's link base each row's link is the base's, a plain click still on the page.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -47,7 +46,7 @@ describe("the app tiles on stand-ins", () => {
 				context,
 			);
 			await tiled();
-			assert.equal(document.querySelector('[data-app-tile="p4-test-app.nested"]')?.textContent, "Nested");
+			assert.equal(document.querySelector('[data-app-tile="p4-test-app.nested"]')?.textContent, "NestedLaunch");
 			assert.equal(hrefOf("p4-test-home.launcher"), "/?app=p4-test-home.launcher");
 			const moves = page.log.moves.length;
 			await page.user.click(document.querySelector<HTMLElement>('[data-app-tile="p4-test-home.launcher"]')!);

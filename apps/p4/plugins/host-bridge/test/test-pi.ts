@@ -8,7 +8,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Context, SIGN_IN_STORAGE, until } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { Browser, owner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { Browser, owner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 
 /**
  * The guard of a setup or a case whose work is builds (a Pi's start, an apply): seconds in a checkout, about 170 s in
@@ -22,33 +22,42 @@ export type TestPi = {
 	readonly browser: Browser;
 	/** Where the server serves the page: `http://127.0.0.1:<port>`. */
 	readonly origin: string;
+	/**
+	 * A page of the Pi's the suites open and move through: Pi's Settings face (`/w/<pi>/settings`), drawn in the main
+	 * area by no app, its address never corrected, so the routes it reports are exactly the moves made.
+	 */
+	readonly page: string;
 	/** Closes the browser, then the server. */
 	close(context: Context): Promise<void>;
 };
 
-/** A started Pi on a copy of the built-in plugins, which a test edits. */
+/** A started Pi whose host-bridge plugin is a copy, which a test edits; the other built-ins are the checkout's. */
 export type EditedPi = TestPi & {
-	/** The copy of the built-in plugins the server loads. */
+	/** The folder holding the copy of the host-bridge plugin (`host-bridge`) the server loads. */
 	readonly builtIn: string;
-	/** Rewrites the copy's file `path` (from the built-in plugins' folder) with `edit`, and applies it. */
+	/** Rewrites the copy's file `path` (`host-bridge/...`) with `edit`, and applies it. */
 	edit(path: string, edit: (source: string) => string, context: Context): Promise<void>;
 };
 
-/** Starts a Pi on the checkout's built-in plugins and a browser signed in as its owner. */
-export async function testPi(context: Context): Promise<TestPi> {
-	return signedIn(await testServer({}, context), context);
+/**
+ * Starts a Pi on the checkout's built-in plugins and a browser signed in as its owner; `leaveOut` names built-in
+ * folders the Pi runs without.
+ */
+export async function testPi(context: Context, leaveOut?: readonly string[]): Promise<TestPi> {
+	return signedIn(await testServer(leaveOut === undefined ? {} : { leaveOut }, context), context);
 }
 
-/** The checkout's built-in plugins, which `editedPi` copies. */
-const BUILT_IN = fileURLToPath(new URL("../../", import.meta.url));
+/** The checkout's host-bridge plugin, which `editedPi` copies. */
+const HOST_BRIDGE = fileURLToPath(new URL("../", import.meta.url));
 
-/** Starts a Pi on a copy of the built-in plugins (their tests left out) and a browser signed in as its owner. */
+/** Starts a Pi on a copy of the host-bridge plugin (its tests left out) and a browser signed in as its owner. */
 export async function editedPi(context: Context): Promise<EditedPi> {
 	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-host-bridge-")));
 	const builtIn = join(root, "built-in");
 	try {
-		await cp(BUILT_IN, builtIn, { recursive: true, filter: (path) => basename(path) !== "test" });
-		const pi = await signedIn(await testServer({ builtIn }, context), context);
+		const copy = join(builtIn, "host-bridge");
+		await cp(HOST_BRIDGE, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
+		const pi = await signedIn(await testServer({ shipped: [copy], leaveOut: ["host-bridge"] }, context), context);
 		return {
 			...pi,
 			builtIn,
@@ -85,6 +94,7 @@ async function signedIn(server: TestServer, context: Context): Promise<TestPi> {
 				),
 			context,
 		);
+		const { pi } = await thingsStore(server.host, context);
 		browser = await Browser.start();
 		const origin = `http://127.0.0.1:${server.port}`;
 		// Storage is the origin's: one document of the origin keeps the token, then every page there signs in with it.
@@ -97,6 +107,7 @@ async function signedIn(server: TestServer, context: Context): Promise<TestPi> {
 			server,
 			browser: opened,
 			origin,
+			page: `/w/${pi}/settings`,
 			close: async (ctx) => {
 				try {
 					await opened.close();

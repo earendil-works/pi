@@ -6,12 +6,14 @@
 // level; a call naming nothing and a model the providers don't offer are refused; a field whose tick the agents lack
 // refuses the call before any write (Share for `shared`; Configure, taken away, for the model, while a rename still
 // passes). Moving with `location`: the main agent moves the session's default and the main conversation, saying it
-// applies from the next run, a machine by name, an unknown one refused, no recent folder recorded for an agent's move.
+// applies from the next tool call or request, a machine by name, an unknown one refused, no recent folder recorded for an agent's move.
 // On stand-ins: the main conversation writes the session's choice and its own, the part left out as it runs now; a
 // subagent only its own, and never the session's other settings; two edits at once each write the whole choice (the
 // last commit wins); a level alone with no model yet is refused, nothing written.
 
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -259,27 +261,47 @@ describe("moving the session with edit", () => {
 		};
 	};
 
-	it("moves the session from the next run: its default and the main conversation, no recent folder", async () => {
+	it("moves the session at once: its default and the main conversation, no recent folder", async () => {
 		const before = (await stored()).location;
 		assert.ok(before !== null, "the session works somewhere at first");
+		const folder = join(t.home, "srv", "moved");
+		await mkdir(folder, { recursive: true });
+		// As an agent may type it: the server places it (`.` and the trailing separator gone, the machine's spelling).
+		const typed = JSON.stringify(`${join(t.home, "srv")}/./moved/`);
 		const moved = (await script(
-			`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/moved" } });`,
+			`return await tools.pi__sessions__session__edit({ location: { folder: ${typed} } });`,
 		)) as { location: unknown; note: string };
-		assert.equal(moved.note, "You'll work in /srv/moved on This device from your next run (after this answer).");
-		const location = { machine: before.machine, folder: "/srv/moved" };
+		assert.equal(
+			moved.note,
+			`You work in ${folder} on This device from your next tool call or request.`,
+			"the move answers the placed folder",
+		);
+		const location = { machine: before.machine, folder };
 		assert.deepEqual(moved.location, location);
 		assert.deepEqual(await stored(), { location, main: location }, "the default and the main conversation");
 		const folders = (
 			await agentStore.recent.ofMachine.page({ person: by.person, machine: before.machine }, 10, context)
 		).items;
-		assert.ok(!folders.includes(ids.folder("/srv/moved")), "an agent's move is no person's recent folder");
+		assert.ok(!folders.includes(ids.folder(folder)), "an agent's move is no person's recent folder");
 	});
 
-	it("takes a machine by name and refuses one no machine here has", async () => {
+	it("takes a machine by name and refuses one no machine here has, and a folder missing there", async () => {
+		const folder = join(t.home, "srv", "named");
+		await mkdir(folder, { recursive: true });
 		const named = (await script(
-			`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/named", machine: "This device" } });`,
+			`return await tools.pi__sessions__session__edit({ location: { folder: ${JSON.stringify(folder)}, machine: "This device" } });`,
 		)) as { location: { folder: string } };
-		assert.equal(named.location.folder, "/srv/named");
+		assert.equal(named.location.folder, folder);
+		const missing = JSON.stringify(join(t.home, "srv", "missing"));
+		assert.match(
+			(
+				(await script(`return await tools.pi__sessions__session__edit({ location: { folder: ${missing} } });`)) as {
+					error: string;
+				}
+			).error,
+			/can't be placed: .*no such file or directory/,
+			"a folder missing on the machine refused",
+		);
 		assert.deepEqual(
 			await script(
 				`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/x", machine: "nowhere" } });`,
@@ -351,17 +373,14 @@ const THIRD = "3" as ConversationKey;
 describe("editing the session on stand-ins", () => {
 	const running = { model: { provider: "p1", modelId: "m1" }, thinkingLevel: "medium" };
 
-	it("writes the main conversation's own choice and the session's, the part left out as it runs now", async () => {
+	it("writes the main conversation's choice in one write, the part left out as it runs now", async () => {
 		const edit = stubbedEdit(1, running);
 		await edit.run({ thinking: "high" });
 		const choice = { provider: "p1", model: "m1", thinking: "high" };
 		assert.deepEqual(
 			edit.written,
-			[
-				["setModel", { model: choice }],
-				["setModel", { conversation: ROOT_CONVERSATION, model: choice }],
-			],
-			"the session's default and the calling conversation's own, the model it runs on kept",
+			[["setModel", { conversation: ROOT_CONVERSATION, model: choice }]],
+			"the calling conversation's own, one write (the store sets the session's default with main's), the model it runs on kept",
 		);
 	});
 
@@ -395,8 +414,8 @@ describe("editing the session on stand-ins", () => {
 		];
 		assert.deepEqual(
 			wholes.map((whole) => models.filter((model) => isDeepStrictEqual(model, whole)).length),
-			[2, 2],
-			"each edit wrote the whole choice, twice: the session's and the main conversation's",
+			[1, 1],
+			"each edit wrote the whole choice once: the main conversation's, the session's with it in the store's one write",
 		);
 	});
 
@@ -407,7 +426,6 @@ describe("editing the session on stand-ins", () => {
 		assert.deepEqual(
 			edit.written,
 			[
-				["setModel", { model: choice }],
 				["setModel", { conversation: THIRD, model: choice }],
 				["setName", { name: "Moved" }],
 			],

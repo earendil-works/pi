@@ -1,26 +1,16 @@
-// The `subagent` tool (target §9, "Subagents"; ERNDL-1631): one direct tool, six actions, in every conversation of the
-// session; each action checks who calls it. The main agent (a top-level conversation) spawns, messages, configures,
-// stops and lists its subagents; a subagent (a conversation the agent thing's registry names) messages the main agent
-// and its siblings, reads an answer and lists. Subagents belong to the session: they are A's registry rows (`addAgent`),
-// their choices A's (`setModel`, `moveLocation`, `setTools`, `archiveAgent`), each Durable conversation owned by a
-// background anchor task of the conversation that spawned it.
+// The `subagent` tool (target §9, "Subagents"): one direct tool, six actions, in every conversation of the session.
+// Each action checks who calls it: the main agent or a subagent.
 //
-// Spawn, in order: in one Durable commit the anchor, the conversation it owns (made, or forked before the caller's
-// current turn), idle, and the anchor's carrier of the task (`tasks.ts`), which waits; then its row on A with its
-// first choices (one write, the checks of each choice's own method: a model the session's providers don't offer is
-// refused there; a refusal aborts the anchor, its carrier with it); once the worker applied them (a model the session
-// hasn't used yet is defined then: the settings name it, so the providers fetch its definition, and readiness waits
-// for it), the task is submitted (the call, and its carrier: one request, admitted once), unless this worker's models
-// still lack the model: then the carrier ends it unsent and reports why, as after a restart. A crash
-// before A's row leaves an idle conversation and its anchor with no row: the worker ends such anchors when it opens
-// (`worker.ts`, `orphans`); after it, the carrier submits the task when the harness opens again.
+// Spawn, in order: one Durable commit makes the anchor, its idle conversation and the anchor's carrier, which waits;
+// then the row on A with its first choices, in one write (a refusal aborts the anchor, its carrier with it); once the
+// worker applied them (a model the session hasn't used yet is defined then, and readiness waits for it), the task is
+// submitted with its carrier: one request, admitted once. If this worker's models still lack the model, the carrier
+// ends it unsent and reports why, as after a restart. A crash before A's row leaves an anchor with no row, which the
+// worker ends when it opens; after it, the carrier submits the task when the harness opens again.
 //
-// Each message an agent sends a subagent is carried by a carrier (a message to the main agent needs none). Without
-// `wait` its answer comes back to whoever sent the message: the main agent's to main, a sibling's to that sibling. A script's call with `wait` (spawn or send) waits for its carrier
-// instead and resolves with `{ text }`, `{ result }` (with `schema`, after one more ask when the run ended without
-// `reply`) or `{ error }`; the answer is marked delivered, so the main agent hears nothing of it. `once` on a spawn
-// waits the same, and its carrier archives the subagent once it answered, which frees its name (names are unique among
-// the subagents not archived), whether or not the script still waits.
+// An answer a script's call with `wait` takes is marked delivered, so the main agent hears nothing of it. `once`
+// archives the subagent once it answered, freeing its name (unique among the subagents not archived), whether or not
+// the script still waits.
 
 import {
 	AssistantEntry,
@@ -139,7 +129,7 @@ const Args = obj({
 /** The tool's arguments (see `Args`). */
 type Args = Static<typeof Args>;
 
-/** The description the model reads (two evaluation rounds' text: when to spawn, end the turn, never poll, scripts). */
+/** The description the model reads (when to spawn, end the turn, never poll, scripts). */
 const DESCRIPTION = [
 	"Subagents: other agents of this session, each in a conversation of its own beside you. Spawn them only when the " +
 		"person asks or the work clearly splits. A subagent starts working at once, in your folder on your machine unless " +
@@ -283,7 +273,7 @@ async function mainOnly({ api, context }: Call, action: string): Promise<void> {
 }
 
 /** The agent thing narrowed to `tick` as the session's agents hold it (they are Editor of their session). */
-function agentWith<T extends "configure" | "archive">({ objects }: Call, tick: T) {
+function agentWith<T extends "configure" | "archive" | "spawn">({ objects }: Call, tick: T) {
 	return withTicks(objects.agent, tick) ?? missing(tick);
 }
 
@@ -361,7 +351,7 @@ async function spawn(call: Call) {
 	try {
 		await chord(
 			(ctx) =>
-				agentWith(call, "configure").addAgent(
+				agentWith(call, "spawn").addAgent(
 					{
 						conversation: key,
 						name,
@@ -388,9 +378,9 @@ async function spawn(call: Call) {
 	await until(sources.settings, (now) => now?.known === true && now.conversations.get(key)?.name === name, context);
 	await open(call).ready(context);
 	const given = granted(allowed ?? null, offers, false);
-	// Never on another model than the one asked for: still missing here once ready (refused since, the readiness bound
-	// passed, a kind without request code on this worker), nothing is submitted; its carrier applies the same rule and
-	// reports that the task was not sent (`tasks.ts`, `notSent`; `api.models` is read at each access).
+	// Never on another model than the one asked for: still missing here once ready (refused meanwhile, the readiness
+	// bound passed, a kind without request code on this worker), nothing is submitted; its carrier applies the same rule
+	// and reports that the task was not sent (`tasks.ts`, `notSent`; `api.models` is read at each access).
 	if (model !== undefined && model !== null && api.models.getModel(model.provider, model.model) === undefined) {
 		const note = `It never ran: the model ${model.model} of provider ${model.provider} isn't available here; the task was not sent.`;
 		return { value: { name, conversation: key, tools: given, note }, conversation: key };
@@ -450,7 +440,7 @@ function mainAuthor(api: ToolExecutionApi, settings: KnownSettings): InputAuthor
 
 /**
  * Where a fork of conversation `caller` starts (decided: before the main agent's current turn): the newest visible entry
- * before its run's first entry (`pi.live.run.first`); none (its first turn, or a run from before `first` was recorded):
+ * before its run's first entry (`pi.live.run.first`); none (its first turn, or a run with no `first` recorded):
  * no fork, a fresh conversation.
  */
 async function forkPoint(tx: Tx, caller: ConversationId): Promise<EntryId | undefined> {
@@ -621,12 +611,12 @@ async function configureAgent(call: Call) {
 				args.location === null ? null : (await placeOf(call.objects.here, args.location, now, ctx)).location;
 			await configure.moveLocation({ conversation, location }, ctx);
 		}
-		if (tools !== undefined) await configure.setTools({ conversation, tools }, ctx);
+		if (tools !== undefined) await agentWith(call, "spawn").setTools({ conversation, tools }, ctx);
 	}, context);
 	const value = {
 		configured: true,
 		...(tools === undefined ? {} : { tools: granted(tools, offers!, reply) }),
-		note: "A model or location applies from its next run.",
+		note: "A model or location applies from its next tool call or request.",
 	};
 	return { value, conversation };
 }
@@ -660,15 +650,16 @@ async function list(call: Call): Promise<JsonValue> {
 	const main = await topLevel(api, context);
 	const tools = main ? await offered(api, context) : undefined;
 	const rows = [
-		...(await until(read.conversations, () => true, context)).rows,
-		...(args.archived === true ? (await until(read.archivedConversations, () => true, context)).rows : []),
+		...(await until(read.subagents, () => true, context)).rows,
+		...(args.archived === true ? (await until(read.archivedSubagents, () => true, context)).rows : []),
 	];
+	// The registry's rows name each subagent and its tools (A's lists carry the name, not the tools).
 	const agents = rows.flatMap((row) => {
 		const own = settings.conversations.get(row.conversation);
-		if (own?.name === undefined) return [];
+		if (own === undefined) return [];
 		return [
 			{
-				name: own.name,
+				name: row.name,
 				conversation: row.conversation,
 				state: row.run.kind === "busy" ? "working" : row.run.kind,
 				model: row.model,

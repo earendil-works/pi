@@ -1,6 +1,5 @@
-// The terminals plugin's web contract (`@earendil-works/p4/v1/web/terminals`): its side entry's token, which the
-// address carries (`~side/pi.terminals.pane/<terminal>`) and through which another page part (a tool card's "Open
-// window N") opens a terminal beside the conversation: `useSessionSide()?.open(TerminalsPane, terminal)`.
+// The terminals plugin's web contract (`@earendil-works/p4/v1/web/terminals`): its side entry's token.
+// Another page part (a tool card's "Open window N") opens a terminal beside the conversation through it.
 
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { TerminalId } from "./contract.ts";

@@ -592,7 +592,7 @@ export interface PendingNamespace {
 	ready: Promise<void>;
 }
 
-/** The tools of a session as {@link ToolDefinition.prepareLoadout} sees them. */
+/** The tools of a session as {@link ToolDefinition.prepareLoadout} and {@link ToolDefinition.directCallError} see them. */
 export interface ToolLoadout {
 	/** Tools declared to the model (the active tools), in order, with their original descriptions. */
 	readonly declared: readonly AgentTool[];
@@ -682,6 +682,15 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
 	 * callable tools in their own description.
 	 */
 	prepareLoadout?: (loadout: ToolLoadout) => ToolLoadoutChanges | undefined;
+
+	/**
+	 * The error text of the model's call of a tool the turn does not have, instead of `Tool <name> not found`, while this
+	 * tool is active: where to reach a tool only other tools may call. Undefined for a tool it knows nothing about; the
+	 * first active tool with an answer wins. Called at the call, with the loadout as it is then: a tool activated during
+	 * the turn (by `tool_search`, in a sequential batch) is active there and still missing from the turn, so answer
+	 * undefined for a tool in `loadout.declared`.
+	 */
+	directCallError?: (toolName: string, loadout: ToolLoadout) => string | undefined;
 
 	/**
 	 * Per-tool execution mode override.

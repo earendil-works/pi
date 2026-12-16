@@ -1,13 +1,13 @@
-// A conversation's feed held by a part that shows it (the transcript, the steps view, the composer: each holds the same
-// page reference through `useHeld`), answered in the hold's four states with the page's model of the feed once the
-// reader may read it: one switch at each part, so loading, a refusal (in the host's words where it gave some) and a
-// failure each say their own words. One answer per change of the hold (a memo or a `memo` child may take it).
+// A conversation's feed held by a part that shows it, answered in the hold's four states with the page's model of it.
+// Each part holds the same page reference through `useHeld`. One answer per change of the hold (a memo or a `memo`
+// child may take it). While a part holds the feed ready, the model follows its view through the part's `useAction`
+// of the feed (its `overlap` of the language when it began: a language change follows nothing again).
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
-import { type Held, useHeld } from "@earendil-works/p4/v1/web";
-import { useMemo } from "react";
+import { type Held, useAction, useHeld } from "@earendil-works/p4/v1/web";
+import { useEffect, useEffectEvent, useMemo } from "react";
 import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
 
 /**
@@ -36,6 +36,11 @@ export function useConversationHold(
 	conversation: ConversationKey | undefined,
 ): ConversationHold {
 	const hold = useHeld(AgentConversation, conversation === undefined ? undefined : { session, conversation }, NO_READ);
+	const reader = hold.kind === "ready" ? hold.held.can.read : undefined;
+	const model = reader === undefined ? undefined : models.of(reader);
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+	const run = useEffectEvent(action.overlap);
+	useEffect(() => model?.follow(run), [model]);
 	return useMemo((): ConversationHold => {
 		if (conversation === undefined) return LOADING;
 		switch (hold.kind) {
@@ -44,14 +49,10 @@ export function useConversationHold(
 			case "unavailable":
 			case "failed":
 				return hold;
-			case "ready": {
-				const reader = hold.held.can.read;
-				return reader === undefined
-					? NO_READ_HELD
-					: { kind: "ready", conversation, feed: hold.held, model: models.of(reader) };
-			}
+			case "ready":
+				return model === undefined ? NO_READ_HELD : { kind: "ready", conversation, feed: hold.held, model };
 		}
-	}, [hold, conversation, models]);
+	}, [hold, conversation, model]);
 }
 
 const LOADING: ConversationHold = { kind: "loading" };

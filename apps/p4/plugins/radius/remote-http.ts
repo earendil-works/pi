@@ -1,14 +1,15 @@
-// A relayed HTTP channel as one loopback request (`node:http`, not `fetch`: it passes the body's encoding and
-// bytes as they are, and streams both ways): the request body goes to p4 as the relay sends it, each part credited back
-// once p4's request took it; the response's head goes back as the `response` message, its body as data frames of at
-// most 256 KiB within the credit the relay grants (the response is paused while none is left), then `end`. So a
-// channel holds at most a part or two in memory whatever its size. A head the relay would refuse (more than 256 header
-// pairs, a message of 16 KiB or more, a status outside 200 to 599: one invalid message ends the whole host socket) is
-// never sent: only that channel fails, as does one whose loopback request fails. The request goes to p4 itself or to a
-// forward's program (`LoopbackTarget`); how the response's head passes on depends on which (`ResponsePass`): p4's
-// page without cookies; a forward's program with its cookies (cortex keeps them to its forward's own origin), a
-// `Location` pointing at the program's own loopback address pointed at the forward's public origin, and a program
-// that can't be reached answered 502 with a line saying so.
+// A relayed HTTP channel as one loopback request, to p4 itself or to a forward's program (`LoopbackTarget`).
+// `node:http`, not `fetch`: it passes the body's encoding and bytes as they are, and streams both ways. Each request
+// part is credited back once p4's request took it; the response body goes as data frames of at most 256 KiB within the
+// relay's credit (paused while none is left). So a channel holds at most a part or two in memory whatever its size.
+//
+// A head the relay would refuse (more than 256 header pairs, a message of 16 KiB or more, a status outside 200 to 599)
+// is never sent: one invalid message ends the whole host socket, so only that channel fails.
+//
+// p4's page passes without cookies; to a joining channel with `x-radius-admit` once p4 signed its admission in (the
+// relay then admits it and cortex sets its cookie); a forward's program with its cookies (cortex keeps them to its
+// forward's own origin), a `Location` at its loopback address pointed at the forward's public origin, and 502 when
+// unreachable.
 
 import { type IncomingMessage, request } from "node:http";
 import type { Channel, ChannelSink, LoopbackTarget } from "./remote-channel.ts";
@@ -28,10 +29,15 @@ export type HttpOpen = {
 };
 
 /**
- * How a response's head passes on: p4's page (cookies dropped), or a forward's program answering for the forward at
- * `origin` (the channel's public origin).
+ * How a response's head passes on: p4's page (cookies dropped, and any admit header: only the link sets it); p4's
+ * page to a joining channel (`admit`), as the page, with `x-radius-admit: <admission>` added when `admits` says, once
+ * the response came, that p4 signed the admission's identity in for it; or a forward's program answering for the
+ * forward at `origin` (the channel's public origin; its own admit header dropped too).
  */
-export type ResponsePass = { readonly kind: "page" } | { readonly kind: "forward"; readonly origin: string };
+export type ResponsePass =
+	| { readonly kind: "page" }
+	| { readonly kind: "admit"; readonly admission: string; readonly admits: () => boolean }
+	| { readonly kind: "forward"; readonly origin: string };
 
 /** The largest data frame's payload the link sends. */
 const PART_BYTES = 256 * 1024;
@@ -77,7 +83,9 @@ export function httpChannel(open: HttpOpen, sink: ChannelSink): Channel {
 		{ host: target.host, port: target.port, method: head.method, path: head.path, headers: flat, setHost: false },
 		(response) => {
 			source = response;
-			const answer = responseHead(id, response, target, pass);
+			// Asked once p4 answered: it records an admission before it answers.
+			const admit = pass.kind === "admit" && pass.admits() ? pass.admission : undefined;
+			const answer = responseHead(id, response, target, pass, admit);
 			if (answer === undefined || !sink.control(answer)) return end(1011);
 			response.on("data", (chunk: Buffer) => {
 				pending.push(chunk);
@@ -136,15 +144,19 @@ const HOP_BY_HOP: ReadonlySet<string> = new Set([
 /** The page's cookie header: its sign-in is no cookie, and cortex drops a page's cookies anyway. */
 const SET_COOKIE = "set-cookie";
 
+/** The header that asks the relay to admit a joining channel's admission (only ever the link's). */
+const ADMIT = "x-radius-admit";
+
 /**
- * `response`'s head as the `response` message of channel `id` (from `target`, passed as `pass` says), or `undefined`
- * when the relay would refuse it.
+ * `response`'s head as the `response` message of channel `id` (from `target`, passed as `pass` says, admitting
+ * `admit` when there is one), or `undefined` when the relay would refuse it.
  */
 function responseHead(
 	id: string,
 	response: IncomingMessage,
 	target: LoopbackTarget,
 	pass: ResponsePass,
+	admit: string | undefined,
 ): HostMessage | undefined {
 	const status = response.statusCode ?? 0;
 	if (status < 200 || status > 599) return undefined;
@@ -153,8 +165,8 @@ function responseHead(
 	for (let at = 0; at + 1 < raw.length; at += 2) {
 		const name = raw[at]!;
 		const lower = name.toLowerCase();
-		if (HOP_BY_HOP.has(lower)) continue;
-		if (pass.kind === "page") {
+		if (HOP_BY_HOP.has(lower) || lower === ADMIT) continue;
+		if (pass.kind !== "forward") {
 			if (lower !== SET_COOKIE) headers.push([name, raw[at + 1]!]);
 		} else {
 			headers.push([
@@ -163,6 +175,7 @@ function responseHead(
 			]);
 		}
 	}
+	if (admit !== undefined) headers.push([ADMIT, admit]);
 	if (headers.length > HEADERS_MAX) return undefined;
 	return { version: 2, type: "response", connection_id: id, status, headers };
 }

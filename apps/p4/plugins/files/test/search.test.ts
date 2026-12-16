@@ -1,7 +1,7 @@
 // A search for files by name below a folder (`search.ts`, `Files.search`, ERNDL-710) over a real environment on a
 // folder of the case's own (Durable's `NodeExecutionEnv`, which has no `listFiles`: the walk), and over one with
 // `listFiles` (a stand-in recording what it is asked): the best entries by `rankLabel` on their paths relative to the
-// folder, at most `SEARCH_MAX`, files and folders, dotted paths after the rest unless the query is dotted; `listFiles`
+// folder, at most `SEARCH_MAX`, files and folders (folders alone for `only: "folders"`), dotted paths after the rest unless the query is dotted; `listFiles`
 // asked within the bounds (entries, time, `node_modules` left out) where the machine has it, and the walk where its
 // daemon is older; the walk's cost within the same bounds: no more entries read than the bound, skipped ones counted,
 // and stopped at its one deadline, also by a batch that never comes, the answer saying it was cut; the caller's
@@ -33,6 +33,8 @@ const host = (env: ExecutionEnv): MachineHost => ({
 	env,
 	hidden: [],
 	platform: "posix",
+	uploads: `${dir}/uploads`,
+	fetch,
 	home: dir as FolderPath,
 });
 
@@ -58,6 +60,17 @@ describe("a search", () => {
 		assert.equal(
 			(await searchFiles(host(new NodeExecutionEnv({ cwd: dir })), dir, "a", context)).files.length,
 			SEARCH_MAX,
+		);
+	});
+});
+
+describe("a search for folders", () => {
+	it("answers the folders alone, by their paths", async () => {
+		await files(["src/deploy.ts", "deploy", "deploys/a.txt", "ops/deploy/run.sh"]);
+		const found = await searchFiles(host(new NodeExecutionEnv({ cwd: dir })), dir, "deploy", context, "folders");
+		assert.deepEqual(
+			found.files.map(({ path, kind }) => `${kind}:${path}`),
+			["directory:deploys", "directory:ops/deploy"],
 		);
 	});
 });

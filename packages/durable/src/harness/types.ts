@@ -55,6 +55,8 @@ import type {
 	TypedEntry,
 	WakeReason,
 } from "../types.ts";
+import type { WithdrawnInput } from "./inbox.ts";
+import type { RunFailureReason } from "./live.ts";
 import type { TaskGraph, TaskGraphWatch } from "./task-graph.ts";
 import type { UsageState } from "./usage.ts";
 import type { ConversationView, ConversationWindow } from "./view.ts";
@@ -161,6 +163,15 @@ export type AnyTask = {
 	};
 };
 
+/** What `Conversation.abort()` did besides marking tasks. */
+export type ConversationAbortResult = {
+	/**
+	 * The queued inputs it withdrew in its commit, settled `unanswered` with reason `aborted`: the conversation's and those
+	 * of the other conversations it reached, each conversation's in ID order. A host can hand them back to their senders.
+	 */
+	readonly withdrawn: readonly WithdrawnInput[];
+};
+
 /** Options of `Conversation.abort()`. */
 export type ConversationAbortOptions = {
 	/**
@@ -186,7 +197,7 @@ export interface ConversationHandle {
 	submit(submission: SubmissionDraft, context: Context): Promise<Submission>;
 	admit(tx: Tx, submission: SubmissionDraft): Promise<SubmissionId>;
 	/** `Conversation.abort()`: withdraw queued inputs, abort the ordinary ownership scope, and wait until it is idle. */
-	abort(context: Context, options?: ConversationAbortOptions): Promise<void>;
+	abort(context: Context, options?: ConversationAbortOptions): Promise<ConversationAbortResult>;
 	/** Resolve when the conversation's ordinary ownership scope has no live non-background task. */
 	waitForIdle(context: Context): Promise<void>;
 }
@@ -855,9 +866,9 @@ export type HarnessOptions<Tool extends ToolRegistration = ToolRegistration> = {
 	readonly models: Models | (() => Models);
 	/**
 	 * How model requests identify the app to providers, merged field by field over `DEFAULT_HARNESS_IDENTITY`
-	 * (`{ attribution: PI_ATTRIBUTION }`, provider attribution to pi). It applies to every request through the Harness's
-	 * models, including hooks and tools, and overrides the identity the `Models` was created with; a request's own
-	 * `identity` overrides it. Pass `{ attribution: null }` to send no attribution headers.
+	 * (`{ attribution: PI_ATTRIBUTION, client: "pi-durable" }`, provider attribution to pi). It applies to every request
+	 * through the Harness's models, including hooks and tools, and overrides the identity the `Models` was created with;
+	 * a request's own `identity` overrides it. Pass `{ attribution: null }` to send no attribution headers.
 	 */
 	readonly identity?: ClientIdentity;
 	readonly registry: RegistryReader<Tool>;
@@ -1021,9 +1032,10 @@ export interface Conversation {
 	fork(at: EntryId, options: ConversationCreateOptions, context: Context): Promise<Conversation>;
 	/**
 	 * Withdraw queued inputs (queued writes stay), mark every live non-background task of the ordinary ownership scope,
-	 * signal them, and resolve once the scope is idle. Background subtrees survive unless `background` is set.
+	 * signal them, and resolve once the scope is idle, with the inputs it withdrew. Background subtrees survive unless
+	 * `background` is set.
 	 */
-	abort(context: Context, options?: ConversationAbortOptions): Promise<void>;
+	abort(context: Context, options?: ConversationAbortOptions): Promise<ConversationAbortResult>;
 	/**
 	 * Resolve when the ordinary ownership scope has no live non-background task: this conversation and the conversations
 	 * owned, transitively, by its non-background tasks.
@@ -1125,6 +1137,8 @@ export interface HookApi extends DocumentReader {
 	readonly conversationId: ConversationId;
 	/** The current `HarnessOptions.models`, read at each access. */
 	readonly models: Models;
+	/** The conversation's agent as the asking task's phase resolved it, as `TaskRuntime.agent()`. */
+	agent(context: Context): Promise<Agent>;
 	memo<T extends JsonValue>(name: string, context: Context): Promise<T | undefined>;
 	memo<T extends JsonValue>(name: string, candidate: T, context: Context): Promise<T>;
 	/** A signal key's committed state in the asking task, as `TaskRuntime.readSignal()`. */
@@ -1200,6 +1214,13 @@ export interface GenerationHooks {
 	 * again; once created, never again for this run.
 	 */
 	afterRun(run: RunSummary, api: HookApi, context: Context): HookResult<{ readonly tasks: readonly HookTask[] }>;
+	/**
+	 * Observe-only: every run's end, however it ended, once, after the commit that ended it (spec §8.8). Called by no
+	 * task, one microtask after that commit's publication, before any later commit is published; never awaited, its
+	 * result ignored, a throw or rejection reported. A process that stops before the call makes no call, and no later
+	 * process makes it.
+	 */
+	onRunEnd(end: RunEnd, api: RunEndApi, context: Context): void | Promise<void>;
 }
 
 /** How a run ended, for `afterRun` hooks. Read the run's history with `api.entries({ minEntryId: first, maxEntryId: last })`. */
@@ -1216,6 +1237,66 @@ export type RunSummary = {
 	/** The run's last entry: the answer; for a `terminate` round its newest result, or the reset of its handoff. */
 	readonly last: EntryId;
 };
+
+/**
+ * How a run ended, for `onRunEnd` hooks: with an answer (its inputs settled `done`), or without one (settled
+ * `unanswered`, as `pi.live.runFailure` records it). Read the run's history with
+ * `api.entries({ minEntryId: first, maxEntryId: last })`.
+ */
+export type RunEnd =
+	| (RunSummary & {
+			readonly kind: "answered";
+			/** The generation whose commit ended the run; unique per run end. */
+			readonly taskId: TaskId;
+			/**
+			 * Set when the tasks the run waited for after it answered (its `onYield` or `afterRun` tasks) did not finish:
+			 * the run was aborted, its task faulted or was orphaned, or that phase was cut off `settings.restartLimit` times.
+			 */
+			readonly cut?: RunCut;
+	  })
+	| {
+			readonly kind: "unanswered";
+			/** `pi.live.runFailure.reason`. */
+			readonly reason: RunFailureReason;
+			/** `pi.live.runFailure.detail`. */
+			readonly detail?: string;
+			/** The generation whose commit ended the run; unique per run end. */
+			readonly taskId: TaskId;
+			/** The run's first entry (`LiveRun.first`); absent for a run that has none, such as a continue with nothing to answer. */
+			readonly first?: EntryId;
+			/**
+			 * The conversation's newest entry when the run ended: with what the ending commit appended for the run (an error
+			 * answer, a converted partial, aborted results), without what it placed for a later run. Absent only in a
+			 * conversation without entries.
+			 */
+			readonly last?: EntryId;
+	  };
+
+/** How the after-answer tasks of a run that answered were cut short (`RunEnd.cut`). */
+export type RunCut = "aborted" | "faulted" | "orphaned" | "restart_limit";
+
+/**
+ * What an `onRunEnd` hook may use: committed reads of the run's conversation. No task runs the hook, so it has no task
+ * ID, memos, or signals.
+ */
+export interface RunEndApi extends DocumentReader {
+	readonly conversationId: ConversationId;
+	/** The current `HarnessOptions.models`, read at each access. */
+	readonly models: Models;
+	/** The Harness clock. */
+	now(): number;
+	/** A committed entry visible from the conversation, as `HookApi.entry()`. */
+	entry(id: EntryId, context: Context): Promise<EntryRecord | undefined>;
+	/** Undefined when the entry is absent, not visible, or has another kind. */
+	entry<D extends JsonValue>(token: Entry<D>, id: EntryId, context: Context): Promise<TypedEntry<D> | undefined>;
+	/** Committed raw history of the conversation, as `HookApi.entries()`. */
+	entries(
+		query: Omit<EntryQuery, "conversationId">,
+		limit: number,
+		cursor: Cursor | undefined,
+		context: Context,
+	): Promise<Page<EntryRecord, Cursor>>;
+}
 
 /** A task a hook (`afterTools`, `onYield`, `afterRun`) asks for, built by `hookTask()`. */
 export type HookTask = { readonly task: AnyTask; readonly input: JsonValue };

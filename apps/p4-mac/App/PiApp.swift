@@ -1,9 +1,9 @@
 // The app target: only the entry point and the app's assets (the icon, the accent colour). Everything else is in the
-// PiKit package (PiKit/). Windows showing the page of a p4 running on this Mac (ERNDL-1084): File > New Pi Window opens
-// another (owner, 2026-12-02: Pi is a multi-window app), the windows of one Pi sharing its one sign-in (owner,
-// 2026-12-04). Until a window can be given another Pi (the Pi switcher, ERNDL-1207), each shows the default Pi, or the
-// one `PiDataDirectory` names; at launch the app starts that Pi when none answers (ERNDL-1198, PiAppDelegate.swift),
-// and updates itself through Sparkle when its build has a feed (PiKit's Updater.swift, ERNDL-1383).
+// PiKit package (PiKit/). Windows showing the page of a Pi, each on its Pi, its scene value, which SwiftUI restores at
+// relaunch: a new window shows the default Pi; File › New Window opens another (Pi is a multi-window app), the windows
+// of one Pi sharing its one sign-in. At launch the app starts the default Pi when none answers (PiAppDelegate.swift),
+// lists this Mac's Pis (PiDirectory.swift), and updates itself through Sparkle when its build has a feed (PiKit's
+// Updater.swift).
 
 import AppKit
 import PiKit
@@ -11,8 +11,8 @@ import SwiftUI
 
 @main
 struct PiApp: App {
-	/// Offers the move to Applications from a disk image, then starts the Pi the app shows when none runs, at launch
-	/// (ERNDL-1198).
+	/// Offers the move to Applications from a disk image, then starts the default Pi when none runs and lists this
+	/// Mac's Pis, at launch.
 	@NSApplicationDelegateAdaptor(PiAppDelegate.self) private var delegate
 
 	init() {
@@ -23,15 +23,23 @@ struct PiApp: App {
 	}
 
 	var body: some Scene {
-		WindowGroup("Pi", id: "pi") {
-			PiWindow()
+		WindowGroup("Pi", id: "pi", for: PiWindow.Value.self) { $value in
+			PiWindow(value: $value)
 				.environment(delegate.localPi)
 				.environment(delegate.appMove)
+				.environment(delegate.directory)
+				.environment(delegate.windows)
+				.environment(\.refreshPis, RefreshPisAction(directory: delegate.directory))
+		} defaultValue: {
+			PiWindow.Value(pi: .defaultPi)
 		}
 		.defaultSize(width: 1100, height: 720)
 		.windowToolbarStyle(.unified)
 		.commands {
+			PiCommands(directory: delegate.directory, windows: delegate.windows)
 			UpdateCommands(updater: delegate.updater)
+			ReloadCommands()
+			HistoryCommands()
 			DebugCommands()
 		}
 	}

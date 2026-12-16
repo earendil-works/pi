@@ -2,8 +2,8 @@
 
 Every change to stored data bumps its version, with a migration and a test that opens the old store; nothing stored is
 edited in place. Chord refuses a store whose recorded version has another definition: the
-owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from
-`things.secrets` (its name then) at version 1 did.
+owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from the
+secrets table (`things.secrets`) in place at version 1 would.
 
 ## What is stored, and what versions it
 
@@ -13,6 +13,7 @@ owning object fails `broken`, its data unread. For the things store that stops t
 | a `json(...)` column | its own `version` | `t.json(name, json(schema, { version, migrate }))` in `evolveTable` |
 | a document (`<plugin>Plugin.document`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
 | a thing value (`<plugin>Plugin.thingValue`) | `version`; its schema is in the fingerprint (a document's) | a higher `version` with `migrate(old, from)` |
+| a shared text (`<plugin>Plugin.textServer`) | the base's, one for every text's log and snapshot documents (`<name>-log`, `<name>-snapshot`; `TEXT_STORE_VERSION` in `text-source.ts`): no plugin chooses it | a base change: a higher version with the base's migration of both |
 | pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
 | a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
 
@@ -24,20 +25,21 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
+A stored column (a `json(...)` cell's schema too) carries no pattern and no bounds: the wire's schemas check what is
+written, so a changed rule there changes nothing stored. The location columns show why: their version 1 keeps
+`FolderPath`'s `^/`, so taking a Windows folder (`C:\Users\anna`) needs a version and a `migrate` per table; from
+version 2 they store `{ machine: str<MachineId>(), folder: FolderColumn }` (`plugins/sessions/tables.ts`,
+`StoredLocationOrNull`).
+
 Ids are opaque too: a new id format is no stored-data change. New UUID ids are UUIDv7s (`uuidv7()`, `/v1`), whose
-mint order gives new keys locality in their index; the UUIDv4s stored before stay as they are (target §2, "Typed
+mint order gives new keys locality in their index; stored UUIDv4s stay as they are (target §2, "Typed
 ids").
 
 A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows, a
 mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages (`madeBy`, `managedBy`).
 Renaming one (a new short name, or another `plugin("<name>")`) is a new table, document or kind: its data does not
-follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder moves no data. The
-exceptions were two renames of every built-in name in place, each deploy starting from fresh data (no migrations for
-names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
-registration](https://linear.app/earendil/issue/ERNDL-1539) (`notes.notes` to `@earendil-works/p4-notes.notes`) and
-[ERNDL-1542 Plain plugin names and Chord's plugin layout (several plugins per repo, shared
-package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `pi.notes.notes`; [target-api.md](target-api.md) §2
-"Names", §23). Since then every stored change bumps its version again.
+follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder moves no data. Every
+stored change bumps its version (names: [target-api.md](target-api.md) §2 "Names", §23).
 
 Removing a kind (a thing kind or a workspace kind) migrates nothing: its rows keep its name, and the things layer
 answers them as a kind no plugin registers, the same as when its plugin is uninstalled. Its things stay as unavailable
@@ -126,13 +128,14 @@ revert v1  every one of them refuses: "the store has version 2, newer than the c
 p4 has no rollback. A broken migration is fixed forward ("A patch that threw"), or the whole Pi is restored by hand
 from a copy taken with the old version: stop it, set its data directory aside, and bring back a copy of the data
 directory made before the update while the Pi was stopped. The backup plugin's backup follows the stores as they
-change, so it holds the migrated data too. (An automatic restore point before such an update was prototyped and
-parked: [ERNDL-1712 Roll back a plugin update that migrated stored data: an automatic restore point before the
+change, so it holds the migrated data too. (An automatic restore point before such an update is not built yet:
+[ERNDL-1712 Roll back a plugin update that migrated stored data: an automatic restore point before the
 update](https://linear.app/earendil/issue/ERNDL-1712).)
 
 ## A `json` column or a document
 
 ```ts
+// The pattern the notes plugin had (taken over by Markdown documents): a notebook's order, then its preferences.
 const OrdersV1 = notesPlugin.table("orders", {
 	version: 1,
 	columns: { notebook: str(), order: json(oneOf("newest", "oldest"), { version: 1 }) },
@@ -195,23 +198,25 @@ thingServer(host, NoteKind, {
   wait `contract_mismatch`. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
 - A new `input` must still accept pending makes' stored input (new fields optional). Only a kind with a `made`
   stores its input (with each pending make, for the `made` job); one gaining a `made` starts storing it from that
-  version on (the session's agent kind at version 2: its version 1 stored none, so nothing migrated).
+  version on (the session's agent kind at version 2: its version 1 stores none, so nothing migrates).
 - Rules: [target-api.md](target-api.md) §4 "Older holders" and §23; Chord `design.md` §27.
 
 ## A contract's version
 
 A `local` or `remote` contract's `version` is the wire's: a member change bumps it (or `evolve`s it, with
-`accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping `NotesStore`
-migrates no note, and a table changed beside it still needs `evolveTable`. A registry's `version` is the same kind of
+`accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping `DocumentsStore`
+migrates no version, and a table changed beside it still needs `evolveTable`. A registry's `version` is the same kind of
 bump: a value whose shape changes (`pi.server-runtime`'s `home` replacing `workRoot`, a machine kind's connector giving
 its `home`) is a new version, so a reader or contributor built against the old one is never bound.
 
 ## The test every change needs
 
-Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
-version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
-type-checks and passes (on main, the things store's `pi.things.invites` version 2 has one:
-`test/things/people.test.ts`, "an old store's invite links"):
+Write rows with the old definition, close the store, open it with the new code, and read them back. Here the notes
+plugin's version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); the notes
+plugin had this test (it is gone, taken over by Markdown documents); one like it type-checks and passes today (the
+things store's records tables have one written from their old versions' SQL: `test/things/records-old-stores.test.ts`;
+`pi.things.things` version 2, which adds a kept thing's `keptBy`, `keptLayer` and `keptFile` with their defaults and no
+data step, has one written from version 1's SQL: `test/things/things-old-store.test.ts`):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one
@@ -256,10 +261,50 @@ async function on(path: string, facet: Facet<P4Principal>, work: (host: Host<P4P
 }
 ```
 
-`openNodeSqliteDatabase` and `callerKey` come from `/v1/server`, the rest from `/v1`; `store.ts` exports `RowsV1`. A kind's change is tested through a holder of the older contract (`NoteKindV1.contract`), which
-binds through `accepts`.
+`openNodeSqliteDatabase` and `callerKey` come from `/v1/server`, the rest from `/v1`; the notes plugin's `store.ts`
+exported `RowsV1`. A kind's
+change is tested through a holder of the older contract (`NoteKindV1.contract`), which binds through `accepts`.
+
+## Read before Chord: the selection store
+
+One store is read below Chord: the base's local `pi.plugin-state.store` in the server store (`src/selection-store.ts`),
+which holds what discovery needs before any plugin loads: the app's plugin switches (`switches`: `plugin`, `on`,
+`switchedAt`), the app's plugin sources (`sources`) and what each resolved to (`source-records`). The selection filters
+the first discovery, before any facet is served, so the start reads these tables in SQL on the closed file
+(`readSelectionStore`, after a staged restore is taken and before the store opens). The base writes them only through
+the local (`switch`; `publishSources`, a publication of plugin sources: the app's rows and the records, written and
+removed in one transaction, each record's `revision` raised above the last one any record was given
+(`source-revisions`, one row: a revision is never given twice, also across a removal and a new install of the same
+source; a store from before it starts above every record it holds, read before its first publication deletes
+anything, and keeps that mark from then on, a removal's publication too), refused when `pi.json` has a newer generation than the one
+the publication was judged against; `readSources` reads both whole); it never writes SQL.
+
+- **Each table's record in Chord's catalog is checked first** (`chord_tables`: its version, state and fingerprint),
+  with the refusals Chord's activation makes (`checkRecorded`, a copy pinned to Chord by
+  `test/selection-store.test.ts`): a version newer than the code, one the history doesn't have, one recorded with
+  another definition, or one migrating with no data step fail the start, naming the table. A table recorded
+  `migrating` with a step is read: its bootstrap columns are the same at every version.
+- **The bootstrap rule:** the columns the reader reads (`switches`' `plugin` and `on`; every column of `sources` but
+  `addedAt`; every column of `source-records` but `publishedAt` and `boundary`) keep their names and meaning at every
+  version. A version may add columns or indexes, never rename, drop or re-encode these: one that must is a new table.
+  They are scalars, because a `json(...)` column migrates its cells when Chord reads them, which a reader below Chord
+  can't.
+- **Each cell is a trust boundary:** a stored plugin name is checked with `pluginNameProblem`, the sources' kinds and
+  states against their sets, each artifact rebuilt and checked with `Artifact`; a bad cell fails the start naming its
+  table. A table that is absent reads empty, on its own (a store from before the sources' tables has `switches` only).
 
 ## Latency and cost
+
+- A shared text (`textServer`) stores per thing a log and a snapshot of the text and its ids. Its ids stay bounded by
+  folds (target-api §4, "A text per thing", "Folds"): once the deleted runs outnumber the present ones, or the saved
+  ids weigh more than a quarter of the text plus 16 KiB, the owner makes them anew as one run, so a stored snapshot's
+  text and ids stay at most about a quarter above the text however long the history (a 100 KB document after 100,000
+  edits: 89 KB stored, not 1-2 MB). A fold is also a checkpoint, so the log beside it stays at most about the text's
+  weight (at least 64 KiB) plus 16 KiB, a join row counted with its mark. Beside the text and ids the snapshot keeps
+  the text's members, the evidence that each batch is taken once: each a client number, its caller's mark (a
+  22-character digest of the caller key), the last batch taken and the counter it was last heard at, about 50 bytes;
+  at most 1,024 of them (`KEEP_MEMBERS`, bounded at joins, the one heard from least recently going first), so at most
+  about 50 KiB whatever the text. A fold is a row, not a stored-data change: it bumps no version.
 
 - A data step (`rows`, `update`) runs while the object activates, in chunks of 100 rows. Every other commit of the
   store waits for each chunk. Prefer `add` with a default (no data step), and `update` over `rows` where SQL can say it.

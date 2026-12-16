@@ -7,7 +7,12 @@
 //   runs the Pi takes no change (a session made meanwhile is refused), its progress is followed, a cancel drops what it
 //   staged and lets changes in again, a staged one can't be cancelled, and a used Pi is refused once changes are held;
 // - end to end on p4's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
-//   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there.
+//   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there; what the fresh Pi set up
+//   before the restore is carried over and applied once (`carry-over.ts`): the owner's browser, signed in on the fresh
+//   Pi, is signed in on the restored Pi. With the old Pi's recovery key typed (a wrong one first refuses the restore,
+//   nothing staged, the Pi still new; the right one with the mark's flush failing leaves no key file), its secrets are
+//   kept; without one they are dropped; new secrets are kept either
+//   way; nothing asks after the restart, no error reported.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -24,30 +29,30 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	contribute,
-	createHost,
 	defineFacet,
-	type Host,
 	obj,
 	type P4Principal,
-	type PluginFacet,
 	sessionOf,
+	until,
 	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { FileVaultKind, VaultRecovery } from "@earendil-works/p4/v1/secrets";
 import {
 	completeStaged,
 	FileSyncStateStore,
 	FileSystemSyncRemote,
 	makeWorkspace,
 	NodeExecutionEnv,
+	OneThing,
 	ServerCommands,
 	ServerRuntime,
 	type SessionSyncStore,
@@ -55,37 +60,45 @@ import {
 	Things,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
-	builtInPlugin,
 	ids,
 	owner as machineOwner,
-	pluginFacet,
 	refused,
 	type TestServer,
 	testServer,
 	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
+import { BackupProbe, CarryProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { isRestoreRefusal, RestoreGate } from "../../../test/restore-gate.ts";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { SPACES, TestArea } from "../../../test/things/kinds.ts";
 import { eventually } from "../../../test/until.ts";
+import { fileVaultKeyPath } from "../../../test/vault-key.ts";
+import { warmWorkers } from "../../../test/worker-cache.ts";
+import { CARRY_OVER_FILE } from "../contract.server.ts";
 import type { TargetChoice } from "../contract.ts";
 import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
 import { messages } from "../messages.ts";
 import type { DeviceId } from "../own.ts";
+import { ServerBackup } from "../server-backup.ts";
 import { BackupTargets } from "../targets.ts";
 import {
 	archive,
 	asOwner,
 	type BackupWorld,
+	catchLoads,
 	folderChoice,
 	type Managed,
 	newSession,
 	oneOf,
+	reloadBackup,
 	withBackup,
 } from "./backup-world.ts";
 
@@ -271,6 +284,7 @@ const heldTargetType = {
 				settings: obj({}),
 				open: async () => ({
 					kind: "open",
+					settings: {},
 					target: {
 						// Only the listing is asked before the pull: it waits for its call's end.
 						remote: {
@@ -288,7 +302,6 @@ const heldTargetType = {
 						close: async () => {},
 					},
 				}),
-				complete: async (settings) => settings,
 				samePlace: () => true,
 			}),
 		),
@@ -438,7 +451,7 @@ describe("a restore under way", () => {
 			await backedUp(world, "a");
 			const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
 			const restart = t.mock.method(runtime, "restart", () => {});
-			const held = await holdMark(t, world);
+			const held = await holdMark(t, world.dataDir);
 			const restoring = restore(world, "a");
 			await held.entered;
 			try {
@@ -468,7 +481,7 @@ describe("a restore under way", () => {
 			await backedUp(world, "a");
 			const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
 			const restart = t.mock.method(runtime, "restart", () => {});
-			const held = await holdMark(t, world);
+			const held = await holdMark(t, world.dataDir);
 			const caller = withCancel(context);
 			const waiting = asOwner(world, (backup) =>
 				backup.restore({ target: folderChoice(world), device: "a" }, caller.context),
@@ -497,7 +510,7 @@ describe("a restore under way", () => {
 			await backedUp(world, "a");
 			const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
 			const restart = t.mock.method(runtime, "restart", () => {});
-			const held = await holdMark(t, world);
+			const held = await holdMark(t, world.dataDir);
 			const restoring = restore(world, "a");
 			await held.entered;
 			held.resume.reject(new Error("mark sync failed"));
@@ -513,7 +526,7 @@ describe("a restore under way", () => {
 		await withBackup(async (world) => {
 			await backedUp(world, "a");
 			const dir = stagedDir(world.dataDir);
-			const held = await holdMark(t, world);
+			const held = await holdMark(t, world.dataDir);
 			const restoring = restore(world, "a");
 			await held.entered;
 			try {
@@ -551,6 +564,7 @@ describe("a restore under way", () => {
 						settings: obj({}),
 						open: async () => ({
 							kind: "open",
+							settings: {},
 							target: {
 								remote: new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: folder }), folder),
 								// The device's id: the backup's own brand, made here for the test.
@@ -562,7 +576,6 @@ describe("a restore under way", () => {
 								},
 							},
 						}),
-						complete: async (settings) => settings,
 						samePlace: () => true,
 					}),
 				),
@@ -684,7 +697,7 @@ describe("a restore under way", () => {
 		await withBackup(async (world) => {
 			await backedUp(world, "a");
 			const dir = stagedDir(world.dataDir);
-			const held = await holdMark(t, world);
+			const held = await holdMark(t, world.dataDir);
 			const restoring = restore(world, "a");
 			await held.entered;
 			try {
@@ -709,7 +722,7 @@ describe("a restore under way", () => {
 			await supervise(world.t.host);
 			await backedUp(world, "a");
 			const dir = stagedDir(world.dataDir);
-			const held = await holdMark(t, world);
+			const held = await holdMark(t, world.dataDir);
 			const caller = withCancel(context);
 			const waiting = asOwner(world, (backup) =>
 				backup.restore({ target: folderChoice(world), device: "a" }, caller.context),
@@ -737,7 +750,7 @@ describe("a restore under way", () => {
 		// Astra's probe (Q6 r3).
 		await withBackup(async (world) => {
 			await backedUp(world, "a");
-			const held = await holdMark(t, world);
+			const held = await holdMark(t, world.dataDir);
 			const restoring = restore(world, "a");
 			await held.entered;
 			const probe = await open(stagedDir(world.dataDir), "r");
@@ -763,7 +776,7 @@ describe("a restore under way", () => {
 		await withBackup(async (world) => {
 			await supervise(world.t.host);
 			await backedUp(world, "a");
-			const held = await holdMark(t, world);
+			const held = await holdMark(t, world.dataDir);
 			const command = (await world.t.host.registry(ServerCommands, context)).value.get("backup-restore")!;
 			const restoring = command.run(context, { from: { kind: "folder", path: world.folder }, device: "a" });
 			await held.entered;
@@ -834,15 +847,15 @@ describe("a restore under way", () => {
  * Holds the restore after its mark is in place, before the staging folder's flush answers (as slow storage would): the
  * flush waits for `resume`.
  */
-async function holdMark(t: TestContext, world: BackupWorld) {
+async function holdMark(t: TestContext, dataDir: string) {
 	const entered = Promise.withResolvers<void>();
 	const resume = Promise.withResolvers<void>();
-	const probe = await open(world.dataDir, "r");
+	const probe = await open(dataDir, "r");
 	// Every file handle's class: the one `open` makes.
 	const prototype = Object.getPrototypeOf(probe) as FileHandle;
 	await probe.close();
 	const sync = prototype.sync;
-	const mark = join(stagedDir(world.dataDir), ".complete");
+	const mark = join(stagedDir(dataDir), ".complete");
 	let held = false;
 	t.mock.method(prototype, "sync", async function (this: FileHandle) {
 		if (!held && existsSync(mark) && (await this.stat()).isDirectory()) {
@@ -855,29 +868,18 @@ async function holdMark(t: TestContext, world: BackupWorld) {
 	return { entered: entered.promise, resume, mark };
 }
 
-/** The facets each host is loaded with, caught (by `catchLoads`) so a case can reload one plugin with new code. */
-type CaughtLoads = (host: TestServer["host"]) => readonly PluginFacet<P4Principal>[];
-
-/** Catches every host's `load` from now on, for `reloadBackup`. */
-function catchLoads(t: TestContext): CaughtLoads {
-	// Every host's class: the one `createHost` makes.
-	const prototype = Object.getPrototypeOf(createHost<P4Principal>({ onError: () => {} })) as Host<P4Principal>;
-	const load = t.mock.method(prototype, "load");
-	return (host) => load.mock.calls.filter((call) => call.this === host).at(-1)!.arguments[0];
-}
-
-/** Reloads the world's backup plugin with fresh code (a new facet of it), as an apply does. */
-async function reloadBackup(world: BackupWorld, caught: CaughtLoads): Promise<void> {
-	const fresh = await pluginFacet(builtInPlugin("backup"), "server", context);
-	const facets = caught(world.t.host).map((each) =>
-		each.name === world.t.plugin.name ? { ...each, facet: fresh.facet } : each,
-	);
-	const report = await world.t.host.reload(facets, context);
-	assert.deepEqual(report.failed, [], "the backup plugin reloaded");
-}
-
 /** The probe plugin: a session worker's writer. */
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
+
+/** The other target's registry: even a Pi backing up to a folder loads the Radius target. */
+const RADIUS_ACCESS = fileURLToPath(new URL("../../../test/plugins/radius-access/", import.meta.url));
+
+/** Both Pis run the session worker's plugins, the folder target's machine, the vault and browser sign-ins. */
+const restoreServer = {
+	plugins: [PROBE, RADIUS_ACCESS],
+	leaveOut: onlyBuiltIns("backup", "environments", "sessions", "runner", "harness", "mentions", "secrets", "sign-in"),
+	bases: "installed",
+} as const;
 
 /** Who makes the end-to-end case's session. */
 const PROBE_BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
@@ -903,15 +905,22 @@ async function folderOn(t: TestServer, path: string): Promise<TargetChoice> {
 	return { type: "folder", settings: { machine: await oneOf(t, ThisDevice.name), path } };
 }
 
-describe("a new Pi restored and restarted", () => {
-	it("is the backed-up Pi, its session there", async () => {
+/**
+ * A Pi with a session and a secret backs up to a folder; a fresh Pi restores it through its backup thing, with the old
+ * Pi's recovery key typed (`right`: first a wrong one, refused with nothing staged) or none (`none`), and restarts into
+ * it; the case's checks of what the restored Pi keeps.
+ */
+async function restoredEndToEnd(t: TestContext, typed: "right" | "none"): Promise<void> {
+	{
 		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-onboarding-")));
 		const folder = join(dir, "backups");
 		await mkdir(folder);
 		// Workers stay up past their first flush (the test server's 300 ms would stop them first).
-		const old = await testServer({ plugins: [PROBE], idleMs: 30_000 }, context);
+		const old = await testServer({ ...restoreServer, idleMs: 30_000 }, context);
 		let fresh: TestServer | undefined;
 		try {
+			const { store, cacheDir } = (await old.host.registry(ServerRuntime, context)).value;
+			await warmWorkers(cacheDir);
 			const choice = await folderOn(old, folder);
 			await heldByOwner(old, async (backup) => {
 				await backup.setTarget(choice, context);
@@ -924,23 +933,59 @@ describe("a new Pi restored and restarted", () => {
 				return sessionOf((await makeWorkspace(things, SessionWorkspace, args, ctx)).workspace);
 			}, context);
 			await old.host.root(async (ctx) => (await ctx.get(BackupProbe, { session })).write(1, ctx), context);
-			// The server store up to date, the session's row in it: its bookmark at its latest commit.
-			const device = (await old.host.get(BackupDevice, {}, context)).device.value;
-			const store = (await old.host.registry(ServerRuntime, context)).value.store;
-			const targetId = (await heldByOwner(old, async (backup) => backup.target.value))!.target;
-			const bookmark = join(old.dataDir, "backup", targetId, `server-${device}.json`);
-			await eventually(
-				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
-				(head) => head === store.lastSeq,
+			// A secret in the old Pi's vault, and the recovery key its Settings shows its owner.
+			const oldThing = await oneOf(old, BackupKind.name);
+			const oldToken = await (await old.host.get(Secrets, {}, context)).put(
+				{ thing: oldThing, value: OLD_SECRET },
+				context,
 			);
-			// The session's own slot at the target too, which its worker uploads.
+			const recoveryKey = await recoveryKeyOf(old);
+			const oldVault = await oneOf(old, FileVaultKind.name);
+			// The worker uploads the session and reports it synced, another commit of the server store.
+			const targetId = await heldByOwner(old, async (backup) => {
+				await until(backup.counts, ({ synced }) => synced === 1, within("the session synced", context));
+				return backup.target.value!.target;
+			});
 			await eventually(
 				() => readdir(join(folder, session, "slots")).catch(() => [] as string[]),
 				(slots) => slots.length > 0,
 			);
+			// Flush the server store now, including any commit that lands during the upload, rather than waiting
+			// for its ordinary flush. Its bookmark must be at its latest commit.
+			const device = (await old.host.get(BackupDevice, {}, context)).device.value;
+			const server = await old.host.get(ServerBackup, {}, context);
+			const bookmark = join(old.dataDir, "backup", targetId, `server-${device}.json`);
+			await eventually(
+				async () => {
+					await server.upload(context);
+					return JSON.parse(await readFile(bookmark, "utf8")).syncedHead;
+				},
+				(head) => head === store.lastSeq,
+			);
 			await old.close(context);
 
-			fresh = await testServer({ plugins: [PROBE] }, context);
+			fresh = await testServer(restoreServer, context);
+			// Its vault made, as the server starts: the restore seals what it carries with its key first.
+			const vault = await fresh.host.get(OneThing, { kind: FileVaultKind.name }, context);
+			await until(vault.thing, (thing) => thing !== "", within("the fresh Pi's vault", context));
+			// What the fresh Pi's first start set up, before the restore: the probe's text, and the owner's browser signed in.
+			await fresh.host.root(async (ctx) => (await ctx.get(CarryProbe, {})).set("first start", ctx), context);
+			const freshOwner = await machineOwner(fresh, context);
+			const browser = await fresh.host.root(
+				async (ctx) =>
+					(await ctx.get(SignIns, {})).issue(
+						{
+							person: freshOwner.person,
+							name: freshOwner.name,
+							provider: "test",
+							subject: freshOwner.person,
+							label: "the owner's browser",
+							kind: "browser",
+						},
+						ctx,
+					),
+				context,
+			);
 			const target = await folderOn(fresh, folder);
 			await heldByOwner(fresh, async (backup) => {
 				assert.equal(await backup.isNew({}, context), true, "a fresh Pi is new");
@@ -953,7 +998,22 @@ describe("a new Pi restored and restarted", () => {
 				assert.equal(typeof found[0]?.backedUpAt, "number", "with when it last backed up");
 				assert.equal(found[0]?.sessions, 1, "and its session");
 				await supervise(fresh!.host);
-				await backup.restore({ target, device }, context);
+				if (typed === "right") {
+					// A key that opens none of the backup's secrets (the fresh Pi's own) refuses the restore, nothing staged.
+					const wrong = backup.restore({ target, device, key: await recoveryKeyOf(fresh!) }, context);
+					await assert.rejects(wrong, (error: unknown) => messageOf(error)?.key === "restoreKeyWrong");
+					assert.equal(existsSync(stagedDir(fresh!.dataDir)), false, "nothing staged");
+					assert.equal(await backup.isNew({}, context), true, "the Pi still new, and restores again");
+					// The right key written, then the mark's flush fails: the key file goes with what was staged.
+					const held = await holdMark(t, fresh!.dataDir);
+					const failing = backup.restore({ target, device, key: recoveryKey }, context);
+					await held.entered;
+					held.resume.reject(new Error("mark sync failed"));
+					await assert.rejects(failing, /mark sync failed/);
+					assert.equal(existsSync(dirname(fileVaultKeyPath(fresh!.dataDir, oldVault))), false, "no key file left");
+					assert.equal(await backup.isNew({}, context), true, "the Pi still new");
+				}
+				await backup.restore({ target, device, ...(typed === "right" ? { key: recoveryKey } : {}) }, context);
 			});
 			fresh = await fresh.restart(context);
 			const things = await fresh.host.get(Things, {}, context);
@@ -964,9 +1024,71 @@ describe("a new Pi restored and restarted", () => {
 				"the restarted Pi has the old Pi's session",
 			);
 			assert.equal(existsSync(stagedDir(fresh.dataDir)), false, "the staged data was taken");
+			const restored = fresh;
+			// The owner's browser, carried at the first stage, signs in on the restored Pi.
+			assert.equal(
+				await eventually(
+					async () =>
+						(
+							await fetch(`http://127.0.0.1:${restored.port}/_p4/signed-in`, {
+								headers: { authorization: `Bearer ${browser.token}` },
+							})
+						).status,
+					(status) => status === 200,
+				),
+				200,
+				"the browser's token signs in on the restored Pi",
+			);
+			assert.equal(
+				await eventually(
+					() => restored.host.root(async (ctx) => (await ctx.get(CarryProbe, {})).applied({}, ctx), context),
+					(applied) => applied !== null,
+				),
+				"first start",
+				"what the fresh Pi set up is applied on the restored Pi",
+			);
+			await eventually(
+				() => existsSync(join(restored.dataDir, CARRY_OVER_FILE)),
+				(left) => !left,
+			);
+			// Nothing waited after the restart: the old key was decided at the restore.
+			const secrets = await restored.host.get(Secrets, {}, context);
+			const read = (token: string) =>
+				withSecret(secrets, { thing: oldThing, token }, (bytes) => [...bytes], context);
+			if (typed === "right") {
+				assert.deepEqual(await read(oldToken), [...OLD_SECRET], "the old Pi's secret is kept");
+			} else {
+				await assert.rejects(read(oldToken), { code: "pi.secrets.item-missing" }, "the old Pi's secret is dropped");
+			}
+			const token = await secrets.put({ thing: oldThing, value: Uint8Array.of(7, 8, 9) }, context);
+			assert.deepEqual(await read(token), [7, 8, 9], "the restored Pi keeps new secrets");
+			assert.deepEqual(restored.errors, [], "no error reported");
 		} finally {
 			await (fresh ?? old).close(context).catch(() => {});
 			await rm(dir, { recursive: true, force: true });
 		}
+	}
+}
+
+/** The old Pi's secret, in the end-to-end case. */
+const OLD_SECRET = Uint8Array.of(41, 19, 12);
+
+/** The recovery key `t`'s Settings shows its owner. */
+async function recoveryKeyOf(t: TestServer): Promise<string> {
+	const { person, name } = await machineOwner(t, context);
+	return t.host.root(async (ctx) => (await ctx.get(VaultRecovery, {})).recoveryKey({}, ctx), context, {
+		principal: { kind: "person", person, name },
 	});
+}
+
+/** A refusal's message, as this plugin builds it (`{ message }` in its details). */
+function messageOf(error: unknown): { readonly key?: string } | undefined {
+	return (error as { details?: { message?: { key?: string } } } | null)?.details?.message;
+}
+
+describe("a new Pi restored and restarted", () => {
+	it("is the backed-up Pi, its session there, its secrets kept with the old Pi's recovery key", (t) =>
+		restoredEndToEnd(t, "right"));
+
+	it("drops the old Pi's secrets without its recovery key, and keeps new ones", (t) => restoredEndToEnd(t, "none"));
 });

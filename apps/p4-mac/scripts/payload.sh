@@ -1,108 +1,89 @@
-#!/usr/bin/env bash
-# Builds the payload the app carries (ERNDL-1375): the Node it runs on and this commit's p4 release, in build/runtime/:
+#!/bin/bash
+# Assembles the payload the app carries (ERNDL-1375) in build/runtime/ from this commit's p4 build, the one the
+# command-line install ships too: a folder as `npm run pieces:p4:local` writes it, `manifest.json` and `files/<piece>`
+# (apps/p4/docs/install.md, "The pieces", "The build"):
 #
 #   build.json                    which build this is: the commit, its time (UTC) and Node's version, so a runtime
 #                                 copy, named by the manifest's hash, can say which build it holds (ERNDL-1197)
-#   node/bin/node, node/LICENSE   the official Node for darwin-arm64, checked against its pinned sha256
-#   p4/node_modules               the `node_modules` of `npm run release:p4:local`'s isolated install: p4
-#                                 (@earendil-works/p4/dist/p4.js), its dependencies, esbuild's binary, and pi-env with
-#                                 every system's daemon (bin/pi-env-<system>/), less npm's `.bin` links and hidden lock
+#   node/bin/node, node/LICENSE   the darwin-arm64 Node piece's: the official Node, checked against its pin by the build
+#   p4/node_modules               the p4 piece's (p4 in @earendil-works/p4/dist/p4.js, its dependencies, esbuild), its
+#                                 links made what they name: pi-env's bin/ a folder of every pi-env piece's daemon
+#                                 (bin/pi-env-<system>/), @esbuild/darwin-arm64's bin/esbuild the Node piece's binary;
+#                                 the other platforms' @esbuild packages are left out
 #
-# The release is built and installed by that Node, so nothing of the builder's Node ends up in it. The checkout's
-# tracked files are left as they were (the release build replaces the ignored `dist/` folders of p4 and the workspace
-# packages it builds). Only the install's `node_modules` ships: its `package.json` and lock name this run's temporary
-# tarballs, which would change the manifest's key with every build (checked: no file names the release folder). No
-# link ships, and p4's command must be there. sign-app.sh writes the manifest after signing.
+# Each piece is checked against the manifest (its size and sha256) before it is unpacked, and the manifest must name
+# this checkout's commit, from which build-app.sh builds the app around the payload. The p4 piece's launcher, bin/p4,
+# is the command-line install's and stays out: the app starts p4.js on its own Node (LocalPi.swift). No link ships, as
+# the app's copy and sign-app.sh take files only; sign-app.sh checks Node and the daemons against the pins again and
+# writes the manifest after signing. The build itself left out what is one platform's or names its build folder
+# (apps/p4/scripts/install-pieces.ts). Needs jq.
 #
-# Needs what the README's "Package" names: the checkout installed, the npm registry, nodejs.org (Node's archive, kept
-# in build/cache/) and every system's prebuilt pi-env daemon in packages/env/bin/ (release:p4:local's requirement).
-# build.json's commit ends in `-dirty` when `git status` shows anything, untracked files included.
-#
-#   ./scripts/payload.sh                 → build/runtime
-#
-# Environment (optional):
-#   P4_MAC_RELEASE_DIR   where release:p4:local builds, kept afterwards (an absolute path outside the repository; one
-#                        build at a time; default: a folder of this run's own in $TMPDIR, removed at the end)
+#   ./scripts/payload.sh <build folder>   → build/runtime
 set -euo pipefail
-case "${P4_MAC_RELEASE_DIR:-/}" in
-	/*) ;;
-	*) echo "payload: P4_MAC_RELEASE_DIR must be an absolute path" >&2 && exit 1 ;;
-esac
-cd "$(dirname "$0")/.."
-scripts="$PWD/scripts"
-root="$(cd ../.. && pwd)"
-source scripts/node.env
-# The daemons release:p4:local will ship, checked before anything is built (sign-app.sh checks the payload's again).
-[ "$(./scripts/pi-env-daemons.sh "$root/packages/env")" = \
-	"$(grep -v -e '^#' -e '^version ' scripts/pi-env-daemons.txt)" ] ||
-	{
-		echo "payload: packages/env/bin is not the daemons scripts/pi-env-daemons.txt pins (README: Package)" >&2
-		exit 1
-	}
-
-runtime="$PWD/build/runtime"
-cache="$PWD/build/cache"
-# A release folder of this run's own (release:p4:local empties a folder it made before): two worktrees building at
-# once would otherwise package each other's p4. P4_MAC_RELEASE_DIR keeps it, for one build at a time.
-if [ -n "${P4_MAC_RELEASE_DIR:-}" ]; then
-	release="$P4_MAC_RELEASE_DIR"
-else
-	release="$(mktemp -d "${TMPDIR:-/tmp}/p4-mac-release-XXXXXX")"
-	trap 'rm -rf "$release"' EXIT
-fi
-mkdir -p "$cache"
+unset CDPATH
+fail() {
+	echo "payload: $*" >&2
+	exit 1
+}
+# A failed run, a wrong call too, leaves no runtime: an older one is gone before anything is checked or resolved, the
+# new one is moved in whole at the end.
+app="$(cd "$(dirname "$0")/.." && pwd)"
+runtime="$app/build/runtime"
 rm -rf "$runtime"
-mkdir -p "$runtime/node/bin"
+# "" too: bash 3.2's `cd ""` stays in the current folder, which may hold a build.
+[ $# = 1 ] && [ -n "${1:-}" ] || fail "usage: payload.sh <build folder: manifest.json, files/>"
+build="$(cd "$1" 2>/dev/null && pwd -P)" || fail "no build folder $1"
+[ -f "$build/manifest.json" ] || fail "no build in $1"
+cd "$app"
+manifest="$build/manifest.json"
+# The build's commit, `-dirty` when it was built from a checkout with changes.
+commit="$(jq -r .sha "$manifest")"
+[ "${commit%-dirty}" = "$(git rev-parse HEAD)" ] || fail "the build is of $commit, this checkout $(git rev-parse HEAD)"
 
-# Node: the official build, checked against its pinned hash.
-archive="$cache/node-$NODE_VERSION-darwin-arm64.tar.xz"
-if [ ! -f "$archive" ] || ! echo "$NODE_ARCHIVE_SHA256  $archive" | shasum -a 256 -c - >/dev/null 2>&1; then
-	curl -fsSL --max-time 600 -o "$archive" "https://nodejs.org/dist/$NODE_VERSION/node-$NODE_VERSION-darwin-arm64.tar.xz"
-	echo "$NODE_ARCHIVE_SHA256  $archive" | shasum -a 256 -c - >/dev/null
-fi
-unpacked="$cache/node-$NODE_VERSION-darwin-arm64"
-rm -rf "$unpacked"
-tar -xf "$archive" -C "$cache"
-echo "$NODE_BINARY_SHA256  $unpacked/bin/node" | shasum -a 256 -c - >/dev/null
-cp "$unpacked/bin/node" "$runtime/node/bin/node"
-cp "$unpacked/LICENSE" "$runtime/node/LICENSE"
+# The file of the piece at the manifest's path $1 ($system there being $2), checked against the manifest.
+checked() {
+	local file sha256 size
+	read -r file sha256 size < <(jq -r --arg system "${2:-}" "$1 | \"\(.file) \(.sha256) \(.size)\"" "$manifest")
+	[[ "$file" =~ ^[A-Za-z0-9._-]+\.tar\.gz$ ]] || fail "the manifest names a piece $file"
+	[ "$(wc -c <"$build/files/$file" | tr -d ' ')" = "$size" ] || fail "$file is not $size bytes"
+	[ "$(shasum -a 256 "$build/files/$file" | cut -c1-64)" = "$sha256" ] || fail "$file's sha256 is not $sha256"
+	echo "$build/files/$file"
+}
 
-# p4's release, built, packed and installed by the pinned Node and its npm. Its release test runs later, against the
-# bundle (smoke-app.sh).
-# Killed with what it started after 30 minutes (scripts/bounded): a build that hangs fails the payload.
-(cd "$root" && PATH="$unpacked/bin:$PATH" "$scripts/bounded" 1800 \
-	npm run release:p4:local -- --out "$release" --force --skip-test)
-mkdir "$runtime/p4"
-ditto "$release/install/node_modules" "$runtime/p4/node_modules"
-# npm's links to the packages' commands: nothing runs them, and a link would point outside what the manifest lists.
-find "$runtime/p4/node_modules" -name .bin -type d -prune -exec rm -rf {} +
+# The modes sign-app.sh's pins expect (`folder 755 bin/`), and the app's copy keeps, whatever the caller's umask.
+umask 022
+mkdir -p build
+stage="$(mktemp -d build/.payload-XXXXXX)"
+trap 'rm -rf "$stage"' EXIT
+assembled="$stage/runtime"
+mkdir -p "$assembled/node/bin" "$assembled/p4" "$stage/node" "$stage/p4"
+piece="$(checked '.pieces.node["darwin-arm64"]')"
+tar -xzf "$piece" -C "$stage/node"
+piece="$(checked .pieces.p4)"
+tar -xzf "$piece" -C "$stage/p4"
+mv "$stage/node/bin/node" "$assembled/node/bin/node"
+mv "$stage/node/LICENSE" "$assembled/node/LICENSE"
+mv "$stage/p4/node_modules" "$assembled/p4/node_modules"
 
-# A build of uncommitted changes says so: release:p4:local builds the working tree, not the commit.
-commit="$(git -C "$root" rev-parse HEAD)"
-# Its own command, so a failed `git status` fails the build instead of reading as a clean checkout.
-changes="$(git -C "$root" status --porcelain --untracked-files=normal)"
-if [ -n "$changes" ]; then commit="$commit-dirty"; fi
-committed="$(TZ=UTC git -C "$root" log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
-printf '{ "commit": "%s", "committedAt": "%s", "node": "%s" }\n' "$commit" "$committed" "$NODE_VERSION" \
-	>"$runtime/build.json"
+# The p4 piece's links, replaced by what they name (`rm` refuses a folder where the piece has a link).
+modules="$assembled/p4/node_modules"
+rm "$modules/@earendil-works/pi-env/bin"
+mkdir "$modules/@earendil-works/pi-env/bin"
+for system in $(jq -r '.pieces.piEnv | keys[]' "$manifest"); do
+	# shellcheck disable=SC2016 # jq's $system, bound by checked
+	piece="$(checked '.pieces.piEnv[$system]' "$system")"
+	tar -xzf "$piece" -C "$modules/@earendil-works/pi-env/bin"
+done
+for platform in "$modules"/@esbuild/*; do
+	[ "$platform" = "$modules/@esbuild/darwin-arm64" ] || rm -r "$platform"
+done
+rm "$modules/@esbuild/darwin-arm64/bin/esbuild"
+mv "$stage/node/bin/esbuild" "$modules/@esbuild/darwin-arm64/bin/esbuild"
 
-# npm's hidden lock names the tarballs too.
-rm -f "$runtime/p4/node_modules/.package-lock.json"
-if grep -rqF -e "$release" -e "$(cd "$release" && pwd -P)" "$runtime/p4"; then
-	echo "payload: the install names this build's release folder ($release)" >&2
-	exit 1
-fi
-
-links="$(find "$runtime" -type l)"
-if [ -n "$links" ]; then
-	echo "payload: links are not shipped:" >&2
-	echo "$links" >&2
-	exit 1
-fi
-[ -f "$runtime/p4/node_modules/@earendil-works/p4/dist/p4.js" ] ||
-	{
-		echo "payload: p4's command is missing" >&2
-		exit 1
-	}
-du -sh "$runtime/node" "$runtime/p4" "$runtime/p4/node_modules/@esbuild"
+committed="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
+printf '{ "commit": "%s", "committedAt": "%s", "node": "%s" }\n' "$commit" "$committed" \
+	"$(jq -r .node "$manifest")" >"$assembled/build.json"
+links="$(cd "$assembled" && find . -type l)"
+[ -z "$links" ] || fail "links are not shipped:"$'\n'"$links"
+mv "$assembled" "$runtime"
 echo "$runtime"

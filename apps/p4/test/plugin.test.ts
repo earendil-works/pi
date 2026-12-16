@@ -5,7 +5,18 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bool, int, type KindName, marked, obj, plugin, Server, str, type ViewId } from "@earendil-works/p4/v1";
+import {
+	bool,
+	int,
+	type KindName,
+	type ModalRouteId,
+	marked,
+	obj,
+	plugin,
+	Server,
+	str,
+	type ViewId,
+} from "@earendil-works/p4/v1";
 import { plugin as webPlugin } from "@earendil-works/p4/v1/web";
 
 const polls = plugin("acme.polls");
@@ -32,6 +43,7 @@ describe("plugin's names", () => {
 			polls.selection("open", { kinds: "all", depth: "here", sort: [] }).name,
 			polls.view("results"),
 			polls.app("app"),
+			polls.modalRoute("ballots"),
 			polls.entry("ballot-cast").kind,
 			polls.kindName("room"),
 			polls.id("x"),
@@ -53,6 +65,7 @@ describe("plugin's names", () => {
 			"acme.polls.open",
 			"acme.polls.results",
 			"acme.polls.app",
+			"acme.polls.ballots",
 			"acme.polls.ballot-cast",
 			"acme.polls.room",
 			"acme.polls.x",
@@ -87,7 +100,13 @@ describe("plugin's names", () => {
 			const other: "acme.polls.other" = polls.view("results");
 			// @ts-expect-error a view id is a brand: plain text is none
 			const plain: ViewId = "acme.polls.results";
-			return [id, kind, view, kindName, named, other, plain];
+			const modalRoute: ModalRouteId = polls.modalRoute("ballots");
+			// @ts-expect-error a modal route's id is a brand of its own: it goes nowhere a view's or an app's goes (review round
+			// 2)
+			const asView: ViewId = polls.modalRoute("ballots");
+			// @ts-expect-error nor a view's where a modal route's goes
+			const asModalRoute: ModalRouteId = polls.view("results");
+			return [id, kind, view, kindName, named, other, plain, modalRoute, asView, asModalRoute];
 		};
 		assert.equal(typeof _typed, "function");
 	});
@@ -121,7 +140,7 @@ describe("what plugin refuses", () => {
 			assert.throws(() => plugin(name), /expected dot-separated kebab-case names/, name);
 		assert.equal(plugin("polls").id("x"), "polls.x");
 		assert.equal(plugin("acme.polls-2x").id("x"), "acme.polls-2x.x");
-		assert.equal(plugin("pi.notes").id("x"), "pi.notes.x");
+		assert.equal(plugin("pi.markdown-documents").id("x"), "pi.markdown-documents.x");
 	});
 
 	it("refuses the base's p4", () => {
@@ -145,20 +164,26 @@ describe("what plugin refuses", () => {
 	});
 
 	// A name past its wire bound must be refused at declaration, never minted unusable.
-	it("refuses a view, app, mark or preference name past its wire bound (256), and takes one at it", () => {
-		const long = plugin(`acme.${"a".repeat(209)}`);
-		assert.throws(() => long.view(`v${"x".repeat(46)}`), /longer than a view id may be/, "a long view id is refused");
-		assert.throws(() => long.app(`v${"x".repeat(46)}`), /longer than a view id may be/);
-		assert.equal(long.view(`v${"x".repeat(40)}`).length, 256);
-		const preference = { version: 1, schema: bool(), default: true };
-		assert.throws(() => long.preference(`p${"x".repeat(46)}`, preference), /longer than a preference name may be/);
-		assert.equal(long.preference(`p${"x".repeat(40)}`, preference).name.length, 256);
+	it("refuses a view, app, modal route, mark or preference name past its wire bound (256), and takes one at it", () => {
+		// The longest plugin name (128): its names reach 256 with a short name of 127.
+		const long = plugin(`acme.${"a".repeat(123)}`);
 		assert.throws(
-			() => long.mark(`m${"x".repeat(46)}`, bool(), false),
+			() => long.view(`v${"x".repeat(127)}`),
+			/longer than a view id may be/,
+			"a long view id is refused",
+		);
+		assert.throws(() => long.app(`v${"x".repeat(127)}`), /longer than a view id may be/);
+		assert.throws(() => long.modalRoute(`v${"x".repeat(127)}`), /longer than a view id may be/);
+		assert.equal(long.view(`v${"x".repeat(126)}`).length, 256);
+		const preference = { version: 1, schema: bool(), default: true };
+		assert.throws(() => long.preference(`p${"x".repeat(127)}`, preference), /longer than a preference name may be/);
+		assert.equal(long.preference(`p${"x".repeat(126)}`, preference).name.length, 256);
+		assert.throws(
+			() => long.mark(`m${"x".repeat(127)}`, bool(), false),
 			/longer than a mark's name may be/,
 			"a long mark name is refused",
 		);
-		const widest = plugin(`acme.${"a".repeat(195)}`);
+		const widest = plugin(`acme.${"a".repeat(123)}`);
 		const read = widest.mark("read", bool(), false);
 		assert.doesNotThrow(() =>
 			widest.selection("unread", { kinds: "all", where: marked(read, false), depth: "here", sort: [] }),

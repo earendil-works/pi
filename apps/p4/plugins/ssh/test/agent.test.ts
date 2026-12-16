@@ -93,11 +93,11 @@ describe("tied to the server", () => {
 		try {
 			await agent.socket();
 			process.kill(await pidOf());
+			// The exit's cleanup removes the folder, then the pid file: both are awaited, not the folder alone.
 			await eventually(
-				() => existsSync(paths.dir),
+				() => existsSync(paths.dir) || existsSync(paths.pidFile),
 				(there) => !there,
 			);
-			assert.ok(!existsSync(paths.pidFile), "the folder and the pid file go with the agent");
 		} finally {
 			await agent.close();
 		}

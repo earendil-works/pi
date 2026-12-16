@@ -84,12 +84,17 @@ export class StandInRows<S extends Schema> {
 
 	/** The rows as the ordered member of the object `self` builds, attached while a list reads them. */
 	ordered(self: Pick<Self, "ordered">): OrderedRows<Static<S>> {
-		return self.ordered(async (observer, context) => {
-			const attached = { observer, context };
-			this.#attached.add(attached);
-			// Rows of an ordered member are JSON objects (its row is an `obj(...)`).
-			return { value: this.#rows as JsonValue[], detach: () => void this.#attached.delete(attached) };
-		}) as OrderedRows<Static<S>>;
+		// Rows of an ordered member are JSON objects (its row is an `obj(...)`).
+		return self.ordered(
+			async (observer, context) => this.attach(observer, context) as { value: JsonValue[]; detach: () => void },
+		) as OrderedRows<Static<S>>;
+	}
+
+	/** Attaches `observer` (an ordered member's, or one over a changing input's): the rows now, their splices after. */
+	attach(observer: Attached["observer"], context: Context): { value: Static<S>[]; detach: () => void } {
+		const attached = { observer, context };
+		this.#attached.add(attached);
+		return { value: this.#rows, detach: () => void this.#attached.delete(attached) };
 	}
 
 	/** `rows` in the member's order, a new array (`sortedSplices` puts unchanged rows' objects back into it). */

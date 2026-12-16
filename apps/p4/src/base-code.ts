@@ -1,29 +1,30 @@
-// What p4's bases are, recorded so an apply names the base files that changed (a base change is never applied live: the
-// apply answers "restart needed" with the files, things-decisions 174): the page's base bundle (the inputs its build
-// read), the session workers' base (the static graph of the worker entry, as each fork loads it) and the server's own
-// code (the graph of its start script, `bootstrap`). Nothing is rebuilt or restarted live: an apply answers
-// `restartNeeded` with the files, and `p4 restart` applies them. Recorded at the first apply, or once the owner holds
-// `ControlPlugins` (`record`: a server nobody applies on or opens as the owner pays nothing), the page's build first
-// (its reads would contend with the scans; the surface builds once, so a page request's build is the one taken, with
-// the hashes of the bytes it read: an edit since is a change, an edit before any page request is in the build), each
-// scan in Chord's base child; a Node base's file edited since the server started counts as changed (`editedSince`: the
-// code loaded may be other bytes than the scan read; workers forked after the edit load the new code, those before it
-// the old), so a scan later than the start misses no edit. A failed scan is reported, kept in every apply's answer
-// (`not_compared`) and tried again at the next apply; a page base that did not build is recorded as never built
-// (restart needed until a restart). Each recording has a deadline (`BASE_RECORD_MS`), so a hung one never holds an
-// apply for good: a scan past it is killed (its base child) and kept failed, tried again at the next apply; the page's
-// build is the web surface's own (its one build, its child the surface's, which p4 does not end), so past its deadline
-// every apply stops waiting for it, answers it not compared and rolls out without the page's publish (`pageLate`: the
-// web step would wait for the same build), and its record is added if the build ever ends. The page's deadline counts
-// from the recording's start: a page request may have started the build earlier, inside Chord's web surface, which
-// tells no one when (so the first apply after such a request waits a full deadline though the build began earlier;
-// knowing the start would take a Chord change). An installed release records nothing: its code changes only by an
-// upgrade, which restarts (the app marks its shipped root installed). The supervisor (`src/supervisor.ts`) is a process
-// of its own, in none of the three bases: `p4 restart` starts a new one.
+// What p4's bases are (the page's bundle, the session workers' base, the server's own code), recorded so an apply names
+// the base files that changed: a base change is never applied live (things-decisions 174); `p4 restart` applies it.
+//
+// Recorded at the first apply or once the owner holds `ControlPlugins`: a server nobody applies on or opens as the
+// owner pays nothing. The page's build goes first, as its reads would contend with the scans; the surface builds once,
+// so a page request's build is the one taken, with the hashes of the bytes it read: an edit since is a change. A Node
+// base's file edited since the server started counts as changed (`editedSince`): the code loaded may be other bytes
+// than the scan read, so a scan later than the start misses no edit.
+//
+// Each recording has a deadline (`BASE_RECORD_MS`), so a hung one never holds an apply for good: a scan past it is
+// killed and tried again at the next apply. The page's build is the web surface's own, which p4 does not end: past its
+// deadline every apply stops waiting for it, answers it not compared and rolls out without the page's publish
+// (`pageLate`). Its deadline counts from the recording's start: Chord's web surface tells no one when a page request
+// started the build, so the first apply after such a request may wait a full deadline (knowing the start would take a
+// Chord change).
+//
+// Every record is keyed by Chord's names of its files (`chordNamed`, once per record), and the page base's are kept
+// once it built, so an apply asks which of the files whose code a restart would load the page's base read (`pageRead`):
+// its web step publishes nothing then (`applying.ts`).
+//
+// An installed release records nothing: its code changes only by an upgrade, which restarts. The supervisor is in none
+// of the bases: `p4 restart` starts a new one.
 
+import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
-import type { Plugins } from "@earendil-works/chord/plugins";
+import type { BaseInputs, Plugins } from "@earendil-works/chord/plugins";
 import { editedSince, nodeBaseInputs, processConditions, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
 import type { BaseComparison, EpochMs, ServerBase } from "@earendil-works/p4/v1";
 
@@ -45,8 +46,8 @@ export type BaseRecordsOptions = {
 
 /**
  * How long one base's recording may take (the page's build, a Node base's scan) before an apply answers it not
- * compared and rolls out without it. Measured (2026-12-09): on an idle machine the page's build takes about 0.4 s and
- * each scan about 0.4 s; under the gates' load the worst seen was 50, 44 and 23 s (four copies at once, load 118). Three
+ * compared and rolls out without it. Measured: on an idle machine the page's build takes about 0.4 s and each scan
+ * about 0.4 s; under the gates' load the worst seen was 50, 44 and 23 s (four copies at once, load 118). Three
  * minutes is well above that. A hang holds an apply before its rollout for two deadlines at most: the page's build's
  * (counted once, from the recording's start, never again per apply), then the scans' (they start at the page's
  * deadline at the latest, and a scan tried again has its own).
@@ -67,13 +68,15 @@ type PageBuild =
 
 /**
  * What an apply asks of the bases' records: whether every base is compared, once it is recorded; why the page's build
- * is not waited for (`pageLate`: past its deadline, running on; the apply's web step must not wait for it either); and
+ * is not waited for (`pageLate`: past its deadline, running on; the apply's web step must not wait for it either);
+ * which of the changed base files the page's base read (`pageRead`: the apply's web step publishes nothing then); and
  * the start of the recording without a wait (the owner's `ControlPlugins`: base edits are named from then on, before
  * any apply).
  */
 export type Bases = {
 	compared(context: Context): Promise<BaseComparison>;
 	pageLate(): string | undefined;
+	pageRead(files: readonly string[]): string[];
 	record(): void;
 };
 
@@ -81,6 +84,7 @@ export type Bases = {
 export const INSTALLED_BASES: Bases = {
 	compared: async () => ({ kind: "compared" }),
 	pageLate: () => undefined,
+	pageRead: () => [],
 	record: () => {},
 };
 
@@ -96,6 +100,8 @@ export class BaseRecords implements Bases {
 	#page: Promise<void> | undefined;
 	/** Where the page's build stands: what `compared` and `pageLate` answer for it. */
 	#pageBuild: PageBuild = { kind: "building" };
+	/** The page base's files, by Chord's names (`chordNamed`), once it built. */
+	#pageFiles: ReadonlySet<string> | undefined;
 	readonly #scans = new Map<"server" | "worker", Scan>();
 
 	constructor(options: BaseRecordsOptions, own: Context) {
@@ -134,6 +140,12 @@ export class BaseRecords implements Bases {
 		return this.#pageBuild.kind === "late" ? this.#pageBuild.why : undefined;
 	}
 
+	/** The files of `files` (Chord's names of base files) the page's base read; none before it built. */
+	pageRead(files: readonly string[]): string[] {
+		const read = this.#pageFiles;
+		return read === undefined ? [] : files.filter((file) => read.has(file));
+	}
+
 	/** Starts the recording in the server's own work if nothing started it: the page's build, then the scans. */
 	record(): void {
 		if (this.#own.abortSignal?.aborted === true) return;
@@ -169,9 +181,14 @@ export class BaseRecords implements Bases {
 		const built = await page.build();
 		// The server's close ended the build: nothing to report or record.
 		if (this.#own.abortSignal?.aborted === true) return;
-		if (built.kind === "built") return plugins.watchBase(built.inputs);
+		if (built.kind === "built") {
+			const named = await chordNamed(built.inputs);
+			this.#pageFiles = new Set(named.keys());
+			return plugins.watchBase(named);
+		}
+		// No page base runs: the page's step fails with the build's own error, so no files are kept here.
 		report("web", built.error);
-		return plugins.watchBase(new Map([[resolve(page.entry), NOT_BUILT]]));
+		return plugins.watchBase(await chordNamed(new Map([[page.entry, NOT_BUILT]])));
 	}
 
 	/** Scans the Node base `base` once `page` is recorded, and adds its record; a failure is kept until the next try. */
@@ -185,8 +202,9 @@ export class BaseRecords implements Bases {
 			const deadline = AbortSignal.timeout(BASE_RECORD_MS);
 			try {
 				const inputs = await nodeBaseInputs(entry, conditions, withAbortSignal(deadline, this.#own));
+				// Recorded once Chord has the record: until then a comparison waits for this scan (an edit it would name).
+				await plugins.watchBase(await chordNamed(editedSince(inputs, loadedAt)));
 				this.#scans.set(base, { kind: "recorded" });
-				await plugins.watchBase(editedSince(inputs, loadedAt));
 			} catch (error) {
 				// The server's close ended the scan: nothing to report or keep.
 				if (this.#own.abortSignal?.aborted === true) return;
@@ -198,6 +216,18 @@ export class BaseRecords implements Bases {
 		})();
 		this.#scans.set(base, { kind: "scanning", done });
 	}
+}
+
+/**
+ * `inputs` (a base's record, by the paths its build or scan read) keyed by the names Chord's watcher gives its files:
+ * each one's real path, or the path made absolute where none resolves (a file gone). The one place a base's files are
+ * named, once per record: its code's comparison and `pageRead` match Chord's list by them.
+ */
+async function chordNamed(inputs: BaseInputs): Promise<BaseInputs> {
+	const named = await Promise.all(
+		[...inputs].map(async ([file, hash]) => [await realpath(file).catch(() => resolve(file)), hash] as const),
+	);
+	return new Map(named);
 }
 
 /** Why a recording (`what`) is not waited for: "the scan took longer than 180 s". */

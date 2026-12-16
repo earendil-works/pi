@@ -4,8 +4,8 @@
 // empty page (`[data-probe-blank]`), signed in.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { PageRoot } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { useState } from "react";
 import { messages } from "./messages.ts";
 import { LOGIN_FLOW, PROBE_FLOW } from "./own.ts";

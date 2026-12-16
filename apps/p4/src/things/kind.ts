@@ -1,16 +1,8 @@
-// Kinds of things (target §3): `defineThing` declares a kind once, as data. Its members and ticks are one Chord
-// contract (`Kind.contract`, decision 172), made here with the things layer's params `{ workspace, thing }`, its host
-// address and its admission, plus the `name` every reference has; the things layer keeps its own data beside it
-// (`info`: whom each tick is for and the lowest rung that has it, the kind's rung table, who may make things of the
-// kind (`make`), whether a nearer one overrides, whether it only shapes workspaces made below, the make input, the
-// plugin's seeded thing, the interface it implements and its chain of versions). A kind implementing an interface
-// (target §7) has the interface's members and ticks merged into its declaration before its contract is made, under two
-// tick rules (a plain interface member stays plain; a kind adds nothing to an interface tick) and with every inherited
-// name reserved. A kind's next version is `Kind.evolve(editor, data?)`: Chord's `evolve` on the contract (its edits
-// recorded, a kind's own refused where they touch its interface's part), with `data.implements` its interface's later
-// steps replayed first, the things data carried and overridden. Declaration policy Chord can't know (audience and rung
-// over the closure, labels required: `declaration.ts`, shared with interfaces; the interface rules: here) is checked in
-// the types and at declaration. Data only: kinds' contract files import it, on every host.
+// Kinds of things (`defineThing`, target §3): a kind declared once, as data; its members and ticks one Chord contract.
+// A kind implementing an interface (target §7) has the interface's members and ticks merged before its contract is
+// made: a plain interface member stays plain, a kind adds nothing to an interface tick, every inherited name reserved;
+// its own `evolve` edits are refused where they touch the interface's part. Declaration policy Chord can't know is
+// checked in the types and at declaration. Data only: kinds' contract files import it, on every host.
 
 import {
 	type Brand,
@@ -383,7 +375,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown> =
 };
 
 /**
- * The id of a thing of kind or interface `K` (`IdOf<typeof NotesKind>`): a `ThingId` that also carries `K`'s name, and
+ * The id of a thing of kind or interface `K` (`IdOf<typeof DocumentKind>`): a `ThingId` that also carries `K`'s name, and
  * for a kind the name of the interface it implements, so it passes where its interface's id belongs and nowhere a
  * thing of another kind's does. Generic code (lists, ticks) keeps `ThingId`; `idOf(Kind, row)` narrows a mixed row.
  * For one kind or interface: a union's is `IdOfEither` (written as `IdOf`, it would be an id of all of them).

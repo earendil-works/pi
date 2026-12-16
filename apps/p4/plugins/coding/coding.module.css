@@ -2,9 +2,11 @@
  * the rail beside the main area on a desktop (Elanor's `Sidebar`, its look p4's own: these rules sit outside Elanor's
  * layer, so they win), the main area alone on a phone (the rail behind ☰, or the main area itself at the app's start).
  * The app fills the page's main area, which the chrome leaves at the window's edges below the title bar, so the app
- * insets what it draws: the sidebar, each screen (`.inset`), a session's frame on a phone; on a desktop a session's
- * area's tabs run to the edges. A session's transcript scrolls inside the app. The
- * rail's and the settings sheet's own looks are rail.module.css and settings.module.css. Elanor's tokens only. */
+ * insets what it draws: the sidebar, each screen (`.inset`), a session's frame and the start screen on a phone; on a
+ * desktop a session's area's tabs run to the edges, and the start's composer stands in the conversation's column, as a
+ * session's.
+ * A session's transcript scrolls inside the app. The rail's and the settings sheet's own looks are rail.module.css and
+ * settings.module.css. Elanor's tokens only. */
 
 .app {
 	display: flex;
@@ -12,19 +14,26 @@
 	min-block-size: 0;
 }
 
+/* The rows' fills and the search field stand `--rail-inset` from the sidebar's or the drawer's edges, on both sides
+ * alike; a row's content stands the inset and a row's own padding from its edge (rail.module.css's `--rail-row-start`,
+ * `--rail-row-end`). The inset is the rail's own padding, inside its scroller, so a focus ring at a row's or the search
+ * field's side has room and isn't cut. The foot's controls and the drawer's head stand in the same columns. */
+:is(.sidebar, .drawer) {
+	--rail-inset: var(--semantic-dimension-space-padding-medium);
+}
+
 .sidebar {
-	--rail-start: var(--semantic-dimension-space-padding-x-large);
-	--rail-end: var(--semantic-dimension-space-padding-medium);
 	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
 	gap: 0;
-	padding-block: 0 var(--semantic-dimension-space-padding-x-large);
+	/* Its first row (the search field, in a row padded for its focus halo) as far below the sidebar's top as the rail's
+	 * gap (small) puts "+ New" below it: the field sits midway between the top and the first row. */
+	padding-block: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-padding-x-large);
 	padding-inline: 0;
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-/* Equal insets centre the icon column without moving π away from the expanded rail's leading edge. */
+/* Collapsed, the sidebar is as wide as its foot's column. */
 .sidebar[data-collapsed] {
-	--rail-end: var(--rail-start);
 	inline-size: auto;
 	/* In a short window, reaching the footer must scroll the rail, not the main area beside it. */
 	overflow-y: auto;
@@ -67,10 +76,6 @@
 	}
 }
 
-:where(.sidebar) .railContent {
-	margin-inline: var(--rail-start) var(--rail-end);
-}
-
 /* The list's place, above the foot. Collapsed, the list is hidden but kept with its rendering state
  * (where its scroller was scrolled, which `display: none` and hiding the scroller itself both lose); out of the tab
  * order and the accessibility tree, adding nothing to the rail's width. */
@@ -85,11 +90,16 @@
 	content-visibility: hidden;
 }
 
-/* Keep the collapse target as large as the icon buttons beside it in the title bar, independent of the glyph inside. */
+/* Keep the collapse target as large as the icon buttons beside it in the foot, independent of the glyph inside.
+ * Expanded, it starts the foot, the switch and ⚙ at its end. */
 .collapse {
 	inline-size: var(--semantic-dimension-size-small);
 	block-size: var(--semantic-dimension-size-small);
 	margin: 0;
+}
+
+.sidebar:not([data-collapsed]) .collapse {
+	margin-inline-end: auto;
 }
 
 /* In the compact rail this is an action to expand, not a selected destination. */
@@ -110,24 +120,36 @@
 	overflow: auto;
 }
 
-/* The rail's foot (rail-foot.tsx): the person at the start, the things switch and Pi's ⚙ at the end, over a thin
- * line. */
+/* The rail's foot (rail-foot.tsx): the sidebar's collapse control at the start, the things switch and Pi's ⚙ at the
+ * end, over a thin line. Its controls are icon buttons whose glyphs stand where the rows' icon and end do, 16 px from
+ * the edge: the rows' inset and a row's padding, less the half of a button's box its glyph leaves. */
 .railFoot {
 	display: flex;
 	flex: none;
 	align-items: center;
+	justify-content: flex-end;
 	gap: var(--semantic-dimension-space-gap-small);
-	padding-block: var(--semantic-dimension-space-padding-x-small);
+	/* Below the controls the sidebar's or the drawer's own bottom padding: the row stands midway between the line
+	 * above it and the bottom edge. */
+	padding-block: var(--semantic-dimension-space-padding-medium) 0;
+	padding-inline: calc(
+		var(--rail-inset, 0px) +
+		var(--semantic-dimension-space-control-padding-inline-small) -
+		(var(--semantic-dimension-size-small) - var(--semantic-dimension-size-icon)) /
+		2
+	);
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-/* The desktop footer's rule spans the rail like the header's; only its controls are inset. */
+/* The desktop footer's rule spans the rail like the header's; only its controls are inset. As far below the rule as
+ * the sidebar's bottom padding below them. */
 .sidebar .railFoot {
-	padding-block-start: var(--semantic-dimension-space-padding-large);
-	padding-inline: var(--rail-start) var(--rail-end);
+	padding-block-start: var(--semantic-dimension-space-padding-x-large);
 }
 
-/* The compact rail's foot: the person over Pi's ⚙. */
+/* The compact rail's foot: Pi's ⚙ over the expand control, which stays at the foot's bottom start. The foot's insets,
+ * equal on both sides, centre the icon column without moving the controls from where they stand in the expanded
+ * rail. */
 .sidebar[data-collapsed] .railFoot {
 	flex-direction: column;
 }
@@ -169,115 +191,48 @@
 	overflow: auto;
 }
 
-/* Global settings, the rail's things switch and a session's active side toggles. */
+/* Global settings and the rail's things switch, while on: the neutral fill of a
+ * selected row (the rail's), never the accent, which marks a current selection, not a switch left on. The fill is a
+ * background, which forced colours drop: an edge says it then, in the selection's colour, and in a boundary's strength
+ * for a person who asks for more contrast; transparent otherwise. Elanor's icon button has no border and sizes its
+ * border box, so the edge moves nothing. */
 .gear[aria-pressed="true"] {
-	background: var(--semantic-color-background-fill-selected);
-	color: var(--semantic-color-icon-on-selected-fill);
+	--gear-edge: transparent;
+
+	border: var(--semantic-dimension-border-width-default) solid var(--gear-edge);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-icon-primary);
 }
 
-/* A screen's items in the window's title bar (main-header.tsx): its buttons, on a phone the statuses. */
-.barItems {
-	display: flex;
-	flex: none;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+@media (prefers-contrast: more) {
+	.gear[aria-pressed="true"] {
+		--gear-edge: var(--semantic-color-border-primary);
+	}
 }
 
-/* On a phone the bar's buttons are touch targets, as the chrome's own (48 px, Elanor's x-large size): ☰, settings,
- * the side toggles. */
+/* Forced colours edge every button: the one left on takes the selection's colour, as a band's tab in use does. */
+@media (forced-colors: active) {
+	.gear[aria-pressed="true"] {
+		--gear-edge: Highlight;
+	}
+}
+
+/* On a phone ☰ in the bar, also folded into ⋯, is a touch target, as the chrome's own (48 px, Elanor's x-large
+ * size). */
 @media (width < 48rem) {
-	.barItems .gear,
 	.railOpen {
 		inline-size: var(--semantic-dimension-size-x-large);
 		block-size: var(--semantic-dimension-size-x-large);
 	}
 }
 
-/* The name gives way first, including the editable title at the end of the Settings path. */
+/* The name gives way first. */
 .titleName {
 	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.trail,
-.parents,
-.fullPath,
-.crumb {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-/* Fill the available title slot regardless of which ancestors have folded. */
-.trail {
-	inline-size: 100vw;
-	min-inline-size: 0;
-}
-
-.parents {
-	position: relative;
-	flex: none;
-	overflow: hidden;
-}
-
-.fullPath {
-	inline-size: max-content;
-}
-
-.fullPath[data-folded] {
-	position: absolute;
-	visibility: hidden;
-}
-
-.crumb {
-	color: var(--semantic-color-text-secondary);
-	font-weight: normal;
-	text-decoration: none;
-}
-
-.crumb:hover,
-.crumb:focus-visible {
-	color: var(--semantic-color-text-primary);
-	text-decoration: underline;
-}
-
-.trail > svg,
-.parents > svg,
-.fullPath > svg,
-.crumb > svg {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
-}
-
-@media (width < 48rem) {
-	/* The overflow button already separates Settings from the path. Keep its full touch target. */
-	.trail:has(.overflow) > svg {
-		display: none;
-	}
-
-	:where(.trail:has(.overflow)) > :first-child {
-		font: var(--semantic-typography-ui-label);
-	}
-
-	.trail:has(.overflow),
-	.parents {
-		gap: 0;
-	}
-
-	:where(.trail:has(.overflow)) .titleMark {
-		margin-inline-end: var(--semantic-dimension-space-gap-x-small);
-	}
-
-	.overflow,
-	.crumb {
-		min-inline-size: var(--semantic-dimension-size-x-large);
-		min-block-size: var(--semantic-dimension-size-x-large);
-	}
 }
 
 /* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
@@ -314,29 +269,80 @@
 	min-block-size: 0;
 }
 
-/* The header of a frame another app places (main-header.tsx) has, on a desktop, the tone of its area's bands of tabs
- * right below it (layout's tab-bar.module.css). The padding is split above and below, so the tabs keep their place. */
+/* The header of a frame another app places (session-header.tsx), on the page's canvas above its area's bands of tabs
+ * (layout's tab-bar.module.css: a step off it, `surface`), whose foot's hairline parts them from the content. The
+ * padding is split above and below, so the tabs keep their place. */
 .frameHead {
 	padding-block: var(--desktop-head-padding);
-	padding-inline: calc(var(--semantic-dimension-radius-large) + var(--semantic-dimension-space-padding-large))
-		var(--semantic-dimension-space-padding-x-large);
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	/* The start of the tabs' content below (the grid's `--pane-inset`, which isn't set outside a group). */
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
 }
 
 .frameHead > * {
 	min-block-size: var(--semantic-dimension-size-large);
 }
 
-/* On a phone the frame is inset as every screen is, its header on the page's tone. */
+/*
+ * The start screen (start.tsx): the main area's height, in it as a session's frame, its sides inset by the frame's rule
+ * below (its composer's column pads itself); above and below it the screens' room (`.inset`'s). Its size is what its
+ * block's place reads (`.startPlace`, `cqb`).
+ */
+.startScreen {
+	flex: 1;
+	container-type: size;
+	padding-block: var(--semantic-dimension-space-padding-x-large);
+}
+
+/*
+ * Where the start's block stands: on a desktop with the field's middle about 40% down the screen, near the eye's centre
+ * rather than under the title bar: 40% of the screen's height less the block's height down to that middle, never above
+ * the screen's top. That height is the block's parts (`.startComposer`, `.startHead`, `.startPlaces`, the composer's
+ * panel): its padding, the mark (`PiMark`'s 52px), the gaps between mark, question, sentence and field, the panel's
+ * padding; and 5.25rem for what has no token: the question's line, the sentence's line and half an empty field (a
+ * sentence wrapping onto two lines, or a heading of another size, moves the field off 40% by that much). Placed from
+ * the screen's height, not centred: what grows inside the block grows it downwards, so the mark and the question never
+ * move under a pointer (what comes above the field, the first-login card or a refusal, moves the field down with it).
+ * On a device worked by touch alone at the top, where the on-screen keyboard takes the lower half (the condition of the
+ * composer's keyboard-up rules); a narrow window with a pointer places it as a wide one.
+ */
+@media not ((pointer: coarse) and (not (any-pointer: fine))) {
+	.startPlace {
+		--start-to-field-middle: calc(
+			var(--semantic-dimension-space-padding-medium) +
+			52px +
+			3 *
+			var(--semantic-dimension-space-gap-small) +
+			var(--semantic-dimension-space-gap-large) +
+			var(--semantic-dimension-space-padding-small) +
+			5.25rem
+		);
+
+		padding-block-start: max(0px, 40cqb - var(--start-to-field-middle));
+	}
+}
+
+/*
+ * On a phone the frame is inset as every screen is, but at its foot while the transcript's dock shows (not in a strip's
+ * hidden view): the dock keeps the room below the composer itself (`data-main-foot`, the transcript's
+ * `TranscriptDock`), so the two never add up. The start screen is inset as the frame, so its composer stands where a
+ * session's does.
+ */
 @media (width < 48rem) {
 	.frame {
 		gap: var(--semantic-dimension-space-gap-small);
+	}
+
+	.frame,
+	.startScreen {
 		padding: var(--semantic-dimension-space-padding-x-large);
+	}
+
+	.frame:has([data-main-foot]:not([hidden] *)) {
+		padding-block-end: 0;
 	}
 
 	.frameHead {
 		padding: 0;
-		background: none;
 	}
 
 	.frameHead > * {
@@ -345,12 +351,14 @@
 }
 
 /* The drawer reaches the window's top; in an app its content starts below the top inset and the titlebar area, so the
- * window's own buttons never cover the switcher (as the chrome's sheets: things/sheet-frame.module.css). */
+ * window's own buttons never cover its head (as the chrome's sheets: things/sheet-frame.module.css). Its rows' fills
+ * stand as the sidebar's do, a row's icon 16 px from its edge. */
 .drawer {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-inline: 0;
 	padding-block-start: max(
 		var(--semantic-dimension-space-padding-medium),
 		var(--safe-area-inset-top, 0px),
@@ -366,7 +374,7 @@
 	display: none;
 }
 
-/* The drawer's head (app-frame.tsx): the chrome's app switcher, a row's height. */
+/* The drawer's head (app-frame.tsx): the command menu's button, a row's height. */
 .railHead {
 	display: flex;
 	flex: none;
@@ -375,27 +383,25 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
 	min-block-size: var(--semantic-dimension-size-large);
-	padding-inline: var(--semantic-dimension-space-padding-small);
+	padding-inline: calc(var(--rail-inset) + var(--semantic-dimension-space-padding-small));
+}
+
+/* The command menu's button at the drawer head's end. */
+.railSearch {
+	display: inline-flex;
+	flex: none;
+	margin-inline-start: auto;
 }
 
 .sidebar:not([data-collapsed]) {
-	--rail-row-end: var(--semantic-dimension-space-padding-x-small);
 	min-inline-size: calc(14rem + var(--semantic-dimension-space-padding-x-large));
 	max-inline-size: 50%;
 }
 
-/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher, its statuses and the
- * collapse control, the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
-.barRail {
-	display: flex;
-	flex: 0 1 auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
-}
-
-/* The drawer's title: for assistive technology only, the rail's header row names what it shows. */
-.drawerTitle {
+/* The drawer's title, and "New" in a chip of a view new to the person (its dot is decorative): for assistive
+ * technology only, the rail's header row names what the drawer shows. */
+.drawerTitle,
+.unseenLabel {
 	position: absolute;
 	inline-size: 1px;
 	block-size: 1px;
@@ -419,7 +425,10 @@
 	min-inline-size: 0;
 }
 
-/* The transcript and its composer, as the transcript's pane shows them. */
+/*
+ * The transcript and its composer, as the transcript's pane shows them. The composer's room to the window's bottom edge
+ * is the transcript's dock's (`TranscriptDock`).
+ */
 .conversation {
 	flex: 1;
 	display: flex;
@@ -428,23 +437,17 @@
 	min-block-size: 0;
 	block-size: 100%;
 	gap: var(--semantic-dimension-space-gap-small);
-	/* The composer clear of the window's bottom edge on a desktop (a phone's frame is inset). */
-	padding-block-end: var(--semantic-dimension-space-padding-x-large);
-	box-sizing: border-box;
 }
 
-@media (width < 48rem) {
-	.conversation {
-		padding-block-end: 0;
-	}
-}
-
-/* A view of the area (a side entry, a thing) filling its pane, which scrolls it. */
+/* A view of the area (a side entry, a thing) filling its pane, which scrolls it. In the pane grid its content starts
+ * where its pane's first tab's content does (its icon, else its title: the grid's `--pane-inset`); under a phone's
+ * strip, outside any grid, the frame is inset already. */
 .areaView {
 	display: flex;
 	flex-direction: column;
 	min-block-size: 100%;
-	padding: var(--semantic-dimension-space-padding-small);
+	padding: var(--semantic-dimension-space-padding-small)
+		var(--pane-inset, var(--semantic-dimension-space-padding-small));
 	box-sizing: border-box;
 }
 
@@ -466,7 +469,7 @@
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-/* Chat and the views: the strip's tabs; Chat keeps its place, the views take the room left. */
+/* Chat, the views and the "+" after them: the strip's room but for Things · N. */
 .stripTabs {
 	display: flex;
 	flex: 1 1 auto;
@@ -475,8 +478,24 @@
 	min-inline-size: 0;
 }
 
-.stripTabs > :first-child {
+/* Chat and the views: the strip's tabs, as wide as they are, so the "+" follows the last; Chat keeps its place, the
+   views take the room left. */
+.stripList {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.stripList > :first-child {
 	flex: none;
+}
+
+/* The "+" adding a view: an icon chip kept in sight after the views. */
+.addChip {
+	flex: none;
+	cursor: pointer;
 }
 
 /* The views between Chat and Things · N: one row scrolling sideways with the platform's momentum, no scrollbar, never
@@ -537,6 +556,11 @@
 	display: none;
 }
 
+/* A view kept mounted while another shows (`Pane.keepMounted`): not drawn, its state kept. */
+.stripKept {
+	display: none;
+}
+
 /* A chip's label is its tab: the chip draws it, the button adds nothing of its own. */
 .chipTab {
 	appearance: none;
@@ -549,6 +573,11 @@
 }
 
 /* A view's chip's name, cut at about twelve characters (the chip's min width keeps it readable). */
+/* The pending view's chip (a preview the next one replaces): its name in italics until the person keeps it. */
+.viewChip[data-coding-pending] {
+	font-style: italic;
+}
+
 .viewChip .chipTab {
 	max-inline-size: 12ch;
 	overflow: hidden;
@@ -565,18 +594,17 @@
 	background: var(--semantic-color-icon-information);
 }
 
-/* The start at a place: what to do, the composer of a session not made yet, what it starts with under it. */
+/*
+ * The start at a place: what to do, the composer of a session not made yet, what it starts with under it. It stands in
+ * the conversation's column (the transcript's `TranscriptColumn`), so its composer stands where a session's does. Its
+ * parts 8px apart: the sentence (the head's last line) stands close to the composer it configures, 14px from the
+ * field with the composer's own 6px.
+ */
 .startComposer {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-large);
-	inline-size: 100%;
-	max-inline-size: 38.75rem;
-	min-block-size: 100%;
-	justify-content: center;
-	margin-inline: auto;
-	padding: var(--semantic-dimension-space-padding-medium);
-	box-sizing: border-box;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-medium);
 }
 
 /* The mark, the question and the pickers' row, centred over the composer. */
@@ -593,30 +621,92 @@
 }
 
 /*
- * The start screen's Where and machine·folder under the question: two centred lines, Where alone on the first (its
- * whole name up to 16rem, truncating past that), the machine·folder alone on the second (truncating past the row).
+ * The first-login ask once a send found no model: a card, as Home's boxes; gone while it draws nothing. Its edges are
+ * the field's: it hangs out of the column with the field, by the length the column gives
+ * (`--transcript-composer-hang-inset`).
+ */
+.startLogin {
+	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.startLogin:empty {
+	display: none;
+}
+
+/*
+ * The start screen's sentence under the question, "Start a session in <place> that works in <folder on machine>":
+ * centred, in the secondary type, its words quiet and its pickers in the text colour. Too narrow for one line, it wraps
+ * between its halves (each a no-wrap group), the place's name truncating past 16rem, the machine › folder past the row.
  */
 .startPlaces {
 	display: flex;
-	flex-direction: column;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
+	row-gap: var(--semantic-dimension-space-gap-xx-small);
+	inline-size: 100%;
+	min-inline-size: 0;
+	/* Set apart from the question above it (32px with the head's gap), closer to the composer it configures. */
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.startPart {
+	display: inline-flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-xx-small);
-	inline-size: 100%;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+}
+
+.startWords {
+	flex: none;
+	white-space: nowrap;
+}
+
+.startPart > :not(.startWords) {
 	min-inline-size: 0;
 }
 
-.startPlaces > :first-child {
-	max-inline-size: min(16rem, 100%);
+/* The pickers (Where, and the sessions plugin's folder pill or its read-only words) read as the sentence's emphasised
+ * words: its type in the emphasis weight, with a slim ghost padding. */
+.startPart :is(.whereTrigger, [data-sessions-location], [data-sessions-location-words]) {
+	padding-inline: var(--semantic-dimension-space-padding-xx-small);
+	font: inherit;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
 }
 
-.startPlaces > :nth-child(2) {
-	max-inline-size: 100%;
+/* Their ⌄ quiet, as the sentence's words. */
+.startPart :is(.whereTrigger, [data-sessions-location]) > :last-child {
+	color: var(--semantic-color-icon-secondary);
+}
+
+/*
+ * Where's icons (the place's folder, its ⌄) at the sentence's type, as the folder pill's (its phrase look sizes its
+ * own, `location-picker.module.css`): 1.2em, not Elanor's 20px, which stood larger than the words and below their
+ * middle. Elanor's Button has no icon-size knob: this reads its icon slots, the button's `aria-hidden` children (a
+ * change of its markup needs one here too).
+ */
+.startPart .whereTrigger > [aria-hidden="true"] {
+	inline-size: 1.2em;
+	block-size: 1.2em;
+}
+
+/* The folder pill's "on" between the folder and the machine: a joining word, quiet as the sentence's own. */
+.startPart [data-sessions-location-joiner] {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
 }
 
 /* The Where trigger in the model picker's text colour (a picker, not a link), its name truncating. */
 .startPlaces .whereTrigger {
 	min-inline-size: 0;
-	max-inline-size: 100%;
+	max-inline-size: min(16rem, 100%);
 	color: var(--semantic-color-text-primary);
 }
 
@@ -679,17 +769,6 @@
 	}
 }
 
-/* In the window's title bar (outside the frame): a narrow window. */
-@media (width < 60rem) {
-	.barItems :is(.hereLast, .hereWide) {
-		display: none;
-	}
-
-	.barItems .hereTight {
-		display: inline;
-	}
-}
-
 /* A phone's form: a people icon and the count. */
 .hereCount {
 	display: inline-flex;
@@ -708,4 +787,10 @@
 	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-label);
+}
+
+/* A session frame's notice (a refused read mark): its words select. */
+.notice {
+	-webkit-user-select: text;
+	user-select: text;
 }

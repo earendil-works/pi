@@ -1,29 +1,32 @@
-// Radius's models in Pi (`RadiusModels`, `radius-models.ts`), kept by the Radius thing's models switch (`keepOne`):
-// made in Global under a key, so turning the switch back on restores its id and saved model choices work again;
-// neither turning it off nor deleting it by hand touches the Pi's sign-in or a Radius model provider with its own
-// sign-in.
+// Radius's models in Pi (`RadiusModels`), kept by the Radius thing's models switch: made in Global under a key, so
+// turning the switch back on restores its id and saved model choices work again. Neither turning it off nor deleting
+// it by hand touches the Pi's sign-in or a Radius model provider with its own sign-in.
 
-import { bool, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
+import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { builtInKindOf, ProviderId } from "@earendil-works/p4/v1/providers";
-import { makeThing, Things, thingIdFor } from "@earendil-works/p4/v1/server";
-import { RadiusModels } from "./contract.ts";
+import { LockedKeeps, makeThing, Things, thingIdFor } from "@earendil-works/p4/v1/server";
+import { RadiusAccount, RadiusModels } from "./contract.ts";
 import { FIRST_KEPT, Kept, keepOne } from "./kept-thing.ts";
 import { RADIUS_PROVIDER } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
 
-/** The switch and the deletion of Radius's models in Pi. */
+/**
+ * The switch of Radius's models in Pi (`setOn` answered once Pi follows it, `writeSwitch` once written), and their
+ * deletion.
+ */
 export const ProviderSync = radiusPlugin.local("provider-sync", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
 		on: bool(),
 		setOn: method(obj({ on: bool() })),
+		writeSwitch: method(obj({ on: bool() })),
 		gone: method(obj({ thing: ProviderId })),
 	},
 });
 
 /**
- * Version 2: the kept thing is a `RadiusModels`; version 1's was a `pi.providers.radius` model provider that used the
+ * Version 2: the kept thing is a `RadiusModels`; version 1's is a `pi.providers.radius` model provider that uses the
  * Pi's sign-in, which a made one becomes `going`, so the next pass deletes it and makes the new one. One in the middle
  * of its make stays `making`: the object deletes version 1's thing under its key as it opens (`V1_KEY`). The switch
  * stays.
@@ -35,7 +38,7 @@ const ModelsSwitch = radiusPlugin.document("linked-provider", {
 	initial: FIRST_KEPT,
 	persist: true,
 	checkpointWhen: () => true,
-	// Version 1 stored the same schema, checked when it was written.
+	// Version 1's document has the same schema, checked when it was written.
 	migrate: (old) => migrated(old as Kept),
 });
 
@@ -76,7 +79,18 @@ export function serveProviderSync(host: FacetHost<P4Principal>): void {
 		return {
 			on: keeping.on,
 			setOn: ({ on }, ctx) => keeping.setOn(on, ctx),
+			writeSwitch: ({ on }, ctx) => keeping.writeSwitch(on, ctx),
 			gone: ({ thing }, ctx) => keeping.gone(thing, ctx),
 		};
 	});
+
+	// While the account's `models` switch is locked on, its models are kept: device policy refuses their removal, and a
+	// removal or archive of a workspace holding them, until the lock goes (target §4, "Kept on by a lock").
+	contribute(host, radiusPlugin.id("models-kept"), (object) =>
+		object.contribute(LockedKeeps, {
+			kind: RadiusModels.name,
+			key: MODELS_KEY,
+			lock: { kind: RadiusAccount.name, field: "models" },
+		}),
+	);
 }

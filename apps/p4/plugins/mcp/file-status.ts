@@ -1,13 +1,7 @@
-// The file servers' status contracts, both on the server: `McpFileReport { session }`, where the session's worker
-// reports the servers of its `mcp.json` files (that worker only, held for its whole life), and `McpFileStatus
-// { session }`, where pages read the last report of the worker running now (`null`: none runs), admitted from the
-// caller's answer on the session's agent thing (`SessionAccess`), so everyone who may read the session reads it. Pages
-// never hold a worker's object for it, so showing the status never starts a worker nor keeps one up (`file-board.ts`
-// serves both). The status: each location a conversation works at, what was read there (each file read with the
-// entries it left out and why, or why nothing runs: no MCP files thing held, no machine) and each server's status with
-// its tools; and the MCP files thing in effect (`thing`: the nearest the agents hold, `null`: none), so the page can
-// tell whether the list is the one of the thing it shows. Nothing is stored. Plugin-internal: the worker's part
-// (`file-report.ts`) and the MCP files' Settings part (`files-settings.tsx`) use them.
+// The file servers' status contracts on the server: the worker's `McpFileReport` and the pages' `McpFileStatus`.
+// Pages never hold a worker's object for it, so showing the status never starts a worker nor keeps one up.
+// `McpFileStatus` is admitted from the caller's answer on the session's agent thing, so everyone who may read the
+// session reads it. Nothing is stored. Plugin-internal.
 
 import {
 	arr,
@@ -23,7 +17,8 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
-import { McpStatus, McpTool } from "./contract.ts";
+import { MachineId } from "@earendil-works/p4/v1/environments";
+import { McpServerKey, McpStatus, McpTool } from "./contract.ts";
 import { McpFilesId } from "./files-kind.ts";
 import { mcpPlugin } from "./plugin.ts";
 
@@ -42,24 +37,45 @@ const FileRead = obj({
 	problems: arr(FileProblem),
 });
 
-/** What a location shows: reading, off (no MCP files thing held), no machine, or the files read. */
+/** A server by URL a Settings server replaces at a location: its name and address. */
+const Replaced = obj({ name: str(), url: str() });
+
+/**
+ * What a location shows: reading, off (no MCP files thing held), no machine, or the files read with the servers by URL
+ * the Settings servers replace.
+ */
 const PlaceState = union([
 	obj({ kind: lit("reading") }),
 	obj({ kind: lit("off") }),
 	obj({ kind: lit("noMachine") }),
-	obj({ kind: lit("read"), files: arr(FileRead) }),
+	obj({ kind: lit("read"), files: arr(FileRead), replaced: arr(Replaced) }),
 ]);
 
-/** A file server at a location: its name, its status and the tools it lists last. */
-const ServerStatus = obj({ name: str(), status: McpStatus, tools: arr(McpTool) });
+/**
+ * A file server at a location: its name, its status, the tools it lists last, and for a server by URL its address and
+ * key (`serverKey`: what its sign-in is kept under; `null`: a program).
+ */
+const ServerStatus = obj({
+	name: str(),
+	status: McpStatus,
+	tools: arr(McpTool),
+	http: union([nul(), obj({ url: str(), key: McpServerKey })]),
+});
 
 /** One location's servers: its machine (the thing's id) and folder, its state and its servers. */
-export const PlaceStatus = obj({ machine: str(), folder: FolderPath, state: PlaceState, servers: arr(ServerStatus) });
+export const PlaceStatus = obj({
+	machine: MachineId,
+	folder: FolderPath,
+	state: PlaceState,
+	servers: arr(ServerStatus),
+});
 
 /** One location's servers (see `PlaceStatus`). */
 export type PlaceStatus = Static<typeof PlaceStatus>;
 
-/** The file servers' status: `reading` until the worker knows its locations, then the places and the thing in effect. */
+/**
+ * The file servers' status: `reading` until the worker knows its locations, then the places and the thing in effect.
+ */
 export const FileStatus = union([
 	obj({ kind: lit("reading") }),
 	obj({ kind: lit("known"), thing: union([McpFilesId, nul()]), places: arr(PlaceStatus) }),
@@ -73,8 +89,9 @@ export type FileStatus = Static<typeof FileStatus>;
  * the session reports (it isn't running).
  */
 export const McpFileStatus = mcpPlugin.remote("file-status", {
-	// 2: on the server, `null` while no worker reports (1 was served on the worker).
-	version: 2,
+	// Served on the server, `null` while no worker reports; a folder or path in either system's spelling (`FolderPath`:
+	// a Windows one too); servers by URL, and those Settings servers replace.
+	version: 4,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -86,7 +103,8 @@ export const McpFileStatus = mcpPlugin.remote("file-status", {
  * report (none reported yet, or it was lost: a reload of this plugin on the server), so the worker reports again.
  */
 export const McpFileReport = mcpPlugin.remote("file-report", {
-	version: 1,
+	// A folder or path in either system's spelling (`FolderPath`: a Windows one too); servers by URL.
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

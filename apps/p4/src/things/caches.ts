@@ -1,10 +1,8 @@
-// The things store's tables in memory (Chord's cached tables, design §10): every table the World reads, cached in the
-// store's factory, with the indexes its rules and lists read; of a workspace's content only the live rows (each cache's
-// `where`: `archivedAt` 0, `tables.ts`), so an archive takes its rows out of memory in its commit and a restore brings
-// them back. Each index mirrors a table index (`tables.ts`, `people.ts`). The `json` columns a rule or a list shows
-// are listed (a role row's party, extras, source and setter, a row's summary, a mark's value); the rest stay on disk (a
-// path, a maker). The summary forms the store recorded are cached too: a fact write's check reads
-// its kind's.
+// The things store's tables in memory (Chord's cached tables): every table the World reads, with its indexes.
+// Of a workspace's content only the live rows (`archivedAt` 0), so an archive takes its rows out of memory in its
+// commit and a restore brings them back. Each index mirrors a table index. Only the `json` columns a rule or a list
+// shows are cached; the rest stay on disk. The summary forms the store recorded are cached too: a fact write's check
+// reads its kind's.
 
 import {
 	byEq,
@@ -28,9 +26,28 @@ const LIVE = { archivedAt: NOT_ARCHIVED } as const;
 /** A row's facts every list may read (`tables.ts`): cached with the row. */
 const FACTS = ["touchedAt", "attention", "summary", "summaryVersion"] as const;
 
+/** What a thing runs and its mark (`tables.ts` version 3): every judgement of a row reads them. */
+const RUNS = ["runsState", "runs", "runsMark"] as const;
+
+// A thing's row with what it runs (`runs-facts.ts`: every judgement of a row reads them); a kind's things (index
+// `by_kind`: a change of its policy judges them again).
 const THINGS = {
 	where: LIVE,
-	columns: ["thing", "kind", "name", "view", "madeByKey", "madeAt", "fixed", ...FACTS],
+	columns: [
+		"thing",
+		"kind",
+		"name",
+		"view",
+		"madeByKey",
+		"madeAt",
+		"fixed",
+		"keptBy",
+		"keptLayer",
+		"keptFile",
+		...FACTS,
+		...RUNS,
+	],
+	indexes: { byKind: byEq("kind") },
 } as const;
 
 const WORKSPACES = {
@@ -58,12 +75,9 @@ const WORKSPACES = {
 		attentive: byEq("parent", "attention"),
 	},
 	// A workspace's lines newest first: a view's plan walks them down to its time window's start (`within` on
-	// `touchedAt`: `now - ms`). A kind's lines by folded name and newest first: the agents' picker walks them from a
-	// prefix, or from the newest, a page at a time.
+	// `touchedAt`: `now - ms`).
 	ordered: {
 		recent: { by: byEq("parent"), order: ["touchedAt"], direction: "desc" },
-		byName: { by: byEq("kind"), order: ["sort"] },
-		byActivity: { by: byEq("kind"), order: ["touchedAt"], direction: "desc" },
 	},
 } as const;
 
@@ -82,7 +96,8 @@ const ROLES = {
 	indexes: { here: byEq("at"), byParty: byEq("partyKey"), bySource: byEq("sourceKey") },
 } as const;
 
-// A workspace's invite links (Share's links list; a place's links are few), every column a row shows (no secret's hash).
+// A workspace's invite links (Share's links list; a place's links are few), every column a row shows (no secret's
+// hash).
 const INVITES = {
 	columns: ["invite", "workspace", "target", "role", "note", "expiresAt", "uses", "used", "group", "by", "redeemedBy"],
 	indexes: { here: byEq("workspace") },

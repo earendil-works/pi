@@ -1,20 +1,17 @@
-// The model picker's list (`model-picker.tsx`; Ramiz's model list in p3's max-roam): before anything is typed, the
-// models grouped by model provider, the one in use first, then those whose model was chosen last on this device, then
-// the rest nearest first; the models in a group by name. A group is headed by its provider's own name (its row's
-// `name`: "Personal Radius" and "Radius" apart, though both are Radius); its words search by both names. While searching, one list ranked by how well each model
-// matches, among equal matches in the groups' order. The words and the match are `search.ts`'s, the server's
-// `SessionModels.list` rule, folded once per change of the rows. Plain TypeScript, so tests import it.
+// The model picker's list: the models grouped by model provider, or ranked by how well each matches while searching.
+// A group is headed by its provider's own name (its row's `name`: "Personal Radius" and "Radius" apart, though both
+// are Radius). The words and the match are the server's `SessionModels.list` rule (`search.ts`), folded once per change
+// of the rows. Plain TypeScript, so tests import it.
 
 import type { ModelInfo, ProviderId, ProviderRows } from "./contract.ts";
-import { providersPlugin } from "./plugin.ts";
 import { matches, providerWords, searchWords, startsOne } from "./search.ts";
 
 /**
  * A model the picker lists: its model provider (the thing), the provider's name as people know it (`providerLabel`, its
  * row's `name`), the model, its name's and id's words as `searchWords` folds them, and `key`, the provider and the
  * model's id (its React key: two providers may offer one model id). One object for as long as the model's row (the
- * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row renders
- * only for its own change.
+ * list keeps an unchanged model's) and its provider's name stay (`listedProviders`' `before`), so a memoized row
+ * renders only for its own change.
  */
 export type ListedModel = {
 	readonly key: string;
@@ -130,48 +127,4 @@ export function rankedModels(groups: readonly ModelGroup[], typed: readonly stri
 		}
 	}
 	return ranks.flat();
-}
-
-/**
- * Where the device keeps when a model of each provider was last chosen: provider → time (ms). localStorage is the
- * origin's, every plugin's, so the key is the plugin's own name.
- */
-const RECENT = providersPlugin.id("recent-providers");
-
-/** The page's localStorage, or `undefined` where the browser refuses it (a sandboxed frame). */
-function storage(): Storage | undefined {
-	try {
-		return localStorage;
-	} catch {
-		return undefined;
-	}
-}
-
-/** When a model of each provider was last chosen on this device. */
-export function recentProviders(): ReadonlyMap<ProviderId, number> {
-	const recent = new Map<ProviderId, number>();
-	const raw = storage()?.getItem(RECENT);
-	if (raw === null || raw === undefined) return recent;
-	try {
-		// The device's storage is a trust boundary: anything may be there.
-		const parsed: unknown = JSON.parse(raw);
-		if (parsed === null || typeof parsed !== "object") return recent;
-		// The keys were written as provider ids by `usedProvider`; one that no longer names a provider matches none.
-		for (const [provider, at] of Object.entries(parsed))
-			if (typeof at === "number") recent.set(provider as ProviderId, at);
-	} catch {
-		// A broken entry is no record.
-	}
-	return recent;
-}
-
-/** Records that a model of `provider` was chosen now. */
-export function usedProvider(provider: ProviderId): void {
-	const recent = new Map(recentProviders());
-	recent.set(provider, Date.now());
-	try {
-		storage()?.setItem(RECENT, JSON.stringify(Object.fromEntries(recent)));
-	} catch {
-		// Storage full or refused (a private window): the order stays as it was.
-	}
 }

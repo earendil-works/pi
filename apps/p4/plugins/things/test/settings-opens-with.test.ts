@@ -1,18 +1,18 @@
 // Opens with on a workspace's Settings face (`opens-with-choice.tsx`, a pick; target §18, §21) in a browser, on the
 // real store: it lists the kind's views, those offered on its kind, the all-workspace views and the listed apps, a
 // choice set on the workspace itself; its Default reads the app the page host would pick ("Inherited: Nested" under a
-// nearer place opening with it); read only without Rename. An app an inert row's Opens with names, drawing for a guest
+// nearer place opening with it); read only without Rename on page stand-ins (`settings-manage.stand-ins.test.tsx`,
+// ERNDL-1768). An app an inert row's Opens with names, drawing for a guest
 // below it: `settings-opens-inert.test.ts` (a file of its own, within the mutation check's limit per file). Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids, pageWorld, thingsStore } from "@earendil-works/p4/v1/testing";
-import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { BROWSER_SKIP, ids, thingsStore } from "@earendil-works/p4/v1/testing";
+import { press } from "../../../test/page-tools.ts";
 import { paging } from "../../../test/test-app-page.ts";
 import { eventually } from "../../../test/until.ts";
-import { FACE, pressable } from "./share-page.ts";
 
 describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 	it("a workspace's Opens with offers its kind's views, those offered on its kind and the all-workspace views; a choice sets it on itself", async () => {
@@ -78,22 +78,5 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-things-opens-with]")?.textContent.includes("Inherited: Nested") === true`,
 			);
 		});
-	});
-
-	it("without the workspace's Rename (a Participant) its name is text and Opens with read only", async () => {
-		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "participant" });
-		try {
-			await w.probe("settings");
-			await w.shows(`${FACE} [data-things-head] [data-things-name]`);
-			assert.ok(await w.gone("[data-things-rename-open]"));
-			await w.shows("[data-things-opens-with]");
-			assert.equal(
-				await pressable(w, "[data-things-opens-with]"),
-				false,
-				"Opens with is words alone without Rename",
-			);
-		} finally {
-			await w.close();
-		}
 	});
 });

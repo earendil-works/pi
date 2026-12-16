@@ -12,33 +12,47 @@
 // latched: raised by an entry that came or went where discovery looks and by a changed `package.json`, cleared by a
 // discovery that read every root after it. `base` names the base files that differ from what runs (`base-records.ts`).
 // A root the app marks `installed` (shipped with it, changed only by an upgrade, which restarts) and a plugin it links
-// are never watched. The marks are a JSON watchable, published at most once per microtask turn when they changed.
+// are never watched, nor is a plugin's `test/` folder once discovery found the plugin, unless a build read from it (no
+// build reads a plugin's tests; one that does has the folder watched from then on, and is built again with it
+// listed). The marks are a JSON watchable, published at most once per microtask turn when they changed.
 
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "../../context/index.ts";
+import { isPluginName } from "../../host/staging.ts";
 import type { JsonValue } from "../../json.ts";
 import { type Batch, Source } from "../../state/internal.ts";
 import type { ContentReads } from "../files/content-reads.ts";
 import type { FileChanges, Layout } from "../files/file-snapshot.ts";
-import { ignored } from "../files/file-targets.ts";
+import { ignored, type ScanTarget, sameSet } from "../files/file-targets.ts";
 import { FileWatcher } from "../files/file-watcher.ts";
 import type { BaseInputs } from "./base-inputs.ts";
 import { BaseRecords } from "./base-records.ts";
 import type { BuiltFacet } from "./build.ts";
 import {
-	type Discovery,
 	FACET_EXTENSIONS,
 	facetKey,
 	inside,
 	installedRoot,
+	NO_DISCOVERY,
+	nameHolders,
 	type Plugin,
 	type PluginRoot,
+	type PluginsDiscovery,
+	pathOwners,
 	SOURCE_FOLDER,
 	samePlugin,
 } from "./discover.ts";
 import { PackageRecords } from "./package-records.ts";
-import { type BuildView, type RunningRecord, RunningRecords, viewedPaths, viewOf } from "./running-records.ts";
+import {
+	type BuildView,
+	type RunningRecord,
+	RunningRecords,
+	testFoldersRead,
+	testsOf,
+	viewedParts,
+	viewOf,
+} from "./running-records.ts";
 import type { PluginScript } from "./runtime.ts";
 
 /**
@@ -57,9 +71,15 @@ export type DiscoverySnapshot = { readonly set: number };
 
 /**
  * What a build started from: the latched marks' count then, the file watcher's layout then (what its view is taken
- * from), and the discovery then (a plugin directory gone since means a copy of it is no longer the app's).
+ * from), the plugins owning paths then (a plugin directory gone since means a copy of it is no longer the app's), and
+ * the test folders skipped then (a build that read from one is made again: its start's layout did not list it).
  */
-export type BuildStart = { readonly since: number; readonly layout: Layout; readonly discovery: Discovery };
+export type BuildStart = {
+	readonly since: number;
+	readonly layout: Layout;
+	readonly owners: readonly Plugin[];
+	readonly skipped: ReadonlySet<string>;
+};
 
 /** What the watcher watches and how it reports: the roots, the base code, the facet kinds, a failure to watch. */
 export type WatcherOptions = {
@@ -85,6 +105,10 @@ export class PluginWatcher extends Source {
 	readonly #options: WatcherOptions;
 	/** The roots' real paths. */
 	readonly #roots: readonly string[];
+	/** Discovery looks throughout a root and its linked repositories, or just in the folders `only` names. */
+	readonly #discoveryTrees = new Set<string>();
+	/** Entries on the way to a selected folder, including the repository's manifest. */
+	readonly #ways = new Set<string>();
 	/** The real paths of the roots marked `installed`: their plugins are never watched or compared. */
 	readonly #installedRoots: ReadonlySet<string>;
 	readonly #files: FileWatcher;
@@ -103,8 +127,11 @@ export class PluginWatcher extends Source {
 	#kept = new WeakMap<BuiltFacet, Kept>();
 	/** The kinds whose first set was made: a facet of one without a record was never built. */
 	readonly #made = new Set<string>();
-	/** The plugins in a kind's current set: one discovery no longer has still runs (a removal to ship). */
-	#inSets: ReadonlySet<string> = new Set();
+	/**
+	 * The plugins in each kind's current set, by kind: one discovery no longer has still runs (a removal to ship), one a
+	 * made kind's set lacks does not run there (a removal shipped, then chosen again).
+	 */
+	#members: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 	/** The plugins latched as readers of a plugin directory discovery no longer has: a build builds them unnamed. */
 	readonly #readers = new Set<string>();
 	/**
@@ -116,13 +143,24 @@ export class PluginWatcher extends Source {
 	#retiredInstall = 0;
 	/** The latest raise of `set` not yet cleared (0: none). */
 	#set = 0;
-	#discovery: Discovery = { plugins: [], problems: [] };
-	/** The last discovery's plugins by name, directory plugins by directory, single-file plugins by file. */
-	#plugins = new Map<string, Plugin>();
+	#discovery: PluginsDiscovery = NO_DISCOVERY;
+	/**
+	 * The last discovery's chosen plugins by name; of the plugins owning paths (excluded and shadowed ones too), directory
+	 * ones by directory, files by file.
+	 */
+	#plugins: ReadonlyMap<string, Plugin> = new Map();
+	#owners: readonly Plugin[] = [];
 	#byDirectory = new Map<string, Plugin>();
 	#byFile = new Map<string, Plugin>();
 	/** The plugin repositories linked from outside the roots, watched as trees. */
 	#linked = new Set<string>();
+	/** The directory plugins' test folders, skipped (`#skipTests`). */
+	#tests: ReadonlySet<string> = new Set();
+	/**
+	 * The test folders a build read a file in or went through a link in: watched like any plugin folder from then on
+	 * (what a facet resolves there changes what it builds), for the watcher's life.
+	 */
+	readonly #testsRead = new Set<string>();
 	#value: PluginsState | undefined;
 	#stale = true;
 	/** The value last delivered (or seen by the first follower): a publication with the same is none. */
@@ -134,6 +172,11 @@ export class PluginWatcher extends Source {
 		this.#options = options;
 		const paths = options.roots.map((root) => real(typeof root === "string" ? root : root.path));
 		this.#roots = paths;
+		for (const [index, root] of options.roots.entries()) {
+			const path = paths[index]!;
+			if (typeof root === "string" || root.only === undefined) this.#discoveryTrees.add(path);
+			else this.#select(path, root.only);
+		}
 		this.#installedRoots = new Set(paths.filter((_, index) => installedRoot(options.roots[index]!)));
 		this.#files = new FileWatcher({
 			changed: (changes) => this.#changedOnDisk(changes),
@@ -187,30 +230,49 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * The plugins discovery found: marks are for them, and for the ones still running (a removal to ship; their records
-	 * go when it ships); a removed plugin, or one that is a single file now, loses what is installed for it; `set` clears
-	 * when the discovery read every root (`seen`; `undefined`: a root kept its last listing) and no raise came after it
-	 * started. Their packages are wanted (through links), their discovered bytes the latest until a scan started after
-	 * it read them (asked for now); install tops no plugin has any more are dropped; their repositories linked from
-	 * outside the roots are watched as trees.
+	 * The plugins discovery found and the app chose: marks are for them, and for the ones still running (a removal to
+	 * ship; their records go when it ships: an excluded plugin that runs is one); a removed plugin, or one that is a
+	 * single file now, loses what is installed for it; `set` clears when the discovery read every root (`seen`;
+	 * `undefined`: a root kept its last listing) and no raise came after it started. Its `owners` (`pathOwners`: the
+	 * excluded and shadowed plugins too) own their paths: an edit inside one asks for nothing but its folder's entries,
+	 * their repositories linked from outside the roots are watched as trees, their install tops kept. The packages of the
+	 * plugins holding their names (`nameHolders`: an excluded one's edit asks for an install once it is chosen) are
+	 * wanted (through links), their discovered bytes the latest until a scan started after it read them (asked for now).
 	 */
-	know(discovery: Discovery, seen: DiscoverySnapshot | undefined): void {
+	know(discovery: PluginsDiscovery, seen: DiscoverySnapshot | undefined): void {
 		// A discovery ending after the close (its apply abandoned) leaves nothing.
 		if (this.#closed) return;
 		this.#discovery = discovery;
+		const holders = nameHolders(discovery);
+		const owners = pathOwners(holders, discovery.shadowed);
+		this.#owners = owners;
 		this.#plugins = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
 		this.#byDirectory = new Map();
 		this.#byFile = new Map();
-		for (const plugin of discovery.plugins) {
+		for (const plugin of owners) {
 			if (plugin.layout === "directory") this.#byDirectory.set(plugin.dir, plugin);
 			else for (const file of Object.values(plugin.facets)) this.#byFile.set(file, plugin);
 		}
-		this.#retireTops(discovery.plugins);
+		this.#retireTops(owners);
 		if (seen !== undefined && this.#set === seen.set) this.#set = 0;
 		// Linked repositories first: their manifests' reread needs their trees held.
-		this.#watchLinked(discovery.plugins);
-		this.#packages.know(discovery.plugins);
+		this.#watchLinked(owners);
+		this.#skipTests(owners);
+		this.#packages.know(holders);
 		this.#changed();
+	}
+
+	/**
+	 * The plugins of the last discovery that own paths (`pathOwners`), one array per discovery: what builds' copy rules
+	 * and the marks read.
+	 */
+	get owners(): readonly Plugin[] {
+		return this.#owners;
+	}
+
+	/** The chosen plugins of the last discovery by name, one map per discovery (a discovery replaces it, never edits). */
+	get plugins(): ReadonlyMap<string, Plugin> {
+		return this.#plugins;
 	}
 
 	/**
@@ -222,26 +284,48 @@ export class PluginWatcher extends Source {
 			await this.treesScanned(context);
 			if (plugin.layout === "directory") await this.#files.listed(plugin.dir, context);
 		}
-		return { since: this.#count, layout: this.#files.layout(), discovery: this.#discovery };
+		return { since: this.#count, layout: this.#files.layout(), owners: this.#owners, skipped: this.#tests };
 	}
 
 	/**
 	 * The latest build of `plugin`'s facet, started as `start`, ended with `built`: a failed one gives its plugin a
 	 * latched mark until a successful build ships; a script keeps what it saw for its record, should it run: its view of
 	 * the start's layout, checked against the layout after a rescan of what the view looks at (a change made during the
-	 * build that no scan saw yet counts; one undone again before that rescan is seen by esbuild alone). Rejects at
-	 * `context`'s abort or the close while the rescan runs, keeping nothing.
+	 * build that no scan saw yet counts; one undone again before that rescan is seen by esbuild alone). A build that
+	 * read a file or went through a link in a test folder skipped at its start (`#skipTests`; another build may have
+	 * read from it since) keeps nothing: that folder is watched from now on and listed, and `again` asks for the build
+	 * once more, so its view has what resolution saw there; so does one that read from such a folder, watched already,
+	 * whose listing its start's layout lacked but the end's has (another build unskipped it just before; a folder that
+	 * stays unlisted, a link, asks for nothing). Rejects at `context`'s abort or the close while the rescan runs, keeping
+	 * nothing.
 	 */
-	async built(plugin: Plugin, built: BuiltFacet, start: BuildStart, context: Context): Promise<void> {
-		if (this.#closed) return;
+	async built(plugin: Plugin, built: BuiltFacet, start: BuildStart, context: Context): Promise<"kept" | "again"> {
+		if (this.#closed) return "kept";
 		if (built.kind === "failed") {
 			this.#latch([built.plugin]);
-			return;
+			return "kept";
 		}
-		await this.#files.rescan(viewedPaths(plugin, built), context);
-		if (this.#closed) return;
-		const view = viewOf(plugin, built, start.layout, this.#files.layout());
-		this.#kept.set(built, { since: start.since, owners: this.#ownersOf(built.copied, start.discovery), view });
+		const tests = testFoldersRead(built, start.skipped);
+		if (tests.length > 0) {
+			for (const dir of tests) this.#testsRead.add(dir);
+			this.#skipTests(this.#owners);
+			await this.#files.rescan(
+				tests.map((path): ScanTarget => ({ kind: "tree", path })),
+				context,
+			);
+			return "again";
+		}
+		await this.#files.rescan(viewedParts(plugin, built), context);
+		if (this.#closed) return "kept";
+		const end = this.#files.layout();
+		// A test folder another build unskipped just before this one started, its listing not committed yet: listed now.
+		const listedSince = testFoldersRead(built, this.#testsRead).some(
+			(dir) => start.layout.names.get(dir) === undefined && end.names.get(dir) !== undefined,
+		);
+		if (listedSince) return "again";
+		const view = viewOf(plugin, built, start.layout, end);
+		this.#kept.set(built, { since: start.since, owners: this.#ownersOf(built.copied, start.owners), view });
+		return "kept";
 	}
 
 	/**
@@ -314,18 +398,34 @@ export class PluginWatcher extends Source {
 		this.#changed();
 	}
 
+	/**
+	 * `facets` reached a host, or may have: a reload reported it added or changed them (it takes its kind's complete
+	 * set, a build's facets or not), a load took them, or a step or reload that threw was given them. One with no record
+	 * (no host had taken it before) may run now, so its plugin counts as running (a removal of it is named and
+	 * delivered) until a rollout ships it everywhere; a recorded one keeps its record, a failed build is none.
+	 */
+	reached(facets: readonly BuiltFacet[]): void {
+		if (this.#closed || facets.length === 0) return;
+		for (const built of facets) {
+			const key = facetKey(built.plugin, built.facet);
+			if (built.kind === "script" && this.#records.get(key) === undefined) this.#records.unsettle(key, built.plugin);
+		}
+		this.#changed();
+	}
+
 	/** Unsettles facet `key`'s record (of `plugin`), if it has one: without one, nothing of it runs. */
 	#unsettleRecorded(key: string, plugin: string): void {
 		if (this.#records.get(key) !== undefined) this.#records.unsettle(key, plugin);
 	}
 
 	/**
-	 * The plugins in the kinds' current sets now: one discovery no longer has still runs, and stays dirty until its removal
-	 * ships.
+	 * The plugins in each kind's current set now, by kind: one discovery no longer has still runs, and stays dirty until
+	 * its removal ships; a chosen plugin with a facet of a made kind whose set lacks it is dirty (its removal shipped
+	 * there, a host failed the step so its records stayed, and it was chosen again: nothing else would ship it).
 	 */
-	sets(names: ReadonlySet<string>): void {
+	sets(members: ReadonlyMap<string, ReadonlySet<string>>): void {
 		if (this.#closed) return;
-		this.#inSets = names;
+		this.#members = members;
 		this.#changed();
 	}
 
@@ -334,7 +434,8 @@ export class PluginWatcher extends Source {
 	 * shipped to no host, or not to every host, keeps its records). One discovery no longer has is a removal to ship.
 	 */
 	running(): Set<string> {
-		const names = new Set(this.#inSets);
+		const names = new Set<string>();
+		for (const members of this.#members.values()) for (const name of members) names.add(name);
 		for (const name of this.#records.plugins()) names.add(name);
 		return names;
 	}
@@ -353,9 +454,9 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * After a discovery, latches the plugins whose running facets copied a file of a plugin directory `before` had and
-	 * `now` has not (a contract copied by relative path, its plugin gone): their code is no longer the app's, and a build
-	 * builds them though no one names them (`readers`) until their mark clears. A single-file plugin has no directory of
-	 * its own.
+	 * `now` has not (the plugins owning paths: a contract copied by relative path, its plugin gone): their code is no
+	 * longer the app's, and a build builds them though no one names them (`readers`) until their mark clears. A
+	 * single-file plugin has no directory of its own.
 	 */
 	markReaders(before: Iterable<Plugin>, now: readonly Plugin[]): void {
 		const gone = goneDirectories(before, now);
@@ -381,15 +482,18 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * The dependencies at install top `top` were installed, reading the `package.json` files of `plugins` (those sharing
-	 * that top, as the discovery the install started from found them): each counts as installed as found, and each is
-	 * latched, as is every plugin whose running facets bundled a package from that top, and every build of one started
-	 * before it that runs later. Committed at once: a caller going away after the install loses none of it.
+	 * that top, as the discovery the install started from found them): each counts as installed as found (unless found
+	 * at another directory since). Latched: each plugin of the last discovery installing at that top (not one another
+	 * copy won meanwhile), every plugin whose running facets bundled a package from that top, and every build of one
+	 * started before it that runs later. Committed at once: a caller going away after the install loses none of it.
 	 */
 	installed(top: string, plugins: readonly Plugin[]): void {
 		if (this.#closed) return;
-		this.#installs.set(top, this.#count);
+		// Its own count, latched names or not: a build started after it never counts as started before it.
+		this.#installs.set(top, this.#count++);
 		this.#packages.installed(plugins);
-		const names = new Set(plugins.map(({ name }) => name));
+		const names = new Set<string>();
+		for (const plugin of this.#plugins.values()) if (plugin.package?.top === top) names.add(plugin.name);
 		for (const [, { plugin, tops }] of this.#records.records()) if (tops.includes(top)) names.add(plugin.name);
 		this.#latch([...names]);
 	}
@@ -495,15 +599,15 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * The plugin directories of `discovery` (a build's start) that `copied` files lie in: what `#staleOnArrival` checks,
-	 * kept instead of the whole discovery.
+	 * The directories of `start` (the plugins owning paths at a build's start) that `copied` files lie in: what
+	 * `#staleOnArrival` checks, kept instead of the whole list.
 	 */
-	#ownersOf(copied: readonly string[], discovery: Discovery): string[] {
+	#ownersOf(copied: readonly string[], start: readonly Plugin[]): string[] {
 		if (copied.length === 0) return [];
 		const dirs =
-			discovery === this.#discovery
+			start === this.#owners
 				? this.#byDirectory
-				: new Set(discovery.plugins.flatMap((plugin) => (plugin.layout === "directory" ? [plugin.dir] : [])));
+				: new Set(start.flatMap((plugin) => (plugin.layout === "directory" ? [plugin.dir] : [])));
 		const owners = new Set<string>();
 		for (const file of copied)
 			for (let at = dirname(file); at !== dirname(at); at = dirname(at))
@@ -571,35 +675,67 @@ export class PluginWatcher extends Source {
 		return { dirty: dirty.sort(), install, set: this.#set > 0, base: this.#base.list() };
 	}
 
-	/** Whether `plugin` (as discovered) is dirty: a latched mark, or a facet of a made kind not running as it is now. */
+	/**
+	 * Whether `plugin` (as discovered) is dirty: a latched mark, or a facet of a made kind not running as it is now (or
+	 * missing from that kind's current set).
+	 */
 	#dirty(plugin: Plugin): boolean {
 		if (this.#latched.has(plugin.name)) return true;
 		for (const kind of this.#made) {
 			const key = facetKey(plugin.name, kind);
 			const record = this.#records.get(key);
 			if (plugin.facets[kind] === undefined) {
-				// A facet rebuilt away that still runs (a record, or a facet shipped somewhere without one).
+				// A facet rebuilt away that still runs (a record, or a facet shipped somewhere without one), or that the
+				// kind's current set still holds (a failed build, an addition no host took: what new hosts would load).
 				if (record !== undefined || this.#records.differs(key)) return true;
+				if (this.#members.get(kind)?.has(plugin.name) === true) return true;
 				continue;
 			}
 			if (record === undefined || !samePlugin(record.plugin, plugin) || this.#records.differs(key)) return true;
+			if (this.#members.get(kind)?.has(plugin.name) === false) return true;
 		}
 		return false;
 	}
 
+	/**
+	 * Skips the test folders of the directory plugins of `plugins` (`testsOf`) but those a build read from
+	 * (`#testsRead`): no build reads a plugin's tests, so a change there marks nothing. Set when the set of folders
+	 * changes: before any build of the discovery takes its view.
+	 */
+	#skipTests(plugins: readonly Plugin[]): void {
+		const tests = new Set(plugins.flatMap((plugin) => (plugin.layout === "directory" ? [testsOf(plugin)] : [])));
+		for (const dir of this.#testsRead) tests.delete(dir);
+		if (sameSet(tests, this.#tests)) return;
+		this.#tests = tests;
+		this.#files.skip(tests);
+	}
+
+	/** Where discovery looks in `root` with `only`, even before a named plugin exists. */
+	#select(root: string, only: readonly string[]): void {
+		for (const name of only) {
+			// Discovery reports invalid names. Never take one (`..`) for a path.
+			if (!isPluginName(name)) continue;
+			const folder = join(root, name);
+			this.#discoveryTrees.add(folder);
+			for (let at = dirname(folder); ; at = dirname(at)) {
+				this.#ways.add(at);
+				this.#ways.add(join(at, "package.json"));
+				if (at === root || at === dirname(at)) break;
+			}
+		}
+	}
+
 	/** Watches the repositories of `plugins` linked from outside the roots as trees (a link is not followed). */
 	#watchLinked(plugins: readonly Plugin[]): void {
-		const linked = new Set(
-			plugins
-				.filter(
-					({ repo, root, layout }) =>
-						layout === "directory" &&
-						!ignored(repo) &&
-						!this.#installedRoots.has(root) &&
-						!this.#roots.some((each) => each === repo || inside(each, repo)),
-				)
-				.map(({ repo }) => repo),
-		);
+		const linked = new Set<string>();
+		for (const repo of this.#linked) this.#discoveryTrees.delete(repo);
+		for (const { repo, root, layout } of plugins) {
+			if (layout !== "directory" || ignored(repo) || this.#installedRoots.has(root)) continue;
+			if (this.#roots.some((each) => each === repo || inside(each, repo))) continue;
+			linked.add(repo);
+			// With `only`, just the linked repository's discovered plugins ask for discovery.
+			if (this.#discoveryTrees.has(root)) this.#discoveryTrees.add(repo);
+		}
 		for (const repo of linked) if (!this.#linked.has(repo)) this.#files.watchTree(repo);
 		for (const repo of this.#linked) if (!linked.has(repo)) this.#files.unwatchTree(repo);
 		this.#linked = linked;
@@ -618,12 +754,14 @@ export class PluginWatcher extends Source {
 	/**
 	 * Whether an entry that came or went at `path` asks for discovery: anything under a root or a linked repository
 	 * outside every plugin (a folder, a repository's files, a single-file plugin's file appearing), a plugin's folder or
-	 * its `src/` itself, a facet file at its top or in its `src/`, or a single-file plugin's file.
+	 * its `src/` itself, a facet file at its top or in its `src/`, or a single-file plugin's file. With `only`, outside
+	 * discovered plugins just the selected folders and the way to them. Copies still compare through the records.
 	 */
 	#asksDiscovery(path: string): boolean {
 		const looked = [...this.#roots, ...this.#linked];
 		if (!looked.some((dir) => dir === path || inside(dir, path))) return false;
 		if (this.#byFile.has(path)) return true;
+		let lookedOutside = this.#ways.has(path);
 		for (let at = path; ; at = dirname(at)) {
 			const plugin = this.#byDirectory.get(at);
 			if (plugin !== undefined) {
@@ -632,7 +770,8 @@ export class PluginWatcher extends Source {
 				const top = dirname(path) === plugin.dir || dirname(path) === source;
 				return top && this.#isFacetFile(basename(path));
 			}
-			if (at === dirname(at)) return true;
+			if (this.#discoveryTrees.has(at)) lookedOutside = true;
+			if (at === dirname(at)) return lookedOutside;
 		}
 	}
 

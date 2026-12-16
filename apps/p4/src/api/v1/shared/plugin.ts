@@ -1,9 +1,8 @@
-// `plugin(name)`, the one way a plugin makes a name (target §2, "Names"): every name a plugin declares is its plugin
-// name, a dot and a short name (`acme.polls.poll`). The plugin's name is its author's to make unique (dots namespace it:
-// `acme.polls`); the short name holds no `.`, so a name's plugin is everything before its last dot. The built-ins are
-// `pi.<plugin>`; the base's own names are `pi.<short>`, declared with the raw definers, which `/v1` doesn't export. One
-// plugin name has two code owners: the things layer, base code, keeps its stored `pi.things.<short>` names through
-// `plugin("pi.things")`, and the things plugin (its pages) declares through it only `pi.things.page`, its catalog.
+// `plugin(name)`, the one way a plugin makes a name (target §2, "Names"): `<plugin name>.<short name>`.
+// The plugin name is its author's to make unique (dots namespace it: `acme.polls`); the short name holds no `.`, so a
+// name's plugin is everything before its last dot. The base's own names (`pi.<short>`) use the raw definers, which
+// `/v1` doesn't export. `pi.things` has two code owners: the things layer (base code) keeps its stored names through
+// `plugin("pi.things")`, and the things plugin declares through it only `pi.things.page`.
 //
 // The things layer's modules call `plugin()` at their top level while `/v1` (which re-exports this module) is still
 // loading, so this module's top level is declarations only: no constant a call reads before the module ran.
@@ -46,6 +45,7 @@ import {
 	defineThing as thingsKind,
 } from "../../../things/kind.ts";
 import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../things/marks.ts";
+import { defineRequest, type RequestDeclaration, type RequestType } from "../../../things/request-type.ts";
 import { type PluginRole, pluginRole } from "../../../things/rungs.ts";
 import {
 	defineSelection,
@@ -54,9 +54,17 @@ import {
 	type SelectionDefinition,
 	type SelectionKinds,
 } from "../../../things/selection-spec.ts";
+import {
+	defineThingText,
+	type TextMembers,
+	type ThingText,
+	type ThingTextOptions,
+	textMembers,
+} from "../../../things/thing-text.ts";
 import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../../things/thing-value.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../things/workspace.ts";
-import { type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
+import { type KindName, type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
+import { neverLingers } from "./linger.ts";
 
 /**
  * A personal preference's schema, default and stored-value migration (target §16): what `plugin(...).preference`
@@ -75,6 +83,9 @@ type Params = NonNullable<KindShape["~params"]>;
 
 /** What a local contract's members may be (Chord's `local` states it). */
 type LocalMembers = Parameters<typeof local>[1]["members"];
+
+/** A remote contract's page option (`Plugin.remote`): `linger: false`, its page references never linger. */
+export type RemoteOptions = { readonly linger?: false };
 
 /**
  * What `plugin(name)` answers: the plugin's name, and every way to make one of its names, each on `<plugin>.<short>`.
@@ -108,8 +119,27 @@ export type Plugin<P extends string> = {
 		short: string,
 		options: ThingValueOptions<T>,
 	): ThingValue<K, T>;
+	/**
+	 * A shared text's members, named after `short` (target §4, "A text per thing"): spread its `state`, `methods` and
+	 * `events` into a kind's declaration, and its `reads` and `writes` into the ticks' `gives`.
+	 */
+	text<const S extends string>(short: S): TextMembers<S>;
+	/**
+	 * The server side of `text`, a shared text of each of `Kind`'s things, one of the plugin's own kinds: its owner per
+	 * thing, its store, its source; `thingServer(host, Kind, { texts })` serves it.
+	 */
+	textServer<K extends ThingKind, S extends string>(
+		Kind: K,
+		text: TextMembers<S>,
+		options?: ThingTextOptions<K>,
+	): ThingText<K, S>;
 	/** A workspace kind (target §8). */
 	workspace<const I extends Schema>(short: string, declaration: WorkspaceDeclaration<I>): WorkspaceKind<Static<I>>;
+	/** A type of request that a person may answer. */
+	request<const I extends Schema, const A extends Schema = Schema<Record<never, never>>, R = Static<A>>(
+		short: string,
+		declaration: RequestDeclaration<I, A, R>,
+	): RequestType<Static<I>, Static<A>>;
 	/** An interface (target §7). */
 	interface<
 		const S extends string,
@@ -127,7 +157,10 @@ export type Plugin<P extends string> = {
 		short: S,
 		declaration: Parameters<typeof local<`${P}.${S}`, Pa, V, M>>[1],
 	): ReturnType<typeof local<`${P}.${S}`, Pa, V, M>>;
-	/** A remote contract: Chord's `remote`. */
+	/**
+	 * A remote contract: Chord's `remote`; `options.linger: false` gives a page's reference back at the turn's end once
+	 * no component uses it, never lingering (`linger.ts`: a contract whose holding counts, as a session's presence).
+	 */
 	remote<
 		const S extends string,
 		const Pa extends Params,
@@ -140,6 +173,7 @@ export type Plugin<P extends string> = {
 	>(
 		short: S,
 		declaration: Parameters<typeof remote<`${P}.${S}`, Pa, V, St, M, E, T, A>>[1],
+		options?: RemoteOptions,
 	): ReturnType<typeof remote<`${P}.${S}`, Pa, V, St, M, E, T, A>>;
 	/** A table: Chord's `defineTable`. */
 	table: typeof defineTable;
@@ -173,8 +207,8 @@ export type Plugin<P extends string> = {
 	/** A personal preference (target §16). */
 	preference<T extends JsonValue>(short: string, declaration: Omit<Preference<T>, "name">): Preference<T>;
 	/**
-	 * A Selection (target §14), its rows keyed by its kinds' ids: a workspace's over workspace kinds only, a thing's over
-	 * thing kinds only, either otherwise.
+	 * A Selection (target §14), its rows keyed by its kinds' ids: a workspace's over workspace kinds only, a thing's
+	 * over thing kinds only, either otherwise.
 	 */
 	selection<const K extends SelectionKinds>(
 		short: string,
@@ -184,6 +218,8 @@ export type Plugin<P extends string> = {
 	view<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/** An app's id (target §21). */
 	app<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
+	/** A modal route's id (target §21, "Modal routes"): what the address's `?modal=` names first. */
+	modalRoute<const S extends string>(short: S): Brand<`${P}.${S}`, "modal-route">;
 	/**
 	 * A kind's name (a `KindName`) where no token names it: the name the things layer keeps the `Workspace` contract's
 	 * own rows under (`pi.things.workspace`).
@@ -201,12 +237,14 @@ export type Plugin<P extends string> = {
 };
 
 /**
- * The maker of every name plugin `name` declares (`plugin("acme.polls")`, the built-ins' `plugin("pi.notes")`). Throws
- * for a name that is no plugin name (dot-separated segments of lowercase letters, digits, `_` and `-`) and for `p4`,
- * the base's.
+ * The maker of every name plugin `name` declares (`plugin("acme.polls")`, the built-ins'
+ * `plugin("pi.markdown-documents")`). Throws for a name that is no plugin name (dot-separated segments of lowercase
+ * letters, digits, `_` and `-`) and for `p4`, the base's.
  */
 export function plugin<const P extends string>(name: P): Plugin<P> {
-	checkName(name);
+	// Declaration policy: JavaScript callers reach this check.
+	const problem = typeof name === "string" ? pluginNameProblem(name) : "expected a string";
+	if (problem !== undefined) throw new Error(`plugin ${JSON.stringify(name)}: ${problem}`);
 	const id = <const S extends string>(short: S): `${P}.${S}` => {
 		checkShort(name, short);
 		return `${name}.${short}`;
@@ -225,12 +263,24 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 				throw new Error(`plugin "${name}": thing value "${short}" is of kind ${Kind.name}, another plugin's`);
 			return defineThingValue(id(short), Kind, options, { local, document: defineDocument });
 		},
+		text: (short) => textMembers(id(short), short),
+		textServer: (Kind, text, options) => {
+			// Declaration policy: another plugin's kind is another bundle's object, which this plugin never serves.
+			if (pluginOfName(Kind.name) !== (name as string))
+				throw new Error(`plugin "${name}": text "${text.short}" is of kind ${Kind.name}, another plugin's`);
+			return defineThingText(Kind, text, options ?? {}, { local, document: defineDocument });
+		},
 		workspace: (short, declaration) => defineWorkspace(id(short), declaration),
+		request: (short, declaration) => defineRequest(id(short), declaration),
 		interface: (short, declaration) => thingsInterface(id(short), declaration, remote),
 		// The declaration is `local`'s (`remote`'s) own for the full name, which TypeScript can't infer again through the
 		// definer's `NoInfer` parts.
 		local: (short, declaration) => local(id(short), declaration as never) as never,
-		remote: (short, declaration) => remote(id(short), declaration as never) as never,
+		remote: (short, declaration, options) => {
+			const contract = remote(id(short), declaration as never);
+			if (options?.linger === false) neverLingers(contract);
+			return contract as never;
+		},
 		table: (short, options) => defineTable(id(short), options),
 		job: (short, options) => defineJob(id(short), options),
 		// `defineDocument`'s overloads differ only in the type of `persist`; the call passes `options` as it came.
@@ -248,9 +298,10 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 			return { ...declaration, name: key };
 		},
 		selection: (short, definition) => defineSelection(id(short), definition),
-		// A view's and an app's ids are made here.
+		// A view's, an app's and a modal route's ids are made here.
 		view: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "view">,
 		app: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "view">,
+		modalRoute: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "modal-route">,
 		// A kind's name is made here too, as `thing` and `workspace` make theirs.
 		kindName: (short) => id(short) as Brand<`${P}.${typeof short}`, "kind">,
 		role: (short, { label }) => pluginRole(id(short), label),
@@ -302,8 +353,9 @@ function viewIdOf(name: string, id: string): string {
 /**
  * Whether `part` follows the grammar of every part of a plugin's name and of every short name it makes: kebab case,
  * lowercase letters and digits in words joined by single `-`, starting with a letter (a name starting with a digit
- * makes no JS identifier in code mode). An agent sees a kind's name as a JS identifier, `.` written `__` and `-` written `_`
- * (`pi.environments.this-device` as `pi__environments__this_device`): reversible only when no name holds `_` or `--`.
+ * makes no JS identifier in code mode). An agent sees a kind's name as a JS identifier, `.` written `__` and `-`
+ * written `_` (`pi.environments.this-device` as `pi__environments__this_device`): reversible only when no name holds
+ * `_` or `--`.
  */
 function kebab(part: string): boolean {
 	// A function, not a constant: the things layer calls `plugin()` while this module is still loading.
@@ -311,17 +363,38 @@ function kebab(part: string): boolean {
 }
 
 /**
- * Throws unless `name` is a plugin name (dot-separated kebab-case parts, each starting with a letter: `acme.polls`), not
- * the base's `p4`, and not starting with `mcp` (its agent forms would read `mcp__…`: MCP servers' tools, names.md).
+ * Why `name` is no plugin name, or `undefined` when it is one: dot-separated kebab-case parts, each starting with a
+ * letter (`acme.polls`), at most `pluginNameMax()` characters, not the base's `pi`, and not starting with `mcp` (its
+ * agent forms would read `mcp__…`: MCP servers' tools, names.md). `plugin()` throws it; the manifest's reader refuses a
+ * `plugin.json` naming it.
  */
-function checkName(name: string): void {
-	// Declaration policy: JavaScript callers reach this check.
-	if (typeof name !== "string" || !name.split(".").every(kebab))
-		throw new Error(
-			`plugin ${JSON.stringify(name)}: expected dot-separated kebab-case names starting with a letter (acme.polls, my-app)`,
-		);
-	if (name === "pi") throw new Error(`plugin "${name}": pi's names are the base's`);
-	if (name.split(".")[0] === "mcp") throw new Error(`plugin "${name}": mcp__ names are MCP servers' tools`);
+export function pluginNameProblem(name: string): string | undefined {
+	if (!name.split(".").every(kebab))
+		return "expected dot-separated kebab-case names starting with a letter (acme.polls, my-app)";
+	if (name.length > pluginNameMax()) return `longer than ${pluginNameMax()} characters`;
+	if (name === "pi") return "pi's names are the base's";
+	if (name.split(".")[0] === "mcp") return "mcp__ names are MCP servers' tools";
+	return undefined;
+}
+
+/**
+ * `text` as a kind's name, by the rule `plugin()` makes them by (`<plugin name>.<short name>`: a plugin name
+ * `pluginNameProblem` accepts, a kebab-case short name); `undefined` when it is none. For names read from a file.
+ */
+export function kindNameOf(text: string): KindName | undefined {
+	const dot = text.lastIndexOf(".");
+	if (dot < 0 || !kebab(text.slice(dot + 1)) || pluginNameProblem(text.slice(0, dot)) !== undefined) return undefined;
+	// Checked above by the rule every kind's name is made by.
+	return text as KindName;
+}
+
+/**
+ * The longest plugin name, 128 characters: every name a plugin makes is `<name>.<short>`, and a view id is at most 256
+ * (`VIEW_ID_PATTERN`). `MANIFEST_BOUNDS.name` is this. A function, not a constant: `plugin()` runs while this module is
+ * still loading (the file's head).
+ */
+export function pluginNameMax(): number {
+	return 128;
 }
 
 /** Throws unless `short` is a short name: kebab case starting with a letter (no `.`, `_`, `--`, `/` or `@`). */

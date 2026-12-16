@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
 import { type Context, checkValue, until } from "@earendil-works/p4/v1";
 import { type Browser, DESKTOP, within } from "@earendil-works/p4/v1/testing";
+import { pluginFile } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { PageMessage, type Values } from "../spec/schemas.ts";
 import { CHANNEL } from "../spec/wire.ts";
@@ -98,7 +98,7 @@ export class ShellPage {
 		try {
 			const t = pi.server;
 			await writeFile(
-				join(t.userRoot, "framer.server.ts"),
+				await pluginFile(t.userRoot, "framer", "server.ts"),
 				`import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";
 export default defineFacet((host) => contribute(host, "framer.http", (self) => self.contribute(Http, { framers: ${JSON.stringify([origin, pi.origin])}, csp: { "frame-src": ["'self'"] } })));
@@ -122,10 +122,13 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 		return this.#pi.browser;
 	}
 
-	/** Opens the shell's stand-in framing the Pi's `/me`, and waits for the frame's first message. */
-	readonly openShell = async (): Promise<void> => {
+	/**
+	 * Opens the shell's stand-in framing the Pi's page at `path` (by default `TestPi.page`), and waits for the frame's
+	 * first message.
+	 */
+	readonly openShell = async (path = this.#pi.page): Promise<void> => {
 		await this.#browser.size(DESKTOP);
-		await this.#browser.open(`${this.origin}/?src=${encodeURIComponent(`${this.#pi.origin}/me`)}`);
+		await this.#browser.open(`${this.origin}/?src=${encodeURIComponent(`${this.#pi.origin}${path}`)}`);
 		await this.#browser.wait("window.__got.length > 0");
 	};
 

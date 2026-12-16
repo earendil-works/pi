@@ -1,12 +1,10 @@
-// The things store's persisted jobs, the pieces they share (Chord §15: intent in the commit, the run after it, the
-// finish dropping the record): a hook that throws is retried in its run, with backoff and without end, its attempts
-// and last error in the run's state. A crash kills the process, so a run reaches `restart_limit` (cut off five times
-// in a row) across process starts; its finish runs at the next start and starts it again, carrying that process's
-// incarnation (`crashedIn`, `chainOnRestartLimit`). In that process the new run waits for new code (another
-// registration of the kind's hooks, compared by value: a reload or an install) before it runs, then
-// records in its state that it passed (`passCrashGate`), so a rerun of it after a store reload doesn't wait again; a
-// later process start is possibly new code, so there it runs at once, and a hook still broken crashes up to five more
-// times before the next chain waits. Never given up, never looping within a process.
+// The things store's persisted jobs, the pieces they share (Chord §15).
+// A hook that throws is retried in its run, with backoff and without end. A crash kills the process, so a run reaches
+// `restart_limit` (cut off five times in a row) across process starts; its finish starts it again at the next start,
+// and in that process the new run waits for new code (another registration of the kind's hooks, compared by value)
+// before it runs, recording that it passed so a rerun after a store reload doesn't wait again. A later process start is
+// possibly new code, so there it runs at once, and a hook still broken crashes up to five more times before the next
+// chain waits. Never given up, never looping within a process.
 
 import {
 	bool,

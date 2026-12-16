@@ -8,8 +8,9 @@
 // waiting on nothing but a parked nested call parks too (no invocation, no thread, the worker not busy) and resumes by
 // replay once the call ends, also across a reload; a computing script blocks no other conversation,
 // Stop ends it at once, `timeout_ms` at its deadline, the heap cap with an out-of-memory error; a changed heap cap ends
-// an interrupted script ("the sandbox changed"); the sandbox and the harness are collected after close. (The notes
-// kind's tools through code mode, on a real session: the notes plugin's worker test and the end-to-end walk.)
+// an interrupted script ("the sandbox changed"); the sandbox and the harness are collected after close. (The document
+// kind's tools through code mode, on a real session: the markdown documents plugin's worker test and the end-to-end
+// walk.)
 
 import assert from "node:assert/strict";
 import diagnostics from "node:diagnostics_channel";
@@ -197,7 +198,7 @@ describe("kind tools behind code mode", () => {
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
 		assert.deepEqual(
 			agent.tools.map(({ name }) => name),
-			["codemode"],
+			["codemode", "history_handoff"],
 		);
 		assert.ok(agent.callable.some(({ name }) => name === "test__shelf__list"));
 		const result = await scriptResult(harness.durable);
@@ -303,8 +304,8 @@ describe("kind tools behind code mode", () => {
 			await codemodeSection(harness.durable),
 			'<codemode>\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n' +
 				"- pi__things__workspace: What you can reach: things here and from above, and the workspaces you have " +
-				"a role in; showing a thing to the person you work for; renaming the session, a place or a thing; " +
-				"removing a place or a thing.\n" +
+				"a role in; showing a thing to the people viewing the session; renaming the session, a place or a thing; " +
+				"removing a place or a thing; archiving and restoring a place.\n" +
 				"</codemode>",
 		);
 	});
@@ -318,7 +319,7 @@ describe("kind tools behind code mode", () => {
 		]);
 		assert.equal(await ask(harness, "peek", "r-peek"), "done");
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
-		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "shelf__peek"]);
+		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "history_handoff", "shelf__peek"]);
 		// The model knows the tool from its own list; the section says only what a script gets from it.
 		const section = await codemodeSection(harness.durable);
 		assert.match(

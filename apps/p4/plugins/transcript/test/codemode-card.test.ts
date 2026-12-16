@@ -30,7 +30,7 @@ const CALL: CardCall = {
 
 describe("code mode's card", () => {
 	it("says it ran a script, is running one, and counts them", () => {
-		assert.equal(codemodeWords.describe!(CALL).label.verb.key, "ranScript");
+		assert.equal(codemodeWords.describe!(CALL).verb.key, "ranScript");
 		assert.equal(codemodeWords.running!({ ...CALL, status: "running" }).verb.key, "runningScript");
 		const summary = codemodeWords.summary!(3);
 		assert.deepEqual([summary.message.key, summary.message.params, summary.count], ["ranScripts", [3], 3]);
@@ -110,7 +110,6 @@ describe("a real script's result", () => {
 			args: { code },
 			entry: {} as EntryRecord,
 			result,
-			turn: undefined,
 		};
 		return toolCallOf(call, undefined, undefined, message.isError ? "error" : "done", ids.session("s"));
 	}

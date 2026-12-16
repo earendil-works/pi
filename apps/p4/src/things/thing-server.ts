@@ -1,16 +1,10 @@
-// `thingServer` (target §4): a kind's whole server side in one call. The kind's data goes to `ThingKinds` and its
-// hooks to `KindHooks`, from one host-lifetime contributor object per kind, `<kind>.kind` (a facet may serve several
-// kinds: each is its own contributor; Chord refuses a second serve of a name at load: one plugin serves a kind, and no
-// kind, workspace kind or interface shares a name). Its object, one per thing and caller, is served with the one
-// admission (`admitThing`) and the older versions it serves (`accepts`: its own mappings, and for a kind implementing an
-// interface the interface's composed in, `interface-accepts.ts`, checked at the load). The kind writes only
-// `implement`, its hooks and its own mappings: no admission, no table of who may. Its thing values (`values`,
-// `thing-value.ts`) are served here, each retired with its thing after the kind's own `deleted`. `name` is on every
-// reference, read live (`thingName`: never admitted, so a rename re-admits nobody). Every method of the object runs
-// counted under its thing and the workspace it is held in (`calls.ts`), and so does an older holder's replacement of a
-// removed method, from its entry until it settles, so a thing's retirement runs again after the calls beside it (target
-// §22). `workspaceServer` registers a workspace kind's data and hooks the same way (target §8); its workspaces are held
-// through the one `Workspace` object.
+// `thingServer` (target §4): a kind's whole server side in one call; `workspaceServer` the same for a workspace kind.
+// Each kind contributes through one host-lifetime object `<kind>.kind`: Chord refuses a second serve of a name at load,
+// so one plugin serves a kind, and no kind, workspace kind or interface shares a name. The kind writes no admission:
+// its object is served with the one admission (`admitThing`). Its thing values are retired with the thing after the
+// kind's own `deleted`. `name` is read live and never admitted, so a rename re-admits nobody. Every method runs
+// counted under its thing and workspace, and so does an older holder's replacement of a removed method until it
+// settles, so a thing's retirement runs again after the calls beside it (target §22).
 
 import {
 	type AcceptsTable,
@@ -23,6 +17,7 @@ import {
 	memberNames,
 	type NativeWatchable,
 	type P4Principal,
+	type Schema,
 	type Self,
 	type ThingId,
 	type WorkspaceId,
@@ -36,7 +31,10 @@ import type { RegisteredHooks, ServerHooks, WorkspaceHooks } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf, type VersionMappings } from "./interface-accepts.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { kindFactsOf } from "./kind-facts.ts";
+import { PolicyPush } from "./policy-push.ts";
 import { type RestoreGate, ThingRestores } from "./restores.ts";
+import { deletedWithTexts, serveThingText, type TextOf } from "./thing-text.ts";
 import { deletedWithValues, serveThingValue, type ValueOf } from "./thing-value.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -45,7 +43,7 @@ export type ThingImplementArgs<C extends Contract, T extends ThingId = ThingId> 
 	readonly thing: T;
 	readonly workspace: WorkspaceId;
 	readonly caller: Caller;
-	/** The ticks granted, the ticks those give, and the members they give (Chord's one set, decision 172). */
+	/** The ticks granted, the ticks those give, and the members they give (Chord's one set). */
 	readonly granted: ReadonlySet<GrantedName<C>>;
 	readonly self: Self<P4Principal>;
 };
@@ -54,15 +52,26 @@ export type ThingImplementArgs<C extends Contract, T extends ThingId = ThingId> 
  * A kind's server side: its object's members for one thing and caller (`name` is the things layer's), its hooks, and
  * its own mappings for its older versions (of a kind implementing interface `F`: only what its interface leaves).
  */
-export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHooks<I, KindId<C, F>> & {
+export type ThingImplementation<
+	C extends Contract,
+	I,
+	F = undefined,
+	P = undefined,
+	V extends Record<string, Schema> = Record<string, never>,
+> = ServerHooks<I, KindId<C, F>, P, V> & {
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
 	readonly implement: (args: ThingImplementArgs<C, KindId<C, F>>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
 	/**
-	 * Its values (`<plugin>Plugin.thingValue` of this kind, target §4 "A value per thing"): each owner served here, and a
-	 * thing's value retired with it, after the kind's own `deleted`.
+	 * Its values (`<plugin>Plugin.thingValue` of this kind, target §4 "A value per thing"): each owner served here, and
+	 * a thing's value retired with it, after the kind's own `deleted`.
 	 */
 	// `NoInfer`: the kind is inferred from `Kind`, so a value of another kind is the error, not the kind.
 	readonly values?: readonly ValueOf<{ readonly contract: NoInfer<C>; readonly "~interface"?: NoInfer<F> }>[];
+	/**
+	 * Its shared texts (`<plugin>Plugin.textServer` of this kind, target §4 "A text per thing"): each owner and store
+	 * served here, and a thing's text retired with it, after the kind's own `deleted` and its values.
+	 */
+	readonly texts?: readonly TextOf<{ readonly contract: NoInfer<C> }>[];
 	/**
 	 * The older versions it still serves, with the mappings Chord requires of each (target §7): its own members changed
 	 * since; for a kind implementing an interface, also what the interface's mappings leave to each kind (a removed
@@ -93,10 +102,16 @@ type NamesOf<H> = H extends {
 	: never;
 
 /** Serves kind `Kind` on `host`: registers its data and hooks, and serves its object with the one admission. */
-export function thingServer<C extends Contract, I, F = undefined>(
+export function thingServer<
+	C extends Contract,
+	I,
+	F = undefined,
+	P = undefined,
+	V extends Record<string, Schema> = Record<string, never>,
+>(
 	host: FacetHost<P4Principal>,
 	Kind: ThingKind<C, I, F>,
-	{ implement, accepts, values = [], ...hooks }: ThingImplementation<C, I, F>,
+	{ implement, accepts, values = [], texts = [], ...hooks }: ThingImplementation<C, I, F, P, V>,
 ): void {
 	// Its older versions with their mappings, checked here: a kind whose mappings don't fit fails to load.
 	// `ThingAccepts` is Chord's `accepts` shape, its interface's members left optional.
@@ -105,6 +120,7 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	const registered: RegisteredKind = {
 		...Kind.info,
 		served: servedOf(served.bindable),
+		policy: kindFactsOf(Kind.info, hooks.policy),
 	};
 	const owners = values.map((value) => value["~owner"]);
 	for (const owner of owners) {
@@ -112,9 +128,15 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		if (owner.kind !== Kind.name) throw new Error(`${Kind.name}: thing value ${owner.name} is of kind ${owner.kind}`);
 		serveThingValue(host, owner);
 	}
+	const textOwners = texts.map((text) => text["~owner"]);
+	for (const owner of textOwners) {
+		// Declaration policy: a text is served only with its own kind, whose `deleted` retires it.
+		if (owner.kind !== Kind.name) throw new Error(`${Kind.name}: text ${owner.name} is of kind ${owner.kind}`);
+		serveThingText(host, owner);
+	}
 	// The process's running calls (`calls.ts`), as this kind's contributor object declares them: once per kind and load,
-	// not once per thing object (a registry read in each object's factory cost about 780 bytes per held object). Sound
-	// because the contributor reloads with the kind's plugin: a load's thing objects use its own contributor's
+	// not once per thing object (a registry read in each object's factory would cost about 780 bytes per held object).
+	// Sound because the contributor reloads with the kind's plugin: a load's thing objects use its own contributor's
 	// reference, which never outlives them. Read as each call starts, not when a thing object is made: a call reaches
 	// a live object, long after the contributor, a host-lifetime object started at the load, ran its factory.
 	let counts: NativeWatchable<RunningCalls> | undefined;
@@ -122,8 +144,8 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	// The process's restore gate, read the same way: a method of another kind is refused while a restore runs.
 	let restores: NativeWatchable<RestoreGate> | undefined;
 	/**
-	 * The running calls a method of the kind runs counted in, once the restore gate let it: the one entry of every method
-	 * of the object, a current one and an older holder's replacement of a removed one alike.
+	 * The running calls a method of the kind runs counted in, once the restore gate let it: the one entry of every
+	 * method of the object, a current one and an older holder's replacement of a removed one alike.
 	 */
 	const admittedCalls = () => {
 		restores!.value.refuseCall(Kind.name);
@@ -134,14 +156,20 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		restores = self.registry(ThingRestores);
 		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
-		const { making, deleted, ...rest } = hooks as ServerHooks<unknown>;
+		const { making, deleted, ...rest } = hooks as ServerHooks<unknown, ThingId, unknown>;
 		self.contribute(KindHooks, {
 			kind: Kind.name,
 			...(rest as RegisteredHooks),
 			makingThing: making,
-			deleted: owners.length === 0 ? deleted : deletedWithValues(deleted, owners),
+			deleted: deletedWithTexts(owners.length === 0 ? deleted : deletedWithValues(deleted, owners), textOwners),
 		});
 	});
+	// A seeded kind taking values from the files: its pusher, held while the kind's plugin is loaded (`policy-push.ts`),
+	// by an object of its own: the pusher waits for the things store, which the kind's registration mustn't.
+	if (hooks.policy?.value !== undefined)
+		contribute(host, `${Kind.name}.push`, (self) => {
+			self.get(PolicyPush, { kind: Kind.name });
+		});
 	// Every method of the object runs counted (target §22): its methods' names, read once per kind; an older holder's
 	// replacement of a removed method too, as the call it stands for.
 	const { methods } = memberNames(Kind.contract);

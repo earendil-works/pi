@@ -2,10 +2,10 @@
 // without the network, or before it answers (a cold start of the home-screen app, a slow connection). It keeps only the
 // app itself, never data (p4 keeps none on the device: everything a page shows comes over its link):
 //
-// - the page (`/`, `/me`, `/-/…`, `/w/<id>/…`, `/at/w/<id>/…`: `src/api/v1/web/route.ts`; one shell for all of them):
-//   from the network first, the last one kept when the network fails or has not answered within PAGE_WAIT. Only an
-//   app page is kept (it names its base bundle), never a sign-in page or an error. A kept page with older code is
-//   replaced by the page's own version check, as always.
+// - the page (`/`, `/-/…`, `/w/<id>/…`, `/at/w/<id>/…`: `src/api/v1/web/route.ts`; one shell for all of them; the modal
+//   route   rides in the query, which no rule here reads):   from the network first, the last one kept when the network
+//   fails or has not answered within PAGE_WAIT. Only an   app page is kept (it names its base bundle), never a sign-in
+//   page or an error. A kept page with older code is   replaced by the page's own version check, as always.
 // - the web surface's files (`/_chord/web/…`: the base bundle, the combined plugins file, plugin scripts, stylesheets and
 //   assets): named by their content, so a kept file is never stale; from the cache first. The files of the newest two
 //   base versions are kept. Not `/_chord/web/base`, the server's current base hash, which an outdated page asks.
@@ -29,11 +29,11 @@ const PAGE_WAIT = 3000;
 const VERSIONS = 2;
 
 /**
- * An app page path: the root, the person's own page, home's piece, a workspace's path, a target's arrival address (p4's
- * grammar, not p2's sessions and lists: route.ts's `routeOf` up to a workspace's path, its empty segments dropped;
+ * An app page path: the root, home's piece, a workspace's path, a target's arrival address (p4's grammar, not p2's
+ * sessions and lists: route.ts's `routeOf` up to a workspace's path, its empty segments dropped;
  * `test/service-worker.test.ts` holds the two side by side).
  */
-const isPage = (path) => /^\/(?:-(?:\/.*)?|me\/*|w\/+[^/].*|at\/+w\/+[^/].*)?$/.test(path);
+const isPage = (path) => /^\/(?:-(?:\/.*)?|w\/+[^/].*|at\/+w\/+[^/].*)?$/.test(path);
 // p4's page names its version by its base bundle's file (Chord's content-named `base.<hash>.js`), not an attribute.
 const versionOf = (html) => /src="\/_chord\/web\/base\.([^"/]+)\.js"/.exec(html)?.[1];
 const bundleCache = (version) => `${PREFIX}bundle-${version}`;

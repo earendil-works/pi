@@ -1,53 +1,62 @@
-// One stdio server of an `mcp.json` file running at one location (`FileServerRun`), on a session's worker: its
-// attempts, one after another from `start` until `stop`. An attempt asks the harness for the environment at the
-// location just before (`OpenHarness.env`: none while the machine doesn't let the agents work there), in the server's
-// `cwd` when it has one (relative to the location's folder, `~` that machine's home), and starts the program there
+// One server of an `mcp.json` file running at one location on a session's worker (`FileServerRun`). A program starts
 // through the machine part's starter (`MachineProcesses`, which refuses it once the machine no longer lets the agents
-// work there), never around it; then speaks MCP over the program's pipes (`PipeTransport`), lists its tools and lists
-// them again at each change it announces (`mcp-session.ts`). A program that ends, a lost connection to its machine
-// (its end rejects), a failed check or a failed start ends the attempt; the next one starts after a pause (1 s,
-// doubling to 60 s; from 1 s again after a minute connected), its tools kept meanwhile. An attempt that ends closes its
-// client, which closes the program's input, lets it end for 2 s, then kills it with its process group, and waits for a
-// start still under way, so no program outlives its attempt; `stop` waits for the last attempt's end. The status says
-// what the person sees (connecting, connected, failed with the problem in plain words and the end of the program's
-// error output); the tools and the status are told to the run's owner (`FileServerEvents`), the tools also when its
-// first attempt fails: it is `starting` no longer, its tools are not coming. Calls go to the program while it is
-// connected; one during a connect waits for its end.
+// work there), never around it; a server by URL speaks Streamable HTTP through the machine part's fetch
+// (`MachineFetches`, refused the same way), so its requests leave from the location's machine. Its token is asked of
+// the server before each request; after a 401 the server refreshes it or says a person must sign in, and the attempt
+// waits for `restart` (a sign-in kept or dropped for its key): the refresh token never reaches the worker. Every
+// request leaves from the location's machine (pi-env's `http` mode on a remote one), so TLS ends there: that machine
+// handles the access token in transit. An attempt that ends is followed by the next after a pause (1 s, doubling to 60
+// s; from 1 s again after a minute connected), its tools kept meanwhile. An attempt that ends closes the program's
+// input, lets it end for 2 s, then kills its process group, and waits for a start still under way, so no program
+// outlives its attempt. The tools are told also when the first attempt fails: they are not coming.
 
-import {
-	awaitWithContext,
-	type Context,
-	type FolderPath,
-	invalid,
-	type Problem,
-	withCancel,
-} from "@earendil-works/p4/v1";
+import { awaitWithContext, type Context, invalid, type Problem, untilAborted, withCancel } from "@earendil-works/p4/v1";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	type ExecutionEnv,
+	type McpAuthProvider,
+	McpAuthRequiredError,
 	McpClient,
 	McpConnectionClosedError,
 	McpError,
 	McpHttpError,
 	McpInitializeRejectedError,
+	McpOAuthAuthorizationRequiredError,
 	McpSessionExpiredError,
 	McpTimeoutError,
 	PipeTransport,
 	STATELESS_PROTOCOL_VERSION,
+	StreamableHttpTransport,
 } from "@earendil-works/p4/v1/worker";
-import type { MachineProcessStarter } from "@earendil-works/p4/v1/worker/environments";
+import type { MachineFetcher, MachineProcessStarter } from "@earendil-works/p4/v1/worker/environments";
 import type { OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import type { McpStatus } from "./contract.ts";
-import type { FileServer } from "./file-config.ts";
+import type { FileToken } from "./file-auth.ts";
+import type { FileServer, FileTransport } from "./file-config.ts";
 import { FIRST_PAUSE_MS, followTools, type Listing, owned, pauseAfter } from "./mcp-session.ts";
 import { messages } from "./messages.ts";
 import { firstConnect, statusProblem } from "./own.ts";
 import { closedProblem, type McpErrors, problemOf } from "./problems.ts";
 
-/** Where a run gets what it needs at each attempt, read then: the open harness and the machine part's starter. */
+/**
+ * How a server by URL gets its tokens: before each request (`token`), and after a 401 with `token` (`""`: none sent)
+ * and the server's `challenge` (`unauthorized`); and whether a sign-in is kept for it (what its status then says).
+ */
+export type FileAuth = {
+	token(context: Context): Promise<FileToken>;
+	unauthorized(token: string, challenge: string, context: Context): Promise<FileToken>;
+	signedIn(): boolean;
+};
+
+/**
+ * Where a run gets what it needs at each attempt, read then: the open harness, the machine part's starter and fetcher,
+ * and, for a server by URL, its tokens.
+ */
 export type FileServerSources = {
 	readonly harness: () => OpenHarness | undefined;
 	readonly starter: () => MachineProcessStarter;
+	readonly fetcher: () => MachineFetcher;
+	readonly auth: FileAuth;
 };
 
 /** What a run tells its owner: its tools changed (a listing, none any more, or none coming), its status changed. */
@@ -77,6 +86,8 @@ export class FileServerRun {
 	readonly #firstSettled = Promise.withResolvers<void>();
 	/** The loop while it runs: its end, and how to end it. */
 	#running: { readonly cancel: (reason: unknown) => void; readonly done: Promise<void> } | undefined;
+	/** Ends the attempt under way: the loop starts the next at once. */
+	#attemptEnd: (() => void) | undefined;
 	/** Set by `stop`: a call waiting out a connect is refused. */
 	#stopped = false;
 
@@ -113,6 +124,8 @@ export class FileServerRun {
 		const running = this.#running;
 		if (running === undefined) return;
 		this.#stopped = true;
+		// Before any await: no call goes to the client from here on, though the attempt ends only after it.
+		this.#live = undefined;
 		running.cancel(new Error("mcp: the file server stopped"));
 		for (const waiter of [...this.#waiters]) waiter();
 		await running.done;
@@ -121,6 +134,11 @@ export class FileServerRun {
 			this.#listing = undefined;
 			this.#events.tools();
 		}
+	}
+
+	/** Ends the attempt under way and starts the next at once (a sign-in kept or dropped for the server). */
+	restart(): void {
+		this.#attemptEnd?.();
 	}
 
 	/** Resolves once the first attempt connected or failed (or the run stopped); rejects only when `context` ends. */
@@ -134,7 +152,7 @@ export class FileServerRun {
 	 */
 	async call(tool: string, args: Record<string, unknown>, context: Context): Promise<unknown> {
 		while (!this.#stopped && this.#status.kind === "connecting") await this.#nextStatus(context);
-		const client = this.#live;
+		const client = this.#stopped ? undefined : this.#live;
 		if (client === undefined) {
 			const details = this.#stopped ? "" : (statusProblem(this.#status)?.details ?? "");
 			throw invalid(
@@ -171,29 +189,36 @@ export class FileServerRun {
 		if (starting && !this.starting) this.#events.tools();
 	}
 
-	/** One attempt after another until `context` ends. */
+	/** One attempt after another until `context` ends, each ended early by `restart`. */
 	async #run(context: Context): Promise<void> {
 		let pause = FIRST_PAUSE_MS;
-		while (context.abortSignal?.aborted !== true) pause = await this.#attempt(pause, context);
+		while (context.abortSignal?.aborted !== true) {
+			const attempt = withCancel(context);
+			this.#attemptEnd = () => attempt.cancel(new Error("mcp: the file server starts over"));
+			try {
+				pause = await this.#attempt(pause, attempt.context);
+			} finally {
+				attempt.cancel();
+			}
+		}
 	}
 
 	/** One attempt, then the pause after it unless `context` ended: answers the pause after the next failure. */
 	async #attempt(pause: number, context: Context): Promise<number> {
 		this.#setStatus({ kind: "connecting", problem: statusProblem(this.#status) });
-		let transport: PipeTransport | undefined;
+		let transport: Opened | undefined;
 		let client: McpClient | undefined;
 		let connecting: Promise<unknown> = Promise.resolve();
 		let lasted = 0;
 		let failure: { readonly error: unknown } | undefined;
 		try {
 			const env = await this.#env(context);
-			transport = new PipeTransport({
-				open: (handlers) => this.#sources.starter().start(env, this.#program(handlers), context),
-				maxStderrBytes: STDERR_BYTES,
-			});
+			// Stopped or started over while the environment was found: no program starts for an attempt that ended.
+			context.abortSignal?.throwIfAborted();
+			transport = this.#open(this.server.transport, env, context);
 			const live = new McpClient(this.#clientOptions());
 			client = live;
-			connecting = owned(live.connect(transport));
+			connecting = owned(live.connect(transport.transport));
 			await awaitWithContext(connecting, context);
 			const since = performance.now();
 			try {
@@ -210,16 +235,52 @@ export class FileServerRun {
 			await connecting.catch(() => undefined);
 		}
 		if (context.abortSignal?.aborted === true) return FIRST_PAUSE_MS;
-		const stderr = transport?.stderr ?? "";
+		if (failure !== undefined && asksSignIn(failure.error)) {
+			const key = this.#sources.auth.signedIn() ? "signInAgainNeeded" : "signInNeeded";
+			this.#setStatus({
+				kind: "signIn",
+				problem: { message: messages.message(key), details: wordsOf(failure.error) },
+			});
+			// A sign-in kept or dropped for the server starts it over (`restart`); nothing else would help.
+			await untilAborted(context);
+			return FIRST_PAUSE_MS;
+		}
+		const stderr = transport?.stderr() ?? "";
 		this.#setStatus({
 			kind: "failed",
-			problem: failure === undefined ? closedProblem(stderr) : fileProblemOf(failure.error, stderr),
+			problem:
+				failure === undefined
+					? closedProblem(stderr)
+					: fileProblemOf(failure.error, this.server.transport.kind, stderr),
 		});
 		return pauseAfter(lasted, pause, context);
 	}
 
+	/** The client's transport to `transport` from `env`'s machine, with what a program wrote to its error output. */
+	#open(transport: FileTransport, env: ExecutionEnv, context: Context): Opened {
+		switch (transport.kind) {
+			case "stdio": {
+				const pipe = new PipeTransport({
+					open: (handlers) => this.#sources.starter().start(env, program(transport, handlers), context),
+					maxStderrBytes: STDERR_BYTES,
+				});
+				return { transport: pipe, stderr: () => pipe.stderr };
+			}
+			case "http": {
+				const http = new StreamableHttpTransport({
+					url: transport.url,
+					fetch: this.#sources.fetcher().fetch(env, context),
+					authProvider: authProviderOf(this.#sources.auth, context),
+				});
+				return { transport: http, stderr: NO_OUTPUT };
+			}
+		}
+	}
+
 	/** Takes a listing of `client`, connected: its tools, and calls may go to it. */
 	#listed(client: McpClient, listing: Listing): void {
+		// A listing answered after the stop: the run is out, its tools stay gone.
+		if (this.#stopped) return;
 		this.#listing = listing;
 		this.#live = client;
 		this.#events.tools();
@@ -227,27 +288,22 @@ export class FileServerRun {
 	}
 
 	/**
-	 * The environment the program starts in: the harness's at the location now, or at the server's `cwd` resolved there;
-	 * throws `NoMachine` where the machine gives none.
+	 * The environment the server is reached from: the harness's at the location now, or a program's at its `cwd` resolved
+	 * there; throws `NoMachine` where the machine gives none.
 	 */
 	async #env(context: Context): Promise<ExecutionEnv> {
 		const harness = this.#sources.harness();
 		const at = await harness?.env(this.#location, context);
 		if (harness === undefined || at === undefined) throw new NoMachine();
-		const cwd = this.server.cwd;
+		const { transport } = this.server;
+		const cwd = transport.kind === "stdio" ? transport.cwd : undefined;
 		if (cwd === undefined) return at;
 		const folder = await at.absolutePath(cwd, context);
 		if (!folder.ok) throw folder.error;
-		// A full path on the machine, as its environment resolved it (POSIX: a location's folder starts with `/`).
-		const there = await harness.env({ machine: this.#location.machine, folder: folder.value as FolderPath }, context);
+		// A full path on the machine, as its environment resolved it, in its system's spelling (`FolderPath`).
+		const there = await harness.env({ machine: this.#location.machine, folder: folder.value }, context);
 		if (there === undefined) throw new NoMachine();
 		return there;
-	}
-
-	/** The program as the starter takes it, its output to `handlers`. */
-	#program(handlers: { onStdout(bytes: Uint8Array): void; onStderr(bytes: Uint8Array): void }) {
-		const { command, args, env } = this.server;
-		return { argv: [command, ...args], env, onStdout: handlers.onStdout, onStderr: handlers.onStderr };
 	}
 
 	/** The client's options: Pi's name, and the file's timeout and protocol. */
@@ -281,8 +337,55 @@ const WORKER_ERRORS: McpErrors = {
 	McpTimeoutError,
 };
 
-/** The problem `error` is, for a program that wrote `stderr`. */
-function fileProblemOf(error: unknown, stderr: string): Problem {
+/** The problem `error` is, over a transport of `kind` whose program wrote `stderr` (`""`: none, or no program). */
+function fileProblemOf(error: unknown, kind: FileTransport["kind"], stderr: string): Problem {
 	if (error instanceof NoMachine) return { message: messages.message("noMachine"), details: "" };
-	return problemOf(error, "stdio", stderr, WORKER_ERRORS);
+	return problemOf(error, kind, stderr, WORKER_ERRORS);
+}
+
+/** A transport opened for one attempt, and what its program wrote to its error output so far (`""`: none). */
+type Opened = { readonly transport: PipeTransport | StreamableHttpTransport; readonly stderr: () => string };
+
+/** No program's error output. */
+const NO_OUTPUT = () => "";
+
+/** `transport`'s program as the starter takes it, its output to `handlers`. */
+function program(
+	{ command, args, env }: Extract<FileTransport, { kind: "stdio" }>,
+	handlers: { onStdout(bytes: Uint8Array): void; onStderr(bytes: Uint8Array): void },
+) {
+	return { argv: [command, ...args], env, onStdout: handlers.onStdout, onStderr: handlers.onStderr };
+}
+
+/**
+ * A server by URL's auth provider over `auth`, for one attempt (`context`): each request's token asked of the server,
+ * none while it answers that a person must sign in; after a 401 the server's answer, its refusal failing the request as
+ * a sign-in asked for.
+ */
+function authProviderOf(auth: FileAuth, context: Context): McpAuthProvider {
+	return {
+		// No refresh runs here: the server refreshes.
+		settled: async () => {},
+		token: async () => tokenOf(await auth.token(context)),
+		onUnauthorized: async ({ response, token }) => {
+			const challenge = response.headers.get("www-authenticate") ?? "";
+			const answer = await auth.unauthorized(token ?? "", challenge, context);
+			if (tokenOf(answer) === undefined) throw new McpOAuthAuthorizationRequiredError();
+		},
+	};
+}
+
+/** The token of `answer`, none when a person must sign in. */
+function tokenOf(answer: FileToken): string | undefined {
+	return answer.kind === "token" ? answer.token : undefined;
+}
+
+/** Whether `error` says the server asks for a sign-in: HTTP 401 without a token, or one no refresh renews. */
+function asksSignIn(error: unknown): boolean {
+	return error instanceof McpAuthRequiredError || error instanceof McpOAuthAuthorizationRequiredError;
+}
+
+/** `error`'s own words. */
+function wordsOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }

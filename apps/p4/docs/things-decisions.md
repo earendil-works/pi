@@ -863,7 +863,8 @@ problem and recommendation.
        workspace's id, so a card holds a live thing with `useThing(Kind, call.session, id)` without the tool repeating it
        in `details`; no conversation field (a card renders inside one conversation's transcript).
      - **`useThing` and `useWorkspace`** answer `{ kind: "loading" } | { kind: "denied" } | { kind: "ready", ref }`,
-       like the lists.
+       like the lists (since ERNDL-1789: `unavailable { why }` and `failed { error }` in place of `denied`, the lists
+       alike).
      - **Marking read from page code:** `useSessionRows`' ready answer carries `markRead(session, conversation,
        through, ctx)`, calling the held `SessionRows`' `markRead` with the rail's checks, so a third-party sidebar marks
        read as the coding rail does.
@@ -895,7 +896,7 @@ problem and recommendation.
        there is no `notHeld` answer.
      - **Agent author names:** `useNames().agent(session)` is the session's name for readers present in that session,
        else "an agent" (decision 96; was "an agent from another session"; `useAgentName(session)` since T1's polish,
-       item 178).
+       item 178; `useTargetNames` over the authors' sessions since ERNDL-1789).
      - **Reference items:** what no tutorial chapter teaches is marked *(reference)* in the doc's tables, nothing else
        changes.
      - **Still open, linked:** a remote machine's worker part ([ERNDL-731 pi-env and devices](https://linear.app/earendil/issue/ERNDL-731)),
@@ -1093,7 +1094,8 @@ problem and recommendation.
      request, in the transaction that writes what the check makes due (its last use at most once a minute, or its end:
      concurrent uses write once; first kept in memory by id: T1's polish dropped the mirror); the owner provider's route
      sits under `/_p4/sign-in/owner/`; an agent is named by `useAgentName(session)`, a plain hold of the session's
-     `Workspace` (first a page cache of holds behind `useNames().agent`); an admission builds its decision as it is,
+     `Workspace` (first a page cache of holds behind `useNames().agent`; since ERNDL-1789 by `useTargetNames` over the
+     authors' sessions, one hold for a view); an admission builds its decision as it is,
      with no cache per answer (Chord reads an equal decision as equal and rebuilds nothing; the cost, measured in
      performance.md, is a new decision per holder on a rare event such as a member's uninstall); main's list probes,
      `@open`, settings and `ticksVersion` are not carried; `Group.members` lists one row per source that put a person
@@ -1358,8 +1360,8 @@ problem and recommendation.
        interface's part. Everything else is an ordinary kind: its own store (its data, which its Settings view shows
        some or all of), views, part, Make and ticks. Rejected: a facade object over the kinds (a second admission and
        forwarding), and a strict split where kind ticks give only kind members (it forbade Edit including Use).
-     - **Holding through the interface** (`thingAs`; `useThingAs` on the page; the worker's holding) takes the kind
-       from an authority, selects the newest version the server binds that implements exactly the requested identity,
+     - **Holding through the interface** (`thingAs`; the worker's holding; the page's hook went with ERNDL-1789,
+       unused) takes the kind from an authority, selects the newest version the server binds that implements exactly the requested identity,
        and holds the real object at that version: no cast, no waiting on a mismatch, a `PluginError` naming the party
        to update (`not_on_this_host`, `uninstalled`, `interface_version`, `interface_mismatch`).
      - **Versioning is the kinds' own:** each interface step (`evolveInterface`) carries Chord `accepts` mappings for
@@ -1581,9 +1583,9 @@ builds it.
      - **One status rule for every sidebar:** `markOf(row)` (failed, then working, then unread, else idle; unread
        came before working until 2026-12-09, when a session told to sleep showed unread mid-run: a run under way now
        shows working, and the summary's `answeredAt` is the newest final answer, no step of a run) and
-       `<SessionMark row />`, page functions of the sessions plugin's web contract over any row's facts, summary and
-       marks (a Selection's row, or a level's child's presence); every row carries every mark its viewer has stored, so
-       drawing unread needs no filter. A session sets no "needs you" (no producer: approvals are a plugin's harness
+       `reasonOf(row)` (a failed row's reason), page functions of the sessions plugin's web contract over any row's facts,
+       summary and marks (a Selection's row, or a level's child's presence), drawn by `<SessionMark status reason? />`;
+       every row carries every mark its viewer has stored, so drawing unread needs no filter. A session sets no "needs you" (no producer: approvals are a plugin's harness
        part).
 195. DECIDED (Mario, 2026-12-02: "drop seeds", then "drop" for what only seeds used; the main session for Coding's fixed
      coding tools and subagents and for leaving the first-login ask and a project's start folder open; built with
@@ -1782,9 +1784,10 @@ builds it.
      destination replaces with another of its kind is not lost), who loses the workspace (named where the caller sees
      people), the group uses, and the stored choices naming a lost thing in its live sessions and the things linked
      there (a Defaults), counted by each plugin's own index (`ThingReferences`); archived sessions are left out of the
-     counts and the report says so. On the page, `MoveDialog`, one drop rule (`useMoveDrop`: a move that takes nothing
-     and no option is on for moves at once with an Undo), a drag helper (`useWorkspaceDrag`) and a kind's options
-     (`moveOption`, data with an `offer`, so the drop rule knows the default without rendering); a page that showed a
+     counts and the report says so. On the page, `MoveDialog` and a kind's options (`moveOption`, data with an
+     `offer`); the drop rule (`useMoveDrop`, a move at once with an Undo) and the drag helper (`useWorkspaceDrag`) it
+     added went with the page API's narrowing (ERNDL-1789: one recipe used them; a row's Move to opens the dialog); a
+     page that showed a
      target at a path follows its new path in place (`?app=` kept only while its root kind is on the new path or the app
      is global), Back too, for the document's life; cold links to an old path stay not available. The views a move
      reaches are only those at, above or below its old and new places, and a paged window it leaves with no row asks its
@@ -2182,7 +2185,9 @@ builds it.
        conversation for the 8 shown last by the plugin's page facet (no module-level map), estimated per row kind
        before that. Following the end only until the reader's own input scrolls away (the browser's anchoring as rows
        grow is not the reader's, and the list's own scroll ending, a pin's, doesn't end the reader's move: a wheel's
-       scroll may come after it); the end holds its room while the agent writes; content above keeps the first
+       scroll may come after it); the end holds its room while the agent writes (what measured rows gave back, never
+       an estimate's change: the rows above, never drawn, are estimated anew as the estimator learns; its height
+       written outside React, by the commit and the observer alone); content above keeps the first
        visible row in place (`overflow-anchor`, or by hand where the browser lacks it); a range change back to the one
        before keeps the last (no oscillation at an edge); earlier pages load within 3 viewports of the loaded start,
        or while following with less than a viewport above.
@@ -2205,7 +2210,7 @@ builds it.
        in its folder); starter things people may remove (a project without its own defaults has no folder).
      - **The first-login ask is the page's:** where a session is about to be made (the app's start, a project's screen,
        the new-session sheet) and no model reaches a new session there, a notice with Sign in (the add dialog over
-       `ModelProviderV1`). Rejected: work after Coding's make (a request nobody asked for; a login needs a sign-in no
+       `ModelProviderV2`). Rejected: work after Coding's make (a request nobody asked for; a login needs a sign-in no
        commit can do).
      - **An app holds what its persistent chrome shows, at its root, for the app's whole life:** the coding app's frame
        holds the rail's levels, their expansion and its Selection (on the app's own screen); the rail, sidebar or phone
@@ -2496,12 +2501,13 @@ builds it.
        tick's and `one`'s sources) stores the declared plugin name, taken from the kind's name (`pluginOfName`:
        everything before its last dot), never Chord's name of the plugin. Two brands: `PluginName` (declared:
        `plugin().name`, `pluginOfName`; stored sources, kind views, plugin titles) and `PluginPath` (Chord's: its
-       folder's path in its root; the Plugins tab, marks, reports; never stored). `pluginTitle` takes the declared name.
-     - **Diagnostics name a plugin as it declares itself:** a binding refusal (`thingAs`, `useThingAs`) and an
-       interface load report say which plugin to update by its declared name (`pluginOfName` of the kind or interface,
-       server and page alike); Chord's name of the folder appears only where it locates one (a load report's
-       parenthesis, the Plugins tab). The things store's index reaches admissions as the one contribution to
-       `AccessHandles` (server code is trusted: no mark tells it apart).
+       folder's path in its root; the Plugins tab, marks, reports; never stored). A plugin's title is its manifest's,
+       read by its declared name (`PluginInfo`; `pluginTitle` is gone).
+     - **Diagnostics name a plugin as it declares itself:** a binding refusal (`thingAs`; `useThingAs` on the page,
+       which went with ERNDL-1789) and an interface load report say which plugin to update by its declared name
+       (`pluginOfName` of the kind or interface, server and page alike); Chord's name of the folder appears only where
+       it locates one (a load report's parenthesis, the Plugins tab). The things store's index reaches admissions as the
+       one contribution to `AccessHandles` (server code is trusted: no mark tells it apart).
      - **Plugin order is Chord's** (Mario, 2026-12-06, withdrawing a declared-name order: the built-ins keep their
        order, third parties sort alike under both names): orders and picks across plugins (a registry's first
        contribution winning, the View menu's views, apps and home's first global app, a coding session's parts, move
@@ -2813,13 +2819,16 @@ builds it.
      **the Super Admin plugin is removed.** `plugins/admin`, its app token `AdminApp` (`/v1`), its tests and bench, and
      the page helpers only it used (`AccountTreeIcon`, `useLongPress`, `/v1/web`) go. Nothing in the UI led to it any
      more (no switcher entry, tile, Opens with or account menu item). The owner's Plugins page is the chrome's
-     `PluginsPage`, which the coding app hosts (`~plugins`) and the Plugins chip and Pi's Settings open. Kept as
+     `PluginsPage`, which the coding app hosts (`~plugins`) and the Plugins chip and Pi's Settings open (since the
+     chrome's own unlisted Plugins app, `pi.chrome.plugins`, ERNDL-1838). Kept as
      extension points for other apps: the layout plugin's pane grid (`PaneLayout`, `useStoredGrid`, the tree helpers,
-     `startPaneDrag`), `HostedView` and `ViewHostProvider`, `useWorkspaceDrag` and `useMoveDrop`, `appView`'s
+     `startPaneDrag`), `HostedView` and `ViewHostProvider`, `useWorkspaceDrag` and `useMoveDrop` (since gone, ERNDL-1789), `appView`'s
      `listed: false`, and the owner flag on Pi's owner row (the control plugin's admission). Stored data: none on the
      server (the plugin had no server facet or table); its grids in the browser (`useStoredGrid` records under its
      name) stay, evicted least recently used first when storage runs short; an install default naming its app is passed over (home draws
      the first listed app).
+     Note (ERNDL-1792): `useStoredGrid` is gone since; a host keeps its grids in a stored page slot of its own (page.md,
+     "State that outlives a component: page slots"), and the old `pi.layout.grids` records are ignored, lost once.
 
 ## Owners see and remove every person (ERNDL-1607, 2026-12-08)
 
@@ -3132,7 +3141,8 @@ builds it.
 254. DECIDED (the main session on Mario's behalf, ERNDL-1704): **`appView`'s `frame?: "own" | "app"`** replaces an
      app's three chrome flags: `"own"` the app draws the page's top bar and the account; `"app"` the app says whether
      the chrome shows, with `useChrome(visible)`. An own bar without the own account (only test apps used it) is gone.
-     `ChromeChoice` and `useChrome` are the chrome's (`/v1/web/chrome`, a named context).
+     `useChrome` is the chrome's (`/v1/web/chrome`); the context it reaches the frame through, `ChromeChoice`, the
+     chrome plugin's own (a named context, not exported; ERNDL-1789).
 255. DECIDED (the main session on Mario's behalf, ERNDL-1704): **the invite address is the base's:** `INVITE_PATH`,
      `/_p4/invite/` in `/v1` (beside `SIGN_OUT_PATH`), the page behind it served by the sign-in plugin, whose `invite`
      provider keeps only its title. Links made under the old address stop working (no redirect: links expire, and
@@ -3532,3 +3542,104 @@ builds it.
        `self.follow` source with its object, whatever marks its member. A caller's `Workspace` object follows it only
        while its own `activity` is followed, and nothing crosses a link unless a holder reads it.
      - Nothing stored changed: the same rows and columns; the contract and the local `workspace-line` (2) bump.
+
+## Things kept from files (ERNDL-1841, 2026-12-15)
+
+270. DECIDED (Mario, 2026-12-15, the configuration and policy design's answers "all as recommended", on [ERNDL-1841
+     Things kept from files](https://linear.app/earendil/issue/ERNDL-1841); target §4 "Kept things", §8, §14, §18):
+     **a thing a plugin keeps in step with a config file is a kept thing: a keyed thing marked with its keeper, layer
+     and file from its first commit.**
+     - **Problem:** a file (the Pi's `mcp.json`, the admin's) declares things: people and agents mustn't delete or move
+       them (the file would bring them back, or a delete would quietly drop an admin's server), but they share, rename
+       and sign in to them. `fixed` doesn't fit: it is never removed, also not by server code, and a file's entry goes.
+     - **Options:** `fixed` with a server-only exception; a new `kept` make option beside `fixed`; marking a live thing
+       kept later (`setKept`).
+     - **Taken:** `kept` (`KeptClaim`: keeper, layer, file and the file's generation), only on a server make in Pi with
+       a key and not fixed. Kept from birth, never marked later: a kept make whose id is a live thing nobody keeps (or
+       another keeper's, or one moved out of Pi) refuses (`keptOtherwise`), so a check of `kept` before a write can't
+       race a marking. It lives only in Pi; nobody moves it; people and agents never remove it (`keptStays`); server
+       code does (`Things.remove`'s `kept`, its keeper by convention: the store can't tell plugins' server code apart).
+       The words: a *keyed* thing is any thing made with a key (what "kept" meant before), a *kept* thing one kept from
+       a file.
+     - **Fenced writes:** every write a keeper decides from a state of its file commits only while that state's
+       generation is the file's current one (`staleConfig`): the make's first commit (and before `making`, after its
+       pending job's commit, so a stale state prepares nothing), the live step's layer write, the removal (one write in
+       Pi whose check finds the row still its keeper's from that file, a row gone meanwhile included, `keptChanged`).
+       A write queued before a newer state commits nothing.
+     - **The layer is display:** `keptLayer` is written in the first commit and then only by a kept make's live step
+       when it differs (unchanged writes nothing, no sequence). Authority is never judged by it (policy reads the
+       keeper's declarations).
+     - **Words per layer:** the lock line and `keptStays` have a text for each config layer, `organization` included,
+       though no keeper reads an organization's file yet: `KeptClaim`'s layer is `ConfigLayer` (all three), and the
+       texts are keyed by it, so every layer a claim can carry has its words.
+     - **Things named by key:** a config file names a keyed thing as `{ "thing": "<kind>:<key>" }`, a seeded one as
+       `{ "thing": "<kind>" }`, read once where it is applied (`namedThing`, `keyedThingId`); nothing is followed. Not
+       "reference": Chord's word for a held object.
+     - **Stored:** `pi.things.things` version 2 adds `keptBy` (`""`: nobody), `keptLayer`, `keptFile` and index
+       `by_keeper` (keeper, file, thing), no data step; `ThingsStore` 19, `Things` 8, the lists 3, `Locate` and its
+       source 5.
+
+## Device policy's restrictions in the things layer (ERNDL-1845, 2026-12-16)
+
+271. DECIDED (Mario, 2026-12-15, the configuration and policy work's open decisions taken as recommended, on [ERNDL-1845
+     Policy: restrictions](https://linear.app/earendil/issue/ERNDL-1845); target §4 "Device policy: a kind an admin may
+     restrict"): **an admin's `make`, `allow` and `deny` bind in the things layer; a blocked thing gives no answer.**
+     - **Problem:** every kind's `make` was its plugin's, every thing answered by its roles, server code held whatever
+       had a row, and a connection ran whatever its document said: an admin couldn't keep a Pi off an MCP server or a
+       model provider.
+     - **Options for a blocked thing:** (a) listed with no ticks, (b) hidden from lists, (c) no answer at all, a
+       manager's bare row with the reason and Delete. **Taken: (c)**: every reader that treats an answer as leave to act
+       (`Gives`, `answerOf`, a make's requirement, the agents' answers) gets nothing; `placedOf` still locates it.
+       `listedThingAnswer` differs from `thingAnswer` only for a kind no plugin registers (kept listed as unavailable).
+     - **Existing things blocked by `make`:** yes, for restrictable kinds. An interface's entry binds every kind
+       implementing it (a third party's kind can't escape it by declaring no `restrict`) when the interface's owner
+       lets policy restrict it (`thingInterface`'s `restrict`: model providers and machines, not key vaults); a seeded
+       kind is never restricted (This device implements the machines' interface and exists whatever the policy).
+     - **What a thing runs is a fact of its row, with a durable mark** (`runsState`, `runs`, `runsMark`): the owner marks
+       before it writes and settles from its committed value after; the thing is closed for everyone from the mark's
+       commit to the settle's. A second mark replaces a leftover one, so the row never reopens; a settle of an older
+       token is dropped. Older rows start unjudged and a pass through the kind's `recover` hook settles them.
+     - **Fail closed:** a restricting layer that can't be read with nothing held blocks every kind a restriction could
+       govern (restrictable, or of an interface policy may restrict: a key vault stays open); an entry that can't be
+       applied blocks its kind; no installed policy refuses `unavailable`.
+     - **Stored:** `pi.things.things` version 3 adds `runsState` (unjudged by default), `runs`, `runsMark` and indexes
+       `pending_runs` (state, kind, archived, thing) and `by_kind`, no data step; `ThingsStore` 20, `Things` 9, the
+       lists 4 (a row's `blocked`), `Locate` and its source 6, `ThingKindsView` 2 (`policies`), `ThingKinds` and
+       `KindHooks` 2.
+     - **Cost:** a row's judgement is memoized per row, snapshot and registration (a lock's part, two map reads, on
+       every call); a policy change re-judges the changed kinds' and things' rows by key, nothing else; an unchanged
+       kind keeps its merged policy's object across installs, so listeners compare slices by identity.
+
+## A seeded kind's values and locks from the config files (ERNDL-1844, 2026-12-16)
+
+272. DECIDED (Mario, 2026-12-15, the configuration and policy design's answers "all as recommended", on [ERNDL-1844
+     Policy: values and locks](https://linear.app/earendil/issue/ERNDL-1844); target §4 "Device policy: a seeded kind's
+     values and locks"): **a seeded kind's thing takes values from `pi.json`, pushed per field when the file's field
+     changes, and a layer may lock them: a check at every store write's commit, the seed gated until the store reads
+     the locked values.**
+     - **Problem:** seeded switches and defaults lived only in the store: a Nix user couldn't declare "bash off", an
+       admin couldn't fix the `mcp.json` switches off, and a project's Override here turned bash back on.
+     - **Pushed on change, per field** (not once, not per entry): a person's later change stands until that field
+       changes in the file. The record (`PolicyPushed`) keeps the file value last pushed, so a field is pushed again
+       only when the file's differs; a record names what was pushed (B pushed, file now A: pushed again). It is cleared
+       before `apply` (a crash in between pushes again: the one at-least-once window) and written on `apply`'s answer
+       alone, never read back. Fields no layer names any more lose their records at the install that drops them; no
+       generation is stored (the config reader counts per process), a removal boundary lives in memory.
+     - **A lock is a value check at the commit** (`checkLocks` in each value field's store write, server code's
+       included), binding only the seeded thing: a write leaving the field as it is or writing the locked value passes.
+       It holds the same while the lock is requested (`gates`) and in force (`locked`), so nothing divergent lands
+       between a push's read and its settle. Not a check in `apply` alone: any writer (a page, an agent, another
+       plugin's server code) goes through the store.
+     - **The locked value is the stored form, bound before the push** (coding tools store `["write", "bash"]` for the
+       file's `["bash", "write"]`): every locked field frozen from the request until the pusher binds its converted
+       value; verified by a read, never inferred from a record or an earlier state. A whole-switch lock (a kind whose
+       lock withholds ticks) freezes every field, also those the file doesn't set.
+     - **A lock that can't apply:** the Pi's own is released (the person's file, their problem to fix); device policy's
+       or the organization's holds the seed closed (failing open would break the admin's intent). The deadline (a
+       minute from the request, the client's wait) belongs to the request, not to a wait, so a hanging push can't keep
+       a gate.
+     - **While locked:** the seed comes down everywhere (no hide, no quiet place keeps it out), other things of the
+       kind give no answer, hiding the seed is refused, the withheld ticks (`lock.withholds`, declared and checked at
+       registration) leave every rung's set while in force; server code keeps every tick.
+     - **Stored:** `pi.things.policy-pushed` version 1 (new: an older store opens with it empty, so its first start
+       pushes every entry once); `ThingsStore` 23 (its pushers' members).

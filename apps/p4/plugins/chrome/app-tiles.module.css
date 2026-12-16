@@ -1,5 +1,13 @@
-/* The app tiles (app-tiles.tsx): the icon over the app's title, truncating with an ellipsis in a narrow tile. Elanor's
- * tokens only. */
+/* The app list (app-tiles.tsx): each row the icon, the app's title truncating with an ellipsis, then Launch at the
+ * row's end in the link's colour, so the row reads as the way into the app; at least a touch target high (page.md,
+ * "Phone and desktop"). Elanor's tokens only. */
+
+.tile {
+	flex-direction: row;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
 
 .icon {
 	color: var(--semantic-color-text-secondary);
@@ -8,8 +16,18 @@
 }
 
 .title {
+	flex: 1;
+	min-inline-size: 0;
 	font: var(--semantic-typography-ui-label);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.launch {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	color: var(--semantic-color-text-link);
+	font: var(--semantic-typography-ui-label);
 }

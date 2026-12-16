@@ -1,6 +1,6 @@
 // The Files pane's folder on a phone: one folder at a time as rows, in the pickers' look (`ChoiceRow`): "Upload here…"
 // first (the device's file picker), the uploads into this folder as cards, then its entries (a folder with its ›, a
-// link, a file), a tap opening each where it leads (`onOpen`: a folder a step, a file in the File pane), More while the
+// link, a file), a tap opening each where it leads (`onOpen`: a folder a step, a file in the File pane's pending tab), More while the
 // list goes on; loading, an empty folder and a failure (with Retry) as notes. The entries are the folder's
 // `FolderListing` (`useListings`), drawn by a part of their own that an upload's progress doesn't render.
 
@@ -9,11 +9,11 @@ import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	ChevronRightIcon,
-	ChoiceList,
 	ChoiceRow,
 	DescriptionIcon,
 	FolderIcon,
 	LinkIcon,
+	RowList,
 	UploadFileIcon,
 	useAction,
 	useMessages,
@@ -48,14 +48,14 @@ export function FilesRows({
 	const sending = uploads.uploads.filter((upload) => upload.folder === folder);
 	return (
 		<Stack align="stretch" data-files-rows="" gap="xxSmall">
-			<ChoiceList>
+			<RowList>
 				<ChoiceRow
 					data={{ "data-files-upload-here": folder }}
 					Icon={UploadFileIcon}
 					name={t("uploadHere")}
 					onChoose={() => onUpload(folder)}
 				/>
-			</ChoiceList>
+			</RowList>
 			{sending.length === 0 ? null : (
 				<Stack align="stretch" data-files-uploads="" gap="xxSmall">
 					{sending.map((upload) => {
@@ -89,7 +89,7 @@ const Entries = memo(function Entries({
 	const { t } = useMessages(messages);
 	const { path, view } = shown;
 	// The listing's calls, More and Retry: pending while out, a refusal shown.
-	const action = useAction();
+	const action = useAction(view.kind === "loading" ? undefined : view.calls);
 	const refusal =
 		action.error === undefined ? null : (
 			<Text className={styles.error} role="alert">
@@ -130,7 +130,7 @@ const Entries = memo(function Entries({
 			if (rows.length === 0) return <Text className={styles.faded}>{t("empty")}</Text>;
 			return (
 				<>
-					<ChoiceList>
+					<RowList>
 						{rows.map((entry) => (
 							<EntryRow entry={entry} key={entry.path} onOpen={onOpen} />
 						))}
@@ -143,7 +143,7 @@ const Entries = memo(function Entries({
 								onChoose={() => action.run((ctx) => calls.more({}, ctx))}
 							/>
 						) : null}
-					</ChoiceList>
+					</RowList>
 					{refusal}
 				</>
 			);

@@ -1449,6 +1449,42 @@ describe("views, counted", () => {
 		assert.equal(views.get("elsewhere")!.counts.evaluated, evaluated);
 	});
 
+	it("a folder holding others renamed rebuilds the views ordering by places over or under it, no other (page audit)", async (t) => {
+		const { world, write, put, tables } = await setUp(t);
+		await write((tx) => {
+			put.line(tx, ids.workspace("f0"), ids.workspace("p0"));
+			put.line(tx, ids.workspace("s0"), ids.workspace("f0"), { kind: Session.name });
+			put.line(tx, ids.workspace("s3"), ids.workspace("p3"), { kind: Session.name });
+		});
+		const views = new Map<string, View>();
+		const told = new Map<string, number>();
+		const open = (id: string, under: WorkspaceId) => {
+			const view = world.views.open(id, {
+				viewer: { kind: "person", person: ids.person("cy") },
+				rows: { kind: "kinds", kinds: [Session.name] },
+				under,
+				depth: "below",
+				sort: [{ by: "name", dir: "asc" }],
+				group: "where",
+			});
+			views.set(id, view);
+			told.set(id, 0);
+			view.observers.add(() => told.set(id, told.get(id)! + 1));
+		};
+		open("above", ids.workspace("coding"));
+		open("at", ids.workspace("f0"));
+		open("elsewhere", ids.workspace("p3"));
+		const evaluated = new Map([...views].map(([id, view]) => [id, view.counts.evaluated]));
+		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("p0") }, { name: "zz", sort: "zz" }));
+		// The views whose rows' place keys hold the renamed name are built again.
+		assert.ok(views.get("above")!.counts.evaluated > evaluated.get("above")!, "the view above is built again");
+		assert.deepEqual([...views.get("above")!.rows.map(keyOfRef)], ["s3", "s0"], "ordered by the new place name");
+		assert.ok(views.get("at")!.counts.evaluated > evaluated.get("at")!, "the view below is built again");
+		// One in a subtree the rename doesn't reach is neither told nor evaluated anything.
+		assert.equal(told.get("elsewhere"), 0, "the view in another subtree is told nothing");
+		assert.equal(views.get("elsewhere")!.counts.evaluated, evaluated.get("elsewhere"));
+	});
+
 	it("a World closed leaves no feed of its views on caches that outlive it: its views and itself collected", async (t) => {
 		const { fresh } = await setUp(t);
 		const worlds: WeakRef<object>[] = [];

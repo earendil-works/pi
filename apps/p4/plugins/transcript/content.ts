@@ -1,8 +1,6 @@
-// A message's content as rows draw it: its text (a string, or its text parts joined), its images (references), an
-// input's author, its mentions and what its sender said (without the sender block and the mentions' expansions), an
-// answer's text and thinking (a thought as plain lines below its run's line), an entry's time, and what the list's
-// estimate reads of a row (its text's length, its images' sizes).
+// A message's content as rows draw it, and what the list's estimate reads of a row.
 
+import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
 import {
 	type InputAuthor,
 	inputAuthor,
@@ -68,6 +66,12 @@ export function contentOf(entry: EntryRecord): Content | undefined {
  */
 export function entryTime(entry: EntryRecord): number {
 	return (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp ?? 0;
+}
+
+/** When an input entry was sent: its user message's time, `undefined` without one (a stored entry may lack it). */
+export function sentAtOf(entry: EntryRecord): EpochMs | undefined {
+	const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+	return timestamp === undefined ? undefined : epochOf(timestamp);
 }
 
 /** An answer's text and thinking (text parts and thinking parts, each joined by blank lines). */

@@ -1,12 +1,8 @@
-// The file servers' report on a session's worker (`file-status.ts`): an object of its own holds the session's
-// `McpFileReport` on the server for the worker's whole life (that hold is how the server knows the worker runs; a hold
-// the worker makes is no reference to the worker, so it never keeps it up) and sends it each place the file servers
-// keep (`FileServers.places`) with its servers' status and tools, and the nearest MCP files thing the agents hold (the
-// last of its slot in `HeldThings`, the one the part takes the switches from): `reading` as soon as the server answers
-// (a new worker's report is missing there), so a new worker shows as running, then anew at every change the servers
-// tell (a place opened, read or closed, a server's status or listing) and every change of what the agents hold, and
-// again whenever the server says its report is `missing` (lost to a reload of the plugin there). One report at a time:
-// changes made meanwhile send the newest status once more.
+// The file servers' report on a session's worker: it holds the session's `McpFileReport` and reports to it.
+// The hold lasts the worker's whole life: it is how the server knows the worker runs, and a hold the worker makes is no
+// reference to the worker, so it never keeps it up. It reports `reading` as soon as the server answers, so a new worker
+// shows as running, and again whenever the server says its report is `missing` (lost to a reload of the plugin there).
+// One report at a time: changes made meanwhile send the newest status once more.
 
 import {
 	type Context,
@@ -16,9 +12,11 @@ import {
 	reportError,
 	untilAborted,
 } from "@earendil-works/p4/v1";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { HeldThings, type Holding } from "@earendil-works/p4/v1/worker/harness";
-import type { FileServers, PlaceState as ServersPlaceState } from "./file-servers.ts";
+import type { FileServer } from "./file-config.ts";
+import { type FileServers, fileKey, type PlaceState as ServersPlaceState } from "./file-servers.ts";
 import { type FileStatus, McpFileReport, type PlaceStatus } from "./file-status.ts";
 import { type McpFilesId, McpFilesKind } from "./files-kind.ts";
 import { mcpPlugin } from "./plugin.ts";
@@ -98,10 +96,17 @@ function statusOf(files: FileServers, holding: Holding | undefined | null): File
 					name: run.server.name,
 					status: run.status,
 					tools: (run.listing?.tools ?? []).map(({ name, title, description }) => ({ name, title, description })),
+					http: httpOf(run.server, location),
 				})),
 			}),
 		),
 	};
+}
+
+/** A server by URL's address and key at `location`; `null` for a program. */
+function httpOf(server: FileServer, location: Location): PlaceStatus["servers"][number]["http"] {
+	const key = fileKey(server, location);
+	return server.transport.kind === "http" && key !== undefined ? { url: server.transport.url, key } : null;
 }
 
 /** A place's state as the contract carries it (a file's problem of the whole file has no server: `null`). */
@@ -113,5 +118,6 @@ function stateOf(state: ServersPlaceState): PlaceStatus["state"] {
 			...file,
 			problems: file.problems.map(({ server, reason }) => ({ server: server ?? null, reason })),
 		})),
+		replaced: state.replaced,
 	};
 }

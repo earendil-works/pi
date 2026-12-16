@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"name": "pi.subagents",
+	"title": "Subagents",
+	"description": "Subagents a session's agent starts, their cards in the transcript and switching to one.",
+	"icon": "smart_toy",
+	"requires": ["pi.sessions"]
+}

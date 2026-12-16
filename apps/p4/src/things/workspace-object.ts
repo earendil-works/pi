@@ -5,14 +5,15 @@
 // (`activity`, followed only while watched); one on a path to where they are present, not present here, is let in inert
 // (no tick: `info`, `children` toward their presence, nothing else; target §8, "Inert ancestors"), anyone else denied
 // (no existence oracle); each tick they hold grants its members (Move: `removeThing`, `moveThing`, `archiveWorkspace`,
-// `removeWorkspace`, `moveWorkspace`, `moveReport`; Rename: `setName`, `setOpensWith`, `renameThing`, `setView`; Hide:
-// `hideThing`, `setShowsThings`; Share: `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`,
-// `removeGroup`), and the internal tick `make` (`makeThing`, `makeWorkspace`) is granted while `makes` offers anything
-// (decision 173). Every change is one write of the things store; a role a person or an agent sets is by hand (source
-// `manual`, no one's to take back) and records who set it (`by`), the server's the things layer's; a make keeps who did
-// it (the person, the agent or the plugin) as history. What the design checks at the commit (a make's kind, a move's
-// two ends, an archive's Move, Share for a role) is checked in the write's own operation. An archived workspace is held
-// by nobody: its line is no workspace of the World's until restored (target §8).
+// `removeWorkspace`, `moveWorkspace`; Rename: `setName`, `setOpensWith`, `renameThing`, `setView`; Hide: `hideThing`,
+// `setShowsThings`; Share: `roles` (the plugin roles offered here, the World's value), `setRole`, `unsetRole`,
+// `setPrivate`, `invite`, `revokeInvite`, `makeGroup`, `removeGroup`), and the internal tick `make` (`makeThing`,
+// `makeWorkspace`) is granted while `makes` offers anything (decision 173). Every change is one write of the things
+// store; a role a person or an agent sets is by hand (source `manual`, no one's to take back) and records who set it
+// (`by`), the server's the things layer's; a make keeps who did it (the person, the agent or the plugin) as history.
+// What the design checks at the commit (a make's kind, a move's two ends, an archive's Move, Share for a role) is
+// checked in the write's own operation. An archived workspace is held by nobody: its line is no workspace of the
+// World's until restored (target §8).
 
 import {
 	type Admission,
@@ -20,6 +21,7 @@ import {
 	allow,
 	CallerKey,
 	type FacetHost,
+	type FollowAttachment,
 	INVITE_PATH,
 	NO_TIME,
 	nul,
@@ -34,14 +36,25 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { WorkspaceLine } from "./caches.ts";
-import { actorOfPrincipal, callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { AccessHandles, attachToWorld, Gives, heldIdOf, OnPath, PiWorkspace, ThingsStore } from "./contract.server.ts";
+import { actorOfPrincipal, callerOfKey, callerOfPrincipal, SERVER, sourceOfPrincipal } from "./callers.ts";
+import {
+	AccessHandles,
+	attachToWorld,
+	Gives,
+	heldIdOf,
+	OnPath,
+	PiWorkspace,
+	type PublicAddress,
+	PublicAddresses,
+	ThingsStore,
+} from "./contract.server.ts";
 import { NO_KIND } from "./contract.ts";
 import { LineInfo } from "./line-infos.ts";
 import { ChildRowOrder } from "./lists.ts";
 import type { Makes } from "./makes.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { OfferedRoles } from "./plugin-roles.ts";
 import { NO_VIEW } from "./tables.ts";
 import { Workspace, WorkspaceActivity, type WorkspaceInfo } from "./workspace.ts";
 import type { Ref } from "./world-view.ts";
@@ -64,11 +77,22 @@ const WorkspaceLineInfo = thingsPlugin.local("workspace-line", {
 });
 
 /**
+ * The plugin roles a workspace offers (`Workspace.roles`, `AccessRules.rolesAt`): the World's value for it, one object
+ * per workspace, shared by its Share holders, live as what is available there or the kinds change.
+ */
+const PlaceRoles = thingsPlugin.local("place-roles", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	members: { roles: OfferedRoles },
+});
+
+/**
  * The workspaces right below one as one caller sees them (`Workspace.children`): the World's children view of that
  * workspace and viewer, its rows the cached lines projected for the caller (present or inert).
  */
 const ChildRows = thingsPlugin.local("child-rows", {
-	version: 1,
+	// 2: a row's `leaf`.
+	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ChildRowOrder },
 });
@@ -91,6 +115,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 			const caller = callerOfPrincipal(principal);
 			const source = sourceOfPrincipal(principal);
 			const actor = actorOfPrincipal(principal);
+			const addresses = self.registry(PublicAddresses);
 			return {
 				// Inert (no `present` granted: Chord exposes no `makes` and no method), the line's id, name, kind and parent.
 				info: granted.has("present")
@@ -101,6 +126,8 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				makes: () => self.derive([own], ([answer]) => answer?.makes ?? NOTHING),
 				// Given by `present`, and followed: it runs, and crosses the link, only while a holder reads it.
 				activity: () => self.derive([lines.activity], ([facts]) => facts ?? NO_ACTIVITY),
+				// Given by `share`: built only for a Share holder.
+				roles: () => self.get(PlaceRoles, { workspace }).roles,
 				makeThing: async ({ kind, name, input }, ctx) => ({
 					thing: await store.make({ kind, workspace, name, input, by: actor, caller }, ctx),
 				}),
@@ -118,8 +145,6 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				},
 				moveWorkspace: ({ workspace: below, to }, ctx) =>
 					store.moveWorkspace({ parent: workspace, workspace: below, to, caller }, ctx),
-				moveReport: ({ workspace: below, to }, ctx) =>
-					store.moveReport({ parent: workspace, workspace: below, to, caller }, ctx),
 				setName: ({ name }, ctx) => store.renameWorkspace({ workspace, name, caller }, ctx),
 				setOpensWith: ({ opensWith }, ctx) => store.setOpensWith({ workspace, opensWith, caller }, ctx),
 				// Each checked at the write's turn: the tick here for the caller, then what the write needs (the thing living
@@ -162,20 +187,8 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 						},
 						ctx,
 					);
-					return { url: `${INVITE_PATH}#${made.link}`, invite: made.invite as InviteId };
+					return { url: inviteUrl(made.link, addresses.value), invite: made.invite as InviteId };
 				},
-				invitePreview: ({ target, role, group, agentsOn }, ctx) =>
-					store.invitePreview(
-						{
-							workspace,
-							...(target === undefined ? {} : { target: target.thing }),
-							role,
-							...(group === undefined ? {} : { group }),
-							...(agentsOn === undefined ? {} : { agentsOn }),
-							caller,
-						},
-						ctx,
-					),
 				revokeInvite: ({ invite, removePeople }, ctx) =>
 					store.revokeInvite({ workspace, invite, removePeople, caller }, ctx),
 				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, caller }, ctx),
@@ -184,6 +197,15 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 		},
 		{ admit: admitWorkspace },
 	);
+}
+
+/**
+ * Invite link `link`'s address: at the Pi's join address when a plugin names one (`PublicAddresses`), its token in the
+ * path (a link through a sign-in keeps a path and loses a fragment); else the base's invite address with the token after
+ * `#`, relative, which the page completes with its origin.
+ */
+function inviteUrl(link: string, addresses: PublicAddress | undefined): string {
+	return addresses === undefined ? `${INVITE_PATH}#${link}` : `${addresses.joinUrl}/${link}`;
 }
 
 /** Nothing to make: one value, so a caller with no Make keeps the same `makes`. */
@@ -265,6 +287,21 @@ function serveSources(host: FacetHost<P4Principal>): void {
 			activity: self.follow<WorkspaceActivity | null>((observer, ctx) =>
 				attachToWorld(handles, (handle) => handle.activity(workspace, observer, ctx), ctx),
 			) as Watchable<WorkspaceActivity | null>,
+		};
+	});
+	host.serve(PlaceRoles, ({ workspace }, self) => {
+		const handles = self.registry(AccessHandles);
+		// A store object that ended ends the attachment: the next store's handle attaches again.
+		self.retryOn(handles);
+		const source = { kind: "roles", workspace, asker: SERVER } as const;
+		return {
+			roles: self.follow<OfferedRoles>((observer, ctx) =>
+				attachToWorld(
+					handles,
+					async (handle) => (await handle.value(source, observer, ctx)) as FollowAttachment<OfferedRoles>,
+					ctx,
+				),
+			) as Watchable<OfferedRoles>,
 		};
 	});
 	host.serve(ChildRows, ({ workspace, callerKey: caller }, self) => {

@@ -1,15 +1,15 @@
-#!/usr/bin/env bash
-# Downloads a contents report (scripts/contents.sh) of the newest signed nightly before this run (ERNDL-1089): the
-# artifact <name> of the newest run of p4-mac-release.yml on main that succeeded, was started by the schedule or a
-# dispatch, started before this run (so never this run, and a re-run of an old run gets an older baseline, never a
-# newer build), and whose artifact has not expired. Prints that run's id; prints nothing when there is none (the first
-# report, or none kept in 90 days). A report is compared with one of its own kind: the build job's (`Pi-contents-build`,
-# the unsigned app) with the build job's, verify's (`Pi-contents`, the signed app) with verify's; signing alone adds the
-# app's code seal and the payload's MANIFEST.
+#!/bin/bash
+# Downloads a contents report (scripts/contents.sh) of the last signed build before this run, of any channel
+# (ERNDL-1089): the artifact <name> of the newest run of p4-mac-release.yml on main that succeeded, was started by the
+# schedule or a dispatch, started before this run (so never this run, and a re-run of an old run gets an older baseline,
+# never a newer build), and whose artifact has not expired. Prints that run's id; prints nothing when there is none (the
+# first report, or none kept in 90 days). A report is compared with one of its own kind: the build job's
+# (`Pi-contents-build`, the unsigned app) with the build job's, verify's (`Pi-contents`, the signed app) with verify's;
+# signing alone adds the app's code seal and the payload's MANIFEST.
 #
 # Each event is asked for on its own, every page read, with the API's own filters (branch, status, event, created), so
-# busy days of other runs never push a nightly out of reach; each run's event, branch, conclusion and start are checked
-# again here. A failed query fails the script.
+# busy days of other runs never push a signed build out of reach; each run's event, branch, conclusion and start are
+# checked again here. A failed query fails the script.
 #
 #   GH_TOKEN=<token with actions: read> ./scripts/previous-contents.sh <name> <folder>   (the folder must not exist)
 #

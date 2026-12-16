@@ -40,7 +40,7 @@ import WebKit
 			let page = WebPage(configuration: configuration)
 			let origin = try #require(URL(string: spelling))
 			bridge.outbox.page = page
-			bridge.origin = origin
+			bridge.outbox.origin = Origin(origin)
 			var heard: PageMessage?
 			bridge.onMessage = { heard = $0 }
 			for try await _ in page.load(simulatedRequest: URLRequest(url: origin), responseHTML: "<title>Pi</title>") {

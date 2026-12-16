@@ -1,7 +1,10 @@
-// The maker of the Radius plugin's names (target §2, "Names"): each is `pi.radius.<short>`.
-// A module of its own that imports nothing of the plugin's, so every file declaring a name imports it without a cycle.
+// Shared names for Radius: the plugin's `pi.radius.<short>` names (target §2) and its Pi sign-in provider.
+// This module imports no other Radius file, so code declaring or using these names can import it without a cycle.
 
 import { plugin } from "@earendil-works/p4/v1";
 
 /** The maker of the plugin's names. */
 export const radiusPlugin = plugin("pi.radius");
+
+/** The Radius shell's sign-in route name, also the default roster namespace and the provider on older sign-ins. */
+export const RADIUS_SIGN_IN_PROVIDER = "radius";
