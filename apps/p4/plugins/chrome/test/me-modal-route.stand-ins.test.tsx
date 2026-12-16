@@ -220,6 +220,15 @@ const texts = (selector: string) => [...document.querySelectorAll(selector)].map
 /** The name's field, once there. */
 const nameField = () => present("[data-me-name] input") as Promise<HTMLInputElement>;
 
+/**
+ * Tab from the name, the modal's last field, wraps to Profile through a focus guard. Wait for that move: otherwise
+ * it can take the focus back just as the next edit starts, sending another rename on blur.
+ */
+async function leaveName(page: PageStandIns): Promise<void> {
+	await page.user.tab();
+	await waitFor(() => assert.equal(document.activeElement?.getAttribute("data-me-section"), "profile"));
+}
+
 /** The section the modal route shows (`data-me-shown`), once one is. */
 const shown = () => document.querySelector<HTMLElement>("[data-me-shown]")?.dataset.meShown;
 
@@ -468,11 +477,11 @@ describe("the person's name in their own modal route", () => {
 		await page.user.clear(field);
 		await page.user.type(field, "  Anna Maria ");
 		assert.deepEqual(renames(), [], "nothing sent while typing");
-		await page.user.tab();
+		await leaveName(page);
 		await waitFor(() => assert.deepEqual(renames(), ["Anna Maria"], "sent as it was left, trimmed"));
 		await waitFor(() => assert.equal(field.value, "Anna Maria", "the name saved"));
 		await page.user.click(field);
-		await page.user.tab();
+		await leaveName(page);
 		assert.deepEqual(renames(), ["Anna Maria"], "left again unchanged: nothing more");
 	});
 
@@ -481,9 +490,9 @@ describe("the person's name in their own modal route", () => {
 		const field = await nameField();
 		await page.user.clear(field);
 		await page.user.type(field, "Anna");
-		await page.user.tab();
+		await leaveName(page);
 		await page.user.clear(field);
-		await page.user.tab();
+		await leaveName(page);
 		await waitFor(() => assert.equal(field.value, "Anna", "the name again"));
 		assert.deepEqual(renames(), [], "nothing sent");
 	});
@@ -496,7 +505,7 @@ describe("the person's name in their own modal route", () => {
 		const field = await nameField();
 		await page.user.clear(field);
 		await page.user.type(field, "Bo");
-		await page.user.tab();
+		await leaveName(page);
 		const row = field.closest("[data-me-name]")!;
 		await waitFor(() =>
 			assert.equal(row.querySelector("[data-error-line]")?.textContent, "That didn't work: That name is taken."),
@@ -504,7 +513,7 @@ describe("the person's name in their own modal route", () => {
 		assert.equal(field.value, "Bo", "what was typed kept");
 		assert.equal(field.getAttribute("aria-invalid"), "true");
 		await page.user.click(field);
-		await page.user.tab();
+		await leaveName(page);
 		assert.deepEqual(renames(), ["Bo"], "the refused name not sent again as it stands");
 		await page.user.type(field, "b");
 		await waitFor(() => assert.ok(row.querySelector("[data-error-line]") === null, "the refusal gone"));
