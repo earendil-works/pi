@@ -312,8 +312,7 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   registered sections in place of the fixtures' stand-ins: `coding/test/fixture-world.ts` runs it as a page plugin
   beside a copy of the built-ins, so it reads the model and fixtures by path as the built-ins import each other
   (testing.md's copies). To check a redesign against every state at both widths, with no Pi running:
-  `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… node --conditions=source --test --test-name-pattern="draws every state"
-  plugins/coding/test/rail-view.test.ts`.
+  `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… npm test -- plugins/coding/test/rail-view.test.ts` (in `apps/p4`).
 
 ### Searching messages from the rail
 
