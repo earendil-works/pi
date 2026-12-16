@@ -7,7 +7,7 @@
 // web set tells its failed builds once; the marks are followed through a watch; a base file
 // counts as changed only when its code did (a comment or a type alone is no change), and the marks show an apply's
 // comparison though Chord's list did not change (a code edit after a comment-only one, and back), the same marks not
-// published again.
+// published again; a scoped apply is judged as an apply.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { createPlugins, type Discovery } from "@earendil-works/chord/plugins";
+import { createPlugins, type Discovery, type RolloutStep } from "@earendil-works/chord/plugins";
 import type { PluginMarks } from "@earendil-works/p4/v1";
 import type { DiscoveryRows } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -173,6 +173,34 @@ describe("the observed plugins component", () => {
 				return observer.values.at(-1);
 			},
 			(rows) => rows !== undefined && shown(rows)[0]![1] === "Alpha",
+		);
+	});
+
+	it("judges a scoped apply as an apply: its discovery's rows published, only the plugin it took shipped", async () => {
+		await plugins.scripts("server", context);
+		const observer = recording<DiscoveryRows>();
+		await plugins.discoveryRows.attach(observer, context);
+		await pluginFolder("gamma", "server.ts");
+		await pluginFolder("delta", "server.ts");
+		const shipped: string[][] = [];
+		const step: RolloutStep = {
+			name: "server",
+			kinds: ["server"],
+			reload: async (built) => {
+				shipped.push(built.facets.map(({ plugin }) => plugin));
+				return { hosts: [] };
+			},
+		};
+		await plugins.applyOnly((name) => name === "gamma", [step], context);
+		await plugins.judged(context);
+		assert.deepEqual(shipped, [["gamma"]]);
+		assert.deepEqual(
+			observer.values.at(-1)?.plugins.map(({ plugin }) => plugin),
+			["alpha", "beta", "delta", "gamma"],
+		);
+		assert.deepEqual(
+			plugins.current("server")?.map(({ plugin }) => plugin.name),
+			["alpha", "gamma"],
 		);
 	});
 

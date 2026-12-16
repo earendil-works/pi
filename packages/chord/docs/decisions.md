@@ -5810,6 +5810,11 @@ Refines "References share one wire hold".
   discovered (no row, no path owner, no name holder). A `Built` is not replayed across a selection change (a stated rule
   for direct `build`/`rollout`/`reload` callers, no fence in `ship`: the rollout's accounting would still adopt what a
   fence skipped).
+  - **A scoped apply:** `applyOnly(which, steps, ctx)` builds and removes only the plugins whose Chord names `which`
+    takes, on `apply`'s queue with its verify and discovery: a switch rolls out the switched plugin alone, an update
+    one source's plugins, and every other edit stays pending. `which` is a predicate over names, not a list of
+    plugins: a pending removal (a stray) has only a name, and a source is a prefix. Its one limit is the lazy first
+    set: a kind used for the first time takes every chosen plugin of it, edits included (no earlier build to keep).
   - **Membership of made kinds:** a chosen plugin with a facet of a made kind whose current set lacks it is dirty. The
     case: `a` off, its removal shipped into the worker set and the worker step failed, so its records stayed; `a` on
     again and any discovery before the next apply (an install's): its record matched disk, so it was not dirty, no

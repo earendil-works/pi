@@ -4211,6 +4211,14 @@ Order: the server, then every running worker by the same rules, then the clients
     `Built` reflects the discovery it was made from: an app serializes its direct `build`, `rollout` and `reload` calls
     with its applies and never ships a `Built` after a later discovery excluded one of its plugins (it would bring it
     back until the next apply). Cost: the hook once per discovery, the split one pass.
+  - **A scoped apply** (ERNDL-1839): `applyOnly(which, steps, ctx)` is `apply` restricted to the Chord names `which`
+    takes (a switch's one name, a source's link name and the names below it): on `apply`'s queue, with its verify and
+    discovery (the hook asked again), it builds the taken plugins that are dirty, new or build otherwise now and
+    removes the taken names that still run and are no longer chosen or found (a stray, named only by what runs,
+    included); every other plugin keeps its marks for the next apply. Another root winning a taken name replaces it on
+    every host; not taken, the old code runs and the name stays dirty. The one limit: a kind's first set is made at its
+    first use (the first worker, or a scoped apply's step of a kind not used yet) from the latest discovery, every
+    chosen plugin of it, edits included: a kind with no set has no earlier build to keep.
   - A build is per plugin (a failed one keeps its old code); `rollout` runs the app's steps in order (server, workers,
     clients; decision "Slice 7b's open points" (3)). A reload control (a button, a CLI, an agent tool) is the app's. One
     base bundle per surface (host packages and the app runtime) is an app's startup optimization, the web's in slice

@@ -289,6 +289,21 @@ export class ObservedPlugins implements Plugins {
 		);
 	}
 
+	/** Chord's scoped apply (`apply` for the plugins `which` takes), its steps judged as `apply`'s. */
+	applyOnly(
+		which: (name: string) => boolean,
+		steps: readonly RolloutStep[],
+		context: Context,
+	): Promise<AppliedChanges> {
+		return this.#seenAfter(
+			this.#inner.applyOnly(
+				which,
+				steps.map((step) => this.#judgedStep(step)),
+				context,
+			),
+		);
+	}
+
 	/**
 	 * `step` judging its discovery first, and taking a kind's first set made in it as that kind's baseline (also when
 	 * its reload throws: Chord made the set before it). The rollout stops before any host reloads when the apply's

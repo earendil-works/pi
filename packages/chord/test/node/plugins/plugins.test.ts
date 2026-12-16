@@ -612,7 +612,7 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 		},
 	});
 
-	it("builds and rolls out one apply at a time: a call starts its build once the previous apply ended", async () => {
+	it("builds and rolls out one apply at a time: a call starts its verify and build once the previous apply ended", async () => {
 		const root = await tempRoot();
 		await itemPlugin(root, "a", "a1");
 		const { plugins } = await component(root);
@@ -620,14 +620,16 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 		const held = Promise.withResolvers<void>();
 		const first = plugins.apply([heldStep(began.resolve, held.promise)], context);
 		await began.promise;
-		const build = vi.spyOn(plugins, "build");
+		// Its turn starts with its verify, then its build.
+		const verify = vi.spyOn(PluginWatcher.prototype, "verify");
 		const second = plugins.apply([], context);
 		await new Promise((resolve) => setImmediate(resolve));
-		expect(build).not.toHaveBeenCalled();
+		expect(verify).not.toHaveBeenCalled();
 		held.resolve();
 		expect((await first).stopped).toBeUndefined();
 		expect((await second).stopped).toBeUndefined();
-		expect(build).toHaveBeenCalledTimes(1);
+		expect(verify).toHaveBeenCalledTimes(1);
+		verify.mockRestore();
 		plugins.close();
 	});
 
@@ -639,18 +641,20 @@ describe("apply (round 2 of the perf pass, ERNDL-1060)", () => {
 		const held = Promise.withResolvers<void>();
 		const first = plugins.apply([heldStep(began.resolve, held.promise)], context);
 		await began.promise;
-		const build = vi.spyOn(plugins, "build");
+		// Its turn starts with its verify, then its build.
+		const verify = vi.spyOn(PluginWatcher.prototype, "verify");
 		const controller = new AbortController();
 		const second = plugins.apply([], withAbortSignal(controller.signal, context));
 		controller.abort(new Error("the caller left"));
 		expect(await rejection(second)).toMatchObject({ message: "the caller left" });
 		const third = plugins.apply([], context);
 		await new Promise((resolve) => setImmediate(resolve));
-		expect(build).not.toHaveBeenCalled();
+		expect(verify).not.toHaveBeenCalled();
 		held.resolve();
 		await first;
 		expect((await third).stopped).toBeUndefined();
-		expect(build).toHaveBeenCalledTimes(1);
+		expect(verify).toHaveBeenCalledTimes(1);
+		verify.mockRestore();
 		plugins.close();
 	});
 });
@@ -5032,6 +5036,7 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		fails = true;
 		const { steps, shipped } = recordingSteps();
 		expect(await rejection(plugins.apply(steps, context))).toBe(failing);
+		expect(await rejection(plugins.applyOnly((name) => name === "a", steps, context))).toBe(failing);
 		expect(shipped).toEqual([]);
 		fails = false;
 		await plugins.apply(steps, context);
@@ -5191,7 +5196,7 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		plugins.close();
 	});
 
-	it("removes a running plugin excluded at an apply on every host and adds it back when it loads again", async () => {
+	it("removes a running plugin excluded at a scoped apply on every host and adds it back, another plugin's edit pending", async () => {
 		const root = await tempRoot();
 		await writePlugin(root, "a", {
 			"server.ts": serving("a", "a1"),
@@ -5214,16 +5219,22 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 			},
 		};
 		const steps = [plugins.step("server", onServer), plugins.step("worker", onWorker), web];
+		const onlyA = (name: string) => name === "a";
+		await itemPlugin(root, "b", "b2");
 		state.choices = off("a");
-		const removed = await plugins.apply(steps, context);
+		const removed = await plugins.applyOnly(onlyA, steps, context);
 		expect(removed.steps.slice(0, 2).map(({ hosts }) => reportOf(hosts).plugins.removed)).toEqual([["a"], ["a"]]);
 		expect(pages).toEqual([[]]);
-		expect((await marks(plugins)).dirty).toEqual([]);
+		expect((await marks(plugins)).dirty).toEqual(["b"]);
 		state.choices = new Map();
-		const added = await plugins.apply(steps, context);
+		const added = await plugins.applyOnly(onlyA, steps, context);
 		expect(added.steps.slice(0, 2).map(({ hosts }) => reportOf(hosts).plugins.added)).toEqual([["a"], ["a"]]);
 		expect(pages).toEqual([[], ["a"]]);
 		expect((await onServer.get(typeOf("a"), {}, context)).label.value).toBe("a1");
+		expect((await onWorker.get(typeOf("b"), {}, context)).label.value).toBe("b1");
+		expect((await marks(plugins)).dirty).toEqual(["b"]);
+		await plugins.apply(steps, context);
+		expect((await onWorker.get(typeOf("b"), {}, context)).label.value).toBe("b2");
 		expect((await marks(plugins)).dirty).toEqual([]);
 		await onServer.close(context);
 		await onWorker.close(context);
@@ -5375,10 +5386,10 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 				const installing = plugins.installDependencies("b", context);
 				await waitFor(() => expect(calls).toBe(2));
 				choice = on;
-				// The apply reads its marks and its baseline now; its discovery waits behind the install's.
-				const build = vi.spyOn(plugins, "build");
+				// The apply reads its marks and, at once, its baseline; its discovery waits behind the install's.
+				const marked = vi.spyOn(plugins, "state", "get");
 				const applied = plugins.apply([quietStep("server"), noHosts, quietStep("web")], context);
-				await waitFor(() => expect(build).toHaveBeenCalled());
+				await waitFor(() => expect(marked).toHaveBeenCalled());
 				pause.resolve();
 				await waitFor(() => expect(calls).toBe(3));
 				await installing;
@@ -5430,9 +5441,10 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 			const installing = plugins.installDependencies("b", context);
 			await waitFor(() => expect(calls).toBe(2));
 			await rename(join(save, "a"), join(own, "a"));
-			const build = vi.spyOn(plugins, "build");
+			// The apply reads its marks and, at once, its baseline.
+			const marked = vi.spyOn(plugins, "state", "get");
 			const applied = plugins.apply([quietStep("server"), noHosts, quietStep("web")], context);
-			await waitFor(() => expect(build).toHaveBeenCalled());
+			await waitFor(() => expect(marked).toHaveBeenCalled());
 			pause.resolve();
 			await waitFor(() => expect(calls).toBe(3));
 			await installing;
@@ -5551,5 +5563,147 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		} finally {
 			flipped.plugins.close();
 		}
+	});
+
+	/** A step of `kinds` with no host, whose builds' plugins are recorded in `shipped`. */
+	const recorded = (kinds: readonly string[], shipped: string[][] = []): RolloutStep => ({
+		name: kinds.join(),
+		kinds,
+		reload: async (built) => {
+			shipped.push([
+				...new Set(built.facets.map(({ plugin }) => plugin)),
+				...built.removed.map((name) => `-${name}`),
+			]);
+			return { hosts: [] };
+		},
+	});
+	it("keeps other edits, a new plugin and a deleted one pending at a scoped apply; the next apply ships them", async () => {
+		const root = await tempRoot();
+		for (const dir of ["a", "b", "d"]) await itemPlugin(root, dir, `${dir}1`);
+		const { plugins, state } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		await itemPlugin(root, "b", "b2");
+		await itemPlugin(root, "e", "e1");
+		rmSync(join(root, "d"), { recursive: true });
+		state.choices = off("a");
+		const shipped: string[][] = [];
+		await plugins.applyOnly((name) => name === "a", [recorded(["worker"], shipped)], context);
+		expect(shipped).toEqual([["-a"]]);
+		expect((await marks(plugins)).dirty).toEqual(["b", "d", "e"]);
+		await plugins.apply([recorded(["worker"], shipped)], context);
+		expect(shipped[1]!.sort()).toEqual(["-d", "b", "e"]);
+		expect(namesOf(plugins.current("worker"))).toEqual(["b", "e"]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("makes a kind's first set at a scoped apply's step from every chosen plugin of it, one added since included (the limit)", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "s", { "server.ts": "export default {};" });
+		const { plugins } = await selecting([root]);
+		await plugins.scripts("server", context);
+		await itemPlugin(root, "w", "w1");
+		await writeFiles(join(root, "s"), { "server.ts": "export default { edited: true };" });
+		const shipped: string[][] = [];
+		await plugins.applyOnly(
+			(name) => name === "s",
+			[recorded(["server"], shipped), recorded(["worker"], shipped)],
+			context,
+		);
+		expect(shipped).toEqual([["s"], ["s"]]);
+		expect(namesOf(plugins.current("worker"))).toEqual(["w"]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		await plugins.apply([recorded(["server"], shipped), recorded(["worker"], shipped)], context);
+		expect(shipped.slice(2)).toEqual([[], []]);
+		plugins.close();
+	});
+
+	it("removes at a scoped apply a removal whose delivery failed: no set holds it, it stays dirty until then", async () => {
+		const root = await tempRoot();
+		for (const dir of ["a", "b"]) await itemPlugin(root, dir, `${dir}1`);
+		const { plugins } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		rmSync(join(root, "a"), { recursive: true });
+		const onlyA = (name: string) => name === "a";
+		await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+		expect(namesOf(plugins.current("worker"))).toEqual(["b"]);
+		expect((await marks(plugins)).dirty).toEqual(["a"]);
+		const shipped: string[][] = [];
+		await plugins.applyOnly(onlyA, [recorded(["worker"], shipped)], context);
+		expect(shipped).toEqual([["-a"]]);
+		expect((await marks(plugins)).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("ships a plugin turned on again after its removal's delivery failed, a scoped apply of another between: by its own scoped apply or a full one", async () => {
+		for (const how of ["scoped", "full"] as const) {
+			const root = await tempRoot();
+			for (const dir of ["a", "b"]) await itemPlugin(root, dir, `${dir}1`);
+			const { plugins, state } = await selecting([root]);
+			await plugins.scripts("worker", context);
+			state.choices = off("a");
+			await plugins.applyOnly((name) => name === "a", [crashing(["worker"])], context);
+			expect(namesOf(plugins.current("worker"))).toEqual(["b"]);
+			state.choices = new Map();
+			await itemPlugin(root, "b", "b2");
+			await plugins.applyOnly((name) => name === "b", [recorded(["worker"])], context);
+			expect((await marks(plugins)).dirty).toEqual(["a"]);
+			const steps = [recorded(["worker"])];
+			if (how === "scoped") await plugins.applyOnly((name) => name === "a", steps, context);
+			else await plugins.apply(steps, context);
+			expect(namesOf(plugins.current("worker"))).toEqual(["a", "b"]);
+			expect(namesOf(await plugins.scripts("worker", context))).toEqual(["a", "b"]);
+			expect((await marks(plugins)).dirty).toEqual([]);
+			plugins.close();
+		}
+	});
+
+	it("replaces a name another root wins now only at a scoped apply taking it; until then the old code runs, dirty", async () => {
+		const first = await realpath(await tempRoot());
+		const second = await realpath(await tempRoot());
+		await itemPlugin(first, "x", "first");
+		await itemPlugin(second, "x", "second");
+		await itemPlugin(first, "y", "y1");
+		const { plugins } = await selecting([first, second]);
+		await plugins.scripts("worker", context);
+		rmSync(join(first, "x"), { recursive: true });
+		const dirOfX = () => plugins.current("worker")!.find(({ plugin }) => plugin.name === "x")!.plugin.dir;
+		await plugins.applyOnly((name) => name === "y", [recorded(["worker"])], context);
+		expect(dirOfX()).toBe(join(first, "x"));
+		expect((await marks(plugins)).dirty).toEqual(["x"]);
+		await plugins.applyOnly((name) => name === "x", [recorded(["worker"])], context);
+		expect(dirOfX()).toBe(join(second, "x"));
+		expect((await marks(plugins)).dirty).toEqual([]);
+		plugins.close();
+	});
+
+	it("queues a scoped apply with the applies: after the one in flight, before the next", async () => {
+		const root = await tempRoot();
+		for (const dir of ["a", "b"]) await itemPlugin(root, dir, `${dir}1`);
+		const { plugins } = await selecting([root]);
+		await plugins.scripts("worker", context);
+		const order: string[] = [];
+		const held = Promise.withResolvers<void>();
+		const holding = Promise.withResolvers<void>();
+		const step = (name: string, wait?: Promise<void>): RolloutStep => ({
+			name,
+			kinds: ["worker"],
+			reload: async () => {
+				order.push(`${name} start`);
+				holding.resolve();
+				await wait;
+				order.push(`${name} end`);
+				return { hosts: [] };
+			},
+		});
+		const first = plugins.apply([step("first", held.promise)], context);
+		await holding.promise;
+		const scoped = plugins.applyOnly((name) => name === "a", [step("scoped")], context);
+		const last = plugins.apply([step("last")], context);
+		await flushed();
+		held.resolve();
+		await Promise.all([first, scoped, last]);
+		expect(order).toEqual(["first start", "first end", "scoped start", "scoped end", "last start", "last end"]);
+		plugins.close();
 	});
 });

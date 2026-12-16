@@ -233,6 +233,19 @@ export interface Plugins {
 	 */
 	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges>;
 	/**
+	 * `apply`, for the plugins whose Chord names `which` takes (a switch: `(name) => name === "ssh"`; a source: its
+	 * link's name and the names below it): queued with `apply`, it verifies, discovers (`select` asked again), builds each
+	 * taken plugin that is dirty, new or builds otherwise now, and removes each taken name that still runs and is no
+	 * longer chosen or found. Other plugins are neither built nor removed: their marks stay for the next apply. The one
+	 * limit: a kind's first set, made at its first use (the first worker, or this apply's step of a kind not used yet),
+	 * takes every chosen plugin of it from the latest discovery, edits included.
+	 */
+	applyOnly(
+		which: (name: string) => boolean,
+		steps: readonly RolloutStep[],
+		context: Context,
+	): Promise<AppliedChanges>;
+	/**
 	 * Installs chosen plugin `name`'s dependencies at its package's install top (`installDependencies`): what every
 	 * plugin sharing that top installs from (an excluded one too) counts as installed as the discovery before it read it
 	 * (an edit made while it ran still asks again; a plugin found at another directory since keeps its own record). The
@@ -270,6 +283,9 @@ export interface Plugins {
 export function createPlugins(options: PluginsOptions, context: Context): Plugins {
 	return new PluginsComponent(options, context);
 }
+
+/** What `build` and `apply` take of the plugins: every one. */
+const EVERY_PLUGIN: (name: string) => boolean = () => true;
 
 class PluginsComponent implements Plugins {
 	readonly #options: PluginsOptions;
@@ -339,7 +355,15 @@ class PluginsComponent implements Plugins {
 		return this.#discovery;
 	}
 
-	async build(names: readonly string[], context: Context): Promise<Built> {
+	build(names: readonly string[], context: Context): Promise<Built> {
+		return this.#build(names, EVERY_PLUGIN, context);
+	}
+
+	/**
+	 * `build`, for the plugins whose names `which` takes: only they are built (named, new, read a gone plugin's file, or
+	 * building otherwise now) or named removed; the others keep their marks.
+	 */
+	async #build(names: readonly string[], which: (name: string) => boolean, context: Context): Promise<Built> {
 		// `before`: the chosen plugins as of the call (an apply's dirty marks were computed from them), taken before any
 		// discovery, a concurrent one's too, can replace them: a plugin another discovery found otherwise meanwhile still
 		// builds otherwise now.
@@ -353,7 +377,9 @@ class PluginsComponent implements Plugins {
 		const fresh = [...this.#current].filter(([kind]) => !made.has(kind));
 		const kept = new Set(now.map((plugin) => plugin.name));
 		// Removed: what the last discovery had, and what still runs (a removal an earlier rollout did not deliver).
-		const removed = [...new Set([...before.keys(), ...this.#watcher.running()])].filter((name) => !kept.has(name));
+		const removed = [...new Set([...before.keys(), ...this.#watcher.running()])].filter(
+			(name) => !kept.has(name) && which(name),
+		);
 		// What copied a file of a removed plugin builds again (marked at the discovery that found it gone, this one or an
 		// earlier one, until a build of it runs): else it keeps running code the app no longer has.
 		const readers = this.#watcher.readers();
@@ -361,6 +387,7 @@ class PluginsComponent implements Plugins {
 		// facet file came or went), another root wins it (its import rules are that root's), or the app made it required
 		// or not (a host's `load` reads the record).
 		const wanted = now.filter((plugin) => {
+			if (!which(plugin.name)) return false;
 			const previous = before.get(plugin.name);
 			return (
 				names.includes(plugin.name) ||
@@ -548,6 +575,19 @@ class PluginsComponent implements Plugins {
 	}
 
 	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges> {
+		return this.#apply(steps, EVERY_PLUGIN, context);
+	}
+
+	applyOnly(
+		which: (name: string) => boolean,
+		steps: readonly RolloutStep[],
+		context: Context,
+	): Promise<AppliedChanges> {
+		return this.#apply(steps, which, context);
+	}
+
+	/** `apply` for the plugins whose names `which` takes (`applyOnly`), on the one queue. */
+	#apply(steps: readonly RolloutStep[], which: (name: string) => boolean, context: Context): Promise<AppliedChanges> {
 		const previous = this.#applying;
 		const applied = awaitWithContext(previous, context)
 			// Aborted as its turn came (the wait resolved first): rejected as a wait is, nothing built.
@@ -558,7 +598,7 @@ class PluginsComponent implements Plugins {
 				const own = this.#own.context.abortSignal!;
 				const live = withAbortSignal(own, context);
 				await this.#watcher.verify(live);
-				const built = await this.build(this.state.value.dirty, live);
+				const built = await this.#build(this.state.value.dirty.filter(which), which, live);
 				own.throwIfAborted();
 				// A facet of this build that a newer build replaced meanwhile (a worker's first use) is not the latest: its
 				// cache entry is the newer one's, or gone with its plugin.

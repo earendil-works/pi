@@ -29,6 +29,7 @@ const restartNeeded = await plugins.changedBase(ctx); // after a verify: the bas
 //   select: async (found, ctx) => new Map([["ssh", { kind: "exclude", reason: "Turned off" }]])
 plugins.discovery                                     // { plugins (chosen), excluded, shadowed, problems, choices }
 const built = await plugins.build(plugins.state.value.dirty, ctx);
+await plugins.applyOnly((name) => name === "ssh", steps, ctx);   // only ssh built or removed; other edits stay pending
 await plugins.rollout([plugins.step("server", server), workers.step("workers")], built, ctx);   // the app's order
 ```
 
@@ -210,6 +211,12 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   own wait) or the component closed. A kind's first set made while a newer discovery is published is made again from
   that one. A `Built` reflects its discovery: an app serializes direct `build`, `rollout` and `reload` calls with its
   applies and never ships a `Built` after a later discovery excluded one of its plugins.
+  **`applyOnly(which, steps, ctx)`**: `apply` for the plugins whose Chord names `which` takes (a switch, a source's
+  link name and the names below it), on `apply`'s queue with its verify and discovery: it builds the taken plugins that
+  are dirty, new or build otherwise now and removes the taken names that still run and are no longer chosen or found
+  (a stray included); every other plugin keeps its marks for the next apply. The one limit: a kind's first set, made
+  at its first use (the first worker, or this apply's step of a kind not used yet), takes every chosen plugin of it from
+  the latest discovery, edits included.
   - `scripts(kind, ctx)`: the kind's complete current set, every chosen plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
@@ -336,7 +343,9 @@ running workers); the plugin model (slice 12): `49-plugin-api` (an app API with 
 the refusals; its `app/` is the API examples 50-52 build against), `50-plugin-imports` (relative within a root, a git
 dependency pinned to a commit, per-kind contract files, a required root), `51-single-file-plugin` and
 `52-test-plugin`; `102-plugin-layout.ts` (one file: the layouts, Chord's names of plugins, where dependencies come
-from and install, a `shared/` file copied and rebuilt). Authoring plugins: `docs/plugin-authoring.md`.
+from and install, a `shared/` file copied and rebuilt); `103-plugin-selection.ts` (the `select` hook: a plugin turned
+off, a required one failing `load`, `applyOnly` switching plugins while another's edit stays pending). Authoring
+plugins: `docs/plugin-authoring.md`.
 
 ## Inside the directory
 
