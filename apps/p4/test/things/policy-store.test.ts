@@ -4,7 +4,7 @@
 // keepers' declarations resolve per id to the strongest layer with what its value runs (a value its kind's schema
 // refuses lists nothing); the report counts each kind's restriction and says what came of each entry (by its escaped
 // pointer), and an allow or deny on a kind whose things run nothing is a problem told its owners; the report is built
-// again only when the compile or the kinds change.
+// again only when the compile or the kinds change. A workspace kind's facts go with its registration.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -18,7 +18,8 @@ import type { KindFacts } from "../../src/things/kind-facts.ts";
 import { policySlice, sameSlice } from "../../src/things/policy.ts";
 import { InstalledPolicy } from "../../src/things/policy-store.ts";
 import type { WorkspaceKindInfo } from "../../src/things/workspace.ts";
-import { Board } from "./kinds.ts";
+import { collected } from "../until.ts";
+import { Board, TestArea } from "./kinds.ts";
 import { KEEPER, PROVIDER, SERVER } from "./policies.ts";
 
 const PI = "pi-workspace" as WorkspaceId;
@@ -74,6 +75,7 @@ let policy: InstalledPolicy;
 
 /** No workspace kinds registered: one map, as a registry's value is until it changes. */
 const NO_WORKSPACE_KINDS: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>> = new Map();
+let workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
 
 beforeEach(() => {
 	kinds = new Map([
@@ -81,11 +83,12 @@ beforeEach(() => {
 		[PROVIDER.kind, registered(PROVIDER)],
 	]);
 	declarations = [];
+	workspaceKinds = NO_WORKSPACE_KINDS;
 	policy = new InstalledPolicy({
 		home: "/home/ana",
 		pi: () => PI,
 		kinds: () => kinds,
-		workspaceKinds: () => NO_WORKSPACE_KINDS,
+		workspaceKinds: () => workspaceKinds,
 		hooks: () => new Map([[SERVER.kind, SERVER_HOOKS]]),
 		declarations: () => declarations,
 		keeps: () => [],
@@ -249,5 +252,22 @@ describe("the report", () => {
 		policy.config({ ...unreadable, layers: { ...unreadable.layers, admin: { kind: "unreadable", problems: [] } } });
 		assert.deepEqual(policy.entries(), []);
 		assert.equal(policy.report?.layers[0]?.read, "unreadable");
+	});
+});
+
+describe("the workspace kinds' facts", () => {
+	it("go with their registration", async () => {
+		let info: WorkspaceKindInfo | undefined = { ...TestArea.info };
+		workspaceKinds = new Map([[info.name, { value: info, plugin: "test" }]]);
+		policy.config(state(1, { kinds: { [info.name]: { make: "none" } } }));
+		assert.ok(
+			policy.report?.kinds.some(({ name }) => name === info!.name),
+			"its facts read for the report",
+		);
+		const registered = new WeakRef(info);
+		info = undefined;
+		workspaceKinds = NO_WORKSPACE_KINDS;
+		policy.resolveAgain();
+		assert.equal(await collected([registered]), true, "the registration and its facts collected");
 	});
 });

@@ -3,7 +3,7 @@
 // committed value; a second mark replaces a leftover one (the row never reopens), a settle of an old token is dropped
 // and an unknown value leaves the row closed; a mark of a thing whose kind runs nothing, or of no live row, is
 // refused. `ThingBlocks` follows it all live, and a thing with no live row of the kind asked is `gone`. Only a change
-// of what judges a row routes it to be judged again (a rename routes nothing).
+// of what judges a row routes it to be judged again (a rename routes nothing). A line's judged row goes with it.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -24,9 +24,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { Gives, ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
+import type { ThingLine } from "../../src/things/caches.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../src/things/tables.ts";
+import { judgedOf as judgedRowOf } from "../../src/things/runs-facts.ts";
+import { NO_PARENT, SET } from "../../src/things/tables.ts";
 import { WORLD_REJUDGE_ROUTED } from "../../src/things/world.ts";
+import { collected } from "../until.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -137,7 +140,7 @@ describe("a mark and its settle", () => {
 		assert.notEqual(first.token, second.token);
 		// The leftover's late settle: dropped, the row stays closed.
 		await things.settleRuns({ thing, token: first.token, current: { kind: "known", runs: B } }, context);
-		assert.equal((await things.judgedRow({ thing }, context))?.runsState, 2);
+		assert.equal((await things.judgedRow({ thing }, context))?.runsState, 2, "an old token's settle is dropped");
 		await things.settleRuns(
 			{ thing, token: second.token, current: { kind: "unknown", why: "no document" } },
 			context,
@@ -198,5 +201,22 @@ describe("counted work", () => {
 		await things.settleRuns({ thing, token, current: { kind: "known", runs: A } }, context);
 		assert.equal(w.count(WORLD_REJUDGE_ROUTED) - before, 2, "so does its settle");
 		gives.release();
+	});
+});
+
+describe("the judged rows' memo", () => {
+	it("goes with its line", async () => {
+		// A cached line as the caches hold one; only the columns a judgement reads.
+		let line: ThingLine | undefined = {
+			thing: ids.thing("t1"),
+			runsState: SET,
+			runs: A,
+			keptBy: "",
+			keptFile: "",
+		} as Partial<ThingLine> as ThingLine;
+		const judged = new WeakRef(judgedRowOf(line));
+		assert.equal(judgedRowOf(line), judged.deref(), "one judged row per line");
+		line = undefined;
+		assert.equal(await collected([judged]), true, "the judged row collected with its line");
 	});
 });

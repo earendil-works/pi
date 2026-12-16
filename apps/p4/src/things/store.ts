@@ -138,7 +138,7 @@ import { ThingRestores } from "./restores.ts";
 import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
 import { RunsFacts } from "./runs-facts.ts";
-import { EVERY_KIND, NO_KIND, type PassOver, RunsPass } from "./runs-pass.ts";
+import { EVERY_KIND, NOTHING_ASKED, type PassOver, RunsPass } from "./runs-pass.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import {
@@ -723,7 +723,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		self.on(passAsked, (_asked, ctx) => {
 			const over = passOver;
-			passOver = NO_KIND;
+			passOver = NOTHING_ASKED;
 			return runsPass.run(over, ctx);
 		});
 		self.onLive(async (ctx) => {

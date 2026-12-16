@@ -41,7 +41,8 @@ import {
 import { Gives, ServerRuntime, ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { PolicySnapshots, ThingsStore } from "../../src/things/contract.server.ts";
-import { ShareList } from "../../src/things/lists.ts";
+import { NO_KIND } from "../../src/things/contract.ts";
+import { ShareList, ThingsList } from "../../src/things/lists.ts";
 import { MovePreview } from "../../src/things/moves.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import type { PolicyReport } from "../../src/things/policy-report.ts";
@@ -287,6 +288,47 @@ describe("a registration change", () => {
 		assert.equal(fresh.judged.value.block?.reason, "unregistered");
 		blocks.release();
 		fresh.release();
+	});
+
+	it("an uninstalled kind's thing stays listed, unavailable, while its answer and ThingBlocks withhold it", async () => {
+		await policy({ [Server.name]: { allow: [{ url: A.url }] } });
+		await until(
+			store.policyReport,
+			(r) => r?.kinds.some((k) => k.name === Server.name) === true,
+			within("allow", context),
+		);
+		const thing = await server();
+		const owner = await store.machineOwner({}, context);
+		const blocks = await w.host.get(ThingBlocks, { thing, kind: Server.name }, context);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: owner.person }) },
+			context,
+		);
+		await w.host.root(
+			async (ctx) => {
+				const list = await ctx.get(ThingsList, { workspace: pi, kind: NO_KIND, from: "" });
+				(await list.list.watch(ctx)).start(async () => {});
+				const rowOf = (rows: typeof list.list.value) => rows.rows.find((row) => row.thing === thing);
+				await until(list.list, (rows) => rowOf(rows)?.available === true, within("listed, available", ctx));
+				await w.reload(
+					SERVER.name,
+					context,
+					defineFacet(() => {}),
+				);
+				await until(blocks.judged, (j) => j.block?.reason === "unregistered", within("unregistered", ctx));
+				await until(gives.answers, (a) => a[thing] === undefined, within("no answer while unregistered", ctx));
+				await until(
+					list.list,
+					(rows) => rowOf(rows)?.available === false,
+					within("still listed, unavailable, while unregistered", ctx),
+				);
+			},
+			context,
+			{ principal: { kind: "person", person: owner.person, name: "Ann" } },
+		);
+		blocks.release();
+		gives.release();
 	});
 
 	it("a kind reloaded to take an installed restriction while another seeds is blocked at once, to server code too", async () => {

@@ -37,7 +37,7 @@ export type PassOver = { readonly kind: "all" } | { readonly kind: "kinds"; read
 export const EVERY_KIND: PassOver = { kind: "all" };
 
 /** No kind asked for (yet). */
-export const NO_KIND: PassOver = { kind: "kinds", kinds: new Set() };
+export const NOTHING_ASKED: PassOver = { kind: "kinds", kinds: new Set() };
 
 /** What the pass reads: the store's tables and a transaction on them, the registries now. */
 export type RunsPassSources = {
