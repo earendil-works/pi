@@ -2,7 +2,6 @@
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
-import { serveBlocks } from "./blocks.ts";
 import { RunningCalls, ThingCalls } from "./calls.ts";
 import {
 	AccessHandles,
@@ -33,6 +32,7 @@ import { servePerson } from "./person-object.ts";
 import { stepsByContributor } from "./persons-removed.ts";
 import { pluginGroupManager } from "./plugin-groups.ts";
 import { servePluginInfo } from "./plugin-info-object.ts";
+import { servePolicy } from "./policy-serve.ts";
 import { RestoreGate, ThingRestores } from "./restores.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
@@ -136,7 +136,7 @@ export default defineFacet((host) => {
 	serveThingRecords(host);
 	serveInterfaceReports(host);
 	serveGives(host);
-	serveBlocks(host);
+	servePolicy(host);
 	serveLists(host);
 	serveMovePreview(host);
 	serveSelectionList(host);

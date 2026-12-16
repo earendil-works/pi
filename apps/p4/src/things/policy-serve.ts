@@ -24,7 +24,7 @@ export function policySnapshot(self: Pick<Self<P4Principal>, "registry">): Nativ
 }
 
 /** Serves the policy's registries, `ThingBlocks` and `PolicyReportView` on `host`. */
-export function serveBlocks(host: FacetHost<P4Principal>): void {
+export function servePolicy(host: FacetHost<P4Principal>): void {
 	host.serve(PolicySnapshots, { compose: ([first]) => first?.value });
 	host.serve(KeptDeclarations, { compose: (table) => table.flatMap(({ value }) => value) });
 	host.serve(LockedKeeps, { compose: (table) => table.map(({ value }) => value) });

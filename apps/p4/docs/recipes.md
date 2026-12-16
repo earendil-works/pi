@@ -527,6 +527,43 @@ Test: `rc-team/test/server.test.ts`, "the message of the day".
 See: target [§3](target-api.md#3-things-definething),
 [§8](target-api.md#things-a-workspace-is-made-with) (its last paragraph).
 
+### I want my kind to be restrictable by an admin
+
+Device policy (`/etc/pi/pi.json`'s `kinds`) binds a kind only when its server says it may. For `make` alone (no more
+of these made, the existing ones blocked):
+
+```ts
+thingServer(host, ModelProviderKind, { policy: { restrict: {} }, implement: ... });
+```
+
+For a kind whose things connect somewhere, `allow` and `deny` judge what each thing runs. The kind gives a `prepared`
+value (its input placed once, after the caller's permission), what that value runs, and how to settle a thing whose
+row an older version or a crash left unjudged:
+
+```ts
+thingServer(host, ServerKind, {
+  policy: { restrict: { runs: {
+    prepared: ServerPrepared,                                   // checked when a keeper hands one in
+    prepare: async ({ url }, { workspace, by }, ctx) => ({ url }),
+    runsOf: ({ url }) => ({ kind: "url", url }),                 // pure
+    recover: (thing, ctx) => store.recover(thing, ctx),         // mark, read the document, settle
+  } } },
+  making: async ({ prepared }) => ...,                          // gets the prepared value
+  implement: ...,
+});
+```
+
+- A change of what a thing runs after its make goes through one write: `Things.markRuns`, the document's write with
+  `writeBlock` in its `tx.check`, then `Things.settleRuns` with what committed (target §4, "What a thing runs").
+- A blocked thing gives no answer anywhere, server code included: nothing to check in its methods. A connection kept
+  open holds `ThingBlocks { thing, kind }` and runs an attempt only while `runBlock(judged, captured)` admits it.
+- Seeded kinds and workspace kinds can't be restricted; an entry naming one is reported, never applied.
+
+Test: `test/things/policy-answers.test.ts` (a blocked thing, a registration change, what follows a judgement),
+`test/things/runs-facts.test.ts` (the mark and the settle).
+
+See: target [§4](target-api.md), "Device policy: a kind an admin may restrict".
+
 ### I want to tell holders something happened: events
 
 An event is a fire-and-forget member: nothing is stored, a holder not listening misses it. Every caller's object hands

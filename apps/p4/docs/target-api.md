@@ -895,12 +895,13 @@ thingServer(host, McpServerKind, {
   in none). A make refusal changing asks only each workspace's own offer and the role places asking for that kind.
 - **The snapshot.** `policySnapshot(self)` (a factory's) is the installed policy, read synchronously anywhere, a
   transaction's check included; `policyNow(handle)` refuses `unavailable` while the things store isn't open. A
-  listener follows `PolicySnapshots` and compares `policySlice(now, facts)` with `sameSlice`.
+  listener follows that handle (`self.on(handle, …)`) and compares `policySlice(now, facts)` with `sameSlice`.
 - **Kept on by a lock.** A thing a locked switch keeps (`LockedKeeps`: Radius's MCP server while its `tools` switch is
-  locked on) refuses its removal for everyone, and a caller's removal or archive of a workspace holding it.
+  locked on) refuses its removal for everyone, and a caller's removal or archive of a workspace holding it (archived
+  there already too).
 - **What people see.** A kind the policy refuses to make is off "+ New" with the reason (`ThingKindsView.policies`);
   owners read the restrictions and every problem in `PolicyReportView`, and `p4 config` in `pi.json`'s report. A
-  manager's list shows a blocked thing as a bare row with the reason and Delete (ERNDL-1845, planned).
+  manager's list shows a blocked thing as a bare row with the reason and Delete; its Settings face says the reason.
 
 ### Device policy: a seeded kind's values and locks
 

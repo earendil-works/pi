@@ -219,7 +219,6 @@ export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/sta
 export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";
 export type { StartCheck } from "../../start-check.ts";
 export type { Block } from "../../things/block.ts";
-export { policySnapshot } from "../../things/blocks.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
 export {
 	abortWhenLost,
@@ -302,6 +301,7 @@ export {
 	writeBlock,
 } from "../../things/policy.ts";
 export { sameRuns, type ThingRuns } from "../../things/policy-compile.ts";
+export { policySnapshot } from "../../things/policy-serve.ts";
 export type { Requirement } from "../../things/requires.ts";
 export { serveSelections } from "../../things/selection-list.ts";
 export { type InterfaceHolder, thingAs } from "../../things/thing-as.ts";
