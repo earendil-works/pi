@@ -59,7 +59,9 @@
 }
 
 /* A hit's title and excerpt already limit their own lines. Let the rail link's only label fit both. */
-.match > :only-child {
+/* Elanor's two-line clamp clips one-line names in WebKit. Drop the .link selector once its label lets children fit. */
+.match > :only-child,
+.line .link > :has(> .name) {
 	-webkit-line-clamp: unset;
 	line-clamp: none;
 }
