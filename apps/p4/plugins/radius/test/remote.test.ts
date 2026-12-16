@@ -11,20 +11,27 @@ import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { ServerCommands, Things } from "@earendil-works/p4/v1/server";
 import { person, within } from "@earendil-works/p4/v1/testing";
 import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
-import { SHELL } from "./fake-relay.ts";
-import { type RemoteWorld, remoteWorld, serverOf } from "./remote-world.ts";
+import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
+import { RADIUS_BUILT_INS } from "./radius-world.ts";
+import { managing, type RemoteWorld, remoteWorld, serverOf } from "./remote-world.ts";
 
+const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
 let w: RemoteWorld;
 
-beforeEach(async () => {
-	w = await remoteWorld();
-});
-
-afterEach(() => w?.close());
+/** A fresh Pi for each case: its switch, registration and sign-in are the case's own. */
+function eachCase(): void {
+	beforeEach(async () => {
+		w = await remoteWorld({ leaveOut });
+	});
+	afterEach(() => w?.close());
+}
 
 describe("the registration's switch", () => {
+	eachCase();
+
 	it("is off until an owner turns it on; then the Pi connects as a v5 host with its name, the bridge and replace=1", async () => {
 		assert.equal(await w.managing(async (account) => account.remote.value), false, "the switch reads off at first");
 		assert.deepEqual(await w.statusUntil(() => true, "the status"), { status: "off" });
@@ -68,7 +75,10 @@ describe("the registration's switch", () => {
 });
 
 describe("the registration", () => {
-	it("keeps one server id across reconnects and a restart, and makes a new one for another account", async () => {
+	eachCase();
+
+	// Both drop the real socket: the next connect waits out RETRY_MIN_MS (1 s).
+	it("keeps one server id across reconnects and a restart, and makes a new one for another account (slow)", async () => {
 		await w.online();
 		const first = serverOf((await w.relay.attempt(0)).url);
 		w.relay.drop();
@@ -89,7 +99,7 @@ describe("the registration", () => {
 		assert.match(serverOf(other!.url), /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 	});
 
-	it("connects with a fresh bearer each time", async () => {
+	it("connects with a fresh bearer each time (slow)", async () => {
 		// A login whose access token is stale half a second after it came: each connect refreshes it.
 		await (await w.t.host.registry(ServerCommands, context)).value.get("radius-logout")?.run(context);
 		w.relay.oauth.expiresIn = 1;
@@ -104,28 +114,37 @@ describe("the registration", () => {
 	});
 });
 
-/** A case whose work is builds (a copy of the built-ins, an apply): about 20 s alone, past 120 s under the suite's load. */
-const BUILDS = { timeout: 600_000 };
-
 describe("a reload of the Radius plugin", () => {
-	it("connects again as the same server, the old link closed", BUILDS, async () => {
-		const e = await kindE2E(["radius"], context);
+	let relay: FakeRelay;
+
+	beforeEach(async () => {
+		relay = await startRelay();
+		process.env.P4_RADIUS_GATEWAY = relay.gateway;
+		process.env.P4_RADIUS_SHELL = SHELL;
+	});
+
+	afterEach(async () => {
+		await relay?.close();
+		delete process.env.P4_RADIUS_GATEWAY;
+		delete process.env.P4_RADIUS_SHELL;
+	});
+
+	it("connects again as the same server, the old link closed", async () => {
+		const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
 		try {
 			await signInRadius(e.t.host, context);
-			await w.managing((account, ctx) => account.setRemote({ on: true }, ctx), undefined, e.t);
-			const first = await w.relay.attempt(0);
-			await w.relay.connected();
-			const closed = w.relay.hostClosed();
+			await managing(e.t, (account, ctx) => account.setRemote({ on: true }, ctx));
+			const first = await relay.attempt(0);
+			await relay.connected();
+			const closed = relay.hostClosed();
 			const reloaded = await e.reload("radius");
 			assert.equal(reloaded.stopped, undefined, "the reload applied");
 			await closed;
-			const next = await w.relay.attempt(1);
+			const next = await relay.attempt(1);
 			assert.equal(serverOf(next.url), serverOf(first.url));
-			await w.relay.connected();
-			await w.managing(
-				(account, ctx) => until(account.remoteStatus, (now) => now.status === "online", within("online", ctx)),
-				undefined,
-				e.t,
+			await relay.connected();
+			await managing(e.t, (account, ctx) =>
+				until(account.remoteStatus, (now) => now.status === "online", within("online", ctx)),
 			);
 			assert.deepEqual(e.t.errors, []);
 		} finally {

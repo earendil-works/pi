@@ -19,7 +19,13 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
-import { owner as machineOwner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import {
+	owner as machineOwner,
+	type TestServer,
+	type TestServerOptions,
+	testServer,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import { signInRadius } from "../../../test/radius-stand-in.ts";
 import type { RadiusAccessValue } from "../contract.server.ts";
 import { RadiusAccount, type RemoteStatus } from "../contract.ts";
@@ -91,12 +97,8 @@ export type RemoteWorld = {
 	/** The initial sign-in, so a case can count bearer lookups. */
 	readonly access: RadiusAccessValue;
 	t: TestServer;
-	/** Runs `fn` with the Radius thing of `server` (the world's) held as `principal` (its owner by default). */
-	managing<T>(
-		fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>,
-		principal?: P4Principal,
-		server?: TestServer,
-	): Promise<T>;
+	/** Runs `fn` with the world's Radius thing held as `principal` (its owner by default). */
+	managing<T>(fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>, principal?: P4Principal): Promise<T>;
 	/** Turns remote access on or off as the owner. */
 	setRemote(on: boolean): Promise<null>;
 	/** Waits until the Radius thing's remote status passes `done`; the status then. */
@@ -108,7 +110,7 @@ export type RemoteWorld = {
 };
 
 /** Starts the relay and a server connected to it, the registration off. */
-export async function remoteWorld(): Promise<RemoteWorld> {
+export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut"> = {}): Promise<RemoteWorld> {
 	const relay = await startRelay();
 	process.env.P4_RADIUS_GATEWAY = relay.gateway;
 	process.env.P4_RADIUS_SHELL = SHELL;
@@ -117,29 +119,12 @@ export async function remoteWorld(): Promise<RemoteWorld> {
 	await mkdir(echo);
 	await writeFile(join(echo, "package.json"), JSON.stringify({ name: "relay-echo", private: true, type: "module" }));
 	await writeFile(join(echo, "server.ts"), ECHO_PLUGIN);
-	const t = await testServer({ plugins: [PROBE, echo] }, context);
+	const t = await testServer({ ...options, plugins: [PROBE, echo] }, context);
 	const world: RemoteWorld = {
 		relay,
 		access: await signInRadius(t.host, context),
 		t,
-		managing: async (fn, principal, server = world.t) => {
-			const as = principal ?? (await machineOwner(server, context));
-			return server.host.root(
-				async (ctx) => {
-					const pi = await (await ctx.get(Things, {})).pi({}, ctx);
-					const thing: ThingId = await until(
-						(await ctx.get(OneThing, { kind: RadiusAccount.name })).thing,
-						(id) => id !== "",
-						within("the Radius thing", ctx),
-					);
-					const managed = withTicks(await ctx.get(RadiusAccount.contract, { workspace: pi, thing }), "manage");
-					if (managed === undefined) throw new Error("test: no Manage on the Radius thing");
-					return fn(managed, ctx);
-				},
-				context,
-				{ principal: as },
-			);
-		},
+		managing: (fn, principal) => managing(world.t, fn, principal),
 		setRemote: (on) => world.managing((account, ctx) => account.setRemote({ on }, ctx)),
 		statusUntil: (done, what) =>
 			world.managing((account, ctx) => until(account.remoteStatus, done, within(what, ctx))),
@@ -163,6 +148,30 @@ export async function remoteWorld(): Promise<RemoteWorld> {
 		},
 	};
 	return world;
+}
+
+/** Runs `fn` with the Radius thing of `server` held as `principal` (its owner by default). */
+export async function managing<T>(
+	server: TestServer,
+	fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal?: P4Principal,
+): Promise<T> {
+	const as = principal ?? (await machineOwner(server, context));
+	return server.host.root(
+		async (ctx) => {
+			const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+			const thing: ThingId = await until(
+				(await ctx.get(OneThing, { kind: RadiusAccount.name })).thing,
+				(id) => id !== "",
+				within("the Radius thing", ctx),
+			);
+			const managed = withTicks(await ctx.get(RadiusAccount.contract, { workspace: pi, thing }), "manage");
+			if (managed === undefined) throw new Error("test: no Manage on the Radius thing");
+			return fn(managed, ctx);
+		},
+		context,
+		{ principal: as },
+	);
 }
 
 /** The server id a connect attempt names. */
