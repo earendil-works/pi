@@ -22,6 +22,7 @@ import {
 	type PersonId,
 	PluginError,
 	type Self,
+	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { type AttemptId, type FlowName, flowOf } from "@earendil-works/p4/v1/auth";
@@ -62,6 +63,7 @@ import {
 	type StoredConfig,
 } from "./own.server.ts";
 import { type BuiltInModelProvider, NOT_OFFERED } from "./own.ts";
+import { providersPlugin } from "./plugin.ts";
 import { entryOf, fileKeyOf, sameRoute, setupConfig, setupRevision, setupRoute } from "./provider-config.ts";
 import { refusal } from "./provider-request.ts";
 
@@ -188,7 +190,19 @@ function providerMembers(
 			}
 			const before = checked(await account.bound({ model }, ctx), provider, model, revision);
 			// The configuration the definition was composed from binds the key's resolution.
-			const auth = await store.request({ provider, model, revision: before.setup }, ctx);
+			try {
+				const auth = await store.request({ provider, model, revision: before.setup }, ctx);
+				checked(await account.bound({ model }, ctx), provider, model, revision);
+				return auth;
+			} catch (error) {
+				if (!isStale(error)) throw error;
+			}
+			// The configuration moved during the resolution (a new key, a header): a model whose definition is still the
+			// one the request was built from is resolved once more from the configuration now; one whose definition moved
+			// is `stale` (the worker takes the new definition).
+			await until(setup, (now) => setupRevision(now) !== before.setup, ctx);
+			const now = checked(await account.bound({ model }, ctx), provider, model, revision);
+			const auth = await store.request({ provider, model, revision: now.setup }, ctx);
 			checked(await account.bound({ model }, ctx), provider, model, revision);
 			return auth;
 		},
@@ -334,6 +348,14 @@ function checked(now: BoundDefinition | null, provider: ProviderId, model: Model
 	if (now.revision !== revision) throw refusal("stale", provider, messages.message("configStale"));
 	return now;
 }
+
+/** Whether `error` is the store's refusal of a configuration revision it no longer is at. */
+function isStale(error: unknown): boolean {
+	return error instanceof PluginError && error.code === STALE;
+}
+
+/** The store's refusal of a stale configuration revision (`pi.providers.stale`). */
+const STALE = providersPlugin.id("stale");
 
 /** The refusal of a model the provider doesn't offer now. */
 function notOffered(provider: ProviderId, model: ModelId): PluginError {

@@ -9,6 +9,9 @@
 // the server's objects on the test host, the held model provider a real reference held as the session's worker.
 
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import {
@@ -45,11 +48,12 @@ import {
 	type ModelId,
 	ModelProviderV2,
 	type ModelProviderV4,
+	NO_CONFIG,
 	type ProviderId,
 	SessionModels,
 } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
-import { ModelProviderStore, ProviderCatalog } from "../own.server.ts";
+import { ModelProviderAccount, ModelProviderStore, ProviderCatalog } from "../own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
 import { catalogStandIn } from "./catalog-stand-in.ts";
 import { own } from "./own-ids.ts";
@@ -808,3 +812,62 @@ function mockClock(options: Parameters<typeof mock.timers.enable>[0]): void {
 		real(timer);
 	}) as typeof clearTimeout;
 }
+
+describe("a request whose configuration moves while its key resolves", () => {
+	// A reviewer's reproduction: a key change kept the model's revision, and the worker waited for a new one that never
+	// came, failing after the request's budget instead of sending with the current key.
+	it("goes out with the current key when the model's definition stayed the same", async () => {
+		await withSession(async ({ session, held, models }) => {
+			const dir = await mkdtemp(join(tmpdir(), "p4-key-change-"));
+			const { context: give, cancel } = withCancel(context);
+			try {
+				const model = models[0]!;
+				const store = await s.host.get(ModelProviderStore, {}, context);
+				const account = await s.host.get(
+					ModelProviderAccount,
+					{ provider: held.thing, providerType: own.providerType("anthropic") },
+					context,
+				);
+				const slow = `!echo started > '${dir}/start'; while ! test -f '${dir}/ready'; do sleep 0.02; done; echo test-one`;
+				const config = await store.setKeyValue(
+					{ provider: held.thing, keyValue: slow, revision: NO_CONFIG },
+					context,
+				);
+				const before = await account.bound({ model }, context);
+				const code = recordingCode();
+				const inUse = new ModelsInUse(
+					() => choosing(held.thing, model),
+					() => code.entry,
+					UNWARMED,
+				);
+				inUse.attach(objectsOf(session), onTestHost(give));
+				const registry = createModels();
+				registry.setProvider(inUse.provider(held));
+				await inUse.ready([held], within("the models", context));
+				const pending = registry.completeSimple(registry.getModel(held.thing, model)!, {
+					messages: [{ role: "user", content: "hi", timestamp: 0 }],
+				});
+				await eventually(
+					() =>
+						readFile(join(dir, "start")).then(
+							() => true,
+							() => false,
+						),
+					(seen) => seen,
+				);
+				await store.setKeyValue(
+					{ provider: held.thing, keyValue: "!echo test-two", revision: config.revision },
+					context,
+				);
+				await writeFile(join(dir, "ready"), "ready");
+				assert.equal((await account.bound({ model }, context))?.revision, before?.revision, "the same definition");
+				const answer = await pending;
+				assert.equal(answer.stopReason, "stop", answer.errorMessage);
+				assert.equal(code.seen[0]?.apiKey, "test-two");
+			} finally {
+				cancel();
+				await rm(dir, { recursive: true, force: true });
+			}
+		});
+	});
+});

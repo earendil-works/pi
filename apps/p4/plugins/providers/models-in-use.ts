@@ -87,6 +87,8 @@ type ProviderState = {
 	readonly definitions: Map<ModelId, { readonly defined: Defined; readonly rows: number }>;
 	readonly fetching: Map<ModelId, number>;
 	readonly refused: Map<ModelId, number>;
+	/** The fetches that failed otherwise (a link down), with their rows' number: tried again at the next reconciliation. */
+	readonly failed: Map<ModelId, number>;
 	list: readonly Model<Api>[] | undefined;
 };
 
@@ -281,6 +283,7 @@ export class ModelsInUse {
 				definitions: new Map(),
 				fetching: new Map(),
 				refused: new Map(),
+				failed: new Map(),
 				list: undefined,
 			};
 			this.#states.set(provider, state);
@@ -314,6 +317,7 @@ export class ModelsInUse {
 	#fetch(held: Attached, provider: ProviderId, state: ProviderState, model: ModelId): void {
 		const rows = state.rows;
 		state.fetching.set(model, rows);
+		state.failed.delete(model);
 		const current = () =>
 			this.#held === held && this.#states.get(provider) === state && state.fetching.get(model) === rows;
 		void this.#definitionOf(held, provider, model).then(
@@ -336,7 +340,10 @@ export class ModelsInUse {
 				if (error instanceof PluginError && error.code === NOT_OFFERED) {
 					state.refused.set(model, rows);
 					this.sync();
-				} else this.#wake();
+				} else {
+					state.failed.set(model, rows);
+					this.#wake();
+				}
 			},
 		);
 	}
@@ -360,8 +367,9 @@ export class ModelsInUse {
 	}
 
 	/**
-	 * Settles once `provider`'s `model` is no longer defined at `revision` (another definition, none, the provider gone);
-	 * rejects when `signal` ends first.
+	 * Settles once `provider`'s `model` is no longer defined at `revision` (another definition, none, the provider gone)
+	 * or can't be (its rows refused it, its fetch failed, its rows no longer followed): the caller reads the definition
+	 * then and refuses what it can't use; rejects when `signal` ends first.
 	 */
 	async #redefined(
 		provider: ProviderId,
@@ -371,8 +379,15 @@ export class ModelsInUse {
 	): Promise<void> {
 		const context = withAbortSignal(signal, BACKGROUND_CONTEXT);
 		for (;;) {
-			const now = this.#states.get(provider)?.definitions.get(model);
-			if (now === undefined || now.defined.revision !== revision) return;
+			const state = this.#states.get(provider);
+			const now = state?.definitions.get(model);
+			if (state === undefined || now === undefined || now.defined.revision !== revision) return;
+			if (
+				state.stop === undefined ||
+				state.refused.get(model) === state.rows ||
+				state.failed.get(model) === state.rows
+			)
+				return;
 			await this.#next(context);
 		}
 	}
@@ -416,6 +431,8 @@ export class ModelsInUse {
 		state.stop = undefined;
 		state.offered = undefined;
 		state.fetching.clear();
+		// A request waiting for a model's next definition ends: none comes while the rows aren't followed.
+		this.#wake();
 	}
 
 	/**
