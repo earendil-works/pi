@@ -17,8 +17,8 @@ import { messages } from "./messages.ts";
 /**
  * A location in plain words: the machine and the folder (a pill and an icon's tooltip: machine first; a phrase:
  * "webshop on 🖥 build-box", the folder's name alone, the home "Home", "on" marked `data-sessions-location-joiner` for
- * the sentence's quiet words; a row: folder first; a header's line: machine first, on This device the folder alone, as
- * the session's read-only line), the folder as `~/…` below the machine's home once known (`useLocationFolder`); `null`
+ * the sentence's quiet words, on This device while it is the only machine the folder alone; a row: folder first; a
+ * header's line: machine first, on This device the folder alone, as the session's read-only line), the folder as `~/…` below the machine's home once known (`useLocationFolder`); `null`
  * This device's home (`~`, "Home" in a phrase), or `empty`'s words.
  */
 export function LocationWords({
@@ -47,6 +47,10 @@ function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace"
 			: (machines?.find((row) => row.machine === value.machine)?.name ??
 				(machines === undefined ? "" : t("machineGone")));
 	if (look === "row") return <>{t("machineFolder", folder.short, machine)}</>;
+	// This device is where p4 runs: on a header's line, and in a phrase while no other machine is there to pick, its
+	// folder alone says where (a phrase names no machine before the machines are known: most Pis have one).
+	const here = value === null || value.machine === device;
+	if (look === "phrase" && here && (machines === undefined || machines.length <= 1)) return <>{folder.name}</>;
 	// The folder by its name, the computer icon marking the machine: "webshop on 🖥 build-box".
 	if (look === "phrase")
 		return (
@@ -56,8 +60,6 @@ function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace"
 				{machine}
 			</>
 		);
-	// This device is where p4 runs: on a header's line its folder alone says where.
-	const here = value === null || value.machine === device;
 	return <>{look === "line" && here ? folder.short : t("machineFolder", machine, folder.short)}</>;
 }
 
