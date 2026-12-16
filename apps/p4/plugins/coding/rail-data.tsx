@@ -18,6 +18,7 @@ import {
 	useManagedThings,
 	useMessageText,
 	useNames,
+	usePublicHref,
 	useRegistry,
 	useWatch,
 	useWorkspace,
@@ -128,16 +129,17 @@ export function useRailModel(
 	const names = useNames();
 	const appTitle = useMessageText();
 	const links = useLinks();
+	const publicHref = usePublicHref();
 	const act = useMemo<RailActs>(
 		() => ({
 			setSwitches,
 			toggle,
-			copyLink: (href) => navigator.clipboard.writeText(new URL(href, location.href).href),
+			copyLink: (href) => navigator.clipboard.writeText(publicHref(href)),
 			leave: (session, next) => {
 				if (frame.selected()?.workspace === session) links.replace({ kind: "workspace", workspace: next });
 			},
 		}),
-		[setSwitches, toggle, frame, links],
+		[setSwitches, toggle, frame, links, publicHref],
 	);
 	const rootPath = useSameIds(
 		useMemo(() => {

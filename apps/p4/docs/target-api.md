@@ -4315,9 +4315,12 @@ const rename = leoHeld.kind === "ready" ? leoHeld.held.can.rename : undefined; /
 action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 ```
 
-- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`, the base's invite
-  address (`INVITE_PATH`, `/_p4/invite/`, `/v1`) with the link's secret after `#` (kept only hashed; the page adds its
-  origin); `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
+- **`Workspace.invite({ target?, role, uses, expires?, note?, group? })`** (Share) answers `{ url }`: at the Pi's join
+  address when a plugin names this Pi's public addresses (`PublicAddresses`, `/v1/server`: at most one contribution,
+  `{ origin, joinUrl }`; the Radius plugin's while remote access is on, `radius-sharing.md`), `<joinUrl>/<id>.<secret>`
+  with the token in the path; else the base's invite address (`INVITE_PATH`, `/_p4/invite/`, `/v1`) with the link's
+  secret after `#` (the page adds its origin); the secret kept only hashed. The page reads the public origin through
+  `PublicOrigin` (`/v1`, `usePublicHref` in `/v1/web`) for the addresses it copies; `target` is `{ thing }` for a role on one thing living or coming down here (left out: this workspace); `role`
   a rung (`"viewer"`, `"participant"`, `"editor"`, `"admin"`: an Admin link may be used more than once too, and everyone
   who opens it becomes an Admin there, so such a link is shared with care); `uses` a count (1 by default) or
   `"unlimited"`; `expires` in ms (7 days when left out; between a minute and 90 days, the wire's bound); `note` is the
@@ -5605,8 +5608,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Remote access through Radius** (the Radius plugin, `remote.ts`): the switch "Remote access" in Settings
   → Radius (`remote`, `setRemote`; off until an owner turns it on: it opens the Pi to the owner's Radius account)
   keeps, while the Pi is signed in, one host link to Radius's relay (`wss://<gateway>/v1/servers/<server id>/connect`,
-  `pi-server.host.v5`, the sign-in's bearer fresh at each connect, `name` the machine's host name (p4 has no Pi name
-  yet, so no rename is sent), `bridge=pi-host`, `replace=1` unless another host replaced it); the thing shows how it
+  `pi-server.host.v6`, the sign-in's bearer fresh at each connect, `name` the machine's host name (p4 has no Pi name
+  yet, so no rename is sent), `bridge=pi-host`, `join_prefix=/_p4/invite/`, `replace=1` unless another host replaced
+  it; the upgrade's answer names the Pi's origin and join URL at Radius, kept with the registration and contributed as
+  `PublicAddresses` while the switch is on, `radius-sharing.md`); the thing shows how it
   stands (`remoteStatus`, `RemoteStatus`: off, connecting, online with the Pi's page in the Radius shell, offline and
   trying again, and why). The server id is a UUID kept in the plugin's store, new only when another account or gateway
   signs in (the sign-in's verified

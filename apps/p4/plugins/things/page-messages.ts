@@ -118,6 +118,7 @@ export const page = thingsPlugin.messages(
 			groupNone: "None",
 			createLink: "Create link",
 			inviteLinkOnce: "Copy it now: the link shows only this once.",
+			inviteLinkLocal: "This link works only on this device: this Pi has no address others can reach.",
 			inviteLink: "The invite link",
 			inviteLinkFor: (note: string) => `The invite link (${note})`,
 			copy: "Copy",

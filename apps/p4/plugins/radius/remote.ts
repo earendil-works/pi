@@ -7,6 +7,10 @@
 // derives the Pi's origin from the organization, the principal and the server id, so a new id is a new origin,
 // without the pages' storage and sign-ins of the old one.
 //
+// The relay names the Pi's addresses at Radius at each connect (its origin and where its invite links start); they are
+// kept with the registration they belong to, so they hold across reconnects and restarts and go with a new server id,
+// and are this Pi's public addresses (`PublicAddresses`) while remote access is on and the Pi signed in.
+//
 // The relay that admits the link's loopback requests and the `radius` sign-in provider share a secret
 // (`remote-mark.ts`). A contribution holds the object for the plugin's life.
 
@@ -22,6 +26,7 @@ import {
 	type P4Principal,
 	type Problem,
 	reportError,
+	type Static,
 	str,
 	union,
 	until,
@@ -29,7 +34,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { Forward, MachineForwards } from "@earendil-works/p4/v1/ports";
-import { Http, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { Http, type PublicAddress, PublicAddresses, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { SignInProviders } from "@earendil-works/p4/v1/server/sign-in";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
@@ -62,13 +67,31 @@ export const RadiusRemote = radiusPlugin.local("remote", {
 	},
 });
 
-/** The server id this Pi is registered as, and for whom: the gateway, the organization and the principal. */
-const Registration = obj({ server: RadiusServerId, gateway: str(), organization: str(), principal: str() });
+/**
+ * The server id this Pi is registered as, and for whom: the gateway, the organization and the principal; and the Pi's
+ * addresses at Radius the relay last named for it (`null`: none named yet).
+ */
+const Registration = obj({
+	server: RadiusServerId,
+	gateway: str(),
+	organization: str(),
+	principal: str(),
+	addresses: union([obj({ origin: str(), joinUrl: str() }), nul()]),
+});
+
+/** A registration (see `Registration`). */
+type Registration = Static<typeof Registration>;
 
 /** The switch, and the registration (`null`: none made yet). */
-const Remote = radiusPlugin.document("remote", {
+export const Remote = radiusPlugin.document("remote", {
 	schema: obj({ on: bool(), registration: union([Registration, nul()]) }),
-	version: 1,
+	// 2: a registration's `addresses`.
+	version: 2,
+	// Version 1's value, checked by its schema as it was written: its registration has no addresses named yet.
+	migrate: (old) => {
+		const { on, registration } = old as { on: boolean; registration: Omit<Registration, "addresses"> | null };
+		return { on, registration: registration === null ? null : { ...registration, addresses: null } };
+	},
 	initial: () => ({ on: false, registration: null }),
 	persist: true,
 	// One small value: a checkpoint each time keeps it a single row.
@@ -124,21 +147,35 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		const want = () => wanted.set(on.value ? access.value : undefined);
 		self.on(on, want);
 		self.on(access, want);
+		self.contribute(
+			PublicAddresses,
+			self.derive([remote, wanted], ([{ registration }, current]) =>
+				current !== undefined && registration !== null && sameOwner(registration, current)
+					? registration.addresses
+					: null,
+			),
+		);
 		/** The server id for `owner` at `gateway`: the one kept, or a new one when another account or gateway signs in. */
 		const serverOf = async (gateway: string, owner: Principal, context: Context) => {
 			const kept = remote.value.registration;
-			if (
-				kept !== null &&
-				kept.gateway === gateway &&
-				kept.organization === owner.organization &&
-				kept.principal === owner.principal
-			)
-				return kept.server;
-			const registration = { server: uuidv7(), gateway, ...owner };
+			if (kept !== null && sameOwner(kept, { gateway, ...owner })) return kept.server;
+			const registration = { server: uuidv7(), gateway, ...owner, addresses: null };
 			await remote.change((draft) => {
 				draft.registration = registration;
 			}, context);
 			return registration.server;
+		};
+		/** Keeps `named` with the registration the link connected as, when they changed. */
+		const keepAddresses = async (named: PublicAddress, context: Context) => {
+			const was = remote.value.registration?.addresses;
+			if (was?.origin === named.origin && was.joinUrl === named.joinUrl) return;
+			await remote
+				.change((draft) => {
+					if (draft.registration !== null) draft.registration.addresses = { ...named };
+				}, context)
+				.catch((error: unknown) => {
+					if (!context.abortSignal?.aborted) reportError("radius: keeping the Pi's addresses", error, context);
+				});
 		};
 		/** Keeps the link of `current` until `context` aborts; a configuration that stops it is reported. */
 		const keep = async (current: RadiusAccessValue, context: Context) => {
@@ -162,6 +199,7 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 							const was = origins.value;
 							if (named.forward !== was.forward || named.publicForward !== was.publicForward) origins.set(named);
 						},
+						addresses: (named) => void keepAddresses(named, context),
 					},
 					context,
 				);
@@ -206,6 +244,18 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		object.get(RadiusRemote, {});
 		object.contribute(SignInProviders, RemoteOwnerSignIn);
 	});
+}
+
+/** Whether `registration` is the one of `owner`: the same gateway, organization and principal. */
+function sameOwner(
+	registration: { readonly gateway: string; readonly organization: string; readonly principal: string },
+	owner: { readonly gateway: string; readonly organization: string; readonly principal: string },
+): boolean {
+	return (
+		registration.gateway === owner.gateway &&
+		registration.organization === owner.organization &&
+		registration.principal === owner.principal
+	);
 }
 
 /** Whether two remote statuses say the same, field by field (a problem by its message and details). */

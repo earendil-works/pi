@@ -188,6 +188,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `writing-plugins.md` | 3.1k | a plugin in its own repository: make, check, test, configure, share |
 | `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
 | `things-decisions.md` | 97k | why the things layer is as it is, by item number |
+| `radius-sharing.md` | 3.5k | sharing a Pi through Radius (planned): links at its Radius address, Radius accounts, the access report |
 | `pi-roam.md` | 1.5k | what Pi and Pi Roam are, for agents in every Pi: the overview the docs tools start with |
 
 **Docs agents read.** A Pi's agents read the shipped docs through the docs plugin's tools as `pi:<topic>` (the list is

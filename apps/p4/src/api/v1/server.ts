@@ -242,6 +242,8 @@ export {
 	type PluginGroupSource,
 	PluginGroupSources,
 	PluginRosterScope,
+	type PublicAddress,
+	PublicAddresses,
 	Redeemed,
 	RefusalReason,
 	RestoreId,

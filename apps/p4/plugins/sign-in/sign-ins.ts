@@ -150,7 +150,7 @@ const CarriedSignIns = obj({ id: str({ min: 1 }), signIns: arr(CarriedSignIn) })
 
 /**
  * Carried sign-in `row` as the restored Pi's owner `owner`'s: their person and principal; the owner link's identity is
- * the owner's person, so the restored owner's here; another provider's subject (Radius's principal) stays.
+ * the owner's person, so the restored owner's here; another provider's subject (a service's principal) stays.
  */
 function restored(row: CarriedSignIn, owner: { readonly person: PersonId; readonly name: string }) {
 	const { person, name } = owner;

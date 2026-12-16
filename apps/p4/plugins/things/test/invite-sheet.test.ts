@@ -1,7 +1,8 @@
 // The invite sheet on rows (`invite-dialog.tsx`, target §10, §18) and Share's open links as rows (`link-rows.tsx`) in
 // a browser at a phone's width, on the real store: the preview per thing as the World answers it (a thing living here
 // at the rung, one from above at most Participant: Pi's Defaults read only for an Editor link; what the group gives),
-// the link made as chosen (Admin of one thing for three uses, an hour, into a group) and redeemed; the open links' rows
+// the link made as chosen (Admin of one thing for three uses, an hour, into a group), said to work only on this device
+// (the page on loopback, the Pi with no public address), and redeemed; the open links' rows
 // and their sheets with the people who came through each, Revoke removing them too or leaving them as stored; a thing
 // from above offered once the reader's Share there is known. At both widths: a note typed at once as the sheet opens is
 // kept (the focus). On page stand-ins (`invite-sheet.stand-ins.test.tsx`): the desktop's run of each, the calls the
@@ -108,6 +109,8 @@ describe("the invite sheet (phone)", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-invite-group="${crew}"]`);
 			const secret = await makeLink(w);
 			await w.shows("[data-things-invite-for]");
+			// The page on the test server's loopback address, and no plugin naming a public address: a local link.
+			await w.shows("[data-things-invite-local]");
 			assert.equal(
 				await w.page.browser.evaluate<string>(`document.querySelector("[data-things-invite-for]").textContent`),
 				"The invite link (for Kim)",

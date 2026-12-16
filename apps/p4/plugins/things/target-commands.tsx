@@ -2,13 +2,13 @@
 // the host shows (`HostedShown` mounts `TargetCommands` in the view's command scope; a host drawing a view itself, the
 // coding app's session frame, renders it there too), so they act on the view the focus is in: the session in the right
 // pane, the thing open on the page. Copy link puts the target's link, absolute (under a framing host's link base, the
-// host's), on the clipboard, for any target. Share… opens the target's Share in its sheet (`ManageDialog`, as the
+// host's; else at the Pi's public origin, `usePublicHref`), on the clipboard, for any target. Share… opens the target's Share in its sheet (`ManageDialog`, as the
 // rail's Share… and a row's sheet open it), for a place but Global (its people are the owners' overviews) or a thing;
 // it opens from this component's state once the handler ran, and a pick in the command menu closes the menu before it
 // runs the handler, so Share's sheet opens after the menu's closed and never closes with it. Copy invite link… answers
 // a menu page of the roles a link may give (the invite sheet's four rungs); a pick makes an invite link with the
 // server's defaults (one use, valid 7 days: `Workspace.invite`, Share's) to the place, or to the thing there, and
-// copies it, absolute; it has a handler only where the reader may share (the place's Share tick), so it isn't offered
+// copies it, absolute (the server's when the Pi has a public address); it has a handler only where the reader may share (the place's Share tick), so it isn't offered
 // to anyone else. p4 has no reset of a link: each invite is a link of its own, ended by Revoke in Share's open links.
 // Copy link and an invite's pick each answer their call's promise (its own action, so one still out never makes the
 // other busy): a refused clipboard write or invite is said in the base's failure notice, as nothing here draws the
@@ -29,6 +29,7 @@ import {
 	useCommand,
 	useLinks,
 	useMessages,
+	usePublicHref,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { CommandGroup, CommandItem, useCommandMenuQuery } from "@earendil-works/p4/v1/web/commands";
@@ -66,6 +67,7 @@ const NO_READ = [] as const;
 /** `TargetCommands`' implementation: the handlers on `target`, and Share's sheet while asked (see the file's head). */
 export function TargetCommandsView({ target }: { readonly target: Target }) {
 	const links = useLinks();
+	const publicHref = usePublicHref();
 	const [sharing, setSharing] = useState(false);
 	const hold = useWorkspace(target.workspace, NO_READ);
 	// Each command's calls their own, so an invite still out never answers Copy link `busy`; an invite keeps the place
@@ -76,7 +78,7 @@ export function TargetCommandsView({ target }: { readonly target: Target }) {
 	const thing = target.kind === "thing" ? target.thing : undefined;
 	const shared = target.kind === "thing" || (target.kind === "workspace" && target.workspace !== PI_WORKSPACE);
 	useCommand(CopyLink, () => {
-		const href = new URL(links.href(target), location.href).href;
+		const href = publicHref(links.href(target));
 		return copying.run(() => navigator.clipboard.writeText(href));
 	});
 	useCommand(ShareTarget, shared ? () => setSharing(true) : undefined);

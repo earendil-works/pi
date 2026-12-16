@@ -1,0 +1,121 @@
+// This Pi's public addresses (`PublicAddresses`, `public-address-object.ts`, target §10) as a relay that is no Radius
+// contributes them (a test plugin): an invite link starts at the join URL with its token in the path, and the page's
+// `PublicOrigin` answers the origin; with none contributed, or one withdrawn (`null`), the link is the base's invite
+// path with the token after `#` and the origin `null`. A second contribution is reported, the first kept.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	contribute,
+	defineFacet,
+	INVITE_PATH,
+	type P4Principal,
+	type PluginFacet,
+	PublicOrigin,
+	type Source,
+	until,
+	Workspace,
+	type WorkspaceId,
+	type Writable,
+} from "@earendil-works/p4/v1";
+import { type PublicAddress, PublicAddresses } from "@earendil-works/p4/v1/server";
+import { ids, within } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../src/things/contract.server.ts";
+import { NO_PARENT } from "../../src/things/tables.ts";
+import { type World, world } from "./world.ts";
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.relay") };
+
+const RELAYED: PublicAddress = { origin: "https://pi.relay.test", joinUrl: "https://relay.test/j/abc" };
+
+let w: World | undefined;
+
+afterEach(() => w?.close(context));
+
+/** A relay's plugin named `name`, contributing what `addresses` holds (set it to change or withdraw it). */
+function relay(
+	name: string,
+	initial: PublicAddress | null,
+): { plugin: PluginFacet<P4Principal>; set(value: PublicAddress | null): void } {
+	let writable: Writable<PublicAddress | null> | undefined;
+	const plugin: PluginFacet<P4Principal> = {
+		name,
+		facet: defineFacet((host) =>
+			contribute(host, `${name}.addresses`, (self) => {
+				writable = self.writable<PublicAddress | null>(initial);
+				self.contribute(PublicAddresses, writable);
+			}),
+		),
+	};
+	return { plugin, set: (value) => writable!.set(value) };
+}
+
+/** Pi's id and its first person, an Admin there. */
+async function admin(): Promise<{ pi: WorkspaceId; principal: P4Principal }> {
+	const store = await w!.host.get(ThingsStore, {}, context);
+	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+	const person = await store.createPerson({ name: "Anna", madeBy: BY }, context);
+	await store.setRole(
+		{ workspace: pi, party: { kind: "person", person }, role: "admin", source: BY, by: BY },
+		context,
+	);
+	return { pi, principal: { kind: "person", person, name: "Anna" } };
+}
+
+/** An invite link to `pi` as `principal` makes it. */
+function invite(pi: WorkspaceId, principal: P4Principal): Promise<string> {
+	return w!.host.root(
+		async (ctx) => {
+			const ref = await ctx.get(Workspace, { workspace: pi });
+			await until(ref.state, () => ref.invite !== undefined, within("Share", ctx));
+			return (await ref.invite!({ role: "viewer" }, ctx)).url;
+		},
+		context,
+		{ principal },
+	);
+}
+
+/** The public origin `principal` reads, once it passes `done`. */
+function originUntil(principal: P4Principal, done: (origin: string | null) => boolean): Promise<string | null> {
+	return w!.host.root(
+		async (ctx) => until((await ctx.get(PublicOrigin, {})).origin, done, within("the public origin", ctx)),
+		context,
+		{ principal },
+	);
+}
+
+describe("the public addresses", () => {
+	it("start an invite link at the join URL, its token in the path, and give the page the origin", async () => {
+		const contributed = relay("test-relay", RELAYED);
+		w = await world(context, [contributed.plugin]);
+		const { pi, principal } = await admin();
+		const url = await invite(pi, principal);
+		assert.ok(url.startsWith(`${RELAYED.joinUrl}/`), url);
+		assert.match(url.slice(RELAYED.joinUrl.length + 1), /^[0-9a-f-]{36}\.[\w-]+$/, "the token in the path");
+		assert.equal(await originUntil(principal, () => true), RELAYED.origin);
+		contributed.set(null);
+		assert.equal(await originUntil(principal, (origin) => origin === null), null, "withdrawn: no origin");
+		assert.ok((await invite(pi, principal)).startsWith(`${INVITE_PATH}#`), "withdrawn: the base's invite path");
+	});
+
+	it("are none without a contribution: the base's invite path, the token after #, and no origin", async () => {
+		w = await world(context);
+		const { pi, principal } = await admin();
+		assert.ok((await invite(pi, principal)).startsWith(`${INVITE_PATH}#`));
+		assert.equal(await originUntil(principal, () => true), null);
+	});
+
+	it("are one contribution's: a second is reported and the first kept", async () => {
+		w = await world(context, [
+			relay("test-relay-a", RELAYED).plugin,
+			relay("test-relay-b", { ...RELAYED, origin: "https://b.test" }).plugin,
+		]);
+		const { principal } = await admin();
+		assert.equal(await originUntil(principal, () => true), RELAYED.origin);
+		assert.ok(
+			w.errors.some((error) => error.kind === "registry_conflict"),
+			"the second contribution reported",
+		);
+	});
+});

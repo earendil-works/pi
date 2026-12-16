@@ -1,21 +1,23 @@
 // This Pi's remote access through Radius (`remote.ts`) on p4's real server, connected through the real plugin to a fake
 // relay (`remote-world.ts`): the switch is off until an owner turns it on (an Admin who is no owner may not); on, the
-// Pi connects as a v5 host with its name, the bridge and `replace=1`, and the Radius thing shows it online with the
-// Pi's page in the shell; turned off or signed out, the link closes. One server id is kept across reconnects, a restart
-// and a reload of the plugin, a new one made for another account; `radius-status` names it from the first link on, also
-// once the switch is off; each connect has a fresh bearer.
+// Pi connects as a v6 host with its name, the bridge, its join prefix and `replace=1`, and the Radius thing shows it
+// online with the Pi's page in the shell; turned off or signed out, the link closes. One server id is kept across
+// reconnects, a restart and a reload of the plugin, a new one made for another account; `radius-status` names it from
+// the first link on, also once the switch is off; each connect has a fresh bearer. The Pi's addresses the relay names
+// are its public addresses while remote access is on: invite links start at its join URL, also after a restart before
+// the link is up; turned off, they are the Pi's own again.
 
 import assert from "node:assert/strict";
 import { hostname } from "node:os";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, INVITE_PATH, until, Workspace, withTicks } from "@earendil-works/p4/v1";
 import { ServerCommands, Things } from "@earendil-works/p4/v1/server";
-import { person, within } from "@earendil-works/p4/v1/testing";
+import { owner, person, within } from "@earendil-works/p4/v1/testing";
 import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
-import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
+import { type FakeRelay, JOIN_URL, SHELL, startRelay } from "./fake-relay.ts";
 import { RADIUS_BUILT_INS } from "./radius-world.ts";
 import { managing, type RemoteWorld, remoteWorld, serverOf } from "./remote-world.ts";
 
@@ -33,14 +35,15 @@ function eachCase(): void {
 describe("the registration's switch", () => {
 	eachCase();
 
-	it("is off until an owner turns it on; then the Pi connects as a v5 host with its name, the bridge and replace=1", async () => {
+	it("is off until an owner turns it on; then the Pi connects as a v6 host with its name, the bridge, its join prefix and replace=1", async () => {
 		assert.equal(await w.managing(async (account) => account.remote.value), false, "the switch reads off at first");
 		assert.deepEqual(await w.statusUntil(() => true, "the status"), { status: "off" });
 		assert.equal(w.relay.attempts.length, 0, "no connect while off");
 		await w.online();
 		const first = await w.relay.attempt(0);
-		assert.equal(first.protocols, "pi-server.host.v5");
+		assert.equal(first.protocols, "pi-server.host.v6");
 		assert.equal(first.url.searchParams.get("bridge"), "pi-host");
+		assert.equal(first.url.searchParams.get("join_prefix"), INVITE_PATH);
 		assert.equal(first.url.searchParams.get("replace"), "1");
 		assert.equal(first.url.searchParams.get("name"), hostname());
 		assert.ok(w.relay.oauth.valid.has(first.bearer), "the sign-in's bearer");
@@ -125,6 +128,44 @@ describe("the registration", () => {
 		const next = await w.relay.attempt(from);
 		assert.notEqual(next.bearer, first);
 		assert.ok(w.relay.oauth.valid.has(next.bearer));
+	});
+});
+
+describe("the Pi's addresses at Radius", () => {
+	eachCase();
+
+	/** An invite link to Pi as its owner makes it. */
+	const invite = async () =>
+		w.t.host.root(
+			async (ctx) => {
+				const pi = await (await ctx.get(Things, {})).pi({}, ctx);
+				const share = withTicks(await ctx.get(Workspace, { workspace: pi }), "share");
+				if (share === undefined) throw new Error("test: the owner has no Share at Pi");
+				return (await share.invite({ role: "viewer" }, ctx)).url;
+			},
+			context,
+			{ principal: await owner(w.t, context) },
+		);
+
+	/** A link's token: `<invite>.<secret>`. */
+	const TOKEN = /^[0-9a-f-]{36}\.[\w-]+$/;
+
+	it("start every invite link once the relay named them, and leave them on the Pi's own address once turned off", async () => {
+		const local = await invite();
+		assert.ok(local.startsWith(`${INVITE_PATH}#`), "before remote access: the Pi's own address");
+		await w.online();
+		const linked = await invite();
+		assert.ok(linked.startsWith(`${JOIN_URL}/`), `at the join URL: ${linked}`);
+		assert.match(linked.slice(JOIN_URL.length + 1), TOKEN, "the token in the path");
+		await w.setRemote(false);
+		assert.ok((await invite()).startsWith(`${INVITE_PATH}#`), "turned off: the Pi's own address");
+	});
+
+	it("are kept across a restart, before the link is up again", async () => {
+		await w.online();
+		w.relay.refusing = { status: 403 };
+		w.t = await w.t.restart(context);
+		assert.ok((await invite()).startsWith(`${JOIN_URL}/`), "the join URL kept");
 	});
 });
 

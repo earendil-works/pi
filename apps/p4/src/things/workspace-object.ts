@@ -37,7 +37,17 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import { actorOfPrincipal, callerOfKey, callerOfPrincipal, SERVER, sourceOfPrincipal } from "./callers.ts";
-import { AccessHandles, attachToWorld, Gives, heldIdOf, OnPath, PiWorkspace, ThingsStore } from "./contract.server.ts";
+import {
+	AccessHandles,
+	attachToWorld,
+	Gives,
+	heldIdOf,
+	OnPath,
+	PiWorkspace,
+	type PublicAddress,
+	PublicAddresses,
+	ThingsStore,
+} from "./contract.server.ts";
 import { NO_KIND } from "./contract.ts";
 import { LineInfo } from "./line-infos.ts";
 import { ChildRowOrder } from "./lists.ts";
@@ -105,6 +115,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 			const caller = callerOfPrincipal(principal);
 			const source = sourceOfPrincipal(principal);
 			const actor = actorOfPrincipal(principal);
+			const addresses = self.registry(PublicAddresses);
 			return {
 				// Inert (no `present` granted: Chord exposes no `makes` and no method), the line's id, name, kind and parent.
 				info: granted.has("present")
@@ -176,7 +187,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 						},
 						ctx,
 					);
-					return { url: `${INVITE_PATH}#${made.link}`, invite: made.invite as InviteId };
+					return { url: inviteUrl(made.link, addresses.value), invite: made.invite as InviteId };
 				},
 				revokeInvite: ({ invite, removePeople }, ctx) =>
 					store.revokeInvite({ workspace, invite, removePeople, caller }, ctx),
@@ -186,6 +197,15 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 		},
 		{ admit: admitWorkspace },
 	);
+}
+
+/**
+ * Invite link `link`'s address: at the Pi's join address when a plugin names one (`PublicAddresses`), its token in the
+ * path (a link through a sign-in keeps a path and loses a fragment); else the base's invite address with the token after
+ * `#`, relative, which the page completes with its origin.
+ */
+function inviteUrl(link: string, addresses: PublicAddress | undefined): string {
+	return addresses === undefined ? `${INVITE_PATH}#${link}` : `${addresses.joinUrl}/${link}`;
 }
 
 /** Nothing to make: one value, so a caller with no Make keeps the same `makes`. */

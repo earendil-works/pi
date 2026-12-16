@@ -1,14 +1,14 @@
 // A fake Radius relay for the registration's tests (`remote.test.ts`): an HTTP server on a loopback port that is the
 // Pi's gateway, answering Radius's sign-in side (`test/radius-stand-in.ts`, so the Pi signs in through the real plugin;
-// its `/v1/context` names the principal the relay knows as the owner), and speaking the relay's side of protocol v5:
-// the host socket (`/v1/servers/<id>/connect`, only `pi-server.host.v5` and a bearer Radius takes now; 409 while
+// its `/v1/context` names the principal the relay knows as the owner), and speaking the relay's side of protocol v6:
+// the host socket (`/v1/servers/<id>/connect`, only `pi-server.host.v6` and a bearer Radius takes now; 409 while
 // another host holds the server unless `replace=1`; a refusal a case sets: 401, 403, 429 with `Retry-After`), control
 // messages and data frames on it, an HTTP channel's request body sent within its window and its response's credit
 // granted as a case reads it, and a WebSocket channel paired with the socket the Pi opens for it
 // (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, a single-use ticket for a host that asked for
 // `channel_tickets=1`, the bearer otherwise or when a case turns tickets off). Its upgrade answer names the
 // forwards' origin templates (`x-radius-forward-origin`, `x-radius-public-forward-origin`) unless a case clears them,
-// as an older gateway; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no
+// as an older gateway, and the Pi's own addresses (`x-radius-origin`, `x-radius-join-url`) unless a case clears them; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no
 // principal for a visitor) in `open`. What the cases check is kept: every connect attempt, the most unacknowledged
 // response bytes of a channel. Every wait is named (`within`), with no deadline of its own, and a reply pending when
 // the host socket closes fails.
@@ -30,6 +30,9 @@ export const SHELL = "http://radius.localhost:8787";
 
 /** The public origin the relay names for the Pi's channels. */
 export const PUBLIC_ORIGIN = "http://pi-test.radius.localhost:8787";
+
+/** Where the Pi's invite links start at Radius: the shell's join address with the Pi's handle. */
+export const JOIN_URL = `${SHELL}/j/h4ndl3`;
 
 /** The label Radius makes this Pi's forward origins with. */
 const LABEL = "0123456789abcdef0123456789abcdef";
@@ -101,6 +104,11 @@ export class FakeRelay {
 	refuseChannelTickets = false;
 	/** The forwards' origin templates its upgrade answer names; `undefined`: none, as an older gateway. */
 	origins: { readonly forward: string; readonly publicForward: string } | undefined = FORWARD_ORIGINS;
+	/** The Pi's addresses its upgrade answer names; `undefined`: none. */
+	addresses: { readonly origin: string; readonly joinUrl: string } | undefined = {
+		origin: PUBLIC_ORIGIN,
+		joinUrl: JOIN_URL,
+	};
 	/** The next connects' refusal (a status, and `Retry-After` for 429), until a case clears it. */
 	refusing: { readonly status: number; readonly retryAfter?: string } | undefined;
 	gateway = "";
@@ -135,11 +143,16 @@ export class FakeRelay {
 			this.#upgrade(request, socket, head),
 		);
 		this.#sockets.on("headers", (headers, request) => {
-			if (this.origins === undefined || !(request.url ?? "").includes("/connect")) return;
-			headers.push(
-				`x-radius-forward-origin: ${this.origins.forward}`,
-				`x-radius-public-forward-origin: ${this.origins.publicForward}`,
-			);
+			if (!(request.url ?? "").includes("/connect")) return;
+			if (this.origins !== undefined) {
+				headers.push(
+					`x-radius-forward-origin: ${this.origins.forward}`,
+					`x-radius-public-forward-origin: ${this.origins.publicForward}`,
+				);
+			}
+			if (this.addresses !== undefined) {
+				headers.push(`x-radius-origin: ${this.addresses.origin}`, `x-radius-join-url: ${this.addresses.joinUrl}`);
+			}
 		});
 	}
 
@@ -321,7 +334,7 @@ export class FakeRelay {
 
 	/**
 	 * Why a host connect is refused (`attempt`: it counts as a connect attempt): a bearer Radius doesn't take, another
-	 * path, no v5 offered; a refusal the case set; another host holding the server without `replace=1`.
+	 * path, no v6 offered; a refusal the case set; another host holding the server without `replace=1`.
 	 */
 	#refusal(
 		url: URL,
@@ -330,7 +343,7 @@ export class FakeRelay {
 	): { readonly status: number; readonly retryAfter?: string; readonly attempt: boolean } | undefined {
 		if (!this.oauth.valid.has(bearer)) return { status: 401, attempt: false };
 		if (!/^\/v1\/servers\/[0-9a-f-]{36}\/connect$/.test(url.pathname)) return { status: 404, attempt: false };
-		if (!protocols.split(",").some((offered) => offered.trim() === "pi-server.host.v5")) {
+		if (!protocols.split(",").some((offered) => offered.trim() === "pi-server.host.v6")) {
 			return { status: 400, attempt: false };
 		}
 		if (this.refusing !== undefined) return { ...this.refusing, attempt: true };

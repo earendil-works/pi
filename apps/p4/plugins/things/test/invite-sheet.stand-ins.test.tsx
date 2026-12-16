@@ -2,7 +2,10 @@
 // (`things-stand-ins.tsx`: the things probe's `share`), each link's preview (`InvitePreview`) the case's, by the link as
 // it stands: the preview held again for each rung and group chosen, drawn per thing the reader's list shows (one from
 // above too), its ticks lowest rung first; the link asked for as chosen (note, Admin of one thing, three uses, an hour,
-// a group), Make waiting for a number, the warning of an Admin link of more than one use, the link shown once; the open
+// a group), Make waiting for a number, the warning of an Admin link of more than one use, the link shown once (an
+// absolute one as the server made it, a relative one completed with the page's origin, which is no loopback address
+// here: no note that it works only on this device, nor a plugin's offer of a public address, `PublicAddressSetup`,
+// which the browser test shows on loopback); the open
 // links' rows and sheets with their facts and people, Revoke asked to remove them too or to leave them; To offering a
 // thing from above, never one whose kind's face shows no Share. At the desktop's width (no Share face: both). In a
 // browser (`invite-sheet.test.ts`): the phone's runs on the real store, the World's previews, the link redeemed and
@@ -27,6 +30,8 @@ import type {
 	StandInPlace,
 	StandInThing,
 } from "@earendil-works/p4/v1/testing/page";
+import { Components, componentOf } from "@earendil-works/p4/v1/web";
+import { PublicAddressSetup } from "@earendil-works/p4/v1/web/things";
 import { waitFor } from "@testing-library/dom";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
@@ -212,7 +217,36 @@ async function linkSheet(invite: string): Promise<string> {
 	return (await present(`[data-things-link-sheet="${invite}"]`)).textContent ?? "";
 }
 
+/** A plugin's offer of a public address (`PublicAddressSetup`), as the Radius plugin contributes one. */
+const offer = defineFacet((_host, self) => {
+	self.contribute(Components, [componentOf(PublicAddressSetup, () => <p data-test-offer="">Offer</p>)]);
+});
+
 describe("the invite sheet on stand-ins (desktop)", () => {
+	it("shows a link the server made absolute as it is, with no note", async () => {
+		const made = "https://relay.test/j/abc/i1.secret";
+		await inviteSheet(tree([]), {
+			facets: [{ name: "test-offer", facet: offer }],
+			answers: ({ method }) => (method === "invite" ? { url: made, invite: "i1" } : undefined),
+		});
+		await page!.user.click(await present("[data-things-invite-go]:not([disabled])"));
+		assert.equal(((await present("[data-things-invite-url]")) as HTMLInputElement).value, made);
+		assert.ok(document.querySelector("[data-things-invite-local]") === null, "no note");
+		assert.ok(document.querySelector("[data-test-offer]") === null, "no offer");
+	});
+
+	it("completes a relative link with the page's origin, with no note on a page that is no loopback address", async () => {
+		await inviteSheet(tree([]), {
+			facets: [{ name: "test-offer", facet: offer }],
+			answers: ({ method }) => (method === "invite" ? { url: "/_p4/invite/#i1.secret", invite: "i1" } : undefined),
+		});
+		await page!.user.click(await present("[data-things-invite-go]:not([disabled])"));
+		const url = ((await present("[data-things-invite-url]")) as HTMLInputElement).value;
+		assert.equal(url, new URL("/_p4/invite/#i1.secret", location.origin).href);
+		assert.ok(document.querySelector("[data-things-invite-local]") === null, "no note");
+		assert.ok(document.querySelector("[data-test-offer]") === null, "no offer");
+	});
+
 	it("previews per thing what the rung gives, held again for each rung", async () => {
 		await inviteSheet(
 			tree([doc(plan, "Plan"), { thing: bell, kind: BellKind.name, name: "Bell", ticks: ["pull"], shares: true }], {

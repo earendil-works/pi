@@ -104,6 +104,8 @@ export const catalog = {
 		groupNone: "Keine",
 		createLink: "Link erstellen",
 		inviteLinkOnce: "Kopiere ihn jetzt: Der Link wird nur einmal angezeigt.",
+		inviteLinkLocal:
+			"Dieser Link funktioniert nur auf diesem Gerät: Dieses Pi hat keine Adresse, die andere erreichen.",
 		inviteLink: "Der Einladungslink",
 		inviteLinkFor: (note: string) => `Der Einladungslink (${note})`,
 		copy: "Kopieren",

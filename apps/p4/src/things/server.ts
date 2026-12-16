@@ -34,6 +34,7 @@ import { pluginGroupManager } from "./plugin-groups.ts";
 import { servePluginInfo } from "./plugin-info-object.ts";
 import { servePolicyPush } from "./policy-push.ts";
 import { servePolicy } from "./policy-serve.ts";
+import { servePublicAddresses } from "./public-address-object.ts";
 import { serveRequestInbox } from "./request-objects.ts";
 import { RequestTypes, requestTypesOf } from "./request-server.ts";
 import { RestoreGate, ThingRestores } from "./restores.ts";
@@ -155,6 +156,7 @@ export default defineFacet((host) => {
 	serveWorkspace(host);
 	serveGroup(host);
 	serveMe(host);
+	servePublicAddresses(host);
 	servePerson(host);
 	serveDefaultApp(host);
 	servePluginInfo(host);

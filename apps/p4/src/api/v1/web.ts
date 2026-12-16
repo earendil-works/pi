@@ -191,6 +191,7 @@ export {
 	useOverriddenStart,
 	usePageView,
 	usePeople,
+	usePublicHref,
 	useRolePlaces,
 	useSelection,
 	useThing,

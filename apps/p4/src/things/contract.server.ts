@@ -124,6 +124,21 @@ export const PluginGroupSources = thingsPlugin.registry<
 	ReadonlyMap<string, TableItem<PluginGroupSource>>
 >("plugin-group-sources", { version: 2 });
 
+/**
+ * Where others reach this Pi through a plugin that relays it: `origin`, the Pi's own origin there (a copied address
+ * starts with it); `joinUrl`, where its invite links start (`<joinUrl>/<invite>.<secret>`), no trailing `/`.
+ */
+export type PublicAddress = { readonly origin: string; readonly joinUrl: string };
+
+/**
+ * This Pi's public addresses (target §10): at most one contribution (`null` withdraws it; a second is reported, the
+ * first kept), `undefined` with none. The invite links and the page's copied addresses are made from it.
+ */
+export const PublicAddresses = thingsPlugin.registry<PublicAddress | null, PublicAddress | undefined>(
+	"public-addresses",
+	{ version: 1 },
+);
+
 /** A verified group snapshot. Memberships name the subjects enrolled in the same scope. */
 export const PluginGroupSnapshot = obj({
 	source: PluginRosterScope,
@@ -811,7 +826,7 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
 /**
  * The things layer for server code of any plugin (target §2, §4): making a thing (what `makeThing` calls, with names:
  * a local contract takes data, not tokens), deleting, renaming and naming one wherever it lives (a plugin's things it
- * keeps in step with the world outside: the Radius plugin's machines), the machine's owner, and the answer a caller
+ * keeps in step with the world outside: a plugin's machines at a service), the machine's owner, and the answer a caller
  * gets for a thing now. Trusted: server code only.
  */
 export const Things = thingsPlugin.local("things", {
@@ -1263,7 +1278,7 @@ export const KeptDeclarations = thingsPlugin.registry<readonly KeptDeclaration[]
 );
 
 /**
- * The things a switch keeps while it is locked on (Radius's MCP server and models): protected from removal while the
+ * The things a switch keeps while it is locked on (a plugin's MCP server and models): protected from removal while the
  * lock holds. Composed: the list.
  */
 export const LockedKeeps = thingsPlugin.registry<LockedKeep, readonly LockedKeep[]>("locked-keeps", { version: 1 });

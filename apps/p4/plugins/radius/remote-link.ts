@@ -1,4 +1,4 @@
-// The host link: this Pi as a server at Radius's relay (relay protocol v5), one outbound WebSocket at a time.
+// The host link: this Pi as a server at Radius's relay (relay protocol v6), one outbound WebSocket at a time.
 // The owner's bearer is fresh at each connect.
 //
 // It connects with `replace=1`: the relay keeps a lost host until its own heartbeat expires, and refuses another
@@ -11,18 +11,27 @@
 // Channels: the owner's to p4's own page, marked as relayed (`remote-mark.ts`); one naming a forward of this device to
 // that forward's program, a visitor's ended once the forward is closed or private; every other is refused
 // with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
-// pairing it need not authenticate the owner again.
+// pairing it need not authenticate the owner again. `join_prefix` names the base's invite address, where Radius sends
+// a link's visitor with the link's token after it. The upgrade's answer names the Pi's addresses at Radius
+// (`relay-origins.ts`), kept by the remote object across reconnects.
 
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Context, type Problem, reportError, type Watchable, withAbortSignal } from "@earendil-works/p4/v1";
-import { WebSocket } from "@earendil-works/p4/v1/server";
+import {
+	type Context,
+	INVITE_PATH,
+	type Problem,
+	reportError,
+	type Watchable,
+	withAbortSignal,
+} from "@earendil-works/p4/v1";
+import { type PublicAddress, WebSocket } from "@earendil-works/p4/v1/server";
 import type { RadiusAccessValue } from "./contract.server.ts";
 import type { RemoteStatus } from "./contract.ts";
 import type { StoredForward } from "./device-forwards.ts";
 import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
 import { problemOf, redacted } from "./problems.ts";
-import { originsOf, type RemoteOrigins } from "./relay-origins.ts";
+import { addressesOf, originsOf, type RemoteOrigins } from "./relay-origins.ts";
 import type { Channel, ChannelSink } from "./remote-channel.ts";
 import { type ForwardCaller, forwardRoute, type LinkForward } from "./remote-forward.ts";
 import { httpChannel, textAnswer } from "./remote-http.ts";
@@ -61,6 +70,8 @@ export type LinkParts = {
 	readonly forwards: Watchable<readonly StoredForward[]>;
 	/** Takes the forwards' origins the relay named at a connect. */
 	origins(origins: RemoteOrigins): void;
+	/** Takes the Pi's addresses at Radius the relay named at a connect (none named: none taken). */
+	addresses(addresses: PublicAddress): void;
 };
 
 const RETRY_MIN_MS = 1_000;
@@ -129,6 +140,7 @@ async function connectOnce(parts: LinkParts, claim: Claim, owner: Principal, con
 	if (parts.name !== "") url.searchParams.set("name", parts.name);
 	url.searchParams.set("bridge", "pi-host");
 	url.searchParams.set("channel_tickets", "1");
+	url.searchParams.set("join_prefix", INVITE_PATH);
 	if (claim === "replace") url.searchParams.set("replace", "1");
 	const socket = new WebSocket(url, HOST_SUBPROTOCOL, {
 		headers: { authorization: `Bearer ${bearer}` },
@@ -198,7 +210,11 @@ class HostLink implements ChannelSink {
 		};
 		void this.#followForwards();
 		context.abortSignal?.addEventListener("abort", stop, { once: true });
-		socket.on("upgrade", (response) => parts.origins(originsOf(response.headers)));
+		socket.on("upgrade", (response) => {
+			parts.origins(originsOf(response.headers));
+			const addresses = addressesOf(response.headers);
+			if (addresses !== null) parts.addresses(addresses);
+		});
 		socket.on("open", () => {
 			this.#opened = true;
 			this.#heard = Date.now();
@@ -449,12 +465,15 @@ class HostLink implements ChannelSink {
 		this.control({ version: 2, type: "connection_close", connection_id: id, code });
 	}
 
-	/** Whether `principal` is the owner: by principal id and organization (a relay names every principal's kind). */
+	/**
+	 * Whether `principal` is the owner: a user or service account by principal id and organization, not with a join
+	 * grant (valid only under the join prefix).
+	 */
 	#isOwner(principal: RelayPrincipal | undefined): boolean {
 		const { owner } = this.#connected;
 		return (
-			principal !== undefined &&
-			principal.kind !== "guest" &&
+			(principal?.kind === "user" || principal?.kind === "service_account") &&
+			!(principal.kind === "user" && principal.joining === true) &&
 			principal.id === owner.principal &&
 			principal.organization_id === owner.organization
 		);
