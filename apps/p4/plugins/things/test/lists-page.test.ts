@@ -107,6 +107,8 @@ const documentRow = (thing: string, name: string, level: number, from: string | 
 	available: true,
 	letIn: true,
 	fixed: false,
+	kept: null,
+	blocked: null,
 	shares,
 });
 
