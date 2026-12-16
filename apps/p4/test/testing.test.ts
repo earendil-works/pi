@@ -334,6 +334,8 @@ describe("testServer", () => {
 		assert.equal(await exists(next.dataDir), false);
 	});
 
+	// Under load an apply can take over a minute. Reporting the wait through `errors` would fail every such case
+	// that checks for an empty error list, even when the apply succeeds.
 	it("keeps an apply's note that it still waits in `waiting`, out of `errors`", async ({ mock }) => {
 		const t = await testServer({ leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		try {
