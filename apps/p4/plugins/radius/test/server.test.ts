@@ -45,6 +45,7 @@ import {
 	USER_CODE,
 	vaultSeeded,
 } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
@@ -52,6 +53,7 @@ import { type AccountState, RadiusAccount, RadiusModels } from "../contract.ts";
 import { RadiusCredential } from "../credential.ts";
 import { LOGIN_FLOW } from "../own.ts";
 import { MODELS_KEY } from "../provider-sync.ts";
+import { RADIUS_BUILT_INS } from "./radius-world.ts";
 
 let radius: StandInRadius;
 let t: TestServer;
@@ -62,10 +64,10 @@ let owner: Person;
 let pi: WorkspaceId;
 
 /** Starts the stand-in Radius and a Pi that uses it. */
-async function start(): Promise<void> {
+async function start(...beside: string[]): Promise<void> {
 	radius = await startOAuthRadius();
 	process.env.P4_RADIUS_GATEWAY = radius.gateway;
-	t = await testServer({}, context);
+	t = await testServer({ leaveOut: onlyBuiltIns(...RADIUS_BUILT_INS, ...beside) }, context);
 	owner = await machineOwner(t, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	await vaultSeeded(t.host, context);
@@ -162,7 +164,7 @@ function saying(key: string) {
 const RadiusLogin = builtInKindOf("radius")!;
 
 describe("the Pi's Radius sign-in's flow and Manage", () => {
-	before(start);
+	before(() => start("sessions"));
 	after(close);
 	afterEach(() => {
 		assert.deepEqual(t.errors, [], "the case's own errors");
@@ -203,7 +205,7 @@ describe("the Pi's Radius sign-in's flow and Manage", () => {
 });
 
 describe("the Pi's sign-in to Radius", () => {
-	beforeEach(start);
+	beforeEach(() => start());
 	afterEach(close);
 
 	it("signs in and gives RadiusAccess its verified token without making a model provider", async () => {
@@ -501,7 +503,7 @@ describe("the Pi's sign-in to Radius", () => {
 });
 
 describe("the commands' sign-in", () => {
-	beforeEach(start);
+	beforeEach(() => start());
 	afterEach(close);
 
 	/** Runs the owner's command `name`: its answer. */
@@ -597,7 +599,10 @@ describe("a reload of the Radius plugin", () => {
 	});
 
 	it("keeps the sign-in and its access", async () => {
-		const e = await kindE2E(["radius"], context);
+		const e = await kindE2E(["radius"], context, [], {
+			leaveOut: onlyBuiltIns(...RADIUS_BUILT_INS),
+			bases: "installed",
+		});
 		try {
 			const access = await signInRadius(e.t.host, context);
 			const reloaded = await e.reload("radius");

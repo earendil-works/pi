@@ -20,7 +20,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { ApplyResult, RolloutResult } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, type TestServerOptions, testServer, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { BY, type Person } from "./kind-server.ts";
@@ -54,12 +54,14 @@ const PLUGINS = fileURLToPath(new URL("../../plugins/", import.meta.url));
 
 /**
  * Starts p4's real server on the built-in plugins, those in the folders `edited` copies (no tests) loaded in their place,
- * with the plugins `plugins` names beside them (the test model provider for a `testHarness`).
+ * with the plugins `plugins` names beside them (the test model provider for a `testHarness`). `leaveOut` names more
+ * built-ins to omit; `bases` has `testServer`'s meaning.
  */
 export async function kindE2E(
 	edited: readonly string[],
 	context: Context,
 	plugins: readonly string[] = [],
+	{ leaveOut = [], ...options }: Pick<TestServerOptions, "leaveOut" | "bases"> = {},
 ): Promise<KindE2E> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-kind-e2e-"));
 	const root = join(dir, "edited");
@@ -69,12 +71,13 @@ export async function kindE2E(
 			filter: (path) => basename(path) !== "test",
 		});
 	const copies = edited.map((folder) => join(root, folder));
-	const t = await testServer({ plugins: [...copies, ...plugins], leaveOut: edited }, context).catch(
-		async (error: unknown) => {
-			await rm(dir, { recursive: true, force: true });
-			throw error;
-		},
-	);
+	const t = await testServer(
+		{ ...options, plugins: [...copies, ...plugins], leaveOut: [...edited, ...leaveOut] },
+		context,
+	).catch(async (error: unknown) => {
+		await rm(dir, { recursive: true, force: true });
+		throw error;
+	});
 	const things = await t.host.get(ThingsStore, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	let edits = 0;

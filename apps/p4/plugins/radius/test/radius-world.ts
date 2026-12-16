@@ -41,6 +41,20 @@ import { RadiusStore } from "../store.ts";
 import { RadiusSync } from "../sync.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 
+/** Radius's sign-in, machines, models and MCP server, plus the registries they contribute to. */
+export const RADIUS_BUILT_INS = [
+	"radius",
+	"auth",
+	"secrets",
+	"sign-in",
+	"environments",
+	"providers",
+	"mcp",
+	"backup",
+	"ports",
+	"shell-env",
+];
+
 /** A person's principal. */
 export type Person = Extract<P4Principal, { kind: "person" }>;
 
