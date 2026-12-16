@@ -8252,10 +8252,15 @@ day after the last run, and by hand; off by the app's switch or `plugins.updateC
 lanes: fetches one at a time, submissions in their own, so a submission never waits behind a fetch. The live
 reconcile gives an owner's source that needs work one attempt per set of inputs; the device policy's sources are the
 start's. `ControlPlugins` (version 7) carries its rows, the schedule and its methods; the chip counts the updates.
+`p4 plugin install <source> [--yes]` shows the preview and asks first (`--yes` doesn't; without a terminal `--yes` is
+needed), a relative folder from the working folder; `remove <source>`, `update [<source>]`, `retry <source>`,
+`check-updates` and `sources [--json]` (`{ v: 1, sources }`, every source); only a running Pi installs (a stopped one
+says to start it or list the source in `pi.json`); exit 1 when a change didn't go through (refused, failed, pending,
+not rolled out, a host failing). They are the control plugin's `ServerCommands` `plugin-look-up`, `plugin-install`,
+`plugin-remove`, `plugin-update`, `plugin-retry`, `plugin-check-updates` and `plugin-sources`.
 
 (ERNDL-1737, planned) The admin's sources installed at the start before discovery and the required plugins' part of a
-change's candidate check; the Plugins page's source parts, `p4 plugin install|remove|update|retry|check-updates|sources`,
-and the agents' `pi__control__plugins__{sources,install,remove,update,retry,check_updates}`.
+change's candidate check; the Plugins page's source parts and the agents' `pi__control__plugins__{sources,install,remove,update,retry,check_updates}`.
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name

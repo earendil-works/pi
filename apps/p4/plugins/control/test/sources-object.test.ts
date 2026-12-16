@@ -1,13 +1,14 @@
 // `pi.control.sources` (`sources-object.ts`, target §21 "Plugin sources") on a server host with the things plugin and a
 // base the test drives (`sources-base.ts`): a lookup's inert preview waits as a ticket an install takes whole (a newer
 // lookup, the expiry and the object's end discard only a ticket still waiting); an install turns on only what its preview
-// offered, through the switch after its rollout (none when it didn't go through); `add` looks up and installs in one call; a removal names who needs its plugins; an update stages exactly what
-// the last check found; Retry follows the source (no stage for a drop); the live reconcile gives an owner's source that
-// needs work one attempt, never an admin's, a failed or a pending one; the update checks ask only sources that follow
-// something, are admitted and run a copy, their results shown while they judged what is listed now; the schedule checks
-// once at a start; the app's switch persists across a close and an open of the store, and is refused while pi.json
-// sets it; the chip counts the updates. Each case its own world:
-// every case drives the base's list.
+// offered, through the switch after its rollout (none when it didn't go through); `add` looks up and installs in one
+// call; a removal names who needs its plugins; an update stages exactly what the last check found; Retry follows the
+// source (no stage for a drop); the live reconcile gives an owner's source that needs work one attempt, never an
+// admin's, a failed or a pending one; the update checks ask only sources that follow something, are admitted and run a
+// copy, their results shown while they judged what is listed now; the schedule checks once at a start; the app's switch
+// persists across a close and an open of the store, and is refused while pi.json sets it; the chip counts the updates;
+// the `p4 plugin` commands check their arguments and answer a change's lines.
+// Each case its own world: every case drives the base's list.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -19,13 +20,15 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type HostFailures,
+	isChordError,
+	type JsonValue,
 	type PluginMarks,
 	type PluginRow,
 	type PluginSourceKey,
 	type PluginsPolicy,
 	until,
 } from "@earendil-works/p4/v1";
-import { type DiscoveryRows, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { type DiscoveryRows, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, standInConfig, within } from "@earendil-works/p4/v1/testing";
 import { FollowedValue } from "../../../test/followed.ts";
 import { type World, world } from "../../../test/things/world.ts";
@@ -61,10 +64,14 @@ async function opened(at?: string): Promise<World> {
 			recordBases: () => {},
 		},
 	};
-	const facet = defineFacet((host) =>
+	const facet = defineFacet((host) => {
 		// The parts of the base's runtime the things plugin and `pi.control.sources` read.
-		host.serve(ServerRuntime, { compose: () => runtime as unknown as ServerRuntime }),
-	);
+		host.serve(ServerRuntime, { compose: () => runtime as unknown as ServerRuntime });
+		// The commands by name, as the server composes them.
+		host.serve(ServerCommands, {
+			compose: (table) => new Map(table.map(({ value }) => [value.name, value] as const)),
+		});
+	});
 	return world(
 		context,
 		[
@@ -391,6 +398,48 @@ describe("the update checks", () => {
 			},
 			context,
 			{ principal: owner },
+		);
+	});
+});
+
+describe("the source commands (p4 plugin)", () => {
+	/** Command `name` of the control plugin, run with `args` as the socket gives them. */
+	async function run(name: string, args?: JsonValue): Promise<unknown> {
+		const commands = await w.host.registry(ServerCommands, context);
+		const command = commands.value.get(name);
+		assert.ok(command !== undefined, name);
+		return command.run(context, args);
+	}
+
+	it("an install without asking adds the source, answering its lines and whether it failed", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls");
+		base.stagings.set(POLLS, staged);
+		const answer = (await run("plugin-install", {
+			kind: "source",
+			source: POLLS,
+			base: "/home/ana",
+			turnOn: [],
+		})) as {
+			readonly kind: string;
+			readonly lines: readonly string[];
+			readonly failed: boolean;
+		};
+		assert.deepEqual(
+			[answer.kind, answer.lines, answer.failed],
+			["installed", ["installed npm:@acme/polls 1.2.0"], false],
+		);
+		assert.deepEqual(base.asked.submits, [[{ kind: "add", staged, turnOn: [] }]]);
+	});
+
+	it("refuses arguments that aren't the command's, and lists the sources", async () => {
+		await assert.rejects(
+			run("plugin-remove", { source: 7 }),
+			(error) => isChordError(error) && error.code === "invalid",
+		);
+		base.list([listedSource(POLLS)]);
+		await eventually(
+			async () => ((await run("plugin-sources")) as { sources: readonly { source: string }[] }).sources,
+			(rows) => rows.length === 1 && rows[0]?.source === POLLS,
 		);
 	});
 });

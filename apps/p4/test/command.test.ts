@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { access, chmod, cp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { access, chmod, cp, mkdir, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
@@ -693,6 +693,35 @@ export default defineFacet((host) => {
 		assert.equal(online.code, 0, online.out);
 		assert.equal((JSON.parse(online.out) as { checked: boolean }).checked, true, "the running server's check");
 		assert.match((await p4("config")).out, /^pi\.json$/m);
+	});
+
+	it("installs a folder plugin source with --yes, lists it, refuses an install without a terminal, and on a stopped Pi", async (t) => {
+		const { p4, home } = await homeOf(t);
+		const folder = join(home, "code", "mine");
+		await mkdir(folder, { recursive: true });
+		await writeFile(
+			join(folder, "plugin.json"),
+			JSON.stringify({ name: "ana.mine", version: "1.0.0", title: "Mine", description: "Mine." }),
+		);
+		await writeFile(
+			join(folder, "server.ts"),
+			'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',
+		);
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		// Not a terminal here: the question can't be asked.
+		assert.match((await p4("plugin", "install", folder)).out, /not interactive: add --yes/);
+		const installed = await p4("plugin", "install", folder, "--yes");
+		assert.equal(installed.code, 0, installed.out);
+		assert.match(installed.out, /^installed .*code\/mine/m);
+		const listed = JSON.parse((await p4("plugin", "sources", "--json")).out) as { sources: { source: string }[] };
+		assert.deepEqual(
+			listed.sources.map(({ source }) => source),
+			[`dir:${await realpath(folder)}`],
+		);
+		await p4("stop");
+		const stopped = await p4("plugin", "install", folder, "--yes");
+		assert.deepEqual([stopped.code, /not running/.test(stopped.out)], [1, true], stopped.out);
 	});
 
 	it("lists a Pi that runs with no config file at all", async (t) => {

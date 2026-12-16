@@ -1,8 +1,9 @@
 // The control plugin's answers: to `apply` (`ApplyAnswer`, `/v1/server`), the apply's record and its lines, a record's
 // one text (what `p4 apply` prints and the agents' apply tool's text); to a switch (`SwitchAnswer`: what `p4 plugin
 // on|off` prints, the agents' switch tool's text), a refusal in words that say what to send instead; to `config` and
-// `config-check` (the report, or a failure's own words: no error's text crosses the socket); and the agents' restart
-// tool's text.
+// `config-check` (the report, or a failure's own words: no error's text crosses the socket); the agents' restart
+// tool's text; and a plugin source change's lines and whether it failed (`sourceAnswer`: the tools, their cards and
+// `p4 plugin`).
 
 import {
 	type AppliedHost,
@@ -13,14 +14,18 @@ import {
 	configSourceText,
 	type JsonValue,
 	type RequiredWhy,
+	type Rollout,
 	reportError,
+	type SourceOutcome,
 	type Static,
 	type SwitchLock,
 	type SwitchRefusal,
 	type SwitchRequest,
+	shownVersion,
 } from "@earendil-works/p4/v1";
 import type { ApplyAnswer, ConfigCheck, SwitchAnswer } from "@earendil-works/p4/v1/server";
 import type { FailedStart } from "./agent-contract.ts";
+import type { InstallAnswer, SourcesChanged } from "./contract.ts";
 
 /** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
 const RESTART_READY = "once the checkout is installed and built";
@@ -182,4 +187,98 @@ export async function configAnswer(report: () => Promise<ConfigCheck>, context: 
 		reportError("control: the config report failed", error, context);
 		return { kind: "failed", text: "config: the report failed; see the log" };
 	}
+}
+
+/**
+ * A plugin source answer's lines and whether it failed: refused, failed, a pending outcome, an owed rollout, a failing
+ * host or a stopped step (the record's lines, `applyAnswer`'s, naming `restartBy` as what applies a restart) all count
+ * as failed; listed already doesn't.
+ */
+export function sourceAnswer(
+	answer: InstallAnswer | SourcesChanged,
+	restartBy: string,
+): { readonly lines: string[]; readonly failed: boolean } {
+	switch (answer.kind) {
+		case "listed":
+			return { lines: [`${answer.source} is a plugin source already`], failed: false };
+		case "refused":
+		case "failed":
+			return { lines: [`${answer.kind}: ${answer.why}`], failed: true };
+		case "installed": {
+			const rollout = rolloutLines(answer.rollout, restartBy);
+			const restart = answer.restartNeeded ? [`restart needed: ${restartBy} loads its native modules`] : [];
+			return {
+				lines: [outcomeLine(answer.label, answer.outcome), ...rollout.lines, ...restart],
+				failed: rollout.failed || unsettled(answer.outcome),
+			};
+		}
+		case "changed": {
+			const rollout = rolloutLines(answer.rollout, restartBy);
+			const needed = answer.neededBy.map(({ plugin, requires }) => `${plugin} needs ${requires}, which is gone`);
+			const restart = answer.restartNeeded ? [`restart needed: ${restartBy} applies it`] : [];
+			return {
+				lines: [
+					...answer.sources.map(({ label, outcome }) => outcomeLine(label, outcome)),
+					...needed,
+					...rollout.lines,
+					...restart,
+				],
+				failed: rollout.failed || answer.sources.some(({ outcome }) => unsettled(outcome)),
+			};
+		}
+	}
+}
+
+/** Whether `outcome` leaves its source other than asked: refused, failed, or committed but not on disk yet. */
+function unsettled(outcome: SourceOutcome): boolean {
+	return outcome.kind === "refused" || outcome.kind === "failed" || outcome.kind === "pending";
+}
+
+/** One source's outcome as a line, its label first. */
+function outcomeLine(label: string, outcome: SourceOutcome): string {
+	switch (outcome.kind) {
+		case "installed":
+			return `installed ${label} ${shownVersion(outcome.artifact)}`;
+		case "updated":
+			return `updated ${label} from ${shownVersion(outcome.from)} to ${shownVersion(outcome.to)}`;
+		case "removed":
+			return `removed ${label}`;
+		case "retried":
+			return outcome.artifact === null ? `retried ${label}` : `retried ${label}: ${shownVersion(outcome.artifact)}`;
+		case "pending":
+			return `pending ${label}: ${outcome.why}`;
+		case "refused":
+		case "failed":
+			return `${outcome.kind} ${label}: ${outcome.why}`;
+	}
+}
+
+/** A batch's rollout as lines (its record's, `applyAnswer`'s) and whether it failed: owed, a failing host, a stop. */
+function rolloutLines(rollout: Rollout, restartBy: string): { readonly lines: string[]; readonly failed: boolean } {
+	switch (rollout.kind) {
+		case "none":
+			return { lines: [], failed: false };
+		case "applied":
+			return rollout.record === null
+				? { lines: [], failed: false }
+				: { lines: applyAnswer(rollout.record, restartBy).lines, failed: recordFailed(rollout.record) };
+		case "owed":
+			return {
+				lines: [
+					`not rolled out yet: ${rollout.why}`,
+					...(rollout.record === null ? [] : applyAnswer(rollout.record, restartBy).lines),
+				],
+				failed: true,
+			};
+	}
+}
+
+/** Whether `record` failed somewhere: the apply stopped, a host failed, or a plugin failed on one. */
+export function recordFailed(record: ApplyRecord): boolean {
+	return (
+		record.stopped !== null ||
+		record.steps.some(({ hosts }) =>
+			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
+		)
+	);
 }

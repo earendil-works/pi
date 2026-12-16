@@ -10,6 +10,7 @@ import { applyAnswer, configAnswer, type SwitchHints, switchAnswer } from "./ans
 import { controlPlugin } from "./plugin.ts";
 import { pluginList } from "./plugin-list.ts";
 import { servePluginsObject } from "./plugins-object.ts";
+import { serveSourceCommands } from "./source-commands.ts";
 import { SourcesObject, serveSourcesObject } from "./sources-object.ts";
 import { serveSourcesStore } from "./sources-store.ts";
 
@@ -90,5 +91,6 @@ export default defineFacet((host) => {
 	contribute(host, controlPlugin.id("sources-run"), (self) => {
 		self.get(SourcesObject, {});
 	});
+	serveSourceCommands(host);
 	serveAgentPlugins(host);
 });

@@ -43,7 +43,7 @@ import {
 	SOURCE_METHODS,
 	SOURCE_TEXT,
 	type SourcePreview,
-	type SourceRow,
+	SourceRow,
 	SourceRowOrder,
 	type SourceState,
 	type SourcesChanged,
@@ -63,6 +63,8 @@ export const SourcesObject = controlPlugin.local("sources", {
 		updates: UpdatesState,
 		/** How many sources have an update available (the chip's `updates`). */
 		available: int({ min: 0 }),
+		/** The rows now, whole: what the command and the agents list. */
+		list: method(obj({}), arr(SourceRow)),
 		...SOURCE_METHODS,
 		/** Looks a source up and installs it in one call, without a confirm: the agents', `install --yes`. */
 		add: method(
@@ -394,6 +396,7 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				return changedOf({ ...submitted, changes: [...early, ...submitted.changes] }, []);
 			},
 			retrySource: async ({ source }, ctx) => changedOf(await follow(listedOf(source), ctx), []),
+			list: async () => rows.value,
 			checkUpdates: async (_args, ctx) => {
 				await awaitWithContext(runChecks(), ctx);
 				wake();
