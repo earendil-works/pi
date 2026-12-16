@@ -8,12 +8,14 @@
 - Added `ModelRuntime.dispose()`, which stops a model runtime's catalog refreshes and auth resolution and resolves when its credential writes in progress have finished. `AgentSessionRuntime` calls it on a model runtime that a session replacement retires; a factory that gives every session the same model runtime keeps it usable, and must not return a retired one again ([#11692](https://github.com/earendil-works/pi/issues/11692))
 - Added decision and image models to `models.json`: entries declare them with `"type": "classifier"` or `"type": "image"` and their own `api`, on any provider. Every built-in decision and image API serves providers without an implementation of their own, as the chat APIs do; a provider's own implementation still wins. An entry on a built-in API of another model type is rejected instead of becoming a broken model. Older pi versions ignore `type` and add such an entry as a chat model ([#12140](https://github.com/earendil-works/pi/issues/12140))
 - Added `imageModelOverrides` and `classifierModelOverrides` to `models.json` providers: the `modelOverrides` of image and decision models ([#11223](https://github.com/earendil-works/pi/issues/11223))
+- Added `ToolDefinition.directCallError(name, loadout)`: while the tool is active, it gives the error text of the model's direct call of a tool the turn does not have, instead of `Tool <name> not found`
 
 ### Changed
 
 - `@` file completion in the editor inserts selected files and folders as plain paths, without the `@` ([#12758](https://github.com/earendil-works/pi/issues/12758))
 - The `powershell` tool sets `POWERSHELL_TELEMETRY_OPTOUT=1` unless the environment already sets it: PowerShell 7 (`pwsh`) skips its startup telemetry, which saves ~25 ms of the ~330 ms each `pwsh` command takes to start
 - Extension and resource paths (settings, `--extension`, package manifests) no longer have their Unicode spaces replaced with ASCII spaces, so `my　extension.ts` (U+3000) loads; leading and trailing whitespace is still trimmed as before. The `normalizeUnicodeSpaces` option of the internal path helpers is removed
+- While `codemode` is active, the model's direct call of a tool only scripts reach (an MCP tool behind code mode, a `codemode` or `deferred` tool not loaded) fails with "Tool X is not available as a direct tool call: call it from a codemode script, as `await tools.X(args)`" instead of "Tool X not found"
 
 ### Fixed
 

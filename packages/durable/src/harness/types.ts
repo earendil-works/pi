@@ -1136,6 +1136,8 @@ export interface HookApi extends DocumentReader {
 	readonly conversationId: ConversationId;
 	/** The current `HarnessOptions.models`, read at each access. */
 	readonly models: Models;
+	/** The conversation's agent as the asking task's phase resolved it, as `TaskRuntime.agent()`. */
+	agent(context: Context): Promise<Agent>;
 	memo<T extends JsonValue>(name: string, context: Context): Promise<T | undefined>;
 	memo<T extends JsonValue>(name: string, candidate: T, context: Context): Promise<T>;
 	/** A signal key's committed state in the asking task, as `TaskRuntime.readSignal()`. */

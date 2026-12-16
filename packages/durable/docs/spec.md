@@ -3642,6 +3642,8 @@ interface HookApi extends DocumentReader {
   readonly conversationId: ConversationId;
   /** The current `HarnessOptions.models`, read at each access. */
   readonly models: Models;
+  /** As `TaskRuntime.agent()` (section 5.1): the conversation's agent as the asking task's phase resolved it. */
+  agent(context: Context): Promise<Agent>;
   memo<T extends JsonValue>(name: string, context: Context): Promise<T | undefined>;
   memo<T extends JsonValue>(name: string, candidate: T, context: Context): Promise<T>;
   /** As `TaskRuntime.readSignal()` (section 5.7), in the asking task. */
@@ -5171,6 +5173,15 @@ directory of the environment that the run creates once and records in its run
 document (`outputDir`) before writing to it, under fixed names (`output.txt`,
 `image-<n>.<ext>`): a rerun after a crash overwrites them instead of adding new
 ones.
+
+The extension's `afterTool` hook says where a tool only scripts reach is: a
+model-issued call (no `parent`) that fails `tool_unavailable` while the agent
+offers `codemode` and not the called tool, which is among its `callable` tools,
+gets the diagnostic "Tool X is not available as a direct tool call: call it from a
+codemode script, as `await tools.X(args)`". Models make such calls, since the
+`codemode` section names those tools. Nested calls, internal tools
+(`pi.codemode.*`), and a tool the next request offers (installed during the run)
+keep their message.
 
 With `models` (default on), scripts get the model catalog
 (`models.getModelsOfType`, `getAvailableOfType`, `getModelOfType`; journaled

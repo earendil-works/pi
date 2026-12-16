@@ -260,6 +260,10 @@ const agent = new Agent({
     }
   },
 
+  // Error text for a call of a tool not in context.tools (default: "Tool <name> not found").
+  missingToolError: (toolCall) =>
+    scriptOnly.has(toolCall.name) ? `Call ${toolCall.name} from a script instead` : undefined,
+
   // Rebuild finalized context immediately before every provider request.
   prepareRequest: async ({ context }, signal) => {
     return { context: { ...context, messages: await loadCanonicalMessages(signal) } };
