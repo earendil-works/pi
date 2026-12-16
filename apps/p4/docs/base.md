@@ -315,7 +315,11 @@ admin's sources, `pi.json`'s and the app's merged by key, admin over file over a
 (current; exact recovery of the running artifact when its copy is gone, or of a committed target for the same request;
 a changed request to resolve, also when the record is another layer's; the app's approved artifact back once the file
 dropped it, the file's copy stopped; dropped), an owner's copy never serving the admin's; a `pi.json` never read whole
-keeps its sources as recorded. A listed source's `running` is what may run now. `byLink` answers a plugin's source by
+keeps its sources as recorded. A listed source's `running` is what may run now; a record no layer lists is listed
+`dropped` (its link's name and revision) until a `follow` without a stage made against that revision unlinks it and
+deletes it. A `follow` takes exactly the artifact its case names (exact recovery, an unshadowing), a staged one for a
+source no longer listed is refused (its copy discarded), one without a stage never links a folder that is gone, and a
+refused one is remembered as the source's failed state for the inputs it was made against. `byLink` answers a plugin's source by
 its link's name. The start's plan (`start.ts`): pending intents judged against the list first, then the links
 to make, the missing folders and the startup commit's record changes. The base's object (`plugin-sources.ts`,
 `ServerRuntime.plugins.sources`): at the start, after a staged restore is taken and before the store opens, the records

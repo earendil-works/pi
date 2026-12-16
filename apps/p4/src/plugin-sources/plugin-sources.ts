@@ -24,6 +24,7 @@ import {
 	type Rollout,
 	type SourceLayer,
 	type SourceOutcome,
+	shownVersion,
 	type UpdateCheck,
 } from "@earendil-works/p4/v1";
 import type { PluginChange, SourcePublished } from "@earendil-works/p4/v1/server";
@@ -553,7 +554,10 @@ export class SourcesBase implements PluginSources {
 	/** Publishes the list as listed sources. */
 	#publishListing(): void {
 		const installMarks = this.#binding?.installMarks() ?? [];
-		const sources = this.#list.sources.map((view) => this.#listed(view, installMarks));
+		const sources = [
+			...this.#list.sources.map((view) => this.#listed(view, installMarks)),
+			...this.#list.dropped.map((record) => this.#droppedListed(record)),
+		];
 		this.#listing.set({ kind: "ready", sources, updateChecks: this.#updateChecks } as SourcesListing & ReadonlyJson);
 	}
 
@@ -587,10 +591,39 @@ export class SourcesBase implements PluginSources {
 		};
 	}
 
+	/** A record no layer lists any more, as listed (`dropped`) until a `follow` unlinks it and deletes the record. */
+	#droppedListed(record: SourceRecord | SourceRecordBootstrap): ListedSource {
+		const spec = parseSource(record.request, undefined);
+		const full = record as Partial<SourceRecord>;
+		const failed = this.#failed.get(record.source);
+		return {
+			source: record.source,
+			label: spec.kind === "refused" ? record.source : sourceLabel(spec, this.#options.home),
+			request: record.request,
+			layer: record.layer as SourceLayer,
+			listedIn: null,
+			generation: null,
+			shadows: [],
+			pinned: false,
+			admitted: true,
+			case: "dropped",
+			running: runningOf(record) ?? null,
+			wanted: null,
+			pending:
+				record.pending === "none"
+					? null
+					: { kind: record.pending as "install" | "remove", why: record.pendingWhy ?? "" },
+			revision: record.revision,
+			boundary: full.boundary ?? [],
+			repository: symlinkName(record.source),
+			state: failed !== undefined && sameInputs(failed.inputs, droppedInputs(record)) ? failed : { kind: "ready" },
+		};
+	}
+
 	/** How `view` stands now (see `ListedState`). */
 	#stateOf(view: SourceView, installMarks: readonly string[]): ListedState {
 		const failed = this.#failed.get(view.source);
-		if (failed !== undefined && sameInputs(failed.inputs, view)) return failed;
+		if (failed !== undefined && sameInputs(failed.inputs, viewInputs(view))) return failed;
 		const range = this.#needsP4.get(view.source);
 		if (range !== undefined && view.mayRun !== undefined) return { kind: "needs_p4", range };
 		if (view.kind === "dir" && view.case === "exact_recovery") return { kind: "missing" };
@@ -608,15 +641,16 @@ export class SourcesBase implements PluginSources {
 		);
 	}
 
-	/** The inputs `source` is tried with now for `request`: its layer, `pi.json` generation and record's revision. */
-	#inputsOf(source: PluginSourceKey, request: string): FailedInputs {
+	/**
+	 * The inputs `source` is tried with now for `request` (its listed request when not given): its layer, `pi.json`
+	 * generation and record's revision.
+	 */
+	#inputsOf(source: PluginSourceKey, request: string | undefined): FailedInputs {
 		const view = this.#list.sources.find((each) => each.source === source);
-		return {
-			request,
-			layer: view?.layer ?? "app",
-			generation: view?.generation ?? null,
-			revision: view?.record?.revision ?? 0,
-		};
+		if (view !== undefined) return { ...viewInputs(view), request: request ?? view.request };
+		const dropped = this.#list.dropped.find((record) => record.source === source);
+		if (dropped !== undefined) return { ...droppedInputs(dropped), request: request ?? dropped.request };
+		return { request: request ?? "", layer: "app", generation: null, revision: 0 };
 	}
 
 	/**
@@ -699,6 +733,22 @@ export class SourcesBase implements PluginSources {
 		}
 		for (const change of plan.changes) if (change.kind === "promote") this.#complete.add(change.source);
 		return records;
+	}
+
+	/**
+	 * Remembers a refused `follow` (the live path's, Retry's) as its source's failed state for the inputs it was made
+	 * with: the live path doesn't try the same again.
+	 */
+	#followRefused(each: Prepared, why: string): void {
+		const { change } = each;
+		if (change.kind !== "follow") return;
+		const now = this.#inputsOf(each.source, change.staged?.request);
+		// What it was made against: a stale follow's failure is stale too, so the live path tries the list now.
+		const against =
+			change.staged === undefined
+				? { revision: change.revision }
+				: { generation: change.staged.against.generation ?? null, revision: change.staged.against.revision };
+		this.#fail(each.source, { ...now, ...against }, why);
 	}
 
 	/** The binding; every caller runs after the plugins loaded. */
@@ -861,7 +911,7 @@ export class SourcesBase implements PluginSources {
 			for (const { link } of prepared) if (await linkExists(this.#options.root, link)) deferring.add(link);
 		}
 		for (const each of prepared) {
-			const result = this.#planned(each, list, stored, boundaries.get(each.source), deferring.has(each.link));
+			const result = await this.#planned(each, list, stored, boundaries.get(each.source), deferring.has(each.link));
 			const staged = changeStaged(each.change);
 			if (result.kind === "planned") {
 				passing.push({ ...result, staged });
@@ -869,19 +919,24 @@ export class SourcesBase implements PluginSources {
 			}
 			outcomes.push({ source: each.source, label: each.label, outcome: { kind: "refused", why: result.why } });
 			if (staged !== undefined) await this.discard(staged, own);
+			this.#followRefused(each, result.why);
 		}
 		const judged = judgeCandidates(
 			passing.map(({ link, staged }) => ({ link, origin: "installed", plugins: staged?.plugins ?? [] })),
 			this.#bound().candidates(),
 			await realpath(this.#options.root),
 		);
-		for (const planned of passing.filter(({ link }) => judged.has(link))) {
+		for (const each of prepared) {
+			const why = judged.get(each.link);
+			const planned = passing.find(({ link }) => link === each.link);
+			if (why === undefined || planned === undefined) continue;
 			outcomes.push({
-				source: planned.source,
-				label: planned.label,
-				outcome: { kind: "refused", why: `${planned.label}: ${judged.get(planned.link)}` },
+				source: each.source,
+				label: each.label,
+				outcome: { kind: "refused", why: `${each.label}: ${why}` },
 			});
 			if (planned.staged !== undefined) await this.discard(planned.staged, own);
+			this.#followRefused(each, `${each.label}: ${why}`);
 		}
 		return { stored, generation, outcomes, passing: passing.filter(({ link }) => !judged.has(link)) };
 	}
@@ -943,13 +998,13 @@ export class SourcesBase implements PluginSources {
 	}
 
 	/** What committing `each` writes, checked against the list now; or why it is refused. */
-	#planned(
+	async #planned(
 		each: Prepared,
 		list: EffectiveSources,
 		stored: { readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] },
 		boundary: SourceRecord["boundary"],
 		deferring: boolean,
-	): Planned | { readonly kind: "refused"; readonly why: string } {
+	): Promise<Planned | { readonly kind: "refused"; readonly why: string }> {
 		const { change, source, label } = each;
 		const view = list.sources.find((entry) => entry.source === source);
 		const record = stored.records.find((entry) => entry.source === source);
@@ -977,12 +1032,16 @@ export class SourcesBase implements PluginSources {
 			case "follow": {
 				const staged = change.staged;
 				if (view === undefined) {
-					if (change.kind === "update") return refused(`${label} is no longer listed`);
-					// No layer lists it: unlinked, its record deleted.
+					// Staged for an entry no layer lists any more: stale (its copy goes with the refusal).
+					if (staged !== undefined || change.kind === "update" || record === undefined)
+						return refused(`${label} is no longer listed: look it up again`);
+					// Only a drop made against this very record unlinks it and deletes it.
+					if (change.revision !== record.revision)
+						return refused(`${label} changed since it was looked at: look it up again`);
 					return planned(each, {
 						recordRemoved: true,
 						outcome: { kind: "removed" },
-						layer: (record?.layer as SourceLayer) ?? "app",
+						layer: record.layer as SourceLayer,
 						removeLink: true,
 						restartNeeded: false,
 						deferred: false,
@@ -995,11 +1054,14 @@ export class SourcesBase implements PluginSources {
 					(staged !== undefined && staged.against.revision !== revision);
 				if (stale) return refused(`${label} changed since it was looked at: look it up again`);
 				if (view.layer !== "admin" && !view.admitted) return refused(`${label}: not allowed by device policy`);
-				if (staged === undefined) return this.#followWithout(each, view, record);
+				if (staged === undefined) return await this.#followWithout(each, view, record);
 				if (staged.request !== view.request)
 					return refused(`${label}'s request changed since it was looked at: look it up again`);
 				if (view.layer === "file" && staged.against.generation !== view.generation)
 					return refused(`${label}: pi.json changed since it was looked at`);
+				// A case that names its artifact (exact recovery, an unshadowing) takes that one exactly, never a newer.
+				if (change.kind === "follow" && view.wanted !== undefined && !sameArtifact(staged.artifact, view.wanted))
+					return refused(`${label}: ${shownVersion(view.wanted)} is wanted, not ${shownVersion(staged.artifact)}`);
 				const running = record === undefined ? undefined : runningOf(record);
 				const app =
 					view.layer === "app" && view.case !== "unshadowed"
@@ -1123,11 +1185,11 @@ export class SourcesBase implements PluginSources {
 	}
 
 	/** A follow with no staged copy: a missing folder back, or a link flipped again from the record (a pending install). */
-	#followWithout(
+	async #followWithout(
 		each: Prepared,
 		view: SourceView,
 		record: SourceRecord | undefined,
-	): Planned | { readonly kind: "refused"; readonly why: string } {
+	): Promise<Planned | { readonly kind: "refused"; readonly why: string }> {
 		if (record === undefined) return refused(`${each.label} has nothing fetched to link: retry fetches it`);
 		const target = targetOf(record);
 		const targetCopy = record.targetCopy;
@@ -1162,6 +1224,9 @@ export class SourcesBase implements PluginSources {
 					? undefined
 					: copyPackage(this.#options.copies, record.copy);
 		if (linked === undefined) return refused(`${each.label} has nothing fetched to link: retry fetches it`);
+		// A folder source's folder that is gone gets no link (it is listed missing until it comes back).
+		if (running.kind === "dir" && !(await folderExists(running.path)))
+			return refused(`${each.label}: its folder is gone`);
 		const next = { ...withoutRevision(record), pending: "none", pendingWhy: undefined };
 		return planned(each, {
 			record: next,
@@ -1398,14 +1463,24 @@ function mergeApp(before: readonly AppSource[], passing: readonly Planned[]): Ap
 	return [...byKey.values()];
 }
 
-/** Whether `inputs` are what `view` is tried with now. */
-function sameInputs(inputs: Extract<ListedState, { kind: "failed" }>["inputs"], view: SourceView): boolean {
-	return (
-		inputs.request === view.request &&
-		inputs.layer === view.layer &&
-		inputs.generation === (view.generation ?? null) &&
-		inputs.revision === (view.record?.revision ?? 0)
-	);
+/** Whether two attempts were tried with the same inputs. */
+function sameInputs(a: FailedInputs, b: FailedInputs): boolean {
+	return a.request === b.request && a.layer === b.layer && a.generation === b.generation && a.revision === b.revision;
+}
+
+/** The inputs a listed source is tried with now. */
+function viewInputs(view: SourceView): FailedInputs {
+	return {
+		request: view.request,
+		layer: view.layer,
+		generation: view.generation ?? null,
+		revision: view.record?.revision ?? 0,
+	};
+}
+
+/** The inputs a dropped record is tried with now (unlinked by a follow). */
+function droppedInputs(record: SourceRecordBootstrap): FailedInputs {
+	return { request: record.request, layer: record.layer as SourceLayer, generation: null, revision: record.revision };
 }
 
 /** The report of `pi.json` entry `index`, listed as `view`. */

@@ -1,7 +1,8 @@
 // Plugin sources across a restart on a real server (`src/plugin-sources/start.ts`, `effective.ts`, the startup commit in
 // `plugin-sources.ts`): a copy counts only whole (its repository there), a `pi.json` that can't be read at the start
 // changes none of its sources, an unshadowed app source brings back exactly its approved artifact (the file's copy
-// stops), and a restored pending update keeps its committed target wanted. Git through `file://` bare repositories;
+// stops), a restored pending update keeps its committed target wanted, and a follow takes exactly the artifact its case
+// names. Git through `file://` bare repositories;
 // no network. Each case its own server: every case changes the sources and restarts.
 
 import assert from "node:assert/strict";
@@ -135,5 +136,29 @@ describe("a restored pending update", () => {
 		const { list } = await restarted(server);
 		const [row] = list.sources;
 		assert.deepEqual([row?.case, row?.wanted, row?.running], ["exact_recovery", next.artifact, first.artifact]);
+	});
+});
+
+describe("a follow takes the artifact its case names", () => {
+	it("exact recovery of a copy whose repository is gone refuses a newer artifact", async () => {
+		const repository = await gitRepository("exact", plugin("ana.exact"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await rm(join(server.dataDir, "plugin-copies", first.copy ?? "", "package"), { recursive: true });
+		await repository.commit(plugin("ana.exact", "2.0.0"));
+		const again = await restarted(server);
+		const newer = staged(await again.sources.stage(repository.source, undefined, context));
+		const result = await again.sources.submit(
+			[{ kind: "follow", source: first.source, revision: 1, staged: newer }],
+			context,
+		);
+		assert.equal(result.changes[0]?.outcome.kind, "refused");
+		const exact = staged(await again.sources.stage(repository.source, first.artifact, context));
+		const recovered = await again.sources.submit(
+			[{ kind: "follow", source: first.source, revision: 1, staged: exact }],
+			context,
+		);
+		assert.deepEqual(recovered.changes[0]?.outcome, { kind: "retried", artifact: first.artifact });
 	});
 });
