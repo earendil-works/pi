@@ -13,6 +13,7 @@ import type {
 	ExecutionEnv,
 	openProcess,
 	RemoteExecutionEnv,
+	RemoteInfo,
 } from "@earendil-works/p4/v1/worker";
 import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker/environments";
 import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
@@ -79,6 +80,12 @@ export class MachineConnections {
 	): Promise<Response> {
 		const { http } = await this.#connected(machine, workspace, context);
 		return http.fetch(input, init);
+	}
+
+	/** What machine `machine`'s daemon, held in `workspace`, said in its `hello`, on its current connection. */
+	async info(machine: RadiusMachineId, workspace: WorkspaceId, context: Context): Promise<RemoteInfo> {
+		const { connection } = await this.#connected(machine, workspace, context);
+		return connection.info(context.abortSignal);
 	}
 
 	/** Every connection closed, latched first: an environment on one fails from then on, and none is made after. */

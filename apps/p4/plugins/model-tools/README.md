@@ -2,8 +2,9 @@
 
 The agents' tools over the models their model providers offer beside chat models: `classify` asks a classifier model
 questions about a state and images, `generate_images` makes images with an image model and writes them to the
-session's uploads folder on the machine its conversation works on (`~/.pi/p4/uploads/<session>`), and `models` lists
-the image or classifier models the session's agents may use. All three are behind code mode, named under the kind's
+session's uploads folder on the machine its conversation works on (`<uploads>/<session>`, the machine's uploads folder
+named by the environments plugin's `MachineUploads`), and `models` lists the image or classifier models the session's
+agents may use. All three are behind code mode, named under the kind's
 namespace (`pi__model_tools__tools__classify`, `__generate_images`, `__models`).
 
 A model tools thing (`pi.model-tools.tools`) gives them: two switches, `classifiers` (`classify`) and `images`

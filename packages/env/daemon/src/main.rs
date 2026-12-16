@@ -99,7 +99,7 @@ struct Server {
 
 /// The answer to `hello`, in every mode: the machine, this binary and the operations `features` names.
 fn hello(tmpdir: &str, features: &[&str]) -> Value {
-    json!({
+    let mut hello = json!({
         "protocol": PROTOCOL,
         "version": VERSION,
         "os": env::consts::OS,
@@ -113,7 +113,13 @@ fn hello(tmpdir: &str, features: &[&str]) -> Value {
         // How a client starts this binary's other modes (`pi-env http`); absent if the system cannot tell.
         "exe": env::current_exe().ok().map(|path| path.to_string_lossy().into_owned()),
         "features": features,
-    })
+    });
+    // Windows: where the user's local data is, which places Pi's folders there (docs/paths.md). Left out elsewhere and
+    // when unset, as clients read an absent field.
+    if let Some(data_home) = env::var("LOCALAPPDATA").ok().filter(|_| cfg!(windows)) {
+        hello["dataHome"] = json!(data_home);
+    }
+    hello
 }
 
 fn field<'a>(json: &'a Value, key: &str) -> Result<&'a str, Failure> {

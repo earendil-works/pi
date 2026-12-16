@@ -1,10 +1,12 @@
 // Where Pi's tools keep their files on each platform (docs/paths.md, the one statement of the layout): the family
-// folders of each kind (`piFoldersOn`, which p4 builds its Pis' folders on), and pi-env's own folders below them: its
-// data (enrollment, credentials, the installed binary), its state (`agent.log`, `status.json`) and the Tools folder a
-// deployment over SSH puts the binary in. The daemon computes pi-env's the same way (`daemon/src/paths.rs`); both are
-// checked against the shared fixture `docs/platform-paths.json`.
+// folders of each kind (`piFoldersOn`, which p4 builds its Pis' folders on), and the folders found through pi-env below
+// them: its data (enrollment, credentials, the installed binary), its state (`agent.log`, `status.json`), the Tools
+// folder a deployment over SSH puts the binary in, and the Uploads folder of the sessions working on the machine. The
+// daemon computes pi-env's the same way (`daemon/src/paths.rs`); both are checked against the shared fixture
+// `docs/platform-paths.json`.
 
 import { posix, win32 } from "node:path";
+import type { RemoteInfo } from "./connection.ts";
 import type { RemotePlatform } from "./ssh.ts";
 
 /** The family folder of Pi's tools for each kind of file, in the platform's own spelling. */
@@ -19,7 +21,7 @@ export type PiFolders = {
 	readonly cache: string;
 };
 
-/** pi-env's folders, in the platform's own spelling. */
+/** pi-env's folders, and the other folders found through it, in the platform's own spelling. */
 export type EnvPaths = {
 	/** The enrollment, the credentials, the port forwards and the installed binary. */
 	readonly data: string;
@@ -27,6 +29,11 @@ export type EnvPaths = {
 	readonly state: string;
 	/** The pi-env binaries a deployment over SSH puts there. */
 	readonly tools: string;
+	/**
+	 * p4's uploads: the files people attach and the agents make, one folder per session (or workspace) working on the
+	 * machine, whichever Pi it belongs to.
+	 */
+	readonly uploads: string;
 };
 
 /**
@@ -65,7 +72,8 @@ export function piFoldersOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, h
 }
 
 /**
- * pi-env's folders on `platform` (`piFoldersOn`): `Env` and `Tools` on macOS and Windows, `env` and `tools` elsewhere.
+ * pi-env's folders on `platform` (`piFoldersOn`): `Env`, `Tools` and `Uploads` on macOS and Windows, lower case
+ * elsewhere.
  * On Linux and Android no `XDG_*` variable counts: pi-env's files are found from every shell, service manager and `ssh`
  * command, whose variables differ, so they are where the defaults put them (docs/paths.md).
  */
@@ -77,6 +85,7 @@ export function envPathsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, ho
 		data: join(folders.data, titled ? "Env" : "env"),
 		state: join(folders.state, titled ? "Env" : "env"),
 		tools: join(folders.data, titled ? "Tools" : "tools"),
+		uploads: join(folders.data, titled ? "Uploads" : "uploads"),
 	};
 }
 
@@ -88,6 +97,16 @@ export function remoteToolsDir(remote: Pick<RemotePlatform, "platform" | "home" 
 	const platform = remote.platform === "windows" ? "win32" : remote.platform;
 	const env = remote.dataHome === undefined ? {} : { LOCALAPPDATA: remote.dataHome };
 	return envPathsOn(platform, env, remote.home).tools;
+}
+
+/**
+ * The Uploads folder on the machine whose daemon answered `info` (`hello`): from its system, its home and, on
+ * Windows, the `LOCALAPPDATA` it reported.
+ */
+export function remoteUploadsDir(info: Pick<RemoteInfo, "os" | "home" | "dataHome">): string {
+	const platform = info.os === "macos" ? "darwin" : info.os === "windows" ? "win32" : "linux";
+	const env = info.dataHome === undefined ? {} : { LOCALAPPDATA: info.dataHome };
+	return envPathsOn(platform, env, info.home).uploads;
 }
 
 /** `value` when it is an absolute path, else `fallback`: a trust boundary, the environment (the spec ignores others). */

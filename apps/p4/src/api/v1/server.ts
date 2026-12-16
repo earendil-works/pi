@@ -96,9 +96,10 @@ export * from "@earendil-works/pi-durable";
 export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 // pi-env's client, for machine kinds' connections (This device through its daemon, remote machines: an SSH host's
-// connection and its host-key trust, a Radius machine's relayed channel as a `Transport`), programs started there
-// with plain pipes (`openProcess`), their kept terminals (`keptTerminals`, below) and the HTTP requests sent from them
-// (`connectionFetch`, a machine host's `fetch`: `pi-env http` on its connection); the daemons it starts are found by
+// connection and its host-key trust, a Radius machine's relayed channel as a `Transport`), programs started there with
+// plain pipes (`openProcess`), their kept terminals (`keptTerminals`, below) and the HTTP requests sent from them
+// (`connectionFetch`, a machine host's `fetch`: `pi-env http` on its connection), and where a machine's uploads go
+// (`envPathsOn` for This device, `remoteUploadsDir` from a daemon's `hello`); the daemons it starts are found by
 // `piEnvDaemons` (exported below).
 export {
 	type AttachTerminalOptions,
@@ -108,6 +109,7 @@ export {
 	type ConnectionFetch,
 	closeTerminal,
 	connectionFetch,
+	envPathsOn,
 	forgetHostKey,
 	type KeptTerminal,
 	LocalExecutionEnv,
@@ -117,6 +119,7 @@ export {
 	RemoteExecutionEnv,
 	type RemotePlatform,
 	type RemoteTerminal,
+	remoteUploadsDir,
 	type SshConnectOptions,
 	type SshTarget,
 	scanHostKey,

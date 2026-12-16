@@ -15,6 +15,7 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { envPathsOn } from "@earendil-works/p4/v1/server";
 import { AgentConversation, AgentKind } from "@earendil-works/p4/v1/sessions";
 import {
 	owner,
@@ -79,7 +80,8 @@ export async function madeSince(w: CodingWorld, before: readonly WorkspaceId[]):
 
 /** Session `session`'s uploads folder on This device, and the names in it (none while it isn't there). */
 export async function uploaded(w: CodingWorld, session: SessionId) {
-	const folder = join(await realpath(w.page.server.home), ".pi", "p4", "uploads", session);
+	const home = await realpath(w.page.server.home);
+	const folder = join(envPathsOn(process.platform, process.env, home).uploads, session);
 	const names = await readdir(folder).catch(() => []);
 	return { folder, names: names.sort() };
 }

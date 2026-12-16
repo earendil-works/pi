@@ -490,7 +490,9 @@ plain pipes (a stdio MCP server) starts where the agents work through `MachinePr
 not give and a machine that lost Work since (target §7). HTTP requests leave from where the agents work the same way:
 `MachineFetches`' `fetch(env, ctx)` answers a standard fetch whose every request is checked so (an `mcp.json` file's
 server by URL: its requests from the location's machine, its tokens asked of the server per request, the refresh token
-never on the worker). The trust this takes: every request of such a server, its sign-in's OAuth token requests and
+never on the worker). A machine's uploads folder is named the same way: `MachineUploads`' `folder(env, ctx)` (the
+model tools write their images there). The trust this takes: every request of such a server, its sign-in's OAuth
+token requests and
 refreshes on the server included, leaves from the location's machine (pi-env's `http` mode on a remote one), so TLS
 ends there and that machine handles the access and refresh tokens in transit; and a sign-in kept for a public address
 (`alias|url`) is shared by every machine the sessions reach it from (a loopback address's is the machine's own). A

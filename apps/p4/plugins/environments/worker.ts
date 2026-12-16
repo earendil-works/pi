@@ -1,8 +1,8 @@
 // The environments plugin on a session's worker: the machine kinds' environments, This device, the harness part.
 // This device's entry runs here because the worker runs on the device the server runs on: one daemon connection per
 // worker where the mode has one; its requests are the plain fetch. A program starts, and a request leaves, only while
-// its machine still lets the agents work there (its reference live with Work at the start or the request), so no other
-// plugin checks the machine rule or names a kind.
+// its machine still lets the agents work there (its reference live with Work at the start or the request), and so is a
+// machine's uploads folder named (`MachineUploads`), so no other plugin checks the machine rule or names a kind.
 //
 // While the machine the conversation works on is held but its reference still loads (a cold worker's first request),
 // the prompt keeps the line the model read last, never "no machine" and then the real line: a section changed back and
@@ -24,6 +24,7 @@ import {
 	Connection,
 	type ConversationId,
 	type ExecutionEnv,
+	envPathsOn,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
 	openProcess,
@@ -49,6 +50,8 @@ import {
 	MachineProcesses,
 	type MachineProcessOptions,
 	type MachineProcessStarter,
+	type MachineUploader,
+	MachineUploads,
 } from "./contract.worker.ts";
 import { localMode, thisDeviceEnvs } from "./local-mode.ts";
 import { environmentsPlugin } from "./plugin.ts";
@@ -61,6 +64,7 @@ export default defineFacet((host, self) => {
 	host.serve(MachineEnvs, { compose: envsByKind });
 	host.serve(MachineProcesses, { compose: theStarter });
 	host.serve(MachineFetches, { compose: theFetcher });
+	host.serve(MachineUploads, { compose: theUploader });
 	thingHarness(self, ThisDevice);
 	// This device's entry comes from an object of its own, which owns the worker's daemon connection.
 	contribute(host, environmentsPlugin.id("this-device-env"), (part) => {
@@ -76,6 +80,12 @@ export default defineFacet((host, self) => {
 				process: (_thing, _workspace, { folder }, options) => envs.value.process(folder, options),
 				// The worker runs on This device: its requests already leave from it.
 				fetch: (_thing, _workspace, input, init) => plainFetch(input, init),
+				// This device's own environment places the uploads, below the home its environments resolve `~` to.
+				uploads: async (_thing, _workspace, context) => {
+					const home = await envs.value.at(ROOT).absolutePath("~", context);
+					if (!home.ok) throw home.error;
+					return envPathsOn(process.platform, process.env, home.value).uploads;
+				},
 			},
 		]);
 	});
@@ -110,14 +120,28 @@ export default defineFacet((host, self) => {
 				return at.fetch(input, init, signal ? withAbortSignal(signal, context) : context);
 			},
 		});
+		part.contribute(MachineUploads, {
+			folder: async (env, context) => {
+				const at = given.get(env);
+				if (at === undefined) throw new Error("environments: only a machine's environment has an uploads folder");
+				return at.uploads(context);
+			},
+		});
 	});
 });
 
-/** An environment the part gave: the name of its machine, and a program started in its folder there. */
+/** Where This device's environment resolves `~` from: any folder does. */
+const ROOT = "/";
+
+/**
+ * An environment the part gave: the name of its machine, a program started in its folder there, a request sent from
+ * it, and its uploads folder.
+ */
 type Given = {
 	readonly machine: string;
 	start(options: MachineProcessOptions, context: Context): Promise<MachineProcess>;
 	fetch(input: Parameters<MachineFetch>[0], init: RequestInit | undefined, context: Context): Promise<Response>;
+	uploads(context: Context): Promise<string>;
 };
 
 /** The machine kinds' entries on this worker, by kind, live. */
@@ -154,6 +178,7 @@ function machinePart(
 				machine: held.ref.name.value,
 				start: (options, context) => startOn(held, envs, location, options, context),
 				fetch: (input, init, context) => fetchOn(held, envs, input, init, context),
+				uploads: (context) => uploadsOn(held, envs, context),
 			});
 			return env;
 		},
@@ -197,6 +222,17 @@ async function fetchOn(
 	if (entry === undefined || !worksNow(held))
 		throw forbidden(`environments: machine ${held.thing} no longer lets the agents work there`);
 	return entry.fetch(held.thing, held.workspace, input, init, context);
+}
+
+/**
+ * The uploads folder of held machine `held` through its kind's entry now: refused once the machine no longer lets the
+ * agents work there, or its kind has no entry on this worker any more.
+ */
+async function uploadsOn(held: Machine, envs: Entries, context: Context): Promise<string> {
+	const entry = envs.value.get(held.kind);
+	if (entry === undefined || !worksNow(held))
+		throw forbidden(`environments: machine ${held.thing} no longer lets the agents work there`);
+	return entry.uploads(held.thing, held.workspace, context);
 }
 
 /** What the agent reads when no machine gives it an environment. */
@@ -266,6 +302,26 @@ function theFetcher(table: RegistryTable<MachineFetcher>, { report }: ComposeCon
 /** The fetcher while the machine part is not live: every request refused, so its caller tries again. */
 const NO_FETCHER: MachineFetcher = {
 	fetch: () => () => Promise.reject(new Error("environments: no request leaves while the machine part restarts")),
+};
+
+/**
+ * `MachineUploads`' value: the machine part's one uploader, or one refusing every folder while it is not live (a
+ * reload). Another plugin's contribution is reported and the first by plugin name kept.
+ */
+function theUploader(table: RegistryTable<MachineUploader>, { report }: ComposeContext): MachineUploader {
+	const [first, ...more] = table;
+	if (more.length > 0) {
+		report({
+			message: "only the environments plugin's machine part names machines' uploads folders",
+			plugins: table.map(({ plugin }) => plugin),
+		});
+	}
+	return first?.value ?? NO_UPLOADER;
+}
+
+/** The uploader while the machine part is not live: every folder refused, so its caller tries again. */
+const NO_UPLOADER: MachineUploader = {
+	folder: () => Promise.reject(new Error("environments: no uploads folder while the machine part restarts")),
 };
 
 /**

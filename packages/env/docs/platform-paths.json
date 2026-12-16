@@ -25,7 +25,8 @@
 					"data": "/Users/ada/Library/Application Support/Pi/Env",
 					"state": "/Users/ada/Library/Logs/Pi/Env"
 				},
-				"tools": "/Users/ada/Library/Application Support/Pi/Tools"
+				"tools": "/Users/ada/Library/Application Support/Pi/Tools",
+				"uploads": "/Users/ada/Library/Application Support/Pi/Uploads"
 			}
 		},
 		{
@@ -47,7 +48,8 @@
 					"data": "/home/ada/.local/share/pi/env",
 					"state": "/home/ada/.local/state/pi/env"
 				},
-				"tools": "/home/ada/.local/share/pi/tools"
+				"tools": "/home/ada/.local/share/pi/tools",
+				"uploads": "/home/ada/.local/share/pi/uploads"
 			}
 		},
 		{
@@ -74,7 +76,8 @@
 					"data": "/home/ada/.local/share/pi/env",
 					"state": "/home/ada/.local/state/pi/env"
 				},
-				"tools": "/home/ada/.local/share/pi/tools"
+				"tools": "/home/ada/.local/share/pi/tools",
+				"uploads": "/home/ada/.local/share/pi/uploads"
 			}
 		},
 		{
@@ -101,7 +104,8 @@
 					"data": "/home/ada/.local/share/pi/env",
 					"state": "/home/ada/.local/state/pi/env"
 				},
-				"tools": "/home/ada/.local/share/pi/tools"
+				"tools": "/home/ada/.local/share/pi/tools",
+				"uploads": "/home/ada/.local/share/pi/uploads"
 			}
 		},
 		{
@@ -123,7 +127,8 @@
 					"data": "/data/data/com.termux/files/home/.local/share/pi/env",
 					"state": "/data/data/com.termux/files/home/.local/state/pi/env"
 				},
-				"tools": "/data/data/com.termux/files/home/.local/share/pi/tools"
+				"tools": "/data/data/com.termux/files/home/.local/share/pi/tools",
+				"uploads": "/data/data/com.termux/files/home/.local/share/pi/uploads"
 			}
 		},
 		{
@@ -149,7 +154,8 @@
 					"data": "D:\\Profiles\\ada\\Local\\Pi\\Env",
 					"state": "D:\\Profiles\\ada\\Local\\Pi\\Logs\\Env"
 				},
-				"tools": "D:\\Profiles\\ada\\Local\\Pi\\Tools"
+				"tools": "D:\\Profiles\\ada\\Local\\Pi\\Tools",
+				"uploads": "D:\\Profiles\\ada\\Local\\Pi\\Uploads"
 			}
 		},
 		{
@@ -171,7 +177,8 @@
 					"data": "C:\\Users\\ada\\AppData\\Local\\Pi\\Env",
 					"state": "C:\\Users\\ada\\AppData\\Local\\Pi\\Logs\\Env"
 				},
-				"tools": "C:\\Users\\ada\\AppData\\Local\\Pi\\Tools"
+				"tools": "C:\\Users\\ada\\AppData\\Local\\Pi\\Tools",
+				"uploads": "C:\\Users\\ada\\AppData\\Local\\Pi\\Uploads"
 			}
 		}
 	],

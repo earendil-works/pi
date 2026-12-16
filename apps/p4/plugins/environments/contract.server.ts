@@ -123,6 +123,12 @@ export type MachineHost = {
 	/** The machine's operating system, as its commands and paths need it: its kind's connector knows it. */
 	readonly platform: MachinePlatform;
 	/**
+	 * The machine's uploads folder, a full path (one folder per session below it, made when needed): Pi's Uploads folder
+	 * where the machine's system puts it (pi-env's `envPathsOn` for This device, `remoteUploadsDir` from its daemon's
+	 * `hello` elsewhere).
+	 */
+	readonly uploads: string;
+	/**
 	 * HTTP requests leaving from the machine (`MachineFetch`): This device's plain fetch; through pi-env's `http` mode
 	 * on its connection elsewhere (pi-env's `connectionFetch`). Bound to the connection: a dropped one refuses them.
 	 */
@@ -177,8 +183,8 @@ export type MachineConnector = {
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
 export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
 	"hosts",
-	// A connector's host has `home` and `fetch`.
-	{ version: 3 },
+	// A connector's host has `home`, `fetch` and `uploads`.
+	{ version: 4 },
 );
 
 /** The keeper's side for server code: a machine's kept host, and its status as the keeper last saw it. */
@@ -196,8 +202,8 @@ export type MachineKeep = {
 
 /** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
 export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
-	// A reached host has `home` and `fetch`.
-	version: 3,
+	// A reached host has `home`, `fetch` and `uploads`.
+	version: 4,
 });
 
 /**

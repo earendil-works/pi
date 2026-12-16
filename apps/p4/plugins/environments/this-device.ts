@@ -8,6 +8,7 @@ import type { Context } from "@earendil-works/p4/v1";
 import {
 	Connection,
 	type ExecutionEnv,
+	envPathsOn,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
 	openProcess,
@@ -71,6 +72,8 @@ async function connectThisDevice(
 		home,
 		hidden,
 		platform: PLATFORM,
+		// The server runs on This device: its own environment places its uploads.
+		uploads: envPathsOn(process.platform, process.env, home).uploads,
 		// The server runs on This device: its requests already leave from it.
 		fetch: plainFetch,
 		...(connection === undefined ? {} : { terminals: keptTerminals(connection) }),

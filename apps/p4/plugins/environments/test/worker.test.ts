@@ -231,6 +231,7 @@ describe("the worker facet", () => {
 						env: async () => ({}) as ExecutionEnv,
 						process: () => Promise.reject(new Error("test: the duplicate starts nothing")),
 						fetch: () => Promise.reject(new Error("test: the duplicate sends nothing")),
+						uploads: () => Promise.reject(new Error("test: the duplicate has no uploads")),
 					},
 				]);
 			}),

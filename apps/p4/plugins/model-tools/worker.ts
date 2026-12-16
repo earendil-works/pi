@@ -9,6 +9,7 @@
 
 import { type Context, contribute, defineFacet, forbidden, until, withTicks } from "@earendil-works/p4/v1";
 import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { MachineUploads } from "@earendil-works/p4/v1/worker/environments";
 import {
 	againWhen,
 	type CodeModeTool,
@@ -31,7 +32,12 @@ export default defineFacet((host, self) => {
 	// part comes from a host-lifetime object of its own.
 	contribute(host, modelToolsPlugin.id("part"), (self) => {
 		const typed = self.registry(TypedModels);
-		const calls = modelCalls({ typed: () => typed.value, session: self.registry(WorkerRuntime).value.session });
+		const uploads = self.registry(MachineUploads);
+		const calls = modelCalls({
+			typed: () => typed.value,
+			session: self.registry(WorkerRuntime).value.session,
+			uploads: (env, context) => uploads.value.folder(env, context),
+		});
 		/** Each tool with the switches that give it: `models` with either. */
 		const switched: readonly { readonly tool: CodeModeTool; readonly by: readonly ModelTool[] }[] = [
 			{ tool: calls.models, by: MODEL_TOOLS },

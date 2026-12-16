@@ -253,7 +253,7 @@ export const Files = filesPlugin.remote("files", {
 		upload: method(obj({ folder: FilePath, name: FileName }), obj({ url: str() })),
 		/**
 		 * Where a browser sends a file attached to a message in the workspace (a composer's upload): the workspace's
-		 * uploads folder on the machine, `UPLOADS_FOLDER/<workspace>` in its home, made when missing; the file's full
+		 * folder in the machine's uploads folder (`MachineHost.uploads`), made when missing; the file's full
 		 * path there, under a name no other upload takes (a random prefix before `name`, `<8 hex>-<name>`, `name` cut
 		 * to fit the machine's longest), and its upload address as `upload` answers it.
 		 */
@@ -262,9 +262,6 @@ export const Files = filesPlugin.remote("files", {
 		entry: method(obj({ folder: FilePath, name: FileName }), FoundEntry),
 	},
 });
-
-/** The uploads folders' folder in a machine's home, relative to it: one folder per workspace below it. */
-export const UPLOADS_FOLDER = ".pi/p4/uploads";
 
 /** The most bytes one upload carries: 2 GiB. */
 export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;

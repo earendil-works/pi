@@ -11,7 +11,8 @@ This table is the one statement of the layout. p4 (`apps/p4/src/files.ts`) and p
 [`platform-paths.json`](platform-paths.json). Nothing else hardcodes a path: docs,
 scripts and agents ask the tool (`p4 paths`, `pi-env paths`). Three rows are outside the fixture: the agents' files
 (p4's prompt and mcp plugins, read on the machine the agents work on), the Mac app's own files (the app) and the
-command-line install (pi.dev's installer, `apps/p4/docs/install.md`).
+command-line install (pi.dev's installer, `apps/p4/docs/install.md`). The uploads are in the fixture, computed by
+pi-env's client alone (`src/paths.ts`, for p4's machine kinds); the daemon only reports what places them.
 
 ## The layout
 
@@ -31,6 +32,7 @@ lower case on Linux and in the config family folder everywhere (it follows the X
 | pi-env's data (enrollment, credentials, installed binary) | `~/Library/Application Support/Pi/Env` | `~/.local/share/pi/env` | `%LOCALAPPDATA%\Pi\Env` |
 | pi-env's state (`agent.log`, `status.json`) | `~/Library/Logs/Pi/Env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
 | The pi-env binary deployed over SSH | `~/Library/Application Support/Pi/Tools` | `~/.local/share/pi/tools` | `%LOCALAPPDATA%\Pi\Tools` |
+| The uploads (files the composer attaches, images the agents make), one folder per session, on every machine the agents work on | `~/Library/Application Support/Pi/Uploads/<session>` | `~/.local/share/pi/uploads/<session>` | `%LOCALAPPDATA%\Pi\Uploads\<session>` |
 | The Mac app's own files | `~/Library/Application Support/Pi/Runtime`, `…/Backups` | no app | no app yet |
 | The command-line install (Node, pi-env, p4's builds) | `~/Library/Application Support/Pi/Install` | `$XDG_DATA_HOME/pi/install` (none on Android) | none yet |
 
@@ -76,8 +78,11 @@ lower case on Linux and in the config family folder everywhere (it follows the X
   `env` or `tools`.
 - **pi-env deployed over SSH** to another machine goes where that machine's system puts it: pi-env's probe reports
   the remote system, its home and (Windows) `LOCALAPPDATA`, and the column of that system applies. The binary is `pi-env-<content hash>` (`.exe` on Windows) in the Tools folder.
-- **Not in the layout yet:** the coding agent's `~/.pi/agent`, and the files the composer uploads to the session's
-  machine, `~/.pi/p4/uploads`.
+- **The uploads** are written by p4 through the environment of the machine the agents work on, so they follow
+  pi-env's rule: no `XDG_*` variable moves them, and on Windows `LOCALAPPDATA` comes from that machine (its daemon's
+  `hello`, [protocol.md](protocol.md)). They belong to no one Pi: a session's id names its folder (a start screen's
+  files, its workspace's id), and every Pi working on the machine shares the Uploads folder.
+- **Not in the layout yet:** the coding agent's `~/.pi/agent`.
 - On macOS everything but the settings, logs and caches is one tree, `~/Library/Application Support/Pi/`. Time
   Machine skips `~/Library/Logs` and `~/Library/Caches`.
 
@@ -98,8 +103,10 @@ path itself.
 
 ## Moving from the old layout
 
-The old places were `~/.pi/p4/<name>` (a Pi, every kind in one folder) and `~/.pi/env` (pi-env). A Pi of the old
-layout is moved by hand (p4's README). A machine enrolled with pi-env in `~/.pi/env` keeps it ([agent.md](agent.md)). The pi-env binaries under `~/.pi/mobile/tools` on remote machines are left; a deploy puts the
-next one in the Tools folder. The agents' files in `~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) move
-by hand to `~/.config/pi` on each machine, and a Pi's config on Windows from `%APPDATA%\Pi` to
-`%USERPROFILE%\.config\pi`, every Pi stopped.
+The old places were `~/.pi/p4/<name>` (a Pi, every kind in one folder), `~/.pi/env` (pi-env) and `~/.pi/p4/uploads` (the
+uploads, not moved: a transcript's mention of an older upload names its old path, which stays readable there). A Pi of
+the old layout is moved by hand (p4's README). A machine enrolled with pi-env in `~/.pi/env` keeps it
+([agent.md](agent.md)). The pi-env binaries under `~/.pi/mobile/tools` on remote machines are left; a deploy puts the
+next one in the Tools folder. The agents' files in `~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) move by
+hand to `~/.config/pi` on each machine, and a Pi's config on Windows from `%APPDATA%\Pi` to `%USERPROFILE%\.config\pi`,
+every Pi stopped.

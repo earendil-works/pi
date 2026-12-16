@@ -1,11 +1,11 @@
-// Where `generate_images` writes its images: the session's uploads folder on the machine its conversation works on
-// (`~/.pi/p4/uploads/<session>`, the files plugin's `UPLOADS_FOLDER`, where a composer's uploads land), made when
-// missing, through the call's environment. Each image gets a random prefix before its name (`3fa9c21b-cat.png`, as an
-// upload's), so two calls naming their images alike never meet; several images of one call are numbered (`-2`, `-3`).
+// Where `generate_images` writes its images: the session's folder in the uploads folder of the machine its conversation
+// works on (`<uploads>/<session>`, the environments plugin's `MachineUploads`, where a composer's uploads land), made
+// when missing, through the call's environment. Each image gets a random prefix before its name (`3fa9c21b-cat.png`, as
+// an upload's), so two calls naming their images alike never meet; several images of one call are numbered (`-2`,
+// `-3`).
 
 import { randomBytes } from "node:crypto";
 import { type Context, PluginError } from "@earendil-works/p4/v1";
-import { UPLOADS_FOLDER } from "@earendil-works/p4/v1/files";
 import type { ExecutionEnv, ImageContent } from "@earendil-works/p4/v1/worker";
 import { modelToolsPlugin } from "./plugin.ts";
 
@@ -13,18 +13,19 @@ import { modelToolsPlugin } from "./plugin.ts";
 export type SavedImage = { readonly path: string; readonly mimeType: string };
 
 /**
- * Writes `images` of session `session` to its uploads folder through `env`, named after `name`; answers their full
- * paths, in order. Refused (with the machine's reason, never its bytes) when the folder or a file can't be written.
+ * Writes `images` of session `session` to its folder in `uploads` (the machine's uploads folder) through `env`, named
+ * after `name`; answers their full paths, in order. Refused (with the machine's reason, never its bytes) when the
+ * folder or a file can't be written.
  */
 export async function savedImages(
 	env: ExecutionEnv,
+	uploads: string,
 	session: string,
 	name: string,
 	images: readonly ImageContent[],
 	context: Context,
 ): Promise<SavedImage[]> {
-	if (images.length === 0) return [];
-	const folder = written(await env.absolutePath(`~/${UPLOADS_FOLDER}/${session}`, context));
+	const folder = written(await env.joinPath([uploads, session], context));
 	written(await env.createDir(folder, { recursive: true }, context));
 	const prefix = randomBytes(4).toString("hex");
 	const saved: SavedImage[] = [];

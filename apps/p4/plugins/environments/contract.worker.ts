@@ -42,8 +42,9 @@ export type MachineProcess = {
  * A machine kind's native side on a session's worker, for its machine `machine` held by the session's agent with Work
  * in `workspace` (where a kind's own server objects admit the agent): the execution environment at `location` on it,
  * a program started in `location`'s folder there (rejects when it can't start: the folder or the program missing,
- * the machine unreachable), and an HTTP request sent from it (`MachineFetch`'s arguments; rejects as `fetch` does, and
- * when the machine can't be reached).
+ * the machine unreachable), an HTTP request sent from it (`MachineFetch`'s arguments; rejects as `fetch` does, and
+ * when the machine can't be reached), and its uploads folder (`MachineHost.uploads` on the server; rejects when the
+ * machine can't be reached).
  */
 export type MachineEnvironment = {
 	readonly kind: KindName;
@@ -62,6 +63,7 @@ export type MachineEnvironment = {
 		init: RequestInit | undefined,
 		context: Context,
 	): Promise<Response>;
+	uploads(machine: MachineId, workspace: WorkspaceId, context: Context): Promise<string>;
 };
 
 /** The machine kinds' environments on this worker, by kind name. */
@@ -70,8 +72,8 @@ export const MachineEnvs = environmentsPlugin.registry<
 	ReadonlyMap<KindName, MachineEnvironment>
 >(
 	"envs",
-	// An entry has `process` and `fetch`.
-	{ version: 3 },
+	// An entry has `process`, `fetch` and `uploads`.
+	{ version: 4 },
 );
 
 /**
@@ -110,3 +112,18 @@ export type MachineFetcher = {
  * Consumers: plugins sending requests from where the agents work (the MCP servers of `mcp.json` files named by URL).
  */
 export const MachineFetches = environmentsPlugin.registry<MachineFetcher, MachineFetcher>("fetches", { version: 1 });
+
+/**
+ * The uploads folder where the agents work: `folder(env, context)` answers the full path of the uploads folder on the
+ * machine of `env`, an environment the harness gave for a location (as for `MachineProcesses`), while the machine still
+ * lets the agents work there (refused otherwise). One folder per session below it, made by its writer when missing.
+ */
+export type MachineUploader = {
+	folder(env: ExecutionEnv, context: Context): Promise<string>;
+};
+
+/**
+ * The machine part's uploads folders. Contributor: the environments plugin's machine part, as for `MachineProcesses`.
+ * Consumers: plugins writing files for the session where the agents work (the model tools' images).
+ */
+export const MachineUploads = environmentsPlugin.registry<MachineUploader, MachineUploader>("uploads", { version: 1 });

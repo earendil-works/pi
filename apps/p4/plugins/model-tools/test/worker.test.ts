@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
-import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { envPathsOn, makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	ids,
 	owner as machineOwner,
@@ -176,7 +176,7 @@ describe("the model tools", () => {
 		assert.equal(value.stopReason, "stop");
 		const [saved] = value.images;
 		assert.equal(saved?.mimeType, "image/png");
-		const uploads = join(folder, "home", ".pi/p4/uploads", h.session);
+		const uploads = join(envPathsOn(process.platform, process.env, join(folder, "home")).uploads, h.session);
 		assert.match(saved!.path, new RegExp(`^${uploads}/[0-9a-f]{8}-dot\\.png$`));
 		const bytes = await readFile(saved!.path);
 		assert.deepEqual([...bytes.subarray(1, 4)], [...Buffer.from("PNG")], "the model's PNG, written as it is");

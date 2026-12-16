@@ -10,7 +10,6 @@ import { lastName, pathParts } from "@earendil-works/p4/v1";
 import { ComputerIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import type { ChipProps } from "@earendil-works/p4/v1/web/mentions";
-import { UPLOADS_FOLDER } from "./contract.ts";
 import styles from "./file-chip.module.css";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 import { messages } from "./messages.ts";
@@ -69,23 +68,29 @@ export function FileChip({ subject, label, where, place, outcome, WithTooltip }:
 	);
 }
 
-/** The names of `UPLOADS_FOLDER`, below a machine's home (`/` is a full path, so it always comes apart). */
-const UPLOADS = pathParts("/", UPLOADS_FOLDER)!.names;
+/**
+ * The last two names of a machine's uploads folder (pi-env's `EnvPaths.uploads`): `Pi/Uploads` on macOS and Windows,
+ * `pi/uploads` elsewhere.
+ */
+const UPLOADS: readonly (readonly [string, string])[] = [
+	["Pi", "Uploads"],
+	["pi", "uploads"],
+];
 
 /**
  * Whether `path` (said `label`) is a file landed in an uploads folder (`Files.attach`): a file (no folder's slash at its
- * label's end) right in `UPLOADS_FOLDER/<place>`, a session's or, attached on a start screen, its place's, which the
- * session made from there mentions; that folder itself, and what lies deeper in it, is no upload. Taken apart by the
- * path's own rules (a Windows machine's too). Any home passes: the uploads folder is in the machine's home, which the
- * subject doesn't carry, and reading it would be a hold of the machine's `Files` per page, refused to a reader without
- * Use there.
+ * label's end) right in `<uploads>/<place>`, a session's or, attached on a start screen, its place's, which the session
+ * made from there mentions; that folder itself, and what lies deeper in it, is no upload. Taken apart by the path's own
+ * rules (a Windows machine's too). Only the uploads folder's last names are compared: the folder above them depends on
+ * the machine's system and home, which the subject doesn't carry, and reading them would be a hold of the machine's
+ * `Files` per page, refused to a reader without Use there.
  */
 function landedIn(path: string, label: string): boolean {
 	if (label.endsWith("/")) return false;
 	// A subject's path is full (its schema, checked before a chip is drawn): it always comes apart.
 	const names = pathParts(path)!.names;
-	const at = names.length - 2 - UPLOADS.length;
-	return at >= 0 && UPLOADS.every((name, index) => names[at + index] === name);
+	const at = names.length - 4;
+	return at >= 0 && UPLOADS.some(([family, uploads]) => names[at] === family && names[at + 1] === uploads);
 }
 
 /**
