@@ -52,6 +52,7 @@ import {
 	putAccess,
 	type ReportState,
 } from "./access-report.ts";
+import { accountLock } from "./account-lock.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { RadiusServerId, RemoteStatus } from "./contract.ts";
 import { deviceCarrier, forwardOf } from "./device-carrier.ts";
@@ -138,6 +139,7 @@ const REMOTE_OFF: MachineForwards["status"] = {
 export function serveRemote(host: FacetHost<P4Principal>): void {
 	host.serve(RadiusRemote, (_params, self) => {
 		const remote = self.document(Remote);
+		const lock = accountLock(self);
 		const access = self.registry(RadiusAccess);
 		const runtime = self.registry(ServerRuntime);
 		const status = self.writable<RemoteStatus>(OFF);
@@ -316,8 +318,12 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 			status: self.derive([status], ([now]) => now),
 			server: self.derive([remote], ([{ registration }]) => registration?.server ?? null),
 			setOn: async ({ on: next }, ctx) => {
-				await remote.change((draft) => {
+				await self.tx(async (tx) => {
+					const draft = await tx.draft(remote);
+					const from = draft.on;
 					draft.on = next;
+					// Refused at the commit while device policy's lock keeps the switch as it is.
+					tx.check(() => lock.check("remote", from, next));
 				}, ctx);
 				return null;
 			},

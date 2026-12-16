@@ -70,7 +70,7 @@ export function serveProviderSync(host: FacetHost<P4Principal>): void {
 			},
 			() => {},
 		);
-		const keeping = keepOne(self, kept, "model provider", async (ctx) => {
+		const keeping = keepOne(self, kept, "models", "model provider", async (ctx) => {
 			const workspace = await things.pi({}, ctx);
 			const by = { kind: "plugin", plugin: radiusPlugin.name } as const;
 			const made = { workspace, by, key: MODELS_KEY, name: "Radius", input: {} };

@@ -1,9 +1,9 @@
 // The Radius thing on the server (`thingServer`): the Pi's sign-in to Radius, its machines and switches as Manage shows
 // them. Every change (signing in or out, a switch, enrolling or adding a machine) is an owner's, since the sign-in is
-// the owner's; anyone else with Manage sees it all.
+// the owner's; anyone else with Manage sees it all. Device policy may set and lock its four switches (`policy`).
 
-import { type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
-import { thingServer } from "@earendil-works/p4/v1/server";
+import { bool, type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
+import { type Applied, thingServer } from "@earendil-works/p4/v1/server";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { RadiusAccount } from "./contract.ts";
 import { McpSync } from "./mcp-sync.ts";
@@ -83,5 +83,45 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 				},
 			};
 		},
+		// Pi's switches from the files (device policy's values and lock): booleans, as stored. A push writes each given
+		// switch store-only (its pass woken, not awaited); a lock withholds no tick, it keeps the switch's value.
+		policy: {
+			value: {
+				fields: SWITCHES,
+				read: async (_account, ctx) => ({
+					sync: (await ctx.get(RadiusSync, {})).on.value,
+					models: (await ctx.get(ProviderSync, {})).on.value,
+					tools: (await ctx.get(McpSync, {})).on.value,
+					remote: (await ctx.get(RadiusRemote, {})).on.value,
+				}),
+				apply: async (_account, switches, ctx) => {
+					const applied: { -readonly [K in keyof typeof SWITCHES]?: Applied } = {};
+					if (switches.sync !== undefined) {
+						await (await ctx.get(RadiusSync, {})).writeSwitch({ on: switches.sync }, ctx);
+						applied.sync = WRITTEN;
+					}
+					if (switches.models !== undefined) {
+						await (await ctx.get(ProviderSync, {})).writeSwitch({ on: switches.models }, ctx);
+						applied.models = WRITTEN;
+					}
+					if (switches.tools !== undefined) {
+						await (await ctx.get(McpSync, {})).writeSwitch({ on: switches.tools }, ctx);
+						applied.tools = WRITTEN;
+					}
+					if (switches.remote !== undefined) {
+						await (await ctx.get(RadiusRemote, {})).setOn({ on: switches.remote }, ctx);
+						applied.remote = WRITTEN;
+					}
+					return applied;
+				},
+			},
+			lock: { withholds: [] },
+		},
 	});
 }
+
+/** The account's switches device policy may set and lock (`account-lock.ts`'s fields). */
+const SWITCHES = { sync: bool(), models: bool(), tools: bool(), remote: bool() };
+
+/** That `apply` wrote a field. */
+const WRITTEN: Applied = { kind: "written" };

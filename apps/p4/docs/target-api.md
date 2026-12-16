@@ -1129,8 +1129,11 @@ thingServer(host, McpServerKind, {
   transaction's check included; `policyNow(handle)` refuses `unavailable` while the things store isn't open. A
   listener follows that handle (`self.on(handle, …)`) and compares `policySlice(now, facts)` with `sameSlice`.
 - **Kept on by a lock.** A thing a locked switch keeps (`LockedKeeps`: Radius's MCP server while its `tools` switch is
-  locked on) refuses its removal for everyone, and a caller's removal or archive of a workspace holding it (archived
-  there already too).
+  locked on, its models while `models` is) refuses its removal for everyone, and a caller's removal or archive of a
+  workspace holding it (archived there already too). The Radius account's four switches are its policy values
+  (`sync`, `models`, `tools`, `remote`), each switch write checked by `checkLocks`; a kept thing found deleted while its
+  switch is locked on has only its place cleared and is made again, and a removal refused because a lock came in after
+  the switch turned off puts the place back as made, the switch as it stands.
 - **What people see.** A kind the policy refuses to make is off "+ New" with the reason (`ThingKindsView.policies`);
   owners read the restrictions and every problem in `PolicyReportView`, and `p4 config` in `pi.json`'s report. A
   manager's list shows a blocked thing as a bare row with the reason and Delete; its Settings face says the reason.

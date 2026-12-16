@@ -60,7 +60,7 @@ export function serveMcpSync(host: FacetHost<P4Principal>): void {
 	host.serve(McpSync, (_params, self) => {
 		const things = self.get(Things, {});
 		const access = self.registry(RadiusAccess);
-		const keeping = keepOne(self, self.document(Served), "MCP server", async (ctx) => {
+		const keeping = keepOne(self, self.document(Served), "tools", "MCP server", async (ctx) => {
 			const gateway = access.value?.gateway;
 			// A pass makes one only while connected.
 			if (gateway === undefined) return undefined;

@@ -31,6 +31,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { accountLock } from "./account-lock.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import {
 	type InPi,
@@ -132,10 +133,14 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 		// The listing's rows, each with where its machine is in Pi, in the list's order.
 		const shown = self.derive([listing, synced], ([last, { machines }]) => rowsOf(last, machines));
 		self.onLive((ctx) => sync.run(ctx));
-		/** Writes the sync's switch. */
+		const lock = accountLock(self);
+		/** Writes the sync's switch, refused at its commit while device policy's lock keeps it as it is. */
 		const writeOn = (on: boolean, ctx: Ctx<P4Principal>) =>
-			synced.change((draft) => {
+			self.tx(async (tx) => {
+				const draft = await tx.draft(synced);
+				const from = draft.on;
 				draft.on = on;
+				tx.check(() => lock.check("sync", from, on));
 			}, ctx);
 		// A sign-in, a sign-out or a sign-in to another account: the listing of the access before goes at once (its rows
 		// are another account's), and a pass now. The first value is the one the first pass reads.
