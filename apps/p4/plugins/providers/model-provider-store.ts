@@ -80,6 +80,7 @@ import {
 	type EffectiveSetup,
 	type KeyFrom,
 	type LoginPlace,
+	ModelProviderAccount,
 	ModelProviderStore,
 	ProviderSetup,
 	type ProviderSignIn,
@@ -88,17 +89,16 @@ import {
 	type StoredConfig,
 	StoredHeader,
 } from "./own.server.ts";
-import { REQUEST_BUDGET_MS } from "./own.ts";
+import { NOT_OFFERED, REQUEST_BUDGET_MS } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 import { changedPromptCache } from "./prompt-cache.ts";
+import { apisOf } from "./provider-apis.ts";
 import { catalogModelsOf } from "./provider-catalog.ts";
 import {
-	apisOf,
 	configRoute,
 	DEFAULT_ROUTE,
 	emptyConfig,
 	entryOf,
-	fileConfig,
 	fileKeyOf,
 	keySourceOf,
 	patchedConnection,
@@ -117,6 +117,7 @@ import {
 	resolveValue,
 	withConfiguredAuth,
 } from "./provider-request.ts";
+import { type SetupIndex, setupIndex } from "./setup-index.ts";
 import {
 	authorizeStored,
 	decodeCredential,
@@ -300,20 +301,35 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			/** A request's reading of its provider: its row, its configuration, a kept one's file key (none: `undefined`). */
 			type Snapshot = {
 				readonly row: ProviderRow;
-				readonly config: StoredConfig;
+				/** Its setup as a request reads it: its configuration, route, revision and models' headers. */
+				readonly setup: SetupIndex;
 				readonly fileKey: string | undefined;
 			};
 			/** A request's auth and the snapshot it was resolved from (read again after its key was resolved). */
 			type Resolved = { readonly auth: RequestAuth; readonly snapshot: Snapshot };
 			/** The key source a snapshot's request uses (`keySourceOf`). */
-			const keySourceNow = ({ row, config, fileKey }: Snapshot) =>
-				keySourceOf(fileKey === undefined ? row.keyFrom : "file", row.token, config.revision);
-			/** Model provider `provider`'s row and configuration (none set: `emptyConfig`), read together. */
-			const snapshot = (provider: ProviderId, context: Context) =>
-				self.tx(async (tx: Tx) => {
-					const row = await tx.get(rows, { provider });
-					return { row, config: configIn(await tx.get(configs, { provider }), provider) };
-				}, context);
+			const keySourceNow = ({ row, setup, fileKey }: Snapshot) =>
+				keySourceOf(fileKey === undefined ? row.keyFrom : "file", row.token, setup.revision);
+			/**
+			 * Refuses a request whose model's definition is no longer at `binding`'s revision (`stale`), or no longer
+			 * offered, as `row`'s account has it now (a back-reference, taken per call within `budget`).
+			 */
+			const modelAt = async (
+				row: ProviderRow,
+				binding: Extract<Binding, { readonly kind: "revision" }>,
+				budget: Context,
+				ctx: Ctx<P4Principal>,
+			) => {
+				const account = await awaitWithContext(
+					ctx.get(ModelProviderAccount, { provider: row.provider, providerType: row.providerType }),
+					budget,
+				);
+				const now = await account.bound({ model: binding.model }, budget);
+				if (now === null) throw notOffered(row.provider, binding.model);
+				if (now.revision !== binding.modelRevision) {
+					throw refusal("stale", row.provider, messages.message("configStale"));
+				}
+			};
 			/** Model provider `provider`'s stored configuration row (none: no configuration). */
 			const snapshotConfig = (provider: ProviderId, context: Context) =>
 				self.tx((tx: Tx) => tx.get(configs, { provider }), context);
@@ -563,17 +579,20 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			): Promise<Resolved> => {
 				for (let tries = 0; ; tries++) {
 					const before = await bound(provider, binding, budget, ctx);
+					// In its turn, before anything resolves: a model whose definition changed while the request waited
+					// (a catalog's change alone) is refused now, never after its command ran.
+					if (binding.kind === "revision") await modelAt(before.row, binding, budget, ctx);
 					const outcome = await resolveFrom(before, model, budget, ctx);
 					const after = await bound(provider, binding, budget, ctx);
 					if (
 						sameKeySource(before.row, after.row) &&
 						before.fileKey === after.fileKey &&
-						before.config.revision === after.config.revision
+						before.setup.revision === after.setup.revision
 					) {
 						if (outcome.kind === "problem") {
 							problems.set({
 								...problems.value,
-								[provider]: { problem: outcome.problem, revision: after.config.revision },
+								[provider]: { problem: outcome.problem, revision: after.setup.revision },
 							});
 							throw problemRefusal(provider, outcome.problem);
 						}
@@ -595,25 +614,25 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				context: Context,
 				ctx: Ctx<P4Principal>,
 			): Promise<Snapshot> => {
-				const kept = keptSetup(await setupOf(provider, ctx));
-				if (kept?.kind === "pending") throw refusal("kept-pending", provider, kept.reason);
-				const { row, config: stored } = await snapshot(provider, context);
+				const now = await awaitWithContext(setupOf(provider, ctx), context);
+				if (now.kind === "pending") throw refusal("kept-pending", provider, now.reason);
+				const row = await read(provider, context);
 				if (row === undefined) throw noProvider(provider);
-				const config = kept === undefined ? stored : fileConfig(provider, kept.entry, kept.revision);
-				if (binding.kind === "revision" && config.revision !== binding.revision) {
+				const setup = setupIndex(provider, now);
+				if (binding.kind === "revision" && setup.revision !== binding.revision) {
 					throw refusal("stale", provider, messages.message("configStale"));
 				}
-				if (binding.kind === "none" && config.revision !== NO_CONFIG) {
+				if (binding.kind === "none" && setup.revision !== NO_CONFIG) {
 					throw refusal("needs-model", provider, messages.message("needsModel"));
 				}
-				return { row, config, fileKey: kept === undefined ? undefined : fileKeyOf(kept) };
+				return { row, setup, fileKey: fileKeyOf(now) };
 			};
 			/**
 			 * The auth `row` and `config` give a request for `model` (none: the provider's headers only), or the problem
 			 * resolving its key or a header met.
 			 */
 			const resolveFrom = async (
-				{ row, config, fileKey }: Snapshot,
+				{ row, setup, fileKey }: Snapshot,
 				model: ModelId | undefined,
 				budget: Context,
 				ctx: Ctx<P4Principal>,
@@ -653,7 +672,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					case "none":
 						throw needsSignIn(provider);
 					case "secret":
-						if (!sameRoute(row.signedFor, configRoute(config))) {
+						if (!sameRoute(row.signedFor, setup.route)) {
 							throw refusal("address-changed", provider, messages.message("addressChanged"));
 						}
 						auth =
@@ -669,14 +688,15 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						break;
 				}
 				const headers =
-					config.headers.length === 0
+					setup.config.headers.length === 0
 						? ({ kind: "headers", headers: {} } as const)
-						: await resolveHeaders(config.headers, await variablesNow(), signal, budget);
+						: await resolveHeaders(setup.config.headers, await variablesNow(), signal, budget);
 				if (headers.kind === "problem") return headers;
-				const authHeader = config.connection.authHeader === true;
+				const authHeader = setup.config.connection.authHeader === true;
+				const forModel = model === undefined ? undefined : setup.modelHeaders.get(model);
 				return {
 					kind: "auth",
-					auth: withConfiguredAuth(provider, auth, configuredHeaders(headers.headers, config, model), authHeader),
+					auth: withConfiguredAuth(provider, auth, configuredHeaders(headers.headers, forModel), authHeader),
 				};
 			};
 			/**
@@ -954,11 +974,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					},
 				),
 				authorize: async ({ provider }, ctx) => (await request(provider, undefined, NO_BINDING, ctx)).auth,
-				request: async ({ provider, model, revision }, ctx) =>
-					(await request(provider, model, { kind: "revision", revision }, ctx)).auth,
+				request: async ({ provider, model, revision, modelRevision }, ctx) =>
+					(await request(provider, model, { kind: "revision", revision, model, modelRevision }, ctx)).auth,
 				catalogAuth: async ({ provider }, ctx) => {
 					const { auth, snapshot: now } = await request(provider, undefined, CURRENT, ctx);
-					const { baseUrl } = now.config.connection;
+					const { baseUrl } = now.setup.config.connection;
 					return {
 						auth,
 						keySource: keySourceNow(now),
@@ -966,16 +986,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					};
 				},
 				saveCatalog: async ({ provider, token, catalog }, ctx) => {
-					// The key source now: a kept one's from its setup, read before the write's own check.
-					const kept = keptSetup(await setupOf(provider, ctx));
+					// The key source now: the setup read before the write's own check of the row.
+					const setup = await setupOf(provider, ctx);
 					return self.tx(async (tx) => {
 						const row = await tx.get(rows, { provider });
-						if (row === undefined || kept?.kind === "pending") return false;
-						const config =
-							kept === undefined
-								? configIn(await tx.get(configs, { provider }), provider)
-								: fileConfig(provider, kept.entry, kept.revision);
-						const now = { row, config, fileKey: kept === undefined ? undefined : fileKeyOf(kept) };
+						if (row === undefined || setup.kind === "pending") return false;
+						const now = { row, setup: setupIndex(provider, setup), fileKey: fileKeyOf(setup) };
 						if (keySourceNow(now) !== token) return false;
 						tx.put(catalogs, { provider, token, catalog });
 						return true;
@@ -1120,17 +1136,32 @@ function noProvider(provider: ProviderId): Error {
 	return invalid("args", `providers: no model provider ${provider}`);
 }
 
-/** What a request is bound to: no configuration (a version 4 holder's), the configuration now, or a revision of it. */
+/**
+ * What a request is bound to: no configuration (a version 4 holder's), the configuration now, or a revision of it and
+ * the revision of its model's definition.
+ */
 type Binding =
 	| { readonly kind: "none" }
 	| { readonly kind: "current" }
-	| { readonly kind: "revision"; readonly revision: ConfigRevision };
+	| {
+			readonly kind: "revision";
+			readonly revision: ConfigRevision;
+			readonly model: ModelId;
+			readonly modelRevision: string;
+	  };
 
 /** A request bound to no configuration. Never changed. */
 const NO_BINDING: Binding = { kind: "none" };
 
 /** A request of the configuration now (an own catalog's fetch). Never changed. */
 const CURRENT: Binding = { kind: "current" };
+
+/** The refusal of a request for a model provider `provider` no longer offers. */
+function notOffered(provider: ProviderId, model: ModelId): PluginError {
+	return new PluginError(NOT_OFFERED, `providers: ${provider} offers no model ${model} here`, {
+		message: messages.message("notOffered"),
+	});
+}
 
 /** `setup` when it is a kept provider's (`file` or `pending`); `undefined` for an app-made one or none. */
 function keptSetup(setup: EffectiveSetup) {

@@ -18,7 +18,7 @@ import { parseConfigValue, resolveTemplate, variablesOf } from "./config-value.t
 import type { KeyProblem, RequestAuth } from "./contract.ts";
 import { runKeyCommand } from "./key-commands.ts";
 import { messages } from "./messages.ts";
-import type { ProviderVariables, StoredConfig, StoredHeader } from "./own.server.ts";
+import type { ProviderVariables, StoredHeader } from "./own.server.ts";
 import { problemMessage } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 import { NO_AMBIENT, nameOf, requestAuth } from "./stored-credential.ts";
@@ -137,23 +137,15 @@ export function withConfiguredAuth(
 }
 
 /**
- * The headers configured for a request of `model` (none: the provider's alone): the provider's (`provider`, resolved),
- * then the model's definition's, then its override's (pi's `rawModelHeaders`: the override wins), names compared
- * case-insensitively at each step; `undefined` for none. A model's are plain values by rule (`checkConfig`).
+ * The headers configured for a request: the provider's (`provider`, resolved), then its model's (`model`: its
+ * definition's and its override's, `SetupIndex.modelHeaders`) over them, names compared case-insensitively;
+ * `undefined` for none. A model's are plain values by rule (`checkConfig`).
  */
 export function configuredHeaders(
 	provider: Readonly<Record<string, string>>,
-	config: StoredConfig,
-	model: string | undefined,
+	model: Readonly<Record<string, string>> | undefined,
 ): Record<string, string | null> | undefined {
-	const definition = model === undefined ? undefined : config.models.find((one) => one.id === model)?.headers;
-	const override =
-		model !== undefined && Object.hasOwn(config.overrides, model) ? config.overrides[model]?.headers : undefined;
-	// Checked against pi's entry (`FileModel`, `FileOverride`: `map(str())`) before they were stored.
-	const merged = mergeHeaders(
-		mergeHeaders(provider, definition as Record<string, string> | undefined),
-		override as Record<string, string> | undefined,
-	);
+	const merged = mergeHeaders(provider, model);
 	return merged === undefined || Object.keys(merged).length === 0 ? undefined : merged;
 }
 

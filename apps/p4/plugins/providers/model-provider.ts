@@ -193,7 +193,7 @@ function providerMembers(
 			const before = checked(await account.bound({ model }, ctx), provider, model, revision);
 			// The configuration the definition was composed from binds the key's resolution.
 			try {
-				const auth = await store.request({ provider, model, revision: before.setup }, ctx);
+				const auth = await store.request({ provider, model, revision: before.setup, modelRevision: revision }, ctx);
 				checked(await account.bound({ model }, ctx), provider, model, revision);
 				return auth;
 			} catch (error) {
@@ -201,10 +201,11 @@ function providerMembers(
 			}
 			// The configuration moved during the resolution (a new key, a header): a model whose definition is still the
 			// one the request was built from is resolved once more from the configuration now; one whose definition moved
-			// is `stale` (the worker takes the new definition).
+			// (in the configuration or its catalog alone) is `stale` (the worker takes the new definition).
+			checked(await account.bound({ model }, ctx), provider, model, revision);
 			await until(setup, (now) => setupRevision(now) !== before.setup, ctx);
 			const now = checked(await account.bound({ model }, ctx), provider, model, revision);
-			const auth = await store.request({ provider, model, revision: now.setup }, ctx);
+			const auth = await store.request({ provider, model, revision: now.setup, modelRevision: revision }, ctx);
 			checked(await account.bound({ model }, ctx), provider, model, revision);
 			return auth;
 		},

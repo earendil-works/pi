@@ -162,7 +162,7 @@ function isProviderName(name: string): boolean {
 }
 
 /** Whether `address` is an http or https URL. */
-function isHttpAddress(address: string): boolean {
+export function isHttpAddress(address: string): boolean {
 	const url = URL.parse(address);
 	return url !== null && (url.protocol === "http:" || url.protocol === "https:");
 }

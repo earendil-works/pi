@@ -82,10 +82,18 @@ async function holding<T>(fn: (ref: Reference<typeof Anthropic.contract>) => Pro
 	);
 }
 
-/** The key a request of model provider `provider` for `model` at its configuration's revision `revision` gets now. */
-async function keyOf(provider: ThingId, model: ModelId, revision: ConfigRevision) {
+/**
+ * The key a request of model provider `provider` for `model` gets now, bound to its definition `bound` (its model's
+ * revision and the configuration revision it was composed from).
+ */
+async function keyOf(
+	provider: ThingId,
+	model: ModelId,
+	bound: { readonly revision: string; readonly setup: ConfigRevision },
+) {
 	const store = await t.host.get(ModelProviderStore, {}, context);
-	return (await store.request({ provider: provider as ProviderId, model, revision }, context)).auth.apiKey;
+	const args = { provider: provider as ProviderId, model, revision: bound.setup, modelRevision: bound.revision };
+	return (await store.request(args, context)).auth.apiKey;
 }
 
 /** The keeper's report entries for models.json now. */
@@ -122,7 +130,7 @@ describe("an entry named as a built-in provider", () => {
 		assert.notEqual(view?.catalog?.contextWindow, 500000, "the catalog's value is the default shown");
 		const bound = await account.bound({ model: SONNET }, context);
 		assert.equal((bound?.definition as { baseUrl?: string }).baseUrl, "https://proxy.example/anthropic");
-		assert.equal(await keyOf(thing, SONNET, bound!.setup), "sk-file-literal");
+		assert.equal(await keyOf(thing, SONNET, bound!), "sk-file-literal");
 		await holding(async (ref) => {
 			assert.deepEqual(await until(ref.source, () => true, context), {
 				kind: "config-value",
@@ -165,7 +173,7 @@ describe("an entry named as a built-in provider", () => {
 		await until(account.catalog, (now) => now.kind === "failed", within("its models gone", context));
 		await holding((ref) => until(ref.info, (now) => now.status === "signInAgain", within("not usable", context)));
 		await assert.rejects(
-			keyOf(thing, SONNET, "any" as ConfigRevision),
+			keyOf(thing, SONNET, { revision: "any", setup: "any" as ConfigRevision }),
 			(error: { readonly code?: unknown }) => error.code === "pi.providers.kept-pending",
 		);
 		const report = await keeperEntries();
@@ -251,7 +259,7 @@ describe("an entry of another name", () => {
 		const model = "qwen2.5-coder:7b" as ModelId;
 		const bound = await account.bound({ model }, context);
 		assert.equal((bound?.definition as { baseUrl?: string }).baseUrl, "http://localhost:11434/v1");
-		assert.equal(await keyOf(thing, model, bound!.setup), "ollama");
+		assert.equal(await keyOf(thing, model, bound!), "ollama");
 		const vllm = thingIdFor(pi, CompatibleKind, "vllm");
 		await setupOf(vllm, (now) => now.kind === "file");
 		const vllmAccount = await t.host.get(
@@ -261,7 +269,7 @@ describe("an entry of another name", () => {
 		);
 		const served = await vllmAccount.bound({ model: "served" as ModelId }, context);
 		// A variable of the login shell, followed for the entry and read when the request resolves its key.
-		assert.equal(await keyOf(vllm, "served" as ModelId, served!.setup), process.env.HOME);
+		assert.equal(await keyOf(vllm, "served" as ModelId, served!), process.env.HOME);
 		assert.deepEqual(t.errors, []);
 	});
 });

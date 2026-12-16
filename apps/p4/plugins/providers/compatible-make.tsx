@@ -15,6 +15,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import { type ComponentType, useState } from "react";
+import { isHttpAddress } from "./check-config.ts";
 import { COMPATIBLE_APIS, type CompatibleApi, type CompatibleKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -60,12 +61,7 @@ export function compatibleMake(flow: FlowName): ComponentType<MakeProps<InputOf<
 	};
 }
 
-/** The host of `address` when it is an http(s) address; `undefined` otherwise. */
+/** The host of `address` when it is an http(s) address (the server's own check); `undefined` otherwise. */
 function hostOf(address: string): string | undefined {
-	if (!/^https?:\/\//i.test(address)) return undefined;
-	try {
-		return new URL(address).host || undefined;
-	} catch {
-		return undefined;
-	}
+	return isHttpAddress(address) ? new URL(address).host || undefined : undefined;
 }

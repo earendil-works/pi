@@ -13,7 +13,7 @@
 // file's generation.
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -29,9 +29,9 @@ import {
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { fauxProvider, mergeHeaders } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import type { ProviderId } from "../contract.ts";
+import type { ConfigRevision, ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
-import { ModelProviderStore, ProviderVariables } from "../own.server.ts";
+import { type BoundDefinition, ModelProviderAccount, ModelProviderStore, ProviderVariables } from "../own.server.ts";
 import { REQUEST_BUDGET_MS } from "../own.ts";
 import { VARIABLES_FOLLOWER } from "../provider-variables.ts";
 import { own } from "./own-ids.ts";
@@ -163,6 +163,27 @@ const authOf = async (provider: ProviderId) => (await store.catalogAuth({ provid
 
 /** The API key a request of `provider` gets now. */
 const keyOf = async (provider: ProviderId) => (await authOf(provider)).auth.apiKey;
+
+/** Model `small` of `provider` as its account binds it, once `ready` holds it. */
+async function boundNow(provider: ProviderId, ready: (bound: BoundDefinition) => boolean): Promise<BoundDefinition> {
+	const account = await s.host.get(
+		ModelProviderAccount,
+		{ provider, providerType: own.providerType("test-key") },
+		context,
+	);
+	const found = await eventually(
+		() => account.bound({ model: own.model("small") }, context),
+		(bound) => bound !== null && ready(bound),
+	);
+	return found!;
+}
+
+/** A request of `provider`'s model `small` at configuration revision `revision`, as the kind makes it. */
+async function requestAt(provider: ProviderId, revision: ConfigRevision) {
+	const bound = await boundNow(provider, (now) => now.setup === revision);
+	const args = { provider, model: own.model("small"), revision, modelRevision: bound.revision };
+	return store.request(args, context);
+}
 
 /** Whether `error` is the providers plugin's refusal `code`. */
 const coded = (code: string) => (error: { readonly code?: unknown }) => error.code === `pi.providers.${code}`;
@@ -460,7 +481,7 @@ describe("a request", () => {
 			"X-Plain": "p",
 			Authorization: "Bearer sk-a",
 		});
-		const bound = await store.request({ provider, model: own.model("small"), revision: config.revision }, context);
+		const bound = await requestAt(provider, config.revision);
 		assert.deepEqual(bound.auth.headers, { "X-Plain": "m", "X-Model": "o", Authorization: "Bearer sk-a" });
 	});
 
@@ -468,10 +489,9 @@ describe("a request", () => {
 		const provider = await login();
 		const config = await store.setHeader({ provider, owner: false, name: "X-Plain", value: "p" }, context);
 		await store.setHeader({ provider, owner: false, name: "X-Plain", value: "q" }, context);
-		await assert.rejects(
-			store.request({ provider, model: own.model("small"), revision: config.revision }, context),
-			coded("stale"),
-		);
+		const now = await boundNow(provider, (bound) => bound.setup !== config.revision);
+		const args = { provider, model: own.model("small"), revision: config.revision, modelRevision: now.revision };
+		await assert.rejects(store.request(args, context), coded("stale"));
 	});
 
 	it("resolves once more when its key switched during the resolution", async () => {
@@ -479,7 +499,7 @@ describe("a request", () => {
 		const started = join(folder, "started");
 		await setKeyValue(provider, `!touch '${started}'; sleep 0.5; echo sk-slow`);
 		const revision = await revisionOf(provider);
-		const key = store.request({ provider, model: own.model("small"), revision }, context);
+		const key = requestAt(provider, revision);
 		await eventually(
 			() =>
 				readFile(started).then(
@@ -622,7 +642,7 @@ describe("a request's configured headers", () => {
 			context,
 		);
 		const config = await store.setConnection({ provider, owner: true, patch: { authHeader: true } }, context);
-		const auth = await store.request({ provider, model: own.model("small"), revision: config.revision }, context);
+		const auth = await requestAt(provider, config.revision);
 		assert.deepEqual(Object.values(mergeHeaders(undefined, auth.auth.headers) ?? {}), ["Bearer sk-a"]);
 		assert.deepEqual(auth.auth.headers, { Authorization: "Bearer sk-a" }, "one Authorization, the Bearer one");
 	});
@@ -643,7 +663,7 @@ describe("a request's configured headers", () => {
 			},
 			context,
 		);
-		const answer = await store.request({ provider, model: own.model("small"), revision: config.revision }, context);
+		const answer = await requestAt(provider, config.revision);
 		assert.deepEqual(answer.auth.headers, { "x-ordinary": "o" });
 	});
 });
@@ -695,5 +715,39 @@ describe("the review's smaller cases", () => {
 			(await store.configs.one.page({ provider }, 1, context)).items[0]?.models.map(({ id }) => id),
 			["mine"],
 		);
+	});
+});
+
+describe("a queued request", () => {
+	// A reviewer's case: a model whose definition changed while its request waited was caught only after its key ran.
+	it("whose model's definition moved while it waited is refused in its turn, before its key's command runs", async () => {
+		const provider = await login();
+		const counter = join(folder, "runs");
+		const ready = join(folder, "ready");
+		await setKeyValue(
+			provider,
+			`!echo run >> '${counter}'; while ! test -f '${ready}'; do sleep 0.02; done; echo sk-q`,
+		);
+		const revision = await revisionOf(provider);
+		const first = requestAt(provider, revision);
+		await eventually(
+			() =>
+				readFile(counter, "utf8").then(
+					(text) => text,
+					() => "",
+				),
+			(text) => text.includes("run"),
+		);
+		// Queued behind the first: bound to a definition its account no longer has.
+		const args = { provider, model: own.model("small"), revision, modelRevision: "a-former-revision" };
+		const second = store.request(args, context);
+		await writeFile(ready, "");
+		assert.equal((await first).auth.apiKey, "sk-q");
+		const outcome = await second.then(
+			() => "answered",
+			(error: { readonly code?: unknown }) => error.code,
+		);
+		assert.equal((await readFile(counter, "utf8")).split("\n").filter(Boolean).length, 1, "its command never ran");
+		assert.equal(outcome, "pi.providers.stale");
 	});
 });

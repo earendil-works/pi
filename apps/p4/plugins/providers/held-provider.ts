@@ -53,7 +53,7 @@ import type { BoundAt, RequestBinding, SentRequest } from "./cache-warming.ts";
 import type { ModelId, ModelProviderV5, ProviderId, RequestAuth } from "./contract.ts";
 import { accountTypeOf, NOT_OFFERED, REQUEST_BUDGET_MS } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
-import { apisOf } from "./provider-config.ts";
+import { apisOf } from "./provider-apis.ts";
 
 /**
 /**

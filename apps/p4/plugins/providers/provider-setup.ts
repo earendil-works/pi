@@ -29,7 +29,8 @@ import {
 	ProviderSetup,
 	type StoredConfig,
 } from "./own.server.ts";
-import { configRoute, routeOf, sameJson } from "./provider-config.ts";
+import { configRoute, routeOf } from "./provider-config.ts";
+import { sameJson } from "./same-json.ts";
 
 /** No configuration: the provider's defaults. Never changed. */
 export const NO_SETUP: EffectiveSetup = { kind: "none" };

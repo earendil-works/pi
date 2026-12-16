@@ -232,7 +232,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a request's key source and revision are read again after its key was resolved",
 		file: `${P}/model-provider-store.ts`,
-		find: "sameKeySource(before.row, after.row) &&\n\t\t\t\t\t\tbefore.fileKey === after.fileKey &&\n\t\t\t\t\t\tbefore.config.revision === after.config.revision",
+		find: "sameKeySource(before.row, after.row) &&\n\t\t\t\t\t\tbefore.fileKey === after.fileKey &&\n\t\t\t\t\t\tbefore.setup.revision === after.setup.revision",
 		replace: "true",
 		tests: [`${P}/test/store-configuration.test.ts`],
 	},
@@ -943,7 +943,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a request naming no model is refused once a configuration is there",
 		file: `${P}/model-provider-store.ts`,
-		find: 'if (binding.kind === "none" && config.revision !== NO_CONFIG) {',
+		find: 'if (binding.kind === "none" && setup.revision !== NO_CONFIG) {',
 		replace: "if (false) {",
 		tests: [`${P}/test/store-configuration.test.ts`],
 	},
@@ -999,6 +999,14 @@ const MUTATIONS: readonly Mutation[] = [
 		// biome-ignore-end lint/suspicious/noTemplateCurlyInString: the source's own template, as text.
 		tests: [`${P}/test/store-configuration.test.ts`],
 		fails: "one Authorization, the Bearer one",
+	},
+	{
+		rule: "ERNDL-1422: a queued request's model revision is checked in its turn, before its key resolves",
+		file: `${P}/model-provider-store.ts`,
+		find: 'if (binding.kind === "revision") await modelAt(before.row, binding, budget, ctx);',
+		replace: "",
+		tests: [`${P}/test/store-configuration.test.ts`],
+		fails: "its command never ran",
 	},
 ];
 

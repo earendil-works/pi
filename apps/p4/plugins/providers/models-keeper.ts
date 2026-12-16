@@ -38,7 +38,8 @@ import { ModelsFile } from "./models-file.ts";
 import type { FileProviderValue, ModelsFileValue } from "./models-file-schema.ts";
 import { ModelProviderStore, ModelsKeeper } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
-import { apisOf, routeOf } from "./provider-config.ts";
+import { apisOf } from "./provider-apis.ts";
+import { routeOf } from "./provider-config.ts";
 
 /** Serves `ModelsKeeper` on `host`, and contributes its declarations to `KeptDeclarations`. */
 export function serveModelsKeeper(host: FacetHost<P4Principal>): void {
