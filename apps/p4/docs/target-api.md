@@ -8494,6 +8494,26 @@ never runs) until the manifest's rules exclude them in the selection's hook ([ER
 manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2; Chord's hook is [ERNDL-1839 Chord: load a
 selection](https://linear.app/earendil/issue/ERNDL-1839)).
 
+**Required plugins** (`src/required-plugins.ts`). Only the plugins Pi can't run without stop a start; any other
+plugin that fails is reported (the Plugins page, the server's log) and the Pi starts without it. The base's own
+(`BASE_REQUIRED`): `pi.sign-in` (authenticates every link, makes the owner link), `pi.chrome` (fills the page's root),
+`pi.things` (draws the base's page components), `pi.host-bridge` (uncovers the page in an app's window), `pi.control`
+(the owner's plugin state, apply, restart, stop), `pi.runner` (starts every session's worker), each with the facets its
+job needs. Then the device policy's `required` (supplied only by Pi's shipped plugins or an admin's source, never an
+owner's copy), every plugin of an admin's source, a test's own plugins, and what each of them `requires`, transitively,
+promoted over a switch or `pi.json`'s `off` but never over a `deny` (a row says why: `RequiredWhy`, flat: `base`,
+`admin`, `admin_source`, `required_by { parent, seed }`). One verdict in the selection's hook at every discovery,
+before any plugin is evaluated, refuses the discovery (`RequiredRefused`: the start fails with code `plugins`, an
+apply ships nothing and the old set keeps running) for a required name nobody holds (a refused folder's reason when
+one claims it), a required plugin the device policy denies (with its chain: "acme.tools (required by /etc/pi/pi.json)
+requires pi.files, which /etc/pi/pi.json denies"), a base plugin without a facet its job needs ("pi.runner has no
+server facet"), an admin source's refused folder, discovery problem or link that leads nowhere, the shipped root
+listing none of Pi's plugins, and a targeted apply (a switch's, a source's rollout) that would change which plugins are
+required outside what it takes ("needs Apply: pi.files is now required by acme.tools"). A required plugin whose server
+facet fails at the start stops it, named by its manifest ("pi.chrome failed to start, and Pi can't run without it";
+what it threw is the log's); one whose worker facet fails fails that worker's start (every session's, until fixed and
+applied). The device policy may not deny a base plugin.
+
 **On and off** ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666),
 planned). Any plugin that isn't required can be turned off and on again, without a restart.
 

@@ -45,6 +45,7 @@ import {
 	type AppApi,
 	createPlugins,
 	type FacetCache,
+	PluginError,
 	type PluginsDiscovery,
 	type PluginsError,
 	type PluginsState,
@@ -125,6 +126,7 @@ import { nodeNpm } from "./plugin-sources/commands.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { fileSwitchesOf } from "./plugin-switches.ts";
+import { requiredFailed, requiredPlugins, requiredVerdict } from "./required-plugins.ts";
 import { rootSetOf, type ShippedRoot } from "./root-set.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import { SelectionHook } from "./selection-hook.ts";
@@ -155,6 +157,11 @@ export type ServerOptions = {
 	readonly installed?: true;
 	/** A test server's own roots (`testServer({ plugins })`): required, the owner's. */
 	readonly tested?: readonly string[];
+	/**
+	 * A test server's left-out built-ins, by manifest name (`testServer({ leaveOut })`): not required, and skipped where
+	 * a required plugin requires them (`required-plugins.ts`).
+	 */
+	readonly omitted?: ReadonlySet<PluginName>;
 	/**
 	 * What an apply compares of the bases (`base-code.ts`): a checkout's records, with `bootstrap` the server's start
 	 * script (`bin.ts` for `p4 server`, `SERVER_MODULE` for a server in a test's process); none in a release.
@@ -456,11 +463,23 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			},
 			adopt: (snapshot: SelectionSnapshot) => selection.adopt(snapshot),
 		};
-		const hook = new SelectionHook(judged, {
-			denied: policy.deny,
-			file: fileSwitchesOf(options.config.boot),
-			switches: stored.switches,
-		});
+		// The plugins Pi can't run without, and what they require: judged at each discovery; a refusal fails it.
+		const required = requiredPlugins(policy, rootSet, options.omitted);
+		const hook = new SelectionHook(
+			judged,
+			{
+				denied: policy.deny,
+				file: fileSwitchesOf(options.config.boot),
+				switches: stored.switches,
+			},
+			{
+				required: async (snapshot, scope) => {
+					const verdict = requiredVerdict(required, snapshot, policy, scope);
+					if (verdict.kind === "refused") throw verdict.error;
+					return verdict.required;
+				},
+			},
+		);
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
@@ -668,7 +687,14 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// read: …").
 		await plugins.scripts("server", context);
 		startStep("loading the plugins");
-		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
+		const loaded = await plugins
+			.load(host, { kind: "server", core, modules: SERVER_MODULES }, context)
+			.catch((error: unknown) => {
+				// A required plugin that failed is named by its manifest; the required set's refusal passes as it is.
+				throw error instanceof PluginError
+					? requiredFailed(error, (path) => plugins.rows().byPath(path)?.manifest?.name)
+					: error;
+			});
 		await sources.bind(
 			{
 				store: await host.get(PluginStateStore, {}, context),

@@ -4,7 +4,8 @@
 //
 //   1. the manifest's rules (`PluginSelection.judge`, the selection's owner): each folder's verdict;
 //   2. the plugin sources' verdict and reserved names (`sources`): ERNDL-1737's place;
-//   3. the required set (`required`): ERNDL-1842's place;
+//   3. the required set (`required`, `required-plugins.ts`): for a targeted apply (`TARGETED_APPLY` in its context)
+//      with what it takes and the installed discovery's required set;
 //   4. the identity a targeted apply captured: the switch change's place, with the targeted apply;
 //   5. the switches (`selectionOf`): which listed plugins are on.
 //
@@ -12,12 +13,19 @@
 // claiming it is excluded (`choicesOf`). The judgement is kept with the choices it answered (Chord pairs them with the
 // discovery it installs, `discovery.choices`), so the rows the base publishes are the ones Chord ran.
 
-import type { Context } from "@earendil-works/chord/context";
+import { type Context, createContextKey } from "@earendil-works/chord/context";
 import type { Discovery, PluginChoice } from "@earendil-works/chord/plugins";
 import type { PluginName, PluginOnOff, PluginRow, PluginSwitch, RequiredWhy } from "@earendil-works/p4/v1";
 import { unread } from "./observed-plugins.ts";
 import { type PluginSelection, type SelectionSnapshot, shadowedByChord } from "./plugin-selection.ts";
 import { type ListedPlugin, type SwitchInputs, selected, selectionOf } from "./plugin-switches.ts";
+import type { RequiredScope } from "./required-plugins.ts";
+
+/**
+ * A targeted apply's scope (`Applying.applyOnly`), in the context its discovery runs in: which Chord names it takes.
+ * The required set's check reads it.
+ */
+export const TARGETED_APPLY = createContextKey<(name: string) => boolean>("p4.targeted-apply");
 
 /** What the switches read besides the required set: the device policy's deny, the Pi's file, the app's switches. */
 export type SelectionInputs = Omit<SwitchInputs, "required">;
@@ -30,11 +38,16 @@ export type SelectionSteps = {
 	 */
 	readonly sources?: (snapshot: SelectionSnapshot, context: Context) => Promise<SelectionSnapshot>;
 	/**
-	 * The required set of `snapshot`'s listed plugins, each with why; it rejects for what must stop the discovery (a
-	 * required plugin missing, denied or refused). Left out (until ERNDL-1842 fills it), a plugin of a required root (the
-	 * shipped plugins, a test's tested root) is required by the base, and nothing else.
+	 * The required set of `snapshot`'s listed plugins, each with why, judged in `scope` (a targeted apply's, or all); it
+	 * rejects for what must stop the discovery (a required plugin missing, denied or refused, a targeted apply changing
+	 * requiredness outside what it takes). Left out, a plugin of a required root (the shipped plugins, a test's tested
+	 * root) is required by the base, and nothing else.
 	 */
-	readonly required?: (snapshot: SelectionSnapshot, context: Context) => Promise<ReadonlyMap<PluginName, RequiredWhy>>;
+	readonly required?: (
+		snapshot: SelectionSnapshot,
+		scope: RequiredScope,
+		context: Context,
+	) => Promise<ReadonlyMap<PluginName, RequiredWhy>>;
 };
 
 /** Chord's `select` over the selection, the steps and the switches' inputs. */
@@ -48,6 +61,8 @@ export class SelectionHook {
 	#inputs: SelectionInputs;
 	/** Each judgement, by the choices it answered: what the installed discovery's `choices` finds again. */
 	readonly #judged = new WeakMap<ReadonlyMap<string, PluginChoice>, SelectionSnapshot>();
+	/** The required set of the installed discovery (the last adopted), what a targeted apply's set is compared with. */
+	#installed: ReadonlyMap<PluginName, RequiredWhy> = new Map();
 
 	constructor(
 		selection: Pick<PluginSelection, "judge" | "adopt">,
@@ -78,7 +93,9 @@ export class SelectionHook {
 			throw unread(error);
 		});
 		const sourced = (await this.#steps.sources?.(judged, context)) ?? judged;
-		const required = (await this.#steps.required?.(sourced, context)) ?? requiredByRoot(sourced);
+		const taken = context.value(TARGETED_APPLY);
+		const scope: RequiredScope = taken === undefined ? ALL : { kind: "only", taken, installed: this.#installed };
+		const required = (await this.#steps.required?.(sourced, scope, context)) ?? requiredByRoot(sourced);
 		// The place of the identity a targeted apply captured: the switch change fills it with the targeted apply.
 		const switches = selectionOf(listedOf(sourced), { ...this.#inputs, required });
 		const snapshot = { ...sourced, rows: sourced.rows.map((row) => withSwitch(row, switches)) };
@@ -95,6 +112,7 @@ export class SelectionHook {
 	/** Takes `snapshot`'s claims as the folders' last (`PluginSelection.adopt`): its discovery is the installed one. */
 	adopt(snapshot: SelectionSnapshot): void {
 		this.#selection.adopt(snapshot);
+		this.#installed = requiredByRoot(snapshot);
 	}
 }
 
@@ -115,9 +133,12 @@ function listedOf(snapshot: SelectionSnapshot): ListedPlugin[] {
 	return [...listed.values()];
 }
 
+/** Every plugin in the required set's scope: one value. */
+const ALL: RequiredScope = { kind: "all" };
+
 /**
- * The required set while no step gives one: the chosen rows the selection's rule judged required (`PluginSelection`'s
- * row switch: a plugin of a required root, by the base).
+ * The chosen rows of `snapshot` whose switch says required: before the switches decide, the required set while no step
+ * gives one (`PluginSelection`'s row switch: a plugin of a required root, by the base); after, the set they decided.
  */
 function requiredByRoot(snapshot: SelectionSnapshot): ReadonlyMap<PluginName, RequiredWhy> {
 	const required = new Map<PluginName, RequiredWhy>();

@@ -58,6 +58,7 @@ import {
 } from "./local-socket.ts";
 import { type CommandRun, pluginCheckCommand } from "./plugin-kit/commands.ts";
 import { type PluginPolicy, PolicyRefused, pluginPolicyOf } from "./plugin-policy.ts";
+import { RequiredFailed, RequiredRefused } from "./required-plugins.ts";
 import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import { changeCommand, installCommand, rowsCommand, type SourcePi } from "./source-command.ts";
 import { watchStalls } from "./stall-watch.ts";
@@ -459,7 +460,9 @@ async function startedServer(
  */
 async function refused(error: unknown): Promise<never> {
 	const failure = startFailureOf(error);
-	if (failure.code === "other") reportError("p4: the server failed to start", error, context);
+	// What a required plugin threw is the log's alone: its problems name it without.
+	if (failure.code === "other" || error instanceof RequiredFailed)
+		reportError("p4: the server failed to start", error, context);
 	for (const line of startFailureLines(failure)) console.error(`p4: ${line}`);
 	const send = process.send?.bind(process);
 	if (send !== undefined)
@@ -467,7 +470,10 @@ async function refused(error: unknown): Promise<never> {
 	process.exit(1);
 }
 
-/** The start failure `error` is: the config's, the device policy's or the port's refusal, or another (its error to the log). */
+/**
+ * The start failure `error` is: the config's, the device policy's, the port's or the required plugins' refusal, or
+ * another (its error to the log).
+ */
 function startFailureOf(error: unknown): StartFailure {
 	if (error instanceof ConfigRefused) {
 		return {
@@ -497,6 +503,9 @@ function startFailureOf(error: unknown): StartFailure {
 	if (error instanceof UntrustedFolder)
 		return { code: "config", problems: [{ path: error.path, text: error.reason }] };
 	if (error instanceof ListenFailed) return { code: "port", problems: [{ text: error.message }] };
+	// A required plugin missing, refused or denied, or one that failed to start: by name, what it threw in the log.
+	if (error instanceof RequiredRefused || error instanceof RequiredFailed)
+		return { code: "plugins", problems: error.problems.map((text) => ({ text })) };
 	return { code: "other", problems: [{ text: "the server failed to start; see the log" }] };
 }
 

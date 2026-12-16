@@ -146,7 +146,10 @@ Never pass a built-in's folder in `plugins` too: discovery refuses it as a dupli
 **Plugins under test** are repositories: each directory in `plugins` is linked into a root of their own, so one with
 `chord.plugins` loads every plugin it lists, one without loads as one plugin (its facets at its top or in `src/`), and
 the Plugins tab and `server.plugins` name each by its folder's path there (`polls`, `acme-suite/stats`;
-`ids.pluginPath("polls")` in a test). `leaveOut` names built-in folders (`["radius"]`); a name that isn't one is refused.
+`ids.pluginPath("polls")` in a test). The plugins under test are required (one that fails fails the start); a plugin
+meant to fail alone goes in `dataDir`'s `plugins/` (the owner's root). `leaveOut` names built-in folders
+(`["radius"]`); a name that isn't one is refused. A built-in left out (or missing from a `builtIn` copy) is no longer
+required, and a required plugin's `requires` skips it (`omitted`, read from the checkout's manifests).
 The server gives Chord the built-in root with `only` naming the folders to keep: the checkout's plugins keep their
 paths, so the run's facet cache serves them even when different servers keep different plugins. Leaving out
 the chrome (a component test with its own page root) also has the server serve Chord's `LocaleChoice` with no pick:

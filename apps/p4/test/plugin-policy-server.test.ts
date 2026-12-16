@@ -16,6 +16,7 @@ import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
 import { inOneDirectory } from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
+import { BASE_REQUIRED } from "../src/required-plugins.ts";
 import { startServer } from "../src/server.ts";
 import { recording } from "./observer.ts";
 import { onlyBuiltIns } from "./support.ts";
@@ -76,6 +77,8 @@ describe("the owner's plugin roots on a running server", () => {
 				home: own,
 				policy,
 				shipped: [{ path: PLUGINS, only: [] }],
+				// None of the built-ins: none of them is required.
+				omitted: new Set(BASE_REQUIRED.keys()),
 				bases: { kind: "installed" },
 				port: 0,
 				version: "test",

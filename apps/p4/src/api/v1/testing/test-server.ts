@@ -30,6 +30,7 @@ import {
 	type FolderPath,
 	forbidden,
 	LocaleChoice,
+	type PluginName,
 	Server,
 	Session,
 	type SessionId,
@@ -490,6 +491,7 @@ async function startTestServer(
 			await symlink(dir, join(tested, basename(dir)), "dir");
 		}
 		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
+		const omitted = await omittedNames(builtIn, options.leaveOut ?? []);
 		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
 		const config = await openConfig(await configPlaces(dataDir, testAdmin(options.admin)), context);
 		// The device policy over plugins as a Pi compiles it: from the test's `admin` folder, if it has one.
@@ -513,6 +515,7 @@ async function startTestServer(
 				shipped: [plugins],
 				...(options.builtIn === undefined && INSTALLED ? { installed: true } : {}),
 				tested: [tested],
+				omitted,
 				// This process loaded the server's code: its module is the start script whose graph is recorded.
 				bases:
 					INSTALLED || options.bases === "installed"
@@ -640,6 +643,44 @@ export async function builtInRoot(
 	const unknown = leaveOut.filter((name) => !named.has(name));
 	if (unknown.length > 0) throw new Error(`testServer: leaveOut names no built-in plugin: ${unknown.join(", ")}`);
 	return { ...root, only };
+}
+
+/**
+ * The manifest names of the checkout's built-ins a test server's root `builtIn` runs without: the folders `leaveOut`
+ * names, and those a partial copy doesn't hold. What the required set leaves out; a copy of a built-in folder keeps its
+ * name, so a copy missing a required facet is still judged.
+ */
+export async function omittedNames(builtIn: string, leaveOut: readonly string[]): Promise<ReadonlySet<PluginName>> {
+	const left = new Set(leaveOut);
+	const names = new Set<PluginName>();
+	for (const entry of await readdir(PLUGINS, { withFileTypes: true })) {
+		if (!entry.isDirectory()) continue;
+		const name = await manifestName(join(PLUGINS, entry.name));
+		if (name === undefined) continue;
+		if (
+			left.has(entry.name) ||
+			(builtIn !== PLUGINS && (await manifestName(join(builtIn, entry.name))) === undefined)
+		)
+			names.add(name);
+	}
+	return names;
+}
+
+/** The name in `folder`'s `plugin.json`, if it has one. */
+async function manifestName(folder: string): Promise<PluginName | undefined> {
+	const text = await readFile(join(folder, "plugin.json"), "utf8").catch(() => undefined);
+	// A trust boundary: a built-in root's file (a test's copy may hold any).
+	const name = text === undefined ? undefined : (parsedJson(text) as { readonly name?: unknown } | undefined)?.name;
+	return typeof name === "string" ? (name as PluginName) : undefined;
+}
+
+/** `text` as JSON, or `undefined` when it isn't. */
+function parsedJson(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
 }
 
 /**

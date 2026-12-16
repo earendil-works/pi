@@ -33,7 +33,7 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids, type ServerError, type TestServerOptions } from "@earendil-works/p4/v1/testing";
 import { FACET_CACHE } from "../src/api/v1/testing/facet-cache.ts";
-import { builtInRoot, MEMO } from "../src/api/v1/testing/test-server.ts";
+import { builtInRoot, MEMO, omittedNames } from "../src/api/v1/testing/test-server.ts";
 import { openConfig } from "../src/config/config-reader.ts";
 import { configPlaces, NO_ADMIN } from "../src/config/places.ts";
 import {
@@ -446,6 +446,7 @@ export async function starting(
 			policy: NO_PLUGIN_POLICY,
 			// The Pi's own plugin root is `inOneDirectory`'s (`root`).
 			shipped: [await builtInRoot(builtIn, options.leaveOut, context)],
+			omitted: await omittedNames(builtIn, options.leaveOut ?? []),
 			bases: options.bases === "installed" ? { kind: "installed" } : { kind: "recorded", bootstrap: SERVER_MODULE },
 			memo: MEMO,
 			...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),

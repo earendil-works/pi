@@ -25,7 +25,13 @@
 // too), so they wait for the restart. What an apply in flight waits on is told every minute (`onWaiting`), so a stuck
 // apply says where it is.
 
-import { type Context, withAbortSignal, withCancel, withoutAbortSignal } from "@earendil-works/chord/context";
+import {
+	type Context,
+	withAbortSignal,
+	withCancel,
+	withContextValue,
+	withoutAbortSignal,
+} from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
 import {
 	type AppliedHost,
@@ -43,6 +49,7 @@ import { type Delivery, deliveryOf } from "./delivery.ts";
 import { failedPlugins, failureLines } from "./failure-lines.ts";
 import type { ObservedPlugins } from "./observed-plugins.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
+import { TARGETED_APPLY } from "./selection-hook.ts";
 
 /** What the apply path works with. */
 export type ApplyingOptions = {
@@ -130,10 +137,16 @@ export class Applying {
 
 	/**
 	 * Applies only the plugins whose Chord names `taken` takes (Chord's `applyOnly`: each one built or removed as it
-	 * stands now, no other plugin's edit), recorded with `scope`, as `apply` does otherwise.
+	 * stands now, no other plugin's edit), recorded with `scope`, as `apply` does otherwise. Its discovery runs with
+	 * `taken` in its context (`TARGETED_APPLY`): the required set refuses it when requiredness changes outside it.
 	 */
 	applyOnly(scope: ApplyScope, taken: (name: string) => boolean, requester: Context): Promise<AppliedRollout> {
-		return this.#run(scope, (steps, context) => this.#options.plugins.applyOnly(taken, steps, context), requester);
+		return this.#run(
+			scope,
+			(steps, context) =>
+				this.#options.plugins.applyOnly(taken, steps, withContextValue(TARGETED_APPLY, taken, context)),
+			requester,
+		);
 	}
 
 	/** One apply (`apply`'s doc), its rollout through `roll`, recorded with `scope` when it is targeted. */

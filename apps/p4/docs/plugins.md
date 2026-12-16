@@ -25,6 +25,9 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 ```
 
 `server.ts` runs once per Pi as trusted code, `web.tsx` per tab as the person, `worker.ts` per session as its agent.
+A plugin that fails is left out and reported; only a required one stops the start: the six built-ins the base can't
+run without, and a third party's only when the device policy requires it or a required plugin requires it (target
+§21, "Required plugins").
 
 - Each facet is `export default defineFacet((host, self) => { … })`, found by file name; nothing registers a plugin.
   `plugin()` makes the names, and the facets register what they serve with `defineFacet` and the things layer's

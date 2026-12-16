@@ -3345,6 +3345,46 @@ const MUTATIONS: readonly Mutation[] = [
 		// The held report reaches the page: the case's wait for the names' judgement never ends (it prints the wait).
 		fails: 'assert.deepEqual(reported, ["update_failed", "registry_undeclared acme.polls.cards"])',
 	},
+	{
+		rule: "ERNDL-1842: a required plugin's requirements are required too",
+		file: "src/required-plugins.ts",
+		find: 'visit(requirement, { kind: "required_by", parent: name, seed });',
+		replace: "{}",
+		tests: ["test/required-plugins.test.ts"],
+		fails: "a requirement promoted by its parent",
+	},
+	{
+		rule: "ERNDL-1842: a base plugin without a facet its job needs is refused",
+		file: "src/required-plugins.ts",
+		find: "if (job !== undefined && missing !== undefined)",
+		replace: "if (job === undefined && missing !== undefined)",
+		tests: ["test/required-plugins.test.ts"],
+		fails: "a base job's missing facet is refused",
+	},
+	{
+		rule: "ERNDL-1842: a targeted apply changing requiredness outside what it takes needs Apply",
+		file: "src/required-plugins.ts",
+		find: 'if (scope.kind === "only") problems.push(...scopeProblems(set, scope, held));',
+		replace: "",
+		tests: ["test/required-plugins.test.ts"],
+		fails: "a targeted apply changing requiredness needs Apply",
+	},
+	{
+		rule: "ERNDL-1842: an admin's required name counts only from a shipped or an admin's plugin",
+		file: "src/required-plugins.ts",
+		find: 'const counts = source !== undefined && (why.kind !== "admin" || source === "shipped" || source === "admin");',
+		replace: "const counts = source !== undefined;",
+		tests: ["test/required-plugins.test.ts"],
+		fails: "an owner's copy of an admin's required name counts as missing",
+	},
+	{
+		rule: "ERNDL-1842: the server judges the required set at every discovery",
+		file: "src/server.ts",
+		find: 'if (verdict.kind === "refused") throw verdict.error;',
+		replace: "",
+		tests: ["test/start-failures.test.ts"],
+		fails: "a required facet gone refuses the start",
+	},
 ];
 
 await mutate(MUTATIONS);

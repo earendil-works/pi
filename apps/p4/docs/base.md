@@ -249,7 +249,9 @@ again in 1000 ms (1 of 5)", then "... giving up". The start that serves gets the
 it listens (the picked port kept first: only that message counts as served) or `{ kind: "start-failed", failure }`
 before it exits (it exits only once the message is sent). `StartFailure` is `{ code: "config" | "policy" | "sources" |
 "plugins" | "port" | "other", problems: { path?, at?, text }[] }`, value-free: the config reader's refusal (the file,
-the place in it, why), a busy port, or "the server failed to start; see the log" (the error itself only to the log).
+the place in it, why), a busy port, the required plugins' (`plugins`: a required plugin missing, refused, denied or
+without a facet its job needs, or one that failed to start, by name; what it threw only to the log), or "the server
+failed to start; see the log" (the error itself only to the log).
 The supervisor keeps a start's failure in the Pi's state folder, `start.json` (`{ "v": 1, "at", "failure" }`, version
 1, stable: the Mac app reads it from `p4 paths --json`'s `state`), before it releases its socket, and removes it once a
 start listens; a start that said nothing leaves none. `p4 start` (`untilRunning`) waits while the server answers
@@ -307,7 +309,8 @@ Settings](https://linear.app/earendil/issue/ERNDL-1666), planned.
 
 **Which plugins load** (`src/selection-hook.ts`, Chord's `select`): every discovery is judged before Chord installs it,
 in one order: the manifest's rules (`PluginSelection.judge`), the plugin sources' verdict (ERNDL-1737's place), the
-required set (ERNDL-1842's place; until it is filled, a required root's chosen plugins are required by the base), the
+required set (`requiredVerdict`, `src/required-plugins.ts`, target §21 "Required plugins": its refusal fails the
+discovery; a targeted apply's scope reaches it in its discovery's context, `TARGETED_APPLY`), the
 identity a targeted apply captured (the switch's place), then the switches (`selectionOf`, `src/plugin-switches.ts`:
 the start's stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on`, the device policy's deny: all as the
 start read them, so an edit of the file applies at the next start until the queue takes `pi.json`'s changes). A chosen

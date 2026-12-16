@@ -18,7 +18,7 @@ import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { inOneDirectory } from "../src/files.ts";
 import { askServer, type ServerStatus } from "../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "./copied.ts";
-import { homeEnv, type Launched, launch, PROBE } from "./support.ts";
+import { homeEnv, type Launched, launch, PROBE, REQUIRED_BUILT_INS } from "./support.ts";
 import { warmWorkers } from "./worker-cache.ts";
 
 /**
@@ -48,7 +48,8 @@ let cases = 0;
  * makes a session and holds its worker, where sessions contributes to mentions and the harness.
  */
 async function launched(t: { after(fn: () => Promise<void>): void }, probe?: "probe.start"): Promise<Launched> {
-	const plugins = probe ? ["control", "sessions", "runner", "harness", "mentions"] : ["control"];
+	// The plugins Pi can't run without, and those the probe's session needs.
+	const plugins = probe ? [...REQUIRED_BUILT_INS, "sessions", "harness", "mentions"] : [...REQUIRED_BUILT_INS];
 	await writeFile(file("plugins/package.json"), JSON.stringify({ type: "module", chord: { plugins } }));
 	const dataDir = join(tmpdir(), `p4-apply-${process.pid}-${++cases}`);
 	if (probe) {
