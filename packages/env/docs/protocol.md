@@ -206,7 +206,9 @@ Once the terminal has ended, they fail with `EBADF`.
 `{ foreground: { pid, name } }`, where `pid` is the group's id and `name` its leader's process name (`null` if unknown),
 or `{ foreground: null }` while the program itself is in front. For a shell this tells a running job (an editor, a
 build) from the prompt; background jobs are not reported. It fails with `EBADF` once the terminal has ended. Windows has
-no process groups: there it always answers `{ foreground: null }`.
+no process groups, so a Windows daemon can't tell a job from the prompt: it always answers
+`{ foreground: null, unknown: true }`, and a client treats the terminal as possibly busy (asks before killing it). A
+client that predates `unknown` reads it as the prompt.
 
 ## Kept terminals
 

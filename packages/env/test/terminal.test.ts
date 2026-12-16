@@ -93,18 +93,23 @@ describe("openTerminal", () => {
 			});
 			terminal.write("echo READY\n");
 			await output.waitFor("READY");
-			expect(await terminal.foreground()).toBeUndefined();
+			expect(await terminal.foreground()).toEqual({ kind: "program" });
 			terminal.write("sleep 100\n");
 			// The shell forks before it execs: wait until the foreground job is the command itself, not the forked shell.
 			const named = process.platform === "darwin" || process.platform === "linux";
 			let foreground = await terminal.foreground();
-			for (let tries = 0; (!foreground || (named && foreground.name !== "sleep")) && tries < 100; tries++) {
+			for (
+				let tries = 0;
+				(foreground.kind !== "job" || (named && foreground.name !== "sleep")) && tries < 100;
+				tries++
+			) {
 				await new Promise((resolve) => setTimeout(resolve, 20));
 				foreground = await terminal.foreground();
 			}
-			expect(foreground?.pid).toBeGreaterThan(0);
-			expect(foreground?.pid).not.toBe(terminal.pid);
-			if (named) expect(foreground?.name).toBe("sleep");
+			if (foreground.kind !== "job") throw new Error(`no job in front: ${foreground.kind}`);
+			expect(foreground.pid).toBeGreaterThan(0);
+			expect(foreground.pid).not.toBe(terminal.pid);
+			if (named) expect(foreground.name).toBe("sleep");
 			terminal.close();
 			await expect(terminal.exited).rejects.toMatchObject({ code: "aborted" });
 			await expect(terminal.foreground()).rejects.toMatchObject({ code: "EBADF" });
@@ -194,7 +199,8 @@ describe("openTerminal", () => {
 			// The marker's value only appears once the console's width was printed, never in the echoed input.
 			terminal.write(`"${process.execPath}" -e "console.log('COLUMNS=' + process.stdout.columns)"\r`);
 			await output.waitFor("COLUMNS=100");
-			expect(await terminal.foreground()).toBeUndefined();
+			// Windows has no process groups: it can't tell a running job from the prompt.
+			expect(await terminal.foreground()).toEqual({ kind: "unknown" });
 			terminal.write("exit 3\r");
 			expect(await terminal.exited).toBe(3);
 		},

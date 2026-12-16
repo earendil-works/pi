@@ -64,11 +64,11 @@ impl Pty {
             .map_err(|error| Failure::io(&error, "resize", "pty"))
     }
 
-    /// Always `None`: Windows has no process groups, so nothing tells which program is in front of the shell. A
-    /// later version may guess from the processes in the program's job (the newest one attached to the console that is
-    /// not the shell, as WezTerm does).
-    pub fn foreground(&self) -> Result<Option<Foreground>, Failure> {
-        Ok(None)
+    /// Always unknown: Windows has no process groups, so nothing tells whether a job is in front of the shell. A later
+    /// version may guess from the processes in the program's job (the newest one attached to the console that is not
+    /// the shell).
+    pub fn foreground(&self) -> Result<Foreground, Failure> {
+        Ok(Foreground::Unknown)
     }
 }
 

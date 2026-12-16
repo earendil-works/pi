@@ -52,20 +52,20 @@ impl Pty {
         Ok(())
     }
 
-    /// The terminal's foreground process group when it is not the program's own.
-    pub fn foreground(&self) -> Result<Option<Foreground>, Failure> {
+    /// The terminal's foreground process group: the program's own, or a job's.
+    pub fn foreground(&self) -> Result<Foreground, Failure> {
         // SAFETY: tcgetpgrp on a descriptor the terminal owns.
         let group = unsafe { libc::tcgetpgrp(self.master.as_raw_fd()) };
         if group < 0 {
             return Err(Failure::io(&io::Error::last_os_error(), "tcgetpgrp", "pty"));
         }
         if group == 0 || group as u32 == self.pid {
-            return Ok(None);
+            return Ok(Foreground::Program);
         }
-        Ok(Some(Foreground {
+        Ok(Foreground::Job {
             pid: group as u32,
             name: process_name(group),
-        }))
+        })
     }
 }
 

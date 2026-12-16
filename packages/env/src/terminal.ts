@@ -71,11 +71,15 @@ export interface KeptTerminal {
 	exitCode: number | null;
 }
 
-/** The foreground job of a terminal: its process group id, and its leader's name if the system tells. */
-export interface TerminalForeground {
-	pid: number;
-	name?: string;
-}
+/**
+ * What is in front of a terminal: its program itself (a shell at its prompt), a job the program started (its process
+ * group id, and its leader's name if the system tells), or `unknown` where the system can't tell (Windows, which has no
+ * process groups): a job may be running there.
+ */
+export type TerminalForeground =
+	| { kind: "program" }
+	| { kind: "job"; pid: number; name?: string }
+	| { kind: "unknown" };
 
 /** Where a terminal's request runs, for its follow-up requests. */
 interface TerminalRequest {
@@ -144,16 +148,17 @@ export class RemoteTerminal {
 	}
 
 	/**
-	 * The job in the terminal's foreground when it is not the program itself: what a shell runs, such as an editor.
-	 * Undefined while the program is in front (a shell at its prompt), and always on Windows, which has no process
-	 * groups: there it tells nothing. Rejects once the terminal has ended.
+	 * What is in the terminal's foreground: the program itself, a job it started (what a shell runs, such as an
+	 * editor), or `unknown` (Windows). Rejects once the terminal has ended.
 	 */
-	async foreground(): Promise<TerminalForeground | undefined> {
+	async foreground(): Promise<TerminalForeground> {
 		const { connection, id, session } = this.#request;
 		const reply = await connection.request("ptyForeground", { target: id }, { session });
-		const foreground = reply.json.foreground as { pid: number; name: string | null } | null;
-		if (!foreground) return undefined;
-		return { pid: foreground.pid, ...(foreground.name ? { name: foreground.name } : {}) };
+		// Wire input: `unknown` came with Windows' terminals; daemons before it never send it.
+		if (reply.json.unknown === true) return { kind: "unknown" };
+		const job = reply.json.foreground as { pid: number; name: string | null } | null;
+		if (!job) return { kind: "program" };
+		return { kind: "job", pid: job.pid, ...(job.name ? { name: job.name } : {}) };
 	}
 
 	#send(op: string, json: Json, payload?: Uint8Array): void {

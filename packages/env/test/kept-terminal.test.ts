@@ -262,7 +262,7 @@ describe("kept terminals", () => {
 		expect(attached.text()).toBe(opened.text());
 	}, 20_000);
 
-	// Windows has no process groups: there the foreground is always null.
+	// Windows has no process groups: there the foreground is always unknown (`terminal.test.ts`).
 	it.skipIf(windows)(
 		"reports the foreground job of a kept terminal",
 		async () => {
@@ -272,14 +272,14 @@ describe("kept terminals", () => {
 			const terminal = await openTerminal(connection, keptOptions(place, "s", ["/bin/sh", "-i"], output.onData));
 			terminal.write("echo READY\n");
 			await output.waitFor("READY");
-			expect(await terminal.foreground()).toBeUndefined();
+			expect(await terminal.foreground()).toEqual({ kind: "program" });
 			terminal.write("sleep 100\n");
 			const named = process.platform === "darwin" || process.platform === "linux";
 			const foreground = await until(
 				() => terminal.foreground(),
-				(job) => job !== undefined && (!named || job.name === "sleep"),
+				(front) => front.kind === "job" && (!named || front.name === "sleep"),
 			);
-			expect(foreground?.pid).not.toBe(terminal.pid);
+			expect(foreground.kind === "job" && foreground.pid).not.toBe(terminal.pid);
 		},
 		20_000,
 	);

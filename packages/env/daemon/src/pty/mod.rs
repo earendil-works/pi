@@ -68,17 +68,26 @@ pub struct Started {
     pub group: crate::sys::Group,
 }
 
-/// A job in front of the terminal's program (a shell's editor or build), as `ptyForeground` reports it.
-pub struct Foreground {
-    pub pid: u32,
-    pub name: Option<String>,
+/// What is in front of the terminal, as `ptyForeground` reports it. Unix tells the program from a job; Windows can't.
+pub enum Foreground {
+    /// The program itself: a shell at its prompt.
+    #[cfg_attr(windows, allow(dead_code))]
+    Program,
+    /// A job the program started (a shell's editor or build): its process group and its leader's name if known.
+    #[cfg_attr(windows, allow(dead_code))]
+    Job { pid: u32, name: Option<String> },
+    /// The system cannot tell (Windows has no process groups): a job may be running.
+    #[cfg_attr(unix, allow(dead_code))]
+    Unknown,
 }
 
-/// `{ foreground }` as `ptyForeground` answers: the job in front, or null while the program itself is.
-pub fn foreground_json(foreground: Option<Foreground>) -> Value {
+/// `ptyForeground`'s answer: `{ foreground: null }` for the program, `{ foreground: { pid, name } }` for a job, and
+/// `{ foreground: null, unknown: true }` when the system cannot tell (clients before `unknown` read the program).
+pub fn foreground_json(foreground: Foreground) -> Value {
     match foreground {
-        Some(Foreground { pid, name }) => json!({ "foreground": { "pid": pid, "name": name } }),
-        None => json!({ "foreground": null }),
+        Foreground::Program => json!({ "foreground": null }),
+        Foreground::Job { pid, name } => json!({ "foreground": { "pid": pid, "name": name } }),
+        Foreground::Unknown => json!({ "foreground": null, "unknown": true }),
     }
 }
 
@@ -495,12 +504,17 @@ mod tests {
     }
 
     #[test]
-    fn the_foreground_is_null_while_the_program_itself_is_in_front() {
+    fn the_foreground_is_the_program_at_its_prompt_and_unknown_on_windows() {
         let argv: &[&str] = if cfg!(windows) { &["cmd.exe"] } else { &["sh"] };
         let running = start(Some(argv));
         let target = running.target();
         let answer = foreground(&running.terminals, &target, 2).unwrap().unwrap();
-        assert_eq!(answer, json!({ "foreground": null }));
+        let expected = if cfg!(windows) {
+            json!({ "foreground": null, "unknown": true })
+        } else {
+            json!({ "foreground": null })
+        };
+        assert_eq!(answer, expected);
         write(&running.terminals, &target, b"exit\r".to_vec()).unwrap();
         running.finish().0.unwrap();
     }

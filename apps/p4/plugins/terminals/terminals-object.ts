@@ -132,9 +132,12 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 				close: async ({ terminal, force }, ctx) => {
 					const host = liveHost(running.value);
 					const closing = await usable(terminal, ctx);
-					// A job in front of the shell (an editor, a build) is asked about first; background jobs don't count.
-					const job = force === true ? undefined : await host.foreground(closing);
-					if (job !== undefined) return { kind: "busy", program: job };
+					// A job in front of the shell (an editor, a build) is asked about first, as is a machine that can't tell
+					// (Windows; `""`: not known); background jobs don't count.
+					const front = force === true ? undefined : await host.foreground(closing);
+					if (front !== undefined && front.kind !== "prompt") {
+						return { kind: "busy", program: front.kind === "program" ? front.name : "" };
+					}
 					await host.close(closing);
 					return CLOSED;
 				},

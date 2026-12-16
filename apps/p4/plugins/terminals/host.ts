@@ -139,6 +139,11 @@ const RETRY_MAX_MS = 30_000;
 type FollowedSession = { readonly terminals: Set<TerminalId>; readonly watch: AbortController };
 
 /** Every terminal the server holds, for one life of the host object. */
+/** What is in front of a terminal's shell (`TerminalHost.foreground`). */
+export type ShellFront = { kind: "prompt" } | { kind: "program"; name: string } | { kind: "unknown" };
+
+const AT_PROMPT: ShellFront = { kind: "prompt" };
+
 export class TerminalHost {
 	readonly #store: Reference<typeof TerminalsStore>;
 	readonly #things: Reference<typeof Things>;
@@ -393,13 +398,23 @@ export class TerminalHost {
 		await this.#store.setReadAt({ session, terminal, readAt }, ctx);
 	}
 
-	/** The name of the job in front of `running`'s shell while one runs (`process <pid>` when unnamed). */
-	async foreground(running: RunningTerminal): Promise<string | undefined> {
+	/**
+	 * What is in front of `running`'s shell: its prompt, a program by name (`process <pid>` when unnamed), or not known
+	 * (a Windows machine, which has no process groups).
+	 */
+	async foreground(running: RunningTerminal): Promise<ShellFront> {
 		const remote = running.attachment;
-		if (remote === undefined || running.ended) return undefined;
-		// A machine that can't tell (or a terminal that just ended): no job.
-		const job = await remote.foreground().catch(() => undefined);
-		return job === undefined ? undefined : (job.name ?? `process ${job.pid}`);
+		if (remote === undefined || running.ended) return AT_PROMPT;
+		// A daemon that predates `ptyForeground`, or a terminal that just ended: no program.
+		const front = await remote.foreground().catch(() => undefined);
+		switch (front?.kind) {
+			case "job":
+				return { kind: "program", name: front.name ?? `process ${front.pid}` };
+			case "unknown":
+				return { kind: "unknown" };
+			default:
+				return AT_PROMPT;
+		}
 	}
 
 	/** Holds `row` as a running terminal, at `size` until its machine says its own; follows its session. */
