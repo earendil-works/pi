@@ -41,6 +41,11 @@ export type ConfigPlaces = {
 	readonly configDir: string;
 	readonly pi: Owners;
 	readonly admin: AdminPlaces;
+	/**
+	 * Who may own the Pi's config, judged again (the user's private group read again) at each full reconciliation, as
+	 * the plugin roots are at each apply; none: `pi` stays (a test's).
+	 */
+	readonly piAgain?: () => Promise<Owners>;
 };
 
 /**
@@ -52,15 +57,20 @@ export async function configPlaces(
 	configDir: string,
 	admin: AdminPlaces = adminPlacesOn(process.platform),
 ): Promise<ConfigPlaces> {
-	const pi = process.platform === "win32" ? UNCHECKED : piOwners(process.getuid!(), await userPrivateGroup());
-	return { configDir, pi, admin };
+	if (process.platform === "win32") return { configDir, pi: UNCHECKED, admin };
+	const owners = async () => piOwners(process.getuid!(), await userPrivateGroup());
+	return { configDir, pi: await owners(), admin, piAgain: owners };
 }
 
-/** The current user's private group (`privateGroup`), from `/etc/group` and `/etc/passwd`; none on Windows. */
+/**
+ * The current user's private group (`privateGroup`), from `/etc/group` and `/etc/passwd`; none on Windows, and none
+ * when either can't be read: accounts this machine keeps elsewhere (a directory service) aren't known not to share it.
+ */
 export async function userPrivateGroup(): Promise<number | undefined> {
 	if (process.platform === "win32") return undefined;
-	const text = (path: string) => readFile(path, "utf8").catch(() => "");
+	const text = (path: string) => readFile(path, "utf8").catch(() => undefined);
 	const [groups, accounts] = await Promise.all([text("/etc/group"), text("/etc/passwd")]);
+	if (groups === undefined || accounts === undefined) return undefined;
 	return privateGroup(userInfo().username, process.getuid!(), process.getgid!(), groups, accounts);
 }
 
@@ -111,9 +121,10 @@ export function piOwners(uid: number, privateGid: number | undefined): Owners {
 export const UNCHECKED: Owners = { kind: "unchecked" };
 
 /**
- * The user's primary group `gid` when it is the user's alone: no member listed in `/etc/group` but the user, and no
- * other account in `/etc/passwd` with it as its primary group. macOS's `staff` lists root and every user has it, so
- * it is no private group; a group the files don't name is not known to be private either.
+ * The user's primary group `gid` when it is known to be the user's alone: the files name the group and the user's own
+ * account (missing or incomplete account data is no evidence: unknown, so no private group), no member listed in
+ * `/etc/group` but the user, and no other account in `/etc/passwd` with it as its primary group. macOS's `staff` lists
+ * root and every user has it, so it is no private group.
  */
 export function privateGroup(
 	user: string,
@@ -124,9 +135,11 @@ export function privateGroup(
 ): number | undefined {
 	const group = recordsOf(groupText).find((fields) => Number(fields[2]) === gid);
 	if (group === undefined) return undefined;
+	const accounts = recordsOf(passwdText);
+	if (!accounts.some((fields) => Number(fields[2]) === uid && Number(fields[3]) === gid)) return undefined;
 	const members = (group[3] ?? "").split(",").filter((member) => member !== "");
 	if (members.some((member) => member !== user)) return undefined;
-	const others = recordsOf(passwdText).some((fields) => Number(fields[3]) === gid && Number(fields[2]) !== uid);
+	const others = accounts.some((fields) => Number(fields[3]) === gid && Number(fields[2]) !== uid);
 	return others ? undefined : gid;
 }
 

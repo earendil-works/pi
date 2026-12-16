@@ -35,5 +35,13 @@ describe("the config's places", () => {
 		assert.equal(privateGroup("bo", 1001, 100, "users:x:100:\n", `${passwd}cy:x:1002:100::/:/bin/sh\n`), undefined);
 		assert.equal(privateGroup("ana", 1000, 20, "staff:*:20:root\n", passwd), undefined, "macOS's staff");
 		assert.equal(privateGroup("ana", 1000, 1000, "", passwd), undefined, "a group the files don't name");
+		// Astra, code review: no account data was taken as proof that nobody else has the group.
+		assert.equal(privateGroup("ana", 1000, 1000, "ana:x:1000:\n", ""), undefined, "no account data: unknown");
+		const elsewhere = "root:x:0:0::/root:/bin/sh\n";
+		assert.equal(
+			privateGroup("ana", 1000, 1000, "ana:x:1000:\n", elsewhere),
+			undefined,
+			"the user's account not named",
+		);
 	});
 });

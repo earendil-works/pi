@@ -625,7 +625,7 @@ export default defineFacet((host) => {
 		await p4("stop", "--pi", "other");
 	});
 
-	it("says why a start was refused, its config file and reason, also in `p4 status` once the supervisor gave up", async (t) => {
+	it("says why a start was refused, its config file or folder and reason, also in `p4 status` once the supervisor gave up", async (t) => {
 		const { home, p4, configDir } = await homeOf(t);
 		const file = join(configDir, "pi.json");
 		await mkdir(configDir, { recursive: true, mode: 0o700 });
@@ -639,6 +639,16 @@ export default defineFacet((host) => {
 		assert.match(status.out, /last start\s+failed/, "status says the last start failed");
 		assert.match(status.out, why, "status says why");
 		await chmod(file, 0o600);
+		// Opus, code review: a config folder others may write to refused the start as "other", its reason in the log only.
+		await chmod(configDir, 0o777);
+		const folder = await p4("--port", "0");
+		assert.equal(folder.code, 1, folder.out);
+		const reason = "owned by uid \\d+, mode 777: others may write it";
+		assert.match(folder.out, new RegExp(`${configDir} holds what p4 reads and runs: ${reason}`), "the folder");
+		const foreground = await p4("server", "--port", "0");
+		assert.equal(foreground.code, 1, foreground.out);
+		assert.match(foreground.out, new RegExp(`p4: ${configDir}: ${reason}`), "a config refusal: the folder and why");
+		await chmod(configDir, 0o700);
 		const started = await p4("--port", "0");
 		assert.equal(started.code, 0, started.out);
 		assert.equal(await lastStartFailure(piDirsIn(home).state), undefined, "a start that listens forgets the failure");

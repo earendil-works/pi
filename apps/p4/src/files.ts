@@ -19,7 +19,8 @@ import type { Context } from "@earendil-works/chord/context";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { piFoldersOn } from "@earendil-works/pi-env";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
-import { userPrivateGroup } from "./config/places.ts";
+import { piOwners, userPrivateGroup } from "./config/places.ts";
+import { distrust } from "./config/trust.ts";
 import { checkSocketPaths } from "./local-socket.ts";
 
 /** Which Pi a command line names: `--pi <name>`, `--dir <path>`, or neither (the default Pi). */
@@ -321,7 +322,7 @@ export async function checkConfigDir(path: string): Promise<void> {
 	const dir = await existing(path);
 	if (dir === undefined) return;
 	const problem = codeDirProblem(dir, await stat(dir), await userPrivateGroup());
-	if (problem !== undefined) throw new Error(problem);
+	if (problem !== undefined) throw problem;
 }
 
 /**
@@ -338,27 +339,33 @@ export async function checkPluginRoots(roots: readonly string[]): Promise<void> 
 			const dir = await existing(path);
 			if (dir === undefined) continue;
 			const problem = codeDirProblem(dir, await stat(dir), group);
-			if (problem !== undefined) throw new Error(problem);
+			if (problem !== undefined) throw problem;
 		}
 	}
 }
 
 /**
- * Why the folder `dir` (stats `stats`) may not hold what the server reads or runs: another user's (root's is fine),
- * others may write to it, or a group may that is not the user's private group (`group`: a umask-002 folder on a system
- * with user private groups passes, one a shared group may write doesn't); `undefined` when it may.
+ * Why the folder `dir` (stats `stats`) may not hold what the server reads or runs, by the config reader's rule for
+ * the Pi's own (`trust.ts`, `piOwners`): another user's (root's is fine), others may write to it, or a group may that
+ * is not the user's private group (`group`); `undefined` when it may.
  */
-function codeDirProblem(dir: string, stats: Stats, group: number | undefined): string | undefined {
-	const { uid, gid, mode } = stats;
-	const shown = (mode & 0o777).toString(8);
-	if (uid !== process.getuid!() && uid !== 0) return `p4: the folder ${dir} belongs to another user (uid ${uid})`;
-	if (othersWrite(mode)) {
-		return `p4: others may write to ${dir} (mode ${shown}), which holds what p4 reads and runs; check what is in it, then chmod o-w it`;
+function codeDirProblem(dir: string, stats: Stats, group: number | undefined): UntrustedFolder | undefined {
+	const reason = distrust("listing", stats, piOwners(process.getuid!(), group));
+	return reason === undefined ? undefined : new UntrustedFolder(dir, reason);
+}
+
+/** A folder holding what the server reads or runs (the config folder, a plugin root) that it may not trust. */
+export class UntrustedFolder extends Error {
+	readonly path: string;
+	/** Why, value-free: its owner and mode, and the fix. */
+	readonly reason: string;
+
+	constructor(path: string, reason: string) {
+		super(`p4: ${path} holds what p4 reads and runs: ${reason}`);
+		this.name = "UntrustedFolder";
+		this.path = path;
+		this.reason = reason;
 	}
-	if ((mode & 0o020) !== 0 && gid !== group) {
-		return `p4: group ${gid} may write to ${dir} (mode ${shown}), which holds what p4 reads and runs; check what is in it, then chmod g-w it`;
-	}
-	return undefined;
 }
 
 /**

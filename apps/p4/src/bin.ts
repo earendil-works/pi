@@ -37,6 +37,7 @@ import {
 	RESTART_EXIT,
 	serverLog,
 	sourceDirs,
+	UntrustedFolder,
 	undeclaredPort,
 } from "./files.ts";
 import { CHECKOUT, COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
@@ -466,6 +467,8 @@ function startFailureOf(error: unknown): StartFailure {
 			})),
 		};
 	}
+	if (error instanceof UntrustedFolder)
+		return { code: "config", problems: [{ path: error.path, text: error.reason }] };
 	if (error instanceof ListenFailed) return { code: "port", problems: [{ text: error.message }] };
 	return { code: "other", problems: [{ text: "the server failed to start; see the log" }] };
 }

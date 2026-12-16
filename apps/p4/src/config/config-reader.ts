@@ -215,7 +215,7 @@ async function configNames(places: ConfigPlaces, skip: ReadonlySet<string>, io: 
 
 /** One server's config files: read, watched, reconciled, reported. */
 export class ConfigReader implements ServerConfig {
-	readonly #places: ConfigPlaces;
+	#places: ConfigPlaces;
 	readonly #io: ConfigIo;
 	readonly #env: NodeJS.ProcessEnv;
 	readonly #own = withCancel(BACKGROUND_CONTEXT);
@@ -345,6 +345,8 @@ export class ConfigReader implements ServerConfig {
 	}
 
 	async reconcile(context: Context): Promise<void> {
+		const again = this.#places.piAgain;
+		if (again !== undefined) this.#places = { ...this.#places, pi: await again() };
 		await Promise.all([...this.#winners.values()].map(({ publisher }) => publisher.settled(context)));
 	}
 
