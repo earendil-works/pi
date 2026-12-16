@@ -780,6 +780,19 @@ export default defineFacet((host) => {
 		for (let i = 0; i < 5; i++) assert.equal((await change(true)).kind, "delivered");
 		assert.equal(references.value.length, before, "no store reference left by the switches");
 	});
+
+	it("refuses a name two folders claim as one identity refusal, never as a name no plugin has", async (t) => {
+		const { server, runtime, change } = await switchFixture(t, "server.ts", GOOD);
+		await putPlugin(server.userRoot, "two", X, "server.ts", GOOD);
+		await server.apply(context);
+		const answer = await change(false);
+		assert.deepEqual(
+			answer.kind === "refused" ? answer.refusals.map(({ kind }) => kind) : answer.kind,
+			["identity"],
+			"two claimants: the identity refusal alone",
+		);
+		assert.equal(runtime.plugins.rows().scopeOf(ids.plugin(X)).kind, "refused");
+	});
 });
 
 /** A facet that builds and does nothing. */
@@ -906,7 +919,7 @@ function loadedWith(applying: Loaded["applying"], listed: readonly PluginRow[] =
 	return { ...loaded, applied, writes };
 }
 
-/** `rows`' lookups as the base makes them, each name held by its one folder, nothing moved. */
+/** `rows`' lookups as the base makes them, each name held by its one folder, nothing moved, no other name claimed. */
 function rowsOf(rows: readonly PluginRow[]): PluginRows {
 	const byName = new Map(rows.flatMap((row) => (row.manifest === null ? [] : [[row.manifest.name, row] as const])));
 	const folder = (row: PluginRow) => ({
@@ -923,8 +936,11 @@ function rowsOf(rows: readonly PluginRow[]): PluginRows {
 		location: () => undefined,
 		applied: () => NOTHING_RUNS,
 		scopeOf: (name) => {
-			const row = byName.get(name)!;
-			return { kind: "scope", winner: folder(row), claimants: [] };
+			const row = byName.get(name);
+			// A name no folder claims: as the base answers it, refused with no folder.
+			return row === undefined
+				? { kind: "refused", why: "moved", plugins: [] }
+				: { kind: "scope", winner: folder(row), claimants: [] };
 		},
 		folderScope: () => undefined,
 	};

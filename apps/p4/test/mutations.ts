@@ -3233,6 +3233,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no store reference left by the switches",
 	},
 	{
+		rule: "ERNDL-1666: a name two folders claim is an identity refusal, never an unknown name",
+		file: "src/plugin-changes.ts",
+		find: "(scope.plugins.length === 0 && rows.byName(name as PluginName) === undefined)",
+		replace: "rows.byName(name as PluginName) === undefined",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "two claimants: the identity refusal alone",
+	},
+	{
 		rule: "ERNDL-1666: the page reports nothing about a plugin excluded on purpose",
 		file: "src/web/quiet-reports.ts",
 		find: "else if (!aboutExcluded(error.error, this.#names)) this.#report(error);",

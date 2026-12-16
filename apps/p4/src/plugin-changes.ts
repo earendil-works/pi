@@ -34,6 +34,7 @@ import type {
 	SwitchRequest,
 } from "@earendil-works/p4/v1";
 import type { ApplyResult, OwedState, PluginChange, PublishChange, SettledAnswer } from "@earendil-works/p4/v1/server";
+import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import type { AppliedIdentity, AppliedPlugins } from "./applied-plugins.ts";
 import type { AppliedRollout, Applying, RolloutEvidence } from "./applying.ts";
 import { FollowedValue } from "./followed-value.ts";
@@ -162,7 +163,15 @@ export class PluginChanges {
 		const named = [...new Set(request.plugins)];
 		const listed = listedOf(rows.all);
 		const inputs = { ...loaded.selection.inputs, required: requiredOf(rows.all) };
-		const refusals = [...proposalFor(request, listed, inputs), ...identityRefusals(named, rows)];
+		// A name only folders the rows can't settle claim (two of them, a moved one) is an identity refusal alone, never
+		// also an unknown name: the proposal checks the rest.
+		const identity = identityRefusals(named, rows);
+		const unsettled = new Set<string>(identity.map(({ plugin }) => plugin));
+		const rest = request.plugins.filter((name) => !unsettled.has(name));
+		const refusals = [
+			...(rest.length === 0 ? [] : proposalFor({ ...request, plugins: rest }, listed, inputs)),
+			...identity,
+		];
 		if (refusals.length > 0) return { kind: "refused", refusals };
 		// Checked above: each named plugin is listed by its name.
 		const switched = named.map((plugin) => ({ plugin: plugin as PluginName, on: request.on }));
@@ -280,14 +289,20 @@ function requiredOf(rows: readonly PluginRow[]): ReadonlyMap<PluginName, Require
 }
 
 /**
- * The named plugins a switch can't take by their names now: two folders claim one, its folder moved, or only a
- * shadowed copy holds it (the rows' scopes; a full Apply delivers those). A name no plugin has is the check's.
+ * The named plugins a switch can't take by their names now: two folders claim one (no chosen row holds it then), its
+ * folder moved, or only a shadowed copy holds it (the rows' scopes; a full Apply delivers those). A name no folder
+ * claims and no kind runs is no plugin's: the check's `unknown`.
  */
-function identityRefusals(named: readonly string[], rows: PluginRows): SwitchRefusal[] {
+function identityRefusals(
+	named: readonly string[],
+	rows: PluginRows,
+): Extract<SwitchRefusal, { readonly kind: "identity" }>[] {
 	return named.flatMap((name) => {
-		// The check refuses what is no plugin's name; a name it passes is one.
-		const scope = rows.byName(name as PluginName) === undefined ? undefined : rows.scopeOf(name as PluginName);
-		if (scope?.kind !== "refused") return [];
+		if (pluginNameProblem(name) !== undefined) return [];
+		// Checked above: a plugin name.
+		const scope = rows.scopeOf(name as PluginName);
+		if (scope.kind !== "refused" || (scope.plugins.length === 0 && rows.byName(name as PluginName) === undefined))
+			return [];
 		return [{ kind: "identity" as const, plugin: name as PluginName, words: identityWords(name, scope.why) }];
 	});
 }
