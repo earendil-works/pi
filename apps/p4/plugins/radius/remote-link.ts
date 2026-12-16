@@ -8,8 +8,8 @@
 //
 // Its heartbeat runs on the wall clock, so a machine that slept finds its socket stale at once.
 //
-// Channels: the owner's, a Radius user's and an admission's to p4's own page, an anonymous joiner's only under the
-// join prefix, each marked as relayed with its principal (`remote-mark.ts`; p4 decides what each may reach); p4's
+// Channels: the owner's, a Radius user's and an admission's to p4's own page, an anonymous joiner's and a joining
+// Radius user's (a join grant) only under the join prefix, each marked as relayed with its principal (`remote-mark.ts`; p4 decides what each may reach); p4's
 // answer to a joiner's channel admits its admission (`x-radius-admit`, `remote-http.ts`) once p4 signed it in; one
 // naming a forward of this device to that forward's program,
 // a visitor's ended once the forward is closed or private; every other is refused with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
@@ -487,14 +487,16 @@ class HostLink implements ChannelSink {
 
 	/**
 	 * The mark of a channel to p4's page at `path` opened by `principal`: the owner, a Radius user (by their id alone:
-	 * the organization Radius names is the Pi's), an admission (a guest), an anonymous joiner only under the join prefix
-	 * (`INVITE_PATH`: the invite page, its files and its post), or `undefined` for anyone else (refused).
+	 * the organization Radius names is the Pi's), an admission (a guest), an anonymous joiner and a Radius user with a
+	 * join grant only under the join prefix (`INVITE_PATH`: the invite page, its files and its post), or `undefined` for
+	 * anyone else (refused).
 	 */
 	#markOf(principal: RelayPrincipal | undefined, path: string): MarkedPrincipal | undefined {
 		if (this.#isOwner(principal)) return OWNER_MARK;
 		switch (principal?.kind) {
 			case "user":
-				return principal.joining === true ? undefined : { kind: "user", user: principal.id };
+				if (principal.joining !== true) return { kind: "user", user: principal.id };
+				return path.startsWith(INVITE_PATH) ? { kind: "joiningUser", user: principal.id } : undefined;
 			case "guest":
 				return { kind: "admission", admission: principal.id };
 			case "joining":

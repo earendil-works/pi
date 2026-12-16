@@ -9,6 +9,9 @@
 // joiner (nothing else does); the post that signs a newcomer in admits its own channel's id (`x-radius-admit`), never
 // the page's or the asking post's; the guest of that admission is signed in by the token, another guest is not; the
 // access report names the admission while its sign-in lives; once it ended the route makes no sign-in of it again.
+// A link followed with a Radius account (a join grant): redeemed for the user's roster identity, asking no name, and
+// answered only once Radius took the access report naming them; a user unknown here is asked a name and becomes a
+// person with their Radius identity.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -66,6 +69,43 @@ function json(answer: HttpAnswer): unknown {
 function status(answer: HttpAnswer): number | undefined {
 	return answer.kind === "response" ? answer.status : undefined;
 }
+
+/**
+ * Enrolls `USER` with their roster identity (the fake gateway's provider), with a viewer role on the Pi when `role`.
+ * In a scope of its own: the plugin's roster sync of the organization would take them out again.
+ */
+async function enrollUser(role: boolean): Promise<PersonId> {
+	const flow = await w.t.host.get(SignInFlow, {}, context);
+	const provider = rosterProvider(w.relay.gateway);
+	const source = { plugin: ids.plugin("pi.radius"), provider, scope: "test-roster" };
+	await flow.syncPeople({ source, members: [{ subject: USER.id, name: "Ada Member" }] }, context);
+	const store = await thingsStore(w.t.host, context);
+	const identity = (await store.persons(context)).find((row) => row.name === "Ada Member")?.person;
+	assert.ok(identity !== undefined);
+	if (role) {
+		const owner = await machineOwner(w.t, context);
+		const by = { kind: "person", person: owner.person } as const;
+		const party = { kind: "person", person: identity } as const;
+		await store.setRole({ workspace: store.pi, party, role: "viewer", source: by, by }, context);
+	}
+	return identity;
+}
+
+/** A link to Pi for any number of uses, giving a viewer role, made by the owner: its token. */
+async function link(): Promise<string> {
+	const store = await thingsStore(w.t.host, context);
+	const by = { kind: "person", person: (await machineOwner(w.t, context)).person } as const;
+	return (await store.createInvite({ workspace: store.pi, role: "viewer", uses: "unlimited", by }, context)).link;
+}
+
+/** Who `token` is on a channel `options` opens: the probe's answer, or the status. */
+const whoIs = async (token: string, options: HttpOptions) => {
+	const answer = await w.relay.http(
+		{ method: "GET", path: "/_probe/principal", headers: [["Authorization", `Bearer ${token}`]] },
+		options,
+	);
+	return status(answer) === 200 ? (json(answer) as { person: string }).person : status(answer);
+};
 
 describe("the sign-in through Radius", () => {
 	/** Who `token` (none: no sign-in) is, through the relay on a channel `options` opens. */
@@ -162,27 +202,6 @@ describe("the sign-in through Radius", () => {
 		const answer = json(posted) as { readonly token: string; readonly open: string };
 		assert.deepEqual((await open(script, "", answer)).loads, [`${PUBLIC_ORIGIN}/`]);
 		return answer.token;
-	}
-
-	/**
-	 * Enrolls `USER` with their roster identity (the fake gateway's provider), with a viewer role on the Pi when `role`.
-	 * In a scope of its own: the plugin's roster sync of the organization would take them out again.
-	 */
-	async function enrollUser(role: boolean): Promise<PersonId> {
-		const flow = await w.t.host.get(SignInFlow, {}, context);
-		const provider = rosterProvider(w.relay.gateway);
-		const source = { plugin: ids.plugin("pi.radius"), provider, scope: "test-roster" };
-		await flow.syncPeople({ source, members: [{ subject: USER.id, name: "Ada Member" }] }, context);
-		const store = await thingsStore(w.t.host, context);
-		const identity = (await store.persons(context)).find((row) => row.name === "Ada Member")?.person;
-		assert.ok(identity !== undefined);
-		if (role) {
-			const owner = await machineOwner(w.t, context);
-			const by = { kind: "person", person: owner.person } as const;
-			const party = { kind: "person", person: identity } as const;
-			await store.setRole({ workspace: store.pi, party, role: "viewer", source: by, by }, context);
-		}
-		return identity;
 	}
 
 	it("opens the shell's deep link without opening / first, falling back to / for an unsafe hint", async () => {
@@ -381,13 +400,6 @@ describe("the sign-in through Radius", () => {
 });
 
 describe("joining by link without an account", () => {
-	/** A link to Pi for any number of uses, giving a viewer role, made by the owner: its token. */
-	async function link(): Promise<string> {
-		const store = await thingsStore(w.t.host, context);
-		const by = { kind: "person", person: (await machineOwner(w.t, context)).person } as const;
-		return (await store.createInvite({ workspace: store.pi, role: "viewer", uses: "unlimited", by }, context)).link;
-	}
-
 	/** The invite page's post of `body` by an anonymous joiner, on a channel of its own. */
 	const redeem = (body: object) =>
 		w.relay.http(
@@ -409,15 +421,6 @@ describe("joining by link without an account", () => {
 
 	/** A channel opened by the guest of admission `admission`. */
 	const asGuest = (admission: string): HttpOptions => ({ open: { principal: { kind: "guest", id: admission } } });
-
-	/** Who `token` is on a channel `options` opens: the probe's answer, or the status. */
-	const whoIs = async (token: string, options: HttpOptions) => {
-		const answer = await w.relay.http(
-			{ method: "GET", path: "/_probe/principal", headers: [["Authorization", `Bearer ${token}`]] },
-			options,
-		);
-		return status(answer) === 200 ? (json(answer) as { person: string }).person : status(answer);
-	};
 
 	it("admits the channel of the post that signed a newcomer in, and reports its admission while it lives", async () => {
 		await w.online();
@@ -461,5 +464,62 @@ describe("joining by link without an account", () => {
 			asGuest(made.id),
 		);
 		assert.equal(status(again), 403, "an ended admission is not signed in again");
+	});
+});
+
+describe("joining by link with a Radius account", () => {
+	/** A Radius user with a join grant: valid under the join prefix alone. */
+	const JOINING: HttpOptions = { open: { principal: { ...USER, joining: true } } };
+
+	/** The invite page's post of `body` on a channel `JOINING` opens. */
+	const redeem = (body: object) =>
+		w.relay.http(
+			{
+				method: "POST",
+				path: INVITE_PATH,
+				headers: [
+					["Origin", PUBLIC_ORIGIN],
+					["Content-Type", "application/json"],
+				],
+				body: Buffer.from(JSON.stringify(body)),
+			},
+			JOINING,
+		);
+
+	it("redeems for the roster identity, answered once Radius took the report naming them", async () => {
+		const person = await enrollUser(false);
+		await w.online();
+		assert.deepEqual((await w.relay.report(0)).users, [], "no role yet");
+		const token = await link();
+		const held = Promise.withResolvers<void>();
+		w.relay.reportsHeld = held.promise;
+		let answered = false;
+		const posted = redeem({ token }).then((answer) => {
+			answered = true;
+			return answer;
+		});
+		await eventually(
+			() => w.relay.reports.at(-1)?.users ?? [],
+			(users) => users.includes(USER.id),
+		);
+		// Long enough for an answer that did not wait to come.
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		assert.equal(answered, false, "answered before Radius took the report");
+		held.resolve();
+		const answer = await posted;
+		assert.equal(status(answer), 200);
+		assert.equal(await whoIs((json(answer) as { token: string }).token, AS_USER), person);
+		assert.equal(status(await w.relay.http({ method: "GET", path: "/" }, JOINING)), undefined, "a join grant at /");
+	});
+
+	it("asks a Radius user unknown here a name, and makes them a person with their Radius identity", async () => {
+		await w.online();
+		const token = await link();
+		assert.deepEqual(json(await redeem({ token })), { ask: { note: "" } });
+		const made = await redeem({ token, name: "Jo" });
+		assert.equal(status(made), 200);
+		const people = await (await thingsStore(w.t.host, context)).persons(context);
+		const jo = people.find((row) => row.name === "Jo")?.person;
+		assert.equal(await whoIs((json(made) as { token: string }).token, AS_USER), jo);
 	});
 });

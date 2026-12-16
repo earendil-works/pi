@@ -58,11 +58,13 @@ export type Connects = { readonly count: number; readonly server: string };
 
 /**
  * Reports `state`'s set as `access` after each connect counted after this began, and again after each change of it,
- * until `context` aborts; a failure goes to the log and is left to the next change or connect.
+ * until `context` aborts, telling `committed` each set Radius took; a failure goes to the log and is left to the next
+ * change or connect.
  */
 export async function keepReported(
 	access: RadiusAccessValue,
 	state: Watchable<ReportState>,
+	committed: (set: AccessSet) => void,
 	context: Context,
 ): Promise<void> {
 	const before = state.value.connects.count;
@@ -77,9 +79,13 @@ export async function keepReported(
 			// The link is no longer kept.
 			return;
 		}
-		await putAccess(access, sent.connects.server, sent.set, context).catch((error: unknown) => {
-			if (!context.abortSignal?.aborted) reportError("radius: reporting who may reach this Pi", error, context);
-		});
+		const { set } = sent;
+		await putAccess(access, sent.connects.server, set, context).then(
+			() => committed(set),
+			(error: unknown) => {
+				if (!context.abortSignal?.aborted) reportError("radius: reporting who may reach this Pi", error, context);
+			},
+		);
 	}
 }
 

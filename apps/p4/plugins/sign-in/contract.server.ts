@@ -206,13 +206,16 @@ export type RelayedIdentity =
 /**
  * One relay's identities: the relay (Chord's provenance name of the requests it verified), the name of its sign-in
  * route (`/_p4/sign-in/<route>/`, where a page signs in the person behind its request), the path on the request's
- * origin a page signed out goes to (`leave`), and who stands behind a request it verified (`undefined`: no one).
+ * origin a page signed out goes to (`leave`), who stands behind a request it verified (`undefined`: no one), and
+ * `joined`, told once an invite was redeemed for a joining identity it named, before the answer goes: the relay may
+ * hold the answer until its own side caught up (it bounds the wait itself and reports its own failures).
  */
 export type RelayedIdentitySource = {
 	readonly relay: string;
 	readonly route: string;
 	readonly leave: string;
 	identityOf(request: HttpRequest): RelayedIdentity | undefined;
+	joined(identity: RelayedIdentity, ctx: Ctx): Promise<void>;
 };
 
 /**
@@ -223,4 +226,7 @@ export type RelayedIdentitySource = {
 export const RelayedIdentities = signInPlugin.registry<
 	RelayedIdentitySource,
 	ReadonlyMap<string, RelayedIdentitySource>
->("relayed-identities", { version: 1 });
+>("relayed-identities", {
+	// 2: `joined`.
+	version: 2,
+});

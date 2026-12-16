@@ -3,7 +3,8 @@
 // `x-relayed-probe-identity` (`owner`, `identity`, `admission`, `joining`, `joiner`) and `x-relayed-probe-subject` name
 // (`RelayedIdentities`): `admission` and `joiner` (an anonymous joiner) are of `ADMISSION_PROVIDER`, `identity` and
 // `joining` (a user joining) of `PROVIDER`.
-// Its sign-in route is `/_p4/sign-in/probe/`; a page signed out through it leaves to `LEAVE`.
+// Its sign-in route is `/_p4/sign-in/probe/`; a page signed out through it leaves to `LEAVE`. The joining identities it
+// was told were redeemed for (`joined`) are listed at `JOINED_PATH`, in order.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";
@@ -31,9 +32,16 @@ export const OWNER_PROVIDER = relayedProbePlugin.id("owner");
 export const PROVIDER = relayedProbePlugin.id("user");
 export const ADMISSION_PROVIDER = relayedProbePlugin.id("admission");
 
+/** Where the joining identities the relay was told of are listed (public: a test's own route). */
+export const JOINED_PATH = "/_relayed-probe/joined";
+
 export default defineFacet((host) => {
 	contribute(host, RELAY, (self) => {
+		const joined: RelayedIdentity[] = [];
 		self.contribute(Http, {
+			routes: {
+				[`GET ${JOINED_PATH}`]: { public: true, handler: async () => ({ kind: "json", value: joined }) },
+			},
 			relays: [
 				{
 					name: RELAY,
@@ -45,6 +53,9 @@ export default defineFacet((host) => {
 			relay: RELAY,
 			route: ROUTE,
 			leave: LEAVE,
+			joined: async (identity) => {
+				joined.push(identity);
+			},
 			identityOf: (request): RelayedIdentity | undefined => {
 				const subject = request.headers.get(SUBJECT_HEADER);
 				if (subject === null) return undefined;

@@ -33,7 +33,7 @@ import {
 import { inviteLinkPage, linkAnswer, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
 import { messages } from "./messages.ts";
 import { signInPlugin } from "./plugin.ts";
-import { maySignIn, relayedOf } from "./relayed.ts";
+import { maySignIn, type Relayed, relayedOf } from "./relayed.ts";
 
 /** The invite provider's name: the provider its sign-ins name. */
 export const INVITE = "invite";
@@ -64,33 +64,60 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * The page's post: the link's token, and a newcomer's name (see the file's head). A browser signed in joins as
- * itself; on a request a relay verified (`relays`), anyone else redeems for the identity the relay names: as the
- * person who has it, else as a newcomer with it. The owner signs in through the relay's route, never by a link.
+ * The page's post (see `redemption`). A redemption for a joining identity is answered once its relay was told
+ * (`RelayedIdentitySource.joined`): the relay may hold the answer until its own side caught up.
  */
 async function redeem(
 	relays: ReadonlyMap<string, RelayedIdentitySource>,
 	request: HttpRequest,
 	ctx: Ctx,
 ): Promise<HttpResponse> {
+	const relayed = relayedOf(relays, request);
+	const done = await redemption(relayed, request, ctx);
+	if (done.kind === "answer") return done.response;
+	if (relayed.kind === "relayed" && relayed.identity?.kind === "joining") {
+		await relayed.source.joined(relayed.identity, ctx);
+	}
+	return linkAnswer(done.open, done.token);
+}
+
+/**
+ * What a post came to: a link redeemed (where it opens, and the token of a sign-in made for it), or any other answer
+ * (a refusal, a question).
+ */
+type Redemption =
+	| { readonly kind: "opened"; readonly open: string; readonly token?: string }
+	| { readonly kind: "answer"; readonly response: HttpResponse };
+
+/** `response` as a redemption's answer. */
+function answer(response: HttpResponse): Redemption {
+	return { kind: "answer", response };
+}
+
+/**
+ * The redemption of the page's post `request` (`relayed`, as the relays say): the link's token, and a newcomer's
+ * name (see the file's head). A browser signed in joins as itself; on a relayed request anyone else redeems for the
+ * identity the relay names: as the person who has it, else as a newcomer with it. The owner signs in through the
+ * relay's route, never by a link.
+ */
+async function redemption(relayed: Relayed, request: HttpRequest, ctx: Ctx): Promise<Redemption> {
 	const body = (await request.json()) as { readonly token?: unknown; readonly name?: unknown } | null;
 	// A trust boundary: anyone may post here.
-	if (typeof body?.token !== "string") return linkRefused(undefined, "invalid");
+	if (typeof body?.token !== "string") return answer(linkRefused(undefined, "invalid"));
 	const name = postedName(body.name);
-	if (name.kind === "bad") return { kind: "error", status: 400 };
+	if (name.kind === "bad") return answer({ kind: "error", status: 400 });
 	const link = body.token;
 	const signedIn = await signedInPerson(ctx);
 	if (signedIn !== undefined) {
 		const joined = await (await ctx.get(People, {})).redeemInvite({ link, person: signedIn.person }, ctx);
-		if (joined.kind === "joined") return linkAnswer(open(joined));
-		return linkRefused(signedIn, joined.kind === "refused" ? joined.reason : "invalid");
+		if (joined.kind === "joined") return { kind: "opened", open: open(joined) };
+		return answer(linkRefused(signedIn, joined.kind === "refused" ? joined.reason : "invalid"));
 	}
 	const label = browserLabel(request.headers.get("user-agent"));
-	const relayed = relayedOf(relays, request);
 	if (relayed.kind === "unrelayed") return newcomer(link, name, undefined, label, ctx);
 	const { identity } = relayed;
 	if (identity === undefined || identity.kind === "owner" || !(await maySignIn(identity, ctx))) {
-		return linkRefused(undefined, "invalid");
+		return answer(linkRefused(undefined, "invalid"));
 	}
 	const { provider, subject } = identity;
 	const known = await (await ctx.get(SignInFlow, {})).personOf({ provider, subject }, ctx);
@@ -102,26 +129,25 @@ async function redeem(
 /** An identity to sign in as: the provider and the subject it proved. */
 type Identity = { readonly provider: string; readonly subject: string };
 
-/**
- * Redeems `link` for `person`, the person relayed identity `identity` is, and signs them in as it (browser `label`):
- * the sign-in's token and where the link opens.
- */
+/** Redeems `link` for `person`, the person relayed identity `identity` is, and signs them in as it (browser `label`). */
 async function joinAs(
 	link: string,
 	person: PersonId,
 	identity: Identity,
 	label: string,
 	ctx: Ctx,
-): Promise<HttpResponse> {
+): Promise<Redemption> {
 	const joined = await (await ctx.get(People, {})).redeemInvite({ link, person }, ctx);
-	if (joined.kind !== "joined") return linkRefused(undefined, joined.kind === "refused" ? joined.reason : "invalid");
+	if (joined.kind !== "joined") {
+		return answer(linkRefused(undefined, joined.kind === "refused" ? joined.reason : "invalid"));
+	}
 	const done = await (await ctx.get(SignInFlow, {})).complete(
 		{ ...identity, name: identity.subject, makes: "none", label, kind: "browser" },
 		ctx,
 	);
 	// The person gone meanwhile: as an unknown link.
-	if (done.kind !== "signed-in") return linkRefused(undefined, "invalid");
-	return linkAnswer(open(joined), done.issued.token);
+	if (done.kind !== "signed-in") return answer(linkRefused(undefined, "invalid"));
+	return { kind: "opened", open: open(joined), token: done.issued.token };
 }
 
 /**
@@ -134,22 +160,22 @@ async function newcomer(
 	identity: Identity | undefined,
 	label: string,
 	ctx: Ctx,
-): Promise<HttpResponse> {
+): Promise<Redemption> {
 	const people = await ctx.get(People, {});
 	const made = await people.redeemInvite(name.kind === "named" ? { link, name: name.name } : { link }, ctx);
-	if (made.kind === "asks") return { kind: "json", value: { ask: { note: made.note } } };
-	if (made.kind === "refused") return linkRefused(undefined, made.reason);
-	if (made.kind !== "made") return linkRefused(undefined, "invalid");
+	if (made.kind === "asks") return answer({ kind: "json", value: { ask: { note: made.note } } });
+	if (made.kind === "refused") return answer(linkRefused(undefined, made.reason));
+	if (made.kind !== "made") return answer(linkRefused(undefined, "invalid"));
 	const { provider, subject } = identity ?? { provider: INVITE, subject: made.person };
 	const flow = await ctx.get(SignInFlow, {});
 	await flow.identify({ provider, subject, person: made.person }, ctx);
 	const done = await flow.complete({ provider, subject, name: made.name, makes: "none", label, kind: "browser" }, ctx);
 	// The person gone meanwhile, or another completion of the link won: as used up.
-	if (done.kind !== "signed-in") return linkRefused(undefined, "invalid");
+	if (done.kind !== "signed-in") return answer(linkRefused(undefined, "invalid"));
 	if (!made.several && !(await spent(people, link, made.person, done.issued.signIn, ctx))) {
-		return linkRefused(undefined, "invalid");
+		return answer(linkRefused(undefined, "invalid"));
 	}
-	return linkAnswer(open(made), done.issued.token);
+	return { kind: "opened", open: open(made), token: done.issued.token };
 }
 
 /** The longest name a newcomer may give, as `Person` takes it. */

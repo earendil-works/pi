@@ -12,7 +12,8 @@
 // and are this Pi's public addresses (`PublicAddresses`) while remote access is on and the Pi signed in.
 //
 // While the link is kept, who may reach the Pi through Radius is reported at every connect and change
-// (`access-report.ts`); turning remote access off reports no one first, so Radius stops listing the Pi at once.
+// (`access-report.ts`); turning remote access off reports no one first, so Radius stops listing the Pi at once. A link
+// redeemed by a Radius user joining is answered once Radius took a report naming them (at most `REPORTED_WAIT_MS`).
 //
 // The relay that admits the link's loopback requests marks them with a secret (`remote-mark.ts`); who stands behind
 // one is the sign-in plugin's to read (`RelayedIdentities`, `remote-identities.ts`). A contribution holds the object
@@ -127,6 +128,9 @@ const IDENTITIES_MAX = 100_000;
 /** The most sign-ins of admissions read for the access report: each admission's, far more than Radius takes. */
 const SIGN_INS_MAX = 100_000;
 
+/** How long a Radius user's redeemed link waits for Radius to take the report naming them. */
+const REPORTED_WAIT_MS = 15_000;
+
 /** This device forwards. */
 const READY: MachineForwards["status"] = { kind: "ready" };
 
@@ -157,9 +161,21 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		const stored = self.derive([rows], ([{ rows: now }]) => now);
 		const origins = self.writable<RemoteOrigins>(NO_ORIGINS);
 		self.contribute(SignInProviders, RadiusSignIn);
+		// The last set Radius took: what a Radius user joining waits for (`reportedWith`).
+		const committed = self.writable<AccessSet>(NO_ACCESS);
+		const wanted = self.writable<RadiusAccessValue | undefined>(undefined);
+		/**
+		 * Waits until Radius took a report naming `user`, at most `REPORTED_WAIT_MS` (the answer goes then anyway: a
+		 * failed report is logged); not at all while the link is not kept, nor for the owner, whom no report names.
+		 */
+		const reportedWith = async (user: string, ctx: Context) => {
+			if (wanted.value === undefined || user === remote.value.registration?.principal) return;
+			const bounded = withAbortSignal(AbortSignal.timeout(REPORTED_WAIT_MS), ctx);
+			await until(committed, (set) => set.users.includes(user), bounded).catch(() => {});
+		};
 		self.contribute(
 			RelayedIdentities,
-			remoteIdentities(() => remote.value.registration ?? undefined),
+			remoteIdentities(() => remote.value.registration ?? undefined, reportedWith),
 		);
 		// The access to connect with: the sign-in's while the switch is on, none otherwise; a new one is a new link.
 		const on = self.derive([remote], ([{ on }]) => on);
@@ -201,7 +217,6 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		);
 		const connects = self.writable<Connects>({ count: 0, server: "" });
 		const reported = self.derive([connects, set], ([told, now]): ReportState => ({ connects: told, set: now }));
-		const wanted = self.writable<RadiusAccessValue | undefined>(undefined);
 		const want = () => wanted.set(on.value ? access.value : undefined);
 		self.on(on, want);
 		self.on(access, want);
@@ -285,7 +300,10 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 				const running =
 					current === undefined
 						? Promise.resolve()
-						: Promise.all([keep(current, kept), keepReported(current, reported, kept)]);
+						: Promise.all([
+								keep(current, kept),
+								keepReported(current, reported, (set) => committed.set(set), kept),
+							]);
 				try {
 					const seen = current;
 					current = await until(wanted, (now) => now !== seen, ctx);

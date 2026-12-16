@@ -112,6 +112,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/relayed.test.ts`],
 		fails: "the route makes no sign-in of an ended admission",
 	},
+	{
+		rule: "a relay is told of a redemption for a joining identity before the answer",
+		file: `${S}/invite.ts`,
+		find: "await relayed.source.joined(relayed.identity, ctx);",
+		replace: "",
+		tests: [`${S}/test/relayed.test.ts`],
+		fails: "the relay was told",
+	},
 ];
 
 await mutate(MUTATIONS);

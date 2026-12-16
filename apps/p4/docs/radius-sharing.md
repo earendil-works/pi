@@ -1,4 +1,4 @@
-# Sharing a Pi through Radius (planned)
+# Sharing a Pi through Radius
 
 How people other than the owner reach a Pi through Radius: invite links that work from anywhere, Radius accounts that
 see the Pi they were given a role on, and access that ends in Radius the moment it ends in the Pi. Radius stays
@@ -6,12 +6,13 @@ optional: without it everything here falls back to the Pi's own address, as toda
 `plans/plan-pi-sharing.md` in the Radius repository; the two are built and landed together. p4 connects with a new host protocol, `pi-server.host.v6`, which selects this
 model at Radius; p2 stays on v5 and keeps Radius's email shares and Radius-held invites.
 
-Built: steps 1 to 3 of "Build order" (the Pi's Radius addresses, `PublicAddresses`, absolute invite links and Copy
+Built: steps 1 to 4 of "Build order" (the Pi's Radius addresses, `PublicAddresses`, absolute invite links and Copy
 link, the invite sheet's note; Radius identities: `RelayedIdentities`, Rule 2, the relay's sign-in route for users,
 `RolePersons` and the `users` half of the access report, leaving through `__leave`; links without an account: the
 joining principal under the join prefix, the invite page's token in the path and its stylesheets under the prefix,
-redemption for a relayed identity, `x-radius-admit`, admission identities and the `admissions` half of the report).
-The rest is planned. Names of new contracts and registries below are proposals for Mario
+redemption for a relayed identity, `x-radius-admit`, admission identities and the `admissions` half of the report;
+links with a Radius account: the joining user principal, redemption for the roster identity, answered once Radius took
+the report). Names of new contracts and registries below are proposals for Mario
 (`process.md`, "Who decides").
 
 ## The problem today
@@ -153,10 +154,13 @@ keeps no invite records and checks no token: the Pi redeems.
 3. **With a Radius account.** Radius mints a join grant for the user, valid only under the join prefix, and sends
    the browser through `/__grant` to `/_p4/invite/<id>.<secret>`. The channel's principal is the user with
    `joining: true`, which the radius plugin marks as `{ kind: "joiningUser", user }`.
-   - The invite page asks no name (the person is named by Radius) and posts the token.
+   - The invite page posts the token; a person who has the identity is asked no name (Radius named them). A user no
+     person has the identity of yet (another organization's: roster sync covers the Pi's own) is asked a name as a
+     newcomer is: the principal carries no name.
    - p4 redeems the link for the person with the identity `("radius", <user id>)`: the one roster sync made, or a new
      one with that identity. The person has a role now, so they enter `users`: p4 sends the access report and answers
-     only once Radius took it.
+     only once Radius took it (the sign-in plugin tells the relay, `RelayedIdentitySource.joined`, before it answers;
+     the radius plugin waits for a committed report naming the user, at most 15 s, then the answer goes anyway).
    - The page then opens the link's target at the Pi's Radius origin. The join grant is not valid there, so cortex
      sends the browser to Radius sign-in, which now finds the person in `users` and sets a view cookie: from here on
      they come in with a Radius identity (above), and the Pi is listed in their Radius account until revoked.
@@ -212,8 +216,9 @@ and whole; a `none` row gives no role. Computed only while held: the radius plug
 sign-in plugin only for one relayed sign-in.
 
 **`RelayedIdentities`** (sign-in plugin registry, `/v1/server/sign-in`): per relay (by its name), its sign-in route's
-name (`/_p4/sign-in/<route>/`), where a page signed out leaves to, and, given a request it verified, who stands behind
-it: `{ kind: "owner", provider, subject } | { kind: "identity", provider, subject } | { kind: "admission", provider,
+name (`/_p4/sign-in/<route>/`), where a page signed out leaves to, `joined` (told once an invite was redeemed for a
+joining identity it named, before the answer goes: it may hold the answer), and, given a request it verified, who
+stands behind it: `{ kind: "owner", provider, subject } | { kind: "identity", provider, subject } | { kind: "admission", provider,
 subject } | { kind: "joining", provider, subject }` (`owner`: signed in as
 the machine's owner, its sign-ins of that identity; `admission`: an identity that lasts as long as its sign-ins, signed
 in again only while one of them lives; `joining`: allowed only the invite page). The radius plugin maps its
@@ -275,7 +280,7 @@ Each step lands on its own, with the Radius step it needs.
    for a relayed identity; admission identities and the `admissions` half of the report. Radius: the link page with
    "Continue without an account", the join prefix passed to the Pi, admissions from the Pi's answer and its report,
    the lasting guest cookie.
-4. **Links with a Radius account.** The joining user principal; redemption for a Radius identity, answered after the
+4. **Links with a Radius account** (built). The joining user principal; redemption for a Radius identity, answered after the
    report. Radius: "Continue as" and sign-in on the link page, the join grant.
 
 ## Open questions

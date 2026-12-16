@@ -1,7 +1,7 @@
 // The host link (`remote-link.ts`) on p4's real server against a fake relay (`remote-world.ts`): the owner's channels
 // to p4's page are opened (a user or service account by principal id and organization, not with a join grant), a
-// Radius user's and a guest's (p4 decides what they reach), an anonymous joiner's under the join prefix, every other
-// refused with 1008 (another service account, a joiner elsewhere, and a user with a join grant too)
+// Radius user's and a guest's (p4 decides what they reach), an anonymous joiner's and a join grant's under the join
+// prefix, every other refused with 1008 (another service account, a joiner or a join grant elsewhere)
 // (forwards' channels: `remote-forward.test.ts`); replaced by another host (1012) it connects without `replace=1`
 // (refused with 409) until it is the host again, then replaces again; a refused handshake says why (401, 403, 429
 // waiting out `Retry-After`); the heartbeat pings after 20 s of silence and gives up after 60 s.
@@ -73,6 +73,11 @@ describe("whose channels", () => {
 		assert.equal(guest.kind === "response" && guest.status, 200, "a guest");
 		const joiner = await w.relay.http({ method: "GET", path: `${INVITE_PATH}inv.s3cret` }, { joining: true });
 		assert.equal(joiner.kind === "response" && joiner.status, 200, "a joiner under the join prefix");
+		const grant = await w.relay.http(
+			{ method: "GET", path: `${INVITE_PATH}inv.s3cret` },
+			{ open: { principal: { kind: "user", id: "usr_2", organization_id: ORGANIZATION, joining: true } } },
+		);
+		assert.equal(grant.kind === "response" && grant.status, 200, "a join grant under the join prefix");
 	});
 });
 

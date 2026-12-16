@@ -5,8 +5,8 @@
 // request a token is honoured only when its sign-in is of the identity the relay names (Rule 2); a relay without
 // identities, and a request not relayed, keep every token. Signing out through the relay names where the page leaves.
 // An invite redeemed on a relayed request is for the identity the relay names: a joiner becomes a newcomer with its
-// identity (asked a name first), a joining identity someone has joins as that person, and the owner or no identity is
-// refused. An admission (an identity that lasts as long as its sign-ins) is signed in again by the route only while one
+// identity (asked a name first), a joining identity someone has joins as that person (the relay told before the
+// answer), and the owner or no identity is refused. An admission (an identity that lasts as long as its sign-ins) is signed in again by the route only while one
 // of its sign-ins lives.
 
 import assert from "node:assert/strict";
@@ -21,6 +21,7 @@ import {
 import {
 	ADMISSION_PROVIDER,
 	IDENTITY_HEADER,
+	JOINED_PATH,
 	LEAVE,
 	PROVIDER,
 	RELAY_HEADER,
@@ -243,6 +244,12 @@ describe("redeeming an invite on a relayed request", () => {
 		assert.equal(status, 200, JSON.stringify(answer));
 		const asFay: Via = { kind: "relayed", identity: "identity", subject: "usr-fay" };
 		assert.equal(await principal(asFay, answer.token as string), fay);
+		const joined = await (await call("GET", JOINED_PATH, { kind: "direct" })).json();
+		assert.deepEqual(
+			(joined as { subject: string }[]).filter(({ subject }) => subject === "usr-fay"),
+			[{ kind: "joining", provider: PROVIDER, subject: "usr-fay" }],
+			"the relay was told",
+		);
 		assert.equal(await principal(asFay, await tokenOf(asFay)), fay, "with the link's role the route signs her in");
 	});
 

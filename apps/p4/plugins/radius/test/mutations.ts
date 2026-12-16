@@ -14,8 +14,9 @@
 // loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last problem. Remote
 // access: it is off until an owner turns it on, an owner's, closed when turned off, its server id new only for another
 // account; only the owner's channels (by principal id and organization, whatever kind), Radius users', guests' and
-// joiners' under the join prefix are opened; a joiner's is admitted only once p4 signed it in, never by a header of
-// the page's own; the report names the live admissions; once replaced the
+// joiners' and join grants' under the join prefix are opened; a joiner's is admitted only once p4 signed it in, never
+// by a header of the page's own; the report names the live admissions; a join grant's redemption is answered once
+// Radius took the report naming the user; once replaced the
 // link connects without `replace=1`; a response body goes within the relay's credit, a request body's parts are
 // credited once p4 took them, a head the relay would refuse fails only its channel; only the expected shell frames the
 // page; the sign-in route trusts its marks only on a request the relay admitted; a channel's end closes the loopback
@@ -461,10 +462,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a Radius user's join grant opens no page but the invite's",
 		file: `${R}/remote-link.ts`,
-		find: 'return principal.joining === true ? undefined : { kind: "user", user: principal.id };',
+		find: 'if (principal.joining !== true) return { kind: "user", user: principal.id };',
 		replace: 'return { kind: "user", user: principal.id };',
 		tests: LINK,
 		fails: '"joining":true',
+	},
+	{
+		rule: "a join grant opens nothing but the join prefix",
+		file: `${R}/remote-link.ts`,
+		find: 'return path.startsWith(INVITE_PATH) ? { kind: "joiningUser", user: principal.id } : undefined;',
+		replace: 'return { kind: "joiningUser", user: principal.id };',
+		tests: LINK,
+		fails: '"joining":true',
+	},
+	{
+		rule: "a Radius user's redeemed link is answered once Radius took the report naming them",
+		file: `${R}/remote-identities.ts`,
+		find: "if (provider !== ADMISSION_PROVIDER) await reported(subject, ctx);",
+		replace: "",
+		tests: SIGN_IN,
+		fails: "answered before Radius took the report",
 	},
 	{
 		rule: "an anonymous joiner opens nothing but the join prefix",

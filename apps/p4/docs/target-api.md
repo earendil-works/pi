@@ -4597,8 +4597,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   routes), served under `/_p4/sign-in/<name>/` (a base path, as `/_p4/sign-out` is), public. `RelayedIdentities`
   (`/v1/server/sign-in`, one value per relay by its name, `radius-sharing.md`) says who stands behind a request a relay
   (Chord's `HttpRelay`) verified: the owner, an identity (`provider`, `subject`), an admission (an identity that lasts
-  as long as its sign-ins) or one that may only join (`RelayedIdentity`), with the name of the relay's sign-in route and the path a page signed out leaves to
-  (`RelayedIdentitySource`). On such a request a token is honoured only when its sign-in is of that identity (Rule 2;
+  as long as its sign-ins) or one that may only join (`RelayedIdentity`), with the name of the relay's sign-in route,
+  the path a page signed out leaves to and `joined`, told of a redemption for a joining identity before its answer
+  (`RelayedIdentitySource`, version 2). On such a request a token is honoured only when its sign-in is of that identity (Rule 2;
   a relay with no identities, and a request not relayed, keep every token); the route (`/_p4/sign-in/<route>/`, its
   page and the page's post, refused to anything else) signs in the owner as the machine's owner, an identity as the
   person who has it when they have a role (`RolePersons { workspace }`, `/v1/server`: the persons with a role at a
@@ -5634,8 +5635,8 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL`
   for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the
   owner's channels (principal id and organization), Radius users' (of any organization), guests' (an admission) and
-  anonymous joiners' under the join prefix (a user's join grant, a joiner elsewhere, service accounts, streams and Pi
-  clients' channels are refused, 1008) to p4's own page are opened, each marked with its principal. p4's answer to a
+  anonymous joiners' and join grants' under the join prefix (a joiner or a join grant elsewhere, service accounts,
+  streams and Pi clients' channels are refused, 1008) to p4's own page are opened, each marked with its principal. p4's answer to a
   joiner's channel carries `x-radius-admit: <its channel id>` once p4 signed that admission's identity in
   (`("pi.radius.admission", <id>)`, a live sign-in read after the answer's head; a page's own header of that name never
   passes). A channel naming one of This device's forwards (the ports plugin's, below)
@@ -5648,7 +5649,8 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   the roster; when a verified roster includes the subject again, it can repair an old owner mapping without replacing
   the enrolled person), a Radius user as the person with their roster identity (`("radius", <user id>)`,
   `radius:<gateway>` for another gateway) when they have a role, an admission as the person who joined with it while
-  one of its sign-ins lives. While the link is kept the plugin reports who may reach the Pi (`PUT /v1/servers/<server
+  one of its sign-ins lives; a link redeemed with a join grant is answered once Radius took a report naming the user
+  (at most 15 s). While the link is kept the plugin reports who may reach the Pi (`PUT /v1/servers/<server
   id>/access`, `access-report.ts`: the roster identities with a role, the owner's left out; the admissions with a live
   sign-in) at every connect and change; a failure is logged and repaired by the next. Turning the switch off
   reports no one first; it, signing out or another account's sign-in closes the link; Radius has no way for a Pi to

@@ -1426,8 +1426,8 @@ const GUESTS_ROWS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1502: the invite route answers a refusal's reason",
 		file: "plugins/sign-in/invite.ts",
-		find: 'if (made.kind === "refused") return linkRefused(undefined, made.reason);',
-		replace: 'if (made.kind === "refused") return linkRefused(undefined, "invalid");',
+		find: 'if (made.kind === "refused") return answer(linkRefused(undefined, made.reason));',
+		replace: 'if (made.kind === "refused") return answer(linkRefused(undefined, "invalid"));',
 		tests: ["plugins/sign-in/test/invite.test.ts"],
 		fails: "the inviter",
 	},

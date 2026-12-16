@@ -2,9 +2,11 @@
 // link marked (`remote-mark.ts`) as an identity. The registered owner signs in as the machine's owner; a Radius user
 // as the person with their roster identity (`("radius", <user id>)`, or `radius:<gateway>` for another gateway); an
 // admission as the person with its identity (`pi.radius.admission`), which lasts as long as its sign-ins; a joiner may
-// only redeem an invite, for the admission identity the relay made for that request. The sign-in
+// only redeem an invite, for the admission identity the relay made for that request; a Radius user joining (a join
+// grant) only for their roster identity, answered once Radius took the access report naming them. The sign-in
 // plugin serves the route Radius's shell opens (`/_p4/sign-in/radius/`) and holds sign-ins to these identities.
 
+import type { Ctx } from "@earendil-works/p4/v1";
 import type { RelayedIdentity, RelayedIdentitySource, SignInProvider } from "@earendil-works/p4/v1/server/sign-in";
 import { DEFAULT_GATEWAY } from "./gateway.ts";
 import { messages } from "./messages.ts";
@@ -39,14 +41,22 @@ export function rosterProvider(gateway: string): string {
 	return gateway === DEFAULT_GATEWAY ? RADIUS_SIGN_IN_PROVIDER : `${RADIUS_SIGN_IN_PROVIDER}:${gateway}`;
 }
 
-/** The relayed identities of the host link, for the Pi registered as `registration` now (`undefined`: none). */
+/**
+ * The relayed identities of the host link, for the Pi registered as `registration` now (`undefined`: none). A link
+ * redeemed for a Radius user joining is answered once `reported` says Radius took a report naming them: the page then
+ * opens the Pi, where Radius's sign-in finds them among its users.
+ */
 export function remoteIdentities(
 	registration: () => { readonly gateway: string; readonly principal: string } | undefined,
+	reported: (user: string, ctx: Ctx) => Promise<void>,
 ): RelayedIdentitySource {
 	return {
 		relay: RELAY,
 		route: RADIUS_SIGN_IN_PROVIDER,
 		leave: LEAVE,
+		joined: async ({ provider, subject }, ctx) => {
+			if (provider !== ADMISSION_PROVIDER) await reported(subject, ctx);
+		},
 		identityOf: (request) => {
 			const principal = principalOf(request);
 			const registered = registration();
