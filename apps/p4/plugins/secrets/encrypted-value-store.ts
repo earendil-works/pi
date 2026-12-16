@@ -186,13 +186,12 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						tx.put(values, row);
 						return { kind: "inserted" };
 					}, context),
-				read: (binding, context) =>
-					self.tx(async (tx) => {
-						const row = await tx.get(values, { token: binding.token });
-						if (row === undefined) return null;
-						checkBinding(row, binding);
-						return row;
-					}, context),
+				read: async (binding, context) => {
+					const row = await values.get({ token: binding.token }, context);
+					if (row === undefined) return null;
+					checkBinding(row, binding);
+					return row;
+				},
 				replace: ({ row }, context) =>
 					self.tx(async (tx) => {
 						const { token, vault, nonce, ciphertext, tag } = row;
