@@ -209,7 +209,8 @@ export {
 // sources").
 export type { SourceCase } from "../../plugin-sources/effective.ts";
 export type { ListedSource, ListedState, SourcesListing } from "../../plugin-sources/listing.ts";
-export type { PluginSources, RequestRead, SourceChange, Submitted } from "../../plugin-sources/plugin-sources.ts";
+export type { PluginSources, RequestRead, Submitted } from "../../plugin-sources/plugin-sources.ts";
+export type { SourceChange } from "../../plugin-sources/publication.ts";
 export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/staging.ts";
 // The base's docs agents read (`pi:<topic>`), for the docs plugin.
 export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";

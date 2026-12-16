@@ -2,12 +2,12 @@
 // its turn, what committing it writes and does to its link (`plannedChange`, checked against one snapshot of the list),
 // and what a failed flip leaves. The base's object (`plugin-sources.ts`) runs them at its turn and flips the links.
 
-import { lstat } from "node:fs/promises";
 import type { Context } from "@earendil-works/chord/context";
 import {
 	type Artifact,
 	type EpochMs,
 	epochNow,
+	type PluginName,
 	type PluginSourceKey,
 	type SourceLayer,
 	type SourceOutcome,
@@ -15,9 +15,8 @@ import {
 } from "@earendil-works/p4/v1";
 import type { SourcePublished } from "@earendil-works/p4/v1/server";
 import type { AppSource, SourceRecord } from "../selection-store.ts";
-import { copyHolds, copyPackage, linkTarget } from "./disk.ts";
+import { copyHolds, copyPackage, linkTarget, wholeAt } from "./disk.ts";
 import type { EffectiveSources, SourceView } from "./effective.ts";
-import type { SourceChange, Submitted } from "./plugin-sources.ts";
 import {
 	artifactColumns,
 	runningColumns,
@@ -38,6 +37,22 @@ export type Planning = {
 	asPreviewed(staged: Staged, context: Context): Promise<boolean>;
 };
 
+/**
+ * A change of a source: an app source added, a source updated to a staged artifact, an app source removed, or the
+ * source made to match the list and its record (`follow`: the live path's and Retry's; with no staged copy: a drop, a
+ * pending flip again, or a missing folder back).
+ */
+export type SourceChange =
+	| { readonly kind: "add"; readonly staged: Staged; readonly turnOn: readonly PluginName[] }
+	| { readonly kind: "update"; readonly staged: Staged }
+	| { readonly kind: "remove"; readonly source: PluginSourceKey; readonly revision: number }
+	| {
+			readonly kind: "follow";
+			readonly source: PluginSourceKey;
+			readonly staged: Staged | undefined;
+			readonly revision: number;
+	  };
+
 /** A change ready for its turn: its source, label and link. */
 export type Prepared = {
 	readonly change: SourceChange;
@@ -45,11 +60,6 @@ export type Prepared = {
 	readonly label: string;
 	readonly link: string;
 };
-
-/** A change prepared for its turn, or its failure (its copy discarded). */
-export type Installed =
-	| { readonly kind: "prepared"; readonly prepared: Prepared }
-	| { readonly kind: "failed"; readonly entry: Submitted["changes"][number] };
 
 /** A publication's revalidation: the records it read, the generation it is fenced by, the refusals and the rest. */
 export type Judged = {
@@ -86,7 +96,8 @@ export type Planned = {
 		| { readonly kind: "keep" };
 	readonly record:
 		| { readonly kind: "put"; readonly row: Omit<SourceRecord, "revision"> }
-		| { readonly kind: "delete" };
+		| { readonly kind: "delete" }
+		| { readonly kind: "keep" };
 	/** The record before the commit: what a failed flip falls back to. */
 	readonly before: SourceRecord | undefined;
 	readonly outcome: SourceOutcome;
@@ -282,14 +293,14 @@ async function followWithout(
 			: nothing;
 	}
 	const copy = pending ? before.targetCopy : before.copy;
-	const linked = await whole(artifact, copy, each.source, pi.copies);
+	const linked = await wholeAt(artifact, copy, each.source, pi.copies);
 	if (linked === undefined) return refused(`${each.label}: ${shownVersion(artifact)} is gone: retry fetches it`);
 	if (deferring && (await linkTarget(pi.root, each.link)) !== linked) {
-		// The next start links it: a pending install keeps its intent; a plain relink needs no record change.
-		const row = pending ? { ...withoutRevision(before), pendingWhy: RESTART } : withoutRevision(before);
+		// The next start links it: a pending install keeps its intent (its reason now the restart); a plain relink writes
+		// nothing, the start relinks what may run.
 		return planned(each, before, {
 			app: { kind: "keep" },
-			record: { kind: "put", row },
+			record: pending ? { kind: "put", row: { ...withoutRevision(before), pendingWhy: RESTART } } : { kind: "keep" },
 			outcome: { kind: "pending", why: RESTART },
 			staged: undefined,
 			action: { kind: "defer", pending: "install" },
@@ -307,7 +318,15 @@ async function followWithout(
 				pending: "none",
 				pendingWhy: undefined,
 			}
-		: { ...withoutRevision(before), pending: "none", pendingWhy: undefined };
+		: {
+				...withoutRevision(before),
+				// The effective layer's record from now: an unshadowing accepts the app's approval already on disk.
+				layer: view.layer,
+				request: view.request,
+				runningRequest: view.case === "unshadowed" ? view.request : before.runningRequest,
+				pending: "none",
+				pendingWhy: undefined,
+			};
 	return planned(each, before, {
 		app: { kind: "keep" },
 		record: { kind: "put", row },
@@ -316,18 +335,6 @@ async function followWithout(
 		action: { kind: "set", target: linked },
 		restartNeeded: false,
 	});
-}
-
-/** Where `artifact` of `source` is whole now: its folder, or `copy`'s repository holding it; undefined when gone. */
-async function whole(
-	artifact: Artifact,
-	copy: string | undefined,
-	source: PluginSourceKey,
-	copies: string,
-): Promise<string | undefined> {
-	if (artifact.kind === "dir") return (await folderExists(artifact.path)) ? artifact.path : undefined;
-	if (copy === undefined || !(await copyHolds(copies, copy, source, artifact))) return undefined;
-	return copyPackage(copies, copy);
 }
 
 /**
@@ -362,11 +369,6 @@ function unshadowedStopped(
 		action: deferring ? { kind: "defer", pending: "remove" } : { kind: "remove" },
 		restartNeeded: deferring,
 	});
-}
-
-/** Whether `path` is a folder there now. */
-async function folderExists(path: string): Promise<boolean> {
-	return (await lstat(path).catch(() => undefined))?.isDirectory() === true;
 }
 
 /** The source a change is of. */
@@ -471,11 +473,14 @@ export function flipFailedRecord(
 		return record === undefined ? undefined : { ...withoutRevision(record), pending: "remove", pendingWhy: why };
 	}
 	if (committed === undefined) return undefined;
+	// What ran before is the fallback only for the same layer: another layer's copy (a file's, after an unshadowing) was
+	// never approved for this one, though its old link couldn't be replaced.
+	const fallback = before !== undefined && before.layer === committed.layer ? before : undefined;
 	return {
 		...withoutRevision(committed),
-		...runningColumns(before === undefined ? undefined : runningOf(before)),
-		runningRequest: before?.runningRequest,
-		copy: before?.copy,
+		...runningColumns(fallback === undefined ? undefined : runningOf(fallback)),
+		runningRequest: fallback?.runningRequest,
+		copy: fallback?.copy,
 		...targetColumns(runningOf(committed)),
 		targetCopy: committed.copy,
 		pending: "install",

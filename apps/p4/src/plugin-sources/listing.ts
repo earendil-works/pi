@@ -92,11 +92,6 @@ export function listedSources(list: EffectiveSources, facts: ListingFacts): List
 /** One source as listed. */
 function listed(view: SourceView, facts: ListingFacts): ListedSource {
 	const record = view.record;
-	const full = record as Partial<SourceRecord> | undefined;
-	const pending =
-		record === undefined || record.pending === "none"
-			? null
-			: { kind: record.pending as "install" | "remove", why: record.pendingWhy ?? "" };
 	return {
 		source: view.source,
 		label: view.label,
@@ -111,9 +106,9 @@ function listed(view: SourceView, facts: ListingFacts): ListedSource {
 		// What may run now: a copy gone, promoted or stopped by an unshadowing runs nothing.
 		running: view.mayRun ?? null,
 		wanted: view.wanted ?? null,
-		pending,
+		pending: record === undefined ? null : pendingOf(record),
 		revision: record?.revision ?? 0,
-		boundary: full?.boundary ?? [],
+		boundary: record === undefined ? [] : boundaryOf(record),
 		repository: view.link,
 		state: stateOf(view, facts),
 	};
@@ -122,13 +117,12 @@ function listed(view: SourceView, facts: ListingFacts): ListedSource {
 /** A record no layer lists any more, as listed (`dropped`) until a `follow` unlinks it and deletes the record. */
 function droppedListed(record: SourceRecord | SourceRecordBootstrap, facts: ListingFacts): ListedSource {
 	const spec = parseSource(record.request, undefined);
-	const full = record as Partial<SourceRecord>;
 	const failed = facts.failed.get(record.source);
 	return {
 		source: record.source,
 		label: spec.kind === "refused" ? record.source : sourceLabel(spec, facts.home),
 		request: record.request,
-		layer: record.layer as SourceLayer,
+		layer: layerOf(record),
 		listedIn: null,
 		generation: null,
 		shadows: [],
@@ -137,12 +131,9 @@ function droppedListed(record: SourceRecord | SourceRecordBootstrap, facts: List
 		case: "dropped",
 		running: runningOf(record) ?? null,
 		wanted: null,
-		pending:
-			record.pending === "none"
-				? null
-				: { kind: record.pending as "install" | "remove", why: record.pendingWhy ?? "" },
+		pending: pendingOf(record),
 		revision: record.revision,
-		boundary: full.boundary ?? [],
+		boundary: boundaryOf(record),
 		repository: symlinkName(record.source),
 		state: failed !== undefined && sameInputs(failed.inputs, droppedInputs(record)) ? failed : { kind: "ready" },
 	};
@@ -181,7 +172,7 @@ export function viewInputs(view: SourceView): FailedInputs {
 
 /** The inputs a dropped record is tried with now (unlinked by a follow). */
 export function droppedInputs(record: SourceRecordBootstrap): FailedInputs {
-	return { request: record.request, layer: record.layer as SourceLayer, generation: null, revision: record.revision };
+	return { request: record.request, layer: layerOf(record), generation: null, revision: record.revision };
 }
 
 /** The report of `pi.json` entry `index`, listed as `view`. */
@@ -209,4 +200,27 @@ export function entryReport(
 		status: failed === undefined ? "waiting" : "not-applied",
 		text: failed === undefined ? `${view.label}: installing` : failed.why,
 	};
+}
+
+// The stored cells below are checked where they enter (`readSelectionStore` checks each against its set; the store
+// writes only those): their types are the table's text columns.
+
+/** A record's layer. */
+function layerOf(record: SourceRecordBootstrap): SourceLayer {
+	return record.layer as SourceLayer;
+}
+
+/** A record's pending intent and why, or null. */
+function pendingOf(record: SourceRecordBootstrap): ListedSource["pending"] {
+	return record.pending === "none"
+		? null
+		: { kind: record.pending as "install" | "remove", why: record.pendingWhy ?? "" };
+}
+
+/**
+ * A record's What's new boundary. The start's bootstrap rows lack it, but nothing is listed before the startup commit
+ * read every row whole, so a listed record always has its column.
+ */
+function boundaryOf(record: SourceRecordBootstrap | SourceRecord): SourceRecord["boundary"] & {} {
+	return (record as Partial<SourceRecord>).boundary ?? [];
 }

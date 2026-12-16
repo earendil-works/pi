@@ -501,7 +501,8 @@ async function finish(at: Staging, dir: string, artifact: Artifact, origin: Plug
 		peers,
 		offered,
 		against: pi.against,
-		warnings,
+		// Built from the package's own names: shown, so no control character survives.
+		warnings: warnings.map(plainText),
 		external,
 		pinned: pinnedSpec(at.spec, artifact),
 	};
@@ -546,7 +547,12 @@ async function readPlugin(
 		dir: plugin.dir,
 		facets: Object.keys(plugin.facets).sort(),
 		// Text from the package as the preview shows it: no control character survives.
-		manifest: { ...manifest, title: plainText(manifest.title), description: plainText(manifest.description) },
+		manifest: {
+			...manifest,
+			title: plainText(manifest.title),
+			description: plainText(manifest.description),
+			version: plainText(manifest.version),
+		},
 		requires: manifest.requires,
 		plugin,
 	};

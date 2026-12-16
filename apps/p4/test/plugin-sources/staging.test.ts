@@ -472,12 +472,18 @@ describe("stage: a folder", () => {
 		assert.match(refusal(await stage(`dir:${join(dir, "gone")}`, undefined, pi, BACKGROUND_CONTEXT)), /isn't there/);
 	});
 
-	it("shows no control character of a manifest's text in its preview", async () => {
+	it("shows no control character of a manifest's text or a warning in its preview", async () => {
 		const dir = await temp();
-		await write(dir, pluginFiles("ana.mine", undefined, { title: "Mine\u0007", description: "One\u001b[1m two" }));
+		const manifest = { title: "Mine\u0007", description: "One\u001b[1m two", version: "1\u0007" };
+		// No p4 peer range: a warning naming the package.
+		await write(dir, {
+			...pluginFiles("ana.mine", undefined, manifest),
+			"package.json": JSON.stringify({ name: "name\u0007" }),
+		});
 		const result = staged(await stage(`dir:${dir}`, undefined, await context(), BACKGROUND_CONTEXT));
-		const manifest = result.plugins[0]?.manifest;
-		assert.deepEqual([manifest?.title, manifest?.description], ["Mine", "One[1m two"]);
+		const shown = result.plugins[0]?.manifest;
+		assert.deepEqual([shown?.title, shown?.description, shown?.version], ["Mine", "One[1m two", "1"]);
+		assert.ok(result.warnings.length > 0 && result.warnings.every((warning) => !warning.includes("\u0007")));
 	});
 
 	it("keeps no tool check the caller stopped: the next staging checks again", async () => {

@@ -86,6 +86,26 @@ export async function copyHolds(
 	return record.source === source && record.deps === "installed" && sameArtifact(record.artifact, artifact);
 }
 
+/**
+ * Where `artifact` of `source` is whole now: a folder source's folder that is there, or `copy`'s repository holding it
+ * exactly (`copyHolds`); undefined when it isn't. `copies` is the copies folder.
+ */
+export async function wholeAt(
+	artifact: Artifact,
+	copy: string | undefined,
+	source: PluginSourceKey,
+	copies: string,
+): Promise<string | undefined> {
+	if (artifact.kind === "dir") return (await folderExists(artifact.path)) ? artifact.path : undefined;
+	if (copy === undefined || !(await copyHolds(copies, copy, source, artifact))) return undefined;
+	return copyPackage(copies, copy);
+}
+
+/** Whether `path` is a folder there now. */
+export async function folderExists(path: string): Promise<boolean> {
+	return (await lstat(path).catch(() => undefined))?.isDirectory() === true;
+}
+
 /** Writes copy `id`'s record whole (a write then a rename: a reader sees the old record or the new). */
 export async function writeCopyRecord(copies: string, id: string, record: CopyRecord): Promise<void> {
 	const file = join(copies, id, COPY_RECORD);
@@ -205,15 +225,15 @@ export type Swept = {
 };
 
 /**
- * Deletes every copy in `copies` p4 owns (it holds `.p4-copy`) that no link in `root` points at, except `keep` (a
- * staging copy made meanwhile). A copy whose files are busy (a process that outlived a crash, on Windows) is left for
+ * Deletes every copy in `copies` p4 owns (it holds `.p4-copy`) that no link in `root` points at, except those `keep`
+ * answers for (asked at each deletion: a staging copy made meanwhile, a copy a record names). A copy whose files are busy (a process that outlived a crash, on Windows) is left for
  * the next start. Nothing is deleted without the whole inventory: a root or copies folder that can't be listed, or a
  * link that can't be read, throws first.
  */
 export async function sweepCopies(
 	root: string,
 	copies: string,
-	keep: ReadonlySet<string>,
+	keep: (id: string) => boolean,
 	context: Context,
 ): Promise<Swept> {
 	const linked = new Set<string>();
@@ -225,8 +245,10 @@ export async function sweepCopies(
 	const deferred: { copy: string; why: string }[] = [];
 	for (const id of await listed(copies)) {
 		context.abortSignal?.throwIfAborted();
-		if (keep.has(id) || linked.has(copyPackage(copies, id))) continue;
+		if (keep(id) || linked.has(copyPackage(copies, id))) continue;
 		if ((await copyState(copies, id)).kind === "none") continue;
+		// Asked again at the deletion: a staging may have begun while the inventory was read.
+		if (keep(id)) continue;
 		try {
 			await rm(join(copies, id), { recursive: true });
 			removed.push(id);

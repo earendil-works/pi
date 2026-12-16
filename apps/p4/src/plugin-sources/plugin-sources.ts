@@ -68,7 +68,6 @@ import {
 	changeSource,
 	changeStaged,
 	flipFailedRecord,
-	type Installed,
 	type Judged,
 	mergeApp,
 	type Planned,
@@ -77,6 +76,7 @@ import {
 	type Published,
 	plannedChange,
 	RESTART,
+	type SourceChange,
 	samePreview,
 } from "./publication.ts";
 import { mergeRecords } from "./records.ts";
@@ -90,22 +90,6 @@ import { p4PeerRange, peerRangeFits } from "./versions.ts";
 export type RequestRead =
 	| { readonly kind: "request"; readonly source: PluginSourceKey; readonly label: string; readonly request: string }
 	| { readonly kind: "refused"; readonly why: string };
-
-/**
- * A change of a source: an app source added, a source updated to a staged artifact, an app source removed, or the
- * source made to match the list and its record (`follow`: the live path's and Retry's; with no staged copy: a drop, a
- * pending flip again, or a missing folder back).
- */
-export type SourceChange =
-	| { readonly kind: "add"; readonly staged: Staged; readonly turnOn: readonly PluginName[] }
-	| { readonly kind: "update"; readonly staged: Staged }
-	| { readonly kind: "remove"; readonly source: PluginSourceKey; readonly revision: number }
-	| {
-			readonly kind: "follow";
-			readonly source: PluginSourceKey;
-			readonly staged: Staged | undefined;
-			readonly revision: number;
-	  };
 
 /** What a submission answers: each source's outcome, the batch's rollout, and whether a restart is needed. */
 export type Submitted = {
@@ -255,7 +239,7 @@ export class SourcesBase implements PluginSources {
 		this.#app = read.sources;
 		this.#records = read.records;
 		this.#readConfig(boot);
-		this.#complete = new Set(await completeRecords(read.records, copies, folderExists));
+		this.#complete = new Set(await completeRecords(read.records, copies));
 		this.#plan = (await this.#startPlan(context)).plan;
 	}
 
@@ -394,13 +378,20 @@ export class SourcesBase implements PluginSources {
 		const early: Submitted["changes"][number][] = [];
 		const seen = new Set<PluginSourceKey>();
 		const kept = new Set<string>();
+		// Each copy is discarded once, whichever change of the batch it came with.
+		const discarded = new Set<string>();
+		const drop = async (staged: Staged | undefined) => {
+			if (staged?.copy === undefined || discarded.has(staged.copy)) return;
+			discarded.add(staged.copy);
+			await this.discard(staged, BACKGROUND_CONTEXT);
+		};
 		for (const change of changes) {
 			const source = changeSource(change);
 			if (seen.has(source)) {
 				// One change per source: two would be judged against one list, and both could pass. Its copy goes unless a
 				// change kept holds it (the same staging given twice).
 				const staged = changeStaged(change);
-				if (staged?.copy !== undefined && !kept.has(staged.copy)) await this.discard(staged, context);
+				if (staged?.copy !== undefined && !kept.has(staged.copy)) await drop(staged);
 				const why = `${this.#labelOf(source, staged)} is in this change twice`;
 				early.push({ source, label: this.#labelOf(source, staged), outcome: { kind: "refused", why } });
 				continue;
@@ -412,12 +403,15 @@ export class SourcesBase implements PluginSources {
 			try {
 				installed = await this.#installed(change, context);
 			} catch (error) {
-				// Stopped before the turn: the copies prepared so far go too.
-				await this.#discardAll(prepared);
+				// Stopped before the turn: every copy of the batch goes, those not reached yet too.
+				for (const each of changes) await drop(changeStaged(each));
 				throw error;
 			}
-			if (installed.kind === "failed") early.push(installed.entry);
-			else prepared.push(installed.prepared);
+			if (installed.kind === "prepared") prepared.push(installed.prepared);
+			else {
+				await drop(changeStaged(change));
+				early.push(installed.entry);
+			}
 		}
 		if (prepared.length === 0) return { changes: early, rollout: { kind: "none" }, restartNeeded: false };
 		// Once its turn began, the turn owns the staged copies (it discards those it doesn't commit): a caller that stops
@@ -613,7 +607,7 @@ export class SourcesBase implements PluginSources {
 	#fail(source: PluginSourceKey, inputs: FailedInputs, why: string): void {
 		// A source the list doesn't know (an add's lookup) has no state to remember it in; a failure of inputs the list
 		// no longer has would be ignored, and must not replace one of the inputs now.
-		if (!this.#known(source) || !sameInputs(inputs, this.#inputsOf(source, inputs.request))) return;
+		if (!this.#known(source) || !sameInputs(inputs, this.#inputsOf(source, undefined))) return;
 		this.#failed.set(source, { kind: "failed", why, at: epochNow(), inputs });
 		if (this.#listing.value.kind === "ready") this.#publishListing();
 		// A file entry's outcome changed: reported again under the generation now.
@@ -649,11 +643,13 @@ export class SourcesBase implements PluginSources {
 			}
 			// Kept: the copies being staged, and every copy a record names (a running copy or a target whose link is
 			// blocked is retried, never fetched again).
-			const kept = new Set(this.#staging);
+			const named = new Set<string>();
 			for (const { copy, targetCopy } of this.#records) {
-				if (copy !== undefined) kept.add(copy);
-				if (targetCopy !== undefined) kept.add(targetCopy);
+				if (copy !== undefined) named.add(copy);
+				if (targetCopy !== undefined) named.add(targetCopy);
 			}
+			// The staging set read live: a staging may begin during the sweep's inventory.
+			const kept = (id: string) => named.has(id) || this.#staging.has(id);
 			const swept = await sweepCopies(this.#options.root, this.#options.copies, kept, own);
 			for (const { copy, why } of swept.deferred)
 				this.#log(`plugin sources: copy ${copy} left for the next start: ${why}`);
@@ -696,6 +692,22 @@ export class SourcesBase implements PluginSources {
 		}
 		for (const change of plan.changes) if (change.kind === "promote") this.#complete.add(change.source);
 		return records;
+	}
+
+	/**
+	 * A flipped change's failure memory: an install or relink forgets the failure; a stop that leaves its source still
+	 * waiting for its artifact (the file's copy stopped while the approved one isn't fetched: a pending outcome) keeps
+	 * it, for the record's new revision, so the live path doesn't fetch again what just failed.
+	 */
+	#settled(planned: Planned, committed: readonly SourceRecord[]): void {
+		const failed = this.#failed.get(planned.source);
+		if (failed === undefined) return;
+		const record = committed.find((each) => each.source === planned.source);
+		if (planned.outcome.kind !== "pending" || record === undefined) {
+			this.#failed.delete(planned.source);
+			return;
+		}
+		this.#failed.set(planned.source, { ...failed, inputs: { ...failed.inputs, revision: record.revision } });
 	}
 
 	/**
@@ -753,7 +765,7 @@ export class SourcesBase implements PluginSources {
 
 	/**
 	 * A change prepared before its turn: its staged copy's dependencies installed (never a folder source's: the author
-	 * installs those). A failed install discards the copy and answers `failed`.
+	 * installs those). A failed install answers `failed` (its copy the caller's to discard).
 	 */
 	async #installed(change: SourceChange, context: Context): Promise<Installed> {
 		const staged = changeStaged(change);
@@ -765,14 +777,10 @@ export class SourcesBase implements PluginSources {
 			await this.#installDependencies(staged, staged.copy, context);
 			return { kind: "prepared", prepared };
 		} catch (error) {
-			// Stopped by its caller: no failed attempt, nothing to remember; the copy goes all the same.
-			if (context.abortSignal?.aborted === true) {
-				await this.discard(staged, context);
-				throw error;
-			}
+			// Stopped by its caller: no failed attempt, nothing to remember (the caller discards the batch's copies).
+			if (context.abortSignal?.aborted === true) throw error;
 			const why = `${label}: installing its dependencies failed`;
 			this.#log(`plugin sources: ${why}: ${error instanceof Error ? error.message : String(error)}`);
-			await this.discard(staged, context);
 			// What it was staged against, not the list after the install: a failure of a stale staging counts for nothing.
 			const { generation, revision } = staged.against;
 			this.#fail(
@@ -934,7 +942,7 @@ export class SourcesBase implements PluginSources {
 			if (flipped.kind === "flipped") {
 				if (flipped.changed) published.push(planned.link);
 				outcomes.push({ source: planned.source, label: planned.label, outcome: planned.outcome });
-				this.#failed.delete(planned.source);
+				this.#settled(planned, committed);
 				if (planned.restartNeeded) restartNeeded = true;
 				continue;
 			}
@@ -1053,6 +1061,11 @@ export class SourcesBase implements PluginSources {
 /** How long installing a copy's dependencies may take (`npm install` per install top): a large tree on a slow link. */
 const INSTALL_MS = 10 * 60_000;
 
+/** A change prepared for its turn, or its failure (its copy discarded). */
+type Installed =
+	| { readonly kind: "prepared"; readonly prepared: Prepared }
+	| { readonly kind: "failed"; readonly entry: Submitted["changes"][number] };
+
 /** The start's plan with the `pi.json` generation it was judged on (the startup commit is fenced by it). */
 type StartupPlan = StartPlan & { readonly generation: number };
 
@@ -1080,9 +1093,4 @@ function fileSetting(
 /** Whether the source link `name` is in `root` now. */
 async function linkExists(root: string, name: string): Promise<boolean> {
 	return (await lstat(join(root, name)).catch(() => undefined)) !== undefined;
-}
-
-/** Whether `path` is a folder there now. */
-async function folderExists(path: string): Promise<boolean> {
-	return (await lstat(path).catch(() => undefined))?.isDirectory() === true;
 }

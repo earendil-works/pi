@@ -8,11 +8,12 @@
 // Each case its own server: every case changes the sources, which the others would see.
 
 import assert from "node:assert/strict";
-import { readdir, readFile, readlink, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import fs, { readdir, readFile, readlink, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { after, afterEach, describe, it } from "node:test";
+import { after, afterEach, describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PluginSourceKey, withCancel } from "@earendil-works/p4/v1";
-import { type PluginSources, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
+import { type ListedState, type PluginSources, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
 import type { TestServer } from "@earendil-works/p4/v1/testing";
 import { symlinkName } from "../../src/plugin-sources/source.ts";
 import {
@@ -262,6 +263,80 @@ describe("a record's revision", () => {
 		await sources.submit([{ kind: "add", staged: again, turnOn: [] }], context);
 		assert.equal((await sources.submit([stale], context)).changes[0]?.outcome.kind, "refused");
 		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [first.link]);
+	});
+});
+
+describe("a submission stopped before its turn", () => {
+	it("discards every copy of its batch, also those it didn't reach yet", async () => {
+		const { server, sources } = await serve();
+		const updates = [];
+		for (const name of ["uno", "dos"]) {
+			const repository = await gitRepository(name, plugin(`ana.${name}`), temp);
+			const first = staged(await sources.stage(repository.source, undefined, context));
+			await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+			await repository.commit(plugin(`ana.${name}`, "2.0.0"));
+			updates.push({
+				kind: "update",
+				staged: staged(await sources.stage(repository.source, undefined, context)),
+			} as const);
+		}
+		const caller = withCancel(context);
+		const submission = sources.submit(updates, caller.context);
+		caller.cancel(new Error("the caller left"));
+		await assert.rejects(submission, /left/);
+		const copies = await readdir(join(server.dataDir, "plugin-copies"));
+		assert.deepEqual(
+			updates.filter(({ staged: each }) => copies.includes(each.copy ?? "")).map(({ staged: each }) => each.label),
+			[],
+			"no copy of the batch left",
+		);
+	});
+});
+
+describe("failure memory", () => {
+	it("a dependency install's failure counts for the inputs it was staged with, never replacing a current one", async () => {
+		const repository = await gitRepository("late", plugin("ana.late"), temp);
+		const { server, sources } = await serve();
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const file = join(server.dataDir, "pi.json");
+		await writeFile(file, JSON.stringify({ plugins: { sources: [repository.source] } }));
+		await config.reconcile(context);
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		let current: ListedState | undefined;
+		// The install's last write fails, once pi.json moved on and a staging for it failed (the newer failure).
+		const real = fs.rename;
+		mock.method(fs, "rename", async (from: string, to: string) => {
+			if (to !== join(server.dataDir, "plugin-copies", first.copy ?? "", "copy.json")) return real(from, to);
+			await writeFile(file, JSON.stringify({ plugins: { sources: [repository.source], updateChecks: false } }));
+			await config.reconcile(context);
+			repository.unreachable();
+			await sources.stage(repository.source, undefined, context);
+			current = (await listing(sources)).sources[0]?.state;
+			throw new Error("the install's record could not be written");
+		});
+		syncBuiltinESMExports();
+		try {
+			await sources.submit([{ kind: "follow", source: first.source, revision: 0, staged: first }], context);
+		} finally {
+			mock.restoreAll();
+			syncBuiltinESMExports();
+		}
+		assert.equal(current?.kind, "failed");
+		assert.deepEqual((await listing(sources)).sources[0]?.state, current, "the newer failure stays");
+	});
+
+	it("a failed look at another request of the same source never replaces the listed request's failure", async () => {
+		const repository = await gitRepository("moved", plugin("ana.moved"), temp);
+		const { server, sources } = await serve();
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const listedRequest = `${repository.source}@current`;
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { sources: [listedRequest] } }));
+		await config.reconcile(context);
+		assert.equal((await sources.stage(listedRequest, undefined, context)).kind, "refused");
+		const before = (await listing(sources)).sources[0]?.state;
+		assert.equal(before?.kind, "failed");
+		assert.equal((await sources.stage(`${repository.source}@other`, undefined, context)).kind, "refused");
+		assert.deepEqual((await listing(sources)).sources[0]?.state, before, "the listed request's failure stays");
 	});
 });
 
@@ -754,11 +829,10 @@ describe("a follow staged for a file's entry", () => {
 		const second = staged(await sources.stage(repository.source, undefined, context));
 		assert.notEqual(second.against.generation, undefined);
 		await listed(false);
-		const result = await sources.submit(
-			[{ kind: "follow", source: first.source, revision: 1, staged: second }],
-			context,
-		);
-		assert.equal(result.changes[0]?.outcome.kind, "refused", "a stale file stage is refused");
+		// An update, which no "current already" refuses: only the generation's check stands between it and the app.
+		const result = await sources.submit([{ kind: "update", staged: second }], context);
+		const outcome = result.changes[0]?.outcome;
+		assert.match(outcome?.kind === "refused" ? outcome.why : "", /pi\.json changed/, "a stale file stage is refused");
 		assert.deepEqual((await listing(sources)).sources[0]?.running, first.artifact);
 	});
 

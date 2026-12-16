@@ -138,6 +138,47 @@ describe("a restored pending update", () => {
 		const [row] = list.sources;
 		assert.deepEqual([row?.case, row?.wanted, row?.running], ["exact_recovery", next.artifact, first.artifact]);
 	});
+
+	it("an unstaged follow never relinks the fallback as the committed target", async () => {
+		const repository = await gitRepository("named", plugin("ana.named"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await repository.commit(plugin("ana.named", "2.0.0"));
+		const next = staged(await sources.stage(repository.source, undefined, context));
+		assert.ok(next.artifact.kind === "git");
+		const store = await server.host.get(PluginStateStore, {}, context);
+		const before = await store.readSources({}, context);
+		const [stored] = before.records;
+		assert.ok(stored !== undefined);
+		const { revision: _revision, ...record } = stored;
+		await store.publishSources(
+			{
+				app: [],
+				appRemoved: [],
+				records: [
+					{
+						...record,
+						...targetColumns(next.artifact),
+						targetCopy: next.copy,
+						pending: "install",
+						pendingWhy: "restart",
+					},
+				],
+				recordsRemoved: [],
+			},
+			context,
+		);
+		await sources.discard(next, context);
+		const again = await restarted(server);
+		const [row] = again.list.sources;
+		// The committed target wanted, the first commit serving as its fallback: a relink of that is no follow.
+		const result = await again.sources.submit(
+			[{ kind: "follow", source: first.source, revision: row?.revision ?? 0, staged: undefined }],
+			context,
+		);
+		assert.equal(result.changes[0]?.outcome.kind, "refused", "the fallback is not the target");
+	});
 });
 
 describe("a follow takes the artifact its case names", () => {

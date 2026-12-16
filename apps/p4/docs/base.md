@@ -322,7 +322,8 @@ fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` writte
 `package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at most 100,000 entries
 and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker as the selection
 reads them, each package's p4 peer range and dependencies (no host package, at any install top either), no `.npmrc`
-at an install top; the preview's text from the package holds no control character. Nothing of the package runs and no
+at an install top; no text the preview shows from the package (a manifest's fields, a warning) holds a control
+character. Nothing of the package runs and no
 dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside `process.execPath`; git
 and tar from the system, each checked once per server (a check its caller stopped is not kept). The commands
 (`commands.ts`) run in their own process group (on Windows their process tree, through a bounded `taskkill`), killed
@@ -336,8 +337,8 @@ holding `.p4-copy`, and never replaces or removes something at a link's name tha
 logs it); only `ENOENT` counts as nothing there. A copy counts only whole and exactly (`copyHolds`: its `package/` there,
 its record naming the record's source and exact artifact, its dependencies installed). The sweep deletes every owned
 copy no link points at but those being staged (each kept from the moment its folder is made) and those a record names
-(a running copy or a pending target whose link is blocked, retried later), and nothing at all when
-it can't list the root, the copies or a link. The effective list (`effective.ts`): the
+(a running copy or a pending target whose link is blocked, retried later), asked at each deletion (a staging begun
+during the inventory is kept), and nothing at all when it can't list the root, the copies or a link. The effective list (`effective.ts`): the
 admin's sources (but its folders of repositories, each a root of its own in the root set, never also linked),
 `pi.json`'s and the app's merged by key, admin over file over app, each with its record's case
 (current; exact recovery of the running artifact when its copy is gone, or of a committed target for the same request;
@@ -348,8 +349,11 @@ keeps its sources as recorded. A listed source's `running` is what may run now; 
 deletes it. A `follow` takes exactly the artifact its case names (exact recovery, an unshadowing), a staged one for a
 source no longer listed is refused (its copy discarded), one without a stage links only what may run, as its case names it and whole (never a copy or folder that is gone; an
 unshadowed source whose approved artifact isn't fetched has the file's copy stopped, the approved artifact its exact
-target), and a
-refused one is remembered as the source's failed state for the inputs it was made against. `byLink` answers a plugin's source by
+target; one whose approval is on disk already makes the record the app's again, no link changed), and a refused one
+is remembered as the source's failed state for the inputs it was made against. A failure counts only for the listed
+request's inputs now (a stale one, or one of another request, never replaces it), and a stop that leaves the source
+waiting for its artifact keeps it. A superseded pending removal (the file's copy stopped, its key still the app's)
+keeps the record's exact approval. `byLink` answers a plugin's source by
 its link's name. The start's plan (`start.ts`): pending intents judged against the list first (a pending target
 promoted only whole: a copy holding it, a folder source's folder there), then the links to make, the missing folders
 and the startup commit's record changes; a link something else occupies isn't made, so its source runs nothing and
@@ -371,7 +375,7 @@ applied, value-free; one the device policy's entry shadows not applied; a failur
 again under the generation then, an older one ignored). Chord's marks are followed too: a folder source whose
 dependencies Chord marks for install is listed `deps_changed` without a change of the source. Every change of a record goes through
 `submit` (one change per source in a batch: a second is refused before anything installs, and never takes a copy
-the first keeps): a staged copy's dependencies installed first (never a folder source's),
+the first keeps; stopped before its turn, it discards every copy of its batch once, those it didn't reach too): a staged copy's dependencies installed first (never a folder source's),
 then at its turn of `ServerRuntime.plugins.change` its `publish` checks each change again against one snapshot of the
 list then (still listed or not, the record's revision, the request, admission, the `pi.json` generation, the staging's
 `against` as the staging began, its `pi.json` generation the entry's now in both directions (a file's entry gone or
@@ -383,7 +387,8 @@ more drops), commits the passing ones in one transaction (`publishSources`, fenc
 transaction's check, an app's own change too), and flips their links. From its turn's start the publication owns the
 staged copies (it discards each it doesn't commit; a caller that stops waiting undoes nothing). A failed flip keeps the
 commit and marks the record pending (a failure to write that mark is logged, the publication kept): what ran before
-stays its running artifact, the committed one its target, and a `follow` without a stage flips it again while that
+stays its running artifact when it was the same layer's (another layer's copy is no fallback), the committed one
+its target, and a `follow` without a stage flips it again while that
 change still stands (the record's layer and request the effective ones). On Windows a replaced or removed link (a
 removal, a drop, a relink) waits for the next start, recorded as the pending change with the layer it is for. A link
 already pointing where it should is no change. Only repositories whose link changed are owed; the queue's rollout

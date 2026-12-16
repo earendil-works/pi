@@ -3,10 +3,9 @@
 // run (`convergeLinks`), and the startup commit's record changes computed, which the base writes once its store is
 // served, before the sweep. Nothing here reaches the network.
 
-import { lstat } from "node:fs/promises";
 import { type Artifact, epochNow, type PluginSourceKey } from "@earendil-works/p4/v1";
 import type { SourceRecord, SourceRecordBootstrap } from "../selection-store.ts";
-import { copyHolds, copyPackage } from "./disk.ts";
+import { copyPackage, wholeAt } from "./disk.ts";
 import type { EffectiveSources, SourceView } from "./effective.ts";
 import { runningColumns, runningOf, targetColumns, targetOf, withoutRevision } from "./records.ts";
 
@@ -54,7 +53,7 @@ export async function planStart(list: EffectiveSources, copies: string): Promise
 			else {
 				const target = targetOf(record);
 				const targetCopy = record.targetCopy;
-				const linked = target === undefined ? undefined : await wholeTarget(target, targetCopy, source, copies);
+				const linked = target === undefined ? undefined : await wholeAt(target, targetCopy, source.source, copies);
 				if (target !== undefined && linked !== undefined) {
 					links.set(source.link, linked);
 					changes.push({ kind: "promote", source: source.source, running: target, copy: targetCopy });
@@ -70,19 +69,6 @@ export async function planStart(list: EffectiveSources, copies: string): Promise
 	}
 	for (const record of list.dropped) changes.push({ kind: "delete", source: record.source });
 	return { links, missing, changes };
-}
-
-/** Where a pending target is whole now: a folder source's folder, or its copy holding it; undefined when it isn't. */
-async function wholeTarget(
-	target: Artifact,
-	copy: string | undefined,
-	source: SourceView,
-	copies: string,
-): Promise<string | undefined> {
-	if (target.kind === "dir")
-		return (await lstat(target.path).catch(() => undefined))?.isDirectory() ? target.path : undefined;
-	if (copy === undefined || !(await copyHolds(copies, copy, source.source, target))) return undefined;
-	return copyPackage(copies, copy);
 }
 
 /** Whether a record's pending install still stands: its layer and request are the effective ones, and not promoted. */
@@ -104,17 +90,12 @@ function runTarget(source: SourceView, record: SourceRecordBootstrap | undefined
 export async function completeRecords(
 	records: readonly SourceRecordBootstrap[],
 	copies: string,
-	folderExists: (path: string) => Promise<boolean>,
 ): Promise<ReadonlySet<PluginSourceKey>> {
 	const complete = new Set<PluginSourceKey>();
 	for (const record of records) {
 		const running = runningOf(record);
-		if (running === undefined) continue;
-		if (running.kind === "dir") {
-			if (await folderExists(running.path)) complete.add(record.source);
-		} else if (record.copy !== undefined && (await copyHolds(copies, record.copy, record.source, running))) {
+		if (running !== undefined && (await wholeAt(running, record.copy, record.source, copies)) !== undefined)
 			complete.add(record.source);
-		}
 	}
 	return complete;
 }
@@ -141,6 +122,10 @@ export function startupRecord(
 		case "recover":
 			return { ...base, targetCopy: undefined, pending: "none", pendingWhy: undefined };
 		case "supersede":
-			return { ...base, ...targetColumns(undefined), targetCopy: undefined, pending: "none", pendingWhy: undefined };
+			// A superseded install drops its target; a superseded removal (a file's copy stopped, its key listed again or
+			// still the app's) keeps the record's target: an exact approval, never cleared by the removal's end.
+			return record.pending === "remove"
+				? { ...base, pending: "none", pendingWhy: undefined }
+				: { ...base, ...targetColumns(undefined), targetCopy: undefined, pending: "none", pendingWhy: undefined };
 	}
 }

@@ -184,7 +184,7 @@ describe("copies", () => {
 		await copy(copies, "cut", false);
 		await copy(copies, "staging");
 		await mkdir(join(copies, "foreign"));
-		const swept = await sweepCopies(root, copies, new Set(["staging"]), BACKGROUND_CONTEXT);
+		const swept = await sweepCopies(root, copies, (id) => id === "staging", BACKGROUND_CONTEXT);
 		assert.deepEqual([...swept.removed].sort(), ["cut", "replaced"]);
 		assert.deepEqual(swept.deferred, []);
 		assert.deepEqual((await readdir(copies)).sort(), ["foreign", "linked", "staging"]);
@@ -200,7 +200,7 @@ describe("the sweep's inventory", () => {
 		const unreadable = join(base, "unreadable");
 		await writeFile(unreadable, "");
 		await assert.rejects(
-			sweepCopies(unreadable, copies, new Set(), BACKGROUND_CONTEXT),
+			sweepCopies(unreadable, copies, () => false, BACKGROUND_CONTEXT),
 			/ENOTDIR/,
 			"the sweep refuses an incomplete inventory",
 		);

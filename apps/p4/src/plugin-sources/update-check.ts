@@ -23,7 +23,7 @@ export async function sourceUpdate(
 		if (offers.kind === "failed") return offers;
 		return npmUpdate(offers.offers, running, spec.want, pi.version);
 	}
-	if (spec.kind === "git" && running.kind === "git") return await gitUpdate(running, context, pi.copies);
+	if (spec.kind === "git" && running.kind === "git") return await gitUpdate(running, pi.copies, context);
 	return { kind: "current" };
 }
 
@@ -33,8 +33,8 @@ export async function sourceUpdate(
  */
 async function gitUpdate(
 	running: Extract<Artifact, { kind: "git" }>,
-	context: Context,
 	cwd: string,
+	context: Context,
 ): Promise<UpdateCheck> {
 	const ref =
 		running.ref.kind === "branch"

@@ -6,9 +6,10 @@
 
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import fs, { readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { after, afterEach, describe, it } from "node:test";
+import { after, afterEach, describe, it, mock } from "node:test";
 import { type ChangeAnswer, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import type { TestServer } from "@earendil-works/p4/v1/testing";
@@ -16,7 +17,7 @@ import { KINDS } from "../../src/app.ts";
 import { PluginChanges } from "../../src/plugin-changes.ts";
 import { SourcesBase, type SourcesOptions, type SourcesStore } from "../../src/plugin-sources/plugin-sources.ts";
 import { PluginStateStore, type SelectionStoreRead } from "../../src/selection-store.ts";
-import { folders, plugin, serveSources, staged, write } from "./sources-server.ts";
+import { folders, gitRepository, plugin, serveSources, staged, write } from "./sources-server.ts";
 
 const { temp, clean } = folders();
 after(clean);
@@ -256,5 +257,30 @@ describe("the startup change", () => {
 			[{ repository: first.link, source: first.source }],
 			"owed under its source",
 		);
+	});
+});
+
+describe("the start's sweep", () => {
+	it("keeps a staging begun while it reads its inventory", async () => {
+		const repository = await gitRepository("inventory", plugin("ana.mine"), temp);
+		const { sources, base } = await standIn();
+		const copies = join(base, "copies");
+		const real = fs.readdir;
+		let copy: string | undefined;
+		// The staging begins as the sweep lists the copies folder.
+		mock.method(fs, "readdir", async (path: string, options: object) => {
+			if (path === copies && copy === undefined)
+				copy = staged(await sources.stage(repository.source, undefined, context)).copy;
+			return real(path, options);
+		});
+		syncBuiltinESMExports();
+		try {
+			await sources.startupChange().publish(context);
+		} finally {
+			mock.restoreAll();
+			syncBuiltinESMExports();
+		}
+		assert.ok(copy !== undefined);
+		assert.deepEqual(await readdir(copies), [copy], "the staging's copy survives the sweep");
 	});
 });
