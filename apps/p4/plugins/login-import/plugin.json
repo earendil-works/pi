@@ -1,8 +1,0 @@
-{
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
-	"name": "pi.login-import",
-	"title": "Login import",
-	"description": "Finds the owner's API keys on the server's machine and takes them over as sign-ins.",
-	"icon": "upload_file",
-	"requires": ["pi.auth", "pi.shell-env"]
-}
