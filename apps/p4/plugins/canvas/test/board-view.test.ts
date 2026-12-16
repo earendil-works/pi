@@ -1,7 +1,8 @@
 // The board view in a browser (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`): at both widths and in both
 // themes, a board with the agent's boxes, an arrow and a text drawn under the bar, the person listed as here (their
 // view's `look` reached the server) and staying listed, never blinking, while they draw; a pen stroke drawn adds one
-// item and leaves the camera where it was; the wheel
+// item and leaves the camera where it was; a press with the text tool opens a field that keeps the focus, its words
+// added; the wheel
 // with Ctrl (a trackpad's pinch) zooms the board and not the page. Shots in `SHOTS` (`canvas-board-<look>`, `canvas-drawn-<look>`).
 
 import assert from "node:assert/strict";
@@ -106,6 +107,22 @@ async function drawn(w: HooksWorld, at: string, phone: boolean): Promise<void> {
 	assert.equal(await w.value<string>(camera), before, "the camera stays where it was");
 	assert.equal(await w.value<number>("window.__blinks"), 0, "who is here never blinked");
 	await w.page.browser.screenshot(join(SHOTS, `canvas-drawn-${at}.png`));
+	// A text: the tool picked, a press on the board opens a field that keeps the focus, the words typed are added.
+	await w.page.browser.click('button[data-tool="text"]');
+	const spot = { x: surface.x + surface.width * 0.7, y: surface.y + surface.height * 0.3 };
+	for (const type of ["mousePressed", "mouseReleased"]) {
+		await w.page.browser.call("Input.dispatchMouseEvent", {
+			type,
+			...spot,
+			button: "left",
+			buttons: 1,
+			clickCount: 1,
+		});
+	}
+	await w.shows("[data-canvas-text-editor]:focus");
+	await w.page.browser.call("Input.insertText", { text: "Kickoff" });
+	await w.page.browser.escape();
+	await w.page.browser.wait(`[...document.querySelectorAll("[data-item]")].some((e) => e.textContent === "Kickoff")`);
 	// The wheel with Ctrl zooms the board; the page keeps its scale.
 	await w.page.browser.call("Input.dispatchMouseEvent", {
 		type: "mouseWheel",

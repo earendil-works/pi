@@ -103,6 +103,9 @@ export function useGestures(inputs: GestureInputs): {
 				return { kind: "erase", touched };
 			}
 			case "text": {
+				// The press's own default (the browser moving focus to where it was) would take focus straight back off
+				// the field it opens, and a field left empty closes.
+				event.preventDefault();
 				const hit = [...inputs.items].reverse().find((item) => touches(item, at, tolerance()));
 				inputs.onText(at, hit?.body.kind === "text" ? hit : undefined);
 				return undefined;
