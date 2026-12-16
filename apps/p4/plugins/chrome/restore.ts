@@ -128,7 +128,10 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void)
 	// including those added later. Changes deeper in the view still retry the restore without watching every row.
 	const parents = new WeakSet<Node>([element]);
 	const watch = (node: Element) => {
-		if (getComputedStyle(node).display !== "contents") return sizes.observe(node);
+		if (getComputedStyle(node).display !== "contents") {
+			sizes.observe(node);
+			return;
+		}
 		parents.add(node);
 		for (const child of node.children) watch(child);
 	};
