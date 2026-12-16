@@ -3,7 +3,7 @@
 // across the harnesses the worker opens (a reload of the harness plugin replaces the harness and the view continues),
 // and maps it once to images as references. A send's author is the call's caller. A queued send is taken back only by
 // its sender, never by a Stop holder: a Stop withdraws every person's typed message at once, each kept for its sender
-// (`returned`, `take`), this one message alone is its sender's.
+// (`returned`, `take`), this one message alone is its sender's. A compaction asked by hand is `hand-compaction.ts`'s.
 import {
 	type Context,
 	type FacetHost,
@@ -27,6 +27,7 @@ import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/h
 import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
 import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type SendPart } from "./contract.ts";
+import { compactByHand } from "./hand-compaction.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
@@ -173,6 +174,12 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 				// A person's Stop, counted: its subagents' reporters report each stop once.
 				abort: async (ctx) => {
 					await stopConversation((await open(ctx)).harness, conversation, ctx);
+					return null;
+				},
+				// Answered once the compaction ended; refused when it made no summary (nothing to cut, or a failure).
+				compact: async ({ instructions }, ctx) => {
+					const { harness: found, conversation: opened } = await open(ctx);
+					await compactByHand(found, opened, ctx, instructions);
 					return null;
 				},
 			};

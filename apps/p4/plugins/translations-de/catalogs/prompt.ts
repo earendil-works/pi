@@ -68,6 +68,7 @@ export const catalog = {
 		templatesNew: "Neue Sitzungen hier bieten an:",
 		templatesSkipped: "Ausgelassen:",
 		templateNameUnusable: "Sein Name lässt sich nicht nach / tippen (er enthält ein Leerzeichen oder ist leer).",
+		templateNameCommand: (name: string) => `/${name} ist ein eigener Befehl des Eingabefelds.`,
 		argumentHint: (hint: string) => `Argumente: ${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

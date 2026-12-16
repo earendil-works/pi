@@ -156,6 +156,16 @@ export const messages = transcriptPlugin.messages({
 		// The command menu's commands (`menu-commands.tsx`).
 		stopRun: "Stop run",
 		detailCommand: "Detail level…",
+		// Compact context… (`menu-commands.tsx`): its page's heading, asking for the query (as Rename session's does),
+		// and its one item, the query its instructions (pi's word: `/compact [instructions]`).
+		compactCommand: "Compact context…",
+		compactTitle: "Custom instructions for the summary (optional)",
+		compactNow: "Compact now",
+		compactWith: (instructions: string) => `Compact with: ${instructions}`,
+		// The composer's own commands in its `/` list (`compact-completion.tsx`): their group, `/compact`'s hint.
+		commandsTitle: "Commands",
+		// pi's own words for `/compact` in its `/` list.
+		compactHint: "[instructions] · Manually compact the session context",
 		close: "Close",
 		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",
 		suggestions: "Suggestions",

@@ -1,13 +1,16 @@
 // A prompt template file read as pi reads it (`loadTemplateFromFile`). The template's name is its file's.
 
+import { COMPACT_COMMAND } from "@earendil-works/p4/v1/sessions";
 import { frontmatterOf, nonEmpty } from "./frontmatter.ts";
 
 /**
- * Whether `name` (a template file's, less `.md`) can be typed after `/`: one word, as a send reads the command (its
- * first word is the name, the rest its arguments), so `review all.md` or `.md` is no template a person can pick.
+ * Why template `name` (its file's, less `.md`) is no pick, if it is none: `untypable`, `/` can't type it (one word, as a
+ * send reads the command: its first word is the name, the rest its arguments, so `review all.md` or `.md` is none);
+ * `command`, the composer's own command takes the name (`/compact`: pi's built-ins win over templates).
  */
-export function isCommandName(name: string): boolean {
-	return /^\S+$/.test(name);
+export function unpickable(name: string): "untypable" | "command" | undefined {
+	if (!/^\S+$/.test(name)) return "untypable";
+	return name === COMPACT_COMMAND ? "command" : undefined;
 }
 
 /** What a template file says: its description (`""` with neither a field nor a line), its argument hint, its body. */

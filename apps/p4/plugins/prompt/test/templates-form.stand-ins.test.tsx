@@ -31,6 +31,8 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 const REVIEW = `${WORK}/.pi/prompts/review.md`;
 const COMMIT = "/home/anna/.config/pi/prompts/commit.md";
 const TAKEN = "/home/anna/.config/pi/prompts/review.md";
+/** A project template the composer's own `/compact` takes the name of. */
+const COMPACT = `${WORK}/.pi/prompts/compact.md`;
 
 /** The user's templates, found at every location. */
 const USERS: FoundTemplates["templates"] = [
@@ -46,6 +48,7 @@ function foundAt(folder: string): FoundTemplates {
 		kind: "found",
 		templates: [
 			{ name: "review", description: "Reviews code.", argumentHint: "[focus]", path: REVIEW, source: "project" },
+			{ name: "compact", description: "Summarizes.", path: COMPACT, source: "project" },
 			...USERS,
 		],
 	};
@@ -138,7 +141,7 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 			.filter((hold) => hold.contract === TemplatesList.name)
 			.map((hold) => JSON.parse(hold.params));
 
-	it("lists the session's templates under the switches: name, description, argument hint, file; then those left out (desktop)", async () => {
+	it("lists the session's templates under the switches: name, description, argument hint, file; then those left out, `compact` the composer's own (desktop)", async () => {
 		const p = await open(SESSION);
 		assert.deepEqual(await rowLines('[data-templates-template="review"]'), [
 			"review",
@@ -151,6 +154,10 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 		assert.deepEqual(await rowLines(`[data-templates-skipped="${TAKEN}"]`), [
 			TAKEN,
 			`Its name is taken by ${REVIEW}.`,
+		]);
+		assert.deepEqual(await rowLines(`[data-templates-skipped="${COMPACT}"]`), [
+			COMPACT,
+			"/compact is the composer's own command.",
 		]);
 		assert.deepEqual(
 			[...document.querySelectorAll<HTMLElement>("[data-templates-template]")].map(

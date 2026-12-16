@@ -19,6 +19,7 @@ import { AttachDropZone } from "./attach-drop.tsx";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { codemodeWords } from "./codemode-card.ts";
 import { InColumn } from "./column.tsx";
+import { compactCompletion } from "./compact-completion.tsx";
 import { MessageComposer } from "./composer.tsx";
 import { composerKeys } from "./composer-keys.ts";
 import { composerParts } from "./composer-parts.ts";
@@ -122,6 +123,7 @@ export default defineFacet((host, self) => {
 	self.contribute(Translations, messages.translations);
 	composerKeys(self);
 	menuCommands(self);
+	compactCompletion(self);
 	pageHold(self, DetailCommandHold);
 	preferenceView(self, {
 		preference: DetailLevel,

@@ -573,19 +573,36 @@ export const Returned = obj({ item: int({ min: 1 }), said: str(), mentions: arr(
 export type Returned = Static<typeof Returned>;
 
 /**
+ * What a compaction asked by hand takes: what the summary should keep, in the asker's words (left out: Durable's own
+ * summary), as long as a message may be.
+ */
+export const Compact = obj({ instructions: opt(str({ min: 1, max: SAID_MAX })) });
+
+/** What a compaction asked by hand takes (see `Compact`). */
+export type Compact = Static<typeof Compact>;
+
+/**
+ * The command a session's composer runs itself (`/compact [instructions]`, pi's): it asks for `compact` for a reader
+ * with Configure and never reaches the agent. As pi's built-in commands win over prompt templates, a template of this
+ * name is left out.
+ */
+export const COMPACT_COMMAND = "compact";
+
+/**
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
  * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only
  * by its sender), `returned` and `take` (Send: the caller's queued messages Stops withdrew, live, each taken back
- * into a draft once, on any device) and `abort` (Stop). Its ticks are named like the agent thing's, so
- * `admitBySessionAccess` grants each one the caller's answer on A carries (Send and Stop include Read).
+ * into a draft once, on any device), `abort` (Stop) and `compact` (Configure: the earlier context summarized now, the
+ * summary placed at once when idle, else at the run's next step). Its ticks are named like the agent thing's, so
+ * `admitBySessionAccess` grants each one the caller's answer on A carries (Send, Stop and Configure include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	// An older holder waits `contract_mismatch` (a page from before reloads).
-	version: 8,
+	version: 9,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -597,11 +614,13 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		withdraw: method(Withdraw, Withdrawal),
 		take: method(obj({ item: int({ min: 1 }) }), bool()),
 		abort: method(),
+		compact: method(Compact),
 	},
 	ticks: {
 		read: { gives: ["view", "entries", "image"] },
 		send: { gives: ["submit", "withdraw", "returned", "take"] },
 		stop: { gives: ["abort"] },
+		configure: { gives: ["compact"] },
 	},
 });
 

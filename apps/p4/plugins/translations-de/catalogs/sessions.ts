@@ -28,6 +28,10 @@ export const catalog = {
 		agentNameTaken: (name: string) => `Ein Subagent namens ${name} existiert bereits.`,
 		noConversation: "Diese Unterhaltung gehört nicht zu dieser Sitzung.",
 		tooManyMentions: (max: number) => `Eine Nachricht kann höchstens ${max} Personen und Dinge erwähnen.`,
+		nothingToCompact: "Noch nichts zusammenzufassen.",
+		// Durable's error as it is, in English either way (see the English catalog).
+		compactionFailed: (error: string) => error,
+		compactionRunning: "Es wird bereits zusammengefasst.",
 		modelNotOffered: "Dieses Modell wird für diese Sitzung nicht angeboten.",
 		modelNotOfferedHere:
 			"Dies konnte nicht erstellt werden: Das Modell wird hier nicht mehr angeboten. Wähle ein anderes.",

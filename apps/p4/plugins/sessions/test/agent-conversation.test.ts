@@ -7,13 +7,16 @@
 // references in the view and in pages, their bytes through `image`; a send recorded with its person as the author
 // (ERNDL-1485), a request id each sender's own, the session's own worker and the server refused; to a working agent a
 // send steers or queues as its sender chose (`whenBusy`); a queued message
-// taken back by its sender alone (never a Stop holder), the rest of the queue running.
+// taken back by its sender alone (never a Stop holder), the rest of the queue running; a compaction asked by hand
+// (Configure: an Editor's, never a Participant's) summarizes with the asker's instructions and places its summary, and
+// is answered once it ended: refused when there is nothing to summarize, and with the error when its summary fails; one asked by hand at a time.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	AssistantEntry,
 	bytes,
+	CompactionEntry,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -34,7 +37,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ConversationKey, conversationKey, INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
-import { ids, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION, refused, within } from "@earendil-works/p4/v1/testing";
 import {
 	type ConversationView,
 	fauxAssistantMessage,
@@ -144,7 +147,7 @@ async function viewWith(feed: Reader, count: number, ctx: Ctx<P4Principal>) {
 }
 
 describe("admission by the agent thing's ticks", () => {
-	it("a Viewer gets the view, pages and images; a Participant also Send and Stop; an Editor no more here", async () => {
+	it("a Viewer gets the view, pages and images; a Participant also Send and Stop; an Editor also Configure's compact", async () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const reading = ["entries", "image", "read", "view"];
@@ -165,9 +168,8 @@ describe("admission by the agent thing's ticks", () => {
 		assert.deepEqual(await grantedTo(ann), reading);
 		await s.n.role(session, agent, person, "participant");
 		assert.deepEqual(await grantedTo(ann), writing);
-		// Configure (Editor) is the agent thing's, not the conversation's.
 		await s.n.role(session, agent, person, "editor");
-		assert.deepEqual(await grantedTo(ann), writing);
+		assert.deepEqual(await grantedTo(ann), [...writing, "compact", "configure"].sort());
 	});
 
 	it("a None row cuts a held feed live; an archived session admits nobody", async () => {
@@ -667,6 +669,111 @@ describe("a Stop", () => {
 				mine.map(({ said }) => said),
 				["use pnpm"],
 			);
+		});
+	});
+});
+
+describe("a compaction asked by hand", () => {
+	it("summarizes with the asker's instructions and places its summary", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		let asked = "";
+		FAUX.setResponses([
+			fauxAssistantMessage("one"),
+			fauxAssistantMessage("two"),
+			(request) => {
+				asked = JSON.stringify(request.messages);
+				return fauxAssistantMessage("the summary");
+			},
+		]);
+		await feeding(bob, async (feed, ctx) => {
+			for (const text of ["first", "second"]) {
+				await feed.submit({ parts: [text], whenBusy: "steer", requestId: text }, ctx);
+				await harness.durable.waitForIdle(ctx);
+			}
+			// Everything but the newest token summarized: there is something to compact.
+			await (await harness.durable.root(ctx)).configure({ compaction: { keepRecentTokens: 1 } }, ctx);
+			await withTicks(feed, "configure")!.compact({ instructions: "keep the test names" }, ctx);
+			await until(
+				feed.view,
+				(value) =>
+					(value as ConversationView | null)?.entries.some(({ kind }) => kind === CompactionEntry.kind) === true,
+				within("the summary placed", ctx),
+			);
+		});
+		assert.ok(asked.includes("keep the test names"), "the summary asked with the instructions");
+	});
+
+	it("is refused when there is nothing to summarize, no model asked", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		// The second response is what a summary request would take: still there after the refusal.
+		FAUX.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("never asked")]);
+		await feeding(bob, async (feed, ctx) => {
+			await feed.submit({ parts: ["short"], whenBusy: "steer", requestId: "short" }, ctx);
+			await harness.durable.waitForIdle(ctx);
+			// The default policy keeps the newest 20,000 tokens as they are: a short conversation has nothing to cut.
+			await refused(withTicks(feed, "configure")!.compact({}, ctx), "invalid", "nothingToCompact");
+		});
+		assert.equal(FAUX.getPendingResponseCount(), 1, "no summary asked");
+	});
+
+	it("one asked by hand at a time: of two asked at once the later is refused, one summary asked", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			fauxAssistantMessage("one"),
+			fauxAssistantMessage("two"),
+			async () => {
+				await gate.promise;
+				return fauxAssistantMessage("the summary");
+			},
+			fauxAssistantMessage("a second summary, never asked"),
+		]);
+		await feeding(bob, async (feed, ctx) => {
+			for (const text of ["first", "second"]) {
+				await feed.submit({ parts: [text], whenBusy: "steer", requestId: text }, ctx);
+				await harness.durable.waitForIdle(ctx);
+			}
+			await (await harness.durable.root(ctx)).configure({ compaction: { keepRecentTokens: 1 } }, ctx);
+			const compact = withTicks(feed, "configure")!.compact;
+			const first = compact({}, ctx);
+			// The first listed before the second is asked: which one is the earlier is the case's, not the link's.
+			await until(
+				feed.view,
+				(value) =>
+					((value as ConversationView | null)?.docs["pi.live"] as { compactions?: unknown[] } | undefined)
+						?.compactions?.length === 1,
+				within("the first running", ctx),
+			);
+			await refused(compact({}, ctx), "invalid", "compactionRunning");
+			gate.resolve();
+			await first;
+		});
+		assert.equal(FAUX.getPendingResponseCount(), 1, "one summary asked");
+	});
+
+	it("is refused with the error when its summary fails", async () => {
+		const bob = await s.n.person("Bob");
+		await s.n.role(session, agent, { kind: "person", person: bob.person }, "editor");
+		const harness = await w.harness(context);
+		FAUX.setResponses([
+			fauxAssistantMessage("one"),
+			fauxAssistantMessage("two"),
+			// Not retried: an invalid key.
+			fauxAssistantMessage("", { stopReason: "error", errorMessage: "401 invalid api key" }),
+		]);
+		await feeding(bob, async (feed, ctx) => {
+			for (const text of ["first", "second"]) {
+				await feed.submit({ parts: [text], whenBusy: "steer", requestId: text }, ctx);
+				await harness.durable.waitForIdle(ctx);
+			}
+			await (await harness.durable.root(ctx)).configure({ compaction: { keepRecentTokens: 1 } }, ctx);
+			await refused(withTicks(feed, "configure")!.compact({}, ctx), "invalid", "compactionFailed");
 		});
 	});
 });

@@ -93,9 +93,12 @@ function mentionPart({ type, subject, label }: MentionChip): MentionPart {
 
 /** The message as text: what is copied and what a reverted mention becomes; a mention is its `@<label>`. */
 export function toText(value: Message): string {
-	return toParts(value)
-		.map((part) => (typeof part === "string" ? part : `@${part.label}`))
-		.join("");
+	return saidText(toParts(value));
+}
+
+/** The said text `parts` make, as the worker makes it: words, and each mention as `@<label>`. */
+export function saidText(parts: readonly SendPart[]): string {
+	return parts.map((part) => (typeof part === "string" ? part : `@${part.label}`)).join("");
 }
 
 /**

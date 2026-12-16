@@ -7,6 +7,11 @@
 // A pick and a send go out at once, unordered against each other: the session's settings reach the worker eventually,
 // so a send right after a pick may still go to the previous model.
 //
+// `/compact [instructions]` sent by a reader with Configure compacts the conversation's context instead of reaching the
+// agent (pi's built-in command); Compact context… in the command menu does the same. Both run through the composer's
+// action on the feed's Configure, which keeps the feed held while the compaction is out (10-60 s): leaving the session
+// meanwhile lets no linger release the feed, which would cut the call and put the text back though it compacts.
+//
 // It holds the same feed as the transcript. The field's `check` over the conversation's `Mentions` is held only while
 // the feed is held with Send, so asking never starts a worker the feed hadn't.
 
@@ -22,7 +27,7 @@ import {
 	type SendPart,
 	type WhenBusy,
 } from "@earendil-works/p4/v1/sessions";
-import { type Access, ErrorLine, type Held, useHeld, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import { type Access, ErrorLine, type Held, useAction, useHeld, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import {
 	ModelCommands,
 	ModelPicker,
@@ -46,6 +51,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { compactAsked } from "./compact-command.ts";
 import {
 	Composer,
 	type ComposerHandle,
@@ -57,7 +63,7 @@ import { useConversationHold } from "./conversation-hold.ts";
 import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
 import { conversationDraft } from "./draft.ts";
 import { ConversationFigures } from "./figures.tsx";
-import { useStopRun } from "./menu-commands.tsx";
+import { type Compacting, useCompactContext, useStopRun } from "./menu-commands.tsx";
 import { messages } from "./messages.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
 import { useTakenBack } from "./taken-back.ts";
@@ -176,14 +182,31 @@ function Wired(
 		),
 		[shownModels, setter, choice.chosen, choice.choose, session, conversation, model, size],
 	);
+	// The feed's Configure, whose `compact` runs through an action of its own on it: the feed stays held while a
+	// compaction is out (the composer's own action, which runs `send`, names no object). `overlap`: a second one while
+	// one is out reaches the worker, which refuses it. One function while Configure stays.
+	const compactor = feed.can.configure;
+	const { overlap: compacting } = useAction(compactor);
+	const compact = useMemo<Compacting | undefined>(
+		() => compactor && ((args) => compacting((ctx) => compactor.compact(args, ctx))),
+		[compactor, compacting],
+	);
 	const send = useCallback(
 		async (parts: readonly SendPart[], whenBusy: WhenBusy, ctx: Context) => {
+			// Without Configure the text goes to the agent as typed.
+			const asked = compactAsked(parts);
+			if (asked !== undefined && compact !== undefined) {
+				const result = await compact(asked);
+				// Refused: the composer puts the text back with the refusal's words.
+				if (result.kind === "failed") throw new Error(result.error);
+				return;
+			}
 			// An archived subagent is restored before it gets the message (a refused restore sends nothing).
 			if (restore?.kind === "archived") await restore.archive.archiveAgent({ conversation, archived: false }, ctx);
 			// The send's request id (the worker drops a repeat of it), no stored id.
 			return sender.submit({ parts: [...parts], whenBusy, requestId: uuidv7() }, ctx);
 		},
-		[sender, restore, conversation],
+		[sender, restore, conversation, compact],
 	);
 	const mentions = useHeld(Mentions, { session, conversation }, NO_READ);
 	// Send's `check`: the reference's own method, one function while Send stays.
@@ -196,6 +219,13 @@ function Wired(
 	// Stop's `abort`: the reference's own method, one function while Stop stays.
 	const stop = feed.can.stop?.abort;
 	useStopRun(busy ? stop : undefined);
+	// Compact context…'s refusal ("Nothing to compact yet"), said above the field as a refused pick is.
+	const [refused, setRefused] = useState<string>();
+	const notice = useMemo(
+		() => (refused === undefined ? choice.notice : { text: refused, onClose: () => setRefused(undefined) }),
+		[refused, choice.notice],
+	);
+	useCompactContext(compact, setRefused);
 	const reader = useMe();
 	// The reader's own queued messages a Stop withdrew come back into this draft.
 	const draft = conversationDraft(session, conversation);
@@ -222,7 +252,7 @@ function Wired(
 				check={check}
 				stop={busy ? stop : undefined}
 				footer={footer}
-				notice={choice.notice}
+				notice={notice}
 				placeholder={name === undefined ? undefined : t("placeholderTo", name)}
 				header={header}
 				ref={field}

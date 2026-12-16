@@ -1,7 +1,7 @@
 // The prompt templates' `/` completion on the page (`template-completion.tsx`). Its ranking (`matchingTemplates`): a
 // bare query lists every template the switches turn on, each hinted by its argument hint and description and inserting
 // `/<name> `; a switch off leaves its templates out; of a name both folders have, the project's, or the user's while the
-// project switch is off. In a browser, in the coding app on a phone, a project's session working in a folder of the
+// project switch is off; none named `compact`, the composer's own command. In a browser, in the coding app on a phone, a project's session working in a folder of the
 // case's own holding the project template `review` (argument hint `[focus]`), the user's template `revise` in This
 // device's home: `/` at the very start of a message lists it with its hint and description; a pick inserts `/review `
 // as plain text, the caret after it; with the project switch off it is not offered. The desktop's runs, `/` after text
@@ -96,6 +96,17 @@ describe("which templates `/` lists", () => {
 					project: true,
 				},
 			),
+			"",
+		).map((item) => item.label);
+		assert.deepEqual(labels, ["review"]);
+	});
+
+	it("offers no template named `compact`: the composer's own `/compact` wins, as pi's built-ins do", () => {
+		const labels = matchingTemplates(
+			offeredTemplates(found(template("compact", "Mine"), template("review", "One")).templates, {
+				user: true,
+				project: true,
+			}),
 			"",
 		).map((item) => item.label);
 		assert.deepEqual(labels, ["review"]);

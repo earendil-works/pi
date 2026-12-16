@@ -53,7 +53,7 @@ ticks are the per-session rights over the agents, each at the lowest rung that h
 | `read` | all | Viewer | see the transcripts (no member) |
 | `send` | people | Participant | every message: a turn, a steer, a queued follow-up, and taking back one's own queued one; includes Read |
 | `stop` | people | Participant | stop a run; includes Read |
-| `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`, `setMain`; includes Read |
+| `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`, `setMain`; on the worker, `AgentConversation.compact`; includes Read |
 | `archive` | all | Participant | `archiveAgent` (archive or restore a subagent); includes Read |
 | `spawn` | agents | Editor | `addAgent`, `setTools` (register a subagent, choose its tools); includes Read |
 
@@ -237,9 +237,13 @@ references, mentions' expansions emptied), `entries(query)` (earlier pages, at m
 `steer`, at its next step, or `followUp`, once the run ended), `withdraw({ item })` (takes back a queued input, by its item id in
 `pi.inbox`, through Durable's abort of a queued submission: `withdrawn`, or `gone` when the run already took it from the
 queue), `returned` (followed state: the caller's queued messages Stops withdrew, live, from the conversation's
-`ReturnsDoc`) and `take({ item })` (each taken back once), `abort()`.
-One local object per
-conversation follows Durable's view and its `ReturnsDoc` once, however many people read them. Its contract is at version 8: a page's holder
+`ReturnsDoc`) and `take({ item })` (each taken back once), `abort()` (Stop), `compact({ instructions? })` (Configure:
+Durable's manual compaction, started once the harness is ready and answered once it ended, as pi's `/compact`: refused
+"Nothing to compact yet" when there was nothing to cut, and with the error when its summary failed (else the
+transcript's marker would just go); one asked by hand at a time per conversation (a second meanwhile refused "A
+compaction is already running"); the summary placed at once when idle, else at the run's next step;
+`hand-compaction.ts`). One local object per
+conversation follows Durable's view and its `ReturnsDoc` once, however many people read them. Its contract is at version 9: a page's holder
 built against an older version gets `contract_mismatch` and reloads.
 
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
@@ -375,6 +379,12 @@ carried page by page to the conversation's start.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over its
   conversation's choice (`ConversationChoice`) in its footer (the ghost look; plain text without Configure on A), and
   `check` over the mentions plugin's `Mentions` (held beside the feed: the same worker, never a start of its own).
+  For a reader with Configure on the feed, a send whose said text is `/compact [instructions]` compacts the context
+  instead (`compact-command.ts`; pi's built-in command: never a message, and a prompt template named `compact` is left
+  out, `COMPACT_COMMAND`); the `/` list offers it as a command (`compact-completion.tsx`), and the command menu's
+  Compact context… (`menu-commands.tsx`) asks for the instructions as its query. A refusal ("Nothing to compact yet")
+  is said above the field: a `/compact` send's as any refused send's, the menu's as a refused model pick's. Without Configure the text goes to the
+  agent as typed. The transcript's "Compacting context…" marker shows the compaction from its start.
   Renders nothing without Send, and nothing while A or the choice loads; a refused or failed A or choice says so where
   the composer goes. A pick and a send go out at once, unordered: a send right after a pick may go to the previous
   model. No model to answer is said above the field, Elanor's warning `Notice` in the composer's `header`, announced
