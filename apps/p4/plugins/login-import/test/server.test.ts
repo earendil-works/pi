@@ -1,4 +1,4 @@
-// The login import on the server (`server.ts`), on a real server with every built-in plugin, the server's machine a
+// The login import on the server (`server.ts`), on a real server, the server's machine a
 // stand-in (`environment.ts`: a temporary home whose `/bin/sh` startup file exports Anthropic's key, pi's auth.json
 // with OpenAI's key and Anthropic's subscription). The owner finds rows naming where each key was, none carrying a
 // secret, and no subscription; holding a pick makes the owner's finished sign-in of that provider's flow, whose
@@ -7,12 +7,16 @@
 // vault is seeded): a new value in the startup file replaces its key (the log names the variable, never a value); what
 // `find` read is used once and only by a pick of that find (another tab's later find replaces it), and gone after a
 // restart; anyone but the owner (a person, a session's agent) is refused.
+// The variable-following case runs with every built-in: the provider makes a login, stores its key in the vault
+// and follows the shell. The rest need just the import, shell and Auth (holding a pick doesn't run a flow).
+// Each pick can leave an attempt with the owner, change the environment or restart the server, so gets its own.
+// Only the two refusals share a server: neither caller gets in.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it, mock } from "node:test";
 import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
@@ -20,6 +24,7 @@ import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { ids, owner, person, refused, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { LoginImport } from "../own.ts";
 import { standIn } from "./environment.ts";
@@ -39,7 +44,9 @@ let restore: () => void;
 let t: TestServer;
 let theOwner: Extract<P4Principal, { kind: "person" }>;
 
-beforeEach(async () => {
+const leaveOut = onlyBuiltIns("login-import", "shell-env", "auth");
+
+async function start(omit?: readonly string[]): Promise<void> {
 	dir = await mkdtemp(join(tmpdir(), "p4-login-import-server-"));
 	home = join(dir, "home");
 	await mkdir(join(home, ".pi", "agent"), { recursive: true });
@@ -50,16 +57,19 @@ beforeEach(async () => {
 	// The login shell's startup file: Anthropic's key, in no environment of the server's own.
 	await writeFile(join(home, ".profile"), "export ANTHROPIC_API_KEY=sk-ant-env-1234\n");
 	restore = standIn({ HOME: home });
-	t = await testServer({ plugins: [] }, context);
+	t = await testServer({ leaveOut: omit, bases: "installed" }, context);
 	theOwner = await owner(t, context);
-});
+}
 
-afterEach(async () => {
+async function close(): Promise<void> {
 	mock.restoreAll();
-	await t.close(context);
-	restore();
-	await rm(dir, { recursive: true, force: true });
-});
+	try {
+		await t?.close(context);
+	} finally {
+		restore?.();
+		await rm(dir, { recursive: true, force: true });
+	}
+}
 
 /** Runs `fn` with the import held as `principal` on server `server`. */
 function asCaller<T>(
@@ -81,6 +91,9 @@ function kindOf(providerType: string) {
 }
 
 describe("finding logins", POSIX, () => {
+	before(() => start(leaveOut));
+	after(close);
+
 	it("names where each key was, never the key, and offers no subscription", async () => {
 		const { rows: found } = await asCaller(theOwner, (i, ctx) => i.find({}, ctx));
 		assert.deepEqual(
@@ -97,6 +110,9 @@ describe("finding logins", POSIX, () => {
 });
 
 describe("holding picks", POSIX, () => {
+	beforeEach(() => start(leaveOut));
+	afterEach(close);
+
 	it("makes a variable's key the owner's sign-in with the variable as its source", async () => {
 		const held = await asCaller(theOwner, async (i, ctx) => {
 			const { find, rows } = await i.find({}, ctx);
@@ -201,6 +217,9 @@ describe("holding picks", POSIX, () => {
 });
 
 describe("a login made from a variable", POSIX, () => {
+	before(() => start());
+	after(close);
+
 	it("follows it: a new value in the startup file replaces its key, the log naming the variable only", async () => {
 		const logged: string[] = [];
 		mock.method(console, "info", (line: string) => logged.push(line));
@@ -233,6 +252,9 @@ describe("a login made from a variable", POSIX, () => {
 });
 
 describe("who may", POSIX, () => {
+	before(() => start(leaveOut));
+	after(close);
+
 	it("refuses a person who is not the owner", async () => {
 		const ann = await person(t, { name: "Ann" }, context);
 		await refused(asCaller(ann, (i, ctx) => i.find({}, ctx)));
