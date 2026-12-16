@@ -418,8 +418,10 @@ as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC toke
   newest versions (owner, 2026-12-08). It checks what that made on its own: the signatures, the other items exactly as
   listed, each delta applied to its old app gives the new app file for file, exactly one delta from each downloaded
   build. The sizes go to the job's summary;
-- `scripts/publish.sh`: uploads the DMG and the deltas, then the feed, which moves the channel (each request with its
-  own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves it.
+- `scripts/publish.sh`: uploads the DMG and the deltas, a file over 64 MiB in parts (no request body may pass the
+  `earendil.com` zone's 100 MB; earendil-pkg's README, "Large files, in parts"), then the feed, which moves the channel
+  (each request with its own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves
+  it.
 
 Whether a run publishes is `scripts/channel.sh`'s answer: only a commit ahead of the channel's in git's history whose
 version is higher too. The pick job asks before anything is built (only a newer commit is built and signed), the
