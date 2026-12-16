@@ -206,15 +206,8 @@ export {
 // The base's plugin sources as the control plugin uses them (`ServerRuntime.plugins.sources`, target §21 "Plugin
 // sources").
 export type { SourceCase } from "../../plugin-sources/effective.ts";
-export type {
-	ListedSource,
-	ListedState,
-	PluginSources,
-	RequestRead,
-	SourceChange,
-	SourcesListing,
-	Submitted,
-} from "../../plugin-sources/plugin-sources.ts";
+export type { ListedSource, ListedState, SourcesListing } from "../../plugin-sources/listing.ts";
+export type { PluginSources, RequestRead, SourceChange, Submitted } from "../../plugin-sources/plugin-sources.ts";
 export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/staging.ts";
 // The base's docs agents read (`pi:<topic>`), for the docs plugin.
 export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";

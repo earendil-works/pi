@@ -4,11 +4,11 @@
 // served, before the sweep. Nothing here reaches the network.
 
 import { lstat } from "node:fs/promises";
-import type { Artifact, PluginSourceKey } from "@earendil-works/p4/v1";
-import type { SourceRecordBootstrap } from "../selection-store.ts";
+import { type Artifact, epochNow, type PluginSourceKey } from "@earendil-works/p4/v1";
+import type { SourceRecord, SourceRecordBootstrap } from "../selection-store.ts";
 import { copyHolds, copyPackage } from "./disk.ts";
 import type { EffectiveSources, SourceView } from "./effective.ts";
-import { runningOf, targetOf } from "./records.ts";
+import { runningColumns, runningOf, targetColumns, targetOf, withoutRevision } from "./records.ts";
 
 /** A change of a record the startup commit makes: its new columns (the rest kept), or its deletion. */
 export type StartupChange =
@@ -117,4 +117,30 @@ export async function completeRecords(
 		}
 	}
 	return complete;
+}
+
+/** A record as the startup commit leaves it for `change`. */
+export function startupRecord(
+	record: SourceRecord,
+	change: Exclude<StartupChange, { kind: "delete" }>,
+): Omit<SourceRecord, "revision"> {
+	const base = withoutRevision(record);
+	switch (change.kind) {
+		case "promote":
+			return {
+				...base,
+				...runningColumns(change.running),
+				runningRequest: record.request,
+				copy: change.copy,
+				...targetColumns(undefined),
+				targetCopy: undefined,
+				pending: "none",
+				pendingWhy: undefined,
+				publishedAt: epochNow(),
+			};
+		case "recover":
+			return { ...base, targetCopy: undefined, pending: "none", pendingWhy: undefined };
+		case "supersede":
+			return { ...base, ...targetColumns(undefined), targetCopy: undefined, pending: "none", pendingWhy: undefined };
+	}
 }

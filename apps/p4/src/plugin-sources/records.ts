@@ -2,8 +2,8 @@
 // `source-records` a running one and a target, each a group of scalar columns (read below Chord at the start, so no
 // JSON), its kind column the fact that the group is set.
 
-import type { Artifact } from "@earendil-works/p4/v1";
-import type { AppSourceBootstrap, SourceRecordBootstrap } from "../selection-store.ts";
+import type { Artifact, PluginSourceKey } from "@earendil-works/p4/v1";
+import type { AppSourceBootstrap, SourceRecord, SourceRecordBootstrap } from "../selection-store.ts";
 
 /** One artifact's columns, unprefixed: its kind, and the columns of each kind (the others absent). */
 export type ArtifactColumns = {
@@ -154,4 +154,22 @@ export function sameArtifact(a: Artifact, b: Artifact): boolean {
 function sameRef(a: Extract<Artifact, { kind: "git" }>["ref"], b: Extract<Artifact, { kind: "git" }>["ref"]): boolean {
 	if (a.kind === "branch" || a.kind === "tag") return b.kind === a.kind && b.name === a.name;
 	return b.kind === a.kind;
+}
+
+/** `record` without its revision (a publication raises it). */
+export function withoutRevision(record: SourceRecord): Omit<SourceRecord, "revision"> {
+	const { revision: _revision, ...rest } = record;
+	return rest;
+}
+
+/** `before` with `written` replacing its rows by key, `removed` dropped. */
+export function mergeRecords(
+	before: readonly SourceRecord[],
+	written: readonly SourceRecord[],
+	removed: readonly PluginSourceKey[],
+): SourceRecord[] {
+	const byKey = new Map(before.map((record) => [record.source, record]));
+	for (const source of removed) byKey.delete(source);
+	for (const record of written) byKey.set(record.source, record);
+	return [...byKey.values()];
 }

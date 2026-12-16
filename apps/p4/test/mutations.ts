@@ -2837,7 +2837,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1737: only a drop against the dropped record's revision unlinks it",
-		file: "src/plugin-sources/plugin-sources.ts",
+		file: "src/plugin-sources/publication.ts",
 		find: "if (change.revision !== before.revision)",
 		replace: "if (false)",
 		tests: ["test/plugin-sources/publish.test.ts"],
@@ -2845,7 +2845,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1737: a failed flip keeps what ran before as the running artifact",
-		file: "src/plugin-sources/plugin-sources.ts",
+		file: "src/plugin-sources/publication.ts",
 		find: "...runningColumns(before === undefined ? undefined : runningOf(before)),",
 		replace: "",
 		tests: ["test/plugin-sources/publish.test.ts"],
@@ -2853,8 +2853,8 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1737: a folder source is read again in the turn and refused when it changed since its preview",
-		file: "src/plugin-sources/plugin-sources.ts",
-		find: "if (staged !== undefined && staged.copy === undefined && !(await this.#asPreviewed(staged, own)))",
+		file: "src/plugin-sources/publication.ts",
+		find: "if (staged !== undefined && staged.copy === undefined && !(await pi.asPreviewed(staged, own)))",
 		replace: "if (false)",
 		tests: ["test/plugin-sources/publish.test.ts"],
 		fails: "a changed folder is refused",

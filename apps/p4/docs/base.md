@@ -353,7 +353,9 @@ refused one is remembered as the source's failed state for the inputs it was mad
 its link's name. The start's plan (`start.ts`): pending intents judged against the list first (a pending target
 promoted only whole: a copy holding it, a folder source's folder there), then the links to make, the missing folders
 and the startup commit's record changes; a link something else occupies isn't made, so its source runs nothing and
-its pending target isn't promoted. The base's object (`plugin-sources.ts`,
+its pending target isn't promoted. A publication's parts (`publication.ts`): each change planned against one snapshot
+of the list (`plannedChange`), its link action, what a failed flip leaves; the rows and reports (`listing.ts`); the
+update checks (`update-check.ts`). The base's object (`plugin-sources.ts`,
 `ServerRuntime.plugins.sources`): at the start, after a staged restore is taken and before the store opens, the records
 are read below Chord (`readSelectionStore`), the list made from them and `pi.json`'s boot state, and the sources root
 made to match what may run; the sources root is a plugin root of the root set, after the shipped roots and the

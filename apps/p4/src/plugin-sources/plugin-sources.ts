@@ -2,8 +2,9 @@
 // through `ServerRuntime.plugins.sources`: the effective list followed, a request read from text, the inert preview,
 // and every change of a record after the start through `submit`: dependencies installed, then at its turn in the
 // plugins' one change queue (`ServerRuntime.plugins.change`) its `publish` revalidates, commits both tables in one
-// transaction and flips the links. The start's part: the links converged before discovery, the startup commit as the
-// queue's first turn, then the sweep; the list is `starting` until both are done.
+// transaction and flips the links (each change planned by `publication.ts`). The start's part: the links converged
+// before discovery, the startup commit as the queue's first turn, then the sweep; the list is `starting` until both are
+// done. The rows and reports are `listing.ts`'s, the update checks `update-check.ts`'s; this object keeps the state.
 
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -13,7 +14,6 @@ import type { ChangeAnswer } from "@earendil-works/p4/v1";
 import {
 	type Artifact,
 	BACKGROUND_CONTEXT,
-	type EpochMs,
 	epochNow,
 	type FollowAttach,
 	type FollowObserver,
@@ -21,9 +21,7 @@ import {
 	type PluginName,
 	type PluginSourceKey,
 	type Rollout,
-	type SourceLayer,
 	type SourceOutcome,
-	shownVersion,
 	type UpdateCheck,
 } from "@earendil-works/p4/v1";
 import type { PluginChange, SourcePublished } from "@earendil-works/p4/v1/server";
@@ -46,7 +44,6 @@ import { judgeCandidates } from "./candidates.ts";
 import { CommandFailed, shown } from "./commands.ts";
 import {
 	convergeLinks,
-	copyHolds,
 	copyPackage,
 	copyState,
 	linkTarget,
@@ -55,91 +52,39 @@ import {
 	sweepCopies,
 	writeCopyRecord,
 } from "./disk.ts";
+import { type EffectiveSources, effectiveSources, type FileSources, type SourcesStartInput } from "./effective.ts";
 import {
-	type EffectiveSources,
-	effectiveSources,
-	type FileSources,
-	type SourceCase,
-	type SourcesStartInput,
-	type SourceView,
-} from "./effective.ts";
-import { artifactColumns, runningColumns, runningOf, sameArtifact, targetColumns, targetOf } from "./records.ts";
-import { lsRemote, npmView } from "./registry.ts";
+	droppedInputs,
+	entryReport,
+	type FailedInputs,
+	type ListedState,
+	listedSources,
+	type SourcesListing,
+	sameInputs,
+	viewInputs,
+} from "./listing.ts";
+import {
+	AllRefused,
+	changeSource,
+	changeStaged,
+	flipFailedRecord,
+	type Installed,
+	type Judged,
+	mergeApp,
+	type Planned,
+	type Planning,
+	type Prepared,
+	type Published,
+	plannedChange,
+	RESTART,
+	samePreview,
+} from "./publication.ts";
+import { mergeRecords } from "./records.ts";
 import { parseSource, placeSource, requestOf, sourceKey, sourceLabel, symlinkName } from "./source.ts";
-import {
-	discardStaged,
-	type Staged,
-	type StagedPlugin,
-	type StageResult,
-	type StagingContext,
-	stage,
-} from "./staging.ts";
-import { completeRecords, planStart, type StartPlan, type StartupChange } from "./start.ts";
-import { npmUpdate, p4PeerRange, peerRangeFits } from "./versions.ts";
-
-/**
- * How a listed source stands now: ready, its folder gone (`missing`), its last staging or submission for these inputs
- * failed (`failed`, in memory: a later attempt for the same inputs waits for Retry, changed inputs or the next start),
- * its copy's p4 peer range not met by this p4 (`needs_p4`), or a folder source whose dependencies changed
- * (`deps_changed`: the author installs them, then restarts).
- */
-export type ListedState =
-	| { readonly kind: "ready" }
-	| { readonly kind: "missing" }
-	| {
-			readonly kind: "failed";
-			readonly why: string;
-			readonly at: EpochMs;
-			readonly inputs: {
-				readonly request: string;
-				readonly layer: SourceLayer;
-				readonly generation: number | null;
-				readonly revision: number;
-			};
-	  }
-	| { readonly kind: "needs_p4"; readonly range: string }
-	| { readonly kind: "deps_changed" };
-
-/** What a failed attempt was tried with: a later one with other inputs tries again. */
-type FailedInputs = Extract<ListedState, { kind: "failed" }>["inputs"];
-
-/** One source as the base lists it (one per key), with what the live path needs; no secret in it. */
-export type ListedSource = {
-	readonly source: PluginSourceKey;
-	readonly label: string;
-	/** The effective request: lossless, secret-free. */
-	readonly request: string;
-	readonly layer: SourceLayer;
-	/** The file listing it (the admin's or the Pi's), and a file entry's `pi.json` generation. */
-	readonly listedIn: string | null;
-	readonly generation: number | null;
-	readonly shadows: readonly SourceLayer[];
-	readonly pinned: boolean;
-	readonly admitted: boolean;
-	readonly case: SourceCase;
-	readonly running: Artifact | null;
-	/** The artifact to fetch exactly when the case names one, else null (resolved at the fetch). */
-	readonly wanted: Artifact | null;
-	readonly pending: { readonly kind: "install" | "remove"; readonly why: string } | null;
-	/** The record's revision (0: no record yet). */
-	readonly revision: number;
-	readonly boundary: readonly { readonly plugin: PluginName; readonly version: string }[];
-	/** The source link's name. */
-	readonly repository: string;
-	readonly state: ListedState;
-};
-
-/**
- * The effective list, and the Pi file's `updateChecks` (with the file setting it). `starting` until the startup commit
- * and the sweep are done, then `ready`, a new one at every change.
- */
-export type SourcesListing =
-	| { readonly kind: "starting" }
-	| {
-			readonly kind: "ready";
-			readonly sources: readonly ListedSource[];
-			readonly updateChecks: { readonly value: boolean; readonly setIn: string } | null;
-	  };
+import { discardStaged, type Staged, type StageResult, type StagingContext, stage } from "./staging.ts";
+import { completeRecords, planStart, type StartPlan, startupRecord } from "./start.ts";
+import { sourceUpdate } from "./update-check.ts";
+import { p4PeerRange, peerRangeFits } from "./versions.ts";
 
 /** A request read from text: its key, label and lossless text, or why not. */
 export type RequestRead =
@@ -267,6 +212,8 @@ export class SourcesBase implements PluginSources {
 	readonly #needsP4 = new Map<PluginSourceKey, string>();
 	/** Copies staged and not yet submitted or discarded: the start's sweep keeps them. */
 	readonly #staging = new Set<string>();
+	/** What planning a change at its turn takes of this object. */
+	readonly #planning: Planning;
 	/** Whether each tool a staging runs is installed: told once per server. */
 	readonly #tools = new Map<string, boolean>();
 	/** Writes `line` to the server's log, terminal controls stripped (it may hold a command's or Chord's text). */
@@ -278,6 +225,12 @@ export class SourcesBase implements PluginSources {
 
 	constructor(options: SourcesOptions) {
 		this.#options = options;
+		this.#planning = {
+			copies: options.copies,
+			root: options.root,
+			admits: (source) => options.policy.admits(source),
+			asPreviewed: (staged, context) => this.#asPreviewed(staged, context),
+		};
 		this.#list = this.#effective();
 	}
 
@@ -523,16 +476,7 @@ export class SourcesBase implements PluginSources {
 		if (running === undefined) return { kind: "failed", why: `${view.label} runs nothing to update` };
 		if (view.pinned) return { kind: "current" };
 		try {
-			if (view.spec.kind === "npm" && running.kind === "npm") {
-				const npm = this.#options.npm;
-				if (npm === undefined) return { kind: "failed", why: "npm isn't available in this p4" };
-				const offers = await npmView(npm, view.spec.name, view.spec.want, this.#options.copies, context);
-				if (offers.kind === "failed") return offers;
-				return npmUpdate(offers.offers, running, view.spec.want, this.#options.version);
-			}
-			if (view.spec.kind === "git" && running.kind === "git")
-				return await gitUpdate(running, context, this.#options.copies);
-			return { kind: "current" };
+			return await sourceUpdate(view.spec, running, this.#options, context);
 		} catch (error) {
 			if (!(error instanceof CommandFailed)) throw error;
 			this.#log(`plugin sources: ${view.label}: ${error.message}\n${error.output}`);
@@ -632,84 +576,14 @@ export class SourcesBase implements PluginSources {
 
 	/** Publishes the list as listed sources. */
 	#publishListing(): void {
-		const installMarks = this.#installMarks;
-		const sources = [
-			...this.#list.sources.map((view) => this.#listed(view, installMarks)),
-			...this.#list.dropped.map((record) => this.#droppedListed(record)),
-		];
+		const facts = {
+			failed: this.#failed,
+			needsP4: this.#needsP4,
+			installMarks: this.#installMarks,
+			home: this.#options.home,
+		};
+		const sources = listedSources(this.#list, facts);
 		this.#listing.set({ kind: "ready", sources, updateChecks: this.#updateChecks } as SourcesListing & ReadonlyJson);
-	}
-
-	/** One source as listed. */
-	#listed(view: SourceView, installMarks: readonly string[]): ListedSource {
-		const record = view.record;
-		const full = record as Partial<SourceRecord> | undefined;
-		const pending =
-			record === undefined || record.pending === "none"
-				? null
-				: { kind: record.pending as "install" | "remove", why: record.pendingWhy ?? "" };
-		return {
-			source: view.source,
-			label: view.label,
-			request: view.request,
-			layer: view.layer,
-			listedIn: view.listedIn ?? null,
-			generation: view.generation ?? null,
-			shadows: view.shadows,
-			pinned: view.pinned,
-			admitted: view.admitted,
-			case: view.case,
-			// What may run now: a copy gone, promoted or stopped by an unshadowing runs nothing.
-			running: view.mayRun ?? null,
-			wanted: view.wanted ?? null,
-			pending,
-			revision: record?.revision ?? 0,
-			boundary: full?.boundary ?? [],
-			repository: view.link,
-			state: this.#stateOf(view, installMarks),
-		};
-	}
-
-	/** A record no layer lists any more, as listed (`dropped`) until a `follow` unlinks it and deletes the record. */
-	#droppedListed(record: SourceRecord | SourceRecordBootstrap): ListedSource {
-		const spec = parseSource(record.request, undefined);
-		const full = record as Partial<SourceRecord>;
-		const failed = this.#failed.get(record.source);
-		return {
-			source: record.source,
-			label: spec.kind === "refused" ? record.source : sourceLabel(spec, this.#options.home),
-			request: record.request,
-			layer: record.layer as SourceLayer,
-			listedIn: null,
-			generation: null,
-			shadows: [],
-			pinned: false,
-			admitted: true,
-			case: "dropped",
-			running: runningOf(record) ?? null,
-			wanted: null,
-			pending:
-				record.pending === "none"
-					? null
-					: { kind: record.pending as "install" | "remove", why: record.pendingWhy ?? "" },
-			revision: record.revision,
-			boundary: full.boundary ?? [],
-			repository: symlinkName(record.source),
-			state: failed !== undefined && sameInputs(failed.inputs, droppedInputs(record)) ? failed : { kind: "ready" },
-		};
-	}
-
-	/** How `view` stands now (see `ListedState`). */
-	#stateOf(view: SourceView, installMarks: readonly string[]): ListedState {
-		const failed = this.#failed.get(view.source);
-		if (failed !== undefined && sameInputs(failed.inputs, viewInputs(view))) return failed;
-		const range = this.#needsP4.get(view.source);
-		if (range !== undefined && view.mayRun !== undefined) return { kind: "needs_p4", range };
-		if (view.kind === "dir" && view.case === "exact_recovery") return { kind: "missing" };
-		if (view.kind === "dir" && installMarks.some((name) => name === view.link || name.startsWith(`${view.link}/`))) {
-			return { kind: "deps_changed" };
-		}
-		return { kind: "ready" };
 	}
 
 	/** Whether the list knows `source`: listed, or a record no layer lists any more. */
@@ -1007,7 +881,15 @@ export class SourcesBase implements PluginSources {
 		}
 		for (const each of prepared) {
 			const boundary = boundaries.get(each.source);
-			const result = await this.#planned(each, list, stored, boundary, deferring.has(each.link), own);
+			const result = await plannedChange(
+				each,
+				list,
+				stored,
+				boundary,
+				deferring.has(each.link),
+				this.#planning,
+				own,
+			);
 			const staged = changeStaged(each.change);
 			if (result.kind === "planned") {
 				passing.push(result);
@@ -1094,144 +976,6 @@ export class SourcesBase implements PluginSources {
 		return { publication, restartNeeded };
 	}
 
-	/** What committing `each` writes, checked against `list`; or why it is refused. */
-	async #planned(
-		each: Prepared,
-		list: EffectiveSources,
-		stored: { readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] },
-		boundary: SourceRecord["boundary"],
-		deferring: boolean,
-		own: Context,
-	): Promise<Planned | Refused> {
-		const { change, source, label } = each;
-		// What is published is what was previewed: a folder source read again in place, a copy still whole.
-		const staged = changeStaged(change);
-		if (staged !== undefined && staged.copy === undefined && !(await this.#asPreviewed(staged, own)))
-			return refused(`${label}: the source changed since you looked: look it up again`);
-		if (staged?.copy !== undefined && !(await copyHolds(this.#options.copies, staged.copy, source, staged.artifact)))
-			return refused(`${label}: its copy is gone: look it up again`);
-		const view = list.sources.find((entry) => entry.source === source);
-		const before = stored.records.find((entry) => entry.source === source);
-		const now = epochNow();
-		switch (change.kind) {
-			case "add": {
-				const { staged } = change;
-				if (view !== undefined) return refused(`${label} is listed already`);
-				if (!this.#options.policy.admits(source)) return refused(`${label}: not allowed by device policy`);
-				// Windows: a junction still there (a removal waiting for the start) changes only at the next start.
-				if (deferring) return refused(`${label}: its earlier link goes at the next start: restart, then add it`);
-				return planned(each, before, {
-					app: {
-						kind: "put",
-						row: { source, request: staged.request, addedAt: now, ...appColumns(staged.artifact) },
-					},
-					record: { kind: "put", row: installedRecord(source, "app", staged, undefined, now) },
-					outcome: { kind: "installed", artifact: staged.artifact },
-					staged,
-					action: { kind: "set", target: stagedTarget(this.#options.copies, staged) },
-					restartNeeded: false,
-				});
-			}
-			case "update":
-			case "follow": {
-				if (view === undefined) {
-					// Staged for an entry no layer lists any more: stale (its copy goes with the refusal).
-					if (staged !== undefined || change.kind === "update" || before === undefined)
-						return refused(`${label} is no longer listed: look it up again`);
-					// Only a drop made against this very record unlinks it and deletes it.
-					if (change.revision !== before.revision)
-						return refused(`${label} changed since it was looked at: look it up again`);
-					return dropped(each, before, deferring);
-				}
-				// The record as the change was made against: the staged copy's, and a follow's own revision.
-				const revision = before?.revision ?? 0;
-				const stale =
-					(change.kind === "follow" && change.revision !== revision) ||
-					(staged !== undefined && staged.against.revision !== revision);
-				if (stale) return refused(`${label} changed since it was looked at: look it up again`);
-				if (view.layer !== "admin" && !view.admitted) return refused(`${label}: not allowed by device policy`);
-				if (staged === undefined) return await this.#followWithout(each, view, before, deferring);
-				if (staged.request !== view.request)
-					return refused(`${label}'s request changed since it was looked at: look it up again`);
-				// The entry it was staged for, in both directions: a file's entry gone (the app's row back) or come.
-				if (staged.against.generation !== view.generation)
-					return refused(`${label}: pi.json changed since it was looked at`);
-				// A follow makes a source match the list: one that does already takes nothing staged meanwhile.
-				if (change.kind === "follow" && view.case === "current")
-					return refused(`${label} is current already: nothing to follow`);
-				// A case that names its artifact (exact recovery, an unshadowing) takes that one exactly, never a newer.
-				if (change.kind === "follow" && view.wanted !== undefined && !sameArtifact(staged.artifact, view.wanted))
-					return refused(`${label}: ${shownVersion(view.wanted)} is wanted, not ${shownVersion(staged.artifact)}`);
-				const running = before === undefined ? undefined : runningOf(before);
-				const app: Planned["app"] =
-					view.layer === "app" && view.case !== "unshadowed"
-						? {
-								kind: "put",
-								row: {
-									source,
-									request: staged.request,
-									addedAt: appAddedAt(stored.app, source, now),
-									...appColumns(staged.artifact),
-								},
-							}
-						: { kind: "keep" };
-				if (deferring && before !== undefined && running !== undefined) {
-					// The running junction keeps serving: the new copy is the committed target, in the layer it is for,
-					// linked at the next start.
-					const row = {
-						...withoutRevision(before),
-						layer: view.layer,
-						request: staged.request,
-						...targetColumns(staged.artifact),
-						targetCopy: staged.copy,
-						pending: "install",
-						pendingWhy: RESTART,
-					};
-					return planned(each, before, {
-						app,
-						record: { kind: "put", row },
-						outcome: { kind: "pending", why: RESTART },
-						staged,
-						action: { kind: "defer", pending: "install" },
-						restartNeeded: true,
-					});
-				}
-				const outcome: SourceOutcome =
-					running === undefined
-						? { kind: "installed", artifact: staged.artifact }
-						: change.kind === "update"
-							? { kind: "updated", from: running, to: staged.artifact }
-							: { kind: "retried", artifact: staged.artifact };
-				const row = {
-					...installedRecord(source, view.layer, staged, before, now),
-					boundary: boundary ?? before?.boundary ?? [],
-				};
-				const replacing = running !== undefined && !sameArtifact(running, staged.artifact);
-				return planned(each, before, {
-					app,
-					record: { kind: "put", row },
-					outcome,
-					staged,
-					action: { kind: "set", target: stagedTarget(this.#options.copies, staged) },
-					restartNeeded: replacing && staged.external,
-				});
-			}
-			case "remove": {
-				if (view === undefined) return refused(`${label} is no app source`);
-				if (view.layer !== "app")
-					return refused(
-						view.layer === "file"
-							? `${label} is listed in pi.json: edit the file`
-							: `${label} is required by device policy`,
-					);
-				if ((before?.revision ?? 0) !== change.revision)
-					return refused(`${label} changed since it was looked at: look it up again`);
-				const removal = dropped(each, before, deferring);
-				return { ...removal, app: { kind: "delete" } };
-			}
-		}
-	}
-
 	/**
 	 * What's new's boundary of each update or follow replacing a running copy: each of its plugins' manifest version as
 	 * the last judged discovery read it from the copy that runs until now.
@@ -1260,109 +1004,6 @@ export class SourcesBase implements PluginSources {
 		const pi = this.#stagingContext(staged.link, staged.against);
 		const again = await stage(staged.request, undefined, pi, own);
 		return again.kind === "staged" && samePreview(staged, again);
-	}
-
-	/**
-	 * A follow with no staged copy: a pending install flipped again (only while it still stands: the record's layer and
-	 * request the effective ones), or what may run linked again, only as its case names it and only whole (never a copy
-	 * or folder that is gone). An unshadowed source whose approved artifact isn't fetched stops the file's copy: its
-	 * record keeps the approved artifact as the exact target. On Windows a link that would change waits for the start.
-	 */
-	async #followWithout(
-		each: Prepared,
-		view: SourceView,
-		before: SourceRecord | undefined,
-		deferring: boolean,
-	): Promise<Planned | Refused> {
-		const nothing = refused(`${each.label} has nothing fetched to link: retry fetches it`);
-		if (before === undefined) return nothing;
-		const target = targetOf(before);
-		const pending = before.pending === "install" && target !== undefined;
-		if (pending && (before.layer !== view.layer || before.request !== view.request))
-			return refused(`${each.label}'s pending change no longer stands: look it up again`);
-		const artifact = pending ? target : view.mayRun;
-		const named = artifact !== undefined && (view.wanted === undefined || sameArtifact(artifact, view.wanted));
-		if (artifact === undefined || !named) {
-			return view.case === "unshadowed" && view.wanted !== undefined
-				? this.#unshadowedStopped(each, view, view.wanted, before, deferring)
-				: nothing;
-		}
-		const copy = pending ? before.targetCopy : before.copy;
-		const linked = await this.#whole(artifact, copy, each.source);
-		if (linked === undefined) return refused(`${each.label}: ${shownVersion(artifact)} is gone: retry fetches it`);
-		if (deferring && (await linkTarget(this.#options.root, each.link)) !== linked) {
-			// The next start links it: a pending install keeps its intent; a plain relink needs no record change.
-			const row = pending ? { ...withoutRevision(before), pendingWhy: RESTART } : withoutRevision(before);
-			return planned(each, before, {
-				app: { kind: "keep" },
-				record: { kind: "put", row },
-				outcome: { kind: "pending", why: RESTART },
-				staged: undefined,
-				action: { kind: "defer", pending: "install" },
-				restartNeeded: true,
-			});
-		}
-		const row = pending
-			? {
-					...withoutRevision(before),
-					...runningColumns(artifact),
-					runningRequest: before.request,
-					copy,
-					...targetColumns(undefined),
-					targetCopy: undefined,
-					pending: "none",
-					pendingWhy: undefined,
-				}
-			: { ...withoutRevision(before), pending: "none", pendingWhy: undefined };
-		return planned(each, before, {
-			app: { kind: "keep" },
-			record: { kind: "put", row },
-			outcome: { kind: "retried", artifact: pending ? artifact : null },
-			staged: undefined,
-			action: { kind: "set", target: linked },
-			restartNeeded: false,
-		});
-	}
-
-	/** Where `artifact` of `source` is whole now: its folder, or `copy`'s repository holding it; undefined when gone. */
-	async #whole(artifact: Artifact, copy: string | undefined, source: PluginSourceKey): Promise<string | undefined> {
-		if (artifact.kind === "dir") return (await folderExists(artifact.path)) ? artifact.path : undefined;
-		if (copy === undefined || !(await copyHolds(this.#options.copies, copy, source, artifact))) return undefined;
-		return copyPackage(this.#options.copies, copy);
-	}
-
-	/**
-	 * The file's copy of an unshadowed source stopped while the app's approved artifact (`approved`) isn't fetched: the
-	 * link removed, the record the app's with nothing running and `approved` as its exact target.
-	 */
-	#unshadowedStopped(
-		each: Prepared,
-		view: SourceView,
-		approved: Artifact,
-		before: SourceRecord,
-		deferring: boolean,
-	): Planned {
-		const row = {
-			...withoutRevision(before),
-			layer: view.layer,
-			request: view.request,
-			...runningColumns(undefined),
-			runningRequest: undefined,
-			copy: undefined,
-			...targetColumns(approved),
-			targetCopy: undefined,
-			pending: deferring ? "remove" : "none",
-			pendingWhy: deferring ? RESTART : undefined,
-		};
-		const why = `the file's copy stopped; ${shownVersion(approved)} is fetched by a retry`;
-		return planned(each, before, {
-			app: { kind: "keep" },
-			record: { kind: "put", row },
-			outcome: { kind: "pending", why: deferring ? RESTART : why },
-			staged: undefined,
-			action: deferring ? { kind: "defer", pending: "remove" } : { kind: "remove" },
-			restartNeeded: deferring,
-		});
 	}
 
 	/**
@@ -1412,350 +1053,8 @@ export class SourcesBase implements PluginSources {
 /** How long installing a copy's dependencies may take (`npm install` per install top): a large tree on a slow link. */
 const INSTALL_MS = 10 * 60_000;
 
-/** Why a change waits for a restart (Windows replaces a link only at a start). */
-const RESTART = "restart";
-
-/** A submission whose every change was refused: nothing written, nothing owed. */
-class AllRefused extends Error {
-	readonly outcomes: readonly {
-		readonly source: PluginSourceKey;
-		readonly label: string;
-		readonly outcome: SourceOutcome;
-	}[];
-
-	constructor(outcomes: AllRefused["outcomes"]) {
-		super("p4: every plugin source change was refused");
-		this.outcomes = outcomes;
-	}
-}
-
 /** The start's plan with the `pi.json` generation it was judged on (the startup commit is fenced by it). */
 type StartupPlan = StartPlan & { readonly generation: number };
-
-/** A publication's revalidation: the records it read, the generation it is fenced by, the refusals and the rest. */
-type Judged = {
-	readonly stored: { readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] };
-	readonly generation: number;
-	readonly outcomes: readonly {
-		readonly source: PluginSourceKey;
-		readonly label: string;
-		readonly outcome: SourceOutcome;
-	}[];
-	readonly passing: readonly Planned[];
-};
-
-/** What a publication answers the queue, and whether a restart is needed. */
-type Published = { readonly publication: SourcePublished; readonly restartNeeded: boolean };
-
-/** The source a change is of. */
-function changeSource(change: SourceChange): PluginSourceKey {
-	switch (change.kind) {
-		case "add":
-		case "update":
-			return change.staged.source;
-		case "remove":
-		case "follow":
-			return change.source;
-	}
-}
-
-/** The staged copy or folder a change publishes, if any. */
-function changeStaged(change: SourceChange): Staged | undefined {
-	return change.kind === "remove" ? undefined : change.staged;
-}
-
-/** A change prepared for its turn, or its failure (its copy discarded). */
-type Installed =
-	| { readonly kind: "prepared"; readonly prepared: Prepared }
-	| { readonly kind: "failed"; readonly entry: Submitted["changes"][number] };
-
-/** A change ready for its turn: its source, label and link. */
-type Prepared = {
-	readonly change: SourceChange;
-	readonly source: PluginSourceKey;
-	readonly label: string;
-	readonly link: string;
-};
-
-/** Whether two stagings of one folder show the same: its plugins (path, final name, facets, manifest), peers, offers. */
-function samePreview(a: Staged, b: Staged): boolean {
-	return (
-		sameList(a.plugins, b.plugins, samePlugin) &&
-		sameList(a.peers, b.peers, (x, y) => x.package === y.package && x.range === y.range) &&
-		sameList(a.offered, b.offered, (x, y) => x === y)
-	);
-}
-
-/** Whether two staged plugins show the same. */
-function samePlugin(a: StagedPlugin, b: StagedPlugin): boolean {
-	const [x, y] = [a.manifest, b.manifest];
-	return (
-		a.path === b.path &&
-		a.chordName === b.chordName &&
-		sameList(a.facets, b.facets, (f, g) => f === g) &&
-		x.name === y.name &&
-		x.version === y.version &&
-		x.title === y.title &&
-		x.description === y.description &&
-		x.icon === y.icon &&
-		x.default === y.default &&
-		sameList(x.requires, y.requires, (f, g) => f === g)
-	);
-}
-
-/** Whether `a` and `b` hold the same items in the same order, by `same`. */
-function sameList<T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean): boolean {
-	return a.length === b.length && a.every((item, index) => same(item, b[index] as T));
-}
-
-/** What a publication does to a source's link. */
-type LinkAction =
-	| { readonly kind: "set"; readonly target: string }
-	| { readonly kind: "remove" }
-	/** Committed as a pending intent the next start makes (Windows: an existing junction changes only then). */
-	| { readonly kind: "defer"; readonly pending: "install" | "remove" };
-
-/** What committing a change writes and does. */
-type Planned = {
-	readonly kind: "planned";
-	readonly source: PluginSourceKey;
-	readonly label: string;
-	readonly link: string;
-	/** The app's row: written, deleted, or left as it is. */
-	readonly app:
-		| { readonly kind: "put"; readonly row: AppSource }
-		| { readonly kind: "delete" }
-		| { readonly kind: "keep" };
-	readonly record:
-		| { readonly kind: "put"; readonly row: Omit<SourceRecord, "revision"> }
-		| { readonly kind: "delete" };
-	/** The record before the commit: what a failed flip falls back to. */
-	readonly before: SourceRecord | undefined;
-	readonly outcome: SourceOutcome;
-	/** The staged copy or folder it publishes, if any (the candidate check judges its plugins). */
-	readonly staged: Staged | undefined;
-	readonly action: LinkAction;
-	readonly restartNeeded: boolean;
-};
-
-/** A change refused at its turn, and why. */
-type Refused = { readonly kind: "refused"; readonly why: string };
-
-/** A planned change of `each` over its record `before`. */
-function planned(
-	each: Prepared,
-	before: SourceRecord | undefined,
-	parts: Omit<Planned, "kind" | "source" | "label" | "link" | "before">,
-): Planned {
-	return { kind: "planned", source: each.source, label: each.label, link: each.link, before, ...parts };
-}
-
-/** A refusal saying `why`. */
-function refused(why: string): Refused {
-	return { kind: "refused", why };
-}
-
-/**
- * The drop of `each`'s record `before`: unlinked and deleted; on Windows (`deferring`) kept as a pending removal the
- * next start makes, its junction serving until then.
- */
-function dropped(each: Prepared, before: SourceRecord | undefined, deferring: boolean): Planned {
-	if (deferring && before !== undefined) {
-		return planned(each, before, {
-			app: { kind: "keep" },
-			record: { kind: "put", row: { ...withoutRevision(before), pending: "remove", pendingWhy: RESTART } },
-			outcome: { kind: "pending", why: RESTART },
-			staged: undefined,
-			action: { kind: "defer", pending: "remove" },
-			restartNeeded: true,
-		});
-	}
-	return planned(each, before, {
-		app: { kind: "keep" },
-		record: { kind: "delete" },
-		outcome: { kind: "removed" },
-		staged: undefined,
-		action: { kind: "remove" },
-		restartNeeded: false,
-	});
-}
-
-/**
- * The record a failed flip of `planned` leaves: a removal's record back, marked pending removal; a link that didn't
- * change keeps what ran before as the running artifact (it still serves), the committed one its target, pending.
- */
-function flipFailedRecord(
-	planned: Planned,
-	committed: SourceRecord | undefined,
-	why: string,
-): Omit<SourceRecord, "revision"> | undefined {
-	const { action, before } = planned;
-	if (action.kind === "remove") {
-		const record = committed ?? before;
-		return record === undefined ? undefined : { ...withoutRevision(record), pending: "remove", pendingWhy: why };
-	}
-	if (committed === undefined) return undefined;
-	return {
-		...withoutRevision(committed),
-		...runningColumns(before === undefined ? undefined : runningOf(before)),
-		runningRequest: before?.runningRequest,
-		copy: before?.copy,
-		...targetColumns(runningOf(committed)),
-		targetCopy: committed.copy,
-		pending: "install",
-		pendingWhy: why,
-	};
-}
-
-/** A record of `source` in `layer` running `staged` (its copy, or its folder), its What's new boundary kept. */
-function installedRecord(
-	source: PluginSourceKey,
-	layer: SourceLayer,
-	staged: Staged,
-	record: SourceRecord | undefined,
-	now: EpochMs,
-): Omit<SourceRecord, "revision"> {
-	return {
-		source,
-		layer,
-		request: staged.request,
-		...runningColumns(staged.artifact),
-		runningRequest: staged.request,
-		copy: staged.copy,
-		...targetColumns(undefined),
-		targetCopy: undefined,
-		pending: "none",
-		pendingWhy: undefined,
-		failedRequest: record?.failedRequest,
-		failedWhy: record?.failedWhy,
-		publishedAt: now,
-		boundary: record?.boundary ?? [],
-	};
-}
-
-/** The app row's artifact columns for `artifact`. */
-function appColumns(artifact: Artifact) {
-	const { kind, ...rest } = artifactColumns(artifact);
-	return { artifactKind: kind, ...rest };
-}
-
-/** When the app first added `source` (now for a new one). */
-function appAddedAt(app: readonly AppSource[], source: PluginSourceKey, now: EpochMs): EpochMs {
-	return app.find((row) => row.source === source)?.addedAt ?? now;
-}
-
-/** Where a staged source's link points: its copy's repository, or its folder. */
-function stagedTarget(copies: string, staged: Staged): string {
-	switch (staged.artifact.kind) {
-		case "dir":
-			return staged.artifact.path;
-		case "npm":
-		case "git":
-			// A fetched artifact is always staged into a copy (`staging.ts` `newCopy`).
-			return copyPackage(copies, staged.copy as string);
-	}
-}
-
-/** `record` without its revision (a publication raises it). */
-function withoutRevision(record: SourceRecord): Omit<SourceRecord, "revision"> {
-	const { revision: _revision, ...rest } = record;
-	return rest;
-}
-
-/** A record as the startup commit leaves it for `change`. */
-function startupRecord(
-	record: SourceRecord,
-	change: Exclude<StartupChange, { kind: "delete" }>,
-): Omit<SourceRecord, "revision"> {
-	const base = withoutRevision(record);
-	switch (change.kind) {
-		case "promote":
-			return {
-				...base,
-				...runningColumns(change.running),
-				runningRequest: record.request,
-				copy: change.copy,
-				...targetColumns(undefined),
-				targetCopy: undefined,
-				pending: "none",
-				pendingWhy: undefined,
-				publishedAt: epochNow(),
-			};
-		case "recover":
-			return { ...base, targetCopy: undefined, pending: "none", pendingWhy: undefined };
-		case "supersede":
-			return { ...base, ...targetColumns(undefined), targetCopy: undefined, pending: "none", pendingWhy: undefined };
-	}
-}
-
-/** `before` with `written` replacing its rows by key, `removed` dropped. */
-function mergeRecords(
-	before: readonly SourceRecord[],
-	written: readonly SourceRecord[],
-	removed: readonly PluginSourceKey[],
-): SourceRecord[] {
-	const byKey = new Map(before.map((record) => [record.source, record]));
-	for (const source of removed) byKey.delete(source);
-	for (const record of written) byKey.set(record.source, record);
-	return [...byKey.values()];
-}
-
-/** The app's rows after `passing` committed. */
-function mergeApp(before: readonly AppSource[], passing: readonly Planned[]): AppSource[] {
-	const byKey = new Map(before.map((row) => [row.source, row]));
-	for (const { app, source } of passing) {
-		if (app.kind === "delete") byKey.delete(source);
-		if (app.kind === "put") byKey.set(source, app.row);
-	}
-	return [...byKey.values()];
-}
-
-/** Whether two attempts were tried with the same inputs. */
-function sameInputs(a: FailedInputs, b: FailedInputs): boolean {
-	return a.request === b.request && a.layer === b.layer && a.generation === b.generation && a.revision === b.revision;
-}
-
-/** The inputs a listed source is tried with now. */
-function viewInputs(view: SourceView): FailedInputs {
-	return {
-		request: view.request,
-		layer: view.layer,
-		generation: view.generation ?? null,
-		revision: view.record?.revision ?? 0,
-	};
-}
-
-/** The inputs a dropped record is tried with now (unlinked by a follow). */
-function droppedInputs(record: SourceRecordBootstrap): FailedInputs {
-	return { request: record.request, layer: record.layer as SourceLayer, generation: null, revision: record.revision };
-}
-
-/** The report of `pi.json` entry `index`, listed as `view`. */
-function entryReport(
-	index: number,
-	view: SourceView,
-	failed: Extract<ListedState, { kind: "failed" }> | undefined,
-): ConfigEntryReport {
-	const at = `/plugins/sources/${index}`;
-	if (view.layer === "admin")
-		return {
-			at,
-			layer: "pi",
-			status: "not-applied",
-			text: `${view.label}: listed by device policy: its entry applies, not this one`,
-		};
-	if (!view.admitted)
-		return { at, layer: "pi", status: "not-applied", text: `${view.label}: not allowed by device policy` };
-	if (view.case === "current") return { at, layer: "pi", status: "applied", text: view.label };
-	if (view.mayRun !== undefined)
-		return { at, layer: "pi", status: "held", text: `${view.label}: the previous copy runs` };
-	return {
-		at,
-		layer: "pi",
-		status: failed === undefined ? "waiting" : "not-applied",
-		text: failed === undefined ? `${view.label}: installing` : failed.why,
-	};
-}
 
 /** The real path of each folder entry of `entries` (a trust boundary: `pi.json`'s), by its written path from `file`. */
 function places(entries: readonly unknown[], file: string): ReadonlyMap<string, string> {
@@ -1786,26 +1085,4 @@ async function linkExists(root: string, name: string): Promise<boolean> {
 /** Whether `path` is a folder there now. */
 async function folderExists(path: string): Promise<boolean> {
 	return (await lstat(path).catch(() => undefined))?.isDirectory() === true;
-}
-
-/**
- * A git source's update: the remote's commit at the recorded ref (exact line), other than the running one; its peer is
- * known only once fetched, at Update. A commit pins.
- */
-async function gitUpdate(
-	running: Extract<Artifact, { kind: "git" }>,
-	context: Context,
-	cwd: string,
-): Promise<UpdateCheck> {
-	const ref =
-		running.ref.kind === "branch"
-			? `refs/heads/${running.ref.name}`
-			: running.ref.kind === "head"
-				? "HEAD"
-				: undefined;
-	if (ref === undefined) return { kind: "current" };
-	const commit = (await lsRemote(running.url, [ref], cwd, context)).get(ref);
-	if (commit === undefined) return { kind: "failed", why: `${running.url} has no ${ref}` };
-	if (commit === running.commit) return { kind: "current" };
-	return { kind: "available", to: { ...running, commit }, blocked: null };
 }
