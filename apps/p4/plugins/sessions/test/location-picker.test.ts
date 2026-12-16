@@ -1,12 +1,12 @@
 // The folder picker (`location-picker.tsx`) and its location page in the command menu (`location-page.tsx`) in a
 // browser on the real server, at the phone's and the desktop's widths (one scheme: the looks assert the same): the
-// start screen's pill reads This device's home ("Home on This device"), a folder by its name ("code on This device"),
+// start screen's pill names just the folder ("Home", "code") while This device is the only machine,
 // its full path its description and, on a desktop, its tooltip; a press opens the command menu on the location page
 // (its one history entry), the field focused, its chips the page's title and the machine: Home with the home's full
 // path, the person's recent folders there and Browse…; words search the machine's folders (Backspace editing the
 // query, the chips kept); a path typed lists its folder's subfolders under "Use", the arrows and Tab going into the
 // highlighted one (its path typed), Enter on "Use ~/code/" picking it and closing the menu (its entry traversed back),
-// the pill then reading "code on This device"; Browse… lists the subfolders of the folder shown; Backspace in the empty
+// the pill then reading "code"; Browse… lists the subfolders of the folder shown; Backspace in the empty
 // field takes the machine's chip away (the machines), then the page (the root page, the field focused again), Escape
 // closing the menu whole; a recent folder picks at a press; on a phone Back closes the menu, the address kept.
 // Screenshots of each state go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -158,7 +158,7 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				const { home } = page.server;
 				await madeAt(page, "code/webshop");
 				const name = `${viewport.phone ? "phone" : "desktop"}-${scheme}`;
-				assert.equal(await textOf(page, PILL), "Home on This device", "the pill reads This device's home");
+				assert.equal(await textOf(page, PILL), "Home", "the pill names only the folder on a one-machine Pi");
 				await browser.screenshot(join(SHOTS, `location-${name}-1-pill.png`));
 				await describedAs(page, home);
 				if (!viewport.phone) await tipShows(page, home);
@@ -198,7 +198,7 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(CLOSED);
 				seen = await moved(page, seen, ["traverseTo"], "a pick closes the menu");
 				// The pick runs once the menu's close landed, and places the folder first: the pill reads it after.
-				await is(page, PILL_TEXT, "code on This device");
+				await is(page, PILL_TEXT, "code");
 				await browser.screenshot(join(SHOTS, `location-${name}-5-picked.png`));
 				// Browse… lists the subfolders of the folder shown; Backspace then takes the chips away, one by one.
 				await browser.click(PILL);
@@ -223,7 +223,7 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await browser.settled('[data-command-row="~/code/webshop"]');
 				await browser.click('[data-command-row="~/code/webshop"]');
 				await browser.wait(CLOSED);
-				await is(page, PILL_TEXT, "webshop on This device");
+				await is(page, PILL_TEXT, "webshop");
 				await describedAs(page, join(home, "code", "webshop"));
 				if (!viewport.phone) await tipShows(page, join(home, "code", "webshop"));
 			});
