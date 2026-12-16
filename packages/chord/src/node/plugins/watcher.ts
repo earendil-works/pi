@@ -19,6 +19,7 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "../../context/index.ts";
+import { isPluginName } from "../../host/staging.ts";
 import type { JsonValue } from "../../json.ts";
 import { type Batch, Source } from "../../state/internal.ts";
 import type { ContentReads } from "../files/content-reads.ts";
@@ -101,6 +102,10 @@ export class PluginWatcher extends Source {
 	readonly #options: WatcherOptions;
 	/** The roots' real paths. */
 	readonly #roots: readonly string[];
+	/** Discovery looks throughout a root and its linked repositories, or just in the folders `only` names. */
+	readonly #discoveryTrees = new Set<string>();
+	/** Entries on the way to a selected folder, including the repository's manifest. */
+	readonly #ways = new Set<string>();
 	/** The real paths of the roots marked `installed`: their plugins are never watched or compared. */
 	readonly #installedRoots: ReadonlySet<string>;
 	readonly #files: FileWatcher;
@@ -157,6 +162,11 @@ export class PluginWatcher extends Source {
 		this.#options = options;
 		const paths = options.roots.map((root) => real(typeof root === "string" ? root : root.path));
 		this.#roots = paths;
+		for (const [index, root] of options.roots.entries()) {
+			const path = paths[index]!;
+			if (typeof root === "string" || root.only === undefined) this.#discoveryTrees.add(path);
+			else this.#select(path, root.only);
+		}
 		this.#installedRoots = new Set(paths.filter((_, index) => installedRoot(options.roots[index]!)));
 		this.#files = new FileWatcher({
 			changed: (changes) => this.#changedOnDisk(changes),
@@ -646,19 +656,32 @@ export class PluginWatcher extends Source {
 		this.#files.skip(tests);
 	}
 
+	/** Where discovery looks in `root` with `only`, even before a named plugin exists. */
+	#select(root: string, only: readonly string[]): void {
+		for (const name of only) {
+			// Discovery reports invalid names. Never take one (`..`) for a path.
+			if (!isPluginName(name)) continue;
+			const folder = join(root, name);
+			this.#discoveryTrees.add(folder);
+			for (let at = dirname(folder); ; at = dirname(at)) {
+				this.#ways.add(at);
+				this.#ways.add(join(at, "package.json"));
+				if (at === root || at === dirname(at)) break;
+			}
+		}
+	}
+
 	/** Watches the repositories of `plugins` linked from outside the roots as trees (a link is not followed). */
 	#watchLinked(plugins: readonly Plugin[]): void {
-		const linked = new Set(
-			plugins
-				.filter(
-					({ repo, root, layout }) =>
-						layout === "directory" &&
-						!ignored(repo) &&
-						!this.#installedRoots.has(root) &&
-						!this.#roots.some((each) => each === repo || inside(each, repo)),
-				)
-				.map(({ repo }) => repo),
-		);
+		const linked = new Set<string>();
+		for (const repo of this.#linked) this.#discoveryTrees.delete(repo);
+		for (const { repo, root, layout } of plugins) {
+			if (layout !== "directory" || ignored(repo) || this.#installedRoots.has(root)) continue;
+			if (this.#roots.some((each) => each === repo || inside(each, repo))) continue;
+			linked.add(repo);
+			// With `only`, just the linked repository's discovered plugins ask for discovery.
+			if (this.#discoveryTrees.has(root)) this.#discoveryTrees.add(repo);
+		}
 		for (const repo of linked) if (!this.#linked.has(repo)) this.#files.watchTree(repo);
 		for (const repo of this.#linked) if (!linked.has(repo)) this.#files.unwatchTree(repo);
 		this.#linked = linked;
@@ -677,12 +700,14 @@ export class PluginWatcher extends Source {
 	/**
 	 * Whether an entry that came or went at `path` asks for discovery: anything under a root or a linked repository
 	 * outside every plugin (a folder, a repository's files, a single-file plugin's file appearing), a plugin's folder or
-	 * its `src/` itself, a facet file at its top or in its `src/`, or a single-file plugin's file.
+	 * its `src/` itself, a facet file at its top or in its `src/`, or a single-file plugin's file. With `only`, outside
+	 * discovered plugins just the selected folders and the way to them. Copies still compare through the records.
 	 */
 	#asksDiscovery(path: string): boolean {
 		const looked = [...this.#roots, ...this.#linked];
 		if (!looked.some((dir) => dir === path || inside(dir, path))) return false;
 		if (this.#byFile.has(path)) return true;
+		let lookedOutside = this.#ways.has(path);
 		for (let at = path; ; at = dirname(at)) {
 			const plugin = this.#byDirectory.get(at);
 			if (plugin !== undefined) {
@@ -691,7 +716,8 @@ export class PluginWatcher extends Source {
 				const top = dirname(path) === plugin.dir || dirname(path) === source;
 				return top && this.#isFacetFile(basename(path));
 			}
-			if (at === dirname(at)) return true;
+			if (this.#discoveryTrees.has(at)) lookedOutside = true;
+			if (at === dirname(at)) return lookedOutside;
 		}
 	}
 

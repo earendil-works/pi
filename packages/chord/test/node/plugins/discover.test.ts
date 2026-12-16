@@ -163,6 +163,62 @@ describe("discovery: a repository of one plugin", () => {
 });
 
 describe("discovery: roots", () => {
+	it("only selects plugin folders by name, keeping the root and ignoring even broken folders outside the selection", async () => {
+		const root = await realpath(await tempRoot());
+		await writeFiles(root, {
+			"package.json": JSON.stringify({ chord: { plugins: ["*"] } }),
+			"notes/server.ts": "",
+			"broken/server.ts": "",
+			"broken/server.js": "",
+			"empty/README.md": "",
+		});
+		const all = await discoverPlugins([{ path: root, required: true }], { kinds: KINDS }, context);
+		expect(all.problems).toHaveLength(2);
+		const select = (only: string[]) =>
+			discoverPlugins([{ path: root, required: true, only }], { kinds: KINDS }, context);
+		expect(await select(["notes"])).toEqual({ plugins: all.plugins, problems: [] });
+		expect(await select([])).toEqual({ plugins: [], problems: [] });
+		expect((await select(["empty"])).problems).toEqual([
+			{ path: join(root, "empty"), root, required: true, error: "listed in chord.plugins, has no facet file" },
+		]);
+	});
+
+	it("only reports a missing folder or a single-file name and selects before the first root wins", async () => {
+		const root = await realpath(await tempRoot());
+		const other = await realpath(await tempRoot());
+		await writeFiles(root, {
+			"@a/suite/package.json": JSON.stringify({ chord: { plugins: ["*"] } }),
+			"@a/suite/polls/worker.ts": "",
+			"@a/suite/stats/worker.ts": "",
+			"broken/package.json": "{",
+			"notes/worker.ts": "",
+			"same/worker.ts": "",
+			"hello.worker.ts": "",
+		});
+		await writeFiles(other, { "notes/worker.ts": "", "same/worker.ts": "" });
+		const only = ["@a/suite/polls", "same", "missing", "hello"];
+		const { plugins, problems } = await discoverPlugins(
+			[{ path: root, only, required: true }, other],
+			{ kinds: KINDS },
+			context,
+		);
+		expect(plugins.map(({ name, root }) => [name, root])).toEqual([
+			["@a/suite/polls", root],
+			["notes", other],
+			["same", root],
+		]);
+		expect(problems).toEqual([
+			{ path: root, root, required: true, error: 'only: "missing" is not a plugin folder of this root' },
+			{ path: root, root, required: true, error: 'only: "hello" is not a plugin folder of this root' },
+			{
+				path: join(other, "same"),
+				root: other,
+				required: false,
+				error: `plugin "same" is in ${join(root, "same")} already`,
+			},
+		]);
+	});
+
 	it("marks the plugins of a required root and records each plugin's root", async () => {
 		const app = await tempRoot();
 		const user = await tempRoot();

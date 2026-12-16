@@ -8,12 +8,12 @@
 // `package.json` too) and cleared by a discovery after it; base code through the marks and `changedBase`; an installed
 // root never watched; the marks published once per change; the close; and what a build keeps until it runs.
 
-import { chmod, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, readFile, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import type { BuiltFacet } from "../../../src/node/plugins/build.ts";
+import { type BuiltFacet, buildFacet } from "../../../src/node/plugins/build.ts";
 import { discoverPlugins, type Plugin, type PluginRoot } from "../../../src/node/plugins/discover.ts";
 import { type PluginsState, PluginWatcher } from "../../../src/node/plugins/watcher.ts";
 import { Batch } from "../../../src/state/internal.ts";
@@ -341,6 +341,73 @@ describe("the latched marks", () => {
 });
 
 describe("the plugin set", () => {
+	it("only ignores other folders for discovery but tracks a contract copied from one by API or relative path", async () => {
+		const root = await realpath(await tempRoot());
+		await writeFiles(root, {
+			"package.json": JSON.stringify({ chord: { plugins: ["*"] }, exports: { "./v1/*": "./*/contract.ts" } }),
+			"reader/worker.ts": 'import "@acme/app/v1/notes"; import "../notes/helper.ts";',
+			"notes/worker.ts": "",
+			"notes/contract.ts": "export const value = 1;",
+			"notes/helper.ts": "",
+			"unused/worker.ts": "",
+		});
+		const { watcher, discover, marks } = watcherOf([{ path: root, only: ["reader"] }]);
+		try {
+			const { plugins } = await discover();
+			const reader = plugins[0]!;
+			const start = await watcher.building(reader, context);
+			const api = { name: "@acme/app", versions: ["v1"], files: { dir: root, modules: [] } };
+			const built = await buildFacet(
+				reader,
+				"worker",
+				{ api, plugins, platform: "node", hostPackages: [] },
+				context,
+			);
+			const contract = join(root, "notes", "contract.ts");
+			expect(built).toMatchObject({ kind: "script", copied: [contract, join(root, "notes", "helper.ts")] });
+			await watcher.built(reader, built, start, context);
+			watcher.firstSet("worker", [{ plugin: reader, built }]);
+			await writeFiles(root, { "unused/worker.ts": "edited", "unused/server.ts": "", "new/worker.ts": "" });
+			expect(await marks()).toEqual({ dirty: [], install: [], set: false, base: [] });
+			await rm(join(root, "unused"), { recursive: true });
+			expect(await marks()).toMatchObject({ dirty: [], set: false });
+			await writeFile(contract, "export const value = 2;");
+			expect(await marks()).toMatchObject({ dirty: ["reader"], set: false });
+			await writeFile(contract, "export const value = 1;");
+			expect((await marks()).dirty).toEqual([]);
+			await writeFiles(root, { "notes/server.ts": "" });
+			expect(await marks()).toMatchObject({ dirty: ["reader"], set: false });
+			await writeFiles(root, { "reader/server.ts": "" });
+			expect((await marks()).set).toBe(true);
+		} finally {
+			watcher.close();
+		}
+	});
+
+	it("only follows a selected folder through a linked repository without asking for its siblings", async () => {
+		const root = await realpath(await tempRoot());
+		const suite = await realpath(await tempRoot());
+		await writeFiles(suite, {
+			"package.json": JSON.stringify({ chord: { plugins: ["*"] } }),
+			"polls/worker.ts": "",
+			"stats/worker.ts": "",
+		});
+		const { watcher, discover, marks } = watcherOf([{ path: root, only: ["suite/polls"] }]);
+		try {
+			await discover();
+			await symlink(suite, join(root, "suite"), "dir");
+			expect((await marks()).set).toBe(true);
+			expect((await discover()).plugins.map(({ name }) => name)).toEqual(["suite/polls"]);
+			await watcher.treesScanned(context);
+			await writeFiles(suite, { "stats/server.ts": "" });
+			expect((await marks()).set).toBe(false);
+			await writeFiles(suite, { "polls/server.ts": "" });
+			expect((await marks()).set).toBe(true);
+		} finally {
+			watcher.close();
+		}
+	});
+
 	it("raises set for an entry where discovery looks and a changed package.json; a discovery after it clears it", async () => {
 		const root = await realpath(await tempRoot());
 		await writeFiles(root, {

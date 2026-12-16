@@ -23,7 +23,15 @@ import { contentHash } from "./base-inputs.ts";
  * is fatal) and `installed` (shipped with the app, which changes it only by an upgrade that restarts: listed once by
  * the plugins component, never watched, never read at an apply; D26, D210). Chord infers neither from the path.
  */
-export type PluginRoot = string | { readonly path: string; readonly required?: boolean; readonly installed?: boolean };
+export type PluginRoot =
+	| string
+	| {
+			readonly path: string;
+			readonly required?: boolean;
+			readonly installed?: boolean;
+			/** Discover just these plugin folders by name (`notes`, `suite/polls`); a missing one is a problem. */
+			readonly only?: readonly string[];
+	  };
 
 /** Whether `root` is marked `installed`. */
 export function installedRoot(root: PluginRoot): boolean {
@@ -90,7 +98,8 @@ const NODE_IO = discoveryIo((call) => call());
  * no plugin found, an invalid `package.json` or `chord.plugins`, a listed folder without a facet file, a folder whose
  * path is no plugin name, two files of one facet kind, a name an earlier root has already, a plugin inside or around an
  * earlier one's directory (or files); a single-file plugin named like a plugin of its root loses to it; a required
- * root that does not exist. A missing root that is not required is empty. Plugins sorted by name. Rejects with Node's
+ * root that does not exist. With `only`, just the named folders (no single-file plugins), a name that is no plugin
+ * folder reported. A missing root that is not required is empty. Plugins sorted by name. Rejects with Node's
  * error when a call found no descriptor (EMFILE, ENFILE): what it could not read is no answer.
  */
 export async function discoverPlugins(
@@ -160,9 +169,10 @@ export async function listPluginRoot(
 	io: DiscoveryIo,
 	context: Context,
 ): Promise<RootListing> {
-	const { path, required } = typeof root === "string" ? { path: root, required: false } : root;
+	const { path, required = false, only } = typeof root === "string" ? { path: root } : root;
 	try {
-		return { kind: "listed", discovery: await listRoot(path, required === true, options.kinds, io, context) };
+		const discovery = await listRoot(path, required, only, options.kinds, io, context);
+		return { kind: "listed", discovery };
 	} catch (error) {
 		if (!(error instanceof UnknownRead)) throw error;
 		return { kind: "unknown", path: error.path, error: error.cause };
@@ -266,32 +276,37 @@ export const SOURCE_FOLDER = "src";
 async function listRoot(
 	path: string,
 	required: boolean,
+	only: readonly string[] | undefined,
 	kinds: readonly string[],
 	io: DiscoveryIo,
 	context: Context,
 ): Promise<Discovery> {
 	const entries = await entriesOf(path, io);
-	if (entries === undefined) {
-		if (!required) return { plugins: [], problems: [] };
+	if (entries === undefined && required) {
 		return { plugins: [], problems: [{ path, error: "the required root does not exist", root: path, required }] };
 	}
-	const root = await io.realpath(path);
+	const root = entries === undefined ? path : await io.realpath(path);
 	const at = { root, required, kinds };
 	const manifests = new Manifests(io);
-	const own = listingOf(await manifests.of(root));
+	const own = entries === undefined ? undefined : listingOf(await manifests.of(root));
 	// A root's package.json that can't be read says nothing of its folders: none is taken under another rule.
-	if (own.kind === "invalid") return { plugins: [], problems: [{ path: root, error: own.error, root, required }] };
-	if (own.kind === "listed") {
-		const found = await manifestPlugins(root, "", own.listed, at, manifests);
-		return { plugins: pluginsOf(found), problems: problemsOf(found, at) };
+	if (own?.kind === "invalid") return { plugins: [], problems: [{ path: root, error: own.error, root, required }] };
+	// Each selected folder the listing accounts for (a plugin or its problem) leaves this set.
+	const missing = only === undefined ? undefined : new Set(only);
+	const found =
+		own?.kind === "listed"
+			? await manifestPlugins(root, "", own.listed, at, manifests, missing)
+			: await repositoryPlugins(entries?.dirs ?? [], at, manifests, context, missing);
+	const plugins = pluginsOf(found);
+	const problems = problemsOf(found, at);
+	if (missing !== undefined) {
+		for (const name of missing) {
+			const error = `only: "${name}" is not a plugin folder of this root`;
+			problems.push({ path: root, root, required, error });
+		}
+		return { plugins, problems };
 	}
-	const plugins: Plugin[] = [];
-	const problems: DiscoveryProblem[] = [];
-	for (const repository of await repositoriesOf(entries.dirs, io, context)) {
-		const found = await repositoryAt(repository.real, repository.name, at, manifests);
-		plugins.push(...pluginsOf(found));
-		problems.push(...problemsOf(found, at));
-	}
+	if (entries === undefined || own?.kind === "listed") return { plugins, problems };
 	const files = singleFilePlugins(entries.files, at);
 	problems.push(...files.problems);
 	for (const plugin of files.plugins) {
@@ -303,6 +318,26 @@ async function listRoot(
 		}
 	}
 	return { plugins, problems };
+}
+
+/** The plugins of a root of repositories, visiting just the repositories of selected folders with `only`. */
+async function repositoryPlugins(
+	dirs: readonly ListedDir[],
+	at: RootContext,
+	manifests: Manifests,
+	context: Context,
+	missing?: Set<string>,
+): Promise<Found[]> {
+	const selected =
+		missing === undefined
+			? undefined
+			: new Set([...missing].map((name) => name.split("/", name.startsWith("@") ? 2 : 1).join("/")));
+	const found: Found[] = [];
+	for (const { real, name } of await repositoriesOf(dirs, manifests.io, context)) {
+		if (selected !== undefined && !selected.has(name)) continue;
+		found.push(...(await repositoryAt(real, name, at, manifests, missing)));
+	}
+	return found;
 }
 
 /**
@@ -516,10 +551,17 @@ function listingOf(manifest: Manifest): PluginListing {
  * The plugins of the repository in `dir` (a real path), named `name` in its root: its `chord.plugins` folders; without
  * a list itself, its facet files at its top or in `src/`; else a problem.
  */
-async function repositoryAt(dir: string, name: string, at: RootContext, manifests: Manifests): Promise<Found[]> {
+async function repositoryAt(
+	dir: string,
+	name: string,
+	at: RootContext,
+	manifests: Manifests,
+	missing?: Set<string>,
+): Promise<Found[]> {
 	const own = listingOf(await manifests.of(dir));
 	if (own.kind === "invalid") return [{ kind: "problem", path: dir, error: own.error }];
-	if (own.kind === "listed") return manifestPlugins(dir, name, own.listed, at, manifests);
+	if (own.kind === "listed") return manifestPlugins(dir, name, own.listed, at, manifests, missing);
+	if (missing !== undefined && !missing.delete(name)) return [];
 	const top = await facetsIn(dir, at.kinds, manifests.io);
 	const facets = top.kind === "none" ? await facetsIn(join(dir, SOURCE_FOLDER), at.kinds, manifests.io) : top;
 	if (facets.kind === "none") {
@@ -566,6 +608,7 @@ async function manifestPlugins(
 	listed: unknown,
 	at: RootContext,
 	manifests: Manifests,
+	missing?: Set<string>,
 ): Promise<Found[]> {
 	const io = manifests.io;
 	const problem = (error: string): Found[] => [
@@ -584,6 +627,12 @@ async function manifestPlugins(
 			const rest = relative(dir, folder);
 			if (!excludes.some((exclude) => matchesGlob(posix(rest) || ".", exclude))) folders.add(folder);
 		}
+	}
+	const nameOf = (folder: string) => [name, posix(relative(dir, folder))].filter((part) => part !== "").join("/");
+	// Select by the listed path (not a link's target), before even a broken folder can give a problem.
+	if (missing !== undefined) {
+		for (const folder of folders) if (!missing.delete(nameOf(folder))) folders.delete(folder);
+		if (folders.size === 0) return [];
 	}
 	// One plugin inside another's directory would make the outer one's imports of it its own files, not copies.
 	const sorted = [...folders].sort();
@@ -612,9 +661,7 @@ async function manifestPlugins(
 			found.push({ kind: "problem", path: real, error: "listed in chord.plugins, has no facet file" });
 			continue;
 		}
-		const inner = posix(relative(dir, folder));
-		const named = [name, inner].filter((part) => part !== "").join("/");
-		found.push(await pluginAt(real, named, facets, dir, at, manifests));
+		found.push(await pluginAt(real, nameOf(folder), facets, dir, at, manifests));
 	}
 	return found;
 }

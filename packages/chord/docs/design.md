@@ -3989,6 +3989,13 @@ Order: the server, then every running worker by the same rules, then the clients
   it was written against (decision "Contracts come from where the plugin's code came from"): plugins of one root import
   each other's files by relative path (copied into the importer's script); others take contracts as an npm dependency at
   a fixed version (built in slice 12, which removed slice 10's imports by plugin name).
+- **Selecting plugin folders:** `{ path, only: ["notes", "suite/polls"] }` discovers just those folders, by exact
+  plugin name in that root. Without `only` discovery takes everything as above; `only: []` takes nothing. A name
+  that isn't a plugin folder (a single-file plugin too) is a discovery problem. Other folders give neither a plugin
+  nor a problem, even in a required root. The first root still wins among selected plugins. Selection changes neither
+  the root nor what its plugins may import. The watcher still scans the tree, but entries in excluded folders don't
+  raise `set` or mark a plugin just for being there. A file copied from one by a running facet (by relative path or
+  through the app's API) still counts: an edit of it or a change to its directory's listing dirties its readers.
 - **Loader D:** one esbuild script per facet (its own files, copied files of other plugins, its npm `dependencies`
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet
   kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with
@@ -4083,7 +4090,8 @@ Order: the server, then every running worker by the same rules, then the clients
     read keeps them until the next discovery); links are followed component by component, a linked directory's too. An
     install counts what its discovery read as installed at once, whatever its caller does next, then verifies: an edit
     made while it ran asks again. **`set`** (discover again) is latched: raised when an entry comes or goes where
-    discovery looks (anything under a root or a repository linked into one from outside it, outside every plugin; a
+    discovery looks (outside every plugin: anything under a root or a repository linked into one from outside it,
+    limited with `only` to the selected folders and the entries and manifests on the way to them; a
     plugin's folder or its `src/`, a facet file at its top or in its `src/`, a single-file plugin's file) or a
     `package.json` a plugin installs from, or its repository's, holds other bytes through its links (each of a group
     edited together; an edit of the file it links to, or a link switched to other bytes); cleared by a discovery that
