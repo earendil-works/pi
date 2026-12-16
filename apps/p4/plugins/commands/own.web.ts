@@ -20,9 +20,9 @@ export type MenuInputValue = {
 	readonly showChip: (place: number, label: string, remove: () => void) => () => void;
 };
 
-/** The command menu's field for the page it shows: one context per page; outside the menu it changes nothing. */
-export const MenuInput = namedContext<MenuInputValue>(commandsPlugin.id("menu-input"), {
-	setQuery: () => {},
-	chipPlace: () => 0,
-	showChip: () => () => {},
-});
+/**
+ * The command menu's field for the page it shows: one context per page; `undefined` outside the menu (a named
+ * context's fallback is data: the page keeps the first ask's for its life, so functions there would keep this plugin's
+ * generation after every apply).
+ */
+export const MenuInput = namedContext<MenuInputValue | undefined>(commandsPlugin.id("menu-input"), undefined);
