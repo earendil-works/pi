@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.subagents",
 	locale: "de",
 	messages: {
-		plugin: "Subagenten",
 		kindTitle: "Subagenten",
 		hiddenLine:
 			"Hier deaktiviert: Agenten hier und darunter starten keine Subagenten (schon gesendete Nachrichten kommen an).",

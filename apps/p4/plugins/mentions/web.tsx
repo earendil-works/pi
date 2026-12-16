@@ -5,7 +5,6 @@
 // decide).
 
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
-import { ForumIcon, pluginTitle } from "@earendil-works/p4/v1/web";
 import { composerPart } from "@earendil-works/p4/v1/web/transcript";
 import { type MentionTypeEntry, MentionTypes } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -14,7 +13,6 @@ import { mentionsPlugin } from "./plugin.ts";
 import { workspaceMentionPage } from "./workspace-web.ts";
 
 export default defineFacet((host, self) => {
-	pluginTitle(self, { plugin: mentionsPlugin.name, title: messages.message("plugin"), icon: ForumIcon });
 	host.serve(MentionTypes, {
 		compose: (table, { report }) => collectedByKey<MentionTypeEntry>(table, (entry) => entry.type.name, report),
 	});

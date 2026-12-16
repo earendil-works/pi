@@ -10,7 +10,6 @@ export const catalog = {
 	namespace: "pi.chrome",
 	locale: "de",
 	messages: {
-		plugin: "Seitenrahmen",
 		home: "Startseite",
 		apps: "Apps",
 		launch: "Starten",

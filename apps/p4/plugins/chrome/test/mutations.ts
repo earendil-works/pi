@@ -1729,12 +1729,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "data-things-rename-start",
 	},
 	{
-		rule: "the Plugins page finds a plugin's title by its folder (page audit M3)",
+		rule: "the Plugins page translates only a plugin holding its name: a refused copy reads its own English",
 		file: "plugins/chrome/plugins-page.tsx",
-		find: "titles?.byPath.get(row.plugin)",
-		replace: "titles?.byName.get(row.plugin as never)",
+		find: "holdsName ? words(manifest).title : manifest.title",
+		replace: "words(manifest).title",
 		tests: ["plugins/chrome/test/plugins-page.test.tsx"],
-		fails: "team/notes titled by its pluginTitle",
+		fails: "polls titled Polls copy",
 	},
 ];
 

@@ -12,7 +12,6 @@ const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 /** The backup plugin's messages, by key. */
 export const messages = backupPlugin.messages({
 	en: {
-		plugin: "Backup",
 		kindTitle: "Backup",
 		tickManage: "Manage",
 		enabled: "Back up this Pi",

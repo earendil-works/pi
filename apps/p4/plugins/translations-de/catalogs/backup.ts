@@ -13,7 +13,6 @@ export const catalog = {
 	namespace: "pi.backup",
 	locale: "de",
 	messages: {
-		plugin: "Sicherung",
 		kindTitle: "Sicherung",
 		tickManage: "Verwalten",
 		enabled: "Dieses Pi sichern",

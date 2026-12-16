@@ -9,16 +9,17 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { type Command, command, pluginTitle, ShapesIcon, useCommand, useRegistry } from "@earendil-works/p4/v1/web";
+import { type Command, command, useCommand, useRegistry } from "@earendil-works/p4/v1/web";
 import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { openMenu, piKeysStandIn } from "../../../test/command-menu-rows.ts";
 import { onPlatform } from "../../../test/platform.ts";
+import { infoOf, pluginInfoStandIn } from "../../../test/plugin-info-stand-in.ts";
 import commandsWeb from "../web.tsx";
 
 /** The test plugin's maker and its texts. */
 const tools = plugin("acme.tools");
-const toolMessages = tools.messages({ en: { plugin: "Acme tools", terminal: "New terminal" } });
+const toolMessages = tools.messages({ en: { terminal: "New terminal" } });
 
 const NewTerminal: Command = {
 	id: tools.id("terminal"),
@@ -29,7 +30,6 @@ const NewTerminal: Command = {
 /** The test plugin: its command, handled on every page (`Handler`), and its title. */
 const toolsWeb = defineFacet((_host, self) => {
 	command(self, NewTerminal);
-	pluginTitle(self, { plugin: tools.name, title: toolMessages.message("plugin"), icon: ShapesIcon });
 	self.contribute(Translations, toolMessages.translations);
 });
 
@@ -61,7 +61,7 @@ async function opened(address: string): Promise<PageStandIns> {
 		{
 			as: { person: ids.person("anna"), name: "Anna" },
 			tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Pi" },
-			serve: [piKeysStandIn()],
+			serve: [piKeysStandIn(), pluginInfoStandIn([infoOf(tools.name, "Acme tools")])],
 			builtIns: ["chrome", "things", "layout", "preferences"],
 			facets: [
 				{ name: "commands", facet: commandsWeb },

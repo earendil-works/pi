@@ -7,15 +7,7 @@
 // in the person's settings, Keyboard shortcuts (`keys-section.tsx`); and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import {
-	Components,
-	command,
-	componentOf,
-	KeyboardIcon,
-	pageHold,
-	pluginTitle,
-	SearchIcon,
-} from "@earendil-works/p4/v1/web";
+import { Components, command, componentOf, KeyboardIcon, pageHold } from "@earendil-works/p4/v1/web";
 import { CommandMenu } from "@earendil-works/p4/v1/web/kit";
 import { preferenceSection } from "@earendil-works/p4/v1/web/preferences";
 import {
@@ -35,10 +27,8 @@ import { menuChannel } from "./menu-channel.ts";
 import { MenuHold } from "./menu-hold.tsx";
 import { CommandGroupPart, CommandItemPart } from "./menu-parts.tsx";
 import { messages } from "./messages.ts";
-import { commandsPlugin } from "./plugin.ts";
 
 export default defineFacet((host, self) => {
-	pluginTitle(self, { plugin: commandsPlugin.name, title: messages.message("plugin"), icon: SearchIcon });
 	command(self, OpenMenu);
 	command(self, LogKeys);
 	contributeKeyRules(host);

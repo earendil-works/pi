@@ -5,7 +5,6 @@ import { htmlWidgetsPlugin } from "./plugin.ts";
 /** The HTML widgets plugin's texts, by key. */
 export const messages = htmlWidgetsPlugin.messages({
 	en: {
-		plugin: "HTML widgets",
 		kindTitle: "Widget",
 		view: "Widget",
 		tickRead: "Read",

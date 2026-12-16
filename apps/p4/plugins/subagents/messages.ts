@@ -5,7 +5,6 @@ import { subagentsPlugin } from "./plugin.ts";
 /** The subagents plugin's texts, by key. */
 export const messages = subagentsPlugin.messages({
 	en: {
-		plugin: "Subagents",
 		kindTitle: "Subagents",
 		// What hiding the subagent tools from above means at a place (`thingPage`'s `hiddenLine`).
 		hiddenLine: "Disabled here: agents here and below start no subagents (messages already sent still arrive).",

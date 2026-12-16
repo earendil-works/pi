@@ -5,7 +5,6 @@ import { commandsPlugin } from "./plugin.ts";
 /** The commands plugin's texts, by key. */
 export const messages = commandsPlugin.messages({
 	en: {
-		plugin: "Commands",
 		// The command menu (`menu.tsx`, `menu-parts.tsx`, `go-to.tsx`, `menu-button.tsx`).
 		open: "Command menu",
 		logKeys: "Log key presses",

@@ -24,18 +24,19 @@ import {
 import { MyPreferences } from "@earendil-works/p4/v1/preferences";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/p4/v1/testing/page";
-import { type Command, command, pluginTitle, ShapesIcon, useCommand } from "@earendil-works/p4/v1/web";
+import { type Command, command, useCommand } from "@earendil-works/p4/v1/web";
 import { KeyRules } from "@earendil-works/p4/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { onPlatform } from "../../../test/platform.ts";
+import { infoOf, pluginInfoStandIn } from "../../../test/plugin-info-stand-in.ts";
 import { KeysEditor } from "../keys-editor.tsx";
 import { Keys, type KeysLayerStatus, PiKeysFile, type StoredChanges } from "../own.ts";
 
 /** The test plugin's maker and its texts. */
 const tools = plugin("acme.tools");
 const toolMessages = tools.messages({
-	en: { plugin: "Acme tools", terminal: "New terminal", clear: "Clear screen", find: "Find", save: "Save all" },
+	en: { terminal: "New terminal", clear: "Clear screen", find: "Find", save: "Save all" },
 });
 
 const NewTerminal: Command = {
@@ -54,7 +55,6 @@ const ran: string[] = [];
 /** The test plugin: its commands, its title, the Pi's file giving Find Ctrl+F and the device policy's Save all Ctrl+S. */
 const toolsWeb = defineFacet((_host, self: FacetSelf) => {
 	for (const each of [NewTerminal, Clear, Find, Save]) command(self, each);
-	pluginTitle(self, { plugin: tools.name, title: toolMessages.message("plugin"), icon: ShapesIcon });
 	self.contribute(KeyRules, {
 		admin: new Map([[Save.id, { add: ["mod+s"] }]]),
 		pi: new Map([[Find.id, { add: ["mod+f"] }]]),
@@ -120,7 +120,8 @@ async function opened(
 ): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
-			serve,
+			// The tools plugin titled by its manifest, as everyone sees it.
+			serve: [pluginInfoStandIn([infoOf(tools.name, "Acme tools")]), ...serve],
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			builtIns: ["things", "preferences"],
 			facets: [{ name: "acme-tools", facet: toolsWeb }],

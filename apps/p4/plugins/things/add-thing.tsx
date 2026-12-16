@@ -4,7 +4,7 @@
 // the person was; a make answered after Back opens nothing.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { type KindName, NAME_MAX, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type KindName, NAME_MAX, type PluginName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Action,
 	ArrowBackIcon,
@@ -31,11 +31,11 @@ import {
 	KindMake,
 	type ListKind,
 	type MakeElsewhereEntry,
-	PluginTitles,
 	recommendedAt,
 	ThingPages,
 	useDialog,
 	useDrawingApp,
+	usePluginInfo,
 	WorkspacePages,
 } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -266,8 +266,8 @@ function Choices({
 	const text = useMessageText();
 	const recommended = useRecommended(workspace, kind);
 	const folded = useFolded(workspace, kind, offers);
-	// Read once for the list, not per row: each registry read is a subscription of its own.
-	const titles = useRegistry(PluginTitles);
+	// Held once for the list, not per row: the plugins the offers come from.
+	const plugins = usePluginInfo(usePluginsOf(offers));
 	const icon = useKindIcon();
 	const headings = useRegistry(InterfaceHeadings);
 	const interfaces = useKindsData(["interfaces"])?.interfaces;
@@ -285,7 +285,7 @@ function Choices({
 	const shown = offersOf(offers ?? [], recommended ?? [], foldedHere, query, kind === undefined ? titleOf : undefined);
 	// `marked`: a folded kind a search shows in Things.
 	const row = (offer: Offer, marked: boolean) => {
-		const plugin = titles?.byName.get(offer.plugin)?.title;
+		const plugin = plugins?.get(offer.plugin)?.title;
 		return (
 			<OfferRow
 				Icon={icon(offer.kind)}
@@ -293,7 +293,7 @@ function Choices({
 				marked={marked}
 				offer={offer}
 				onChoose={onChoose}
-				plugin={plugin === undefined ? undefined : text(plugin)}
+				plugin={plugin}
 			/>
 		);
 	};
@@ -417,8 +417,7 @@ function GroupStep({
 	readonly onChoose: (offer: Offer) => void;
 }) {
 	const { t } = useMessages(page);
-	const text = useMessageText();
-	const titles = useRegistry(PluginTitles);
+	const plugins = usePluginInfo(usePluginsOf(offers));
 	const icon = useKindIcon();
 	const recommended = useRecommended(workspace, kind);
 	const kinds = useMemo(
@@ -435,7 +434,7 @@ function GroupStep({
 			<Heading level={4}>{group.title}</Heading>
 			<RowList>
 				{kinds.map((offer) => {
-					const plugin = titles?.byName.get(offer.plugin)?.title;
+					const plugin = plugins?.get(offer.plugin)?.title;
 					return (
 						<OfferRow
 							Icon={icon(offer.kind)}
@@ -443,7 +442,7 @@ function GroupStep({
 							marked={false}
 							offer={offer}
 							onChoose={onChoose}
-							plugin={plugin === undefined ? undefined : text(plugin)}
+							plugin={plugin}
 						/>
 					);
 				})}
@@ -714,3 +713,8 @@ const INFO_MAKES = ["info", "makes"] as const;
 
 /** The sheet's own hold of the workspace reads nothing: Make is a grant, in `held.can`. */
 const NO_READ = [] as const;
+
+/** The plugins `offers` come from, each once: one array while the offers stay. */
+function usePluginsOf(offers: readonly Offer[] | undefined): readonly PluginName[] {
+	return useMemo(() => [...new Set((offers ?? []).map((offer) => offer.plugin))], [offers]);
+}

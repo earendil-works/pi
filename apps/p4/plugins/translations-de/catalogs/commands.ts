@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.commands",
 	locale: "de",
 	messages: {
-		plugin: "Befehle",
 		open: "Befehlsmenü",
 		logKeys: "Tastendrücke protokollieren",
 		search: "Befehle und Orte suchen",

@@ -37,7 +37,7 @@ export type CommandListProps = {
 
 /** The desktop's commands: each group a grid under its heading, a command a row (see the file's head). */
 export function CommandGrid({ groups, ...shared }: CommandListProps) {
-	return groups.map((group) => <GridGroup group={group} key={group.heading} {...shared} />);
+	return groups.map((group) => <GridGroup group={group} key={group.key} {...shared} />);
 }
 
 /** A group of the desktop's commands: its heading, its commands' rows. */
@@ -117,7 +117,7 @@ export function CommandList({ groups, apple, owner, titleOf, write }: CommandLis
 	return (
 		<>
 			{groups.map((group) => (
-				<section className={styles.group} data-keys-group={group.heading} key={group.heading}>
+				<section className={styles.group} data-keys-group={group.heading} key={group.key}>
 					<RowHeading>{group.heading}</RowHeading>
 					<RowList data={{ "data-keys-list": "" }}>
 						{group.rows.map((row) => (

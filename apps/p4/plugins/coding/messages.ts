@@ -5,7 +5,6 @@ import { codingPlugin } from "./plugin.ts";
 /** The coding plugin's texts, by key. */
 export const messages = codingPlugin.messages({
 	en: {
-		plugin: "Coding",
 		app: "Coding",
 		project: "Project",
 		projectView: "Project",

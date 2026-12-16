@@ -2,17 +2,15 @@
 // The MCP server has no view of its own.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { DataObjectIcon, LanIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
+import { DataObjectIcon, LanIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { McpServerKind } from "./contract.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { McpFilesMake, McpFilesSettings } from "./files-settings.tsx";
 import { messages } from "./messages.ts";
-import { mcpPlugin } from "./plugin.ts";
 import { McpServerMake } from "./server-make.tsx";
 import { McpServerSettings, McpServerStatus } from "./server-settings.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: mcpPlugin.name, title: messages.message("plugin"), icon: LanIcon });
 	thingPage(self, McpServerKind, {
 		title: messages.message("kindTitle"),
 		icon: LanIcon,

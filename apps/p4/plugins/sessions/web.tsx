@@ -8,7 +8,6 @@ import {
 	componentOf,
 	moveOption,
 	pageHold,
-	pluginTitle,
 	SettingsIcon,
 	SmartToyIcon,
 	thingPage,
@@ -36,14 +35,12 @@ import { LocationPickerView } from "./location-picker.tsx";
 import { messages } from "./messages.ts";
 import { MoveDialogHold } from "./move-session.tsx";
 import { PlaceCommandsHold, PlacePageView } from "./place-pages.tsx";
-import { sessionsPlugin } from "./plugin.ts";
 import { SessionCommandsHold, SessionPlaceCommandsView, sessionCommands } from "./session-commands.tsx";
 import { SessionLocationView } from "./session-location.tsx";
 import { SessionMarkView } from "./session-mark.tsx";
 import { sessionMentionPage } from "./session-mention-web.ts";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), icon: ChatBubbleIcon });
 	thingPage(self, AgentKind, {
 		title: messages.message("agentTitle"),
 		icon: SmartToyIcon,

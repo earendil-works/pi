@@ -1,18 +1,18 @@
 // A kind's page side (`thing-page.ts`, target §5, §19) on a host with the things plugin's web facet: a facet's several
 // `thingPage` calls go into one contribution to `pi.things.pages` (one entry per kind, its views and Settings holding
 // the thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported and the first by
-// plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and its
-// workspace kinds' page entries (`workspacePage`, `pi.things.workspace-pages`) are there; a kind implementing an
-// interface takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without
-// its look too; a kind's and a workspace kind's page register the views they are given, in that order (a kind declares
-// none); an interface's group heading is its owner's only (`headingOf`). The view and app
-// registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first listed app, and a second app,
-// all-workspace, person or group view of one id is reported, the first by plugin name keeping it. In a browser, on the
-// hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, "Not
-// available" when it is denied, the view with the live reference when ready, and stays up (never remounted) while
-// the thing loads again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference
-// (its ticks and info followed live), unavailable where the person is not, and unavailable live once taken out. Those
-// cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// plugin name keeps it; other languages' plugin texts (`PluginTexts`) compose by canonical locale and name, the first
+// by plugin winning; the things plugin's own texts and its workspace kinds' page entries (`workspacePage`,
+// `pi.things.workspace-pages`) are there; a kind implementing an interface takes a page entry as any kind, its views
+// getting its merged contract's reference; a kind registers without its look too; a kind's and a workspace kind's page
+// register the views they are given, in that order (a kind declares none); an interface's group heading is its owner's
+// only (`headingOf`). The view and app registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the
+// first listed app, and a second app, all-workspace, person or group view of one id is reported, the first by plugin
+// name keeping it. In a browser, on the hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws
+// nothing while the thing loads, "Not available" when it is denied, the view with the live reference when ready, and
+// stays up (never remounted) while the thing loads again after it was live; `useThing` and `useWorkspace` answer
+// loading, then ready with the reference (its ticks and info followed live), unavailable where the person is not, and
+// unavailable live once taken out. Those cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -40,8 +40,9 @@ import {
 	groupView,
 	interfaceHeading,
 	type PersonViewProps,
+	PluginTexts,
+	type PluginTextsEntry,
 	personView,
-	pluginTitle,
 	Recommended,
 	type RouteShape,
 	type ThingSettingsProps,
@@ -55,7 +56,8 @@ import {
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
-import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
+import { headingOf, InterfaceHeadings, pluginIcon, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
+import { PLUGIN_ICONS } from "../../src/plugin-manifest.ts";
 import { servePageRegistries } from "../../src/things/page-registries.ts";
 import { GroupViews, PersonViews, WorkspaceViews } from "../../src/things/views.ts";
 import { closeChecked, type HooksWorld, hooksWorld } from "../hooks-world.ts";
@@ -97,7 +99,6 @@ describe("a kind's page entry", () => {
 	it("collects a facet's kinds into one contribution; views and Settings hold the thing, the make step is kept", async () => {
 		const Make = () => null;
 		const facet = defineFacet((_host, self) => {
-			pluginTitle(self, { plugin: ids.plugin("test-board"), title: title("plugin"), icon: View });
 			thingPage(self, Board, {
 				title: title("board"),
 				icon: View,
@@ -438,32 +439,41 @@ describe("a workspace kind's views: the page's registration is the one list", ()
 });
 
 describe("the things plugin's web facet", () => {
-	// Page audit round 2 (chrome-files): titles were kept by declared name alone, so the Plugins page, whose rows are
-	// folders, guessed a name from a folder and missed one named otherwise.
-	it("gives each plugin its heading by its declared name and by its folder, its own texts, and its workspace kinds' page entries", async () => {
-		const facet = defineFacet((_host, self) =>
-			pluginTitle(self, { plugin: ids.plugin("acme.board"), title: title("plugin"), icon: View }),
-		);
-		const page = await pageHost([{ name: "team/board", facet }]);
-		const titles = (await page.registry(PluginTitles, context)).value;
-		const keys = (by: ReadonlyMap<string, { readonly title: { readonly key: string } }>) =>
-			[...by].map(([key, { title: text }]) => [key, text.key]).sort();
-		assert.deepEqual(keys(titles.byName), [
-			["acme.board", "plugin"],
-			["pi.things", "workspaces"],
+	it("composes other languages' plugin texts by canonical locale and name, its own texts, and its workspace kinds' page entries", async () => {
+		const texts = (entries: readonly PluginTextsEntry[]) =>
+			defineFacet((_host, self) => self.contribute(PluginTexts, entries));
+		const page = await pageHost([
+			{ name: "a-de", facet: texts([{ locale: "de", plugins: { "pi.notes": { title: "Notizen" } } }]) },
+			{
+				name: "b-de",
+				facet: texts([
+					{
+						locale: "DE",
+						plugins: { "pi.notes": { title: "Notizbuch" }, "pi.files": { description: "Dateien." } },
+					},
+					{ locale: "not a locale!", plugins: { "pi.notes": { title: "x" } } },
+				]),
+			},
 		]);
+		const index = (await page.registry(PluginTexts, context)).value;
+		assert.deepEqual([...index.keys()], ["de"]);
 		assert.deepEqual(
-			keys(titles.byPath),
-			[
-				["pi.things", "workspaces"],
-				["team/board", "plugin"],
-			],
-			"a plugin's title by its folder",
+			Object.fromEntries(index.get("de")!),
+			{ "pi.notes": { title: "Notizen" }, "pi.files": { description: "Dateien." } },
+			"the first plugin's title kept",
 		);
+		const reported = JSON.stringify(errors);
+		assert.ok(reported.includes("pi.notes in de is contributed twice"), reported);
+		assert.ok(reported.includes('\\"not a locale!\\" is no locale'), reported);
 		const workspaceKinds = (await page.registry(WorkspacePages, context)).value;
 		assert.deepEqual([...workspaceKinds.keys()].sort(), ["pi.things.pi"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
 		assert.ok(catalogs.get("pi.things")?.get("en") !== undefined);
+	});
+
+	it("draws every icon of the manifests' set as its own, anything else as the shapes icon", () => {
+		for (const name of PLUGIN_ICONS) if (name !== "shapes") assert.notEqual(pluginIcon(name), pluginIcon(null), name);
+		assert.equal(pluginIcon("rocket_launch"), pluginIcon("shapes"));
 	});
 
 	it("composes Recommended by the place's workspace kind, each facet's array whole, in plugin order", async () => {

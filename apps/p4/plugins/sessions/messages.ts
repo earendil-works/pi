@@ -5,7 +5,6 @@ import { sessionsPlugin } from "./plugin.ts";
 /** The sessions plugin's texts, by key. */
 export const messages = sessionsPlugin.messages({
 	en: {
-		plugin: "Sessions",
 		agentTitle: "Agent",
 		defaultsTitle: "Session defaults",
 		// What hiding the session defaults from above means at a place (`thingPage`'s `hiddenLine`).

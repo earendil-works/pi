@@ -32,13 +32,11 @@ import {
 	useAction,
 	useLinkHref,
 	useMessages,
-	useMessageText,
-	useRegistry,
 	useSheet,
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { PluginTitles, useDialog } from "@earendil-works/p4/v1/web/kit";
+import { pluginIcon, useDialog, usePluginWords } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, useCallback, useState } from "react";
 import { type ChromeWords, messages } from "./messages.ts";
 import { chipShort, PLUGINS_PAGE, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";
@@ -117,8 +115,7 @@ function Plugins({
 	readonly titled: "host" | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const text = useMessageText();
-	const titles = useRegistry(PluginTitles);
+	const words = usePluginWords();
 	const { status, plugins, problems, marks, failing, lastApply, supervised, policy } = held.data;
 	const action = useAction(held);
 	const more = useAction(held);
@@ -129,16 +126,16 @@ function Plugins({
 	const closeShown = useCallback(() => setShown(undefined), []);
 	const listed: Listed[] = plugins.rows
 		.map((row) => {
-			// A chosen plugin's own page titles it; a refused or shadowed folder (also one whose old code still runs, which
-			// that page's title would name) its manifest's title; else its folder in words.
-			const chosen =
+			// By its manifest, translated only for a plugin holding its name (a refused copy saying another's name reads
+			// its own English); without a manifest, its folder in words.
+			const { manifest } = row;
+			const holdsName =
 				row.state.kind !== "refused" && row.state.kind !== "refused_running" && row.state.kind !== "shadowed";
-			const titled = chosen ? titles?.byPath.get(row.plugin) : undefined;
 			return {
 				row,
 				state: row.state,
-				title: titled === undefined ? (row.manifest?.title ?? inWords(row.plugin)) : text(titled.title),
-				Icon: titled?.icon ?? ShapesIcon,
+				title: manifest === null ? inWords(row.plugin) : holdsName ? words(manifest).title : manifest.title,
+				Icon: pluginIcon(manifest?.icon ?? null),
 			};
 		})
 		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || a.title.localeCompare(b.title));

@@ -23,7 +23,7 @@ import { useAllPeople } from "@earendil-works/p4/v1/web/kit";
 import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
-import { type Joined, joinedBy, type PeopleTexts, usePeopleTexts } from "./people-lines.ts";
+import { type Joined, joinedBy, type PeopleTexts, pluginsNamedBy, usePeopleTexts } from "./people-lines.ts";
 import { PersonActs, PersonRoles, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
 import { TitleInPlace } from "./title-in-place.tsx";
 
@@ -95,11 +95,20 @@ const NamePart = memo(function NamePart({
 /** The groups of the held person `person`. */
 function Details({ person }: { readonly person: Held<typeof Person, typeof GROUPS> }) {
 	const { t } = useMessages(page);
-	const texts = usePeopleTexts();
 	const me = useMe();
 	const { info, groups } = person.data;
 	// Joined once per change of the groups, not at every render.
 	const joined = useMemo(() => joinedBy(groups.rows, (row) => row.group), [groups.rows]);
+	const texts = usePeopleTexts(
+		useMemo(
+			() =>
+				pluginsNamedBy(
+					joined.map(({ row }) => row.managedBy),
+					joined.flatMap(({ sources }) => sources),
+				),
+			[joined],
+		),
+	);
 	// The workspaces managing them, named in one call over the list (a workspace off the reader's paths stays unnamed).
 	const managers = useMemo(
 		() => [

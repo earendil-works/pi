@@ -37,7 +37,6 @@ export const catalog = {
 	namespace: "pi.transcript",
 	locale: "de",
 	messages: {
-		plugin: "Gesprächsverlauf",
 		sessionView: "Unterhaltung",
 		denied: "Du kannst diese Unterhaltung nicht lesen.",
 		missing: "Diese Unterhaltung ist hier nicht vorhanden.",

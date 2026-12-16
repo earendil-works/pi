@@ -21,8 +21,6 @@ function lifetime(seconds: number): string {
 /** The providers plugin's texts, by key. */
 export const messages = providersPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "Model providers",
 		modelProviders: "Model providers",
 		modelProvider: "Model provider",
 		tickRead: "See",

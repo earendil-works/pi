@@ -12,7 +12,7 @@
 // write.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { type Context, parseKey, pluginPathOf } from "@earendil-works/p4/v1";
+import { type Context, type PluginName, parseKey } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	KeyboardIcon,
@@ -24,7 +24,7 @@ import {
 	useNarrowViewport,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { appleDevice, bindingsOf, type DeclaredCommands, KeyRules, PluginTitles } from "@earendil-works/p4/v1/web/kit";
+import { appleDevice, bindingsOf, type DeclaredCommands, KeyRules, usePluginInfo } from "@earendil-works/p4/v1/web/kit";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeysWrite } from "./command-keys.tsx";
@@ -105,8 +105,10 @@ export function KeysEditor({ only, onShowAll }: { readonly only: string | undefi
 				</RowNote>
 			)}
 			<PiFileNote titleOf={titles.command} />
-			{groups.length === 0 ? <RowNote>{t("editorNoMatch")}</RowNote> : null}
-			<List apple={apple} groups={groups} owner={owner} titleOf={titles.command} write={write} />
+			{!titles.known ? null : groups.length === 0 ? <RowNote>{t("editorNoMatch")}</RowNote> : null}
+			{!titles.known ? null : (
+				<List apple={apple} groups={groups} owner={owner} titleOf={titles.command} write={write} />
+			)}
 		</div>
 	);
 }
@@ -232,10 +234,16 @@ function SearchRow({
 	);
 }
 
-/** A command's title and its plugin's, for the rows: one object while the registries and the language stay. */
+/**
+ * A command's title and its plugin's, for the rows: one object while the commands, the plugins' titles and the
+ * language stay. A command's plugin is the one whose maker made its id (`<plugin>.<short>`), titled by its manifest (held
+ * once for each plugin with commands), by its name when it has none; `known` once every title answered (the groups are
+ * sorted by them, so the list draws then: no row moves under a pointer).
+ */
 function useTitles(commands: DeclaredCommands) {
 	const text = useMessageText();
-	const titles = useRegistry(PluginTitles);
+	const names = useMemo(() => [...new Set([...commands.keys()].map(pluginOfCommand))].sort(), [commands]);
+	const plugins = usePluginInfo(names);
 	return useMemo(
 		() => ({
 			command: (command: string) => {
@@ -243,15 +251,20 @@ function useTitles(commands: DeclaredCommands) {
 				return declared === undefined ? command : text(declared.title);
 			},
 			plugin: (command: string) => {
-				// The plugin that declared it, by its folder (the registry row's), titled where it gives itself a title.
-				const declared = commands.get(command);
-				if (declared === undefined) return command;
-				const title = titles?.byPath.get(pluginPathOf(declared))?.title;
-				return title === undefined ? declared.plugin : text(title);
+				const name = pluginOfCommand(command);
+				return plugins?.get(name)?.title ?? name;
 			},
+			owner: pluginOfCommand,
+			known: plugins !== undefined,
 		}),
-		[commands, titles, text],
+		[commands, plugins, text],
 	);
+}
+
+/** The plugin whose maker made command id `command`: the id without its short name. */
+function pluginOfCommand(command: string): PluginName {
+	// A command's id is its plugin's maker's (`<plugin>.<short>`, a short name holding no dot).
+	return command.slice(0, command.lastIndexOf(".")) as PluginName;
 }
 
 /**

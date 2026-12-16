@@ -2,26 +2,16 @@
 // Machines and models have no make form: the sync and the plugin make them.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import {
-	CloudIcon,
-	Components,
-	ComputerIcon,
-	componentOf,
-	KeyIcon,
-	pluginTitle,
-	thingPage,
-} from "@earendil-works/p4/v1/web";
+import { CloudIcon, Components, ComputerIcon, componentOf, KeyIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { RadiusAccountSettings } from "./account-settings.tsx";
 import { RadiusAccount, RadiusMachine, RadiusModels } from "./contract.ts";
 import { RadiusSetup } from "./contract.web.ts";
 import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
 import { messages } from "./messages.ts";
 import { RadiusModelsSettings, RadiusModelsStatus, SETTINGS_READ, STATUS_READ } from "./models-settings.tsx";
-import { radiusPlugin } from "./plugin.ts";
 import { RadiusSetupCard } from "./setup-card.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: radiusPlugin.name, title: messages.message("plugin"), icon: CloudIcon });
 	thingPage(self, RadiusAccount, {
 		title: messages.message("accountTitle"),
 		icon: CloudIcon,

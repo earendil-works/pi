@@ -14,7 +14,6 @@ import {
 	MakeElsewhere,
 	navigate,
 	pageHold,
-	pluginTitle,
 	Recommended,
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
@@ -48,7 +47,6 @@ export default defineFacet((host, self) => {
 	host.serve(CodingRailSections, { compose: composeSections });
 	host.serve(CodingRailRows, { compose: composeRows });
 	host.serve(CodingRailActions, { compose: composeActions });
-	pluginTitle(self, { plugin: codingPlugin.name, title: messages.message("plugin"), icon: CodeIcon });
 	workspacePage(self, Project, {
 		title: messages.message("project"),
 		icon: FolderIcon,

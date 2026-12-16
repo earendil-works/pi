@@ -167,7 +167,8 @@ type PeopleActs = Held<typeof AllPeople>["plain"];
  */
 export function PersonActs({ row, signIns }: PersonPartProps) {
 	const { t } = useMessages(page);
-	const texts = usePeopleTexts();
+	const roster = row.roster?.plugin;
+	const texts = usePeopleTexts(useMemo(() => (roster === undefined ? [] : [roster]), [roster]));
 	const [asking, setAsking] = useState<"end" | "remove" | undefined>(undefined);
 	const acts = usePeopleActs();
 	const signInsHold = useHeld(PeopleSignIns, {}, NO_READ);

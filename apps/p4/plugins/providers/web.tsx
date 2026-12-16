@@ -2,7 +2,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
-import { Components, componentOf, interfaceHeading, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, interfaceHeading, KeyIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { compatibleMake } from "./compatible-make.tsx";
 import { BUILT_IN_MODEL_PROVIDERS, CompatibleKind, ModelProviderV5 } from "./contract.ts";
 import {
@@ -26,12 +26,10 @@ import {
 	SETTINGS_READ,
 	STATUS_READ,
 } from "./model-provider-settings.tsx";
-import { providersPlugin } from "./plugin.ts";
 import { PromptCacheSettingsView } from "./prompt-cache-settings.tsx";
 import { signInMake } from "./sign-in-make.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: providersPlugin.name, title: messages.message("plugin"), icon: KeyIcon });
 	// A login is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
 	interfaceHeading(self, ModelProviderV5, {
 		title: messages.message("modelProvider"),

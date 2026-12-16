@@ -5,8 +5,6 @@ import { environmentsPlugin } from "./plugin.ts";
 /** The environments plugin's texts, by key. */
 export const messages = environmentsPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "Machines",
 		tickRead: "See",
 		tickUse: "Use",
 		tickWork: "Work here",

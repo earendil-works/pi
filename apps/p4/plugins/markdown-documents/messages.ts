@@ -6,7 +6,6 @@ import { markdownDocumentsPlugin } from "./plugin.ts";
 /** The Markdown documents plugin's texts, by key. */
 export const messages = markdownDocumentsPlugin.messages({
 	en: {
-		plugin: "Documents",
 		kindTitle: "Document",
 		tickRead: "Read",
 		tickWrite: "Write",

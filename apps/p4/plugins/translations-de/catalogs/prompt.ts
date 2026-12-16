@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.prompt",
 	locale: "de",
 	messages: {
-		plugin: "Prompt",
 		kindTitle: "Anweisungen",
 		agentsFilesHidden: "Hier deaktiviert: Hier und darunter werden keine AGENTS.md-Dateien gelesen.",
 		tickRead: "Lesen",

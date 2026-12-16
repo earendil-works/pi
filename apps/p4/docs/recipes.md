@@ -2710,7 +2710,7 @@ with `route.go` (a history step) or `route.replace`; it never writes the address
 
 ```tsx
 // rc-tally/web.tsx
-import { BuildIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
+import { BuildIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { TallyKind, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
@@ -2718,7 +2718,6 @@ import { TallyRoute } from "./tally-route.ts";
 import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
 import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
 
-  pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), icon: BuildIcon });
   thingPage(self, TallyKind, {
     title: messages.message("kindTitle"),
     icon: BuildIcon,

@@ -3,7 +3,8 @@
 // Places and Things apart, each kind once; one search over both, kept across the steps; a session picked goes to where
 // it is made (the coding app's start screen, `MakeElsewhere`), no make step, the sheet closed; a kind's make step's All
 // kinds goes back to the list; Back closes the sheet whatever step it shows. A make form whose kind leaves `makes`
-// meanwhile keeps its form and shows the make's refusal. In a browser (`add-thing.test.ts`): what the World lets each
+// meanwhile keeps its form and shows the make's refusal. Each kind's row names its plugin by its manifest's title
+// (`PluginInfo`, held once per plugin the list shows), in German through the plugins' texts. In a browser (`add-thing.test.ts`): what the World lets each
 // page person make, the make itself on the real store, an interface's one row (no interface owner on stand-ins), the
 // fold in a session, focus and history across documents (ERNDL-1768).
 
@@ -14,9 +15,10 @@ import { Project } from "@earendil-works/p4/v1/coding";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
+import type { PageStandIns, StandIn, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { PLACES_PAGE } from "../../../test/places-page.ts";
+import { infoOf, pluginInfoStandIn } from "../../../test/plugin-info-stand-in.ts";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 /** What Team offers to make: documents, sessions, places, projects and session defaults. */
@@ -43,8 +45,15 @@ afterEach(async () => {
 	}
 });
 
-/** The probe `probe` with `params` at Team; a make refused, as the things layer refuses one `makes` no longer offers. */
-async function opened(probe: string, params: Readonly<Record<string, string>> = {}): Promise<PageStandIns> {
+/**
+ * The probe `probe` with `params` at Team; a make refused, as the things layer refuses one `makes` no longer offers;
+ * `beside` the stand-ins and built-ins a case adds.
+ */
+async function opened(
+	probe: string,
+	params: Readonly<Record<string, string>> = {},
+	beside: { readonly serve?: readonly StandIn[]; readonly builtIns?: readonly string[] } = {},
+): Promise<PageStandIns> {
 	page = await thingsProbe(probe, params, {
 		tree: TREE,
 		kinds: [DocumentKind, SessionDefaultsKind],
@@ -52,7 +61,8 @@ async function opened(probe: string, params: Readonly<Record<string, string>> = 
 		// A place's title, make form and Recommended (the places test plugin's); a session made where the coding app
 		// starts one (its `MakeElsewhere`); the session defaults' title and form; the registries they contribute to.
 		facets: [PLACES_PAGE],
-		builtIns: ["coding", "sessions", "transcript", "mentions", "preferences"],
+		builtIns: ["coding", "sessions", "transcript", "mentions", "preferences", ...(beside.builtIns ?? [])],
+		...(beside.serve === undefined ? {} : { serve: beside.serve }),
 		answers: ({ method }) =>
 			method === "makeThing" || method === "makeWorkspace"
 				? Promise.reject(invalid("args", "test: not offered here"))
@@ -132,5 +142,41 @@ describe("the add sheet's steps on stand-ins", () => {
 		);
 		await press("[data-things-add-thing] [data-things-make-go]:not([disabled])");
 		await present(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-error-line]`);
+	});
+
+	it("names each kind's plugin by its manifest's title, in the reader's language", async () => {
+		// The documents plugin as everyone sees it, titled apart from its kind; its German title is translations-de's.
+		const info = infoOf("pi.markdown-documents", "Writing");
+		await opened("add", {}, { serve: [pluginInfoStandIn([info])], builtIns: ["translations-de"] });
+		const documents = () =>
+			document.querySelector(`[data-things-recommended] [data-things-make="${DocumentKind.name}"]`);
+		await waitFor(() => assert.ok(documents()?.textContent?.includes("Writing"), "the plugin's own title"));
+		page!.behavior.setLanguage("de");
+		await waitFor(() => {
+			const text = documents()?.textContent ?? "";
+			assert.ok(
+				text.includes("Markdown-Dokumente") && !text.includes("Writing"),
+				`the plugin's German title: ${text}`,
+			);
+		});
+		// The places test plugin has no German texts: its fallbacks are the only errors; closed here, not checked after.
+		const german = page!;
+		page = undefined;
+		try {
+			assert.deepEqual(
+				german.errors.filter(
+					(error) =>
+						!(
+							typeof error === "object" &&
+							error !== null &&
+							"namespace" in error &&
+							error.namespace === "pi.test-places"
+						),
+				),
+				[],
+			);
+		} finally {
+			await german.close(context);
+		}
 	});
 });

@@ -3,7 +3,7 @@
 // installed name, `ADD_TOOL`, as nested script calls carry it) and its note entries' renderer; its texts.
 import { IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { BuildIcon, HowToVoteIcon, pluginTitle, thingPage, useMessages } from "@earendil-works/p4/v1/web";
+import { BuildIcon, HowToVoteIcon, thingPage, useMessages } from "@earendil-works/p4/v1/web";
 import { thingMention } from "@earendil-works/p4/v1/web/mentions";
 import { type ComposerButtonProps, composerPart, entryRenderer, toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { ADD_TOOL, TallyKind, TallyNote, TallyView } from "./contract.ts";
@@ -14,7 +14,6 @@ import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
 import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), icon: BuildIcon });
 	thingPage(self, TallyKind, {
 		title: messages.message("kindTitle"),
 		icon: BuildIcon,

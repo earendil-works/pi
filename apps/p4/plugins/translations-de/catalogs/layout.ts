@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.layout",
 	locale: "de",
 	messages: {
-		plugin: "Bereichslayout",
 		resize: "Größe ändern",
 		close: (pane: string) => `${pane} schließen`,
 		closeTab: "Schließen",

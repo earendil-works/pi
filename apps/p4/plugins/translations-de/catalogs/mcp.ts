@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.mcp",
 	locale: "de",
 	messages: {
-		plugin: "MCP-Server",
 		kindTitle: "MCP-Server",
 		tickRead: "Status und Werkzeuge ansehen",
 		tickUse: "Seine Werkzeuge verwenden",

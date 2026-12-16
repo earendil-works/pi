@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.coding",
 	locale: "de",
 	messages: {
-		plugin: "Programmieren",
 		app: "Programmieren",
 		project: "Projekt",
 		projectView: "Projekt",

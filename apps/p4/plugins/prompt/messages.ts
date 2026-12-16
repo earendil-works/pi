@@ -5,7 +5,6 @@ import { promptPlugin } from "./plugin.ts";
 /** The prompt plugin's texts, by key. */
 export const messages = promptPlugin.messages({
 	en: {
-		plugin: "Prompt",
 		kindTitle: "Instructions",
 		// What hiding the AGENTS.md files from above means at a place (`thingPage`'s `hiddenLine`).
 		agentsFilesHidden: "Disabled here: no AGENTS.md files are read here and below.",

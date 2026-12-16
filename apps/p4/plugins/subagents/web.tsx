@@ -2,7 +2,7 @@
 // summary and its list, a subagent's breadcrumb, its tab in a session's area, the conversation commands.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { Components, componentOf, pluginTitle, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { SessionParts, sidePart, toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { subagentCard } from "./card.tsx";
 import { SubagentToolsKind } from "./contract.ts";
@@ -10,13 +10,11 @@ import { ConversationCommands, SubagentPane, SubagentsBar, SubagentTitle } from 
 import { ConversationCommandsView, conversationCommands } from "./conversation-commands.tsx";
 import { messages } from "./messages.ts";
 import { SUBAGENT_TOOL } from "./names.ts";
-import { subagentsPlugin } from "./plugin.ts";
 import { SubagentPaneView, SubagentTabName, subagentRoute } from "./subagent-pane.tsx";
 import { SubagentTitleView } from "./subagent-title.tsx";
 import { SubagentsBarView } from "./subagents-bar.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: subagentsPlugin.name, title: messages.message("plugin"), icon: SmartToyIcon });
 	thingPage(self, SubagentToolsKind, {
 		title: messages.message("kindTitle"),
 		icon: SmartToyIcon,

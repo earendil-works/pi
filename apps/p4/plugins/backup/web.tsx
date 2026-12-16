@@ -1,16 +1,14 @@
 // The backup plugin's web facet (target §5): the backup thing's page entry, the restore card and the plugin's texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { CloudIcon, Components, componentOf, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
+import { CloudIcon, Components, componentOf, thingPage } from "@earendil-works/p4/v1/web";
 import { BackupSettings, BackupStatusLine, SETTINGS_READ, STATUS_READ } from "./backup-settings.tsx";
 import { BackupKind } from "./contract.ts";
 import { RestoreBackup } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { backupPlugin } from "./plugin.ts";
 import { RestoreCard } from "./restore-card.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: backupPlugin.name, title: messages.message("plugin"), icon: CloudIcon });
 	thingPage(self, BackupKind, {
 		title: messages.message("kindTitle"),
 		icon: CloudIcon,

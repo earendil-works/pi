@@ -1,12 +1,12 @@
 // The owner's Plugins page on page stand-ins (`plugins-page.tsx`), the owner's `pi.control.plugins` served by the test:
 // a plugin's sheet is its row's own, so a discovery without that plugin closes the sheet and leaves its history entry
-// (Back then goes where it should, and the plugin found again opens nothing by itself); a plugin is named by the title
-// it gives (`pluginTitle`), found by its folder, only while it is chosen, else by its manifest's title; a refused folder
-// says it still runs and why it is refused, a shadowed one what shadows it; two folders of one Chord name in two roots
-// are two rows; Apply counts every change in the marks, whatever rows are loaded and whatever their verdicts. The device
-// policy over plugins: the owner's folders left out say so and why; a change of it needs a restart (listed apart from
-// base files, Restart offered where a supervisor runs the server); a problem in it says the next start would refuse, and
-// no Restart is offered.
+// (Back then goes where it should, and the plugin found again opens nothing by itself); a plugin is named by its
+// manifest's title, in German through `PluginTexts` (a refused copy saying another plugin's name keeps its own English),
+// a folder without a manifest by its name in words; a refused folder says it still runs and why it is refused, a
+// shadowed one what shadows it; two folders of one Chord name in two roots are two rows; Apply counts every change in
+// the marks, whatever rows are loaded and whatever their verdicts. The device policy over plugins: the owner's folders
+// left out say so and why; a change of it needs a restart (listed apart from base files, Restart offered where a
+// supervisor runs the server); a problem in it says the next start would refuse, and no Restart is offered.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,7 +18,6 @@ import {
 	type PluginMarks,
 	type PluginPath,
 	type PluginsPolicy,
-	thingsMessages,
 } from "@earendil-works/p4/v1";
 import {
 	ControlPlugins,
@@ -38,7 +37,7 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { FolderIcon, pluginTitle } from "@earendil-works/p4/v1/web";
+import { PluginTexts } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { PluginsPage } from "../plugins-page.tsx";
 
@@ -59,7 +58,7 @@ const row = (
 		title === undefined
 			? null
 			: {
-					name: ids.plugin(plugin === "team/notes" ? "pi.notes" : `acme.${plugin}`),
+					name: ids.plugin(`acme.${plugin.replace("/", "-")}`),
 					version: "1.0.0",
 					title,
 					description: "x",
@@ -99,7 +98,7 @@ describe("the owner's Plugins page", () => {
 
 	beforeEach(async () => {
 		status.set({ kind: "changed", count: 1 });
-		plugins.set([row("notes"), row("polls"), row("team/notes")]);
+		plugins.set([row("notes"), row("polls"), row("team/notes", { kind: "loaded" }, "/p4/plugins", "Notes")]);
 		marks.set(MARKS);
 		policy.set(NO_POLICY);
 		supervised.set(false);
@@ -131,17 +130,19 @@ describe("the owner's Plugins page", () => {
 			{
 				as: { person: ids.person("anna"), name: "Anna", owner: true },
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
-				builtIns: ["things"],
-				// A plugin in folder `team/notes` named otherwise: its title is found by its folder.
+				// German texts of the page's own words and of the built-ins, for a reader asking for German.
+				builtIns: ["things", "translations-de"],
+				// The German titles of `acme.team-notes` and `acme.polls`.
 				facets: [
 					{
-						name: "team/notes",
+						name: "acme-de",
 						facet: defineFacet((_host, self) =>
-							pluginTitle(self, {
-								plugin: ids.plugin("acme.notes"),
-								title: thingsMessages.message("workspaces"),
-								icon: FolderIcon,
-							}),
+							self.contribute(PluginTexts, [
+								{
+									locale: "de",
+									plugins: { "acme.team-notes": { title: "Notizen" }, "acme.polls": { title: "Umfragen" } },
+								},
+							]),
 						),
 					},
 				],
@@ -155,15 +156,22 @@ describe("the owner's Plugins page", () => {
 		await page.close(context);
 	});
 
-	// Page audit round 2 (chrome-files): the page guessed a plugin's declared name from its folder.
-	it("names a plugin by the title it gives, found by its folder whatever its declared name", async () => {
+	it("names a plugin by its manifest's title, in the reader's language where a translation gives one", async () => {
 		page.render(<PluginsPage />);
-		await waitFor(() =>
-			assert.ok(
-				document.querySelector('[data-chrome-plugin="team/notes"]')?.textContent?.includes("Workspaces"),
-				"team/notes titled by its pluginTitle",
-			),
-		);
+		const titled = (plugin: string, title: string) =>
+			waitFor(() =>
+				assert.ok(
+					document.querySelector(`[data-chrome-plugin="${plugin}"]`)?.textContent?.includes(title),
+					`${plugin} titled ${title}`,
+				),
+			);
+		await titled("team/notes", "Notes");
+		await titled("notes", "Notes");
+		page.behavior.setLanguage("de");
+		await titled("team/notes", "Notizen");
+		// A refused copy saying a translated plugin's name reads its own English.
+		plugins.set([row("polls", { kind: "refused", reason: "plugin.json: version: missing" }, "/own", "Polls copy")]);
+		await titled("polls", "Polls copy");
 		assert.deepEqual(page.errors, []);
 	});
 

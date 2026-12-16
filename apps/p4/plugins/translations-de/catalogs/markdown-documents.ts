@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.markdown-documents",
 	locale: "de",
 	messages: {
-		plugin: "Dokumente",
 		kindTitle: "Dokument",
 		tickRead: "Lesen",
 		tickWrite: "Schreiben",

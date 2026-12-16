@@ -15,8 +15,6 @@ const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 /** The chrome's messages, by key. */
 export const messages = chromePlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "Page frame",
 		home: "Home",
 		apps: "Apps",
 		// The app list (`app-tiles.tsx`): each row's way in, and the search above many apps.

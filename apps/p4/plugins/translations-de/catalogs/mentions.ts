@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.mentions",
 	locale: "de",
 	messages: {
-		plugin: "Erwähnungen",
 		peopleAndAgents: "Personen und Agenten",
 		thingsHere: "Dinge hier",
 		thingFrom: (kind: string, place: string) => `${kind} · aus ${place}`,

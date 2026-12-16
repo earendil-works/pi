@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.sessions",
 	locale: "de",
 	messages: {
-		plugin: "Sitzungen",
 		agentTitle: "Agent",
 		defaultsTitle: "Sitzungsvorgaben",
 		defaultsHidden:

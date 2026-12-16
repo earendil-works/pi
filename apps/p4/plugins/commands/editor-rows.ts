@@ -28,7 +28,9 @@ export type EditorRow =
 			readonly kind: "declared";
 			readonly command: string;
 			readonly title: string;
+			/** Its plugin's title, and its plugin's name: what its group is by, the same while the title loads. */
 			readonly plugin: string;
+			readonly owner: string;
 			readonly keys: readonly RowKey[];
 			/** The keys the person removed (in `remove`), as written. */
 			readonly removed: readonly string[];
@@ -37,10 +39,11 @@ export type EditorRow =
 	  }
 	| { readonly kind: "unknown"; readonly command: string };
 
-/** How a row's titles read: the command's, its plugin's. */
+/** How a row's titles read: the command's, its plugin's; and its plugin's name. */
 export type RowTitles = {
 	readonly command: (command: string) => string;
 	readonly plugin: (command: string) => string;
+	readonly owner: (command: string) => string;
 };
 
 /** `steps` as this device (`apple`) presses them: each step's index key, one space between. */
@@ -76,6 +79,7 @@ export function editorRows(
 			command,
 			title: titles.command(command),
 			plugin: titles.plugin(command),
+			owner: titles.owner(command),
 			keys,
 			removed: entries[command]?.remove ?? NONE,
 			changed: Object.hasOwn(entries, command),
@@ -91,29 +95,32 @@ export function editorRows(
 const NONE: readonly string[] = [];
 const NONE_PROBLEMS: readonly KeyProblem[] = [];
 
-/** A group of rows under its heading: a plugin's commands, or the entries no plugin declares. */
-export type EditorGroup = { readonly heading: string; readonly rows: readonly EditorRow[] };
+/**
+ * A group of rows under its heading: a plugin's commands, or the entries no plugin declares. `key` is the plugin's name
+ * (the same while its title loads), `""` for the entries no plugin declares.
+ */
+export type EditorGroup = { readonly key: string; readonly heading: string; readonly rows: readonly EditorRow[] };
 
 /**
  * `rows` (in their order) by plugin, the groups by the plugins' titles; the entries naming a command no plugin declares
  * last, under `unknownHeading`.
  */
 export function editorGroups(rows: readonly EditorRow[], unknownHeading: string): readonly EditorGroup[] {
-	const byPlugin = new Map<string, EditorRow[]>();
+	const byPlugin = new Map<string, { heading: string; rows: EditorRow[] }>();
 	const unknown: EditorRow[] = [];
 	for (const row of rows) {
 		if (row.kind === "unknown") {
 			unknown.push(row);
 			continue;
 		}
-		const listed = byPlugin.get(row.plugin);
-		if (listed === undefined) byPlugin.set(row.plugin, [row]);
-		else listed.push(row);
+		const listed = byPlugin.get(row.owner);
+		if (listed === undefined) byPlugin.set(row.owner, { heading: row.plugin, rows: [row] });
+		else listed.rows.push(row);
 	}
 	const groups = [...byPlugin]
-		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([heading, listed]) => ({ heading, rows: listed }));
-	return unknown.length === 0 ? groups : [...groups, { heading: unknownHeading, rows: unknown }];
+		.map(([key, { heading, rows: listed }]) => ({ key, heading, rows: listed }))
+		.sort((a, b) => a.heading.localeCompare(b.heading));
+	return unknown.length === 0 ? groups : [...groups, { key: "", heading: unknownHeading, rows: unknown }];
 }
 
 function order(row: EditorRow): string {

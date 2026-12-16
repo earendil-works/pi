@@ -11,7 +11,7 @@ import { frameParts } from "../session-parts.ts";
 
 const item = () => null;
 const pane = () => null;
-const title = messages.message("plugin");
+const title = messages.message("app");
 
 describe("the session frame's parts", () => {
 	it("gives no header items and no side entries with no entry", () => {

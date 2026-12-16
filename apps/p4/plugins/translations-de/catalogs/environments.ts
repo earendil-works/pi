@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.environments",
 	locale: "de",
 	messages: {
-		plugin: "Rechner",
 		tickRead: "Ansehen",
 		tickUse: "Verwenden",
 		tickWork: "Hier arbeiten",

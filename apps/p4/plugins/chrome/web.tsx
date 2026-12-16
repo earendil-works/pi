@@ -3,17 +3,7 @@
 // the page's start for its life.
 
 import { defineFacet, PI_WORKSPACE, Translations } from "@earendil-works/p4/v1";
-import {
-	Components,
-	command,
-	componentOf,
-	MenuIcon,
-	PiSettings,
-	pageHold,
-	pluginTitle,
-	useMe,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
+import { Components, command, componentOf, PiSettings, pageHold, useMe, useWorkspace } from "@earendil-works/p4/v1/web";
 import { modalRouteView, PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
 import { AppTilesPart } from "./app-tiles.tsx";
@@ -34,7 +24,6 @@ import { Language } from "./language-preference.ts";
 import { MeModalRoutePart } from "./me-modal-route.tsx";
 import { messages } from "./messages.ts";
 import { PersonInitialPart } from "./person-initial.tsx";
-import { chromePlugin } from "./plugin.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { PluginsCommandsHold, pluginsCommands } from "./plugins-commands.tsx";
 import { PluginsPage as PluginsPagePart, PluginsSettingRow } from "./plugins-page.tsx";
@@ -45,7 +34,6 @@ import { TitleBarItemPart, TitleBarTitlePart } from "./title-bar-items.tsx";
 
 export default defineFacet((host, self) => {
 	host.serve(HostKeepsSignIn, { compose: (table) => table.some((entry) => entry.value) });
-	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), icon: MenuIcon });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [
 		componentOf(TitleBarItem, TitleBarItemPart),

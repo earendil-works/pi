@@ -4,7 +4,6 @@ import { teamPlugin } from "./plugin.ts";
 
 export const messages = teamPlugin.messages({
 	en: {
-		plugin: "Teams",
 		team: "Team",
 		board: "Board",
 		overview: "Overview",

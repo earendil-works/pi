@@ -5,8 +5,6 @@ import { mcpPlugin } from "./plugin.ts";
 /** The mcp plugin's texts, by key. */
 export const messages = mcpPlugin.messages({
 	en: {
-		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
-		plugin: "MCP servers",
 		kindTitle: "MCP server",
 		tickRead: "See its status and tools",
 		tickUse: "Use its tools",

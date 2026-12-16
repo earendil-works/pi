@@ -36,7 +36,7 @@ import styles from "./link-rows.module.css";
 import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
-import { usePeopleTexts } from "./people-lines.ts";
+import { pluginsNamedBy, usePeopleTexts } from "./people-lines.ts";
 import { PersonManageRows, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
@@ -232,10 +232,19 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 	const { sheet, open } = useDialog(onClose);
 	const listed = useAllGroups();
 	const placeAt = usePlaceAt();
-	const texts = usePeopleTexts();
 	const rows = useMemo(
 		() => (listed.kind === "ready" ? [...listed.rows].sort((a, b) => a.name.localeCompare(b.name)) : undefined),
 		[listed],
+	);
+	const texts = usePeopleTexts(
+		useMemo(
+			() =>
+				pluginsNamedBy(
+					(rows ?? []).map(({ managedBy }) => managedBy),
+					[],
+				),
+			[rows],
+		),
 	);
 	if (!open) return null;
 	const manager = (row: PiGroupRow) => {

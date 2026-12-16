@@ -1,4 +1,4 @@
-// A kind's page side (target §5): `thingPage`, `workspacePage`, `pluginTitle`, and `useThing`/`useWorkspace`.
+// A kind's page side (target §5): `thingPage`, `workspacePage`, and `useThing`/`useWorkspace`.
 // `thingPage` holds the thing and draws loading, unavailable and failed itself, so a view renders only once its hold
 // is ready; its hosts key it by its target, so another thing is another mount. All of a facet's calls go into one
 // contribution to `pi.things.pages`: the first by plugin name wins a kind, a second is reported.
@@ -10,8 +10,6 @@ import type {
 	KindName,
 	MessageData,
 	ParamsOf,
-	PluginName,
-	PluginPath,
 	TableItem,
 	ThingId,
 	ViewId,
@@ -285,25 +283,6 @@ export const ThingPages = thingsPlugin.registry<readonly ThingPage[], ReadonlyMa
 	{ version: 1 },
 );
 
-/** A plugin's title and icon, by its name as it declares it: the add dialog's heading for its kinds. */
-export type PluginTitle = { readonly plugin: PluginName; readonly title: MessageData; readonly icon: ComponentType };
-
-/**
- * The plugins' titles (`pluginTitle`): by the name a plugin declares (`byName`: its kinds' heading, a row's source) and
- * by its folder's path (`byPath`: the Plugins page's rows, whose plugin is a folder); of two for one key, the later
- * contribution's.
- */
-export type PluginTitlesByKey = {
-	readonly byName: ReadonlyMap<PluginName, PluginTitle>;
-	readonly byPath: ReadonlyMap<PluginPath, PluginTitle>;
-};
-
-/** The plugins' titles (see `PluginTitlesByKey`). */
-export const PluginTitles = thingsPlugin.registry<PluginTitle, PluginTitlesByKey>("plugin-titles", {
-	// 2: by name and by folder (`PluginTitlesByKey`), not by name alone.
-	version: 2,
-});
-
 /**
  * Registers `Kind` on the page and, with `parts`, tells it how to name, show and make things of the kind (target §5);
  * its views get the thing held with what they read. Without `parts` the kind is registered only (a kind with no UI of
@@ -356,14 +335,6 @@ export function thingPage<
 
 /** No view reading anything. */
 const NO_READS: ReadonlyMap<string, readonly string[]> = new Map();
-
-/**
- * Gives the add dialog the heading of plugin `title.plugin`'s kinds (`<plugin>Plugin.name`): its title and icon, also
- * the source line of the rows that plugin writes (once per facet).
- */
-export function pluginTitle(self: FacetSelf, title: PluginTitle): void {
-	self.contribute(PluginTitles, title);
-}
 
 /**
  * Thing `thing` of kind `Kind`, seen from `workspace` (none: nothing held, loading): the page's one reference

@@ -2501,7 +2501,8 @@ builds it.
        tick's and `one`'s sources) stores the declared plugin name, taken from the kind's name (`pluginOfName`:
        everything before its last dot), never Chord's name of the plugin. Two brands: `PluginName` (declared:
        `plugin().name`, `pluginOfName`; stored sources, kind views, plugin titles) and `PluginPath` (Chord's: its
-       folder's path in its root; the Plugins tab, marks, reports; never stored). `pluginTitle` takes the declared name.
+       folder's path in its root; the Plugins tab, marks, reports; never stored). A plugin's title is its manifest's,
+       read by its declared name (`PluginInfo`; `pluginTitle` is gone).
      - **Diagnostics name a plugin as it declares itself:** a binding refusal (`thingAs`; `useThingAs` on the page,
        which went with ERNDL-1789) and an interface load report say which plugin to update by its declared name
        (`pluginOfName` of the kind or interface, server and page alike); Chord's name of the folder appears only where

@@ -22,7 +22,6 @@ export const catalog = {
 	namespace: "pi.providers",
 	locale: "de",
 	messages: {
-		plugin: "Modellanbieter",
 		modelProviders: "Modellanbieter",
 		modelProvider: "Modellanbieter",
 		tickRead: "Ansehen",

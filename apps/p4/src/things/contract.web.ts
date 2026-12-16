@@ -1,18 +1,17 @@
-// The things layer's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
-// (`thing-page.ts`), apps (`appView`, `apps.ts`), modal routes (`modalRouteView`, `modal-routes.ts`; what the page
-// draws over its main area, `modal-route-view.ts`), the view host (`view-host.ts`), the hooks a kind's views use
-// (`useThing`, `useWorkspace`; `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's
-// start from the thing it overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`,
-// `MakeState`). The page components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`,
-// `ManageDialog`, `FromLabel`, `SheetFrame`, `RowSheet`, `ConfirmSheet`, `ConfirmPopover`, `PersonDetails`, `PersonName`,
-// `MoveDialog`, `ErrorLine`, `NotAvailable`, `PickerShell`, `TitleRow`;
-// the settings rows', `row-tokens.ts`), what "+ New" recommends (`Recommended`, `recommended.ts`), the options of moving a workspace
-// (`move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
-// (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`,
-// `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
-// (`hosted-view-scope.ts`). Tokens, data and hooks only, in the base's page code (`/v1/web`); the components behind the
-// tokens are the things plugin's (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open
-// page.
+// The things layer's contract for web facets (target §5): `thingPage` and `workspacePage` (`thing-page.ts`), apps
+// (`appView`, `apps.ts`), modal routes (`modalRouteView`, `modal-routes.ts`; what the page draws over its main area,
+// `modal-route-view.ts`), the view host (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`;
+// `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it
+// overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page
+// components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
+// `SheetFrame`, `RowSheet`, `ConfirmSheet`, `ConfirmPopover`, `PersonDetails`, `PersonName`, `MoveDialog`, `ErrorLine`,
+// `NotAvailable`, `PickerShell`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New" recommends
+// (`Recommended`, `recommended.ts`), the options of moving a workspace (`move-options.ts`), the list hooks
+// (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws
+// (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`, `Destination`, `view-host.ts`,
+// `destination.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and
+// hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
+// (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open page.
 
 import type {
 	Context,
@@ -124,9 +123,6 @@ export {
 	type InterfaceHeading,
 	InterfaceHeadings,
 	interfaceHeading,
-	type PluginTitle,
-	PluginTitles,
-	pluginTitle,
 	type SettingsManage,
 	type ThingFace,
 	type ThingManage,

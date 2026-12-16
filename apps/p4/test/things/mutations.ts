@@ -940,12 +940,12 @@ const MOVED_IN: readonly Mutation[] = [
 		fails: "the counted reference given back",
 	},
 	{
-		rule: "PluginTitles keeps each title by its plugin's folder (page audit M3)",
-		file: "src/things/page-registries.ts",
-		find: "byPath: new Map(table.map(({ plugin, value }) => [plugin as PluginPath, value])),",
-		replace: "byPath: new Map(table.map(({ value }) => [value.plugin as string as PluginPath, value])),",
+		rule: "of two plugin texts for one plugin and locale the first by plugin wins",
+		file: "src/things/shown-plugins.ts",
+		find: "if (taken !== undefined) {",
+		replace: 'if (taken === "") {',
 		tests: [HOOKS.page],
-		fails: "a plugin's title by its folder",
+		fails: "the first plugin's title kept",
 	},
 	{
 		rule: "ERNDL-1271 moved-in: useErrorText says the message a failure carries",
@@ -7481,8 +7481,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/group-view.tsx",
 		// The head reads the info alone and the parts its members too, mounted at once: parts mounted after the head's
 		// answer send a follow of their own.
-		find: "\t\t\t<GroupParts group={group} texts={texts} workspace={workspace} />\n",
-		replace: "\t\t\t{info === undefined ? null : <GroupParts group={group} texts={texts} workspace={workspace} />}\n",
+		find: "\t\t\t<GroupParts group={group} workspace={workspace} />\n",
+		replace: "\t\t\t{info === undefined ? null : <GroupParts group={group} workspace={workspace} />}\n",
 		tests: ["plugins/things/test/group-view.stand-ins.test.tsx"],
 		fails: "no follow of the group's members after their first answer",
 	},

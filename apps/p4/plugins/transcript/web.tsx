@@ -4,15 +4,7 @@
 
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import {
-	Components,
-	componentOf,
-	ForumIcon,
-	pageHold,
-	pluginTitle,
-	StepsIcon,
-	workspaceView,
-} from "@earendil-works/p4/v1/web";
+import { Components, componentOf, pageHold, StepsIcon, workspaceView } from "@earendil-works/p4/v1/web";
 import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
 import { PathChipPart } from "./answer-chips.tsx";
 import { AttachDropZone } from "./attach-drop.tsx";
@@ -61,7 +53,6 @@ import { MessageMentionPart } from "./mention-chip.tsx";
 import { DetailCommandHold, menuCommands } from "./menu-commands.tsx";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
-import { transcriptPlugin } from "./plugin.ts";
 import { WorkingMarkView } from "./rows/working-mark.tsx";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionCommandsView } from "./session-commands.tsx";
@@ -73,7 +64,6 @@ import { StepsView } from "./steps-view.tsx";
 import { type TranscriptParts, TranscriptView } from "./transcript-view.tsx";
 
 export default defineFacet((host, self) => {
-	pluginTitle(self, { plugin: transcriptPlugin.name, title: messages.message("plugin"), icon: ForumIcon });
 	host.serve(EntryRenderers, {
 		compose: (table, { report }) => collectedByKey<EntryRendererEntry>(table, (entry) => entry.kind, report),
 	});

@@ -31,7 +31,6 @@ export {
 	type PageShown,
 	PersonName,
 	type PickerShellProps,
-	PluginTitles,
 	type RegisteredModalRoute,
 	type RegisteredModalRouteProps,
 	type RowSheetProps,
@@ -83,6 +82,15 @@ export type {
 	TextRowProps,
 	ValueRowProps,
 } from "../../things/row-tokens.ts";
+// A plugin as the page shows it, by its manifest: held once per plugin a list shows, translated, with its icon.
+export {
+	type ManifestWords,
+	type PluginTextsIndex,
+	pluginIcon,
+	type ShownPlugin,
+	usePluginInfo,
+	usePluginWords,
+} from "../../things/shown-plugins.ts";
 export {
 	EVERY_MANAGE,
 	headingOf,
