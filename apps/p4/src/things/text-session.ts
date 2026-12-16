@@ -34,7 +34,7 @@ export type TextPort = {
 	/** The held reference's state: once live again after a drop, a batch whose call failed goes again. */
 	readonly state: NativeWatchable<RefState>;
 	readonly cursors: EventMember<TextCursor>;
-	open(args: { readonly lineage?: string; readonly client?: number }, ctx: Context): Promise<TextOpened>;
+	open(args: { readonly client?: number }, ctx: Context): Promise<TextOpened>;
 	select(
 		args: { readonly lineage: string; readonly client: number; readonly selection: TextSelection | null },
 		ctx: Context,
@@ -89,6 +89,12 @@ export const CURSOR_GONE_MS = 60_000;
 /** How often an open session sends its cursor again, so others can tell it is still there. */
 export const CURSOR_AGAIN_MS = 20_000;
 
+/**
+ * How long a closing session waits for its pending edits to go out (an editor unmounted with a frame's typing): long
+ * enough for a dropped link to come back; past it the session ends without leaving, so its membership stays.
+ */
+export const CLOSE_DRAIN_MS = 10_000;
+
 /** A shared text as one editor drives it (see the file's head). */
 export class TextSession {
 	readonly #port: TextPort;
@@ -109,6 +115,8 @@ export class TextSession {
 	/** Who waits for the pending edits to be taken (`flush`). */
 	readonly #flushes: { resolve(): void; reject(error: unknown): void }[] = [];
 	#closed = false;
+	/** A close gave up its drain: nothing is sent any more. */
+	#ended = false;
 	#selection: TextSelection | null = null;
 	#sentSelection: TextSelection | null | undefined;
 	readonly #others = new Map<number, Other>();
@@ -227,10 +235,12 @@ export class TextSession {
 
 	/**
 	 * Resolves once every edit taken so far is the owner's (sent now, not on the next tick; across split batches,
-	 * resyncs and a dropped link); rejects with the refusal when one is refused for good. What Save and Done wait for.
+	 * resyncs and a dropped link); rejects with the refusal when one is refused for good or given up, and once the
+	 * session ended with edits not sent. What a Done waits for.
 	 */
 	flush(): Promise<void> {
 		if (!this.#client.pending) return Promise.resolve();
+		if (this.#ended) return Promise.reject(notSent());
 		const { promise, resolve, reject } = Promise.withResolvers<void>();
 		this.#flushes.push({ resolve, reject });
 		void this.#send();
@@ -248,12 +258,17 @@ export class TextSession {
 		this.#cancelSelect?.();
 		clearInterval(this.#again);
 		clearTimeout(this.#fade);
-		const drained = await drainedWithin(this.flush(), CLOSE_DRAIN_MS);
+		const drained = await this.#drained(CLOSE_DRAIN_MS);
 		this.#stopCursors?.();
 		this.#stopState?.();
 		await this.#watch?.stop();
 		this.#followers.clear();
-		if (!drained) return;
+		if (!drained) {
+			// Ended: nothing is sent any more, and whoever still waits for the edits hears they were not.
+			this.#ended = true;
+			for (const flush of this.#flushes.splice(0)) flush.reject(notSent());
+			return;
+		}
 		await this.#port
 			.select({ lineage: this.#client.lineage, client: this.#client.client, selection: null }, this.#context)
 			.catch(() => null);
@@ -372,8 +387,29 @@ export class TextSession {
 		}, next - Date.now());
 	}
 
+	/**
+	 * Whether every edit went out within `ms`: flushed again after a refusal (a refusal settles one batch, not those after
+	 * it), until nothing is pending or the time is up.
+	 */
+	async #drained(ms: number): Promise<boolean> {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let over = false;
+		const late = new Promise<void>((resolve) => {
+			timer = setTimeout(() => {
+				over = true;
+				resolve();
+			}, ms);
+		});
+		try {
+			while (this.#client.pending && !over) await Promise.race([this.flush().catch(() => undefined), late]);
+			return !this.#client.pending;
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
 	#sendSoon(): void {
-		if (!this.#client.pending) return;
+		if (!this.#client.pending || this.#ended) return;
 		if (this.#sendQueued) return;
 		this.#sendQueued = true;
 		this.#schedule(() => {
@@ -384,7 +420,7 @@ export class TextSession {
 
 	async #send(): Promise<void> {
 		const edit = this.#port.edit;
-		if (edit === undefined || this.#resync) return;
+		if (edit === undefined || this.#resync || this.#ended) return;
 		const batch = this.#client.send();
 		if (batch === undefined) return;
 		try {
@@ -394,7 +430,8 @@ export class TextSession {
 			// is on: either the owner folded, and the fold's row came before this answer (the commit was published first),
 			// so the log the reference holds now brings it; or a reopen is needed.
 			else if (batch.lineage === this.#client.lineage) {
-				this.#client.failed(batch.seq);
+				// The owner's word that it took nothing of the batch: it goes again, never given up.
+				this.#client.declined(batch.seq);
 				this.#receive(this.#port.log.value);
 				// Still on that lineage: the owner doesn't know this client's number (it restarted), which a reopen confirms.
 				if (this.#client.lineage === batch.lineage) this.#resync = true;
@@ -403,8 +440,10 @@ export class TextSession {
 			// Refused for good: an edit the owner won't take (past the text's bound), or Write withdrawn meanwhile.
 			if (isChordError(error) && (error.code === "invalid" || error.code === "forbidden")) {
 				const changes = this.#client.refused(batch.seq);
-				if (changes !== undefined) this.#listener?.changes(changes);
-				if (changes !== undefined) this.#changed();
+				if (changes !== undefined) {
+					this.#listener?.changes(changes);
+					this.#changed();
+				}
 				this.#listener?.refused(error);
 				for (const flush of this.#flushes.splice(0)) flush.reject(error);
 			} else {
@@ -425,18 +464,22 @@ export class TextSession {
 	 */
 	#resyncNow(): Promise<void> {
 		if (this.#client.sending) return Promise.resolve();
-		this.#reopening ??= this.#reopen().finally(() => {
+		this.#reopening ??= this.#reopen().then((read) => {
 			this.#reopening = undefined;
+			// The log taken after the snapshot asked for another (the window moved past it meanwhile): read again, now
+			// that the guard is down. A read that failed waits for the next log value or the link.
+			if (read && this.#resync) return this.#resyncNow();
 		});
 		return this.#reopening;
 	}
 
-	async #reopen(): Promise<void> {
+	/** Reads a snapshot and takes it; answers whether it read one. */
+	async #reopen(): Promise<boolean> {
 		let opened: TextOpened;
 		try {
-			opened = await this.#port.open({ lineage: this.#client.lineage, client: this.#client.client }, this.#context);
+			opened = await this.#port.open({ client: this.#client.client }, this.#context);
 		} catch {
-			return;
+			return false;
 		}
 		this.#resync = false;
 		const lineage = this.#client.lineage;
@@ -446,10 +489,15 @@ export class TextSession {
 		this.#sentSelection = undefined;
 		if (this.#client.lineage !== lineage) this.#refolded(at, changes);
 		if (changes !== undefined || this.#client.lineage !== lineage) this.#changed();
-		if (unconfirmed > 0) this.#listener?.refused(unconfirmedEdits());
+		if (unconfirmed > 0) {
+			// Work was given up: whoever waits for the edits to be the owner's hears so.
+			this.#listener?.refused(unconfirmedEdits());
+			for (const flush of this.#flushes.splice(0)) flush.reject(unconfirmedEdits());
+		}
 		if (this.#watch !== undefined) this.#receive(this.#watch.value);
 		this.#settled();
 		this.#sendSoon();
+		return true;
 	}
 
 	async #sendSelection(): Promise<void> {
@@ -470,29 +518,9 @@ function expiryOf(other: Other): number {
 	return other.heard + (other.agent ? AGENT_CURSOR_MS : CURSOR_GONE_MS);
 }
 
-/**
- * How long a closing session waits for its pending edits to go out (an editor unmounted with a frame's typing): long
- * enough for a dropped link to come back; past it the session stops without leaving, so its membership stays.
- */
-export const CLOSE_DRAIN_MS = 10_000;
-
-/** Whether `flush` settled within `ms` (a refusal counts as settled: nothing is left to send). */
-async function drainedWithin(flush: Promise<void>, ms: number): Promise<boolean> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const late = new Promise<boolean>((resolve) => {
-		timer = setTimeout(() => resolve(false), ms);
-	});
-	try {
-		return await Promise.race([
-			flush.then(
-				() => true,
-				() => true,
-			),
-			late,
-		]);
-	} finally {
-		clearTimeout(timer);
-	}
+/** What a flush of an ended session hears: its edits were not sent. */
+function notSent() {
+	return new Error("p4: the shared text's session ended with edits not sent");
 }
 
 /** The refusal a reopen reports when it gave up batches nobody could say were taken. */

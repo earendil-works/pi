@@ -10,7 +10,7 @@
 // runs' worth of mutations, so its cost per mutation stays constant.
 
 import { IdList } from "articulated";
-import type { LogState, TextRow } from "./text-log.ts";
+import type { LogState, Step } from "./text-log.ts";
 
 /**
  * A fold is due once the saved id list weighs more than a quarter of the text plus this: an open then carries at most
@@ -69,23 +69,10 @@ export function foldDue(state: LogState, mutations: number, watch: FoldWatch): b
 }
 
 /**
- * The most members a text keeps past a fold: a member that left cleanly is gone at once (`LeaveRow`); one whose session
- * died without a word stays as evidence until a fold finds more than this, the oldest going first. A client so long
- * gone reopens as a new member, and its batch whose answer it never had is not sent again (it can't be told apart from
- * one taken).
- */
-export const KEEP_MEMBERS = 1024;
-
-/**
  * `state` folded into lineage `lineage`: the same text (the same rope, shared) and counter, its ids one fresh run, no
- * tombstones, its members past `KEEP_MEMBERS` gone (the oldest first: they joined in order). O(1) but for those.
+ * tombstones. O(1): one run of ids is one leaf.
  */
 export function folded(state: LogState, lineage: string): LogState {
-	let over = state.members.size - KEEP_MEMBERS;
-	for (const client of state.members.keys()) {
-		if (over-- <= 0) break;
-		state.members.delete(client);
-	}
 	const { text } = state.text;
 	const ids =
 		text.length === 0 ? IdList.new() : IdList.new().insertAfter(null, { bunchId: "0.0", counter: 0 }, text.length);
@@ -93,7 +80,7 @@ export function folded(state: LogState, lineage: string): LogState {
 }
 
 /** The fold of `state` into lineage `lineage` as a step of the owner: the folded state at the next counter and its row. */
-export function foldStep(state: LogState, lineage: string): { readonly state: LogState; readonly row: TextRow } {
+export function foldStep(state: LogState, lineage: string): Step {
 	const counter = state.counter + 1;
 	return { state: { ...folded(state, lineage), counter }, row: [2, counter, lineage] };
 }

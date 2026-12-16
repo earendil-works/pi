@@ -680,7 +680,7 @@ describe("retries, folds and leaving (Astra's probes)", () => {
 			assert.equal(client, 21);
 			await k.reload();
 			await until(ref.state, (state) => state.kind === "live", within("held again", ctx));
-			const again = await ref.textOpen!({ lineage: ref.text!.value.lineage, client: 3 }, ctx);
+			const again = await ref.textOpen!({ client: 3 }, ctx);
 			assert.notEqual(again.client, 3, "a member that left is not one any more");
 		});
 	});
@@ -862,5 +862,165 @@ describe("a text added to a kind that exists (`addMembers` through `Kind.evolve`
 			context,
 			{ principal: ann },
 		);
+	});
+});
+
+describe("reopens, cursors, leaves and quotes", () => {
+	it("a slow snapshot overtaken by a second checkpoint follows up on its own", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const first = Promise.withResolvers<void>(),
+				gate = Promise.withResolvers<void>(),
+				applied = Promise.withResolvers<void>();
+			let reopens = 0;
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					select: (args, c) => ref.textSelect!(args, c),
+					open: async (args, c) => {
+						const opened = await ref.textOpen!(args, c);
+						if (args.client !== undefined && ++reopens === 1) {
+							first.resolve();
+							await gate.promise;
+						}
+						return opened;
+					},
+				},
+				undefined,
+				(fn) => {
+					const at = setImmediate(fn);
+					return () => clearImmediate(at);
+				},
+				ctx,
+			);
+			session.follow(() => applied.resolve());
+			try {
+				await ref.replace!({ edits: [{ old: "seeded", new: "x".repeat(80000) }] }, ctx);
+				await first.promise;
+				await ref.replace!({ edits: [{ old: "x".repeat(80000), new: "y".repeat(90000) }] }, ctx);
+				assert.equal(reopens, 1);
+				gate.resolve();
+				await applied.promise;
+				// The log taken after the first snapshot needs another: the session reads it on its own.
+				await eventually(() => reopens === 2 && session.text.length === 90000, Boolean);
+			} finally {
+				gate.resolve();
+				await session.close();
+			}
+		});
+	});
+	it("a session that survives owner reload can still leave", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const e = await editorOn(ref, ctx);
+			const join = ref.text!.value.rows.at(-1)!;
+			assert.equal(join[0], 1);
+			const client = join[2];
+			await k.reload();
+			await until(ref.state, (s) => s.kind === "live", within("reloaded", ctx));
+			type(e, 6, 6, "!");
+			await e.session.flush();
+			await e.session.close();
+			const again = await ref.textOpen!({ client }, ctx);
+			assert.notEqual(again.client, client, "a closed session must no longer be a member");
+		});
+	});
+	it("a session surviving owner reload can still publish its cursor", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const opened = await ref.textOpen!({}, ctx);
+			await k.reload();
+			await until(ref.state, (s) => s.kind === "live", within("reloaded", ctx));
+			const events: number[] = [];
+			const sub = await ref.textCursors!.on(({ value }) => {
+				events.push(value.client);
+			}, ctx);
+			const another = await ref.textOpen!({}, ctx);
+			for (const who of [opened, another])
+				await ref.textSelect!(
+					{ client: who.client, lineage: who.snapshot.lineage, selection: [null, 0, null, 0] },
+					ctx,
+				);
+			await eventually(() => events.includes(another.client), Boolean);
+			sub.stop();
+			assert.deepEqual(events, [opened.client, another.client]);
+		});
+	});
+	it("a range sent to quote never returns half a surrogate pair", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const e = await editorOn(ref, ctx);
+			type(e, 0, 0, "😀");
+			await e.session.flush();
+			const quotes = await ref.quote!({ anchors: [e.session.anchor(0, 1)] }, ctx).catch(() => []);
+			for (const q of quotes) if (q.kind === "text") assert.ok(q.text.isWellFormed(), JSON.stringify(q.text));
+		});
+	});
+});
+
+describe("a present writer forgotten by the members' bound", () => {
+	it("a present writer does not lose fresh typing to the 1024-member fold rule or get a successful flush for a refusal", async () => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const e = await editorOn(ref, ctx);
+			const previous = e.session.anchor(0, 1).lineage;
+			// Repeated page opens without clean closes, then an agent folding a word.
+			for (let i = 0; i < 1025; i++) await ref.textOpen!({}, ctx);
+			const edits = Array.from({ length: 128 }, (_, i) =>
+				i % 2 === 0 ? { old: "ded", new: "DED" } : { old: "DED", new: "ded" },
+			);
+			await ref.replace!({ edits }, ctx);
+			await eventually(() => e.session.anchor(0, 1).lineage !== previous, Boolean);
+			type(e, 6, 6, "!");
+			const flush = await e.session.flush().then(
+				() => "done",
+				() => "refused",
+			);
+			const owner = await textNow(ref, ctx);
+			assert.deepEqual(
+				{ flush, owner, editor: e.doc.toString(), session: e.session.text.toString(), refused: e.refused.length },
+				{ flush: "done", owner: "seeded!", editor: "seeded!", session: "seeded!", refused: 0 },
+			);
+		});
+	});
+});
+
+describe("a close that gives up its drain", () => {
+	it("a close that gives up its drain also settles earlier flushes so actions can release their holds", async (t) => {
+		const thing = await padOfBoth();
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			const session = await TextSession.open(
+				{
+					log: ref.text!,
+					state: ref.state,
+					cursors: ref.textCursors!,
+					select: (args, c) => ref.textSelect!(args, c),
+					open: (args, c) => ref.textOpen!(args, c),
+					edit: async () => {
+						throw new Error("offline");
+					},
+				},
+				undefined,
+				() => () => {},
+				ctx,
+			);
+			t.mock.timers.enable({ apis: ["setTimeout"] });
+			session.edit(ChangeSet.of({ from: 0, insert: "!" }, 6));
+			let result = "blocked";
+			void session.flush().then(
+				() => {
+					result = "done";
+				},
+				() => {
+					result = "refused";
+				},
+			);
+			const closed = session.close();
+			t.mock.timers.tick(10001);
+			await closed;
+			assert.equal(result, "refused");
+		});
 	});
 });

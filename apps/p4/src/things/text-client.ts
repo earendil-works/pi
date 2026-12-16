@@ -16,6 +16,7 @@ import { applyRow, type LogState, stateOfSnapshot, type TextLog, type TextOpened
 import {
 	type Applied,
 	applyMutation,
+	changeOf,
 	commonStretch,
 	deleteOf,
 	isHigh,
@@ -186,6 +187,17 @@ export class TextClient {
 		if (batch !== undefined) batch.state = { kind: "taken" };
 	}
 
+	/**
+	 * Batch `seq` was declined: the owner answered that it took nothing of it (another lineage, or it no longer knows
+	 * this client). It goes again after the reopen, never given up as one whose answer was lost.
+	 */
+	declined(seq: number): void {
+		const batch = this.#pending.find((pending) => pending.seq === seq);
+		if (batch === undefined) return;
+		batch.state = { kind: "ready" };
+		batch.sent = false;
+	}
+
 	/** Batch `seq`'s call failed (the link went, the owner restarted): it is sent again, as it was. */
 	failed(seq: number): void {
 		const batch = this.#pending.find((pending) => pending.seq === seq);
@@ -239,8 +251,10 @@ export class TextClient {
 	 * nothing here. The text shown doesn't change. Cost: O(pending · log n).
 	 */
 	#refold(state: LogState, row: Extract<TextRow, readonly [2, ...unknown[]]>): void {
-		const before = this.#shown.ids;
-		const positional = sequential(replayedOver(state.text, this.#pending).changes, state.text.text.length);
+		// The text shown right before the fold: the rows before it in this delivery applied, the pending edits over them.
+		const shown = replayedOver(state.text, this.#pending);
+		const before = shown.state.ids;
+		const positional = sequential(shown.changes, state.text.text.length);
 		this.#pending.splice(0, this.#pending.length);
 		this.#run = undefined;
 		this.#shown = applyRow(state, row).state.text;
@@ -291,39 +305,44 @@ export class TextClient {
 			const unconfirmed = this.#pending.filter((batch) => batch.sent).length - answered.length;
 			this.#client = opened.client;
 			this.#bunches = 0;
-			return { changes: this.#remapped(server, answered, (batch) => batch.sent), unconfirmed };
+			const givenUp = (batch: Batch) => batch.sent && batch.state.kind !== "taken";
+			return { changes: this.#remapped(server, answered, givenUp), unconfirmed };
 		}
 		const taken = (batch: Batch) => batch.seq <= opened.taken;
-		if (server.lineage !== this.#server.lineage) {
-			const base = this.#pending.filter(taken);
-			return { changes: this.#remapped(server, base, taken), unconfirmed: 0 };
-		}
+		if (server.lineage !== this.#server.lineage)
+			return { changes: this.#remapped(server, this.#pending.filter(taken), NONE_GIVEN_UP), unconfirmed: 0 };
 		this.#pending.splice(0, this.#pending.length, ...this.#pending.filter((batch) => !taken(batch)));
-		return { changes: this.#replayed(server, differenceOf(before, server.text.text)), unconfirmed: 0 };
+		return {
+			changes: this.#replayed(server, changeOf(before.toString(), server.text.text.toString())),
+			unconfirmed: 0,
+		};
 	}
 
 	/**
 	 * Takes `server`, a snapshot whose ids the pending mutations can't name (another lineage, or another client number):
 	 * they are mapped by position instead. The batches `base` are in the snapshot already: they go onto the old state
-	 * first, so they are no difference; those `gone` selects (base and given up) are not made again. The others'
-	 * changes on that state are mapped over the difference to the snapshot's text (`ChangeSet.map`), and made anew as
-	 * one open batch on the new ids. Answers the editor's changes. Cost: one difference of the two texts (O(n), once per
-	 * reopen) and O(pending).
+	 * first, so they are no difference. Those `givenUp` selects are not made again: the others' changes are taken without
+	 * them, by position (`withoutGivenUp`: an edit typed after them keeps its place), mapped over the difference to the
+	 * snapshot's text (`ChangeSet.map`), and made anew as one open batch on the new ids. Answers the editor's changes,
+	 * from the text it shows. Cost: one difference of the two texts (O(n), once per reopen) and O(pending).
 	 */
-	#remapped(server: LogState, base: readonly Batch[], gone: (batch: Batch) => boolean): ChangeSet | undefined {
+	#remapped(server: LogState, base: readonly Batch[], givenUp: (batch: Batch) => boolean): ChangeSet | undefined {
 		const shownBefore = this.#shown.text;
 		const from = replayedOver(this.#server.text, base).state;
-		const remaining = this.#pending.filter((batch) => !gone(batch));
-		const pending = sequential(replayedOver(from, remaining).changes, from.text.length);
-		const difference = differenceOf(from.text, server.text.text);
-		const mapped = pending.map(difference);
+		const { kept, all } = withoutGivenUp(
+			from,
+			this.#pending.filter((batch) => !base.includes(batch)),
+			givenUp,
+		);
+		const difference = changeOf(from.text.toString(), server.text.text.toString());
 		this.#server = server;
 		this.#shown = server.text;
 		this.#pending.splice(0, this.#pending.length);
 		this.#pendingChanges = ChangeSet.empty(server.text.text.length);
 		// Made anew on the new ids, as the editor's own edits are.
-		this.edit(mapped);
-		return trimmed(pending.invert(from.text).compose(difference).compose(this.#pendingChanges), shownBefore);
+		this.edit(kept.map(difference));
+		// From the text shown: every pending edit off, the difference, what was made anew.
+		return trimmed(all.invert(from.text).compose(difference).compose(this.#pendingChanges), shownBefore);
 	}
 
 	/** The cursor at `position` of the shown text, as ids. */
@@ -425,6 +444,42 @@ function pieceEnd(text: string, at: number): number {
 	return isHigh(text.charCodeAt(end - 1)) ? end - 1 : end;
 }
 
+/** A reopen that gives up no batch. */
+const NONE_GIVEN_UP = () => false;
+
+/**
+ * `batches`' changes over `from` (`all`), and those of the batches not `givenUp` alone (`kept`), each where it lands
+ * once the given-up ones are taken out. Kept in step: `toKept` takes the text with every change so far to the text
+ * without the given-up ones; a given-up change joins it (inverted), a kept one goes through it (`ChangeSet.map`).
+ */
+function withoutGivenUp(
+	from: TextState,
+	batches: readonly Batch[],
+	givenUp: (batch: Batch) => boolean,
+): { readonly kept: ChangeSet; readonly all: ChangeSet } {
+	let over = from;
+	let text = from.text;
+	const changes: TextChange[] = [];
+	let kept = ChangeSet.empty(from.text.length);
+	let toKept = ChangeSet.empty(from.text.length);
+	for (const batch of batches) {
+		for (const mutation of batch.mutations) {
+			const applied = applyMutation(over, mutation);
+			if (applied.kind === "dropped") continue;
+			over = applied.state;
+			changes.push(applied.change);
+			const change = changeSet(applied.change, text.length);
+			if (givenUp(batch)) toKept = change.invert(text).compose(toKept);
+			else {
+				kept = kept.compose(change.map(toKept));
+				toKept = toKept.map(change);
+			}
+			text = change.apply(text);
+		}
+	}
+	return { kept, all: sequential(changes, from.text.length) };
+}
+
 /** `batches`' mutations applied in order over `state`, those that can't be dropped: the state after them and their changes. */
 function replayedOver(
 	state: TextState,
@@ -519,20 +574,4 @@ function trimmed(changes: ChangeSet, before: Text): ChangeSet | undefined {
 		});
 	});
 	return specs.length === 0 ? undefined : ChangeSet.of(specs, before.length);
-}
-
-/**
- * The change from `before` to `after` as one stretch: what lies between their common start and end. O(n) once: only a
- * resync, which has no rows to go by, takes it.
- */
-function differenceOf(before: Text, after: Text): ChangeSet {
-	const a = before.toString();
-	const b = after.toString();
-	const { head, tail } = commonStretch(a, b);
-	return ChangeSet.of(
-		head + tail >= a.length && head + tail >= b.length
-			? []
-			: [{ from: head, to: a.length - tail, insert: textOf(b.slice(head, b.length - tail)) }],
-		a.length,
-	);
 }

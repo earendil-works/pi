@@ -7,7 +7,7 @@
 // The state is persistent on both sides (an `IdList` and CodeMirror's `Text` rope), so a mutation costs O(edit · log n),
 // never the document's length. Mutations travel as tuples, their first element the tag (no field names on the wire).
 
-import { Text } from "@codemirror/state";
+import { ChangeSet, Text } from "@codemirror/state";
 import { int, lit, nullable, type Schema, str, tuple, union } from "@earendil-works/p4/v1";
 import { type ElementId, IdList } from "articulated";
 
@@ -221,6 +221,16 @@ export function commonStretch(a: string, b: string): { readonly head: number; re
 	if (head > 0 && isHigh(a.charCodeAt(head - 1))) head--;
 	if (tail > 0 && isLow(a.charCodeAt(a.length - tail))) tail--;
 	return { head, tail };
+}
+
+/**
+ * The change from `a` to `b` as one stretch (between their common start and end), on a text of `a`'s length: O(n),
+ * for a whole text with no rows to go by (a reopen, a whole-text write).
+ */
+export function changeOf(a: string, b: string): ChangeSet {
+	const { head, tail } = commonStretch(a, b);
+	if (head + tail >= a.length && head + tail >= b.length) return ChangeSet.empty(a.length);
+	return ChangeSet.of({ from: head, to: a.length - tail, insert: textOf(b.slice(head, b.length - tail)) }, a.length);
 }
 
 /** The delete of the present characters of `ids` from index `from` to `to` (excluded; `to > from`). */

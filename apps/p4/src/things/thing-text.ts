@@ -13,7 +13,6 @@
 // whatever happened since (a checkpoint, a fold, a restart), and every batch taken is a row, the client's evidence. The mutations' rules: `text-mutations.ts`; the client's:
 // `text-client.ts`.
 
-import { ChangeSet } from "@codemirror/state";
 import {
 	arr,
 	bool,
@@ -56,6 +55,7 @@ import {
 	joined,
 	type LogState,
 	left,
+	ownersMembers,
 	snapshotOf,
 	TextLog,
 	TextOpened,
@@ -63,13 +63,12 @@ import {
 } from "./text-log.ts";
 import {
 	applyMutation,
-	commonStretch,
+	changeOf,
 	deleteOf,
 	type Mutation,
 	Mutation as MutationSchema,
 	splitsPair,
 	type TextState,
-	textOf,
 } from "./text-mutations.ts";
 import {
 	defineTextStore,
@@ -105,8 +104,8 @@ export const TextCursor = obj({
 /** Someone's cursor (see `TextCursor`). */
 export type TextCursor = Static<typeof TextCursor>;
 
-/** `textOpen`'s arguments: a client reopening (behind the window) names its lineage and number, kept on that lineage. */
-export const TextOpenArgs = obj({ lineage: opt(str()), client: opt(ClientNumber) });
+/** `textOpen`'s arguments: a client reopening (behind the window, after a fold or a restart) names its number. */
+export const TextOpenArgs = obj({ client: opt(ClientNumber) });
 
 /** `textEdit`'s arguments: a batch, made on `lineage` by client `client`, its `seq`th. */
 export const TextEditArgs = obj({
@@ -120,8 +119,9 @@ export const TextEditArgs = obj({
 export type TextEditArgs = Static<typeof TextEditArgs>;
 
 /**
- * What a batch came to: applied (the counter its row has, or the counter then when the owner dropped all of it), or a
- * resync to do first (the text has another lineage now, or the client's number isn't the caller's on it).
+ * What a batch came to: applied (the owner's counter after it, for a caller's logs; the client goes by its own row), or
+ * declined, a resync to do first (the text has another lineage now, or the client is no member of the caller's): the
+ * owner took nothing of it.
  */
 export const TextEdited = union([
 	obj({ kind: lit("applied"), counter: int({ min: 0 }) }),
@@ -359,7 +359,7 @@ function makeOwner(name: string, local: Local) {
 			/** The cursors clients show, each as its client last selected. */
 			cursors: event(TextCursor),
 			/** A snapshot of the text now, the caller's client number on it, and the last batch of that client taken. */
-			open: method(obj({ who: Who, lineage: opt(str()), client: opt(ClientNumber) }), TextOpened),
+			open: method(obj({ who: Who, client: opt(ClientNumber) }), TextOpened),
 			/** Applies a batch of the caller's client. */
 			edit: method(
 				obj({ who: Who, lineage: str(), client: ClientNumber, seq: BatchSeq, mutations: arr(MutationSchema) }),
@@ -424,16 +424,14 @@ function serveOwner(
 		);
 		if (folded) own.clear();
 	};
-	// Each member's caller, by number, as an open on this owner gave or confirmed it: what a select (no commit) is
-	// checked against. Edits are checked against the members as committed. Gone at the member's leave.
-	const callers = new Map<number, string>();
 	/** Caller `who`'s server client, joined at its first edit. */
 	const ownClient = (who: string, ctx: Ctx<P4Principal>) => {
 		let joining = own.get(who);
 		if (joining === undefined) {
 			joining = source
 				.commit((current) => {
-					const join = joined(current, who);
+					// A number only: the server's edits never retry, so no member keeps evidence for them.
+					const join = joined(current, "");
 					return { state: join.state, row: join.row, result: { client: join.client, bunches: 0, seq: 1 } };
 				}, ctx)
 				.catch((error: unknown) => {
@@ -465,7 +463,7 @@ function serveOwner(
 			checkLength(state, current, maxLength, name);
 			const text = state.text.text.toString();
 			check?.(text);
-			take(state, me.client, seq);
+			take(state, me.client, seq, state.counter);
 			const result = {
 				written: { counter: state.counter, text },
 				due: foldDue(state, mutations.length, watch),
@@ -494,16 +492,16 @@ function serveOwner(
 		log: source.log,
 		cursors,
 		open: async ({ who, client }, ctx) => {
+			const mark = await markOf(who);
 			const opened = await source.commit((current) => {
 				// A member reopening (behind the window, after a fold or the owner's restart) keeps its number and learns
 				// the last batch of it taken; no row: nothing changed.
-				const member = client === undefined ? undefined : current.members.get(client);
-				if (client !== undefined && member?.who === who)
+				const member = client === undefined ? undefined : ownersMembers(current).get(client);
+				if (client !== undefined && member?.mark === mark)
 					return { state: current, row: undefined, result: { state: current, client, taken: member.seq } };
-				const join = joined(current, who);
+				const join = joined(current, mark);
 				return { state: join.state, row: join.row, result: { state: join.state, client: join.client, taken: 0 } };
 			}, ctx);
-			callers.set(opened.client, who);
 			// Made whole outside the line: O(n), and nothing else waits for it.
 			return { snapshot: snapshotOf(opened.state), client: opened.client, taken: opened.taken };
 		},
@@ -512,10 +510,12 @@ function serveOwner(
 			const prefix = `${client.toString(36)}.`;
 			if (!mutations.every((mutation) => ownsIds(mutation, prefix)))
 				throw invalid("args", `${name}: a mutation makes ids outside client ${client}'s bunches`);
+			const mark = await markOf(who);
 			const { edited, due } = await source.commit((current): TextStep<{ edited: TextEdited; due: boolean }> => {
-				const member = current.members.get(client);
-				// Not this caller's client (or one the text forgot), or made on ids the text has left: it reopens first.
-				if (member === undefined || member.who !== who || lineage !== current.lineage)
+				const member = ownersMembers(current).get(client);
+				// Not this caller's client (or one the text forgot), or made on ids the text has left: it reopens first. The
+				// answer is the owner's word that nothing of the batch was taken.
+				if (member === undefined || member.mark !== mark || lineage !== current.lineage)
 					return { state: current, row: undefined, result: { edited: RESYNC, due: false } };
 				// Taken already (its answer was lost): its row is in the log or the snapshot; nothing changes twice.
 				if (seq <= member.seq)
@@ -526,7 +526,7 @@ function serveOwner(
 					};
 				const { state, row } = applyBatch(current, client, seq, mutations);
 				checkLength(state, current, maxLength, name);
-				take(state, client, seq);
+				take(state, client, seq, state.counter);
 				const result = {
 					edited: { kind: "applied", counter: state.counter } as const,
 					due: foldDue(state, mutations.length, watch),
@@ -538,20 +538,25 @@ function serveOwner(
 			return edited;
 		},
 		select: async ({ who, name: shown, client, selection, lineage }, ctx) => {
-			// A select from a caller that isn't the client's, or on a lineage the text has left, changes nothing.
-			if (callers.get(client) !== who) return null;
+			const mark = await markOf(who);
+			// Checked against the members as committed: a select from a caller that isn't the client's member changes
+			// nothing.
 			if (selection !== null) {
-				if (lineage === source.log.value.lineage)
-					cursors.emit({ client, name: shown, selection, lineage, agent: false });
+				// On a lineage the text has left, it names nothing here.
+				const shows = await source.read(
+					(current) => ownersMembers(current).get(client)?.mark === mark && current.lineage === lineage,
+					ctx,
+				);
+				if (shows) cursors.emit({ client, name: shown, selection, lineage, agent: false });
 				return null;
 			}
-			// It leaves: its cursor goes, and its membership (its session sends this once nothing of it is pending).
-			callers.delete(client);
-			cursors.emit({ client, name: shown, selection: null, lineage, agent: false });
-			await source.commit((current) => {
-				if (current.members.get(client)?.who !== who) return { state: current, row: undefined, result: null };
-				return { ...left(current, client), result: null };
+			// It leaves: its membership goes (its session sends this once nothing of it is pending), and its cursor.
+			const leaves = await source.commit((current) => {
+				if (ownersMembers(current).get(client)?.mark !== mark)
+					return { state: current, row: undefined, result: false };
+				return { ...left(current, client), result: true };
 			}, ctx);
+			if (leaves) cursors.emit({ client, name: shown, selection: null, lineage, agent: false });
 			return null;
 		},
 		read: (ctx) =>
@@ -580,6 +585,17 @@ function serveOwner(
 
 const RESYNC: TextEdited = { kind: "resync" };
 
+/**
+ * The mark a member's caller is known by on the log every reader follows: a digest of its caller key, so the key itself
+ * (a person's id) never goes out with the text. 128 bits of SHA-256, base64url.
+ */
+async function markOf(who: string): Promise<string> {
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(who)));
+	let bytes = "";
+	for (const byte of digest.subarray(0, 16)) bytes += String.fromCharCode(byte);
+	return btoa(bytes).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
 /** What each of `anchors` names in `state`'s text: refused whole when one is of another lineage. O(anchors · log n). */
 function quoted(state: LogState, anchors: readonly TextAnchor[], name: string): TextQuote[] {
 	return anchors.map((anchor) => {
@@ -592,6 +608,9 @@ function quoted(state: LogState, anchors: readonly TextAnchor[], name: string): 
 		if (stretch === undefined) throw invalid("args", `${name}: an anchor names ids the text doesn't have`);
 		if (stretch === "deleted") return { kind: "deleted" };
 		const { from, to } = stretch;
+		// A stretch ending inside a character would quote half of it: a text no side can send.
+		if (splitsPair(state.text.text, from) || splitsPair(state.text.text, to))
+			throw textRefused("an anchor's stretch would split a character", "textSplitsCharacter");
 		return { kind: "text", from, to, text: state.text.text.sliceString(from, to) };
 	});
 }
@@ -706,13 +725,6 @@ function textAsMutations(current: LogState, next: string, base: string | undefin
 	for (const { from, to, insert } of stretches.reverse())
 		state = appliedAll(state, stretchAsMutations(state, from, to, insert, bunch), made);
 	return made;
-}
-
-/** The change from `a` to `b` as one stretch (between their common start and end), on a text of `a`'s length. */
-function changeOf(a: string, b: string): ChangeSet {
-	const { head, tail } = commonStretch(a, b);
-	if (head + tail >= a.length && head + tail >= b.length) return ChangeSet.empty(a.length);
-	return ChangeSet.of({ from: head, to: a.length - tail, insert: textOf(b.slice(head, b.length - tail)) }, a.length);
 }
 
 /** `mutations` applied to `state` in order, each pushed to `made`: the state after them. Each must apply (made on it). */

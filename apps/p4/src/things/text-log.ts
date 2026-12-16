@@ -25,10 +25,12 @@ export const Counter = int({ min: 1 });
 export const EditRow = tuple([lit(0), Counter, ClientNumber, BatchSeq, arr(Mutation)]);
 
 /**
- * A client given its number, for caller `who` (its caller key): a member of the text from here on, its batches taken in
- * order. Persisted with the log, so no number is given twice and a member's evidence survives restarts. Tag 1.
+ * A client given its number. With a `mark` (a digest of its caller's key: readers follow the log, and a caller key is
+ * not theirs to see) it is a member of the text from here on, its batches taken in order; without (`""`), only the
+ * number, for the server's own edits, which never retry. Persisted with the log, so no number is given twice and a
+ * member's evidence survives restarts. Tag 1.
  */
-export const JoinRow = tuple([lit(1), Counter, ClientNumber, str({ min: 1 })]);
+export const JoinRow = tuple([lit(1), Counter, ClientNumber, str()]);
 
 /**
  * The ids made anew (`text-fold.ts`): from here on the text is one fresh run of lineage `lineage`. Every copy folds the
@@ -71,14 +73,17 @@ const SnapshotFields = {
 	ids: SavedIds,
 };
 
-/** A text's whole state at a counter, as `textOpen` answers it: no member's caller key or evidence goes out. */
+/** A text's whole state at a counter, as `textOpen` answers it: no member's mark or evidence goes out with it. */
 export const TextSnapshot = obj(SnapshotFields);
 
 /** A text's whole state (see `TextSnapshot`). */
 export type TextSnapshot = Static<typeof TextSnapshot>;
 
-/** A member as stored: its client number, its caller key, and the last batch the owner took from it (0: none). */
-export const StoredMember = tuple([ClientNumber, str({ min: 1 }), int({ min: 0 })]);
+/**
+ * A member as stored: its client number, its caller's mark, the last batch the owner took from it (0: none), and the
+ * counter it was last heard at (its join or its last batch).
+ */
+export const StoredMember = tuple([ClientNumber, str({ min: 1 }), int({ min: 0 }), int({ min: 0 })]);
 
 /** A text's whole state as a source stores it: a snapshot and its members, in the order they joined. */
 export const StoredSnapshot = obj({ ...SnapshotFields, members: arr(StoredMember) });
@@ -95,14 +100,22 @@ export const TextOpened = obj({ snapshot: TextSnapshot, client: ClientNumber, ta
 /** What `textOpen` answers (see `TextOpened`). */
 export type TextOpened = Static<typeof TextOpened>;
 
-/** A member of a text: its caller key and the last batch the owner took from it. */
-export type Member = { readonly who: string; readonly seq: number };
+/** A member of a text: its caller's mark, the last batch the owner took from it, and when it was last heard. */
+export type Member = { readonly mark: string; readonly seq: number; readonly seen: number };
+
+/**
+ * The most members a text keeps: a member that left cleanly is gone at once (`LeaveRow`); one whose page died without
+ * a word stays as evidence until a join finds more than this, the one heard from least recently going first. A member
+ * so forgotten that comes back is answered `resync` and joins anew: what it sent and saw refused goes again, and only a
+ * batch whose answer it never had is given up (it can't be told apart from one taken).
+ */
+export const KEEP_MEMBERS = 1024;
 
 /**
  * A text's state at a counter, as both sides keep it. The text is persistent (rows answer new states sharing the
- * rest). `members` is the one mutable part: a map shared along a state's line, changed only as the last act of a step
- * (after every check that can refuse it) and by `applyRow`; a source whose commit failed rebuilds its state from
- * storage. A client keeps only what it saw join (it needs none of it).
+ * rest). `members` is the one mutable part, the owner's alone (a client keeps none: `undefined`): a map shared along a
+ * state's line, changed only as the last act of a step (after every check that can refuse it) and by `applyRow`; a
+ * source whose commit failed rebuilds its state from storage.
  */
 export type LogState = {
 	readonly lineage: string;
@@ -110,7 +123,7 @@ export type LogState = {
 	/** The last client number given. */
 	readonly clients: number;
 	readonly text: TextState;
-	readonly members: Map<number, Member>;
+	readonly members: Map<number, Member> | undefined;
 };
 
 /** What applying a row did: the new state and the changes it made to the text, in order. */
@@ -129,18 +142,17 @@ export function applyRow(state: LogState, row: TextRow): RowApplied {
 				text = applied.state;
 				changes.push(applied.change);
 			}
-			const member = state.members.get(row[2]);
-			if (member !== undefined) state.members.set(row[2], { who: member.who, seq: row[3] });
+			taken(state, row[2], row[3], row[1]);
 			return { state: { ...state, counter: row[1], text }, changes };
 		}
 		case 1:
-			state.members.set(row[2], { who: row[3], seq: 0 });
+			if (row[3] !== "") admit(state, row[2], row[3], row[1]);
 			return { state: { ...state, counter: row[1], clients: Math.max(state.clients, row[2]) }, changes: [] };
 		case 2:
 			// The text stays as it is: only its ids change.
 			return { state: { ...folded(state, row[2]), counter: row[1] }, changes: [] };
 		case 3:
-			state.members.delete(row[2]);
+			state.members?.delete(row[2]);
 			return { state: { ...state, counter: row[1] }, changes: [] };
 	}
 }
@@ -153,15 +165,15 @@ export function stateOfSnapshot(snapshot: TextSnapshot): LogState {
 		clients: snapshot.clients,
 		// The schema's arrays are readonly; `loadCompact` only reads them.
 		text: { ids: IdList.loadCompact(snapshot.ids as CompactSavedIdList), text: textOf(snapshot.text) },
-		members: new Map(),
+		members: undefined,
 	};
 }
 
 /** `stored` as the owner's state, its members in the order they joined: O(n) once, on a load. */
 export function stateOfStored(stored: StoredSnapshot): LogState {
-	const state = stateOfSnapshot(stored);
-	for (const [client, who, seq] of stored.members) state.members.set(client, { who, seq });
-	return state;
+	const members = new Map<number, Member>();
+	for (const [client, mark, seq, seen] of stored.members) members.set(client, { mark, seq, seen });
+	return { ...stateOfSnapshot(stored), members };
 }
 
 /** `state` as a snapshot: O(n) once, on a `textOpen`. */
@@ -177,8 +189,8 @@ export function snapshotOf(state: LogState): TextSnapshot {
 
 /** `state` as a source stores it: O(n) once, at a checkpoint or a fold. */
 export function storedOf(state: LogState): StoredSnapshot {
-	const members: [number, string, number][] = [];
-	for (const [client, { who, seq }] of state.members) members.push([client, who, seq]);
+	const members: [number, string, number, number][] = [];
+	for (const [client, { mark, seq, seen }] of ownersMembers(state)) members.push([client, mark, seq, seen]);
 	return { ...snapshotOf(state), members };
 }
 
@@ -208,23 +220,51 @@ export function applyBatch(state: LogState, client: number, seq: number, mutatio
 	return { state: { ...state, counter, text }, row: [0, counter, client, seq, applied] };
 }
 
-/** Records batch `seq` of `client` as taken in `state`: a step's last act (see `LogState`). */
-export function take(state: LogState, client: number, seq: number): void {
-	const member = state.members.get(client);
-	if (member !== undefined) state.members.set(client, { who: member.who, seq });
+/** Records batch `seq` of `client` as taken in `state` (its row at `counter`): a step's last act (see `LogState`). */
+export function take(state: LogState, client: number, seq: number, counter: number): void {
+	taken(state, client, seq, counter);
 }
 
-/** A new member of `state` for caller `who`: its number, never given before, and the row that records it. */
-export function joined(state: LogState, who: string): Step & { readonly client: number } {
+/**
+ * A new client of `state`, a member for the caller marked `mark` (`""`: a number only, the server's own): its number,
+ * never given before, and the row that records it.
+ */
+export function joined(state: LogState, mark: string): Step & { readonly client: number } {
 	const counter = state.counter + 1;
 	const client = state.clients + 1;
-	state.members.set(client, { who, seq: 0 });
-	return { state: { ...state, counter, clients: client }, row: [1, counter, client, who], client };
+	if (mark !== "") admit(state, client, mark, counter);
+	return { state: { ...state, counter, clients: client }, row: [1, counter, client, mark], client };
 }
 
 /** Member `client` of `state` gone, and the row that records it. */
 export function left(state: LogState, client: number): Step {
 	const counter = state.counter + 1;
-	state.members.delete(client);
+	ownersMembers(state).delete(client);
 	return { state: { ...state, counter }, row: [3, counter, client] };
+}
+
+/** The members of the owner's `state` (a client's has none). */
+export function ownersMembers(state: LogState): Map<number, Member> {
+	// Only the owner reads its members, and its states are made from storage, with them.
+	return state.members as Map<number, Member>;
+}
+
+/** Member `client` took batch `seq` at `counter`: heard from then. A client keeps no members. */
+function taken(state: LogState, client: number, seq: number, counter: number): void {
+	const member = state.members?.get(client);
+	if (member !== undefined) state.members?.set(client, { mark: member.mark, seq, seen: counter });
+}
+
+/**
+ * Client `client` a member for `mark` from `counter` on; past `KEEP_MEMBERS`, the one heard from least recently goes
+ * (O(members), only at a join past the bound). A client keeps no members.
+ */
+function admit(state: LogState, client: number, mark: string, counter: number): void {
+	const members = state.members;
+	if (members === undefined) return;
+	members.set(client, { mark, seq: 0, seen: counter });
+	if (members.size <= KEEP_MEMBERS) return;
+	let oldest: [number, number] | undefined;
+	for (const [number, { seen }] of members) if (oldest === undefined || seen < oldest[1]) oldest = [number, seen];
+	if (oldest !== undefined) members.delete(oldest[0]);
 }

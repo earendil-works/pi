@@ -36,7 +36,7 @@ import {
 	TextLog as TextLogSchema,
 	type TextRow,
 } from "./text-log.ts";
-import { stateOf } from "./text-mutations.ts";
+import { type Mutation, stateOf } from "./text-mutations.ts";
 
 /** What a step of the owner answers: the state after it, the row it commits (none: it changed nothing), its result. */
 export type TextStep<R> = { readonly state: LogState; readonly row: TextRow | undefined; readonly result: R };
@@ -59,6 +59,11 @@ export type TextSource = {
 	readonly log: Watchable<TextLog>;
 	/** Runs `step` in the source's transaction on the state as committed; its row is published and persisted in it. */
 	commit<R>(step: (current: LogState) => TextStep<R>, ctx: Ctx<P4Principal>): Promise<R>;
+	/**
+	 * Answers `look` on the state as committed, writing nothing: at once from the state the source keeps when the log it
+	 * publishes is that state's (a cursor's check of its client), else in its transaction. `look` changes nothing.
+	 */
+	read<R>(look: (current: LogState) => R, ctx: Ctx<P4Principal>): Promise<R>;
 	/**
 	 * Gives a text nothing was stored for yet its first state, `text` (a new thing's, from its make's input): answers
 	 * whether it did (`false`: one is stored already, which stays). After it, every read finds `text`, never the seed.
@@ -107,8 +112,31 @@ export function documentSource(
 	// that finds another counter stored (a commit that failed after its step ran) rebuilds both from them.
 	let kept: Kept | undefined;
 	let seeded: string | undefined;
+	const commit: TextSource["commit"] = async (step, ctx) => {
+		// Read before the transaction, which takes no other I/O; only a text never stored needs it.
+		if (store.log.value.lineage === "" && seeded === undefined) seeded = (await options.seed?.(ctx)) ?? "";
+		return store.change((log, snapshot) => {
+			const current = keptOf(kept, log, snapshot, seeded ?? "");
+			const { state, row, result } = step(current.state);
+			if (row === undefined) {
+				kept = current;
+				return result;
+			}
+			if (log.lineage === "") start(log, snapshot, current.state);
+			kept = { state, weight: appended(log, snapshot, state, row, current.weight) };
+			return result;
+		}, ctx);
+	};
 	return {
 		log: store.log,
+		commit,
+		read: (look, ctx) => {
+			const log = store.log.value;
+			const now = kept?.state;
+			if (now !== undefined && now.lineage === log.lineage && now.counter === log.first + log.rows.length)
+				return Promise.resolve(look(now));
+			return commit((current) => ({ state: current, row: undefined, result: look(current) }), ctx);
+		},
 		start: (text, ctx) =>
 			store.change((log, snapshot) => {
 				if (log.lineage !== "") return false;
@@ -116,21 +144,6 @@ export function documentSource(
 				kept = undefined;
 				return true;
 			}, ctx),
-		commit: async (step, ctx) => {
-			// Read before the transaction, which takes no other I/O; only a text never stored needs it.
-			if (store.log.value.lineage === "" && seeded === undefined) seeded = (await options.seed?.(ctx)) ?? "";
-			return store.change((log, snapshot) => {
-				const current = keptOf(kept, log, snapshot, seeded ?? "");
-				const { state, row, result } = step(current.state);
-				if (row === undefined) {
-					kept = current;
-					return result;
-				}
-				if (log.lineage === "") start(log, snapshot, current.state);
-				kept = { state, weight: appended(log, snapshot, state, row, current.weight) };
-				return result;
-			}, ctx);
-		},
 	};
 }
 
@@ -216,9 +229,22 @@ function checkpointed(log: TextLog, snapshot: StoredSnapshot, state: LogState): 
 function weightOf(row: TextRow): number {
 	if (row[0] !== 0) return 16;
 	let weight = 16;
-	for (const mutation of row[4])
-		weight += 24 + (mutation[0] === 4 ? 0 : mutation[mutation.length - 1]!.toString().length);
+	for (const mutation of row[4]) weight += 24 + insertedOf(mutation).length;
 	return weight;
+}
+
+/** The text `mutation` inserts (none for a delete). */
+function insertedOf(mutation: Mutation): string {
+	switch (mutation[0]) {
+		case 0:
+		case 1:
+			return mutation[3];
+		case 2:
+		case 3:
+			return mutation[5];
+		case 4:
+			return "";
+	}
 }
 
 /** The writer of a declaration's store: runs a step on one thing's drafts in the store's transaction. */

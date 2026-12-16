@@ -19,6 +19,7 @@ import {
 	applyBatch,
 	joined,
 	type LogState,
+	ownersMembers,
 	type StoredSnapshot,
 	snapshotOf,
 	stateOfSnapshot,
@@ -66,7 +67,7 @@ class Owner {
 
 	/** A member reopening keeps its number and learns its last batch taken; anyone else joins. */
 	open(again?: { client: number }): TextOpened {
-		const member = again === undefined ? undefined : this.state.members.get(again.client);
+		const member = again === undefined ? undefined : ownersMembers(this.state).get(again.client);
 		if (again !== undefined && member !== undefined)
 			return { snapshot: snapshotOf(this.state), client: again.client, taken: member.seq };
 		const { state, row, client } = joined(this.state, "page");
@@ -76,11 +77,11 @@ class Owner {
 
 	/** Takes a member's batch once, in order, as the server's owner does; another lineage or a stranger: resync. */
 	edit(lineage: string, client: number, seq: number, mutations: readonly Mutation[]): number | "resync" {
-		const member = this.state.members.get(client);
+		const member = ownersMembers(this.state).get(client);
 		if (member === undefined || lineage !== this.state.lineage) return "resync";
 		if (seq <= member.seq) return this.state.counter;
 		const { state, row } = applyBatch(this.state, client, seq, mutations);
-		take(state, client, seq);
+		take(state, client, seq, state.counter);
 		this.commit(state, row);
 		if (this.#watch !== undefined && foldDue(this.state, mutations.length, this.#watch)) this.fold();
 		return state.counter;
@@ -848,9 +849,12 @@ describe("a batch taken once", () => {
 		owner.edit(deletion.lineage, deletion.client, deletion.seq, deletion.mutations);
 		assert.equal(owner.state.counter, counter + 1, "an empty row: the evidence that it was taken");
 		// B deletes its insert again, so A's delete would now fit its slack; A's answer was lost and it retries.
-		const text = owner.state.text.text.toString();
-		b.doc = b.client.text;
 		b.client.answered(insert.seq);
+		b.client.edit(ChangeSet.of({ from: 2, to: 15 }, 39));
+		const removal = b.client.send()!;
+		owner.edit(removal.lineage, removal.client, removal.seq, removal.mutations);
+		const text = owner.state.text.text.toString();
+		assert.equal(text, "abcdefghijklmnopqrstuvwxyz", "B's insert is gone: A's delete fits its slack again");
 		a.client.failed(deletion.seq);
 		const again = a.client.send()!;
 		owner.edit(again.lineage, again.client, again.seq, again.mutations);
@@ -865,7 +869,7 @@ describe("a batch taken once", () => {
 		a.client.failed(batch.seq);
 		a.client.edit(ChangeSet.of({ from: 0, insert: "kept " }, 6));
 		// The owner forgot the client (it left, or was evicted at a fold): the reopen gives it a new number.
-		owner.state.members.delete(a.client.client);
+		ownersMembers(owner.state).delete(a.client.client);
 		const { unconfirmed } = a.client.resync(owner.open(a.client));
 		assert.equal(unconfirmed, 1);
 		a.doc = a.client.text;
@@ -983,5 +987,64 @@ describe("cost", () => {
 		// Generous: a walk of the text per keystroke (1 MB) would cost far more than this, even unloaded.
 		assert.ok(perKey < 2, `${perKey} ms a keystroke`);
 		assert.ok(perRow < 5, `${perRow} ms a row`);
+	});
+});
+
+describe("a fold's bridge, and a client the owner forgot", () => {
+	for (const [prefix, to, expected] of [
+		["hello ", 0, "two"],
+		["", 13, "deleted"],
+	] as const) {
+		it(`the fold bridge accounts for editing rows in the same log frame: ${expected}`, () => {
+			const owner = new Owner("one two three", 64);
+			const a = open(owner),
+				b = open(owner);
+			const anchor = a.client.anchor(4, 7);
+			b.client.edit(ChangeSet.of({ from: 0, to, insert: prefix }, 13));
+			const change = b.client.send()!;
+			owner.edit(change.lineage, change.client, change.seq, change.mutations);
+			owner.fold();
+			const result = a.client.receive(owner.log());
+			if (result.kind === "changes") show(a, result.changes);
+			const range = a.client.rangeOf(anchor);
+			assert.equal(range.kind === "range" ? a.doc.sliceString(range.from, range.to) : range.kind, expected);
+		});
+	}
+	it("a forgotten client gets a correction that applies to the actual editor", () => {
+		const owner = new Owner("ab", 64);
+		const a = open(owner);
+		a.client.edit(ChangeSet.of({ from: 1, insert: "sent" }, 2));
+		a.doc = a.client.text;
+		a.client.failed(a.client.send()!.seq);
+		ownersMembers(owner.state).delete(a.client.client);
+		const result = a.client.resync(owner.open(a.client));
+		assert.equal(result.unconfirmed, 1);
+		show(a, result.changes);
+	});
+	it("a forgotten client keeps never-sent typing that followed the unconfirmed batch", () => {
+		const owner = new Owner("ab", 64);
+		const a = open(owner);
+		a.client.edit(ChangeSet.of({ from: 1, insert: "sent" }, 2));
+		a.client.failed(a.client.send()!.seq);
+		a.client.edit(ChangeSet.of({ from: 5, insert: "more" }, 6));
+		ownersMembers(owner.state).delete(a.client.client);
+		const result = a.client.resync(owner.open(a.client));
+		assert.equal(result.unconfirmed, 1);
+		assert.ok(a.client.text.toString().includes("more"), a.client.text.toString());
+	});
+});
+
+describe("members kept on a read-mostly text", () => {
+	it("a read-mostly document's persisted membership cannot grow with every abandoned read", () => {
+		const owner = new Owner("abc", 2, { folds: true });
+		for (let i = 0; i < 8192; i++) owner.open();
+		assert.ok(owner.stored.log.first > 0);
+		const snap = owner.stored.snapshot;
+		console.log({
+			members: snap.members.length,
+			snapshot: Buffer.byteLength(JSON.stringify(snap)),
+			log: Buffer.byteLength(JSON.stringify(owner.stored.log)),
+		});
+		assert.ok(snap.members.length <= 1024, `${snap.members.length} members in a checkpoint after only reads`);
 	});
 });

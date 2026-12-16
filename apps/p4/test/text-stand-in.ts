@@ -47,7 +47,7 @@ export class TextOwnerStandIn {
 			textEdit: async (batch: TextEditArgs): Promise<TextEdited> => {
 				this.batches.push(batch);
 				const applied = applyBatch(this.state, batch.client, batch.seq, batch.mutations);
-				take(applied.state, batch.client, batch.seq);
+				take(applied.state, batch.client, batch.seq, applied.state.counter);
 				this.#commit(applied.state, applied.row);
 				return { kind: "applied", counter: this.state.counter };
 			},

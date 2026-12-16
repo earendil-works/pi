@@ -870,16 +870,20 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   through the event `textCursors` (`{ client, name, selection, lineage, agent }`: a person's name, an agent's
   session's name; `lineage` the ids' lineage, below). `reads` gives a reader the log, a snapshot and a cursor of their
   own; `writes` adds the edits. Ids made outside the client's own bunches refuse the batch.
-- **Members, each batch taken once:** a client is a member of the text, committed state: its join is a row naming its
-  caller, so an edit or select under another caller's number is answered `resync`, and the membership survives the
-  owner's restart. The owner takes a member's batches in order, each once: every batch taken is a row (an empty one
-  when it dropped all of the batch's mutations), and one taken already (a retry after a lost answer) changes nothing,
-  whatever happened since. A client drops a pending batch at its own row, before anything replays it, so a delete that
-  committed never runs again over what others typed into its range since; a reopen learns `taken` and drops what it
-  covers. A member whose session closes with nothing pending leaves (a row); one gone without a word stays as
-  evidence until a fold finds more than `KEEP_MEMBERS` (1,024), the oldest going first. A client the owner no longer
-  knows reopens as a new member and gives up the batches it sent but never saw taken (they can't be told apart from
-  taken ones): its editor says so (`textUnconfirmed`).
+- **Members, each batch taken once:** a client is a member of the text, committed state: its join is a row with its
+  caller's mark (a digest of the caller key: every reader follows the log, and a person's id is not theirs to see), so
+  an edit, select or leave under another caller's number changes nothing (an edit is answered `resync`), and the
+  membership survives the owner's restart. The owner takes a member's batches in order, each once: every batch taken
+  is a row (an empty one when it dropped all of the batch's mutations), and one taken already (a retry after a lost
+  answer) changes nothing, whatever happened since. A client drops a pending batch at its own row, before anything
+  replays it, so a delete that committed never runs again over what others typed into its range since; a reopen
+  learns `taken` and drops what it covers. A member whose session closes with nothing pending leaves (a row); one gone
+  without a word stays as evidence until a join finds more than `KEEP_MEMBERS` (1,024), the member heard from least
+  recently going first. A `resync` answer is the owner's word that it took nothing of the batch: the client reopens and
+  sends it again. A client the owner no longer knows reopens as a new member and gives up only the batches whose answer
+  it never had (they can't be told apart from taken ones), its other edits kept by position: its editor says so
+  (`textUnconfirmed`), and a `flush` waiting for them is refused. The server's own clients (agents' and outside edits)
+  get a number, never a membership: they don't retry.
 - **Server writers:** `Text.at(self, thing, caller)` (factory only, as `Value.at`) gives `members` and the server's own
   edits, each answering what it committed, `{ counter, text }` (the text as that commit left it):
   - `read(ctx)`, the text now;
@@ -908,7 +912,9 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   and right after it) and finds an anchor made before it by position, exactly; one from before an older fold, or kept
   by a page that reopened onto another lineage, is `lost` (a page keeps a fallback, the words it selected). On the
   server, `Text.at(...).quote(anchors, ctx)` answers each anchor's text and place now, or `deleted`; one of a lineage
-  the text has left is refused (`textMoved`): the page finds it again and retries.
+  the text has left is refused (`textMoved`): the page finds it again and retries; one whose stretch would end inside a
+  character (half a surrogate pair) is refused (`textSplitsCharacter`). The anchors across a fold delivered together
+  with other rows are found through the text shown right before the fold, those rows taken.
 - **An agent's cursor:** a server edit shows where it wrote as a cursor of its caller (`agent: true`): the last insert's
   characters selected, or a caret where its last delete was; named by the agent's session's name, as the transcript
   names another session's agent (the server's own and a source's outside changes unnamed: the page says "Agent"). Every
@@ -917,7 +923,9 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   presence. Any kind's `replace` or `setText` shows it the same way (the recipe's `replace`).
 - **The source** (`source`, `/v1/server`'s `TextSource`) owns loading, persisting and outside changes. Each step of the
   owner (an open, a batch, a server edit, a fold) runs in the source's transaction on the state as committed, and
-  answers the row the source appends: published and persisted in one commit. `documentSource(store, { seed? })`
+  answers the row the source appends: published and persisted in one commit (`commit`); a check that writes nothing
+  (a cursor's member) reads the state as committed (`read`, at once while the source's own state is the log's). A new
+  thing's first text is written by `start`. `documentSource(store, { seed? })`
   (`store` the thing's place in the store, given to `source`), the default, keeps the text in the base's store for the
   declaration (`<name>-store`: per thing a log and a snapshot with the members, their version the base's: a change to
   their schemas is a base change with its migration); its first open starts from `seed` (a document's newest version).
@@ -984,21 +992,31 @@ return text.kind === "open" ? <TextEditor label={t("text")} language="markdown" 
   back and its words show under the editor until the person types again. `session.flush()` resolves once every edit
   made so far is the owner's (sent at once, not on the next frame; across split batches, reopens and a dropped link)
   and rejects with a refusal: what a "Done" waits for. A session's close drains its edits first, for at most
-  `CLOSE_DRAIN_MS` (10 s, a dropped link's time to come back), its reference and context kept for that, then leaves
-  (one that couldn't drain stays a member). One reopen at a time, however many log values ask for one. One timer
+  `CLOSE_DRAIN_MS` (10 s, a dropped link's time to come back), its reference and context kept for that (the hook keeps
+  the reference held, and its calls go through that reference's snapshots, also once the component shows another
+  thing), then leaves (one that couldn't drain ends without leaving: it stays a member, sends nothing more, and every
+  `flush` still waiting is refused). One reopen at a time, however many log values ask for one; a log taken after it
+  that needs another is read once the first is done. One timer
   fades every cursor: an agent's `AGENT_CURSOR_MS` after its edit, anyone's `CURSOR_GONE_MS` (a minute) after it was
   last heard, also on an idle text; an open session sends its own again every 20 s.
 - **A text on an existing kind:** a kind that exists already adds the text's members in its next version with
   `evolve`: Chord's `addMembers` adds the group `<plugin>Plugin.text` gives (state, methods, event, typed as declared),
   and the ticks give what `reads` and `writes` name. Adding members maps nothing of the version before, so its holders
-  bind when `thingServer` accepts it (`accepts: { 2: {} }` here):
+  bind when `thingServer` accepts it (`test/things/thing-text.test.ts`, "a text added to a kind that exists"):
   ```ts
-  export const DocumentKind = DocumentKindV2.evolve((e) =>
+  const NoteBody = notesPlugin.text("body");
+  const Note = NoteV1.evolve((e) =>
     e
-      .addMembers(DocumentText)
-      .changeTick("read", { gives: ["newest", "readText", ...DocumentText.reads] })
-      .changeTick("write", { gives: ["read", "writeText", "edit", ...DocumentText.writes] }),
+      .addMembers(NoteBody)
+      .changeTick("read", { gives: ["ping", ...NoteBody.reads] })
+      .changeTick("write", { gives: ["read", ...NoteBody.writes] }),
   );
+  const NoteServer = notesPlugin.textServer(Note, NoteBody);
+  thingServer(host, Note, {
+    texts: [NoteServer],
+    implement: ({ thing, caller, self }) => ({ ...NoteServer.at(self, thing, caller).members, ping: async () => "pong" }),
+    accepts: { 1: {} }, // version 1's holders bind: version 2 only added members
+  });
   ```
 - **Numbers** (`test/text-editor.test.ts`, two browsers on one server): a remote keystroke shows on the other page
   15-27 ms after it was typed on a short text, 18-42 ms on 1 MB of Markdown (one Chord round trip and a frame, on a

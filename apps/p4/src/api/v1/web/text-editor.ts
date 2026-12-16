@@ -67,8 +67,12 @@ export function TextEditor({ text, language, label, className }: TextEditorProps
 	const [refusal, setRefusal] = useState<{ readonly error: unknown }>();
 	const refused = useRef(false);
 	// The word naming an unnamed agent's caret, as the latest render has it: carets drawn from now on take it.
-	const agentName = useRef(t("textAgent"));
-	agentName.current = t("textAgent");
+	const agentWord = t("textAgent");
+	const agentName = useRef(agentWord);
+	// After render, as the other latest-value refs: carets drawn from now on take it.
+	useLayoutEffect(() => {
+		agentName.current = agentWord;
+	}, [agentWord]);
 	// Whether the person may type, as the latest render has it: a new editor starts with it.
 	const writing = useRef(writable);
 	// Before the effect making the editor: a grant change reconfigures the editor there is (keeping its history and

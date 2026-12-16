@@ -3,6 +3,7 @@
 // One of the base's own hooks (page.md, "Page code calls only through `useAction`": the exception): the session's
 // calls are its own, made with the page's background context, and need no render each (a batch a frame while typing).
 
+import { useHost } from "@earendil-works/chord/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TextLog, TextOpened } from "../../../things/text-log.ts";
 import { type Schedule, type TextPort, TextSession } from "../../../things/text-session.ts";
@@ -27,6 +28,7 @@ import {
 	withCancel,
 } from "../index.ts";
 import { type Owned, RESOURCE, Resource } from "./access.ts";
+import { heldStoreOf } from "./held-store.ts";
 
 /** A held snapshot giving a text's reading members (the tick that gives `reads`, `held.can.read` for a document). */
 type TextReading<S extends string> = { readonly [K in S]: Watchable<TextLog> } & {
@@ -69,19 +71,27 @@ export function useCollabText<S extends string>(
 	// What the session's effect set, for the reference it was set for: another reference shows `loading` at once, never
 	// the session of the one before (closing as this render commits).
 	const [state, setState] = useState<{ readonly reference: object; readonly opening: Opening }>();
-	// The snapshots of the latest render: what the session's calls go through.
-	const latest = useRef({ read, write });
-	useLayoutEffect(() => {
-		latest.current = { read, write };
-	});
-	// The held reference itself: what every snapshot names it by (`access.ts`), the same across grant changes.
-	// A resource names its held reference as an `object` (`access.ts`): the reference of a text's snapshot.
+	const store = heldStoreOf(useHost());
+	// The held reference itself, what every snapshot names it by (`access.ts`, as an `object`): the same across grant
+	// changes.
 	const reference = read === undefined ? undefined : (Resource.refOf(read[RESOURCE]) as Reference<Contract>);
+	// The snapshots of the latest render, and the reference they are of.
+	const latest = useRef({ reference, read, write });
+	useLayoutEffect(() => {
+		latest.current = { reference, read, write };
+	});
 	useEffect(() => {
 		if (reference === undefined) return;
 		const { short } = text;
+		// This session's snapshots: the latest render's while it shows this reference (a grant change refreshes them),
+		// else the last it had: a session draining after the component moved to another thing still calls its own.
+		let own = latest.current;
+		const current = () => {
+			if (latest.current.reference === reference) own = latest.current;
+			return own;
+		};
 		// The members by their names made of `short`: TypeScript can't index the mapped types by a template key.
-		const member = (name: string) => (latest.current.read as unknown as Reading)[name];
+		const member = (name: string) => (current().read as unknown as Reading)[name];
 		const port: TextPort = {
 			log: member(short) as Watchable<TextLog>,
 			state: reference.state,
@@ -89,20 +99,27 @@ export function useCollabText<S extends string>(
 			open: (args, ctx) => (member(`${short}Open`) as TextPort["open"])(args, ctx),
 			select: (args, ctx) => (member(`${short}Select`) as TextPort["select"])(args, ctx),
 			edit: (args, ctx) => {
-				const edit = (latest.current.write as unknown as Writing | undefined)?.[`${short}Edit`];
+				const edit = (current().write as unknown as Writing | undefined)?.[`${short}Edit`];
 				// Write withdrawn while an edit waited: refused as the server would refuse it.
 				if (edit === undefined) throw forbidden("p4: this text may no longer be written");
 				return edit(args, ctx);
 			},
 		};
 		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
+		// The reference stays held while its session lives, through the drain of its close (as `useAction` keeps a
+		// call's), even once the page holds it no more.
+		const give = store.keep(reference);
+		const end = () => {
+			cancel(GONE);
+			give();
+		};
 		let gone = false;
 		// Closed, then its context cancelled: the close's last word (its cursor gone) goes out first.
 		const close = (session: TextSession) =>
 			session
 				.close()
 				.catch((error: unknown) => reportError("p4: closing a shared text", error))
-				.finally(() => cancel(GONE));
+				.finally(end);
 		let session: TextSession | undefined;
 		TextSession.open(port, undefined, nextFrame, context).then(
 			(opened) => {
@@ -116,10 +133,10 @@ export function useCollabText<S extends string>(
 		);
 		return () => {
 			gone = true;
-			if (session === undefined) cancel(GONE);
+			if (session === undefined) end();
 			else void close(session);
 		};
-	}, [text, reference]);
+	}, [text, reference, store]);
 	const writable = write !== undefined;
 	const opening = reference === undefined ? NONE : state?.reference === reference ? state.opening : LOADING;
 	return useMemo(

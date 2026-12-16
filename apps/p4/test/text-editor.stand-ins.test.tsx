@@ -2,8 +2,8 @@
 // the pad whose text is the owner's rules run in the test (`text-log.ts`: joins and batches, the log a stand-in value).
 // The editor draws the text; a row the owner commits (another's typing) patches the same editor in place; the person's
 // edits go out as one batch a frame and come back as the owner's text; another's cursor shows, named, and an agent's
-// fades; a reader's editor is read-only and sends nothing. Run with `node --import @earendil-works/p4/v1/testing/page
-// --test ./test/text-editor.stand-ins.test.tsx`.
+// fades; a reader's editor is read-only and sends nothing. Run with `cd apps/p4 && npm test --
+// ./test/text-editor.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -11,9 +11,9 @@ import { EditorView } from "@codemirror/view";
 import { BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
-import { PageView, usePageView } from "@earendil-works/p4/v1/web";
+import { PageView, TextEditor, useCollabText, usePageView, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { PadKind, PadView } from "../docs/recipes/rc-pad/contract.ts";
+import { PadKind, PadText, PadView } from "../docs/recipes/rc-pad/contract.ts";
 import padWeb from "../docs/recipes/rc-pad/web.tsx";
 import { messages as thingsMessages } from "../src/things/messages.ts";
 import { AGENT_CURSOR_MS } from "../src/things/text-session.ts";
@@ -172,5 +172,57 @@ describe("the shared text's editor", () => {
 		await waitFor(async () => assert.equal((await editor()).state.readOnly, true));
 		assert.deepEqual(owner.batches, []);
 		assert.deepEqual(page!.errors, []);
+	});
+});
+
+describe("the session's reference", () => {
+	it("switching between two ready pads drains the old editor through the old reference", async () => {
+		const pad2 = ids.thing("p2", PadKind);
+		const a = new TextOwnerStandIn("aaa"),
+			b = new TextOwnerStandIn("bbb");
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					things: [pad, pad2].map((thing) => ({
+						thing,
+						kind: PadKind.name,
+						name: thing,
+						ticks: ["read", "write"],
+					})),
+				},
+				serve: [
+					standIn(PadKind, ({ self, thing }) => ({
+						...(thing === pad ? a : b).members(self),
+						replace: async () => 0,
+					})),
+				],
+				builtIns: ["things"],
+			},
+			context,
+		);
+		function View({ second }: { second: boolean }) {
+			const first = useThing(PadKind, pi, pad, []);
+			const next = useThing(PadKind, pi, pad2, []);
+			const ready = first.kind === "ready" && next.kind === "ready" ? (second ? next : first).held.can : undefined;
+			const text = useCollabText(PadText, ready?.read, ready?.write);
+			return text.kind === "open" ? <TextEditor label="test" language="plain" text={text} /> : null;
+		}
+		page.render(<View second={false} />);
+		const view = await editor();
+		assert.equal(view.state.doc.toString(), "aaa");
+		// Delay only the animation frame this edit would normally schedule until after a switch.
+		const frame = Object.getOwnPropertyDescriptor(globalThis, "requestAnimationFrame")!;
+		Object.defineProperty(globalThis, "requestAnimationFrame", { value: () => 0, configurable: true });
+		try {
+			view.dispatch({ changes: { from: 0, insert: "!" } });
+		} finally {
+			Object.defineProperty(globalThis, "requestAnimationFrame", frame);
+		}
+		page.render(<View second />);
+		await waitFor(() => assert.ok(a.batches.length + b.batches.length > 0));
+		assert.deepEqual([a.batches.length, b.batches.length], [1, 0]);
 	});
 });
