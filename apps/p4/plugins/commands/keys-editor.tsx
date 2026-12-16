@@ -151,9 +151,13 @@ function LayerNote({
 			);
 		}
 		case "read":
-			return Object.entries(layer.skipped).map(([command, reason]) => (
-				<ErrorLine key={command} text={t("editorPiSkipped", layer.paths.join(", "), titleOf(command), reason)} />
-			));
+			return [
+				// An edit that can't be used, its last good keys still in effect: the common case after a bad save.
+				...(layer.kept ? [<ErrorLine key="kept" text={t("editorFileKept", layer.paths.join(", "))} />] : []),
+				...Object.entries(layer.skipped).map(([command, reason]) => (
+					<ErrorLine key={command} text={t("editorPiSkipped", layer.paths.join(", "), titleOf(command), reason)} />
+				)),
+			];
 	}
 }
 

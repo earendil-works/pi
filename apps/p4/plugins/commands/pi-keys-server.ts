@@ -89,12 +89,25 @@ export function servePiKeys(host: FacetHost<P4Principal>): void {
 function entriesOfLayer(layer: KeysLayer): Entries {
 	switch (layer.kind) {
 		case "read":
-			return entriesOf(layer.value);
+			return entriesOfValue(layer.value);
 		case "absent":
 			return NO_ENTRIES;
 		case "unreadable":
-			return layer.held === undefined ? NO_ENTRIES : entriesOf(layer.held.value);
+			return layer.held === undefined ? NO_ENTRIES : entriesOfValue(layer.held.value);
 	}
+}
+
+/** Each layer value's entries, read once per value: the reporter, every holder's keys and the owners' status share them. */
+const entriesByValue = new WeakMap<object, Entries>();
+
+/** `value`'s entries (`entriesOf`), once per value. */
+function entriesOfValue(value: Record<string, unknown>): Entries {
+	let entries = entriesByValue.get(value);
+	if (entries === undefined) {
+		entries = entriesOf(value);
+		entriesByValue.set(value, entries);
+	}
+	return entries;
 }
 
 /** The changes a layer applies. */
@@ -128,7 +141,7 @@ function statusOf(layer: KeysLayer): KeysLayerStatus {
 				kind: "read",
 				paths: layer.sources.map(({ source }) => configSourceText(source)),
 				kept: layer.sources.some(({ kept }) => kept),
-				skipped: { ...entriesOf(layer.value).skipped },
+				skipped: entriesOfValue(layer.value).skipped,
 			};
 		case "absent":
 			return { kind: "absent" };

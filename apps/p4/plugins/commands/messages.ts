@@ -52,6 +52,7 @@ export const messages = commandsPlugin.messages({
 		editorFileHeld: (path: string, problems: string) =>
 			`${path} can't be read: ${problems}. Its last good keys are in effect.`,
 		editorFileUnread: (path: string, problems: string) => `${path} can't be read: ${problems}.`,
+		editorFileKept: (path: string) => `${path} has an edit that can't be used; its last good keys are in effect.`,
 		editorPiSkipped: (path: string, command: string, reason: string) => `${path} skips ${command}: ${reason}`,
 		editorUnknown: "No plugin declares this command",
 		editorUnknownGroup: "Not declared by any plugin",

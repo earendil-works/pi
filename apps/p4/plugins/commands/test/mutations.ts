@@ -13,7 +13,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a layer that can't be read applies its held changes",
 		file: `${C}/pi-keys-server.ts`,
-		find: "return layer.held === undefined ? NO_ENTRIES : entriesOf(layer.held.value);",
+		find: "return layer.held === undefined ? NO_ENTRIES : entriesOfValue(layer.held.value);",
 		replace: "return NO_ENTRIES;",
 		tests: SERVER,
 		fails: "the held device policy's keys",

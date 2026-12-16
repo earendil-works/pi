@@ -237,6 +237,19 @@ describe("the keys editor", () => {
 		);
 	});
 
+	// Astra, code review: a bad edit after a good file (kept, nothing skipped) showed nothing at all.
+	it("tells an owner a file whose newest edit can't be used, its last good keys in effect", async () => {
+		const pi: KeysLayerStatus = { kind: "read", paths: ["/pi/keybindings.json"], kept: true, skipped: {} };
+		await opened({}, DESKTOP, [piFile(pi)]);
+		await listsCommands();
+		await waitFor(() =>
+			assert.equal(
+				found("[data-keys-editor] [data-error-line]").textContent,
+				"/pi/keybindings.json has an edit that can't be used; its last good keys are in effect.",
+			),
+		);
+	});
+
 	it("tells an owner the entries a file skips, the device policy's too", async () => {
 		const pi: KeysLayerStatus = {
 			kind: "read",

@@ -117,6 +117,11 @@ export const PiKeysFile = evolve(PiKeysFileV1, (e) =>
 export function statusV1(pi: KeysLayerStatus): { readonly path: string; readonly status: Static<typeof FileStatusV1> } {
 	switch (pi.kind) {
 		case "read":
+			// An edit that can't be used, its last good content standing: version 1's broken file with its last good.
+			if (pi.kept) {
+				const path = pi.paths[0] ?? "keybindings.json";
+				return { path, status: { kind: "broken", error: "the newest edit can't be used", lastGood: true } };
+			}
 			return { path: pi.paths[0] ?? "keybindings.json", status: { kind: "read", skipped: pi.skipped } };
 		case "absent":
 			return { path: "keybindings.json", status: { kind: "missing" } };
