@@ -43,8 +43,8 @@ committed="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" --jq .commit.committ
 	fail "$sha's committer time is $committed, not in UTC"
 version="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}"
 
-status="$(curl -sS --retry 3 --max-time 60 -H 'Cache-Control: no-cache' -o "$work/channel.json" -w '%{http_code}' \
-	"$channel")" || fail "cannot read $channel"
+status="$(curl -sS --retry 3 --max-time 60 -A 'pi-release/channel' -H 'Cache-Control: no-cache' \
+	-o "$work/channel.json" -w '%{http_code}' "$channel")" || fail "cannot read $channel"
 # The answer for the channel at its version, and why.
 say() { echo "$1 $current_version: $2" && exit 0; }
 case "$status" in

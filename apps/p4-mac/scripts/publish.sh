@@ -73,8 +73,8 @@ request() {
 	for attempt in 1 2 3; do
 		bearer="$(token)"
 		rm -f "$work/answer"
-		status="$(curl -sS --max-time 900 -o "$work/answer" -w '%{http_code}' -H "Authorization: Bearer $bearer" \
-			"${arguments[@]}" "$url")" || status=none
+		status="$(curl -sS --max-time 900 -A 'pi-release/publish' -o "$work/answer" -w '%{http_code}' \
+			-H "Authorization: Bearer $bearer" "${arguments[@]}" "$url")" || status=none
 		case "$status" in
 			2??) cat "$work/answer" && return ;;
 			5?? | none) [ "$attempt" = 3 ] || { echo "publish: $name answered $status; again" >&2 && sleep 10; } ;;
@@ -137,7 +137,7 @@ done <"$folder/upload"
 answer="$(put "$archives/$feed_name" "$feed")"
 [ "$(field sha "$answer")" = "$sha" ] && [ "$(field version "$answer")" = "$newest" ] ||
 	fail "the channel has $(field sha "$answer") at $(field version "$answer"), not $sha at $newest: $answer"
-curl -sSf --retry 3 --max-time 120 -H 'Cache-Control: no-cache' -o "$work/served.xml" "$feed" ||
-	fail "cannot read $feed"
+curl -sSf --retry 3 --max-time 120 -A 'pi-release/publish' -H 'Cache-Control: no-cache' \
+	-o "$work/served.xml" "$feed" || fail "cannot read $feed"
 cmp -s "$work/served.xml" "$archives/$feed_name" || fail "$feed is not the feed published"
 echo "publish: $feed has $sha, version $newest"

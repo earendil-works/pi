@@ -163,8 +163,8 @@ macos="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$info")" ||
 name="Pi-$version.dmg"
 
 # 2. The channel's feed, in the state it should be; every line of it checked, then the newest builds downloaded.
-status="$(curl -sS --retry 3 --max-time 120 --max-filesize "$feed_bytes" -H 'Cache-Control: no-cache' \
-	-o "$work/feed.xml" -w '%{http_code}' "$feed")" || fail "cannot read $feed"
+status="$(curl -sS --retry 3 --max-time 120 --max-filesize "$feed_bytes" -A 'pi-release/appcast' \
+	-H 'Cache-Control: no-cache' -o "$work/feed.xml" -w '%{http_code}' "$feed")" || fail "cannot read $feed"
 : >"$work/listed"
 case "$current $status" in
 	"none 404") echo "appcast: $feed has no feed yet: the channel's first build" ;;
@@ -190,8 +190,8 @@ done <"$work/listed"
 # The 7 newest, as `<version>\t<length>\t<signature>`: the builds the deltas start from.
 grep '^item' "$work/listed" | cut -f2,4,5 | sort -r | head -"$versions" >"$work/old" || true
 while IFS=$'\t' read -r old length signature; do
-	curl -sSf --retry 3 --max-time 600 --max-filesize "$dmg_bytes" -o "$archives/Pi-$old.dmg" "${prefix}Pi-$old.dmg" ||
-		fail "cannot download ${prefix}Pi-$old.dmg"
+	curl -sSf --retry 3 --max-time 600 --max-filesize "$dmg_bytes" -A 'pi-release/appcast' \
+		-o "$archives/Pi-$old.dmg" "${prefix}Pi-$old.dmg" || fail "cannot download ${prefix}Pi-$old.dmg"
 	check_signed "$archives/Pi-$old.dmg" "$length" "$signature"
 done <"$work/old"
 cp "$dmg" "$archives/$name"

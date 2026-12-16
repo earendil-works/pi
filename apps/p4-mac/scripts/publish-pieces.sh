@@ -69,7 +69,8 @@ put() {
 	for attempt in 1 2 3; do
 		bearer="$(token)"
 		rm -f "$work/answer"
-		status="$(curl -sS --max-time 900 -o "$work/answer" -w '%{http_code}' -H "Authorization: Bearer $bearer" \
+		status="$(curl -sS --max-time 900 -A 'pi-release/publish-pieces' -o "$work/answer" -w '%{http_code}' \
+			-H "Authorization: Bearer $bearer" \
 			-H "x-content-sha256: $(shasum -a 256 "$1" | cut -c1-64)" --upload-file "$1" "$2?sha=$sha")" || status=none
 		case "$status" in
 			2??) cat "$work/answer" && return ;;
@@ -88,7 +89,7 @@ done <"$work/pieces"
 answer="$(put "$manifest" "$manifest_url")"
 [ "$(jq -r .sha <<<"$answer")" = "$sha" ] && [ "$(jq -r .version <<<"$answer")" = "$build" ] ||
 	fail "the channel has $(jq -r .sha <<<"$answer") at $(jq -r .version <<<"$answer"), not $sha at $build: $answer"
-curl -sSf --retry 3 --max-time 120 -H 'Cache-Control: no-cache' -o "$work/served.json" "$manifest_url" ||
-	fail "cannot read $manifest_url"
+curl -sSf --retry 3 --max-time 120 -A 'pi-release/publish-pieces' -H 'Cache-Control: no-cache' \
+	-o "$work/served.json" "$manifest_url" || fail "cannot read $manifest_url"
 cmp -s "$work/served.json" "$manifest" || fail "$manifest_url is not the manifest published"
 echo "publish-pieces: $manifest_url has $sha, build $build"
