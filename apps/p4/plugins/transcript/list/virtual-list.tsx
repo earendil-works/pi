@@ -391,6 +391,19 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		[byHand, keep, pin, place, seek],
 	);
 
+	/** Measures `rows` now; whether that changed the layout. */
+	const measure = useCallback(
+		(rows: readonly HTMLElement[]) => {
+			let changed = false;
+			for (const row of rows) {
+				const box = row.getBoundingClientRect();
+				if (take(row, box.height, box.width)) changed = true;
+			}
+			return changed;
+		},
+		[take],
+	);
+
 	// After every layout: measure the rows that entered the DOM (a hidden list measures nothing, its rows read 0), and
 	// draw again if that changed the layout (the end's held room counts from its total); then `afterLayout`.
 	useLayoutEffect(() => {
@@ -399,17 +412,24 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		if (element === null) return;
 		// The column's room above its first row (the fade's height): where the rows' offsets start in the scroller.
 		if (content.current !== null) s.origin = Number.parseFloat(getComputedStyle(content.current).paddingBlockStart);
-		let changed = false;
+		const entered = [...s.entered];
+		s.entered.clear();
 		if (element.clientHeight > 0) {
 			s.view = element.clientHeight;
-			for (const row of s.entered) {
-				const box = row.getBoundingClientRect();
-				if (take(row, box.height, box.width)) changed = true;
-			}
+			if (measure(entered)) redraw((n) => n + 1);
 		}
-		s.entered.clear();
-		if (changed) redraw((n) => n + 1);
 		afterLayout();
+		// Measured again once the renders this commit's layout effects asked for are in, still before the frame paints: a
+		// row's own layout effect may change its height there (Elanor's Show more clamps a long message so). Kept as first
+		// read, a subagent's report at the end held its whole text's height until the observer's next callback, the range
+		// moved off the row meanwhile and back on, measuring it whole again every few frames: the list flickered, blank.
+		if (entered.length > 0)
+			queueMicrotask(() => {
+				if (scroller.current === null || scroller.current.clientHeight === 0) return;
+				if (!measure(entered.filter((row) => row.isConnected))) return;
+				redraw((n) => n + 1);
+				afterLayout();
+			});
 	});
 
 	/** Writes a transform held while a finger was down to the scroll position. */
@@ -592,10 +612,17 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		const element = scroller.current;
 		const s = state.current;
 		if (element === null) return;
-		const atEnd = element.scrollHeight - element.clientHeight - element.scrollTop <= AT_END;
 		// Only the reader's own moves say where they want to be, and the chrome putting the reader's place back (`putBack`):
 		// ours (a glide's too), and the browser's anchoring as rows grow, don't.
 		s.ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
+		s.programmatic = undefined;
+		// A wheel's scroll held as a transform that reached an edge is written now, before the end is read: at the top, the
+		// rows the transform moved above it can't be scrolled to until it is (the edge stops the scroll anyway); at the end
+		// of the rows, which the transform moved up by the rows grown above, the scroll would go on past them into blank
+		// (seen: a screen of blank while scrolling down to a subagent's report, until the wheel rested).
+		const end = element.scrollHeight - element.clientHeight;
+		if (s.wheeling && s.pending > 0 && (element.scrollTop <= 0 || element.scrollTop + s.pending >= end)) settle();
+		const atEnd = end - element.scrollTop <= AT_END;
 		const putBack = puttingBack(element);
 		if ((s.user || putBack) && s.glide === undefined && !s.ours && s.following !== atEnd) {
 			s.following = atEnd;
@@ -605,10 +632,6 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				setStaying(false);
 			}
 		}
-		s.programmatic = undefined;
-		// A wheel's scroll held as a transform that reached the top: the rows the transform moved above it can't be
-		// scrolled to until it is written (the edge stops the scroll anyway).
-		if (s.wheeling && s.pending > 0 && element.scrollTop <= 0) settle();
 		cancelAnimationFrame(s.frame);
 		const reading = s.user && !s.ours && element.dataset.restoring === undefined && s.glide === undefined;
 		const visit = latest.current.reveal?.visit;
