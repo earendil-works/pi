@@ -13,7 +13,9 @@
 // is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at each open and its
 // loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last problem. Remote
 // access: it is off until an owner turns it on, an owner's, closed when turned off, its server id new only for another
-// account; only the owner's channels (by principal id and organization, whatever kind) are opened; once replaced the
+// account; only the owner's channels (by principal id and organization, whatever kind), Radius users', guests' and
+// joiners' under the join prefix are opened; a joiner's is admitted only once p4 signed it in, never by a header of
+// the page's own; the report names the live admissions; once replaced the
 // link connects without `replace=1`; a response body goes within the relay's credit, a request body's parts are
 // credited once p4 took them, a head the relay would refuse fails only its channel; only the expected shell frames the
 // page; the sign-in route trusts its marks only on a request the relay admitted; a channel's end closes the loopback
@@ -448,20 +450,53 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a reconnect",
 	},
 	{
-		rule: "only the owner's and Radius users' channels are opened",
+		rule: "only the owner's, Radius users', guests' and joiners' channels are opened",
 		file: `${R}/remote-link.ts`,
-		find: 'return { kind: "user", user: principal.id };\n\t\treturn undefined;',
-		replace: 'return { kind: "user", user: principal.id };\n\t\treturn { kind: "user", user: "anyone" };',
+		find: "\t\t\tdefault:\n\t\t\t\treturn undefined;\n\t\t}\n\t}\n\n\t/** How the page's answer",
+		replace:
+			'\t\t\tdefault:\n\t\t\t\treturn { kind: "user", user: "anyone" };\n\t\t}\n\t}\n\n\t/** How the page\'s answer',
 		tests: LINK,
 		fails: "refused: {}",
 	},
 	{
 		rule: "a Radius user's join grant opens no page but the invite's",
 		file: `${R}/remote-link.ts`,
-		find: 'if (principal?.kind === "user" && principal.joining !== true)',
-		replace: 'if (principal?.kind === "user")',
+		find: 'return principal.joining === true ? undefined : { kind: "user", user: principal.id };',
+		replace: 'return { kind: "user", user: principal.id };',
 		tests: LINK,
 		fails: '"joining":true',
+	},
+	{
+		rule: "an anonymous joiner opens nothing but the join prefix",
+		file: `${R}/remote-link.ts`,
+		find: 'return path.startsWith(INVITE_PATH) ? { kind: "joining", admission: principal.id } : undefined;',
+		replace: 'return { kind: "joining", admission: principal.id };',
+		tests: LINK,
+		fails: '"kind":"joining"',
+	},
+	{
+		rule: "a joiner's channel is admitted only once p4 signed its admission in",
+		file: `${R}/remote-http.ts`,
+		find: 'const admit = pass.kind === "admit" && (await pass.admitted()) ? pass.admission : undefined;',
+		replace: 'const admit = pass.kind === "admit" ? pass.admission : undefined;',
+		tests: SIGN_IN,
+		fails: "the page load admits no one",
+	},
+	{
+		rule: "an admit header of the page's own never passes",
+		file: `${R}/remote-http.ts`,
+		find: "if (lower !== SET_COOKIE && lower !== ADMIT) headers.push([name, raw[at + 1]!]);",
+		replace: "if (lower !== SET_COOKIE) headers.push([name, raw[at + 1]!]);",
+		tests: HTTP,
+		fails: "admits no one",
+	},
+	{
+		rule: "the access report names the admissions of the live sign-ins",
+		file: `${R}/remote.ts`,
+		find: "admissions: admissionsOf(admissions.rows),",
+		replace: "admissions: [],",
+		// Any failure: the case waits for the admission's report.
+		tests: SIGN_IN,
 	},
 	{
 		rule: "the owner is told by principal id and organization, a user or a service account",

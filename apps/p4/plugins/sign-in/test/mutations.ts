@@ -88,6 +88,30 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/relayed.test.ts`],
 		fails: "204 !== 200",
 	},
+	{
+		rule: "a link on a relayed request is redeemed for the identity the relay names",
+		file: `${S}/invite.ts`,
+		find: "? newcomer(link, name, { provider, subject }, label, ctx)",
+		replace: "? newcomer(link, name, undefined, label, ctx)",
+		tests: [`${S}/test/relayed.test.ts`],
+		fails: "the identity of the post's request is the newcomer's",
+	},
+	{
+		rule: "the owner never redeems a link on a relayed request",
+		file: `${S}/invite.ts`,
+		find: 'if (identity === undefined || identity.kind === "owner" || !(await maySignIn(identity, ctx))) {',
+		replace: "if (identity === undefined || !(await maySignIn(identity, ctx))) {",
+		tests: [`${S}/test/relayed.test.ts`],
+		fails: '"identity":"owner"',
+	},
+	{
+		rule: "an admission is signed in again only while one of its sign-ins lives",
+		file: `${S}/relayed.ts`,
+		find: 'if (identity.kind !== "admission") return true;',
+		replace: "return true;",
+		tests: [`${S}/test/relayed.test.ts`],
+		fails: "the route makes no sign-in of an ended admission",
+	},
 ];
 
 await mutate(MUTATIONS);

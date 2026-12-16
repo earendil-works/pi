@@ -5,6 +5,10 @@
 // forwarded without the secret. A token is honoured only under the identity it was issued to (Rule 2), and signing out
 // through the relay names where the page leaves to. Signing in as the owner does not take over a roster member's
 // identity or erase their direct grants. The owner's `/chord` link ends when the host link drops.
+// A link followed without an account: the invite page and its post reach p4 under the join prefix as an anonymous
+// joiner (nothing else does); the post that signs a newcomer in admits its own channel's id (`x-radius-admit`), never
+// the page's or the asking post's; the guest of that admission is signed in by the token, another guest is not; the
+// access report names the admission while its sign-in lives; once it ended the route makes no sign-in of it again.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -12,6 +16,7 @@ import { runInNewContext } from "node:vm";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
+	INVITE_PATH,
 	LINK_PROTOCOL,
 	Me,
 	type P4Principal,
@@ -27,6 +32,7 @@ import { SignInFlow, SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { MySignIns } from "@earendil-works/p4/v1/sign-in";
 import { ids, owner as machineOwner, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { ORGANIZATION } from "../../../test/radius-stand-in.ts";
+import { eventually } from "../../../test/until.ts";
 import { messages } from "../messages.ts";
 import { rosterProvider } from "../remote-identities.ts";
 import { type HttpAnswer, type HttpOptions, named, OWNER, PUBLIC_ORIGIN, SHELL } from "./fake-relay.ts";
@@ -371,5 +377,89 @@ describe("the sign-in through Radius", () => {
 		} finally {
 			await named(client.close(context), "the client's close");
 		}
+	});
+});
+
+describe("joining by link without an account", () => {
+	/** A link to Pi for any number of uses, giving a viewer role, made by the owner: its token. */
+	async function link(): Promise<string> {
+		const store = await thingsStore(w.t.host, context);
+		const by = { kind: "person", person: (await machineOwner(w.t, context)).person } as const;
+		return (await store.createInvite({ workspace: store.pi, role: "viewer", uses: "unlimited", by }, context)).link;
+	}
+
+	/** The invite page's post of `body` by an anonymous joiner, on a channel of its own. */
+	const redeem = (body: object) =>
+		w.relay.http(
+			{
+				method: "POST",
+				path: INVITE_PATH,
+				headers: [
+					["Origin", PUBLIC_ORIGIN],
+					["Content-Type", "application/json"],
+					["User-Agent", USER_AGENT],
+				],
+				body: Buffer.from(JSON.stringify(body)),
+			},
+			{ joining: true },
+		);
+
+	/** The admission the answer asks the relay to admit, `null` for none. */
+	const admitOf = (answer: HttpAnswer) => (answer.kind === "response" ? answer.headers.get("x-radius-admit") : null);
+
+	/** A channel opened by the guest of admission `admission`. */
+	const asGuest = (admission: string): HttpOptions => ({ open: { principal: { kind: "guest", id: admission } } });
+
+	/** Who `token` is on a channel `options` opens: the probe's answer, or the status. */
+	const whoIs = async (token: string, options: HttpOptions) => {
+		const answer = await w.relay.http(
+			{ method: "GET", path: "/_probe/principal", headers: [["Authorization", `Bearer ${token}`]] },
+			options,
+		);
+		return status(answer) === 200 ? (json(answer) as { person: string }).person : status(answer);
+	};
+
+	it("admits the channel of the post that signed a newcomer in, and reports its admission while it lives", async () => {
+		await w.online();
+		const token = await link();
+		const page = await w.relay.http({ method: "GET", path: `${INVITE_PATH}${token}` }, { joining: true });
+		assert.equal(status(page), 200);
+		assert.equal(admitOf(page), null, "the page load admits no one");
+		assert.equal(status(await w.relay.http({ method: "GET", path: "/" }, { joining: true })), undefined);
+		const asked = await redeem({ token });
+		assert.deepEqual(json(asked), { ask: { note: "" } });
+		assert.equal(admitOf(asked), null, "asking a name admits no one");
+		const made = await redeem({ token, name: "Ida" });
+		assert.equal(status(made), 200);
+		assert.equal(admitOf(made), made.id, "the post's own channel");
+		const signIn = (json(made) as { token: string }).token;
+		const people = await (await thingsStore(w.t.host, context)).persons(context);
+		const person = people.find((row) => row.name === "Ida")?.person;
+		assert.equal(await whoIs(signIn, asGuest(made.id)), person);
+		assert.equal(await whoIs(signIn, asGuest(asked.id)), 401, "another admission's guest");
+		const reported = (admissions: readonly string[]) =>
+			eventually(
+				() => w.relay.reports.at(-1)?.admissions ?? [],
+				(now) => now.length === admissions.length && now.every((id, at) => id === admissions[at]),
+			);
+		await reported([made.id]);
+		const out = await w.relay.http(
+			{
+				method: "POST",
+				path: SIGN_OUT_PATH,
+				headers: [
+					["Origin", PUBLIC_ORIGIN],
+					["Authorization", `Bearer ${signIn}`],
+				],
+			},
+			asGuest(made.id),
+		);
+		assert.deepEqual(json(out), { leave: "/__leave" });
+		await reported([]);
+		const again = await w.relay.http(
+			{ method: "POST", path: SIGN_IN_ROUTE, headers: [["Origin", PUBLIC_ORIGIN]] },
+			asGuest(made.id),
+		);
+		assert.equal(status(again), 403, "an ended admission is not signed in again");
 	});
 });

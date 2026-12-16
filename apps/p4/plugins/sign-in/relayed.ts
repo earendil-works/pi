@@ -3,8 +3,9 @@
 // and a relay may carry no cookie, so the route's page posts back to it and keeps the token the answer brings.
 //
 // The route signs in the owner as the machine's owner; an identity as the person who has it (made by its provider
-// before: the route makes no one), when they have a role (`RolePersons`); anything else is refused, a known identity
-// without a role told whom to ask. A joining identity is the invite page's alone.
+// before: the route makes no one), when they have a role (`RolePersons`); an admission likewise, only while one of its
+// sign-ins lives (a browser that lost its token); anything else is refused, a known identity without a role told whom
+// to ask. A joining identity is the invite page's alone.
 
 import {
 	type Ctx,
@@ -124,10 +125,11 @@ async function ownerSignIn(identity: RelayedIdentity, label: string, ctx: Ctx): 
 
 /**
  * A sign-in of the person who has identity `identity`, when they have a role (`RolePersons`, held for this sign-in
- * alone: nothing computes it between sign-ins): its token, or `undefined` (no such person, or no role: a sign-in made
- * meanwhile is ended at once).
+ * alone: nothing computes it between sign-ins) and it may sign in (`maySignIn`): its token, or `undefined` (no such
+ * person, or no role: a sign-in made meanwhile is ended at once).
  */
 async function identitySignIn(identity: RelayedIdentity, label: string, ctx: Ctx): Promise<string | undefined> {
+	if (!(await maySignIn(identity, ctx))) return undefined;
 	const { provider, subject } = identity;
 	const done = await (await ctx.get(SignInFlow, {})).complete(
 		{ provider, subject, name: subject, makes: "none", label, kind: "browser" },
@@ -139,6 +141,18 @@ async function identitySignIn(identity: RelayedIdentity, label: string, ctx: Ctx
 	if (now.includes(done.person)) return done.issued.token;
 	await (await ctx.get(SignIns, {})).revoke({ person: done.person, signIn: done.issued.signIn }, ctx);
 	return undefined;
+}
+
+/**
+ * Whether relayed identity `identity` may be signed in now: an admission only while one of its sign-ins lives (one
+ * read of the first), so a sign-in ended (signed out, ended by an owner) is never made again under the relay's word
+ * before the relay heard; any other always.
+ */
+export async function maySignIn(identity: RelayedIdentity, ctx: Ctx): Promise<boolean> {
+	if (identity.kind !== "admission") return true;
+	const { provider, subject } = identity;
+	const first = await (await ctx.get(SignIns, {})).rows.ofIdentity.page({ provider, subject }, 1, ctx);
+	return first.items.length > 0;
 }
 
 /** The stylesheets of p4's pages the page links (the base serves them at stable paths): Niphra Sans, the tokens. */

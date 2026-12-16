@@ -6,8 +6,10 @@
 // A head the relay would refuse (more than 256 header pairs, a message of 16 KiB or more, a status outside 200 to 599)
 // is never sent: one invalid message ends the whole host socket, so only that channel fails.
 //
-// p4's page passes without cookies; a forward's program with its cookies (cortex keeps them to its forward's own
-// origin), a `Location` at its loopback address pointed at the forward's public origin, and 502 when unreachable.
+// p4's page passes without cookies; to a joining channel with `x-radius-admit` once p4 signed its admission in (the
+// relay then admits it and cortex sets its cookie); a forward's program with its cookies (cortex keeps them to its
+// forward's own origin), a `Location` at its loopback address pointed at the forward's public origin, and 502 when
+// unreachable.
 
 import { type IncomingMessage, request } from "node:http";
 import type { Channel, ChannelSink, LoopbackTarget } from "./remote-channel.ts";
@@ -27,10 +29,15 @@ export type HttpOpen = {
 };
 
 /**
- * How a response's head passes on: p4's page (cookies dropped), or a forward's program answering for the forward at
- * `origin` (the channel's public origin).
+ * How a response's head passes on: p4's page (cookies dropped, and any admit header: only the link sets it); p4's
+ * page to a joining channel (`admit`), as the page, with `x-radius-admit: <admission>` added when `admitted` says,
+ * once the response came, that p4 signed the admission's identity in; or a forward's program answering for the forward
+ * at `origin` (the channel's public origin).
  */
-export type ResponsePass = { readonly kind: "page" } | { readonly kind: "forward"; readonly origin: string };
+export type ResponsePass =
+	| { readonly kind: "page" }
+	| { readonly kind: "admit"; readonly admission: string; readonly admitted: () => Promise<boolean> }
+	| { readonly kind: "forward"; readonly origin: string };
 
 /** The largest data frame's payload the link sends. */
 const PART_BYTES = 256 * 1024;
@@ -74,9 +81,12 @@ export function httpChannel(open: HttpOpen, sink: ChannelSink): Channel {
 	const { target, pass } = open;
 	const upstream = request(
 		{ host: target.host, port: target.port, method: head.method, path: head.path, headers: flat, setHost: false },
-		(response) => {
+		async (response) => {
 			source = response;
-			const answer = responseHead(id, response, target, pass);
+			// Read after p4 answered: its sign-in, if it made one, is committed. The body waits (no reader yet).
+			const admit = pass.kind === "admit" && (await pass.admitted()) ? pass.admission : undefined;
+			if (over) return;
+			const answer = responseHead(id, response, target, pass, admit);
 			if (answer === undefined || !sink.control(answer)) return end(1011);
 			response.on("data", (chunk: Buffer) => {
 				pending.push(chunk);
@@ -135,15 +145,19 @@ const HOP_BY_HOP: ReadonlySet<string> = new Set([
 /** The page's cookie header: its sign-in is no cookie, and cortex drops a page's cookies anyway. */
 const SET_COOKIE = "set-cookie";
 
+/** The header that asks the relay to admit a joining channel's admission (only ever the link's). */
+const ADMIT = "x-radius-admit";
+
 /**
- * `response`'s head as the `response` message of channel `id` (from `target`, passed as `pass` says), or `undefined`
- * when the relay would refuse it.
+ * `response`'s head as the `response` message of channel `id` (from `target`, passed as `pass` says, admitting
+ * `admit` when there is one), or `undefined` when the relay would refuse it.
  */
 function responseHead(
 	id: string,
 	response: IncomingMessage,
 	target: LoopbackTarget,
 	pass: ResponsePass,
+	admit: string | undefined,
 ): HostMessage | undefined {
 	const status = response.statusCode ?? 0;
 	if (status < 200 || status > 599) return undefined;
@@ -153,8 +167,8 @@ function responseHead(
 		const name = raw[at]!;
 		const lower = name.toLowerCase();
 		if (HOP_BY_HOP.has(lower)) continue;
-		if (pass.kind === "page") {
-			if (lower !== SET_COOKIE) headers.push([name, raw[at + 1]!]);
+		if (pass.kind !== "forward") {
+			if (lower !== SET_COOKIE && lower !== ADMIT) headers.push([name, raw[at + 1]!]);
 		} else {
 			headers.push([
 				name,
@@ -162,6 +176,7 @@ function responseHead(
 			]);
 		}
 	}
+	if (admit !== undefined) headers.push([ADMIT, admit]);
 	if (headers.length > HEADERS_MAX) return undefined;
 	return { version: 2, type: "response", connection_id: id, status, headers };
 }

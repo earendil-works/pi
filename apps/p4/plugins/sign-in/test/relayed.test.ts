@@ -4,17 +4,22 @@
 // whom to ask, a joining identity, no identity, a request not relayed or another relay's are refused. On a relayed
 // request a token is honoured only when its sign-in is of the identity the relay names (Rule 2); a relay without
 // identities, and a request not relayed, keep every token. Signing out through the relay names where the page leaves.
+// An invite redeemed on a relayed request is for the identity the relay names: a joiner becomes a newcomer with its
+// identity (asked a name first), a joining identity someone has joins as that person, and the owner or no identity is
+// refused. An admission (an identity that lasts as long as its sign-ins) is signed in again by the route only while one
+// of its sign-ins lives.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type PersonId, SIGN_OUT_PATH, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, INVITE_PATH, type PersonId, SIGN_OUT_PATH, until } from "@earendil-works/p4/v1";
 import { ids, owner, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
 import {
 	RELAY_HEADER as OTHER_RELAY_HEADER,
 	SECRET as OTHER_SECRET,
 } from "../../../test/plugins/relay-probe/server.ts";
 import {
+	ADMISSION_PROVIDER,
 	IDENTITY_HEADER,
 	LEAVE,
 	PROVIDER,
@@ -23,7 +28,7 @@ import {
 	SECRET,
 	SUBJECT_HEADER,
 } from "../../../test/plugins/relayed-probe/server.ts";
-import { SignInFlow } from "../contract.server.ts";
+import { SignInFlow, SignIns } from "../contract.server.ts";
 import { MySignIns } from "../contract.ts";
 
 const plugin = (name: string) => fileURLToPath(new URL(`../../../test/plugins/${name}/`, import.meta.url));
@@ -41,7 +46,11 @@ const ROUTE_PATH = `/_p4/sign-in/${ROUTE}/`;
 
 /** Who stands behind a request: as the relay names someone, through the other relay, or not relayed. */
 type Via =
-	| { readonly kind: "relayed"; readonly identity: "owner" | "identity" | "joining"; readonly subject: string }
+	| {
+			readonly kind: "relayed";
+			readonly identity: "owner" | "identity" | "admission" | "joining" | "joiner";
+			readonly subject: string;
+	  }
 	| { readonly kind: "relayed-anonymous" }
 	| { readonly kind: "other-relay" }
 	| { readonly kind: "direct" };
@@ -69,9 +78,13 @@ function headersOf(via: Via, token?: string): Record<string, string> {
 	}
 }
 
-/** `method` of `path` on the server `via`, carrying `token`. */
-const call = (method: string, path: string, via: Via, token?: string) =>
-	fetch(`http://127.0.0.1:${t.port}${path}`, { method, headers: headersOf(via, token) });
+/** `method` of `path` on the server `via`, carrying `token` and `body` (JSON). */
+const call = (method: string, path: string, via: Via, token?: string, body?: unknown) =>
+	fetch(`http://127.0.0.1:${t.port}${path}`, {
+		method,
+		headers: { ...headersOf(via, token), ...(body === undefined ? {} : { "content-type": "application/json" }) },
+		...(body === undefined ? {} : { body: JSON.stringify(body) }),
+	});
 
 /** The route's post `via`: its status and answer. */
 async function signIn(via: Via): Promise<{ status: number; answer: unknown }> {
@@ -178,5 +191,83 @@ describe("signing out through the relay", () => {
 		assert.deepEqual(await relayed.json(), { leave: LEAVE });
 		const other = await call("POST", SIGN_OUT_PATH, { kind: "other-relay" }, await tokenOf(AS_OWNER));
 		assert.equal(other.status, 204);
+	});
+});
+
+describe("redeeming an invite on a relayed request", () => {
+	/** A link to Pi for any number of uses, giving a viewer role, made by the owner: its token. */
+	async function link(): Promise<string> {
+		const store = await thingsStore(t.host, context);
+		const by = { kind: "person", person: (await owner(t, context)).person } as const;
+		return (await store.createInvite({ workspace: store.pi, role: "viewer", uses: "unlimited", by }, context)).link;
+	}
+
+	/** The invite post `via` with `body`: its status and answer. */
+	async function redeem(via: Via, body: object): Promise<{ status: number; answer: Record<string, unknown> }> {
+		const response = await call("POST", INVITE_PATH, via, undefined, body);
+		return { status: response.status, answer: (await response.json().catch(() => null)) as Record<string, unknown> };
+	}
+
+	/** A joiner's redemption of `token`, named `name`, on the request of admission `admission`: the token answered. */
+	async function joined(token: string, admission: string, name: string): Promise<string> {
+		const { status, answer } = await redeem(
+			{ kind: "relayed", identity: "joiner", subject: admission },
+			{ token, name },
+		);
+		assert.equal(status, 200, JSON.stringify(answer));
+		assert.equal(typeof answer.token, "string");
+		return answer.token as string;
+	}
+
+	it("makes a joiner a newcomer with the identity of the request that named them, asking a name first", async () => {
+		const token = await link();
+		const asked = await redeem({ kind: "relayed", identity: "joiner", subject: "adm-page" }, { token });
+		assert.deepEqual(asked, { status: 200, answer: { ask: { note: "" } } });
+		const signIn = await joined(token, "adm-1", "Eve");
+		const flow = await t.host.get(SignInFlow, {}, context);
+		const eve = await flow.personOf({ provider: ADMISSION_PROVIDER, subject: "adm-1" }, context);
+		assert.ok(eve !== null, "the identity of the post's request is the newcomer's");
+		assert.equal(await flow.personOf({ provider: ADMISSION_PROVIDER, subject: "adm-page" }, context), null);
+		assert.equal(await principal({ kind: "relayed", identity: "admission", subject: "adm-1" }, signIn), eve);
+		assert.equal(await principal({ kind: "relayed", identity: "admission", subject: "adm-2" }, signIn), 401);
+	});
+
+	it("joins a joining identity someone has as that person, asking no name", async () => {
+		const fay = await enrolled("usr-fay", "Fay", false);
+		const { status, answer } = await redeem(
+			{ kind: "relayed", identity: "joining", subject: "usr-fay" },
+			{
+				token: await link(),
+			},
+		);
+		assert.equal(status, 200, JSON.stringify(answer));
+		const asFay: Via = { kind: "relayed", identity: "identity", subject: "usr-fay" };
+		assert.equal(await principal(asFay, answer.token as string), fay);
+		assert.equal(await principal(asFay, await tokenOf(asFay)), fay, "with the link's role the route signs her in");
+	});
+
+	it("refuses the owner and a request naming no one: nothing written", async () => {
+		const token = await link();
+		const store = await thingsStore(t.host, context);
+		const before = (await store.persons(context)).length;
+		for (const via of [AS_OWNER, { kind: "relayed-anonymous" } as const]) {
+			const { status } = await redeem(via, { token, name: "Gus" });
+			assert.equal(status, 403, JSON.stringify(via));
+		}
+		assert.equal((await store.persons(context)).length, before);
+	});
+
+	it("signs an admission in again only while one of its sign-ins lives", async () => {
+		const first = await joined(await link(), "adm-3", "Hal");
+		const asHal: Via = { kind: "relayed", identity: "admission", subject: "adm-3" };
+		const again = await tokenOf(asHal);
+		const signIns = await t.host.get(SignIns, {}, context);
+		for (const token of [first, again]) {
+			assert.equal((await call("POST", SIGN_OUT_PATH, asHal, token)).status, 200);
+			assert.equal(await signIns.verify(token, context), null);
+		}
+		assert.equal((await signIn(asHal)).status, 403, "the route makes no sign-in of an ended admission");
+		const { status } = await redeem(asHal, { token: await link() });
+		assert.equal(status, 403, "nor does a link");
 	});
 });

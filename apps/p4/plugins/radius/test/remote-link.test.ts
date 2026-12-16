@@ -1,13 +1,14 @@
 // The host link (`remote-link.ts`) on p4's real server against a fake relay (`remote-world.ts`): the owner's channels
-// to p4's page are opened (a user or service account by principal id and organization, not with a join grant), and a
-// Radius user's (p4 decides what they reach), every other refused with 1008 (another service account, an anonymous
-// joiner, a guest, and a user with a join grant too)
+// to p4's page are opened (a user or service account by principal id and organization, not with a join grant), a
+// Radius user's and a guest's (p4 decides what they reach), an anonymous joiner's under the join prefix, every other
+// refused with 1008 (another service account, a joiner elsewhere, and a user with a join grant too)
 // (forwards' channels: `remote-forward.test.ts`); replaced by another host (1012) it connects without `replace=1`
 // (refused with 409) until it is the host again, then replaces again; a refused handshake says why (401, 403, 429
 // waiting out `Retry-After`); the heartbeat pings after 20 s of silence and gives up after 60 s.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { INVITE_PATH } from "@earendil-works/p4/v1";
 import { ORGANIZATION } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { heartbeat } from "../remote-link.ts";
@@ -29,13 +30,12 @@ function eachCase(): void {
 describe("whose channels", () => {
 	eachCase();
 
-	it("refuses no principal, another service account, a guest, a joiner, a join grant, a stream and a Pi client's with 1008", async () => {
+	it("refuses no principal, another service account, a joiner outside the join prefix, a join grant, a stream and a Pi client's with 1008", async () => {
 		await w.online();
 		const opens: Readonly<Record<string, unknown>>[] = [
 			{ principal: undefined },
 			{ principal: { kind: "service_account", id: "principal-2", organization_id: ORGANIZATION } },
 			{ principal: { kind: "user", id: "usr_2", organization_id: ORGANIZATION, joining: true } },
-			{ principal: { kind: "guest", id: "0b6f0b52-6f0c-4b55-8a8e-0f1f6b7e9c11" } },
 			{ principal: { kind: "joining", id: "0b6f0b52-6f0c-4b55-8a8e-0f1f6b7e9c12" } },
 			{ principal: { ...OWNER, joining: true } },
 			{ kind: "stream" },
@@ -65,6 +65,14 @@ describe("whose channels", () => {
 			);
 			assert.equal(user.kind === "response" && user.status, 200, `a Radius user (${organization_id})`);
 		}
+		// A guest (an admission) anywhere; an anonymous joiner under the join prefix alone.
+		const guest = await w.relay.http(
+			{ method: "GET", path: "/" },
+			{ open: { principal: { kind: "guest", id: "0b6f0b52-6f0c-4b55-8a8e-0f1f6b7e9c11" } } },
+		);
+		assert.equal(guest.kind === "response" && guest.status, 200, "a guest");
+		const joiner = await w.relay.http({ method: "GET", path: `${INVITE_PATH}inv.s3cret` }, { joining: true });
+		assert.equal(joiner.kind === "response" && joiner.status, 200, "a joiner under the join prefix");
 	});
 });
 

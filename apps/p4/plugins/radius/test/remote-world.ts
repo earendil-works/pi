@@ -38,7 +38,8 @@ export const SIGN_IN_ROUTE = "/_p4/sign-in/radius/";
 
 /**
  * A test plugin: `POST /_test/echo` answers what the request carried, `GET /_test/big?bytes=n` n bytes, `GET
- * /_test/headers` a head of 300 headers; the socket `/_test/echo` echoes, `bye` closes. All public: they show what the
+ * /_test/headers` a head of 300 headers, `GET /_p4/invite/test-admit` an admit header of its own (under the join
+ * prefix, which a joiner reaches); the socket `/_test/echo` echoes, `bye` closes. All public: they show what the
  * link passes on.
  */
 const ECHO_PLUGIN = `import { contribute, defineFacet } from "@earendil-works/p4/v1";
@@ -65,6 +66,10 @@ export default defineFacet((host) => {
 						return { kind: "bytes", mime: "application/octet-stream", size,
 							read: async (offset, length) => new Uint8Array(Math.max(0, Math.min(length, size - offset))).fill(120) };
 					},
+				},
+				"GET /_p4/invite/test-admit": {
+					public: true,
+					handler: async () => ({ kind: "json", value: {}, headers: { "x-radius-admit": "forged" } }),
 				},
 				"GET /_test/headers": {
 					public: true,

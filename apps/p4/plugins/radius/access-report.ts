@@ -3,7 +3,8 @@
 // failed report is repaired by the next change or connect; nothing retries on its own.
 //
 // `users`: the Radius user ids of the persons with an identity of the gateway's provider who have a role at a live
-// place (`RolePersons`), the owner's left out. `admissions`: the admissions of the live sign-ins that came by link.
+// place (`RolePersons`), the owner's left out. `admissions`: the admissions of the live sign-ins that came by link
+// (the admission identities' sign-ins: an admission lives as long as one of them).
 
 import { type Context, type PersonId, reportError, until, type Watchable } from "@earendil-works/p4/v1";
 import type { RadiusAccessValue } from "./contract.server.ts";
@@ -37,6 +38,16 @@ export function usersOf(
 	for (const { subject, person } of identities) if (subject !== owner && withRole.has(person)) users.push(subject);
 	users.sort();
 	return users;
+}
+
+/**
+ * The admission ids to report: the subjects of `signIns` (the live sign-ins of admission identities, by subject), each
+ * once, sorted.
+ */
+export function admissionsOf(signIns: readonly { readonly subject: string }[]): string[] {
+	const admissions: string[] = [];
+	for (const { subject } of signIns) if (admissions.at(-1) !== subject) admissions.push(subject);
+	return admissions;
 }
 
 /** What the reporting loop follows, live: the connects the host link told, and the set to report now. */

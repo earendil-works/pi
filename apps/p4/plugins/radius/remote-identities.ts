@@ -1,7 +1,8 @@
 // Who stands behind a request the host link relayed, for the sign-in plugin (`RelayedIdentities`): the principal the
 // link marked (`remote-mark.ts`) as an identity. The registered owner signs in as the machine's owner; a Radius user
 // as the person with their roster identity (`("radius", <user id>)`, or `radius:<gateway>` for another gateway); an
-// admission as the person with its identity (`pi.radius.admission`); a joiner may only redeem an invite. The sign-in
+// admission as the person with its identity (`pi.radius.admission`), which lasts as long as its sign-ins; a joiner may
+// only redeem an invite, for the admission identity the relay made for that request. The sign-in
 // plugin serves the route Radius's shell opens (`/_p4/sign-in/radius/`) and holds sign-ins to these identities.
 
 import type { RelayedIdentity, RelayedIdentitySource, SignInProvider } from "@earendil-works/p4/v1/server/sign-in";
@@ -66,7 +67,7 @@ function identityOf(
 		case "user":
 			return { kind: "identity", provider: rosterProvider(registered.gateway), subject: principal.user };
 		case "admission":
-			return { kind: "identity", provider: ADMISSION_PROVIDER, subject: principal.admission };
+			return { kind: "admission", provider: ADMISSION_PROVIDER, subject: principal.admission };
 		case "joining":
 			return { kind: "joining", provider: ADMISSION_PROVIDER, subject: principal.admission };
 		case "joiningUser":

@@ -60,16 +60,19 @@ export type UrlTokenLasts = Static<typeof UrlTokenLasts>;
  * element's reads).
  */
 export const SignIns = signInPlugin.local("sign-ins", {
-	version: 2,
+	// 3: `rows.ofProvider`.
+	version: 3,
 	params: {},
 	members: {
 		/**
 		 * The sign-ins' rows: `ofPersonByLastUse`, one person's, the latest used first, then by id (index
-		 * `by_person_last_used`); `ofIdentity`, one identity's (index `by_identity`); `all`, every one, by id.
+		 * `by_person_last_used`); `ofIdentity`, one identity's (index `by_identity`); `ofProvider`, one provider's, by
+		 * subject, then id (the same index); `all`, every one, by id.
 		 */
 		rows: queries(SignInRow, {
 			ofPersonByLastUse: obj({ person: SignedInPerson }),
 			ofIdentity: obj({ provider: str(), subject: str() }),
+			ofProvider: obj({ provider: str() }),
 			all: obj({}),
 		}),
 		/**
@@ -130,12 +133,12 @@ const Completed = union([
  * What a provider calls once someone proved who they are: `complete` maps the identity (provider,
  * subject) to a person (making one for a new subject with `makes: "person"`, refusing it with `"none"`), replaces the
  * provider's groups of that person when it names them, and issues a sign-in; `identify` maps an identity to a person
- * the provider already knows (the owner link's: the machine's owner); `revokeIdentity` ends every sign-in of an
- * identity; `identities` lists them.
+ * the provider already knows (the owner link's: the machine's owner); `personOf` reads whom an identity is;
+ * `revokeIdentity` ends every sign-in of an identity; `identities` lists them.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities`.
-	version: 3,
+	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities`. 4: `personOf`.
+	version: 4,
 	params: {},
 	members: {
 		/** The identities, each with its person: `ofProvider`, one provider's, by subject (the table's key). */
@@ -155,6 +158,8 @@ export const SignInFlow = signInPlugin.local("flow", {
 			Completed,
 		),
 		identify: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }), person: SignedInPerson })),
+		/** The person identity (`provider`, `subject`) is, while they exist; `null` for an unknown identity. */
+		personOf: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }) }), union([PersonId, nul()])),
 		revokeIdentity: method(obj({ provider: str({ min: 1 }), subject: str({ min: 1 }) })),
 		/** Reconciles a verified roster in one scope of a plugin and associates the resulting people with their identities. */
 		syncPeople: method(
@@ -188,11 +193,14 @@ export const SignInProviders = signInPlugin.registry<SignInProvider, ReadonlyMap
 /**
  * Who stands behind a request a relay verified, as a relay names them: the Pi's owner (signed in as the machine's
  * owner, as identity `provider`, `subject`); an identity (`provider`, `subject`), signed in as the person who has it;
- * or an identity that may only join (`joining`: allowed the invite page alone, which redeems for it).
+ * an identity that lasts as long as its sign-ins (`admission`: its person is signed in again only while one of them
+ * lives, so an ended one stays ended); or an identity that may only join (`joining`: allowed the invite page alone,
+ * which redeems for it).
  */
 export type RelayedIdentity =
 	| { readonly kind: "owner"; readonly provider: string; readonly subject: string }
 	| { readonly kind: "identity"; readonly provider: string; readonly subject: string }
+	| { readonly kind: "admission"; readonly provider: string; readonly subject: string }
 	| { readonly kind: "joining"; readonly provider: string; readonly subject: string };
 
 /**

@@ -4591,17 +4591,22 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `complete({ provider, subject, name, makes, groups?, label, kind })` maps the identity to its person (making one for a
   new subject when `makes` is `"person"`), replaces the provider's groups of that person, and issues a sign-in, ended
   again when a removal took the person meanwhile; `identify` maps an identity to a person the provider knows (the
-  owner's), `revokeIdentity` ends its sign-ins; `identities.ofProvider({ provider })` lists one provider's identities,
-  each with its person, live (version 3). `SignInProviders` holds one value per provider (its name, title and
+  owner's), `personOf` reads whom an identity is (`null`: unknown, or its person gone; version 4), `revokeIdentity` ends
+  its sign-ins; `identities.ofProvider({ provider })` lists one provider's identities, each with its person, live
+  (version 3). `SignIns.rows.ofProvider({ provider })` lists one provider's sign-ins by subject (version 3). `SignInProviders` holds one value per provider (its name, title and
   routes), served under `/_p4/sign-in/<name>/` (a base path, as `/_p4/sign-out` is), public. `RelayedIdentities`
   (`/v1/server/sign-in`, one value per relay by its name, `radius-sharing.md`) says who stands behind a request a relay
-  (Chord's `HttpRelay`) verified: the owner, an identity (`provider`, `subject`) or one that may only join
-  (`RelayedIdentity`), with the name of the relay's sign-in route and the path a page signed out leaves to
+  (Chord's `HttpRelay`) verified: the owner, an identity (`provider`, `subject`), an admission (an identity that lasts
+  as long as its sign-ins) or one that may only join (`RelayedIdentity`), with the name of the relay's sign-in route and the path a page signed out leaves to
   (`RelayedIdentitySource`). On such a request a token is honoured only when its sign-in is of that identity (Rule 2;
   a relay with no identities, and a request not relayed, keep every token); the route (`/_p4/sign-in/<route>/`, its
   page and the page's post, refused to anything else) signs in the owner as the machine's owner, an identity as the
   person who has it when they have a role (`RolePersons { workspace }`, `/v1/server`: the persons with a role at a
-  live place at or below the workspace, or the owner flag, live; computed only while held), and answers anyone else known or not 403 `{ refused: "no-access", owner }`. The `owner` provider is
+  live place at or below the workspace, or the owner flag, live; computed only while held), an admission likewise only
+  while one of its sign-ins lives, and answers anyone else known or not 403 `{ refused: "no-access", owner }`. On a
+  relayed request the invite page (also at `INVITE_PATH<token>`, the token in the path, its stylesheets under
+  `INVITE_PATH`) redeems for the identity the relay names when the browser is signed in as no one: as the person who
+  has it, else as a newcomer with it (a joiner's); the owner and a request naming no one are refused. The `owner` provider is
   built in: `p4` asks the server for a one-time owner link (10 minutes, a fresh one drops the previous) over the data
   directory's socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts that user); the
   link's page posts the fragment's token, which never reaches a server log.
@@ -5628,9 +5633,12 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   principal and organization, `RadiusAccess`; Radius derives the Pi's origin from them). Channels go to p4 on loopback, marked as relayed by the plugin's `HttpRelay` (a per-process secret,
   the public origin, the shell from cortex's `x-radius-shell-origin` when it is the gateway's own: `P4_RADIUS_SHELL`
   for another gateway): HTTP ones on the host socket with credit, WebSocket ones on a socket of their own. Only the
-  owner's channels (principal id and organization) and Radius users' (of any organization; a user's join grant, guests,
-  joiners, service accounts, streams and Pi clients' channels are refused, 1008) to p4's own page are opened, each
-  marked with its principal. A channel naming one of This device's forwards (the ports plugin's, below)
+  owner's channels (principal id and organization), Radius users' (of any organization), guests' (an admission) and
+  anonymous joiners' under the join prefix (a user's join grant, a joiner elsewhere, service accounts, streams and Pi
+  clients' channels are refused, 1008) to p4's own page are opened, each marked with its principal. p4's answer to a
+  joiner's channel carries `x-radius-admit: <its channel id>` once p4 signed that admission's identity in
+  (`("pi.radius.admission", <id>)`, a live sign-in read after the answer's head; a page's own header of that name never
+  passes). A channel naming one of This device's forwards (the ports plugin's, below)
   goes to its program on `localhost:<port>` as pi-env's forward proxy sends a Radius machine's (never p4's own port):
   the owner's to any forward, no principal's only to a public one, anything else answered as unknown (404, 1008). The
   relay's upgrade answer names the forward origins' templates (`x-radius-forward-origin`,
@@ -5639,9 +5647,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   the owner as the machine's owner (identity `("pi.radius.remote-owner", <principal id>)`, not mapped to a person in
   the roster; when a verified roster includes the subject again, it can repair an old owner mapping without replacing
   the enrolled person), a Radius user as the person with their roster identity (`("radius", <user id>)`,
-  `radius:<gateway>` for another gateway) when they have a role. While the link is kept the plugin reports who may
-  reach the Pi (`PUT /v1/servers/<server id>/access`, `access-report.ts`: the roster identities with a role, the
-  owner's left out) at every connect and change; a failure is logged and repaired by the next. Turning the switch off
+  `radius:<gateway>` for another gateway) when they have a role, an admission as the person who joined with it while
+  one of its sign-ins lives. While the link is kept the plugin reports who may reach the Pi (`PUT /v1/servers/<server
+  id>/access`, `access-report.ts`: the roster identities with a role, the owner's left out; the admissions with a live
+  sign-in) at every connect and change; a failure is logged and repaired by the next. Turning the switch off
   reports no one first; it, signing out or another account's sign-in closes the link; Radius has no way for a Pi to
   remove its registration (it drops a Pi offline for 30 days). Signing out through Radius leaves through `/__leave`.
 - **Backup separation:** ordinary Chord backup carries records, recovery metadata, authenticated ciphertext and key

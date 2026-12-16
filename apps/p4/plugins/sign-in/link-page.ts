@@ -1,11 +1,15 @@
 // A sign-in link's page (the owner link's and invite links'): posts the URL fragment's token, keeps the sign-in token.
-// The token rides in the fragment, never sent to a server by the browser itself; the sign-in token is kept in
+// The token rides in the fragment, never sent to a server by the browser itself; an invite link through a relay
+// carries it in the path instead (`<INVITE_PATH><token>`: a sign-in on the way may lose a fragment), which the page
+// reads when there is no fragment. Either is dropped from the address at once. The sign-in token is kept in
 // `localStorage` (origin-scoped, no cookie). The page posts with the browser's kept sign-in as a bearer token, so a
 // refused link names the person still signed in and offers Pi (`/`): nobody asks for a fresh link they don't need.
 // It is plain HTML before any sign-in (no page bundle), so it links the page's own stylesheets and the provider's
-// `link.css`: the CSP allows stylesheets only from the origin, no inline style.
+// `link.css`: the CSP allows stylesheets only from the origin, no inline style. The page's stylesheets are linked
+// under the invite address (the base serves them there too), where a relay may let a request through that it lets
+// nowhere else before a sign-in.
 
-import { type Ctx, type P4Principal, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
+import { type Ctx, INVITE_PATH, type P4Principal, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/p4/v1/server";
 import { People, type RefusalReason } from "@earendil-works/p4/v1/server";
 import { messages } from "./messages.ts";
@@ -117,8 +121,11 @@ export function linkRefused(signedIn: SignedInPerson | undefined, reason?: Refus
 	return { kind: "json", status: 403, value };
 }
 
-/** The stylesheets of p4's pages a link page needs (the base serves them at stable paths): Niphra Sans, the tokens. */
-const PAGE_STYLESHEETS = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
+/**
+ * The stylesheets of p4's pages a link page needs, as the base serves them under the invite address (`INVITE_PATH`):
+ * Niphra Sans (its fonts beside it), the tokens.
+ */
+const PAGE_STYLESHEETS = [`${INVITE_PATH}fonts/elanor/niphra-sans.css`, `${INVITE_PATH}tokens.css`];
 
 /** Where a provider serves the stylesheet, relative to its page (`/_p4/sign-in/<name>/`). */
 const LINK_STYLESHEET = "link.css";
@@ -160,13 +167,15 @@ function slotted(text: string, element: string): string {
 }
 
 /**
- * The script's start: the fragment's token read and dropped from the address, `status`, `headers` with the browser's
- * kept sign-in as a bearer token when it keeps one, `post`, and `still`, which shows the line for a browser still
- * signed in when a refusal names the person.
+ * The script's start: the token read and dropped from the address (the fragment's, else the path's after `path`),
+ * `status`, `headers` with the browser's kept sign-in as a bearer token when it keeps one, `post`, and `still`, which
+ * shows the line for a browser still signed in when a refusal names the person.
  */
 function prelude(path: string): string[] {
+	const at = JSON.stringify(path);
 	return [
-		"const token = location.hash.slice(1); history.replaceState(null, '', location.pathname);",
+		`const token = location.hash.slice(1) || location.pathname.slice(${at}.length);`,
+		`history.replaceState(null, '', ${at});`,
 		"const status = document.getElementById('status');",
 		"const headers = { 'content-type': 'application/json' };",
 		`const kept = localStorage.getItem(${STORAGE});`,

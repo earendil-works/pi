@@ -8,8 +8,10 @@
 //
 // Its heartbeat runs on the wall clock, so a machine that slept finds its socket stale at once.
 //
-// Channels: the owner's and a Radius user's to p4's own page, marked as relayed with their principal
-// (`remote-mark.ts`; p4 decides what a user may reach); one naming a forward of this device to that forward's program,
+// Channels: the owner's, a Radius user's and an admission's to p4's own page, an anonymous joiner's only under the
+// join prefix, each marked as relayed with its principal (`remote-mark.ts`; p4 decides what each may reach); p4's
+// answer to a joiner's channel admits its admission (`x-radius-admit`, `remote-http.ts`) once p4 signed it in; one
+// naming a forward of this device to that forward's program,
 // a visitor's ended once the forward is closed or private; every other is refused with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
 // pairing it need not authenticate the owner again. `join_prefix` names the base's invite address, where Radius sends
 // a link's visitor with the link's token after it. The upgrade's answer names the Pi's addresses at Radius
@@ -34,7 +36,7 @@ import { problemOf, redacted } from "./problems.ts";
 import { addressesOf, originsOf, type RemoteOrigins } from "./relay-origins.ts";
 import type { Channel, ChannelSink } from "./remote-channel.ts";
 import { type ForwardCaller, forwardRoute, type LinkForward } from "./remote-forward.ts";
-import { httpChannel, textAnswer } from "./remote-http.ts";
+import { httpChannel, type ResponsePass, textAnswer } from "./remote-http.ts";
 import type { MarkedPrincipal, RemoteMark } from "./remote-mark.ts";
 import {
 	type ChannelOpen,
@@ -74,6 +76,11 @@ export type LinkParts = {
 	addresses(addresses: PublicAddress): void;
 	/** Told at each connect, once the host socket is open, with the server id it connected as. */
 	connected(server: string): void;
+	/**
+	 * Whether p4 signed in admission `admission`'s identity (asked once p4 answered a joining channel of that id); a
+	 * failure to tell counts as not.
+	 */
+	admitted(admission: string, context: Context): Promise<boolean>;
 };
 
 const RETRY_MIN_MS = 1_000;
@@ -362,7 +369,7 @@ class HostLink implements ChannelSink {
 			);
 			return;
 		}
-		const principal = this.#markOf(message.principal);
+		const principal = this.#markOf(message.principal, head.path);
 		if (principal === undefined) {
 			this.#refuse(id, 1008);
 			return;
@@ -378,7 +385,17 @@ class HostLink implements ChannelSink {
 		try {
 			const channel =
 				kind === "http"
-					? httpChannel({ id, head, headers, target, window: message.window ?? WINDOW_BYTES, pass: PAGE }, this)
+					? httpChannel(
+							{
+								id,
+								head,
+								headers,
+								target,
+								window: message.window ?? WINDOW_BYTES,
+								pass: this.#passOf(principal),
+							},
+							this,
+						)
 					: this.#socketTo({ id, head, headers, target, ticket });
 			this.#channels.set(id, channel);
 		} catch {
@@ -469,13 +486,29 @@ class HostLink implements ChannelSink {
 	}
 
 	/**
-	 * The mark of a channel to p4's page opened by `principal`: the owner, a Radius user (by their id alone: the
-	 * organization Radius names is the Pi's), or `undefined` for anyone else (refused).
+	 * The mark of a channel to p4's page at `path` opened by `principal`: the owner, a Radius user (by their id alone:
+	 * the organization Radius names is the Pi's), an admission (a guest), an anonymous joiner only under the join prefix
+	 * (`INVITE_PATH`: the invite page, its files and its post), or `undefined` for anyone else (refused).
 	 */
-	#markOf(principal: RelayPrincipal | undefined): MarkedPrincipal | undefined {
+	#markOf(principal: RelayPrincipal | undefined, path: string): MarkedPrincipal | undefined {
 		if (this.#isOwner(principal)) return OWNER_MARK;
-		if (principal?.kind === "user" && principal.joining !== true) return { kind: "user", user: principal.id };
-		return undefined;
+		switch (principal?.kind) {
+			case "user":
+				return principal.joining === true ? undefined : { kind: "user", user: principal.id };
+			case "guest":
+				return { kind: "admission", admission: principal.id };
+			case "joining":
+				return path.startsWith(INVITE_PATH) ? { kind: "joining", admission: principal.id } : undefined;
+			default:
+				return undefined;
+		}
+	}
+
+	/** How the page's answer to a channel marked `principal` passes on: a joiner's may admit its admission. */
+	#passOf(principal: MarkedPrincipal): ResponsePass {
+		if (principal.kind !== "joining") return PAGE;
+		const { admission } = principal;
+		return { kind: "admit", admission, admitted: () => this.#parts.admitted(admission, this.#context) };
 	}
 
 	/**
@@ -524,7 +557,7 @@ type ForwardOpen = {
 type Forwarded = { readonly forward: string; readonly kind: "http" | "ws"; readonly visitor: boolean };
 
 /** How p4's page's responses pass on. */
-const PAGE = { kind: "page" } as const;
+const PAGE: ResponsePass = { kind: "page" };
 
 /** The relay's window of an HTTP channel when its `connection_open` names none: Radius's default. */
 const WINDOW_BYTES = 256 * 1024;

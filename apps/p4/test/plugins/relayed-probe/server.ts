@@ -1,6 +1,8 @@
 // A test relay with identities (as the Radius plugin's host link): a forwarded request carrying
 // `x-relayed-probe: <SECRET>` is admitted as relayed from `ORIGIN`, and stands for the identity its
-// `x-relayed-probe-identity` (`owner`, `identity`, `joining`) and `x-relayed-probe-subject` name (`RelayedIdentities`).
+// `x-relayed-probe-identity` (`owner`, `identity`, `admission`, `joining`, `joiner`) and `x-relayed-probe-subject` name
+// (`RelayedIdentities`): `admission` and `joiner` (an anonymous joiner) are of `ADMISSION_PROVIDER`, `identity` and
+// `joining` (a user joining) of `PROVIDER`.
 // Its sign-in route is `/_p4/sign-in/probe/`; a page signed out through it leaves to `LEAVE`.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
@@ -24,9 +26,10 @@ export const RELAY = relayedProbePlugin.id("relay");
 export const ROUTE = "probe";
 export const LEAVE = "/__probe-leave";
 
-/** The provider of the owner's identity, and of everyone else's. */
+/** The provider of the owner's identity, of users', and of admissions' (those who joined by link without one). */
 export const OWNER_PROVIDER = relayedProbePlugin.id("owner");
 export const PROVIDER = relayedProbePlugin.id("user");
+export const ADMISSION_PROVIDER = relayedProbePlugin.id("admission");
 
 export default defineFacet((host) => {
 	contribute(host, RELAY, (self) => {
@@ -50,8 +53,12 @@ export default defineFacet((host) => {
 						return { kind: "owner", provider: OWNER_PROVIDER, subject };
 					case "identity":
 						return { kind: "identity", provider: PROVIDER, subject };
+					case "admission":
+						return { kind: "admission", provider: ADMISSION_PROVIDER, subject };
 					case "joining":
 						return { kind: "joining", provider: PROVIDER, subject };
+					case "joiner":
+						return { kind: "joining", provider: ADMISSION_PROVIDER, subject };
 					default:
 						return undefined;
 				}

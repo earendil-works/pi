@@ -86,6 +86,7 @@ import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
 	HEAD_SIGNED_OUT,
+	INVITE_PATH,
 	KINDS,
 	type P4Principal,
 	SERVER,
@@ -1190,18 +1191,18 @@ export type PageAsset = {
  * only those its text uses; the package's DepartureMono is not p4's and stays out), each unchanged so their relative
  * URLs hold, and the `pi` brand's tokens at `/tokens.css`, from the installed packages: stable URLs every page
  * links, the owner link's too, kept a day (they change only with an update of p4); then the installable app's files
- * (`installable.ts`). All public: fonts, colors, icons and the page's code are no secret.
+ * (`installable.ts`). All public: fonts, colors, icons and the page's code are no secret. The fonts and the tokens are
+ * served under the invite address (`INVITE_PATH`) as well, for the link pages there: a relay may let requests under it
+ * through before anyone signed in, and nothing else.
  */
 export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 	const require = createRequire(import.meta.url);
 	const assets = new Map<string, PageAsset>(await installableFiles());
-	const serve = async (path: string, file: string, mime = MIME_TYPES[extname(file)] ?? "application/octet-stream") =>
-		assets.set(path, {
-			mime,
-			bytes: await readFile(file),
-			cacheControl: A_DAY,
-			disposition: "inline",
-		});
+	const serve = async (path: string, file: string, mime = MIME_TYPES[extname(file)] ?? "application/octet-stream") => {
+		const asset: PageAsset = { mime, bytes: await readFile(file), cacheControl: A_DAY, disposition: "inline" };
+		assets.set(path, asset);
+		assets.set(`${INVITE_PATH}${path.slice(1)}`, asset);
+	};
 	const elanor = dirname(require.resolve("@earendil-works/elanor-fonts/niphra-sans.css"));
 	const files = ["niphra-sans.css", "niphra-serif.css", "niphra-mono.css"];
 	for (const directory of ["files", "licenses"]) {

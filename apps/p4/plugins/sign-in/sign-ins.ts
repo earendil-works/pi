@@ -367,6 +367,12 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 						query(SignInsTable)
 							.where((r) => and(eq(r.provider, provider), eq(r.subject, subject)))
 							.orderBy((r) => r.signIn, "asc"),
+					// Index `by_identity`, one provider's range: by subject, then id.
+					ofProvider: ({ provider }: { provider: string }) =>
+						query(SignInsTable)
+							.where((r) => eq(r.provider, provider))
+							.orderBy((r) => r.subject, "asc")
+							.orderBy((r) => r.signIn, "asc"),
 					// The key: every sign-in.
 					all: (_args: Record<never, never>) => query(SignInsTable),
 				},

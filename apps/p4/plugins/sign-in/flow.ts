@@ -104,6 +104,11 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 					}
 					return { kind: "signed-in" as const, person: person.person, issued };
 				}),
+			personOf: async ({ provider, subject }, ctx) => {
+				const mapped = await personOf(provider, subject, ctx);
+				// An identity whose person is gone counts as unknown, as at its next completion.
+				return mapped === undefined ? null : ((await people.named({ person: mapped }, ctx))?.person ?? null);
+			},
 			identify: async ({ provider, subject, person }, ctx) => {
 				await self.tx(async (tx) => {
 					tx.put(identities, { provider, subject, person });

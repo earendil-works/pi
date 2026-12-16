@@ -4,6 +4,9 @@
 // two completions racing, only the one that spends the link keeps its sign-in (the other's is revoked and refused). A
 // refusal for a browser signed in answers the person's name (`linkRefused`), so the page offers Pi instead of a fresh
 // link.
+//
+// On a request a relay verified (`RelayedIdentities`), the redemption is for the identity the relay names: the person
+// who has it, else a newcomer with it (a joiner's, which the relay made for that request and admits them by).
 
 import {
 	type Ctx,
@@ -20,10 +23,17 @@ import {
 } from "@earendil-works/p4/v1";
 import { Http, type HttpRequest, type HttpResponse, People, type Spent } from "@earendil-works/p4/v1/server";
 import { browserLabel } from "./browser-label.ts";
-import { SignInFlow, SignInProviders, SignIns } from "./contract.server.ts";
+import {
+	RelayedIdentities,
+	type RelayedIdentitySource,
+	SignInFlow,
+	SignInProviders,
+	SignIns,
+} from "./contract.server.ts";
 import { inviteLinkPage, linkAnswer, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
 import { messages } from "./messages.ts";
 import { signInPlugin } from "./plugin.ts";
+import { maySignIn, relayedOf } from "./relayed.ts";
 
 /** The invite provider's name: the provider its sign-ins name. */
 export const INVITE = "invite";
@@ -31,53 +41,109 @@ export const INVITE = "invite";
 /** Serves the invite provider on `host`: its title, and the page behind the base's invite address (`INVITE_PATH`). */
 export function serveInvite(host: FacetHost<P4Principal>): void {
 	contribute(host, signInPlugin.id("invite"), (self) => {
+		const relays = self.registry(RelayedIdentities);
+		const page = {
+			public: true as const,
+			handler: async (request: HttpRequest): Promise<HttpResponse> => ({
+				kind: "html",
+				body: inviteLinkPage(INVITE_PATH, request.nonce),
+			}),
+		};
 		// No routes under the providers' prefix: an invite link points at the base's address, served below.
 		self.contribute(SignInProviders, { name: INVITE, title: messages.message("invite"), routes: {} });
 		self.contribute(Http, {
 			routes: {
-				[`GET ${INVITE_PATH}`]: {
-					public: true,
-					handler: async (request) => ({ kind: "html", body: inviteLinkPage(INVITE_PATH, request.nonce) }),
-				},
+				[`GET ${INVITE_PATH}`]: page,
+				// The token in the path: a link through a relay (a sign-in on the way may lose a fragment).
+				[`GET ${INVITE_PATH}:token`]: page,
 				[`GET ${INVITE_PATH}link.css`]: { public: true, handler: linkStylesheet },
-				[`POST ${INVITE_PATH}`]: { public: true, handler: redeem },
+				[`POST ${INVITE_PATH}`]: { public: true, handler: (request, ctx) => redeem(relays.value, request, ctx) },
 			},
 		});
 	});
 }
 
-/** The page's post: the link's token, and a newcomer's name (see the file's head). */
-async function redeem(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
+/**
+ * The page's post: the link's token, and a newcomer's name (see the file's head). A browser signed in joins as
+ * itself; on a request a relay verified (`relays`), anyone else redeems for the identity the relay names: as the
+ * person who has it, else as a newcomer with it. The owner signs in through the relay's route, never by a link.
+ */
+async function redeem(
+	relays: ReadonlyMap<string, RelayedIdentitySource>,
+	request: HttpRequest,
+	ctx: Ctx,
+): Promise<HttpResponse> {
 	const body = (await request.json()) as { readonly token?: unknown; readonly name?: unknown } | null;
 	// A trust boundary: anyone may post here.
 	if (typeof body?.token !== "string") return linkRefused(undefined, "invalid");
 	const name = postedName(body.name);
 	if (name.kind === "bad") return { kind: "error", status: 400 };
 	const link = body.token;
-	const people = await ctx.get(People, {});
 	const signedIn = await signedInPerson(ctx);
 	if (signedIn !== undefined) {
-		const joined = await people.redeemInvite({ link, person: signedIn.person }, ctx);
+		const joined = await (await ctx.get(People, {})).redeemInvite({ link, person: signedIn.person }, ctx);
 		if (joined.kind === "joined") return linkAnswer(open(joined));
 		return linkRefused(signedIn, joined.kind === "refused" ? joined.reason : "invalid");
 	}
+	const label = browserLabel(request.headers.get("user-agent"));
+	const relayed = relayedOf(relays, request);
+	if (relayed.kind === "unrelayed") return newcomer(link, name, undefined, label, ctx);
+	const { identity } = relayed;
+	if (identity === undefined || identity.kind === "owner" || !(await maySignIn(identity, ctx))) {
+		return linkRefused(undefined, "invalid");
+	}
+	const { provider, subject } = identity;
+	const known = await (await ctx.get(SignInFlow, {})).personOf({ provider, subject }, ctx);
+	return known === null
+		? newcomer(link, name, { provider, subject }, label, ctx)
+		: joinAs(link, known, { provider, subject }, label, ctx);
+}
+
+/** An identity to sign in as: the provider and the subject it proved. */
+type Identity = { readonly provider: string; readonly subject: string };
+
+/**
+ * Redeems `link` for `person`, the person relayed identity `identity` is, and signs them in as it (browser `label`):
+ * the sign-in's token and where the link opens.
+ */
+async function joinAs(
+	link: string,
+	person: PersonId,
+	identity: Identity,
+	label: string,
+	ctx: Ctx,
+): Promise<HttpResponse> {
+	const joined = await (await ctx.get(People, {})).redeemInvite({ link, person }, ctx);
+	if (joined.kind !== "joined") return linkRefused(undefined, joined.kind === "refused" ? joined.reason : "invalid");
+	const done = await (await ctx.get(SignInFlow, {})).complete(
+		{ ...identity, name: identity.subject, makes: "none", label, kind: "browser" },
+		ctx,
+	);
+	// The person gone meanwhile: as an unknown link.
+	if (done.kind !== "signed-in") return linkRefused(undefined, "invalid");
+	return linkAnswer(open(joined), done.issued.token);
+}
+
+/**
+ * Redeems `link` for a newcomer (asked for `name` when none came) and signs them in (browser `label`) as `identity`, a
+ * relayed identity no one has yet, or else as their own invite identity (`invite`, the new person's id).
+ */
+async function newcomer(
+	link: string,
+	name: PostedName,
+	identity: Identity | undefined,
+	label: string,
+	ctx: Ctx,
+): Promise<HttpResponse> {
+	const people = await ctx.get(People, {});
 	const made = await people.redeemInvite(name.kind === "named" ? { link, name: name.name } : { link }, ctx);
 	if (made.kind === "asks") return { kind: "json", value: { ask: { note: made.note } } };
 	if (made.kind === "refused") return linkRefused(undefined, made.reason);
 	if (made.kind !== "made") return linkRefused(undefined, "invalid");
+	const { provider, subject } = identity ?? { provider: INVITE, subject: made.person };
 	const flow = await ctx.get(SignInFlow, {});
-	await flow.identify({ provider: INVITE, subject: made.person, person: made.person }, ctx);
-	const done = await flow.complete(
-		{
-			provider: INVITE,
-			subject: made.person,
-			name: made.name,
-			makes: "none",
-			label: browserLabel(request.headers.get("user-agent")),
-			kind: "browser",
-		},
-		ctx,
-	);
+	await flow.identify({ provider, subject, person: made.person }, ctx);
+	const done = await flow.complete({ provider, subject, name: made.name, makes: "none", label, kind: "browser" }, ctx);
 	// The person gone meanwhile, or another completion of the link won: as used up.
 	if (done.kind !== "signed-in") return linkRefused(undefined, "invalid");
 	if (!made.several && !(await spent(people, link, made.person, done.issued.signIn, ctx))) {
@@ -92,13 +158,17 @@ const NAME_MAX = 200;
 const NONE = { kind: "none" } as const;
 const BAD = { kind: "bad" } as const;
 
+/** The name a newcomer posted (see `postedName`). */
+type PostedName =
+	| { readonly kind: "none" }
+	| { readonly kind: "named"; readonly name: string }
+	| { readonly kind: "bad" };
+
 /**
  * The name a newcomer posted, at the trust boundary: none, a text of 1 to `NAME_MAX` characters once trimmed (the name
  * they are made with), or anything else (`bad`).
  */
-function postedName(
-	value: unknown,
-): { readonly kind: "none" } | { readonly kind: "named"; readonly name: string } | { readonly kind: "bad" } {
+function postedName(value: unknown): PostedName {
 	if (value === undefined) return NONE;
 	if (typeof value !== "string") return BAD;
 	const name = value.trim();

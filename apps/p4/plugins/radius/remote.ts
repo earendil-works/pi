@@ -41,9 +41,10 @@ import {
 import type { Forward, MachineForwards } from "@earendil-works/p4/v1/ports";
 import { Http, type PublicAddress, PublicAddresses, RolePersons, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
-import { RelayedIdentities, SignInFlow, SignInProviders } from "@earendil-works/p4/v1/server/sign-in";
+import { RelayedIdentities, SignInFlow, SignInProviders, SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import {
 	type AccessSet,
+	admissionsOf,
 	type Connects,
 	keepReported,
 	NO_ACCESS,
@@ -61,7 +62,13 @@ import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { problemOf, REMOTE_OFF_FIX, SIGNED_OUT_FIX } from "./problems.ts";
 import { NO_ORIGINS, type RemoteOrigins } from "./relay-origins.ts";
-import { RadiusSignIn, RemoteOwnerSignIn, remoteIdentities, rosterProvider } from "./remote-identities.ts";
+import {
+	ADMISSION_PROVIDER,
+	RadiusSignIn,
+	RemoteOwnerSignIn,
+	remoteIdentities,
+	rosterProvider,
+} from "./remote-identities.ts";
 import { keepLink } from "./remote-link.ts";
 import { RemoteMark } from "./remote-mark.ts";
 
@@ -116,6 +123,9 @@ const OFF: RemoteStatus = { status: "off" };
 
 /** The most identities of the roster's provider read for the access report: far more than an organization's people. */
 const IDENTITIES_MAX = 100_000;
+
+/** The most sign-ins of admissions read for the access report: each admission's, far more than Radius takes. */
+const SIGN_INS_MAX = 100_000;
 
 /** This device forwards. */
 const READY: MachineForwards["status"] = { kind: "ready" };
@@ -175,11 +185,18 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 			{ first: IDENTITIES_MAX },
 		);
 		const roles = self.get(RolePersons, { workspace: PI_WORKSPACE }).persons;
+		// The admissions: the subjects of the live sign-ins of admission identities, by subject.
+		const signIns = self.get(SignIns, {});
+		const admitted = self.liveQuery(
+			signIns.rows.ofProvider,
+			{ provider: ADMISSION_PROVIDER },
+			{ first: SIGN_INS_MAX },
+		);
 		const set = self.derive(
-			[identities, roles, remote],
-			([{ rows }, persons, { registration }]): AccessSet => ({
+			[identities, roles, remote, admitted],
+			([{ rows }, persons, { registration }, admissions]): AccessSet => ({
 				users: usersOf(rows, persons, registration?.principal),
-				admissions: [],
+				admissions: admissionsOf(admissions.rows),
 			}),
 		);
 		const connects = self.writable<Connects>({ count: 0, server: "" });
@@ -242,6 +259,15 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 						},
 						addresses: (named) => void keepAddresses(named, context),
 						connected: (server) => connects.set({ count: connects.value.count + 1, server }),
+						admitted: async (admission, ctx) => {
+							const identity = { provider: ADMISSION_PROVIDER, subject: admission };
+							try {
+								return (await signIns.rows.ofIdentity.page(identity, 1, ctx)).items.length > 0;
+							} catch (error) {
+								reportError("radius: reading whether a joiner was signed in", error, ctx);
+								return false;
+							}
+						},
 					},
 					context,
 				);

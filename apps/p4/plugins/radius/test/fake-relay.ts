@@ -81,6 +81,8 @@ export type HttpOptions = {
 	readonly window?: number;
 	/** Fields of `connection_open` over the owner's. */
 	readonly open?: Readonly<Record<string, unknown>>;
+	/** Opened by an anonymous joiner: the principal `{ kind: "joining", id }`, the channel's own id (as Radius does). */
+	readonly joining?: true;
 };
 
 /** A request a case sends through an HTTP channel. */
@@ -212,14 +214,14 @@ export class FakeRelay {
 	}
 
 	/**
-	 * Opens an HTTP channel for `request` as the owner (`options.open` over that), sends its body within the window as
-	 * the Pi grants credit, reads the answer and grants credit for each part read; the most response bytes the Pi had
-	 * unacknowledged goes to `outstanding`.
+	 * Opens an HTTP channel for `request` as the owner (an anonymous joiner with `options.joining`; `options.open` over
+	 * either), sends its body within the window as the Pi grants credit, reads the answer and grants credit for each part
+	 * read; the most response bytes the Pi had unacknowledged goes to `outstanding`, the channel's id to `id`.
 	 */
 	async http(
 		request: HttpRequestHead,
 		options: HttpOptions = {},
-	): Promise<HttpAnswer & { readonly outstanding: number }> {
+	): Promise<HttpAnswer & { readonly outstanding: number; readonly id: string }> {
 		const host = await this.connected();
 		const id = randomUUID();
 		const window = options.window ?? 256 * 1024;
@@ -257,7 +259,8 @@ export class FakeRelay {
 			});
 		});
 		const head = { method: request.method, path: request.path, headers: request.headers ?? [] };
-		host.send(JSON.stringify({ ...opening(id, "http", head), window, ...options.open }));
+		const joiner = options.joining === true ? { principal: { kind: "joining", id } } : {};
+		host.send(JSON.stringify({ ...opening(id, "http", head), window, ...joiner, ...options.open }));
 		const body = request.body ?? Buffer.alloc(0);
 		for (let at = 0; at < body.byteLength; ) {
 			while (credit === 0) {
@@ -275,7 +278,7 @@ export class FakeRelay {
 		}
 		host.send(frame(id, 3, Buffer.alloc(0)));
 		try {
-			return { ...(await named(answer, `the answer to ${request.method} ${request.path}`)), outstanding };
+			return { ...(await named(answer, `the answer to ${request.method} ${request.path}`)), outstanding, id };
 		} finally {
 			this.#listeners.delete(id);
 		}
