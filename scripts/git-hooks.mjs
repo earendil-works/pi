@@ -1,15 +1,13 @@
-// Points git at the repository's hooks (`.husky/`, tracked), so every checkout and worktree runs the pre-commit hook.
-// Run by `npm install` (`prepare`) and by `npm run build`, which agents run after `npm ci --ignore-scripts` (that skips
-// `prepare`). Writes nothing when the setting is already right (worktrees share their clone's config, and concurrent
-// writes contend for its lock); outside a git checkout (a source tarball, a Nix build) or on any git failure it does
-// nothing: it never fails the command it runs in.
-// Usage: node scripts/git-hooks.mjs
+// `npm install` (prepare) and `npm run build` enable the tracked hooks in the main checkout only. Linked worktrees
+// share the clone's config. Never replace a configured path or fail a build outside a checkout or on a git error.
 import { spawnSync } from "node:child_process";
-
-const HOOKS = ".husky";
 
 const git = (...args) => spawnSync("git", args, { encoding: "utf8" });
 
-if (git("rev-parse", "--is-inside-work-tree").stdout?.trim() === "true") {
-	if (git("config", "--get", "core.hooksPath").stdout?.trim() !== HOOKS) git("config", "core.hooksPath", HOOKS);
+const repo = git("rev-parse", "--is-inside-work-tree", "--path-format=absolute", "--git-dir", "--git-common-dir");
+const [inside, gitDir, commonDir] = repo.stdout?.trimEnd().split(/\r?\n/) ?? [];
+// Only exit 1 means the setting is absent. An explicit path (even an empty one) belongs to the user.
+if (repo.status === 0 && inside === "true" && git("config", "--get", "core.hooksPath").status === 1) {
+	if (gitDir === commonDir) git("config", "core.hooksPath", ".husky");
+	else console.log("Linked worktree: to enable hooks for all worktrees, run git config core.hooksPath .husky");
 }
