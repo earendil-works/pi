@@ -12,12 +12,15 @@
 // on the session's path has its key, the agents holding that thing or not, and runs again once that thing's alias gives
 // another key; one asking for a sign-in waits for one, made through Pi's MCP files thing, then sends its token,
 // refreshed on the server after a 401.
+//
+// One Pi: each case makes a session with its own harness, worker, home and working folder. A case changing Pi's
+// own MCP files thing (its project switch or a sign-in) gets a Pi of its own.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until, withTicks } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -36,6 +39,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { harnessBuiltIns } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { McpServerKind } from "../contract.ts";
 import { McpFileStatus, type PlaceStatus } from "../file-status.ts";
@@ -55,8 +59,26 @@ let folder: string;
 let home: string | undefined;
 let pids: string;
 let location: Location;
+let shared: TestServer;
 let t: TestServer;
 let h: TestHarness;
+
+/** The harness and its dependencies include MCP and environments on the server. */
+function startPi(): Promise<TestServer> {
+	return testServer({ plugins: [TEST_MODEL_PROVIDER], leaveOut: harnessBuiltIns(), bases: "installed" }, context);
+}
+
+/** Check the server's errors once, after its last case. */
+async function closePi(pi: TestServer): Promise<void> {
+	await pi.close(context);
+	assert.deepEqual(pi.errors, []);
+}
+
+before(async () => {
+	shared = await startPi();
+});
+
+after(() => shared && closePi(shared));
 
 beforeEach(async () => {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-session-")));
@@ -67,21 +89,29 @@ beforeEach(async () => {
 	pids = join(folder, "pids");
 	await mkdir(pids);
 	await mkdir(join(folder, "work"));
-	await machineFile({ fake: fake() });
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-	const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
-	// `OneThing` answers any kind's id: this one is This device's.
-	const machine = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), ThisDevice);
+});
+
+/** Starts a fresh harness on this case's Pi, with This device working in this case's folder. */
+async function startSession(pi: TestServer, servers: Record<string, object> = { fake: fake() }): Promise<void> {
+	t = pi;
+	await machineFile(servers);
+	const machine = await t.host.root(async (ctx) => {
+		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
+		return ids.thing(await until(one.thing, (id) => id !== "", within("This device", ctx)), ThisDevice);
+	}, context);
 	location = { machine, folder: ids.folder(join(folder, "work")) };
 	h = await testHarness(t, { plugins: [MCP, ENVIRONMENTS], location }, context);
-});
+}
 
 afterEach(async () => {
 	try {
-		await h?.close(context);
+		if (h) {
+			await h.close(context);
+			assert.deepEqual(h.errors, []);
+		}
 	} finally {
 		try {
-			await t?.close(context);
+			if (t && t !== shared) await closePi(t);
 		} finally {
 			if (home === undefined) delete process.env.HOME;
 			else process.env.HOME = home;
@@ -182,6 +212,8 @@ function echo(tool = "mcp__fake__echo"): Promise<unknown> {
 }
 
 describe("an mcp.json server in a session", () => {
+	beforeEach(() => startSession(shared));
+
 	it("gives its tools in code mode, which a script calls", async () => {
 		assert.deepEqual(await echo(), { result: { content: [{ type: "text", text: "hi" }] } });
 		await running(1);
@@ -213,19 +245,6 @@ describe("an mcp.json server in a session", () => {
 		}
 	});
 
-	it("runs the project's file's servers with Pi's MCP files' project switch on", async () => {
-		await mkdir(join(location.folder, ".pi"));
-		await writeFile(join(location.folder, ".pi/mcp.json"), JSON.stringify({ mcpServers: { local: fake() } }));
-		await echo();
-		const one = await t.host.get(OneThing, { kind: McpFilesKind.name }, context);
-		// The seeded thing of the MCP files kind.
-		const thing = (await until(one.thing, (id) => id !== "", within("Pi's MCP files", context))) as McpFilesId;
-		const store = await t.host.get(McpFilesStore, {}, context);
-		await store.set({ thing, switches: { projectFile: true } }, context);
-		await echo("mcp__local__echo");
-		await running(2);
-	});
-
 	it("stops where the agents hold no Work, and refuses a call there", async () => {
 		await echo();
 		await running(1);
@@ -252,28 +271,6 @@ describe("an mcp.json server in a session", () => {
 		assert.notEqual(second, first);
 	});
 
-	it("lists a server whose tools are still coming as connecting, and a call to one waits for it", async () => {
-		const hold = join(folder, "hold");
-		await machineFile({ fake: fake(), slow: fake(["--hold", hold]) });
-		await connecting("mcp__slow");
-		const asked = ask(`return { result: await tools.mcp__slow__echo({ text: "late" }) };`);
-		await parked();
-		await release(hold, "");
-		assert.equal((await asked).status, "done");
-		assert.deepEqual(scriptAnswer(), { result: { content: [{ type: "text", text: "late" }] } });
-	});
-
-	it("fails a waiting call once the server's first attempt failed", async () => {
-		const hold = join(folder, "hold");
-		await machineFile({ fake: fake(), slow: fake(["--hold", hold]) });
-		await connecting("mcp__slow");
-		const asked = ask(`return { result: await tools.mcp__slow__echo({ text: "late" }) };`);
-		await parked();
-		await release(hold, "fail");
-		assert.equal((await asked).status, "done");
-		assert.match(String((scriptAnswer() as { error?: string }).error), /Tool mcp__slow__echo is not available/);
-	});
-
 	it("leaves no program after the harness's close", async () => {
 		await echo();
 		await running(1);
@@ -282,7 +279,38 @@ describe("an mcp.json server in a session", () => {
 	});
 });
 
+describe("a connecting mcp.json server in a session", () => {
+	let hold: string;
+	beforeEach(async () => {
+		// The slow server must be there when the fast one lists its tools, not race its first listing.
+		hold = join(folder, "hold");
+		await startSession(shared, { fake: fake(), slow: fake(["--hold", hold]) });
+	});
+
+	// Both waiting calls need FileServers.ready's real 1 s connect bound: only then does the model see
+	// the pending namespace while the server is still held.
+	it("lists a server whose tools are still coming as connecting, and a call to one waits for it (slow)", async () => {
+		await connecting("mcp__slow");
+		const asked = ask(`return { result: await tools.mcp__slow__echo({ text: "late" }) };`);
+		await parked();
+		await release(hold, "");
+		assert.equal((await asked).status, "done");
+		assert.deepEqual(scriptAnswer(), { result: { content: [{ type: "text", text: "late" }] } });
+	});
+
+	it("fails a waiting call once the server's first attempt failed (slow)", async () => {
+		await connecting("mcp__slow");
+		const asked = ask(`return { result: await tools.mcp__slow__echo({ text: "late" }) };`);
+		await parked();
+		await release(hold, "fail");
+		assert.equal((await asked).status, "done");
+		assert.match(String((scriptAnswer() as { error?: string }).error), /Tool mcp__slow__echo is not available/);
+	});
+});
+
 describe("an mcp.json server by URL in a session", () => {
+	beforeEach(() => startSession(shared));
+
 	it("gives its tools in code mode, its requests sent from the location's machine", async () => {
 		const http = await httpMcp();
 		try {
@@ -314,7 +342,7 @@ describe("an mcp.json server by URL in a session", () => {
 				webTools,
 				(value) => names(value).length > 0 && names(value).every((name) => !/_[0-9a-f]{6}__/.test(name)),
 			);
-			await placeShows((state) => state.kind === "read" && state.replaced.some(({ name }) => name === "web"));
+			await waitForPlace(({ state }) => state.kind === "read" && state.replaced.some(({ name }) => name === "web"));
 			// Not held (no role for the agents on it): the file's entry still doesn't run.
 			const store = await thingsStore(t.host, context);
 			await store.setRole(
@@ -346,12 +374,12 @@ describe("an mcp.json server by URL in a session", () => {
 				return (await makeThing(things, McpServerKind, { workspace: h.workspace, name: "web", input, by }, ctx))
 					.thing;
 			}, context);
-			await placeShows((state) => state.kind === "read" && state.replaced.some(({ name }) => name === "web"));
+			await waitForPlace(({ state }) => state.kind === "read" && state.replaced.some(({ name }) => name === "web"));
 			await t.host.root(async (ctx) => {
 				const thing = await ctx.get(McpServerKind.contract, { workspace: h.workspace, thing: server });
 				await withTicks(thing, "edit")!.setAlias({ alias: "other" }, ctx);
 			}, context);
-			await placeShows((state) => state.kind === "read" && state.replaced.length === 0);
+			await waitForPlace(({ state }) => state.kind === "read" && state.replaced.length === 0);
 			const names = (await eventually(
 				() => script(`return { names: Object.keys(tools).filter((name) => name.endsWith("__echo")).sort() };`),
 				(value) => ((value as { names?: string[] }).names ?? []).includes("mcp__web__echo"),
@@ -361,13 +389,30 @@ describe("an mcp.json server by URL in a session", () => {
 			await http.close();
 		}
 	});
+});
+
+describe("a session following changes to Pi's MCP files thing", () => {
+	beforeEach(async () => startSession(await startPi()));
+
+	it("runs the project's file's servers with Pi's MCP files' project switch on", async () => {
+		await mkdir(join(location.folder, ".pi"));
+		await writeFile(join(location.folder, ".pi/mcp.json"), JSON.stringify({ mcpServers: { local: fake() } }));
+		await echo();
+		const one = await t.host.get(OneThing, { kind: McpFilesKind.name }, context);
+		// The seeded thing of the MCP files kind.
+		const thing = (await until(one.thing, (id) => id !== "", within("Pi's MCP files", context))) as McpFilesId;
+		const store = await t.host.get(McpFilesStore, {}, context);
+		await store.set({ thing, switches: { projectFile: true } }, context);
+		await echo("mcp__local__echo");
+		await running(2);
+	});
 
 	it("waits for a sign-in, then sends the sign-in's token, refreshed on the server after a 401", async () => {
 		const oauth = await oauthMcp();
 		try {
 			await machineFile({ secure: { url: oauth.url } });
-			await placeShows((state) => state.kind === "read");
-			await eventually(fileStatus, (status) => status?.places[0]?.servers[0]?.status.kind === "signIn");
+			await waitForPlace(({ state }) => state.kind === "read");
+			await waitForPlace((place) => place.servers[0]?.status.kind === "signIn");
 			await signIn("secure", oauth.url);
 			assert.deepEqual(await echo("mcp__secure__echo"), { result: { content: [{ type: "text", text: "hi" }] } });
 			assert.equal(oauth.refreshes(), 0);
@@ -380,23 +425,16 @@ describe("an mcp.json server by URL in a session", () => {
 	});
 });
 
-/** The session's file servers as its worker reports them now (`null`: no report). */
-async function fileStatus() {
-	const board = await t.host.get(McpFileStatus, { session: h.session }, context);
-	try {
-		const status = board.status.value;
-		return status?.kind === "known" ? status : null;
-	} finally {
-		board.release();
-	}
-}
-
-/** Waits until the session's one place shows what `done` asks. */
-function placeShows(done: (state: PlaceStatus["state"]) => boolean): Promise<unknown> {
-	return eventually(fileStatus, (status) => {
-		const state = status?.places[0]?.state;
-		return state !== undefined && done(state);
-	});
+/** Waits until the worker reports what `done` asks at the session's one place. */
+async function waitForPlace(done: (place: PlaceStatus) => boolean): Promise<void> {
+	await t.host.root(async (ctx) => {
+		const board = await ctx.get(McpFileStatus, { session: h.session });
+		await until(
+			board.status,
+			(status) => status?.kind === "known" && status.places[0] !== undefined && done(status.places[0]),
+			within("the session's file servers", ctx),
+		);
+	}, context);
 }
 
 /**
