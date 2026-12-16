@@ -56,16 +56,16 @@ export async function installableFiles(): Promise<ReadonlyMap<string, PageAsset>
 
 /**
  * The page head's tags for the installable app: the manifest, the icons, the bar's colour by the system's scheme (the
- * `pi` brand's canvas, `--semantic-color-background-canvas`: graphite-25 light, graphite-900 dark), and its name on a
+ * `pi` brand's canvas, `--semantic-color-background-canvas`: graphite-10 light, graphite-880 dark), and its name on a
  * home screen.
  */
 export const INSTALLABLE_HEAD: readonly string[] = [
-	'<link rel="manifest" href="/manifest.webmanifest?v=2">',
+	'<link rel="manifest" href="/manifest.webmanifest?v=3">',
 	'<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">',
 	'<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">',
 	'<meta name="color-scheme" content="light dark">',
-	'<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8f8f8">',
-	'<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161616">',
+	'<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fcfcfc">',
+	'<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1b1b">',
 	'<meta name="apple-mobile-web-app-title" content="Pi">',
 	'<meta name="mobile-web-app-capable" content="yes">',
 	'<meta name="apple-mobile-web-app-capable" content="yes">',

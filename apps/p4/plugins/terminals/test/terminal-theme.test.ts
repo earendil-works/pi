@@ -20,14 +20,14 @@ describe("a computed colour", () => {
 	it("reads oklch(…): Elanor's tokens as Chrome computes them", () => {
 		assert.equal(colorNumber("oklch(1 0 0)"), 0xffffff);
 		assert.equal(colorNumber("oklch(0 0 0)"), 0x000000);
-		// Pi's canvas, light and dark (`--primitive-color-graphite-25`, `-900`), and pure red.
-		assert.equal(colorNumber("oklch(0.9785 0 0)"), 0xf8f8f8);
-		assert.equal(colorNumber("oklch(0.201 0 none)"), 0x161616);
+		// Pi's canvas, light and dark (`--primitive-color-graphite-10`, `-880`), and pure red.
+		assert.equal(colorNumber("oklch(0.9914 0 0)"), 0xfcfcfc);
+		assert.equal(colorNumber("oklch(0.2227 0 none)"), 0x1b1b1b);
 		assert.equal(colorNumber("oklch(0.6279 0.2577 29.23)"), 0xff0000);
 	});
 
 	it("reads oklch(…) with a percentage and a hue in degrees as the same colour", () => {
-		assert.equal(colorNumber("oklch(97.85% 0 0)"), colorNumber("oklch(0.9785 0 0)"));
+		assert.equal(colorNumber("oklch(99.14% 0 0)"), colorNumber("oklch(0.9914 0 0)"));
 		assert.equal(colorNumber("oklch(62.79% 0.2577 29.23deg)"), 0xff0000);
 	});
 
