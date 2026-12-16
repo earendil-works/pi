@@ -5734,6 +5734,163 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		}
 	});
 
+	it("names a plugin a host took though a concurrent discovery superseded its build: excluded, required, another copy (Astra)", async () => {
+		const ways = ["excluded", "required", "another copy"] as const;
+		for (const way of ways) {
+			const own = await realpath(await tempRoot());
+			const shared = await realpath(await tempRoot());
+			await writePlugin(shared, "b", { "worker.ts": workerFacet }, { dependencies: {} });
+			const roots: PluginRoot[] = [
+				{ path: own, stack: "owner" },
+				{ path: shared, stack: "owner" },
+			];
+			const { plugins, state } = await selecting(roots, { install: NO_NPM });
+			const { runtime, host, step, removed } = await liveWorker(plugins);
+			try {
+				const onlyA = (name: string) => name === "a";
+				await writeFiles(shared, { "a/worker.ts": serving("a", "old") });
+				// `a` joins the worker set, but no host takes it.
+				await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+				await writeFiles(shared, { "a/worker.ts": serving("a", "new") });
+				// While the scoped apply of `a` runs, a discovery drops its new build: the worker step ships no facet of
+				// `a`, and its host takes the old one with the complete set.
+				const server: RolloutStep = {
+					name: "server",
+					kinds: ["server"],
+					reload: async () => {
+						if (way === "excluded") state.choices = off("a");
+						else if (way === "required") state.choices = new Map([["a", { kind: "load", required: true }]]);
+						else await writeFiles(own, { "a/worker.ts": serving("a", "own") });
+						await plugins.installDependencies("b", context);
+						return { hosts: [] };
+					},
+				};
+				const pass = await plugins.applyOnly(onlyA, [server, step], context);
+				expect([way, reportOf(pass.steps[1]!.hosts).plugins.added]).toEqual([way, ["a"]]);
+				expect((await host.get(typeOf("a"), {}, context)).label.value).toBe("old");
+				// Its removal reaches no host: w1 still runs it.
+				state.choices = off("a");
+				await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+				expect(runtime.runs(host).has("a")).toBe(true);
+				const dirty = (await marks(plugins)).dirty.filter(onlyA);
+				await plugins.applyOnly(onlyA, [step], context);
+				expect([way, dirty, removed.at(-1)]).toEqual([way, ["a"], ["a"]]);
+			} finally {
+				await host.close(context);
+				plugins.close();
+			}
+		}
+	});
+
+	it("counts what a step that threw gave its host as possibly running: its own step or plugins.step after the commit (Astra)", async () => {
+		const [onlyA, onlyB] = [(name: string) => name === "a", (name: string) => name === "b"];
+		/** `b` and a never-taken `a` in the worker set, a worker host, and a step reloading it; then `b` edited. */
+		const setUp = async (live: boolean) => {
+			const root = await tempRoot();
+			await writeFiles(root, { "b/worker.ts": workerFacet });
+			const { plugins, state } = await selecting([root]);
+			const worker = live ? await liveWorker(plugins) : undefined;
+			const host = worker?.host ?? createHost({ onError: () => {} });
+			if (worker === undefined) await load(plugins, host, "worker");
+			const step = worker?.step ?? plugins.step("worker", host);
+			await writeFiles(root, { "a/worker.ts": workerFacet });
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			await writeFiles(root, { "b/worker.ts": `${workerFacet}\n` });
+			return { plugins, state, host, step, runtime: worker?.runtime };
+		};
+		for (const how of ["own step", "plugins.step"] as const) {
+			const { plugins, state, host, step, runtime } = await setUp(how === "own step");
+			try {
+				if (how === "own step") {
+					// The host took the complete set, `a` with it, then the step threw.
+					const throwing: RolloutStep = {
+						...step,
+						reload: async (built, ctx) => {
+							await step.reload(built, ctx);
+							throw new Error("test: step stopped");
+						},
+					};
+					expect((await plugins.applyOnly(onlyB, [throwing], context)).stopped?.step).toBe("worker");
+					expect(runtime!.runs(host).has("a")).toBe(true);
+				} else {
+					// The host's reload is aborted right after its commit (its publication batch).
+					const { batch } = host as ChordHost;
+					const commit = batch.commit.bind(batch);
+					const controller = new AbortController();
+					const aborting = withAbortSignal(controller.signal, context);
+					const hook = vi.spyOn(batch, "commit").mockImplementation((adopt, ctx) => {
+						commit(adopt, ctx);
+						if (ctx === aborting) controller.abort();
+					});
+					try {
+						const { stopped } = await plugins.applyOnly(onlyB, [step], aborting);
+						expect(stopped?.error).toMatchObject({ details: { committed: { added: ["a"] } } });
+					} finally {
+						hook.mockRestore();
+					}
+				}
+				state.choices = off("a");
+				await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+				// `b`, shipped by the step that threw, stays dirty too: what runs of it is not known.
+				const dirty = (await marks(plugins)).dirty.filter(onlyA);
+				const retried = await plugins.applyOnly(onlyA, [step], context);
+				expect([how, dirty, reportOf(retried.steps[0]!.hosts).plugins.removed]).toEqual([how, ["a"], ["a"]]);
+			} finally {
+				await host.close(context);
+				plugins.close();
+			}
+		}
+	});
+
+	it("pairs a direct reload's report with the scripts it passed, another reload changing the set meanwhile (Astra)", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "b/worker.ts": workerFacet });
+		const { plugins } = await selecting([root]);
+		const [one, two] = [createHost({ onError: () => {} }), createHost({ onError: () => {} })];
+		try {
+			await load(plugins, one, "worker");
+			await load(plugins, two, "worker");
+			await writeFiles(root, { "a/worker.ts": workerFacet });
+			await plugins.applyOnly((name) => name === "a", [crashing(["worker"])], context);
+			const empty = await plugins.build([], context);
+			rmSync(join(root, "a"), { recursive: true });
+			const remove = await plugins.build([], context);
+			expect(remove.removed).toEqual(["a"]);
+			const [first] = await Promise.all([plugins.reload(one, empty, context), plugins.reload(two, remove, context)]);
+			expect(first.plugins.added).toEqual(["a"]);
+			// `a` runs on `one` now: its removal is still to deliver there.
+			expect((await marks(plugins)).dirty).toEqual(["a"]);
+		} finally {
+			await one.close(context);
+			await two.close(context);
+			plugins.close();
+		}
+	});
+
+	it("names a plugin a new host loaded from the current set though no host had taken it: a failed removal stays dirty", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "b/worker.ts": workerFacet });
+		const { plugins, state } = await selecting([root]);
+		const late = createHost({ onError: () => {} });
+		try {
+			await plugins.scripts("worker", context);
+			const onlyA = (name: string) => name === "a";
+			await writeFiles(root, { "a/worker.ts": serving("a", "old") });
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			// A new host loads the current set: `a` with it.
+			await load(plugins, late, "worker");
+			expect((await late.get(typeOf("a"), {}, context)).label.value).toBe("old");
+			state.choices = off("a");
+			await plugins.applyOnly(onlyA, [crashing(["worker"])], context);
+			expect((await marks(plugins)).dirty).toEqual(["a"]);
+			const applied = await plugins.applyOnly(onlyA, [plugins.step("worker", late)], context);
+			expect(reportOf(applied.steps[0]!.hosts).plugins.removed).toEqual(["a"]);
+		} finally {
+			await late.close(context);
+			plugins.close();
+		}
+	});
+
 	it("drops a facet moved to another kind from a live host's set though only a scoped apply of another ran between (Astra)", async () => {
 		const root = await tempRoot();
 		await writeFiles(root, { "b/worker.ts": workerFacet });

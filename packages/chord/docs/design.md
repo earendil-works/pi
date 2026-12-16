@@ -4207,14 +4207,15 @@ Order: the server, then every running worker by the same rules, then the clients
     dirty: its removal shipped into the set, a host failed the step so its records stayed, and it was chosen again; the
     next apply taking it ships it, so new hosts get it. So is one the set holds a facet of that it no longer has (a
     failed build, an addition no host took): the next apply taking it drops that facet. A host reloads its kind's
-    complete set, so a script it takes beyond an apply's build (one shipped earlier that no host took) counts as running
-    from then on: a later removal of it is named and delivered. A build compares with the discovery as of its call (what
-    an apply's marks were computed from), so a discovery published meanwhile hides no change from it, and with a kind's
-    first set made while it waited for its discovery (made from a discovery in between): a plugin that set holds
-    otherwise builds too. A `Built` reflects the discovery it was made from: an app serializes its direct `build`,
-    `rollout` and `reload` calls with its applies and never ships a `Built` after a later discovery excluded one of its
-    plugins (it would bring it back until the next apply that takes it). Cost: the hook once per discovery, the split
-    one pass.
+    complete set, so a script one reports it added or changed, an apply's build's or not (one shipped earlier that no
+    host took), counts as running from then on, as does one a host's load took and one a step or reload that threw was
+    given (it may have committed): a later removal of it is named and delivered. A build compares with the discovery as
+    of its call (what an apply's marks were computed from), so a discovery published meanwhile hides no change from it,
+    and with a kind's first set made while it waited for its discovery (made from a discovery in between): a plugin that
+    set holds otherwise builds too. A `Built` reflects the discovery it was made from: an app serializes its direct
+    `build`, `rollout` and `reload` calls with its applies and never ships a `Built` after a later discovery excluded
+    one of its plugins (it would bring it back until the next apply that takes it). Cost: the hook once per discovery,
+    the split one pass.
   - **A scoped apply** (ERNDL-1839): `applyOnly(which, steps, ctx)` is `apply` restricted to the Chord names `which`
     takes (a switch's one name, a source's link name and the names below it): on `apply`'s queue, with its verify and
     discovery (the hook asked again), it builds the taken plugins that are dirty, new or build otherwise now and removes

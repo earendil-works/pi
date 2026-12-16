@@ -399,9 +399,10 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * `facets`, outside a rollout's or reload's build, reached a host anyway (its reload took its kind's complete set):
-	 * one with no record (no host had taken it before) may run now, so its plugin counts as running (a removal of it is
-	 * named and delivered) until a rollout ships it everywhere; a recorded one keeps its record, a failed build is none.
+	 * `facets` reached a host, or may have: a reload reported it added or changed them (it takes its kind's complete
+	 * set, a build's facets or not), a load took them, or a step or reload that threw was given them. One with no record
+	 * (no host had taken it before) may run now, so its plugin counts as running (a removal of it is named and
+	 * delivered) until a rollout ships it everywhere; a recorded one keeps its record, a failed build is none.
 	 */
 	reached(facets: readonly BuiltFacet[]): void {
 		if (this.#closed || facets.length === 0) return;

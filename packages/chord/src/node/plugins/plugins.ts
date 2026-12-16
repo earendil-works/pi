@@ -13,7 +13,7 @@ import {
 	withoutAbortSignal,
 } from "../../context/index.ts";
 import type { Principal } from "../../data/index.ts";
-import type { Host, LoadReport, PluginFacet, ReloadReport } from "../../host/index.ts";
+import type { Host, LoadReport, PluginFacet, PluginFailure, ReloadReport } from "../../host/index.ts";
 import { Batch, type BatchError } from "../../state/internal.ts";
 import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "./base-inputs.ts";
@@ -428,9 +428,13 @@ class PluginsComponent implements Plugins {
 		try {
 			report = await this.#runtime.load(host, { kind, core, scripts, modules }, context);
 		} catch (error) {
-			if (!(error instanceof PluginError) || problems.length === 0) throw error;
+			if (!(error instanceof PluginError)) throw error;
+			// The host's load settled: what it loaded runs there (an addition no host had taken among it).
+			this.#watcher.reached(loaded(scripts, error.failed));
+			if (problems.length === 0) throw error;
 			throw new PluginError(error.required, error.failed, problems);
 		}
+		this.#watcher.reached(loaded(scripts, report.failed));
 		if (problems.length > 0) throw new PluginError([], report.failed, problems);
 		return report;
 	}
@@ -444,8 +448,17 @@ class PluginsComponent implements Plugins {
 		this.#watcher.sets(this.#members());
 		// One host reloaded alone: what runs elsewhere of the facets it took is not known.
 		this.#watcher.notRunning(built.facets.filter(({ facet }) => facet === kind));
-		const report = await this.#runtime.reload(host, [...set.values()], context);
-		this.#watcher.reached(beyond([{ kind, set }], built, [report]));
+		// The scripts this reload passes, kept: another reload may change the set while this one runs.
+		const given = [...set.values()];
+		let report: ReloadReport;
+		try {
+			report = await this.#runtime.reload(host, given, context);
+		} catch (error) {
+			// It may have committed before it rejected: what it passed may run on the host.
+			this.#watcher.reached(given.map(({ built: script }) => script));
+			throw error;
+		}
+		this.#watcher.reached(taken(given, [report]));
 		return report;
 	}
 
@@ -487,18 +500,23 @@ class PluginsComponent implements Plugins {
 		for (const step of steps) {
 			let shipping: Built | undefined;
 			let hosts: readonly RolloutHost[];
+			// The complete sets of the step's kinds as it is given them: a host reloads with its kind's whole set.
+			let given: readonly PluginScript[] = [];
 			try {
 				const sets = [];
 				for (const kind of step.kinds) sets.push({ kind, set: await this.#set(kind, context) });
 				shipping = withoutSuperseded(built, superseded, outcome.left);
 				for (const { kind, set } of sets) ship(set, kind, shipping);
 				this.#watcher.sets(this.#members());
+				given = sets.flatMap(({ set }) => [...set.values()]);
 				hosts = (await step.reload(shipping, context)).hosts;
-				// A host reloads its kind's complete set: what it took beyond this build reached it too.
-				this.#watcher.reached(beyond(sets, shipping, reportsOf(hosts)));
+				// What a host reports it added or changed reached it, this build's facets or not.
+				this.#watcher.reached(taken(given, reportsOf(hosts)));
 			} catch (error) {
-				// Stopped: what this step shipped may run on its hosts or not.
+				// Stopped: what this step shipped may run on its hosts or not, and so may anything of the sets it was
+				// given (a host may have committed its reload before the step threw).
 				const uncertain = shipping?.facets.filter(({ facet }) => step.kinds.includes(facet)) ?? [];
+				this.#watcher.reached(given.map(({ built: script }) => script));
 				this.#stopped(built, outcome, uncertain);
 				return { steps: done, stopped: { step: step.name, error } };
 			}
@@ -913,26 +931,18 @@ function heldOtherwise(set: ReadonlyMap<string, PluginScript>, kind: string, plu
 }
 
 /**
- * The facets of `sets` (each kind's current set) that hosts' reloads (`reports`) added or changed beyond `built`: a
- * host takes its kind's complete set, so a script shipped earlier that no host took may reach one now.
+ * The facets of `given` (the complete sets hosts were reloaded with) that their reloads (`reports`) added or changed:
+ * a host takes its kind's whole set, so a script shipped earlier that no host took may reach one with any build.
  */
-function beyond(
-	sets: readonly { readonly kind: string; readonly set: ReadonlyMap<string, PluginScript> }[],
-	built: Built,
-	reports: readonly ReloadReport[],
-): BuiltFacet[] {
-	const facets: BuiltFacet[] = [];
-	for (const report of reports) {
-		for (const name of [...report.plugins.added, ...report.plugins.changed]) {
-			// Own properties only: a plugin may be named like one of `Object.prototype`'s.
-			if (Object.hasOwn(built.plugins, name)) continue;
-			for (const { set } of sets) {
-				const script = set.get(name);
-				if (script !== undefined) facets.push(script.built);
-			}
-		}
-	}
-	return facets;
+function taken(given: readonly PluginScript[], reports: readonly ReloadReport[]): BuiltFacet[] {
+	const names = new Set(reports.flatMap(({ plugins }) => [...plugins.added, ...plugins.changed]));
+	return given.flatMap(({ plugin, built }) => (names.has(plugin.name) ? [built] : []));
+}
+
+/** The facets of `scripts` a host's load took: all but those it reports `failed`. */
+function loaded(scripts: readonly PluginScript[], failed: readonly PluginFailure[]): BuiltFacet[] {
+	const left = new Set(failed.map(({ plugin }) => plugin));
+	return scripts.flatMap(({ plugin, built }) => (left.has(plugin.name) ? [] : [built]));
 }
 
 /** The reports of the hosts that reloaded. */
