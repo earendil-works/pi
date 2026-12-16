@@ -654,6 +654,8 @@ export {
 	type RequestView,
 } from "../../things/request-contract.ts";
 export { Question } from "../../things/request-question.ts";
+export { custom, everyone, first, majority, quorum } from "../../things/request-rules.ts";
+export type { RequestDeclaration, RequestType } from "../../things/request-type.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {
 	admin,

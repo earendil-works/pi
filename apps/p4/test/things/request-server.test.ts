@@ -10,12 +10,13 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	plugin,
+	type RequestType,
 	str,
 } from "@earendil-works/p4/v1";
 import { serveRequestTypes } from "@earendil-works/p4/v1/server";
+import { pluginFacet } from "@earendil-works/p4/v1/testing";
 import { type ThingsHost, thingsHost } from "../../src/api/v1/testing/things-host.ts";
 import { RequestTypes } from "../../src/things/request-server.ts";
-import type { RequestType } from "../../src/things/request-type.ts";
 import { eventually } from "../until.ts";
 
 const requests = plugin("test.requests");
@@ -41,6 +42,16 @@ async function waitForForm(host: ThingsHost, type: RequestType) {
 		return row;
 	});
 }
+
+test("a plugin declares and contributes a majority request using only public imports", async (t) => {
+	const facet = await pluginFacet("test/plugins/request-poll", "server", context);
+	const host = await thingsHost(context, [facet]);
+	t.after(() => host.close(context));
+	const registry = await host.host.registry(RequestTypes, context);
+	const poll = registry.value.get("p4-test-request-poll.release")?.value;
+	assert.ok(poll, "the fixture's request is registered by its qualified name");
+	assert.deepEqual(poll.ruleFor({ question: "Ship it?" }), { kind: "majority", field: "vote" });
+});
 
 test("the Things registry finds contributed types by qualified name, and records the same form only once", async (t) => {
 	const poll = requests.request("poll", declaration);
