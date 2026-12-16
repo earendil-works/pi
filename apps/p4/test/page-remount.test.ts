@@ -1,5 +1,5 @@
 // The page mounted anew at a plugin apply's end, end to end (`src/web/page.tsx`, `src/api/v1/web/remount.ts`): a real
-// server applying the owner's single-file plugin, the page's client applying it, the page's root keyed by the applies
+// server applying the owner's plugin, the page's client applying it, the page's root keyed by the applies
 // that ended. In a session of the coding app (Deploy fix, 20 questions answered, the transcript scrolled up, a draft in
 // the composer): the page is drawn anew (the composer is another node), the transcript, the rail and the composer drawn
 // in every frame of the apply (no loading between: the held references are taken again in the remount's commit), the
@@ -10,8 +10,7 @@
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { writeFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";
@@ -19,6 +18,7 @@ import { BROWSER_SKIP, type Browser, DESKTOP, type OpenedPage } from "@earendil-
 import { type CodingWorld, codingWorld } from "./coding-world.ts";
 import { pathTo } from "./page-tools.ts";
 import { TranscriptAnswer } from "./plugins/transcript-answer/contract.ts";
+import { pluginFile } from "./support.ts";
 import { paging } from "./test-app-page.ts";
 import { frames, leaveTheEnd, rest } from "./transcript-page.ts";
 
@@ -46,8 +46,10 @@ export default defineFacet((_host, self) => {
 
 /** Writes generation `gen` of the owner's plugin and applies it. */
 async function install(page: OpenedPage, gen: number): Promise<void> {
-	await mkdir(page.server.userRoot, { recursive: true });
-	await writeFile(join(page.server.userRoot, "remount.web.tsx"), REMOUNT_PLUGIN.replaceAll("GEN", String(gen)));
+	await writeFile(
+		await pluginFile(page.server.userRoot, "remount", "web.tsx"),
+		REMOUNT_PLUGIN.replaceAll("GEN", String(gen)),
+	);
 	await page.server.apply(context);
 }
 

@@ -1,5 +1,5 @@
 // A failed upload's Retry over applies of the plugin that attaches files (`uploads.ts`, `composer.tsx`, `attachers.tsx`;
-// hot swap): the owner's single-file plugin `aaa-swap-attach` (`SWAP_ATTACH`; first in plugin order, before the files
+// hot swap): the owner's plugin `aaa-swap-attach` (`SWAP_ATTACH`; first in plugin order, before the files
 // plugin's part, so the composer attaches through it) gives an `attach` part whose uploads fail and record which
 // generation was asked. A file pasted in Deploy fix's composer fails through generation 0. The plugin applied twice:
 // Retry asks generation 2, once, never a retired one; with the part gone (the plugin removed) Retry asks nothing and
@@ -10,7 +10,7 @@
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
@@ -18,6 +18,7 @@ import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { address, noErrors } from "../../../test/coding-area.ts";
 import { codingWorld } from "../../../test/coding-world.ts";
 import { pasteFiles, plainFile } from "../../../test/page-uploads.ts";
+import { pluginFile } from "../../../test/support.ts";
 
 /**
  * The `attach` part, generation `GEN`: each upload fails, its generation and file recorded in `window.attachTries`. It
@@ -87,7 +88,7 @@ describe("a failed upload's Retry over applies of the plugin that attaches", { s
 				"generation 2 asked once, no retired one",
 			);
 			// The part gone: Retry asks nothing, and the notice says why.
-			await rm(sourceOf(w, "aaa-swap-attach"));
+			await removePlugin(w, "aaa-swap-attach");
 			await w.page.server.apply(context);
 			await browser.wait(`document.querySelector("[data-swap-attach]") === null`);
 			await retry();
@@ -101,8 +102,8 @@ describe("a failed upload's Retry over applies of the plugin that attaches", { s
 		await failedIn(async ({ w, retry }) => {
 			const { browser } = w.page;
 			// One apply: the plugin removed, another giving its part's name installed.
-			await rm(sourceOf(w, "aaa-swap-attach"));
-			await writeFile(sourceOf(w, "aab-swap-attach"), attacherSource(1, {}));
+			await removePlugin(w, "aaa-swap-attach");
+			await writeFile(await sourceOf(w, "aab-swap-attach"), attacherSource(1, {}));
 			await w.page.server.apply(context);
 			await browser.wait(`document.querySelector('[data-swap-attach="1"]') !== null`);
 			await browser.evaluate(SETTLED);
@@ -154,9 +155,14 @@ describe("a failed upload's Retry over applies of the plugin that attaches", { s
 /** A coding world on the page, its owner's plugins' root ready. */
 type World = Awaited<ReturnType<typeof codingWorld>>;
 
-/** The owner's single-file plugin `name`'s source file. */
-function sourceOf(w: World, name: string): string {
-	return join(w.page.server.userRoot, `${name}.web.tsx`);
+/** The owner's plugin `name`'s source file, its folder and manifest made (`pluginFile`). */
+function sourceOf(w: World, name: string): Promise<string> {
+	return pluginFile(w.page.server.userRoot, name, "web.tsx");
+}
+
+/** The owner's plugin `name` removed: its folder whole. */
+function removePlugin(w: World, name: string): Promise<void> {
+	return rm(join(w.page.server.userRoot, name), { recursive: true });
 }
 
 /** The part's generation `gen`'s source, reporting as `reports` says. */
@@ -182,13 +188,12 @@ async function failedIn(
 	try {
 		const { browser } = w.page;
 		const install = async (gen: number, reports: Reports = {}) => {
-			await writeFile(sourceOf(w, "aaa-swap-attach"), attacherSource(gen, reports));
+			await writeFile(await sourceOf(w, "aaa-swap-attach"), attacherSource(gen, reports));
 			await w.page.server.apply(context);
 			await browser.wait(`document.querySelector('[data-swap-attach="${gen}"]') !== null`);
 			await browser.evaluate(SETTLED);
 		};
-		await mkdir(w.page.server.userRoot, { recursive: true });
-		await writeFile(sourceOf(w, "aaa-swap-attach"), attacherSource(0, {}));
+		await writeFile(await sourceOf(w, "aaa-swap-attach"), attacherSource(0, {}));
 		await w.page.server.apply(context);
 		await w.page.open(address([w.pi, w.p3, w.deployFix]));
 		await browser.wait(`document.querySelector('[data-swap-attach="0"]') !== null`);

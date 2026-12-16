@@ -3,16 +3,16 @@
 // no old pane behind; a pane scrolled and then left by a step is let go at once, and still put back at Back; a restore
 // still waiting for its pane's content ends as the pane leaves, with no frame drawn (a background tab's), and a pane put
 // back at once is let go though the frame that takes off its mark never comes. Each pane held by a weak reference, read
-// after the page's garbage is collected. The view is the owner's single-file plugin `swap-pane` (`SWAP_PANE`): a pane
+// after the page's garbage is collected. The view is the owner's plugin `swap-pane` (`SWAP_PANE`): a pane
 // of its own, 200 px high, scrolling 50 lines (the root's `data-swap-lines` at its mount), named by its generation
 // (`data-swap-pane`), dropped at a `swap-pane.drop` event. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { writeFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type Browser, type OpenedPage } from "@earendil-works/p4/v1/testing";
+import { pluginFile } from "../../../test/support.ts";
 import { at, chromePage, pathTo } from "./chrome-page.ts";
 import { go, PLUGINS } from "./tall-page.ts";
 
@@ -48,8 +48,7 @@ const PANE = `document.querySelector("[data-swap-pane]")`;
 
 /** Writes generation `gen` of the view's plugin into the owner's plugins and applies it. */
 async function install(page: OpenedPage, gen: number): Promise<void> {
-	await mkdir(page.server.userRoot, { recursive: true });
-	await writeFile(join(page.server.userRoot, "swap-pane.web.tsx"), SWAP_PANE.replace("GEN", `g${gen}`));
+	await writeFile(await pluginFile(page.server.userRoot, "swap-pane", "web.tsx"), SWAP_PANE.replace("GEN", `g${gen}`));
 	await page.server.apply(context);
 }
 

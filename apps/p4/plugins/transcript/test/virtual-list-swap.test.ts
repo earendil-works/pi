@@ -1,5 +1,5 @@
 // The transcript's queued scroll frame over applies of a plugin that gives a tool card (`list/virtual-list.tsx`; hot
-// swap): the owner's single-file plugin `swap-card` gives the card of tool `swap_card`, one generation token per
+// swap): the owner's plugin `swap-card` gives the card of tool `swap_card`, one generation token per
 // apply. Deploy fix's transcript is scrolled once (a real scroll) while the frame it asks for is held back, as a
 // suspended frame queue holds it (cancelling it still works); the plugin is applied three more times, the page
 // remounting at each. The remount cancels the held frame, and every generation up to the last but one is collected
@@ -7,13 +7,13 @@
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { writeFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
 import { address, noErrors } from "../../../test/coding-area.ts";
 import { codingWorld } from "../../../test/coding-world.ts";
+import { pluginFile } from "../../../test/support.ts";
 
 /** The tool card, generation `GEN`: its token in `window.cardGenerations`, held weakly. */
 const SWAP_CARD = `import { defineFacet } from "@earendil-works/p4/v1";
@@ -70,8 +70,7 @@ describe(
 			const w = await codingWorld(DESKTOP);
 			try {
 				const { browser } = w.page;
-				const file = join(w.page.server.userRoot, "swap-card.web.ts");
-				await mkdir(w.page.server.userRoot, { recursive: true });
+				const file = await pluginFile(w.page.server.userRoot, "swap-card", "web.ts");
 				for (const gen of [0, 1, 2, 3]) {
 					await writeFile(file, SWAP_CARD.replaceAll("GEN", String(gen)));
 					await w.page.server.apply(context);

@@ -1,7 +1,7 @@
 // The scrollers' code is let go once their owner closes, with frames held as a background tab holds them
 // (`scrollers.ts`, `restore.ts`; hot swap): a restore that reached its position at once takes its mark off at the next
 // frame, and a frame closed before that frame comes (an apply of the chrome in a hidden tab) cancels it, so nothing of
-// that generation of the code stays for it. The real `scrollers.ts` and `restore.ts` run in an owner's single-file plugin
+// that generation of the code stays for it. The real `scrollers.ts` and `restore.ts` run in an owner's plugin
 // of the test's (`scrollersPlugin`), with a token of each generation in the same script scope held by a weak reference,
 // and nothing else of the chrome: no other holder of a generation is in play. Each generation runs one case (no
 // restore, a waiting one, a reached one twice, no restore), then closes its `Scrollers` and removes its main area. A
@@ -9,12 +9,13 @@
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { pluginFile } from "../../../test/support.ts";
 
 /** The chrome's files the plugin runs. */
 const CHROME = fileURLToPath(new URL("..", import.meta.url));
@@ -106,10 +107,9 @@ describe("the scrollers' code once their owner closes", { skip: BROWSER_SKIP }, 
 		const page = await openPage({ plugins: [], leaveOut: ["chrome"], as: owner, viewport: DESKTOP }, context);
 		try {
 			const { server, browser } = page;
-			await mkdir(server.userRoot, { recursive: true });
 			const modes: readonly Mode[] = ["none", "waiting", "move", "reached", "reached", "none"];
 			for (const [gen, mode] of modes.entries()) {
-				await writeFile(join(server.userRoot, "hs-scrollers.web.ts"), await scrollersPlugin(gen));
+				await writeFile(await pluginFile(server.userRoot, "hs-scrollers", "web.ts"), await scrollersPlugin(gen));
 				await server.apply(context);
 				if (gen === 0) {
 					await page.open("/");
