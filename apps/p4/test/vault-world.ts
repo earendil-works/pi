@@ -18,6 +18,7 @@ import {
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { standInConfig, within } from "@earendil-works/p4/v1/testing";
+import { serveConfigFiles } from "./config-files-stand-in.ts";
 import { type World, world } from "./things/world.ts";
 
 /** A vault world: its test host, the folder it lives in (its data directory inside), its stop and its close. */
@@ -54,7 +55,8 @@ export async function vaultWorld(
 			await rm(root, { recursive: true, force: true });
 		}
 	};
-	const runtime = defineFacet((host) =>
+	const runtime = defineFacet((host) => {
+		serveConfigFiles(host);
 		host.serve(ServerRuntime, {
 			// The things plugin reads the machine, the secrets plugin the data directory, the providers plugin the host
 			// after startup, the cache directory and the catalogs' origin (none unless a test names its stand-in), the
@@ -71,8 +73,8 @@ export async function vaultWorld(
 					},
 					...(options.home === undefined ? {} : { home: options.home }),
 				}) as unknown as ServerRuntime,
-		}),
-	);
+		});
+	});
 	try {
 		await mkdir(dataDir, { mode: 0o700, recursive: true });
 		w = await world(context, [{ name: "pi.server", facet: runtime }, ...facets], {

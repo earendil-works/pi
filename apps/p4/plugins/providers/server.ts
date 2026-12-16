@@ -1,11 +1,12 @@
 // The providers plugin on the server (target §7, §14, §15): the model provider interface's owner, its built-in kinds and
-// the compatible kind, and the logins a restore carries over (`restore-carry-over.ts`).
+// the compatible kind, the providers kept from models.json (`models-keeper.ts`), and the logins a restore carries over
+// (`restore-carry-over.ts`).
 // pi-ai's providers are declared from the built-in list and each loaded at its first use (a sign-in, a request's auth,
 // an account read): the server holds only the providers of its model providers.
 
 import { defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
-import { loadProvider, thingInterface } from "@earendil-works/p4/v1/server";
+import { ConfigFiles, loadProvider, thingInterface } from "@earendil-works/p4/v1/server";
 import { CredentialFlows } from "@earendil-works/p4/v1/server/auth";
 import { compatibleFlow } from "./compatible-flow.ts";
 import {
@@ -28,6 +29,8 @@ import { serveBuiltInKind, serveCompatibleKind } from "./model-provider.ts";
 import { accountDefinition, serveModelProviderAccount } from "./model-provider-account.ts";
 import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
+import { ModelsFile } from "./models-file.ts";
+import { serveModelsKeeper } from "./models-keeper.ts";
 import { servePromptCacheTiers } from "./prompt-cache-tiers.ts";
 import { serveProviderCatalog } from "./provider-catalog.ts";
 import { serveProviderKeys } from "./provider-keys.ts";
@@ -50,6 +53,7 @@ export default defineFacet((host, self) => {
 	serveModelProviderModels(host);
 	servePromptCacheTiers(host);
 	serveSessionModels(host);
+	serveModelsKeeper(host);
 	contributeCarryOver(host);
 	// The kinds are declared from `BUILT_IN_PROVIDERS` (pinned to pi-ai's providers by a test), each with its type,
 	// loaded once per load of this facet at its first use.
@@ -75,6 +79,8 @@ export default defineFacet((host, self) => {
 		kind: CompatibleKind.name,
 		definition: (thing, model, ctx) => accountDefinition(COMPATIBLE_TYPE, thing, model, ctx),
 	});
+	// models.json: the base reads it, the keeper keeps one provider per entry.
+	self.contribute(ConfigFiles, [ModelsFile]);
 	self.contribute(ModelProviderTypes, types);
 	self.contribute(CredentialFlows, flows);
 	self.contribute(ModelDefinitions, definitions);

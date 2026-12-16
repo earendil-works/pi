@@ -118,3 +118,10 @@ export const ProviderKeys = providersPlugin.remote("keys", {
 		values: method(obj({ provider: ProviderId }), obj({ key: opt(str()), headers: map(str()) })),
 	},
 });
+
+/** The configurable kind named `kind`: a built-in kind, or the compatible kind; `undefined` for another plugin's. */
+export function configurableKindOf(kind: KindName) {
+	if (kind === CompatibleKind.name) return CompatibleKind;
+	const providerType = accountTypeOf(kind);
+	return providerType === undefined ? undefined : builtInKindOf(providerType);
+}

@@ -69,7 +69,7 @@ import {
 	ProviderSetup,
 } from "./own.server.ts";
 import { refreshFailed } from "./provider-catalog.ts";
-import { entryOf } from "./provider-config.ts";
+import { entryOf, setupConfig, setupRevision } from "./provider-config.ts";
 import { needsSignIn } from "./stored-credential.ts";
 
 /** A provider's listed catalog: each model (pi-ai's `Model`) with its summary. */
@@ -120,15 +120,26 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 		// is no JSON, so no member of its own).
 		/** The composition last made: the same while its cut and its setup are. */
 		let composed: Composition | undefined;
+		/** The failed composition of the pending setup seen last. */
+		let pending: { readonly of: EffectiveSetup; readonly composition: Composition } | undefined;
 		/** The account's models: its cut (none: no models) composed with setup `now`, made again only when either is another. */
 		const compositionOf = (cut: Cut | undefined, now: EffectiveSetup): Composition => {
 			if (cut === undefined) return NO_COMPOSITION;
+			// A kept provider whose entry isn't in force offers nothing: its account fails with why.
+			if (now.kind === "pending") {
+				if (pending?.of !== now)
+					pending = {
+						of: now,
+						composition: { ...NO_COMPOSITION, result: { kind: "failed", reason: now.reason } },
+					};
+				return pending.composition;
+			}
 			// The same configuration is the same revision (`NO_CONFIG`: none), whichever read of it this is.
-			const revision = now.kind === "app" ? now.revision : NO_CONFIG;
+			const revision = setupRevision(now);
 			if (composed?.listed === cut.listed && composed.has === cut.has && composed.revision === revision) {
 				return composed;
 			}
-			composed = compose(providerType, cut, now);
+			composed = compose(providerType, cut, provider, now);
 			return composed;
 		};
 		/** The composition now, for a method (the values its derive reads, read now). */
@@ -371,9 +382,15 @@ const NO_COMPOSITION: Composition = {
 	result: { kind: "models", byId: new Map(), infos: [], base: new Map(), custom: new Set(), defined: "" },
 };
 
-/** Cut `cut` of pi-ai's provider `providerType` composed with setup `setup` (see `Composition`). */
-function compose(providerType: ProviderTypeId, { listed, has }: Cut, setup: EffectiveSetup): Composition {
-	const revision = setup.kind === "app" ? setup.revision : NO_CONFIG;
+/** Cut `cut` of pi-ai's provider `providerType` composed with model provider `provider`'s setup `setup` (see `Composition`). */
+function compose(
+	providerType: ProviderTypeId,
+	{ listed, has }: Cut,
+	provider: ProviderId,
+	setup: EffectiveSetup,
+): Composition {
+	const revision = setupRevision(setup);
+	const stored = setupConfig(provider, setup);
 	const of = { listed, has, revision };
 	const infos = new Map<Model<Api>, ModelInfo>();
 	const base = new Map<string, Model<Api>>();
@@ -383,8 +400,8 @@ function compose(providerType: ProviderTypeId, { listed, has }: Cut, setup: Effe
 		base.set(model.id, model);
 	}
 	let config: ModelsConfig | null = null;
-	if (setup.kind === "app") {
-		const entry = entryOf(setup.config);
+	if (stored !== undefined) {
+		const entry = entryOf(stored);
 		// A stored configuration that no longer fits pi's entry (a pi-ai release changed it) composes nothing.
 		if (schemaProblem(entry) !== undefined) {
 			return { ...of, result: { kind: "failed", reason: messages.message("configNoLongerFits") } };

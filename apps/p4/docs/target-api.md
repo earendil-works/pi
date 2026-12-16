@@ -743,6 +743,7 @@ thingServer(host, NotesKind, {
     entry win as it was prepared, back only once a pass prepares it again, and never published from a pass a newer
     state overtook; and the ids whose entry is in force and whose writes for that very preparation succeeded
     (`settled`).
+    The providers plugin keeps one model provider per entry of `models.json` this way (`ModelsKeeper`, section 7).
 - **Things named by key** (`ThingByKey`, `/v1`): a config file names a thing as `{ "thing": "<kind>:<key>" }` (a keyed
   thing, kept or not: `pi.mcp.server:linear`, Radius's `pi.mcp.server:pi.radius.mcp`) or `{ "thing": "<kind>" }`
   (the kind's seeded thing). `namedThing(byKey)` reads it: `{ kind: "keyed", thingKind, key }`, `{ kind: "seeded",
@@ -2430,9 +2431,29 @@ stored credential: sign in again); versions 2 to 7 show the last two as `stored`
 import's `env`. `problem` (`RequestProblem`, plain) says what the last request met resolving its key or a header (a
 variable missing, a command failed, the login shell not read now), while the configuration it met is the current one. `status` is `signInAgain`
 also for a stored credential signed in for another route. The make's `attempt` is optional only for a provider kept
-from a file (ERNDL-1422, planned). Its models are its account's catalog composed with the configuration in pi's order
+from a file (below). Its models are its account's catalog composed with the configuration in pi's order
 (the account's `ProviderSetup`, `compose.ts`): an untouched model keeps its catalog definition, and each composed
 model has a revision a request binds to.
+**Kept from models.json** (`plugins/providers/models-keeper.ts`, `ModelsKeeper`, the things layer's
+`keepThingsFrom`): the Pi's own `models.json` (its config folder, `~/.config/pi/server/<name>/models.json`, never the
+config family folder) and the device policy's (`/etc/pi/models.json`, its drop-ins) in pi's format (`ModelsFile`,
+`jsonc`; only that an entry is set is ever shown) each keep one model provider per entry of `providers`, under the id
+its kind and the entry's name derive: an entry named as a pi-ai built-in provider (`anthropic`) is a provider of that
+built-in kind, any other (`ollama`) a compatible endpoint. Each entry is checked whole (`checkConfig`, from a file at
+its layer: a literal key in the device policy's file refused); a refused one is reported, value-free. The machine's
+owner makes them, with no sign-in (the make's `kept`); their declarations go to `KeptDeclarations`, so device policy
+judges them as people's makes (`policy: { restrict: {} }` on both kinds). The file is the one copy of a kept
+provider's configuration: its setup (`ProviderSetup`) is the entry in the newest state at its declaration's layer
+while the keeper's `settled` holds the thing, else `pending` (before the first pass, a refused or held entry, a layer
+that can't be read: its account offers no model and every request is refused); an edit elsewhere in the file moves no
+revision. Its configuration setters and owners' key values are refused (`pi.providers.kept-field`); Sign in stays
+while its entry declares no key (`pi.providers.key-in-file` otherwise), as do the prompt cache rows. A key the entry
+declares (`apiKey`: a literal, `"$NAME"` or `"!command"`) is resolved per request like an owner's key value and
+preferred over a stored credential, which stays (removing the declaration brings it back); `source` says
+`{ kind: "config-value", where: "file", … }` and `status` `signedIn`. The entry's provider headers are resolved per
+request too; its variables are followed with the others. A change of the entry's route drops a credential signed in
+for another one (`settleKept`, the keeper's `update`, fenced by the file's generation). Every generation of the file
+gets the keeper's report, so `p4 config check` completes.
 **The compatible kind** (`CompatibleKind`, `pi.providers.compatible`, version 2, on `ModelProviderV5`) is a model
 provider for any server speaking one of `COMPATIBLE_APIS` (`openai-completions`, `openai-responses`,
 `anthropic-messages`, `google-generative-ai`, `mistral-conversations`) at an address: a local Ollama or vLLM, a
@@ -2507,9 +2528,9 @@ API, `signedFor`): a change of the route clears the stored credential, so it nev
 Secrets, a provider's key can be an owner's key value, `"$NAME"` or `"!command"` as pi's `models.json` writes it, kept
 as its text and resolved per request on the server (a command run once per request with the server's environment in
 the server user's home folder, 10 s at most; a variable read from the login shell), every wait of one request within
-15 s; what failed is the provider's problem until its inputs change or a request works, never a cooldown of its login
-(ERNDL-1422; the configuration's setters on the kinds and the request bound to a model's definition are planned). The
-providers plugin follows the variables of owners' key values and header values itself, from each value's commit on,
+15 s; what failed is the provider's problem until its inputs change or a request works, never a cooldown of its login. The
+providers plugin follows the variables of owners' key values and header values, and those of the `models.json`
+entries in force, itself, from each value's commit on,
 through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`, `/v1/server/shell-env`), which reads the
 login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a startup file it traced changes (it tells its
 followers when a read fails and when values can be trusted again, never handing a follower added meanwhile an older

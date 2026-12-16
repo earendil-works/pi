@@ -570,7 +570,7 @@ export const BUILT_IN_MODEL_PROVIDERS = BUILT_IN_PROVIDERS.map(({ providerType }
  * (no catalog), its key a typed one in Secrets or an owner's key value (a local server takes any key). Configurable as
  * the built-in kinds are (`CONFIG_STATE`); who sees its address: Configure only. A person makes one with its
  * connection (`api`, `baseUrl`, an http(s) address checked on the server) and a finished sign-in of its own flow (one
- * method, a typed key); one kept from a file (ERNDL-1422, planned) passes neither. Version 2 drops the login import's
+ * method, a typed key); one kept from models.json passes neither. Version 2 drops the login import's
  * `env` source, as the built-in kinds' version 9.
  */
 export const CompatibleKind = providersPlugin

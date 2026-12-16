@@ -22,8 +22,6 @@ import {
 import { chord } from "@earendil-works/p4/v1/worker";
 import { defineTool, getThingWith } from "@earendil-works/p4/v1/worker/harness";
 import {
-	builtInKindOf,
-	CompatibleKind,
 	ConnectionPatch,
 	HeaderName,
 	ModelId,
@@ -35,7 +33,7 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { ModelsInUse } from "./models-in-use.ts";
-import { accountTypeOf } from "./own.ts";
+import { configurableKindOf } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** The models tool: the session's model providers with their models, filtered by `query`. */
@@ -75,7 +73,7 @@ export function configTools(kindOf: (provider: ProviderId) => KindName | undefin
 	/** Model provider `provider` with Configure, as the agents hold it; refused for another plugin's kind. */
 	const configurable = async (provider: ProviderId, ctx: Parameters<typeof getThingWith>[3]) => {
 		const kind = kindOf(provider);
-		const Kind = kind === undefined ? undefined : configurableKind(kind);
+		const Kind = kind === undefined ? undefined : configurableKindOf(kind);
 		if (Kind === undefined) {
 			throw new PluginError(
 				providersPlugin.id("not-configurable"),
@@ -137,11 +135,4 @@ export function configTools(kindOf: (provider: ProviderId) => KindName | undefin
 			},
 		}),
 	];
-}
-
-/** The configurable kind named `kind` (a built-in kind, the compatible kind); `undefined` for another plugin's. */
-function configurableKind(kind: KindName) {
-	if (kind === CompatibleKind.name) return CompatibleKind;
-	const providerType = accountTypeOf(kind);
-	return providerType === undefined ? undefined : builtInKindOf(providerType);
 }

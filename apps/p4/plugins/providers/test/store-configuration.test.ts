@@ -9,6 +9,8 @@
 // the wait; the configured headers (the provider's, a model's over them) and `Authorization` when `authHeader`; a
 // stale revision refused; a key switched during the resolution resolved once more; an OAuth-only provider's key value
 // as plain key auth; a provider needing more than a key refused. A key value's row survives a restart with no secret.
+// A kept provider's row has no key; its entry applied drops a credential signed in for another route, fenced by the
+// file's generation.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -259,6 +261,44 @@ describe("a configuration write", () => {
 			coded("owners-only"),
 		);
 		await store.setOverride({ provider, owner: true, model: own.model("small"), patch }, context);
+	});
+});
+
+describe("a kept provider", () => {
+	it("is made with a row of no key, and a make tried again finds it", async () => {
+		const provider = await s.thing();
+		const providerType = own.providerType("test-key");
+		await store.createKept({ provider, providerType }, context);
+		await store.createKept({ provider, providerType }, context);
+		const row = await rowOf(provider);
+		assert.equal(row?.keyFrom, "none");
+		assert.equal(row?.status, "signInAgain");
+		assert.equal(row?.signedFor, undefined);
+	});
+
+	it("drops a stored credential signed in for another route than its entry's, fenced by the file's generation", async () => {
+		const provider = await login();
+		const token = storedProvider(s.w, provider)?.token;
+		const proxy = { baseUrl: "https://proxy.example/v1", models: [] };
+		// The stand-in reader's one generation is 1: a later one is not the current state.
+		await assert.rejects(
+			store.settleKept({ provider, generation: 2, route: proxy }, context),
+			(error: { readonly message?: string }) => error.message?.includes("changed since") === true,
+		);
+		assert.equal((await rowOf(provider))?.keyFrom, "secret", "a stale generation writes nothing");
+		await store.settleKept({ provider, generation: 1, route: { models: [] } }, context);
+		assert.equal((await rowOf(provider))?.keyFrom, "secret", "the route it was signed in for: kept");
+		assert.equal(await keyOf(provider), "sk-a");
+		await store.settleKept({ provider, generation: 1, route: proxy }, context);
+		const row = await rowOf(provider);
+		assert.equal(row?.keyFrom, "none");
+		assert.equal(row?.method, "api_key");
+		assert.equal(storedProvider(s.w, provider)?.token, "");
+		assert.equal(
+			s.w.rows("secrets").some((one) => one.thing === provider && one.token === token),
+			false,
+			"its secret is gone",
+		);
 	});
 });
 

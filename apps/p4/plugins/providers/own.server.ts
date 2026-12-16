@@ -5,6 +5,8 @@ import {
 	arr,
 	type Brand,
 	bool,
+	ConfigLayer,
+	int,
 	KindName,
 	lit,
 	MessageSchema,
@@ -20,11 +22,13 @@ import {
 	queries,
 	type Static,
 	str,
+	ThingId,
 	union,
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
+import { KeptDeclaration } from "@earendil-works/p4/v1/server";
 import { AccountCatalog } from "./catalog-models.ts";
 import {
 	ConfigRevision,
@@ -172,8 +176,9 @@ export type LoginPlace = Static<typeof LoginPlace>;
  * and only here. Server code of this plugin only: it checks no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	// No logins following a variable: no `notFollowed`, `following`, `keyChanged` or `setNotFollowed`, no row `source`.
-	version: 14,
+	// 14: no logins following a variable: no `notFollowed`, `following`, `keyChanged` or `setNotFollowed`, no row
+	// `source`. 15: kept providers, `createKept` and `settleKept`.
+	version: 15,
 	params: {},
 	members: {
 		/**
@@ -260,6 +265,16 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		}),
 		/** Selects the maker's finished sign-in for a new model provider. */
 		create: method(ProviderSignInInput),
+		/**
+		 * Writes a new kept model provider's row (`keyFrom` `none`: its key is its file entry's, or a sign-in later): a
+		 * kept make holds no sign-in.
+		 */
+		createKept: method(obj({ provider: ProviderId, providerType: ProviderTypeId })),
+		/**
+		 * A kept provider's entry applied (the keeper's `update`) at models.json's state `generation`: a stored credential
+		 * signed in for another route than `route` (the entry's) is cleared, fenced by the generation (`staleConfig`).
+		 */
+		settleKept: method(obj({ provider: ProviderId, generation: int({ min: 1 }), route: Route })),
 		/**
 		 * Selects the maker's finished sign-in for a new compatible endpoint with its connection (`connection`, checked
 		 * whole: its first configuration), the credential for the route that connection gives.
@@ -397,12 +412,35 @@ export const ModelProviderAccount = providersPlugin.local("model-provider-accoun
 
 /**
  * A model provider's configuration now (`ProviderSetup`): an app-made one (`app`, with its revision and the route it
- * gives), or none (the provider's defaults: `NO_CONFIG`, the default route).
+ * gives), none (the provider's defaults: `NO_CONFIG`, the default route), or for a provider kept from models.json its
+ * entry in the newest state at its declaration's layer (`file`: pi's provider entry, checked, read only while the
+ * keeper's `settled` holds the thing; `generation` the state it was read from, what a write fences on) or `pending`
+ * while it isn't (before the first pass, a refused, held or failed entry, an update not applied yet: unusable).
  */
 export const EffectiveSetup = union([
 	obj({ kind: lit("app"), config: StoredConfig, revision: ConfigRevision, route: Route }),
 	obj({ kind: lit("none") }),
+	obj({
+		kind: lit("file"),
+		entry: map(unknown()),
+		layer: ConfigLayer,
+		generation: int({ min: 1 }),
+		revision: ConfigRevision,
+		route: Route,
+	}),
+	obj({ kind: lit("pending"), reason: MessageSchema }),
 ]);
+
+/**
+ * Keeps one provider per models.json entry (`models-keeper.ts`, the things layer's `keepThingsFrom`): the declarations
+ * in force (contributed to `KeptDeclarations`, for policy to judge) and the things whose entry is in force and applied
+ * (`settled`: a kept provider's setup is `file` only while it holds the thing). Server code of this plugin only.
+ */
+export const ModelsKeeper = providersPlugin.local("models-keeper", {
+	version: 1,
+	params: {},
+	members: { declarations: arr(KeptDeclaration), settled: arr(ThingId) },
+});
 
 /** A model provider's configuration now (see `EffectiveSetup`). */
 export type EffectiveSetup = Static<typeof EffectiveSetup>;

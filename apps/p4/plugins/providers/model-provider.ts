@@ -62,7 +62,7 @@ import {
 	type StoredConfig,
 } from "./own.server.ts";
 import { type BuiltInModelProvider, NOT_OFFERED } from "./own.ts";
-import { DEFAULT_ROUTE, entryOf, sameRoute } from "./provider-config.ts";
+import { entryOf, fileKeyOf, sameRoute, setupConfig, setupRevision, setupRoute } from "./provider-config.ts";
 import { refusal } from "./provider-request.ts";
 
 /** Who makes or signs in again: a person (a credential is a person's decision), by their id. */
@@ -97,14 +97,19 @@ export function serveBuiltInKind(
 			};
 		},
 		/** Fixes the credential source before the make commits. */
-		making: async ({ thing: provider, input, by }, ctx) => {
+		making: async ({ thing: provider, input, by, kept }, ctx) => {
+			const store = await ctx.get(ModelProviderStore, {});
+			// A kept provider's key is its file entry's, or a sign-in later: its make holds none.
+			if (kept !== null) {
+				await store.createKept({ provider, providerType: type.providerType }, ctx);
+				return;
+			}
 			const person = personOf(by, flow);
 			if (input.attempt === undefined) {
 				throw invalid("args", `providers: a person signs in to ${flow}`, {
 					message: messages.message("noAttempt"),
 				});
 			}
-			const store = await ctx.get(ModelProviderStore, {});
 			await store.create({ provider, providerType: type.providerType, person, flow, attempt: input.attempt }, ctx);
 		},
 		/** Removes Provider-owned metadata; the credential follows the Thing's lifecycle. */
@@ -150,24 +155,20 @@ function providerMembers(
 	const configure = async (
 		change: (owner: boolean) => Promise<StoredConfig>,
 		ctx: Ctx<P4Principal>,
-	): Promise<ProviderConfigView> => configView(await change(await isOwner(caller, ctx)));
+	): Promise<ProviderConfigView> => storedView(await change(await isOwner(caller, ctx)));
 	const members = {
 		info: infoOf(self, row, account.catalog, setup, type),
 		// Read whole: a model list shows every model of its provider.
 		models: self.list("models", account.rows).value,
 		// A thing whose row is gone (removed with it a moment ago) has no source left: its stored one.
-		source: self.derive([row], ([{ rows }]) => sourceInfo(rows[0])),
+		source: self.derive([row, setup], ([{ rows }, now]) => sourceInfo(rows[0], now)),
 		// The last request's problem while the configuration it met is the one now.
 		problem: self.derive([store.problems, setup], ([problems, now]): RequestProblem => {
 			const found = Object.hasOwn(problems, provider) ? problems[provider] : undefined;
-			return found !== undefined && found.revision === revisionOf(now) ? found.problem : null;
+			return found !== undefined && found.revision === setupRevision(now) ? found.problem : null;
 		}),
 		// The view of a stored configuration is JSON (`unknown` in its schema).
-		config: () =>
-			self.derive(
-				[setup],
-				([now]) => configView(now.kind === "app" ? now.config : undefined) as ProviderConfigView & JsonValue,
-			),
+		config: () => self.derive([setup], ([now]) => configView(provider, now) as ProviderConfigView & JsonValue),
 		// A thing whose row is gone has the defaults left.
 		promptCache: self.derive([row], ([{ rows }]) => rows[0]?.promptCache ?? DEFAULT_PROMPT_CACHE),
 		setPromptCache: (change: PromptCacheChange, ctx: Ctx<P4Principal>) =>
@@ -236,6 +237,8 @@ const NO_CATALOG: ModelsRefreshedAt = { kind: "none" };
 export function serveCompatibleKind(host: FacetHost<P4Principal>): void {
 	const flow = flowOf(CompatibleKind);
 	thingServer(host, CompatibleKind, {
+		// Device policy may restrict making compatible endpoints (`make`, by the kind's entry or the interface's).
+		policy: { restrict: {} },
 		implement: ({ thing: provider, caller, self }) => {
 			const { store, setup, members } = providerMembers(provider, caller, COMPATIBLE, flow, self);
 			return {
@@ -255,13 +258,19 @@ export function serveCompatibleKind(host: FacetHost<P4Principal>): void {
 						flow,
 						attempt,
 					};
-					await store.signInAt({ signIn, revision: revisionOf(setup.value) }, ctx);
+					await store.signInAt({ signIn, revision: setupRevision(setup.value) }, ctx);
 					return null;
 				},
 			};
 		},
 		/** Writes its connection, its first configuration, with the maker's key for it, before the make commits. */
-		making: async ({ thing: provider, input, by }, ctx) => {
+		making: async ({ thing: provider, input, by, kept }, ctx) => {
+			const store = await ctx.get(ModelProviderStore, {});
+			// A kept endpoint's connection and key are its file entry's: its make holds neither.
+			if (kept !== null) {
+				await store.createKept({ provider, providerType: COMPATIBLE_TYPE }, ctx);
+				return;
+			}
 			const person = personOf(by, flow);
 			const { connection, attempt } = input;
 			if (connection === undefined || attempt === undefined) {
@@ -269,7 +278,6 @@ export function serveCompatibleKind(host: FacetHost<P4Principal>): void {
 					message: messages.message("noAttempt"),
 				});
 			}
-			const store = await ctx.get(ModelProviderStore, {});
 			await store.createConnected(
 				{ signIn: { provider, providerType: COMPATIBLE_TYPE, person, flow, attempt }, connection },
 				ctx,
@@ -330,17 +338,17 @@ function notOffered(provider: ProviderId, model: ModelId): PluginError {
 	});
 }
 
-/** `setup`'s configuration revision (`NO_CONFIG`: none). */
-function revisionOf(setup: EffectiveSetup) {
-	return setup.kind === "app" ? setup.revision : NO_CONFIG;
-}
-
 /**
- * Where `row`'s key comes from as everyone let in sees it: an owner's key value with the variables it reads and whether
- * it runs a command (never its text), none, or the stored credential. A thing whose row is gone (removed with it a
- * moment ago) has its stored one.
+ * Where `row`'s key comes from as everyone let in sees it: a kept provider's file key (setup `setup` declaring one) or
+ * an owner's key value, each with the variables it reads and whether it runs a command (never its text), none, or the
+ * stored credential. A thing whose row is gone (removed with it a moment ago) has its stored one.
  */
-function sourceInfo(row: ModelProviderRow | undefined): LoginSourceInfo {
+function sourceInfo(row: ModelProviderRow | undefined, setup: EffectiveSetup): LoginSourceInfo {
+	const fileKey = fileKeyOf(setup);
+	if (fileKey !== undefined) {
+		const ref = parseConfigValue(fileKey);
+		return { kind: "config-value", where: "file", variables: variablesOf(ref), command: ref.kind === "command" };
+	}
 	if (row === undefined) return STORED_INFO;
 	switch (row.keyFrom) {
 		case "config-value":
@@ -353,11 +361,37 @@ function sourceInfo(row: ModelProviderRow | undefined): LoginSourceInfo {
 }
 
 /**
- * Configuration `config` (none: no configuration) as Configure shows it: its connection's fields, its headers (an
- * owner's value without its text), custom models and overrides, whether it still fits pi's entry, and its revision.
+ * Model provider `provider`'s configuration in setup `setup` as Configure shows it (see `storedView`); a kept one's
+ * with every header present only, the provider's and its models' (a file's values never leave the server).
  */
-function configView(config: StoredConfig | undefined): ProviderConfigView {
+function configView(provider: ProviderId, setup: EffectiveSetup): ProviderConfigView {
+	const config = setupConfig(provider, setup);
 	if (config === undefined) return EMPTY_VIEW;
+	if (setup.kind !== "file") return storedView(config);
+	const view = storedView(config);
+	return {
+		...view,
+		headers: config.headers.map(({ name }) => ({ name, kind: "set" })),
+		models: view.models.map(headersPresent),
+		modelOverrides: Object.fromEntries(
+			Object.entries(view.modelOverrides).map(([model, override]) => [model, headersPresent(override)]),
+		),
+	};
+}
+
+/** `record` (a custom model or an override) with each of its headers' values replaced by `(set)`. */
+function headersPresent(record: Record<string, unknown>): Record<string, unknown> {
+	if (record.headers === undefined) return record;
+	// Checked against pi's entry: headers by name, each a string.
+	const names = Object.keys(record.headers as Record<string, string>);
+	return { ...record, headers: Object.fromEntries(names.map((name) => [name, "(set)"])) };
+}
+
+/**
+ * Configuration `config` as Configure shows it: its connection's fields, its headers (an owner's value without its
+ * text), custom models and overrides, whether it still fits pi's entry, and its revision.
+ */
+function storedView(config: StoredConfig): ProviderConfigView {
 	const { baseUrl, api, compat, authHeader } = config.connection;
 	const problem = schemaProblem(entryOf(config));
 	return {
@@ -407,15 +441,28 @@ function infoOf(
 ): Watchable<ModelProviderInfo> {
 	return self.derive([row, catalog, setup], ([{ rows }, models, now]): ModelProviderInfo => {
 		const found = rows[0];
-		const route = now.kind === "app" ? now.route : DEFAULT_ROUTE;
-		const elsewhere = found?.keyFrom === "secret" && !sameRoute(found.signedFor, route);
+		const elsewhere = found?.keyFrom === "secret" && !sameRoute(found.signedFor, setupRoute(now));
 		return {
 			providerType: type.providerType,
 			providerName: type.name,
 			method: found?.method ?? "api_key",
-			// A thing whose row is gone (removed with it a moment ago) can be signed in to again only.
-			status: found === undefined || elsewhere ? "signInAgain" : found.status,
+			status: statusOf(found, elsewhere, now),
 			catalog: models,
 		};
 	});
+}
+
+/**
+ * A provider's status from its row `found` (a credential signed in `elsewhere` than its route now) and its setup `now`: a
+ * kept one's entry not in force, a thing whose row is gone (removed with it a moment ago) and a stored credential for
+ * another route need signing in again; a kept one's key declared in its file is signed in, whatever the row holds.
+ */
+function statusOf(
+	found: ModelProviderRow | undefined,
+	elsewhere: boolean,
+	now: EffectiveSetup,
+): ModelProviderInfo["status"] {
+	if (now.kind === "pending" || found === undefined) return "signInAgain";
+	if (fileKeyOf(now) !== undefined) return "signedIn";
+	return elsewhere ? "signInAgain" : found.status;
 }

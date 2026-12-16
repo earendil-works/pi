@@ -67,7 +67,8 @@ Linux, `/Library/Application Support/Pi/…` and the managed preferences `com.ea
 root's (macOS: also the `admin` group's) and writable by nobody else, every link and folder on the way included. A
 device policy `pi.json` that doesn't read or validate refuses the start, with the file, the place in it and why.
 Admins replace files atomically (a rename, a link swap, as NixOS and home-manager do): an edit seen half-written is
-waited out for half a second, never longer. `pi.json` and `keybindings.json` take `//` comments and trailing commas.
+waited out for half a second, never longer. `pi.json`, `keybindings.json` and `models.json` take `//` comments and
+trailing commas.
 
 A session that names no folder works in This device's home folder: the server user's home (`os.homedir()`, so `$HOME`
 on POSIX systems, `%USERPROFILE%` on Windows). Folders keep their machine's spelling (`/home/anna`, `C:\Users\anna`).

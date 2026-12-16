@@ -47,6 +47,7 @@ import {
 import fauxServer from "../src/api/v1/testing/faux-model-provider/server.ts";
 import type { ThingsHost } from "../src/api/v1/testing/things-host.ts";
 import { usedRunner } from "../src/server.ts";
+import { serveConfigFiles } from "./config-files-stand-in.ts";
 import { BOXES } from "./test-machine.ts";
 import { BY, kindServerOn } from "./things/kind-server.ts";
 import type { Recording } from "./things/world.ts";
@@ -214,6 +215,7 @@ export async function sessionsServer(
 	const base: PluginFacet<P4Principal> = {
 		name: "pi.server",
 		facet: defineFacet((facet) => {
+			serveConfigFiles(facet);
 			facet.serve(ServerRuntime, {
 				// What the sessions, things, environments and providers plugins read of it: the machine, This device's home,
 				// Pi's data, state and cache directories, the current workers, and the host the start pass starts workers through

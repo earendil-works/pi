@@ -218,7 +218,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a sign-in at a revision needs the configuration still at it",
 		file: `${P}/model-provider-store.ts`,
-		find: '(mode.kind === "at" && config.revision !== mode.revision);',
+		find: '(mode.kind === "at" && revision !== mode.revision);',
 		replace: "false;",
 		tests: [`${P}/test/store-configuration.test.ts`],
 	},
@@ -239,8 +239,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a request's key source and revision are read again after its key was resolved",
 		file: `${P}/model-provider-store.ts`,
-		find: "if (sameKeySource(before.row, after.row) && before.config.revision === after.config.revision) {",
-		replace: "if (true) {",
+		find: "sameKeySource(before.row, after.row) &&\n\t\t\t\t\t\tbefore.fileKey === after.fileKey &&\n\t\t\t\t\t\tbefore.config.revision === after.config.revision",
+		replace: "true",
 		tests: [`${P}/test/store-configuration.test.ts`],
 	},
 	{
@@ -878,6 +878,51 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${P}/test/cache-warming.test.ts`],
 		fails: "a refresh sent although the context starts differently (a reset, a compaction)",
+	},
+	{
+		rule: "ERNDL-1422: a kept provider's setup is its entry only while the keeper's settled holds it",
+		file: `${P}/provider-setup.ts`,
+		find: "if (!settledSet(settled).has(provider)) return PENDING;",
+		replace: "",
+		tests: [`${P}/test/provider-setup.test.ts`],
+		fails: "not settled: pending",
+	},
+	{
+		rule: "ERNDL-1422: a kept entry's revision moves only when the entry or its layer changed",
+		file: `${P}/provider-setup.ts`,
+		find: "revision: same ? last.revision : (uuidv7() as ConfigRevision),",
+		replace: "revision: uuidv7() as ConfigRevision,",
+		tests: [`${P}/test/provider-setup.test.ts`],
+		fails: "the same entry: the same revision",
+	},
+	{
+		rule: "ERNDL-1422: a kept entry's route change drops a credential signed in for another route",
+		file: `${P}/model-provider-store.ts`,
+		find: 'if (row === undefined || row.keyFrom !== "secret" || sameRoute(row.signedFor, route)) return "";',
+		replace: 'if (row === undefined || row.keyFrom !== "secret") return "";',
+		tests: [`${P}/test/store-configuration.test.ts`],
+		fails: "the route it was signed in for: kept",
+	},
+	{
+		rule: "ERNDL-1422: a kept entry's credential settles only at the file's current generation",
+		file: `${P}/model-provider-store.ts`,
+		find: "tx.check(() => fenced(generation));\n\t\t\t\t\t\tconst row = await tx.get(rows, { provider });",
+		replace: "const row = await tx.get(rows, { provider });",
+		tests: [`${P}/test/store-configuration.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a kept provider's configuration setters are refused",
+		file: `${P}/model-provider-store.ts`,
+		find: "if (keptSetup(await setupOf(provider, context)) !== undefined) {",
+		replace: "if (false) {",
+		tests: [`${P}/test/models-file.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: a request of a kept provider uses its file's key",
+		file: `${P}/model-provider-store.ts`,
+		find: 'const from = fileKey === undefined ? row.keyFrom : ("file" as const);',
+		replace: "const from = row.keyFrom;",
+		tests: [`${P}/test/models-file.test.ts`],
 	},
 ];
 
