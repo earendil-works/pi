@@ -851,8 +851,8 @@ enum WindowState: Equatable {
 	var reload: Reload? {
 		switch self {
 		case .shown: .inPlace
-		case .loading, .fallback, .measuring: .askAgain
-		case .waitingForPi: .askNow
+		case .loading, .fallback, .measuring: .signIn
+		case .waitingForPi: .askAgain
 		case .connecting, .opening, .checking, .redeeming, .signedOut: nil
 		}
 	}
@@ -863,9 +863,9 @@ enum WindowState: Equatable {
 		/// says `ready`, as any commit's.
 		case inPlace
 		/// The cover's Reload: a sign-in with the kept sign-in, then the page's route (`Event.signInStarted`).
-		case askAgain
+		case signIn
 		/// The cover's Reload of a Pi that does not answer: the Pi is asked at once, never started.
-		case askNow
+		case askAgain
 	}
 
 	/// Whether the page's answer about the pointer with the values numbered `sequence` counts: one with the values of

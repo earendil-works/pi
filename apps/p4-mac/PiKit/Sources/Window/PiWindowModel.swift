@@ -12,9 +12,9 @@
 //
 // Back and Forward (PageHistory.swift) go to the page of the Pi right behind or ahead in WebKit's list (`step`, `go`),
 // while the page is shown; found again at each change of the state, of the page's address, and at each `route` the
-// page tells (the bridge's capability `route`: its history entry changed). The mouse's side buttons and the History
-// menu's keys over the window go there too (PageHistory.swift). Home (`goHome`) has the page show the Pi's root through
-// the bridge's `navigate`.
+// page tells (the bridge's capability `route`: its history entry changed). The menus' keys and the mouse's side
+// buttons over the window go there too (PageShortcuts.swift); its ⌘R is `PageModel.reload`. Home (`goHome`) has the
+// page show the Pi's root through the bridge's `navigate`.
 
 import AppKit
 import Observation
@@ -119,7 +119,7 @@ final class PiWindowModel {
 		// The page's web view by its data store, the Pi's own.
 		keyboard = PageKeyboard(window: window) { [store = host.store] in $0.configuration.websiteDataStore === store }
 		fileDrag.window = window
-		shortcuts = PageShortcuts(window: window) { [weak self] in self?.make($0) }
+		shortcuts = PageShortcuts(window: window) { [weak self] in self?.perform($0) }
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followCover()
@@ -236,20 +236,14 @@ final class PiWindowModel {
 		pageModel.goHome()
 	}
 
-	/// The person's Home, Back, Forward or Reload (`move`), from the keys or the mouse's side buttons.
-	func make(_ move: PageShortcuts.Move) {
-		switch move {
+	/// The person's Home, Back, Forward or Reload (`action`), from the keys or the mouse's side buttons.
+	func perform(_ action: PageShortcuts.Action) {
+		switch action {
 		case .home: goHome()
 		case .back: go(.back)
 		case .forward: go(.forward)
-		case .reload: reloadPage()
+		case .reload: pageModel.reload()
 		}
-	}
-
-	/// The person's Reload (View › Reload, ⌘R), as the window's state says (`PageModel.reload`); `reload()` is the web
-	/// view's own.
-	func reloadPage() {
-		pageModel.reload()
 	}
 
 	/// The person's Back or Forward (`direction`): the page goes to the item that way, if there is one.

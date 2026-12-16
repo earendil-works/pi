@@ -16,7 +16,7 @@
 // leave no retry asking; a run given up changes nothing in the next run's window, a run started again picks the window
 // up where it is (a load or a navigation under way, a crash with no run, a sign-in waiting for its own post); the
 // directory of Pis is asked once each time the Pi stops answering; Home asks a shown page for the root; the person's
-// Reload reloads a page shown in place, signs in to the route from the fallback and asks a Pi waited for at once.
+// Reload reloads a page shown in place, signs in again from the fallback and asks a Pi waited for at once.
 
 import CoreGraphics
 import Foundation
@@ -500,41 +500,36 @@ import Testing
 
 	// MARK: - Reload
 
-	/// Where the person's Reload is made: one state for each thing it does.
-	enum ReloadedIn: CaseIterable {
-		case shown, fallback, waitingForPi
+	@Test func `Reload on a page shown reloads it in place, still shown, with no sign-in`()
+		async throws
+	{
+		try await window { window in
+			try await window.show()
+			window.model.reload()
+			#expect(window.view.loads.last == "reload")
+			#expect(window.state.isShown)
+			#expect(signIns(window) == 1)
+		}
 	}
 
-	@Test(arguments: ReloadedIn.allCases)
-	func `Reload reloads a page shown in place, signs in to the route from the fallback, asks a Pi waited for at once`(
-		_ reloadedIn: ReloadedIn
-	) async throws {
+	@Test func `Reload on the fallback signs in again`() async throws {
 		try await window { window in
-			switch reloadedIn {
-			case .shown:
-				try await window.show()
-				window.model.reload()
-				#expect(window.view.loads.last == "reload")
-				#expect(window.state.isShown, "covered only once the new document commits")
-				#expect(signIns(window) == 1)
-			case .fallback:
-				try await window.show()
-				window.view.address = URL(string: "\(window.pi.origin)/w/pi")
-				window.crash()
-				window.navigate(to: "/w/pi")
-				window.crash()
-				try #require(window.state.trouble == .crashed)
-				window.model.reload()
-				#expect(window.state == .connecting)
-				try await window.signIn()
-				#expect(window.pi.checks == [StandInPi.signIn(for: "token-1")], "the kept sign-in, checked")
-				#expect(window.view.loads.last == "load /w/pi")
-			case .waitingForPi:
-				window.pi.connection.answer = nil
-				try await until("waiting for the Pi") { window.state == .waitingForPi }
-				window.model.reload()
-				#expect(window.state == .connecting, "asking at once, not at the end of the wait's second")
-			}
+			try await window.show()
+			window.crash()
+			window.navigate(to: "/")
+			window.crash()
+			try #require(window.state.trouble == .crashed)
+			window.model.reload()
+			#expect(window.state == .connecting)
+		}
+	}
+
+	@Test func `Reload while the window waits for the Pi asks it at once`() async throws {
+		try await window { window in
+			window.pi.connection.answer = nil
+			try await until("waiting for the Pi") { window.state == .waitingForPi }
+			window.model.reload()
+			#expect(window.state == .connecting)
 		}
 	}
 

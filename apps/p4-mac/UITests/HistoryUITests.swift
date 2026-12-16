@@ -4,6 +4,7 @@
 // once the page moved, and the page goes back and forward by the bar's buttons and by the History menu's ⌘[ and ⌘],
 // each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new history entry. Reload,
 // by ⌘R and by View › Reload, loads the settings over the page again as a new document, in place: Back stays enabled.
+// Reload's test lives here as it asserts Back, and uses this class's helpers and its p4 (one p4 per class).
 // Run with `xcodebuild test -testPlan UITests -only-testing:PiUITests/HistoryUITests`
 // (README "Test": it takes the screen).
 

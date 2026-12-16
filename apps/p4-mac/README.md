@@ -516,7 +516,9 @@ new event, so the table shared with the Windows app stays as it is:
 
 The route and the sign-in are kept. ⌘R is taken before the web view, with the History menu's keys
 (`PageShortcuts.swift`), so a page cannot keep it; ⇧⌘R and ⌥⌘R pass on to the page (a browser has other commands
-there). The Windows app needs nothing new: its F5 and Ctrl+R are WebView2's reload in place.
+there). The keys are matched by the characters Command types, as the menus match them, so a layout that changes its
+letters with Command (Dvorak – QWERTY ⌘) works. A held ⌘R reloads once: a repeat after the reload's commit would find
+the page covered and sign in. The Windows app needs nothing new: its F5 and Ctrl+R are WebView2's reload in place.
 
 ## Known limits
 

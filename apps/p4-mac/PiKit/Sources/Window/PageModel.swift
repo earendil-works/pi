@@ -246,8 +246,8 @@ final class PageModel: SignInGroup.Member {
 	func reload() {
 		switch state.reload {
 		case .inPlace: view?.reload()
-		case .askAgain: signIn()
-		case .askNow: askAgain()
+		case .signIn: signIn()
+		case .askAgain: askAgain()
 		case nil: break
 		}
 	}

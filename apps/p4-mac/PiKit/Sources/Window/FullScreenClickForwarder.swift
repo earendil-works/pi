@@ -6,7 +6,7 @@
 // its scroll's deltas and phases kept. Each button's drags and release follow its own press, while another button may
 // be pressed too; none is followed past the window's full screen. A press on a window button is AppKit's, also while
 // the page's titlebar area reaches under the buttons as they fade (`NSWindow.windowButton(at:)`). The mouse's side
-// buttons are not passed on: they go through the page's history (PageHistory.swift). Neither the pointer's moves
+// buttons are not passed on: they go through the page's history (PageShortcuts.swift). Neither the pointer's moves
 // nor gestures are passed on: WebKit drops a move made for its window while another window is under the pointer
 // (Opus, review round 9: measured), and AppKit makes gestures for no window of the app's choosing; the page shows no
 // hover, tooltip or cursor of its own in the bar's row (README, "Known limits").
