@@ -6518,7 +6518,11 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     has its view's icon (the transcript's, a side entry's; none for a thing) and title. Right after each pane's tabs a
     "+" opens a menu of the side entries `opens: "menu"` (the Files pane, Terminals), each by its icon and title: an
     entry with one tab only while it isn't open anywhere in the area (a pick never closes one), one with a tab per piece
-    always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step). Nothing to offer, no "+". Closing the last view gives the
+    always; a pick opens it from that pane by its placement (below it, else beside it), focused (a step). Nothing to
+    offer, no "+". Beside the "+" a button (layers icon, its tip counting them: "2 things not shown") brings a thing
+    back: a menu of the things living in the session but its fixed parts (as Things · N lists them), each by its kind's
+    icon and name, while it isn't open in the area (a listing that failed says so there); a pick opens it beside that
+    pane, focused. Nothing to offer, no button. Closing the last view gives the
     transcript the whole area. The window's title bar, the rail, the bands of tabs and the views are on the page's
     canvas, parted by hairlines: under the title bar, at the rail's edge, at each band's foot, between panes.
   - **Phone:** no grid: one view full screen under the session's strip of chips: Chat (the transcript) pinned at the
