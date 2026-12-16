@@ -49,7 +49,17 @@ import { messages } from "./messages.ts";
 import { SendToAgent } from "./send.tsx";
 import { type Editing, TextEditor, type Written } from "./text-editor.tsx";
 import { Bar } from "./toolbar.tsx";
-import { asApplied, BoardUndo, NO_STACKS, redo, type UndoEntry, type Undoer, undo, withDone } from "./undo.ts";
+import {
+	asApplied,
+	BoardUndo,
+	done as doneOnce,
+	NO_STACKS,
+	redo,
+	type UndoEntry,
+	type Undoer,
+	undo,
+	withDone,
+} from "./undo.ts";
 
 /** What the view reads: the board's items and who has it open, in the hold's first answer. */
 export const BOARD_READ = ["items", "here"] as const;
@@ -128,7 +138,7 @@ function Board(props: {
 			if (undoer === undefined) return;
 			if (entry.kind === "add") setAdding((now) => [...now, ...entry.items]);
 			void action
-				.overlap((ctx) => redo(entry, undoer(ctx)))
+				.overlap((ctx) => doneOnce(entry, undoer(ctx)))
 				.then((result) => {
 					if (entry.kind === "add") {
 						setAdding((now) => now.filter((item) => !entry.items.includes(item)));
@@ -553,6 +563,7 @@ function undoerOf(draw: Draw) {
 	return (ctx: Parameters<Draw["add"]>[1]): Undoer => ({
 		add: (items) => inChunks(items, (part) => draw.add({ items: [...part] }, ctx)),
 		erase: (ids) => inChunks(ids, (part) => draw.erase({ items: [...part] }, ctx)),
+		restore: (ids) => inChunks(ids, (part) => draw.restore({ items: [...part] }, ctx)),
 		change: (changes) => inChunks(changes, (part) => draw.change({ changes: [...part] }, ctx)),
 	});
 }

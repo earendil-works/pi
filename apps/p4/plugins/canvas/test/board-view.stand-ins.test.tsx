@@ -1,6 +1,6 @@
 // The board view (`board-view.tsx`, `gestures.ts`, `toolbar.tsx`, `undo.ts`) on page stand-ins: the board's items drawn,
 // an empty board saying what to do; a pen stroke shown to the others as it is drawn and done once added, undone and
-// redone as the person's own; the eraser
+// redone as the person's own; an erase undone by restoring its items; the eraser
 // erasing what it passes over; the text tool writing a text added as the person leaves the field; a reader shown no
 // tools; another's view followed from their chip until the person presses the board; Clear asked before it clears. What the others see live (`live.ts`) is `board-view.test.ts`'s. What only a browser has (the layout at both widths, pinch, the wheel, the
 // export's pixels) is `board-view.test.ts`'s.
@@ -44,7 +44,10 @@ function recording(calls: Call[], methods: readonly string[]) {
 			method,
 			async (args: unknown) => {
 				calls.push({ method, args: args ?? null });
-				return method === "add" ? ((args as { items: { id: string }[] }).items ?? []).map(({ id }) => id) : [];
+				// What the board applied: an add's ids, an erase's or a restore's items (all of them, here).
+				if (method === "add") return ((args as { items: { id: string }[] }).items ?? []).map(({ id }) => id);
+				if (method === "erase" || method === "restore") return (args as { items: string[] }).items;
+				return [];
 			},
 		]),
 	);
@@ -65,7 +68,9 @@ function View(props: {
 			data: { items: { rows: props.rows, moreAfter: false }, here: props.here ?? [] },
 			can: {
 				read: recording(props.calls, ["point"]),
-				...(props.drawing === false ? {} : { draw: recording(props.calls, ["add", "erase", "change", "sketch"]) }),
+				...(props.drawing === false
+					? {}
+					: { draw: recording(props.calls, ["add", "erase", "restore", "change", "sketch"]) }),
 				...(props.admin === true ? { wipe: recording(props.calls, ["clear"]) } : {}),
 			},
 		},
@@ -143,7 +148,7 @@ describe("the board view", () => {
 			"and done",
 		);
 		await page.user.click(await shown("[data-canvas-redo]"));
-		await waitFor(() => assert.deepEqual(methods(calls), ["add", "erase", "add"]));
+		await waitFor(() => assert.deepEqual(methods(calls), ["add", "erase", "restore"]));
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -172,6 +177,22 @@ describe("the board view", () => {
 			.map(({ args }) => (args as { items: string[] }).items[0]);
 		assert.deepEqual(erased, [...added].reverse());
 		assert.equal((await shown("[data-canvas-undo]")).hasAttribute("disabled"), true, "nothing left to undo");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("undoes an erase by restoring the items as they were, not adding them anew", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const calls: Call[] = [];
+		page.render(<View calls={calls} rows={[item("box", { kind: "rect" }, 0, 0, 50, 50)]} />);
+		await page.user.click(await shown('button[data-tool="eraser"]'));
+		await drag([
+			[10, 10],
+			[20, 20],
+		]);
+		await waitFor(() => assert.deepEqual(methods(calls), ["erase"]));
+		await page.user.click(await shown("[data-canvas-undo]"));
+		await waitFor(() => assert.deepEqual(methods(calls), ["erase", "restore"]));
+		assert.deepEqual(calls.at(-1)?.args, { items: ["box"] });
 		assert.deepEqual(page.errors, []);
 	});
 
