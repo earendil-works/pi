@@ -301,7 +301,7 @@ describe("signing out on p4's server", () => {
 		"answers 204 when an apply rebuilt the plugin between the request's authentication and its handler",
 		BUILDS,
 		async () => {
-			const e = await kindE2E(context);
+			const e = await kindE2E(["sign-in"], context);
 			try {
 				const ada = (await person(e.t, { name: "Ada" }, context)).person;
 				const issued = await e.t.host.root(async (ctx) => {

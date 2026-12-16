@@ -42,7 +42,7 @@ describe("the notes end to end", () => {
 		"shows a writer's note in a reader's open notebook live, also across a reload of the plugin",
 		BUILDS,
 		async () => {
-			const e = await kindE2E(context);
+			const e = await kindE2E(["notes"], context);
 			running = e;
 			const [ann, ben] = [await e.person("Ann"), await e.person("Ben")];
 			const thing = await e.thingIn(NotesKind.name, "Plan");
@@ -87,7 +87,7 @@ describe("the notes end to end", () => {
 
 describe("a notebook renamed", () => {
 	it("keeps its holder bound and its list's row objects, and a call sent right before it answers", async () => {
-		const e = await kindE2E(context);
+		const e = await kindE2E([], context);
 		running = e;
 		const ann = await e.person("Ann");
 		const thing = await e.thingIn(NotesKind.name, "Plan");

@@ -31,11 +31,11 @@ export type TestPi = {
 	close(context: Context): Promise<void>;
 };
 
-/** A started Pi on a copy of the built-in plugins, which a test edits. */
+/** A started Pi whose host-bridge plugin is a copy, which a test edits; the other built-ins are the checkout's. */
 export type EditedPi = TestPi & {
-	/** The copy of the built-in plugins the server loads. */
+	/** The folder holding the copy of the host-bridge plugin (`host-bridge`) the server loads. */
 	readonly builtIn: string;
-	/** Rewrites the copy's file `path` (from the built-in plugins' folder) with `edit`, and applies it. */
+	/** Rewrites the copy's file `path` (`host-bridge/...`) with `edit`, and applies it. */
 	edit(path: string, edit: (source: string) => string, context: Context): Promise<void>;
 };
 
@@ -44,16 +44,17 @@ export async function testPi(context: Context): Promise<TestPi> {
 	return signedIn(await testServer({}, context), context);
 }
 
-/** The checkout's built-in plugins, which `editedPi` copies. */
-const BUILT_IN = fileURLToPath(new URL("../../", import.meta.url));
+/** The checkout's host-bridge plugin, which `editedPi` copies. */
+const HOST_BRIDGE = fileURLToPath(new URL("../", import.meta.url));
 
-/** Starts a Pi on a copy of the built-in plugins (their tests left out) and a browser signed in as its owner. */
+/** Starts a Pi on a copy of the host-bridge plugin (its tests left out) and a browser signed in as its owner. */
 export async function editedPi(context: Context): Promise<EditedPi> {
 	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-host-bridge-")));
 	const builtIn = join(root, "built-in");
 	try {
-		await cp(BUILT_IN, builtIn, { recursive: true, filter: (path) => basename(path) !== "test" });
-		const pi = await signedIn(await testServer({ builtIn }, context), context);
+		const copy = join(builtIn, "host-bridge");
+		await cp(HOST_BRIDGE, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
+		const pi = await signedIn(await testServer({ plugins: [copy], leaveOut: ["host-bridge"] }, context), context);
 		return {
 			...pi,
 			builtIn,

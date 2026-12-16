@@ -567,7 +567,7 @@ describe("the commands' sign-in", () => {
 
 describe("a reload of the Radius plugin", () => {
 	it("keeps the sign-in and its access", async () => {
-		const e = await kindE2E(context);
+		const e = await kindE2E(["radius"], context);
 		try {
 			const access = await signInRadius(e.t.host, context);
 			const reloaded = await e.reload("radius");

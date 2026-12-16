@@ -1,4 +1,4 @@
-// `pi.control.plugins` end to end (p4's real server, its built-in plugins a copy a case may edit, the
+// `pi.control.plugins` end to end (p4's real server, its built-in plugins from the checkout but a copy of the one a case edits, the
 // probe, the owner's client over `/chord`): what the owner sees from a cold boot (every plugin with its root, a
 // web-only one included, discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
 // changed, a failing build recorded with Chord's located lines and kept failing and changed until a good apply, the
@@ -58,21 +58,33 @@ afterEach(async () => {
 	running = undefined;
 });
 
-/** A server on a new data directory whose user root holds `files` from its start, its built-in plugins a copy. */
-async function serverWith(files: Readonly<Record<string, string>>) {
+/**
+ * A server on a new data directory whose user root holds `files` from its start; the built-in plugins of `edited` are
+ * copies (no tests) in place of the built-in ones, in `copies`, for the case to edit. The others load from the checkout,
+ * whose builds the run's facet cache serves.
+ */
+async function serverWith(files: Readonly<Record<string, string>>, edited: readonly string[] = []) {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-control-e2e-"));
-	const builtIn = join(dataDir, "builtin");
-	await cp(BUILT_IN, builtIn, { recursive: true, filter: (path) => basename(path) !== "test" });
+	const copies = join(dataDir, "copies");
+	for (const name of edited)
+		await cp(join(BUILT_IN, name), join(copies, name), {
+			recursive: true,
+			filter: (path) => basename(path) !== "test",
+		});
 	const userRoot = join(dataDir, "plugins");
 	for (const [path, text] of Object.entries(files)) {
 		await mkdir(join(userRoot, path, ".."), { recursive: true });
 		await writeFile(join(userRoot, path), text);
 	}
 	running = await testServer(
-		{ dataDir, builtIn, plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS },
+		{
+			dataDir,
+			plugins: [PROBE, AGENTS_PROBE, ...edited.map((name) => join(copies, name))],
+			leaveOut: [...WITHOUT_SESSIONS, ...edited],
+		},
 		context,
 	);
-	return { t: running, builtIn, userRoot: await realpath(userRoot) };
+	return { t: running, copies, userRoot: await realpath(userRoot) };
 }
 
 /**
@@ -588,9 +600,9 @@ export default defineFacet(() => {
 		"records an apply that reloads the control plugin itself, and the owner's page follows the new object",
 		BUILDS,
 		async () => {
-			const { t, builtIn } = await serverWith({});
+			const { t, copies } = await serverWith({}, ["control"]);
 			const view = await ownersView(t);
-			const file = join(builtIn, "control", "server.ts");
+			const file = join(copies, "control", "server.ts");
 			await writeFile(file, `${await readFile(file, "utf8")}\nexport const EDITED = 1;\n`);
 			await until(
 				view.marks,

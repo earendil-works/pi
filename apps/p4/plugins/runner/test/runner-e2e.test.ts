@@ -62,11 +62,11 @@ const SLOW_CLOSE = fileURLToPath(new URL("../../../test/plugins/slow-close/", im
 /** How long a worker whose link is gone gets before its group is killed (`worker-process.ts`). */
 const GRACE = GRACE_MS;
 
-/** The checkout's built-in plugins, which a test copies. */
-const BUILT_IN = fileURLToPath(new URL("../../", import.meta.url));
+/** The checkout's runner plugin, which a test copies to edit it. */
+const RUNNER_PLUGIN = fileURLToPath(new URL("../", import.meta.url));
 
-/** A test's server whose built-in plugins are a copy the test edits (`builtIn`). */
-type EditableServer = { readonly t: TestServer; readonly builtIn: string };
+/** A test's server whose runner plugin is a copy the test edits (`copy`, its folder). */
+type EditableServer = { readonly t: TestServer; readonly copy: string };
 
 let running: TestServer | undefined;
 
@@ -75,16 +75,19 @@ afterEach(async () => {
 	running = undefined;
 });
 
-/** Starts a test's server (with the probe) on a new data directory with a copy of the built-in plugins (no tests). */
+/**
+ * Starts a test's server (with the probe) on a new data directory, its runner plugin a copy (no tests) in place of the
+ * built-in one: the other built-ins load from the checkout, whose builds the run's facet cache serves.
+ */
 async function editableServer(): Promise<EditableServer> {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-e2e-"));
-	const builtIn = join(dataDir, "builtin");
-	await cp(BUILT_IN, builtIn, { recursive: true, filter: (path) => basename(path) !== "test" });
+	const copy = join(dataDir, "runner");
+	await cp(RUNNER_PLUGIN, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
 	running = await testServer(
-		{ dataDir, builtIn, plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS },
+		{ dataDir, plugins: [PROBE, AGENTS_PROBE, copy], leaveOut: [...WITHOUT_SESSIONS, "runner"] },
 		context,
 	);
-	return { t: running, builtIn };
+	return { t: running, copy };
 }
 
 /** A session Ann is let in on, its id, and a client signed in as Ann. */
@@ -102,11 +105,11 @@ let sessions = 0;
  * whatever `marked` asks for), applies once, and gives the new runner.
  */
 async function reloadRunner(
-	{ t, builtIn }: EditableServer,
+	{ t, copy }: EditableServer,
 	marked: (marks: typeof t.plugins.value) => boolean = () => true,
 ) {
 	const before = (await t.host.registry(WorkerRunners, context)).value;
-	const file = join(builtIn, "runner", "local-runner.ts");
+	const file = join(copy, "local-runner.ts");
 	await writeFile(file, (await readFile(file, "utf8")).replace("runner: closed", "runner: closed now"));
 	await until(
 		t.plugins,

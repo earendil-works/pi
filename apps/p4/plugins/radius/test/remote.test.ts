@@ -109,7 +109,7 @@ const BUILDS = { timeout: 600_000 };
 
 describe("a reload of the Radius plugin", () => {
 	it("connects again as the same server, the old link closed", BUILDS, async () => {
-		const e = await kindE2E(context);
+		const e = await kindE2E(["radius"], context);
 		try {
 			await signInRadius(e.t.host, context);
 			await w.managing((account, ctx) => account.setRemote({ on: true }, ctx), undefined, e.t);

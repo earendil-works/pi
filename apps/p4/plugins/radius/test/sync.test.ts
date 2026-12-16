@@ -409,7 +409,7 @@ describe("a reload of the Radius plugin", () => {
 	});
 
 	it("keeps what the sync knows: a machine deleted by hand stays deleted, a new one is made", async () => {
-		const e = await kindE2E(context);
+		const e = await kindE2E(["radius"], context);
 		try {
 			radius.add("Build box");
 			await signInRadius(e.t.host, context);
