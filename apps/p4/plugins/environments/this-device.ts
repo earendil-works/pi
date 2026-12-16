@@ -46,7 +46,8 @@ async function connectThisDevice(
 	{ dataDir, stateDir, home }: DevicePaths,
 	context: Context,
 ): Promise<MachineConnection> {
-	// ServerRuntime.home is a real path: compare like with like even for a linked Windows profile.
+	// ServerRuntime gives the resolved home, not whether the server substituted one. Resolve the Windows profile
+	// too, so a link to it keeps its LOCALAPPDATA while a different home gets its own uploads and scratch.
 	const profile = process.platform === "win32" ? await realpath(homedir()) : home;
 	const envs = thisDeviceEnvs(mode, {
 		Connection,
@@ -91,7 +92,6 @@ export function deviceUploads(
 	home: string,
 	profile: string,
 ): string {
-	// LOCALAPPDATA belongs to the Windows profile. A substituted home (testServer) must not write there.
 	return envPathsOn(platform, home === profile ? env : {}, home).uploads;
 }
 
