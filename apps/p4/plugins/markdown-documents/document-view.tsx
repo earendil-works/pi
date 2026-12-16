@@ -101,6 +101,7 @@ function Document({
 	const panel =
 		comments === null ? null : (
 			<CommentsPanel
+				current={commentSlot.read}
 				drafts={comments}
 				onChange={change}
 				placements={placements}

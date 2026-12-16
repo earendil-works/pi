@@ -33,24 +33,14 @@ export function usePlacedComments(
 ): readonly Placement[] {
 	const placements = useMemo(() => {
 		if (drafts === null) return NONE;
-		// The text as a string only when a comment must be found by its words.
-		let text: string | undefined;
-		return drafts.comments.map((comment) =>
-			placementOf(session, comment, () => {
-				text ??= shown.text.toString();
-				return text;
-			}),
-		);
+		const text = textOnce(shown.text);
+		return drafts.comments.map((comment) => placementOf(session, comment, text));
 	}, [session, shown, drafts]);
 	useEffect(() => {
 		if (drafts === null) return;
-		// The text as a string only when a comment must be found by its words.
-		let text: string | undefined;
+		const text = textOnce(shown.text);
 		const kept = drafts.comments.map((comment) => {
-			const anchor = committedAnchorOf(session, comment, () => {
-				text ??= shown.text.toString();
-				return text;
-			});
+			const anchor = committedAnchorOf(session, comment, text);
 			return anchor === undefined || anchor === comment.anchor ? comment : { ...comment, anchor };
 		});
 		// Only the comments these placements are of: another pane may have changed them meanwhile.
@@ -89,6 +79,15 @@ export function placementOf(session: OpenText["session"], comment: DraftComment,
 	const found = comment.selected === "" ? undefined : wordsIn(text(), comment.selected);
 	if (found === undefined) return DELETED;
 	return { kind: "range", from: found.start, to: found.end, anchor: session.anchor(found.start, found.end) };
+}
+
+/** `text` as a string, made at the first call only: a comment is found by its words rarely, and the string is O(n). */
+export function textOnce(text: OpenText["session"]["text"]): () => string {
+	let string: string | undefined;
+	return () => {
+		string ??= text.toString();
+		return string;
+	};
 }
 
 const NONE: readonly Placement[] = [];

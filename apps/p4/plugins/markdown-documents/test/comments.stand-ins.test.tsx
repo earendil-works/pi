@@ -7,12 +7,14 @@
 // an anchor, and stays deleted across later folds whatever words the text has, while one deleted only by the person's
 // own edit that the owner refuses keeps its anchor; one made on ids this page never saw folded (stored before a reload)
 // is found again by its words; one on the second of overlapping matches is anchored on its own characters; a text with
-// `\r\n` line breaks anchors the words selected; while their send is out they can't change; a refused send keeps them
-// to change and says why, and only a `textMoved` refusal is sent again; one out when the page was loaded again is sent
-// again with the same id; a comment that can't be added any more keeps its form and words; Remove and Clear; comments
-// not sent are still there when the view mounts again; their highlights are the view's own, on the copy of the words
-// the comment is on, never past its anchor. In a browser: `documents.test.ts`. Run with `npm test --
-// ./plugins/markdown-documents/test/comments.stand-ins.test.tsx` (in `apps/p4`).
+// `\r\n` line breaks anchors the words selected; while their send is out they can't change; Send places the comments
+// the slot keeps for its request after its flush (a deletion committed meanwhile stays one; gone from the slot, the
+// comments go as clicked); a refused send keeps them to change and says why, and only a `textMoved` refusal is sent
+// again; one out when the page was loaded again is sent again with the same id; a comment that can't be added any more
+// keeps its form and words; Remove and Clear; comments not sent are still there when the view mounts again; their
+// highlights are the view's own, on the copy of the words the comment is on, never past its anchor. In a browser:
+// `documents.test.ts`. Run with `npm test -- ./plugins/markdown-documents/test/comments.stand-ins.test.tsx` (in
+// `apps/p4`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -280,6 +282,88 @@ describe("a comment", () => {
 		await send(v);
 		await waitFor(() => assert.equal(v.sent.length, 1));
 		assert.deepEqual(sentWords(v), [{ words: "Ship", text: "This word" }]);
+		assert.deepEqual(v.page.errors, []);
+	});
+
+	it("sent after a flush that waited go as the slot keeps them then: a deletion committed meanwhile stays one across two folds", async () => {
+		const gate = Promise.withResolvers<void>(),
+			start = Promise.withResolvers<void>();
+		const v = await opened({
+			text: "one first\n\ntwo first",
+			holdBatch: () => {
+				start.resolve();
+				return gate.promise;
+			},
+		});
+		select(1, 4, 9);
+		await comment(v.page, "Only the second one");
+		const drafts = slotOf(v.page.host, CommentDrafts, DOCUMENT);
+		await v.page.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-edit]")!);
+		const cm = await waitFor(() => {
+			const element = document
+				.querySelector("[data-text-editor]")
+				?.shadowRoot?.querySelector<HTMLElement>(".cm-content");
+			assert.ok(element !== null && element !== undefined, "the editor is drawn");
+			return EditorView.findFromDOM(element)!;
+		});
+		try {
+			cm.dispatch({ changes: { from: 0, insert: "!" } });
+			await start.promise;
+			await send(v);
+			await waitFor(() => assert.ok(drafts.read()?.sending));
+			v.owner.replace(15, 20, "");
+			await waitFor(() => assert.equal(drafts.read()?.comments[0]?.anchor, null));
+			v.owner.fold("l2");
+			v.owner.type("X");
+			await waitFor(() => assert.match(cm.state.doc.toString(), /X/));
+			v.owner.fold("l3");
+			v.owner.type("Y");
+			await waitFor(() => assert.match(cm.state.doc.toString(), /Y/));
+			assert.equal(drafts.read()?.comments[0]?.anchor, null);
+			assert.equal(v.sent.length, 0);
+		} finally {
+			gate.resolve();
+		}
+		await waitFor(() => assert.equal(v.sent.length, 1));
+		assert.deepEqual(sentWords(v), [{ words: "deleted", text: "Only the second one" }]);
+		assert.deepEqual(v.page.errors, []);
+	});
+
+	it("sent after a flush that waited go as clicked when the slot holds their request no more", async () => {
+		const gate = Promise.withResolvers<void>();
+		const start = Promise.withResolvers<void>();
+		const v = await opened({
+			holdBatch: () => {
+				start.resolve();
+				return gate.promise;
+			},
+		});
+		select(0, 0, 4);
+		await comment(v.page, "Mine");
+		const drafts = slotOf(v.page.host, CommentDrafts, DOCUMENT);
+		const clicked = drafts.read()!.requestId;
+		await v.page.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-edit]")!);
+		const cm = await waitFor(() => {
+			const element = document
+				.querySelector("[data-text-editor]")
+				?.shadowRoot?.querySelector<HTMLElement>(".cm-content");
+			assert.ok(element !== null && element !== undefined, "the editor is drawn");
+			return EditorView.findFromDOM(element)!;
+		});
+		try {
+			cm.dispatch({ changes: { from: PLAN.length, insert: "!" } });
+			await start.promise;
+			await send(v);
+			await waitFor(() => assert.equal(drafts.read()?.sending, true));
+			// Another pane replaces the comments with its own while the flush waits.
+			drafts.set({ requestId: "theirs", sending: false, comments: [SHIP] });
+		} finally {
+			gate.resolve();
+		}
+		await waitFor(() => assert.equal(v.sent.length, 1));
+		assert.equal(v.sent[0]?.requestId, clicked, "the clicked request, placed once");
+		assert.deepEqual(sentWords(v), [{ words: "Ship", text: "Mine" }]);
+		assert.equal(drafts.read()?.requestId, "theirs", "the other pane's comments stay");
 		assert.deepEqual(v.page.errors, []);
 	});
 

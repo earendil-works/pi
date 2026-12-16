@@ -67,7 +67,8 @@ function rangeOf(
 	const to = Number(markers[last]!.getAttribute(BLOCK_END));
 	const match = matchAt(markdown.slice(from, to), comment.selected, comment.start - from);
 	// Its words must end where its anchor does (before it, where the words kept are the first `QUOTE_MAX` of a longer
-	// selection): never painted past the anchor, onto words after a partial deletion left it shorter.
+	// selection: then `cut` kept `QUOTE_MAX` code units, or one fewer where it stepped back before a surrogate pair):
+	// never painted past the anchor, onto words after a partial deletion left it shorter.
 	if (match === undefined) return undefined;
 	const matchEnd = from + match.end;
 	if (matchEnd > comment.end || (matchEnd < comment.end && comment.selected.length < QUOTE_MAX - 1)) return undefined;

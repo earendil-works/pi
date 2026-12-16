@@ -5,7 +5,7 @@
 // (`comment-drafts.ts`), each anchored to the live text (`placed-comments.ts`: one whose text was deleted says so).
 
 import { Button, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
-import { type Context, isChordError, type TextAnchor, thingsMessages } from "@earendil-works/p4/v1";
+import { type Context, isChordError, thingsMessages } from "@earendil-works/p4/v1";
 import { type Access, CloseIcon, ErrorLine, messageOf, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type RefObject, useEffect, useState } from "react";
 import { type DraftComment, type DraftComments, draftsOf } from "./comment-drafts.ts";
@@ -13,7 +13,7 @@ import { COMMENT_MAX, type DocumentComment, type DocumentKind } from "./contract
 import styles from "./documents.module.css";
 import type { OpenText } from "./live-text.ts";
 import { messages } from "./messages.ts";
-import { committedAnchorOf, type Placement } from "./placed-comments.ts";
+import { committedAnchorOf, type Placement, textOnce } from "./placed-comments.ts";
 import { type SourceRange, sourceRange } from "./source-range.ts";
 
 /** How much of a comment's selected words its row and form show. */
@@ -138,6 +138,7 @@ export function CommentForm({
  */
 export function CommentsPanel({
 	drafts,
+	current,
 	placements,
 	session,
 	read,
@@ -145,6 +146,8 @@ export function CommentsPanel({
 	unsaved,
 }: {
 	readonly drafts: DraftComments;
+	/** The comments as the slot holds them now (another pane, the anchors kept meanwhile). */
+	readonly current: () => DraftComments | null;
 	readonly placements: readonly Placement[];
 	readonly session: OpenText["session"];
 	readonly read: Access<typeof DocumentKind.contract, "read">;
@@ -160,7 +163,7 @@ export function CommentsPanel({
 	const send = async () => {
 		const { requestId } = drafts;
 		onChange((now) => (now?.requestId === requestId ? { ...now, sending: true } : now));
-		const sent = await action.run((ctx) => sentComments(read, session, drafts, ctx));
+		const sent = await action.run((ctx) => sentComments(read, session, drafts, current, ctx));
 		// These comments, as they were sent (nothing changes them while it is out but their anchors named anew): placed,
 		// they go; refused, they stay to change.
 		onChange((now) =>
@@ -221,46 +224,55 @@ export function CommentsPanel({
 }
 
 /**
- * Sends `drafts` through `read` once the person's own edits are the owner's (an anchor names only characters the owner
- * has), each placed again then in the committed text (`committedAnchorOf`): anchored as that text names it, one whose
- * text was deleted without an anchor. Refused because the owner folded the text's ids before this page saw it
- * (`textMoved`, and only then), it is sent once more with the anchors as the text names them now: the fold's row came
- * before the refusal. Any other refusal is the person's to read.
+ * Sends the comments of `drafts`' request through `read` once the person's own edits are the owner's (an anchor names
+ * only characters the owner has). The comments are read again then (`current`, the slot): while the flush waited their
+ * anchors may have been named anew or found deleted (`null`) under the same request; where the slot holds that request
+ * no more (cleared or replaced in another pane meanwhile), they go as clicked: the person pressed Send, and the request
+ * id places a retry, or a send of the same comments from the other pane, once. Each is placed in the committed text
+ * (`committedOf`). Refused because the owner folded the text's ids before this page saw it (`textMoved`, and only then),
+ * they are read and placed again and sent once more, when that names them otherwise: the fold's row came before the
+ * refusal. Any other refusal is the person's to read.
  */
 async function sentComments(
 	read: Access<typeof DocumentKind.contract, "read">,
 	session: OpenText["session"],
 	drafts: DraftComments,
+	current: () => DraftComments | null,
 	ctx: Context,
 ): Promise<null> {
 	await session.flush();
-	const comments = (anchors: readonly (TextAnchor | undefined)[]): DocumentComment[] =>
-		drafts.comments.map(({ text }, index) => {
-			const anchor = anchors[index];
-			return anchor === undefined ? { text } : { anchor, text };
-		});
-	let text: string | undefined;
-	const sentAnchors = drafts.comments.map((comment) => {
-		const anchor = committedAnchorOf(session, comment, () => {
-			text ??= session.text.toString();
-			return text;
-		});
-		// Not to be told yet (typing since the flush): the anchor kept, which the owner quotes as it has it.
-		return anchor === undefined ? (comment.anchor ?? undefined) : (anchor ?? undefined);
-	});
+	const placed = () => {
+		const now = current();
+		return committedOf(session, now?.requestId === drafts.requestId ? now : drafts);
+	};
+	const first = placed();
 	try {
-		return await read.send({ comments: comments(sentAnchors), requestId: drafts.requestId }, ctx);
+		return await read.send({ comments: first, requestId: drafts.requestId }, ctx);
 	} catch (error) {
 		if (!isTextMoved(error)) throw error;
-		// The anchors sent, as the text names them now: the same objects unless a fold came between.
-		const now = sentAnchors.map((sent) => {
-			if (sent === undefined) return undefined;
-			const range = session.committedRangeOf(sent);
-			return range.kind === "range" ? range.anchor : range.kind === "deleted" ? undefined : sent;
-		});
-		if (now.every((anchor, index) => anchor === sentAnchors[index])) throw error;
-		return read.send({ comments: comments(now), requestId: drafts.requestId }, ctx);
+		const again = placed();
+		if (sameAnchors(first, again)) throw error;
+		return read.send({ comments: again, requestId: drafts.requestId }, ctx);
 	}
+}
+
+/** `drafts`' comments as a send takes them: each anchored as the committed text names it (`committedAnchorOf`). */
+function committedOf(session: OpenText["session"], drafts: DraftComments): DocumentComment[] {
+	const text = textOnce(session.text);
+	return drafts.comments.map((comment) => {
+		const anchor = committedAnchorOf(session, comment, text);
+		// Every character of it deleted in the committed text: it goes without an anchor.
+		if (anchor === null) return { text: comment.text };
+		// Not to be told yet (typing since the flush): the anchor kept, which the owner quotes as it has it.
+		if (anchor === undefined)
+			return comment.anchor === null ? { text: comment.text } : { anchor: comment.anchor, text: comment.text };
+		return { anchor, text: comment.text };
+	});
+}
+
+/** Whether `a` and `b` anchor each comment on the same anchor object (none on none). */
+function sameAnchors(a: readonly DocumentComment[], b: readonly DocumentComment[]): boolean {
+	return a.length === b.length && a.every((comment, index) => comment.anchor === b[index]!.anchor);
 }
 
 /** Whether `error` is the text's refusal of an anchor of a lineage it has left (`textMoved`, the things layer's words). */

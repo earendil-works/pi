@@ -6015,26 +6015,28 @@ here). Version 3 of the kind (by `evolve`): versions 1 and 2 kept every version 
   source with the inline markup the reader doesn't see skipped, never starting in what the source holds and the reader
   doesn't see (a link's address, an image's alt text, a fence's info string, a reference definition, a list item's
   mark), the match the selection is (as many passed over as the reader's words have matches starting before it,
-  overlapping ones too),
-  a search examining at most 2 million characters; found, the comment covers just them, else the blocks whole, as an
-  anchor in the live text (`session.anchor`). The comments not sent yet are a stored page slot per document
-  (`CommentDrafts`, version 2, `evict: "last"`), each its anchor (`null` once seen deleted), the words selected and
-  what it says, with the request id their send goes with, made anew when they change, and whether that send is out:
-  while it is, here or before a reload, they don't change (Send again is the same send, placed once), and a comment
-  that can't be added keeps its form and words. Each comment is placed at every change of the text
+  overlapping ones too), a search examining at most 2 million characters; found, the comment covers just them, else
+  the blocks whole, as an anchor in the live text (`session.anchor`). The comments not sent yet are a stored page slot
+  per document (`CommentDrafts`, version 2, `evict: "last"`), each its anchor (`null` once seen deleted), the words
+  selected and what it says, with the request id their send goes with, made anew when they change, and whether that
+  send is out: while it is, here or before a reload, they don't change (Send again is the same send, placed once), and
+  a comment that can't be added keeps its form and words. Each comment is placed at every change of the text
   (`session.rangeOf`, `placed-comments.ts`): its stretch now, or deleted ("Its text was deleted.", sent without an
   anchor); what is kept comes from the owner's committed text (`session.committedRangeOf`, followed at each
   acknowledgement of the person's own edits): the anchor named anew across a fold, and a deletion as `null`, for good
-  (kept as an anchor, it would be lost at a later fold and found again on other words), so a deletion only the person's
-  own refused edit made is shown and never kept, and Send places them again in the committed text after its flush; one the session can't follow (made before a fold this
-  page didn't see: a page loaded after it) is found again by its selected words, the first match, and anchored anew,
-  else counts as deleted. Listed above the text in both modes, their words highlighted while read (one CSS custom
-  highlight per page, `pi-markdown-documents-comments`, each view adding and taking back its own ranges), on the copy
-  of the words the comment's place is (the match of them in its blocks' Markdown that starts at its anchor and ends at
-  its end; none painted once the words there changed, never past the anchor); Send waits for the person's own edits to be the owner's, calls `send` with
-  them all and clears only those it sent; a refusal keeps them with its words, and only `textMoved` sends them again. Send shows for every reader: whether the person may send to the session's agent is the
-  server's answer. The transcript draws the input (`entryRenderer`): the document's chip, each quote (or that its text
-  was deleted) with its words.
+  (kept as an anchor, it would be lost at a later fold and found again on other words), so a deletion only the
+  person's own refused edit made is shown and never kept, and Send places them again in the committed text after its
+  flush; one the session can't follow (made before a fold this page didn't see: a page loaded after it) is found again
+  by its selected words, the first match, and anchored anew, else counts as deleted. Listed above the text in both
+  modes, their words highlighted while read (one CSS custom highlight per page, `pi-markdown-documents-comments`, each
+  view adding and taking back its own ranges), on the copy of the words the comment's place is (the match of them in
+  its blocks' Markdown that starts at its anchor and ends at its end; none painted once the words there changed, never
+  past the anchor); Send waits for the person's own edits to be the owner's, then calls `send` with the comments the
+  slot keeps for its request (their anchors as kept meanwhile, a deletion committed while it waited included; gone
+  from the slot, as clicked: the request id places them once) and clears only those it sent; a refusal keeps them with
+  its words, and only `textMoved` sends them again. Send shows for every reader: whether the person may send to the
+  session's agent is the server's answer. The transcript draws the input (`entryRenderer`): the document's chip, each
+  quote (or that its text was deleted) with its words.
 
 ### Canvas: boards people and agents sketch on together
 

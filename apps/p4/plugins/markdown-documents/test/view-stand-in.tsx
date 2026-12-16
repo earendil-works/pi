@@ -36,6 +36,11 @@ export type ViewOptions = {
 	readonly answer?: (args: SendArgs) => Promise<null>;
 	/** How the person's batches are answered instead of the owner's rules (a batch held, then refused). */
 	readonly editAnswer?: () => Promise<never>;
+	/**
+	 * Holds each of the person's batches until it settles; the owner's rules then answer it (`resync` for a batch made on
+	 * a lineage the text has left, as the owner answers it).
+	 */
+	readonly holdBatch?: (lineage: string) => Promise<void>;
 	readonly before?: (page: PageStandIns) => void;
 };
 
@@ -50,6 +55,7 @@ export async function openView({
 	ticks = ["read", "write"],
 	answer = async () => null,
 	editAnswer,
+	holdBatch,
 	before,
 }: ViewOptions): Promise<ViewStandIn> {
 	const owner = new TextOwnerStandIn(text);
@@ -63,18 +69,26 @@ export async function openView({
 				things: [{ thing: DOCUMENT, kind: DocumentKind.name, name: "Plan", ticks: [...ticks] }],
 			},
 			serve: [
-				standIn(DocumentKind, ({ self }) => ({
-					...owner.members(self),
-					...(editAnswer ? { textEdit: editAnswer } : {}),
-					readText: async () => ({ markdown: owner.state.text.text.toString() }),
-					// The view never writes a whole text or replaces words: the agents' tools do.
-					writeText: async () => null,
-					edit: async () => null,
-					send: async (args: SendArgs) => {
-						sent.push(args);
-						return answer(args);
-					},
-				})),
+				standIn(DocumentKind, ({ self }) => {
+					const members = owner.members(self);
+					return {
+						...members,
+						textEdit: async (batch) => {
+							if (editAnswer) return editAnswer();
+							await holdBatch?.(batch.lineage);
+							if (batch.lineage !== owner.state.lineage) return { kind: "resync" };
+							return members.textEdit(batch);
+						},
+						readText: async () => ({ markdown: owner.state.text.text.toString() }),
+						// The view never writes a whole text or replaces words: the agents' tools do.
+						writeText: async () => null,
+						edit: async () => null,
+						send: async (args: SendArgs) => {
+							sent.push(args);
+							return answer(args);
+						},
+					};
+				}),
 			],
 			// The plugin's page facet contributes a mention type and an entry renderer: their registries' plugins load.
 			builtIns: ["things", "transcript", "mentions", "preferences"],
