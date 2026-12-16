@@ -34,7 +34,7 @@ import {
 	ServerRuntime,
 	type StartCheck,
 } from "@earendil-works/p4/v1/server";
-import { ids, owner as machineOwner, person, within } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, person, standInConfig, within } from "@earendil-works/p4/v1/testing";
 import { FollowedValue } from "../../../test/followed.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
@@ -109,6 +109,7 @@ function base(supervised = false, check: StartCheck = { kind: "ready" }) {
 	const asked = { recordBases: 0, applies: 0, restarts: 0, checks: 0 };
 	const runtime = {
 		machine: { user: "ann", hostname: "test" },
+		config: standInConfig(),
 		supervised,
 		restart: () => void asked.restarts++,
 		startCheck: async () => {

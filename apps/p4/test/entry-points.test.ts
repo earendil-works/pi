@@ -843,6 +843,7 @@ describe("the entry points", () => {
 			"pluginFacet",
 			"refused",
 			"runTool",
+			"standInConfig",
 			"targetPath",
 			"testHarness",
 			"testModelProvider",

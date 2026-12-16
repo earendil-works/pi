@@ -14,7 +14,7 @@ import {
 	viewer,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, standInConfig } from "@earendil-works/p4/v1/testing";
 
 const testNames = plugin("test");
 
@@ -75,7 +75,10 @@ export const RUNTIME_WITH_CONFIG: PluginFacet<P4Principal> = {
 			compose: () =>
 				({
 					machine: { user: "ann", hostname: "test" },
-					config: { current: (name: string, generation: number) => GENERATIONS.get(name) === generation },
+					config: {
+						...standInConfig(),
+						current: (name: string, generation: number) => GENERATIONS.get(name) === generation,
+					},
 				}) as unknown as ServerRuntime,
 		}),
 	),

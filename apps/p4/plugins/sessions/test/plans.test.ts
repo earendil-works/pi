@@ -25,7 +25,7 @@ import {
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, standInConfig } from "@earendil-works/p4/v1/testing";
 import { assertPlans, first, pages, recorded } from "../../../test/things/plans.ts";
 import { THINGS } from "../../../test/things/world.ts";
 import { AgentKind, SessionDefaultsKind } from "../contract.ts";
@@ -75,6 +75,7 @@ describe("the plans of the agent thing's store's reads", () => {
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
 						currentWorker: (session: SessionId) => current.get(session),
 					}) as unknown as ServerRuntime,
 			});
@@ -266,6 +267,7 @@ describe("the plans of the agent thing's store's reads", () => {
 				compose: () =>
 					({
 						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
 						currentWorker: () => undefined,
 					}) as unknown as ServerRuntime,
 			});

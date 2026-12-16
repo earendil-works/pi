@@ -40,7 +40,7 @@ import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import { WebSocket } from "ws";
 import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../../app.ts";
 import { type ConfigReader, openConfig } from "../../../config/config-reader.ts";
-import { type AdminPlaces, configPlaces, NO_ADMIN } from "../../../config/places.ts";
+import { configPlaces, NO_ADMIN } from "../../../config/places.ts";
 import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
 import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, WORKER } from "../../../install.ts";
@@ -61,6 +61,7 @@ import thingsServer from "../../../things/server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
 import { FACET_CACHE } from "./facet-cache.ts";
 import { testSignIns } from "./identities.ts";
+import { testAdmin } from "./test-config.ts";
 
 /**
  * Chord's `LocaleChoice` with no pick, served for a test server whose chrome a test left out. Every page holds it from
@@ -432,17 +433,6 @@ export type TestServer = {
  */
 export function testServer(options: TestServerOptions, context: Context): Promise<TestServer> {
 	return startTestServer(options, undefined, context);
-}
-
-/** The device policy's places of a test (`TestServerOptions.admin`): its folder, owned by the test's user. */
-function testAdmin(admin: TestServerOptions["admin"]): AdminPlaces {
-	if (admin === undefined) return NO_ADMIN;
-	return {
-		kind: "system",
-		folder: admin.folder,
-		store: { kind: "none" },
-		rules: { kind: "posix", owners: [process.getuid!()], groups: [process.getgid!()] },
-	};
 }
 
 /** This device's home for a test in its temporary root `root`: `<root>/home`, made if it isn't there (a restart's). */

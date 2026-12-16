@@ -5,6 +5,7 @@
 import { join } from "node:path";
 import { defineFacet, type FolderPath, type P4Principal, type PluginFacet } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { standInConfig } from "@earendil-works/p4/v1/testing";
 
 /** `ServerRuntime` served as `pi.server` (the test host then loads no stand-in of its own), its folders in `dir`. */
 export function deviceRuntime(dir: string): PluginFacet<P4Principal> {
@@ -13,7 +14,12 @@ export function deviceRuntime(dir: string): PluginFacet<P4Principal> {
 		name: "pi.server",
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
-				compose: () => ({ machine: { user: "ann", hostname: "test" }, ...paths }) as unknown as ServerRuntime,
+				compose: () =>
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						...paths,
+					}) as unknown as ServerRuntime,
 			}),
 		),
 	};

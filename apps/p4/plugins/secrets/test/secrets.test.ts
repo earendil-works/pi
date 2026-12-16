@@ -31,7 +31,7 @@ import {
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
-import { ids, owner as machineOwner, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { ids, owner as machineOwner, standInConfig, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { RecordWrites } from "../../../test/things/faults.ts";
 import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
 import { type World, type WorldOptions, world } from "../../../test/things/world.ts";
@@ -66,7 +66,8 @@ function runtime(dataDir: string): PluginFacet<P4Principal> {
 		name: "pi.server",
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
-				compose: () => ({ dataDir, machine: { user: "ann", hostname: "test" } }) as unknown as Runtime,
+				compose: () =>
+					({ dataDir, machine: { user: "ann", hostname: "test" }, config: standInConfig() }) as unknown as Runtime,
 			}),
 		),
 	};
