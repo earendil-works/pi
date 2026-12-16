@@ -8807,8 +8807,17 @@ an update) and the CHANGELOG's entries above its `## [1.2.0]` heading (`changelo
 read), the whole CHANGELOG with "Earlier versions aren't marked" when no such heading exists. Sheets are `SheetFrame`s with their own history entry:
 Back closes them.
 
-(ERNDL-1737, planned) The admin's sources installed at the start before discovery and the required plugins' part of a
-change's candidate check.
+The device policy's own sources (npm, git, one repository's folder; a folder of repositories is a root of its own) are
+installed at the start before discovery (`SourcesBase.prepare`): each whose case needs a fetch (not installed yet, a
+changed request, a lost copy) is staged, its dependencies installed, and linked provisionally while `p4 start` waits
+("installing <label> (device policy)"); the startup commit records it as the device policy's, its copy then no longer
+provisional. One that can't be installed keeps the device policy's earlier copy serving (said in the log); with none the
+start is refused (`StartFailure` `sources`, each source by its label and why). A request whose copy failed to load at
+an earlier start (`failedRequest`) is not tried again at a start.
+
+(ERNDL-1737, planned) The start's candidate check over the provisional links (A's verdict and E's `requiredVerdict`,
+reverting a provisional change that breaks the set), a provisional copy whose required plugin fails to load marked
+`loadFailed` and recorded as the record's `failedRequest`, and the required plugins' part of a change's candidate check.
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name
@@ -9817,11 +9826,11 @@ the device policy's files now would change at the next start: `same`, `changed` 
   required plugin's requirements are turned on (`required_by`), and one missing, refused or denied refuses the start,
   or an apply, which then ships nothing.
 - The owner's plugin roots the policy leaves out are neither checked, made nor discovered.
-- (planned, [ERNDL-1737 Install plugins from npm, git or a local folder](https://linear.app/earendil/issue/ERNDL-1737):
-  the plugin sources' start installs and links the device policy's own sources before discovery.) Until then only a
-  folder of repositories loads from `sources`; an npm or git source, or one repository's folder, refuses the start
-  ("loading this source from device policy isn't built yet"). With that step this refusal goes, and an admin's source
-  whose folder went is refused by name at the next apply while the set that runs stays.
+- A folder of repositories in `sources` is a plugin root of its own; any other source (npm, git, one repository's
+  folder) the plugin sources' start installs and links before discovery (section 21, "Plugin sources"): one it can't
+  install refuses the start (`StartFailure` `sources`, by its label and why) unless an earlier copy of the device
+  policy's serves. An admin's source whose folder went is refused by name at the next apply while the set that runs
+  stays.
 - Its report (`pi.plugin-policy`) gives each field `applied` or `next-start` (`running` beside `effective`; sources by
   their labels), a problem `not-applied` at its pointer, and a denied name matching no plugin `not-applied`.
 

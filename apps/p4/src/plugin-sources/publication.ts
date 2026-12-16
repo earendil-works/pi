@@ -494,7 +494,7 @@ export function flipFailedRecord(
 }
 
 /** A record of `source` in `layer` running `staged` (its copy, or its folder), its What's new boundary kept. */
-function installedRecord(
+export function installedRecord(
 	source: PluginSourceKey,
 	layer: SourceLayer,
 	staged: Staged,

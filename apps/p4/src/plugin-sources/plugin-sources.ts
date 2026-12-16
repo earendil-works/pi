@@ -51,7 +51,13 @@ import {
 	sweepCopies,
 	writeCopyRecord,
 } from "./disk.ts";
-import { type EffectiveSources, effectiveSources, type FileSources, type SourcesStartInput } from "./effective.ts";
+import {
+	type EffectiveSources,
+	effectiveSources,
+	type FileSources,
+	type SourcesStartInput,
+	type SourceView,
+} from "./effective.ts";
 import {
 	droppedInputs,
 	entryReport,
@@ -67,6 +73,7 @@ import {
 	changeSource,
 	changeStaged,
 	flipFailedRecord,
+	installedRecord,
 	type Judged,
 	mergeApp,
 	type Planned,
@@ -139,7 +146,23 @@ export type SourcesOptions = {
 	readonly piFile: string;
 	/** The server's log. */
 	log(line: string): void;
+	/** Says what the start does now (`p4 start` waits while a step is said): a device policy source's install. */
+	step(step: string): void;
 };
+
+/**
+ * Why the start refuses the device policy's plugin sources: each source the start had to install, couldn't, and has no
+ * earlier copy of the device policy's to serve, by its label with why.
+ */
+export class SourcesRefused extends Error {
+	readonly problems: readonly string[];
+
+	constructor(problems: readonly string[]) {
+		super(`p4: device policy's plugin sources can't be installed: ${problems.join("; ")}`);
+		this.name = "SourcesRefused";
+		this.problems = problems;
+	}
+}
 
 /** What the sources take once the plugins loaded: the store, the change queue, the plugins found now. */
 export type SourcesBinding = {
@@ -189,6 +212,8 @@ export class SourcesBase implements PluginSources {
 	#complete = new Set<PluginSourceKey>();
 	/** The start's plan, until the startup commit took it. */
 	#plan: StartupPlan | undefined;
+	/** The device policy's sources the start installed and linked provisionally: the startup commit records them. */
+	readonly #provisional = new Map<PluginSourceKey, Staged>();
 	/** The failed state of a listed source, by key, with the inputs it was tried with: in memory, empty at a start. */
 	readonly #failed = new Map<PluginSourceKey, Extract<ListedState, { kind: "failed" }>>();
 	/** Sources whose running copy's p4 peer range this p4 doesn't meet, with the range: read when a copy is linked. */
@@ -241,6 +266,66 @@ export class SourcesBase implements PluginSources {
 		this.#readConfig(boot);
 		this.#complete = new Set(await completeRecords(read.records, copies));
 		this.#plan = (await this.#startPlan(context)).plan;
+		await this.#installAdmin(context);
+	}
+
+	/**
+	 * The device policy's sources whose case needs a fetch (not installed yet, a changed request, a lost copy), each
+	 * staged now, before discovery: fetched (or its folder read), its dependencies installed, linked provisionally (the
+	 * startup commit records it). One that fails keeps the device policy's earlier copy serving, said in the log; with
+	 * none the start is refused (`SourcesRefused`). A request whose copy failed to load at an earlier start is not tried
+	 * again (only Retry or another request do).
+	 */
+	async #installAdmin(context: Context): Promise<void> {
+		const problems: string[] = [];
+		for (const view of this.#list.sources) {
+			if (view.layer !== "admin" || view.case === "current") continue;
+			if (view.record?.failedRequest === view.request) continue;
+			this.#options.step(`installing ${view.label} (device policy)`);
+			const result = await this.#stageAdmin(view, context);
+			if (result.kind === "staged") continue;
+			if (view.mayRun !== undefined) {
+				this.#log(`plugin sources: ${view.label} (device policy): ${result.why}; its earlier copy serves`);
+				continue;
+			}
+			problems.push(`${view.label}: ${result.why}`);
+		}
+		if (problems.length > 0) throw new SourcesRefused(problems);
+	}
+
+	/** `view` (a device policy source) staged, its dependencies installed and its link pointed at it provisionally. */
+	async #stageAdmin(view: SourceView, context: Context): Promise<StageResult> {
+		const against = { generation: undefined, revision: view.record?.revision ?? 0 };
+		const pi = this.#stagingContext(view.link, against);
+		let result: StageResult;
+		try {
+			result = await stage(view.request, view.wanted, pi, context);
+		} catch (error) {
+			if (context.abortSignal?.aborted === true) throw error;
+			this.#log(
+				`plugin sources: staging ${view.label} failed: ${error instanceof Error ? error.message : String(error)}`,
+			);
+			return { kind: "failed", why: "staging it failed" };
+		}
+		if (result.kind !== "staged") return result;
+		const { copies, root } = this.#options;
+		try {
+			if (result.copy !== undefined) {
+				await this.#installDependencies(result, result.copy, context);
+				const state = await copyState(copies, result.copy);
+				if (state.kind === "complete")
+					await writeCopyRecord(copies, result.copy, { ...state.record, provisional: true });
+			}
+			await publishLink(root, view.link, linkedAt(result, copies));
+		} catch (error) {
+			if (context.abortSignal?.aborted === true) throw error;
+			await this.discard(result, context);
+			this.#log(`plugin sources: ${view.label}: ${error instanceof Error ? error.message : String(error)}`);
+			return { kind: "failed", why: "installing it failed" };
+		}
+		if (result.copy !== undefined) this.#staging.delete(result.copy);
+		this.#provisional.set(view.source, result);
+		return result;
 	}
 
 	/**
@@ -251,7 +336,12 @@ export class SourcesBase implements PluginSources {
 		const { root, copies } = this.#options;
 		this.#list = this.#effective();
 		const generation = this.#file.generation;
-		const planned = await planStart(this.#list, copies);
+		const started = await planStart(this.#list, copies);
+		// The device policy's sources installed at this start keep their provisional links until the commit records them.
+		const provisional = [...this.#provisional.values()].map(
+			(staged) => [staged.link, linkedAt(staged, copies)] as const,
+		);
+		const planned = { ...started, links: new Map([...started.links, ...provisional]) };
 		const converged = await convergeLinks(root, planned.links, context);
 		// A link something else occupies wasn't made: nothing of its source runs, and no pending target is promoted.
 		const blocked = new Set<PluginSourceKey>();
@@ -705,6 +795,11 @@ export class SourcesBase implements PluginSources {
 			if (change.kind === "delete") removed.push(change.source);
 			else written.push(startupRecord(record, change));
 		}
+		// The device policy's sources the start installed: what they run now, as the device policy's.
+		for (const [source, staged] of this.#provisional) {
+			if (written.some((each) => each.source === source)) continue;
+			written.push(installedRecord(source, "admin", staged, byKey.get(source), epochNow()));
+		}
 		if (written.length + removed.length > 0) {
 			const publication = { app: [], appRemoved: [], records: written, recordsRemoved: removed };
 			const committed = await this.#bound().store.publishSources(
@@ -714,6 +809,14 @@ export class SourcesBase implements PluginSources {
 			records = mergeRecords(records, committed.records, removed);
 		}
 		for (const change of plan.changes) if (change.kind === "promote") this.#complete.add(change.source);
+		for (const [source, staged] of this.#provisional) {
+			this.#complete.add(source);
+			if (staged.copy === undefined) continue;
+			const state = await copyState(this.#options.copies, staged.copy);
+			if (state.kind === "complete")
+				await writeCopyRecord(this.#options.copies, staged.copy, { ...state.record, provisional: false });
+		}
+		this.#provisional.clear();
 		return records;
 	}
 
@@ -1121,4 +1224,11 @@ function fileSetting(
 /** Whether the source link `name` is in `root` now. */
 async function linkExists(root: string, name: string): Promise<boolean> {
 	return (await lstat(join(root, name)).catch(() => undefined)) !== undefined;
+}
+
+/** Where a staged source's link points: its copy's repository, or a folder source's folder. */
+function linkedAt(staged: Staged, copies: string): string {
+	if (staged.copy !== undefined) return copyPackage(copies, staged.copy);
+	// Staged without a copy: a folder source, its artifact its folder.
+	return staged.artifact.kind === "dir" ? staged.artifact.path : "";
 }

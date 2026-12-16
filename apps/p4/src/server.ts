@@ -374,6 +374,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			roots: await realPaths(roots.flatMap(({ path }) => (path === sourcesRoot ? [] : [path]))),
 			piFile: join(dirs.config, "pi.json"),
 			log: (line) => options.onError({ kind: "sources", error: line }),
+			step: startStep,
 		});
 		startStep("preparing the plugin sources");
 		const stored = readSelectionStore(storeFile);

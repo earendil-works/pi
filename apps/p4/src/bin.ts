@@ -58,6 +58,7 @@ import {
 } from "./local-socket.ts";
 import { type CommandRun, type NewCommandPi, pluginCheckCommand, pluginNewCommand } from "./plugin-kit/commands.ts";
 import { type PluginPolicy, PolicyRefused, pluginPolicyOf } from "./plugin-policy.ts";
+import { SourcesRefused } from "./plugin-sources/plugin-sources.ts";
 import { RequiredFailed, RequiredRefused } from "./required-plugins.ts";
 import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import { changeCommand, installCommand, rowsCommand, type SourcePi } from "./source-command.ts";
@@ -523,6 +524,8 @@ function startFailureOf(error: unknown): StartFailure {
 	if (error instanceof UntrustedFolder)
 		return { code: "config", problems: [{ path: error.path, text: error.reason }] };
 	if (error instanceof ListenFailed) return { code: "port", problems: [{ text: error.message }] };
+	// A device policy source the start couldn't install, with no earlier copy of the device policy's to serve.
+	if (error instanceof SourcesRefused) return { code: "sources", problems: error.problems.map((text) => ({ text })) };
 	// A required plugin missing, refused or denied, or one that failed to start: by name, what it threw in the log.
 	if (error instanceof RequiredRefused || error instanceof RequiredFailed)
 		return { code: "plugins", problems: error.problems.map((text) => ({ text })) };

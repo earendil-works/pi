@@ -430,9 +430,11 @@ already pointing where it should is no change. Only repositories whose link chan
 delivers them. The owner's way to them is the control plugin's `pi.control.sources` (target-api §21, "Plugin
 sources"), with `p4 plugin install|remove|update|retry|check-updates|sources` and the agents' tools on top; `p4 plugin
 new` and the agents' `new` add a scaffolded repository through the same add (`ServerRuntime.newPlugin`, then `add`:
-`plugins/control/new-plugin.ts`). The rest
-(the required plugins' part of the candidate check, the selection's part, the start's device-policy installs):
-[ERNDL-1737 Install plugins from npm, git or a local folder](https://linear.app/earendil/issue/ERNDL-1737), planned. The
+`plugins/control/new-plugin.ts`). The rest (the required plugins' part of the candidate check, the selection's part,
+the start's candidate check over the device policy's provisional links and its failed-load mark): [ERNDL-1737 Install
+plugins from npm, git or a local folder](https://linear.app/earendil/issue/ERNDL-1737), planned. The start installs and
+links the device policy's own sources before discovery (`SourcesBase.prepare`), refusing the start (`SourcesRefused`)
+for one it can't install with no earlier copy of the device policy's serving. The
 Plugins page's source parts are the chrome's (target-api §21, "Plugin sources").
 
 ## The API surface

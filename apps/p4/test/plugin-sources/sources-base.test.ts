@@ -67,6 +67,7 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 		roots: [],
 		piFile: join(server.dataDir, "pi.json"),
 		log: () => {},
+		step: () => {},
 		...made.options,
 	});
 	await sources.prepare({ switches: new Map(), sources: [], records: made.records ?? [] }, config.piConfig, context);

@@ -172,6 +172,29 @@ describe("pluginPolicyOf", () => {
 		]);
 	});
 
+	// The plugin sources' start installs these before discovery: they are listed, never refused here.
+	it("lists a source the plugin sources install: npm, git, one repository's folder", async () => {
+		const policy = await pluginPolicyOf(
+			stateOf([
+				{
+					source: file("pi.json"),
+					plugins: { sources: ["npm:@acme/tools", "git:github.com/acme/suite@v3", join(admin, "one-repo")] },
+				},
+			]),
+			places,
+			HOME,
+			context,
+		);
+		assert.deepEqual(
+			policy.sources.specs.map(({ request, folder }) => ({ request, folder })),
+			[
+				{ request: "npm:@acme/tools", folder: undefined },
+				{ request: "git:https://github.com/acme/suite@v3", folder: undefined },
+				{ request: `dir:${join(admin, "one-repo")}`, folder: "repository" },
+			],
+		);
+	});
+
 	it("accepts a legal deny name that matches no plugin", async () => {
 		const policy = await pluginPolicyOf(
 			stateOf([{ source: file("pi.json"), plugins: { deny: ["acme.nothing"] } }]),
@@ -198,23 +221,7 @@ describe("pluginPolicyOf", () => {
 
 	it("refuses one key listed with two requests", async () => {
 		const problems = await refusal({ sources: ["npm:@acme/tools@2.1.0", "npm:@acme/tools@2.2.0"] });
-		assert.deepEqual(problems, [
-			"/plugins/sources/0: loading this source from device policy isn't built yet (ERNDL-1737)",
-			"/plugins/sources/1: npm:@acme/tools@2.2.0 is listed twice with different requests",
-		]);
-	});
-
-	// Until the plugin sources' start stages the device policy's own (ERNDL-1737), only a folder of repositories loads.
-	it("refuses a source the plugin sources would install: npm, git, one repository's folder", async () => {
-		const problems = await refusal({
-			sources: ["npm:@acme/tools", "git:github.com/acme/suite@v3", join(admin, "one-repo")],
-		});
-		assert.deepEqual(
-			problems,
-			[0, 1, 2].map(
-				(index) => `/plugins/sources/${index}: loading this source from device policy isn't built yet (ERNDL-1737)`,
-			),
-		);
+		assert.deepEqual(problems, ["/plugins/sources/1: npm:@acme/tools@2.2.0 is listed twice with different requests"]);
 	});
 
 	it("refuses an admin folder that is missing, no folder, or holds no repository", async () => {

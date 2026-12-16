@@ -403,21 +403,14 @@ async function adminSources(
 			continue;
 		}
 		requests.set(key, request);
-		// Only a folder of repositories is a root of its own; any other source is installed and linked by the plugin
-		// sources' start, which doesn't stage the device policy's yet: refused, so the start fails with the true reason.
-		if (placed.folder !== "repositories") {
-			refuse(NOT_STAGED_YET);
-			continue;
-		}
+		// Only a folder of repositories is a root of its own; any other source (npm, git, one repository) the plugin
+		// sources' start installs and links before discovery.
 		const label = sourceLabel(placed.spec, home);
 		const source = { spec: placed.spec, request, label };
 		sources.push(placed.folder === undefined ? source : { ...source, folder: placed.folder });
 	}
 	return sources;
 }
-
-/** Why a device policy source that the plugin sources' start would install (npm, git, one repository) is refused. */
-const NOT_STAGED_YET = "loading this source from device policy isn't built yet (ERNDL-1737)";
 
 /** Why an entry of the section can't apply. */
 type Refused = { readonly kind: "refused"; readonly why: string };
