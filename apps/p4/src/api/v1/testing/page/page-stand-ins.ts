@@ -30,6 +30,7 @@ import {
 	defineFacet,
 	type Host,
 	type JsonValue,
+	type KeptFrom,
 	type LinkRow,
 	type Makes,
 	type P4Principal,
@@ -40,6 +41,7 @@ import {
 	Session,
 	type SessionId,
 	type ShareRow,
+	type ThingId,
 	type ThingOrWorkspaceId,
 	type ViewId,
 	type WorkspaceId,
@@ -176,6 +178,8 @@ export type StandInBehavior = {
 	/** What the person may make at a place (`make` granted while it offers anything), sorted as the server sorts it. */
 	setMakes(workspace: WorkspaceId, makes: Makes): void;
 	rename(row: ThingOrWorkspaceId, name: string): void;
+	/** Who keeps a thing from which config file (`null`: nobody), as a keeper's layer change does. */
+	setKept(thing: ThingId, kept: KeptFrom | null): void;
 	addChild(parent: WorkspaceId, place: StandInPlace): void;
 	removeChild(workspace: WorkspaceId): void;
 	setThings(workspace: WorkspaceId, things: readonly StandInThing[]): void;
@@ -584,6 +588,7 @@ function behaviorOf(
 		setTicks: (row, ticks) => model.setTicks(row, ticks),
 		setMakes: (workspace, makes) => model.setMakes(workspace, makes),
 		rename: (row, name) => model.rename(row, name),
+		setKept: (thing, kept) => model.setKept(thing, kept),
 		addChild: (parent, place) => model.addChild(parent, place),
 		removeChild: (workspace) => model.removeChild(workspace),
 		setThings: (workspace, things) => model.setThings(workspace, things),

@@ -882,6 +882,12 @@ export class StandInModel {
 		this.#changed();
 	}
 
+	/** Sets who keeps thing `thing` from which config file (`null`: nobody), as a keeper's layer change does. */
+	setKept(thing: ThingId, kept: KeptFrom | null): void {
+		this.#changeThing(thing, (row) => ({ ...row, kept }));
+		this.#changed();
+	}
+
 	/** Renames place or thing `row`. */
 	rename(row: ThingOrWorkspaceId, name: string): void {
 		const place = this.#places.get(row as WorkspaceId);

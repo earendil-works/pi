@@ -2,21 +2,26 @@
 // fixed probe's badge kind as a kind with a page), at both widths: its face in Pi with Rename and no Move or Delete,
 // though the reader holds Move there, and the lock line saying where it is set, worded by its layer (this Pi's file, the
 // machine's administrator); its row's sheet on Pi's face saying the same, with Rename and no Move or Delete; a bare row
-// (the reader not let in on it, a manager) offers no ⋯ at all.
+// (the reader not let in on it, a manager) offers no ⋯ at all. A kind's Settings part (the kept probe's gauge) gets `kept`,
+// and follows a change of its layer in place.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type KeptFrom, type PluginName } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { BadgeKind } from "../../../test/plugins/fixed-probe/contract.ts";
 import fixedProbe from "../../../test/plugins/fixed-probe/web.tsx";
+import { GaugeKind } from "../../../test/plugins/kept-probe/contract.ts";
+import keptProbe from "../../../test/plugins/kept-probe/web.tsx";
 import { FACE } from "./share-page.ts";
 import { PI, thingsProbe } from "./things-stand-ins.tsx";
 
 const linear = ids.thing("linear", BadgeKind);
 const bare = ids.thing("bare", BadgeKind);
+const gauge = ids.thing("gauge", GaugeKind);
+const plain = ids.thing("plain", GaugeKind);
 
 /** Kept by the mcp plugin from `layer`'s `mcp.json`. */
 const keptFrom = (layer: KeptFrom["layer"]): KeptFrom => ({
@@ -71,10 +76,17 @@ async function probe(
 			things: [
 				{ thing: linear, kind: BadgeKind.name, name: "Linear", ticks: ["use"], kept: keptFrom(layer) },
 				{ thing: bare, kind: BadgeKind.name, name: "Docs", kept: keptFrom(layer) },
+				{ thing: gauge, kind: GaugeKind.name, name: "Gauge", ticks: ["use"], kept: keptFrom(layer) },
+				{ thing: plain, kind: GaugeKind.name, name: "Plain", ticks: ["use"] },
 			],
 		},
-		kinds: [BadgeKind],
-		facets: [{ name: "fixed-probe", facet: fixedProbe }],
+		kinds: [BadgeKind, GaugeKind],
+		// The gauge's objects, which its Settings part holds.
+		serve: [standIn(GaugeKind, () => ({}))],
+		facets: [
+			{ name: "fixed-probe", facet: fixedProbe },
+			{ name: "kept-probe", facet: keptProbe },
+		],
 		answers: () => null,
 		viewport,
 	});
@@ -129,6 +141,17 @@ describe("a kept thing's Settings on stand-ins", () => {
 			// The bare row: a manager's Move is no action on a kept thing, so it has no ⋯.
 			await present(`${FACE} [data-things-kind-item="${bare}"]`);
 			assert.ok(document.querySelector(`${FACE} [data-things-row-more="${bare}"]`) === null, "no ⋯ on the bare row");
+		});
+
+		it(`gives its kind's Settings part \`kept\`, which follows its layer in place (${form})`, async () => {
+			await probe("settings-thing", { t: gauge }, "pi", viewport);
+			const part = await present("[data-kept-probe-part]");
+			assert.equal(part.getAttribute("data-kept-probe-part"), "pi");
+			page!.behavior.setKept(gauge, keptFrom("admin"));
+			await waitFor(() => assert.equal(part.getAttribute("data-kept-probe-part"), "admin"));
+			assert.ok(document.querySelector("[data-kept-probe-part]") === part, "the same part, changed in place");
+			await probe("settings-thing", { t: plain }, "pi", viewport);
+			assert.equal((await present("[data-kept-probe-part]")).getAttribute("data-kept-probe-part"), "");
 		});
 	}
 });

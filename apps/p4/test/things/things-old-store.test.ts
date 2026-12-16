@@ -43,16 +43,20 @@ function writeVersion1(path: string): void {
 	}
 }
 
+/** A thing row's id and kept columns, as SQLite reads them. */
+type KeptColumnsRow = { thing: string; keptBy: string; keptLayer: string; keptFile: string };
+
 /** The things table's version and its rows' ids and kept columns, in the store at `dataDir`. */
 function read(dataDir: string) {
 	const db = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { readOnly: true });
 	try {
+		// The catalog's record and the table's rows, as the store wrote them (the test's own SQL).
 		const { definition } = db.prepare(`SELECT definition FROM chord_tables WHERE name = ?`).get(THINGS) as {
 			definition: string;
 		};
 		const rows = db
 			.prepare(`SELECT "thing", "keptBy", "keptLayer", "keptFile" FROM "${THINGS}" ORDER BY "thing"`)
-			.all();
+			.all() as KeptColumnsRow[];
 		return { version: (JSON.parse(definition) as { version: number }).version, rows };
 	} finally {
 		db.close();
@@ -84,21 +88,14 @@ describe("a store with version 1 of the things table", () => {
 			await server.stop(context);
 			const after = read(server.dataDir);
 			assert.equal(after.version, Things.version);
+			const old = after.rows.filter((row) => before.includes(row.thing));
 			assert.deepEqual(
-				after.rows.map((row) => (row as { thing: string }).thing).filter((thing) => before.includes(thing)),
+				old.map((row) => row.thing),
 				before,
 				"every version 1 row is still there",
 			);
-			for (const row of after.rows.filter((row) => before.includes((row as { thing: string }).thing)))
-				assert.deepEqual(
-					{ ...(row as object), thing: undefined },
-					{
-						thing: undefined,
-						keptBy: "",
-						keptLayer: "",
-						keptFile: "",
-					},
-				);
+			for (const { keptBy, keptLayer, keptFile } of old)
+				assert.deepEqual({ keptBy, keptLayer, keptFile }, { keptBy: "", keptLayer: "", keptFile: "" });
 			assert.deepEqual(server.errors, []);
 		} finally {
 			await server.close(context);
