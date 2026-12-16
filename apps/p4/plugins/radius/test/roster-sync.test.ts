@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, People, ServerCommands, Things } from "@earendil-works/p4/v1/server";
 import { SignInFlow, SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { person, refused, targetPath, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { ids, person, refused, targetPath, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { peoplePickerRows } from "../../../test/people-picker.ts";
 import { ORGANIZATION, PRINCIPAL } from "../../../test/radius-stand-in.ts";
 import { eventually } from "../../../test/until.ts";
@@ -52,6 +52,7 @@ it("enrolls a full roster as ordinary people without granting access or issuing 
 		const people = await ctx.get(AllPeople, {});
 		await refused(people.removePerson({ person: bob.person }, ctx), "invalid", "personPluginManaged");
 		await refused(people.setOwner({ person: bob.person, owner: true }, ctx), "invalid", "personPluginManaged");
+		await refused(people.revokeDirectAccess({ person: local.person }, ctx), "invalid", "personLocallyManaged");
 	});
 	await disconnect();
 	assert.ok(await named(bob.person));
@@ -107,6 +108,34 @@ it("reuses a person across orgs and removes them only after the last enrolling o
 		(principal) => principal === null,
 	);
 	assert.deepEqual(await signIn("bob"), { kind: "refused", reason: "unknown" });
+});
+
+it("keeps a synced person's group access and identity when an owner revokes their direct grants", async () => {
+	groups(ORGANIZATION, [["eng", "Engineering"]]);
+	roster(ORGANIZATION, [member("bob", "Bob", ["eng"])]);
+	await w.signIn();
+	const team = await groupNamed("Engineering");
+	const bob = await partyNamed("Bob");
+	await w.role(w.pi, team, "viewer");
+	await w.role(w.pi, bob, "editor");
+	const excluded = await w.workspace(ids.session("excluded"));
+	await w.role(excluded, bob, "none");
+	await w.ownerAtPi(async (_pi, ctx) => {
+		const people = await ctx.get(AllPeople, {});
+		await people.revokeDirectAccess({ person: bob.person }, ctx);
+		await people.revokeDirectAccess({ person: bob.person }, ctx);
+	});
+	groups(ORGANIZATION, [["eng", "Product Engineering"]]);
+	await connectTo(ORGANIZATION);
+	assert.deepEqual(await groupNamed("Product Engineering"), team);
+	assert.deepEqual(await partyNamed("Bob"), bob);
+	const store = await thingsStore(w.t.host, context);
+	assert.deepEqual(
+		(await store.rolesOf(bob, context)).map(({ at, role }) => ({ at, role })),
+		[{ at: excluded, role: "none" }],
+		"revocation preserves the person's explicit exclusion",
+	);
+	assert.ok((await accessOf(bob.person))?.ticks.includes("present"), "the group still grants access");
 });
 
 it("keeps an enrolled person when the roster request is refused or its reply is malformed", async (t) => {

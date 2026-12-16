@@ -248,6 +248,14 @@ export const catalog = {
 			`Die Rollen und Gruppenmitgliedschaften von ${name} werden entfernt, die offenen Einladungslinks widerrufen und die Anmeldungen beendet. Was die Person erstellt hat, bleibt erhalten, ebenso die Rollen, die sie anderen gegeben hat.`,
 		removeAct: "Entfernen",
 		removeFromPiNote: "Entfernen nimmt die Person aus allen Orten; was sie erstellt hat, bleibt erhalten.",
+		revokeDirectAccess: "Direkten Zugriff entziehen",
+		revokeDirectAccessTitle: (name: string) => `Direkten Zugriff für ${name} entziehen?`,
+		revokeDirectAccessText: (provider: string) =>
+			`Dadurch werden direkte Berechtigungen in diesem Pi entfernt, auch für einzelne Objekte. Über Gruppen kann die Person weiterhin Zugriff haben. Synchronisierte Mitgliedschaften werden in ${provider} verwaltet.`,
+		managedRosterPerson: (provider: string) =>
+			`Verwaltet von ${provider}. Ändere dort die Organisationsmitgliedschaft.`,
+		managedRosterGroup: (provider: string) =>
+			`Verwaltet von ${provider}. Ändere dort die Gruppe und ihre Mitglieder.`,
 		ownerNotManaged: "Eigentümer können nicht entfernt oder abgemeldet werden. Entferne sie zuerst als Eigentümer.",
 		makeOwner: "Zum Eigentümer machen",
 		makeOwnerTitle: (name: string) => `${name} zum Eigentümer machen?`,

@@ -190,7 +190,8 @@ const PiGroupRows = thingsPlugin.local("pi-group-rows", {
 /** Every person in the Pi, for one owner (`AllPeople`). */
 const PiPersonRows = thingsPlugin.local("pi-person-rows", {
 	// 2: a row's `machineOwner`. 3: its roles summed up, its groups gone.
-	version: 3,
+	// 4: a roster-created person's provider and whether they have direct grants.
+	version: 4,
 	params: { callerKey: CallerKey },
 	members: { rows: PiPersonRowOrder },
 });
@@ -312,6 +313,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 			return {
 				list: self.list("rows", self.get(PiPersonRows, { callerKey: callerKey(principal) }).rows).value,
 				removePerson: ({ person }, ctx) => store.removePerson({ person, caller }, ctx),
+				revokeDirectAccess: ({ person }, ctx) => store.revokeDirectAccess({ person, caller }, ctx),
 				setOwner: ({ person, owner }, ctx) => store.setOwner({ person, owner, caller }, ctx),
 			};
 		},

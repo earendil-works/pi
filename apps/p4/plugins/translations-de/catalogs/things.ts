@@ -34,6 +34,7 @@ export const catalog = {
 		ownersOnly: "Nur Eigentümer können das tun.",
 		ownerNotRemoved: "Eigentümer können hier nicht entfernt werden.",
 		personPluginManaged: "Diese Person wird von einem Plugin verwaltet.",
+		personLocallyManaged: "Diese Person wird in Pi verwaltet.",
 		machineOwnerStays: "Der eigene Eigentümer dieses Pi bleibt Eigentümer: Der Eigentümer-Link meldet ihn an.",
 		fromAboveOnly: "Nur geerbte Dinge können hier deaktiviert oder aktiviert werden.",
 		staysPrivate: "Dies bleibt privat, solange seine Agenten außerhalb davon eine Rolle haben.",

@@ -3221,6 +3221,14 @@ const PEOPLE: readonly Mutation[] = [
 		fails: "only locally managed memberships are active before reverification",
 	},
 	{
+		rule: "revoking direct grants keeps the person's explicit exclusions",
+		file: "src/things/role-rows.ts",
+		find: 'and(eq(r.partyKey, key), ne(r.role, "none"))',
+		replace: "eq(r.partyKey, key)",
+		tests: ["plugins/radius/test/roster-sync.test.ts"],
+		fails: "revocation preserves the person's explicit exclusion",
+	},
+	{
 		rule: "an owner cannot remove a plugin-managed person",
 		file: "src/things/people.ts",
 		find: "\n\trequireLocallyManaged(row.madeByKey);\n",

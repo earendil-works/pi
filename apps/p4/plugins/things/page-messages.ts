@@ -267,6 +267,12 @@ export const page = thingsPlugin.messages(
 				`${name}'s roles and group memberships go, their open invite links are revoked and their sign-ins end. What they made stays, and so do the roles they gave others.`,
 			removeAct: "Remove",
 			removeFromPiNote: "Remove takes them out of every place; what they made stays.",
+			revokeDirectAccess: "Revoke direct access",
+			revokeDirectAccessTitle: (name: string) => `Revoke direct access for ${name}?`,
+			revokeDirectAccessText: (provider: string) =>
+				`This removes direct grants across this Pi, including on individual items. They may still have access through groups. Manage synced memberships in ${provider}.`,
+			managedRosterPerson: (provider: string) => `Managed by ${provider}. Change organization membership there.`,
+			managedRosterGroup: (provider: string) => `Managed by ${provider}. Change this group and its members there.`,
 			ownerNotManaged: "Owners can't be removed or signed out. Remove them as owner first.",
 			// Making a person an owner and removing one (`person-manage.tsx`, `OwnerAct`).
 			makeOwner: "Make owner",

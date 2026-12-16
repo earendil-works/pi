@@ -4122,10 +4122,11 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   spent or expired too), a removed person's go with them, and a removed workspace's or thing's go with it.
 - **The owners' people:** `AllPeople {}` (`/v1`, `useAllPeople()` on the page, `/v1/web/kit`'s; whole and live,
   admitted for owners only, one of the World's Pi-wide lists as `AllGroups` is) lists every person in the Pi, rows
-  `PiPersonRow { person, name, owner, machineOwner, firstRole, roleCount }` (`machineOwner`: the machine's owner, whom
+  `PiPersonRow { person, name, owner, machineOwner, firstRole, roleCount, roster? }` (`machineOwner`: the machine's owner, whom
   the owner link signs in as, who stays an owner): a summary of the role rows naming them at a live place, the first by
   place name, then thing name (`null`: none; `comparePersonRoles`, `/v1/web/kit`'s: folded names, no locale, the order the
-  person's sheet lists them in), and how many; asked again by any change of role rows, presence, names
+  person's sheet lists them in), and how many. For a roster-created person, `roster` names the managing plugin and
+  whether the person has any direct grants at live places. The list is asked again by any change of role rows, presence, names
   (persons made, renamed or gone) or workspaces. A person's every row is `PersonRoles { person }`
   (`usePersonRoles(person)`, `/v1/web/kit`'s; owners only), held for the one person whose sheet or page shows them:
   `roles: listOf(PersonRoleRow { at, workspace, place, thing, role, extras })`, keyed by `at` (the workspace the row is
@@ -4146,16 +4147,21 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   them in one commit (their row, every role row and group membership naming them, their marks and the invite links they
   made, revoked; after it the plugins' steps for removed persons run, `PersonsRemoved`: the sign-in plugin ends their
   sign-ins, their links closed), while the rows they set for others, the things and sessions they made (reached by the
-  owners from Pi) and whom they brought in stay. End sign-ins is the sign-in plugin's: `PeopleSignIns.endSignIns({
+  owners from Pi) and whom they brought in stay. For a roster-created person, **`revokeDirectAccess({ person })`**
+  clears direct grants across workspaces and things, including archived places, in one commit. It keeps existing
+  exclusions, group memberships, and sign-ins. End sign-ins is the sign-in plugin's: `PeopleSignIns.endSignIns({
   person })` (owners only, never an owner's: `ownerNotSignedOut`) ends every sign-in of theirs and keeps them (an invite
   link signs them in again). The removal is `AllPeople`'s, not `Person`'s: a removal ends
   every hold of the person, so a call over one could not answer. This Pi's **All people** (section 20) lists them
   (name; roles and sign-ins in a line); a person's sheet shows their roles by place (each removed there through that
   place's Share), their groups (opening the group's page), their sign-ins, Make owner or Remove as owner, End sign-ins
-  and Remove from this Pi, each through its question (Make owner's says owners can do everything on the machine,
-  its sign-ins and keys included; Remove as owner's that the Admin role in Pi goes with it, their roles in places stay);
-  none on the reader's own row (an owner steps down through another owner), and on the machine's owner's a line saying
-  they stay one; the person page shows an owner the same roles and acts around the person's groups.
+  and Remove from this Pi, each through its question. A roster-created person's sheet shows who manages their
+  membership and offers Revoke direct access while they have direct grants (access from groups may still apply).
+  A synced group's page names its provider below the Pi role controls, with membership changes managed by that provider.
+  Make owner's question says owners can do everything on the machine, its sign-ins and keys included. Remove as owner's
+  question says the Admin role in Pi goes with it and their roles in other places stay. No acts on the reader's own row
+  (an owner steps down through another owner). The machine owner's row says they stay an owner. The person page shows
+  an owner the same roles and acts around the person's groups.
 - **What people see of people** (picker, Share, group members) is checked on the server before search, sort and
   serialization: the picker offers the parties with a role where the caller sees people (and the groups the workspace
   manages); a group's members show to its managers and to members present where it has a role (the same readers

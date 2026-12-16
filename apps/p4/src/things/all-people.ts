@@ -10,6 +10,7 @@ import { asThing, asWorkspace, type Caller, partyKey } from "./contract.ts";
 import { comparePersonRoles } from "./fold.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { PersonRoleRow, PiPersonRow } from "./lists.ts";
+import { enrollmentPlugin } from "./people.ts";
 import { isLive } from "./tree.ts";
 import type { Computed } from "./world-rows.ts";
 
@@ -20,14 +21,25 @@ export type AllPeopleSource = { readonly asker: Caller };
 export function allPeople(r: ListReads, _source: AllPeopleSource): Computed<PiPersonRow> {
 	const rows: PiPersonRow[] = [];
 	const machineOwner = r.machineOwner();
-	for (const { person, name, owner } of r.c.persons.rows()) {
+	for (const { person, name, owner, madeByKey } of r.c.persons.rows()) {
+		const plugin = enrollmentPlugin(madeByKey);
 		let firstRole: PersonRoleRow | null = null;
 		let roleCount = 0;
+		let hasDirectGrants = false;
 		for (const role of rolesOf(r, person)) {
 			roleCount++;
+			if (role.role !== "none") hasDirectGrants = true;
 			if (firstRole === null || comparePersonRoles(role, firstRole) < 0) firstRole = role;
 		}
-		rows.push({ person, name, owner: owner === 1, machineOwner: person === machineOwner, firstRole, roleCount });
+		rows.push({
+			person,
+			name,
+			owner: owner === 1,
+			machineOwner: person === machineOwner,
+			firstRole,
+			roleCount,
+			...(plugin === undefined ? {} : { roster: { plugin, hasDirectGrants } }),
+		});
 	}
 	// Not patched by key: asked again whole (`world.ts`).
 	return { rows, rowOf: () => undefined };

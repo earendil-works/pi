@@ -43,6 +43,7 @@ export const messages = thingsPlugin.messages({
 		ownersOnly: "Only an owner can do this.",
 		ownerNotRemoved: "Owners can't be removed here.",
 		personPluginManaged: "This person is managed by a plugin.",
+		personLocallyManaged: "This person is managed in Pi.",
 		machineOwnerStays: "This Pi's own owner stays an owner: the owner link signs in as them.",
 		fromAboveOnly: "Only inherited things can be disabled or enabled here.",
 		// Target §11: a workspace whose agents hold a role outside it stays Private until those rows are gone.

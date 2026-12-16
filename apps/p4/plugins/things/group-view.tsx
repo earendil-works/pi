@@ -4,7 +4,7 @@
 // home): they can't see that place's people.
 
 import type { Context, GroupId, PathRow, PersonId, Rung, WorkspaceId } from "@earendil-works/p4/v1";
-import { Group, type GroupMember, type ManagedBy, RUNGS } from "@earendil-works/p4/v1";
+import { Group, type GroupMember, groupRosterPlugin, type ManagedBy, RUNGS } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -110,6 +110,7 @@ function GroupParts({
 	if (held.kind !== "ready") return null;
 	const { info } = held.held.data;
 	const change = held.held.can.change;
+	const roster = info.managedBy.kind === "provider" ? groupRosterPlugin(info.managedBy.name) : undefined;
 	const place = info.managedBy.kind === "workspace" ? info.managedBy.workspace : workspace;
 	return (
 		<>
@@ -117,6 +118,7 @@ function GroupParts({
 			{change === undefined ? null : <GroupInvites at={place} group={held.held} />}
 			<UsedIn group={group} workspace={workspace} />
 			{change === undefined ? null : <DeleteGroup at={place} group={held.held} workspace={workspace} />}
+			{roster === undefined ? null : <RowNote>{t("managedRosterGroup", texts.pluginTitle(roster))}</RowNote>}
 		</>
 	);
 }
@@ -142,6 +144,8 @@ function ManagerLine({
 	const onPath =
 		managedBy.kind === "workspace" ? path.find((row) => row.workspace === managedBy.workspace) : undefined;
 	const named = onPath === undefined ? undefined : names.place(onPath.kind, onPath.name);
+	// The roster note below the role controls names the provider and where to make changes.
+	if (managedBy.kind === "provider" && groupRosterPlugin(managedBy.name) !== undefined) return null;
 	return (
 		<span className={styles.line} data-things-group-manager="">
 			{managedBy.kind === "workspace" && named !== undefined

@@ -63,6 +63,33 @@ afterEach(async () => {
 });
 
 describe("a group's hold on stand-ins", () => {
+	it("directs changes to a synced group's provider below its Pi role", async () => {
+		page = await thingsProbe(
+			"group",
+			{ g: kids },
+			{
+				as: { person: ids.person("anna"), name: "Anna", owner: true },
+				tree: TREE,
+				groups: [
+					{
+						...KIDS,
+						info: {
+							...KIDS.info,
+							managedBy: { kind: "provider", name: "synced-groups/pi.radius/radius/example" },
+						},
+						ticks: [],
+					},
+				],
+			},
+		);
+		await waitFor(() => assert.ok(document.querySelector("[data-things-group-used-in]")));
+		assert.match(
+			document.body.textContent ?? "",
+			/Managed by (?:Radius|pi\.radius)\. Change this group and its members there\./,
+		);
+		assert.ok(document.querySelector("[data-things-group-delete]") === null);
+	});
+
 	// ERNDL-1476: the page's hold names the group's members, so its first answer carries them.
 	it("names its members: no follow of its own", async () => {
 		page = await thingsProbe(

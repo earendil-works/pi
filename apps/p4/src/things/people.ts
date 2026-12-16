@@ -168,6 +168,11 @@ export function enrollmentSource(plugin: PluginName): Source {
 	return { kind: "provider", name: ENROLLMENT + plugin };
 }
 
+/** The plugin managing a roster-created person, as recorded on the person's row. */
+export function enrollmentPlugin(madeBy: SourceKey): PluginName | undefined {
+	return madeBy.startsWith(ENROLLMENT_KEY) ? (madeBy.slice(ENROLLMENT_KEY.length) as PluginName) : undefined;
+}
+
 /** A new person's id: the one place a person's id is made. */
 function newPerson(): PersonId {
 	return uuidv7() as PersonId;
@@ -376,15 +381,28 @@ export function setOwnerRefusal(
  * is never removed nor signed out by another (target §10; one's own sign-ins end in the person's own modal route).
  */
 export function removableRefusal(c: Pick<Reads, "persons">, { person }: { readonly person: PersonId }): void {
+	const row = nonOwnerPerson(c, person);
+	requireLocallyManaged(row.madeByKey);
+}
+
+/** Bulk revocation is for roster-created people whose identity is managed outside Pi. */
+export function revokeDirectAccessRefusal(c: Pick<Reads, "persons">, person: PersonId): void {
+	if (enrollmentPlugin(nonOwnerPerson(c, person).madeByKey) === undefined)
+		throw invalid("args", "things: a roster does not manage this person", {
+			message: messages.message("personLocallyManaged"),
+		});
+}
+
+function nonOwnerPerson(c: Pick<Reads, "persons">, person: PersonId) {
 	const row = c.persons.get({ person });
 	if (row === undefined) throw invalid("args", `things: no person ${person}`);
 	if (row.owner === 1)
 		throw invalid("args", `things: ${person} is an owner`, { message: messages.message("ownerNotRemoved") });
-	requireLocallyManaged(row.madeByKey);
+	return row;
 }
 
 function requireLocallyManaged(madeBy: SourceKey): void {
-	if (madeBy.startsWith(ENROLLMENT_KEY))
+	if (enrollmentPlugin(madeBy) !== undefined)
 		throw invalid("args", "things: a plugin manages this person", {
 			message: messages.message("personPluginManaged"),
 		});

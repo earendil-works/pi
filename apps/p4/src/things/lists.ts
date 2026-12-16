@@ -317,6 +317,7 @@ export const PiPersonRow = obj({
 	machineOwner: bool(),
 	firstRole: union([PersonRoleRow, nul()]),
 	roleCount: int({ min: 0 }),
+	roster: opt(obj({ plugin: PluginName, hasDirectGrants: bool() })),
 });
 
 /** A person of the Pi (see `PiPersonRow`). */
@@ -644,7 +645,8 @@ export const AllGroups = thingsPlugin.remote("all-groups", {
 export const AllPeople = thingsPlugin.remote("all-people", {
 	// 2: no `endSignIns` (the sign-in plugin's `PeopleSignIns.endSignIns`). 3: `setOwner`; a row's `machineOwner`. 4: a
 	// row's roles summed up (`firstRole`, `roleCount`), its groups gone (`PersonRoles`, `Person.groups`).
-	version: 4,
+	// 5: roster ownership and bulk revocation of direct grants.
+	version: 5,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -656,6 +658,8 @@ export const AllPeople = thingsPlugin.remote("all-people", {
 		 * sessions they made and whom they brought in stay.
 		 */
 		removePerson: method(obj({ person: PersonId })),
+		/** Removes a roster-created non-owner's direct grants. Group grants and explicit denials stay in place. */
+		revokeDirectAccess: method(obj({ person: PersonId })),
 		/**
 		 * Makes `person` an owner (`owner: true`), with the Admin role in Pi that comes with it, or removes them as one,
 		 * that role going too (their other roles stay), in one commit; refused for the machine's owner, whom the owner link

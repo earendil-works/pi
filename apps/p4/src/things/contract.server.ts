@@ -400,7 +400,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answers it).
 	// 18: `syncPluginPeople` and `syncPluginGroups`. 19: kept things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`,
 	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
-	version: 20,
+	// 21: revoke a synced person's direct grants.
+	version: 21,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -600,6 +601,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * checked at the write's turn.
 		 */
 		removePerson: method(obj({ person: PersonId, caller: opt(Caller) })),
+		/** Revokes a roster-created non-owner's direct grants in one commit, checked as an owner at the write's turn. */
+		revokeDirectAccess: method(obj({ person: PersonId, caller: Caller })),
 		/**
 		 * Gives person `person` the owner flag (`owner: true`) or takes it (`AllPeople.setOwner`, an owner's; target §10,
 		 * §11), in one commit with their row at Pi: on, `(Pi, person, Admin)` written by the system as the owner,

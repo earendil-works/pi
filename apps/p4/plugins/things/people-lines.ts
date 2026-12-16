@@ -15,6 +15,8 @@ export type PeopleTexts = {
 	 * owners, a share's, a provider's, a plugin's.
 	 */
 	manager(managedBy: ManagedBy, workspaceName: string | undefined): string;
+	/** The displayed name of a plugin that manages roster entries. */
+	pluginTitle(plugin: PluginName): string;
 	/** One text per kind of source among `sources`, in their order. */
 	sources(sources: readonly Source[]): string;
 };
@@ -36,6 +38,7 @@ export function usePeopleTexts(): PeopleTexts {
 			return plugin === undefined ? name : pluginTitle(plugin);
 		};
 		return {
+			pluginTitle,
 			manager: (managedBy, workspaceName) => {
 				switch (managedBy.kind) {
 					case "people":

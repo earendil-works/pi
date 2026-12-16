@@ -123,6 +123,7 @@ import {
 	PersonColumns,
 	Persons,
 	removableRefusal,
+	revokeDirectAccessRefusal,
 	setOwnerRefusal,
 } from "./people.ts";
 import { servePersonsRemoved } from "./persons-removed.ts";
@@ -1047,6 +1048,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					(tx, changes) => cleanup.removePeople(tx, changes, [person]),
 					ctx,
 					guarded(caller, ownerCheck, (asks) => removableRefusal(asks.reads, { person })),
+				),
+			revokeDirectAccess: ({ caller, person }, ctx) =>
+				write(
+					(tx) => roles.revokeDirectAccess(tx, person),
+					ctx,
+					guarded(caller, ownerCheck, (asks) => revokeDirectAccessRefusal(asks.reads, person)),
 				),
 			setOwner: ({ caller, person, owner }, ctx) =>
 				write(

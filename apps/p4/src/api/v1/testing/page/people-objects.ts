@@ -279,6 +279,8 @@ export function servePeople(
 			list: self.list("list", self.get(PiRows, {}).people).value,
 			removePerson: (args, ctx) =>
 				calls.answer({ contract: AllPeople.name, params, method: "removePerson", args }, ctx),
+			revokeDirectAccess: (args, ctx) =>
+				calls.answer({ contract: AllPeople.name, params, method: "revokeDirectAccess", args }, ctx),
 			setOwner: (args, ctx) => calls.answer({ contract: AllPeople.name, params, method: "setOwner", args }, ctx),
 		}),
 		{ admit: admitOwner },
