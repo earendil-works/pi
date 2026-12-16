@@ -78,10 +78,11 @@ export async function sent(
 			stop("send"),
 			stop("send"),
 		);
-		void until(given, (now) => now[board]?.depth !== 0, withAbortSignal(watching.signal, ctx)).then(
-			stop("session"),
-			stop("session"),
-		);
+		void until(
+			given,
+			(now) => (Object.hasOwn(now, board) ? now[board]!.depth : -1) !== 0,
+			withAbortSignal(watching.signal, ctx),
+		).then(stop("session"), stop("session"));
 		const data: CanvasSendData = {
 			board,
 			name: answer.name,
