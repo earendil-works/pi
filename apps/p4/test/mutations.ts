@@ -901,7 +901,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the server's runtime is version 2 (home replaced workRoot)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 6 })',
+		find: '("pi.server-runtime", { version: 7 })',
 		replace: '("pi.server-runtime", { version: 1 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 1 reader waiting",
@@ -909,7 +909,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1538: the server's runtime is version 3 (stateDir and cacheDir)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 6 })',
+		find: '("pi.server-runtime", { version: 7 })',
 		replace: '("pi.server-runtime", { version: 2 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 2 reader waiting",
@@ -917,7 +917,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the server's runtime is version 4 (modelCatalogOrigin)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 6 })',
+		find: '("pi.server-runtime", { version: 7 })',
 		replace: '("pi.server-runtime", { version: 3 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 3 reader waiting",
@@ -925,7 +925,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1893: the server's runtime is version 5 (startCheck, failedStarts, log)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 6 })',
+		find: '("pi.server-runtime", { version: 7 })',
 		replace: '("pi.server-runtime", { version: 4 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 4 reader waiting",
@@ -933,10 +933,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the server's runtime is version 6 (config)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 6 })',
+		find: '("pi.server-runtime", { version: 7 })',
 		replace: '("pi.server-runtime", { version: 5 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 5 reader waiting",
+	},
+	{
+		rule: "ERNDL-1666: the server's runtime is version 7 (plugins.change, plugins.owed)",
+		file: "src/api/v1/server.ts",
+		find: '("pi.server-runtime", { version: 7 })',
+		replace: '("pi.server-runtime", { version: 6 })',
+		tests: ["test/server-home.test.ts"],
+		fails: "the version 6 reader waiting",
 	},
 	{
 		rule: "ERNDL-1598: a launched p4 runs with the case's own HOME",
@@ -2386,6 +2394,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return true ? readPluginFile(",
 		tests: ["test/shipped-docs.test.ts"],
 		fails: "process reads nothing",
+	},
+	{
+		rule: "ERNDL-1666: a change whose caller aborted before its turn never runs",
+		file: "src/plugin-changes.ts",
+		find: "context.abortSignal?.throwIfAborted();",
+		replace: "",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "nothing published before its turn",
+	},
+	{
+		rule: "ERNDL-1666: a repository one of whose plugins failed on a host stays owed",
+		file: "src/plugin-changes.ts",
+		find: "const failed = host.failed.find(",
+		replace: "const failed = undefined && host.failed.find(",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "owed until a rollout delivers it",
+	},
+	{
+		rule: "ERNDL-1666: a change's turn waits for the plugins' load and the change before it",
+		file: "src/plugin-changes.ts",
+		find: "await awaitWithContext(previous, this.#own);",
+		replace: "",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "nothing before bind",
 	},
 ];
 

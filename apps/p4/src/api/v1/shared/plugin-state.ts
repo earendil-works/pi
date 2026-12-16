@@ -215,3 +215,34 @@ export const Rollout = union([
 
 /** How a batch of source changes rolled out (see `Rollout`). */
 export type Rollout = Static<typeof Rollout>;
+
+/** One plugin source's outcome in a change's answer: the source and what the change did to it. */
+export const SourceOutcomeEntry = obj({ source: PluginSourceKey, outcome: SourceOutcome });
+
+/** One plugin source's outcome in a change's answer (see `SourceOutcomeEntry`). */
+export type SourceOutcomeEntry = Static<typeof SourceOutcomeEntry>;
+
+/**
+ * A change of what runs, answered once it settled: delivered (written, and everything it owed rolled out; `record`
+ * null when nothing was owed), or owed (written, not rolled out everywhere: the rollout's record when one ran, and why:
+ * a rejected discovery or build, a stopped rollout, a failed host). `switched` is the switches it wrote (none for a
+ * source change); `sources` each source's outcome as its publication answered it (none for a switch).
+ */
+export const ChangeAnswer = union([
+	obj({
+		kind: lit("delivered"),
+		switched: arr(PluginOnOff),
+		sources: arr(SourceOutcomeEntry),
+		record: union([nul(), ApplyRecord]),
+	}),
+	obj({
+		kind: lit("owed"),
+		switched: arr(PluginOnOff),
+		sources: arr(SourceOutcomeEntry),
+		record: union([nul(), ApplyRecord]),
+		why: str(),
+	}),
+]);
+
+/** A change of what runs, answered (see `ChangeAnswer`). */
+export type ChangeAnswer = Static<typeof ChangeAnswer>;

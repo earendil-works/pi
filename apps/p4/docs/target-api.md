@@ -6131,11 +6131,11 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `SessionHarness` (`pi.harness.session`) | the open harness (`objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
-The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 5;
+The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 7;
 its `modelCatalogOrigin` is where the server fetches live model catalogs: `P4_MODEL_CATALOG`'s origin, else pi.dev;
 `null` fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`,
 `failedStarts` and `log` are the restart's, section 21 "Plugins"; version 6 adds `config`, the config reader, section
-28), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations, section 28) and
+28; version 7 adds `plugins.change` and `plugins.owed`, the ordering point for what runs, section 21 "On and off"), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations, section 28) and
 `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds session-scoped
 objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or directory, as the
 backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of work keeping the
@@ -7774,7 +7774,9 @@ planned). Any plugin that isn't required can be turned off and on again, without
   and every host's outcome). The caller's context bounds only its wait: a committed switch is always delivered or stays
   owed. The answer (`ChangeAnswer`) is `refused` (nothing written), `delivered`, or `owed` (written, not removed or
   running everywhere yet: "Off · not removed everywhere yet", "On · not running everywhere yet", which Apply or the same
-  switch again retries).
+  switch again retries). Built so far: the queue with Apply and source publications in it, the owed repositories
+  (`ServerRuntime.plugins.owed`) and `ServerRuntime.plugins.change({ kind: "source", … })`, whose rollout is the full
+  apply until the targeted one lands (base.md, "One ordering point for what runs").
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).

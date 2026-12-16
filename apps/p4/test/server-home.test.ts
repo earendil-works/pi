@@ -55,21 +55,24 @@ describe("This device's home (the server option `home`)", () => {
 	});
 
 	// Astra, round 1: a plugin built against version 1 (`workRoot`) bound and read `undefined`.
-	it("is in `ServerRuntime` version 6: a reader of version 1 (`workRoot`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 7: a reader of version 1 (`workRoot`) waits, never bound", (t) =>
 		oldReaderWaits(1, t));
 
 	// Astra, review of the platform paths: a runner applied before the base's restart read no `cacheDir`.
-	it("is in `ServerRuntime` version 6: a reader of version 2 (no `stateDir`, `cacheDir`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 7: a reader of version 2 (no `stateDir`, `cacheDir`) waits, never bound", (t) =>
 		oldReaderWaits(2, t));
 
-	it("is in `ServerRuntime` version 6: a reader of version 3 (no `modelCatalogOrigin`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 7: a reader of version 3 (no `modelCatalogOrigin`) waits, never bound", (t) =>
 		oldReaderWaits(3, t));
 
-	it("is in `ServerRuntime` version 6: a reader of version 4 (no `startCheck`, `failedStarts`, `log`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 7: a reader of version 4 (no `startCheck`, `failedStarts`, `log`) waits, never bound", (t) =>
 		oldReaderWaits(4, t));
 
-	it("is in `ServerRuntime` version 6: a reader of version 5 (no `config`) waits, never bound", (t) =>
+	it("is in `ServerRuntime` version 7: a reader of version 5 (no `config`) waits, never bound", (t) =>
 		oldReaderWaits(5, t));
+
+	it("is in `ServerRuntime` version 7: a reader of version 6 (no `plugins.change`, `plugins.owed`) waits, never bound", (t) =>
+		oldReaderWaits(6, t));
 });
 
 /** Asserts that a plugin reading `ServerRuntime` at the old `version` waits for it, never bound to this one. */

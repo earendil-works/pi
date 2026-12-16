@@ -103,7 +103,15 @@ export class Applying {
 	 * Applies the changed plugins for `requester` and answers the rollout with its record. `requester` bounds the bases'
 	 * comparison and the wait for its turn; once the rollout's first step started, its abort ends only this call's wait.
 	 */
-	async apply(requester: Context): Promise<ApplyResult> {
+	apply(requester: Context): Promise<ApplyResult> {
+		return awaitWithContext(this.start(requester), requester);
+	}
+
+	/**
+	 * Starts an apply for `requester` (as `apply`): its result once the rollout settled, whatever `requester` does after
+	 * its first step. Who waits for it waits in a context of its own.
+	 */
+	async start(requester: Context): Promise<ApplyResult> {
 		const { plugins, bases, onWaiting } = this.#options;
 		const waits = (on: string) => {
 			this.#waiting = { on, since: epochNow() };
@@ -193,7 +201,7 @@ export class Applying {
 		})();
 		// A requester that stopped waiting leaves the apply's own outcome to nobody: it is recorded or built nothing.
 		recorded.catch(() => {});
-		return awaitWithContext(recorded, requester);
+		return recorded;
 	}
 
 	/** Runs the server's step and takes each reload's report, its complete list of failing plugins, as its failures. */

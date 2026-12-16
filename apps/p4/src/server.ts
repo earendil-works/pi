@@ -113,6 +113,7 @@ import { SignInLinks } from "./links.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
+import { PluginChanges } from "./plugin-changes.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import { servePluginStateStore } from "./selection-store.ts";
@@ -449,6 +450,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			own.context,
 		);
 		answering.applying = applying;
+		// The changes of what runs, Apply among them, one at a time; their turns start once the plugins loaded.
+		const changes = new PluginChanges(own.context);
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
 			configDir: dirs.config,
@@ -466,13 +469,15 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			workerIdleMs: options.workerIdleMs ?? IDLE_MS,
 			workerScripts: async (ctx) => plugins.current("worker") ?? (await plugins.scripts("worker", ctx)),
 			listening: () => listening,
-			apply: (ctx) => applying.apply(ctx),
+			apply: (ctx) => changes.apply(ctx),
 			plugins: {
 				marks: plugins.marks,
 				discovery: plugins.discoveryRows.attach,
 				failures: failures.followed.attach,
 				lastApply: records.followed.attach,
+				owed: changes.owed.attach,
 				recordBases: () => bases.record(),
+				change: (change, ctx) => changes.change(change, ctx),
 			},
 			workerReported: (session, report) => failures.worker(session, report),
 			currentWorker: (session) => current.of(session),
@@ -499,6 +504,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			...(options.facets ?? []),
 		];
 		const loaded = await plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
+		changes.bind(applying);
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
 		reader.declarations(await host.registry(ConfigFiles, context), own.context);

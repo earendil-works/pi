@@ -26,10 +26,13 @@ import type { FolderPath, SessionId, SignInId } from "./shared/ids.ts";
 import type {
 	ApplyRecord,
 	BaseComparison,
+	ChangeAnswer,
 	HostFailures,
 	PluginMarks,
 	PluginRow,
+	PluginSourceKey,
 	ProblemRow,
+	SourceOutcomeEntry,
 } from "./shared/plugin-state.ts";
 // `/v1` evaluates first: the things layer's files this module exports import it and call its `plugin()` at their top
 // level, so a module whose first import is this one finds `/v1` loaded.
@@ -321,14 +324,23 @@ export type ServerRuntime = {
 	/**
 	 * The base's one apply path (the control plugin's `apply` command and `ControlPlugins`' `apply()`): builds the
 	 * changed plugins and rolls them out (the server, the running workers through the runner's step, then the page),
-	 * records the outcome and answers it (`ApplyResult`). It first waits for the bases' records (a release records
-	 * none), bounded by `context` and the server's close. Applies run one at a time: a call waits for the previous one;
-	 * one whose context aborts before its rollout's first step builds or rolls out nothing, and one aborted later stops
-	 * waiting while its rollout runs to its end and is recorded.
+	 * records the outcome and answers it (`ApplyResult`). It takes its turn among the changes of what runs
+	 * (`plugins.change`), one at a time: a call waits for the one before it. It first waits for the bases' records (a
+	 * release records none), bounded by `context` and the server's close; one whose context aborts before its rollout's
+	 * first step builds or rolls out nothing, and one aborted later stops waiting while its rollout runs to its end and
+	 * is recorded.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
-	/** The base's live view of plugins, for the control plugin's `ControlPlugins` (target §21). */
-	readonly plugins: PluginsView;
+	/** The base's live view of plugins, for the control plugin's `ControlPlugins` (target §21), and its changes. */
+	readonly plugins: PluginsView & {
+		/**
+		 * Runs `change` at its turn: one change of what runs at a time (Apply among them), each to settlement: its write,
+		 * then a rollout of what committed changes owe, paid only by a rollout that delivered it. `context` bounds the
+		 * wait for the turn (aborted before it: the change is dropped, nothing written) and then only the wait for the
+		 * answer: from its turn on the change runs in the server's own context to its end.
+		 */
+		change(change: PluginChange, context: Context): Promise<ChangeAnswer>;
+	};
 	/**
 	 * A runner's report of session `session`'s worker: its `ready` report, each reload's or skip's, and its exit, in
 	 * that order for each worker (what `ControlPlugins`' `failures` shows of each running worker). Reports of two
@@ -396,6 +408,8 @@ export type PluginsView = {
 	readonly failures: FollowAttach<HostFailures[]>;
 	/** The last settled apply (`null` until the first), the record `apply` answers. */
 	readonly lastApply: FollowAttach<ApplyRecord | null>;
+	/** What committed changes still owe (`OwedState`), apart from the plugins' pending edits: a new value per change. */
+	readonly owed: FollowAttach<OwedState>;
 	/**
 	 * Starts recording the bases now, if nothing started it (no wait): the marks' `base` names a base edit from then on,
 	 * before any apply; a release records nothing.
@@ -412,6 +426,34 @@ export type ApplyResult = RolloutResult & {
 	readonly restartNeeded: readonly string[];
 	readonly comparison: BaseComparison;
 	readonly record: ApplyRecord;
+};
+
+/**
+ * A change of what runs, through `ServerRuntime.plugins.change`: a plugin source's publication (an install, update,
+ * removal or retry). At its turn `publish` writes it, in the server's context: its checks, one transaction over the
+ * sources' tables, the links flipped. It answers the repositories it published (only those are owed) and each source's
+ * outcome. Every change refused: it throws before any commit (nothing written, nothing owed); nothing to change: it
+ * answers `published: []`.
+ */
+export type PluginChange = {
+	readonly kind: "source";
+	readonly sources: readonly { readonly source: PluginSourceKey; readonly repository: string }[];
+	publish(context: Context): Promise<SourcePublished>;
+};
+
+/** What a source change's `publish` did: the repositories it published, and each source's outcome. */
+export type SourcePublished = {
+	readonly published: readonly string[];
+	readonly outcomes: readonly SourceOutcomeEntry[];
+};
+
+/**
+ * What committed changes still owe, as JSON: plugins by name (each owed on or off), repositories (a published one,
+ * by its Chord-name prefix, with its source) until a rollout delivers every plugin under it.
+ */
+export type OwedState = {
+	readonly plugins: { readonly [plugin: string]: "on" | "off" };
+	readonly repositories: { readonly repository: string; readonly source: PluginSourceKey }[];
 };
 
 /** The last discovery as `ControlPlugins` shows it: each plugin and each problem, as rows. */
@@ -441,7 +483,7 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 6 });
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 7 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

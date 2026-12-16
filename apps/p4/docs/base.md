@@ -243,6 +243,18 @@ the agents' `pi__control__plugins__apply`).
 One at a time; a requester's abort counts only before the rollout's first step; recorded in
 `server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
 
+**One ordering point for what runs** (`src/plugin-changes.ts`, `PluginChanges`): Apply and a plugin source's
+publication (`ServerRuntime.plugins.change({ kind: "source", sources, publish })`) take turns, one at a time, each to
+settlement, starting once the plugins loaded. A caller aborted before its turn drops its change (nothing written);
+from its turn on a change runs in the server's own context: `publish` (its checks, the transaction, the links), the
+repositories it published owed (`ServerRuntime.plugins.owed`, followed), a rollout of everything owed, and an answer
+(`ChangeAnswer`): `delivered`, or `owed` with the record and why. A repository is paid by a rollout (this change's,
+a later one's or an Apply's) that stopped at no step, failed no host and failed none of its plugins (Chord names
+`<repository>` or under `<repository>/`). Until the targeted apply lands
+([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)), a change's
+rollout is the full apply (`Applying.start`): it ships every other pending edit too, so nothing may rely on a source
+change shipping only its own repository.
+
 **A hung recording never holds an apply for good** (`BASE_RECORD_MS` in `src/base-code.ts`, 3 minutes; on an idle
 machine each recording takes about 0.4 s, the worst in the gates 50 s): a Node base's scan past it has its base child
 killed and is answered "base not compared: server: the scan took longer than 180 s", tried again at the next apply. The
