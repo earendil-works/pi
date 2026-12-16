@@ -15,17 +15,14 @@ import { SourcesObject, serveSourcesObject } from "./sources-object.ts";
 import { serveSourcesStore } from "./sources-store.ts";
 
 /**
- * What `p4 plugin on|off` says to send instead of `request` (the command naming more plugins, or `--only`), and to
- * restart with.
+ * What `p4 plugin on|off` says to change in the command a refusal answered: the names to add, or `--only`; never a
+ * whole command, which would lose the caller's `--pi` or `--dir`. And what restarts.
  */
-function commandHints(request: SwitchRequest): SwitchHints {
-	const verb = request.on ? "on" : "off";
-	return {
-		all: (names) => `p4 plugin ${verb} ${names.join(" ")}`,
-		alone: `p4 plugin ${verb} ${request.plugins.join(" ")} --only`,
-		restartBy: "p4 restart",
-	};
-}
+const COMMAND_HINTS: SwitchHints = {
+	also: (_named, more) => `add ${more.join(" ")} to the command`,
+	alone: "add --only to the command",
+	restartBy: "p4 restart",
+};
 
 export default defineFacet((host) => {
 	// One object per command: an object contributes one value to a registry.
@@ -75,7 +72,7 @@ export default defineFacet((host) => {
 				// Checked above.
 				const request = args as SwitchRequest;
 				const answer = await runtime.value.plugins.change({ kind: "switch", request }, ctx);
-				return switchAnswer(request, answer, commandHints(request));
+				return switchAnswer(request, answer, COMMAND_HINTS);
 			},
 		});
 	});

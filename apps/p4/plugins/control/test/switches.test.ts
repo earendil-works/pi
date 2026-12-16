@@ -77,12 +77,12 @@ describe("the server's reports", () => {
 });
 
 describe("p4 plugin's commands", () => {
-	it("refuses a plugin others need, saying what to send; --only switches it alone", async () => {
+	it("refuses a plugin others need, saying what to add to the same command; --only switches it alone", async () => {
 		const refused = await command<SwitchAnswer>("plugin-switch", { plugins: ["acme.files"], on: false });
 		assert.deepEqual(refused, {
 			ok: false,
 			lines: [
-				"acme.files is needed by acme.notes: name them too (p4 plugin off acme.files acme.notes), or switch acme.files alone (p4 plugin off acme.files --only)",
+				"acme.files is needed by acme.notes: name them too (add acme.notes to the command), or switch acme.files alone (add --only to the command)",
 			],
 		});
 		assert.equal(await runs("files"), true, "nothing written for a refused switch");

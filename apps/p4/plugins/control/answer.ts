@@ -49,10 +49,14 @@ export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer
 }
 
 /**
- * What an answer says to send instead of a refused switch (the switch naming `names`, the switch of the named plugins
- * alone), and what applies a restart its rollout needs (`p4 restart`, a tool's name).
+ * What an answer says to send instead of a refused switch (the named plugins with `more` too, the named plugins alone),
+ * and what applies a restart its rollout needs (`p4 restart`, a tool's name).
  */
-export type SwitchHints = { all(names: readonly string[]): string; readonly alone: string; readonly restartBy: string };
+export type SwitchHints = {
+	also(named: readonly string[], more: readonly string[]): string;
+	readonly alone: string;
+	readonly restartBy: string;
+};
 
 /**
  * What a switch's `answer` to `request` says, one line each: a refusal's reasons (`hints` saying what to send instead);
@@ -86,7 +90,7 @@ export function refusalText(request: SwitchRequest, refusal: SwitchRefusal, hint
 		case "also": {
 			const named = request.plugins.join(", ");
 			const more = request.on ? refusal.on : refusal.off;
-			const how = `name them too (${hints.all([...request.plugins, ...more])}), or switch ${named} alone (${hints.alone})`;
+			const how = `name them too (${hints.also(request.plugins, more)}), or switch ${named} alone (${hints.alone})`;
 			return request.on
 				? `${named} needs ${more.join(", ")}: ${how}`
 				: `${named} is needed by ${more.join(", ")}: ${how}`;

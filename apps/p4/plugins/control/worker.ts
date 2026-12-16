@@ -266,7 +266,7 @@ function listTool(session: SessionId) {
 
 /** What the switch tool says to send instead of a refused switch: the plugins to name with it, or `others: "leave"`. */
 const TOOL_HINTS: SwitchHints = {
-	all: (names) => `send plugins: ${JSON.stringify(names)}`,
+	also: (named, more) => `send plugins: ${JSON.stringify([...named, ...more])}`,
 	alone: 'send others: "leave"',
 	restartBy: RESTART_TOOL,
 };
