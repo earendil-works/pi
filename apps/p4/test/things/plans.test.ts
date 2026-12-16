@@ -25,9 +25,10 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
+import { FILE, KEEPER, RUNTIME_WITH_CONFIG as RUNTIME, resetKept } from "./kept-kinds.ts";
 import { BOARD, Board, SPACES, TestArea } from "./kinds.ts";
 import { assertPlans, first, pages, type Read, recorded } from "./plans.ts";
-import { RUNTIME, THINGS } from "./world.ts";
+import { THINGS } from "./world.ts";
 
 describe("the plans of the things store's queries", () => {
 	it("search their index or the key, and never sort", async () => {
@@ -97,7 +98,22 @@ describe("the plans of the things store's queries", () => {
 			const people = await host.get(People, {}, context);
 			await things.setDefaultApp({ app: ids.view("test.home") }, context);
 			const T = "pi.things.store:pi.things";
+			resetKept();
+			for (const key of ["a", "b"])
+				await things.make(
+					{
+						kind: Board.name,
+						name: key,
+						key,
+						workspace: pi,
+						by,
+						input: {},
+						kept: { keeper: KEEPER, file: FILE, layer: "pi", generation: 1 },
+					},
+					context,
+				);
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
+				["kept.ofKeeper", pages(things.kept.ofKeeper, { keeper: KEEPER, file: FILE }), `${T}.things:by_keeper`],
 				["pi.things.one", first(things.things.one, { thing: idList[0]! }), undefined],
 				["things.ofIds", pages(things.things.ofIds, { things: [idList[0]!, idList[1]!, "none"] }), undefined],
 				[

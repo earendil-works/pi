@@ -19,6 +19,14 @@ export function parseConfigValue(text: string): ConfigValueRef {
 	return { kind: "template", parts: templateParts(text) };
 }
 
+/** The variables `ref` reads, each once, in order; none for a command. */
+export function variablesOf(ref: ConfigValueRef): string[] {
+	if (ref.kind === "command") return [];
+	const names: string[] = [];
+	for (const part of ref.parts) if (part.kind === "variable" && !names.includes(part.name)) names.push(part.name);
+	return names;
+}
+
 /** Whether `text` is a reference: a command, or a template reading a variable (escapes alone are literals). */
 export function isReference(text: string): boolean {
 	const ref = parseConfigValue(text);

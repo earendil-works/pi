@@ -28,6 +28,8 @@ export const catalog = {
 		tickRead: "Ansehen",
 		tickUse: "Verwenden",
 		tickManage: "Verwalten",
+		tickConfigure: "Konfigurieren",
+		tickSignIn: "Anmelden",
 		providerText: (value: string) => value,
 		provider: "Anbieter",
 		status: "Status",
@@ -103,6 +105,11 @@ export const catalog = {
 		checkCompatibleApi:
 			"Spricht eine von openai-completions, openai-responses, anthropic-messages, google-generative-ai, mistral-conversations.",
 		checkNoAddress: "Braucht eine Adresse (baseUrl), beim Anbieter oder bei jedem Modell.",
+		checkAddress: "Eine Adresse beginnt mit http:// oder https://.",
+		compatibleName: "Kompatibler Endpunkt",
+		compatibleKey: "API-Schlüssel",
+		noModelsRefresh:
+			"Die Modelle dieses Endpunkts sind die seiner Konfiguration: füge sie in seinen Einstellungen hinzu.",
 		composeNoApi: (model: string) => `Modell ${model}: keine "api", weder beim Anbieter noch beim Modell.`,
 		composeNoAddress: (model: string) => `Modell ${model}: keine "baseUrl", weder beim Anbieter noch beim Modell.`,
 		valueUnsupported:
@@ -120,5 +127,8 @@ export const catalog = {
 			"Nur ein Besitzer ändert diesen Anbieter: sein Schlüssel oder ein Header liest eine Variable oder führt einen Befehl aus.",
 		changedMeanwhile: "Inzwischen geändert: neu laden.",
 		checkModelId: (model: string) => `Die ID des Modells muss ${model} sein.`,
+		configNoLongerFits: "Seine Konfiguration passt nicht mehr: bearbeite sie als JSON.",
+		needsModel: "Die Anmeldung dieses Anbieters gilt pro Modell: aktualisiere.",
+		notConfigurable: "Dieser Modellanbieter hat hier keine Konfiguration.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

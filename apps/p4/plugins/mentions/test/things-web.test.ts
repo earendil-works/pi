@@ -23,6 +23,8 @@ const row = (thing: string, kind: string, name: string, letIn = true, hidden = f
 	available: true,
 	letIn,
 	fixed: false,
+	kept: null,
+	blocked: null,
 	shares: false,
 	ticks: [],
 });

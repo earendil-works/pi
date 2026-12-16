@@ -73,6 +73,7 @@
 	"files": [
 		"config",
 		"dist",
+		"schemas",
 		"docs/recipes/rc-counter",
 		"examples",
 		"plugins",
@@ -106,6 +107,7 @@
 		"check:doc-imports": "bash scripts/check-doc-imports.sh",
 		"check:translations": "node --conditions=source --disable-warning=ExperimentalWarning --test plugins/translations-de/test/catalogs.test.ts",
 		"format": "node ../../scripts/biome-check.mjs --write",
+		"generate:schemas": "node --conditions=source --disable-warning=ExperimentalWarning scripts/generate-schemas.ts",
 		"bench:compare": "node --conditions=source --disable-warning=ExperimentalWarning bench/compare/compare.ts",
 		"test": "node --disable-warning=ExperimentalWarning scripts/test.ts",
 		"test:page": "node --disable-warning=ExperimentalWarning scripts/test.ts --page",

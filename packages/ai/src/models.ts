@@ -407,7 +407,11 @@ export interface CreateModelsOptions {
 	identity?: ClientIdentity;
 }
 
-function mergeHeaders(
+/**
+ * `override`'s headers over `base`'s, names compared case-insensitively: an override replaces every base header of its
+ * name in any case. `undefined` when both are.
+ */
+export function mergeHeaders(
 	base: ProviderHeaders | undefined,
 	override: ProviderHeaders | undefined,
 ): ProviderHeaders | undefined {

@@ -58,6 +58,7 @@ function PartAt({ place }: { readonly place: WorkspaceId }) {
 		<TemplatesSettings
 			held={hold.held}
 			readOnly={readOnlyAt(place)}
+			kept={null}
 			route={NO_ROUTE}
 			thing={templates}
 			workspace={place}

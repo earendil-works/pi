@@ -2,9 +2,10 @@
 // its package's bytes are not the ones installed, both ways, a first `package.json` too; the bytes discovery read count
 // until a reread read them, also when a save kept the file's stamp or the folder's listing had no descriptor; a
 // manifest followed through links as a read follows them (a chain of links, a linked directory, a loop); and an edit
-// of a manifest seen through its links; a manifest the reread found gone.
+// of a manifest seen through its links; a manifest the reread found gone; what is installed kept per physical plugin
+// (another directory under a name is another copy, ERNDL-1839).
 
-import { readFile, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { readFile, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
@@ -156,6 +157,72 @@ describe("manifests through links", () => {
 		await files.verify(context);
 		// The plugin as discovery last found it: its way through the links never ends.
 		expect(records.asksInstall(plugin!)).toBe(false);
+		files.close();
+	});
+});
+
+describe("what is installed, per physical plugin (ERNDL-1839)", () => {
+	/** A repository `name` with a package of version `version` and a server facet, in `dir`. */
+	const copy = (dir: string, version: string) =>
+		writeFiles(dir, { "server.ts": "", "package.json": JSON.stringify({ version, dependencies: { x: version } }) });
+
+	it("counts a package at another directory under a name as installed as found, a link flipped both ways", async () => {
+		const root = await realpath(await tempRoot());
+		const copies = await realpath(await tempRoot());
+		await copy(join(copies, "1"), "1.0.0");
+		await copy(join(copies, "2"), "2.0.0");
+		await symlink(join(copies, "1"), join(root, "a"));
+		const { files, discover, install } = await recordsOver(root);
+		await discover();
+		expect(await install()).toEqual([]);
+		// Flipped as an update flips it: a new link renamed over the old one.
+		await symlink(join(copies, "2"), join(root, "a.next"));
+		await rename(join(root, "a.next"), join(root, "a"));
+		await discover();
+		expect(await install()).toEqual([]);
+		// A later edit at the new directory asks again.
+		await writeFile(join(copies, "2", "package.json"), JSON.stringify({ dependencies: { x: "3" } }));
+		expect(await install()).toEqual(["a"]);
+		files.close();
+	});
+
+	it("clears what is installed for a name whose new copy has no package; a first package.json added in place asks", async () => {
+		const root = await realpath(await tempRoot());
+		const copies = await realpath(await tempRoot());
+		await copy(join(copies, "1"), "1.0.0");
+		await writeFiles(join(copies, "bare"), { "server.ts": "" });
+		await symlink(join(copies, "1"), join(root, "a"));
+		const { files, records, discover, install } = await recordsOver(root);
+		await discover();
+		await rm(join(root, "a"));
+		await symlink(join(copies, "bare"), join(root, "a"));
+		// No package to reread: handed over without waiting for one.
+		records.know((await discoverPlugins([root], { kinds: KINDS }, context)).plugins);
+		await writeFile(join(copies, "bare", "package.json"), JSON.stringify({ dependencies: { x: "1" } }));
+		await discover();
+		expect(await install()).toEqual(["a"]);
+		files.close();
+	});
+
+	it("credits an install only at the directory it ran in: a copy found elsewhere since keeps its own record", async () => {
+		const root = await realpath(await tempRoot());
+		const copies = await realpath(await tempRoot());
+		await copy(join(copies, "1"), "1.0.0");
+		await copy(join(copies, "2"), "2.0.0");
+		await symlink(join(copies, "1"), join(root, "a"));
+		const { files, records, discover, install } = await recordsOver(root);
+		await discover();
+		const [old] = (await discoverPlugins([root], { kinds: KINDS }, context)).plugins;
+		await rm(join(root, "a"));
+		await symlink(join(copies, "2"), join(root, "a"));
+		await discover();
+		await writeFile(join(copies, "2", "package.json"), JSON.stringify({ dependencies: { x: "3" } }));
+		expect(await install()).toEqual(["a"]);
+		// The old directory's install ends late: it writes nothing for the copy at the new one.
+		records.installed([old!]);
+		expect(await install()).toEqual(["a"]);
+		await discover();
+		expect(await install()).toEqual(["a"]);
 		files.close();
 	});
 });

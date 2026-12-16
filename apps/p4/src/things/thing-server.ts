@@ -30,6 +30,7 @@ import type { RegisteredHooks, ServerHooks, WorkspaceHooks } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf, type VersionMappings } from "./interface-accepts.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { kindFactsOf } from "./kind-facts.ts";
 import { type RestoreGate, ThingRestores } from "./restores.ts";
 import { deletedWithValues, serveThingValue, type ValueOf } from "./thing-value.ts";
 import type { WorkspaceKind } from "./workspace.ts";
@@ -48,7 +49,11 @@ export type ThingImplementArgs<C extends Contract, T extends ThingId = ThingId> 
  * A kind's server side: its object's members for one thing and caller (`name` is the things layer's), its hooks, and
  * its own mappings for its older versions (of a kind implementing interface `F`: only what its interface leaves).
  */
-export type ThingImplementation<C extends Contract, I, F = undefined> = ServerHooks<I, KindId<C, F>> & {
+export type ThingImplementation<C extends Contract, I, F = undefined, P = undefined> = ServerHooks<
+	I,
+	KindId<C, F>,
+	P
+> & {
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
 	readonly implement: (args: ThingImplementArgs<C, KindId<C, F>>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
 	/**
@@ -87,10 +92,10 @@ type NamesOf<H> = H extends {
 	: never;
 
 /** Serves kind `Kind` on `host`: registers its data and hooks, and serves its object with the one admission. */
-export function thingServer<C extends Contract, I, F = undefined>(
+export function thingServer<C extends Contract, I, F = undefined, P = undefined>(
 	host: FacetHost<P4Principal>,
 	Kind: ThingKind<C, I, F>,
-	{ implement, accepts, values = [], ...hooks }: ThingImplementation<C, I, F>,
+	{ implement, accepts, values = [], ...hooks }: ThingImplementation<C, I, F, P>,
 ): void {
 	// Its older versions with their mappings, checked here: a kind whose mappings don't fit fails to load.
 	// `ThingAccepts` is Chord's `accepts` shape, its interface's members left optional.
@@ -99,6 +104,7 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	const registered: RegisteredKind = {
 		...Kind.info,
 		served: servedOf(served.bindable),
+		policy: kindFactsOf(Kind.info, hooks.policy),
 	};
 	const owners = values.map((value) => value["~owner"]);
 	for (const owner of owners) {
@@ -128,7 +134,7 @@ export function thingServer<C extends Contract, I, F = undefined>(
 		restores = self.registry(ThingRestores);
 		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
-		const { making, deleted, ...rest } = hooks as ServerHooks<unknown>;
+		const { making, deleted, ...rest } = hooks as ServerHooks<unknown, ThingId, unknown>;
 		self.contribute(KindHooks, {
 			kind: Kind.name,
 			...(rest as RegisteredHooks),

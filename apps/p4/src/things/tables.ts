@@ -1,5 +1,5 @@
 // The things store's own tables (data model F: on disk only what people set), with the indexes their queries search.
-// Version 1: a store starts from fresh data (target §23).
+// Version 1: a store starts from fresh data (target §23); a table's later versions migrate an older store (data.md).
 //
 // Every table of a workspace's content has `archivedAt`: 0 while live, else the value of the archive that took the row
 // (one per archive, `ArchiveClock`). The store's caches keep only live rows, loaded by each table's index `live`.
@@ -18,6 +18,7 @@ import {
 	NO_TIME,
 	nul,
 	obj,
+	opt,
 	PartyKey,
 	PersonId,
 	type PluginName,
@@ -103,11 +104,12 @@ export const SET = 1;
 export const CHANGING = 2;
 
 /**
- * Every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its name, its own
- * default view (`""`: none), who made it and when, whether it is a fixed thing (written in its workspace's make
- * commit, never changed: target §8), and its row facts.
+ * Version 1 of every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its
+ * name, its own default view (`""`: none), who made it and when, whether it is a fixed thing (written in its
+ * workspace's make commit, never changed: target §8), and its row facts. Kept for the history and for the test that
+ * opens an old store.
  */
-export const Things = thingsPlugin.table("things", {
+export const ThingsV1 = thingsPlugin.table("things", {
 	version: 1,
 	columns: {
 		thing: ThingId,
@@ -127,6 +129,42 @@ export const Things = thingsPlugin.table("things", {
 	indexes: { by_maker: ["madeByKey", "kind"], live: ["archivedAt", "thing"] },
 	exposes: ThingColumns,
 });
+
+/** A thing nobody keeps from a config file (`keptBy`). Declared before `Things`: `evolveTable` runs its edit at once. */
+export const NOT_KEPT = "" as PluginName;
+
+/**
+ * Every thing (version 2): version 1's columns, and who keeps it in step with a config file and from where (target
+ * §8, "Kept things"): the keeper's name (`keptBy`, `NOT_KEPT`: nobody), the config layer of the entry it was kept
+ * from (`keptLayer`, display only: written once the entry's value is applied), and the file's name (`keptFile`).
+ * Written in a kept make's first commit, never added to a live thing; only a kept make's live step changes the layer.
+ * Old rows get the defaults: nobody keeps them.
+ */
+export const ThingsV2 = evolveTable(ThingsV1, (t) =>
+	t
+		.add("keptBy", str<PluginName>({ default: NOT_KEPT }))
+		.add("keptLayer", str({ default: "" }))
+		.add("keptFile", str({ default: "" }))
+		// A keeper's things from one file (`ThingsStore.kept.ofKeeper`).
+		.index("by_keeper", ["keptBy", "keptFile", "thing"]),
+);
+
+/**
+ * Every thing (version 3): version 2's columns, and what it runs for device policy (target §4, "Policy"; only things
+ * of a kind whose things run something have one): its fact's state (`runsState`: `UNJUDGED` until the activation pass
+ * records it, `SET`, `CHANGING` while a change is marked), the committed value when set (`runs`, placed), and the
+ * mark's token while changing (`runsMark`, `""` otherwise). Old rows are unjudged.
+ */
+export const Things = evolveTable(ThingsV2, (t) =>
+	t
+		.add("runsState", int({ default: UNJUDGED }))
+		.add("runs", opt(json(RunsStored, { version: 1 })))
+		.add("runsMark", str({ default: "" }))
+		// The activation pass's pages: a kind's live things not set yet.
+		.index("pending_runs", ["runsState", "kind", "archivedAt", "thing"])
+		// A kind's live things (the cache's `byKind`): what a change of the kind's policy judges again.
+		.index("by_kind", ["kind", "archivedAt"]),
+);
 
 /**
  * The tree: each workspace's own line (a workspace is no thing, target §8): its workspace kind, name, what it opens

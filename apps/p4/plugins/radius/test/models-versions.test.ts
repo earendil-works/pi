@@ -34,7 +34,7 @@ describe("a holder of ModelProviderV3", () => {
 		);
 		await w.t.host.root(
 			async (ctx) => {
-				const older = RadiusModels.info.versions.at(-2)!;
+				const older = RadiusModels.info.versions.find(({ implements: face }) => face?.version === 3)!;
 				assert.equal(older.implements?.version, 3);
 				// The kind's older version implements version 3: its reference has version 3's members.
 				const old = (await ctx.get(

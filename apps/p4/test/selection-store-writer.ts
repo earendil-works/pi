@@ -18,7 +18,15 @@ const host = createHost({
 	store: await openPrivateStore(file!, context),
 	onError: (error) => console.error(error),
 });
-await host.load([{ name: "pi.server", facet: defineFacet((facetHost) => servePluginStateStore(facetHost)) }], context);
+await host.load(
+	[
+		{
+			name: "pi.server",
+			facet: defineFacet((facetHost) => servePluginStateStore(facetHost, { current: () => true })),
+		},
+	],
+	context,
+);
 const store = await host.get(PluginStateStore, {}, context);
 await store.switch({ switches: [{ plugin: ids.plugin("pi.ssh"), on: false }] }, context);
 if (when === "after") {

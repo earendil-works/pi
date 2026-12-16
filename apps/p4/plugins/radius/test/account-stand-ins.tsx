@@ -101,7 +101,14 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 export function AccountPart() {
 	const hold = useThing(RadiusAccount, pi, account, []);
 	return hold.kind === "ready" ? (
-		<RadiusAccountSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={account} workspace={pi} />
+		<RadiusAccountSettings
+			held={hold.held}
+			readOnly={false}
+			kept={null}
+			route={NO_ROUTE}
+			thing={account}
+			workspace={pi}
+		/>
 	) : null;
 }
 

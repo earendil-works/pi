@@ -7,7 +7,7 @@
 // `pi.json` (`pi.config`). Nothing of a value leaves it but through a file's display or an owner's validated value.
 
 import { join } from "node:path";
-import type { FollowAttach, RegistryValue } from "@earendil-works/chord";
+import { type FollowAttach, type RegistryValue, unknown } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT, type Context, withAbortSignal, withCancel } from "@earendil-works/chord/context";
 import { type ContentReads, FileWatcher } from "@earendil-works/chord/files";
 import type { JsonValue } from "@earendil-works/chord/json";
@@ -25,11 +25,13 @@ import {
 	type ConfigGeneration,
 	type ConfigReport,
 	type ConfigState,
+	declaredFile,
 	type LayerRead,
 	notDeclarer,
 	type ServerConfig,
 } from "./config-file.ts";
 import { shownLeaves, shownPointer } from "./display.ts";
+import type { ConfigFormat } from "./formats.ts";
 import { observe } from "./observation.ts";
 import {
 	type AdminPiConfig,
@@ -87,6 +89,76 @@ export async function openConfig(
 		reader.close();
 		throw error;
 	}
+}
+
+/** The owners of pi's and p4's known files, which an offline check names as what it couldn't check. */
+const KNOWN_OWNERS: Readonly<Record<string, { readonly owner: string; readonly format: ConfigFormat }>> = {
+	"keybindings.json": { owner: "pi.commands", format: "jsonc" },
+	"mcp.json": { owner: "pi.mcp", format: "json" },
+	"models.json": { owner: "pi.providers", format: "jsonc" },
+};
+
+/**
+ * What `p4 config` says with no server running: `pi.json` read and checked whole (its schemas, the device policy's
+ * rules), and every other config file found (`*.json` in the Pi's config folder, in the device policy's folder, and
+ * each `<stem>.d/`'s file) read for its sources, chains, ownership and whether it parses, never a key or a value: no
+ * display is known for it, and what only its owner checks is said not checked. `skip` names files in the config
+ * folder that are no config (p4's own, where `--dir` puts the config and the data in one folder).
+ */
+export async function offlineReports(
+	places: ConfigPlaces,
+	skip: ReadonlySet<string>,
+	context: Context,
+	io: ConfigIo = NODE_IO,
+	env: NodeJS.ProcessEnv = process.env,
+): Promise<readonly ConfigFileReport[]> {
+	const reader = new ConfigReader(places, io, env);
+	try {
+		await reader.boot(context);
+		const names = await configNames(places, skip, io);
+		const unchecked = new Map<string, string>();
+		for (const name of names) {
+			if (name === PiConfigFile.name) continue;
+			const known = KNOWN_OWNERS[name];
+			const owner = known?.owner ?? "its plugin";
+			unchecked.set(name, `not checked offline: ${name}'s entries (${owner}): start the Pi`);
+			reader.readAlso(
+				declaredFile({
+					name,
+					format: known?.format ?? "jsonc",
+					schema: unknown(),
+					adminSchema: unknown(),
+					display: {},
+					reporters: [],
+				}),
+			);
+		}
+		await reader.reconcile(context);
+		const reports = await reader.reports(context);
+		return reports.map((report) => {
+			const text = unchecked.get(report.name);
+			return text === undefined ? report : { ...report, unchecked: text };
+		});
+	} finally {
+		reader.close();
+	}
+}
+
+/** The names of the config files at `places`: `*.json` in the Pi's folder and the device policy's, and drop-in folders' stems. */
+async function configNames(places: ConfigPlaces, skip: ReadonlySet<string>, io: ConfigIo): Promise<readonly string[]> {
+	const listed = (folder: string) => io.readdir(folder).catch(() => [] as string[]);
+	const names = new Set<string>([PiConfigFile.name]);
+	for (const name of await listed(places.configDir)) {
+		if (name.endsWith(".json") && !name.startsWith(".") && !skip.has(name)) names.add(name);
+	}
+	if (places.admin.kind === "system" && places.admin.folder !== undefined) {
+		for (const name of await listed(places.admin.folder)) {
+			if (name.startsWith(".")) continue;
+			if (name.endsWith(".json")) names.add(name);
+			else if (name.endsWith(".d")) names.add(`${name.slice(0, -".d".length)}.json`);
+		}
+	}
+	return [...names].sort();
 }
 
 /** One server's config files: read, watched, reconciled, reported. */
@@ -193,6 +265,11 @@ export class ConfigReader implements ServerConfig {
 	listening(port: number): void {
 		this.#running = port;
 		this.#reportPiConfig(this.#base);
+	}
+
+	/** Reads `token`'s file too, held by the base (an offline check's files that no plugin declares there). */
+	readAlso(token: ConfigFileToken): void {
+		this.#winners.set(token.name, { plugin: "base", token, publisher: this.#publisher(token) });
 	}
 
 	/** Follows `ConfigFiles`: the declarations now, and each composition after (in a microtask: an observer only records). */

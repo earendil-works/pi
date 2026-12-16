@@ -1,14 +1,14 @@
 // The first-login ask (`FirstLogin`, target §20, §21): shown when no model provider reaches a new session's agents. It
 // reads `SessionModels`' list only, never a provider's models, which a picker's hooks follow. The one ask for every
 // built-in drawing it (the coding app's start, a project's view, Home). For one who may make a model provider there a
-// notice with Sign in, which opens the add sheet over the kinds implementing `ModelProviderV4`; for anyone else a line
+// notice with Sign in, which opens the add sheet over the kinds implementing `ModelProviderV5`; for anyone else a line
 // that the owner signs in. It goes once a provider reaches them, except where the drawer keeps it (`keep`: Home): there
 // it is one compact area, "Models", then once a provider reaches them each provider a row with Disconnect (deleting
 // it, as Settings' Delete does, behind the same question), and Sign in to add more.
 
 import { Button, EmptyState, Heading, Separator, Stack, Text } from "@earendil-works/elanor-react";
 import { ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ModelProviderV4, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV5, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
 	ConfirmSheet,
@@ -76,7 +76,7 @@ function FirstLoginAt({ workspace, keep }: FirstLoginProps) {
 	// The provider's add sheet stays while it is open, also once a provider coming reaches them meanwhile.
 	const sheet = adding ? (
 		<AddThing
-			kind={ModelProviderV4}
+			kind={ModelProviderV5}
 			onAdded={() => setAdding(false)}
 			onClose={() => setAdding(false)}
 			workspace={workspace}
@@ -84,7 +84,7 @@ function FirstLoginAt({ workspace, keep }: FirstLoginProps) {
 	) : null;
 	const failed = [list, named, held, view].find((hold) => hold.kind === "failed");
 	if (owns && failed !== undefined) return <ErrorLine text={failed.error} />;
-	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV4.name) === true;
+	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
 	if (reached) {
 		if (keep !== true || !maker) return sheet;
 	} else {

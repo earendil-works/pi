@@ -27,8 +27,8 @@ describe("a holder of ModelProviderV3", () => {
 		const workspace = s.pi;
 		await s.host.root(
 			async (ctx) => {
-				// The kind's version 6 implements version 3: its reference has version 3's members.
-				const older = Anthropic.info.versions.at(-3)!;
+				// The kind's version implementing version 3: its reference has version 3's members.
+				const older = Anthropic.info.versions.find(({ implements: face }) => face?.version === 3)!;
 				assert.equal(older.implements?.version, 3);
 				const old = (await ctx.get(
 					older.contract,

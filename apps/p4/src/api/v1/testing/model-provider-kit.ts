@@ -1,4 +1,4 @@
-// The contract test kit of a model provider kind (`ModelProviderV3`): what every implementation keeps, as cases a
+// The contract test kit of a model provider kind (`ModelProviderV5`): what every implementation keeps, as cases a
 // plugin's test runs against a provider of its kind that a person made and signed in.
 
 import assert from "node:assert/strict";
@@ -13,7 +13,12 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
-import { DEFAULT_PROMPT_CACHE, type ModelProviderV4, type ProviderId } from "@earendil-works/p4/v1/providers";
+import {
+	DEFAULT_PROMPT_CACHE,
+	type ModelId,
+	type ModelProviderV5,
+	type ProviderId,
+} from "@earendil-works/p4/v1/providers";
 import { ModelRows } from "@earendil-works/p4/v1/server/providers";
 import { within } from "./waits.ts";
 
@@ -23,7 +28,7 @@ type Person = Extract<P4Principal, { kind: "person" }>;
 /** A provider under test: the host it lives on, where, its kind's contract, and who holds it. */
 export type ModelProviderUnderTest = {
 	readonly host: Pick<Host<P4Principal>, "root">;
-	/** Its kind, implementing `ModelProviderV4`: the cases hold the provider through its contract. */
+	/** Its kind, implementing `ModelProviderV5`: the cases hold the provider through its contract. */
 	readonly Kind: { readonly contract: Contract };
 	readonly workspace: WorkspaceId;
 	readonly provider: ProviderId;
@@ -35,9 +40,14 @@ export type ModelProviderUnderTest = {
 	readonly outsider: Person;
 	/** A session's agents there (Use). */
 	readonly agent: Extract<P4Principal, { kind: "worker" }>;
+	/**
+	 * What a request of a provider whose auth is per model names (`ModelProviderV5`): a model it offers and the revision
+	 * of its definition now. Given for a configured provider; none for one that answers `authorize({})`.
+	 */
+	readonly request?: { readonly model: ModelId; readonly revision: string };
 };
 
-/** Defines the cases of `ModelProviderV4`'s contract for what `setup` makes, fresh for each case, under `name`. */
+/** Defines the cases of `ModelProviderV5`'s contract for what `setup` makes, fresh for each case, under `name`. */
 export function modelProviderCases(name: string, setup: (t: TestContext) => Promise<ModelProviderUnderTest>): void {
 	describe(`${name}: ModelProviderV2's contract`, () => {
 		it("shows everyone let in its info (its pi-ai provider, signed in, its models listed) and every model once, by name", async (t) => {
@@ -61,7 +71,7 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 
 		it("gives the agents one request's auth (Use), and a person none", async (t) => {
 			const under = await setup(t);
-			const answer = await holding(under, under.agent, async (ref) => ref.authorize!({}, context));
+			const answer = await holding(under, under.agent, async (ref) => ref.authorize!(under.request ?? {}, context));
 			const { apiKey, headers, baseUrl } = answer.auth;
 			assert.ok(
 				apiKey !== undefined || headers !== undefined || baseUrl !== undefined || answer.env !== undefined,
@@ -146,20 +156,35 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 			assert.deepEqual(read, { retention: "long", warm: false });
 		});
 	});
+
+	describe(`${name}: ModelProviderV5's contract`, () => {
+		it("answers a request bound to its model's definition; a configured one refuses none and another revision", async (t) => {
+			const under = await setup(t);
+			const { request } = under;
+			// A provider whose auth isn't per model answers a version 4 holder's `{}` (the V2 case above asks it so).
+			if (request === undefined) return;
+			await holding(under, under.agent, async (ref) => {
+				await assert.rejects(ref.authorize!({}, context), { code: "pi.providers.needs-model" });
+				const old = { model: request.model, revision: `${request.revision}-old` };
+				await assert.rejects(ref.authorize!(old, context), { code: "pi.providers.stale" });
+				assert.ok((await ref.authorize!(request, context)).auth !== undefined);
+			});
+		});
+	});
 }
 
 /** Runs `fn` with `under`'s provider held by `principal`, through its kind's contract. */
 function holding<T>(
 	under: ModelProviderUnderTest,
 	principal: P4Principal,
-	fn: (ref: InterfaceRef<typeof ModelProviderV4>) => Promise<T>,
+	fn: (ref: InterfaceRef<typeof ModelProviderV5>) => Promise<T>,
 ): Promise<T> {
 	const { host, Kind, workspace, provider } = under;
 	return host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Kind.contract, { workspace, thing: provider }, { readyTimeout: 2000 });
-			// A kind implementing ModelProviderV4 serves its members (its `implements`, checked at its registration).
-			return fn(ref as unknown as InterfaceRef<typeof ModelProviderV4>);
+			// A kind implementing ModelProviderV5 serves its members (its `implements`, checked at its registration).
+			return fn(ref as unknown as InterfaceRef<typeof ModelProviderV5>);
 		},
 		context,
 		{ principal },

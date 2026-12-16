@@ -25,6 +25,8 @@ export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from
 export { type PageWorld, type PageWorldAs, pageWorld, type StoreWrites } from "./testing/page-world.ts";
 export { Place } from "./testing/places/contract.ts";
 export { builtInPlugin, type PluginFacetOptions, pluginFacet } from "./testing/plugin-facet.ts";
+// A config reader for a test's own runtime that reads no config file (a test host's runtime carries one).
+export { standInConfig } from "./testing/test-config.ts";
 export {
 	type TestHarness,
 	type TestHarnessOptions,

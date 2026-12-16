@@ -3,6 +3,7 @@
 // files' bytes come from the shared reader (`plugin-files.ts`), bounded there; this module judges their text.
 
 import { MANIFEST_BOUNDS, type PluginManifest, type PluginName, type PluginOrigin } from "@earendil-works/p4/v1";
+import { arr, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-schema";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 
 /** A manifest's text as read: its manifest with warnings, or why it is refused and the name it says, if any. */
@@ -357,3 +358,39 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"visibility_off",
 	"warning",
 ]);
+
+/** A plugin name as `pluginNameProblem` takes one: dot-separated kebab-case parts, not `pi`, nothing under `mcp`. */
+const NAME_PATTERN = "^(?!pi$)(?!mcp(\\.|$))[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$";
+
+/** A required text of at most `max` characters with something besides white space in it. */
+function textField(max: number, description: string): Schema<string> {
+	return str({ minLength: 1, maxLength: max, pattern: "\\S", description });
+}
+
+/**
+ * `plugin.json` as written, before defaults: what the reader reads with no warning, for the published
+ * `p4-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. Two rules
+ * it can't say: `version` is required outside Pi's shipped plugins (the schema doesn't know where the file sits), and
+ * the bounds count code points where the reader counts UTF-16 units (a text of characters outside the Basic
+ * Multilingual Plane may pass here and be refused).
+ */
+export const PluginManifestFile = obj({
+	name: str({
+		maxLength: MANIFEST_BOUNDS.name,
+		pattern: NAME_PATTERN,
+		description: "The plugin's name: its identity, which every name it makes starts with (acme.polls).",
+	}),
+	version: opt(
+		textField(MANIFEST_BOUNDS.version, "Required outside Pi's shipped plugins; a shipped plugin's version is p4's."),
+	),
+	title: textField(MANIFEST_BOUNDS.title, "The plugin's title, as the Plugins page shows it."),
+	description: textField(MANIFEST_BOUNDS.description, "One or two sentences: the plugin's summary."),
+	icon: opt(oneOf([...PLUGIN_ICONS].sort(), { description: "A Material name of p4's icon set." })),
+	requires: opt(
+		arr(str({ maxLength: MANIFEST_BOUNDS.name, pattern: NAME_PATTERN }), {
+			uniqueItems: true,
+			description: "The plugins it can't work without.",
+		}),
+	),
+	default: opt(oneOf(["on", "off"], { description: "Whether it is on until switched (on unless said)." })),
+});

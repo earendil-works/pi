@@ -370,7 +370,7 @@ describe("readSelectionStore after a crash and a restore", () => {
 const WRITER = fileURLToPath(new URL("./selection-store-writer.ts", import.meta.url));
 
 /** The base's facet's part that serves the store. */
-const storeFacet = defineFacet((host) => servePluginStateStore(host));
+const storeFacet = defineFacet((host) => servePluginStateStore(host, { current: () => true }));
 
 /** Writes, through the base's facet, two switches, and a source and its record through the store's tables. */
 async function written(file: string): Promise<void> {

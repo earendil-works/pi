@@ -145,11 +145,11 @@ export function modelHeaders(config: StoredConfig, model: string): Record<string
 /** Each loaded provider's APIs (`apisOf`). */
 const APIS = new WeakMap<Provider, ReadonlySet<Api>>();
 
-/** The APIs pi-ai's provider `pi` streams (its models'), made once per loaded provider. */
+/** The chat APIs pi-ai's provider `pi` streams (those it says, and its models'), made once per loaded provider. */
 export function apisOf(pi: Provider): ReadonlySet<Api> {
 	let apis = APIS.get(pi);
 	if (apis === undefined) {
-		apis = new Set(pi.getModels().map((model) => model.api));
+		apis = new Set([...(pi.chatApis ?? []), ...pi.getModels().map((model) => model.api)]);
 		APIS.set(pi, apis);
 	}
 	return apis;

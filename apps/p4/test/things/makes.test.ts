@@ -22,9 +22,11 @@ import {
 	type TableItem,
 	viewer,
 } from "@earendil-works/p4/v1";
+import type { KindFacts } from "../../src/things/kind-facts.ts";
 import { catalogOf, makesOf, mayMakeKind, sameCatalog, sameMakes } from "../../src/things/makes.ts";
 import type { WorkspaceKindInfo } from "../../src/things/workspace.ts";
 import { Board, Defaults, Login, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
+import { OPEN_POLICY, withFacts } from "./policies.ts";
 
 const testNames = plugin("test");
 
@@ -65,8 +67,8 @@ const Preset = testNames.thing("preset", {
 const item = <T>(value: T, plugin = "test"): TableItem<T> => ({ plugin, value });
 
 /** The kinds' table: the board, the login (people), the tools (no make), the note, the machine, the defaults. */
-const KINDS = new Map<KindName, TableItem<KindInfo>>(
-	[Board, Login, Tools, Note, Ssh, Defaults].map((kind) => [kind.name, item(kind.info)] as const),
+const KINDS = new Map<KindName, TableItem<KindInfo & { readonly policy: KindFacts }>>(
+	[Board, Login, Tools, Note, Ssh, Defaults].map((kind) => [kind.name, item(withFacts(kind.info))] as const),
 );
 
 /** The registered workspace kinds: Pi, the space, the leaf, the session, and more when asked. */
@@ -74,7 +76,7 @@ function workspaceKinds(...more: { readonly name: KindName; readonly info: Works
 	return new Map([Pi, Space, TestLeaf, TestSession, ...more].map((kind) => [kind.name, item(kind.info)] as const));
 }
 
-const CATALOG = catalogOf(KINDS, workspaceKinds());
+const CATALOG = catalogOf(KINDS, workspaceKinds(), OPEN_POLICY);
 
 /** What a caller of `audience` with `role` may make in a workspace of kind `here` (no override thing living there). */
 const makes = (role: Role, audience: "people" | "agents", here: KindName = Space.name, lives: KindName[] = []) =>
@@ -120,7 +122,11 @@ describe("what a caller may make", () => {
 	});
 
 	it("offers a kind that only shapes workspaces made below only where workspaces are held", () => {
-		const withPreset = catalogOf(new Map([...KINDS, [Preset.name, item(Preset.info)]]), workspaceKinds());
+		const withPreset = catalogOf(
+			new Map([...KINDS, [Preset.name, item(withFacts(Preset.info))]]),
+			workspaceKinds(),
+			OPEN_POLICY,
+		);
 		const offered = (here: KindName, audience: "people" | "agents" = "people", role: Role = editor) =>
 			makesOf(withPreset, here, role, audience, () => false).includes(Preset.name);
 		assert.equal(offered(Space.name), true);
@@ -137,7 +143,7 @@ describe("what a caller may make", () => {
 	});
 
 	it("offers a workspace kind registered later once the catalog has it", () => {
-		const withArea = catalogOf(KINDS, workspaceKinds(TestArea));
+		const withArea = catalogOf(KINDS, workspaceKinds(TestArea), OPEN_POLICY);
 		assert.ok(makesOf(withArea, Space.name, editor, "people", () => false).includes(TestArea.name));
 		assert.ok(!makes(editor, "people").includes(TestArea.name));
 	});
@@ -155,7 +161,11 @@ describe("mayMakeKind", () => {
 		assert.equal(mayMakeKind(kind(Space.name), editor, "people", false), false);
 		assert.equal(mayMakeKind(kind(Tools.name), admin, "people", true), false);
 		assert.equal(mayMakeKind(kind(Board.name), "none", "people", true), false);
-		const preset = catalogOf(new Map([[Preset.name, item(Preset.info)]]), workspaceKinds()).kind(Preset.name)!;
+		const preset = catalogOf(
+			new Map([[Preset.name, item(withFacts(Preset.info))]]),
+			workspaceKinds(),
+			OPEN_POLICY,
+		).kind(Preset.name)!;
 		assert.equal(mayMakeKind(preset, editor, "people", true), true);
 		assert.equal(mayMakeKind(preset, admin, "people", false), false);
 	});
@@ -168,19 +178,19 @@ describe("mayMake and comparisons", () => {
 	});
 
 	it("compares catalogs field by field and offers by value", () => {
-		assert.equal(sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds())), true);
-		assert.equal(sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds(TestArea))), false);
+		assert.equal(sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds(), OPEN_POLICY)), true);
+		assert.equal(sameCatalog(CATALOG, catalogOf(KINDS, workspaceKinds(TestArea), OPEN_POLICY)), false);
 		const fewer = new Map(KINDS);
 		fewer.delete(Note.name);
-		assert.equal(sameCatalog(CATALOG, catalogOf(fewer, workspaceKinds())), false);
+		assert.equal(sameCatalog(CATALOG, catalogOf(fewer, workspaceKinds(), OPEN_POLICY)), false);
 		// A kind changed only in `appliesOnlyBelow` (a reload of its plugin): another catalog.
 		const below = new Map(KINDS);
-		below.set(Defaults.name, item({ ...Defaults.info, appliesOnlyBelow: true }));
-		assert.equal(sameCatalog(CATALOG, catalogOf(below, workspaceKinds())), false);
+		below.set(Defaults.name, item(withFacts({ ...Defaults.info, appliesOnlyBelow: true })));
+		assert.equal(sameCatalog(CATALOG, catalogOf(below, workspaceKinds(), OPEN_POLICY)), false);
 		// A kind changed only in `override` (one per place, then not): another catalog.
 		const additive = new Map(KINDS);
-		additive.set(Defaults.name, item({ ...Defaults.info, override: false }));
-		assert.equal(sameCatalog(CATALOG, catalogOf(additive, workspaceKinds())), false);
+		additive.set(Defaults.name, item(withFacts({ ...Defaults.info, override: false })));
+		assert.equal(sameCatalog(CATALOG, catalogOf(additive, workspaceKinds(), OPEN_POLICY)), false);
 		assert.equal(sameMakes([Board.name], [Board.name]), true);
 		assert.equal(sameMakes([Board.name], [Login.name]), false);
 		assert.equal(sameMakes([], [Board.name]), false);

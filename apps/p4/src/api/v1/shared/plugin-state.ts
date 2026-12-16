@@ -1,8 +1,10 @@
 // The base's plugin state as data (target §21), which the control plugin shows to the owner.
 // The base keeps it (`ServerRuntime.plugins`); server code only reads it.
 
-import { arr, type Brand, bool, int, lit, nul, obj, oneOf, type Static, str, union } from "@earendil-works/chord";
+import { arr, type Brand, bool, int, lit, nul, obj, oneOf, opt, type Static, str, union } from "@earendil-works/chord";
+import { ConfigSource } from "./config-layer.ts";
 import { EpochMs, PluginName, PluginPath, SessionId } from "./ids.ts";
+import { PluginManifest, PluginOrigin } from "./plugin-manifest.ts";
 
 /**
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
@@ -91,8 +93,90 @@ export const HostFailures = obj({ host: RunningHost, failed: arr(FailedPlugin) }
 /** A host that runs, with its failures (see `HostFailures`). */
 export type HostFailures = Static<typeof HostFailures>;
 
-/** A plugin the last discovery found: its name, the real path of its root, its facet kinds (sorted). */
-export const PluginRow = obj({ plugin: PluginPath, root: str(), facets: arr(str()) });
+/**
+ * Why a plugin is required: the base needs it, the machine's admin requires it (by name, or every plugin of an admin
+ * source), or a required plugin requires it (`parent`, on the way from the required `seed`).
+ */
+export const RequiredWhy = union([
+	obj({ kind: lit("base") }),
+	obj({ kind: lit("admin"), origin: ConfigSource }),
+	obj({ kind: lit("admin_source"), source: str(), origin: ConfigSource }),
+	obj({ kind: lit("required_by"), parent: PluginName, seed: PluginName }),
+]);
+
+/** Why a plugin is required (see `RequiredWhy`). */
+export type RequiredWhy = Static<typeof RequiredWhy>;
+
+/**
+ * What decides a plugin's on or off when it isn't required: a config file, the admin's deny, or the base (no switch:
+ * Backup, which the stores' outboxes need, with why).
+ */
+export const SwitchLock = union([
+	obj({ kind: lit("file"), origin: ConfigSource }),
+	obj({ kind: lit("denied"), origin: ConfigSource }),
+	obj({ kind: lit("base"), reason: str() }),
+]);
+
+/** What decides a plugin's on or off (see `SwitchLock`). */
+export type SwitchLock = Static<typeof SwitchLock>;
+
+/**
+ * A plugin's switch: required (no switch, and why), free (on or off, by the app's switch or the manifest's default), or
+ * locked (by `SwitchLock`). A row with nothing to switch (refused, shadowed) holds `null`, not a switch.
+ */
+export const PluginSwitch = union([
+	obj({ kind: lit("required"), why: RequiredWhy }),
+	obj({ kind: lit("free"), on: bool(), from: oneOf("app", "default") }),
+	obj({ kind: lit("locked"), on: bool(), by: SwitchLock }),
+]);
+
+/** A plugin's switch (see `PluginSwitch`). */
+export type PluginSwitch = Static<typeof PluginSwitch>;
+
+/**
+ * What a shadowed folder is shadowed by: the Pi's own copy of its name as a row (its Chord name and root), or the more
+ * specific copy's discovery problem (its path: a broken repository, nothing to link).
+ */
+export const ShadowedBy = union([
+	obj({ kind: lit("row"), plugin: PluginPath, root: str() }),
+	obj({ kind: lit("problem"), path: str() }),
+]);
+
+/** What a shadowed folder is shadowed by (see `ShadowedBy`). */
+export type ShadowedBy = Static<typeof ShadowedBy>;
+
+/**
+ * The selection's verdict on a folder's files: chosen; shadowed by the Pi's own copy of its name (a copy in the shared
+ * plugin folder: no problem); or refused (why). On and off are the switch's.
+ */
+export const PluginVerdict = union([
+	obj({ kind: lit("chosen") }),
+	obj({ kind: lit("shadowed"), by: ShadowedBy }),
+	obj({ kind: lit("refused"), reason: str() }),
+]);
+
+/** The selection's verdict on a folder (see `PluginVerdict`). */
+export type PluginVerdict = Static<typeof PluginVerdict>;
+
+/**
+ * A plugin folder of the last discovery: its Chord name, its root's and folder's real paths, whether its root is
+ * required (the shipped root, a test's tested root), its facet kinds (sorted), where it comes from, its manifest
+ * (`null`: none could be read whole), the manifest's warnings, which of README and CHANGELOG it has, the selection's
+ * verdict and its switch (`null`: refused or shadowed, nothing to switch).
+ */
+export const PluginRow = obj({
+	plugin: PluginPath,
+	root: str(),
+	rootRequired: bool(),
+	dir: str(),
+	facets: arr(str()),
+	origin: PluginOrigin,
+	manifest: union([nul(), PluginManifest]),
+	warnings: arr(str()),
+	docs: obj({ readme: bool(), changelog: bool() }),
+	verdict: PluginVerdict,
+	switch: union([nul(), PluginSwitch]),
+});
 
 /** A plugin the last discovery found (see `PluginRow`). */
 export type PluginRow = Static<typeof PluginRow>;
@@ -108,6 +192,40 @@ export const PluginMarks = obj({ dirty: arr(PluginPath), install: arr(PluginPath
 
 /** The plugins' marks (see `PluginMarks`). */
 export type PluginMarks = Static<typeof PluginMarks>;
+
+/** A switch asked for: these plugins on or off; `others: "leave"` switches no dependent or requirement with them. */
+export const SwitchRequest = obj({ plugins: arr(str(), { min: 1 }), on: bool(), others: opt(oneOf("ask", "leave")) });
+
+/** A switch asked for (see `SwitchRequest`). */
+export type SwitchRequest = Static<typeof SwitchRequest>;
+
+/** What makes a switch's proposal impossible: a plugin denied, locked, required, or that no plugin is. */
+export const Blocker = union([
+	obj({ kind: lit("denied"), origin: ConfigSource }),
+	obj({ kind: lit("locked"), by: SwitchLock }),
+	obj({ kind: lit("required"), why: RequiredWhy }),
+	obj({ kind: lit("missing") }),
+]);
+
+/** What makes a switch's proposal impossible (see `Blocker`). */
+export type Blocker = Static<typeof Blocker>;
+
+/**
+ * Why a switch was refused (nothing written): a name no plugin has, a named plugin required or locked the other way,
+ * the plugins it needs switched with it (`also`: asking again with them, or with `others: "leave"`, passes), a plugin
+ * that can't follow (`blocked`, with the chain from the named plugin to it), or a name two plugins claim (`identity`).
+ */
+export const SwitchRefusal = union([
+	obj({ kind: lit("unknown"), name: str(), why: str() }),
+	obj({ kind: lit("required"), plugin: PluginName, why: RequiredWhy }),
+	obj({ kind: lit("locked"), plugin: PluginName, by: SwitchLock }),
+	obj({ kind: lit("also"), off: arr(PluginName), on: arr(PluginName) }),
+	obj({ kind: lit("blocked"), plugin: PluginName, through: arr(PluginName), reason: Blocker }),
+	obj({ kind: lit("identity"), plugin: PluginName, words: str() }),
+]);
+
+/** Why a switch was refused (see `SwitchRefusal`). */
+export type SwitchRefusal = Static<typeof SwitchRefusal>;
 
 /** A plugin by its declared name, on or off: a stored switch and a request's entry. */
 export const PluginOnOff = obj({ plugin: PluginName, on: bool() });
@@ -215,3 +333,34 @@ export const Rollout = union([
 
 /** How a batch of source changes rolled out (see `Rollout`). */
 export type Rollout = Static<typeof Rollout>;
+
+/** One plugin source's outcome in a change's answer: the source and what the change did to it. */
+export const SourceOutcomeEntry = obj({ source: PluginSourceKey, outcome: SourceOutcome });
+
+/** One plugin source's outcome in a change's answer (see `SourceOutcomeEntry`). */
+export type SourceOutcomeEntry = Static<typeof SourceOutcomeEntry>;
+
+/**
+ * A change of what runs, answered once it settled: delivered (written, and everything it owed rolled out; `record`
+ * null when nothing was owed), or owed (written, not rolled out everywhere: the rollout's record when one ran, and why:
+ * a rejected discovery or build, a stopped rollout, a failed host). `switched` is the switches it wrote (none for a
+ * source change); `sources` each source's outcome as its publication answered it (none for a switch).
+ */
+export const ChangeAnswer = union([
+	obj({
+		kind: lit("delivered"),
+		switched: arr(PluginOnOff),
+		sources: arr(SourceOutcomeEntry),
+		record: union([nul(), ApplyRecord]),
+	}),
+	obj({
+		kind: lit("owed"),
+		switched: arr(PluginOnOff),
+		sources: arr(SourceOutcomeEntry),
+		record: union([nul(), ApplyRecord]),
+		why: str(),
+	}),
+]);
+
+/** A change of what runs, answered (see `ChangeAnswer`). */
+export type ChangeAnswer = Static<typeof ChangeAnswer>;

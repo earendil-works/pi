@@ -1,8 +1,16 @@
 // The control plugin's answers: to `apply` (`ApplyAnswer`, `/v1/server`), the apply's record and its lines, a record's
-// one text (what `p4 apply` prints and the agents' apply tool's text); and the agents' restart tool's text.
+// one text (what `p4 apply` prints and the agents' apply tool's text); to `config` and `config-check` (the report, or
+// a failure's own words: no error's text crosses the socket); and the agents' restart tool's text.
 
-import type { AppliedHost, ApplyRecord, Static } from "@earendil-works/p4/v1";
-import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import {
+	type AppliedHost,
+	type ApplyRecord,
+	type Context,
+	type JsonValue,
+	reportError,
+	type Static,
+} from "@earendil-works/p4/v1";
+import type { ApplyAnswer, ConfigCheck } from "@earendil-works/p4/v1/server";
 import type { FailedStart } from "./agent-contract.ts";
 
 /** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
@@ -60,4 +68,19 @@ export function restartedText(failed: readonly Static<typeof FailedStart>[], log
 		`The server restarted, but ${starts} died before it served (${exits}) and its supervisor started it again; ` +
 		`the server's log says why: ${log}. Your run goes on.`
 	);
+}
+
+/**
+ * The answer of `config` or `config-check`: the report `report` gives (as JSON), or, when it fails, a failure's own
+ * words; the error itself only to the log (an error's text may quote a file).
+ */
+export async function configAnswer(report: () => Promise<ConfigCheck>, context: Context): Promise<JsonValue> {
+	try {
+		const { files, checked } = await report();
+		// A report is JSON by its schema (`ConfigFileReport`); its optional fields' `undefined` is TypeScript's alone.
+		return { files: [...files], checked } as JsonValue;
+	} catch (error) {
+		reportError("control: the config report failed", error, context);
+		return { kind: "failed", text: "config: the report failed; see the log" };
+	}
 }

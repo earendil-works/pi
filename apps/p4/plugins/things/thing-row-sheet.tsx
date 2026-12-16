@@ -1,7 +1,7 @@
 // A thing row's sheet on a place's Settings face (target §20): the row's ⋯ opens it, its tap the thing's Settings face.
 // The ⋯ shows only where the sheet holds an action for the reader (`row-actions.ts`, the rule its rows are drawn by).
 
-import type { KindName, ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ConfigLayer, KeptFrom, KindName, ManagedRow, MessageData, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -75,9 +75,11 @@ export function ThingRowSheet({
 	const note = here
 		? row.fixed
 			? fixedLine?.line
-			: move === undefined
-				? undefined
-				: t("deleteNote")
+			: row.kept !== null
+				? text(keptLine(row.kept))
+				: move === undefined
+					? undefined
+					: t("deleteNote")
 		: hide === undefined
 			? undefined
 			: overrides
@@ -227,6 +229,21 @@ export function useFixedLine(workspace: WorkspaceId): { readonly kind: KindName;
 	const line = pages.get(info.kind)?.value.fixedLine;
 	return { kind: info.kind, line: line === undefined ? t("fixedLine") : text(line) };
 }
+
+/**
+ * Why a kept thing has no Move or Delete (target §8, "Kept things"): where it is set, by the layer of its file's entry,
+ * and to edit the file. The row sheet's note and the thing's Settings face both say it so.
+ */
+export function keptLine(kept: KeptFrom): MessageData {
+	return page.message(KEPT_LINE[kept.layer], kept.file);
+}
+
+/** A kept thing's line, by its layer. */
+const KEPT_LINE = {
+	admin: "keptAdmin",
+	organization: "keptOrganization",
+	pi: "keptPi",
+} as const satisfies Readonly<Record<ConfigLayer, string>>;
 
 /** A hold reading no member. */
 const NO_READ = [] as const;

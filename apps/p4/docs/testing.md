@@ -44,7 +44,9 @@ file except for slow cases and grouped stand-ins. What it does:
   file skips them (`--test-skip-pattern`). Both jobs run the file's hooks; the timings record their sum. With
   `--name` or `--serial` there's no separate slow job (`--record` refuses `--name`).
 - **Heavy files** (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of p4 or apply with
-  builds) run at most a few at once.
+  builds) run at most a few at once. `test/command.test.ts` also limits the command cases in each job to half the
+  available CPUs (at least two cases): each starts its own processes, and too many simultaneous server builds run past
+  the command's start limit.
 - **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
   are asked for; without, they run with the rest and their browser cases skip.
 - **Only what a change needs** (`--changed`, the landing gates; `scripts/test-changes.ts`): every non-browser file and
@@ -75,7 +77,8 @@ file except for slow cases and grouped stand-ins. What it does:
   ancestor folder of a file it bundles in full, once per build: a test server building a copy of the plugins under it
   took a second or more per plugin, against 30 to 100 ms elsewhere (the vanilla files: 18 minutes and 20,500 CPU-s
   before, 4.4 minutes and 3,900 CPU-s after). So run test files through the runner (`npm test -- <files>`), not
-  `node --test <file>`.
+  `node --test <file>`. The mutation runner (`test/mutate.ts`, rule 12) uses the same helper (`scripts/test-temp.ts`):
+  its copy of p4 and the tests it launches use one temporary folder per run, removed at exit.
 - **Node's compile cache** for the test processes (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
   A session worker uses its Pi's own `cacheDir/node`. `warmWorkers` ("Fast tests") links just `node` to a compile
@@ -132,8 +135,8 @@ in [base.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/base.md
 | the things layer | `world(ctx, facets)` (`test/things/world.ts`) | the things store and the World, with the test kinds (`test/things/kinds.ts`) | built-in |
 | a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart`, `close` | `/v1/testing` |
 | the harness runtime | `harnessWorld(ctx)` (`test/harness-world.ts`; the harness plugin's own tests: `plugins/harness/test/world.ts`, on its module) | a worker host with stand-in `HeldThing`s and settings the test sets, on a sessions server (`test/sessions-server.ts`) | built-in plugins' tests (harness, sessions, environments, tools, prompt) |
-| end to end | `testServer({ plugins, admin? }, ctx)` (`admin: { folder }`: a device policy folder of the test's own, trusted as the test's user's; none by default, the machine's `/etc/pi` never read); for a kind, `kindE2E(edited, ctx, plugins?, options?)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) a folder in its own temporary root, so a session it makes never works in the real home | `/v1/testing`; `kindE2E` built-in |
-| a kind implementing an interface | its contract's case set from `/v1/testing`, called with a setup: `machineConnectorCases(name, setup)` (a machine kind's connector, `MachineV1`), `modelProviderCases` (`ModelProviderV4`), `vaultBackendCases` (a vault's key custody, `VaultV1`) | the cases every implementation must pass, as `describe`/`it` | `/v1/testing`; models `plugins/environments/test/machine-kit.test.ts`, `plugins/providers/test/model-provider-kit.test.ts`, `plugins/secrets/test/vault-kit.test.ts` |
+| end to end | `testServer({ plugins, admin?, sharedRoot? }, ctx)` (`admin: { folder }`: a device policy folder of the test's own, trusted as the test's user's; none by default, the machine's `/etc/pi` never read; `sharedRoot`: a shared plugin root of the test's own, in one stack after the Pi's own `userRoot` as `p4 server` lays out the two owner roots, so a name both hold loads from the Pi's own: `plugins/docs/test/server.test.ts`); for a kind, `kindE2E(edited, ctx, plugins?, options?)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) a folder in its own temporary root, so a session it makes never works in the real home | `/v1/testing`; `kindE2E` built-in |
+| a kind implementing an interface | its contract's case set from `/v1/testing`, called with a setup: `machineConnectorCases(name, setup)` (a machine kind's connector, `MachineV1`), `modelProviderCases` (`ModelProviderV5`; `request` for a provider whose auth is per model), `vaultBackendCases` (a vault's key custody, `VaultV1`) | the cases every implementation must pass, as `describe`/`it` | `/v1/testing`; models `plugins/environments/test/machine-kit.test.ts`, `plugins/providers/test/model-provider-kit.test.ts`, `plugins/secrets/test/vault-kit.test.ts` |
 | the page, stand-ins | `pageStandIns({ tree, people, groups, selections, serve, kinds, workspaceKinds, builtIns, facets, components, address, viewport, sizes }, ctx)` (`*.test.tsx`) | the plugin's own components and every `/v1/web` hook in jsdom, on a real page host linked in memory to a stand-in server the test seeds and changes live: milliseconds a case ("The page, stand-ins" below) | `/v1/testing/page` |
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 

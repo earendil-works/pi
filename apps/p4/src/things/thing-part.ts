@@ -26,7 +26,8 @@ export type ThingPartProps = {
 };
 
 /**
- * Thing `thing`'s part `part`, as its kind's plugin draws it, held as the person (its Settings part told `readOnly`):
+ * Thing `thing`'s part `part`, as its kind's plugin draws it, held as the person (its Settings part told `readOnly`, and
+ * who keeps the thing from which config file, `kept`, from its located row):
  * nothing while it loads, for a thing not let in (a bare row) or not available here, and for a part the kind doesn't
  * have.
  */
@@ -46,6 +47,7 @@ export function ThingPart({ workspace, thing, part, readOnly }: ThingPartProps):
 					workspace,
 					thing,
 					readOnly: readOnly === true,
+					kept: row.kept,
 				});
 	}
 	const view = entry?.views.find((candidate) => candidate.id === part);

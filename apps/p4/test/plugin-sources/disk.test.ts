@@ -1,6 +1,7 @@
 // Plugin sources on disk (`src/plugin-sources/disk.ts`): a link published in one rename, only reserved links removed
-// and never their targets, the root converged to the wanted links, copies' records checked at their boundary, and the
-// sweep deleting only owned copies no link points at.
+// and never their targets, never anything that is no link; the root converged to the wanted links, copies' records
+// checked at their boundary (a copy holds a record's artifact only whole and exactly), and the sweep deleting only owned
+// copies no link points at, and nothing without the whole inventory.
 
 import assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -12,8 +13,10 @@ import {
 	COPY_MARK,
 	type CopyRecord,
 	convergeLinks,
+	copyHolds,
 	copyPackage,
 	copyState,
+	LinkOccupied,
 	linkTarget,
 	publishLink,
 	removeLink,
@@ -81,6 +84,14 @@ describe("links", () => {
 		assert.equal(await readFile(join(folder, "keep.txt"), "utf8"), "mine");
 		await assert.rejects(removeLink(root, "notes"), /no source link's name/);
 	});
+
+	it("never replaces or removes something at a link's name that is no link", async () => {
+		const { root, copies } = await place();
+		await writeFile(join(root, POLLS), "not p4's");
+		await assert.rejects(publishLink(root, POLLS, await copy(copies, "one")), LinkOccupied);
+		await removeLink(root, POLLS);
+		assert.equal(await readFile(join(root, POLLS), "utf8"), "not p4's");
+	});
 });
 
 describe("convergeLinks", () => {
@@ -93,7 +104,7 @@ describe("convergeLinks", () => {
 		await symlink(one, join(root, old));
 		await symlink(one, join(root, `.${SUITE}.123.tmp`));
 		await mkdir(join(root, "notes"));
-		const changed = await convergeLinks(
+		const { changed, occupied } = await convergeLinks(
 			root,
 			new Map([
 				[POLLS, two],
@@ -102,6 +113,7 @@ describe("convergeLinks", () => {
 			BACKGROUND_CONTEXT,
 		);
 		assert.deepEqual([...changed].sort(), [old, POLLS, SUITE].sort());
+		assert.deepEqual(occupied, []);
 		assert.deepEqual((await readdir(root)).sort(), ["notes", POLLS, SUITE].sort());
 		assert.equal(await readlink(join(root, POLLS)), two);
 		assert.equal(await linkTarget(root, SUITE), one);
@@ -115,8 +127,16 @@ describe("convergeLinks", () => {
 				]),
 				BACKGROUND_CONTEXT,
 			),
-			[],
+			{ changed: [], occupied: [] },
 		);
+	});
+
+	it("leaves something at a wanted link's name that is no link, answered as occupied", async () => {
+		const { root, copies } = await place();
+		await mkdir(join(root, POLLS));
+		const converged = await convergeLinks(root, new Map([[POLLS, await copy(copies, "one")]]), BACKGROUND_CONTEXT);
+		assert.deepEqual(converged, { changed: [], occupied: [POLLS] });
+		assert.equal((await lstat(join(root, POLLS))).isDirectory(), true);
 	});
 });
 
@@ -134,6 +154,25 @@ describe("copies", () => {
 		assert.deepEqual(await copyState(copies, "bad"), { kind: "incomplete" });
 	});
 
+	it("a copy whose repository is gone is incomplete, its record whole or not", async () => {
+		const { copies } = await place();
+		await rm(await copy(copies, "gone"), { recursive: true });
+		assert.deepEqual(await copyState(copies, "gone"), { kind: "incomplete" });
+	});
+
+	it("a copy holds a record's artifact only as its source's exact artifact, its dependencies installed", async () => {
+		const { copies } = await place();
+		await copy(copies, "bare");
+		await copy(copies, "ready");
+		await writeCopyRecord(copies, "ready", { ...RECORD, deps: "installed" });
+		const { source, artifact } = RECORD;
+		assert.equal(await copyHolds(copies, "bare", source, artifact), false, "dependencies not installed");
+		assert.equal(await copyHolds(copies, "ready", source, artifact), true);
+		assert.equal(await copyHolds(copies, "ready", "npm:@acme/other" as PluginSourceKey, artifact), false);
+		const other = { kind: "npm", name: "@acme/polls", version: "1.3.0" } as const;
+		assert.equal(await copyHolds(copies, "ready", source, other), false);
+	});
+
 	it("the sweep deletes owned copies no link points at (interrupted ones too), keeps linked, kept and foreign ones", async () => {
 		const { root, copies } = await place();
 		await publishLink(root, POLLS, await copy(copies, "linked"));
@@ -145,5 +184,18 @@ describe("copies", () => {
 		assert.deepEqual([...swept.removed].sort(), ["cut", "replaced"]);
 		assert.deepEqual(swept.deferred, []);
 		assert.deepEqual((await readdir(copies)).sort(), ["foreign", "linked", "staging"]);
+	});
+});
+
+describe("the sweep's inventory", () => {
+	it("deletes nothing when a folder it must list can't be listed", async () => {
+		const { root, copies, base } = await place();
+		await publishLink(root, POLLS, await copy(copies, "linked"));
+		await copy(copies, "replaced");
+		// A file where the links root should be: listing it fails (ENOTDIR), so which copies are linked is unknown.
+		const unreadable = join(base, "unreadable");
+		await writeFile(unreadable, "");
+		await assert.rejects(sweepCopies(unreadable, copies, new Set(), BACKGROUND_CONTEXT), /ENOTDIR/);
+		assert.deepEqual((await readdir(copies)).sort(), ["linked", "replaced"]);
 	});
 });

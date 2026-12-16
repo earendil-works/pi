@@ -26,6 +26,13 @@ export {
 export type { JsonObject } from "@earendil-works/pi-ai";
 // Durable's and pi-ai's roots whole, tied to the versions p4 pins.
 export * from "@earendil-works/pi-ai";
+// pi-ai's request code of each API a compatible endpoint speaks (and a built-in model provider's custom model on
+// another API than its provider's), each loaded at its first request.
+export { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
+export { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
+export { mistralConversationsApi } from "@earendil-works/pi-ai/api/mistral-conversations.lazy";
+export { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+export { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 export { CodemodeSandbox, type CodemodeSandboxBase, toCodemodeIdentifier } from "@earendil-works/pi-codemode";
 export * from "@earendil-works/pi-durable";
 // `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the

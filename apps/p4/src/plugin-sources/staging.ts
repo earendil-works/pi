@@ -3,36 +3,37 @@
 // folders only, bounded); only then does discovery read it, and p4 its manifests, makers and package files. Nothing of
 // the package runs and no dependency is installed: that happens once the owner confirmed (`submit`).
 
-import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { fetchPlugin, type Plugin } from "@earendil-works/chord/plugins";
-import type { Artifact, PluginManifest, PluginName, PluginOrigin, PluginSourceKey } from "@earendil-works/p4/v1";
+import {
+	type Artifact,
+	type PluginManifest,
+	type PluginName,
+	type PluginOrigin,
+	type PluginSourceKey,
+	uuidv7,
+} from "@earendil-works/p4/v1";
 import { readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, readManifest, reservedName } from "../plugin-manifest.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import { CommandFailed, METADATA_MS, runCommand } from "./commands.ts";
 import { COPY_MARK, COPY_PACKAGE, writeCopyRecord } from "./disk.ts";
+import { pinnedSpec } from "./effective.ts";
+import { lsRemote, npmView } from "./registry.ts";
 import {
 	folderKind,
 	type GitWant,
 	gitAddress,
 	parseSource,
+	requestOf,
 	type SourceSpec,
 	sourceKey,
 	sourceLabel,
 	symlinkName,
 } from "./source.ts";
-import {
-	npmCandidates,
-	npmOffers,
-	npmViewWant,
-	offerNeeds,
-	P4_PACKAGE,
-	p4PeerRange,
-	peerRangeFits,
-} from "./versions.ts";
+import { npmCandidates, npmViewWant, offerNeeds, P4_PACKAGE, p4PeerRange, peerRangeFits } from "./versions.ts";
 
 /** A plugin of a staged source as the preview shows it, by its final Chord name. */
 export type StagedPlugin = {
@@ -46,6 +47,8 @@ export type StagedPlugin = {
 	readonly facets: readonly string[];
 	readonly manifest: PluginManifest;
 	readonly requires: readonly PluginName[];
+	/** Chord's record of it as discovered under its final name (its root a scratch one: the base's check puts its own). */
+	readonly plugin: Plugin;
 };
 
 /** A source fetched and checked (or a folder source read and checked), waiting for a submission. */
@@ -70,6 +73,8 @@ export type Staged = {
 	readonly warnings: readonly string[];
 	/** Whether a package declares `chord.external` modules (a native module: an update needs a restart). */
 	readonly external: boolean;
+	/** Whether it is pinned: an npm version, a git tag or commit (a ref written alone as it resolved). */
+	readonly pinned: boolean;
 };
 
 /** A staging's outcome: staged, refused (a check), or failed (npm, git, tar, a deadline). */
@@ -97,12 +102,15 @@ export type StagingContext = {
 	readonly home: string;
 	/** Whether the device policy admits a source. */
 	admits(source: PluginSourceKey): boolean;
-	/** The `pi.json` generation and the record's revision a source is staged against now. */
-	against(source: PluginSourceKey): { readonly generation: number | undefined; readonly revision: number };
+	/** The `pi.json` generation and the record's revision the source is staged against: the list as the staging began. */
+	readonly against: { readonly generation: number | undefined; readonly revision: number };
 	/** Whether a plugin is on, off, or not there now. */
 	stateOf(name: PluginName): "on" | "off" | "missing";
 	/** Writes a line to the server's log (a command's output; never an answer). */
 	log(line: string): void;
+	/** A copy folder is made (before anything is fetched into it), and one a failed staging removed. */
+	copyMade(id: string): void;
+	copyGone(id: string): void;
 };
 
 /** How long a fetch may take (`npm pack` and its extraction, or a git fetch at one ref): a large repository. */
@@ -112,8 +120,8 @@ const FETCH_MS = 10 * 60_000;
 const MAX_ENTRIES = 100_000;
 const MAX_BYTES = 256 * 1024 * 1024;
 
-/** The most bytes `npm view` may answer: every matching version with its peers. */
-const VIEW_MAX = 16 * 1024 * 1024;
+/** The most bytes a local git step (init, checkout, rev-parse) may print. */
+const GIT_MAX = 1024 * 1024;
 
 /** The most bytes of a package's `package.json` read: one past it is refused. */
 const PACKAGE_JSON_MAX = 1024 * 1024;
@@ -134,11 +142,15 @@ export async function stage(
 	const source = sourceKey(spec);
 	const label = sourceLabel(spec, pi.home);
 	if (!pi.admits(source)) return { kind: "refused", why: `${label}: not allowed by device policy` };
-	const at: Staging = { spec, source, label, request, pi, context, copy: undefined };
+	// The lossless request (what is stored and compared), whatever spelling the caller gave.
+	const at: Staging = { spec, source, label, request: requestOf(spec), pi, context, copy: undefined };
 	try {
 		return await stageSpec(at, target);
 	} catch (error) {
-		if (at.copy !== undefined) await rm(join(pi.copies, at.copy), { recursive: true, force: true });
+		if (at.copy !== undefined) {
+			await rm(join(pi.copies, at.copy), { recursive: true, force: true });
+			pi.copyGone(at.copy);
+		}
 		if (error instanceof Refusal) return { kind: "refused", why: `${label}: ${error.message}` };
 		if (error instanceof CommandFailed) {
 			pi.log(`plugin sources: ${label}: ${error.message}\n${error.output}`);
@@ -214,17 +226,7 @@ async function resolveNpm(
 	spec: Extract<SourceSpec, { kind: "npm" }>,
 	npm: readonly string[],
 ): Promise<string> {
-	const [command = "npm", ...prefix] = npm;
-	const asked = `${spec.name}@${npmViewWant(spec.want)}`;
-	const args = [...prefix, "view", "--json", "--", asked, "name", "version", "peerDependencies"];
-	const printed = await runCommand(command, args, `npm view ${asked}`, viewBounds(at.pi), at.context);
-	let output: unknown;
-	try {
-		output = printed.trim() === "" ? [] : JSON.parse(printed);
-	} catch {
-		throw new CommandFailed(`npm view ${asked} answered no JSON`, printed.slice(-1024));
-	}
-	const offers = npmOffers(output, spec.name);
+	const offers = await npmView(npm, spec.name, spec.want, at.pi.copies, at.context);
 	if (offers.kind === "failed") throw new Refusal(`no version matches ${npmViewWant(spec.want)}`);
 	const candidates = npmCandidates(offers.offers, spec.want);
 	const fitting = candidates.find((offer) => offerNeeds(offer, at.pi.version) === undefined);
@@ -232,11 +234,6 @@ async function resolveNpm(
 	const [newest] = candidates;
 	if (newest === undefined) throw new Refusal(`no version matches ${npmViewWant(spec.want)}`);
 	throw new Refusal(`${newest.version} needs p4 ${offerNeeds(newest, at.pi.version)}; this is ${at.pi.version}`);
-}
-
-/** Where `npm view` runs: the copies folder (no project of its own). */
-function viewBounds(pi: StagingContext) {
-	return { cwd: pi.copies, timeoutMs: METADATA_MS, maxBytes: VIEW_MAX };
 }
 
 /** A git source: its ref resolved exactly (or the recorded commit), fetched at it and checked out, walked, read. */
@@ -301,18 +298,7 @@ async function resolveGit(url: string, want: GitWant, at: Staging): Promise<GitA
 				: want.kind === "tag"
 					? [`refs/tags/${want.tag}`, `refs/tags/${want.tag}^{}`]
 					: [`refs/heads/${want.ref}`, `refs/tags/${want.ref}`, `refs/tags/${want.ref}^{}`];
-	const printed = await runCommand(
-		"git",
-		["ls-remote", "--", url, ...names],
-		`git ls-remote ${url}`,
-		{ cwd: at.pi.copies, timeoutMs: METADATA_MS, maxBytes: VIEW_MAX },
-		at.context,
-	);
-	const refs = new Map<string, string>();
-	for (const line of printed.split("\n")) {
-		const [commit, name] = line.split("\t");
-		if (commit !== undefined && name !== undefined && names.includes(name)) refs.set(name, commit.trim());
-	}
+	const refs = await lsRemote(url, names, at.pi.copies, at.context);
 	const artifact = (ref: GitArtifact["ref"], commit: string): GitArtifact => ({ kind: "git", url, ref, commit });
 	const tag = (name: string) => refs.get(`refs/tags/${name}^{}`) ?? refs.get(`refs/tags/${name}`);
 	switch (want.kind) {
@@ -348,7 +334,7 @@ async function resolveGit(url: string, want: GitWant, at: Staging): Promise<GitA
 
 /** Runs git in `cwd` under the metadata deadline; answers what it printed. */
 function git(args: readonly string[], cwd: string, at: Staging): Promise<string> {
-	return runCommand("git", args, `git ${args[0]}`, { cwd, timeoutMs: METADATA_MS, maxBytes: VIEW_MAX }, at.context);
+	return runCommand("git", args, `git ${args[0]}`, { cwd, timeoutMs: METADATA_MS, maxBytes: GIT_MAX }, at.context);
 }
 
 /** A folder source: its real path, which must be one repository outside every root and plugin, read in place. */
@@ -381,10 +367,12 @@ function within(dir: string, path: string): boolean {
 
 /** Makes a new copy folder for `at`, marked as p4's before anything is fetched; answers its repository's folder. */
 async function newCopy(at: Staging): Promise<string> {
-	const id = randomUUID();
+	const id = uuidv7();
 	const folder = join(at.pi.copies, id);
-	await mkdir(folder);
+	// Kept from the sweep from the moment it exists: the start's sweep may run while this fetch does.
+	at.pi.copyMade(id);
 	at.copy = id;
+	await mkdir(folder);
 	await writeFile(join(folder, COPY_MARK), JSON.stringify({ source: at.source, createdAt: Date.now() }));
 	return join(folder, COPY_PACKAGE);
 }
@@ -491,9 +479,10 @@ async function finish(at: Staging, dir: string, artifact: Artifact, origin: Plug
 		plugins,
 		peers,
 		offered,
-		against: pi.against(source),
+		against: pi.against,
 		warnings,
 		external,
+		pinned: pinnedSpec(at.spec, artifact),
 	};
 }
 
@@ -537,6 +526,7 @@ async function readPlugin(
 		facets: Object.keys(plugin.facets).sort(),
 		manifest,
 		requires: manifest.requires,
+		plugin,
 	};
 }
 

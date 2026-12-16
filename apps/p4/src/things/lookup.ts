@@ -7,6 +7,7 @@ import type { KindName, TableItem } from "@earendil-works/p4/v1";
 import { WORKSPACE_KIND } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
+import type { KindFacts } from "./kind-facts.ts";
 import type { KindsLookup } from "./rules.ts";
 import { type RungTable, rungTableOf } from "./rung-table.ts";
 import type { RecordedTicks } from "./tables.ts";
@@ -15,6 +16,8 @@ import { WORKSPACE_ITEM } from "./workspace.ts";
 /** The kinds as the store reads them: the rules' lookup, and each kind's data. */
 export type Kinds = KindsLookup & {
 	info(kind: KindName): KindInfo | undefined;
+	/** Its facts as policy reads them (`undefined`: no plugin registers it now). */
+	facts(kind: KindName): KindFacts | undefined;
 	/** The registered interfaces' names, sorted (their owners installed with the kinds). */
 	readonly interfaces: readonly KindName[];
 };
@@ -43,7 +46,7 @@ const NO_TABLE: RungTable = {
  * is read from the `recorded` the answer is given: its rung table and whether it overrides as last registered, at
  * version 0, implementing nothing (the store's own caches for the World, a step check's view of them for a check).
  */
-export function lookupOf(table: ReadonlyMap<KindName, TableItem<KindInfo>>, owners: OwnerHistories): KindsOver {
+export function lookupOf(table: ReadonlyMap<KindName, TableItem<Registered>>, owners: OwnerHistories): KindsOver {
 	const interfaces = [...owners.keys()].sort();
 	return (recorded) => ({
 		tableOf: (kind) => {
@@ -56,6 +59,7 @@ export function lookupOf(table: ReadonlyMap<KindName, TableItem<KindInfo>>, owne
 		overrides: (kind) => table.get(kind)?.value.override ?? recorded(kind)?.override ?? false,
 		interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),
 		info: (kind) => table.get(kind)?.value,
+		facts: (kind) => table.get(kind)?.value.policy,
 		interfaces,
 	});
 }
@@ -73,7 +77,13 @@ function recordedTable(kind: KindName, kept: RecordedTicks): RungTable {
 /** Each recorded kind's rung table, by the cache's record: let go with it. */
 const byRecord = new WeakMap<RecordedTicks, RungTable>();
 
+/**
+ * A kind as the lookup reads it: its data, and its policy facts when a plugin registered it (the `Workspace` contract
+ * beside the kinds has none: no thing row is of it).
+ */
+type Registered = KindInfo & { readonly policy?: KindFacts };
+
 /** The kinds `table` and the `Workspace` contract beside them (its rung table read as a kind's), with `owners`. */
-export function kindsLookupOf(table: ReadonlyMap<KindName, TableItem<KindInfo>>, owners: OwnerHistories): KindsOver {
+export function kindsLookupOf(table: ReadonlyMap<KindName, TableItem<Registered>>, owners: OwnerHistories): KindsOver {
 	return lookupOf(new Map([...table, [WORKSPACE_KIND, WORKSPACE_ITEM]]), owners);
 }

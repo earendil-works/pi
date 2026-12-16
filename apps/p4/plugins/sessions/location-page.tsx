@@ -1,0 +1,372 @@
+// The location page (target §21, "Commands and keys"; `LocationPicker`, `/v1/web/sessions`): where a session works,
+// chosen in the command menu. The location pill opens the menu on it, Change location… and Change default location…
+// answer it. One field: the machine is a chip in it (the location's own when it is usable and online, else This
+// device, else the first online), Backspace in the empty field takes it away and the page lists the machines to pick
+// another (one offline shown, not picked). With a machine:
+// - nothing typed: the location's own folder there first (marked current; the home row when it is the home), its
+//   home, the person's recent folders there, Browse… (the current folder's subfolders, as a path typed), then the
+//   other machines;
+// - words: the recent folders, Home and the machine's folders below its home matching them (`Files.search`, folders
+//   alone), then the machines matching them;
+// - a path (`~/…`, a full one, one holding a separator: `location-query.ts`): "Use <path>", then the subfolders of the
+//   folder it names starting with the name after its last separator (`Files.complete`).
+// A pick changes the location and closes the menu; Tab on a folder (or a press on Browse… or a machine) goes on into it
+// instead: its path typed with a separator after it, listing its subfolders. A path a person typed or a search found
+// is placed by the machine first (`Files.folder`: a location stores the machine's spelling; one missing or no folder is
+// refused there, shown as the pick's failure). A search runs after a pause in typing; a changed query cancels the one
+// out, whose answer is dropped.
+
+import { appendedPath, type FolderPath, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { Files } from "@earendil-works/p4/v1/files";
+import type { Location } from "@earendil-works/p4/v1/harness";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
+import {
+	CheckIcon,
+	type CommandResult,
+	ComputerIcon,
+	ErrorLine,
+	FolderIcon,
+	FolderOpenIcon,
+	HistoryIcon,
+	HomeIcon,
+	type PlainAccess,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
+import {
+	CommandGroup,
+	CommandItem,
+	useCommandMenuChip,
+	useCommandMenuInput,
+	useCommandMenuQuery,
+} from "@earendil-works/p4/v1/web/commands";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
+import { useLayoutEffect, useMemo, useState } from "react";
+import { continuedQuery, type LocationAsk, locationAsk } from "./location-query.ts";
+import { shortened, useHome, useThisDevice } from "./location-words.tsx";
+import { messages } from "./messages.ts";
+import { RecentFolders } from "./own.ts";
+
+/**
+ * A location as the page reads it: where it is used, the location, whether `null` is This device's home (else nothing
+ * chosen yet: a picker's `empty`), and how a pick changes it (the holder's own call: its promise, which the pick
+ * answers, so a refusal reaches the menu's failure notice; nothing, for a holder taking the change in place).
+ */
+export type Holder = {
+	readonly workspace: WorkspaceId;
+	readonly value: Location | null;
+	readonly nullIsHome: boolean;
+	readonly onChange: (location: Location) => CommandResult;
+};
+
+/** The location page over `holder`: Change location…'s answer, and Change default location…'s. */
+export function locationPage(holder: Holder): CommandResult {
+	return { page: <LocationPage holder={holder} /> };
+}
+
+/** A machine's row as `useMachines` answers it. */
+type MachineRow = Extract<ReturnType<typeof useMachines>, { kind: "ready" }>["rows"][number];
+
+/** Which machine the page shows: the one it opened with, one picked, or none (its chip taken away: the machines). */
+type Shown =
+	| { readonly kind: "opened" }
+	| { readonly kind: "picked"; readonly machine: MachineId }
+	| { readonly kind: "choosing" };
+
+/** The page (see the file's head). */
+export function LocationPage({ holder }: { readonly holder: Holder }) {
+	const { workspace, value } = holder;
+	const device = useThisDevice(workspace);
+	const machinesHold = useMachines(workspace);
+	const machines = machinesHold.kind === "ready" ? machinesHold.rows : undefined;
+	const [shown, setShown] = useState<Shown>({ kind: "opened" });
+	const input = useCommandMenuInput();
+	// This device first (it is the machine of a `null` value), then the others the person may use, by name.
+	const rows = useMemo(() => {
+		const usable = (machines ?? []).filter((row) => row.usable);
+		return [...usable.filter((row) => row.machine === device), ...usable.filter((row) => row.machine !== device)];
+	}, [machines, device]);
+	// Only a machine the person may use and that is online is ever the one whose folders show.
+	const pickable = (machine: MachineId | undefined) =>
+		rows.find((row) => row.machine === machine && row.status !== "unavailable");
+	const machine =
+		shown.kind === "choosing"
+			? undefined
+			: shown.kind === "picked"
+				? pickable(shown.machine)
+				: (pickable(value?.machine) ?? pickable(device) ?? rows.find((row) => row.status !== "unavailable"));
+	useCommandMenuChip(
+		machine === undefined ? undefined : { label: machine.name, onRemove: () => setShown({ kind: "choosing" }) },
+	);
+	if (machines === undefined) return null;
+	const choose = (row: MachineRow) => () => {
+		setShown({ kind: "picked", machine: row.machine });
+		input.setQuery("");
+	};
+	if (machine === undefined)
+		return <Machines choose={choose} current={value?.machine ?? device} kind="choosing" rows={rows} />;
+	return (
+		<>
+			<Folders device={device} holder={holder} machine={machine} />
+			<Machines choose={choose} current={undefined} kind="others" rows={rows.filter((row) => row !== machine)} />
+		</>
+	);
+}
+
+/**
+ * The machines `rows` matching the query, each going on to its folders (`choose`), `current` checked, one offline
+ * shown and not picked: the machines to choose from (`choosing`: with none online, the line saying so), or the others
+ * below a machine's folders (`others`: none, nothing shown).
+ */
+function Machines({
+	rows,
+	current,
+	kind,
+	choose,
+}: {
+	readonly rows: readonly MachineRow[];
+	readonly current: MachineId | undefined;
+	readonly kind: "choosing" | "others";
+	readonly choose: (row: MachineRow) => () => void;
+}) {
+	const { t } = useMessages(messages);
+	const query = useCommandMenuQuery();
+	const words = locationAsk(query, undefined).kind === "search" ? query : "";
+	const matching = rows.filter((row) => rankLabel(words, row.name) > 0);
+	// A path typed asks for folders: the machines stay out of its way.
+	if (words === "" && query.trim() !== "") return null;
+	if (kind === "others" && matching.length === 0) return null;
+	const online = rows.some((row) => row.status !== "unavailable");
+	return (
+		<CommandGroup title={messages.message(kind === "others" ? "otherMachines" : "machineHeading")}>
+			{kind === "choosing" && !online ? <ErrorLine text={t("noMachine")} /> : null}
+			{matching.map((row) =>
+				row.status === "unavailable" ? (
+					<CommandItem
+						hint={t("machineOffline")}
+						icon={ComputerIcon}
+						key={row.machine}
+						onContinue={NOTHING}
+						title={row.name}
+					/>
+				) : (
+					<CommandItem
+						icon={row.machine === current ? CheckIcon : ComputerIcon}
+						key={row.machine}
+						onContinue={choose(row)}
+						title={row.name}
+					/>
+				),
+			)}
+		</CommandGroup>
+	);
+}
+
+/** An offline machine's continue: none (it is shown, never picked). */
+const NOTHING = () => {};
+
+/** What the page reads of the person's recent folders. */
+const FOLDERS = ["folders"] as const;
+
+/** No recent folders: while they load, or refused. */
+const NO_FOLDERS: readonly FolderPath[] = [];
+
+/** `Files`' hold for the searches and the placing: no member read. */
+const NO_FILES_READ = [] as const;
+
+/** `machine`'s folders as the query asks for them (see the file's head); `device` is This device's machine. */
+function Folders({
+	holder,
+	machine,
+	device,
+}: {
+	readonly holder: Holder;
+	readonly machine: MachineRow;
+	readonly device: MachineId | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const query = useCommandMenuQuery();
+	const input = useCommandMenuInput();
+	const { workspace, value } = holder;
+	const home = useHome(workspace, machine.machine);
+	const homeFolder = home.kind === "known" ? home.home : undefined;
+	const recentHold = useHeld(RecentFolders, { machine: machine.machine }, FOLDERS);
+	const recent = recentHold.kind === "ready" ? recentHold.held.data.folders.rows : NO_FOLDERS;
+	const filesHold = useHeld(Files, { workspace, machine: machine.machine }, NO_FILES_READ);
+	const files = filesHold.kind === "ready" ? filesHold.held.plain : undefined;
+	// The machine's refusal (Use withdrawn, out of reach): said in the page's place, never an empty list.
+	const refused =
+		filesHold.kind === "failed" ? filesHold.error : filesHold.kind === "unavailable" ? filesHold.why : undefined;
+	const action = useAction(filesHold.kind === "ready" ? filesHold.held : undefined);
+	const ask = locationAsk(query, homeFolder);
+	const found = useFound(files, ask, homeFolder, action.overlap);
+	const at = machine.machine;
+	const current = (folder: string) =>
+		value === null
+			? holder.nullIsHome && at === device && folder === homeFolder
+			: value.machine === at && value.folder === folder;
+	const pick = (folder: FolderPath) => () => holder.onChange({ machine: at, folder });
+	// A path typed or found is placed first (its refusal this page's), then the holder's change (its refusal the holder's).
+	const use = (path: string) => async () => {
+		if (files === undefined) return;
+		const placed = await action.overlap((ctx) => files.folder({ path }, ctx));
+		return placed.kind === "done" ? holder.onChange({ machine: at, folder: placed.value }) : placed;
+	};
+	const goInto = (folder: string) => () => input.setQuery(continuedQuery(folder, homeFolder));
+	const title = messages.message("folderOnMachine", machine.name);
+	const said = (folder: string) => shortened(folder, home);
+	const icon = (folder: string, otherwise: typeof FolderIcon) => (current(folder) ? CheckIcon : otherwise);
+	if (refused !== undefined)
+		return (
+			<CommandGroup title={title}>
+				<ErrorLine text={refused} />
+			</CommandGroup>
+		);
+	if (ask.kind === "path")
+		return (
+			<CommandGroup title={title}>
+				<CommandItem
+					icon={icon(ask.path, FolderIcon)}
+					onContinue={goInto(ask.path)}
+					onPick={use(ask.path)}
+					title={t("usePath", query.trim())}
+				/>
+				{(found?.folders ?? NO_PATHS).map((folder) => (
+					<CommandItem
+						icon={icon(folder, FolderIcon)}
+						key={folder}
+						onContinue={goInto(folder)}
+						onPick={use(folder)}
+						title={said(folder)}
+					/>
+				))}
+				<ErrorLine text={found?.error} />
+			</CommandGroup>
+		);
+	const words = ask.kind === "search" ? ask.words : "";
+	// Nothing typed: the location's own folder on this machine is the first row (Home when it is the home), so the
+	// person sees where it works first, wherever they opened the page from.
+	const here =
+		ask.kind === "empty" && value !== null && value.machine === at && value.folder !== homeFolder
+			? value.folder
+			: undefined;
+	const recentShown = recent.filter(
+		(folder) => folder !== homeFolder && folder !== here && rankLabel(words, said(folder)) > 0,
+	);
+	const searched = (found?.folders ?? NO_PATHS).filter((folder) => !recentShown.some((each) => each === folder));
+	// Browse… lists the subfolders of the folder the location is in on this machine, else of its home.
+	const browsed = value !== null && value.machine === at ? value.folder : homeFolder;
+	return (
+		<CommandGroup title={title}>
+			{here === undefined ? null : (
+				<CommandItem
+					hint={t("current")}
+					icon={CheckIcon}
+					onContinue={goInto(here)}
+					onPick={pick(here)}
+					title={said(here)}
+				/>
+			)}
+			{rankLabel(words, t("home")) === 0 ? null : (
+				<CommandItem
+					hint={home.kind === "known" ? home.home : home.kind === "failed" ? home.error : t("connecting")}
+					icon={homeFolder === undefined ? HomeIcon : icon(homeFolder, HomeIcon)}
+					{...(homeFolder === undefined
+						? { onContinue: NOTHING }
+						: { onContinue: goInto(homeFolder), onPick: pick(homeFolder) })}
+					title={t("home")}
+				/>
+			)}
+			{recentShown.map((folder) => (
+				<CommandItem
+					icon={icon(folder, HistoryIcon)}
+					key={folder}
+					onContinue={goInto(folder)}
+					onPick={pick(folder)}
+					title={said(folder)}
+				/>
+			))}
+			{searched.map((folder) => (
+				<CommandItem
+					icon={icon(folder, FolderIcon)}
+					key={folder}
+					onContinue={goInto(folder)}
+					onPick={use(folder)}
+					title={said(folder)}
+				/>
+			))}
+			{ask.kind === "empty" && browsed !== undefined ? (
+				<CommandItem icon={FolderOpenIcon} onContinue={goInto(browsed)} title={t("browse")} />
+			) : null}
+			{/* The recent folders that can't be read say so, never shown as none. */}
+			{recentHold.kind === "failed" ? <ErrorLine text={recentHold.error} /> : null}
+			<ErrorLine text={found?.error} />
+		</CommandGroup>
+	);
+}
+
+const NO_PATHS: readonly string[] = [];
+
+/** What a search or a listing found for one ask: its folders (full paths), or why it failed. */
+type Found = { readonly asked: string; readonly folders: readonly string[]; readonly error?: string | undefined };
+
+/** The `Files` methods the page calls. */
+type FilesCalls = Pick<PlainAccess<typeof Files>, "search" | "complete" | "folder">;
+
+/** How long typing pauses before a search or a listing runs. */
+const PAUSE_MS = 10;
+
+/**
+ * What `ask` found through `files` (folders below `home` matching its words, or the subfolders of the folder its path
+ * names), run after a pause in typing through `overlap` (a new ask never waits on the old one); a changed ask cancels
+ * the one out and drops its answer. `undefined` until the current ask answered, and for nothing to ask.
+ */
+function useFound(
+	files: FilesCalls | undefined,
+	ask: LocationAsk,
+	home: string | undefined,
+	overlap: ReturnType<typeof useAction>["overlap"],
+): Found | undefined {
+	const [found, setFound] = useState<Found | undefined>(undefined);
+	// The ask as one text: what the effect runs again for, and what an answer is kept with.
+	const asked =
+		ask.kind === "search"
+			? `search\n${home ?? ""}\n${ask.words}`
+			: ask.kind === "path"
+				? `path\n${ask.folder}\n${ask.prefix}`
+				: "";
+	const words = ask.kind === "search" ? ask.words : undefined;
+	const folder = ask.kind === "path" ? ask.folder : undefined;
+	const prefix = ask.kind === "path" ? ask.prefix : undefined;
+	useLayoutEffect(() => {
+		if (files === undefined || asked === "") return;
+		const abort = new AbortController();
+		const timer = setTimeout(async () => {
+			const result = await overlap(async (context) => {
+				const signalled = withAbortSignal(abort.signal, context);
+				if (words !== undefined && home !== undefined) {
+					const searched = await files.search({ folder: home, query: words, only: "folders" }, signalled);
+					return searched.files.flatMap(({ path }) => appendedPath(home, path) ?? []);
+				}
+				if (folder === undefined || prefix === undefined) return NO_PATHS;
+				const completed = await files.complete({ folder, prefix }, signalled);
+				return completed.entries.flatMap((entry) =>
+					entry.kind === "directory" ? (appendedPath(completed.folder, entry.name) ?? []) : [],
+				);
+			});
+			if (abort.signal.aborted) return;
+			setFound(
+				result.kind === "done"
+					? { asked, folders: result.value }
+					: { asked, folders: NO_PATHS, error: result.error },
+			);
+		}, PAUSE_MS);
+		return () => {
+			clearTimeout(timer);
+			abort.abort();
+		};
+	}, [files, asked, words, home, folder, prefix, overlap]);
+	return found?.asked === asked ? found : undefined;
+}

@@ -40,6 +40,10 @@ export const catalog = {
 		hidden: "Deaktiviert",
 		fixed: "Teil seines Arbeitsbereichs",
 		fixedLine: "Teil dieses Arbeitsbereichs: Kann nicht entfernt oder verschoben werden.",
+		keptPi: (file: string) =>
+			`Festgelegt in der Datei ${file} dieses Pi. Bearbeite die Datei, um es zu ändern oder zu entfernen.`,
+		keptAdmin: (file: string) => `Vom Administrator dieses Rechners in ${file} festgelegt.`,
+		keptOrganization: (file: string) => `Von deiner Organisation in ${file} festgelegt.`,
 		notAvailable: "Nicht verfügbar",
 		appCannotShow: (app: string, place: string) => `${app} kann ${place} nicht anzeigen.`,
 		openDefault: "Mit Standardansicht öffnen",

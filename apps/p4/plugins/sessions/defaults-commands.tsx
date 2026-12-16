@@ -6,16 +6,16 @@
 // place renders `PlaceDefaultsCommands` (`DefaultsCommandsView`; the session's commands at a session, so those above
 // it, and the plugin's page hold at Global, where no session view has the focus): the models new sessions there may
 // use, as the model picker lists them (`ModelChoices`), the defaults' one checked, a pick keeping their thinking level;
-// and Change location…'s two pages (`change-location.tsx`) over the defaults' location. No default keys.
+// and the location page (`location-page.tsx`) over the defaults' location. No default keys.
 
 import type { FacetSelf, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { type Command, command, FolderIcon, SmartToyIcon, useCommand } from "@earendil-works/p4/v1/web";
 import { CommandGroup, CommandItem } from "@earendil-works/p4/v1/web/commands";
 import { ModelChoices, useSessionModels } from "@earendil-works/p4/v1/web/providers";
-import { locationPage } from "./change-location.tsx";
 import type { MakeDefaultCommandProps } from "./contract.web.ts";
 import { type Defaults, useDefaults } from "./defaults-write.ts";
+import { locationPage } from "./location-page.tsx";
 import { messages } from "./messages.ts";
 import { useNearestDefaultsAt } from "./nearest-defaults.ts";
 import { sessionsPlugin } from "./plugin.ts";
@@ -114,6 +114,7 @@ export function DefaultsHandlers({
 					locationPage({
 						workspace: place,
 						value: known?.location ?? null,
+						nullIsHome: true,
 						onChange: (location) => write({ location }),
 					}),
 	);

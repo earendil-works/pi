@@ -52,7 +52,7 @@ import {
 	ServerRuntime,
 	WorkerRunners,
 } from "@earendil-works/p4/v1/server";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION, standInConfig } from "@earendil-works/p4/v1/testing";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { restoreServerStore } from "../../../test/server-restore.ts";
 import { THINGS } from "../../../test/things/world.ts";
@@ -1367,6 +1367,7 @@ const WORKER_W1 = {
 			compose: () =>
 				({
 					machine: { user: "ann", hostname: "test" },
+					config: standInConfig(),
 					currentWorker: () => "w1",
 				}) as unknown as ServerRuntime,
 		});
@@ -1385,6 +1386,7 @@ const RUNTIME_BASE = {
 			compose: () =>
 				({
 					machine: { user: "ann", hostname: "test" },
+					config: standInConfig(),
 					currentWorker: () => undefined,
 				}) as unknown as ServerRuntime,
 		});

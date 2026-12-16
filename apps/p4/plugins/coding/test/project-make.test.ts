@@ -14,7 +14,15 @@ import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
-import { gateFrames, heldFrames, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
+import {
+	commandRow,
+	gateFrames,
+	heldFrames,
+	menuClosed,
+	pickHome,
+	releaseFrames,
+	THINGS_PROBE,
+} from "../../../test/page-tools.ts";
 import { CodingBox } from "../../../test/plugins/coding-box/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -32,11 +40,9 @@ const FOLDER = "[data-coding-folder] [data-sessions-location]";
 const MAKE = "[data-things-make-go]";
 
 /** Picks the home of This device in the make form's Folder row, once the home is known. */
-async function pickHome(page: OpenedPage): Promise<void> {
+async function pickHomeIn(page: OpenedPage): Promise<void> {
 	await page.browser.wait(`document.querySelector(${JSON.stringify(FOLDER)}) !== null`);
-	await page.browser.click(FOLDER);
-	await page.browser.wait(`document.querySelector("[data-sessions-location-home]:not([disabled])") !== null`);
-	await page.browser.click("[data-sessions-location-home]");
+	await pickHome(page.browser, FOLDER);
 	await page.browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.textContent.startsWith("~ · ")`);
 }
 
@@ -67,10 +73,15 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-new-more]");
 			await browser.click("[data-coding-new-entry='pi.coding.project']");
 			await browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "Choose"`);
+			// The machine's chip pressed away lists the machines; the box's recent /build is picked there.
 			await browser.click(FOLDER);
-			await browser.click(`[data-sessions-location-machine="${box}"]`);
-			await browser.wait(`document.querySelector('[data-sessions-location-recent="/build"]') !== null`);
-			await browser.click('[data-sessions-location-recent="/build"]');
+			await browser.settled('[data-command-menu] [data-command-chip="own"]');
+			await browser.click('[data-command-menu] [data-command-chip="own"]');
+			await browser.settled(commandRow("Build box"));
+			await browser.click(commandRow("Build box"));
+			await browser.settled(commandRow("/build"));
+			await browser.click(commandRow("/build"));
+			await menuClosed(browser);
 			await browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "/build · Build box"`);
 			await w.store((store, ctx) => store.remove({ workspace: w.pi, thing: box }, ctx));
 			await browser.wait(
@@ -100,8 +111,8 @@ describe("a project's folder", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
-				// Folders enough in home and in the one browsed to that each listing fills the popover: it grows as one is
-				// drawn after a short filtered list or its loading line.
+				// Folders enough in home and in the one browsed to that each listing fills the menu: it grows as one is drawn
+				// after a short list or its loading line.
 				const home = w.page.server.home;
 				for (let at = 0; at < 30; at++) {
 					await mkdir(join(home, `folder-${String(at).padStart(2, "0")}`), { recursive: true });
@@ -128,21 +139,19 @@ describe("a project's folder", { skip: BROWSER_SKIP }, () => {
 					await browser.click(MAKE);
 					await browser.wait(`document.querySelector("[data-coding-project]") !== null`);
 				};
-				// Browse…, a folder found by the filter and gone into, then its Use: a press as a person's, at its box.
+				// Browse… (home's subfolders, as the path typed), the path typed on to `work`, its row pressed: a press as a
+				// person's, at its box; the make sheet stays under the menu.
 				await project(async () => {
 					await browser.click(FOLDER);
-					await browser.wait(`document.querySelector("[data-sessions-location-browse]") !== null`);
-					await browser.click("[data-sessions-location-browse]");
-					await browser.wait(`document.querySelector("[data-files-filter]") !== null`);
-					await browser.type("[data-files-filter]", "work");
-					await browser.wait(`document.querySelector('[data-files-entry="work"]') !== null`);
-					await browser.click('[data-files-entry="work"]');
-					await browser.wait(
-						`document.querySelector('[data-files-picker-at$="/work"] [data-files-use]') !== null`,
-					);
-					await browser.click("[data-files-use]");
+					await browser.settled(commandRow("Browse…"));
+					await browser.click(commandRow("Browse…"));
+					await browser.wait(`document.querySelector("[data-command-menu] input")?.value === "~/"`);
+					await browser.type("[data-command-menu] input", "work");
+					await browser.settled(commandRow("~/work"));
+					await browser.click(commandRow("~/work"));
+					await menuClosed(browser);
 				}, "~/work · This device");
-				await project(() => pickHome(w.page), "~ · This device");
+				await project(() => pickHomeIn(w.page), "~ · This device");
 				const made = await w.store(async (store, ctx) =>
 					(await store.children(w.pi, ctx)).filter(
 						(row) => row.kind === "pi.coding.project" && row.name === "Project",
@@ -181,7 +190,7 @@ describe("a project's model", { skip: BROWSER_SKIP }, () => {
 			await w.role(w.party, "none", { workspace: nested, thing: unreadable });
 			await w.recordFrames();
 			await w.probe("add-start", { w: nested, start: "pi.coding.project" });
-			await pickHome(w.page);
+			await pickHomeIn(w.page);
 			await browser.screenshot(join(SHOTS, "project-make-desktop.png"));
 			await browser.wait(`document.querySelector("${MAKE}:not([disabled])") !== null`);
 			// Team's readable defaults come while the page's read of them is held back: Make waits for what it will show.

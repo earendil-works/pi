@@ -26,6 +26,7 @@ import {
 	type P4Principal,
 	PluginName,
 	plugin,
+	query,
 	type RowOf,
 	type Schema,
 	type Static,
@@ -34,6 +35,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import { Artifact, PluginOnOff, PluginSourceKey } from "./api/v1/shared/plugin-state.ts";
+import type { ServerConfig } from "./config/config-file.ts";
+import { PiConfigFile } from "./config/pi-config.ts";
 
 /** The base's names for the plugins' state: `pi.plugin-state.<short>`. */
 const pluginState = plugin("pi.plugin-state");
@@ -143,14 +146,19 @@ const { revision: _revision, ...recordWriteColumns } = recordColumns;
 
 /**
  * One publication of plugin sources (target §21, "Plugin sources"): the app's rows written and removed, the records
- * written (whole, their revisions raised) and removed, in one transaction: the durable point.
+ * written (whole, their revisions raised) and removed, in one transaction: the durable point. `generation`: the
+ * `pi.json` generation it was judged against, which must still be the newest when it commits.
  */
 const PublishSources = obj({
 	app: arr(obj(APP_SOURCE_COLUMN_SCHEMAS)),
 	appRemoved: arr(PluginSourceKey),
 	records: arr(obj({ ...recordWriteColumns, boundary: opt(Boundary) })),
 	recordsRemoved: arr(PluginSourceKey),
+	generation: opt(int()),
 });
+
+/** The app's list and the records, whole. */
+const StoredSources = obj({ app: arr(obj(APP_SOURCE_COLUMN_SCHEMAS)), records: arr(SourceRecordValue) });
 
 /** A publication's records as committed, each with its new revision. */
 const PublishedSources = obj({ records: arr(SourceRecordValue) });
@@ -162,21 +170,48 @@ export const PluginStateStore = pluginState.local("store", {
 	members: {
 		/** Writes each switch's row whole, stamped now. */
 		switch: method(obj({ switches: arr(PluginOnOff) })),
-		/** Writes a publication of plugin sources in one transaction; answers the records as committed. */
+		/**
+		 * Writes a publication of plugin sources in one transaction; answers the records as committed. Refused
+		 * (`PiConfigMoved`) when `pi.json` has a newer generation than the one it was judged against.
+		 */
 		publishSources: method(PublishSources, PublishedSources),
+		/** The app's list and the sources' records, whole (the start's bootstrap read lacks two columns). */
+		readSources: method(obj({}), StoredSources),
 	},
 });
 
-/** Serves `PluginStateStore` on `host` (the base's core facet, `pi.server`). */
-export function servePluginStateStore(host: FacetHost<P4Principal>): void {
+/** A publication judged against a `pi.json` generation that is no longer the newest. */
+export class PiConfigMoved extends Error {
+	constructor() {
+		super("p4: pi.json changed while the plugin sources were being published");
+		this.name = "PiConfigMoved";
+	}
+}
+
+/** Serves `PluginStateStore` on `host` (the base's core facet, `pi.server`), fencing publications by `config`. */
+export function servePluginStateStore(host: FacetHost<P4Principal>, config: Pick<ServerConfig, "current">): void {
 	host.serve(PluginStateStore, (_params, self) => {
 		const switches = self.table(Switches);
 		// The sources' tables belong to this local too: activated with it, so a store has all three.
 		const apps = self.table(AppSources);
 		const records = self.table(SourceRecords);
 		return {
+			readSources: async (_args, ctx) => {
+				// One row per source: the owner's list (plugins.md §7, a small table read whole).
+				const app: AppSource[] = [];
+				for await (const row of apps.rows(query(AppSources), ctx)) app.push(row);
+				const stored: SourceRecord[] = [];
+				for await (const row of records.rows(query(SourceRecords), ctx)) stored.push(row);
+				return { app, records: stored };
+			},
 			publishSources: (publication, ctx) =>
 				self.tx(async (tx) => {
+					const { generation } = publication;
+					if (generation !== undefined) {
+						tx.check(() => {
+							if (!config.current(PiConfigFile.name, generation)) throw new PiConfigMoved();
+						});
+					}
 					for (const source of publication.appRemoved) tx.delete(apps, { source });
 					for (const row of publication.app) tx.put(apps, row);
 					for (const source of publication.recordsRemoved) tx.delete(records, { source });

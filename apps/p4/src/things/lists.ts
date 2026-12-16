@@ -42,7 +42,8 @@ import {
 	type ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ATTENTION, ManagedBy, Party, RowMarks, RowSummary } from "./contract.ts";
+import { BlockSchema } from "./block.ts";
+import { ATTENTION, KeptFrom, ManagedBy, Party, RowMarks, RowSummary } from "./contract.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { Role, Rung } from "./rungs.ts";
@@ -63,7 +64,9 @@ export const Query = str({ max: QUERY_MAX });
  * list's own workspace the deepest; what the things lists are ordered by, nearest last), whether it is hidden here
  * (only a Hide holder sees such a row), whether its kind's plugin is installed (`available`), whether the caller is let
  * in on it (`letIn`: `false` only in the management listing, a row a manager opens in its Settings face, never marked),
- * whether it is a fixed thing of its workspace (`fixed`: no Remove, Delete or Move; target §8), whether the caller may
+ * whether it is a fixed thing of its workspace (`fixed`: no Remove, Delete or Move; target §8), who keeps it from which
+ * config file (`kept`, `null`: nobody; a kept thing has no Delete or Move: target §8, "Kept things"), why device policy
+ * holds it back (`blocked`, `null`: it doesn't; a manager's bare row says why beside Delete: target §4), whether the caller may
  * share it there (`shares`: Share here and Admin on it as seen from here, the rule `Workspace.setRole` and `invite`
  * check), so a page offers Share, Add people and invite targets exactly where the write accepts them, and the caller's
  * ticks on it as seen from the list's workspace (`ticks`: sorted, each with every tick it gives, as its answer carries
@@ -81,6 +84,8 @@ export const ThingListRow = obj({
 	available: bool(),
 	letIn: bool(),
 	fixed: bool(),
+	kept: union([KeptFrom, nul()]),
+	blocked: union([BlockSchema, nul()]),
 	shares: bool(),
 	ticks: arr(str()),
 });
@@ -445,7 +450,8 @@ const From = oneOf("", "here", "above");
  * first holds, before Pi's id answers.
  */
 export const ThingsList = thingsPlugin.remote("things-list", {
-	version: 2,
+	// 3: a row's `kept`. 4: a row's `blocked`.
+	version: 4,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -458,7 +464,8 @@ export const ThingsList = thingsPlugin.remote("things-list", {
  * listing, `useManagedThings`).
  */
 export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
-	version: 2,
+	// 3: a row's `kept`. 4: a row's `blocked`.
+	version: 4,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),

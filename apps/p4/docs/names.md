@@ -24,6 +24,9 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | interface | a contract many kinds implement (`<plugin>Plugin.interface`: `pi.environments.machine`) | family, trait |
 | kind hooks | a kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), registry `KindHooks` | thing hooks |
 | fixed thing, starter thing | what a workspace kind's `making` answers (`WorkspaceThing`): fixed stays, a starter may go | seeds |
+| keyed thing | a thing made with a `key` (`makeThing(..., { key })`): its id derives from the key, so a delete and a make again keep the id | kept thing (for any keyed one), stable thing |
+| kept thing, keeper | a keyed thing a plugin (its keeper, `keptBy`) keeps in step with an entry of a config file (`kept`: keeper, layer, file); only server code removes it, nobody moves it out of Pi | managed thing, marked thing (a mark is a person's value on a row) |
+| a thing named by key | a config file's `{ "thing": "<kind>:<key>" }` (a keyed thing) or `{ "thing": "<kind>" }` (a kind's seeded thing): `ThingByKey`, read once where it is applied | thing reference (a reference is Chord's held object) |
 | link | a thing's place in a workspace; shown below unless hidden | share, attach |
 | party | whom a role is given to: a person, a group, a session's agents (`agent:S`) | principal, member |
 | role | a party's rung at a place or on a thing; a plugin role is an extra on a row (`plugin().role`) | permission level |
@@ -38,6 +41,9 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | mark | a per-person value a plugin declares on rows (`<plugin>Plugin.mark`) | tag |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |
 | agent thing | the thing in a session holding its agents (`AgentKind`, `pi.sessions.agent`) | |
+| device policy | the admin's `pi.json` (the strongest config layer); what restricts kinds, with the organization's later | admin config |
+| restriction | a device policy's `make`, `allow` or `deny` for a kind or an interface (`policy.restrict`) | rule, ban |
+| blocked | a thing the installed policy holds back (`Block`): no answer, a manager's bare row with the reason | disabled, forbidden |
 | conversation | one line of talk in a session; branches and subagents too | |
 | transcript | a conversation's entries, and the plugin and view that show them | chat |
 | mention | a person, a thing or a file an input names with `@`: its type, its `subject` (what it names) and its label; stored with the input, expanded for the agent | reference (Chord's word for a held object) |
@@ -54,6 +60,9 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | extension | what a kind gives the harness: tools, prompt sections, hooks | |
 | tool | one thing the agent can call | |
 | model, provider | a language model; who offers models and signs the owner in to them | |
+| Configure, Sign in | a model provider's two ticks (Admin's) over its configuration (connection, headers, custom models, overrides) and its key: Configure for all, Sign in for people | Edit, Settings, Login |
+| compatible endpoint | a model provider for any server speaking an API pi-ai knows at an address (`pi.providers.compatible`: a local Ollama, a company gateway), its models its configuration's | custom provider, OpenAI-compatible |
+| key value | a provider's key or header given as pi's `models.json` writes it, `"$NAME"` (a variable of the login shell) or `"!command"` (its output), resolved per request; an owner's in the app, or a file's | reference (a thing's in another place), secret, env key |
 | machine | a thing implementing `MachineV1`: This device, an SSH host | environment, host |
 | This device | the machine p4's server runs on | local machine, localhost |
 | Global Radius | the Radius account thing at Global (`RadiusAccount`): the Pi's Radius sign-in | Radius login, root Radius |

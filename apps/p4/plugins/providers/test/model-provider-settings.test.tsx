@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, Pi, PluginError } from "@earendil-works/p4/v1";
+import { allow, type Context, constant, BACKGROUND_CONTEXT as context, Pi, PluginError } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -27,12 +27,38 @@ import {
 	type ModelProviderInfo,
 	ModelProviderPromptCache,
 	type ModelsRefreshedAt,
+	NO_CONFIG,
 	type PromptCache,
 	type PromptCacheTier,
 } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { ModelRows } from "../model-rows.ts";
 import { own } from "./own-ids.ts";
+
+/** A stand-in's configuration members (a built-in kind's Configure and Sign in): none set, each call answered as told. */
+function configStandIn(answer: (method: string, args: unknown, context: Context) => Promise<never>) {
+	return {
+		problem: constant(null),
+		config: () => constant(NO_CONFIG_VIEW),
+		model: (args: unknown, ctx: Context) => answer("model", args, ctx),
+		setConnection: (args: unknown, ctx: Context) => answer("setConnection", args, ctx),
+		setHeader: (args: unknown, ctx: Context) => answer("setHeader", args, ctx),
+		setModel: (args: unknown, ctx: Context) => answer("setModel", args, ctx),
+		setOverride: (args: unknown, ctx: Context) => answer("setOverride", args, ctx),
+		replaceConfig: (args: unknown, ctx: Context) => answer("replaceConfig", args, ctx),
+		signInAt: (args: unknown, ctx: Context) => answer("signInAt", args, ctx),
+	};
+}
+
+/** No configuration, as Configure shows it. */
+const NO_CONFIG_VIEW = {
+	connection: {},
+	headers: [],
+	models: [],
+	modelOverrides: {},
+	problems: [],
+	revision: NO_CONFIG,
+};
 
 const pi = ids.workspace("pi");
 
@@ -120,6 +146,7 @@ describe("a Radius model provider", () => {
 					standIn(Radius, ({ self, answer }) => ({
 						info: info.watch(self),
 						models: models.list(self, "models").value,
+						source: constant({ kind: "stored" as const }),
 						// A person's own Radius login: its models have no live catalog.
 						modelsRefreshedAt: constant({ kind: "none" as const }),
 						authorize: (args, ctx) => answer("authorize", args, ctx),
@@ -127,6 +154,7 @@ describe("a Radius model provider", () => {
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
 						promptCache: constant(DEFAULT_PROMPT_CACHE),
 						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
+						...configStandIn(answer),
 					})),
 				],
 			},
@@ -221,12 +249,14 @@ describe("a provider with a live catalog", () => {
 							catalog: { kind: "listed" },
 						}),
 						models: models.list(self, "models").value,
+						source: constant({ kind: "stored" as const }),
 						modelsRefreshedAt: refreshedAt.watch(self),
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
 						promptCache: constant(DEFAULT_PROMPT_CACHE),
 						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
+						...configStandIn(answer),
 					})),
 				],
 				answers: ({ method }) => {
@@ -324,12 +354,14 @@ describe("a provider's prompt cache settings", () => {
 							catalog: { kind: "listed" },
 						}),
 						models: models.list(self, "models").value,
+						source: constant({ kind: "stored" as const }),
 						modelsRefreshedAt: constant({ kind: "none" as const }),
 						promptCache: promptCache.watch(self),
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
 						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
 						setPromptCache: (args, ctx) => answer("setPromptCache", args, ctx),
+						...configStandIn(answer),
 					})),
 				],
 				answers: ({ method, args }) => {

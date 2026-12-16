@@ -3540,3 +3540,68 @@ builds it.
        `self.follow` source with its object, whatever marks its member. A caller's `Workspace` object follows it only
        while its own `activity` is followed, and nothing crosses a link unless a holder reads it.
      - Nothing stored changed: the same rows and columns; the contract and the local `workspace-line` (2) bump.
+
+## Things kept from files (ERNDL-1841, 2026-12-15)
+
+270. DECIDED (Mario, 2026-12-15, the configuration and policy design's answers "all as recommended", on [ERNDL-1841
+     Things kept from files](https://linear.app/earendil/issue/ERNDL-1841); target §4 "Kept things", §8, §14, §18):
+     **a thing a plugin keeps in step with a config file is a kept thing: a keyed thing marked with its keeper, layer
+     and file from its first commit.**
+     - **Problem:** a file (the Pi's `mcp.json`, the admin's) declares things: people and agents mustn't delete or move
+       them (the file would bring them back, or a delete would quietly drop an admin's server), but they share, rename
+       and sign in to them. `fixed` doesn't fit: it is never removed, also not by server code, and a file's entry goes.
+     - **Options:** `fixed` with a server-only exception; a new `kept` make option beside `fixed`; marking a live thing
+       kept later (`setKept`).
+     - **Taken:** `kept` (`KeptClaim`: keeper, layer, file and the file's generation), only on a server make in Pi with
+       a key and not fixed. Kept from birth, never marked later: a kept make whose id is a live thing nobody keeps (or
+       another keeper's, or one moved out of Pi) refuses (`keptOtherwise`), so a check of `kept` before a write can't
+       race a marking. It lives only in Pi; nobody moves it; people and agents never remove it (`keptStays`); server
+       code does (`Things.remove`'s `kept`, its keeper by convention: the store can't tell plugins' server code apart).
+       The words: a *keyed* thing is any thing made with a key (what "kept" meant before), a *kept* thing one kept from
+       a file.
+     - **Fenced writes:** every write a keeper decides from a state of its file commits only while that state's
+       generation is the file's current one (`staleConfig`): the make's first commit (and before `making`, after its
+       pending job's commit, so a stale state prepares nothing), the live step's layer write, the removal (one write in
+       Pi whose check finds the row still its keeper's from that file, a row gone meanwhile included, `keptChanged`).
+       A write queued before a newer state commits nothing.
+     - **The layer is display:** `keptLayer` is written in the first commit and then only by a kept make's live step
+       when it differs (unchanged writes nothing, no sequence). Authority is never judged by it (policy reads the
+       keeper's declarations).
+     - **Words per layer:** the lock line and `keptStays` have a text for each config layer, `organization` included,
+       though no keeper reads an organization's file yet: `KeptClaim`'s layer is `ConfigLayer` (all three), and the
+       texts are keyed by it, so every layer a claim can carry has its words.
+     - **Things named by key:** a config file names a keyed thing as `{ "thing": "<kind>:<key>" }`, a seeded one as
+       `{ "thing": "<kind>" }`, read once where it is applied (`namedThing`, `keyedThingId`); nothing is followed. Not
+       "reference": Chord's word for a held object.
+     - **Stored:** `pi.things.things` version 2 adds `keptBy` (`""`: nobody), `keptLayer`, `keptFile` and index
+       `by_keeper` (keeper, file, thing), no data step; `ThingsStore` 19, `Things` 8, the lists 3, `Locate` and its
+       source 5.
+
+## Device policy's restrictions in the things layer (ERNDL-1845, 2026-12-16)
+
+271. DECIDED (Mario, 2026-12-15, the configuration and policy work's open decisions taken as recommended, on [ERNDL-1845
+     Policy: restrictions](https://linear.app/earendil/issue/ERNDL-1845); target §4 "Device policy: a kind an admin may
+     restrict"): **an admin's `make`, `allow` and `deny` bind in the things layer; a blocked thing gives no answer.**
+     - **Problem:** every kind's `make` was its plugin's, every thing answered by its roles, server code held whatever
+       had a row, and a connection ran whatever its document said: an admin couldn't keep a Pi off an MCP server or a
+       model provider.
+     - **Options for a blocked thing:** (a) listed with no ticks, (b) hidden from lists, (c) no answer at all, a
+       manager's bare row with the reason and Delete. **Taken: (c)**: every reader that treats an answer as leave to act
+       (`Gives`, `answerOf`, a make's requirement, the agents' answers) gets nothing; `placedOf` still locates it.
+       `listedThingAnswer` differs from `thingAnswer` only for a kind no plugin registers (kept listed as unavailable).
+     - **Existing things blocked by `make`:** yes, for restrictable kinds. An interface's entry binds every kind
+       implementing it (a third party's kind can't escape it by declaring no `restrict`); a seeded kind is never
+       restricted (This device implements the machines' interface and exists whatever the policy).
+     - **What a thing runs is a fact of its row, with a durable mark** (`runsState`, `runs`, `runsMark`): the owner marks
+       before it writes and settles from its committed value after; the thing is closed for everyone from the mark's
+       commit to the settle's. A second mark replaces a leftover one, so the row never reopens; a settle of an older
+       token is dropped. Older rows start unjudged and a pass through the kind's `recover` hook settles them.
+     - **Fail closed:** a restricting layer that can't be read with nothing held blocks every kind a restriction could
+       govern; an entry that can't be applied blocks its kind; no installed policy refuses `unavailable`.
+     - **Stored:** `pi.things.things` version 3 adds `runsState` (unjudged by default), `runs`, `runsMark` and indexes
+       `pending_runs` (state, kind, archived, thing) and `by_kind`, no data step; `ThingsStore` 20, `Things` 9, the
+       lists 4 (a row's `blocked`), `Locate` and its source 6, `ThingKindsView` 2 (`policies`), `ThingKinds` and
+       `KindHooks` 2.
+     - **Cost:** a row's judgement is memoized per row, snapshot and registration (a lock's part, two map reads, on
+       every call); a policy change re-judges the changed kinds' and things' rows by key, nothing else; an unchanged
+       kind keeps its merged policy's object across installs, so listeners compare slices by identity.

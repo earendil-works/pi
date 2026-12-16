@@ -5,6 +5,7 @@ import type {
 	Context,
 	Contract,
 	FacetHost,
+	JsonValue,
 	KindName,
 	P4Principal,
 	Reference,
@@ -23,11 +24,12 @@ import {
 	ThingsStore,
 	WorkspaceKindOf,
 } from "./contract.server.ts";
-import type { Source } from "./contract.ts";
+import type { KeptClaim, Source } from "./contract.ts";
 import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import { attachPulsed } from "./pulse-reads.ts";
 import type { NamedThing } from "./thing-by-key.ts";
+import { isNotHere } from "./tree.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** Serves `Things`, `People`, `WorkspaceKindOf` and `HasWorkspaceOfKind` on `host`. */
@@ -37,14 +39,24 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 		return {
 			make: async (args, ctx) => ({ thing: await store.make(args, ctx) }),
 			makeWorkspace: async (args, ctx) => ({ workspace: await store.makeWorkspace(args, ctx) }),
-			remove: async ({ thing }, ctx) => {
+			remove: async ({ thing, kept }, ctx) => {
+				// A keeper's removal: one write in Pi, where a kept thing lives; its check refuses a thing no longer the
+				// keeper's from its file, one gone meanwhile included (`keptChanged`).
+				if (kept !== undefined) {
+					await store.remove({ workspace: await store.pi({}, ctx), thing, kept }, ctx);
+					return null;
+				}
 				for (;;) {
 					const [place] = (await store.places.one.page({ thing }, 1, ctx)).items;
 					if (place === undefined) return null;
-					await store.remove({ workspace: place.workspace, thing }, ctx);
-					// Moved between the read and the write, the remove found it elsewhere and left it: look again.
-					const [after] = (await store.places.one.page({ thing }, 1, ctx)).items;
-					if (after?.workspace === place.workspace) return null;
+					try {
+						await store.remove({ workspace: place.workspace, thing }, ctx);
+						return null;
+					} catch (error) {
+						// Moved or gone between the read and the write (`notHere`): look again. A removal that succeeded
+						// never looks again, so it never takes a thing made under the id after it.
+						if (!isNotHere(error)) throw error;
+					}
 				}
 			},
 			rename: (args, ctx) => store.rename(args, ctx),
@@ -57,11 +69,17 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 			endRestore: (args, ctx) => store.endRestore(args, ctx),
 			markRestoreStuck: (args, ctx) => store.markRestoreStuck(args, ctx),
 			stuckRestore: store.stuckRestore,
+			restoring: store.restoring,
+			kept: store.kept,
+			keptOf: (args, ctx) => store.keptOf(args, ctx),
 			offerDefaultApp: (args, ctx) => store.offerDefaultApp(args, ctx),
 			setFacts: (args, ctx) => store.setFacts(args, ctx),
 			factsOf: (args, ctx) => store.factsOf(args, ctx),
 			pi: (args, ctx) => store.pi(args, ctx),
 			kindOf: async ({ thing }, ctx) => (await store.things.one.page({ thing }, 1, ctx)).items[0]?.kind ?? null,
+			markRuns: (args, ctx) => store.markRuns(args, ctx),
+			settleRuns: (args, ctx) => store.settleRuns(args, ctx),
+			judgedRow: (args, ctx) => store.judgedRow(args, ctx),
 		};
 	});
 	host.serve(WorkspaceKindOf, ({ workspace }, self) => {
@@ -123,12 +141,19 @@ type MakeArgs<I> = {
  * kind's schema in the store too (`checkValue`): the types serve the author, the check the wire. With `key`, a thing
  * the code keeps: its id derives from the key (`thingIdFor`), the same after a delete and a make again; a live one of
  * that id is answered and nothing made. With `fixed: true`, a new thing fixed from its first commit, only in Pi and
- * without a key.
+ * without a key. With `kept` (with a key, in Pi), a thing kept from a config file (see `Things.make`): its kind's
+ * `making` gets it. With `prepared`, for a kind whose things run something, its input as already prepared elsewhere (a
+ * keeper's placed entry): checked against the kind's `prepared` schema, used instead of its `prepare`.
  */
 export async function makeThing<C extends Contract, I, F>(
 	things: Reference<typeof Things>,
 	Kind: ThingKind<C, I, F>,
-	args: MakeArgs<NoInfer<I>> & { readonly key?: string; readonly fixed?: true },
+	args: MakeArgs<NoInfer<I>> & {
+		readonly key?: string;
+		readonly fixed?: true;
+		readonly kept?: KeptClaim;
+		readonly prepared?: JsonValue;
+	},
 	ctx: Context,
 ): Promise<{ readonly thing: IdOf<ThingKind<C, I, F>> }> {
 	const { thing } = await things.make({ ...args, kind: Kind.name }, ctx);

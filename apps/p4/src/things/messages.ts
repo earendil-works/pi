@@ -70,6 +70,14 @@ export const messages = thingsPlugin.messages({
 		// A thing server code keeps with a key (`keyed-make.ts`) whose id an archived thing holds.
 		keptArchived: "This is archived. Restore it to use it again.",
 		fixedStays: "This belongs to its workspace: it can't be removed or moved.",
+		// A thing kept from a config file (`kept.ts`): removed or moved only by editing the file, worded by its layer.
+		keptStaysPi: (file: string) => `Set in this Pi's ${file}. Edit the file to change or remove it.`,
+		keptStaysAdmin: (file: string) => `Set by this machine's administrator in ${file}.`,
+		keptStaysOrganization: (file: string) => `Set by your organization in ${file}.`,
+		// A keeper's write decided from a state of its config file that changed meanwhile: the newer state decides.
+		staleConfig: "Its config file changed meanwhile: the newer state applies.",
+		keptOtherwise: "Another thing already has this id: it isn't kept from this file.",
+		keptChanged: "This is no longer kept from this file.",
 		requirementLost: "This could not be made: something it needs is no longer available to you. Try again.",
 		aThing: "A thing",
 		workspaces: "Workspaces",
@@ -119,7 +127,26 @@ export const messages = thingsPlugin.messages({
 		policyBadMatcher: "Not a web address with a host: the kind isn't available.",
 		policyWorkspaceKind: "Workspace kinds can't be restricted.",
 		policyNotRestrictable: "This kind can't be restricted.",
+		policyKept: (by: string): string =>
+			by === "pi"
+				? "Kept by pi.json."
+				: by === "organization"
+					? "Kept by your organization's policy."
+					: "Kept by device policy.",
+		policyKeptInside: (by: string): string =>
+			by === "pi"
+				? "Something in it is kept by pi.json: move it out first."
+				: by === "organization"
+					? "Something in it is kept by your organization's policy: move it out first."
+					: "Something in it is kept by device policy: move it out first.",
 		// A rename refused (the title renamed in place, `thing-title.tsx`).
 		renameFailed: (why: string) => `That didn't work: ${why}`,
 	},
 });
+
+/** The message key a refusal of the things layer carries (its `invalid`'s or `forbidden`'s details), if any. */
+export function refusalKey(error: unknown): unknown {
+	// Any thrown value: the layer's own refusals carry their message as their details (`invalid`'s third argument).
+	return (error as { readonly details?: { readonly message?: { readonly key?: unknown } } } | undefined)?.details
+		?.message?.key;
+}

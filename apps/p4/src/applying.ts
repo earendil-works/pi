@@ -2,7 +2,8 @@
 // The records follow rollout order: Chord rolls applies out in the order they are called, but an apply's answer may
 // still wait for its base files' comparison when the next one's rollout ends; an apply records once every apply called
 // before it recorded or ended without a record (one cancelled before its rollout passes on the wait it had), so a
-// record's number comes next in rollout order.
+// record's number comes next in rollout order. In the server every apply takes its turn in `PluginChanges` and runs to
+// its end, so none overlap there; the rule keeps the records in order for any caller.
 //
 // Each apply compares the base files' code once (`ObservedPlugins.changedBaseNow`, which the restart marks show): in
 // its page step, whose guard reads it, else once its rollout ended (a rollout stopped or failed before that step); the
@@ -10,8 +11,8 @@
 //
 // The record outlives whoever asked: the requester's abort counts only until the rollout's first step starts (before
 // it, the apply builds nothing); from then on the rollout runs under the server's own context to its end and is
-// recorded; only the requester's wait ends. So a control object restarted by the apply it asked for, or a `p4 apply`
-// that hung up, leaves a whole rollout and its record.
+// recorded, and `apply` answers once it settled (`PluginChanges` ends only a requester's wait). So a control object
+// restarted by the apply it asked for, or a `p4 apply` that hung up, leaves a whole rollout and its record.
 //
 // The server's and the page's steps report their hosts' complete failure lists by step, never by a host's name, which a
 // session may share; the apply path edits no other host's failures. The page's step publishes scripts and runs none:
@@ -24,13 +25,7 @@
 // too), so they wait for the restart. What an apply in flight waits on is told every minute (`onWaiting`), so a stuck
 // apply says where it is.
 
-import {
-	awaitWithContext,
-	type Context,
-	withAbortSignal,
-	withCancel,
-	withoutAbortSignal,
-} from "@earendil-works/chord/context";
+import { type Context, withAbortSignal, withCancel, withoutAbortSignal } from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
 import {
 	type AppliedHost,
@@ -43,6 +38,7 @@ import {
 import type { ApplyResult } from "@earendil-works/p4/v1/server";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
+import { type Delivery, deliveryOf } from "./delivery.ts";
 import { failedPlugins, failureLines } from "./failure-lines.ts";
 import type { ObservedPlugins } from "./observed-plugins.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
@@ -63,9 +59,31 @@ export type ApplyingOptions = {
 	 * see, a `chmod`, shows here) and the owner's plugin roots judged again; a rejection stops the apply with its reason.
 	 */
 	prepare(context: Context): Promise<void>;
+	/**
+	 * Told once per rollout what it delivered, each step read from what it shipped, the one reading of its outcome: the
+	 * applied record takes it.
+	 */
+	readonly delivered: (delivery: Delivery) => void;
 	/** Told every minute an apply goes on, with what it waits on. */
 	readonly onWaiting: (waiting: ApplyWaiting) => void;
 };
+
+/**
+ * What a rollout delivered of what it shipped: the one reading of its outcome (`deliveryOf`, each step read from what
+ * it shipped), the build its server step received (every facet the rollout ships; a later step leaves out one a newer
+ * build superseded, and the delivery says it didn't reach that step's kinds), and each step's facet kinds by step name.
+ */
+export type RolloutEvidence = {
+	readonly delivery: Delivery;
+	readonly built: Built;
+	readonly kinds: ReadonlyMap<string, readonly string[]>;
+};
+
+/**
+ * An apply's result with its evidence: `undefined` when no step received a build (nothing changed, or the rollout
+ * stopped before its first step).
+ */
+export type AppliedRollout = ApplyResult & { readonly evidence: RolloutEvidence | undefined };
 
 /** What an apply in flight waits on, and since when: "comparing the bases", or a rollout step ("rollout: workers"). */
 export type ApplyWaiting = { readonly on: string; readonly since: EpochMs };
@@ -100,10 +118,12 @@ export class Applying {
 	}
 
 	/**
-	 * Applies the changed plugins for `requester` and answers the rollout with its record. `requester` bounds the bases'
-	 * comparison and the wait for its turn; once the rollout's first step started, its abort ends only this call's wait.
+	 * Applies the changed plugins for `requester`: the rollout with its record, and what it delivered of what it shipped
+	 * (`evidence`), once the rollout settled. `requester` bounds the config's prepare step, the bases' comparison and the
+	 * wait for the rollout's first step; from then on the rollout runs to its end, whatever `requester` does. Who waits
+	 * for it with a context of its own waits through `PluginChanges`, the one caller.
 	 */
-	async apply(requester: Context): Promise<ApplyResult> {
+	async apply(requester: Context): Promise<AppliedRollout> {
 		const { plugins, bases, onWaiting } = this.#options;
 		const waits = (on: string) => {
 			this.#waiting = { on, since: epochNow() };
@@ -127,9 +147,12 @@ export class Applying {
 		});
 		const steps = this.#options.steps();
 		const run = rolloutContext(requester, this.#own);
+		// What each step shipped, by step name, as it received it (Chord's answer leaves it out; it filters each step's).
+		const shipped = new Map<string, Built>();
 		const server: RolloutStep = {
 			...steps.server,
 			reload: (built, context) => {
+				shipped.set(steps.server.name, built);
 				run.started();
 				waits("rollout: server");
 				return this.#serverStep(steps.server, built, context);
@@ -138,6 +161,7 @@ export class Applying {
 		const workers: RolloutStep = {
 			...steps.workers,
 			reload: (built, context) => {
+				shipped.set(steps.workers.name, built);
 				waits("rollout: workers");
 				return steps.workers.reload(built, context);
 			},
@@ -152,6 +176,7 @@ export class Applying {
 		const web: RolloutStep = {
 			...steps.web,
 			reload: async (built, context) => {
+				shipped.set(steps.web.name, built);
 				waits("rollout: web");
 				// The surface's step waits for its build: one past its deadline would hold this apply and every one
 				// queued behind it. Its host failed instead: Chord keeps the page's plugins dirty, and a later apply
@@ -179,10 +204,16 @@ export class Applying {
 			try {
 				waits("building");
 				const rolled = await plugins.apply([server, workers, web], run.context);
+				const kinds = new Map([server, workers, web].map(({ name, kinds }) => [name, kinds] as const));
+				const delivery = deliveryOf(rolled, shipped, kinds);
+				this.#options.delivered(delivery);
+				const first = shipped.get(steps.server.name);
+				const evidence: RolloutEvidence | undefined =
+					first === undefined ? undefined : { delivery, built: first, kinds };
 				const restartNeeded = compared ?? (await plugins.changedBaseNow());
 				const applied = { ...rolled, restartNeeded };
 				await before;
-				return { ...applied, comparison, record: this.#record(applied, comparison, web.name, loads) };
+				return { ...applied, comparison, record: this.#record(applied, comparison, web.name, loads), evidence };
 			} finally {
 				// Settled with the one before it: an apply ending without a record (cancelled before its rollout) still
 				// keeps the next one waiting for the earlier ones' records.
@@ -191,9 +222,7 @@ export class Applying {
 				done();
 			}
 		})();
-		// A requester that stopped waiting leaves the apply's own outcome to nobody: it is recorded or built nothing.
-		recorded.catch(() => {});
-		return awaitWithContext(recorded, requester);
+		return recorded;
 	}
 
 	/** Runs the server's step and takes each reload's report, its complete list of failing plugins, as its failures. */

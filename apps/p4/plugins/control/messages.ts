@@ -17,5 +17,10 @@ export const messages = controlPlugin.messages({
 		cardRestarted: "Restarted the server",
 		cardRestartFailed: "Restart failed",
 		cardRestarts: (count: number) => (count === 1 ? "Restarted the server" : `Restarted the server ${count} times`),
+		cardConfigReading: "Reading the configuration",
+		cardConfigRead: "Read the configuration",
+		cardConfigFailed: "Reading the configuration failed",
+		cardConfigReads: (count: number) =>
+			count === 1 ? "Read the configuration" : `Read the configuration ${count} times`,
 	},
 });

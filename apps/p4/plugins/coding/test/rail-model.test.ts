@@ -279,6 +279,7 @@ describe("the rail model's links and the apps they open in", () => {
 		from: null,
 		letIn,
 		fixed: false,
+		kept: false,
 		hidden: false,
 		path,
 	});
@@ -363,6 +364,7 @@ describe("the rail model's mentions", () => {
 		from: null,
 		letIn: true,
 		fixed: false,
+		kept: false,
 		hidden: false,
 		path: [RAIL.pi, RAIL.project],
 	});
@@ -528,6 +530,15 @@ describe("the rail model's menus", () => {
 		assert.ok(Array.isArray(items) && !items.includes("pi.coding.move") && items.includes("pi.coding.remove"));
 	});
 
+	it("a thing kept from a config file is never moved or removed, still renamed", () => {
+		const { fixture, model } = stateOf("keptRow");
+		const things = readyThings(model, fixture, RAIL.project);
+		assert.deepEqual(menuOf(model, fixture.levels, rowsIn(things.here)[0]!), [
+			"pi.coding.rename",
+			"pi.coding.settings",
+		]);
+	});
+
 	it("plugin items among the base's by order, a tie after the base's, Delete last; only where they apply", () => {
 		const { fixture, model } = stateOf("pluginSection");
 		const row = rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy);
@@ -667,6 +678,7 @@ describe("the rail's selection", () => {
 			from: workspace === RAIL.pi ? null : RAIL.pi,
 			letIn: true,
 			fixed: false,
+			kept: false,
 			hidden: false,
 			path: [RAIL.pi],
 		});

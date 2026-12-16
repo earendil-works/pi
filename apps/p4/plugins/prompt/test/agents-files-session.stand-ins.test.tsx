@@ -37,6 +37,7 @@ function PartAt({ place }: { readonly place: WorkspaceId }) {
 		<AgentsFilesSettings
 			held={hold.held}
 			readOnly={readOnlyAt(place)}
+			kept={null}
 			route={NO_ROUTE}
 			thing={files}
 			workspace={place}

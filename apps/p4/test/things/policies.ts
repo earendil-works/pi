@@ -1,9 +1,10 @@
 // Device policy's test fixtures (`policy-compile.ts`, `policy.ts`): kinds as policy reads them, layers, snapshots and
-// rows, shared by the policy's tests.
+// rows, shared by the policy's tests; and the policy where nothing restricts, for the things layer's other tests (an
+// installed snapshot of no layers, a kind's data with its facts as `thingServer` registers them).
 
-import type { KindName, PluginName, ThingId } from "@earendil-works/p4/v1";
+import type { KindInfo, KindName, PluginName, ThingId } from "@earendil-works/p4/v1";
 import type { RegisteredKind } from "../../src/things/contract.server.ts";
-import type { KindFacts } from "../../src/things/kind-facts.ts";
+import { type KindFacts, kindFactsOf } from "../../src/things/kind-facts.ts";
 import type { JudgedRow, LockEntry, PolicyNow } from "../../src/things/policy.ts";
 import { compilePolicy, type KindEntry, type LayerInput, type ThingRuns } from "../../src/things/policy-compile.ts";
 import { SET, UNJUDGED } from "../../src/things/tables.ts";
@@ -103,3 +104,11 @@ export const lockOf = (seed: string, fields: LockEntry["fields"] = new Map()): L
 
 /** The MCP plugin's keeper name and file in the fixtures. */
 export const KEEPER = { keeper: "pi.mcp" as PluginName, file: "mcp.json" };
+
+/** A snapshot nothing restricts: no layer, no lock, no declaration. */
+export const OPEN_POLICY: PolicyNow = now([]);
+
+/** Kind `info` with its policy facts, as a registration carries them (no policy part). */
+export function withFacts<I extends KindInfo>(info: I): I & { readonly policy: KindFacts } {
+	return { ...info, policy: kindFactsOf(info, undefined) };
+}

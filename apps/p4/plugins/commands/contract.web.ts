@@ -1,13 +1,15 @@
 // The commands plugin's page contract (`@earendil-works/p4/v1/web/commands`, target §21 "Commands and keys"): its own
 // commands (the menu, `OpenMenu`; the key log, `LogKeys`: other plugins name them, `useCommandKeys(OpenMenu)`), what a
-// page a handler answered (`{ page }`) draws its choices with (`CommandGroup`, `CommandItem`) and reads the query by
-// (`useCommandMenuQuery`), and the menu's button for whoever places it (`CommandMenuButton`).
+// page a handler answered (`{ page }`) draws its choices with (`CommandGroup`, `CommandItem`), reads and sets the query
+// by (`useCommandMenuQuery`, `useCommandMenuInput`) and shows a chip of its own in the field with
+// (`useCommandMenuChip`), how a control elsewhere opens the menu on a page (`useOpenCommandMenu`, through
+// `CommandMenuOpener`), and the menu's button for whoever places it (`CommandMenuButton`).
 
 import type { MessageData } from "@earendil-works/p4/v1";
-import { type Command, type CommandResult, SearchIcon, StepsIcon } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useContext } from "react";
+import { type Command, type CommandResult, SearchIcon, StepsIcon, useRegistry } from "@earendil-works/p4/v1/web";
+import { type ComponentType, type ReactNode, useContext, useLayoutEffect, useRef } from "react";
 import { messages } from "./messages.ts";
-import { commandsWeb, MenuQuery } from "./own.web.ts";
+import { commandsWeb, MenuInput, MenuQuery } from "./own.web.ts";
 import { commandsPlugin } from "./plugin.ts";
 
 /**
@@ -35,15 +37,22 @@ export const CommandGroup = commandsWeb.component<{ readonly title: MessageData;
 );
 
 /**
- * One choice on a menu page: a pick closes the menu, gives the focus back to where it was and runs `onPick`; an answer
- * with `page` keeps the menu open on that page (Escape goes back up).
+ * One choice on a menu page. `onPick`: a pick (a press, Enter) closes the menu, gives the focus back to where it was
+ * and runs it; an answer with `page` opens the menu again on that page (Backspace in the empty field goes back up).
+ * `onContinue`: the choice goes on within the page (a folder's subfolders, another machine): Tab on it runs it, and so
+ * does a pick of a choice without `onPick`; the menu stays open.
  */
-export const CommandItem = commandsWeb.component<{
+export const CommandItem = commandsWeb.component<CommandItemProps>("command-item");
+
+/** What a choice on a menu page does (see `CommandItem`): a pick, a continue, or both. */
+export type CommandItemProps = {
 	readonly title: string;
 	readonly hint?: string | undefined;
 	readonly icon?: ComponentType | undefined;
-	readonly onPick: () => CommandResult;
-}>("command-item");
+} & (
+	| { readonly onPick: () => CommandResult; readonly onContinue?: (() => void) | undefined }
+	| { readonly onPick?: undefined; readonly onContinue: () => void }
+);
 
 /**
  * The command menu's button, for an app to place where its navigation is (the coding app at its phone drawer's head;
@@ -55,4 +64,52 @@ export const CommandMenuButton = commandsWeb.component<{ readonly onPress?: (() 
 /** The query typed in the command menu: what a page it shows filters its choices by; `""` outside the menu. */
 export function useCommandMenuQuery(): string {
 	return useContext(MenuQuery);
+}
+
+/** What a menu page changes in the field: the query, as a continue sets it (a folder's path to list its subfolders). */
+export type CommandMenuInput = { readonly setQuery: (query: string) => void };
+
+/** The command menu's field for the page it shows; outside the menu it changes nothing. */
+export function useCommandMenuInput(): CommandMenuInput {
+	return useContext(MenuInput);
+}
+
+/** A chip a menu page shows in the field after the pages' own (the machine a location page searches). */
+export type CommandMenuChip = { readonly label: string; readonly onRemove: () => void };
+
+/**
+ * Shows `chip` in the command menu's field while the calling page is drawn (`undefined`: none): the last chip, which
+ * Backspace in the empty field removes (`onRemove`) before it goes up a page. Outside the menu it shows nothing.
+ */
+export function useCommandMenuChip(chip: CommandMenuChip | undefined): void {
+	const input = useContext(MenuInput);
+	// The newest `onRemove`, read at the removal: a page's callback is new each render, the chip is not.
+	const remove = useRef(chip?.onRemove);
+	useLayoutEffect(() => {
+		remove.current = chip?.onRemove;
+	});
+	const label = chip?.label;
+	useLayoutEffect(() => {
+		if (label === undefined) return;
+		return input.showChip(label, () => remove.current?.());
+	}, [input, label]);
+}
+
+/** A page the menu opens on: its title (the chip that stands for it in the field) and what it draws. */
+export type CommandMenuPage = { readonly title: string; readonly page: ReactNode };
+
+/** Opens the command menu on `page` (or, open, shows it on top). */
+export type OpenCommandMenu = (page: CommandMenuPage) => void;
+
+/** How a control outside the menu opens it on a page: the commands plugin's own contribution, the first. */
+export const CommandMenuOpener = commandsPlugin.registry<OpenCommandMenu, OpenCommandMenu | undefined>("menu-opener", {
+	version: 1,
+});
+
+/**
+ * Opens the command menu on a page (a location pill opening the location page); `undefined` while the commands plugin
+ * is off.
+ */
+export function useOpenCommandMenu(): OpenCommandMenu | undefined {
+	return useRegistry(CommandMenuOpener);
 }

@@ -112,7 +112,10 @@ export type CompiledPolicy = {
 
 /**
  * Compiles `layers` (in any order: each names its layer) at `at`'s generation, a command run with no folder placed in
- * `home`. `previous`: a kind whose merged policy is unchanged keeps its `KindPolicy` object.
+ * `home`. `previous`: a kind whose merged policy is unchanged keeps its `KindPolicy` object. Identity holds when each
+ * compile is asked for every kind it will judge before the next compile is made (the store reads every registered
+ * kind at each install): an older compile asked late records nothing over a newer one, so a kind it is the first to
+ * read gets a new object from the next compile.
  */
 export function compilePolicy(
 	layers: readonly LayerInput[],
@@ -349,11 +352,14 @@ const UNRESTRICTED: KindPolicy = {
 	problems: [],
 };
 
-/** The strongest layer restricting `p` (`undefined`: none does). Allocates nothing: it runs for every unjudged row. */
+/** The strongest layer restricting `p` (`undefined`: none does). A plain walk: it runs for every unjudged row. */
 export function strongest(p: KindPolicy): RestrictingLayer | undefined {
-	return RESTRICTING.find(
-		(layer) => p.make.by === layer || p.allow.some((a) => a.by === layer) || p.deny.some((d) => d.by === layer),
-	);
+	for (const layer of RESTRICTING) {
+		if (p.make.by === layer) return layer;
+		for (const { by } of p.allow) if (by === layer) return layer;
+		for (const { by } of p.deny) if (by === layer) return layer;
+	}
+	return undefined;
 }
 
 /** Whether two merged policies say the same, field by field, provenance and problems included. */

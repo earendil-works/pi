@@ -55,6 +55,8 @@ export type RailRow =
 			readonly from: WorkspaceId | null;
 			readonly letIn: boolean;
 			readonly fixed: boolean;
+			/** Kept from a config file (target §8, "Kept things"): no Move or Delete, as a fixed one. */
+			readonly kept: boolean;
 			readonly hidden: boolean;
 			readonly path: readonly WorkspaceId[];
 	  };

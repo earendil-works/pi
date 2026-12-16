@@ -171,7 +171,8 @@ describe("a thing row's ticks", () => {
 		for (const id of ["b1", "b2", "b3"]) await thing(id, Board.name, w);
 		await thing("up", Board.name, pi);
 		await role(pi, ADA, "editor");
-		const answers = mock.method(engine.rules, "thingAnswer");
+		// A list answers by `listedThingAnswer` (listing; a kind no plugin registers stays listed, unavailable).
+		const answers = mock.method(engine.rules, "listedThingAnswer");
 		t.after(() => answers.mock.restore());
 		for (const list of [thingsList, managedList]) {
 			answers.mock.resetCalls();

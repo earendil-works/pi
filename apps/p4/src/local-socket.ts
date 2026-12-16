@@ -51,7 +51,13 @@ export type ServerRequest =
  * workers' processes, each the leader of a process group of its own (`p4 stop`'s kill ends them too).
  */
 export type ServerStatus =
-	| { readonly kind: "starting"; readonly pid: number; readonly workers: readonly number[] }
+	| {
+			readonly kind: "starting";
+			readonly pid: number;
+			readonly workers: readonly number[];
+			/** What the start does now, value-free ("loading the plugins"): `p4 start` prints each new one. */
+			readonly step?: string;
+	  }
 	| {
 			readonly kind: "running";
 			readonly pid: number;
@@ -642,7 +648,11 @@ function isServerAnswer(value: unknown): value is ServerAnswer {
 	if (typeof answer !== "object" || answer === null) return false;
 	switch (answer.kind) {
 		case "starting":
-			return isPid(answer.pid) && isPids(answer.workers);
+			return (
+				isPid(answer.pid) &&
+				isPids(answer.workers) &&
+				(answer.step === undefined || typeof answer.step === "string")
+			);
 		case "running":
 			return (
 				isPid(answer.pid) &&

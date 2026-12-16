@@ -39,7 +39,8 @@ import {
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { type ConfigState, checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { type AdminPiConfig, type PiConfig, PiConfigFile } from "../config/pi-config.ts";
 import { ArchiveWrites } from "./archive.ts";
 import { archivedRows } from "./archived-lists.ts";
 import { openCaches } from "./caches.ts";
@@ -65,10 +66,14 @@ import {
 	AccessHandles,
 	type ArchivedOf,
 	type CheckedFrom,
+	KeptDeclarations,
 	type KindHook,
 	KindHooks,
+	LockedKeeps,
 	PersonsRemoved,
 	PluginGroupSources,
+	PolicySnapshots,
+	type RegisteredKind,
 	type RestoreId,
 	Selections,
 	ThingCleanups,
@@ -84,6 +89,7 @@ import {
 	asThing,
 	asWorkspace,
 	type Caller,
+	type KeptClaim,
 	managedByKey,
 	managedByOf,
 	takenByRemoveMember,
@@ -93,7 +99,8 @@ import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
-import { KeyedMakes } from "./keyed-make.ts";
+import { keptChanged, keptFromColumns, keptOtherwise, staleConfig } from "./kept.ts";
+import { ANSWER_LIVE, KeyedMakes, type LiveStep } from "./keyed-make.ts";
 import type { KindInfo } from "./kind.ts";
 import { FormRecorder } from "./kind-forms.ts";
 import { type DeleteOf, type RetireArgs, serveLifecycle } from "./lifecycle.ts";
@@ -119,13 +126,19 @@ import {
 	setOwnerRefusal,
 } from "./people.ts";
 import { servePersonsRemoved } from "./persons-removed.ts";
+import { thingsPlugin } from "./plugin.ts";
 import { pluginGroupManager, rosterGrantRefusal, suspendPluginGroups, syncPluginGroups } from "./plugin-groups.ts";
 import { syncPluginPeople } from "./plugin-people.ts";
+import { keptRefusal, type PolicyNow, policyNow } from "./policy.ts";
+import type { PolicyReport } from "./policy-report.ts";
+import { InstalledPolicy } from "./policy-store.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { ThingRestores } from "./restores.ts";
 import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
+import { RunsFacts } from "./runs-facts.ts";
+import { RunsPass } from "./runs-pass.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import {
@@ -163,7 +176,13 @@ import {
 	usesCount,
 } from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
-import { World } from "./world.ts";
+import { type PolicyChange, World } from "./world.ts";
+
+/** The policy's reporter on `pi.json` (its `kinds` entries' `make`, `allow`, `deny`). */
+const POLICY_REPORTER = thingsPlugin.id("policy");
+
+/** `pi.json`'s state as the config reader publishes it. */
+type PiConfigState = ConfigState<PiConfig, AdminPiConfig>;
 
 /** The key of the install's default app's one row (`pi.things.home`). */
 const HOME = "home";
@@ -214,6 +233,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const restores = self.registry(ThingRestores);
 		// Why the restore under way is stuck, if it is: kept here, beside the gate, for the restoring plugin's code now.
 		const stuck = self.writable<Problem | null>(null);
+		// Whether a restore is under way, beside the gate: what keepers follow to pass again when it ends.
+		const restoring = self.writable(restores.value.active());
 		// The machine's user names the owner's person at the first start.
 		const runtime = self.registry(ServerRuntime);
 		// Pi's id, for a group row's home: the queries run once the store is live, when `open` has made the World.
@@ -222,7 +243,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const people = new PeopleWrites(t);
 		// The kinds as the World sees them: one snapshot, installed at each registry change (`kindsChanged`), so a
 		// question of the World never mixes two generations of a kind.
-		let installed: ReadonlyMap<KindName, TableItem<KindInfo>> | undefined;
+		let installed: ReadonlyMap<KindName, TableItem<RegisteredKind>> | undefined;
 		// The interfaces' owners installed with them: what a kind is listed as implementing follows its owner.
 		let installedOwners: OwnerHistories | undefined;
 		let lookup: Kinds | undefined;
@@ -298,9 +319,49 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			summaries,
 		);
+		// The installed policy (target §4, "Policy"; `policy-store.ts`): compiled from `pi.json`'s state as the store
+		// opens, before it serves anything, and at each change of the file, the kinds and the keepers' declarations; the
+		// snapshot every reader judges by, contributed read-only.
+		const declarations = self.registry(KeptDeclarations);
+		const lockedKeeps = self.registry(LockedKeeps);
+		const snapshot = self.writable<PolicyNow | undefined>(undefined);
+		self.contribute(PolicySnapshots, snapshot);
+		const report = self.writable<PolicyReport | null>(null);
+		// Pi's id, set by `open` before the first install (keyed things' ids derive from it).
+		let piId: WorkspaceId | undefined;
+		const policy = new InstalledPolicy({
+			home: runtime.value.home,
+			pi: () => piId!,
+			kinds: () => kinds.value,
+			workspaceKinds: () => workspaceKinds.value,
+			hooks: () => hooks.value,
+			declarations: () => declarations.value,
+			keeps: () => lockedKeeps.value,
+			recorded: function* () {
+				for (const { kind } of caches.forms.rows()) yield kind;
+			},
+		});
+		/**
+		 * After an install (`change`: what it changed; none: nothing installed): the snapshot published, the World told,
+		 * the report kept beside `pi.json`'s state (every installed generation reports, an empty one too).
+		 */
+		const applyPolicy = (change: PolicyChange | undefined) => {
+			const now = policy.now;
+			if (change === undefined || now === undefined) return;
+			snapshot.set(now);
+			report.set(policy.report!);
+			world?.policyChanged(now, change);
+			runtime.value.config.report(PiConfigFile.name, {
+				generation: now.compiled.generation,
+				reporter: POLICY_REPORTER,
+				entries: policy.entries(),
+			});
+		};
 		// A caller-checked write's check: the access rules over the caches through its step (`checks.ts`).
 		const checks = new Checks(caches, {
 			kinds: () => kinds.value,
+			// A check runs in a write's commit, so once the store is live: the policy is installed then.
+			policy: () => policy.now!,
 			workspaceKinds: () => workspaceKinds.value,
 			interfaces: () => interfaces.value,
 			// A check runs in a write's commit, so once the store is live.
@@ -318,6 +379,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// writes it again. It is no cache of the owner flag, which several persons may have and which changes: that is
 		// always read from the persons rows.
 		let machineOwner: PersonId | undefined;
+		// Ends the store attempt's follow of `pi.json`'s state.
+		let detachConfig: (() => void) | undefined;
 		// Opened before the store goes live (its caches loaded): Pi and the owner's person are made once. The World
 		// works under the attempt's own context. Closed with the attempt: its watchers attach to the next World.
 		self.open(
@@ -326,17 +389,34 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					// Admissions can read the World as soon as it exists, so clear unverified memberships first.
 					suspendPluginGroups(tx, t, []);
 					const pi = await tree.ensurePi(tx);
+					piId = pi;
 					const owner = await people.ensureOwner(tx, runtime.value.machine.user);
 					// The owner made at the first start holds Pi as Admin (target §11): the row the owner flag writes.
 					if (owner.kind === "made")
 						await roles.systemRow(tx, { kind: "owner", pi, person: { kind: "person", person: owner.person } });
 					return owner.person;
 				}, ctx);
-				const catalog = () => catalogOf(kindTable(), workspaceKinds.value);
+				// `pi.json`'s state attached first and its first value installed before the World is made: no gap, and
+				// nothing is served before a policy is in place. A later state installs only when it is newer.
+				const attached = await runtime.value.config.attach(PiConfigFile)(
+					{
+						advance: (call) => {
+							// The file's states, as the config reader publishes them (a follow observer sees values untyped).
+							if (call.kind === "value") applyPolicy(policy.config(call.value as PiConfigState));
+						},
+						end: () => {},
+					},
+					ctx,
+				);
+				if (attached === undefined) throw new Error("things: pi.json's state can't be followed");
+				detachConfig = attached.detach;
+				applyPolicy(policy.config(attached.value));
+				const catalog = () => catalogOf(kindTable(), workspaceKinds.value, policy.now!);
 				world = new World(
 					caches,
 					{
 						kinds: kindsNow,
+						policy: () => policy.now!,
 						catalog,
 						marks: () => marksRegistry.value,
 						summaries,
@@ -357,7 +437,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				);
 				return world;
 			},
-			(opened) => opened.close(),
+			(opened) => {
+				detachConfig?.();
+				opened.close();
+			},
 		);
 		// Only `open`, `attach` and `answer` reach admissions: writes and the World's other operations stay the
 		// store's.
@@ -380,6 +463,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			activity: async (workspace, observer) => world?.attachActivity(workspace, observer),
 			kindPulse: async (kind, observer) => world?.attachKindPulse(kind, observer),
 			movePulse: async (source, observer) => world?.attachMovePulse(source, observer),
+			judged: async (thing, kind, observer) => world?.judged(thing, kind, observer),
 			// Asked only once the handle is open: the World exists then.
 			pi: () => world!.pi,
 			archived: async (source, observer) => world?.attachArchived(source, observer),
@@ -415,16 +499,23 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					restore = restores.value.begin(kind);
 				}, withoutAbortSignal(ctx));
 			} catch (error) {
-				if (restore !== undefined) restores.value.end(restore);
+				if (restore !== undefined) endRestore(restore);
 				throw error;
 			}
 			// Set by the transaction's callback, which ran (it answered).
 			const begun = restore!;
 			if (ctx.abortSignal?.aborted === true) {
-				restores.value.end(begun);
+				endRestore(begun);
 				throw ctx.abortSignal.reason;
 			}
+			restoring.set(true);
 			return { restore: begun };
+		};
+		/** Ends restore `restore` at the gate (`restoring` follows it); whether it was the one under way. */
+		const endRestore = (restore: RestoreId): boolean => {
+			const ended = restores.value.end(restore);
+			restoring.set(restores.value.active());
+			return ended;
 		};
 		/** `write` through `transact`: `gated` for every write but the cleanup of work begun before a restore. */
 		const writeIn = async <R>(
@@ -545,16 +636,56 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			write: (fn, ctx, checked) => write(fn, ctx, checked),
 			refuseWrite: () => restores.value.refuseWrite(),
 			makeRefusal: async (workspace, caller, kind) => world!.makeRefusalNow(workspace, caller, kind),
+			configCurrent: (file, generation) => runtime.value.config.current(file, generation),
+			policy: () => policyNow(snapshot),
 			asServer: (fn, context) => runtime.value.host.root(fn, context),
 			tree,
 			pending: pendingRun,
 		};
+		/**
+		 * A kept make's live step (`keyed-make.ts`, `kept.ts`): one server write whose body holds the store's line from its
+		 * start through its commit. The thing must be its keeper's from its file in Pi (else `keptOtherwise`); its layer
+		 * is written only when the claim's differs, at the commit only while the claim's generation is current.
+		 */
+		const keptLive =
+			(claim: KeptClaim): LiveStep =>
+			(thing, ctx) =>
+				write(async (tx) => {
+					const row = await tx.get(t.things, { thing });
+					if (row === undefined || row.archivedAt !== NOT_ARCHIVED) return "gone";
+					const place = await tx.get(t.places, { thing });
+					if (
+						place?.workspace !== world!.pi ||
+						row.fixed ||
+						row.keptBy !== claim.keeper ||
+						row.keptFile !== claim.file
+					)
+						throw keptOtherwise(thing);
+					// Unchanged: no check, nothing written.
+					if (row.keptLayer === claim.layer) return "live";
+					tx.check(() => {
+						if (!makeStore.configCurrent(claim.file, claim.generation)) throw staleConfig(claim.file);
+					});
+					tx.update(t.things, { thing }, { keptLayer: claim.layer });
+					return "live";
+				}, ctx);
 		const seeding = new OneSeeding({
 			kinds: () => kinds.value,
 			read: (fn, ctx) => self.tx(fn, ctx),
 			make: makeStore,
 		});
 		const personsRemoved = servePersonsRemoved(self, { steps: personsRemovedSteps, incarnation });
+		const runsFacts = new RunsFacts(t, caches, () => kinds.value);
+		const runsPass = new RunsPass({
+			t,
+			read: (fn, ctx) => self.tx(fn, ctx),
+			kinds: () => kinds.value,
+			hooks: () => hooks.value,
+		});
+		// The pass of what things run, one routine: its first call as the store goes live, then once per ask (folded).
+		const passAsked = self.writable(0);
+		const askPass = () => passAsked.set(passAsked.value + 1);
+		self.on(passAsked, (_asked, ctx) => runsPass.run(ctx));
 		self.onLive(async (ctx) => {
 			// Live first: what arrives while the store goes live (a reload, a job's wake) finds it live, never a gap.
 			live = ctx;
@@ -582,8 +713,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(kinds, async (_kinds, ctx) => {
 			const summariesChanged = notifySummaries(ctx);
 			if (!installKinds()) world?.views.redeclaredFor(summariesChanged);
-			if (live !== undefined) await seeding.all(live);
+			applyPolicy(policy.kindsChanged());
+			if (live !== undefined) {
+				await seeding.all(live);
+				askPass();
+			}
 		});
+		// A kind's hooks changed (what its things run): the declarations resolved again.
+		self.on(hooks, () => applyPolicy(policy.kindsChanged()));
+		// A keeper's declarations, or a switch's locked keeps, changed: resolved and installed at once (a withdrawn
+		// declaration blocks in the change that withdraws it).
+		self.on(declarations, () => applyPolicy(policy.declarationsChanged()));
+		self.on(lockedKeeps, () => applyPolicy(policy.declarationsChanged()));
 		// An interface's owner registered, gone or replaced: what each kind is listed as implementing (answers, the
 		// interfaces' Make offers) follows it, installed as the kinds are.
 		self.on(interfaces, () => {
@@ -611,28 +752,63 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(workspaceKinds, (_kinds, ctx) => {
 			const summariesChanged = notifySummaries(ctx);
 			world?.catalogChanged(summariesChanged);
+			applyPolicy(policy.kindsChanged());
 		});
 		return {
 			...q,
-			make: ({ key, ...args }, ctx) => {
+			markRuns: ({ thing }, ctx) => write((tx) => runsFacts.mark(tx, thing), ctx),
+			settleRuns: ({ thing, token, current }, ctx) =>
+				write((tx) => runsFacts.settle(tx, thing, token, current), ctx),
+			judgedRow: async ({ thing }) => runsFacts.judgedRow(thing),
+			make: ({ key, kept, ...args }, ctx) => {
 				if (args.fixed && (args.caller !== undefined || args.workspace !== world!.pi || key !== undefined))
 					throw invalid("args", "things: a fixed make requires server code, Pi as its workspace, and no key");
+				if (args.prepared !== undefined && args.caller !== undefined)
+					throw invalid("args", "things: a prepared value is server code's, with no caller");
+				if (kept !== undefined && (args.caller !== undefined || args.workspace !== world!.pi || key === undefined))
+					throw invalid(
+						"args",
+						"things: a kept make requires server code, Pi as its workspace, and a key (a fixed one has none)",
+					);
 				if (key === undefined) return make(makeStore, { ...args, makes: "thing" }, ctx);
 				// A keyed make claims its key before `make` runs: refused before the claim, as `make` refuses at its entry.
 				restores.value.refuseWrite();
-				return keyed.make(args.kind, key, (thing) => make(makeStore, { ...args, makes: "thing", thing }, ctx), ctx);
+				const request = { ...args, ...(kept === undefined ? {} : { kept }), makes: "thing" } as const;
+				return keyed.make(
+					args.kind,
+					key,
+					(thing) => make(makeStore, { ...request, thing }, ctx),
+					kept === undefined ? ANSWER_LIVE : keptLive(kept),
+					ctx,
+				);
 			},
 			makeWorkspace: (args, ctx) => make(makeStore, { ...args, makes: "workspace" }, ctx),
-			remove: ({ caller, ...args }, ctx) =>
-				write(
+			remove: ({ caller, kept, ...args }, ctx) => {
+				if (kept !== undefined && caller !== undefined)
+					throw invalid("args", "things: a kept removal is server code's, with no caller");
+				return write(
 					(tx, changes) => tree.remove(tx, changes, args),
 					ctx,
 					guarded(
 						caller,
 						(c) => tickCheck(args.workspace, "move", c),
-						(asks) => removeRefusal(asks.reads, args),
+						(asks) => {
+							// A keeper's removal, at the commit: still its keeper's from its file (gone counts as changed), and
+							// its file's state still the one it was decided from.
+							if (kept !== undefined) {
+								const row = asks.reads.things.get({ thing: args.thing });
+								if (row === undefined || row.keptBy !== kept.keeper || row.keptFile !== kept.file)
+									throw keptChanged(args.thing);
+								if (!makeStore.configCurrent(kept.file, kept.generation)) throw staleConfig(kept.file);
+							}
+							removeRefusal(asks.reads, args, caller);
+							// Every removal, server code's too: a thing a locked switch keeps stays (target §4, "Policy").
+							const held = keptRefusal(policy.now!, args.thing, false);
+							if (held !== undefined) throw held;
+						},
 					),
-				),
+				);
+			},
 			move: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => tree.move(tx, args),
@@ -646,10 +822,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setArchived: ({ caller, archived, ...args }, ctx) => {
 				const permission = permitted(caller, (c) => tickCheck(args.parent, "move", c));
 				const check = (tx: Tx) => (checked: Checked) => checks.put(tx, checked);
+				// A caller's archive takes no thing a locked switch keeps; server code's may (target §4, "Policy").
+				const kept = (things: readonly ThingId[]) => {
+					if (permission === undefined) return;
+					for (const thing of things) {
+						const refusal = keptRefusal(policy.now!, thing, true);
+						if (refusal !== undefined) throw refusal;
+					}
+				};
 				return write(
 					(tx, changes) =>
 						archived
-							? archive.archive(tx, args, permission, check(tx))
+							? archive.archive(tx, args, permission, check(tx), kept)
 							: archive.restore(tx, args, permission, check(tx), changes),
 					ctx,
 				);
@@ -698,10 +882,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
 			beginRestore: ({ kind }, ctx) => beginRestore(kind, ctx),
 			endRestore: async ({ restore }) => {
-				if (!restores.value.end(restore)) return null;
+				if (!endRestore(restore)) return null;
 				stuck.set(null);
-				// The seeded things a restore refused are made now (a kind loaded meanwhile is usable at once).
-				if (live !== undefined) void seeding.afterRestore(live);
+				// The seeded things a restore refused are made now (a kind loaded meanwhile is usable at once), and what the
+				// restored things run is settled.
+				if (live !== undefined) {
+					void seeding.afterRestore(live);
+					askPass();
+				}
 				return null;
 			},
 			markRestoreStuck: async ({ restore, problem }) => {
@@ -710,6 +898,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				return null;
 			},
 			stuckRestore: self.derive([stuck], ([now]) => now),
+			restoring: self.derive([restoring], ([now]) => now),
+			// The live row in memory: one keyed read of the cache, no transaction.
+			keptOf: async ({ thing }) => {
+				const row = caches.things.get({ thing });
+				return row === undefined ? null : keptFromColumns(row);
+			},
+			policyReport: self.derive([report], ([now]) => now),
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name, from }, ctx) =>
 				write((tx) => tree.rename(tx, thing, name), ctx, renameChecked(thing, from)),
@@ -737,12 +932,22 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				),
 			removeWorkspace: async ({ workspace, parent, caller }, ctx) => {
 				await write(async (tx, changes) => {
+					const permission =
+						parent === undefined ? undefined : permitted(caller, (c) => tickCheck(parent, "move", c));
+					// A caller's removal takes no thing a locked switch keeps: where each kept thing lives, read from disk
+					// before the cut (an archived one too), decided at the commit by the lock then (target §4, "Policy").
+					const kept = permission === undefined ? [] : await tree.placesOf(tx, policy.now!.keeps.keys());
 					// What the cut read on disk decides its refusal, after the caller's Move there.
 					const refusal = await tree.cut(tx, changes, workspace, parent);
 					checks.put(tx, {
-						permission: parent === undefined ? undefined : permitted(caller, (c) => tickCheck(parent, "move", c)),
+						permission,
 						structure: () => {
 							if (refusal !== null) throw refusal;
+							for (const { thing, path } of kept) {
+								if (!path.includes(workspace)) continue;
+								const held = keptRefusal(policy.now!, thing, true);
+								if (held !== undefined) throw held;
+							}
 						},
 					});
 					return null;
@@ -1127,13 +1332,14 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => Workspa
 		things: self.queries(
 			t.things,
 			{
-				map: ({ thing, kind, name, view, madeBy, madeAt }) => ({
-					thing,
-					kind,
-					name,
-					view,
-					madeBy,
-					madeAt,
+				map: (row) => ({
+					thing: row.thing,
+					kind: row.kind,
+					name: row.name,
+					view: row.view,
+					madeBy: row.madeBy,
+					madeAt: row.madeAt,
+					kept: keptFromColumns(row),
 				}),
 			},
 			{
@@ -1144,6 +1350,16 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => Workspa
 				// Index `by_maker`: what a source made of a kind (a seeded thing: `OneThing`).
 				ofMaker: ({ sourceKey, kind }: { sourceKey: SourceKey; kind: KindName }) =>
 					query(Things).where((r) => and(eq(r.madeByKey, sourceKey), eq(r.kind, kind))),
+			},
+		),
+		kept: self.queries(
+			t.things,
+			// Only rows a keeper keeps match `ofKeeper` (its `keeper` is a plugin's name, never `NOT_KEPT`).
+			{ map: (row) => ({ thing: row.thing, kind: row.kind, kept: keptFromColumns(row)! }) },
+			{
+				// Index `by_keeper`: a keeper's things from one file, in id order.
+				ofKeeper: ({ keeper, file }: { keeper: PluginName; file: string }) =>
+					query(Things).where((r) => and(eq(r.keptBy, keeper), eq(r.keptFile, file))),
 			},
 		),
 		workspaces: self.queries(

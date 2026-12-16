@@ -1,5 +1,5 @@
-// The providers plugin on the server (target §7, §14, §15): the model provider interface's owner, and the logins a
-// restore carries over (`restore-carry-over.ts`).
+// The providers plugin on the server (target §7, §14, §15): the model provider interface's owner, its built-in kinds and
+// the compatible kind, and the logins a restore carries over (`restore-carry-over.ts`).
 // pi-ai's providers are declared from the built-in list and each loaded at its first use (a sign-in, a request's auth,
 // an account read): the server holds only the providers of its model providers.
 
@@ -7,31 +7,40 @@ import { defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { loadProvider, thingInterface } from "@earendil-works/p4/v1/server";
 import { CredentialFlows } from "@earendil-works/p4/v1/server/auth";
+import { compatibleFlow } from "./compatible-flow.ts";
 import {
 	type ModelDefinitionSource,
 	ModelDefinitions,
 	type ModelProviderType,
 	ModelProviderTypes,
 } from "./contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV4, type ProviderTypeId } from "./contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	COMPATIBLE_TYPE,
+	CompatibleKind,
+	ModelProviderV5,
+	type ProviderTypeId,
+} from "./contract.ts";
 import { labelsOf, piAiFlow } from "./credential-flows.ts";
 
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
-import { serveBuiltInKind } from "./model-provider.ts";
+import { serveBuiltInKind, serveCompatibleKind } from "./model-provider.ts";
 import { accountDefinition, serveModelProviderAccount } from "./model-provider-account.ts";
 import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
 import { servePromptCacheTiers } from "./prompt-cache-tiers.ts";
 import { serveProviderCatalog } from "./provider-catalog.ts";
+import { serveProviderSetup } from "./provider-setup.ts";
 import { firstByKey } from "./registries.ts";
 import { contributeCarryOver } from "./restore-carry-over.ts";
 import { serveSessionModels } from "./session-models.ts";
 
 export default defineFacet((host, self) => {
-	thingInterface(host, ModelProviderV4);
+	thingInterface(host, ModelProviderV5);
 	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveModelProviderStore(host);
+	serveProviderSetup(host);
 	serveProviderCatalog(host);
 	serveModelProviderAccount(host);
 	serveModelProviderModels(host);
@@ -55,6 +64,13 @@ export default defineFacet((host, self) => {
 			definition: (thing, model, ctx) => accountDefinition(providerType, thing, model, ctx),
 		});
 	}
+	// The compatible kind: its own flow (a typed key), its account's definitions (its configuration's models alone).
+	serveCompatibleKind(host);
+	flows.push(compatibleFlow());
+	definitions.push({
+		kind: CompatibleKind.name,
+		definition: (thing, model, ctx) => accountDefinition(COMPATIBLE_TYPE, thing, model, ctx),
+	});
 	self.contribute(ModelProviderTypes, types);
 	self.contribute(CredentialFlows, flows);
 	self.contribute(ModelDefinitions, definitions);

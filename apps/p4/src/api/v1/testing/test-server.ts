@@ -40,7 +40,7 @@ import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import { WebSocket } from "ws";
 import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../../app.ts";
 import { type ConfigReader, openConfig } from "../../../config/config-reader.ts";
-import { type AdminPlaces, configPlaces, NO_ADMIN } from "../../../config/places.ts";
+import { configPlaces, NO_ADMIN } from "../../../config/places.ts";
 import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
 import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, WORKER } from "../../../install.ts";
@@ -61,6 +61,7 @@ import thingsServer from "../../../things/server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
 import { FACET_CACHE } from "./facet-cache.ts";
 import { testSignIns } from "./identities.ts";
+import { testAdmin } from "./test-config.ts";
 
 /**
  * Chord's `LocaleChoice` with no pick, served for a test server whose chrome a test left out. Every page holds it from
@@ -361,6 +362,12 @@ export type TestServerOptions = {
 	 * folders), trusted when the test's user owns it; none by default (the machine's own is never read in a test).
 	 */
 	readonly admin?: { readonly folder: string };
+	/**
+	 * A shared plugin root of the test's own, the family folder's `plugins/` (`~/.config/pi/plugins`) every Pi of a
+	 * machine loads: given, it and the Pi's own root (`userRoot`) are one stack, the Pi's own first, as `p4 server` lays
+	 * them out (of two copies of a plugin's name, the Pi's own loads and the shared one is shadowed); none by default.
+	 */
+	readonly sharedRoot?: string;
 };
 
 /** A test's server: p4's real one, on its own data directory. */
@@ -428,17 +435,6 @@ export function testServer(options: TestServerOptions, context: Context): Promis
 	return startTestServer(options, undefined, context);
 }
 
-/** The device policy's places of a test (`TestServerOptions.admin`): its folder, owned by the test's user. */
-function testAdmin(admin: TestServerOptions["admin"]): AdminPlaces {
-	if (admin === undefined) return NO_ADMIN;
-	return {
-		kind: "system",
-		folder: admin.folder,
-		store: { kind: "none" },
-		rules: { kind: "posix", owners: [process.getuid!()], groups: [process.getgid!()] },
-	};
-}
-
 /** This device's home for a test in its temporary root `root`: `<root>/home`, made if it isn't there (a restart's). */
 async function homeIn(root: string): Promise<FolderPath> {
 	// `root` is a real full path (`realpath` of a temporary folder).
@@ -502,9 +498,17 @@ async function startTestServer(
 				home,
 				roots: [
 					// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
-					options.builtIn === undefined && INSTALLED ? { ...plugins, installed: true } : plugins,
-					{ path: tested, required: true },
-					{ path: userRoot, required: false },
+					options.builtIn === undefined && INSTALLED
+						? { ...plugins, installed: true, origin: "earendil" }
+						: { ...plugins, origin: "earendil" },
+					{ path: tested, required: true, origin: "yours" },
+					// The Pi's own plugin root, as `inOneDirectory` makes it, then the shared one in its stack when given.
+					...(options.sharedRoot === undefined
+						? [{ path: userRoot, required: false, origin: "yours", layer: "own" } as const]
+						: ([
+								{ path: userRoot, required: false, origin: "yours", layer: "own", stack: "owner" },
+								{ path: options.sharedRoot, required: false, origin: "yours", layer: "shared", stack: "owner" },
+							] as const)),
 				],
 				// This process loaded the server's code: its module is the start script whose graph is recorded.
 				bases:

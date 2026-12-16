@@ -1,24 +1,29 @@
-// The one plugins component the base calls (`src/observed-plugins.ts`), over Chord's real one and single-file plugins
-// of the test's own: after a call that discovered, a changed discovery reaches its followers as rows, an unchanged one
-// publishes nothing; the page's first web set tells its failed builds once; the marks are followed through a watch;
-// a base file counts as changed only when its code did (a comment or a type alone is no change), and the marks show
-// an apply's comparison though Chord's list did not change (a code edit after a comment-only one, and back), the same
-// marks not published again.
+// The one plugins component the base calls (`src/observed-plugins.ts`), over Chord's real one and plugin folders of the
+// test's own: after a call that discovered, the new discovery is judged (its manifests read) and reaches its followers
+// as rows, an unchanged one publishes nothing, a manifest-only edit publishes; judgements run in order, a later one wins
+// and a failed one keeps the last rows (an initial failure fails `judged`); a kind's first set is its baseline of what
+// runs, also from a step whose reload throws; a judgement superseded while it read publishes nothing; nothing is
+// recorded after the close; a folder found under a renamed link is moved while its old Chord name runs; the page's first
+// web set tells its failed builds once; the marks are followed through a watch; a base file
+// counts as changed only when its code did (a comment or a type alone is no change), and the marks show an apply's
+// comparison though Chord's list did not change (a code edit after a comment-only one, and back), the same marks not
+// published again.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { createPlugins } from "@earendil-works/chord/plugins";
+import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { createPlugins, type Discovery } from "@earendil-works/chord/plugins";
 import type { PluginMarks } from "@earendil-works/p4/v1";
 import type { DiscoveryRows } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { BaseCodeChanges, codeOf } from "../src/base-code-changes.ts";
 import { ObservedPlugins } from "../src/observed-plugins.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
+import { PluginSelection, type SelectionSnapshot } from "../src/plugin-selection.ts";
 import { recording } from "./observer.ts";
 import { eventually } from "./until.ts";
 
@@ -27,21 +32,32 @@ let failures: PluginFailures;
 let plugins: ObservedPlugins;
 /** The code comparison `plugins` hashes base records with. */
 let code: BaseCodeChanges;
+/** What the judgements' failures said. */
+let judgeFailures: unknown[];
 
-beforeEach(async () => {
-	root = await realpath(await mkdtemp(join(tmpdir(), "p4-observed-")));
-	await writeFile(join(root, "alpha.server.ts"), "export const alpha = 1;\n");
-	await writeFile(join(root, "beta.web.tsx"), "export const beta = 1;\n");
-	// Keep the fixture writes before the watcher starts, including on sub-millisecond file systems.
-	await new Promise((resolve) => setTimeout(resolve, 20));
-	failures = new PluginFailures();
-	code = new BaseCodeChanges();
-	plugins = new ObservedPlugins(
+/** Writes plugin folder `name` under the root: its manifest (with `fields`) and its facet `file`. */
+async function pluginFolder(name: string, file: string, fields: Record<string, unknown> = {}): Promise<void> {
+	await mkdir(join(root, name), { recursive: true });
+	const manifest = {
+		name: `acme.${name}`,
+		version: "1.0.0",
+		title: name,
+		description: `The ${name} plugin.`,
+		...fields,
+	};
+	await writeFile(join(root, name, "plugin.json"), JSON.stringify(manifest));
+	await writeFile(join(root, name, file), `export const ${name} = 1;\n`);
+}
+
+/** The observed component over a fresh Chord component of the root, judging with `selection`. */
+function observed(selection: PluginSelection, codeChanges = new BaseCodeChanges()): ObservedPlugins {
+	return new ObservedPlugins(
 		createPlugins(
 			{
 				roots: [{ path: root, required: false }],
 				kinds: {
 					server: { platform: "node", hostPackages: [] },
+					worker: { platform: "node", hostPackages: [] },
 					web: { platform: "browser", hostPackages: [] },
 				},
 				onError: () => {},
@@ -49,8 +65,27 @@ beforeEach(async () => {
 			context,
 		),
 		failures,
-		code,
+		selection,
+		(error) => judgeFailures.push(error),
+		codeChanges,
 	);
+}
+
+/** The root's selection: its plugins someone's own. */
+function selectionOf(): PluginSelection {
+	return new PluginSelection([{ path: root, origin: "yours", required: false, layer: undefined }], "9.9.9");
+}
+
+beforeEach(async () => {
+	root = await realpath(await mkdtemp(join(tmpdir(), "p4-observed-")));
+	await pluginFolder("alpha", "server.ts");
+	await pluginFolder("beta", "web.tsx");
+	// Keep the fixture writes before the watcher starts, including on sub-millisecond file systems.
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	failures = new PluginFailures();
+	code = new BaseCodeChanges();
+	judgeFailures = [];
+	plugins = observed(selectionOf(), code);
 });
 
 afterEach(async () => {
@@ -58,21 +93,46 @@ afterEach(async () => {
 	await rm(root, { recursive: true, force: true });
 });
 
+/** The rows' Chord names with their manifests' titles and verdicts. */
+function shown(rows: DiscoveryRows) {
+	return rows.plugins.map(({ plugin, manifest, verdict }) => [plugin, manifest?.title ?? null, verdict.kind]);
+}
+
 describe("the observed plugins component", () => {
-	it("publishes the first discovery's rows, a web-only plugin included, after the first use", async () => {
+	it("publishes the first discovery's judged rows, a web-only plugin included, once judged after the first use", async () => {
 		const observer = recording<DiscoveryRows>();
 		const attached = await plugins.discoveryRows.attach(observer, context);
 		assert.deepEqual(attached?.value, { plugins: [], problems: [] });
 		await plugins.scripts("server", context);
-		assert.deepEqual(observer.values, [
-			{
-				plugins: [
-					{ plugin: "alpha", root, facets: ["server"] },
-					{ plugin: "beta", root, facets: ["web"] },
-				],
-				problems: [],
-			},
+		assert.deepEqual(observer.values.map(shown), [
+			[
+				["alpha", "alpha", "chosen"],
+				["beta", "beta", "chosen"],
+			],
 		]);
+		const [alpha] = observer.values[0]!.plugins;
+		assert.deepEqual(alpha, {
+			plugin: "alpha",
+			root,
+			rootRequired: false,
+			dir: join(root, "alpha"),
+			facets: ["server"],
+			origin: "yours",
+			manifest: {
+				name: "acme.alpha",
+				version: "1.0.0",
+				title: "alpha",
+				description: "The alpha plugin.",
+				icon: null,
+				requires: [],
+				default: "on",
+			},
+			warnings: [],
+			docs: { readme: false, changelog: false },
+			verdict: { kind: "chosen" },
+			switch: { kind: "free", on: true, from: "default" },
+		});
+		assert.equal(plugins.rows().byName(ids.plugin("acme.alpha"))?.plugin, "alpha");
 	});
 
 	it("publishes a plugin added since at the next build, and nothing for a build that found the same plugins", async () => {
@@ -80,24 +140,53 @@ describe("the observed plugins component", () => {
 		const observer = recording<DiscoveryRows>();
 		await plugins.discoveryRows.attach(observer, context);
 		await plugins.build([], context);
+		await plugins.judged(context);
 		assert.equal(observer.values.length, 0);
-		await writeFile(join(root, "gamma.server.ts"), "export const gamma = 1;\n");
+		await pluginFolder("gamma", "server.ts");
 		await plugins.build([], context);
+		await plugins.judged(context);
 		assert.deepEqual(
 			observer.values.map(({ plugins: rows }) => rows.map(({ plugin }) => plugin)),
 			[["alpha", "beta", "gamma"]],
 		);
 	});
 
+	it("publishes a manifest-only edit: the same paths, another title", async () => {
+		await plugins.scripts("server", context);
+		const observer = recording<DiscoveryRows>();
+		await plugins.discoveryRows.attach(observer, context);
+		await writeFile(
+			join(root, "alpha", "plugin.json"),
+			JSON.stringify({ name: "acme.alpha", version: "1.0.0", title: "Alpha", description: "The alpha plugin." }),
+		);
+		await eventually(
+			async () => {
+				await plugins.build([], context);
+				await plugins.judged(context);
+				return observer.values.at(-1);
+			},
+			(rows) => rows !== undefined && shown(rows)[0]![1] === "Alpha",
+		);
+	});
+
+	it("takes a kind's first set as its baseline of what runs, named by the manifests", async () => {
+		await plugins.scripts("server", context);
+		assert.deepEqual(plugins.applied.value.kinds.server, [
+			{ plugin: "alpha", root, dir: join(root, "alpha"), name: "acme.alpha" },
+		]);
+		assert.equal(plugins.applied.value.kinds.web, undefined);
+	});
+
 	it("tells the page's first web set's failed builds once, with the build's errors", async () => {
-		await writeFile(join(root, "broken.web.tsx"), "export const broken = ;\n");
+		await mkdir(join(root, "broken"));
+		await writeFile(join(root, "broken", "web.tsx"), "export const broken = ;\n");
 		await plugins.scripts("web", context);
-		const shown = failures.followed.value.map(({ host, failed }) => ({
+		const shownFailures = failures.followed.value.map(({ host, failed }) => ({
 			host,
 			plugins: failed.map(({ plugin }) => plugin),
 		}));
-		assert.deepEqual(shown, [{ host: { kind: "web" }, plugins: ["broken"] }]);
-		assert.match(failures.followed.value[0]?.failed[0]?.lines[0] ?? "", /^broken\.web\.tsx:1:\d+: /);
+		assert.deepEqual(shownFailures, [{ host: { kind: "web" }, plugins: ["broken"] }]);
+		assert.match(failures.followed.value[0]?.failed[0]?.lines[0] ?? "", /web\.tsx:1:\d+: /);
 		const before = failures.followed.value;
 		await plugins.scripts("web", context);
 		assert.equal(failures.followed.value, before);
@@ -108,7 +197,7 @@ describe("the observed plugins component", () => {
 		const observer = recording<PluginMarks>();
 		const attached = await plugins.marks(observer, context);
 		assert.deepEqual(attached?.value.dirty, []);
-		await writeFile(join(root, "alpha.server.ts"), "export const alpha = 2;\n");
+		await writeFile(join(root, "alpha", "server.ts"), "export const alpha = 2;\n");
 		await eventually(
 			() => observer.values.at(-1)?.dirty ?? [],
 			(dirty) => dirty.includes(ids.pluginPath("alpha")),
@@ -122,6 +211,91 @@ async function applied(over: ObservedPlugins): Promise<string[]> {
 	await over.apply([], context);
 	return over.changedBaseNow();
 }
+
+/** A selection whose judgements wait for the test: each `judge` call waits for the release of its turn. */
+class HeldSelection extends PluginSelection {
+	readonly turns: { readonly discovery: Discovery; release: (fail?: Error) => void }[] = [];
+
+	override judge(discovery: Discovery, ctx: Context): Promise<SelectionSnapshot> {
+		const { promise, resolve } = Promise.withResolvers<Error | undefined>();
+		this.turns.push({ discovery, release: (fail) => resolve(fail) });
+		return promise.then((fail) => {
+			if (fail !== undefined) throw fail;
+			return super.judge(discovery, ctx);
+		});
+	}
+}
+
+describe("judgements", () => {
+	it("fails `judged` when the first judgement failed, and keeps the last rows when a later one fails", async () => {
+		const selection = new HeldSelection(
+			[{ path: root, origin: "yours", required: false, layer: undefined }],
+			"9.9.9",
+		);
+		const held = observed(selection);
+		try {
+			const first = held.scripts("server", context);
+			await eventually(
+				() => selection.turns.length,
+				(turns) => turns === 1,
+			);
+			selection.turns[0]!.release(new Error("out of descriptors"));
+			await assert.rejects(first, /out of descriptors/);
+			await assert.rejects(held.judged(context), /out of descriptors/);
+			assert.equal(judgeFailures.length, 1);
+			await pluginFolder("gamma", "server.ts");
+			const second = held.build([], context);
+			await eventually(
+				() => selection.turns.length,
+				(turns) => turns === 2,
+			);
+			selection.turns[1]!.release();
+			await second;
+			await held.judged(context);
+			assert.deepEqual(
+				shown(held.discoveryRows.value).map(([plugin]) => plugin),
+				["alpha", "beta", "gamma"],
+			);
+			await writeFile(join(root, "gamma", "server.ts"), "export const gamma = 2;\n");
+			await pluginFolder("delta", "server.ts");
+			const third = held.build([], context);
+			await eventually(
+				() => selection.turns.length,
+				(turns) => turns === 3,
+			);
+			selection.turns[2]!.release(new Error("later failure"));
+			await third;
+			await held.judged(context);
+			assert.deepEqual(
+				shown(held.discoveryRows.value).map(([plugin]) => plugin),
+				["alpha", "beta", "gamma"],
+				"a failed judgement keeps the last rows",
+			);
+			assert.equal(judgeFailures.length, 2);
+		} finally {
+			held.close();
+		}
+	});
+
+	it("takes nothing after the close: a judgement still held then publishes no rows and reports nothing", async () => {
+		const selection = new HeldSelection(
+			[{ path: root, origin: "yours", required: false, layer: undefined }],
+			"9.9.9",
+		);
+		const held = observed(selection);
+		const first = held.build([], context);
+		await eventually(
+			() => selection.turns.length,
+			(turns) => turns === 1,
+		);
+		await first;
+		held.close();
+		selection.turns[0]!.release();
+		await held.judged(context);
+		assert.deepEqual(held.discoveryRows.value.plugins, []);
+		assert.equal(judgeFailures.length, 0);
+	});
+});
 
 describe("the base code", () => {
 	let base: string;
@@ -185,7 +359,7 @@ describe("the base code", () => {
 		await record();
 		const observer = recording<PluginMarks>();
 		const attached = await plugins.marks(observer, context);
-		await writeFile(join(root, "alpha.server.ts"), "export const alpha = 2;\n");
+		await writeFile(join(root, "alpha", "server.ts"), "export const alpha = 2;\n");
 		await writeFile(file, `// Edited.\n${await readFile(file, "utf8")}`);
 		await plugins.changedBase(context);
 		await eventually(
@@ -285,16 +459,8 @@ describe("the base code", () => {
 		const asked = new Promise<void>((resolve) => {
 			ask = resolve;
 		});
-		const hold = new ObservedPlugins(
-			createPlugins(
-				{
-					roots: [{ path: root, required: false }],
-					kinds: { server: { platform: "node", hostPackages: [] } },
-					onError: () => {},
-				},
-				context,
-			),
-			new PluginFailures(),
+		const hold = observed(
+			selectionOf(),
 			new BaseCodeChanges({
 				codeOf: async (path, bytes) => {
 					ask();
@@ -321,4 +487,106 @@ describe("the base code", () => {
 		attached?.detach();
 		hold.close();
 	});
+});
+
+it("takes a kind's first set made in a step as its baseline, also when the step's reload throws", async () => {
+	await pluginFolder("work", "worker.ts");
+	await plugins.scripts("server", context);
+	const result = await plugins.apply(
+		[
+			{
+				name: "workers",
+				kinds: ["worker"],
+				reload: async () => {
+					throw Error("step threw");
+				},
+			},
+		],
+		context,
+	);
+	assert.equal(result.stopped?.step, "workers");
+	assert.equal(plugins.current("worker")?.[0]?.plugin.name, "work");
+	assert.equal(plugins.rows().applied().kinds.worker?.[0]?.plugin, "work");
+});
+
+it("publishes no judgement whose discovery was replaced while it read, also when the later one fails", async () => {
+	const selection = new HeldSelection([{ path: root, origin: "yours", required: false, layer: undefined }], "9.9.9");
+	const held = observed(selection);
+	try {
+		await held.build([], context);
+		await eventually(
+			() => selection.turns.length,
+			(n) => n === 1,
+		);
+		selection.turns[0]!.release();
+		await held.judged(context);
+		await pluginFolder("gamma", "server.ts");
+		await held.build([], context);
+		await eventually(
+			() => selection.turns.length,
+			(n) => n === 2,
+		);
+		await rm(join(root, "gamma"), { recursive: true });
+		await held.build([], context);
+		assert.equal(
+			held.discovery.plugins.some((p) => p.name === "gamma"),
+			false,
+		);
+		selection.turns[1]!.release();
+		await eventually(
+			() => selection.turns.length,
+			(n) => n === 3,
+		);
+		const stale = held.rows().all.some((p) => p.plugin === "gamma");
+		selection.turns[2]!.release(new Error("later read failed"));
+		await held.judged(context);
+		assert.deepEqual(
+			[stale, held.rows().all.some((p) => p.plugin === "gamma")],
+			[false, false],
+			"no superseded judgement's rows",
+		);
+	} finally {
+		held.close();
+	}
+});
+
+it("records no baseline after the close, also once a held first judgement settles", async () => {
+	const selection = new HeldSelection([{ path: root, origin: "yours", required: false, layer: undefined }], "9.9.9");
+	const held = observed(selection);
+	const starting = held.scripts("server", context);
+	await eventually(
+		() => selection.turns.length,
+		(n) => n === 1,
+	);
+	held.close();
+	selection.turns[0]!.release();
+	await starting.catch(() => {});
+	assert.equal(held.applied.has("server"), false, "nothing recorded after the close");
+});
+
+it("refuses moved for a folder found under another Chord name (its root's link renamed) while the old name runs", async () => {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "real-")));
+	try {
+		await writeFile(join(dir, "server.ts"), "export const x=1");
+		await writeFile(
+			join(dir, "plugin.json"),
+			JSON.stringify({ name: "acme.x", title: "X", description: "X", version: "1.0.0" }),
+		);
+		await symlink(dir, join(root, "z"), "dir");
+		await plugins.scripts("server", context);
+		assert.ok(plugins.applied.value.kinds.server?.some((p) => p.plugin === "z" && p.name === "acme.x"));
+		await rename(join(root, "z"), join(root, "a"));
+		await plugins.build([], context);
+		await plugins.judged(context);
+		const name = ids.plugin("acme.x");
+		assert.equal(plugins.rows().byName(name)?.plugin, "a");
+		const scope = plugins.rows().scopeOf(name);
+		assert.equal(
+			scope.kind === "scope" ? [scope.winner, ...scope.claimants].map((p) => p.plugin).join(",") : scope.why,
+			"moved",
+			"moved while the old Chord name runs",
+		);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });

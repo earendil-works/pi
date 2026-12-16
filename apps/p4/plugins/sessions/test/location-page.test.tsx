@@ -1,10 +1,11 @@
-// The folder picker's choices (`location-sheet.tsx`) on page stand-ins: with no This device, the machine the person may
-// use shows with its folders (never a blank sheet); a value on a machine gone offline never shows that machine's folders
-// nor names This device for them; the choices of none say so; recent folders and a home that can't be read say so,
-// never "none" or "Connecting…" for good.
+// The folder picker (`location-picker.tsx`) opening the command menu on its location page (`location-page.tsx`) on page
+// stand-ins, with the commands plugin's and the sessions plugin's real page facets: with no This device, the machine the person may use shows with
+// its folders (never a blank page); a value on a machine gone offline never shows that machine's folders nor names This
+// device for them; with none online the machines say so; recent folders and a home that can't be read say so, never
+// "none" or "Connecting…" for good. The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	allow,
 	constant,
@@ -26,7 +27,8 @@ import {
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { LocationChoices } from "../location-sheet.tsx";
+import { piKeysStandIn, menuRows as rows } from "../../../test/command-menu-rows.ts";
+import { LocationPickerView } from "../location-picker.tsx";
 import { RecentFolders } from "../own.ts";
 
 const pi = ids.workspace("pi");
@@ -101,15 +103,43 @@ function tree(withDevice: boolean): StandInPlace {
 
 const picked: Location[] = [];
 
-/** The choices over `value` at Pi, each pick kept in `picked`. */
-function Choices({ value }: { readonly value: Location | null }) {
-	return <LocationChoices nullIsHome onPick={(location) => picked.push(location)} value={value} workspace={pi} />;
+/** The picker over `value` at Pi as a pill, each pick kept in `picked`. */
+function Picker({ value }: { readonly value: Location | null }) {
+	return (
+		<LocationPickerView look="pill" onChange={(location) => picked.push(location)} value={value} workspace={pi} />
+	);
 }
 
-const text = (selector: string) => document.querySelector(selector)?.textContent ?? null;
+/** The page with the commands plugin, the picker over `value` drawn and pressed: the menu open on its page. */
+async function opened(withDevice: boolean, serve: StandIn, value: Location | null): Promise<PageStandIns> {
+	const page = await pageStandIns(
+		{
+			builtIns: ["commands", "sessions", "mentions", "transcript", "things", "preferences"],
+			tree: tree(withDevice),
+			serve: [piKeysStandIn(), serve],
+		},
+		context,
+	);
+	page.render(<Picker value={value} />);
+	const pill = await waitFor(() => {
+		const found = document.querySelector<HTMLElement>("[data-sessions-location]");
+		if (found === null) throw new Error("no pill yet");
+		return found;
+	});
+	await page.user.click(pill);
+	await waitFor(() => assert.ok(document.querySelector("[data-command-menu]") !== null, "the menu opened"));
+	return page;
+}
 
-describe("the folder picker's choices", () => {
+/** The hint of the menu's row titled `title`. */
+const hint = (title: string) =>
+	document.querySelector(`[data-command-menu] [data-command-row="${title}"]`)?.textContent ?? null;
+
+describe("the folder picker's page", () => {
 	let page: PageStandIns | undefined;
+	beforeEach(() => {
+		Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+	});
 	afterEach(async () => {
 		picked.length = 0;
 		await page?.close(context);
@@ -117,74 +147,46 @@ describe("the folder picker's choices", () => {
 
 	// Page audit round 2 (sessions-subagents-1 P1): with no This device the sheet drew nothing.
 	it("shows the machine the person may use, with its folders, where there is no This device", async () => {
-		page = await pageStandIns(
-			{
-				builtIns: ["things"],
-				tree: tree(false),
-				serve: [served([{ machine: box, name: "box", status: "available" }])],
-			},
-			context,
-		);
-		page.render(<Choices value={null} />);
-		await waitFor(() => assert.ok(document.querySelector(`[data-sessions-location-machine="${box}"]`) !== null));
-		await waitFor(() => assert.ok(text("[data-sessions-location-home]")?.includes("/home/box")));
+		page = await opened(false, served([{ machine: box, name: "box", status: "available" }]), null);
+		await waitFor(() => assert.ok(hint("Home")?.includes("/home/box")));
+		assert.deepEqual(rows(), ["Home", "~/recent", "Browse…"]);
 		assert.deepEqual(page.errors, []);
 	});
 
 	// P1: the offline machine's folders stayed clickable, under "Folder on This device", and a pick sent that machine.
 	it("never shows an offline machine's folders: This device's are, named so", async () => {
-		page = await pageStandIns(
-			{
-				builtIns: ["things"],
-				tree: tree(true),
-				serve: [
-					served([
-						{ machine: device, name: "laptop", status: "available" },
-						{ machine: box, name: "box", status: "unavailable" },
-					]),
-				],
-			},
-			context,
+		page = await opened(
+			true,
+			served([
+				{ machine: device, name: "laptop", status: "available" },
+				{ machine: box, name: "box", status: "unavailable" },
+			]),
+			{ machine: box, folder: "/home/box/work" as FolderPath },
 		);
-		page.render(<Choices value={{ machine: box, folder: "/home/box/work" as FolderPath }} />);
-		await waitFor(() => assert.ok(text("[data-sessions-location-home]")?.includes("/home/laptop")));
-		assert.ok(document.querySelector(`[data-sessions-location-recent="/home/${box}/recent"]`) === null);
-		await page.user.click(
-			document.querySelector<HTMLElement>(`[data-sessions-location-recent="/home/${device}/recent"]`)!,
-		);
-		assert.deepEqual(picked, [{ machine: device, folder: `/home/${device}/recent` }]);
+		await waitFor(() => assert.ok(hint("Home")?.includes("/home/laptop")));
+		assert.ok(!rows().includes(`/home/${box}/recent`), "none of box's folders");
+		assert.equal(document.querySelector("[data-command-group]")?.firstElementChild?.textContent, "Folder on laptop");
+		await page.user.click(document.querySelector<HTMLElement>(`[data-command-row="/home/${device}/recent"]`)!);
+		await waitFor(() => assert.deepEqual(picked, [{ machine: device, folder: `/home/${device}/recent` }]));
 		assert.deepEqual(page.errors, []);
 	});
 
 	it("says so when no machine the person may use is online", async () => {
-		page = await pageStandIns(
-			{
-				builtIns: ["things"],
-				tree: tree(false),
-				serve: [served([{ machine: box, name: "box", status: "unavailable" }])],
-			},
-			context,
-		);
-		page.render(<Choices value={null} />);
-		await waitFor(() => assert.ok(document.querySelector("[data-sessions-location-none]") !== null));
-		assert.ok(document.querySelector("[data-sessions-location-home]") === null);
+		page = await opened(false, served([{ machine: box, name: "box", status: "unavailable" }]), null);
+		await waitFor(() => assert.ok(document.querySelector("[data-command-menu] [data-error-line]") !== null));
+		assert.deepEqual(rows(), ["box"], "the machine shown, not picked");
+		assert.ok(hint("Home") === null);
 		assert.deepEqual(page.errors, []);
 	});
 
 	// P5: a failed home read said "Connecting…" for good, failed recent folders showed as none.
 	it("says why a home and the recent folders can't be read", async () => {
-		page = await pageStandIns(
-			{
-				builtIns: ["things"],
-				tree: tree(true),
-				serve: [
-					served([{ machine: device, name: "laptop", status: "available" }], { homes: false, recent: false }),
-				],
-			},
-			context,
+		page = await opened(
+			true,
+			served([{ machine: device, name: "laptop", status: "available" }], { homes: false, recent: false }),
+			null,
 		);
-		page.render(<Choices value={null} />);
-		await waitFor(() => assert.ok(text("[data-sessions-location-home]")?.includes("can't be read")));
-		await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null));
+		await waitFor(() => assert.ok(hint("Home")?.includes("can't be read")));
+		await waitFor(() => assert.ok(document.querySelector("[data-command-menu] [data-error-line]") !== null));
 	});
 });

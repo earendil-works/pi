@@ -6,7 +6,7 @@
 // after its own answer), a server or supervisor that does not answer, a stop during a start, the stop's answer on the
 // socket, a held take guard (the supervisor's named in the log), a store that fails, two starts at once and the
 // supervisor's waits (a stop after a crash, none after a restart the server asked for), and `p4 list` as text and as
-// the JSON programs read. The cases run at once: each has its own home, so nothing but the machine is shared.
+// the JSON programs read. The cases run in parallel: each has its own home, so nothing but the machine is shared.
 // Slow cases wait out the supervisor's 1 s (then 2 s) after a crash or failed start, the sockets' 10 s take guard or
 // 5 s unanswered ask, a stop's 1 s --wait, or SQLite's 5 s busy wait.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
@@ -16,6 +16,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { access, chmod, cp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
+import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
@@ -33,6 +34,7 @@ import { FAILED_STARTS, RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { pipeOf } from "../src/local-pipe.ts";
 import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
+import { lastStartFailure } from "../src/start-result.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { copyApp } from "./copied.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
@@ -129,6 +131,14 @@ async function homeOf(t: TestContext) {
 	return { home, p4, pids, withProbe, env, dataDir, configDir, log };
 }
 
+/** A kill frees the sockets before the system necessarily reaps both processes. */
+async function reaped(server: number, supervisor: number): Promise<void> {
+	await eventually(
+		async () => alive(server) || alive(supervisor),
+		(lives) => !lives,
+	);
+}
+
 /** The pid of the server running on the data directory `dir`, if one does. */
 async function runningOn(dir: string): Promise<number | undefined> {
 	const reply = await askServer(dir, { kind: "status" }, ASK_MS);
@@ -162,7 +172,7 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 		const first = !fs.existsSync(${JSON.stringify(crashed)});
 		if (first) fs.writeFileSync(${JSON.stringify(crashed)}, "");
 		process.on("SIGTERM", () => process.exit(0));
-		process.send("listening", () => first && process.exit(1));
+		process.send({ kind: "listening", port: 1 }, () => first && process.exit(1));
 		setInterval(() => {}, 1000);`,
 	];
 	const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
@@ -266,7 +276,7 @@ function supervisorCases() {
 			const first = !fs.existsSync(${JSON.stringify(asked)});
 			if (first) fs.writeFileSync(${JSON.stringify(asked)}, "");
 			process.on("SIGTERM", () => process.exit(0));
-			process.send("listening", () => first && process.exit(${RESTART_EXIT}));
+			process.send({ kind: "listening", port: 1 }, () => first && process.exit(${RESTART_EXIT}));
 			setInterval(() => {}, 1000);`,
 		];
 		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
@@ -291,11 +301,11 @@ function supervisorCases() {
 		// A stand-in server: the first start serves and asks to restart; the next two die before they serve (the
 		// incident's unbuilt checkout); the fourth writes the failed starts it was handed and serves.
 		const server = standIn(home, [
-			`process.send("listening", () => process.exit(${RESTART_EXIT}));`,
+			`process.send({ kind: "listening", port: 1 }, () => process.exit(${RESTART_EXIT}));`,
 			"process.exit(1);",
 			"process.exit(1);",
 			`fs.writeFileSync(${JSON.stringify(handed)}, process.env.${FAILED_STARTS} ?? "none");
-			process.send("listening");`,
+			process.send({ kind: "listening", port: 1 });`,
 		]);
 		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
 		t.after(() => supervisor.kill("SIGKILL"));
@@ -327,6 +337,54 @@ function supervisorCases() {
 		assert.equal(await exited, 0);
 	});
 
+	it("keeps a start's reported failure in the state folder when it gives up, and removes it once a start listens", async (t) => {
+		const { home } = await homeOf(t);
+		const dataDir = join(home, "refused");
+		await mkdir(dataDir, { mode: 0o700 });
+		const failure = { code: "config", problems: [{ path: "/etc/pi/pi.json", at: "/radius", text: "not supported" }] };
+		// A stand-in server: the first start reports why it failed and exits; the next one listens.
+		const server = standIn(home, [
+			`process.send({ kind: "start-failed", failure: ${JSON.stringify(failure)} }, () => process.exit(1));`,
+			'process.send({ kind: "listening", port: 1 });',
+		]);
+		const first = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => first.kill("SIGKILL"));
+		assert.equal(await new Promise((resolve) => first.once("exit", resolve)), 1, "no start served: it ends");
+		assert.deepEqual((await lastStartFailure(dataDir))?.failure, failure, "kept before the supervisor ended");
+		const second = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => second.kill("SIGKILL"));
+		const exited = new Promise<number | null>((resolve) => second.once("exit", resolve));
+		await eventually(
+			() => lastStartFailure(dataDir),
+			(kept) => kept === undefined,
+		);
+		await exchange(supervisorSocket(dataDir), { kind: "stop" });
+		assert.equal(await exited, 0);
+	});
+
+	it("counts only a server's listening message as served", async (t) => {
+		const { home } = await homeOf(t);
+		const dataDir = join(home, "unsaid");
+		await mkdir(dataDir, { mode: 0o700 });
+		// A stand-in server that sends another message, then dies: no start served, so the supervisor ends.
+		const server = standIn(home, ['process.send("listening", () => process.exit(1));']);
+		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => supervisor.kill("SIGKILL"));
+		const log = join(dataDir, "logs", "server.log");
+		// Counted as served, the start's death would be a crash, started again: the log would say so, the supervisor stay.
+		let code: number | null | undefined;
+		supervisor.once("exit", (exited) => {
+			code = exited;
+		});
+		const seen = await eventually(
+			async () => ({ code, text: await readFile(log, "utf8").catch(() => "") }),
+			({ code, text }) => code !== undefined || /starting it again/.test(text),
+		);
+		assert.equal(seen.code, 1, "an old-style message is no listen");
+		const text = await readFile(log, "utf8");
+		assert.equal([...text.matchAll(/the server starts/g)].length, 1, "started once, not again as a crash");
+	});
+
 	it("gives up after five tries of a start that dies before it serves, and ends", async (t) => {
 		const { home } = await homeOf(t);
 		const dataDir = join(home, "giving-up");
@@ -334,7 +392,7 @@ function supervisorCases() {
 		// Short first delay: the case above checks the real waits, this one the count and exit code.
 		const entry = fileURLToPath(new URL("./quick-supervisor.ts", import.meta.url));
 		const server = standIn(home, [
-			`process.send("listening", () => process.exit(${RESTART_EXIT}));`,
+			`process.send({ kind: "listening", port: 1 }, () => process.exit(${RESTART_EXIT}));`,
 			"process.exit(3);",
 		]);
 		const supervisor = spawn(process.execPath, ["--conditions=source", entry, dataDir, ...server], {
@@ -373,8 +431,12 @@ function standIn(home: string, starts: readonly string[]): string[] {
 	];
 }
 
-describe("the p4 command", { concurrency: true }, () => {
-	describe("the supervisor", { concurrency: true }, supervisorCases);
+// Each start builds plugins in a real server. Starting them all at once on a four-CPU runner ran past the command's
+// 30 s start limit. Allow two CPUs per case, at least two cases to overlap waits, in each job (slow and ordinary).
+const concurrency = Math.max(2, Math.floor(availableParallelism() / 2));
+
+describe("the p4 command", { concurrency }, () => {
+	describe("the supervisor", { concurrency }, supervisorCases);
 
 	it("starts a Pi in the background once, says its port and a fresh owner link (the sign-in plugin's), says it runs, and stops it", async (t) => {
 		const { p4 } = await homeOf(t);
@@ -494,6 +556,27 @@ export default defineFacet((host) => {
 		await plugin(own, "both", "own");
 		await plugin(family, "both", "family");
 		await plugin(family, "family", "family");
+		// The command `family.problems`: the paths of the discovery's problems, as the Plugins page lists them.
+		await written(
+			join(family, "problems", "server.ts"),
+			`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("p4-test-problems").id("problems"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.contribute(ServerCommands, {
+			name: "family.problems",
+			run: async (ctx) => {
+				const attached = await runtime.value.plugins.discovery({ advance: () => {}, end: () => {} }, ctx);
+				attached?.detach();
+				return attached?.value.problems.map(({ path }) => path) ?? null;
+			},
+		});
+	});
+});
+`,
+		);
 		const started = await p4("--port", "0");
 		assert.equal(started.code, 0, started.out);
 		const answers: Record<string, unknown> = {};
@@ -507,6 +590,12 @@ export default defineFacet((host) => {
 		}
 		const expected = { both: "own", family: "family" };
 		assert.deepEqual(answers, expected, "each command answers from the most specific folder holding its plugin");
+		const problems = await askServer(dataDir, { kind: "command", name: "family.problems" }, ASK_MS);
+		assert.deepEqual(
+			problems,
+			{ kind: "answered", answer: { kind: "answer", value: [] } },
+			"the family's copy of both is shadowed: no problem the Plugins page would list as not loaded",
+		);
 		// The Pi's own copy gone, an apply loads the family folder's in its place.
 		await rm(join(own, "both"), { recursive: true });
 		const applied = await p4("apply");
@@ -534,6 +623,58 @@ export default defineFacet((host) => {
 		assert.equal((await stat(family)).mode & 0o777, 0o700, "the made plugin root is private");
 		assert.equal((await p4("--pi", "other", "--port", "0")).code, 0, "another Pi starts beside it");
 		await p4("stop", "--pi", "other");
+	});
+
+	it("says why a start was refused, its config file and reason, also in `p4 status` once the supervisor gave up", async (t) => {
+		const { home, p4, configDir } = await homeOf(t);
+		const file = join(configDir, "pi.json");
+		await mkdir(configDir, { recursive: true, mode: 0o700 });
+		await writeFile(file, "{}");
+		await chmod(file, 0o666);
+		const refused = await p4("--port", "0");
+		assert.equal(refused.code, 1, refused.out);
+		const why = new RegExp(`${file}: owned by uid \\d+, mode 666: others may write it; chmod o-w it`);
+		assert.match(refused.out, why, "the start says the file and why");
+		const status = await p4("status");
+		assert.match(status.out, /last start\s+failed/, "status says the last start failed");
+		assert.match(status.out, why, "status says why");
+		await chmod(file, 0o600);
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		assert.equal(await lastStartFailure(piDirsIn(home).state), undefined, "a start that listens forgets the failure");
+	});
+
+	it("says the config with no server and from a running one, its check failing on what wasn't applied", async (t) => {
+		const { p4, configDir } = await homeOf(t);
+		const marker = "SECRET-MARKER-0ffl1ne";
+		await mkdir(configDir, { recursive: true, mode: 0o700 });
+		await writeFile(join(configDir, "pi.json"), '{\n  // mine\n  "colour": "red",\n}');
+		await writeFile(
+			join(configDir, "mcp.json"),
+			JSON.stringify({ mcpServers: { x: { url: `https://x/?k=${marker}` } } }),
+		);
+		const offline = await p4("config", "check", "--json");
+		assert.equal(offline.code, 1, "a check of a config with an entry not applied exits 1");
+		const said = JSON.parse(offline.out) as {
+			v: number;
+			files: { name: string; entries: { at: string; status: string }[]; unchecked?: string }[];
+		};
+		assert.equal(said.v, 1);
+		assert.deepEqual(
+			said.files.find(({ name }) => name === "pi.json")?.entries.map(({ at, status }) => [at, status]),
+			[["/", "not-applied"]],
+			"an unknown key is reported, not applied",
+		);
+		assert.match(said.files.find(({ name }) => name === "mcp.json")?.unchecked ?? "", /not checked offline/);
+		assert.doesNotMatch(offline.out, new RegExp(marker), "nothing of a value offline");
+		await writeFile(join(configDir, "pi.json"), "{}");
+		assert.equal((await p4("config", "check")).code, 0, "a clean config checks");
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		const online = await p4("config", "check", "--json");
+		assert.equal(online.code, 0, online.out);
+		assert.equal((JSON.parse(online.out) as { checked: boolean }).checked, true, "the running server's check");
+		assert.match((await p4("config")).out, /^pi\.json$/m);
 	});
 
 	it("lists a Pi that runs with no config file at all", async (t) => {
@@ -823,10 +964,7 @@ export default defineFacet((host) => {
 		const { pid, supervisor } = await pids();
 		process.kill(supervisor!, "SIGKILL");
 		process.kill(pid, "SIGKILL");
-		await eventually(
-			async () => alive(pid) || alive(supervisor!),
-			(lives) => !lives,
-		);
+		await reaped(pid, supervisor!);
 		await access(join(dataDir, "server.sock"));
 		assert.match((await p4("status")).out, /not running/);
 		const again = await p4("--port", "0");
@@ -841,7 +979,7 @@ export default defineFacet((host) => {
 		process.kill(pid, "SIGSTOP");
 		const stopped = await p4("stop", "--wait", "1");
 		assert.equal(stopped.out.trim(), "killed", stopped.out);
-		assert.ok(!alive(pid) && !alive(supervisor!));
+		await reaped(pid, supervisor!);
 	});
 
 	// Opus, review round 2 (B1, M16): nothing failed when the server's socket answered a stop without stopping.
@@ -956,6 +1094,50 @@ export default defineFacet((host) => {
 		await eventually(
 			() => alive(worker),
 			(lives) => !lives,
+		);
+	});
+
+	it("waits for a start that says its steps, printing each new one once", async (t) => {
+		const { env, dataDir } = await homeOf(t);
+		await mkdir(dataDir, { recursive: true, mode: 0o700 });
+		const named = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+		t.after(() => named.kill("SIGKILL"));
+		// A stand-in supervisor (so the command spawns none) and a server that says two steps, then runs.
+		const supervisor = await takeSocket(supervisorSocket(dataDir), context, async () => ({
+			kind: "supervising",
+			pid: named.pid,
+			server: named.pid,
+		}));
+		const steps = ["installing npm:@acme/tools", "installing npm:@acme/tools", "loading the plugins"];
+		const server = await takeSocket(serverSocket(dataDir), context, async (request) => {
+			const { kind } = request as { readonly kind: string };
+			if (kind !== "status") return { kind: "unknown", name: "owner-link" };
+			const step = steps.shift();
+			return step === undefined
+				? {
+						kind: "running",
+						pid: named.pid,
+						workers: [],
+						port: 4242,
+						version: "test",
+						startedAt: 0,
+						applying: null,
+						failedStarts: [],
+					}
+				: { kind: "starting", pid: named.pid, workers: [], step };
+		});
+		// Released before the home's cleanup, which would otherwise ask these stand-ins to stop and kill.
+		const ran = await run(process.execPath, [...COMMAND, "--port", "0"], { env, timeout: 60_000 }).finally(
+			async () => {
+				if (server.kind === "taken") await server.socket.release();
+				if (supervisor.kind === "taken") await supervisor.socket.release();
+			},
+		);
+		assert.match(ran.stdout, /port 4242/);
+		assert.deepEqual(
+			ran.stderr.split("\n").filter((line) => line.startsWith("starting: ")),
+			["starting: installing npm:@acme/tools", "starting: loading the plugins"],
+			"each new step said once",
 		);
 	});
 
@@ -1280,9 +1462,14 @@ export default defineFacet((host) => {
 			const port = (busy.address() as { readonly port: number }).port;
 			const failed = await p4("--port", String(port));
 			assert.equal(failed.code, 1);
-			// The early end names the exit; waiting out the start's 30 s names the time (ERNDL-1412: an upper bound on the
-			// elapsed time, 15 s, then 30 s, failed under four suites at once on a busy machine).
-			assert.match(failed.out, /did not start: it exited; see /);
+			// The early end says why, from the failure the supervisor kept; waiting out the start's 30 s would say it is still
+			// starting (ERNDL-1412: an upper bound on the elapsed time, 15 s, then 30 s, failed under four suites at once on a
+			// busy machine).
+			assert.match(
+				failed.out,
+				new RegExp(`did not start:\\n {2}cannot listen on 127\\.0\\.0\\.1:${port}: the port is in use\\nsee `),
+				"the start says why it failed",
+			);
 		} finally {
 			busy.close();
 		}

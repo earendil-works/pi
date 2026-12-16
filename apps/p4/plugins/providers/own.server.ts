@@ -36,6 +36,7 @@ import {
 	ModelId,
 	ModelInfo,
 	ModelsRefreshedAt,
+	ModelView,
 	PromptCache,
 	PromptCacheChange,
 	ProviderId,
@@ -99,6 +100,15 @@ export const StoredConfig = obj({
 export type StoredConfig = Static<typeof StoredConfig>;
 
 /**
+ * One model's definition as a request is bound to it (`ModelProviderAccount.bound`): pi-ai's model as plain JSON, its
+ * revision (a uuidv7 per composed model object), and the configuration revision it was composed from.
+ */
+export const BoundDefinition = obj({ definition: unknown(), revision: str(), setup: ConfigRevision });
+
+/** One model's definition as a request is bound to it (see `BoundDefinition`). */
+export type BoundDefinition = Static<typeof BoundDefinition>;
+
+/**
  * A model provider as its many holders read it: its thing, its pi-ai provider, how it signed in, whether its last
  * refresh worked, the ids of its account's models (`null`: all of its provider's), its prompt cache settings and where
  * its key comes from. Never the credential.
@@ -110,8 +120,10 @@ export const ModelProviderRow = obj({
 	status: oneOf("signedIn", "signInAgain"),
 	models: union([arr(ModelId), nul()]),
 	promptCache: PromptCache,
-	/** Where its key comes from (`KeyFrom`). */
+	/** Where its key comes from (`KeyFrom`); for an owner's key value, the variables it reads and whether it runs a command. */
 	keyFrom: KeyFrom,
+	keyVariables: arr(str()),
+	keyCommand: bool(),
 	/** The route its stored credential was signed in for (absent: the default route). */
 	signedFor: opt(Route),
 });
@@ -165,8 +177,8 @@ export type LoginPlace = Static<typeof LoginPlace>;
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// No logins following a variable and no owners' "$NAME"/"!command" values: no `notFollowed`, `following`,
-	// `keyChanged`, `setNotFollowed`, `keyValues`, `withValues`, `setKeyValue` or `setHeaderValue`, no row `source`,
-	// `keyVariables` or `keyCommand`; a request's problem is an unsupported value.
+	// `keyChanged`, `setNotFollowed`, `keyValues`, `withValues`, `setKeyValue` or `setHeaderValue`, no row `source`; a
+	// request's problem is an unsupported value.
 	version: 14,
 	params: {},
 	members: {
@@ -225,6 +237,11 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		}),
 		/** Selects the maker's finished sign-in for a new model provider. */
 		create: method(ProviderSignInInput),
+		/**
+		 * Selects the maker's finished sign-in for a new compatible endpoint with its connection (`connection`, checked
+		 * whole: its first configuration), the credential for the route that connection gives.
+		 */
+		createConnected: method(obj({ signIn: ProviderSignInInput, connection: map(unknown()) })),
 		/**
 		 * Selects a finished sign-in of the same provider type, replacing the old secret and its source: while the key
 		 * source is still the one read before it was saved, and the provider has the default route (no configuration of
@@ -314,24 +331,53 @@ export const ProviderCatalog = providersPlugin.local("provider-catalog", {
 
 /**
  * Model provider `provider`'s account at pi-ai's provider `providerType` (its kind's), the same for every holder: its
- * account's models as summaries (`rows`, the rows its `models` list reads, cut from its provider's catalog,
- * `ProviderCatalog`; none while it has no row of that provider, its provider is gone or can't be loaded), whether they
- * can be listed (`catalog`: failed while its provider's module won't load), when they were last refreshed
- * (`refreshedAt`) and a Refresh now (`refresh`; an OpenRouter or Radius login's own catalog once it has one,
- * `account-catalog.ts`, else its provider's), and one of them as pi-ai's definition (plain JSON; `null`: it has no
- * such model). Live once its provider's catalog is.
+ * account's models as summaries (`rows`, the rows its `models` list reads: its provider's catalog cut to its account,
+ * `ProviderCatalog`, composed with its configuration in pi's order, `compose.ts`; none while it has no row of that
+ * provider, its provider is gone or can't be loaded), whether they can be listed (`catalog`: failed while its
+ * provider's module won't load or its configuration doesn't compose), when they were last refreshed (`refreshedAt`)
+ * and a Refresh now (`refresh`; an OpenRouter or Radius login's own catalog once it has one, `account-catalog.ts`, else
+ * its provider's), one of them as pi-ai's definition (plain JSON; `null`: it has no such model), the same with its
+ * revision and the configuration revision it was composed from (`bound`: a uuidv7 per composed model, what a request
+ * is authorized for), one model's fields with its catalog's (`model`, for Settings), and which composition the
+ * definitions are (`defined`: a uuidv7 per composed list, so a worker fetches the models in use again). Live once its
+ * provider's catalog is.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
-	// When its models were last refreshed and a Refresh: its own catalog's (OpenRouter, Radius) or its provider's.
-	version: 3,
+	// Its models composed with its configuration: `bound`, `model` and `defined`.
+	version: 4,
 	params: { provider: ProviderId, providerType: ProviderTypeId },
 	members: {
 		rows: ModelRows,
 		catalog: ModelCatalog,
 		refreshedAt: ModelsRefreshedAt,
+		defined: str(),
 		refresh: method(obj({})),
 		definition: method(obj({ model: ModelId }), unknown()),
+		bound: method(obj({ model: ModelId }), union([BoundDefinition, nul()])),
+		model: method(obj({ model: ModelId }), union([ModelView, nul()])),
 	},
+});
+
+/**
+ * A model provider's configuration now (`ProviderSetup`): an app-made one (`app`, with its revision and the route it
+ * gives), or none (the provider's defaults: `NO_CONFIG`, the default route).
+ */
+export const EffectiveSetup = union([
+	obj({ kind: lit("app"), config: StoredConfig, revision: ConfigRevision, route: Route }),
+	obj({ kind: lit("none") }),
+]);
+
+/** A model provider's configuration now (see `EffectiveSetup`). */
+export type EffectiveSetup = Static<typeof EffectiveSetup>;
+
+/**
+ * Model provider `provider`'s configuration now, the one value its account composes from, its kind's object shows and
+ * a request's revision is checked against (`provider-setup.ts`). Server code of this plugin only.
+ */
+export const ProviderSetup = providersPlugin.local("provider-setup", {
+	version: 1,
+	params: { provider: ProviderId },
+	members: { setup: EffectiveSetup },
 });
 
 /**

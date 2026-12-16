@@ -194,6 +194,7 @@ describe("a restore under way", () => {
 		resume.resolve();
 		await made;
 		assert.equal(await begin, "refused", "the cancelled caller gets no restore");
+		assert.equal(await until(things.restoring, () => true, context), false, "no restore under way for a keeper");
 		await area("taken");
 	});
 
@@ -206,6 +207,7 @@ describe("a restore under way", () => {
 			return begun;
 		});
 		await assert.rejects(things.beginRestore({ kind: Board.name }, caller.context));
+		assert.equal(await until(things.restoring, () => true, context), false, "no restore under way for a keeper");
 		await area("taken");
 	});
 

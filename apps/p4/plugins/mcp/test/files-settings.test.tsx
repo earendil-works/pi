@@ -36,7 +36,7 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 function Part() {
 	const hold = useThing(McpFilesKind, session, files, []);
 	return hold.kind === "ready" ? (
-		<McpFilesSettings held={hold.held} readOnly route={NO_ROUTE} thing={files} workspace={session} />
+		<McpFilesSettings held={hold.held} kept={null} readOnly route={NO_ROUTE} thing={files} workspace={session} />
 	) : null;
 }
 
@@ -260,7 +260,14 @@ describe("the MCP files' servers on the page", () => {
 function EditablePart() {
 	const hold = useThing(McpFilesKind, session, files, []);
 	return hold.kind === "ready" ? (
-		<McpFilesSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={files} workspace={session} />
+		<McpFilesSettings
+			held={hold.held}
+			readOnly={false}
+			kept={null}
+			route={NO_ROUTE}
+			thing={files}
+			workspace={session}
+		/>
 	) : null;
 }
 
@@ -400,7 +407,14 @@ function AtProject() {
 		<>
 			<output data-at="">{located.kind === "ready" ? located.path.at(-1)?.kind : ""}</output>
 			{hold.kind === "ready" ? (
-				<McpFilesSettings held={hold.held} readOnly route={NO_ROUTE} thing={files} workspace={project} />
+				<McpFilesSettings
+					held={hold.held}
+					kept={null}
+					readOnly
+					route={NO_ROUTE}
+					thing={files}
+					workspace={project}
+				/>
 			) : null}
 		</>
 	);

@@ -1,7 +1,8 @@
 // Tests of the plugins' path checks under Windows' path rules (`discover.ts` `inside` and `within`, ERNDL-1588), on any
 // platform: `node:path` is Node's `path.win32` in this file, so a file of its own. A directory spelled another way (a
 // case Windows ignores) is the directory itself: `pluginFile` may name it and `chord.plugins` may list it; strict
-// inside-ness across drive letters, UNC shares and `..` components.
+// inside-ness across drive letters, UNC shares and `..` components; a listed folder inside another listed one spelled
+// another way.
 
 import { stat } from "node:fs/promises";
 import type * as Path from "node:path";
@@ -79,7 +80,32 @@ describe("the plugins' path checks under Windows' path rules (ERNDL-1588, Astra 
 		};
 		expect(await listPluginRoot(ROOT, { kinds: ["worker"] }, io, context)).toMatchObject({
 			kind: "listed",
-			discovery: { plugins: [{ name: "Notes", dir: NOTES }], problems: [] },
+			listing: { discovery: { plugins: [{ name: "Notes", dir: NOTES }], problems: [] }, oneRepository: false },
 		});
+	});
+
+	it("finds a listed folder inside another listed one spelled another way (Astra)", async () => {
+		// A root of one repository listing `a`, `B` and `b/sub`: `b/sub` lies inside `B`, as Windows ignores case.
+		const io: DiscoveryIo = {
+			readdir: async (path) => (path === ROOT ? ["a", "B", "package.json"] : ["server.ts"]),
+			readdirTyped: async () => [],
+			stat: () => stat(process.cwd()),
+			realpath: async (path) => path.replace("\\b\\", "\\B\\"),
+			readFile: async (path) => {
+				if (path !== `${ROOT}\\package.json`) throw Object.assign(new Error("missing"), { code: "ENOENT" });
+				return Buffer.from(JSON.stringify({ chord: { plugins: ["a", "B", "b/sub"] } }));
+			},
+		};
+		const result = await listPluginRoot(
+			{ path: ROOT, only: ["a"], required: true },
+			{ kinds: ["server"] },
+			io,
+			context,
+		);
+		if (result.kind !== "listed") throw new Error("the listing failed");
+		expect(result.listing.discovery.problems.map(({ error }) => error)).toEqual([
+			'package.json: chord.plugins lists "b/sub" inside the listed "B"',
+		]);
+		expect(result.listing.discovery.plugins).toEqual([]);
 	});
 });
