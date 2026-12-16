@@ -34,7 +34,8 @@ ditto "$app" "$work/stage/Pi.app"
 scripts/bounded 600 codesign --verify --deep --strict "$work/stage/Pi.app" ||
 	fail "$app is not validly signed (scripts/sign-app.sh)"
 ln -s /Applications "$work/stage/Applications"
-scripts/bounded 900 hdiutil create -quiet -volname Pi -srcfolder "$work/stage" -fs HFS+ -format ULFO "$work/Pi.dmg"
+# Not -quiet: that hides hdiutil's own error too, and a failed create then fails the job without a word (2026-12-16).
+scripts/bounded 900 hdiutil create -volname Pi -srcfolder "$work/stage" -fs HFS+ -format ULFO "$work/Pi.dmg"
 # With an identity the signature asks Apple's timestamp service.
 if [ "$identity" != "-" ]; then
 	scripts/bounded 300 codesign --force --sign "$identity" --timestamp --identifier "$bundle_id.dmg" "$work/Pi.dmg"
