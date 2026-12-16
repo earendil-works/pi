@@ -43,6 +43,7 @@ import { type PluginScript, processLock, type WorkerIncarnation } from "@earendi
 import { ids, workerScripts } from "@earendil-works/p4/v1/testing";
 import { FORCED_EXIT_MS, WORKER } from "../../../test/base.ts";
 import { collected, eventually } from "../../../test/until.ts";
+import { warmWorkers } from "../../../test/worker-cache.ts";
 import { LocalRunner, RECOVERY_MS, START_MS } from "../local-runner.ts";
 import { GRACE_MS, type RunnerRuntime } from "../worker-process.ts";
 
@@ -109,6 +110,9 @@ type Rig = {
 /** A rig whose workers are stand-ins (or `worker`'s processes), idle for `idleMs` before they stop themselves. */
 async function rig(worker?: RunnerRuntime["worker"], idleMs = 60_000): Promise<Rig> {
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-runner-"));
+	// Apart from the data directory's cache/: the cache-path case checks that workers take this one.
+	const cacheDir = join(dataDir, "elsewhere", "cache");
+	await warmWorkers(cacheDir);
 	const arrivals: Socket[] = [];
 	const waiting: ((socket: Socket) => void)[] = [];
 	const gate: Server = createServer((socket) => {
@@ -126,8 +130,7 @@ async function rig(worker?: RunnerRuntime["worker"], idleMs = 60_000): Promise<R
 	// What the runner reads of the server's runtime: of its store only the queued commits, of the route its controls.
 	const runtime: RunnerRuntime = {
 		dataDir,
-		// Not in the data directory, as a Pi's is not: the workers' compile cache follows this, not the data directory.
-		cacheDir: join(dataDir, "elsewhere", "cache"),
+		cacheDir,
 		store: { settled: () => t.settled() },
 		// The stand-in imports the base's control messages from source, as the real worker of a checkout does.
 		worker: worker ?? { entry: STAND_IN, execArgv: ["--conditions=source", "--disable-warning=ExperimentalWarning"] },
@@ -1257,8 +1260,8 @@ describe("the local runner with the real worker", () => {
 		assert.equal(await storeClosed(t), true, "its store was closed");
 	});
 
-	// Fable S3, review round 3: dropping the worker's forced exit passed every test.
-	it("exits within its forced exit when its close does not finish, before the runner's kill, as a crash", async () => {
+	// The real worker's forced exit (FORCED_EXIT_MS), with its host close held until the process exits.
+	it("exits within its forced exit when its close does not finish, before the runner's kill, as a crash (slow)", async () => {
 		await gatedWorker(t);
 		const began = Date.now();
 		const stopping = t.runner.stop(A);
@@ -1298,7 +1301,8 @@ describe("the local runner with the real worker", () => {
 	// ran under the reload's teardown context, and the runner's idle stop saw the ending worker idle: each stopped the
 	// worker before the join, which then exited 1 at the forced exit, its log left. (The native close deadline cutting a
 	// caller's wait short is the sessions worker test's linked case, with a short deadline.)
-	it("an end during a reload's Durable close waits for its join past the forced exit and the idle time", async () => {
+	// The join deliberately outlasts both FORCED_EXIT_MS and this worker's IDLE_MS.
+	it("an end during a reload's Durable close waits for its join past the forced exit and the idle time (slow)", async () => {
 		const own = await rig(WORKER, IDLE_MS);
 		try {
 			const built = await workerScripts(fileURLToPath(new URL("../../", import.meta.url)), context);

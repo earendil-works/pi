@@ -12,14 +12,14 @@
 // and `throwing` are reported once taken (the word and a reload travel apart). As the real worker, it drops a reload
 // that comes before it is ready (and reports it `dropped`), and says what it runs with `ready` and each reload's
 // answer: each plugin at the digest and directory it loaded, a failed one at what it ran before (none when it never
-// loaded). It speaks the control messages through the base's `control.ts`, imported by path: `/v1/server` costs 350 to
-// 500 ms per start, and the suite forks dozens of stand-ins.
+// loaded). It speaks the control messages through the base's `control.ts` alone (`test/worker-control.ts`): loading
+// all of `/v1/server` costs hundreds of milliseconds per fork, and the suite forks dozens of stand-ins.
 
 import { spawn } from "node:child_process";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
-import type { PluginScript } from "@earendil-works/p4/v1/server";
-import { type FromWorker, type Runs, type ToWorker, workerControl, workerMessage } from "@earendil-works/p4/v1/server";
+import type { FromWorker, PluginScript, Runs, ToWorker } from "@earendil-works/p4/v1/server";
+import { workerControl, workerMessage } from "../../../test/worker-control.ts";
 
 /** A set of worker scripts: the stand-in reads only each plugin's name and directory and its script's digest. */
 type Scripts = readonly PluginScript[];

@@ -81,7 +81,9 @@ server's start itself.
   A session worker uses its Pi's own `cacheDir/node`. In built-in tests, before the first worker of a fresh Pi,
   `await warmWorkers(cacheDir)` (`test/worker-cache.ts`, `cacheDir` from `ServerRuntime`) links just `node` to a
   compile cache in this run's temporary folder (`P4_TEST_WORKER_CACHE`). Other caches stay private to that Pi.
-  Call once, not again on a restart. Outside the runner nothing is shared.
+  Call once, not again on a restart. Outside the runner nothing is shared. The runner's process tests
+  (`plugins/runner/test/runner.test.ts`) do this for real and stand-in workers alike: each still forks, and the
+  stand-in takes the real control messages from `test/worker-control.ts` without loading the server's whole API.
 - Each process has a hard limit (`--file-timeout`, 1800 s: a hang outside any case, a stuck exit) and is stopped with
   everything it started. Each job's output goes to its log in a temporary folder (`--logs <dir>`); the run prints a line
   per job, the failed jobs' logs, and the totals as Node's spec reporter prints them.
