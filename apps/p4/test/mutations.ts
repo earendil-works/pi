@@ -3224,6 +3224,15 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/control/test/switches.test.ts"],
 		fails: "no report about the excluded plugin's registry",
 	},
+	{
+		rule: "ERNDL-1666: the page reports nothing about a plugin excluded on purpose",
+		file: "src/web/quiet-reports.ts",
+		find: "else if (!aboutExcluded(error.error, this.#names)) this.#report(error);",
+		replace: "else this.#report(error);",
+		tests: ["test/quiet-reports.test.tsx"],
+		// The held report reaches the page: the case's wait for the names' judgement never ends (it prints the wait).
+		fails: 'assert.deepEqual(reported, ["update_failed", "registry_undeclared acme.polls.cards"])',
+	},
 ];
 
 await mutate(MUTATIONS);

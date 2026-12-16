@@ -321,7 +321,9 @@ host reporter drops `registry_undeclared` and `unbound_long` about a name of a p
 (`aboutExcluded`, `src/excluded-names.ts`), the names read at each report from the installed discovery's rows
 (`excludedNames`, the rule `OffPlugins` tells the pages too); each worker's reporter does the same with the names its
 runner sends (`ServerRuntime.excluded()`, with its start and, when a rollout finds them changed, as a message of their
-own: an exclusion of a plugin with no worker facet changes no worker script, so no reload carries it). A name a plugin
+own: an exclusion of a plugin with no worker facet changes no worker script, so no reload carries it), and the page's
+with the names of `OffPlugins` (`src/web/quiet-reports.ts`: the two reports held until its first value after the
+start and after each loss of the link, then judged; a hold that fails or ends reports what it held). A name a plugin
 serves outside its own prefix stays reported.
 
 **Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless

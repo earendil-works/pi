@@ -13,8 +13,9 @@
 //
 // The service worker (`public/sw.js`) keeps the page and its code so the app starts without the network.
 //
-// Every report of Chord's page goes to the console; a plugin's web facet that failed to load also goes to the server
-// (`page-plugins.ts`), so the owner and the agents see it beside the build failures.
+// Every report of Chord's page goes to the console, but what concerns a plugin turned off (`quiet-reports.ts`); a
+// plugin's web facet that failed to load also goes to the server (`page-plugins.ts`), so the owner and the agents see
+// it beside the build failures.
 
 import "./page.css";
 import { HostProvider, useHost } from "@earendil-works/chord/react";
@@ -43,6 +44,7 @@ import { pageEngines } from "./engines.ts";
 import { NoRoot } from "./no-root.tsx";
 import { type ConnectionFeed, pageFacet } from "./page-facet.ts";
 import { pagePluginReports } from "./page-plugins.ts";
+import { QuietReports } from "./quiet-reports.ts";
 import { SignedOut } from "./signed-out.tsx";
 import { TooOld } from "./too-old.tsx";
 import { WEB_MODULES } from "./web-modules.ts";
@@ -146,6 +148,11 @@ if (!("navigation" in window)) {
 /** Starts the page signed in with `token`: what its link and its Sign out use, whatever storage keeps later. */
 function start(token: string): void {
 	const reports = pagePluginReports();
+	// Every report goes to the console but what concerns a plugin turned off (`quiet-reports.ts`).
+	const quiet = new QuietReports((error) => {
+		console.error("chord page:", error);
+		if (error.kind === "plugins") reports.failed(error.failed);
+	});
 	void startPage<P4Principal>({
 		connect: () =>
 			new WebSocket(`${location.origin.replace(/^http/, "ws")}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]),
@@ -160,13 +167,12 @@ function start(token: string): void {
 		onConnection: (state) => {
 			connection = state;
 			setConnection?.(state);
+			quiet.connection(state);
 		},
-		onError: (error) => {
-			console.error("chord page:", error);
-			if (error.kind === "plugins") reports.failed(error.failed);
-		},
+		onError: (error) => quiet.error(error),
 		render: (host) => {
 			reports.started(host);
+			quiet.started(host);
 			show(
 				<HostProvider host={host}>
 					<PageCommandScope>

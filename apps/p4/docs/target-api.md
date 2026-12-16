@@ -8186,10 +8186,11 @@ planned). Any plugin that isn't required can be turned off and on again, without
   yet) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`) in the server's
   reporter (the names from the installed discovery's rows, `excludedNames`, at each report) and each worker's (the
   runner sends them with its start and, when a rollout finds them changed, apart from any reload:
-  `ServerRuntime.excluded()`); `ControlPlugins.switch` (version 6), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]`
-  (the control plugin's commands `plugin-switch` and `plugin-list`); the agents' `pi__control__plugins__list` and
-  `pi__control__plugins__switch` (section 6). Not yet: the page's switch, a live `pi.json`, the quiet hosts' filter in
-  the page's reporter.
+  `ServerRuntime.excluded()`) and the page's (`src/web/quiet-reports.ts`: the names from `OffPlugins`, the two
+  reports held until its first value after the start and after each loss of the link); `ControlPlugins.switch`
+  (version 6), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]` (the control plugin's commands
+  `plugin-switch` and `plugin-list`); the agents' `pi__control__plugins__list` and `pi__control__plugins__switch`
+  (section 6). Not yet: the page's switch, a live `pi.json`.
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).
