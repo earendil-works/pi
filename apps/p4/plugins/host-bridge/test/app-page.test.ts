@@ -92,17 +92,18 @@ describe("a drag's mention files across Mentions coming, going and coming back",
 			await app.ready();
 			assert.equal(await pi.browser.evaluate(drag()), null);
 
-			await cp(MENTIONS, join(pi.server.userRoot, "mentions"), {
+			// Installed as one of Pi's own plugins (it is named `pi.mentions`), into the root of them.
+			await cp(MENTIONS, join(pi.server.shippedRoot, "mentions"), {
 				recursive: true,
 				filter: (path) => basename(path) !== "test",
 			});
 			await applied();
 			// The page takes the apply's scripts after the apply answered.
 			await pi.browser.wait(`${drag()}?.[0] === "notes.md"`);
-			await rename(join(pi.server.userRoot, "mentions"), away());
+			await rename(join(pi.server.shippedRoot, "mentions"), away());
 			await applied();
 			await pi.browser.wait(`${drag()} === null`);
-			await rename(away(), join(pi.server.userRoot, "mentions"));
+			await rename(away(), join(pi.server.shippedRoot, "mentions"));
 			await applied();
 			await pi.browser.wait(`${drag()}?.[0] === "notes.md"`);
 

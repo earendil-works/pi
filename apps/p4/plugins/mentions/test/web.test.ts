@@ -23,6 +23,7 @@ import {
 	pick,
 } from "../../../test/mentions-world.ts";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
+import { manifestOf } from "../../../test/support.ts";
 
 /** How many elements `selector` matches. */
 const count = (w: MentionsWorld, selector: string) =>
@@ -187,6 +188,7 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
  */
 async function writeLate(root: string, generation: string): Promise<void> {
 	await mkdir(join(root, "late"), { recursive: true });
+	await writeFile(join(root, "late", "plugin.json"), manifestOf("p4-test-late"));
 	await writeFile(
 		join(root, "late", "web.tsx"),
 		`import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
