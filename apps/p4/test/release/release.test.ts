@@ -5,15 +5,16 @@
 // forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it, and
 // running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both also
 // under a nested install, where npm hoists nothing), pi-ai's OAuth flows and Bedrock's request code loaded from the
-// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a
-// launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
-// the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
-// not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
+// bundle's own chunks on the server and a worker, the page's base bundle built in the install by an apply (a launched
+// server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and the fonts
+// it links served from the installed packages, an apply that compares no base (a release's shipped files are not
+// scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
 // installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
 // installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on
-// a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; and
-// a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
-// declarations alone, an icon outside the set refused.
+// a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; a
+// third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
+// declarations alone, an icon outside the set refused; and, where the runner may write /etc/pi as root, a start refused
+// by a device policy `pi.json` that doesn't parse, with its path and reason.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -81,6 +82,23 @@ for (const { topic } of SHIPPED_DOCS) {
 	console.log(topic + " " + read.kind + " " + (read.kind === "text" ? read.text.split("\\n")[0] : ""));
 }`;
 
+/** The device policy's folder on Linux, which the installed p4 reads at every start. */
+const ETC_PI = "/etc/pi";
+
+/** Why the device policy's case is skipped here, if it is: it writes `/etc/pi` as root. */
+const ETC_PI_SKIP =
+	process.platform !== "linux"
+		? "the device policy's case writes /etc/pi, Linux's place"
+		: process.env.P4_RELEASE_ETC_PI !== "1"
+			? "the device policy's case writes /etc/pi as root: set P4_RELEASE_ETC_PI=1 where sudo needs no password (CI)"
+			: false;
+
+/** A bound on each `sudo` step of that case: none prompts (`-n`), so each ends at once or fails. */
+const SUDO_MS = 30_000;
+
+/** A bound on a start that the device policy refuses: before any plugin builds. */
+const START_TIMEOUT_MS = 120_000;
+
 describe("the installed release", () => {
 	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
 		const dist = await readdir(join(PACKAGE, "dist"));
@@ -147,6 +165,43 @@ describe("the installed release", () => {
 			await p4("stop", "--wait", "1").catch(() => undefined);
 		}
 	});
+
+	// The device policy is read from /etc/pi, which no variable moves: only a runner that may write it as root runs
+	// this case (CI's Linux job: passwordless sudo, `P4_RELEASE_ETC_PI=1`); the folder is removed after it.
+	it(
+		"refuses to start with a device policy pi.json that doesn't parse, saying its path and why",
+		{ skip: ETC_PI_SKIP },
+		async (t) => {
+			const sudo = (...args: string[]) => run("sudo", ["-n", ...args], { timeout: SUDO_MS });
+			await assert.rejects(sudo("test", "-e", ETC_PI), "the runner has no /etc/pi of its own to overwrite");
+			t.after(() => sudo("rm", "-rf", ETC_PI));
+			await sudo("mkdir", "-m", "755", ETC_PI);
+			await sudo("sh", "-c", `printf '%s' "$1" > ${ETC_PI}/pi.json`, "sh", '{ "kinds": { "x": nope } }');
+			const home = await realpath(await mkdtemp(join(tmpdir(), "p4-release-policy-")));
+			const dataDir = piDirsIn(home).data;
+			t.after(async () => {
+				await rm(home, { recursive: true, force: true });
+				await removeShortLink(dataDir);
+			});
+			const p4 = (...args: string[]) =>
+				run(process.execPath, [...P4, ...args], { env: envWithHome(home), timeout: START_TIMEOUT_MS });
+			try {
+				const refused = await p4("--port", "0").then(
+					() => assert.fail("the start was refused"),
+					(error: { readonly code?: unknown; readonly stderr?: string }) => error,
+				);
+				assert.notEqual(refused.code, 0, "a non-zero exit");
+				assert.match(
+					refused.stderr ?? "",
+					/\/etc\/pi\/pi\.json line 1, column \d+: not valid JSON/,
+					"the path, the place and the reason",
+				);
+				assert.doesNotMatch(refused.stderr ?? "", /nope/, "nothing of the file's text");
+			} finally {
+				await p4("stop", "--wait", "1").catch(() => undefined);
+			}
+		},
+	);
 
 	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async (t) => {
 		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, P4_PI_ENV_DAEMONS: undefined };
