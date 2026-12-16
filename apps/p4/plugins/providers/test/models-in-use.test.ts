@@ -716,6 +716,10 @@ describe("the models in use after a refresh of their provider's models", () => {
 	});
 
 	it("send no refresh of a run armed before its model's provider dropped the tier", async () => {
+		// The server's real timers (its catalog's check schedule) are counted with none of a server running: none is left
+		// armed once the case's server closed, also one cleared inside the mocked window (rule 10).
+		await s.close();
+		const before = armedTimers();
 		await withCatalog(async (catalog) => {
 			await withSession(async ({ session, held, ctx }) => {
 				let harness: Harness | undefined;
@@ -743,7 +747,7 @@ describe("the models in use after a refresh of their provider's models", () => {
 					models.setProvider(inUse.provider(held));
 					const registry = createRegistry();
 					registry.install(defineExtension({ name: "cache", hooks: warming.hooks }));
-					mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() + 1000 });
+					mockClock({ apis: ["Date", "setTimeout"], now: Date.now() + 1000 });
 					harness = await Harness.open(new MemoryStorage(), { models, registry }, context);
 					const root = await harness.root(context, { agent: { model: { provider: held.thing, modelId: model } } });
 					const input = await root.submit({ type: "input", content: "first question" }, context);
@@ -776,5 +780,31 @@ describe("the models in use after a refresh of their provider's models", () => {
 			});
 			// 5-minute entries: refreshed every 270 s while the tier lasts.
 		}, 300);
+		await s.close();
+		await eventually(
+			async () => armedTimers(),
+			(armed) => armed <= before,
+		);
 	});
 });
+
+/** The timers armed in this process now that keep it running (`Timeout`s), the case's own among them. */
+function armedTimers(): number {
+	return process.getActiveResourcesInfo().filter((resource) => resource === "Timeout").length;
+}
+
+/**
+ * node:test's mock timers over `options`, a real timer cleared meanwhile cleared for real: the server armed its own
+ * before (its catalog's check schedule, which a refresh moves inside the window), and the mock's `clearTimeout` leaves
+ * a timer it didn't make armed, past the server's close. Ended by `mock.timers.reset()`, which puts back the real one.
+ */
+function mockClock(options: Parameters<typeof mock.timers.enable>[0]): void {
+	const real = globalThis.clearTimeout;
+	mock.timers.enable(options);
+	const mocked = globalThis.clearTimeout;
+	globalThis.clearTimeout = ((timer: Parameters<typeof clearTimeout>[0]) => {
+		mocked(timer);
+		// A mock's timer is no Node timer: the real `clearTimeout` leaves it alone.
+		real(timer);
+	}) as typeof clearTimeout;
+}
