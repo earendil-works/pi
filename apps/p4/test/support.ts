@@ -148,6 +148,13 @@ export const WITHOUT_APPS = [
 	"mcp",
 ] as const;
 
+/**
+ * The built-in folders the base can't run without (ERNDL-1842's derivation): sign-in authenticates every link, the
+ * chrome fills the page's root, things draws the base's page components, the host bridge uncovers the page in an app's
+ * window, control serves the owner's plugin state and apply, runner starts every session's worker.
+ */
+export const REQUIRED_BUILT_INS = ["sign-in", "chrome", "things", "host-bridge", "control", "runner"] as const;
+
 /** `testServer`'s `leaveOut` to keep only the built-in folders named, none for `onlyBuiltIns()`. */
 export function onlyBuiltIns(...keep: string[]): string[] {
 	// Each built-in has a manifest at its folder's top. Don't count unrelated directories in a checkout.
