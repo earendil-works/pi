@@ -33,6 +33,7 @@
 - Fixed `models.json` override `headers` losing to a header of the same name on an extension's model definition, although override metadata wins; override headers now apply last
 - Fixed a `models.json` or extension chat model on llama.cpp's API going to pi's generic client, without llama.cpp's own request handling, until llama.cpp had listed its first model; and requests on an API switching clients when a catalog refresh removed the provider's last model on it. Providers now list the APIs they implement (`Provider.chatApis`, `classifierApis`, `imageApis`), and pi routes by that list as well as by the provider's models
 - Fixed a decision model with an API its provider does not implement being sent to the provider's classifier anyway (on llama.cpp, a misspelled API ran `llama-cpp-classify`): it now fails with "has no classifier implementation"
+- Fixed `Ctrl+G` in fullscreen mode leaving only the first line of the conversation visible while the external editor is open. It now clears terminal scrollback and prints the full transcript
 
 ## [1.10.0] - 2026-12-11
 
