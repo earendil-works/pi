@@ -131,6 +131,19 @@ describe("a compatible endpoint's first model", () => {
 	});
 });
 
+describe("a compatible endpoint's sign-in again", () => {
+	// A reviewer's reproduction: an attempt finished at one address was selected at another.
+	it("is refused for its configured address: a sign-in is at the revision the person saw", async () => {
+		const { maker, ws, thing } = await made("Moved");
+		const attempt = await s.signIn(maker, flowOf(CompatibleKind), "api_key", "test-typed");
+		await holding(maker, ws, thing, (ref) => ref.setConnection!({ baseUrl: "https://replacement.example" }, context));
+		await assert.rejects(
+			holding(maker, ws, thing, (ref) => ref.signInAgain!({ attempt }, context)),
+			(error: { readonly code?: unknown }) => error.code === "pi.providers.sign-in-at",
+		);
+	});
+});
+
 describe("a compatible endpoint's request code", () => {
 	for (const api of COMPATIBLE_APIS) {
 		it(`sends a request of ${api} through pi-ai's code of its API, with the key and the request's headers`, async () => {

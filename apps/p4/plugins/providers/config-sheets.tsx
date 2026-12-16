@@ -308,6 +308,8 @@ function JsonForm({
 	const text = useMessageText();
 	const action = useAction(configure);
 	const [draft, setDraft] = useState(() => JSON.stringify(entryOfView(config), null, 2));
+	// The revision the draft was opened at: a save over a change made meanwhile is refused, never applied over it.
+	const [opened] = useState(config.revision);
 	const checked = useMemo(() => checkedEntry(draft), [draft]);
 	return (
 		<Stack gap="small">
@@ -334,7 +336,7 @@ function JsonForm({
 						if (checked.kind !== "ok") return;
 						const entry = checked.config;
 						const done = await action.run((ctx) =>
-							configure.replaceConfig({ config: entry, revision: config.revision }, ctx),
+							configure.replaceConfig({ config: entry, revision: opened }, ctx),
 						);
 						if (done.kind === "done") onDone();
 					}}

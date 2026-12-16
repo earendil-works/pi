@@ -209,13 +209,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "over a key source that changed",
 	},
 	{
-		rule: "ERNDL-1422: a sign-in again needs the default route",
-		file: `${P}/model-provider-store.ts`,
-		find: '(mode.kind === "replace" && !sameRoute(route, DEFAULT_ROUTE)) ||',
-		replace: "",
-		tests: [`${P}/test/store-configuration.test.ts`],
-	},
-	{
 		rule: "ERNDL-1422: a sign-in at a revision needs the configuration still at it",
 		file: `${P}/model-provider-store.ts`,
 		find: '(mode.kind === "at" && revision !== mode.revision);',
@@ -982,6 +975,20 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "result = await models.getAuth(pi.id, signal === undefined ? undefined : { signal });",
 		replace: "result = await models.getAuth(pi.id);",
 		tests: [`${P}/test/store-configuration.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: Edit as JSON saves at the revision it opened at",
+		file: `${P}/config-sheets.tsx`,
+		find: "configure.replaceConfig({ config: entry, revision: opened }, ctx),",
+		replace: "configure.replaceConfig({ config: entry, revision: config.revision }, ctx),",
+		tests: [`${P}/test/config-sheets.test.tsx`],
+	},
+	{
+		rule: "ERNDL-1422: a sign-in again is for the default route only",
+		file: `${P}/model-provider-store.ts`,
+		find: 'if (mode.kind === "replace" && !sameRoute(route, DEFAULT_ROUTE)) {',
+		replace: "if (false) {",
+		tests: [`${P}/test/compatible.test.ts`],
 	},
 ];
 

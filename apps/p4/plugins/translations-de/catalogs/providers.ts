@@ -132,6 +132,7 @@ export const catalog = {
 		keyValueLiteral:
 			"Ein Schlüsselwert liest eine Variable oder führt einen Befehl aus: gib einen Schlüssel über Anmelden ein.",
 		changedMeanwhile: "Inzwischen geändert: neu laden.",
+		signInAtAddress: "Melde dich in seinen Einstellungen für seine Adresse an.",
 		checkModelId: (model: string) => `Die ID des Modells muss ${model} sein.`,
 		keptField: (file: string) => `In der ${file} dieses Pi festgelegt: ändere die Datei, um es zu ändern.`,
 		keyInFile: (file: string) => `Sein Schlüssel steht in ${file}: hier keine Anmeldung.`,

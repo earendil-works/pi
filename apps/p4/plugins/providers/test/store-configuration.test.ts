@@ -310,9 +310,10 @@ describe("a sign-in", () => {
 	it("again needs the default route; one at the configuration's revision is for its route", async () => {
 		const provider = await login();
 		await store.setConnection({ provider, owner: false, patch: { baseUrl: "https://proxy.example/v1" } }, context);
+		// Its own refusal: no race, the route is a configured one.
 		await assert.rejects(
 			store.replace(await signInOf(provider, { type: "api_key", key: "sk-b" }), context),
-			coded("changed-meanwhile"),
+			coded("sign-in-at"),
 		);
 		await assert.rejects(
 			store.signInAt(

@@ -138,6 +138,7 @@ export const messages = providersPlugin.messages({
 		headerReference: "Only an owner sets a variable or a command, under Key.",
 		keyValueLiteral: "A key value reads a variable or runs a command: type a key with Sign in.",
 		changedMeanwhile: "Changed meanwhile: reload.",
+		signInAtAddress: "Sign in for its address in its Settings.",
 		checkModelId: (model: string) => `The model's id must be ${model}.`,
 		keptField: (file: string) => `Set in this Pi's ${file}: edit the file to change it.`,
 		keyInFile: (file: string) => `Its key is set in ${file}: no sign-in here.`,

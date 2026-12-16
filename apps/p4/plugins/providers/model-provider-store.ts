@@ -434,9 +434,15 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					if (kept !== undefined) tx.check(() => fenced(kept.generation));
 					const route = kept === undefined ? configRoute(config) : kept.route;
 					const revision = kept === undefined ? config.revision : kept.revision;
+					// A sign-in again is for the default route only: a configured one signs in at the revision the person saw.
+					if (mode.kind === "replace" && !sameRoute(route, DEFAULT_ROUTE)) {
+						return {
+							kind: "refused",
+							error: refusal("sign-in-at", provider, messages.message("signInAtAddress")),
+						};
+					}
 					const meanwhile =
 						(row !== undefined && before !== undefined && !sameKeySource(row, before)) ||
-						(mode.kind === "replace" && !sameRoute(route, DEFAULT_ROUTE)) ||
 						(mode.kind === "at" && revision !== mode.revision);
 					if (meanwhile) return { kind: "refused", error: changedMeanwhile(provider) };
 					const selection = {

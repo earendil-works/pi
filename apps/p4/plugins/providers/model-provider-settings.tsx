@@ -7,7 +7,8 @@
 // (`/v1/web/providers`).
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import type { FlowName } from "@earendil-works/p4/v1/auth";
+import type { Context } from "@earendil-works/p4/v1";
+import type { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import {
 	ErrorLine,
 	RefreshIcon,
@@ -24,7 +25,7 @@ import {
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import type { ComponentType } from "react";
 import { ConfigRows } from "./config-sheets.tsx";
-import { type CompatibleKind, problemMessage } from "./contract.ts";
+import { type CompatibleKind, NO_CONFIG, type ProviderConfigView, problemMessage } from "./contract.ts";
 import type { ModelsRefreshedRowProps, ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
@@ -39,7 +40,7 @@ const MODELS_SHEET = "models";
  * The Settings part shows the provider's models, when they were refreshed, Sign in again and Refresh (its provider's
  * name: the sign-in's), and its prompt cache settings.
  */
-export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt", "promptCache"] as const;
+export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt", "promptCache", "source"] as const;
 
 /** The status line shows its sign-in status and how it signed in, and the last request's problem. */
 export const STATUS_READ = ["info", "problem"] as const;
@@ -58,6 +59,7 @@ export function modelProviderSettings(
 				compatible={compatible}
 				flow={flow}
 				held={held}
+				kept={kept !== null}
 				readOnly={readOnly || kept !== null}
 				thing={thing}
 				writeOff={readOnly}
@@ -104,6 +106,7 @@ function ModelProviderSettings({
 	held,
 	readOnly,
 	writeOff,
+	kept,
 }: {
 	readonly flow: FlowName;
 	readonly compatible: boolean;
@@ -111,6 +114,7 @@ function ModelProviderSettings({
 	readonly held: ThingSettingsProps<ConfigurableKind, typeof SETTINGS_READ>["held"];
 	readonly readOnly: boolean;
 	readonly writeOff: boolean;
+	readonly kept: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const { info, models, modelsRefreshedAt: refreshed } = held.data;
@@ -119,7 +123,7 @@ function ModelProviderSettings({
 	const manage = writeOff ? undefined : held.can.manage;
 	const config = useWatch(held.can.configure?.config);
 	const configure = readOnly ? undefined : held.can.configure;
-	const again = manage?.signInAgain;
+	const signIn = signInOf(held, writeOff, config, kept);
 	// Its own action: a refresh out never makes Sign in again busy, nor the other way round.
 	const refreshing = useAction(manage);
 	// `none`: models without a live catalog: nothing refreshed, nothing to refresh.
@@ -147,15 +151,17 @@ function ModelProviderSettings({
 					refreshedAt={refreshed}
 				/>
 			</RowList>
-			{again === undefined ? null : (
-				// Sign in again in place: its press is the row, its steps show under it.
+			{signIn === undefined ? null : (
+				// Sign in again in place: its press is the row, its steps show under it. Keyed by the configuration's
+				// revision: a change of it starts the sign-in over, for the address now (an attempt is for what was seen).
 				<div data-providers-sign-in-again="">
 					<SignInForm
 						flow={flow}
 						Icon={RefreshIcon}
+						key={signIn.revision}
 						label={t("signInAgain")}
 						name={info.providerName}
-						onDone={(attempt) => void action.run((ctx) => again({ attempt }, ctx))}
+						onDone={(attempt) => void action.run((ctx) => signIn.run(attempt, ctx))}
 						press="row"
 					/>
 					<ErrorLine text={action.error} />
@@ -167,6 +173,39 @@ function ModelProviderSettings({
 			{config === undefined ? null : <ConfigRows compatible={compatible} config={config} configure={configure} />}
 		</Stack>
 	);
+}
+
+/** A sign-in the Settings part offers: what it calls with the finished attempt, and the revision it is for. */
+type SettingsSignIn = {
+	readonly revision: string;
+	readonly run: (attempt: AttemptId, context: Context) => Promise<unknown>;
+};
+
+/**
+ * The sign-in `held` offers here: at the configuration's revision the person sees (`config`; Sign in, offered once it is
+ * read), else again on the default route (Manage's `signInAgain`, without Sign in); none while nothing is changed from here
+ * (`writeOff`), while a file gives its key, or while a kept provider's entry isn't in force (no revision to sign in at).
+ */
+function signInOf(
+	held: ThingSettingsProps<ConfigurableKind, typeof SETTINGS_READ>["held"],
+	writeOff: boolean,
+	config: ProviderConfigView | undefined,
+	kept: boolean,
+): SettingsSignIn | undefined {
+	if (writeOff) return undefined;
+	const { source } = held.data;
+	if (source.kind === "config-value" && source.where === "file") return undefined;
+	const at = held.can.signIn?.signInAt;
+	if (at !== undefined) {
+		// Not before the configuration is read: the sign-in is for the address it shows.
+		if (config === undefined || (kept && config.revision === NO_CONFIG)) return undefined;
+		const revision = config.revision;
+		return { revision, run: (attempt, context) => at({ attempt, revision }, context) };
+	}
+	const again = held.can.manage?.signInAgain;
+	return again === undefined
+		? undefined
+		: { revision: NO_CONFIG, run: (attempt, context) => again({ attempt }, context) };
 }
 
 /** "Models last refreshed" with Refresh beside it: see `ModelsRefreshedRow`. */

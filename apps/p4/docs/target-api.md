@@ -2685,7 +2685,9 @@ custom models and overrides, `problems` of a stored configuration that no longer
 `model({ model })` (`ModelView`: effective and catalog values) and the setters `setConnection`, `setHeader` (plain
 values only), `setModel`, `setOverride` (`null` per field removes it) and `replaceConfig({ config, revision })`, each
 answering the committed view under a new revision; **Sign in** (people) gives `signInAt({ attempt, revision })`, a
-sign-in for the route the configuration at `revision` gives. A provider whose key or a header is an owner's value
+sign-in for the route the configuration at `revision` gives (Settings' sign-in row, keyed by the revision it shows, so
+an attempt is for the address the person saw; none while a file gives the key or a kept entry isn't in force).
+`signInAgain` (Manage) is for the default route only: refused `pi.providers.sign-in-at` on a configured one. A provider whose key or a header is an owner's value
 (`"$NAME"`/`"!command"`) takes configuration changes from owners only (`pi.providers.owners-only`). `source`
 (`LoginSourceInfo`) is `stored`, `{ kind: "config-value", where, variables, command }` (an owner's key value: the
 variables it reads and whether it runs a command, never its text) or `{ kind: "none" }` (a route change cleared the
@@ -2727,7 +2729,9 @@ key, which a local server takes whatever it is) and adds its models in Settings:
 that inherits the connection keeps the key (no route change). Its key is plain key auth (no refresh); its requests go
 through pi-ai's lazy request code of the model's API (`/v1/worker`'s `openAICompletionsApi`, `openAIResponsesApi`,
 `anthropicMessagesApi`, `googleGenerativeAIApi`, `mistralConversationsApi`), as does a built-in kind's custom model on
-one of those APIs its provider doesn't stream. `signInAgain` signs in for the configuration's address now. On the page
+one of those APIs its provider doesn't stream. Its `signInAgain`, as the built-in kinds', is for the default route only
+(`pi.providers.sign-in-at` for a configured one, always its case): a person signs in with `signInAt` at the revision
+they saw. On the page
 a person makes one with its address, API and key (`compatible-make.tsx`, the name proposed from the address's host).
 **A configurable provider's Settings** (`model-provider-settings.tsx`, `config-sheets.tsx`) show Configure its address
 (and a compatible endpoint's API), its headers (a plain one's value, an owner's variables or command, a file's "Set"),

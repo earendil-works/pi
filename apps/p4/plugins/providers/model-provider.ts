@@ -258,7 +258,7 @@ export function serveCompatibleKind(host: FacetHost<P4Principal>): void {
 		// Device policy may restrict making compatible endpoints (`make`, by the kind's entry or the interface's).
 		policy: { restrict: {} },
 		implement: ({ thing: provider, caller, self }) => {
-			const { store, setup, members } = providerMembers(provider, caller, COMPATIBLE, flow, self);
+			const { store, members } = providerMembers(provider, caller, COMPATIBLE, flow, self);
 			return {
 				...members,
 				modelsRefreshedAt: constant(NO_CATALOG),
@@ -268,15 +268,11 @@ export function serveCompatibleKind(host: FacetHost<P4Principal>): void {
 					});
 				},
 				// Its key is always for its configured address: signed in at the configuration as it is now.
+				// As the built-in kinds': the default route only, so always refused for an endpoint (its address is
+				// configured); Settings signs in at the revision the person saw (`signInAt`).
 				signInAgain: async ({ attempt }, ctx) => {
-					const signIn = {
-						provider,
-						providerType: COMPATIBLE_TYPE,
-						person: personOf(caller, flow),
-						flow,
-						attempt,
-					};
-					await store.signInAt({ signIn, revision: setupRevision(setup.value) }, ctx);
+					const person = personOf(caller, flow);
+					await store.replace({ provider, providerType: COMPATIBLE_TYPE, person, flow, attempt }, ctx);
 					return null;
 				},
 			};

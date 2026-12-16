@@ -21,6 +21,7 @@ import {
 	type PluginName,
 	type Watchable,
 } from "@earendil-works/p4/v1";
+import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -31,12 +32,14 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { ThingPart } from "@earendil-works/p4/v1/web";
+import { componentOf, ThingPart } from "@earendil-works/p4/v1/web";
+import { SignInForm, type SignInFormProps } from "@earendil-works/p4/v1/web/auth";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import {
 	builtInKindOf,
 	CompatibleKind,
 	DEFAULT_PROMPT_CACHE,
+	type LoginSourceInfo,
 	type ModelFields,
 	type ModelInfo,
 	type ModelProviderInfo,
@@ -76,6 +79,7 @@ const CONFIG = VIEW as ProviderConfigView & JsonValue;
 
 const config = standInValue<ProviderConfigView & JsonValue>(CONFIG);
 const problem = standInValue<RequestProblem>(null);
+const source = standInValue<LoginSourceInfo>({ kind: "stored" });
 
 /** Signed in with an API key, its models listed. */
 const info = (providerName: string): ModelProviderInfo => ({
@@ -94,6 +98,7 @@ function members(
 	watched: {
 		readonly config: Watchable<ProviderConfigView & JsonValue>;
 		readonly problem: Watchable<RequestProblem>;
+		readonly source: Watchable<LoginSourceInfo>;
 		readonly models: Watchable<ListOf<ModelInfo>>;
 	},
 	answer: (method: string, args: unknown, context: Context) => Promise<never>,
@@ -104,7 +109,7 @@ function members(
 	return {
 		info: constant(info(name)),
 		models: watched.models,
-		source: constant({ kind: "stored" as const }),
+		source: watched.source,
 		modelsRefreshedAt: constant({ kind: "none" as const }),
 		promptCache: constant(DEFAULT_PROMPT_CACHE),
 		problem: watched.problem,
@@ -130,6 +135,7 @@ afterEach(async () => {
 	page = undefined;
 	config.set(CONFIG);
 	problem.set(null);
+	source.set({ kind: "stored" });
 	models.set([]);
 });
 
@@ -146,7 +152,12 @@ const NO_TIERS: StandIn = {
 
 /** The case's values as a stand-in's object `self` follows them. */
 function watched(self: Parameters<Parameters<typeof standIn>[1]>[0]["self"]) {
-	return { config: config.watch(self), problem: problem.watch(self), models: models.list(self, "models").value };
+	return {
+		config: config.watch(self),
+		problem: problem.watch(self),
+		source: source.watch(self),
+		models: models.list(self, "models").value,
+	};
 }
 
 /** The page with Anthropic's `proxy` and the compatible `local`, the reader's ticks `ticks`, `proxy` kept or not. */
@@ -164,6 +175,7 @@ async function opened(ticks: string[], kept: KeptFrom | null = null): Promise<Pa
 			},
 			builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
 			viewport: DESKTOP,
+			components: [componentOf(SignInForm, FinishedSignIn)],
 			serve: [
 				models,
 				NO_TIERS,
@@ -172,15 +184,26 @@ async function opened(ticks: string[], kept: KeptFrom | null = null): Promise<Pa
 			],
 			// Every setter answers the configuration as it is.
 			answers: (call: StandInCall) =>
-				call.method === "model"
-					? viewOf(call.args)
-					: call.method.startsWith("set") || call.method === "replaceConfig"
-						? config.value
-						: undefined,
+				call.method === "signInAt"
+					? null
+					: call.method === "model"
+						? viewOf(call.args)
+						: call.method.startsWith("set") || call.method === "replaceConfig"
+							? config.value
+							: undefined,
 		},
 		context,
 	);
 	return page;
+}
+
+/** The sign-in form's stand-in: a press that hands a finished attempt on (the form is Auth's). */
+function FinishedSignIn({ label, onDone }: SignInFormProps) {
+	return (
+		<button data-finished-sign-in="" onClick={() => onDone("attempt-1" as AttemptId)} type="button">
+			{label} (Finish)
+		</button>
+	);
 }
 
 /** A model's fields, as the sheet shows them. */
@@ -377,6 +400,45 @@ describe("a model's sheet", () => {
 		await p.screen.findByText("Default: 200000");
 		assert.ok(document.querySelector("[data-providers-model-reset]") === null, "no Reset");
 		assert.deepEqual(callsOf("setOverride"), []);
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("Edit as JSON over a change made meanwhile", () => {
+	// A reviewer's reproduction: the draft was saved at the revision now, silently over another edit.
+	it("saves at the revision it opened at, so the server refuses it", async () => {
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-json-open]"));
+		await shown("[data-providers-json]");
+		config.set({
+			...VIEW,
+			connection: { baseUrl: "https://replacement.example" },
+			revision: own.revision("r2"),
+		} as ProviderConfigView & JsonValue);
+		await shown('[data-providers-address="https://replacement.example"]');
+		await p.user.click(await shown("[data-providers-json-save]"));
+		await waitFor(() => assert.equal(callsOf("replaceConfig").length, 1));
+		assert.equal((callsOf("replaceConfig")[0] as { readonly revision: string }).revision, "r1");
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("the sign-in row", () => {
+	it("signs in at the configuration's revision the person saw", async () => {
+		const p = await opened(["read", "manage", "configure", "signIn"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await p.screen.findByRole("button", { name: "Sign in again (Finish)" }));
+		await waitFor(() => assert.deepEqual(callsOf("signInAt"), [{ attempt: "attempt-1", revision: "r1" }]));
+		assert.deepEqual(callsOf("signInAgain"), []);
+	});
+
+	it("is not offered while a file gives the key", async () => {
+		source.set({ kind: "config-value", where: "file", variables: [], command: false });
+		const p = await opened(["read", "manage", "configure", "signIn"], KEPT);
+		p.render(<Provider thing={proxy} />);
+		await shown("[data-providers-config]");
+		assert.ok(document.querySelector("[data-providers-sign-in-again]") === null, "no sign-in");
 		assert.deepEqual(p.errors, []);
 	});
 });
