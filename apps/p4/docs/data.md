@@ -274,7 +274,8 @@ the first discovery, before any facet is served, so the start reads these tables
 the local (`switch`; `publishSources`, a publication of plugin sources: the app's rows and the records, written and
 removed in one transaction, each record's `revision` raised above the last one any record was given
 (`source-revisions`, one row: a revision is never given twice, also across a removal and a new install of the same
-source; a store from before it continues above each record's stored revision), refused when `pi.json` has a newer generation than the one
+source; a store from before it starts above every record it holds, read before its first publication deletes
+anything, and keeps that mark from then on, a removal's publication too), refused when `pi.json` has a newer generation than the one
 the publication was judged against; `readSources` reads both whole); it never writes SQL.
 
 - **Each table's record in Chord's catalog is checked first** (`chord_tables`: its version, state and fingerprint),

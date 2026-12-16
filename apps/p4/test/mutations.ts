@@ -2870,10 +2870,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1737: a plugin source record's revision is never given twice",
 		file: "src/selection-store.ts",
-		find: "let last = (await tx.get(revisions, { at: LAST }))?.last ?? 0;",
-		replace: "let last = 0;",
+		find: "let last = kept?.last ?? (await highestRevision(tx));",
+		replace: "let last = kept?.last ?? 0;",
 		tests: ["test/selection-store.test.ts"],
-		fails: "a revision given before is not given again",
+		fails: "a legacy revision is not given again",
 	},
 ];
 
