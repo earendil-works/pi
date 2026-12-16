@@ -149,8 +149,8 @@ export class ConversationModel {
 	}
 
 	/**
-	 * Loads the page before the oldest entry held through `run` (one load at a time; none after a failure until
-	 * `retryEarlier`).
+	 * Loads the page before the oldest entry held through `run`, only while the view is ready: one load at a time,
+	 * none after a failure until `retryEarlier`.
 	 */
 	loadEarlier(run: Run): void {
 		if (this.#state !== "ready" || this.#earlier !== "more") return;
@@ -205,13 +205,13 @@ export class ConversationModel {
 	}
 
 	/**
-	 * Loads the next page of `gap` through `run`: none while a load of it is out (whoever asks), none after a failure
-	 * until `retryGap`, none for a gap the items no longer show (a row's effect may run after a value or a page replaced
-	 * it: Durable would load the gap it became, past that one's Retry).
+	 * Loads the next page of `gap` through `run`, only while the view is ready: none while a load of it is out
+	 * (whoever asks), none after a failure until `retryGap`, none for a gap the items no longer show (a row's effect
+	 * may run after a value or a page replaced it: Durable would load the gap it became, past that one's Retry).
 	 */
 	fillGap(gap: Gap, run: Run): void {
-		// One pass over the items per gap asked for: a gap loading or failed is found in the map first.
 		if (this.#state !== "ready") return;
+		// One pass over the items per gap asked for: a gap loading or failed is found in the map first.
 		if (this.#gaps.has(gap) || !this.#items.includes(gap)) return;
 		this.#gaps.set(gap, "loading");
 		void run((ctx) => this.#transcript.fillGap(gap, ctx).catch(cancelDeniedPage)).then((filled) => {
