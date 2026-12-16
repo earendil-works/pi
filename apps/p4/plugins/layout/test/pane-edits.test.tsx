@@ -4,7 +4,8 @@
 // hidden pane, and so does a divider stepped from the keyboard (the contexts report's C3). A divider dragged while the
 // host adds a pane hands, at release, an edit the host applies to its tree as it is then, so the new pane stays (C4). A
 // tab dropped on a band lands before the drawn tab under the pointer, a hidden tab before them in the group counting
-// for nothing (page audit round 2: the drop's index counted drawn tabs against the stored group). A drag under way when
+// for nothing (page audit round 2: the drop's index counted drawn tabs against the stored group). A tab's or a
+// divider's drag captures the pointer until its release, so a frame under it takes neither. A drag under way when
 // the layout unmounts hands nothing at release. A tree with no tab at all is drawn as its one empty group.
 
 import assert from "node:assert/strict";
@@ -174,6 +175,25 @@ describe("the layout's edits", () => {
 		assert.deepEqual(panesOf(seen.tree), ["p1", "h", "p2", "p3"]);
 		assert.deepEqual(page.errors, []);
 	});
+
+	// A widget's frame under the pointer took a tab drag's moves and its release: the drag never ended, its preview
+	// stayed. The pressed element captures the pointer, so the page keeps both.
+	for (const what of ["a tab's", "a divider's"] as const)
+		it(`captures the pointer for ${what} drag until its release`, async () => {
+			page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+			page.render(<Host seen={{ edits: [], tree: TREE }} />);
+			const target =
+				what === "a tab's" ? await drawn("[data-pane-tab='p2'] [role='tab']") : await drawn("[data-pane-divider]");
+			boxed(target.closest("[data-pane-layout]")!, 0, 1000);
+			const pointerIds: number[] = [];
+			target.addEventListener("pointerdown", (event) => pointerIds.push(event.pointerId));
+			await page.user.pointer({ keys: "[MouseLeft>]", target, coords: { clientX: 500, clientY: 10 } });
+			const [pointerId] = pointerIds;
+			assert.ok(pointerId !== undefined && target.hasPointerCapture(pointerId), "captured while pressed");
+			await page.user.pointer({ keys: "[/MouseLeft]", target, coords: { clientX: 500, clientY: 10 } });
+			assert.equal(target.hasPointerCapture(pointerId), false, "released with the pointer");
+			assert.deepEqual(page.errors, []);
+		});
 
 	// Opus, ERNDL-1790 round 1: a tree with no tab at all drew nothing, so a host starting empty took no outside drop.
 	it("draws a tree with no tab at all as its one empty group", async () => {
