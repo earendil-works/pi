@@ -475,9 +475,7 @@ async function finish(at: Staging, dir: string, artifact: Artifact, origin: Plug
 	const { peers, external, tops } = await readPackages(found, warnings, at);
 	// npm reads an `.npmrc` at an install top when it installs a copy's dependencies (never a folder source's).
 	if (at.copy !== undefined) await refuseNpmrc(tops);
-	const offered = [...new Set(plugins.flatMap((plugin) => plugin.requires))].filter(
-		(name) => !names.has(name) && pi.stateOf(name) === "off",
-	);
+	const offered = offeredOf(plugins, pi.stateOf);
 	if (at.copy !== undefined) {
 		const record = {
 			source,
@@ -641,4 +639,18 @@ async function requireTool(tool: string, pi: StagingContext, context: Context): 
 		pi.tools.set(tool, present);
 	}
 	if (!present) throw new Refusal(`${tool} isn't installed on this computer`);
+}
+
+/**
+ * What an install of `plugins` may turn on: the plugins they require (none of their own) that are off now, by
+ * `stateOf`, in their order.
+ */
+export function offeredOf(
+	plugins: readonly StagedPlugin[],
+	stateOf: (name: PluginName) => "on" | "off" | "missing",
+): PluginName[] {
+	const names = new Set<string>(plugins.map(({ manifest }) => manifest.name));
+	return [...new Set(plugins.flatMap((plugin) => plugin.requires))].filter(
+		(name) => !names.has(name) && stateOf(name) === "off",
+	);
 }

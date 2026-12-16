@@ -80,7 +80,7 @@ import {
 } from "./publication.ts";
 import { mergeRecords } from "./records.ts";
 import { parseSource, placeSource, requestOf, sourceKey, sourceLabel, symlinkName } from "./source.ts";
-import { discardStaged, type Staged, type StageResult, type StagingContext, stage } from "./staging.ts";
+import { discardStaged, offeredOf, type Staged, type StageResult, type StagingContext, stage } from "./staging.ts";
 import { completeRecords, planStart, type StartPlan, startupRecord } from "./start.ts";
 import { sourceUpdate } from "./update-check.ts";
 import { p4PeerRange, peerRangeFits } from "./versions.ts";
@@ -213,6 +213,7 @@ export class SourcesBase implements PluginSources {
 			root: options.root,
 			admits: (source) => options.policy.admits(source),
 			asPreviewed: (staged, context) => this.#asPreviewed(staged, context),
+			offeredNow: (staged) => offeredOf(staged.plugins, this.#stateOf),
 		};
 		this.#list = this.#effective();
 	}
@@ -748,7 +749,6 @@ export class SourcesBase implements PluginSources {
 	 */
 	#stagingContext(link: string, against: StagingContext["against"]): StagingContext {
 		const { version, kinds, hostPackages, copies, npm, roots, home, policy } = this.#options;
-		const rows = this.#binding?.rows();
 		return {
 			version,
 			kinds,
@@ -762,8 +762,7 @@ export class SourcesBase implements PluginSources {
 			home,
 			admits: (source) => policy.admits(source),
 			against,
-			// Every plugin found runs until the selection turns plugins off (target §21, "On and off", planned).
-			stateOf: (name) => (rows?.byName(name) === undefined ? "missing" : "on"),
+			stateOf: this.#stateOf,
 			log: this.#log,
 			tools: this.#tools,
 			// The sweep keeps a copy from the moment its folder is made until it is submitted or discarded.
@@ -1015,6 +1014,13 @@ export class SourcesBase implements PluginSources {
 		}
 		return boundaries;
 	}
+
+	/** How plugin `name` stands now: held by no chosen plugin, switched off, or on. */
+	readonly #stateOf = (name: PluginName): "on" | "off" | "missing" => {
+		const row = this.#binding?.rows().byName(name);
+		if (row === undefined) return "missing";
+		return row.switch !== null && row.switch.kind !== "required" && !row.switch.on ? "off" : "on";
+	};
 
 	/** Whether folder source `staged` reads now as its preview showed it: its plugins, their manifests, its peers. */
 	async #asPreviewed(staged: Staged, own: Context): Promise<boolean> {

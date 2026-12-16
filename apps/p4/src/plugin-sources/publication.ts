@@ -35,6 +35,8 @@ export type Planning = {
 	admits(source: PluginSourceKey): boolean;
 	/** Whether folder source `staged` reads now as its preview showed it. */
 	asPreviewed(staged: Staged, context: Context): Promise<boolean>;
+	/** What an install of `staged` may turn on now (its preview's `offered`, as the switches stand now). */
+	offeredNow(staged: Staged): readonly PluginName[];
 };
 
 /**
@@ -151,6 +153,9 @@ export async function plannedChange(
 		case "add": {
 			const { staged } = change;
 			if (view !== undefined) return refused(`${label} is listed already`);
+			// The plugins it requires as the preview found them: a switch made since changes what Install offered.
+			if (!sameList(pi.offeredNow(staged), staged.offered, (a, b) => a === b))
+				return refused(`${label}: the plugins it requires were switched since you looked: look it up again`);
 			if (!pi.admits(source)) return refused(`${label}: not allowed by device policy`);
 			// Windows: a junction still there (a removal waiting for the start) changes only at the next start.
 			if (deferring) return refused(`${label}: its earlier link goes at the next start: restart, then add it`);
