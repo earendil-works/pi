@@ -77,7 +77,7 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 	process.env.SHELL = "/bin/sh";
 	process.env.ENV = "";
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-terminals-pane-")));
-	// The copy is a repository of its own in the tested root, in place of the built-in (left out).
+	// The copy replaces the built-in in a shipped root so it can keep its pi.terminals name.
 	const copy = options.copy === true ? join(dir, "copy", "terminals") : undefined;
 	if (copy !== undefined)
 		await cp(PLUGIN, copy, {
@@ -88,8 +88,8 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 	const made = { path: [] as WorkspaceId[], session: ids.session(""), device: "" as MachineId };
 	const page = await openPage(
 		{
-			plugins: copy === undefined ? [TEST_MODEL_PROVIDER] : [TEST_MODEL_PROVIDER, copy],
-			...(copy === undefined ? {} : { leaveOut: ["terminals"] }),
+			plugins: [TEST_MODEL_PROVIDER],
+			...(copy === undefined ? {} : { shipped: [copy], leaveOut: ["terminals"] }),
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
