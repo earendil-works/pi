@@ -13,7 +13,7 @@
 // discovery it installs, `discovery.choices`), so the rows the base publishes are the ones Chord ran.
 
 import type { Context } from "@earendil-works/chord/context";
-import type { Discovery, PluginChoice, PluginsDiscovery } from "@earendil-works/chord/plugins";
+import type { Discovery, PluginChoice } from "@earendil-works/chord/plugins";
 import type { PluginName, PluginOnOff, PluginRow, PluginSwitch, RequiredWhy } from "@earendil-works/p4/v1";
 import { unread } from "./observed-plugins.ts";
 import type { PluginSelection, SelectionSnapshot } from "./plugin-selection.ts";
@@ -90,17 +90,6 @@ export class SelectionHook {
 	/** The judgement that answered `choices` (`ObservedPlugins` takes the installed discovery's), if this hook made it. */
 	of(choices: ReadonlyMap<string, PluginChoice>): SelectionSnapshot | undefined {
 		return this.#judged.get(choices);
-	}
-
-	/**
-	 * The judgement of `discovery` as Chord installed it: the one `select` made for its choices, as that discovery's;
-	 * one no hook chose for (the component's empty first discovery) judged now.
-	 */
-	judge(discovery: PluginsDiscovery, context: Context): Promise<SelectionSnapshot> {
-		const judged = discovery.choices === undefined ? undefined : this.#judged.get(discovery.choices);
-		return judged === undefined
-			? this.#selection.judge(discovery, context)
-			: Promise.resolve({ ...judged, discovery });
 	}
 
 	/** Takes `snapshot`'s claims as the folders' last (`PluginSelection.adopt`): its discovery is the installed one. */

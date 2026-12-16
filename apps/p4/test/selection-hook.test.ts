@@ -10,7 +10,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import type { Discovery, PluginsDiscovery } from "@earendil-works/chord/plugins";
+import type { Discovery } from "@earendil-works/chord/plugins";
 import { BACKGROUND_CONTEXT as context, type PluginManifest, type PluginRow } from "@earendil-works/p4/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids, testServer } from "@earendil-works/p4/v1/testing";
@@ -45,7 +45,8 @@ describe("which discovered plugins load", () => {
 			]),
 			"the off plugins excluded",
 		);
-		const judged = await hook.judge({ ...FOUND, excluded: [], choices }, context);
+		const judged = hook.of(choices);
+		assert.ok(judged !== undefined, "the judgement found by its choices");
 		assert.deepEqual(
 			judged.rows.map(({ plugin, switch: current }) => [plugin, current]),
 			[
@@ -91,12 +92,6 @@ describe("which discovered plugins load", () => {
 			new SelectionHook(failing, NO_INPUTS).select(FOUND, context),
 			/p4: the plugins could not be read: p4: out of descriptors/,
 		);
-	});
-
-	it("judges a discovery no hook chose for (the component's first, empty one) when it is asked", async () => {
-		const empty: PluginsDiscovery = { ...FOUND, excluded: [], choices: undefined };
-		const judged = await new SelectionHook(judging([]), NO_INPUTS).judge(empty, context);
-		assert.deepEqual(judged.rows, []);
 	});
 });
 
