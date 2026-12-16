@@ -7,7 +7,8 @@
 // (a growth before that frame counts from itself; a list's first page arriving 150 ms after Back is restored); content
 // growing only after it moves nothing, the scroller left where the content allowed and the restore ended; content grown
 // with nothing observed is tried once more at the quiet time's end; no box is read once the position is reached; a
-// growth that starts a quiet time of its own again. The rest of the restore's rules run in a browser
+// growth that starts a quiet time of its own again. A view inside boxless command scopes counts for growth and clamps.
+// The rest of the restore's rules run in a browser
 // (`entry-restore.test.ts`, `entry-restore-moves.test.ts`, `entry-restore-yields.test.ts`).
 
 import assert from "node:assert/strict";
@@ -19,6 +20,7 @@ import { QUIET_MS, restore } from "../restore.ts";
  * its children.
  */
 class FakeElement {
+	display = "block";
 	height: number;
 	top = 0;
 	/** How many times its box was read. */
@@ -31,10 +33,18 @@ class FakeElement {
 		this.height = height;
 	}
 
-	getBoundingClientRect(): { readonly bottom: number } {
+	getBoundingClientRect(): { readonly bottom: number; readonly height: number } {
 		this.reads += 1;
-		return { bottom: this.top + this.height - (this.scroller?.scrollTop ?? 0) };
+		return { bottom: this.top + this.height - (this.scroller?.scrollTop ?? 0), height: this.height };
 	}
+}
+
+/** A command scope has no box of its own. */
+function scope(...children: FakeElement[]): FakeElement {
+	const wrapper = new FakeElement(0);
+	wrapper.display = "contents";
+	wrapper.children = children;
+	return wrapper;
 }
 
 /** A scroller's offsets and sizes, its view (its one child at first), its listeners, and the scroll it clamps. */
@@ -114,11 +124,11 @@ function changed(target: object): void {
 	for (const watch of changeWatches) watch.callback?.([{ target, addedNodes: [] }]);
 }
 
-/** `child` put in place of the scroller's children, as the mutation observers and then the size observers report it. */
-function swap(scroller: FakeScroller, child: FakeElement): void {
+/** `child` put in place of `target`'s children, as the mutation observers and then the size observers report it. */
+function swap(scroller: FakeScroller, child: FakeElement, target: FakeScroller | FakeElement = scroller): void {
 	child.scroller = scroller;
-	scroller.children = [child];
-	for (const watch of changeWatches) watch.callback?.([{ target: scroller, addedNodes: [child] }]);
+	target.children = [child];
+	for (const watch of changeWatches) watch.callback?.([{ target, addedNodes: [child] }]);
 	resized(child);
 }
 
@@ -155,7 +165,8 @@ beforeEach(() => {
 		},
 		requestAnimationFrame: (callback: () => void) => frames.push(callback),
 		cancelAnimationFrame: () => {},
-		getComputedStyle: (element: { readonly padding: number }) => ({
+		getComputedStyle: (element: { readonly padding: number; readonly display?: string }) => ({
+			display: element.display,
 			paddingBottom: `${element.padding}px`,
 			borderBottomWidth: "0px",
 		}),
@@ -229,6 +240,33 @@ describe("the restore's quiet time", () => {
 		assert.equal(at.ended(), true, "quiet since the growth");
 		grow(scroller, 4000);
 		assert.equal(scroller.scrollTop, 700, "no jump");
+	});
+
+	it("follows a clamp when a view added inside boxless command scopes shrinks", () => {
+		const scroller = new FakeScroller(500);
+		const inner = scope();
+		scroller.children = [scope(inner)];
+		const at = restoring(scroller);
+		swap(scroller, scroller.view, inner);
+		grow(scroller, 1000);
+		assert.equal(scroller.scrollTop, 500, "the new view's size watched");
+		// The browser clamps the position before reporting the smaller size. More rows arrive before the scroll event.
+		scroller.scrollTop = 300;
+		grow(scroller, 800);
+		grow(scroller, 3000);
+		assert.equal(scroller.scrollTop, 2000, "the clamp followed, not mistaken for another scroll");
+		assert.equal(at.ended(), true);
+	});
+
+	it("counts a short view's growth inside a boxless command scope", () => {
+		const scroller = new FakeScroller(500, 200);
+		scroller.children = [scope(scroller.view)];
+		const at = restoring(scroller);
+		frame();
+		mock.timers.tick(QUIET_MS - 100);
+		grow(scroller, 500, 400);
+		mock.timers.tick(100);
+		assert.equal(at.ended(), false, "the view's growth inside the scope started the quiet time again");
 	});
 
 	// Astra, review round 13: a view shorter than the main area grew with no scroll extent growing.

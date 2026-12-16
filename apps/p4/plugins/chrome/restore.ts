@@ -123,12 +123,20 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void)
 	};
 	const scrolled = () => void yielded();
 	const sizes = new ResizeObserver(check);
-	// A new child of the main area is watched for its size (how far down it reaches counts); a change deeper in
-	// it (an element placed past the end, a text grown in one placed absolutely) is tried at once.
+	// Watch the scroller's direct child boxes. A command scope (`display: contents`) has no box to resize: the
+	// view inside it can shrink and clamp the position before the next scroll event, so watch its children instead,
+	// including those added later. Changes deeper in the view still retry the restore without watching every row.
+	const parents = new WeakSet<Node>([element]);
+	const watch = (node: Element) => {
+		if (getComputedStyle(node).display !== "contents") return sizes.observe(node);
+		parents.add(node);
+		for (const child of node.children) watch(child);
+	};
 	const changes = new MutationObserver((records) => {
-		for (const record of records)
-			if (record.target === element)
-				for (const node of record.addedNodes) if (node instanceof Element) sizes.observe(node);
+		for (const record of records) {
+			if (!parents.has(record.target)) continue;
+			for (const node of record.addedNodes) if (node instanceof Element) watch(node);
+		}
 		check();
 	});
 	const stop = () => {
@@ -151,7 +159,7 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void)
 		if (quiet === undefined) settle();
 	});
 	sizes.observe(element);
-	for (const child of element.children) sizes.observe(child);
+	for (const child of element.children) watch(child);
 	changes.observe(element, { childList: true, subtree: true, attributes: true, characterData: true });
 	element.addEventListener("scroll", scrolled, { passive: true });
 	// A load does not bubble: heard in the capture phase, from any image or frame in the view.
@@ -164,7 +172,13 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void)
 function ends(node: Element, last: number, origin: number): number {
 	let end = 0;
 	for (const child of node.children) {
-		const bottom = child.getBoundingClientRect().bottom - origin;
+		const rect = child.getBoundingClientRect();
+		// A boxless scope's children still fill the surrounding box, not the scope's empty rectangle.
+		if (rect.height === 0 && getComputedStyle(child).display === "contents") {
+			end = Math.max(end, ends(child, last, origin));
+			continue;
+		}
+		const bottom = rect.bottom - origin;
 		end = Math.max(end, bottom > last - 1 ? ends(child, bottom - below(child), origin) : bottom);
 	}
 	return end;
