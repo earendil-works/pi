@@ -249,6 +249,22 @@ describe("the turn owns what it publishes", () => {
 	});
 });
 
+describe("a record's revision", () => {
+	it("a stale removal never removes a new install of the same source", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.mine"));
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		const stale = { kind: "remove", source: first.source, revision: 1 } as const;
+		await sources.submit([stale], context);
+		const again = staged(await sources.stage(folder, undefined, context));
+		await sources.submit([{ kind: "add", staged: again, turnOn: [] }], context);
+		assert.equal((await sources.submit([stale], context)).changes[0]?.outcome.kind, "refused");
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [first.link]);
+	});
+});
+
 describe("one batch, one snapshot", () => {
 	it("one source twice in one change: the second is refused, the first installed", async () => {
 		const folder = await temp();
