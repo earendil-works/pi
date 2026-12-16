@@ -248,6 +248,12 @@ describe("pluginPolicyOf", () => {
 			"/plugins/deny/1: acme.tools is both required and denied",
 		]);
 	});
+
+	it("refuses a deny of a plugin the base keeps always on", async () => {
+		assert.deepEqual(await refusal({ deny: ["pi.ssh", "pi.backup"] }), [
+			"/plugins/deny/1: pi.backup can't be denied: backups need it",
+		]);
+	});
 });
 
 const policyWith = async (plugins: AdminPluginsSection): Promise<PluginPolicy> =>

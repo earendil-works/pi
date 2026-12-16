@@ -25,6 +25,7 @@ import {
 	sourceKey,
 	sourceLabel,
 } from "./plugin-sources/source.ts";
+import { ALWAYS_ON } from "./plugin-switches.ts";
 
 /** One `allowSources` entry, matched against a source's key, never its version or ref. */
 const SourcePattern = union([
@@ -317,7 +318,7 @@ function names(
 	return named;
 }
 
-/** Refuses a denied name that is also required. */
+/** Refuses a denied name that is also required, or one the base keeps always on. */
 function checkDenies(
 	denied: readonly string[],
 	required: ReadonlyMap<PluginName, ConfigSource>,
@@ -326,9 +327,10 @@ function checkDenies(
 ): void {
 	denied.forEach((value, index) => {
 		const name = value as PluginName;
-		if (required.has(name)) {
-			problems.push({ at: `/plugins/deny/${index}`, source: origin, text: `${name} is both required and denied` });
-		}
+		const at = `/plugins/deny/${index}`;
+		const always = ALWAYS_ON.get(name);
+		if (required.has(name)) problems.push({ at, source: origin, text: `${name} is both required and denied` });
+		else if (always !== undefined) problems.push({ at, source: origin, text: `${name} can't be denied: ${always}` });
 	});
 }
 
