@@ -105,6 +105,13 @@ export const messages = thingsPlugin.messages({
 					: "Set by device policy",
 		policyUnavailable: "The policy isn't applied yet. Try again in a moment.",
 		policyNotAppliedHere: "Not applied here",
+		policyBeingApplied: "Being applied",
+		policyNotApplied: (by: string): string =>
+			by === "pi"
+				? "pi.json can't be applied"
+				: by === "organization"
+					? "Your organization's policy can't be applied"
+					: "Device policy can't be applied",
 		policyLayerUnreadable: (by: string): string =>
 			by === "organization"
 				? "Your organization's policy can't be read: what it restricts isn't available."

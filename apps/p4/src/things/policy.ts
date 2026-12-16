@@ -1,15 +1,15 @@
-// The policy's pure part (target §4, "Policy"): every kind's restrictions merged from the config layers
-// (`compilePolicy`), the snapshot the things store installs (`PolicyNow`), and the judgements every reader makes with
-// it: a row (`rowBlock`), a make (`makeBlock`), an owner's write of what a thing runs (`writeBlock`), a connection's
-// attempt (`runBlock`) and a write of a locked field (`lockRefusal`, `checkLocks`). Nothing here reads a store or
-// waits: the store compiles and installs, the readers judge synchronously, a transaction's check included.
+// Device policy's installed snapshot and its judgements (target §4, "Policy"): what the things store installs
+// (`PolicyNow`: the compile, `compilePolicy` in `policy-compile.ts`, with F2's locks and the keepers' declarations),
+// and the judgements every reader makes with it: a row (`rowBlock`), a make (`makeBlock`), an owner's write of what a
+// thing runs (`writeBlock`), a connection's attempt (`runBlock`) and a write of a locked field (`lockRefusal`,
+// `checkLocks`). Nothing here reads a store or waits: the store installs, the readers judge synchronously, a
+// transaction's check included.
 
 import { withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/context";
 import {
 	ChordError,
 	type Context,
 	forbidden,
-	int,
 	type JsonValue,
 	type KindName,
 	lit,
@@ -19,199 +19,36 @@ import {
 	oneOf,
 	opt,
 	type PluginName,
-	type Schema,
 	type Static,
 	str,
-	type ThingId,
+	ThingId,
 	union,
 } from "@earendil-works/p4/v1";
 import type { KeptClaim } from "@earendil-works/p4/v1/server";
 // The config layers straight from their file: `/v1` re-exports this module, a value read at load needs its source.
-import { CONFIG_LAYERS, type ConfigGeneration, ConfigLayer } from "../api/v1/shared/config-layer.ts";
-import { pathBelow } from "../api/v1/shared/full-paths.ts";
+import { type ConfigGeneration, ConfigLayer } from "../api/v1/shared/config-layer.ts";
 import type { RegisteredKind } from "./contract.server.ts";
-import type { KindInfo } from "./kind.ts";
+import type { KindFacts } from "./kind-facts.ts";
 import { messages } from "./messages.ts";
+import {
+	atLeast,
+	type CompiledPolicy,
+	type KindPolicy,
+	matches,
+	type RestrictingLayer,
+	sameRuns,
+	strongest,
+	type ThingRuns,
+	urlParts,
+} from "./policy-compile.ts";
 import { CHANGING, RunsStored, SET, UNJUDGED } from "./tables.ts";
 import { sameValue } from "./world-rows.ts";
 
-/** The layers that may restrict: device policy and the organization's (the Pi's own file never restricts). */
-export type RestrictingLayer = Exclude<ConfigLayer, "pi">;
-
-/** A kind's `make` rule: as the kind's own `make` says, only things a strong enough file lists, or none at all. */
-export type MakeRule = "kind" | "listed" | "none";
-
-/**
- * A pattern `allow`/`deny` match (compare `ThingRuns`, a fact), tagged by `layerInputOf` from the file's matcher. Folders
- * arrive canonical: the config read realpaths them while validating, so the store has no async step.
- */
-export type Matcher =
-	| { readonly kind: "url"; readonly url: string }
-	| {
-			readonly kind: "command";
-			readonly command: string;
-			readonly args?: readonly string[];
-			readonly folder?: string;
-	  };
-
-/**
- * What a thing runs, placed (`RunsStored`'s shape): a URL, or a program with its arguments and folder (`null`: the
- * server's home, `compilePolicy`'s `home` resolves it).
- */
-export type ThingRuns = Static<typeof RunsStored>;
-
-/** The schema of `ThingRuns` on the wire (`ThingBlocks`, `Things.judgedRow`): the rows' stored form. */
-export const RunsSchema = RunsStored;
-
 /** The schema of `Current` (`hooks.ts`): `Things.settleRuns`' argument. */
 export const CurrentSchema = union([
-	obj({ kind: lit("known"), runs: RunsSchema }),
+	obj({ kind: lit("known"), runs: RunsStored }),
 	obj({ kind: lit("unknown"), why: str() }),
 ]);
-
-/**
- * One layer as the store takes it (`policy-inputs.ts` `layerInputOf`: the tagging step). `unreadable`: the layer
- * can't be read and nothing is held for it (its reason, value-free): every restrictable kind is invalid until a good
- * read.
- */
-export type LayerInput = {
-	readonly layer: ConfigLayer;
-	/** The layer's file as people read it: "device policy", "pi.json". */
-	readonly label: string;
-	readonly kinds: Readonly<Record<string, KindEntry>>;
-	readonly unreadable: string | undefined;
-};
-
-/** One `kinds` entry of a layer: F2's value and lock, F3's restrictions (only a restricting layer's apply). */
-export type KindEntry = {
-	readonly value?: Readonly<Record<string, JsonValue>>;
-	readonly lock?: boolean;
-	readonly make?: MakeRule;
-	readonly allow?: readonly Matcher[];
-	readonly deny?: readonly Matcher[];
-};
-
-/** A kind as policy reads it, built once per registration (`RegisteredKind.policy`). */
-export type KindFacts = {
-	readonly kind: KindName;
-	readonly level: "thing" | "workspace";
-	/** The interface it implements; `""`: none. */
-	readonly implements: KindName | "";
-	/** Whether it may be restricted (`policy.restrict`): `make` only, or `make` and what its things run. */
-	readonly restrict: "none" | "make" | "runs";
-	readonly seeded: boolean;
-	/** F2: per settable field, `value.file`'s schema else `fields`' (a file's merged value is checked against it). */
-	readonly values: Readonly<Record<string, Schema>> | undefined;
-	/** F2: `lock.withholds`; lockable = defined. */
-	readonly withholds: readonly string[] | undefined;
-};
-
-/**
- * Thing kind `info`'s facts, its policy part `policy` (`thingServer`'s, once per registration: a reader never builds
- * them). Declaration policy, thrown at registration: a seeded kind can't be restricted.
- */
-export function kindFactsOf(
-	info: KindInfo,
-	policy:
-		| {
-				readonly restrict?: { readonly runs?: object };
-				readonly value?: {
-					readonly fields: Readonly<Record<string, Schema>>;
-					readonly file?: Readonly<Partial<Record<string, Schema>>>;
-				};
-				readonly lock?: { readonly withholds: readonly string[] };
-		  }
-		| undefined,
-): KindFacts {
-	const seeded = info.seed !== undefined;
-	if (policy?.restrict !== undefined && seeded) throw new Error(`${info.name}: a seeded kind can't be restricted`);
-	return {
-		kind: info.name,
-		level: "thing",
-		implements: info.interface?.name ?? "",
-		restrict: policy?.restrict === undefined ? "none" : policy.restrict.runs === undefined ? "make" : "runs",
-		seeded,
-		values:
-			policy?.value === undefined
-				? undefined
-				: Object.fromEntries(
-						Object.entries(policy.value.fields).map(([field, schema]) => [
-							field,
-							policy.value!.file?.[field] ?? schema,
-						]),
-					),
-		withholds: policy?.lock?.withholds,
-	};
-}
-
-/** Workspace kind `name`'s facts: never restrictable (an entry naming it is reported). */
-export function workspaceFactsOf(name: KindName): KindFacts {
-	return {
-		kind: name,
-		level: "workspace",
-		implements: "",
-		restrict: "none",
-		seeded: false,
-		values: undefined,
-		withholds: undefined,
-	};
-}
-
-/** An entry left out or a kind blocked, value-free: where (a pointer into the file) and why. */
-export type PolicyProblem = { readonly layer: ConfigLayer; readonly at: string; readonly why: MessageData };
-
-/** A thing's fact state (`tables.ts` constants). */
-export type RunsState = typeof UNJUDGED | typeof SET | typeof CHANGING;
-
-/** A matcher compiled once per compile: a URL as its origin and normalized path names, a command as written. */
-export type CompiledMatcher =
-	| { readonly kind: "url"; readonly origin: string; readonly path: readonly string[] }
-	| {
-			readonly kind: "command";
-			readonly command: string;
-			readonly args: readonly string[] | undefined;
-			readonly folder: string | undefined;
-			/** Where a command run with no folder runs: the server's home. */
-			readonly home: string;
-	  };
-
-/** A kind's merged policy (`CompiledPolicy.of`). */
-export type KindPolicy = {
-	/** The strictest `make` any restricting layer sets, and that layer (`undefined`: none sets one). */
-	readonly make:
-		| { readonly rule: "kind"; readonly by: undefined }
-		| { readonly rule: "listed" | "none"; readonly by: RestrictingLayer };
-	/** Each layer's `allow`: every one must admit. */
-	readonly allow: readonly { readonly by: RestrictingLayer; readonly matchers: readonly CompiledMatcher[] }[];
-	/** Every layer's `deny`: any one refuses. */
-	readonly deny: readonly { readonly by: RestrictingLayer; readonly matcher: CompiledMatcher }[];
-	/** Blocked whole: a restriction that can't be applied as written (fail closed). */
-	readonly invalid: { readonly by: RestrictingLayer; readonly reason: string } | undefined;
-	/** F2: per field, its value and layer (compared with `sameValue`; no hash). F2's merge fills it. */
-	readonly values: ReadonlyMap<string, { readonly value: JsonValue; readonly by: ConfigLayer }>;
-	/** F2: the requested lock and the fields it names. F2's merge fills it. */
-	readonly lock: { readonly by: ConfigLayer; readonly fields: readonly string[] } | undefined;
-	/** Entries known only against this kind (a kind that can't be restricted, a workspace kind): reported, not applied. */
-	readonly problems: readonly PolicyProblem[];
-};
-
-/** One compile, pure. Immutable; a new object per input. */
-export type CompiledPolicy = {
-	/** The config state's generation it was compiled from. */
-	readonly generation: ConfigGeneration;
-	/**
-	 * Kind `facts`' merged policy (`undefined`: nothing applies to it), memoized per facts object; an unchanged kind's
-	 * policy is the previous compile's object, so a change is told by identity.
-	 */
-	of(facts: KindFacts): KindPolicy | undefined;
-	/**
-	 * Whether any layer sets a `make`, `allow` or `deny` at all: a thing of a kind with no registration is then held
-	 * back from use ("unregistered").
-	 */
-	readonly restricts: boolean;
-	/** Problems of the layers themselves, whatever kinds register: a matcher that doesn't parse, a layer unreadable. */
-	readonly problems: readonly PolicyProblem[];
-};
 
 /** A keeper's declaration as the store resolved it: the strongest layer listing the id, and what it runs. */
 export type Declaration = {
@@ -249,7 +86,10 @@ export type PolicyNow = {
 	readonly locked: ReadonlyMap<KindName, LockEntry>;
 	/** The keepers' declarations, resolved per id. */
 	readonly declared: ReadonlyMap<ThingId, Declaration>;
-	/** The things a switch keeps while it is locked on (`LockedKeeps`), resolved per id: each its switch. */
+	/**
+	 * The things a switch keeps while it is locked on (`LockedKeeps`), resolved per id: each its switch (`protects`;
+	 * resolved by the store beside the declarations).
+	 */
 	readonly keeps: ReadonlyMap<ThingId, LockedKeep["lock"]>;
 };
 
@@ -267,44 +107,24 @@ export type PolicySlice = {
 	readonly locked: LockEntry | undefined;
 };
 
-/** A thing's row as the judgements read it (the World's cached columns, or `Things.judgedRow`'s). */
-export type JudgedRow = {
-	readonly thing: ThingId;
-	readonly runsState: RunsState;
-	/** The committed value, when `SET`. */
-	readonly runs: ThingRuns | undefined;
-	/** Its keeper (`""`: not kept) and the keeper's file. */
-	readonly keptBy: PluginName | "";
-	readonly keptFile: string;
-};
+/** A thing's fact state (`tables.ts` constants). */
+export type RunsState = typeof UNJUDGED | typeof SET | typeof CHANGING;
 
-/** The schema of `JudgedRow` (`Things.judgedRow`'s answer). */
+/** A thing's row as the judgements read it (the World's cached columns, or `Things.judgedRow`'s answer). */
 export const JudgedRowSchema = obj({
-	thing: str(),
-	runsState: int({ min: UNJUDGED, max: CHANGING }),
-	runs: opt(RunsSchema),
-	keptBy: str(),
+	thing: ThingId,
+	runsState: oneOf(UNJUDGED, SET, CHANGING),
+	/** The committed value, when `SET`. */
+	runs: opt(RunsStored),
+	/** Its keeper (`""`: not kept) and the keeper's file. */
+	keptBy: str<PluginName | "">(),
 	keptFile: str(),
 });
 
-/** Why a row, a make or a write is refused, and by which layer. */
-export type Block = {
-	readonly reason:
-		| "noMake"
-		| "notListed"
-		| "notAllowed"
-		| "checking"
-		| "invalid"
-		| "gone"
-		| "unregistered"
-		| "applying"
-		| "unapplied"
-		| "locked";
-	/** The layer refusing (none for a reason no layer gives: a change under way, a thing gone, no registration). */
-	readonly by?: ConfigLayer;
-};
+/** A thing's row as the judgements read it (see the schema). */
+export type JudgedRow = Static<typeof JudgedRowSchema>;
 
-/** Every block's reason. */
+/** Every block's reason: why a row, a make or a write is refused. */
 export const BLOCK_REASONS = [
 	"noMake",
 	"notListed",
@@ -316,7 +136,14 @@ export const BLOCK_REASONS = [
 	"applying",
 	"unapplied",
 	"locked",
-] as const satisfies readonly Block["reason"][];
+] as const;
+
+/** Why a row, a make or a write is refused, and by which layer. */
+export type Block = {
+	readonly reason: (typeof BLOCK_REASONS)[number];
+	/** The layer refusing (none for a reason no layer gives: a change under way, a thing gone, no registration). */
+	readonly by?: ConfigLayer;
+};
 
 /** The schema of `Block` (`ThingBlocks`' answer). */
 export const BlockSchema = obj({ reason: oneOf(...BLOCK_REASONS), by: opt(ConfigLayer) });
@@ -330,322 +157,6 @@ export type Writer =
 			readonly file: string;
 			readonly generation: ConfigGeneration;
 	  };
-
-/**
- * Compiles `layers` (strongest first or not: each names its layer) at `at`'s generation, a command run with no folder
- * placed in `home`. `previous`: a kind whose merged entries are unchanged keeps its `KindPolicy` object.
- */
-export function compilePolicy(
-	layers: readonly LayerInput[],
-	at: { readonly generation: ConfigGeneration; readonly home: string },
-	previous?: CompiledPolicy,
-): CompiledPolicy {
-	const problems: PolicyProblem[] = [];
-	const entries = new Map<string, LayerEntry[]>();
-	const unreadable: { by: RestrictingLayer; reason: string }[] = [];
-	let restricts = false;
-	for (const input of [...layers].sort(strongestFirst)) {
-		const layer = input.layer;
-		if (layer === "pi") continue;
-		if (input.unreadable !== undefined) {
-			unreadable.push({ by: layer, reason: input.unreadable });
-			problems.push({ layer, at: "", why: messages.message("policyLayerUnreadable", layer) });
-			restricts = true;
-			continue;
-		}
-		for (const [key, entry] of Object.entries(input.kinds)) {
-			if (entry.make === undefined && entry.allow === undefined && entry.deny === undefined) continue;
-			restricts = true;
-			const compiled = compileEntry(layer, key, entry, at.home, problems);
-			const list = entries.get(key);
-			if (list === undefined) entries.set(key, [compiled]);
-			else list.push(compiled);
-		}
-	}
-	const lineage =
-		previous === undefined ? { newest: 0, kinds: new WeakMap<KindFacts, Remembered>() } : LINEAGES.get(previous)!;
-	const turn = ++lineage.newest;
-	const memo = new WeakMap<KindFacts, KindPolicy | null>();
-	const compiled: CompiledPolicy = {
-		generation: at.generation,
-		restricts,
-		problems,
-		of: (facts) => {
-			const known = memo.get(facts);
-			if (known !== undefined) return known ?? undefined;
-			const own = entries.get(facts.kind) ?? NO_ENTRIES;
-			const shared = facts.implements === "" ? NO_ENTRIES : (entries.get(facts.implements) ?? NO_ENTRIES);
-			const before = lineage.kinds.get(facts);
-			const policy =
-				before !== undefined &&
-				before.home === at.home &&
-				sameEntries(before.own, own) &&
-				sameEntries(before.shared, shared) &&
-				sameUnreadable(before.unreadable, unreadable)
-					? before.policy
-					: kindPolicyOf(facts, own, shared, unreadable);
-			// An older snapshot asked late records only what nothing newer recorded.
-			if (turn === lineage.newest || before === undefined)
-				lineage.kinds.set(facts, { own, shared, unreadable, home: at.home, policy });
-			memo.set(facts, policy ?? null);
-			return policy;
-		},
-	};
-	LINEAGES.set(compiled, lineage);
-	return compiled;
-}
-
-/** One layer's restricting entry for one `kinds` key, its matchers compiled; `bad`: a matcher that doesn't parse. */
-type LayerEntry = {
-	readonly layer: RestrictingLayer;
-	readonly key: string;
-	readonly entry: KindEntry;
-	readonly allow: CompiledList | undefined;
-	readonly deny: CompiledList | undefined;
-};
-
-/** A compiled `allow` or `deny`: its matchers, or the reason one of them can't be applied. */
-type CompiledList =
-	| { readonly kind: "matchers"; readonly matchers: readonly CompiledMatcher[] }
-	| { readonly kind: "bad"; readonly reason: string };
-
-/** No entries for a key. */
-const NO_ENTRIES: readonly LayerEntry[] = [];
-
-/** What the last compile asked about a kind merged, and its policy: what an equal merge reuses. */
-type Remembered = {
-	readonly own: readonly LayerEntry[];
-	readonly shared: readonly LayerEntry[];
-	readonly unreadable: readonly { readonly by: RestrictingLayer; readonly reason: string }[];
-	readonly home: string;
-	readonly policy: KindPolicy | undefined;
-};
-
-/**
- * What the compiles of one store merged per kind (keyed by the facts object, so a kind's record goes with its
- * registration) and the newest compile's turn. Each compile shares its predecessor's lineage, never the predecessor
- * itself: a chain of compiles holds nothing old.
- */
-type Lineage = { newest: number; readonly kinds: WeakMap<KindFacts, Remembered> };
-
-/** Each compile's lineage, by compile (collected with it). */
-const LINEAGES = new WeakMap<CompiledPolicy, Lineage>();
-
-/** Layers in strength order (`CONFIG_LAYERS`: admin, organization, pi). */
-function strongestFirst(a: LayerInput, b: LayerInput): number {
-	return CONFIG_LAYERS.indexOf(a.layer) - CONFIG_LAYERS.indexOf(b.layer);
-}
-
-/** Whether layer `layer` is at least as strong as `than`. */
-export function atLeast(layer: ConfigLayer, than: ConfigLayer): boolean {
-	return CONFIG_LAYERS.indexOf(layer) <= CONFIG_LAYERS.indexOf(than);
-}
-
-/** `entry` of `key` in `layer` compiled; a matcher that doesn't parse is reported into `problems`. */
-function compileEntry(
-	layer: RestrictingLayer,
-	key: string,
-	entry: KindEntry,
-	home: string,
-	problems: PolicyProblem[],
-): LayerEntry {
-	const list = (field: "allow" | "deny"): CompiledList | undefined => {
-		const matchers = entry[field];
-		if (matchers === undefined) return undefined;
-		const compiled: CompiledMatcher[] = [];
-		for (let index = 0; index < matchers.length; index++) {
-			const matcher = compileMatcher(matchers[index]!, home);
-			if (matcher === undefined) {
-				problems.push({ layer, at: `/kinds/${key}/${field}/${index}`, why: messages.message("policyBadMatcher") });
-				return { kind: "bad", reason: `${field} ${index}: not a URL with an origin` };
-			}
-			compiled.push(matcher);
-		}
-		return { kind: "matchers", matchers: compiled };
-	};
-	return { layer, key, entry, allow: list("allow"), deny: list("deny") };
-}
-
-/** Matcher `matcher` compiled (a folder-less command matcher stays folder-less); `undefined`: a URL that won't parse. */
-function compileMatcher(matcher: Matcher, home: string): CompiledMatcher | undefined {
-	if (matcher.kind === "command")
-		return { kind: "command", command: matcher.command, args: matcher.args, folder: matcher.folder, home };
-	const parts = urlParts(matcher.url);
-	if (parts === undefined) return undefined;
-	// A prefix's last empty name (`/docs/`) is no name: `/docs/` and `/docs` cover the same paths.
-	const path = parts.path.at(-1) === "" ? parts.path.slice(0, -1) : parts.path;
-	return { kind: "url", origin: parts.origin, path };
-}
-
-/**
- * URL `text` as matchers compare it: its origin (http and https only) and its path's names, each percent-escape of an
- * unreserved character decoded and the rest upper-cased (beyond WHATWG's own normalization: `%7e` and `~` are one
- * name); `undefined`: not such a URL.
- */
-function urlParts(text: string): { readonly origin: string; readonly path: readonly string[] } | undefined {
-	const url = URL.parse(text);
-	if (url === null || (url.protocol !== "http:" && url.protocol !== "https:")) return undefined;
-	return { origin: url.origin, path: url.pathname.split("/").slice(1).map(normalEscapes) };
-}
-
-/** Path name `name` with its percent-escapes normalized (see `urlParts`). */
-function normalEscapes(name: string): string {
-	return name.replace(/%([0-9a-fA-F]{2})/g, (code, hex: string) => {
-		const char = String.fromCharCode(Number.parseInt(hex, 16));
-		return UNRESERVED.test(char) ? char : code.toUpperCase();
-	});
-}
-
-/** RFC 3986's unreserved characters. */
-const UNRESERVED = /^[A-Za-z0-9\-._~]$/;
-
-/**
- * Kind `facts`' policy from its own entries `own` and its interface's `shared` (each strongest first), with the
- * restricting layers that can't be read. Within a layer the kind's own field beats its interface's; across layers
- * `make` is the strictest, every `allow` must admit and any `deny` refuses.
- */
-function kindPolicyOf(
-	facts: KindFacts,
-	own: readonly LayerEntry[],
-	shared: readonly LayerEntry[],
-	unreadable: readonly { readonly by: RestrictingLayer; readonly reason: string }[],
-): KindPolicy | undefined {
-	const problems: PolicyProblem[] = [];
-	if (facts.level === "workspace") {
-		for (const entry of own)
-			problems.push({ layer: entry.layer, at: `/kinds/${entry.key}`, why: messages.message("policyWorkspaceKind") });
-		return problems.length === 0 ? undefined : { ...UNRESTRICTED, problems };
-	}
-	// A kind's own entry needs its `restrict`; its interface's binds it either way (a third party's kind can't escape
-	// its interface's `make` by declaring none).
-	const ownApplies = facts.restrict !== "none";
-	if (!ownApplies)
-		for (const entry of own)
-			problems.push({
-				layer: entry.layer,
-				at: `/kinds/${entry.key}`,
-				why: messages.message("policyNotRestrictable"),
-			});
-	let make: KindPolicy["make"] = UNRESTRICTED.make;
-	const allow: { by: RestrictingLayer; matchers: readonly CompiledMatcher[] }[] = [];
-	const deny: { by: RestrictingLayer; matcher: CompiledMatcher }[] = [];
-	let invalid: KindPolicy["invalid"];
-	const fail = (by: RestrictingLayer, reason: string) => {
-		if (invalid === undefined) invalid = { by, reason };
-	};
-	if (facts.restrict !== "none") for (const { by, reason } of unreadable) fail(by, reason);
-	for (const layer of RESTRICTING) {
-		const mine = ownApplies ? own.find((entry) => entry.layer === layer) : undefined;
-		const theirs = shared.find((entry) => entry.layer === layer);
-		if (mine === undefined && theirs === undefined) continue;
-		const rule = mine?.entry.make ?? theirs?.entry.make;
-		if (rule !== undefined && rule !== "kind" && STRICTNESS[rule] > STRICTNESS[make.rule]) make = { rule, by: layer };
-		for (const [field, list] of [
-			["allow", mine?.allow ?? theirs?.allow],
-			["deny", mine?.deny ?? theirs?.deny],
-		] as const) {
-			if (list === undefined) continue;
-			if (facts.restrict !== "runs") {
-				fail(layer, `${field} needs what the kind's things run`);
-				continue;
-			}
-			if (list.kind === "bad") {
-				fail(layer, list.reason);
-				continue;
-			}
-			if (field === "allow") allow.push({ by: layer, matchers: list.matchers });
-			else for (const matcher of list.matchers) deny.push({ by: layer, matcher });
-		}
-	}
-	if (make.by === undefined && allow.length === 0 && deny.length === 0 && invalid === undefined)
-		return problems.length === 0 ? undefined : { ...UNRESTRICTED, problems };
-	return { make, allow, deny, invalid, values: NO_VALUES, lock: undefined, problems };
-}
-
-/** No F2 values (F2's merge adds them). */
-const NO_VALUES: KindPolicy["values"] = new Map();
-
-/** The restricting layers, strongest first. */
-const RESTRICTING: readonly RestrictingLayer[] = ["admin", "organization"];
-
-/** How strict each `make` rule is: the strictest any layer sets wins. */
-const STRICTNESS: Readonly<Record<MakeRule, number>> = { kind: 0, listed: 1, none: 2 };
-
-/** A kind nothing restricts. */
-const UNRESTRICTED: KindPolicy = {
-	make: { rule: "kind", by: undefined },
-	allow: [],
-	deny: [],
-	invalid: undefined,
-	values: new Map(),
-	lock: undefined,
-	problems: [],
-};
-
-/** Whether two keys' entries say the same, layer by layer and field by field. */
-function sameEntries(a: readonly LayerEntry[], b: readonly LayerEntry[]): boolean {
-	if (a === b) return true;
-	if (a.length !== b.length) return false;
-	return a.every((x, i) => {
-		const y = b[i]!;
-		return (
-			x.layer === y.layer &&
-			x.entry.make === y.entry.make &&
-			sameMatchers(x.entry.allow, y.entry.allow) &&
-			sameMatchers(x.entry.deny, y.entry.deny)
-		);
-	});
-}
-
-/** Whether two matcher lists say the same, field by field. */
-function sameMatchers(a: readonly Matcher[] | undefined, b: readonly Matcher[] | undefined): boolean {
-	if (a === undefined || b === undefined) return a === b;
-	return a.length === b.length && a.every((x, i) => sameMatcher(x, b[i]!));
-}
-
-/** Whether two matchers say the same. */
-function sameMatcher(a: Matcher, b: Matcher): boolean {
-	if (a.kind === "url") return b.kind === "url" && a.url === b.url;
-	return (
-		b.kind === "command" &&
-		a.command === b.command &&
-		a.folder === b.folder &&
-		(a.args === undefined || b.args === undefined ? a.args === b.args : sameNames(a.args, b.args))
-	);
-}
-
-/** Whether two lists of texts are equal, item by item. */
-function sameNames(a: readonly string[], b: readonly string[]): boolean {
-	return a.length === b.length && a.every((x, i) => x === b[i]);
-}
-
-/** Whether two lists of unreadable layers say the same. */
-function sameUnreadable(
-	a: readonly { readonly by: RestrictingLayer; readonly reason: string }[],
-	b: readonly { readonly by: RestrictingLayer; readonly reason: string }[],
-): boolean {
-	return a.length === b.length && a.every((x, i) => x.by === b[i]!.by && x.reason === b[i]!.reason);
-}
-
-/** Whether `matcher` matches `runs` (a command run without a folder runs in the matcher's compile's home). */
-function matches(matcher: CompiledMatcher, runs: ThingRuns): boolean {
-	if (matcher.kind === "url") {
-		if (runs.kind !== "url") return false;
-		const parts = urlParts(runs.url);
-		if (parts === undefined || parts.origin !== matcher.origin || parts.path.length < matcher.path.length)
-			return false;
-		return matcher.path.every((name, at) => name === parts.path[at]);
-	}
-	if (runs.kind !== "command" || runs.command !== matcher.command) return false;
-	if (matcher.args !== undefined && !sameNames(matcher.args, runs.args)) return false;
-	return matcher.folder === undefined || pathBelow(matcher.folder, runs.folder ?? matcher.home) !== undefined;
-}
-
-/** Whether two `ThingRuns` say the same, field by field. */
-export function sameRuns(a: ThingRuns, b: ThingRuns): boolean {
-	if (a.kind === "url") return b.kind === "url" && a.url === b.url;
-	return b.kind === "command" && a.command === b.command && a.folder === b.folder && sameNames(a.args, b.args);
-}
 
 /** The slice of `now` kind `facts`' consumers depend on. */
 export function policySlice(now: PolicyNow, facts: KindFacts): PolicySlice {
@@ -723,11 +234,7 @@ export function restrictionBlock(now: PolicyNow, facts: KindFacts, row: JudgedRo
 	if (p === undefined) return undefined;
 	if (p.invalid !== undefined) return { reason: "invalid", by: p.invalid.by };
 	if (p.make.rule === "none") return { reason: "noMake", by: p.make.by };
-	if (facts.restrict === "runs" && row.runsState !== SET) {
-		// Only a restriction needs the fact: a kind whose policy holds only reported entries restricts nothing.
-		const by = strongest(p);
-		if (by !== undefined) return { reason: "checking", by };
-	}
+	if (facts.restrict === "runs" && row.runsState !== SET) return { reason: "checking", by: strongest(p) };
 	if (p.make.rule === "listed" && !listedNow(now, facts, row, p.make.by))
 		return { reason: "notListed", by: p.make.by };
 	return row.runs === undefined ? undefined : runsBlock(p, row.runs);
@@ -738,12 +245,6 @@ const CHECKING: Block = { reason: "checking" };
 
 /** A row of a kind with no registration, while anything is restricted. */
 const UNREGISTERED: Block = { reason: "unregistered" };
-
-/** The strongest layer restricting `p`. */
-export function strongest(p: KindPolicy): RestrictingLayer | undefined {
-	const layers = [p.make.by, ...p.allow.map((a) => a.by), ...p.deny.map((d) => d.by)];
-	return RESTRICTING.find((layer) => layers.includes(layer));
-}
 
 /**
  * Whether row `row` is listed as `make: "listed"` at `by` asks: a declaration for it at least that strong, by the
@@ -757,11 +258,13 @@ function listedNow(now: PolicyNow, facts: KindFacts, row: JudgedRow, by: Restric
 	return declared.runs !== null && row.runs !== undefined && sameRuns(declared.runs, row.runs);
 }
 
-/** Why what `runs` is refused by `p`'s `deny` and `allow`. */
+/** Why what `runs` is refused by `p`'s `deny` and `allow` (its URL read once, and only when a matcher asks). */
 function runsBlock(p: KindPolicy, runs: ThingRuns): Block | undefined {
-	for (const { by, matcher } of p.deny) if (matches(matcher, runs)) return { reason: "notAllowed", by };
+	if (p.deny.length === 0 && p.allow.length === 0) return undefined;
+	const url = runs.kind === "url" ? urlParts(runs.url) : undefined;
+	for (const { by, matcher } of p.deny) if (matches(matcher, runs, url)) return { reason: "notAllowed", by };
 	for (const { by, matchers } of p.allow)
-		if (!matchers.some((matcher) => matches(matcher, runs))) return { reason: "notAllowed", by };
+		if (!matchers.some((matcher) => matches(matcher, runs, url))) return { reason: "notAllowed", by };
 	return undefined;
 }
 
@@ -852,8 +355,9 @@ export function runBlock(
 
 /**
  * Why a write of locked field `field` of thing `thing` of kind `kind` from `from` to `to` is refused (`undefined`: it
- * isn't). A lock requested or in force binds only the kind's seeded thing; a write passes when it leaves the field
- * unchanged or writes its bound value (a frozen field: only unchanged), whoever writes it.
+ * isn't). A lock requested or in force binds only the kind's seeded thing (none while the seed isn't made: a thing's
+ * id is never `""`); a write passes when it leaves the field unchanged or writes its bound value (a frozen field: only
+ * unchanged), whoever writes it.
  */
 export function lockRefusal(
 	now: PolicyNow,
@@ -864,7 +368,7 @@ export function lockRefusal(
 	to: JsonValue,
 ): ChordError | undefined {
 	const entry = now.gates.get(kind) ?? now.locked.get(kind);
-	if (entry === undefined || entry.seed === "" || thing !== entry.seed) return undefined;
+	if (entry === undefined || thing !== entry.seed) return undefined;
 	const locked = entry.fields.get(field);
 	if (locked === undefined || sameValue(from, to)) return undefined;
 	if (locked.kind === "value" && sameValue(to, locked.value)) return undefined;
@@ -878,7 +382,7 @@ export function lockRefusal(
  * handle `policy`: throws the first refusal, and `policyUnavailable` while the things store isn't open.
  */
 export function checkLocks(
-	policy: NativeWatchable<PolicyNow | undefined>,
+	policy: Pick<NativeWatchable<PolicyNow | undefined>, "value">,
 	kind: KindName,
 	thing: ThingId,
 	changes: readonly { readonly field: string; readonly from: JsonValue; readonly to: JsonValue }[],
@@ -892,18 +396,20 @@ export function checkLocks(
 
 /**
  * The switch that protects thing `thing` from removal now (`undefined`: none): a locked keep of it whose switch is
- * locked, requested or in force, with its field bound to `true`.
+ * locked, requested or in force, with its field bound to `true` or still frozen (a requested lock protects from its
+ * request: until its value is bound, fail closed).
  */
 export function protects(now: PolicyNow, thing: ThingId): LockedKeep["lock"] | undefined {
 	const lock = now.keeps.get(thing);
 	if (lock === undefined) return undefined;
 	const entry = now.gates.get(lock.kind) ?? now.locked.get(lock.kind);
 	const field = entry?.fields.get(lock.field);
-	return field?.kind === "value" && field.value === true ? lock : undefined;
+	if (field === undefined) return undefined;
+	return field.kind === "frozen" || field.value === true ? lock : undefined;
 }
 
 /** `handle`'s snapshot, or a `policyUnavailable` refusal while the things store isn't open (fail closed). */
-export function policyNow(handle: NativeWatchable<PolicyNow | undefined>): PolicyNow {
+export function policyNow(handle: Pick<NativeWatchable<PolicyNow | undefined>, "value">): PolicyNow {
 	const now = handle.value;
 	if (now === undefined)
 		throw new ChordError({
@@ -914,23 +420,27 @@ export function policyNow(handle: NativeWatchable<PolicyNow | undefined>): Polic
 	return now;
 }
 
-/** The refusal of a make or a write of kind `kind` that `block` refuses, its message saying why and by whom. */
+/**
+ * The refusal of a make or a write of kind `kind` that `block` refuses, its message saying why and by whom (a lock
+ * refuses it as set by its layer).
+ */
 export function policyRefusal(kind: KindName, block: Block): ChordError {
+	const why = block.reason === "locked" ? messages.message("policyLocked", block.by ?? "") : blockMessage(block);
 	return forbidden(
 		`things: ${kind} refused by policy (${block.reason}${block.by === undefined ? "" : `, ${block.by}`})`,
 		{
-			message: blockMessage(block),
+			message: why,
 		},
 	);
 }
 
-/** What `block` says to whoever it refuses: why, and by which layer. */
+/** What `block` says of a thing it holds back: why, and by which layer. */
 export function blockMessage(block: Block): MessageData {
-	return messages.message(REFUSALS[block.reason], block.by ?? "");
+	return messages.message(BLOCK_TEXTS[block.reason], block.by ?? "");
 }
 
-/** The message of each block's refusal. */
-const REFUSALS = {
+/** The message of each block, as a thing's line reads it. */
+const BLOCK_TEXTS = {
 	noMake: "policyNoMake",
 	notListed: "policyNotListed",
 	notAllowed: "policyNotAllowed",
@@ -938,9 +448,9 @@ const REFUSALS = {
 	invalid: "policyInvalid",
 	gone: "policyGone",
 	unregistered: "policyUnregistered",
-	applying: "policyLocked",
-	unapplied: "policyLocked",
-	locked: "policyLocked",
+	applying: "policyBeingApplied",
+	unapplied: "policyNotApplied",
+	locked: "policyNotAppliedHere",
 } as const satisfies Readonly<Record<Block["reason"], string>>;
 
 /**

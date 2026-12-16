@@ -8,6 +8,10 @@ import { MOVES } from "./move-mutations.ts";
 /** Keyed makes: a thing server code keeps, its id derived from a key (`keyed-make.ts`). */
 const KEYED = "test/things/keyed-make.test.ts";
 
+/** Device policy's compile and judgements (`policy-compile.ts`, `policy.ts`, target §4 "Policy"). */
+const POLICY = "test/things/policy.test.ts";
+const POLICY_COMPILE = "test/things/policy-compile.test.ts";
+
 /** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
 const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 
@@ -7875,6 +7879,110 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [RESTORES],
 		// The wait for the seeded thing on disk never passes: the case's waits name it.
 		fails: "eventually: false did not pass",
+	},
+	{
+		rule: "policy: a changing row is closed before every early allow",
+		file: "src/things/policy.ts",
+		find: "\tif (row.runsState === CHANGING) return CHECKING;\n",
+		replace: "",
+		tests: [POLICY],
+		fails: "a changing row is closed",
+	},
+	{
+		rule: "policy: a kind with no registration is held back while anything restricts",
+		file: "src/things/policy.ts",
+		find: "return now.compiled.restricts ? UNREGISTERED : undefined;",
+		replace: "return undefined;",
+		tests: [POLICY],
+		fails: "a kind with no registration is held back while anything restricts",
+	},
+	{
+		rule: "policy: a seeded kind is never restricted, through its interface neither",
+		file: "src/things/policy-compile.ts",
+		find: 'if (facts.level === "workspace" || facts.seeded) {',
+		replace: 'if (facts.level === "workspace") {',
+		tests: [POLICY_COMPILE],
+		fails: "the seeded kind isn't restricted through its interface",
+	},
+	{
+		rule: "policy: an unreadable layer governs the kinds an interface's entry could",
+		file: "src/things/policy-compile.ts",
+		find: 'if (ownApplies || facts.implements !== "") for',
+		replace: "if (ownApplies) for",
+		tests: [POLICY_COMPILE],
+		fails: "a kind bound only through its interface is blocked",
+	},
+	{
+		rule: "policy: a kind's merged policy keeps its object while it says the same",
+		file: "src/things/policy-compile.ts",
+		find: "sameKindPolicy(before ?? undefined, merged)",
+		replace: "false",
+		tests: [POLICY_COMPILE],
+		fails: "a shadowed entry's change keeps the merged policy's object",
+	},
+	{
+		rule: "policy: only the newest compile records a kind's policy",
+		file: "src/things/policy-compile.ts",
+		find: "if (turn === lineage.newest || before === undefined)",
+		replace: "if (turn > 0)",
+		tests: [POLICY_COMPILE],
+		fails: "an older compile asked late overwrote the newest record",
+	},
+	{
+		rule: "policy: a deny refuses what it names",
+		file: "src/things/policy.ts",
+		find: '\tfor (const { by, matcher } of p.deny) if (matches(matcher, runs, url)) return { reason: "notAllowed", by };\n',
+		replace: "",
+		tests: [POLICY],
+		fails: "a make running what a deny names",
+	},
+	{
+		rule: "policy: a listed thing needs its declaration's keeper and file",
+		file: "src/things/policy.ts",
+		find: "\tif (declared.keeper !== row.keptBy || declared.file !== row.keptFile) return false;\n",
+		replace: "",
+		tests: [POLICY],
+		fails: "a listed thing needs its declaration's keeper and file",
+	},
+	{
+		rule: "policy: only the row's keeper and file write a listed thing",
+		file: "src/things/policy.ts",
+		find: "\t\t\twriter.file === row.keptFile &&\n",
+		replace: "",
+		tests: [POLICY],
+		fails: "a write by the keeper of another file is refused",
+	},
+	{
+		rule: "policy: a caller's make of a locked kind is refused",
+		file: "src/things/policy.ts",
+		find: 'if (caller === "wire") {',
+		replace: 'if (caller === "server") {',
+		tests: [POLICY],
+		fails: "a caller's make of a locked kind is refused",
+	},
+	{
+		rule: "policy: an attempt captured before a change is stale",
+		file: "src/things/policy.ts",
+		find: "\tif (source.runs === null || !sameRuns(source.runs, captured)) return CHECKING;\n",
+		replace: "",
+		tests: [POLICY],
+		fails: "an attempt captured before a change is stale",
+	},
+	{
+		rule: "policy: a frozen locked field admits only an unchanged write",
+		file: "src/things/policy.ts",
+		find: '\tif (locked.kind === "value" && sameValue(to, locked.value)) return undefined;\n',
+		replace: "\treturn undefined;\n",
+		tests: [POLICY],
+		fails: "a frozen field's change is refused",
+	},
+	{
+		rule: "policy: a requested lock protects its kept thing while the field is frozen",
+		file: "src/things/policy.ts",
+		find: 'return field.kind === "frozen" || field.value === true ? lock : undefined;',
+		replace: 'return field.kind === "value" && field.value === true ? lock : undefined;',
+		tests: [POLICY],
+		fails: "a requested lock protects while its field is frozen",
 	},
 ];
 

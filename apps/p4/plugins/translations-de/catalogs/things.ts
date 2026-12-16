@@ -100,6 +100,13 @@ export const catalog = {
 					: "Von der Geräterichtlinie festgelegt",
 		policyUnavailable: "Die Richtlinie ist noch nicht angewendet. Versuche es gleich noch einmal.",
 		policyNotAppliedHere: "Hier nicht angewendet",
+		policyBeingApplied: "Wird angewendet",
+		policyNotApplied: (by: string) =>
+			by === "pi"
+				? "pi.json kann nicht angewendet werden"
+				: by === "organization"
+					? "Die Richtlinie deiner Organisation kann nicht angewendet werden"
+					: "Die Geräterichtlinie kann nicht angewendet werden",
 		policyLayerUnreadable: (by: string) =>
 			by === "organization"
 				? "Die Richtlinie deiner Organisation kann nicht gelesen werden: Was sie einschränkt, ist nicht verfügbar."
