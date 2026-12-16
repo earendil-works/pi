@@ -7,12 +7,11 @@ import {
 	configSourceText,
 	type FollowAttach,
 	type JsonValue,
-	type PluginName,
 	type PluginSwitch,
 } from "@earendil-works/p4/v1";
 import type { PluginListAnswer, PluginListRow, ServerRuntime } from "@earendil-works/p4/v1/server";
 import type { PluginEntryState } from "./contract.ts";
-import { entryState } from "./plugin-states.ts";
+import { entryState, needsOf } from "./plugin-states.ts";
 
 /** Every listed plugin (a row with a manifest) as the command and the tool show it, by name, with its lines. */
 export async function pluginList(runtime: ServerRuntime, context: Context): Promise<PluginListAnswer> {
@@ -23,16 +22,14 @@ export async function pluginList(runtime: ServerRuntime, context: Context): Prom
 		now(view.applied, context),
 		now(view.owed, context),
 	]);
-	const rows = view.rows().all;
-	const on = new Map<PluginName, boolean>();
-	for (const row of rows)
-		if (row.manifest !== null && row.switch !== null) on.set(row.manifest.name, isOn(row.switch));
+	const lookup = view.rows();
+	const rows = lookup.all;
 	const listed: { readonly row: PluginListRow; readonly state: PluginEntryState }[] = [];
 	for (const row of rows) {
 		if (row.manifest === null) continue;
 		const { name, title, description, requires } = row.manifest;
 		const state = entryState(row, { marks, failures, applied, owed });
-		const needs = requires.filter((each) => on.get(each) !== true);
+		const needs = needsOf(row, (name) => lookup.byName(name));
 		listed.push({
 			row: {
 				name,
@@ -49,11 +46,6 @@ export async function pluginList(runtime: ServerRuntime, context: Context): Prom
 	}
 	listed.sort((a, b) => (a.row.name < b.row.name ? -1 : a.row.name > b.row.name ? 1 : 0));
 	return { plugins: listed.map(({ row }) => row), lines: listed.map(({ row, state }) => lineOf(row, state)) };
-}
-
-/** Whether `current` selects its plugin: required, or on. */
-function isOn(current: PluginSwitch): boolean {
-	return current.kind === "required" || current.on;
 }
 
 /** The value `attach` follows now, read once. */

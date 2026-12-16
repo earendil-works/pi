@@ -41,7 +41,7 @@ import {
 	type TopicRow,
 } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
-import { entryRows, failingRows, pluginsStatus, switchedOff } from "./plugin-states.ts";
+import { entryRows, failingRows, needsOf, pluginsStatus } from "./plugin-states.ts";
 import { restartSupervised } from "./restart.ts";
 import { SourcesObject } from "./sources-object.ts";
 
@@ -165,10 +165,7 @@ function detailsOf(rows: PluginRows, key: PluginRowKey): PluginDetails {
 	return {
 		warnings: [...row.warnings],
 		requires: [...(row.manifest?.requires ?? [])],
-		needs: (row.manifest?.requires ?? []).filter((required) => {
-			const holder = rows.byName(required);
-			return holder !== undefined && switchedOff(holder);
-		}),
+		needs: needsOf(row, (required) => rows.byName(required)),
 		neededBy: name === undefined ? [] : [...rows.neededBy(name)],
 		docs: row.docs,
 		folder: row.dir,

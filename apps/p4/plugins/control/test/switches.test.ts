@@ -3,7 +3,8 @@
 // and its plugin's code gone; a refusal answered with its words, saying what to send instead (the plugins needing it,
 // or `--only`), nothing written; `others: "leave"` switching a needed plugin alone; a command's arguments that are no
 // switch refused at the socket's boundary; the list with each plugin's switch, state, requirements and what of them is
-// off, and its lines; a plugin turned off whose registry another plugin contributes to is not reported for it (the
+// off (a requirement no plugin has among them, by the same rule as the page's details and count), and its lines; a
+// plugin turned off whose registry another plugin contributes to is not reported for it (the
 // server's reporter filters what concerns the plugins excluded on purpose). One server for the file: each case switches
 // plugins of its own.
 
@@ -11,9 +12,9 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type JsonValue } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type JsonValue, until } from "@earendil-works/p4/v1";
 import { type PluginListAnswer, ServerCommands, type SwitchAnswer } from "@earendil-works/p4/v1/server";
-import { owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { owner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { ControlPlugins } from "../contract.ts";
 
@@ -27,6 +28,7 @@ before(async () => {
 	await plugin("notes", "acme.notes", ["acme.files"]);
 	await plugin("folders", "acme.folders");
 	await plugin("search", "acme.search", ["acme.folders"]);
+	await plugin("lonely", "acme.lonely", ["acme.missing"]);
 	await board();
 	await server.apply(context);
 });
@@ -56,6 +58,30 @@ describe("the owner's switch", () => {
 			kind: "refused",
 			refusals: [{ kind: "unknown", name: "acme.gone", why: "no plugin has it" }],
 		});
+	});
+});
+
+describe("what a plugin needs", () => {
+	it("counts a requirement no plugin has as needed: the list, the details and the page's count agree", async () => {
+		const plugins = await (await server.client(await owner(server, context), context)).get(
+			ControlPlugins,
+			{},
+			context,
+			{ follow: ["plugins"] },
+		);
+		const { plugins: listed } = await command<PluginListAnswer>("plugin-list", null);
+		const rows = await until(
+			plugins.plugins,
+			(list) => list.rows.some(({ plugin }) => plugin === "lonely"),
+			within("the page's rows", context),
+		);
+		const row = rows.rows.find(({ plugin }) => plugin === "lonely")!;
+		const details = await plugins.details({ plugin: row.plugin, root: row.root }, context);
+		assert.deepEqual(
+			[listed.find(({ name }) => name === "acme.lonely")?.needs, details.needs, row.needs],
+			[["acme.missing"], ["acme.missing"], 1],
+			"one rule: missing is needed",
+		);
 	});
 });
 

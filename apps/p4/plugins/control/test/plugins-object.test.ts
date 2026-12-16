@@ -328,7 +328,8 @@ describe("pi.control.plugins", () => {
 				assert.deepEqual(await ref.details(key, ctx), {
 					warnings: ['unknown field "x"'],
 					requires: ["acme.base"],
-					needs: [],
+					// No chosen plugin holds it here: missing, so needed.
+					needs: ["acme.base"],
 					neededBy: ["acme.user"],
 					docs: { readme: true, changelog: true },
 					folder,
