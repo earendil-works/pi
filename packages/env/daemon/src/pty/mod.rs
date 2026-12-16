@@ -3,14 +3,16 @@
 //! its id. A `pty` with `keep` runs under a holder instead (kept/).
 //!
 //! The pseudo-terminal itself differs per system (`unix.rs`: `openpty`; `windows.rs`: ConPTY with the bundled console
-//! host, `conpty.rs`); both offer the same names: `spawn`, `Pty`, `Reader` and `Writer`.
+//! host, `conpty.rs`); both offer the same names: `spawn` and `Pty`.
 
 use crate::errors::Failure;
 use crate::exec::{Control, Ending, Groups, Message, register, running, start_waiter};
 use crate::frame::{EVENT, Frame};
 use crate::output::{Gate, Output};
+use crate::sys::PipeWriter;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
+use std::fs::File;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -20,14 +22,14 @@ use std::time::{Duration, Instant};
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
-pub use unix::{Pty, Reader, Writer, spawn};
+pub use unix::*;
 
 #[cfg(windows)]
 mod conpty;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{Pty, Reader, Writer, spawn};
+pub use windows::*;
 
 /// After the program exits, output still arriving is collected until this much silence.
 pub const EXIT_GRACE: Duration = Duration::from_millis(100);
@@ -44,7 +46,7 @@ pub enum Terminal {
 /// The terminal a `pty` request without `keep` runs its program in.
 pub struct Own {
     input: Sender<Vec<u8>>,
-    pty: Arc<Pty>,
+    pty: Pty,
 }
 
 /// Running terminals by the id of their `pty` request.
@@ -59,11 +61,12 @@ pub struct PtyRequest {
     pub rows: u16,
 }
 
-/// A program just started in a terminal of its own: the terminal, its output and input, the program and its group.
+/// A program just started in a terminal of its own: the terminal, its output and input, the program and its group. The
+/// output ends once no program holds the terminal: Linux reports `EIO` then, and a released Windows console ends.
 pub struct Started {
     pub pty: Pty,
-    pub reader: Reader,
-    pub writer: Writer,
+    pub reader: File,
+    pub writer: PipeWriter<File>,
     pub child: crate::sys::Child,
     pub group: crate::sys::Group,
 }
@@ -152,11 +155,7 @@ pub fn resize(terminals: &Terminals, json: &Value) -> Result<Value, Failure> {
 pub fn foreground(terminals: &Terminals, json: &Value, id: u32) -> Result<Option<Value>, Failure> {
     let terminal = find(terminals, json)?;
     match &*terminal {
-        Terminal::Own(terminal) => {
-            // Only a kept terminal's holder answers `id` later.
-            let _ = id;
-            Ok(Some(foreground_json(terminal.pty.foreground()?)))
-        }
+        Terminal::Own(terminal) => Ok(Some(foreground_json(terminal.pty.foreground()?))),
         Terminal::Kept(attachment) => attachment.foreground(id).map(|()| None),
     }
 }
@@ -193,13 +192,10 @@ pub fn run(
     // as the jobs of a terminal that closes are: a background job does not outlive it.
     let registered = register(groups, group);
     let (input, inputs) = mpsc::channel::<Vec<u8>>();
-    terminals.lock().unwrap().insert(
-        id,
-        Arc::new(Terminal::Own(Own {
-            input,
-            pty: Arc::new(pty),
-        })),
-    );
+    terminals
+        .lock()
+        .unwrap()
+        .insert(id, Arc::new(Terminal::Own(Own { input, pty })));
     output.control(Frame::new(
         EVENT,
         id,
@@ -222,7 +218,7 @@ pub fn run(
         let stop = stop.clone();
         let gate = gate.clone();
         thread::Builder::new().spawn(move || {
-            reader.read(&stop, |bytes| {
+            crate::sys::read_pipe(reader, &stop, |bytes| {
                 gate.pass(&stop, || {
                     sender.send(Message::Data(0, bytes.to_vec())).is_ok()
                 })
@@ -320,10 +316,12 @@ pub fn run(
         }
     }
     stop.store(true, Ordering::SeqCst);
-    // Ending the input channel ends the writer thread; dropping the terminal closes it.
-    terminals.lock().unwrap().remove(&id);
+    // Ending the input channel ends the writer thread; dropping the terminal closes it, after the reader stopped and
+    // outside the lock: closing a Windows console waits for its host to exit.
+    let terminal = terminals.lock().unwrap().remove(&id);
     registered.forget(groups);
     let _ = reader.join();
+    drop(terminal);
     if aborted {
         return Err(Failure::new("aborted", "aborted"));
     }

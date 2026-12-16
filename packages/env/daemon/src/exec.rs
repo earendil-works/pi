@@ -417,9 +417,11 @@ pub fn run(
     };
     let (mut child, group) = sys::spawn(&program, &args, &launch, stdin)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;
-    if let (Some(command), Some(mut stdin)) = (stdin_command, child.stdin.take()) {
+    if let (Some(command), Some(stdin)) = (stdin_command, child.stdin.take()) {
         // Written whole before the command's output is read, as before; closing stdin ends the command's input.
-        sys::write_pipe(&mut stdin, command.as_bytes(), &AtomicBool::new(false));
+        if let Ok(mut stdin) = sys::PipeWriter::new(stdin) {
+            stdin.write_all(command.as_bytes(), &AtomicBool::new(false));
+        }
     }
     let registered = register(groups, group);
     let deadline = request.timeout.map(|timeout| Instant::now() + timeout);

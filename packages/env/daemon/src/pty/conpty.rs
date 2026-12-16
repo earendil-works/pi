@@ -70,19 +70,19 @@ fn folder() -> PathBuf {
 }
 
 /// Make `folder\name` hold `bytes`, unless it already does: written under a draft name and renamed into place, so a
-/// daemon starting at the same time never loads half a file. A file in use by another daemon cannot be replaced; it
-/// has the right contents then, or the error stands.
+/// file there is always whole, and the folder's name is the hash of what it holds. A file in use by another daemon
+/// cannot be replaced; it is in place then, or the error stands.
 fn place(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     let path = folder.join(name);
-    let holds = |path: &Path| std::fs::read(path).is_ok_and(|held| held == bytes);
+    let holds =
+        |path: &Path| std::fs::metadata(path).is_ok_and(|held| held.len() == bytes.len() as u64);
     if holds(&path) {
         return Ok(path);
     }
     std::fs::create_dir_all(folder)?;
     let random = u128::from_le_bytes(crate::sys::random_bytes());
     let draft = folder.join(format!(".{name}.{random:x}.tmp"));
-    let placed = std::fs::write(&draft, bytes)
-        .and_then(|()| crate::sys::rename(&draft.to_string_lossy(), &path.to_string_lossy()));
+    let placed = std::fs::write(&draft, bytes).and_then(|()| std::fs::rename(&draft, &path));
     if let Err(error) = placed {
         let _ = std::fs::remove_file(&draft);
         if !holds(&path) {
@@ -94,12 +94,7 @@ fn place(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
 
 /// Load `conpty.dll` by its full path and find its functions.
 fn load(dll: &Path) -> io::Result<ConsoleHost> {
-    let path: Vec<u16> = dll
-        .as_os_str()
-        .to_string_lossy()
-        .encode_utf16()
-        .chain(Some(0))
-        .collect();
+    let path = crate::sys::wide(dll)?;
     // SAFETY: a NUL-terminated wide path; the module stays loaded for the daemon's life.
     let module = unsafe { LoadLibraryExW(path.as_ptr(), std::ptr::null_mut(), 0) };
     if module.is_null() {

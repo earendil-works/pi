@@ -1,15 +1,15 @@
 //! The pseudo-terminal on Unix: `openpty`, the program leading a new session with the terminal as its controlling
-//! terminal, and its master side read and written as a pipe (`sys::read_pipe`, `sys::write_pipe`).
+//! terminal, and its master side read and written as a pipe (`sys::read_pipe`, `sys::PipeWriter`).
 
 use super::{Foreground, PtyRequest, Started};
 use crate::errors::Failure;
+use crate::sys::PipeWriter;
 use serde_json::Value;
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
-use std::sync::atomic::AtomicBool;
 
 /// The terminal: its master side and the program leading its session.
 pub struct Pty {
@@ -18,17 +18,10 @@ pub struct Pty {
     pid: u32,
 }
 
-/// The terminal's output, read on a thread of its own.
-pub struct Reader(File);
-
-/// The terminal's input, written on a thread of its own.
-pub struct Writer(File);
-
 /// Start the request's program in a new terminal of its size.
 pub fn spawn(request: &PtyRequest) -> Result<Started, Failure> {
     let failed = |error: io::Error| Failure::new("spawn_error", error.to_string());
     let (master, reader, writer, child) = open(request).map_err(failed)?;
-    let (reader, writer) = (Reader(reader), Writer(writer));
     let group = crate::sys::group(&child);
     Ok(Started {
         pty: Pty {
@@ -66,22 +59,6 @@ impl Pty {
             pid: group as u32,
             name: process_name(group),
         })
-    }
-}
-
-impl Reader {
-    /// Read until the terminal closes (Linux reports `EIO` once no program holds it), `on_data` returns false, or
-    /// `stop` is set.
-    pub fn read(self, stop: &AtomicBool, on_data: impl FnMut(&[u8]) -> bool) {
-        crate::sys::read_pipe(self.0, stop, on_data);
-    }
-}
-
-impl Writer {
-    /// Write all of `bytes`, waiting while the program does not read its input; false once the terminal is gone or
-    /// `stop` is set.
-    pub fn write_all(&mut self, bytes: &[u8], stop: &AtomicBool) -> bool {
-        crate::sys::write_pipe(&mut self.0, bytes, stop)
     }
 }
 
@@ -158,7 +135,7 @@ fn command(request: &PtyRequest) -> Command {
 
 /// Open the terminal and start the program in it: its master side three times (for resizing, reading and writing,
 /// duplicated before the program starts, so no failure after it leaves it running unregistered) and the program.
-fn open(request: &PtyRequest) -> io::Result<(File, File, File, std::process::Child)> {
+fn open(request: &PtyRequest) -> io::Result<(File, File, PipeWriter<File>, std::process::Child)> {
     let mut master: libc::c_int = -1;
     let mut slave: libc::c_int = -1;
     let mut size = winsize(request.cols, request.rows);
@@ -214,7 +191,7 @@ fn open(request: &PtyRequest) -> io::Result<(File, File, File, std::process::Chi
         });
     }
     let master = File::from(master);
-    let (reader, writer) = (master.try_clone()?, master.try_clone()?);
+    let (reader, writer) = (master.try_clone()?, PipeWriter::new(master.try_clone()?)?);
     let child = command.spawn()?;
     // Only the program holds the terminal now, so reads end once it and its descendants close it.
     drop(slave);

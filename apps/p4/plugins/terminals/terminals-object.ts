@@ -136,7 +136,7 @@ export function serveTerminals(host: FacetHost<P4Principal>): void {
 					// (Windows; `""`: one may be running); background jobs don't count.
 					const front = force === true ? undefined : await host.foreground(closing);
 					if (front !== undefined && front.kind !== "prompt") {
-						return { kind: "busy", program: front.kind === "program" ? front.name : "" };
+						return { kind: "busy", program: front.kind === "job" ? front.name : "" };
 					}
 					await host.close(closing);
 					return CLOSED;

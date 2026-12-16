@@ -1,7 +1,7 @@
 //! Where kept terminals live: the user's private runtime folder, a folder per scope in it, and each holder's metadata
 //! file there (and on Unix its socket, `unix.rs`); the folders are checked before use (`private_folder`).
 
-use super::os;
+use super::{PRIVATE, create_folder, is_private, remove_address, user_tag};
 use crate::errors::Failure;
 use crate::sys;
 use std::fs;
@@ -20,7 +20,7 @@ const HASH_LENGTH: usize = 12;
 /// systemd-logind removes that when the user's last session ends (an SSH connection dropping), and the next connection
 /// would not find the holders.
 fn runtime_folder() -> PathBuf {
-    PathBuf::from(sys::tmpdir()).join(format!("pi-env-{}", os::user_tag()))
+    PathBuf::from(sys::tmpdir()).join(format!("pi-env-{}", user_tag()))
 }
 
 /// The path alone, for the holder's arguments. Check both folders before using them (`scope_folder`).
@@ -39,11 +39,11 @@ pub fn scope_folder(scope: &str, create: bool) -> Result<Option<PathBuf>, Failur
     Ok(private_folder(&folder, create)?.then_some(folder))
 }
 
-/// Whether the folder exists (created first with `create`); `EACCES` unless it is private (`os::is_private`).
+/// Whether the folder exists (created first with `create`); `EACCES` unless it is private (`is_private`).
 fn private_folder(path: &Path, create: bool) -> Result<bool, Failure> {
     let display = path.to_string_lossy();
     if create {
-        match os::create_folder(path) {
+        match create_folder(path) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(Failure::io(&error, "mkdir", &display)),
@@ -54,12 +54,12 @@ fn private_folder(path: &Path, create: bool) -> Result<bool, Failure> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(Failure::io(&error, "lstat", &display)),
     };
-    if !os::is_private(&metadata) {
+    if !is_private(&metadata) {
         return Err(Failure::new(
             "EACCES",
             format!(
                 "Refusing the kept terminals' folder {display}: it must be {}",
-                os::PRIVATE
+                PRIVATE
             ),
         )
         .path(&display));
@@ -118,7 +118,7 @@ pub fn metadata_draft(folder: &Path, id: &str) -> PathBuf {
 
 /// Remove a terminal's files.
 pub fn remove(folder: &Path, id: &str) {
-    os::remove_address(folder, id);
+    remove_address(folder, id);
     for path in [metadata(folder, id), metadata_draft(folder, id)] {
         let _ = fs::remove_file(path);
     }

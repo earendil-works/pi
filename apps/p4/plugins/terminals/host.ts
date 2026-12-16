@@ -138,12 +138,12 @@ const RETRY_MAX_MS = 30_000;
 /** A session the host follows: its terminals' ids, and the end of its archive watch. */
 type FollowedSession = { readonly terminals: Set<TerminalId>; readonly watch: AbortController };
 
-/** Every terminal the server holds, for one life of the host object. */
-/** What is in front of a terminal's shell (`TerminalHost.foreground`). */
-export type ShellFront = { kind: "prompt" } | { kind: "program"; name: string } | { kind: "unknown" };
+/** What is in front of a terminal's shell (`TerminalHost.foreground`): its prompt, a job by name, or not known. */
+export type ShellFront = { kind: "prompt" } | { kind: "job"; name: string } | { kind: "unknown" };
 
 const AT_PROMPT: ShellFront = { kind: "prompt" };
 
+/** Every terminal the server holds, for one life of the host object. */
 export class TerminalHost {
 	readonly #store: Reference<typeof TerminalsStore>;
 	readonly #things: Reference<typeof Things>;
@@ -399,8 +399,8 @@ export class TerminalHost {
 	}
 
 	/**
-	 * What is in front of `running`'s shell: its prompt, a program by name (`process <pid>` when unnamed), or not known
-	 * (a Windows machine, which has no process groups).
+	 * What is in front of `running`'s shell: its prompt, a job by name (`process <pid>` when unnamed), or not known (a
+	 * Windows machine, which has no process groups).
 	 */
 	async foreground(running: RunningTerminal): Promise<ShellFront> {
 		const remote = running.attachment;
@@ -409,7 +409,7 @@ export class TerminalHost {
 		const front = await remote.foreground().catch(() => undefined);
 		switch (front?.kind) {
 			case "job":
-				return { kind: "program", name: front.name ?? `process ${front.pid}` };
+				return { kind: "job", name: front.name ?? `process ${front.pid}` };
 			case "unknown":
 				return { kind: "unknown" };
 			default:

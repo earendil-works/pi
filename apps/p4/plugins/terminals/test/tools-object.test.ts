@@ -4,7 +4,7 @@
 // halfway (a worker's restart), and a rerun reads again; a read or a send reads from a given offset (`cursor`'s); a call names a terminal by window or by id; reads answer the output since the last read, after a wait for quiet, a match (case ignored when asked), the
 // program's end, or a timeout (no error); tmux keys reach the program in its modes (C-c stops a job); a new terminal
 // opens only on a machine one of the session's conversations works on, with Work there; the agents' running terminals
-// are bounded.
+// are bounded. Its declaration changes only with its version.
 //
 // One server for the file's cases: each case works in a session, project and folder of its own (its terminals, keys,
 // roles and bound are the session's), and none changes what they share (Pi, This device, the server's plugins).
@@ -290,5 +290,13 @@ describe("closing", () => {
 		assert.equal(first.window, 1);
 		assert.deepEqual(await close(), first);
 		assert.deepEqual(await keptIn(w), []);
+	});
+});
+
+describe("the declaration", () => {
+	it("changes only with its version: 3 tells a machine that can't tell what is in front of a shell", () => {
+		// Version 2 took `foregroundUnknown` without a bump: its fingerprint changed, its version not.
+		const { name, version, fingerprint } = TerminalTools;
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminal-tools", 3, "bca4cea3a5789df6"]);
 	});
 });

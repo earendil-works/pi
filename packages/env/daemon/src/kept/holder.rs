@@ -1,11 +1,10 @@
 //! `pi-env hold <folder> <id>`: the holder of a kept terminal, a process of its own that outlives the daemon's
 //! connection. The daemon starts it outside its groups with the `pty` request on stdin. It starts the program in a
 //! pseudo-terminal as `pty` does, reports `{ pid }` or `{ error }` as one line on stdout, and then keeps the last 4 MiB
-//! of output at absolute offsets and serves the daemon's attachments (`os::Listener`: a Unix socket, or on Windows a
+//! of output at absolute offsets and serves the daemon's attachments (`Listener`: a Unix socket, or on Windows a
 //! named pipe), until the terminal is closed or a day after the program ended.
 
-use super::os::{self, Listener, Stream};
-use super::{PROTOCOL, place};
+use super::{Listener, PROTOCOL, Stream, detach_stdio, place, prepare_holder};
 use crate::errors::Failure;
 use crate::exec::{Ending, Groups, Message, Registered, register, start_waiter};
 use crate::frame::{self, ERROR, EVENT, Frame, RESULT};
@@ -126,7 +125,7 @@ pub fn main(args: &[String]) -> i32 {
     }
     let mut request = Vec::new();
     let _ = io::stdin().read_to_end(&mut request);
-    os::prepare_holder();
+    prepare_holder();
     let started = start(PathBuf::from(folder), id, &request);
     let report = match &started {
         Ok((holder, _)) => json!({ "pid": holder.pid }),
@@ -139,7 +138,7 @@ pub fn main(args: &[String]) -> i32 {
         return 1;
     };
     // The daemon's pipes are no business of the holder's: a connection over SSH must close when the daemon exits.
-    os::detach_stdio();
+    detach_stdio();
     collect(&holder, messages);
     linger(&holder)
 }
@@ -218,7 +217,7 @@ fn start(
     let started = {
         let sender = sender.clone();
         thread::Builder::new().spawn(move || {
-            reader.read(&stop, |bytes| {
+            crate::sys::read_pipe(reader, &stop, |bytes| {
                 sender.send(Message::Data(0, bytes.to_vec())).is_ok()
             });
             let _ = sender.send(Message::Eof(0));
@@ -298,10 +297,12 @@ fn collect(holder: &Holder, messages: Receiver<Message>) {
     }
     holder.stop.store(true, Ordering::SeqCst);
     let mut state = holder.state.lock().unwrap();
-    state.program = Program::Ended(status.unwrap_or(-1));
+    let running = std::mem::replace(&mut state.program, Program::Ended(status.unwrap_or(-1)));
     holder.write_metadata(&state);
     drop(state);
     holder.changed.notify_all();
+    // Outside the lock: closing a Windows console waits for its host to exit.
+    drop(running);
 }
 
 /// After the end: wait to be closed, or exit on its own a day later.
@@ -329,9 +330,15 @@ const ACCEPT_WAIT: Duration = Duration::from_secs(1);
 fn accept(holder: &Arc<Holder>, mut listener: Listener) {
     let mut checked = Instant::now();
     loop {
-        if let Some(stream) = listener.accept(ACCEPT_WAIT) {
-            let holder = holder.clone();
-            let _ = thread::Builder::new().spawn(move || serve(&holder, stream));
+        match listener.accept(ACCEPT_WAIT) {
+            Ok(Some(stream)) => {
+                let holder = holder.clone();
+                let _ = thread::Builder::new().spawn(move || serve(&holder, stream));
+            }
+            Ok(None) => {}
+            // Out of descriptors or handles, say: wait as long as a quiet listener would rather than spin, and try
+            // again. The program keeps running; giving up would end it over what passes.
+            Err(_) => thread::sleep(ACCEPT_WAIT),
         }
         if checked.elapsed() >= CHECK_INTERVAL {
             checked = Instant::now();

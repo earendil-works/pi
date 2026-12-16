@@ -105,21 +105,48 @@ impl Listener {
         }
     }
 
-    /// A connection of one of the user's processes, after at most `timeout`; `None` without one.
-    pub fn accept(&mut self, timeout: Duration) -> Option<Stream> {
+    /// A connection of one of the user's processes, after at most `timeout`; `None` without one. An error when the
+    /// socket can't take one now (out of descriptors, say).
+    pub fn accept(&mut self, timeout: Duration) -> io::Result<Option<Stream>> {
         let mut poll = libc::pollfd {
             fd: self.socket.as_raw_fd(),
             events: libc::POLLIN,
             revents: 0,
         };
         // SAFETY: one valid pollfd.
-        if unsafe { libc::poll(&mut poll, 1, timeout.as_millis() as i32) } <= 0 {
-            return None;
+        let ready = unsafe { libc::poll(&mut poll, 1, timeout.as_millis() as i32) };
+        if ready < 0 {
+            let error = io::Error::last_os_error();
+            return if error.kind() == io::ErrorKind::Interrupted {
+                Ok(None)
+            } else {
+                Err(error)
+            };
         }
-        let (stream, _) = self.socket.accept().ok()?;
+        if ready == 0 {
+            return Ok(None);
+        }
+        let stream = match self.socket.accept() {
+            Ok((stream, _)) => stream,
+            // The client left before it was accepted.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::ConnectionAborted
+                        | io::ErrorKind::Interrupted
+                ) =>
+            {
+                return Ok(None);
+            }
+            Err(error) => return Err(error),
+        };
         // Only the holder's user may attach; the folder is private too, this holds where it was not.
-        (peer_uid(&stream).ok() == Some(uid()) && stream.set_nonblocking(false).is_ok())
-            .then_some(Stream(stream))
+        if peer_uid(&stream).ok() != Some(uid()) {
+            return Ok(None);
+        }
+        stream.set_nonblocking(false)?;
+        Ok(Some(Stream(stream)))
     }
 
     /// Whether the socket file is still the one bound (a cleaner of temporary files may have removed it).
