@@ -119,7 +119,7 @@ export function groupJobs(files: readonly string[], timings: Timings, count: num
 		bins.map((bin, i) => ({
 			name: `group-${i + 1}`,
 			files: bin.items,
-			args: ["--test-isolation=none"],
+			args: ["--test", "--test-isolation=none"],
 			seconds: bin.seconds,
 			heavy: false,
 		})),

@@ -40,11 +40,15 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import {
+	appendFileSync,
+	closeSync,
 	globSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	renameSync,
 	rmSync,
 	statSync,
@@ -53,7 +57,7 @@ import {
 import { availableParallelism, homedir, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs, stripVTControlCharacters } from "node:util";
 import { browserSelection, changedFiles } from "./test-changes.ts";
 import {
 	type Concurrency,
@@ -107,11 +111,14 @@ if (values.record && values.name.length > 0) {
 /** What every test process gets before its job's own arguments: the caller's Node arguments and name patterns. */
 const CALLER_ARGS = [...values["node-arg"], ...values.name.map((name) => `--test-name-pattern=${name}`)];
 
-/** The Node arguments of every test process, before a job's own and its files. */
+/**
+ * Run a file directly: node:test runs it and the spec reporter in the same process. Only groups need `--test`,
+ * with `--test-isolation=none`. Otherwise Node starts another process and sends its events over a pipe: force exit
+ * can drop the last events before the reporter ever sees them, even with `--test-reporter-destination`.
+ */
 const NODE_TEST = [
 	"--conditions=source",
 	"--disable-warning=ExperimentalWarning",
-	"--test",
 	"--test-timeout=120000",
 	"--test-force-exit",
 	"--test-reporter=spec",
@@ -220,7 +227,8 @@ for (const job of failed) {
 console.log("");
 for (const [name, value] of Object.entries(totals)) console.log(`ℹ ${name} ${value}`);
 console.log(`ℹ jobs failed ${failed.length}`);
-process.exit(failed.length === 0 ? 0 : 1);
+// Let stdout drain: a failed job's log can be larger than the pipe to the caller.
+process.exitCode = failed.length === 0 ? 0 : 1;
 
 /** The recorded timings at `path`; none when it is missing (every file then counts as unknown: first). */
 function readTimings(path: string): Timings {
@@ -345,13 +353,20 @@ async function runPool(jobs: readonly Job[], at: number, extra: readonly string[
 function runJob(job: Job, extra: readonly string[]): Promise<void> {
 	return new Promise((resolve) => {
 		const start = performance.now();
-		const { P4_BROWSER_TESTS: _, ...withoutBrowser } = process.env;
+		const env = { ...process.env };
+		if (job.withoutBrowser) delete env.P4_BROWSER_TESTS;
+		if (!job.args.includes("--test")) env.P4_TEST_ENTRY = realpathSync(join(P4, job.files[0]));
+		// Node writes stdout and stderr synchronously to a regular file. A pipe can still have writes queued
+		// when --test-force-exit ends the process, losing the end of the report.
+		const log = logOf(job);
+		const fd = openSync(log, "w");
 		const child = spawn(process.execPath, [...NODE_TEST, ...CALLER_ARGS, ...extra, ...job.args, ...job.files], {
 			cwd: P4,
-			env: job.withoutBrowser === true ? withoutBrowser : process.env,
-			stdio: ["ignore", "pipe", "pipe"],
+			env,
+			stdio: ["ignore", fd, fd],
 			detached: process.platform !== "win32",
 		});
+		closeSync(fd);
 		running.add(child);
 		let timedOut = false;
 		const term = setTimeout(() => {
@@ -359,23 +374,17 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 			signal(child, "SIGTERM");
 		}, fileTimeoutMs);
 		const kill = setTimeout(() => signal(child, "SIGKILL"), fileTimeoutMs + 10_000);
-		const chunks: Buffer[] = [];
-		child.stdout?.on("data", (chunk: Buffer) => chunks.push(chunk));
-		child.stderr?.on("data", (chunk: Buffer) => chunks.push(chunk));
 		// A process that could not start (its `close` follows, with a code that fails the job) says why in its log.
-		child.on("error", (error) =>
-			chunks.push(Buffer.from(`✖ p4 tests: the job's process failed: ${error.message}\n`)),
-		);
+		child.on("error", (error) => appendFileSync(log, `✖ p4 tests: the job's process failed: ${error.message}\n`));
 		child.on("close", (code, exitSignal) => {
 			clearTimeout(term);
 			clearTimeout(kill);
 			running.delete(child);
 			const seconds = (performance.now() - start) / 1000;
-			const stopped = timedOut ? `\n✖ p4 tests: the job ran past ${fileTimeoutMs / 1000} s and was stopped\n` : "";
-			const output = Buffer.concat(chunks).toString() + stopped;
-			writeFileSync(logOf(job), output);
-			count(output);
+			if (timedOut)
+				appendFileSync(log, `\n✖ p4 tests: the job ran past ${fileTimeoutMs / 1000} s and was stopped\n`);
 			const ok = code === 0 && !timedOut;
+			count(stripVTControlCharacters(readFileSync(log, "utf8")), ok ? "pass" : "fail");
 			if (ok) note(job, seconds);
 			else failed.push(job);
 			const why = ok ? "" : `, exit ${code ?? exitSignal}${timedOut ? ", timed out" : ""}`;
@@ -385,13 +394,13 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 	});
 }
 
-/** Adds the spec reporter's totals in `output` to the run's; output with none counts as one failed test. */
-function count(output: string): void {
+/** Adds the spec reporter's totals. Without a report (a file that exits itself), count the file as `node --test` does. */
+function count(output: string, result: "pass" | "fail"): void {
 	const read = (name: string): number =>
 		Number(output.match(new RegExp(`^ℹ ${name} (\\d+)$`, "m"))?.[1] ?? Number.NaN);
 	if (Number.isNaN(read("tests"))) {
 		totals.tests += 1;
-		totals.fail += 1;
+		totals[result] += 1;
 		return;
 	}
 	for (const name of Object.keys(totals) as (keyof typeof totals)[]) totals[name] += read(name);

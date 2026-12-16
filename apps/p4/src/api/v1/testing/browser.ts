@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, afterEach, beforeEach, type TestContext } from "node:test";
-import { CaseWaits } from "./case-waits.ts";
+import { CaseWaits, isTestFile } from "./case-waits.ts";
 import { WARNING_LINE } from "./warning-line.ts";
 
 /**
@@ -54,10 +54,9 @@ const waits = new CaseWaits<Wait>();
  */
 let stopping: Promise<unknown> = Promise.resolve();
 
-// Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set): a case that timed out prints the
-// waits it stopped in, each with what the page showed then. A process a test starts inherits the variable: one
-// importing `/v1/testing` that is no test file clears it, else these hooks make it report to the runner on its stdout.
-if (process.env.NODE_TEST_CONTEXT !== undefined) {
+// A case that timed out prints the waits it stopped in, each with what the page showed then.
+const underTest = isTestFile();
+if (underTest) {
 	beforeEach((context) => {
 		// A hook before each case: its context is the case's. Its signal aborts when the case ended: a timeout's before
 		// the case's afterEach hooks, any other end after them. So the description starts at the abort, not in this
@@ -683,7 +682,7 @@ class Chromium {
 	async closed(context: string): Promise<void> {
 		this.#pages--;
 		if (this.devtools.open) await this.devtools.call("Target.disposeBrowserContext", { browserContextId: context });
-		if (this.#pages === 0 && process.env.NODE_TEST_CONTEXT === undefined) await this.close();
+		if (this.#pages === 0 && !underTest) await this.close();
 	}
 
 	/**
@@ -745,7 +744,7 @@ async function processChromium(): Promise<Chromium> {
 // and the close of one that died meanwhile ends first, once the last case's description of its waits was printed. A
 // start under way (a case that timed out may still open pages) is cancelled and its cleanup waited for; none begins
 // after.
-if (process.env.NODE_TEST_CONTEXT !== undefined) {
+if (underTest) {
 	after(async () => {
 		await stopping;
 		fileEnd.abort(new Error("Browser: the file's tests ended"));

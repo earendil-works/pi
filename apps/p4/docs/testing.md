@@ -82,9 +82,15 @@ file except for slow cases and grouped stand-ins. What it does:
   cache in this run's temporary folder (`P4_TEST_WORKER_CACHE`). Outside the runner nothing is shared. The runner's
   tests (`plugins/runner/test/runner.test.ts`) do this for real and stand-in workers alike: each still forks, and the
   stand-in takes the real control messages from `test/worker-control.ts` without loading the server's whole API.
-- Each process has a hard limit (`--file-timeout`, 1800 s: a hang outside any case, a stuck exit) and is stopped with
-  everything it started. Each job's output goes to its log in a temporary folder (`--logs <dir>`); the run prints a line
-  per job, the failed jobs' logs, and the totals as Node's spec reporter prints them.
+- **One process per job, including the reporter.** The runner starts a single file directly, a stand-in group with
+  `--test --test-isolation=none`. Both write synchronously to the job's log (`--logs <dir>`, by default a temporary
+  folder). With Node's default process isolation, force exit can drop the last events on the pipe from the child
+  before even the reporter sees them. The runner prints a line per job, the failed jobs' logs and the spec reporter's
+  totals. Use `--name` to select cases, never `.only`: Node honours it in a file run directly.
+- **Exit and time limits.** Node ends the process after the tests and hooks (`--test-force-exit`), even with an open
+  socket or timer. The case timeout is 120 s (rule 3). The whole job has a separate hard limit (`--file-timeout`,
+  1800 s by default), also for a hang outside any case. At the limit the runner sends SIGTERM, then SIGKILL 10 s
+  later if needed, to the job's process group (on Windows, just the job's process).
 
 **A grouped stand-in file** shares its process with the other files of its group, one file after another: their root
 hooks, module state and globals are one. So a stand-in file:
