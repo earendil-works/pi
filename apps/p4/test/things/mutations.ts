@@ -4084,6 +4084,14 @@ const KEPT: readonly Mutation[] = [
 		fails: "https://b.example/mcp",
 	},
 	{
+		rule: "an unchanged preparation keeps its declaration object",
+		file: "src/things/keep-from-file.ts",
+		find: "if (earlier !== undefined && samePreparation(earlier, entry)) {",
+		replace: "if (earlier !== undefined && false) {",
+		tests: [KEEP_FROM_FILE],
+		fails: "the same object",
+	},
+	{
 		rule: "settled only once a keep's writes succeeded",
 		file: "src/things/keep-from-file.ts",
 		find: 'if (verdict.kind === "keep" && report?.status === "applied")',

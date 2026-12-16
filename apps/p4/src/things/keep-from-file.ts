@@ -229,10 +229,10 @@ export function keepThingsFrom<T, A>(
 		const decided = await decide(s, spec, pi, rows, ctx, context);
 		// A preparation a newer state overtook is never published: that state's pass prepares again.
 		if (cancelled(context) || !config.current(s.generation)) return;
-		const next = preparedOf(s.generation, spec.keeper, file.name, decided);
+		const next = preparedOf(s.generation, spec.keeper, file.name, decided, prepared.value);
 		const pruned = prunedApplied(applied.value, next);
 		if (pruned !== applied.value) applied.set(pruned);
-		prepared.set(next);
+		if (next !== prepared.value) prepared.set(next);
 		const reports: ConfigEntryReport[] = [];
 		const applies: [ThingId, AppliedEntry][] = [];
 		const actions = decided.verdicts;
@@ -537,11 +537,25 @@ function settledIds(d: readonly KeptDeclaration[], p: PreparedSet, a: Applied): 
 }
 
 /** The entries `decided` keeps, as published for generation `generation`. */
-function preparedOf(generation: ConfigGeneration, keeper: PluginName, file: string, decided: Decided): PreparedSet {
+function preparedOf(
+	generation: ConfigGeneration,
+	keeper: PluginName,
+	file: string,
+	decided: Decided,
+	previous: PreparedSet,
+): PreparedSet {
+	const before = new Map(previous.entries.map((entry) => [entry.thing, entry]));
 	const entries: PreparedEntry[] = [];
 	for (const verdict of decided.verdicts) {
 		if (verdict.kind !== "keep") continue;
 		const { entry, thing } = verdict;
+		// The same preparation keeps its declaration object (its generation the one it was first prepared at): a reader
+		// comparing by identity sees no change for an edit elsewhere in the file.
+		const earlier = before.get(thing);
+		if (earlier !== undefined && samePreparation(earlier, entry)) {
+			entries.push(earlier);
+			continue;
+		}
 		entries.push({
 			declaration: {
 				keeper,
@@ -558,7 +572,20 @@ function preparedOf(generation: ConfigGeneration, keeper: PluginName, file: stri
 			thing,
 		});
 	}
+	if (entries.length === previous.entries.length && entries.every((entry, at) => entry === previous.entries[at]))
+		return previous;
 	return entries.length === 0 ? NONE : { entries };
+}
+
+/** Whether `entry` is prepared as `earlier` was: its kind, key, layer, raw entry and prepared value. */
+function samePreparation(earlier: PreparedEntry, entry: KeptEntry): boolean {
+	return (
+		earlier.declaration.kind === entry.thingKind &&
+		earlier.key === entry.key &&
+		earlier.layer === entry.layer &&
+		sameValue(earlier.raw, entry.raw) &&
+		sameValue(earlier.declaration.prepared, entry.prepared)
+	);
 }
 
 /**

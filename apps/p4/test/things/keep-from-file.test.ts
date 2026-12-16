@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import {
 	arr,
 	type ConfigLayer,
@@ -723,6 +724,25 @@ describe("the passes and their waits", () => {
 			"the cancelled pass reports nothing",
 		);
 		assert.deepEqual(w.errors, [], "no routine failed");
+	});
+
+	it("an unrelated edit keeps each unchanged entry's declaration object, from its first preparation", async () => {
+		const first = publish({ pi: read({ linear: entry("https://a.example"), other: entry("https://o.example") }) });
+		await reported(first);
+		await until(keeper.declarations, (now) => now.length === 2, within("declared", context));
+		const before = keeper.declarations.value!.find(({ key }) => key === "linear");
+		await reported(publish({ pi: read({ linear: entry("https://a.example"), other: entry("https://p.example") }) }));
+		await until(
+			keeper.declarations,
+			(now) =>
+				now.some(
+					({ key, prepared }) => key === "other" && isDeepStrictEqual(prepared, { url: "https://p.example" }),
+				),
+			within("the edited one declared again", context),
+		);
+		const after = keeper.declarations.value!.find(({ key }) => key === "linear");
+		assert.ok(after === before, "the same object");
+		assert.equal(after?.generation, first, "its first preparation's generation");
 	});
 
 	it("an unrelated edit republishes no `settled`", async () => {
