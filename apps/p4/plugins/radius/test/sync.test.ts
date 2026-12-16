@@ -25,20 +25,23 @@ import {
 import { makeThing, ServerCommands, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, person, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { signInRadius } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { type Listing, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
 import { MachineSync, RadiusSync, type SyncParts } from "../sync.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
-import { machinesIn, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
+import { machinesIn, RADIUS_BUILT_INS, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
 
+// Each case changes the Pi's single Radius account or its sync. Keep only the plugins they use, also on reload.
+const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
 let w: RadiusWorld;
 
 /** A server and the stand-in per case; the case's own errors (not closing's) must be none. */
 function eachCase(): void {
 	beforeEach(async () => {
-		w = await radiusWorld();
+		w = await radiusWorld({ leaveOut });
 	});
 	afterEach(async () => {
 		const errors = [...(w?.t.errors ?? [])];
@@ -409,7 +412,7 @@ describe("a reload of the Radius plugin", () => {
 	});
 
 	it("keeps what the sync knows: a machine deleted by hand stays deleted, a new one is made", async () => {
-		const e = await kindE2E(["radius"], context);
+		const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
 		try {
 			radius.add("Build box");
 			await signInRadius(e.t.host, context);

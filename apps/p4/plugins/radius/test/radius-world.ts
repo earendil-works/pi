@@ -1,8 +1,7 @@
-// The Radius machines' cases' server: p4's real server (`testServer`, every built-in plugin, the Radius plugin among
-// them) whose Radius is the stand-in (`radius.ts`, `P4_RADIUS_GATEWAY`), connected through the real plugin; with what
-// the cases do there: hold the Radius thing as someone, run a sync pass and wait for it, read the Radius machines
-// living in Pi, delete or rename one by hand as the owner, give a party a role, hold a Radius machine, and hold Radius's
-// models in Pi.
+// p4's real server (`testServer`, all built-ins unless given `leaveOut`) connected through the Radius plugin to the
+// stand-in (`radius.ts`, `P4_RADIUS_GATEWAY`), and what the cases do there: hold the Radius thing as someone,
+// run a sync pass and wait for it, read the Radius machines living in Pi, delete or rename one by hand as the owner,
+// give a party a role, hold a Radius machine, and hold Radius's models in Pi.
 
 import {
 	type Ctx,
@@ -27,6 +26,7 @@ import {
 	Place,
 	TEST_PLACES,
 	type TestServer,
+	type TestServerOptions,
 	testServer,
 	thingsStore,
 	within,
@@ -105,10 +105,10 @@ export type RadiusWorld = {
 };
 
 /** Starts the stand-in and a server whose Radius it is (not connected). */
-export async function radiusWorld(): Promise<RadiusWorld> {
+export async function radiusWorld(options: Pick<TestServerOptions, "leaveOut"> = {}): Promise<RadiusWorld> {
 	const radius = await startRadius();
 	process.env.P4_RADIUS_GATEWAY = radius.gateway;
-	const t = await testServer({ plugins: [TEST_PLACES] }, context).catch(async (error: unknown) => {
+	const t = await testServer({ ...options, plugins: [TEST_PLACES] }, context).catch(async (error: unknown) => {
 		await radius.close();
 		throw error;
 	});
