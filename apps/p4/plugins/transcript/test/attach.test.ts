@@ -99,7 +99,7 @@ async function attachWorld(viewport: Viewport, at: "session" | "start" = "sessio
 					const make = (kind: typeof Project.name, workspace: WorkspaceId, name: string, input: object) =>
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
 					const project = await make(Project.name, pi, "webshop", { folder: dir });
-					const location = { machine: made.device, folder: dir };
+					const location = { kind: "folder", location: { machine: made.device, folder: dir } };
 					const session = sessionOf(
 						await make(SessionWorkspace.name, project, "Crash report", { location, model }),
 					);
@@ -161,7 +161,7 @@ async function uploaded(
 	workspace: WorkspaceId = w.session,
 ): Promise<{ readonly folder: string; readonly names: readonly string[] }> {
 	const home = await realpath(w.page.server.home);
-	const folder = join(envPathsOn(process.platform, process.env, home).uploads, workspace);
+	const folder = join(envPathsOn(process.platform, {}, home).uploads, workspace);
 	const names = await readdir(folder).catch(() => []);
 	return { folder, names: names.sort() };
 }
