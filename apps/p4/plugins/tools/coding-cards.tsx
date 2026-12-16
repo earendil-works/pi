@@ -2,11 +2,10 @@
 // steps' details: a command's terminal block (`command-detail.tsx`), an edit's changes and a write's content
 // (`file-details.tsx`), a read's output as the steps view shows any call's; and a written file as the result after the
 // turn's answer, for a write that is done: the file it wrote (a settled script's by the path its tool's subject kept,
-// `targetOf`) as the answer's file chip (`PathChip`: a press opens the file in the File pane's pending tab) over the
-// file shown in place when a viewer shows it (`FilePreview`: a picture, a sound, a PDF, a page; nothing for a reader
-// without Use on its machine).
+// `targetOf`) as the answer's file chip (`PathChip`: a press opens the file in the File pane's pending tab). The file
+// itself is not shown in place: the chip opens any file, and a framed one (a page, a PDF) can't size itself to the
+// transcript, so in place it would be a tall card scrolling inside the conversation.
 
-import { FilePreview } from "@earendil-works/p4/v1/web/files";
 import { PathChip, type ToolCall, type ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import styles from "./coding-cards.module.css";
 import { bashWords, type CodingWords, editWords, readWords, targetOf, writeWords } from "./coding-words.ts";
@@ -37,13 +36,11 @@ function madeFile(words: CodingWords): ToolCard {
 	};
 }
 
-/** The call's path as its file's chip, then the file in place when a viewer shows it (once done: it wrote it). */
+/** The call's path as its file's chip. */
 function FileResult({ call }: { readonly call: ToolCall }) {
-	const path = targetOf(call) ?? "";
 	return (
 		<div className={styles.result}>
-			<PathChip path={path} />
-			{call.status === "done" ? <FilePreview path={path} session={call.session} /> : null}
+			<PathChip path={targetOf(call) ?? ""} />
 		</div>
 	);
 }

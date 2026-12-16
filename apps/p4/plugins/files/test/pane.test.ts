@@ -1,5 +1,5 @@
 // The Files pane and the File pane in the coding app's session frame (`files-pane.tsx`, `file-pane.tsx`,
-// `file-view.tsx`, the viewers, `spot.ts`, `file-preview.tsx`; the world `files-world.ts`), what only a browser has: a
+// `file-view.tsx`, the viewers, `spot.ts`; the world `files-world.ts`), what only a browser has: a
 // pick from the "+" after Chat's tab opens the Files pane beside it at the session's location (the "+" offers no File
 // pane); on a desktop a folder expands in place in the tree (no step); a file opens in the File pane (a push) as the
 // pending tab (its title in italics), in a group of its own beside the chat's, the Files pane staying in sight, the
@@ -15,8 +15,8 @@
 // also while another file is shown and when a link's lookup answers late); a press on a tree row that opens nothing (a
 // folder folded) is that row's act alone, neither the focus nor the history moving; a write tool card's result after
 // the turn's answer, under the results' heading ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the
-// file beside the conversation (on a phone as a view of its own), Back returning, and a picture it wrote shows in place
-// (a text file doesn't); on a phone the file is a view of its own. Uploads: a file picked or dropped on the tree's free
+// file beside the conversation (on a phone as a view of its own), Back returning, and no file it wrote shows in place
+// (a picture neither); on a phone the file is a view of its own. Uploads: a file picked or dropped on the tree's free
 // space lands in its folder, a name already there (a dangling link too) asked first; Cancel during the name's check or
 // the upload's address lands nothing. A file's row and a folder's dragged onto the composer's field go in as their
 // chips, the drop zone saying "Drop to mention", and so does a written file's chip, its path the text for other
@@ -809,7 +809,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("shows a written picture in place in the results, and no text file", async () => {
+	it("shows a written file as its chip alone in the results, a picture's too: nothing in place", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
@@ -821,16 +821,14 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 				await answer.answer({ text: "Done." }, ctx);
 			}, context);
 			await page.open(address(w.path));
-			await page.browser.wait(
-				`(() => { const image = document.querySelector('[data-files-place="inline"] [data-files-image]'); return image?.complete === true && image.naturalWidth === 1; })()`,
-			);
+			assert.deepEqual(await results(w), ["Wrote 2 files", "@a.txt", "@pixel.gif"]);
 			assert.equal(
 				await page.browser.evaluate<number>(`document.querySelectorAll('[data-files-place="inline"]').length`),
-				1,
-				"the text file is its link only",
+				0,
+				"no file in place",
 			);
-			await page.browser.settled('[data-files-place="inline"]');
-			await page.browser.screenshot(join(SHOTS, "files-tool-card-picture.png"));
+			await page.browser.settled("[data-transcript-results]");
+			await page.browser.screenshot(join(SHOTS, "files-tool-card-written.png"));
 			noErrors(w);
 		} finally {
 			await w.close();

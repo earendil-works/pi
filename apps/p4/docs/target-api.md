@@ -6486,8 +6486,8 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   already). A card names what such a call acted on from its `subject` (Durable's `subject()`, from the call's recorded
   final arguments: `write` and `edit` keep `{ path }`), never from its listed arguments, which are the script's
   request, perhaps cut; a script stored without subjects lists none (`null`), and its writes show no file. The
-  write tool's result is its file's chip (`PathChip`, below) over the file shown in place when a viewer shows it
-  (`FilePreview`), only for a write that is done (one that failed, never ran or has no result, as a stopped answer's,
+  write tool's result is its file's chip (`PathChip`, below), the file not shown in place (no `FilePreview`: the chip
+  opens any file in its tab), only for a write that is done (one that failed, never ran or has no result, as a stopped answer's,
   stays a step), whatever its script did; its words name a script's write by its subject's path ("Wrote from-script.txt").
 - **Code mode's card** (the transcript plugin's): "Ran a script" ("Running a script" while it runs), summary "Ran 2
   scripts", its description why it failed (the first line of code mode's error) for a failed script, else its first line

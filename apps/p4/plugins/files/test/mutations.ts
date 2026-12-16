@@ -93,14 +93,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a picture's text means nothing",
 	},
 	{
-		rule: "ERNDL-1659: a file only the text viewer shows has no preview in place",
-		file: `${F}/file-preview.tsx`,
-		find: "if (!listedViewers(name, registered).some((viewer) => viewer.previews)) return null;",
-		replace: "",
-		tests: PANE,
-		fails: "the text file is its link only",
-	},
-	{
 		rule: "ERNDL-1659: a browser without a PDF viewer says so",
 		file: `${F}/pdf-viewer.tsx`,
 		find: "const viewable = navigator.pdfViewerEnabled;",

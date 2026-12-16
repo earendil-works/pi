@@ -287,8 +287,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a written file's chip is named as the tools write it, a leading `@` kept",
 		file: `${T}/coding-cards.tsx`,
-		find: "<PathChip path={path} />",
-		replace: '<PathChip label={path.replace(/^@/, "")} path={path} />',
+		find: '<PathChip path={targetOf(call) ?? ""} />',
+		replace: '<PathChip label={(targetOf(call) ?? "").replace(/^@/, "")} path={targetOf(call) ?? ""} />',
 		// The result after the answer, with the files plugin's chip and File pane, in a browser.
 		tests: ["plugins/files/test/pane.test.ts"],
 		fails: "@@会議",
