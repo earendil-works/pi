@@ -1,7 +1,7 @@
 // The plugins' judgement on a real server (`src/observed-plugins.ts`, `src/server.ts`): a first judgement that fails
-// fails the start with what failed; an apply whose discovery could not be judged stops before any host reloads (its
-// code would be recorded under names read from other files), Chord keeps it changed, and the next apply judges and
-// ships it, the applied record then naming what it serves. Each case its own server: each changes the plugins' state.
+// fails the start with what failed; an apply whose discovery could not be judged ships nothing (the selection's hook
+// refuses it before Chord installs it: its code would be recorded under names read from other files), Chord keeps it
+// changed, and the next apply judges and ships it, the applied record then naming what it serves. Each case its own server: each changes the plugins' state.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -24,7 +24,7 @@ describe("the plugins' judgement on a server", () => {
 		);
 	});
 
-	it("stops an apply whose discovery could not be judged before it reloads; the next apply ships it under its read name", async (t) => {
+	it("ships nothing of an apply whose discovery could not be judged; the next apply ships it under its read name", async (t) => {
 		const server = await testServer({ leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		try {
 			const view = (await server.host.registry(ServerRuntime, context)).value.plugins;
@@ -57,15 +57,11 @@ describe("the plugins' judgement on a server", () => {
 				},
 				{ times: 1 },
 			);
-			const stopped = await server.apply(context);
-			assert.match(
-				stopped.record.stopped?.lines.join("\n") ?? "",
+			// The selection's hook refuses the discovery: Chord installs nothing and the apply ships nothing.
+			await assert.rejects(
+				server.apply(context),
 				/p4: the plugins could not be read: EMFILE/,
-				"the rollout stopped before any host reloaded",
-			);
-			assert.ok(
-				server.errors.some(({ kind }) => kind === "plugin_manifests"),
-				"the failed read reported",
+				"nothing ships of an unjudged discovery",
 			);
 			assert.equal(applied(), "acme.x", "nothing recorded under another name");
 			const retry = await server.apply(context);

@@ -58,7 +58,10 @@ import { BaseCodeChanges } from "./base-code-changes.ts";
 import { FollowedValue } from "./followed-value.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
 import { type PluginRows, pluginRows } from "./plugin-rows.ts";
-import { folderKey, type PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
+import { folderKey, type SelectionSnapshot } from "./plugin-selection.ts";
+
+/** What judges a discovery Chord installed: the selection, or the hook that judged it before (`SelectionHook`). */
+type Judge = { judge(discovery: PluginsDiscovery, context: Context): Promise<SelectionSnapshot> };
 
 /** No folder claims a name: before any judgement. */
 const NO_NAMES: NameOf = () => null;
@@ -67,7 +70,7 @@ const NO_NAMES: NameOf = () => null;
 export class ObservedPlugins implements Plugins {
 	readonly #inner: Plugins;
 	readonly #failures: PluginFailures;
-	readonly #selection: PluginSelection;
+	readonly #selection: Judge;
 	/** Told when a judgement failed (the last judged rows stay). */
 	readonly #onJudgeFailed: (error: unknown) => void;
 	/** The discovery last seen: its judgement is the last one started. */
@@ -116,7 +119,7 @@ export class ObservedPlugins implements Plugins {
 	constructor(
 		inner: Plugins,
 		failures: PluginFailures,
-		selection: PluginSelection,
+		selection: Judge,
 		onJudgeFailed: (error: unknown) => void,
 		code = new BaseCodeChanges(),
 	) {
@@ -426,8 +429,11 @@ type Judgement =
 /** The last judgement succeeded: one value. */
 const JUDGED: Judgement = { kind: "judged" };
 
-/** The plugins' files could not be read: what a start or a rollout of an unjudged discovery stops with. */
-function unread(error: unknown): Error {
+/**
+ * The plugins' files could not be read: what a start or a rollout of an unjudged discovery stops with, and what the
+ * selection's hook refuses a discovery with.
+ */
+export function unread(error: unknown): Error {
 	const why = error instanceof Error ? error.message : String(error);
 	return new Error(`p4: the plugins could not be read: ${why}`, { cause: error });
 }

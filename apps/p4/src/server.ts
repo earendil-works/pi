@@ -121,7 +121,9 @@ import { type OwnerLayer, PluginSelection } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { manifestsOf, SourcesBase } from "./plugin-sources/plugin-sources.ts";
+import { fileSwitchesOf } from "./plugin-switches.ts";
 import { RouteRecovery } from "./route-recovery.ts";
+import { SelectionHook } from "./selection-hook.ts";
 import { PluginStateStore, readSelectionStore, servePluginStateStore } from "./selection-store.ts";
 import { startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
@@ -342,7 +344,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			log: (line) => options.onError({ kind: "sources", error: line }),
 		});
 		startStep("preparing the plugin sources");
-		await sources.prepare(readSelectionStore(storeFile), options.config.boot, context);
+		const stored = readSelectionStore(storeFile);
+		await sources.prepare(stored, options.config.boot, context);
 		// Shipped and required roots first, then the sources' links, then the owner's folders (target §21).
 		const roots = [
 			...options.roots.filter(({ required }) => required),
@@ -428,10 +431,18 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			})),
 			options.version,
 		);
+		// Which plugins load: judged at each discovery before Chord installs it. The switches as the start read them: the
+		// app's (the selection store), the Pi's pi.json, the device policy's deny.
+		const hook = new SelectionHook(selection, {
+			denied: NO_PLUGIN_POLICY.deny,
+			file: fileSwitchesOf(options.config.boot),
+			switches: stored.switches,
+		});
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
 					roots,
+					select: hook.select,
 					api: options.api ?? PLUGIN_API,
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
@@ -442,7 +453,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				context,
 			),
 			failures,
-			selection,
+			hook,
 			(error) => options.onError({ kind: "plugin_manifests", error }),
 		);
 		closers.push(() => plugins.close());

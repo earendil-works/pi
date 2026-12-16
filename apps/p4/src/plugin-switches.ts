@@ -15,6 +15,9 @@ import type {
 	SwitchRefusal,
 	SwitchRequest,
 } from "./api/v1/shared/plugin-state.ts";
+import type { ConfigState, LayerRead } from "./config/config-file.ts";
+import { configOrigin } from "./config/config-origin.ts";
+import type { PiConfig } from "./config/pi-config.ts";
 
 /** What the rule reads besides the manifests: the required set, the denied, the Pi's file and the app's switches. */
 export type SwitchInputs = {
@@ -33,6 +36,35 @@ export type FileSwitches = {
 	readonly off: ReadonlyMap<PluginName, ConfigSource>;
 	readonly on: ReadonlyMap<PluginName, ConfigSource>;
 };
+
+/**
+ * The Pi's own `pi.json`'s on and off lists in `state` (its read value, or the last good one while it is unreadable),
+ * each entry with the source that set it. An entry that is no plugin name is left out (the file's report says so).
+ */
+export function fileSwitchesOf<A>(state: ConfigState<PiConfig, A>): FileSwitches {
+	const plugins = applied(state.layers.pi)?.plugins;
+	return { off: entriesOf(state, "off", plugins?.off ?? []), on: entriesOf(state, "on", plugins?.on ?? []) };
+}
+
+/** A layer's value in force: read, or held while unreadable; none when absent. */
+function applied<T>(layer: LayerRead<T>): T | undefined {
+	return layer.kind === "read" ? layer.value : layer.kind === "unreadable" ? layer.held?.value : undefined;
+}
+
+/** The plugin names of one of the file's lists (`list`, `names`), each with its source. */
+function entriesOf<A>(
+	state: ConfigState<PiConfig, A>,
+	list: "off" | "on",
+	names: readonly string[],
+): ReadonlyMap<PluginName, ConfigSource> {
+	const entries = new Map<PluginName, ConfigSource>();
+	names.forEach((name, at) => {
+		const origin = configOrigin(state, `/plugins/${list}/${at}`, ["pi"]);
+		// Checked: a plugin name (a trust boundary: a file people edit).
+		if (pluginNameProblem(name) === undefined && origin !== undefined) entries.set(name as PluginName, origin.source);
+	});
+	return entries;
+}
 
 /** A plugin the rule judges: its declared name and its manifest. */
 export type ListedPlugin = { readonly name: PluginName; readonly manifest: PluginManifest };

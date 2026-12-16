@@ -289,8 +289,18 @@ any plugin loads, live in the base's local `pi.plugin-state.store` (`PluginState
 file (`readSelectionStore`), after a staged restore is taken: no facet is served before the first discovery, which
 the selection filters. Each table's record in Chord's catalog is checked first, with Chord's own refusals; the columns
 read keep their meaning at every version ([data.md](data.md) "Read before Chord: the selection store"). Turning
-plugins off and on reads and writes it: [ERNDL-1666 Turn any plugin off and on in Pi's
+plugins off and on writes it: [ERNDL-1666 Turn any plugin off and on in Pi's
 Settings](https://linear.app/earendil/issue/ERNDL-1666), planned.
+
+**Which plugins load** (`src/selection-hook.ts`, Chord's `select`): every discovery is judged before Chord installs it,
+in one order: the manifest's rules (`PluginSelection.judge`), the plugin sources' verdict (ERNDL-1737's place), the
+required set (ERNDL-1842's place; until it is filled, a required root's chosen plugins are required by the base), the
+identity a targeted apply captured (the switch's place), then the switches (`selectionOf`, `src/plugin-switches.ts`:
+the start's stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on`, the device policy's deny). A chosen
+plugin that isn't selected is excluded: listed, never built or loaded on any host, its row's switch saying why. A
+discovery that can't be judged is refused before Chord installs it. The judgement is kept with the choices it answered,
+so the rows (`ObservedPlugins`) are the judgement of the discovery Chord installed. A refused or shadowed folder gets no
+choice: it loads as its root says.
 
 **Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless
 request, keys, labels, symlink names), versions (`versions.ts`, semver in the base, which facets can't import), and the
