@@ -57,6 +57,8 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | extension | what a kind gives the harness: tools, prompt sections, hooks | |
 | tool | one thing the agent can call | |
 | model, provider | a language model; who offers models and signs the owner in to them | |
+| Configure, Sign in | a model provider's two ticks (Admin's) over its configuration (connection, headers, custom models, overrides) and its key: Configure for all, Sign in for people | Edit, Settings, Login |
+| key value | a provider's key or header given as pi's `models.json` writes it, `"$NAME"` (a variable of the login shell) or `"!command"` (its output), resolved per request; an owner's in the app, or a file's | reference (a thing's in another place), secret, env key |
 | machine | a thing implementing `MachineV1`: This device, an SSH host | environment, host |
 | This device | the machine p4's server runs on | local machine, localhost |
 | Global Radius | the Radius account thing at Global (`RadiusAccount`): the Pi's Radius sign-in | Radius login, root Radius |

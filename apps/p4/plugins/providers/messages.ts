@@ -28,6 +28,8 @@ export const messages = providersPlugin.messages({
 		tickRead: "See",
 		tickUse: "Use",
 		tickManage: "Manage",
+		tickConfigure: "Configure",
+		tickSignIn: "Sign in",
 		/** A text the provider gives as it is (a sign-in method's name: "Anthropic API key"). */
 		providerText: (text: string) => text,
 		// The Settings part.
@@ -139,5 +141,8 @@ export const messages = providersPlugin.messages({
 		keyValueLiteral: "A key value reads a variable or runs a command: type a key with Sign in.",
 		changedMeanwhile: "Changed meanwhile: reload.",
 		checkModelId: (model: string) => `The model's id must be ${model}.`,
+		configNoLongerFits: "Its configuration no longer fits: edit it as JSON.",
+		needsModel: "This provider's auth is per model: update.",
+		notConfigurable: "This model provider has no configuration here.",
 	},
 });

@@ -13,7 +13,7 @@ import {
 	type ModelProviderType,
 	ModelProviderTypes,
 } from "./contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV4, type ProviderTypeId } from "./contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV5, type ProviderTypeId } from "./contract.ts";
 import { labelsOf, piAiFlow } from "./credential-flows.ts";
 
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
@@ -23,17 +23,19 @@ import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
 import { servePromptCacheTiers } from "./prompt-cache-tiers.ts";
 import { serveProviderCatalog } from "./provider-catalog.ts";
+import { serveProviderSetup } from "./provider-setup.ts";
 import { serveProviderVariables } from "./provider-variables.ts";
 import { firstByKey } from "./registries.ts";
 import { contributeCarryOver } from "./restore-carry-over.ts";
 import { serveSessionModels } from "./session-models.ts";
 
 export default defineFacet((host, self) => {
-	thingInterface(host, ModelProviderV4);
+	thingInterface(host, ModelProviderV5);
 	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveModelProviderStore(host);
 	serveProviderVariables(host);
+	serveProviderSetup(host);
 	serveProviderCatalog(host);
 	serveModelProviderAccount(host);
 	serveModelProviderModels(host);

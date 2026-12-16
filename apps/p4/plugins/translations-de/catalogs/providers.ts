@@ -28,6 +28,8 @@ export const catalog = {
 		tickRead: "Ansehen",
 		tickUse: "Verwenden",
 		tickManage: "Verwalten",
+		tickConfigure: "Konfigurieren",
+		tickSignIn: "Anmelden",
 		providerText: (value: string) => value,
 		provider: "Anbieter",
 		status: "Status",
@@ -129,5 +131,8 @@ export const catalog = {
 			"Ein Schlüsselwert liest eine Variable oder führt einen Befehl aus: gib einen Schlüssel über Anmelden ein.",
 		changedMeanwhile: "Inzwischen geändert: neu laden.",
 		checkModelId: (model: string) => `Die ID des Modells muss ${model} sein.`,
+		configNoLongerFits: "Seine Konfiguration passt nicht mehr: bearbeite sie als JSON.",
+		needsModel: "Die Anmeldung dieses Anbieters gilt pro Modell: aktualisiere.",
+		notConfigurable: "Dieser Modellanbieter hat hier keine Konfiguration.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

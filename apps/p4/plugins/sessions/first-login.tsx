@@ -8,7 +8,7 @@
 
 import { Button, EmptyState, Heading, Separator, Stack, Text } from "@earendil-works/elanor-react";
 import { ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ModelProviderV4, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV5, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
 	ConfirmSheet,
@@ -84,7 +84,7 @@ function FirstLoginAt({ workspace, importButton, keep }: FirstLoginProps) {
 	// The provider's add sheet stays while it is open, also once a provider coming reaches them meanwhile.
 	const sheet = adding ? (
 		<AddThing
-			kind={ModelProviderV4}
+			kind={ModelProviderV5}
 			onAdded={() => setAdding(false)}
 			onClose={() => setAdding(false)}
 			workspace={workspace}
@@ -92,7 +92,7 @@ function FirstLoginAt({ workspace, importButton, keep }: FirstLoginProps) {
 	) : null;
 	const failed = [list, named, held, view].find((hold) => hold.kind === "failed");
 	if (owns && failed !== undefined) return <ErrorLine text={failed.error} />;
-	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV4.name) === true;
+	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
 	if (reached) {
 		if (keep === true ? !maker : importButton === undefined || !asked) return sheet;
 	} else {

@@ -5,7 +5,6 @@ import { DatabaseSync } from "node:sqlite";
 import {
 	type AuthPrompt,
 	allow,
-	bool,
 	type Context,
 	type Credential,
 	type Ctx,
@@ -15,9 +14,7 @@ import {
 	type Host,
 	type KindName,
 	listOf,
-	lit,
 	obj,
-	opt,
 	type P4Principal,
 	type PluginFacet,
 	type Provider,
@@ -25,14 +22,12 @@ import {
 	Server,
 	type SessionId,
 	sessionOf,
-	str,
-	union,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	type Attempt,
-	AttemptId,
+	type AttemptId,
 	CredentialSignIn,
 	type FlowName,
 	flowOf,
@@ -47,49 +42,16 @@ import { Board } from "../../../test/things/kinds.ts";
 import type { World } from "../../../test/things/world.ts";
 import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
-import {
-	LoginSourceInfo,
-	ModelInfo,
-	ModelProviderInput,
-	ModelProviderV1,
-	ModelProviderV2,
-	ModelProviderV3,
-	ModelProviderV4,
-	ProviderId,
-	ProviderTypeId,
-} from "../contract.ts";
+import { builtInModelProvider, ModelInfo, ModelProviderV2, ProviderId, ProviderTypeId } from "../contract.ts";
 import { labelsOf, piAiFlow, type SignInLabels } from "../credential-flows.ts";
 import { ModelProviderAccount, type ProviderSignIn } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
 
-/** A test provider with the built-in kinds' member history, served the same way. */
+/** A test provider with the built-in kinds' member history, served the same way (`builtInModelProvider`). */
 export function testProviderKind(name: string) {
-	return providersPlugin
-		.thing(name, {
-			implements: ModelProviderV1,
-			version: 1,
-			make: { atLeast: "editor", for: "people" },
-			ticks: {},
-			input: obj({ attempt: AttemptId }),
-		})
-		.evolve((e) =>
-			e.addState(
-				"source",
-				union([
-					obj({ kind: lit("stored") }),
-					obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
-				]),
-			),
-		)
-		.evolve((e) => e.state("source", union([LoginSourceInfo, obj({ kind: lit("radius") })])), {
-			input: obj({ attempt: opt(AttemptId), source: opt(lit("radius")) }),
-		})
-		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput })
-		.evolve((e) => e, { implements: ModelProviderV2 })
-		.evolve((e) => e, { implements: ModelProviderV3 })
-		.evolve((e) => e, { implements: ModelProviderV4 });
+	return builtInModelProvider(name);
 }
 
 /** A person's principal. */

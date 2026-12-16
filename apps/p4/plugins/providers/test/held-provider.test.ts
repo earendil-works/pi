@@ -1,11 +1,16 @@
 // A held model provider's provider (`held-provider.ts`): a request runs on the request code with the model as the
 // provider holds it, pi-ai's provider id restored and the request's address kept (the per-credential endpoint pi-ai
 // laid over it from the thing's `authorize`: Copilot's proxy); a model the provider no longer holds is refused, never
-// sent; a request asks for the thing's prompt cache retention unless it asked for its own, and is told to `sent`.
+// sent; a request asks for the thing's prompt cache retention unless it asked for its own, and is told to `sent`. A
+// request of the providers plugin's own kinds is bound to its model's definition: authorized at dispatch with the model
+// and the revision it holds, sent with that definition (no headers on the transport's model), the auth's address over
+// the definition's, and the headers merged once, names in any case (the definition's catalog headers, the auth's, the
+// request's own: NVIDIA's `NVCF-POLL-SECONDS`); refused `stale`, it takes the newer definition (waited for when the
+// one held is still the old) and asks once more; its availability is the plain status.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { Api, Model } from "@earendil-works/p4/v1";
+import { type Api, type Model, PluginError } from "@earendil-works/p4/v1";
 import {
 	createModels,
 	fauxAssistantMessage,
@@ -14,8 +19,9 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/p4/v1/worker/harness";
 import type { SentRequest } from "../cache-warming.ts";
-import type { ModelProviderV4, PromptCache } from "../contract.ts";
-import { heldProvider } from "../held-provider.ts";
+import type { ModelProviderV5, PromptCache } from "../contract.ts";
+import { type Defined, heldProvider } from "../held-provider.ts";
+import { modelsSource } from "./provider-source.ts";
 
 const faux = fauxProvider({ provider: "recording", models: [{ id: "m" }] });
 
@@ -29,7 +35,7 @@ const held = (auth: object, promptCache: PromptCache = { retention: "short", war
 			promptCache: { value: promptCache },
 			authorize: async () => ({ auth }),
 		},
-	}) as unknown as InterfaceHeld<typeof ModelProviderV4>;
+	}) as unknown as InterfaceHeld<typeof ModelProviderV5>;
 
 /** Nothing told of the requests sent. */
 const unheard = () => {};
@@ -50,7 +56,7 @@ describe("a held model provider's request", () => {
 		};
 		const catalog = { ...faux.provider.getModels()[0]!, provider: "P", baseUrl: "https://catalog.example.invalid" };
 		const provider = heldProvider(held({ apiKey: "test", baseUrl: "https://account.example.invalid" }), {
-			models: () => [catalog],
+			...modelsSource(() => [catalog]),
 			code: async () => code,
 			sent: unheard,
 			dispatchable: () => true,
@@ -76,7 +82,7 @@ describe("a held model provider's request", () => {
 		const catalog = { ...faux.provider.getModels()[0]!, provider: "P" };
 		let held_ = [catalog];
 		const provider = heldProvider(held({ apiKey: "test" }), {
-			models: () => held_,
+			...modelsSource(() => held_),
 			code: async () => code,
 			sent: unheard,
 			dispatchable: () => true,
@@ -102,7 +108,7 @@ describe("a held model provider's request", () => {
 		};
 		const catalog = { ...faux.provider.getModels()[0]!, provider: "P" };
 		const provider = heldProvider(held({ apiKey: "test" }, { retention: "long", warm: false }), {
-			models: () => [catalog],
+			...modelsSource(() => [catalog]),
 			code: async () => code,
 			sent: unheard,
 			dispatchable: () => true,
@@ -119,7 +125,7 @@ describe("a held model provider's request", () => {
 		const told: { request: SentRequest; text: string }[] = [];
 		const catalog = { ...faux.provider.getModels()[0]!, provider: "P" };
 		const provider = heldProvider(held({ apiKey: "test" }), {
-			models: () => [catalog],
+			...modelsSource(() => [catalog]),
 			code: async () => faux.provider,
 			dispatchable: () => true,
 			sent: (stream, request) =>
@@ -140,5 +146,117 @@ describe("a held model provider's request", () => {
 		assert.deepEqual(request.messages, HI);
 		assert.equal(request.options?.sessionId, "s");
 		assert.equal(request.options?.cacheRetention, "short");
+	});
+});
+
+describe("a bound request (the providers plugin's own kinds)", () => {
+	/** A held Anthropic provider whose `authorize` answers `answer` for each call, its calls recorded. */
+	const bound = (answer: (args: { model?: string; revision?: string }) => Promise<object>, status = "signedIn") => {
+		const asked: { model?: string; revision?: string }[] = [];
+		const ref = {
+			info: { value: { providerName: "Anthropic", status } },
+			promptCache: { value: { retention: "short", warm: true } },
+			authorize: async (args: { model?: string; revision?: string }) => {
+				asked.push(args);
+				return answer(args);
+			},
+		};
+		const held = { thing: "P", kind: "pi.providers.anthropic", ref } as unknown as InterfaceHeld<
+			typeof ModelProviderV5
+		>;
+		return { held, asked };
+	};
+	/** Request code recording each request's model and options. */
+	const recording = () => {
+		const seen: { model: Model<Api>; options: SimpleStreamOptions | undefined }[] = [];
+		const code = {
+			...faux.provider,
+			chatApis: [faux.provider.getModels()[0]!.api],
+			streamSimple: (model: Model<Api>, context: never, options?: SimpleStreamOptions) => {
+				seen.push({ model, options });
+				faux.setResponses([fauxAssistantMessage("ok")]);
+				return faux.provider.streamSimple(model, context, options);
+			},
+		};
+		return { seen, code };
+	};
+	const base = { ...faux.provider.getModels()[0]!, provider: "P", baseUrl: "https://catalog.example.invalid" };
+	/** A source holding `definitions()` for model `m`, each changed one waking `redefined`. */
+	const source = (definitions: () => Defined) => ({
+		models: () => [definitions().model],
+		definition: () => definitions(),
+		redefined: async () => {},
+		streams: () => {
+			throw new Error("no other API here");
+		},
+		sent: unheard,
+		dispatchable: () => true,
+	});
+
+	it("goes with the definition held, its headers merged once (catalog, auth, request) and the auth's address", async () => {
+		const { held, asked } = bound(async () => ({
+			auth: { apiKey: "k", headers: { "nvcf-poll-seconds": "30" }, baseUrl: "https://proxy.example.invalid" },
+		}));
+		const { seen, code } = recording();
+		const defined: Defined = { model: base, revision: "r1", headers: { "NVCF-POLL-SECONDS": "3600" } };
+		const provider = heldProvider(held, { ...source(() => defined), code: async () => code });
+		const models = createModels();
+		models.setProvider(provider);
+		await models.completeSimple(models.getModel("P", "m")!, { messages: HI });
+		await models.completeSimple(
+			models.getModel("P", "m")!,
+			{ messages: HI },
+			{ headers: { "Nvcf-Poll-Seconds": "10" } },
+		);
+		assert.deepEqual(asked, [
+			{ model: "m", revision: "r1" },
+			{ model: "m", revision: "r1" },
+		]);
+		assert.deepEqual(seen[0]?.options?.headers, { "nvcf-poll-seconds": "30" });
+		assert.deepEqual(seen[1]?.options?.headers, { "Nvcf-Poll-Seconds": "10" });
+		assert.equal(seen[0]?.options?.apiKey, "k");
+		assert.equal(seen[0]?.model.baseUrl, "https://proxy.example.invalid");
+		assert.equal(seen[0]?.model.headers, undefined, "the transport's model carries no headers");
+	});
+
+	it("takes the newer definition once refused stale, and asks once more with its revision", async () => {
+		let now: Defined = { model: base, revision: "r1", headers: undefined };
+		const { held, asked } = bound(async ({ revision }) => {
+			if (revision === "r1") {
+				now = { model: { ...base, name: "newer" }, revision: "r2", headers: { "X-Catalog": "c" } };
+				throw new PluginError("pi.providers.stale", "stale");
+			}
+			return { auth: { apiKey: "k" } };
+		});
+		const { seen, code } = recording();
+		const provider = heldProvider(held, { ...source(() => now), code: async () => code });
+		const models = createModels();
+		models.setProvider(provider);
+		await models.completeSimple(models.getModel("P", "m")!, { messages: HI });
+		assert.deepEqual(
+			asked.map(({ revision }) => revision),
+			["r1", "r2"],
+		);
+		assert.equal(seen[0]?.model.name, "newer");
+		assert.deepEqual(
+			seen[0]?.options?.headers,
+			{ "X-Catalog": "c" },
+			"the new definition's catalog headers, never the old",
+		);
+	});
+
+	it("is available by its plain status, with no call", async () => {
+		const signedIn = heldProvider(bound(async () => ({ auth: {} })).held, {
+			...source(() => ({ model: base, revision: "r1", headers: undefined })),
+			code: async () => faux.provider,
+		});
+		const out = heldProvider(bound(async () => ({ auth: {} }), "signInAgain").held, {
+			...source(() => ({ model: base, revision: "r1", headers: undefined })),
+			code: async () => faux.provider,
+		});
+		const check = (provider: typeof signedIn) =>
+			provider.auth.apiKey!.check!({ ctx: undefined as never, signal: new AbortController().signal });
+		assert.deepEqual(await check(signedIn), { type: "api_key" });
+		assert.equal(await check(out), undefined);
 	});
 });

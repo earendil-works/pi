@@ -57,7 +57,18 @@ export type SentRequest = {
 	readonly model: Model<Api>;
 	readonly messages: readonly Message[];
 	readonly options: SimpleStreamOptions | undefined;
+	/**
+	 * Where a request of a kind whose requests are bound to their definition (the providers plugin's) went: set once its
+	 * auth was bound; a request that never bound arms no warming. `undefined` for another kind.
+	 */
+	readonly binding: RequestBinding | undefined;
 };
+
+/** What a bound request was sent to, once its auth was bound (`at`: the definition's revision and the address). */
+export type RequestBinding = { at?: BoundAt };
+
+/** A bound request's definition revision and the address it went to. */
+export type BoundAt = { readonly revision: string; readonly destination: string };
 
 /** What warming reads and does outside itself; the worker facet binds it to the held providers and the harness. */
 export type WarmingHost = {
@@ -161,15 +172,18 @@ export class CacheWarming {
 	 * held provider after its auth, right before it calls the provider's code. Any request but a refresh always; a
 	 * refresh only while its run is current (an ended run's refreshes are cancelled), its model still gives the entry's
 	 * lifetime and can be replayed, and the refresh is still wanted now, by that model's prices, in the run's phase (its
-	 * auth, or a model refreshed meanwhile, may have changed any of that). A query only: the refused refresh answers an
-	 * error, which ends its run (`#refresh`).
+	 * auth, or a model refreshed meanwhile, may have changed any of that); for a bound request (`bound`: its definition's
+	 * revision and the address its fresh auth gives), only to the same definition and address as the request it repeats,
+	 * so an old prompt never goes elsewhere (a sign-in again on another account moves an address with no new revision).
+	 * A query only: the refused refresh answers an error, which ends its run (`#refresh`).
 	 */
-	dispatchable(signal: AbortSignal | undefined, model: Model<Api>): boolean {
+	dispatchable(signal: AbortSignal | undefined, model: Model<Api>, bound: BoundAt | undefined): boolean {
 		const run = signal === undefined ? undefined : this.#refreshing.get(signal);
 		if (run === undefined) return true;
-		const { options } = run.request;
+		const { options, binding } = run.request;
 		return (
 			this.#current(run) &&
+			sameBinding(binding?.at, bound) &&
 			getPromptCacheTtlMs(model, options) === run.ttlMs &&
 			isCacheWarmingReplayable(model, options) &&
 			this.#wanted(run, run.phase, model)
@@ -223,8 +237,9 @@ export class CacheWarming {
 		const sent = this.#requests.get(message);
 		// Read once: the entry would keep the request's messages for as long as the response lives.
 		this.#requests.delete(message);
-		// Another plugin's provider sent it, or it failed or was aborted: nothing to warm.
+		// Another plugin's provider sent it, it failed or was aborted, or it never bound its auth: nothing to warm.
 		if (sent === undefined || message.stopReason === "error" || message.stopReason === "aborted") return;
+		if (sent.request.binding !== undefined && sent.request.binding.at === undefined) return;
 		// A response of a request under way when the object ended (its successor warms the next).
 		if (this.#closed) return;
 		const { request, at } = sent;
@@ -475,4 +490,10 @@ function safeUntil(run: Run): number {
 /** Whether `current` starts with `sent`, message by message (an edit keeping a message's role and time is a change). */
 function startsWith(current: readonly Message[], sent: readonly Message[]): boolean {
 	return current.length >= sent.length && sent.every((message, at) => isDeepStrictEqual(current[at], message));
+}
+
+/** Whether a refresh bound to `now` repeats a request bound to `then` (both unbound: another kind's, always). */
+function sameBinding(then: BoundAt | undefined, now: BoundAt | undefined): boolean {
+	if (then === undefined || now === undefined) return then === now;
+	return then.revision === now.revision && then.destination === now.destination;
 }

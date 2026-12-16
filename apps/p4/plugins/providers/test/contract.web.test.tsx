@@ -107,6 +107,7 @@ function served(
 				({ provider }, _principal, _admitted, self) => ({
 					providerName: constant(`${provider} name`),
 					refreshedAt: constant({ kind: "none" as const }),
+					defined: constant(""),
 					models: self.list("models", self.get(ModelRows, { provider }).rows).value,
 				}),
 				{ admit: () => constant(allow({})) },

@@ -10,21 +10,21 @@ import {
 	type ModelId,
 	ModelProviderV2,
 	ModelProviderV3,
-	ModelProviderV4,
+	ModelProviderV5,
 	type ProviderTypeId,
 } from "@earendil-works/p4/v1/providers";
 import { cachedProviderPlugin } from "./plugin.ts";
 
-/** A model provider kind implementing `ModelProviderV4` from its first version (no older history). */
+/** A model provider kind implementing `ModelProviderV5` from its first version (no older history). */
 export const CachedProvider = cachedProviderPlugin.thing("cached", {
-	implements: ModelProviderV4,
+	implements: ModelProviderV5,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
 	input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
 });
 
-/** A model provider kind implementing `ModelProviderV2`, then `ModelProviderV3`, never `ModelProviderV4`. */
+/** A model provider kind implementing `ModelProviderV2`, then `ModelProviderV3`, never the version workers hold. */
 export const OldProvider = cachedProviderPlugin
 	.thing("old", {
 		implements: ModelProviderV2,

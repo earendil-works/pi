@@ -468,7 +468,18 @@ request through the harness names Pi Roam: `runtime.ts` opens Durable with `iden
 `ClientIdentity`), so its `User-Agent` ends in `pi-roam`. The provider attribution is pi's on purpose (Durable's default,
 `PI_ATTRIBUTION`): OpenRouter groups apps by the origin of `HTTP-Referer` and takes the app's title from
 `X-OpenRouter-Title`, so Roam's requests count in pi's app and leave its name as it is. A secret's
-value never reaches the worker; a login gives it request auth, in memory, for model requests only. A program with
+value never reaches the worker; a login gives it request auth, in memory, for model requests only. The providers
+plugin's own model providers compose their models with their configuration on the server (the account's
+composition, each composed model with a revision, each composition with a `defined` mark its `ModelProviderModels`
+carries, so the worker fetches the models in use again when a configuration changed one no row shows): the worker
+fetches their definitions with their revisions (`WorkerDefinitions`, the session's own worker only), keeps their
+catalog headers apart from the model pi-ai's `Models` sees, and binds each request at dispatch: `authorize({ model,
+revision })` on the agent's held reference (Use, the call counted, a restore refusing it), refused `stale` when the
+configuration moved, then once more with the newer definition within the request's one budget. The request goes with
+that definition, the auth's address over the definition's, its headers merged once (catalog, auth, request), so no
+request pairs one configuration's definition with another's auth. Cache warming repeats a bound request only to the
+same definition and address as the one it repeats. Another plugin's model provider (Radius's models, the test kind)
+keeps the plain path: `authorize({})` through `Models`. A program with
 plain pipes (a stdio MCP server) starts where the agents work through `MachineProcesses` (`/v1/worker/environments`):
 `start(env, options, ctx)` with an environment `OpenHarness.env` just gave; the environments plugin refuses one it did
 not give and a machine that lost Work since (target §7). HTTP requests leave from where the agents work the same way:

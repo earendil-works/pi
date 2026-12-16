@@ -22,7 +22,7 @@ import {
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
 import { CacheWarming } from "./cache-warming.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV4, type ProviderTypeId } from "./contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV5, type ProviderTypeId } from "./contract.ts";
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 import { modelMentionWorker } from "./model-expansion.ts";
@@ -50,7 +50,7 @@ export default defineFacet((host, self) => {
 		const warmed = object.writable(0);
 		object.contribute(WorkerBusy, warmed);
 		/** The model providers given last with Use. */
-		let usable: readonly InterfaceHeld<typeof ModelProviderV4>[] = [];
+		let usable: readonly InterfaceHeld<typeof ModelProviderV5>[] = [];
 		/** Their providers, as the harness's `Models` has them, for warming's refreshes: renewed at each give. */
 		let refreshes = createModels();
 		const warming = new CacheWarming({
@@ -73,7 +73,7 @@ export default defineFacet((host, self) => {
 		const tools = [modelsTool(inUse)];
 		// The harness closing or replaced ends the runs it answered.
 		object.on(harness, () => warming.reconcile());
-		thingHarness(object, ModelProviderV4, (things, objects) => {
+		thingHarness(object, ModelProviderV5, (things, objects) => {
 			usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
 			inUse.keep(usable);
 			const providers = usable.map((held) => inUse.provider(held));
@@ -90,7 +90,7 @@ export default defineFacet((host, self) => {
 					const stop = inUse.listen(refresh);
 					// "Keep cache warm" turned off ends the provider's runs at once, not at their next refresh.
 					const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-					const follow = async ({ ref }: InterfaceHeld<typeof ModelProviderV4>) => {
+					const follow = async ({ ref }: InterfaceHeld<typeof ModelProviderV5>) => {
 						const watch = await ref.promptCache.watch(context);
 						// A watch made as this give was replaced is stopped already: nothing to follow.
 						if (context.abortSignal?.aborted === true) return;

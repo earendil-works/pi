@@ -5,7 +5,7 @@
 
 import { checkValue, type MessageData } from "@earendil-works/p4/v1";
 import { isReference } from "./config-value.ts";
-import { COMPATIBLE_APIS } from "./contract.ts";
+import { isCompatibleApi } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { FileProvider, type FileProviderValue } from "./models-file-schema.ts";
 
@@ -41,8 +41,8 @@ export function checkConfig(kind: CheckKind, config: unknown, from: CheckFrom): 
 	if (from.kind === "file" && !isProviderName(from.key)) {
 		return { kind: "refused", reason: messages.message("checkName") };
 	}
-	const problem = checkValue(FileProvider, config);
-	if (problem !== undefined) return { kind: "refused", reason: messages.message("checkSchema", problem) };
+	const problem = schemaProblem(config);
+	if (problem !== undefined) return { kind: "refused", reason: problem };
 	// Checked against `FileProvider` just above.
 	const entry = config as FileProviderValue;
 	const reason = ruleRefusal(kind, entry, from);
@@ -52,6 +52,15 @@ export function checkConfig(kind: CheckKind, config: unknown, from: CheckFrom): 
 		return { kind: "ok", config: applied, ignored: [messages.message("checkOauthIgnored")] };
 	}
 	return { kind: "ok", config: entry, ignored: [] };
+}
+
+/**
+ * Why `config` is not pi's provider entry (the open schema alone, no rule), as a value-free text; `undefined` when it
+ * is one: what a stored configuration is read again with, since pi-ai's schema may change under it.
+ */
+export function schemaProblem(config: unknown): MessageData | undefined {
+	const problem = checkValue(FileProvider, config);
+	return problem === undefined ? undefined : messages.message("checkSchema", problem);
 }
 
 /** The first of the rules `entry` breaks, as its refusal; `undefined` when it breaks none. */
@@ -136,11 +145,6 @@ function compatibleRefusal(entry: FileProviderValue, from: CheckFrom): MessageDa
 		return messages.message(entry.api === undefined ? "checkCompatibleApi" : "checkNoAddress");
 	}
 	return undefined;
-}
-
-/** Whether `api` is one the compatible kind speaks. */
-function isCompatibleApi(api: string): boolean {
-	return (COMPATIBLE_APIS as readonly string[]).includes(api);
 }
 
 /** Whether `name` may name a provider in models.json: 1 to 200 characters, none a control character. */

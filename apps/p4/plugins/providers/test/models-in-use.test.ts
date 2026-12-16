@@ -3,7 +3,9 @@
 // provider's id), the part asked to be given again; `ready` resolves once `SessionModels` is complete and those are
 // in, and fails naming the providers still loading when cancelled; a model not offered is reported and not waited for;
 // a request takes its auth from the thing's `authorize` (the agent's), runs on the kind's request code (loaded once,
-// at the first request) with pi-ai's provider id restored, and a model dropped since is refused, never sent. Run with
+// at the first request) with pi-ai's provider id restored, and a model dropped since is refused, never sent; a
+// configuration that changes a definition no row shows (a new composition) fetches it again, and a request binds to
+// the new one. Run with
 // the server's objects on the test host, the held model provider a real reference held as the session's worker.
 
 import assert from "node:assert/strict";
@@ -47,7 +49,7 @@ import {
 	SessionModels,
 } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
-import { ProviderCatalog } from "../own.server.ts";
+import { ModelProviderStore, ProviderCatalog } from "../own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
 import { catalogStandIn } from "./catalog-stand-in.ts";
 import { own } from "./own-ids.ts";
@@ -131,6 +133,8 @@ function recordingCode() {
 	let loads = 0;
 	const provider: Provider = {
 		...faux.provider,
+		// It stands in for Anthropic's request code: the API of Anthropic's models.
+		chatApis: ["anthropic-messages"],
 		streamSimple: (model, transcript, options) => {
 			seen.push({ provider: model.provider, apiKey: options?.apiKey });
 			faux.setResponses([fauxAssistantMessage("hi")]);
@@ -374,7 +378,7 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 		hold: (Type: { name: string }) =>
 			Type.name === SessionModels.name
 				? { providers, complete, definition, release: () => {} }
-				: { models: offered, refreshedAt: settable({ kind: "none" }), release: () => {} },
+				: { models: offered, refreshedAt: settable({ kind: "none" }), defined: settable(""), release: () => {} },
 	} as unknown as Parameters<typeof withChordHost>[0];
 	const objects = objectsOf(STAND_IN);
 	const holding = (give: Context) => withChordHost(host, give);
@@ -401,6 +405,41 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 
 /** A model's definition as the server answers it. */
 const defined = (id: string, version = 1) => ({ id, name: id, provider: "faux", maxTokens: version });
+
+describe("the models in use of a configured provider", () => {
+	it("are fetched again when its configuration changes a definition no row shows, and requests bind to the new one", async () => {
+		await withSession(async ({ session, held, models }) => {
+			const code = recordingCode();
+			const model = models[0]!;
+			const inUse = new ModelsInUse(
+				() => choosing(held.thing, model),
+				() => code.entry,
+				UNWARMED,
+			);
+			const { context: give, cancel } = withCancel(context);
+			try {
+				inUse.attach(objectsOf(session), onTestHost(give));
+				const provider = inUse.provider(held);
+				await inUse.ready([held], within("the models", context));
+				const store = await s.host.get(ModelProviderStore, {}, context);
+				await store.setOverride({ provider: held.thing, owner: true, model, patch: { maxTokens: 777 } }, context);
+				await eventually(
+					async () => inUse.models(held.thing).find(({ id }) => id === model)?.maxTokens,
+					(maxTokens) => maxTokens === 777,
+				);
+				const registry = createModels();
+				registry.setProvider(provider);
+				const answer = await registry.completeSimple(registry.getModel(held.thing, model) as Model<Api>, {
+					messages: [{ role: "user", content: "hello", timestamp: 0 }],
+				});
+				assert.equal(answer.stopReason, "stop", JSON.stringify(answer));
+				assert.deepEqual(code.seen, [{ provider: "anthropic", apiKey: "sk-test" }]);
+			} finally {
+				cancel();
+			}
+		});
+	});
+});
 
 describe("the models in use across changes (Astra's transitions, Opus's probe)", () => {
 	it("keeps a model in use defined while its rows change with it still offered, then holds the new definition", async () => {
