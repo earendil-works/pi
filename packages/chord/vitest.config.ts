@@ -36,6 +36,8 @@ export default mergeConfig(
 		test: {
 			isolate: false,
 			exclude: [...configDefaults.exclude, ...ISOLATED],
+			// Closes the hosts a file left open: in a shared worker they would run on into the files after it.
+			setupFiles: ["./test/file-hosts-setup.ts"],
 			restoreMocks: true,
 			unstubGlobals: true,
 			unstubEnvs: true,
