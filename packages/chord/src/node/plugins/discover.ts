@@ -111,7 +111,10 @@ export type DiscoveryProblem = {
 	readonly claim?: NameClaim;
 };
 
-/** What a broken folder claims in its stack: exactly its name, or a repository's name and every name below it. */
+/**
+ * What a broken folder claims in its stack: exactly its name, or a repository's name and every name below it (`""`: a
+ * root that is one repository, visited for selected names: those).
+ */
 export type NameClaim = { readonly kind: "exact" | "repository"; readonly name: string };
 
 /** A plugin a more specific root of its stack shadows: not loaded, no problem; `by`: the path holding the name. */
@@ -253,8 +256,9 @@ function selectionOf(only: readonly string[]): Selection {
 	const byRepository = new Map<string, string[]>();
 	for (const name of only) {
 		const repository = repositoryOf(name);
-		const names = byRepository.get(repository) ?? [];
-		byRepository.set(repository, [...names, name]);
+		const names = byRepository.get(repository);
+		if (names === undefined) byRepository.set(repository, [name]);
+		else names.push(name);
 	}
 	return { names: new Set(only), byRepository };
 }
@@ -407,8 +411,8 @@ class StackClaims {
 function selectedClaims(claim: NameClaim, selection: Selection | undefined): readonly NameClaim[] {
 	if (selection === undefined) return [claim];
 	if (claim.kind === "exact") return selection.names.has(claim.name) ? [claim] : [];
-	const names = selection.byRepository.get(claim.name) ?? [];
-	return names.map((name): NameClaim => ({ kind: "exact", name }));
+	const names = claim.name === "" ? selection.names : (selection.byRepository.get(claim.name) ?? []);
+	return [...names].map((name): NameClaim => ({ kind: "exact", name }));
 }
 
 /**
@@ -524,8 +528,13 @@ async function listRoot(
 		return { discovery: { plugins: [], shadowed: [], problems }, oneRepository: false, selection };
 	}
 	const picking = selection === undefined ? undefined : { selection, missing: new Set(selection.names) };
+	// A root that is one repository with nothing selected is not visited: its listing isn't read.
 	const listed =
-		own?.kind === "listed" ? await manifestPlugins(root, "", own.listed, at, manifests, picking) : undefined;
+		own?.kind !== "listed"
+			? undefined
+			: selection?.names.size === 0
+				? []
+				: await manifestPlugins(root, "", own.listed, at, manifests, picking);
 	const { plugins, problems } =
 		listed === undefined
 			? await repositoryPlugins(entries?.dirs ?? [], at, manifests, context, picking)
@@ -892,8 +901,8 @@ async function manifestPlugins(
 	picking?: Picking,
 ): Promise<Found[]> {
 	const io = manifests.io;
-	// A repository's problem claims its names; the root's own (`name` ""), none.
-	const claim: NameClaim | undefined = name === "" ? undefined : { kind: "repository", name };
+	// A repository's problem claims its names; the root's own (`name` "") only the names a selection visited it for.
+	const claim: NameClaim | undefined = name !== "" || picking !== undefined ? { kind: "repository", name } : undefined;
 	const problem = (error: string): Found[] => {
 		accountFor(name, picking);
 		return [claiming({ kind: "problem", path: dir, error: `package.json: chord.plugins ${error}` }, claim)];
@@ -916,7 +925,7 @@ async function manifestPlugins(
 	// One plugin inside another's directory would make the outer one's imports of it its own files, not copies.
 	const listedFolders = [...folders].sort();
 	for (const inner of listedFolders) {
-		const outer = listedFolders.find((folder) => inside(folder, inner));
+		const outer = listedAbove(inner, dir, folders);
 		if (outer !== undefined) {
 			const shown = (folder: string) => posix(relative(dir, folder)) || ".";
 			return problem(`lists "${shown(inner)}" inside the listed "${shown(outer)}"`);
@@ -959,6 +968,19 @@ async function listedFolder(
 	if (facets.kind === "none")
 		return { kind: "problem", path: real, error: "listed in chord.plugins, has no facet file" };
 	return pluginAt(real, named, facets, dir, at, manifests);
+}
+
+/**
+ * The outermost of `folders` (a repository `dir`'s listed folders) that `folder` lies inside, if any: its parents up to
+ * `dir` looked up, not every pair of folders compared.
+ */
+function listedAbove(folder: string, dir: string, folders: ReadonlySet<string>): string | undefined {
+	if (folder === dir) return undefined;
+	let outer: string | undefined;
+	for (let at = dirname(folder); ; at = dirname(at)) {
+		if (folders.has(at)) outer = at;
+		if (at === dir || at === dirname(at)) return outer;
+	}
 }
 
 /** `path` with `/` separators and no leading `./` (as manifests and globs write paths). */

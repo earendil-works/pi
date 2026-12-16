@@ -860,10 +860,10 @@ class PluginsComponent implements Plugins {
 
 /**
  * Whether `set`, `kind`'s current set, holds `plugin` otherwise than this record: without it though it has a facet of
- * `kind`, or as another record (another copy, other requiredness).
+ * `kind`, with it though it has none (another copy's facet), or as another record (another copy, other requiredness).
  */
 function heldOtherwise(set: ReadonlyMap<string, PluginScript>, kind: string, plugin: Plugin): boolean {
-	if (plugin.facets[kind] === undefined) return false;
+	if (plugin.facets[kind] === undefined) return set.has(plugin.name);
 	const script = set.get(plugin.name);
 	return script === undefined || !samePlugin(script.plugin, plugin);
 }

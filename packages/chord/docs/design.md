@@ -3996,10 +3996,13 @@ Order: the server, then every running worker by the same rules, then the clients
   even in a required root. The roots' merge rules apply among the selected plugins (the first root, or the more specific
   root of a stack); a folder left out holds no name and claims none in its stack (a broken repository's claim covers
   only the selected names in it; a repository visited for a selected name is checked as a whole: an invalid or empty
-  listing, or no plugin, is its problem and claims those names). Selection changes neither the root nor what its plugins
-  may import. The watcher still scans the tree, but entries in folders `only` leaves out don't raise `set` or mark a
-  plugin just for being there. A file copied from one by a running facet (by relative path or through the app's API)
-  still counts: an edit of it or a change to its directory's listing dirties its readers.
+  listing, or no plugin, is its problem and claims those names). A root that is one repository is visited only for a
+  selection with names: with `only: []` its listing isn't read, so even a broken one reports nothing; a selection
+  visiting a broken one reports the root's problem, which claims the selected names and is fatal only in a required
+  root. Selection changes neither the root nor what its plugins may import. The watcher still scans the tree, but
+  entries in folders `only` leaves out don't raise `set` or mark a plugin just for being there. A file copied from one
+  by a running facet (by relative path or through the app's API) still counts: an edit of it or a change to its
+  directory's listing dirties its readers.
 - **Loader D:** one esbuild script per facet (its own files, copied files of other plugins, its npm `dependencies`
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet
   kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with

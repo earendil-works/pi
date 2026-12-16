@@ -5396,6 +5396,57 @@ describe("a selection of plugins (ERNDL-1839)", () => {
 		}
 	});
 
+	it("drops a facet a kind's first set, made between two discoveries while the build waited, holds of another copy (Astra)", async () => {
+		const quietStep = (kind: string): RolloutStep => ({
+			name: kind,
+			kinds: [kind],
+			reload: async () => ({ hosts: [] }),
+		});
+		const own = await realpath(await tempRoot());
+		const shared = await realpath(await tempRoot());
+		const save = await realpath(await tempRoot());
+		await writePlugin(own, "a", { "web.ts": "export default 1;" });
+		await writePlugin(shared, "a", { "worker.ts": "export default {};" });
+		await writePlugin(shared, "b", { "web.ts": "export default 1;" }, { dependencies: {} });
+		let calls = 0;
+		const [pause, again] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		const roots: PluginRoot[] = [
+			{ path: own, stack: "owner" },
+			{ path: shared, stack: "owner" },
+		];
+		const { plugins } = await selecting(roots, {
+			install: NO_NPM,
+			answer: async () => {
+				calls++;
+				if (calls === 2) await pause.promise;
+				else if (calls === 3) await again.promise;
+				return new Map();
+			},
+		});
+		try {
+			await plugins.scripts("server", context);
+			// Own `a` (web only) away while an install's discovery lists the roots: it finds the shared `a` (worker only).
+			await rename(join(own, "a"), join(save, "a"));
+			const installing = plugins.installDependencies("b", context);
+			await waitFor(() => expect(calls).toBe(2));
+			await rename(join(save, "a"), join(own, "a"));
+			const build = vi.spyOn(plugins, "build");
+			const applied = plugins.apply([quietStep("server"), noHosts, quietStep("web")], context);
+			await waitFor(() => expect(build).toHaveBeenCalled());
+			pause.resolve();
+			await waitFor(() => expect(calls).toBe(3));
+			await installing;
+			// The worker kind's first set is made from the install's discovery: the shared `a`'s worker facet.
+			expect((await plugins.scripts("worker", context))[0]!.plugin.root).toBe(shared);
+			again.resolve();
+			expect((await applied).stopped).toBeUndefined();
+			expect(plugins.current("worker")).toEqual([]);
+			expect((await marks(plugins)).dirty).toEqual([]);
+		} finally {
+			plugins.close();
+		}
+	});
+
 	it("ships a plugin turned on again after its removal's delivery failed, a discovery between: missing from a made kind's set, it is dirty (Opus)", async () => {
 		const root = await tempRoot();
 		await itemPlugin(root, "a", "a1");

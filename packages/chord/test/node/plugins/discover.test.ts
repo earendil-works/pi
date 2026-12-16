@@ -749,6 +749,35 @@ describe("roots in a stack: specificity (ERNDL-1839)", () => {
 		}
 	});
 
+	it("visits no part of a root that is one repository with only []; a selection visiting a broken one claims its names", async () => {
+		const { own, shared } = await stacked();
+		await writeFiles(own, { "package.json": JSON.stringify({ chord: { plugins: [] } }) });
+		const empty = await discoverPlugins([{ path: own, required: true, only: [] }], { kinds: KINDS }, context);
+		expect(empty).toEqual({ plugins: [], shadowed: [], problems: [] });
+		await writeFiles(own, {
+			"package.json": JSON.stringify({ chord: { plugins: ["a", "b", "b/sub"] } }),
+			"a/server.ts": "",
+			"b/server.ts": "",
+			"b/sub/server.ts": "",
+		});
+		await writePlugin(shared, "a", { "server.ts": "" });
+		const found = await discoverPlugins(
+			[
+				{ path: own, stack: "owner", required: true, only: ["a"] },
+				{ path: shared, stack: "owner" },
+			],
+			{ kinds: KINDS },
+			context,
+		);
+		const real = await realpath(own);
+		// The whole listing is broken: the root's problem (fatal at `load`: the root is required) claims the selected `a`.
+		expect(found.problems.map(({ path, error, required, entry }) => [path, error, required, entry])).toEqual([
+			[real, 'package.json: chord.plugins lists "b/sub" inside the listed "b"', true, undefined],
+		]);
+		expect(shadowsOf(found)).toEqual([["a", "a", real]]);
+		expect(found.plugins).toEqual([]);
+	});
+
 	it("is as today without stacks: the first root's plugin wins, the other is a problem", async () => {
 		const first = await tempRoot();
 		const second = await tempRoot();
