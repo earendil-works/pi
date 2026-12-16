@@ -1,4 +1,5 @@
-// The control plugin on a session's worker: the agents' apply, restart, config, list and switch tools (target §6).
+// The control plugin on a session's worker: the agents' apply, restart, config, list, switch and plugin source tools
+// (target §6).
 // Each call holds `pi.control.agent-plugins { session }` for its call scope, which asks at the call whether the
 // session's agents hold Work on This device. When the object answering `apply` was replaced before it returned (a
 // reload of the server facet), the answer says only that: a rollout that already started continues, one still queued
@@ -10,8 +11,11 @@
 // in the server, and the list says where it stands.
 
 import {
+	arr,
 	bool,
 	ChangeAnswer,
+	type Context,
+	type Ctx,
 	configReportLines,
 	contribute,
 	defineFacet,
@@ -20,6 +24,10 @@ import {
 	lit,
 	obj,
 	opt,
+	type P4Principal,
+	PluginName,
+	PluginSourceKey,
+	type Reference,
 	type SessionId,
 	type Static,
 	SwitchRequest,
@@ -29,9 +37,31 @@ import {
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { answered, defineTool, HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
 import { type AgentApplied, AgentConfig, AgentPluginList, AgentPlugins, APPLIED } from "./agent-contract.ts";
-import { applyAnswer, restartedText, type SwitchHints, switchAnswer } from "./answer.ts";
+import {
+	applyAnswer,
+	recordFailed,
+	restartedText,
+	type SwitchHints,
+	sourceAnswer,
+	sourceRowLines,
+	switchAnswer,
+} from "./answer.ts";
+import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
-import { APPLY_TOOL, CONFIG_TOOL, CONTROL_TOOLS, LIST_TOOL, RESTART_TOOL, SWITCH_TOOL } from "./tool-names.ts";
+import {
+	APPLY_TOOL,
+	CHECK_UPDATES_TOOL,
+	CONFIG_TOOL,
+	CONTROL_TOOLS,
+	INSTALL_TOOL,
+	LIST_TOOL,
+	REMOVE_TOOL,
+	RESTART_TOOL,
+	RETRY_TOOL,
+	SOURCES_TOOL,
+	SWITCH_TOOL,
+	UPDATE_TOOL,
+} from "./tool-names.ts";
 
 /** The memo a restart keeps before it asks: when the server it asked started. */
 const RESTART_FROM = "pi.control.restart-from";
@@ -67,8 +97,9 @@ export default defineFacet((host) => {
 					name: CONTROL_TOOLS,
 					description:
 						"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
-						"edits of its own code, read its config files (why a value is what it is), list the plugins and " +
-						"turn plugins on and off; each needs Work on This device.",
+						"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
+						"turn plugins on and off, and install, update, remove and retry plugin sources (npm, git, a " +
+						"folder); each needs Work on This device.",
 				},
 				tools: [
 					applyTool(session),
@@ -76,6 +107,7 @@ export default defineFacet((host) => {
 					configTool(session),
 					listTool(session),
 					switchTool(session),
+					...sourceTools(session),
 				],
 			}),
 		]);
@@ -123,7 +155,7 @@ function applyTool(session: SessionId) {
 			return {
 				...answered<ApplyToolAnswer>({ kind: "applied", ...applied }),
 				output: [{ type: "text" as const, text: appliedText(applied) }],
-				isError: failedApply(applied),
+				isError: recordFailed(applied.record),
 			};
 		},
 	});
@@ -275,6 +307,100 @@ function switchTool(session: SessionId) {
 	});
 }
 
+/** The plugin sources' tools: two that read (replay safe) and four that change what runs (not). */
+function sourceTools(session: SessionId) {
+	/** Runs `call` on the session's `pi.control.agent-plugins` in `context`. */
+	const agents = <T>(
+		call: (ref: Reference<typeof AgentPlugins>, ctx: Ctx<P4Principal>) => Promise<T>,
+		context: Context,
+	) => chord(async (ctx) => call(await ctx.get(AgentPlugins, { session }), ctx), context);
+	/** The rows as a tool answers them: whole, with their lines as the text. */
+	const listed = (rows: readonly SourceRow[]) => ({
+		structuredOutput: { sources: rows } as { sources: SourceRow[] } & { [key: string]: JsonValue },
+		output: [{ type: "text" as const, text: sourceRowLines(rows).join("\n") || "No plugin sources." }],
+	});
+	/** A change as a tool answers it: the answer whole, its lines as the text, an error result when it failed. */
+	const changed = <T extends InstallAnswer | SourcesChanged>(answer: T) => {
+		const { lines, failed } = sourceAnswer(answer, RESTART_TOOL);
+		return {
+			// An answer is JSON by its schema; its optional fields' `undefined` is TypeScript's alone.
+			...answered(answer as T & { [key: string]: JsonValue }),
+			output: [{ type: "text" as const, text: lines.join("\n") }],
+			isError: failed,
+		};
+	};
+	const Rows = obj({ sources: arr(SourceRow) });
+	return [
+		defineTool({
+			name: SOURCES_TOOL,
+			description:
+				"Lists Pi's plugin sources (npm packages, git repositories, folders it installed plugins from): each with " +
+				"where it is listed (added here, pi.json, device policy), its version running, what it asks for when that " +
+				"differs, its plugins, its state (ready, failed and why, pending, missing) and its last update check. Needs " +
+				"Work on This device.",
+			parameters: obj({}),
+			structuredOutputSchema: Rows,
+			replay: "safe",
+			execute: async (_args, _api, context) => listed(await agents((ref, ctx) => ref.sources({}, ctx), context)),
+		}),
+		defineTool({
+			name: CHECK_UPDATES_TOOL,
+			description:
+				"Checks every plugin source that follows something (a range, a tag, a branch) for an update now: reads its " +
+				"registry or remote only, never installs or retries. Answers the sources with each one's check. Needs Work " +
+				"on This device.",
+			parameters: obj({}),
+			structuredOutputSchema: Rows,
+			replay: "safe",
+			execute: async (_args, _api, context) =>
+				listed(await agents((ref, ctx) => ref.checkUpdates({}, ctx), context)),
+		}),
+		defineTool({
+			name: INSTALL_TOOL,
+			description:
+				"Installs a plugin source and rolls its plugins out: `npm:<package>[@<version|range|tag>]`, " +
+				"`git:<host>/<path>[@<ref>]`, a git URL, or an absolute folder (or ~/…). Its server code runs on the " +
+				"server's machine with access to all of this Pi's data: install only what the person asked for. Answers " +
+				'`{ kind: "installed", outcome, plugins, rollout, restartNeeded }`, `listed` (a source already), or ' +
+				"`refused`/`failed` with why (an error result, as a pending outcome or an owed rollout). Needs Work on " +
+				"This device.",
+			parameters: obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }),
+			structuredOutputSchema: InstallAnswer,
+			execute: async (args, _api, context) => changed(await agents((ref, ctx) => ref.install(args, ctx), context)),
+		}),
+		defineTool({
+			name: REMOVE_TOOL,
+			description:
+				"Removes a plugin source added here (one listed in pi.json is the file's to edit; the device policy's " +
+				"can't be): its plugins stop, their data stays. Answers each source's outcome, the plugins that needed its " +
+				"own, and the rollout. Needs Work on This device.",
+			parameters: obj({ source: PluginSourceKey }),
+			structuredOutputSchema: SourcesChanged,
+			execute: async (args, _api, context) =>
+				changed(await agents((ref, ctx) => ref.removeSource(args, ctx), context)),
+		}),
+		defineTool({
+			name: UPDATE_TOOL,
+			description:
+				"Updates a plugin source to what its last update check found (no `source`: every source with one), and " +
+				"rolls it out. Answers each source's outcome and the rollout. Needs Work on This device.",
+			parameters: obj({ source: opt(PluginSourceKey) }),
+			structuredOutputSchema: SourcesChanged,
+			execute: async (args, _api, context) => changed(await agents((ref, ctx) => ref.update(args, ctx), context)),
+		}),
+		defineTool({
+			name: RETRY_TOOL,
+			description:
+				"Tries a plugin source's install or link again (after it failed, or a folder came back): it fetches, " +
+				"installs and rolls out code. Answers the source's outcome and the rollout. Needs Work on This device.",
+			parameters: obj({ source: PluginSourceKey }),
+			structuredOutputSchema: SourcesChanged,
+			execute: async (args, _api, context) =>
+				changed(await agents((ref, ctx) => ref.retrySource(args, ctx), context)),
+		}),
+	];
+}
+
 /** An apply's text for the model and the card: what it applied, then the record's lines. */
 function appliedText({ plugins, record }: AgentApplied): string {
 	const count = plugins.length === 1 ? "1 plugin" : `${plugins.length} plugins`;
@@ -282,14 +408,4 @@ function appliedText({ plugins, record }: AgentApplied): string {
 		plugins.length === 0 ? "Applied: nothing changed" : `Applied: ${count} (${plugins.join(", ")})`,
 		...applyAnswer(record, RESTART_TOOL).lines,
 	].join("\n");
-}
-
-/** Whether an apply failed somewhere: a plugin failing on a host, a host failing, or the apply stopped. */
-function failedApply({ record }: AgentApplied): boolean {
-	return (
-		record.stopped !== null ||
-		record.steps.some(({ hosts }) =>
-			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
-		)
-	);
 }

@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ApplyAnswer, ConfigCheck, SwitchAnswer } from "@earendil-works/p4/v1/server";
 import type { FailedStart } from "./agent-contract.ts";
-import type { InstallAnswer, SourcesChanged } from "./contract.ts";
+import type { InstallAnswer, SourceRow, SourcesChanged } from "./contract.ts";
 
 /** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
 const RESTART_READY = "once the checkout is installed and built";
@@ -281,4 +281,47 @@ export function recordFailed(record: ApplyRecord): boolean {
 			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
 		)
 	);
+}
+
+/** Every source's line: its label, its version running, and its state, its last check or that it's pinned. */
+export function sourceRowLines(rows: readonly SourceRow[]): string[] {
+	const width = Math.max(0, ...rows.map(({ label }) => label.length));
+	return rows.map((row) => {
+		const version = row.running === null ? "—" : shownVersion(row.running);
+		return `${row.label.padEnd(width)}  ${version.padEnd(12)}  ${rowState(row)}`.trimEnd();
+	});
+}
+
+/** What a row says of its source: its state when it isn't ready, else its last check, else pinned or nothing. */
+function rowState(row: SourceRow): string {
+	const { state } = row;
+	switch (state.kind) {
+		case "failed":
+			return `couldn't install: ${state.why} (p4 plugin retry ${row.source})`;
+		case "working":
+			return `${state.step}…`;
+		case "pending":
+			return `pending: ${state.why}`;
+		case "missing":
+			return "its folder is gone";
+		case "refused":
+			return `refused: ${state.why}`;
+		case "needs_p4":
+			return `needs p4 ${state.range}`;
+		case "deps_changed":
+			return "dependencies changed: run npm install in its folder, then restart this Pi";
+		case "ready":
+			break;
+	}
+	const result = row.update?.result;
+	switch (result?.kind) {
+		case "available":
+			return `update available: ${shownVersion(result.to)}`;
+		case "blocked":
+			return `${shownVersion(result.to)} needs p4 ${result.needs}`;
+		case "failed":
+			return `couldn't check: ${result.why}`;
+		default:
+			return row.pinned ? "pinned" : "";
+	}
 }

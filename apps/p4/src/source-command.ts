@@ -3,7 +3,7 @@
 // `--yes` skips the question, and without a terminal and without `--yes` it is refused. Only a running server installs:
 // a stopped Pi says how else to add a source. The exit is 1 when the answer says it failed (`sourceAnswer`'s rule).
 
-import { type Artifact, type JsonValue, shownVersion } from "@earendil-works/p4/v1";
+import type { Artifact, JsonValue } from "@earendil-works/p4/v1";
 import type { Reply, ServerAnswer, ServerRequest } from "./local-socket.ts";
 import type { CommandRun } from "./plugin-kit/commands.ts";
 
@@ -80,14 +80,13 @@ export async function rowsCommand(check: boolean, json: boolean, pi: SourcePi): 
 		check ? CHECK_MS : LIST_MS,
 	);
 	if (answered.kind === "failed") return failed(answered.why);
-	// The control plugin's `{ v: 1, sources: SourceRow[] }`, from this install's server on the owner's own socket.
-	const listed = answered.value as { readonly v: 1; readonly sources: readonly Row[] };
-	if (json) return { output: `${JSON.stringify(listed)}\n`, code: 0 };
-	const width = Math.max(0, ...listed.sources.map(({ label }) => label.length));
-	const lines = listed.sources.map((row) => {
-		const version = row.running === null ? "—" : shownVersion(row.running);
-		return `${row.label.padEnd(width)}  ${version.padEnd(12)}  ${rowState(row)}`.trimEnd();
-	});
+	// The control plugin's `{ v: 1, sources: SourceRow[], lines }`, from this install's server on the owner's own socket.
+	const { v, sources, lines } = answered.value as {
+		readonly v: 1;
+		readonly sources: readonly JsonValue[];
+		readonly lines: readonly string[];
+	};
+	if (json) return { output: `${JSON.stringify({ v, sources })}\n`, code: 0 };
 	return { output: lines.length === 0 ? "no plugin sources\n" : `${lines.join("\n")}\n`, code: 0 };
 }
 
@@ -153,48 +152,4 @@ function previewLines(preview: Extract<Preview, { kind: "ready" }>): string[] {
 		...preview.warnings.map((warning) => `warning: ${warning}`),
 		"Its server code runs on this computer with access to all of this Pi's data.",
 	];
-}
-
-/** A source's row as the command reads it (the control plugin's `SourceRow`). */
-type Row = {
-	readonly source: string;
-	readonly label: string;
-	readonly pinned: boolean;
-	readonly running: Artifact | null;
-	readonly state: { readonly kind: string; readonly why?: string; readonly step?: string; readonly range?: string };
-	readonly update: null | {
-		readonly result: {
-			readonly kind: string;
-			readonly to?: Artifact;
-			readonly why?: string;
-			readonly needs?: string;
-		};
-	};
-};
-
-/** What a row says of its source: its state when it isn't ready, else its last check, else pinned or nothing. */
-function rowState(row: Row): string {
-	const { state, update } = row;
-	switch (state.kind) {
-		case "failed":
-			return `couldn't install: ${state.why} (p4 plugin retry ${row.source})`;
-		case "working":
-			return `${state.step}…`;
-		case "pending":
-			return `pending: ${state.why}`;
-		case "missing":
-			return "its folder is gone";
-		case "refused":
-			return `refused: ${state.why}`;
-		case "needs_p4":
-			return `needs p4 ${state.range}`;
-		case "deps_changed":
-			return "dependencies changed: run npm install in its folder, then restart this Pi";
-	}
-	const result = update?.result;
-	if (result?.kind === "available" && result.to !== undefined) return `update available: ${shownVersion(result.to)}`;
-	if (result?.kind === "blocked" && result.to !== undefined)
-		return `${shownVersion(result.to)} needs p4 ${result.needs ?? "another version"}`;
-	if (result?.kind === "failed") return `couldn't check: ${result.why ?? ""}`;
-	return row.pinned ? "pinned" : "";
 }

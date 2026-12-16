@@ -125,7 +125,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an apply that failed somewhere is the agents' error result",
 		file: `${C}/worker.ts`,
-		find: "isError: failedApply(applied),",
+		find: "isError: recordFailed(applied.record),",
 		replace: "isError: false,",
 		tests: [`${C}/test/agent-tools.test.ts`],
 		fails: "a failed apply is an error result, its record still the value",

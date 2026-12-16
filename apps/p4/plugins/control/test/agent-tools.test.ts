@@ -5,8 +5,8 @@
 // agents hold no Work on it, and apply and restart are refused, saying so; on a server no supervisor runs, restart
 // is refused saying why (a restart would only stop it); the config tool reads the config files through their display,
 // checked; the list shows each plugin's switch and state, the switch turns a plugin off and on again, and a refused
-// switch is an error result with the refusal its value (a script gets the value). A supervised
-// server's restart end to end is `agent-e2e.test.ts`'s.
+// switch is an error result with the refusal its value (a script gets the value); the plugin source tools install a
+// folder source and list it, behind the same Work. A supervised server's restart end to end is `agent-e2e.test.ts`'s.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -182,13 +182,33 @@ describe("the agents' apply, restart and config", () => {
 				const list = await tools.pi__control__plugins__list({}).then(() => "listed", (e) => e.message);
 				const turned = await tools.pi__control__plugins__switch({ plugins: ["pi.ssh"], on: false })
 					.then(() => "switched", (e) => e.message);
-				return { apply, restart, config, list, turned };
-			`)) as { apply: string; restart: string; config: string; list: string; turned: string };
-			for (const said of [refused.apply, refused.restart, refused.config, refused.list, refused.turned])
+				const sources = await tools.pi__control__plugins__sources({}).then(() => "listed", (e) => e.message);
+				const install = await tools.pi__control__plugins__install({ source: "npm:acme" }).then(() => "installed", (e) => e.message);
+				return { apply, restart, config, list, turned, sources, install };
+			`)) as Record<"apply" | "restart" | "config" | "list" | "turned" | "sources" | "install", string>;
+			for (const said of Object.values(refused))
 				assert.match(said, /need Work on This device/, "no Work on This device: refused, saying so");
 		} finally {
 			await showDevice(true);
 		}
+	});
+
+	it("installs a folder plugin source and lists it; a removal of a source not listed is an error result", async () => {
+		const folder = join(t.dataDir, "..", "agents-plugin");
+		await mkdir(folder, { recursive: true });
+		await writeFile(
+			join(folder, "plugin.json"),
+			JSON.stringify({ name: "ana.agents", version: "1.0.0", title: "Agents", description: "Agents." }),
+		);
+		await writeFile(join(folder, "server.ts"), SERVER_OK);
+		const done = (await script(`
+			const installed = await tools.pi__control__plugins__install({ source: ${JSON.stringify(folder)} });
+			const listed = await tools.pi__control__plugins__sources({});
+			const removed = await tools.pi__control__plugins__remove({ source: "npm:@acme/none" }).then(() => "removed", (e) => e.message);
+			return { installed: installed.kind, plugins: installed.plugins, sources: listed.sources.map((row) => row.layer ?? row.listing.layer), removed };
+		`)) as { installed: string; plugins: string[]; sources: string[]; removed: string };
+		assert.deepEqual([done.installed, done.plugins, done.sources], ["installed", ["ana.agents"], ["app"]]);
+		assert.match(done.removed, /no such plugin source is listed/);
 	});
 
 	it("refuses a restart in a subagent's conversation: the main agent's only (scope main)", async () => {

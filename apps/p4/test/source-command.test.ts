@@ -1,8 +1,8 @@
 // `p4 plugin install|remove|update|retry|check-updates|sources` (`src/source-command.ts`) over a stand-in Pi socket:
 // an install asks with its preview first and installs the looked-up ticket on a yes; `--yes` installs the source at
 // once, a relative folder from the working folder; without a terminal and without `--yes` it is refused; a stopped Pi
-// says how else to add a source; a change exits 1 when its answer failed; the rows print each source's version and
-// state, or the answer's JSON.
+// says how else to add a source; a change exits 1 when its answer failed; the rows print the answer's lines, or its
+// rows as JSON.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -124,43 +124,18 @@ describe("p4 plugin remove, update, retry", () => {
 });
 
 describe("p4 plugin check-updates and sources", () => {
-	const rows: JsonValue = {
-		v: 1,
-		sources: [
-			{
-				source: "npm:@acme/polls",
-				label: "npm:@acme/polls",
-				pinned: false,
-				running: { kind: "npm", name: "@acme/polls", version: "1.2.0" },
-				state: { kind: "ready" },
-				update: {
-					checkedAt: 1,
-					result: {
-						kind: "available",
-						to: { kind: "npm", name: "@acme/polls", version: "1.3.0" },
-						blocked: null,
-					},
-				},
-			},
-			{
-				source: "git:github.com/acme/tools",
-				label: "git:github.com/acme/tools",
-				pinned: false,
-				running: null,
-				state: { kind: "failed", why: "offline", at: 1 },
-				update: null,
-			},
-		],
-	};
-
-	it("prints each source's version and state; the answer whole with --json", async () => {
-		const { pi } = standIn({ "plugin-check-updates": rows, "plugin-sources": rows });
-		const run = await rowsCommand(true, false, pi);
-		assert.deepEqual(run.output.split("\n"), [
-			"npm:@acme/polls            1.2.0         update available: 1.3.0",
-			"git:github.com/acme/tools  —             couldn't install: offline (p4 plugin retry git:github.com/acme/tools)",
-			"",
-		]);
-		assert.deepEqual(JSON.parse((await rowsCommand(false, true, pi)).output), rows);
+	it("prints the answer's lines; the rows with --json", async () => {
+		const sources = [{ source: "npm:@acme/polls" }];
+		const answer = { v: 1, sources, lines: ["npm:@acme/polls  1.2.0  update available: 1.3.0"] };
+		const { pi, asked } = standIn({ "plugin-check-updates": answer, "plugin-sources": answer });
+		assert.deepEqual(await rowsCommand(true, false, pi), {
+			output: "npm:@acme/polls  1.2.0  update available: 1.3.0\n",
+			code: 0,
+		});
+		assert.deepEqual(JSON.parse((await rowsCommand(false, true, pi)).output), { v: 1, sources });
+		assert.deepEqual(
+			asked.map((request) => (request.kind === "command" ? request.name : "")),
+			["plugin-check-updates", "plugin-sources"],
+		);
 	});
 });

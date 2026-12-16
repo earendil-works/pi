@@ -5,7 +5,8 @@ import { controlPlugin } from "./plugin.ts";
 /** The control plugin's texts, by key. */
 export const messages = controlPlugin.messages({
 	en: {
-		noWork: "Applying, restarting and switching plugins need Work on This device for this session's agents.",
+		noWork:
+			"Applying, restarting, switching plugins and changing plugin sources need Work on This device for this session's agents.",
 		notStartable: (problems: string) =>
 			`Not restarted: the server would not start on the checkout as it is, so it keeps running.\n${problems}`,
 		policyRefuses: (problems: string) =>
@@ -40,5 +41,33 @@ export const messages = controlPlugin.messages({
 		cardSwitched: "Switched plugins",
 		cardSwitchFailed: "Switch failed",
 		cardSwitches: (count: number) => (count === 1 ? "Switched plugins" : `Switched plugins ${count} times`),
+		cardSourcesReading: "Reading the plugin sources",
+		cardSourcesRead: "Read the plugin sources",
+		cardSourcesFailed: "Reading the plugin sources failed",
+		cardSourcesReads: (count: number) =>
+			count === 1 ? "Read the plugin sources" : `Read the plugin sources ${count} times`,
+		cardChecking: "Checking for plugin updates",
+		cardChecked: "Checked for plugin updates",
+		cardCheckFailed: "Checking for plugin updates failed",
+		cardChecks: (count: number) =>
+			count === 1 ? "Checked for plugin updates" : `Checked for plugin updates ${count} times`,
+		cardInstalling: "Installing a plugin",
+		cardInstalled: "Installed a plugin",
+		cardInstallFailed: "Install failed",
+		cardInstalls: (count: number) => (count === 1 ? "Installed a plugin" : `Installed plugins ${count} times`),
+		cardRemoving: "Removing a plugin source",
+		cardRemoved: "Removed a plugin source",
+		cardRemoveFailed: "Removal failed",
+		cardRemovals: (count: number) =>
+			count === 1 ? "Removed a plugin source" : `Removed plugin sources ${count} times`,
+		cardUpdating: "Updating plugins",
+		cardUpdated: "Updated plugins",
+		cardUpdateFailed: "Update failed",
+		cardUpdates: (count: number) => (count === 1 ? "Updated plugins" : `Updated plugins ${count} times`),
+		cardRetrying: "Retrying a plugin source",
+		cardRetried: "Retried a plugin source",
+		cardRetryFailed: "Retry failed",
+		cardRetries: (count: number) =>
+			count === 1 ? "Retried a plugin source" : `Retried plugin sources ${count} times`,
 	},
 });

@@ -1,6 +1,7 @@
 // The cards of the control plugin's agent tools (target §18, "Tool cards").
-// Apply's, restart's and switch's `standalone`: an apply, a restart or a plugin turned on or off is something people
-// should see without opening the script that made it; reading the configuration or the plugins' list changes nothing.
+// Apply's, restart's, switch's and the plugin source changes' `standalone`: each is something people should see without
+// opening the script that made it; reading the configuration, the plugins' list or the sources, and a check, change
+// nothing.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
@@ -78,6 +79,92 @@ function switchOf(call: CardCall): { readonly plugins: readonly string[]; readon
 function listWords(call: CardCall): MessageData {
 	return messages.message(failed(call) ? "cardListFailed" : call.status === "done" ? "cardListed" : "cardListing");
 }
+
+/** A plugin source tool's three words (running, done, failed) and its summary. */
+type SourceWords = {
+	readonly running: MessageData;
+	readonly done: MessageData;
+	readonly failed: MessageData;
+	summary(count: number): MessageData;
+};
+
+/** A plugin source tool's card; `standalone` for one that changes what runs. */
+function sourceCard(words: SourceWords, standalone: boolean): ToolCard {
+	const said = (call: CardCall) => (failed(call) ? words.failed : call.status === "done" ? words.done : words.running);
+	return {
+		describe: (call) => ({ kind: "tool", verb: said(call) }),
+		running: () => ({ kind: "tool", verb: words.running }),
+		summary: (count) => ({ message: words.summary(count), count }),
+		callDetail: ({ call }) => <Said call={call} words={said(call)} />,
+		...(standalone ? { standalone: true } : {}),
+	};
+}
+
+/** The sources' list: reading, read, or failed. */
+export const SOURCES_CARD = sourceCard(
+	{
+		running: messages.message("cardSourcesReading"),
+		done: messages.message("cardSourcesRead"),
+		failed: messages.message("cardSourcesFailed"),
+		summary: (count) => messages.message("cardSourcesReads", count),
+	},
+	false,
+);
+
+/** The update checks: checking, checked, or failed. */
+export const CHECK_UPDATES_CARD = sourceCard(
+	{
+		running: messages.message("cardChecking"),
+		done: messages.message("cardChecked"),
+		failed: messages.message("cardCheckFailed"),
+		summary: (count) => messages.message("cardChecks", count),
+	},
+	false,
+);
+
+/** An install: installing, installed, or failed (refused, failed, pending, not rolled out). */
+export const INSTALL_CARD = sourceCard(
+	{
+		running: messages.message("cardInstalling"),
+		done: messages.message("cardInstalled"),
+		failed: messages.message("cardInstallFailed"),
+		summary: (count) => messages.message("cardInstalls", count),
+	},
+	true,
+);
+
+/** A removal: removing, removed, or failed. */
+export const REMOVE_CARD = sourceCard(
+	{
+		running: messages.message("cardRemoving"),
+		done: messages.message("cardRemoved"),
+		failed: messages.message("cardRemoveFailed"),
+		summary: (count) => messages.message("cardRemovals", count),
+	},
+	true,
+);
+
+/** An update: updating, updated, or failed. */
+export const UPDATE_CARD = sourceCard(
+	{
+		running: messages.message("cardUpdating"),
+		done: messages.message("cardUpdated"),
+		failed: messages.message("cardUpdateFailed"),
+		summary: (count) => messages.message("cardUpdates", count),
+	},
+	true,
+);
+
+/** A retry: retrying, retried, or failed. */
+export const RETRY_CARD = sourceCard(
+	{
+		running: messages.message("cardRetrying"),
+		done: messages.message("cardRetried"),
+		failed: messages.message("cardRetryFailed"),
+		summary: (count) => messages.message("cardRetries", count),
+	},
+	true,
+);
 
 /** A config read's words: reading, read, or failed. */
 function configWords(call: CardCall): MessageData {

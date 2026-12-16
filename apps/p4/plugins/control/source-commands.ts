@@ -23,8 +23,8 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { sourceAnswer } from "./answer.ts";
-import { type InstallAnswer, SOURCE_TEXT, type SourcesChanged } from "./contract.ts";
+import { sourceAnswer, sourceRowLines } from "./answer.ts";
+import { type InstallAnswer, SOURCE_TEXT, type SourceRow, type SourcesChanged } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import { SourcesObject } from "./sources-object.ts";
 
@@ -76,10 +76,8 @@ export function serveSourceCommands(host: FacetHost<P4Principal>): void {
 	command(host, "plugin-retry", async (sources, args, ctx) =>
 		answered(await sources.retrySource(checked(SourceArgs, args), ctx)),
 	);
-	command(host, "plugin-check-updates", async (sources, _args, ctx) =>
-		json({ v: 1, sources: await sources.checkUpdates({}, ctx) }),
-	);
-	command(host, "plugin-sources", async (sources, _args, ctx) => json({ v: 1, sources: await sources.list({}, ctx) }));
+	command(host, "plugin-check-updates", async (sources, _args, ctx) => listed(await sources.checkUpdates({}, ctx)));
+	command(host, "plugin-sources", async (sources, _args, ctx) => listed(await sources.list({}, ctx)));
 }
 
 /** The sources object as a command holds it. */
@@ -113,6 +111,11 @@ function checked<S extends Schema>(schema: S, args: JsonValue | undefined): Stat
 /** A change's answer with its lines and whether it failed, as the command prints it. */
 function answered(answer: InstallAnswer | SourcesChanged): JsonValue {
 	return json({ ...answer, ...sourceAnswer(answer, RESTART_BY) });
+}
+
+/** The rows as `p4 plugin sources --json` prints them, with the lines it prints otherwise. */
+function listed(rows: readonly SourceRow[]): JsonValue {
+	return json({ v: 1, sources: rows, lines: sourceRowLines(rows) });
 }
 
 /** `value` as the socket carries it: the schemas' values are JSON (their optional fields' `undefined` is TypeScript's). */

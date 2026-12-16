@@ -8,8 +8,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ApplyRecord, PluginSourceKey } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { applyAnswer, restartedText, sourceAnswer } from "../answer.ts";
-import type { InstallAnswer, SourcesChanged } from "../contract.ts";
+import { applyAnswer, restartedText, sourceAnswer, sourceRowLines } from "../answer.ts";
+import type { InstallAnswer, SourceRow, SourcesChanged } from "../contract.ts";
 
 /** A record with `fields` over one that rolled out nothing and needs nothing. */
 function recordWith(fields: Partial<ApplyRecord>): ApplyRecord {
@@ -176,5 +176,40 @@ describe("a plugin source answer", () => {
 			"p4 restart",
 		);
 		assert.deepEqual(answer.lines, ["removed npm:@acme/polls", "ana.mine needs acme.polls, which is gone"]);
+	});
+});
+
+describe("the sources' lines", () => {
+	it("say each source's label, version running and state, its last check or that it's pinned", () => {
+		const row = (source: string, fields: Partial<SourceRow>): SourceRow => ({
+			source: source as PluginSourceKey,
+			label: source,
+			listing: { layer: "app", file: null, shadows: [] },
+			pinned: false,
+			running: null,
+			wanted: null,
+			repository: "r",
+			plugins: [],
+			boundary: [],
+			state: { kind: "ready" },
+			update: null,
+			...fields,
+		});
+		const v = (version: string) => ({ kind: "npm", name: "@acme/polls", version }) as const;
+		assert.deepEqual(
+			sourceRowLines([
+				row("npm:@acme/polls", {
+					running: v("1.2.0"),
+					update: { checkedAt: ids.epochMs(1), result: { kind: "available", to: v("1.3.0"), blocked: null } },
+				}),
+				row("git:github.com/acme/tools", { state: { kind: "failed", why: "offline", at: ids.epochMs(1) } }),
+				row("npm:@acme/pinned", { running: v("2.0.0"), pinned: true }),
+			]),
+			[
+				"npm:@acme/polls            1.2.0         update available: 1.3.0",
+				"git:github.com/acme/tools  —             couldn't install: offline (p4 plugin retry git:github.com/acme/tools)",
+				"npm:@acme/pinned           2.0.0         pinned",
+			],
+		);
 	});
 });

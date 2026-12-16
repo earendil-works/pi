@@ -8,7 +8,7 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		noWork:
-			"Zum Anwenden von Änderungen, Neustarten und Ein- und Ausschalten von Plugins benötigen die Agenten dieser Sitzung das Recht, auf diesem Gerät zu arbeiten.",
+			"Zum Anwenden von Änderungen, Neustarten, Ein- und Ausschalten von Plugins und Ändern von Plugin-Quellen benötigen die Agenten dieser Sitzung das Recht, auf diesem Gerät zu arbeiten.",
 		notStartable: (problems: string) =>
 			`Nicht neu gestartet: Der Server würde mit dem Checkout in seinem jetzigen Zustand nicht starten, daher läuft er weiter.\n${problems}`,
 		policyRefuses: (problems: string) =>
@@ -43,5 +43,33 @@ export const catalog = {
 		cardSwitched: "Plugins geschaltet",
 		cardSwitchFailed: "Schalten fehlgeschlagen",
 		cardSwitches: (count: number) => (count === 1 ? "Plugins geschaltet" : `Plugins ${count}-mal geschaltet`),
+		cardSourcesReading: "Plugin-Quellen werden gelesen",
+		cardSourcesRead: "Plugin-Quellen gelesen",
+		cardSourcesFailed: "Lesen der Plugin-Quellen fehlgeschlagen",
+		cardSourcesReads: (count: number) =>
+			count === 1 ? "Plugin-Quellen gelesen" : `Plugin-Quellen ${count}-mal gelesen`,
+		cardChecking: "Plugin-Updates werden gesucht",
+		cardChecked: "Nach Plugin-Updates gesucht",
+		cardCheckFailed: "Suche nach Plugin-Updates fehlgeschlagen",
+		cardChecks: (count: number) =>
+			count === 1 ? "Nach Plugin-Updates gesucht" : `${count}-mal nach Plugin-Updates gesucht`,
+		cardInstalling: "Plugin wird installiert",
+		cardInstalled: "Plugin installiert",
+		cardInstallFailed: "Installation fehlgeschlagen",
+		cardInstalls: (count: number) => (count === 1 ? "Plugin installiert" : `${count}-mal Plugins installiert`),
+		cardRemoving: "Plugin-Quelle wird entfernt",
+		cardRemoved: "Plugin-Quelle entfernt",
+		cardRemoveFailed: "Entfernen fehlgeschlagen",
+		cardRemovals: (count: number) =>
+			count === 1 ? "Plugin-Quelle entfernt" : `${count}-mal Plugin-Quellen entfernt`,
+		cardUpdating: "Plugins werden aktualisiert",
+		cardUpdated: "Plugins aktualisiert",
+		cardUpdateFailed: "Aktualisierung fehlgeschlagen",
+		cardUpdates: (count: number) => (count === 1 ? "Plugins aktualisiert" : `Plugins ${count}-mal aktualisiert`),
+		cardRetrying: "Plugin-Quelle wird erneut versucht",
+		cardRetried: "Plugin-Quelle erneut versucht",
+		cardRetryFailed: "Erneuter Versuch fehlgeschlagen",
+		cardRetries: (count: number) =>
+			count === 1 ? "Plugin-Quelle erneut versucht" : `${count}-mal Plugin-Quellen erneut versucht`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

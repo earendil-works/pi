@@ -19,14 +19,15 @@ import { agentsHoldWork } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { pluginList } from "./plugin-list.ts";
 import { restartSupervised } from "./restart.ts";
+import { SourcesObject } from "./sources-object.ts";
 
 /** When this server process started: one value for its life, also across a reload of the control plugin. */
 const STARTED = epochOf(performance.timeOrigin);
 
 /** What a session's agents without Work on This device read. */
 const NO_WORK =
-	"control: applying, restarting and switching plugins need Work on This device (the server's machine) for this " +
-	"session's agents: ask a person for that role";
+	"control: applying, restarting, switching plugins and changing plugin sources need Work on This device (the " +
+	"server's machine) for this session's agents: ask a person for that role";
 
 /** What a restart on a server no supervisor runs says. */
 const NO_SUPERVISOR =
@@ -39,6 +40,7 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 		AgentPlugins,
 		({ session }, _principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
+			const sources = self.get(SourcesObject, {});
 			/** Refuses unless the session's agents hold Work on This device. */
 			const mayControl = async (ctx: Ctx<P4Principal>) => {
 				if (!(await agentsHoldWork(session, ctx)))
@@ -56,6 +58,30 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 				restart: async (_args, ctx) => {
 					await mayControl(ctx);
 					return restartSupervised(runtime.value, NO_SUPERVISOR, ctx);
+				},
+				sources: async (_args, ctx) => {
+					await mayControl(ctx);
+					return sources.list({}, ctx);
+				},
+				install: async ({ source, turnOn }, ctx) => {
+					await mayControl(ctx);
+					return sources.add({ source, turnOn: turnOn ?? [] }, ctx);
+				},
+				removeSource: async (args, ctx) => {
+					await mayControl(ctx);
+					return sources.removeSource(args, ctx);
+				},
+				update: async (args, ctx) => {
+					await mayControl(ctx);
+					return sources.update(args, ctx);
+				},
+				retrySource: async (args, ctx) => {
+					await mayControl(ctx);
+					return sources.retrySource(args, ctx);
+				},
+				checkUpdates: async (_args, ctx) => {
+					await mayControl(ctx);
+					return sources.checkUpdates({}, ctx);
 				},
 				config: async ({ check }, ctx) => {
 					await mayControl(ctx);

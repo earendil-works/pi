@@ -1405,7 +1405,7 @@ or a thing; removing a place or a thing."):
   people for a thing (`pi__things__workspace__request`, section 13, ERNDL-1280) and for a role (`__ask_role`,
   ERNDL-1551) join this namespace (planned).
 
-### The control plugin's tools: apply and restart
+### The control plugin's tools: apply, restart, config and plugin sources
 
 Problem: a person tells the agent of a session in p4 to change a plugin ("make the document view show the date"), and the
 agent edits its files; the change must reach what runs, and an edit of Pi's own code needs a restart, without the person
@@ -1458,19 +1458,30 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   per file its layers and sources, the parts its display lets show (the rest `(set)`), its problems and each owner's
   entries; `check: true` reads every file again first and waits for every owner's report (`checked`). Its text is
   `configReportLines`; nothing of a credential reaches the transcript. Not standalone on its card: it changes nothing.
+- **The plugin sources** (section 21, "Plugin sources"): `pi__control__plugins__sources({})` and
+  `pi__control__plugins__check_updates({})` answer `{ sources: SourceRow[] }` (the check reads registries and remotes
+  only; both replay safe); `pi__control__plugins__install({ source, turnOn? })` looks up and installs in one call (no
+  confirm: the call shows in the transcript; its description says what the install screen says: its server code runs
+  on the server's machine with access to all of this Pi's data) and answers an `InstallAnswer`;
+  `pi__control__plugins__remove({ source })`, `update({ source? })` and `retry({ source })` answer `SourcesChanged`
+  (`retry` installs and rolls out code). Their text is `sourceAnswer`'s lines (as `p4 plugin` prints them); a refusal,
+  a failure, a pending outcome, an owed rollout or a failing host is an error result with the answer as its value.
+  Cards: "Installed a plugin" or "Install failed", and alike; the four changes are `standalone`.
 - **Who may:** the session's agents while they hold Work on This device (the machine rule, section 14: their answer on
   the one This device thing at their session), asked at each call, so a role taken back or This device hidden in the
-  session refuses the next call: "control: applying, restarting and switching plugins need Work on This device (the
-  server's machine) for this session's agents: ask a person for that role". No person's approval per call: an agent
-  with Work on the server's machine has a shell there already.
+  session refuses the next call: "control: applying, restarting, switching plugins and changing plugin sources need
+  Work on This device (the server's machine) for this session's agents: ask a person for that role". No person's
+  approval per call: an agent with Work on the server's machine has a shell there already.
 - **On the server** the tools call `pi.control.agent-plugins { session }` (the control plugin's, not in its contract),
   admitted
   for that session's own worker only: `started` (when the server process started, one value across a plugin reload),
   `failedStarts` and `log` (`ServerRuntime`'s), `apply()` answering `{ plugins, record }`, `restart()` answering `{}`
   before the server closes (the control plugin's one restart rule with the owner's: refused where no supervisor runs
   the server or where the checkout would not start, else the restart after the answer), `config()`, `list()` (every
-  listed plugin, as `p4 plugin list` reads them) and `switch()` (through `ServerRuntime.plugins.change`, as the
-  owner's). The owner's `pi.control.plugins` (section 21) stays the owner's: it streams the whole plugin view.
+  listed plugin, as `p4 plugin list` reads them), `switch()` (through `ServerRuntime.plugins.change`, as the owner's;
+  both version 4) and the plugin sources' methods (version 5: `sources`, `install`, `removeSource`, `update`,
+  `retrySource`, `checkUpdates`, over `pi.control.sources`). The owner's `pi.control.plugins` (section 21) stays the
+  owner's: it streams the whole plugin view.
 - **`pi__control__plugins__new({ folder, name, description, title? })`** (ERNDL-1667, planned): writes a plugin
   repository into a new folder on the server's machine (a full path or `~/…`; an existing target, and one inside any
   plugin root, refused before anything is written; staged in the parent and published by one rename, all or nothing),
@@ -8259,8 +8270,10 @@ says to start it or list the source in `pi.json`); exit 1 when a change didn't g
 not rolled out, a host failing). They are the control plugin's `ServerCommands` `plugin-look-up`, `plugin-install`,
 `plugin-remove`, `plugin-update`, `plugin-retry`, `plugin-check-updates` and `plugin-sources`.
 
+The agents' tools over them are section 6's ("The control plugin's tools").
+
 (ERNDL-1737, planned) The admin's sources installed at the start before discovery and the required plugins' part of a
-change's candidate check; the Plugins page's source parts and the agents' `pi__control__plugins__{sources,install,remove,update,retry,check_updates}`.
+change's candidate check; the Plugins page's source parts.
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name
