@@ -49,10 +49,8 @@ import {
 	FileSystemSyncRemote,
 	NodeExecutionEnv,
 	openNodeSqliteDatabase,
-	ServerRuntime,
-	WorkerRunners,
 } from "@earendil-works/p4/v1/server";
-import { ids, ROOT_CONVERSATION, standInConfig } from "@earendil-works/p4/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { restoreServerStore } from "../../../test/server-restore.ts";
 import { THINGS } from "../../../test/things/world.ts";
@@ -81,7 +79,7 @@ import {
 	SettingsV1,
 	SettingsV2,
 } from "../tables.ts";
-import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
+import { SESSIONS, type SessionsServer, sessionsServer, storeBase } from "./sessions.ts";
 
 let s: SessionsServer;
 
@@ -1363,39 +1361,13 @@ describe("a store written before the subagents list (conversations at version 3)
 });
 
 /** The base's runtime with worker `w1` current for every session: its reports are applied. */
-const WORKER_W1 = {
-	name: "pi.server",
-	facet: defineFacet((facet) => {
-		facet.serve(ServerRuntime, {
-			compose: () =>
-				({
-					machine: { user: "ann", hostname: "test" },
-					config: standInConfig(),
-					currentWorker: () => "w1",
-				}) as unknown as ServerRuntime,
-		});
-		facet.serve(WorkerRunners, { compose: () => undefined });
-	}),
-};
+const WORKER_W1 = storeBase(() => "w1");
 
 /** No machine named (a location column's `machine` for none). */
 const NO_MACHINE_ID = "" as MachineId;
 
 /** The base's runtime as the sessions plugin reads it here: no runner, so the start pass waits. */
-const RUNTIME_BASE = {
-	name: "pi.server",
-	facet: defineFacet((facet) => {
-		facet.serve(ServerRuntime, {
-			compose: () =>
-				({
-					machine: { user: "ann", hostname: "test" },
-					config: standInConfig(),
-					currentWorker: () => undefined,
-				}) as unknown as ServerRuntime,
-		});
-		facet.serve(WorkerRunners, { compose: () => undefined });
-	}),
-};
+const RUNTIME_BASE = storeBase(() => undefined);
 
 /** A host on the store file at `path` with `facets` loaded, for `work`; closed after it. */
 async function on(
