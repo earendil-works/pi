@@ -333,12 +333,12 @@ describe("the keys editor", () => {
 		await waitFor(() => assert.ok(rowOf(Save.id).includes("Ctrl+K SYours"), rowOf(Save.id)));
 	});
 
-	it("shows each key's args, folds the keys past three, and adds a key with args picked", async () => {
+	it("shows each key's value, folds the keys past three, and adds a key with its value picked", async () => {
 		const open = await opened();
 		await listsCommands();
-		assert.equal(rowOf(Slot.id), "Go to slotCtrl+1args 1Ctrl+2args 2Ctrl+3args 3Show all 5 keys");
+		assert.equal(rowOf(Slot.id), "Go to slotCtrl+1→ 1Ctrl+2→ 2Ctrl+3→ 3Show all 5 keys");
 		await open.user.click(found(`[data-key-command="${Slot.id}"] [data-keys-fold]`));
-		await waitFor(() => assert.ok(rowOf(Slot.id).endsWith("Ctrl+5args 5Show fewer keys"), rowOf(Slot.id)));
+		await waitFor(() => assert.ok(rowOf(Slot.id).endsWith("Ctrl+5→ 5Show fewer keys"), rowOf(Slot.id)));
 		await open.user.click(found(`[data-key-add="${Slot.id}"]`));
 		await open.user.type(found("[data-key-input]"), "ctrl+alt+9");
 		assert.ok(found("[data-key-args]").textContent?.includes("1"), "the first value offered");
@@ -346,7 +346,7 @@ describe("the keys editor", () => {
 		await open.user.click(await waitFor(() => found('[data-pick-option="3"]')));
 		await open.user.click(found("[data-key-save]"));
 		await waitFor(() => assert.deepEqual(written(open), [{ [Slot.id]: { add: [{ key: "ctrl+alt+9", args: 4 }] } }]));
-		await waitFor(() => assert.ok(rowOf(Slot.id).includes("Ctrl+Alt+9args 4 · Yours"), rowOf(Slot.id)));
+		await waitFor(() => assert.ok(rowOf(Slot.id).includes("Ctrl+Alt+9→ 4 · Yours"), rowOf(Slot.id)));
 	});
 
 	it("adds a key with args over a default of the same key, which goes, and offers none where the args may be left out", async () => {
@@ -451,7 +451,7 @@ describe("the keys editor", () => {
 		await waitFor(() =>
 			assert.deepEqual(
 				Array.from(document.querySelectorAll("[data-keys-import-change]"), (row) => row.textContent),
-				['Save alladds Ctrl+S (args {"all":false})'],
+				['Save alladds Ctrl+S (→ {"all":false})'],
 			),
 		);
 	});

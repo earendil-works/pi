@@ -1,6 +1,6 @@
 // One command's keys in the keys editor (target §21, "Commands and keys"), as a command's row on a desktop and its sheet
 // on a phone show them, on one grid so the acts stand in columns at the end: each key in effect a line, its key caps,
-// what it says besides (the args it hands, "args 3"; where it comes from unless that is the plugin's default: From this
+// what it says besides (the value it hands, "→ 3"; where it comes from unless that is the plugin's default: From this
 // Pi, Yours) and ×, the first line ending with + (a key recorded by pressing it, or typed by name, with its args for a
 // command taking them, `key-args.tsx`; "No key" and + the one line of a command with none); past three keys the rest
 // under "Show all N keys". Then the other commands a key is also on ("Also on: …", information: a key may run
