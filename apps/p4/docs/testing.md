@@ -148,6 +148,10 @@ copy's would reach no importer, and the first apply would build every plugin aga
 list counts as changed). A contract of a plugin `leaveOut` names lies outside the root of links still: the plugins
 importing it build once more at the first apply.
 
+**Applies that touch only plugins:** use `testServer({ bases: "installed", … }, ctx)` to skip recording and comparing
+base files, as in a release. Plugin watching, builds and the rollout still run. A restart keeps the choice. For a test
+of base files, their comparison or "restart needed", keep a checkout's default (`bases: "recorded"`).
+
 **The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
 process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
 base after the file's first; plugin facets build per server. The contract: a test process never edits the

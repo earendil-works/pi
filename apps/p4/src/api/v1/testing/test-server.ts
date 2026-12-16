@@ -321,6 +321,11 @@ export type TestServerOptions = {
 	/** A copy of the built-in plugins that the test edits and applies; p4's own by default. */
 	readonly builtIn?: string;
 	/**
+	 * A checkout records its bases by default. For applies that only exercise plugins, "installed" skips recording
+	 * and comparing base files, as in a release. A release always skips it. A restart keeps this choice.
+	 */
+	readonly bases?: "recorded" | "installed";
+	/**
 	 * Built-in plugins left out, by name (their directory's): a component test whose plugin brings its own page root
 	 * leaves out the chrome (the server then serves the page's `LocaleChoice` with no pick in its place). A name that is
 	 * no built-in plugin is refused (a typo in a test).
@@ -475,7 +480,10 @@ async function startTestServer(
 					{ path: userRoot, required: false },
 				],
 				// This process loaded the server's code: its module is the start script whose graph is recorded.
-				bases: INSTALLED ? { kind: "installed" } : { kind: "recorded", bootstrap: SERVER_MODULE },
+				bases:
+					INSTALLED || options.bases === "installed"
+						? { kind: "installed" }
+						: { kind: "recorded", bootstrap: SERVER_MODULE },
 				port: 0,
 				version: "test",
 				worker: WORKER,
