@@ -2,9 +2,9 @@
 // calls and every answer's thinking between two texts one activity row, keyed after the row before it, its steps never
 // rows of their own; an answer of only thinking its run's, reported as its answer; an append leaves every earlier row the
 // same object; a page loaded before keeps every later row's object; the live tail keyed as its committed rows (the
-// answer, the run's line, a compaction's marker), kept while its rows stay the same; an input entry
-// (`pi.harness.input`) a user row as `pi.user` is; results for the reader after the answer or in place; each detail
-// level's rows.
+// answer, the run's line, a compaction's marker, which carries its task), kept while its rows stay the same; an input
+// entry (`pi.harness.input`) a user row as `pi.user` is; results for the reader after the answer or in place; each
+// detail level's rows.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -417,6 +417,17 @@ describe("the live tail", () => {
 		);
 		assert.equal(compacted.at(-1)!.key, afterKey("cmp", compacted.at(-2)!.key));
 		assert.deepEqual(tailRows(slices(undefined, compactions), new Set(), compacted.at(-1)!, NONE, 2, []), []);
+	});
+
+	it("a compaction running carries its task, which its Cancel names: another task under the same key is a new row", () => {
+		const running = (taskId: number) => slices(undefined, { compactions: [{ taskId }], busy: false });
+		const tasks = (rows: readonly TailRow[]) => rows.map((row) => (row.kind === "compacting" ? row.task : undefined));
+		const first = tailRows(running(4), new Set(), FINAL, NONE, 2, []);
+		assert.deepEqual(tasks(first), [4]);
+		assert.equal(tailRows(running(4), new Set(), FINAL, NONE, 2, first), first, "the same task: kept");
+		const next = tailRows(running(5), new Set(), FINAL, NONE, 2, first);
+		assert.deepEqual(keys(next), keys(first));
+		assert.deepEqual(tasks(next), [5]);
 	});
 });
 

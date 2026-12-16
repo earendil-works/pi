@@ -676,15 +676,16 @@ export const COMPACT_COMMAND = "compact";
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
  * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only
  * by its sender), `returned` and `take` (Send: the caller's queued messages Stops withdrew, live, each taken back
- * into a draft once, on any device), `abort` (Stop) and `compact` (Configure: the earlier context summarized now, the
- * summary placed at once when idle, else at the run's next step). Its ticks are named like the agent thing's, so
+ * into a draft once, on any device), `abort` (Stop), `compact` (Configure: the earlier context summarized now, the
+ * summary placed at once when idle, else at the run's next step) and `cancelCompaction` (Stop: one running compaction
+ * stopped by its task, `compaction-cancel.ts`). Its ticks are named like the agent thing's, so
  * `admitBySessionAccess` grants each one the caller's answer on A carries (Send, Stop and Configure include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	// An older holder waits `contract_mismatch` (a page from before reloads).
-	version: 9,
+	version: 10,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -697,11 +698,13 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		take: method(obj({ item: int({ min: 1 }) }), bool()),
 		abort: method(),
 		compact: method(Compact),
+		// A running compaction's task id, as the view's `pi.live` lists it.
+		cancelCompaction: method(obj({ task: int({ min: 1 }) })),
 	},
 	ticks: {
 		read: { gives: ["view", "entries", "image"] },
 		send: { gives: ["submit", "withdraw", "returned", "take"] },
-		stop: { gives: ["abort"] },
+		stop: { gives: ["abort", "cancelCompaction"] },
 		configure: { gives: ["compact"] },
 	},
 });

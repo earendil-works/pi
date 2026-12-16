@@ -9,9 +9,11 @@
 // back (Cancel, Edit putting it back in the composer), none for another's; a guest with Read alone has no composer, a
 // writer has, and not before the session's agent thing is held; `/compact [instructions]` compacts for a reader with
 // Configure (the `/` list offering it), nothing sent, its feed kept held while it is out (leaving the session and the
-// linger cut nothing, nothing comes back), and without Configure is a message as typed, the list silent. Enter,
-// Alt+Enter, an input method, the caret after a real press, the focus, the model picker and a real run (an abort
-// stopping it, the queue running on) stay in the browser: `composer.test.ts` (ERNDL-1768).
+// linger cut nothing, nothing comes back), and without Configure is a message as typed, the list silent; a
+// compaction's Cancel gives the focus back to the field unless the reader moved it meanwhile, and a refused one says
+// why above the field, the focus staying on Cancel. Enter, Alt+Enter, an input method, the caret after a real press,
+// the focus, the model picker and a real run (an abort stopping it, the queue running on) stay in the browser:
+// `composer.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -32,6 +34,7 @@ let w: TranscriptWorld | undefined;
 afterEach(async () => {
 	// A compaction a failed case left open goes first: the page's close waits on its call.
 	compaction?.resolve();
+	cancelling?.resolve();
 	await w?.close(context);
 	w = undefined;
 });
@@ -50,6 +53,10 @@ const ANSWERS: StandInAnswers = ({ method, args }) => {
 		case "compact":
 			// Answered at once, unless a case holds compactions open.
 			return compaction?.promise.then(() => null) ?? null;
+		case "cancelCompaction":
+			// Answered at once, unless a case holds the cancel or refuses it.
+			if (cancelRefused !== undefined) throw new Error(cancelRefused);
+			return cancelling?.promise.then(() => null) ?? null;
 		default:
 			return null;
 	}
@@ -61,9 +68,17 @@ const held = new Map<number, PromiseWithResolvers<void>>();
 /** The gate a case holds compactions open with, until it resolves it. */
 let compaction: PromiseWithResolvers<void> | undefined;
 
+/** The gate a case holds a compaction's cancel with, until it resolves it. */
+let cancelling: PromiseWithResolvers<void> | undefined;
+
+/** The words a case refuses a compaction's cancel with. */
+let cancelRefused: string | undefined;
+
 afterEach(() => {
 	held.clear();
 	compaction = undefined;
+	cancelling = undefined;
+	cancelRefused = undefined;
 });
 
 /**
@@ -527,6 +542,53 @@ describe("the composer on page stand-ins", () => {
 		await w!.page.user.click(queued("edit me")!.querySelector<HTMLElement>('[data-transcript-action="edit"]')!);
 		await waitFor(() => assert.equal(calls("withdraw").length, 2, "Edit takes it back"));
 		await waitFor(() => assert.ok(field().includes("edit me"), "Edit puts it back in the composer"));
+		assert.deepEqual(w!.page.errors, []);
+	});
+
+	it("a compaction's Cancel gives the focus back to the field, unless the reader moved it meanwhile", async () => {
+		await opened("");
+		const message = await present("[data-composer] [data-message]");
+		await probe().compaction({ step: "start" }, context);
+		const cancel = await present("[data-transcript-cancel-compaction]");
+		await w!.page.user.click(cancel);
+		await waitFor(() => assert.equal(calls("cancelCompaction").length, 1));
+		await waitFor(() => assert.ok(message.contains(document.activeElement), "the field has the focus"));
+		// The cancel held while the reader moves the focus to another control: it stays there.
+		cancelling = Promise.withResolvers<void>();
+		await w!.page.user.click(cancel);
+		await waitFor(() => assert.equal(calls("cancelCompaction").length, 2));
+		const elsewhere = [...document.querySelectorAll<HTMLElement>("[data-composer] button:not([disabled])")].find(
+			(button) => !message.contains(button),
+		);
+		assert.ok(elsewhere !== undefined, "another control");
+		elsewhere.focus();
+		// Compared with `ok`: a failed `equal` of two DOM nodes has node:assert inspect both, the whole document with them.
+		assert.ok(document.activeElement === elsewhere, "the other control has the focus");
+		cancelling.resolve();
+		// The held cancel settled on the page: a write made after its answer reaches the page on the same link after it,
+		// so once the compaction's end shows, the answer was taken.
+		await probe().compaction({ step: "end" }, context);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector("[data-transcript-marker=compacted]")?.textContent?.includes("Context compacted"),
+				"Context compacted",
+			),
+		);
+		assert.ok(document.activeElement === elsewhere, "the focus stays where the reader moved it");
+		assert.deepEqual(w!.page.errors, []);
+	});
+
+	it("a refused Cancel of a compaction says why above the field, the focus staying on Cancel", async () => {
+		await opened("");
+		await present("[data-composer] [data-message]");
+		await probe().compaction({ step: "start" }, context);
+		const cancel = await present("[data-transcript-cancel-compaction]");
+		cancelRefused = "The compaction is gone.";
+		await w!.page.user.click(cancel);
+		const notice = await present('[data-composer] [data-notice="negative"]');
+		assert.ok(notice.textContent?.includes("The compaction is gone."), `the refusal said: ${notice.textContent}`);
+		assert.ok(document.activeElement === cancel, "the focus stays on Cancel");
+		assert.deepEqual(calls("cancelCompaction"), [{ task: 7 }]);
 		assert.deepEqual(w!.page.errors, []);
 	});
 

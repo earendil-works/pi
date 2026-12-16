@@ -255,8 +255,13 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		}),
 		[attachable, focusText],
 	);
-	// A queued message taken back to edit: the focus to the field, on a touch screen too, as the person asked to edit.
-	useEffect(() => store.onTakenBack(() => actions.current?.focus({ at: "end" })), [store]);
+	// A queued message taken back to edit: the focus to the field's end, on a touch screen too, as the person asked to
+	// edit. The focus given back by a control of the transcript that went (a compaction's Cancel): at the caret, not on
+	// a touch screen.
+	useEffect(
+		() => store.onFocus((why) => (why === "taken-back" ? actions.current?.focus({ at: "end" }) : focusText())),
+		[store, focusText],
+	);
 	const onClose = useCallback(() => {
 		store.dismiss();
 		focusText();

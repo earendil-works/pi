@@ -4147,10 +4147,10 @@ What the session does with it:
   the routed subject.
 - **The worker's objects stay on the worker,** as on main: the sessions plugin's `AgentConversation { session,
   conversation }` (`pi.sessions.agent-conversation`, drawn by the transcript plugin; one conversation: Durable's
-  conversation view, earlier pages, an image's bytes, `submit`, `withdraw`, `returned`, `take`, `abort` and `compact`) and the conversation objects
+  conversation view, earlier pages, an image's bytes, `submit`, `withdraw`, `returned`, `take`, `abort`, `compact` and `cancelCompaction`) and the conversation objects
   check their caller's ticks on A (`read`, `send`, `stop`, `configure`) through `SessionAccess`: `host.serve(AgentConversation,
   factory, { admit: admitBySessionAccess(AgentConversation) })` grants each of its ticks, named like A's (`read` gives
-  `view`, `entries` and `image`; `send` gives `submit`, `withdraw`, `returned` and `take`; `stop` gives `abort`; `configure`
+  `view`, `entries` and `image`; `send` gives `submit`, `withdraw`, `returned` and `take`; `stop` gives `abort` and `cancelCompaction`; `configure`
   gives `compact`), when the caller's answer
   carries it (every tick on A includes Read, above, so every holder reads). Behind it one local object per conversation
   follows Durable's view once (`self.follow(harness, ...)` across the harnesses the worker opens), however many people
@@ -4161,7 +4161,12 @@ What the session does with it:
   it ended, as pi's `/compact` does (refused "Nothing to compact yet" when there was nothing to cut, and with the error
   when its summary failed; one asked by hand at a time per conversation, a second meanwhile refused): the conversation keeps
   working while the summary is made, and Durable places it at once when idle, else at the run's next step (pi's
-  `/compact [instructions]`; the transcript's "Compacting context…" marker shows it from its start). `submit({ parts, whenBusy,
+  `/compact [instructions]`; the transcript's "Compacting context…" marker shows it from its start). `cancelCompaction({ task })`
+  stops a running compaction by its Durable task (as `pi.live` lists it): one no generation waits for (a background one,
+  one asked by hand, whose `compact` then answers) alone, the run going on; a blocking one, which its run waits for and whose
+  abort alone would fail the run, by stopping the conversation as `abort` does (the run "Stopped"); one ended already is
+  left as it ended. An automatic one cancelled may start again at the run's next step, as in pi. The transcript's
+  marker of a running compaction offers it to a holder of Stop, "Compacting context… · Cancel". `submit({ parts, whenBusy,
   requestId })` (`Send`: words and mentions, at most `MENTIONS_MAX` mentions, the said text they make at most `SAID_MAX`
   characters and not blank; `whenBusy` (`WhenBusy`) how it reaches a conversation that works, Durable's: `steer` at its
   next step, `followUp` once its run ended) records its caller as the input's author (a person by id and name, section

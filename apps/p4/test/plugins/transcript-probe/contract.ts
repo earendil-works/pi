@@ -110,10 +110,11 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		 */
 		drawn: method(obj({ from: InputAuthor, note: str(), text: str(), queued: bool() })),
 		/**
-		 * Starts a compaction (its status in `pi.live.compactions`), or ends it: its entry appended and its status gone
-		 * in one commit, as a compaction its generation owns ends.
+		 * Starts a compaction (its status in `pi.live.compactions`, as task `task`, else 7; one started while another
+		 * runs takes its place), or ends it: its entry appended and its status gone in one commit, as a compaction its
+		 * generation owns ends.
 		 */
-		compaction: method(obj({ step: oneOf("start", "end") })),
+		compaction: method(obj({ step: oneOf("start", "end"), task: opt(int({ min: 1 })) })),
 		/** Appends an answer stopped while it was written: `text` so far, its stop reason `aborted`. */
 		stopped: method(obj({ text: str() })),
 		/** Appends an answer that failed (its stop reason `error`) with `error` as its message. */

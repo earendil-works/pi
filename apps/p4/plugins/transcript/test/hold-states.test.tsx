@@ -126,6 +126,8 @@ function feed(admit: Admit<typeof AgentConversation, P4Principal>): StandIn {
 						calls.answer({ contract: AgentConversation.name, params, method: "take", args }, ctx),
 					compact: (args, ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "compact", args }, ctx),
+					cancelCompaction: (args, ctx) =>
+						calls.answer({ contract: AgentConversation.name, params, method: "cancelCompaction", args }, ctx),
 					abort: (ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "abort", args: undefined }, ctx),
 				}),

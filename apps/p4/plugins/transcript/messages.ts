@@ -69,6 +69,9 @@ export const messages = transcriptPlugin.messages({
 		handoff: "Context handed off",
 		reset: "New context",
 		compacting: "Compacting context…",
+		/** A running compaction's marker's one control, and its accessible name. */
+		cancelCompaction: "Cancel",
+		cancelCompactionLabel: "Cancel compaction",
 		stopped: "Stopped",
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",

@@ -48,13 +48,21 @@ export type DraftStore = {
 	 * with no failure, and asks the composer showing the draft for the focus.
 	 */
 	readonly takenBack: (message: Message) => void;
-	/** Calls `focus` when a message is taken back into the draft (`takenBack`); answers how to stop. */
-	readonly onTakenBack: (focus: () => void) => () => void;
+	/**
+	 * Gives the focus back to the composer showing the draft: a control of the transcript went with the focus on it (a
+	 * compaction's Cancel).
+	 */
+	readonly returnFocus: () => void;
+	/** Calls `focus` with why its composer is asked for the focus (`takenBack`, `returnFocus`); answers how to stop. */
+	readonly onFocus: (focus: (why: FocusAsked) => void) => () => void;
 	/** A stop or a withdrawal failed for `reason`. */
 	readonly failed: (reason: string) => void;
 	/** Closes the failure's notice. */
 	readonly dismiss: () => void;
 };
+
+/** Why the composer showing a draft is asked for the focus: a message taken back into it, or the focus given back. */
+export type FocusAsked = "taken-back" | "returned";
 
 /** The draft key of `session`'s `conversation` in `SessionComposer`: where a queued message taken back goes. */
 export function conversationDraft(session: SessionId, conversation: ConversationKey): string {
@@ -131,11 +139,11 @@ type Restored = { readonly send: number; readonly message: Message };
 
 /**
  * A draft's store over its words' slot part `words` and its state's `state`. The draft read is one object while neither
- * changes (what `useSyncExternalStore` compares); the focus requests of a message taken back are the running code's
- * own, no data.
+ * changes (what `useSyncExternalStore` compares); the focus requests (a message taken back, the focus given back) are
+ * the running code's own, no data.
  */
 function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): DraftStore {
-	const focusers = new Set<() => void>();
+	const focusers = new Set<(why: FocusAsked) => void>();
 	let shown: { readonly words: Message; readonly state: DraftState; readonly draft: Draft } | undefined;
 	const read = (): Draft => {
 		const stored = words.read();
@@ -210,9 +218,12 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 		takenBack: (message) => {
 			const { value, restored } = putBack(message, 0);
 			write(value, { restored });
-			for (const focus of focusers) focus();
+			for (const focus of focusers) focus("taken-back");
 		},
-		onTakenBack: (focus) => {
+		returnFocus: () => {
+			for (const focus of focusers) focus("returned");
+		},
+		onFocus: (focus) => {
 			focusers.add(focus);
 			return () => {
 				focusers.delete(focus);

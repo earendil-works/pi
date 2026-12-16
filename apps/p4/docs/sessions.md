@@ -59,7 +59,7 @@ ticks are the per-session rights over the agents, each at the lowest rung that h
 | --- | --- | --- | --- |
 | `read` | all | Viewer | see the transcripts (no member) |
 | `send` | people | Participant | every message: a turn, a steer, a queued follow-up, and taking back one's own queued one; includes Read |
-| `stop` | people | Participant | stop a run; includes Read |
+| `stop` | people | Participant | stop a run, cancel a running compaction (`AgentConversation.cancelCompaction`); includes Read |
 | `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`, `setMain`; on the worker, `AgentConversation.compact`; includes Read |
 | `archive` | all | Participant | `archiveAgent` (archive or restore a subagent); includes Read |
 | `spawn` | agents | Editor | `addAgent`, `setTools` (register a subagent, choose its tools); includes Read |
@@ -249,8 +249,13 @@ Durable's manual compaction, started once the harness is ready and answered once
 "Nothing to compact yet" when there was nothing to cut, and with the error when its summary failed (else the
 transcript's marker would just go); one asked by hand at a time per conversation (a second meanwhile refused "A
 compaction is already running"); the summary placed at once when idle, else at the run's next step;
-`hand-compaction.ts`). One local object per
-conversation follows Durable's view and its `ReturnsDoc` once, however many people read them. Its contract is at version 9: a page's holder
+`hand-compaction.ts`) and `cancelCompaction({ task })` (Stop: a running compaction by its task in `pi.live`'s
+`compactions`, `compaction-cancel.ts`: a background or hand-asked one aborted alone (`abortTask`; the run goes on, a
+waiting `compact` answers as for any aborted one), a blocking one, which its run waits for and which aborted alone would
+fail the run, by stopping the conversation as Stop does (the run "Stopped", a hand-asked compaction with it); one no
+longer listed is left as it ended; an automatic one cancelled may start again at the run's next step, as in pi). One
+local object per conversation follows Durable's view and its `ReturnsDoc` once, however many people read them. Its
+contract is at version 10: a page's holder
 built against an older version gets `contract_mismatch` and reloads.
 
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
@@ -335,7 +340,11 @@ no run holds the step, it says the run isn't there. Live thinking stays on the r
 A run's line and a compaction's marker are each one element from their live start to their committed end (Elanor: else
 the line doesn't roll and the end isn't announced): both are keyed by the row before them (`afterKey`), so the live
 tail's `working` row ("Working…" before the first step, a thought streaming) and `compacting` row ("Compacting
-context…") carry the key their committed row takes. While the agent works, the last committed activity is its run's
+context…", with its task) carry the key their committed row takes. A running compaction's marker has one control for a
+reader with Stop, "· Cancel" (Elanor's `Marker.Action`, named "Cancel compaction"; Max's Marker spec), which calls
+`cancelCompaction` with its row's task: the marker goes with nothing in its place (a blocking one's run shows
+"Stopped"); one that ended meanwhile shows "Context compacted" only when it placed a summary, one that failed or had
+nothing to cut just goes; a failure of the cancel is said above the composer's field, as a Stop's. While the agent works, the last committed activity is its run's
 line (`goingRow`,
 `RunState`): `going`, showing the streaming answer's steps before its text itself, until that answer has words, which
 end the run (`answered`: quiet, its summary); a run ended by an answer of only thinking stays settled. The line rolls

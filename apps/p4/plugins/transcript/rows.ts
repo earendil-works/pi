@@ -171,7 +171,8 @@ export type TailRow =
 	/** The answer being written; `alone`: it stands where the run's line waited, that line's key. */
 	| { readonly kind: "streaming"; readonly key: string; readonly alone: string | undefined }
 	| { readonly kind: "queued"; readonly key: string; readonly item: number }
-	| { readonly kind: "compacting"; readonly key: string }
+	/** A compaction running: its Durable task, which its Cancel names. */
+	| { readonly kind: "compacting"; readonly key: string; readonly task: number }
 	| { readonly kind: "run-failed"; readonly key: string }
 	/** A running script's call of a `standalone` tool (`toolCall`), its script's call `parent`. */
 	| { readonly kind: "live-nested"; readonly key: string; readonly parent: string; readonly toolCall: string };
@@ -663,6 +664,7 @@ export function tailRows(
 		rows.push({
 			kind: "compacting",
 			key: index === 0 ? afterKey("cmp", last.key) : `cmp:task:${compaction.taskId}`,
+			task: compaction.taskId,
 		});
 	}
 	const answer = slices.answer;
@@ -709,9 +711,13 @@ function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonl
 	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text, ANSWER_TAGS).text.trim() !== "";
 }
 
-/** Whether two tail rows draw the same: the same key, a run's line in the same state, an answer in the same place. */
+/**
+ * Whether two tail rows draw the same: the same key, a run's line in the same state, an answer in the same place, a
+ * compaction's marker for the same task (the first one's key follows the row before it, not its task).
+ */
 function sameTail(row: TailRow, other: TailRow): boolean {
 	if (row.key !== other.key) return false;
+	if (row.kind === "compacting") return other.kind === "compacting" && row.task === other.task;
 	if (row.kind === "working") return other.kind === "working" && row.state === other.state;
 	if (row.kind === "streaming") return other.kind === "streaming" && row.alone === other.alone;
 	return true;

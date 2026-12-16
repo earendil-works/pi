@@ -62,6 +62,8 @@ export const catalog = {
 		handoff: "Kontext übergeben",
 		reset: "Neuer Kontext",
 		compacting: "Kontext wird zusammengefasst…",
+		cancelCompaction: "Abbrechen",
+		cancelCompactionLabel: "Zusammenfassen abbrechen",
 		stopped: "Angehalten",
 		answerFailed: "Die Antwort ist fehlgeschlagen",
 		runFailed: "Der Durchlauf endete ohne Antwort",
