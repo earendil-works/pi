@@ -39,6 +39,7 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { PluginTexts } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { QUIET_SOURCES } from "../../../test/owner-plugins-stand-in.ts";
 import { PluginsPage } from "../plugins-page.tsx";
 
 const pi = ids.workspace("pi");
@@ -122,6 +123,7 @@ describe("the owner's Plugins page", () => {
 						details: async () => NO_DETAILS,
 						file: async () => ({ kind: "none" }) as const,
 						topics: async () => ({ topics: [], more: false }),
+						...QUIET_SOURCES,
 					}),
 					{ admit: () => constant(allow({})) },
 				),

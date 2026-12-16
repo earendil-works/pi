@@ -103,8 +103,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip's status is the server's rule over the live marks and failures",
 		file: `${C}/plugins-object.ts`,
-		find: "status: self.derive([marks, failures, policy], ([given, failed, device]) =>\n\t\t\t\t\tpluginsStatus(given, failed, device),\n\t\t\t\t),",
-		replace: 'status: self.derive([marks, failures], () => ({ kind: "none" as const })),',
+		find: "pluginsStatus(given, failed, device, updates),",
+		replace: '({ kind: "none" as const }),',
 		tests: [`${C}/test/plugins-object.test.ts`],
 	},
 	{

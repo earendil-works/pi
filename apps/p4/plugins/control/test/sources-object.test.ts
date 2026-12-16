@@ -1,0 +1,358 @@
+// `pi.control.sources` (`sources-object.ts`, target §21 "Plugin sources") on a server host with the things plugin and a
+// base the test drives (`sources-base.ts`): a lookup's inert preview waits as a ticket an install takes whole (a newer
+// lookup, the expiry and the object's end discard only a ticket still waiting); an install turns on only what its preview
+// offered, through the switch after its rollout (none when it didn't go through); `add` looks up and installs in one call; a removal names who needs its plugins; an update stages exactly what
+// the last check found; Retry follows the source (no stage for a drop); the live reconcile gives an owner's source that
+// needs work one attempt, never an admin's, a failed or a pending one; the update checks ask only sources that follow
+// something, are admitted and run a copy, their results shown while they judged what is listed now; the schedule checks
+// once at a start; `setAutomatic` is refused while pi.json sets it; the chip counts the updates. Each case its own world:
+// every case drives the base's list.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	type ApplyRecord,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type HostFailures,
+	type PluginMarks,
+	type PluginRow,
+	type PluginSourceKey,
+	type PluginsPolicy,
+	until,
+} from "@earendil-works/p4/v1";
+import { type DiscoveryRows, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ids, owner as machineOwner, standInConfig, within } from "@earendil-works/p4/v1/testing";
+import { FollowedValue } from "../../../test/followed.ts";
+import { type World, world } from "../../../test/things/world.ts";
+import { eventually } from "../../../test/until.ts";
+import { ControlPlugins } from "../contract.ts";
+import controlServer from "../server.ts";
+import { SourcesObject } from "../sources-object.ts";
+import { listedSource, SourcesBase, stagedSource } from "./sources-base.ts";
+
+const POLLS = "npm:@acme/polls";
+const KEY = POLLS as PluginSourceKey;
+
+let w: World;
+let base: SourcesBase;
+let discovery: FollowedValue<DiscoveryRows>;
+
+beforeEach(async () => {
+	base = new SourcesBase();
+	discovery = new FollowedValue<DiscoveryRows>({ plugins: [], problems: [] });
+	const runtime = {
+		machine: { user: "ann", hostname: "test" },
+		config: standInConfig(),
+		supervised: false,
+		plugins: {
+			sources: base.sources,
+			change: base.change,
+			discovery: discovery.attach,
+			// What the chip reads besides the sources: nothing changed, failed or restricted.
+			marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }).attach,
+			failures: new FollowedValue<HostFailures[]>([]).attach,
+			policy: new FollowedValue<PluginsPolicy>({ ownFolder: { on: true, origin: null }, change: { kind: "same" } })
+				.attach,
+			lastApply: new FollowedValue<ApplyRecord | null>(null).attach,
+			recordBases: () => {},
+		},
+	};
+	const facet = defineFacet((host) =>
+		// The parts of the base's runtime the things plugin and `pi.control.sources` read.
+		host.serve(ServerRuntime, { compose: () => runtime as unknown as ServerRuntime }),
+	);
+	w = await world(context, [
+		{ name: "pi.server", facet },
+		{ name: "pi.control", facet: controlServer },
+	]);
+});
+
+afterEach(() => w.close(context));
+
+/** A server root's context. */
+type Root = Parameters<Parameters<World["host"]["root"]>[0]>[0];
+
+/** The sources object as server code holds it. */
+function held(ctx: Root) {
+	return ctx.get(SourcesObject, {});
+}
+
+/** Runs `work` with the sources object, as server code. */
+function withSources<T>(work: (sources: Awaited<ReturnType<typeof held>>, ctx: Root) => Promise<T>): Promise<T> {
+	return w.host.root(async (ctx) => work(await held(ctx), ctx), context);
+}
+
+/** A chosen plugin row of folder `plugin` under link `link`, its manifest naming `name` requiring `requires`. */
+function pluginRow(link: string, name: string, requires: readonly string[] = []): PluginRow {
+	return {
+		plugin: ids.pluginPath(link),
+		root: "/sources",
+		rootRequired: false,
+		dir: `/copies/${link}`,
+		facets: ["server"],
+		origin: "installed",
+		manifest: {
+			name: ids.plugin(name),
+			version: "1.0.0",
+			title: name,
+			description: `The ${name} plugin.`,
+			icon: null,
+			requires: requires.map((each) => ids.plugin(each)),
+			default: "on",
+		},
+		warnings: [],
+		docs: { readme: false, changelog: false },
+		verdict: { kind: "chosen" },
+		switch: { kind: "free", on: true, from: "default" },
+	};
+}
+
+describe("a lookup and its install", () => {
+	it("a lookup answers the inert preview and its ticket; the install takes the ticket and adds the staged copy", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls", ["acme.base"], ["acme.base"]);
+		base.stagings.set(POLLS, staged);
+		await withSources(async (sources, ctx) => {
+			const preview = await sources.lookUp({ source: POLLS }, ctx);
+			assert.equal(preview.kind, "ready");
+			if (preview.kind !== "ready") return;
+			assert.deepEqual(preview.plugins, [
+				{
+					name: "acme.polls",
+					title: "acme.polls",
+					description: "The acme.polls plugin.",
+					version: "1.2.0",
+					requires: [{ name: "acme.base", state: "missing" }],
+				},
+			]);
+			const answer = await sources.install({ ticket: preview.ticket, turnOn: [] }, ctx);
+			assert.equal(answer.kind, "installed");
+			assert.deepEqual(base.asked.submits, [[{ kind: "add", staged, turnOn: [] }]]);
+			const again = await sources.install({ ticket: preview.ticket, turnOn: [] }, ctx);
+			assert.equal(again.kind, "refused", "a ticket is taken once");
+			assert.deepEqual(base.asked.discards, [], "an install keeps its copy");
+		});
+	});
+
+	it("a newer lookup of the same source discards the waiting ticket's copy", async () => {
+		const first = stagedSource(POLLS, "1.2.0", "acme.polls");
+		base.stagings.set(POLLS, first);
+		await withSources(async (sources, ctx) => {
+			const older = await sources.lookUp({ source: POLLS }, ctx);
+			base.stagings.set(POLLS, stagedSource(POLLS, "1.3.0", "acme.polls"));
+			await sources.lookUp({ source: POLLS }, ctx);
+			await eventually(
+				() => base.asked.discards,
+				(discards) => discards.includes(first),
+			);
+			assert.ok(older.kind === "ready");
+			assert.equal((await sources.install({ ticket: older.ticket, turnOn: [] }, ctx)).kind, "refused");
+		});
+	});
+
+	it("a source listed already is answered listed, a text that is no source refused; nothing staged", async () => {
+		base.list([listedSource(POLLS)]);
+		await withSources(async (sources, ctx) => {
+			assert.deepEqual(await sources.lookUp({ source: POLLS }, ctx), { kind: "listed", source: KEY });
+			assert.equal((await sources.lookUp({ source: "polls" }, ctx)).kind, "refused");
+			assert.deepEqual(base.asked.stages, []);
+		});
+	});
+
+	it("an install turning on a plugin its preview didn't offer is refused, its copy discarded", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls", ["acme.base"], ["acme.base"]);
+		base.stagings.set(POLLS, staged);
+		await withSources(async (sources, ctx) => {
+			const preview = await sources.lookUp({ source: POLLS }, ctx);
+			assert.ok(preview.kind === "ready");
+			const answer = await sources.install({ ticket: preview.ticket, turnOn: [ids.plugin("acme.other")] }, ctx);
+			assert.equal(answer.kind, "refused");
+			assert.deepEqual(base.asked.discards, [staged]);
+			assert.deepEqual(base.asked.submits, []);
+		});
+	});
+
+	it("an install turning on what its preview offered asks the switch after its rollout, its answer carried", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls", ["acme.base"], ["acme.base"]);
+		base.stagings.set(POLLS, staged);
+		await withSources(async (sources, ctx) => {
+			const preview = await sources.lookUp({ source: POLLS }, ctx);
+			assert.ok(preview.kind === "ready");
+			const turnOn = [ids.plugin("acme.base")];
+			const answer = await sources.install({ ticket: preview.ticket, turnOn }, ctx);
+			assert.deepEqual(base.asked.submits, [[{ kind: "add", staged, turnOn }]]);
+			assert.deepEqual(base.asked.changes, [{ kind: "switch", request: { plugins: ["acme.base"], on: true } }]);
+			assert.deepEqual(answer.kind === "installed" ? answer.switched : answer, {
+				kind: "delivered",
+				switched: [{ plugin: "acme.base", on: true }],
+				sources: [],
+				record: null,
+			});
+		});
+	});
+
+	it("an install that didn't go through asks no switch", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls", ["acme.base"], ["acme.base"]);
+		base.stagings.set(POLLS, staged);
+		base.answer = (changes) => ({
+			changes: changes.map(() => ({ source: KEY, label: POLLS, outcome: { kind: "refused", why: "a clash" } })),
+			rollout: { kind: "none" },
+			restartNeeded: false,
+		});
+		await withSources(async (sources, ctx) => {
+			const preview = await sources.lookUp({ source: POLLS }, ctx);
+			assert.ok(preview.kind === "ready");
+			const answer = await sources.install({ ticket: preview.ticket, turnOn: [ids.plugin("acme.base")] }, ctx);
+			assert.deepEqual(answer, { kind: "refused", why: "a clash" });
+			assert.deepEqual(base.asked.changes, []);
+		});
+	});
+
+	it("add looks up and installs in one call", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls");
+		base.stagings.set(POLLS, staged);
+		await withSources(async (sources, ctx) => {
+			const answer = await sources.add({ source: POLLS, turnOn: [] }, ctx);
+			assert.deepEqual(answer.kind === "installed" ? answer.plugins : answer, ["acme.polls"]);
+			assert.deepEqual(base.asked.submits, [[{ kind: "add", staged, turnOn: [] }]]);
+		});
+	});
+
+	it("the object's end discards a waiting ticket's copy", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls");
+		base.stagings.set(POLLS, staged);
+		await withSources((sources, ctx) => sources.lookUp({ source: POLLS }, ctx));
+		await w.close(context);
+		assert.deepEqual(base.asked.discards, [staged]);
+	});
+});
+
+describe("removal, update and retry", () => {
+	it("a removal submits the listed revision and names the plugins needing its own", async () => {
+		const polls = listedSource(POLLS, { revision: 4 });
+		base.list([polls]);
+		discovery.set({
+			plugins: [pluginRow(polls.repository, "acme.polls"), pluginRow("mine", "ana.mine", ["acme.polls"])],
+			problems: [],
+		});
+		await withSources(async (sources, ctx) => {
+			const answer = await sources.removeSource({ source: KEY }, ctx);
+			assert.deepEqual(base.asked.submits, [[{ kind: "remove", source: KEY, revision: 4 }]]);
+			assert.deepEqual(answer.neededBy, [{ plugin: "ana.mine", requires: "acme.polls" }]);
+		});
+	});
+
+	it("an update stages exactly what the last check found and submits it", async () => {
+		const to = { kind: "npm", name: "@acme/polls", version: "1.3.0" } as const;
+		base.list([listedSource(POLLS)]);
+		base.checks.set(POLLS, { kind: "available", to, blocked: null });
+		const staged = stagedSource(POLLS, "1.3.0", "acme.polls");
+		base.stagings.set(POLLS, staged);
+		await withSources(async (sources, ctx) => {
+			await sources.checkUpdates({}, ctx);
+			await sources.update({ source: KEY }, ctx);
+			assert.deepEqual(base.asked.stages, [{ request: POLLS, target: to }]);
+			assert.deepEqual(base.asked.submits, [[{ kind: "update", staged }]]);
+		});
+	});
+
+	it("Retry follows the source: a stage for a changed one, none for a dropped one", async () => {
+		const staged = stagedSource(POLLS, "1.3.0", "acme.polls");
+		base.stagings.set(POLLS, staged);
+		const tools = "npm:@acme/tools" as PluginSourceKey;
+		// Failed: the live reconcile leaves them to Retry.
+		const failed = { kind: "failed", why: "offline", at: ids.epochMs(1), inputs: {} } as never;
+		base.list([
+			listedSource(POLLS, { case: "changed", revision: 2, state: failed }),
+			listedSource(tools, { case: "dropped", revision: 3, state: failed }),
+		]);
+		await withSources(async (sources, ctx) => {
+			await sources.retrySource({ source: KEY }, ctx);
+			await sources.retrySource({ source: tools }, ctx);
+			assert.deepEqual(base.asked.submits, [
+				[{ kind: "follow", source: KEY, staged, revision: 2 }],
+				[{ kind: "follow", source: tools, staged: undefined, revision: 3 }],
+			]);
+		});
+	});
+});
+
+describe("the live reconcile", () => {
+	it("an owner's source that needs work gets one stage and one follow; an admin's, a failed and a pending one none", async () => {
+		const staged = stagedSource(POLLS, "1.2.0", "acme.polls");
+		base.stagings.set(POLLS, staged);
+		const failed = { kind: "failed", why: "offline", at: ids.epochMs(1), inputs: {} } as never;
+		await withSources(async () => {
+			base.list([
+				listedSource(POLLS, { layer: "file", case: "changed", revision: 0 }),
+				listedSource("npm:@acme/admin", { layer: "admin", case: "changed" }),
+				listedSource("npm:@acme/failed", { layer: "file", case: "changed", state: failed }),
+				listedSource("npm:@acme/pending", { case: "changed", pending: { kind: "install", why: "restart" } }),
+			]);
+			await eventually(
+				() => base.asked.submits,
+				(submits) => submits.length === 1,
+			);
+		});
+		assert.deepEqual(base.asked.stages, [{ request: POLLS, target: undefined }]);
+		assert.deepEqual(base.asked.submits, [[{ kind: "follow", source: KEY, staged, revision: 0 }]]);
+	});
+});
+
+describe("the update checks", () => {
+	it("ask only sources that follow something, are admitted and run a copy; a result shows while it judged the list", async () => {
+		const to = { kind: "npm", name: "@acme/polls", version: "1.3.0" } as const;
+		base.checks.set(POLLS, { kind: "available", to, blocked: null });
+		const polls = listedSource(POLLS);
+		base.list([
+			polls,
+			listedSource("npm:@acme/pinned", { pinned: true }),
+			listedSource("npm:@acme/refused", { admitted: false }),
+			listedSource("npm:@acme/none", { running: null }),
+			listedSource("dir:/home/ana/mine", { running: { kind: "dir", path: "/home/ana/mine" } }),
+		]);
+		await withSources(async (sources, ctx) => {
+			const rows = await sources.checkUpdates({}, ctx);
+			assert.deepEqual(base.asked.checks, [KEY]);
+			assert.deepEqual(rows.find((row) => row.source === KEY)?.update?.result, {
+				kind: "available",
+				to,
+				blocked: null,
+			});
+			// Updated meanwhile: the result judged another running copy.
+			base.list([{ ...polls, running: to, revision: 2 }]);
+			await until(sources.available, (count) => count === 0, within("the stale result hidden", ctx));
+		});
+	});
+
+	it("run once at a start of the server: a store that never ran is due at once", async () => {
+		base.list([listedSource(POLLS)]);
+		await eventually(
+			() => base.asked.checks,
+			(checks) => checks.includes(KEY),
+		);
+	});
+
+	it("their own runs can't be switched while pi.json sets them", async () => {
+		base.list([], { value: false, setIn: "/home/ana/.config/pi/server/default/pi.json" });
+		await withSources(async (sources, ctx) => {
+			await assert.rejects(sources.setAutomatic({ on: true }, ctx), /pi\.json sets the update checks/);
+		});
+	});
+
+	it("the chip counts the sources with an update available", async () => {
+		const to = { kind: "npm", name: "@acme/polls", version: "1.3.0" } as const;
+		base.checks.set(POLLS, { kind: "available", to, blocked: null });
+		base.list([listedSource(POLLS)]);
+		const owner = await machineOwner(w, context);
+		await w.host.root(
+			async (ctx) => {
+				const plugins = await ctx.get(ControlPlugins, {});
+				await until(plugins.status, (status) => status.kind === "updates", within("the chip's updates", ctx));
+				assert.deepEqual(plugins.status.value, { kind: "updates", count: 1 });
+			},
+			context,
+			{ principal: owner },
+		);
+	});
+});

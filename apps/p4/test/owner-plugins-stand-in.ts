@@ -2,7 +2,7 @@
 // failures listed, nothing marked, no apply, no supervisor; its calls answered by the case (`calls.answer`). The
 // chrome's frame holds it for an owner, so a page signed in as one never waits on it unbound.
 
-import { allow, constant } from "@earendil-works/p4/v1";
+import { allow, constant, NO_TIME } from "@earendil-works/p4/v1";
 import {
 	ControlPlugins,
 	FailingOrder,
@@ -10,6 +10,7 @@ import {
 	PluginEntryOrder,
 	type PluginsStatus,
 	ProblemOrder,
+	type SourcesChanged,
 } from "@earendil-works/p4/v1/control";
 import { type StandIn, type StandInValue, standInRows, standInValue } from "@earendil-works/p4/v1/testing/page";
 
@@ -21,6 +22,34 @@ const NO_DETAILS: PluginDetails = {
 	neededBy: [],
 	docs: { readme: false, changelog: false },
 	folder: "",
+};
+
+/** No source to answer: what a quiet stand-in's source methods say. */
+const NO_SOURCES = "stand-in: no plugin sources here";
+
+/**
+ * The plugin sources' members of a quiet `ControlPlugins` stand-in: no source listed, the update checks never run,
+ * every source method refusing.
+ */
+export const QUIET_SOURCES = {
+	sources: constant({ rows: [], moreAfter: false }),
+	updates: constant({ lastRunAt: NO_TIME, automatic: true, setIn: null, running: false }),
+	lookUp: async () => ({ kind: "refused", why: NO_SOURCES }) as const,
+	install: async () => ({ kind: "refused", why: NO_SOURCES }) as const,
+	removeSource: async () => NOTHING_CHANGED,
+	update: async () => NOTHING_CHANGED,
+	retrySource: async () => NOTHING_CHANGED,
+	checkUpdates: async () => [],
+	setAutomatic: async () => ({}),
+};
+
+/** A source method's answer when nothing changed. */
+const NOTHING_CHANGED: SourcesChanged = {
+	kind: "changed",
+	sources: [],
+	neededBy: [],
+	rollout: { kind: "none" },
+	restartNeeded: false,
 };
 
 /** The owner's plugins served quiet, saying `status` (by default nothing changed). */
@@ -57,6 +86,7 @@ export function ownerPluginsStandIn(
 						details: async () => NO_DETAILS,
 						file: async () => ({ kind: "none" }) as const,
 						topics: async () => ({ topics: [], more: false }),
+						...QUIET_SOURCES,
 					}),
 					{ admit: () => constant(allow({})) },
 				);

@@ -43,6 +43,7 @@ import {
 import { controlPlugin } from "./plugin.ts";
 import { entryRows, failingRows, pluginsStatus, switchedOff } from "./plugin-states.ts";
 import { restartSupervised } from "./restart.ts";
+import { SourcesObject } from "./sources-object.ts";
 
 /** What a restart on a server no supervisor runs says. */
 const NO_SUPERVISOR = "control: no supervisor would start the server again";
@@ -91,6 +92,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 			const runtime = self.registry(ServerRuntime);
 			const view = () => runtime.value.plugins;
 			const lists = self.get(PluginLists, {});
+			const sources = self.get(SourcesObject, {});
 			const marks = self.follow((observer, ctx) => view().marks(observer, ctx));
 			const failures = self.follow((observer, ctx) => view().failures(observer, ctx));
 			const policy = self.follow((observer, ctx) => view().policy(observer, ctx));
@@ -98,8 +100,8 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 			const plugins = self.list("plugins", lists.plugins, { first: PLUGIN_ROWS_WINDOW });
 			return {
 				// A derive's equal value sends nothing: a worker starting or stopping changes the chip only when it says so.
-				status: self.derive([marks, failures, policy], ([given, failed, device]) =>
-					pluginsStatus(given, failed, device),
+				status: self.derive([marks, failures, policy, sources.available], ([given, failed, device, updates]) =>
+					pluginsStatus(given, failed, device, updates),
 				),
 				plugins: plugins.value,
 				problems: self.list("problems", lists.problems).value,
@@ -121,6 +123,16 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 					return readPluginFile(location, file, ctx);
 				},
 				topics: async ({ after, ...key }, ctx) => topicsOf(locationOf(view().rows(), key), after, ctx),
+				// Whole: the owner's sources are few.
+				sources: self.list("sources", sources.rows).value,
+				updates: sources.updates,
+				lookUp: (args, ctx) => sources.lookUp(args, ctx),
+				install: (args, ctx) => sources.install(args, ctx),
+				removeSource: (args, ctx) => sources.removeSource(args, ctx),
+				update: (args, ctx) => sources.update(args, ctx),
+				retrySource: (args, ctx) => sources.retrySource(args, ctx),
+				checkUpdates: (args, ctx) => sources.checkUpdates(args, ctx),
+				setAutomatic: (args, ctx) => sources.setAutomatic(args, ctx),
 			};
 		},
 		{ admit: admitOwner },

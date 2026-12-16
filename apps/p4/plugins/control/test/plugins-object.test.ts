@@ -41,6 +41,7 @@ import { type World, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { ControlPlugins, TOPICS_PAGE } from "../contract.ts";
 import controlServer from "../server.ts";
+import { SourcesBase } from "./sources-base.ts";
 
 /** A clean record numbered `seq`. */
 const recordOf = (seq: number): ApplyRecord => ({
@@ -119,6 +120,8 @@ function base(supervised = false, check: StartCheck = { kind: "ready" }) {
 			return check;
 		},
 		plugins: {
+			// No plugin source listed: the sources object's own test drives them.
+			sources: new SourcesBase().sources,
 			marks: values.marks.attach,
 			discovery: values.discovery.attach,
 			failures: values.failures.attach,
@@ -214,10 +217,11 @@ describe("pi.control.plugins", () => {
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(ControlPlugins, {});
-				// The lists' values only while a list is watched.
+				// The lists' values only while a list is watched; the discovery once, for the plugin sources' rows (each
+				// source's plugins: their object is live from the start).
 				assert.deepEqual(observers(), {
 					marks: 1,
-					discovery: 0,
+					discovery: 1,
 					failures: 1,
 					applied: 0,
 					owed: 0,
@@ -278,8 +282,11 @@ describe("pi.control.plugins", () => {
 			context,
 			{ principal: owner },
 		);
-		// The object ends with its last holder: no value is followed any more.
-		await eventually(observers, (counts) => Object.values(counts).every((n) => n === 0));
+		// The object ends with its last holder: no value is followed any more but the discovery, which the plugin
+		// sources' object (live from the start, for its routines) follows for its rows.
+		await eventually(observers, (counts) =>
+			Object.entries(counts).every(([name, n]) => n === (name === "discovery" ? 1 : 0)),
+		);
 	});
 
 	it("windows the plugin folders: more grows the window, and a later holder gets the grown one", async () => {

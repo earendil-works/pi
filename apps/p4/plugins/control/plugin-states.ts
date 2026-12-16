@@ -177,20 +177,23 @@ function compare(a: string, b: string): number {
 }
 
 /**
- * What the chip says over the marks, each running host's failures and the device policy now (see the file's head): a
- * problem in the device policy over plugins before a restart, and a change of it needs one.
+ * What the chip says over the marks, each running host's failures, the device policy and how many plugin sources have
+ * an update now (see the file's head): a problem in the device policy over plugins before a restart, and a change of it
+ * needs one.
  */
 export function pluginsStatus(
 	marks: PluginMarks,
 	failures: readonly HostFailures[],
 	policy: PluginsPolicy,
+	updates: number,
 ): PluginsStatus {
 	const failed = failingPlugins(failures).size;
 	if (failed > 0) return { kind: "failed", count: failed };
 	if (policy.change.kind === "invalid") return STATUS_POLICY;
 	if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;
 	const changed = new Set([...marks.dirty, ...marks.install]).size;
-	return changed > 0 ? { kind: "changed", count: changed } : STATUS_NONE;
+	if (changed > 0) return { kind: "changed", count: changed };
+	return updates > 0 ? { kind: "updates", count: updates } : STATUS_NONE;
 }
 
 // One object per status without data.

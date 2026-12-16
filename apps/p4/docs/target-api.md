@@ -8240,11 +8240,22 @@ each change checked again, also its plugins with the plugins found now by the se
 wouldn't be chosen is refused), the passing ones committed in one transaction and their links flipped; only a changed
 link is rolled out), `discard` and `check` (an update check: reads only).
 
+The control plugin's `pi.control.sources` (`plugins/control/sources-object.ts`, live from the start) is the owner's
+way to them: its rows (each source with its plugins, its step under way and its last update check, shown only while it
+judged what is listed now), a lookup's inert preview held as a ticket for an hour (a newer lookup of the source or the
+expiry discards only a ticket still waiting; an install takes its ticket whole before its first wait; its `turnOn`,
+within the preview's `offered`, is a switch asked after its rollout, whose answer it carries as `switched`), `add`
+(lookup and install in one call), removal (naming the plugins needing its own), update (exactly what the last check found),
+Retry (a `follow`), the update checks (sources that follow something, are admitted and run a copy, four at a time;
+stored with what they judged in `pi.control.sources-store`) and their schedule (once at a start of the server, then a
+day after the last run, and by hand; off by the app's switch or `plugins.updateChecks` in the Pi's `pi.json`). Two
+lanes: fetches one at a time, submissions in their own, so a submission never waits behind a fetch. The live
+reconcile gives an owner's source that needs work one attempt per set of inputs; the device policy's sources are the
+start's. `ControlPlugins` (version 7) carries its rows, the schedule and its methods; the chip counts the updates.
+
 (ERNDL-1737, planned) The admin's sources installed at the start before discovery and the required plugins' part of a
-change's candidate check; update checks' schedule (at the start, daily and by hand); the control plugin's
-`pi.control.sources`, the Plugins page's source parts and the chip's `updates`, `p4 plugin
-install|remove|update|retry|check-updates|sources`, and the agents'
-`pi__control__plugins__{sources,install,remove,update,retry,check_updates}`.
+change's candidate check; the Plugins page's source parts, `p4 plugin install|remove|update|retry|check-updates|sources`,
+and the agents' `pi__control__plugins__{sources,install,remove,update,retry,check_updates}`.
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name
@@ -8306,9 +8317,9 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
 - **The Plugins chip** shows the owner, as a status, the first that applies: "Apply failed" (plugins failing now, how
   many, by the control plugin's rule), "Device policy has a problem" (the next start would refuse the device policy's
   file), "Restart needed" (base files changed, or the device policy over plugins), "n plugins changed" (changed or
-  needing install), "n plugin updates" (plugin sources with an update: [ERNDL-1737 Install plugins from npm, git or a
-  local folder](https://linear.app/earendil/issue/ERNDL-1737), planned), else nothing. It sits in a link to the Plugins app
-  (`/?app=pi.chrome.plugins`, `homePath([], PluginsApp)`; a history step; the link takes the status's name); on a phone compact (its icon and "1 change" or
+  needing install), "n plugin updates" (plugin sources with an update their last check found), else nothing. It sits
+  in a link to the Plugins app (`/?app=pi.chrome.plugins`, `homePath([], PluginsApp)`; a history step; the link takes
+  the status's name); on a phone compact (its icon and "1 change" or
   "Restart", the full words its accessible name). A person who isn't an owner never holds `pi.control.plugins`.
 - **The connection** is a chip in its colour (connecting, offline) with its word, also its accessible name as the
   Plugins chip's is, shown only while not connected, at both widths.

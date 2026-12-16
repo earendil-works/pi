@@ -10,6 +10,8 @@ import { applyAnswer, configAnswer, type SwitchHints, switchAnswer } from "./ans
 import { controlPlugin } from "./plugin.ts";
 import { pluginList } from "./plugin-list.ts";
 import { servePluginsObject } from "./plugins-object.ts";
+import { SourcesObject, serveSourcesObject } from "./sources-object.ts";
+import { serveSourcesStore } from "./sources-store.ts";
 
 /**
  * What `p4 plugin on|off` says to send instead of `request` (the command naming more plugins, or `--only`), and to
@@ -81,5 +83,12 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, { name: "plugin-list", run: (ctx) => pluginList(runtime.value, ctx) });
 	});
 	servePluginsObject(host);
+	serveSourcesStore(host);
+	serveSourcesObject(host);
+	// The plugin sources' routines (the live reconcile, the update checks' schedule) run from the start, not once
+	// something asks for the sources: the reference keeps their object live.
+	contribute(host, controlPlugin.id("sources-run"), (self) => {
+		self.get(SourcesObject, {});
+	});
 	serveAgentPlugins(host);
 });

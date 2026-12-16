@@ -20,6 +20,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { menuClosed, menuRows, openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
+import { QUIET_SOURCES } from "../../../test/owner-plugins-stand-in.ts";
 import { PLUGINS_PAGE } from "../plugins-chip.tsx";
 
 const pi = ids.workspace("pi");
@@ -74,6 +75,7 @@ function served(status: PluginsStatus, supervised: boolean, policy: PluginsPolic
 					details: async () => NO_DETAILS,
 					file: async () => ({ kind: "none" }) as const,
 					topics: async () => ({ topics: [], more: false }),
+					...QUIET_SOURCES,
 				}),
 				{ admit: () => constant(allow({})) },
 			);
