@@ -3,7 +3,9 @@
 // and its plugin's code gone; a refusal answered with its words, saying what to send instead (the plugins needing it,
 // or `--only`), nothing written; `others: "leave"` switching a needed plugin alone; a command's arguments that are no
 // switch refused at the socket's boundary; the list with each plugin's switch, state, requirements and what of them is
-// off, and its lines. One server for the file: each case switches plugins of its own.
+// off, and its lines; a plugin turned off whose registry another plugin contributes to is not reported for it (the
+// server's reporter filters what concerns the plugins excluded on purpose). One server for the file: each case switches
+// plugins of its own.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -25,6 +27,7 @@ before(async () => {
 	await plugin("notes", "acme.notes", ["acme.files"]);
 	await plugin("folders", "acme.folders");
 	await plugin("search", "acme.search", ["acme.folders"]);
+	await board();
 	await server.apply(context);
 });
 
@@ -53,6 +56,23 @@ describe("the owner's switch", () => {
 			kind: "refused",
 			refusals: [{ kind: "unknown", name: "acme.gone", why: "no plugin has it" }],
 		});
+	});
+});
+
+describe("the server's reports", () => {
+	it("says nothing of a plugin turned off whose registry another plugin contributes to", async () => {
+		const plugins = await (await server.client(await owner(server, context), context)).get(
+			ControlPlugins,
+			{},
+			context,
+		);
+		const answer = await plugins.switch({ plugins: ["acme.board"], on: false }, context);
+		assert.equal(answer.kind, "delivered", JSON.stringify(answer));
+		assert.deepEqual(
+			server.errors.filter((error) => error.kind === "host" && error.error.kind === "registry_undeclared"),
+			[],
+			"no report about the excluded plugin's registry",
+		);
 	});
 });
 
@@ -132,6 +152,44 @@ import { ServerCommands } from "@earendil-works/p4/v1/server";
 export default defineFacet((host) => {
 	contribute(host, plugin("${name}").id("ping"), (self) => {
 		self.contribute(ServerCommands, { name: "${folder}-ping", run: async () => "pong" });
+	});
+});
+`,
+	);
+}
+
+/**
+ * Writes the plugin `acme.board` (folder `board`), serving its registry `acme.board.cards`, and `acme.pins` (folder
+ * `pins`), contributing to it: with the board off, the pins' contribution has no provider.
+ */
+async function board(): Promise<void> {
+	const registry = `plugin("acme.board").registry<string, readonly string[]>("cards", { version: 1 })`;
+	await mkdir(join(server.userRoot, "board"), { recursive: true });
+	await writeFile(
+		join(server.userRoot, "board", "plugin.json"),
+		JSON.stringify({ name: "acme.board", version: "1.0.0", title: "Board", description: "A board." }),
+	);
+	await writeFile(
+		join(server.userRoot, "board", "server.ts"),
+		`import { defineFacet, plugin } from "@earendil-works/p4/v1";
+
+export default defineFacet((host) => {
+	host.serve(${registry}, { compose: (table) => table.map(({ value }) => value) });
+});
+`,
+	);
+	await mkdir(join(server.userRoot, "pins"), { recursive: true });
+	await writeFile(
+		join(server.userRoot, "pins", "plugin.json"),
+		JSON.stringify({ name: "acme.pins", version: "1.0.0", title: "Pins", description: "Pins." }),
+	);
+	await writeFile(
+		join(server.userRoot, "pins", "server.ts"),
+		`import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("acme.pins").id("card"), (self) => {
+		self.contribute(${registry}, "a pin");
 	});
 });
 `,

@@ -99,6 +99,7 @@ import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { type ConfigCandidates, ConfigFiles, type ConfigFileToken } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
 import { CurrentWorkers } from "./current-workers.ts";
+import { aboutExcluded, excludedNames } from "./excluded-names.ts";
 import {
 	checkPluginRoots,
 	type FailedStart,
@@ -269,6 +270,9 @@ export const IDLE_MS = 5 * 60_000;
 /** This module: the start script of a server in a test's process (`ServerOptions.bases`'s `bootstrap`). */
 export const SERVER_MODULE = import.meta.filename;
 
+/** No plugin excluded: before the plugins exist. */
+const NO_NAMES: ReadonlySet<PluginName> = new Set();
+
 /** Starts the server: resolves once its plugins are loaded and it listens; a failure closes what it opened. */
 export async function startServer(options: ServerOptions, context: Context): Promise<RunningServer> {
 	const { reader } = options.config;
@@ -369,6 +373,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const unheard = Promise.withResolvers<never>();
 		unheard.promise.catch(() => {});
 		let starting = true;
+		// The plugins excluded on purpose, read at each report from the installed discovery (once the plugins exist): what
+		// other plugins contribute to their registries or wait for of their types is expected, never reported.
+		let excluded = (): ReadonlySet<PluginName> => NO_NAMES;
 		const host = createHost<P4Principal>({
 			address: Server(),
 			principal: SERVER,
@@ -380,6 +387,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					unheard.reject(listenFailed(listen, error.failure.error.cause));
 					return;
 				}
+				if (aboutExcluded(error, excluded())) return;
 				options.onError({ kind: "host", error });
 				if (error.kind === "storage_failed") options.onStop({ kind: "failed", error: error.error });
 			},
@@ -472,6 +480,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			hook,
 		);
 		closers.push(() => plugins.close());
+		excluded = () => new Set(excludedNames(plugins.rows().all));
 		// The server's own work after the start (the page's build, the bases' scans): it ends at the close.
 		const own = withCancel(withoutAbortSignal(context));
 		closers.push(() => own.cancel(new Error("p4: the server closed")));

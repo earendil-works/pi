@@ -11,11 +11,11 @@ import {
 	deny,
 	type FacetHost,
 	type P4Principal,
-	type PluginName,
 	type PluginRow,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { excludedNames } from "../excluded-names.ts";
 import { manifestFields, OffPlugins, PluginInfo, type PluginInfoRow } from "./plugin-info.ts";
 
 /** Serves `PluginInfo` and `OffPlugins` on `host`. */
@@ -35,7 +35,7 @@ export function servePluginInfo(host: FacetHost<P4Principal>): void {
 		(_params, _principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
 			const discovery = self.follow((observer, ctx) => runtime.value.plugins.discovery(observer, ctx));
-			return { names: self.derive([discovery], ([rows]) => offNames(rows.plugins)) };
+			return { names: self.derive([discovery], ([rows]) => excludedNames(rows.plugins)) };
 		},
 		{ admit: admitPerson },
 	);
@@ -45,16 +45,6 @@ export function servePluginInfo(host: FacetHost<P4Principal>): void {
 function infoOf(row: PluginRow | undefined): PluginInfoRow | null {
 	if (row === undefined || row.manifest === null) return null;
 	return { ...manifestFields(row.manifest), origin: row.origin };
-}
-
-/** The names of the chosen plugins whose switch is off, sorted. */
-function offNames(rows: readonly PluginRow[]): PluginName[] {
-	const off: PluginName[] = [];
-	for (const row of rows) {
-		const on = row.switch === null || row.switch.kind === "required" || row.switch.on;
-		if (row.verdict.kind === "chosen" && !on && row.manifest !== null) off.push(row.manifest.name);
-	}
-	return off.sort();
 }
 
 const NOT_A_PERSON: Admission<never> = deny("things: what a person sees of the plugins");

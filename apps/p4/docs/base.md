@@ -316,6 +316,11 @@ so the rows (`ObservedPlugins`) are the judgement of the discovery Chord install
 turned off (a shadowed shared copy, a refused duplicate) is excluded too, so an off name never runs through a second
 copy; any other refused or shadowed folder gets no choice and loads as its root says until the manifest's rules
 exclude refusals ([ERNDL-1838 Plugin manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2).
+What other plugins contribute to an excluded plugin's registries, and wait for of its types, is expected: the server's
+host reporter drops `registry_undeclared` and `unbound_long` about a name of a plugin excluded on purpose
+(`aboutExcluded`, `src/excluded-names.ts`), the names read at each report from the installed discovery's rows
+(`excludedNames`, the rule `OffPlugins` tells the pages too). A name a plugin serves outside its own prefix stays
+reported.
 
 **Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless
 request, keys, labels, symlink names; `placeSource`: a folder source placed at its real path, the one its key,

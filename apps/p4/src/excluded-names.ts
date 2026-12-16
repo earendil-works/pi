@@ -3,7 +3,8 @@
 // a mistake. Chord carries no names of absent plugins, so p4 filters its own reporters (the server's, each worker's,
 // the page's) by the names of the plugins the installed discovery excluded.
 
-import type { HostError, PluginName } from "@earendil-works/p4/v1";
+import type { HostError, PluginName, PluginRow } from "@earendil-works/p4/v1";
+import { selected } from "./plugin-switches.ts";
 
 /**
  * Whether `error` is about a name of a plugin in `excluded`: a registry no plugin serves (`registry_undeclared`) or a
@@ -20,6 +21,19 @@ export function aboutExcluded(error: HostError, excluded: ReadonlySet<PluginName
 		default:
 			return false;
 	}
+}
+
+/**
+ * The names of the chosen plugins of `rows` (the installed discovery's) whose switch excludes them (off, denied),
+ * sorted: what the hosts' reporters filter by and what `OffPlugins` tells the pages. A refused folder or a shadowed
+ * copy is no plugin turned off.
+ */
+export function excludedNames(rows: readonly PluginRow[]): PluginName[] {
+	const off: PluginName[] = [];
+	for (const row of rows)
+		if (row.verdict.kind === "chosen" && row.manifest !== null && row.switch !== null && !selected(row.switch))
+			off.push(row.manifest.name);
+	return off.sort();
 }
 
 /** The plugin a name of a registry or type belongs to: its part before the last dot. */

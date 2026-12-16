@@ -8177,10 +8177,11 @@ planned). Any plugin that isn't required can be turned off and on again, without
   named plugin's state comes with the surfaces); the rule and a switch's check (`selectionOf`, `proposalFor`,
   `ALWAYS_ON` in `src/plugin-switches.ts`; the shapes in `/v1`) in discovery's hook (`src/selection-hook.ts`) over the
   stored switches, the Pi's `pi.json` as the start read it (an edit of the file applies at the next start, not live
-  yet) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`), not yet in the
-  reporters; `ControlPlugins.switch` (version 6), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]`
+  yet) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`) in the server's
+  reporter (the names from the installed discovery's rows, `excludedNames`, at each report); `ControlPlugins.switch` (version 6), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]`
   (the control plugin's commands `plugin-switch` and `plugin-list`); the agents' `pi__control__plugins__list` and
-  `pi__control__plugins__switch` (section 6). Not yet: the page's switch, a live `pi.json`.
+  `pi__control__plugins__switch` (section 6). Not yet: the page's switch, a live `pi.json`, the quiet hosts' filter in
+  the workers' and the page's reporters.
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).

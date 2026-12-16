@@ -3168,6 +3168,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/control/test/switches.test.ts"],
 		fails: "refused at the socket's boundary",
 	},
+	{
+		rule: "ERNDL-1666: the server reports nothing about a plugin excluded on purpose",
+		file: "src/server.ts",
+		find: "if (aboutExcluded(error, excluded())) return;",
+		replace: "if (aboutExcluded(error, NO_NAMES)) return;",
+		tests: ["plugins/control/test/switches.test.ts"],
+		fails: "no report about the excluded plugin's registry",
+	},
 ];
 
 await mutate(MUTATIONS);
