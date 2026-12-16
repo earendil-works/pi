@@ -42,7 +42,7 @@ export type SelectionRoot = {
 	readonly origin: PluginOrigin | "per_plugin";
 	readonly required: boolean;
 	readonly layer: OwnerLayer | undefined;
-	readonly installed?: true;
+	readonly installed: boolean;
 };
 
 /** A plugin's root as its judgement reads it: where the plugin comes from, whether its root is required, its layer. */
@@ -154,11 +154,11 @@ export class PluginSelection {
 						...configured,
 						origin: configured.origin === "per_plugin" ? this.#originOf(plugin) : configured.origin,
 					};
-		let read = root.installed === true ? this.#installedReads.get(plugin) : undefined;
+		let read = root.installed ? this.#installedReads.get(plugin) : undefined;
 		if (read === undefined) {
 			const location = await pluginLocation(plugin);
 			read = { location, files: await this.#read(location, root, context) };
-			if (root.installed === true) this.#installedReads.set(plugin, read);
+			if (root.installed) this.#installedReads.set(plugin, read);
 		}
 		locations.set(plugin, read.location);
 		return { plugin, root, ...read.files, lastClaim: this.#claims.get(folderKey(plugin.root, plugin.dir)) };
@@ -238,11 +238,12 @@ const MISSING = { kind: "missing" } as const;
 /** A maker past its bound: one value. */
 const MAKER_TOO_LARGE = { kind: "too_large" } as const;
 
-/** A root p4 didn't configure: someone's own, not required, no layer. */
-const UNKNOWN_ROOT: CandidateRoot = {
+/** A root p4 didn't configure: someone's own, not required, no layer, not installed. */
+const UNKNOWN_ROOT: CandidateRoot & Pick<SelectionRoot, "installed"> = {
 	origin: "yours",
 	required: false,
 	layer: undefined,
+	installed: false,
 };
 
 /** A folder as one key: its root's and its own real path (the claims', the applied record's names). */

@@ -452,7 +452,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				required,
 				origin,
 				layer,
-				...(installed === undefined ? {} : { installed }),
+				installed: installed === true,
 			})),
 			(plugin) => rootSet.originOf(plugin),
 			options.version,

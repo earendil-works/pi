@@ -19,7 +19,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import type { OwedState } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { entryRows, entryState, failingPlugins, pluginState, pluginsStatus, toApplyOf } from "../plugin-states.ts";
+import { entryRows, entryState, failingPlugins, pluginsStatus, toApplyOf } from "../plugin-states.ts";
 
 /** Nothing owed. */
 const NO_DEBT: OwedState = { plugins: {}, repositories: [] };
@@ -55,34 +55,29 @@ describe("which plugins fail now", () => {
 });
 
 describe("a plugin's state", () => {
-	const failing = new Set([ids.pluginPath("a")]);
+	/** Chosen folder `plugin`'s state with `given` marks and `a` failing on the server. */
+	const stateOf = (plugin: string, given: PluginMarks) =>
+		entryState(folder(plugin, "/own", { kind: "chosen" }), {
+			marks: given,
+			failures: [{ host: { kind: "server" }, failed: [failed("a")] }],
+			applied: { kinds: {} },
+			owed: NO_DEBT,
+			projection: [],
+		});
 
 	it("needs install first, also when it fails and is dirty", () => {
-		assert.deepEqual(
-			pluginState(
-				ids.pluginPath("a"),
-				marks({ install: [ids.pluginPath("a")], dirty: [ids.pluginPath("a")] }),
-				failing,
-			),
-			{ kind: "needs_install" },
-		);
+		const both = marks({ install: [ids.pluginPath("a")], dirty: [ids.pluginPath("a")] });
+		assert.deepEqual(stateOf("a", both), { kind: "needs_install" });
 	});
 
 	it("is failed, changed since when it is also dirty (a failed build Chord keeps dirty)", () => {
-		assert.deepEqual(pluginState(ids.pluginPath("a"), marks({ dirty: [ids.pluginPath("a")] }), failing), {
-			kind: "failed",
-			changedSince: true,
-		});
-		assert.deepEqual(pluginState(ids.pluginPath("a"), marks({}), failing), { kind: "failed", changedSince: false });
+		assert.deepEqual(stateOf("a", marks({ dirty: [ids.pluginPath("a")] })), { kind: "failed", changedSince: true });
+		assert.deepEqual(stateOf("a", marks({})), { kind: "failed", changedSince: false });
 	});
 
 	it("is changed when dirty and not failing, else loaded", () => {
-		assert.deepEqual(pluginState(ids.pluginPath("b"), marks({ dirty: [ids.pluginPath("b")] }), failing), {
-			kind: "changed",
-		});
-		assert.deepEqual(pluginState(ids.pluginPath("b"), marks({ dirty: [ids.pluginPath("a")] }), failing), {
-			kind: "loaded",
-		});
+		assert.deepEqual(stateOf("b", marks({ dirty: [ids.pluginPath("b")] })), { kind: "changed" });
+		assert.deepEqual(stateOf("b", marks({ dirty: [ids.pluginPath("a")] })), { kind: "loaded" });
 	});
 });
 

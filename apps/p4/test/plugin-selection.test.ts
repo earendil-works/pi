@@ -289,7 +289,9 @@ describe("PluginSelection", () => {
 
 	it("keeps an unreadable folder's claim across bad saves while it is found, not for another folder or root", async () => {
 		const root = join(scratch, "claims");
-		const roots: SelectionRoot[] = [{ path: root, origin: "yours", required: false, layer: undefined }];
+		const roots: SelectionRoot[] = [
+			{ path: root, origin: "yours", required: false, layer: undefined, installed: false },
+		];
 		const selection = new PluginSelection(roots, NO_SOURCES_ROOT, "9.9.9");
 		const z = await folder(root, "z", polls);
 		const first = await selection.judge(discovery(z), context);
@@ -317,8 +319,8 @@ describe("PluginSelection", () => {
 		const own = join(scratch, "stack-own");
 		const shared = join(scratch, "stack-shared");
 		const roots: SelectionRoot[] = [
-			{ path: own, origin: "yours", required: false, layer: "own" },
-			{ path: shared, origin: "yours", required: false, layer: "shared" },
+			{ path: own, origin: "yours", required: false, layer: "own", installed: false },
+			{ path: shared, origin: "yours", required: false, layer: "shared", installed: false },
 		];
 		const selection = new PluginSelection(roots, NO_SOURCES_ROOT, "9.9.9");
 		const winner = await folder(own, "polls", polls.replace("acme.polls", "acme.votes"));
@@ -355,7 +357,9 @@ describe("PluginSelection", () => {
 
 	it("keeps the claims of the judgement adopted, never of one whose discovery wasn't installed", async () => {
 		const root = join(scratch, "adopted");
-		const roots: SelectionRoot[] = [{ path: root, origin: "yours", required: false, layer: undefined }];
+		const roots: SelectionRoot[] = [
+			{ path: root, origin: "yours", required: false, layer: undefined, installed: false },
+		];
 		const selection = new PluginSelection(roots, NO_SOURCES_ROOT, "9.9.9");
 		const z = await folder(root, "z", polls);
 		selection.adopt(await selection.judge(discovery(z), context));
@@ -380,7 +384,9 @@ describe("PluginSelection", () => {
 
 	it("reads a few folders at a time, one file each: a root of many plugins never holds a descriptor per plugin", async () => {
 		const root = join(scratch, "many");
-		const roots: SelectionRoot[] = [{ path: root, origin: "yours", required: false, layer: undefined }];
+		const roots: SelectionRoot[] = [
+			{ path: root, origin: "yours", required: false, layer: undefined, installed: false },
+		];
 		const plugins: Plugin[] = [];
 		for (let at = 0; at < 40; at++)
 			plugins.push(await folder(root, `p${at}`, polls.replace("acme.polls", `acme.p${at}`)));
@@ -453,8 +459,8 @@ describe("PluginSelection", () => {
 		const notes = JSON.stringify({ name: "pi.notes", title: "Notes", description: "x" });
 		const selection = new PluginSelection(
 			[
-				{ path: linked, origin: "earendil", required: true, layer: undefined },
-				{ path: later, origin: "yours", required: false, layer: "own" },
+				{ path: linked, origin: "earendil", required: true, layer: undefined, installed: false },
+				{ path: later, origin: "yours", required: false, layer: "own", installed: false },
 			],
 			NO_SOURCES_ROOT,
 			"9.9.9",
@@ -480,7 +486,7 @@ describe("PluginSelection", () => {
 			["dir-mine-bbbbbbbbbbbbb", "yours" as const],
 		]);
 		const selection = new PluginSelection(
-			[{ path: sources, origin: "per_plugin", required: false, layer: undefined }],
+			[{ path: sources, origin: "per_plugin", required: false, layer: undefined, installed: false }],
 			(plugin) => origins.get(plugin.name) ?? assert.fail(`no link ${plugin.name}`),
 			"9.9.9",
 		);

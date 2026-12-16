@@ -44,7 +44,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a topic the plugin doesn't list is refused",
 		file: `${C}/plugins-object.ts`,
-		find: 'if (file.kind === "topic" && !(await pluginTopicNames(location)).includes(file.topic))',
+		find: 'if (file.kind === "topic" && !(await pluginTopicNames(location, ctx)).includes(file.topic))',
 		replace: "if (false)",
 		tests: [`${C}/test/plugins-object.test.ts`],
 		fails: "a topic outside the listing: invalid",

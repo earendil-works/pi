@@ -139,7 +139,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				file: async ({ file, ...key }, ctx) => {
 					const location = locationOf(view().rows(), key);
 					// A topic is one the plugin lists, checked before anything is read.
-					if (file.kind === "topic" && !(await pluginTopicNames(location)).includes(file.topic))
+					if (file.kind === "topic" && !(await pluginTopicNames(location, ctx)).includes(file.topic))
 						throw invalid("args", NO_TOPIC);
 					return readPluginFile(location, file, ctx);
 				},
@@ -207,7 +207,7 @@ async function topicsOf(
 	after: string | null,
 	ctx: Context,
 ): Promise<{ readonly topics: TopicRow[]; readonly more: boolean }> {
-	const names = await pluginTopicNames(location);
+	const names = await pluginTopicNames(location, ctx);
 	const from = after === null ? 0 : names.findIndex((topic) => topic > after);
 	const page = from === -1 ? [] : names.slice(from, from + TOPICS_PAGE);
 	const topics: TopicRow[] = [];

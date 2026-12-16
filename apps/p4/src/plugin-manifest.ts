@@ -4,7 +4,7 @@
 
 import { MANIFEST_BOUNDS, type PluginManifest, type PluginName, type PluginOrigin } from "@earendil-works/p4/v1";
 import { arr, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-schema";
-import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
+import { kebabPart, pluginNameProblem } from "./api/v1/shared/plugin.ts";
 
 /** A manifest's text as read: its manifest with warnings, or why it is refused and the name it says, if any. */
 export type ManifestRead =
@@ -364,6 +364,7 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"search",
 	"settings_ethernet",
 	"settings",
+	"settings_ethernet",
 	"shapes",
 	"smart_toy",
 	"steps",
@@ -380,7 +381,7 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 ]);
 
 /** A plugin name as `pluginNameProblem` takes one: dot-separated kebab-case parts, not `pi`, nothing under `mcp`. */
-const NAME_PATTERN = "^(?!pi$)(?!mcp(\\.|$))[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$";
+const NAME_PATTERN = `^(?!pi$)(?!mcp(\\.|$))${kebabPart()}(\\.${kebabPart()})*$`;
 
 /** A required text of at most `max` characters with something besides white space in it. */
 function textField(max: number, description: string): Schema<string> {

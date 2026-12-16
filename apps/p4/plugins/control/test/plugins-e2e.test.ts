@@ -41,7 +41,7 @@ import { AGENTS_PROBE, letIn, manifestOf, onlyBuiltIns, PROBE, pageHtml } from "
 import { eventually } from "../../../test/until.ts";
 import { warmWorkers } from "../../../test/worker-cache.ts";
 import { ControlPlugins } from "../contract.ts";
-import { failingPlugins, pluginState } from "../plugin-states.ts";
+import { failingPlugins } from "../plugin-states.ts";
 
 /**
  * Builds of the full checkout took 3-7 s alone and over 120 s under gate load. Only the clean apply still needs
@@ -158,6 +158,10 @@ async function saveAndApply(
 /** The plugins failing now, as the chip and the tab read them. */
 const failingNow = (view: Reference<typeof ControlPlugins>) => failingPlugins(failuresOf(view));
 
+/** The state of Chord name `plugin`'s row as the owner's page lists it now. */
+const rowState = (view: Reference<typeof ControlPlugins>, plugin: string) =>
+	view.plugins.value.rows.find((row) => row.plugin === plugin)?.state;
+
 /** Whether `host` is session `session`'s worker. */
 const isSession = (host: RunningHost, session: string) => host.kind === "session" && host.session === session;
 
@@ -234,10 +238,12 @@ describe("pi.control.plugins end to end", () => {
 				({ dirty }) => dirty.includes(ids.pluginPath("broken")),
 				within("still dirty", context),
 			);
-			assert.deepEqual(pluginState(ids.pluginPath("broken"), view.marks.value, failingNow(view)), {
-				kind: "failed",
-				changedSince: true,
-			});
+			await until(
+				view.plugins,
+				() => rowState(view, "broken")?.kind === "failed",
+				within("its row failed", context),
+			);
+			assert.deepEqual(rowState(view, "broken"), { kind: "failed", changedSince: true });
 
 			// The command `p4 apply` runs: the same path, its answer the record with its lines.
 			const command = (await t.host.registry(ServerCommands, context)).value.get("apply")!;
@@ -261,9 +267,11 @@ describe("pi.control.plugins end to end", () => {
 				within("broken clean", context),
 			);
 			assert.equal(failingNow(view).has(ids.pluginPath("broken")), false);
-			assert.deepEqual(pluginState(ids.pluginPath("broken"), view.marks.value, failingNow(view)), {
-				kind: "loaded",
-			});
+			await until(
+				view.plugins,
+				() => rowState(view, "broken")?.kind === "loaded",
+				within("its row loaded", context),
+			);
 		},
 	);
 

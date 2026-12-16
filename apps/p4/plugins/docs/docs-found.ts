@@ -189,7 +189,7 @@ export async function readDoc(
 	work: boolean,
 	context: Context,
 ): Promise<DocText> {
-	const found = await resolve(plugins.rows, doc);
+	const found = await resolve(plugins.rows, doc, context);
 	if (section === undefined && !found.whole)
 		throw invalid(
 			"args",
@@ -221,18 +221,18 @@ export async function outlineDoc(
 	{ doc, page }: { readonly doc: DocId; readonly page?: number },
 	context: Context,
 ): Promise<DocOutline> {
-	const found = await resolve(plugins.rows, doc);
+	const found = await resolve(plugins.rows, doc, context);
 	const text = await wholeText(found, context);
 	const title = found.named?.title ?? headOf(text, doc).title;
 	return { ...outlineOf(doc, title, treeOf(text), found.whole, page ?? 1), doc };
 }
 
 /** The doc `doc` names now, or the refusal naming a near id (one `.` for `:` or back) when there is one. */
-async function resolve(rows: PluginRows, doc: DocId): Promise<Found> {
-	const found = await lookUp(rows, doc);
+async function resolve(rows: PluginRows, doc: DocId, context: Context): Promise<Found> {
+	const found = await lookUp(rows, doc, context);
 	if (found !== undefined) return found;
 	let near: string | undefined;
-	for (const id of nearIds(doc)) if ((await lookUp(rows, id)) !== undefined) near ??= id;
+	for (const id of nearIds(doc)) if ((await lookUp(rows, id, context)) !== undefined) near ??= id;
 	throw invalid(
 		"args",
 		`docs: no doc "${doc}"${near === undefined ? "" : ` (did you mean "${near}"?)`}: ${DOCS_LIST} lists the docs`,
@@ -243,7 +243,7 @@ async function resolve(rows: PluginRows, doc: DocId): Promise<Found> {
  * The doc `doc` names: a shipped one by its topic; a chosen plugin's README by its name, or one of its topics when its
  * `docs/` lists that exact name now (so an unlisted spelling never opens, also on a case-insensitive disk).
  */
-async function lookUp(rows: PluginRows, doc: string): Promise<Found | undefined> {
+async function lookUp(rows: PluginRows, doc: string, context: Context): Promise<Found | undefined> {
 	if (doc.startsWith(BASE_PREFIX)) {
 		const shipped = SHIPPED_DOCS.find(({ topic }) => `${BASE_PREFIX}${topic}` === doc);
 		return shipped === undefined ? undefined : shippedDoc(shipped.topic, shipped.whole);
@@ -256,7 +256,7 @@ async function lookUp(rows: PluginRows, doc: string): Promise<Found | undefined>
 	if (row === undefined || row.manifest === null || location === undefined) return undefined;
 	if (colon === -1) return readmeDoc(row.manifest, location);
 	const topic = doc.slice(colon + 1);
-	const listed = (await pluginTopicNames(location)).includes(topic);
+	const listed = (await pluginTopicNames(location, context)).includes(topic);
 	return listed ? topicDoc(row.manifest, location, topic) : undefined;
 }
 

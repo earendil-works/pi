@@ -111,7 +111,7 @@ export async function readOwnFile(location: PluginLocation, file: PluginFile, co
 
 /** The topics of the plugin's `docs/`, by name, each with its `statPluginFile` outcome; a bad entry never fails it. */
 export async function listPluginTopics(location: PluginLocation, context: Context): Promise<readonly TopicEntry[]> {
-	const listed = await topicsIn(location);
+	const listed = await topicsIn(location, context);
 	const entries: TopicEntry[] = [];
 	for (const topic of listed.topics) {
 		context.abortSignal?.throwIfAborted();
@@ -124,17 +124,20 @@ export async function listPluginTopics(location: PluginLocation, context: Contex
  * The names of the plugin's `docs/` topics, sorted, without opening any: what a caller showing them a page at a time
  * stats only for its page (`statPluginFile` with `{ kind: "topic", topic }`).
  */
-export async function pluginTopicNames(location: PluginLocation): Promise<readonly string[]> {
-	return (await topicsIn(location)).topics;
+export async function pluginTopicNames(location: PluginLocation, context: Context): Promise<readonly string[]> {
+	return (await topicsIn(location, context)).topics;
 }
 
 /** The plugin's `docs/` (its checked real path) and its topics' names, sorted; none when it has no such folder. */
 async function topicsIn(
 	location: PluginLocation,
+	context: Context,
 ): Promise<{ readonly docs: string; readonly topics: readonly string[] }> {
 	if (location.layout === "file") return NO_TOPICS;
 	const docs = await containedPath(location.dir, join(location.dir, "docs"));
 	if (docs.kind !== "path") return NO_TOPICS;
+	// Checked between the folder's resolve and its listing, as between a file's reads.
+	context.abortSignal?.throwIfAborted();
 	let names: string[];
 	try {
 		// `docs/` that is no directory fails here (`ENOTDIR`): no topics.

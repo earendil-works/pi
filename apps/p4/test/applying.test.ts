@@ -220,7 +220,7 @@ function baseRecords(dir: string, page: BaseRecordsOptions["page"]) {
 /** The observed component over `dir`'s `plugins` root, its folders judged as someone's own by the selection's hook. */
 function observedWeb(dir: string): ObservedPlugins {
 	const selection = new PluginSelection(
-		[{ path: join(dir, "plugins"), origin: "yours", required: false, layer: undefined }],
+		[{ path: join(dir, "plugins"), origin: "yours", required: false, layer: undefined, installed: false }],
 		NO_SOURCES_ROOT,
 		"9.9.9",
 	);

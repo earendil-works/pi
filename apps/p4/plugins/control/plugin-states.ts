@@ -182,14 +182,9 @@ export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<P
 }
 
 /**
- * Plugin `plugin`'s state, the first that applies: needs install (`marks.install`); failed (`failing`, from
- * `failingPlugins`), `changedSince` when it is also dirty; changed (`marks.dirty`); loaded.
+ * Plugin `plugin`'s state, the first that applies: needs install (`install`); failed (`failing`, from `failingPlugins`),
+ * `changedSince` when it is also dirty; changed (`dirty`); loaded.
  */
-export function pluginState(plugin: PluginPath, marks: PluginMarks, failing: ReadonlySet<PluginPath>): PluginState {
-	return stateIn(plugin, new Set(marks.install), new Set(marks.dirty), failing);
-}
-
-/** `pluginState` over the marks as sets. */
 function stateIn(
 	plugin: PluginPath,
 	install: ReadonlySet<string>,

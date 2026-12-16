@@ -359,7 +359,15 @@ function viewIdOf(name: string, id: string): string {
  */
 function kebab(part: string): boolean {
 	// A function, not a constant: the things layer calls `plugin()` while this module is still loading.
-	return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(part);
+	return new RegExp(`^${kebabPart()}$`).test(part);
+}
+
+/**
+ * One kebab-case part of a name, as a regular expression's source (no anchors): `kebab`'s rule, and the manifest
+ * schema's name pattern built from it. Not exported from `/v1`.
+ */
+export function kebabPart(): string {
+	return "[a-z][a-z0-9]*(-[a-z0-9]+)*";
 }
 
 /**

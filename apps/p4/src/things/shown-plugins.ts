@@ -318,6 +318,7 @@ const ICONS: Readonly<Record<string, ComponentType>> = {
 	search: SearchIcon,
 	settings_ethernet: SettingsEthernetIcon,
 	settings: SettingsIcon,
+	settings_ethernet: SettingsEthernetIcon,
 	shapes: ShapesIcon,
 	smart_toy: SmartToyIcon,
 	steps: StepsIcon,
