@@ -73,6 +73,9 @@ function Chrome() {
 	const route = useRoute();
 	const components = useRegistry(Components);
 	const main = useRef<HTMLElement>(null);
+	// The entry scroll's leave (`useEntryScroll`), run as the main area's element goes: before the views in it are taken
+	// apart, a portal's too.
+	const leaving = useRef<(() => void) | undefined>(undefined);
 	// What an app deciding on the chrome said last: none until it says (hidden), forgotten when it goes. While the
 	// first address loads, nothing is known of what draws it: no chrome yet either, so an app keeping a reader in never
 	// shows it for a moment (a later address keeps the page drawn before it, chrome and all, until it is decided).
@@ -95,6 +98,7 @@ function Chrome() {
 			main.current = element;
 			const unmark = mainScope.ref(element);
 			return () => {
+				leaving.current?.();
 				if (main.current === element) main.current = null;
 				unmark?.();
 			};
@@ -137,7 +141,11 @@ function Chrome() {
 					</CommandScopeProvider>
 				</Layout.Main>
 				{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
-				<EntryScroll main={main} shows={next.kind === "loading" ? "loading" : whole ? "page" : "main"} />
+				<EntryScroll
+					main={main}
+					shows={next.kind === "loading" ? "loading" : whole ? "page" : "main"}
+					leaving={leaving}
+				/>
 			</Layout.Root>
 			<ModalRouteHost main={main} />
 		</ShownPage.Provider>
@@ -148,8 +156,16 @@ function Chrome() {
  * The main area's position and focus per history entry (`useEntryScroll`), apart from the frame: a step between
  * entries renders it alone. After the main area in the tree, so its effects find the main area there.
  */
-function EntryScroll({ main, shows }: { readonly main: RefObject<HTMLElement | null>; readonly shows: MainShows }) {
-	useEntryScroll(main, shows);
+function EntryScroll({
+	main,
+	shows,
+	leaving,
+}: {
+	readonly main: RefObject<HTMLElement | null>;
+	readonly shows: MainShows;
+	readonly leaving: RefObject<(() => void) | undefined>;
+}) {
+	useEntryScroll(main, shows, leaving);
 	return null;
 }
 

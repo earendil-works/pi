@@ -918,9 +918,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1186 the main area's position: taken when the chrome unmounts",
-		file: `${C}/entry-scroll.ts`,
-		find: "\t\treturn () => {\n\t\t\tleave();\n",
-		replace: "\t\treturn () => {\n",
+		file: `${C}/frame.tsx`,
+		find: "\t\t\t\tleaving.current?.();\n",
+		replace: "",
 		tests: [`${C}/test/entry-scroll-apply.test.ts`],
 		fails: "the main area where the replaced frame left it",
 	},
