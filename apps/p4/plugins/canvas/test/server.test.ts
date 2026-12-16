@@ -25,13 +25,16 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const CANVAS = "pi.canvas";
 
 /** What Read grants: the tick and the members it gives. */
-const READ = ["here", "items", "motion", "point", "read", "send"];
+const READ = ["here", "items", "motion", "point", "read", "readSnapshot", "send", "snapshots"];
 
 /** What Draw grants besides Read: the tick and the members it gives. */
 const DRAW = ["add", "draw", "erase", "reorder", "restyle", "retext", "sketch", "transform"];
 
 /** What Wipe grants besides Read: the tick and the member it gives. */
 const WIPE = ["clear", "wipe"];
+
+/** What Snapshot grants besides Read: the tick and the members it gives. */
+const SNAPSHOT = ["removeSnapshot", "snapshot", "takeSnapshot"];
 
 let n: KindServer<typeof BoardKind>;
 
@@ -127,12 +130,12 @@ describe("who gets what on a board", () => {
 		assert.deepEqual(await n.granted(ben, n.pi, board), [...READ, ...DRAW].sort());
 	});
 
-	it("gives an Editor of Pi Draw, and clearing only to an Admin", async () => {
+	it("gives an Editor of Pi Draw, and clearing and keeping snapshots only to an Admin", async () => {
 		const [ann, cy] = [await n.person("Ann"), await n.person("Cy")];
 		const board = await n.thingIn(n.pi);
 		assert.deepEqual(await n.granted(ann, n.pi, board), [...READ, ...DRAW].sort());
 		await n.role(n.pi, board, { kind: "person", person: cy.person }, "admin");
-		assert.deepEqual(await n.granted(cy, n.pi, board), [...READ, ...DRAW, ...WIPE].sort());
+		assert.deepEqual(await n.granted(cy, n.pi, board), [...READ, ...DRAW, ...WIPE, ...SNAPSHOT].sort());
 	});
 
 	it("gives the session's agents Read and Draw on a board in their session, and never Wipe", async () => {
@@ -142,7 +145,11 @@ describe("who gets what on a board", () => {
 		const agents = { kind: "worker", session } as const;
 		assert.deepEqual(await n.granted(agents, s1, board), [...READ, ...DRAW].sort());
 		await n.role(s1, board, { kind: "agent", session }, "admin");
-		assert.deepEqual(await n.granted(agents, s1, board), [...READ, ...DRAW].sort(), "an Admin agent clears nothing");
+		assert.deepEqual(
+			await n.granted(agents, s1, board),
+			[...READ, ...DRAW, ...SNAPSHOT].sort(),
+			"an Admin agent keeps snapshots and clears nothing",
+		);
 	});
 
 	it("lets in no one without a role where the board is: an outsider is refused", async () => {
@@ -209,6 +216,41 @@ describe("a board's items", () => {
 			await ref.add!({ items: [rect("a"), rect("b")] }, ctx);
 			await ref.clear!(ctx);
 			await until(ref.items!, ({ rows }) => rows.length === 0, within("cleared", ctx));
+		});
+	});
+});
+
+describe("a board's snapshots", () => {
+	it("are taken by an Admin, listed live for every reader and read whole, unchanged by what the board does since", async () => {
+		const [cy, leo] = [await n.person("Cy"), await n.person("Leo")];
+		const board = await n.thingIn(n.pi);
+		await n.role(n.pi, board, { kind: "person", person: cy.person }, "admin");
+		await n.role(n.pi, board, { kind: "person", person: leo.person }, "viewer");
+		await n.holding(cy, n.pi, board, async (mine, ctx) => {
+			await mine.add!({ items: [rect("a"), rect("b")] }, ctx);
+			await n.holding(leo, n.pi, board, async (theirs, lctx) => {
+				const snapshot = await mine.takeSnapshot!({ name: "Before the review" }, ctx);
+				const { rows } = await until(
+					theirs.snapshots!,
+					({ rows }) => rows.length === 1,
+					within("Leo sees it", lctx),
+				);
+				assert.deepEqual(
+					[rows[0]?.snapshot, rows[0]?.name, rows[0]?.by, rows[0]?.items],
+					[snapshot, "Before the review", { kind: "person", person: cy.person }, 2],
+				);
+				await mine.erase!({ items: [item("a")] }, ctx);
+				const read = await theirs.readSnapshot!({ snapshot }, lctx);
+				assert.deepEqual(
+					read.items.map(({ id }) => id),
+					["a", "b"],
+					"the board as it was",
+				);
+				assert.equal(theirs.takeSnapshot, undefined, "a Viewer keeps none");
+				await mine.removeSnapshot!({ snapshot }, ctx);
+				await until(theirs.snapshots!, ({ rows }) => rows.length === 0, within("removed", lctx));
+				await refused(theirs.readSnapshot!({ snapshot }, lctx), "invalid", "noSnapshot");
+			});
 		});
 	});
 });

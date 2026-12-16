@@ -1,6 +1,6 @@
 // The canvas plugin on the server: the board kind, over the store (`store.ts`), who has each board open (`here.ts`),
 // what moves on it (`motion.ts`) and the send (`sends.ts`). The things layer makes, links, admits and deletes boards. A
-// new board starts empty; its items go when the thing goes (`deleted`).
+// new board starts empty; its items and snapshots go when the thing goes (`deleted`).
 
 import {
 	callerKeyOf,
@@ -35,6 +35,7 @@ export default defineFacet((host) => {
 			return {
 				items: () => self.list("items", [[store.items.ofBoard, board]]).value,
 				here: () => hereOf(self, hub, thing, workspace),
+				snapshots: () => self.list("snapshots", [[store.snapshots.ofBoard, board]]).value,
 				motion: () => live.motion,
 				// Who moves is the caller, never what the call says.
 				point: ({ x, y }, ctx) => live.send({ kind: "cursor", who: caller, x, y }, ctx),
@@ -46,11 +47,14 @@ export default defineFacet((host) => {
 				reorder: ({ items, to }, ctx) => store.reorder({ ...board, items, to }, ctx),
 				erase: ({ items }, ctx) => store.erase({ ...board, items }, ctx),
 				clear: (ctx) => store.clear(board, ctx),
+				readSnapshot: ({ snapshot }, ctx) => store.readSnapshot({ ...board, snapshot }, ctx),
+				takeSnapshot: ({ name }, ctx) => store.takeSnapshot({ ...board, name, by: caller }, ctx),
+				removeSnapshot: ({ snapshot }, ctx) => store.removeSnapshot({ ...board, snapshot }, ctx),
 				send: (args, ctx) =>
 					sent({ host: runtime.value.host, workspace, board: thing, store, given, place }, args, ctx),
 			};
 		},
-		/** Its items go with it. The things layer may run this again; `drop` is safe to repeat. */
+		/** Its items and snapshots go with it. The things layer may run this again; `drop` is safe to repeat. */
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(CanvasStore, {})).drop({ board: thing }, ctx);
 		},

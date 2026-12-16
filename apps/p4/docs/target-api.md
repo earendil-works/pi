@@ -190,7 +190,7 @@ The contracts' names (each described in its section):
 |---|---|---|---|---|
 | auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
-| canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `Unit`, `Viewer` |  |  |  |
+| canvas | `Arrowheads`, `BoardId`, `BoardKind`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `Rect`, `Rotation`, `Selection`, `SendArgs`, `Sketch`, `Snapshot`, `SNAPSHOT_NAME_MAX`, `SnapshotId`, `SnapshotName`, `SnapshotRead`, `SNAPSHOTS_MAX`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `Unit`, `Viewer` |  |  |  |
 | chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginRowKey`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
@@ -5670,9 +5670,10 @@ never stored.
 
 | Tick (`atLeast`) | Gives |
 |---|---|
-| Read (Viewer) | `items`, `here`, `motion`, `point`, `send` |
+| Read (Viewer) | `items`, `here`, `motion`, `point`, `send`, `snapshots`, `readSnapshot` |
 | Draw (Participant) | Read, `add`, `transform`, `restyle`, `retext`, `reorder`, `erase`, `sketch` |
 | Wipe (people, Admin's) | Read, `clear` |
+| Snapshot (Admin's) | Read, `takeSnapshot`, `removeSnapshot` |
 
 - **Items** (`CanvasStore`, keyed by the board): each `{ id, z, author, x, y, w, h, rotation, style, body }`, a box in
   board units (x right, y down, no edge) rotated in radians about its centre; `style` a palette name (drawn per theme,
@@ -5685,6 +5686,11 @@ never stored.
   `add`, `transform` (a box), `restyle` (only the look's fields given), `retext` (a text's words), `reorder` (to the
   front or the back, in the order given), `erase` (anyone's: a shared sketch), `clear`; an item erased meanwhile is
   skipped, never a failure of the rest. Two people working on one board never undo each other.
+- **Snapshots:** copies of the board kept at a moment people want to remember, read only, never restored onto it.
+  `takeSnapshot({ name })` copies the items as they are into one row (their ids, by `z`), `removeSnapshot` drops one;
+  `snapshots` lists them whole, the oldest first, without their items (50 a board at most: one more is refused until
+  one is removed, none dropped behind the keepers' back); `readSnapshot` reads one whole. A clear keeps them; they go
+  with the board.
 - **Who has it open** (`here`): one `BoardViewer { workspace, board, tab }` per open view (a page's mount, an agent's
   tool), admitted for a person or a session's agents with Read; its holds, through `host.references`, are the rows, so
   a closed tab or a dropped link leaves at once, with no timer. A view is listed from its first `look({ viewport, cursor

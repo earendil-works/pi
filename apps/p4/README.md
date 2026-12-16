@@ -145,7 +145,7 @@ first apply; a release records none, its code changes by an upgrade).
   `markdown-documents` (Markdown documents the agents and people write, every version kept, and a
   person's comments on one sent to the session's agent); `canvas` (shared boards people and agents sketch on together:
   items with a box, a rotation and a style, who has a board open through Chord's presence, cursors and what is being
-  drawn as events, a person's selection sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
+  drawn as events, snapshots its admins keep, a person's selection sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
   `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
   session's uploads folder; on a new-session screen held until the first send, then uploaded into the session it

@@ -62,6 +62,15 @@ export const NOTE_MAX = 4_000;
 /** How far from the origin a board's coordinates go, either way: a board has no edge people meet. */
 const REACH = 1_000_000;
 
+/**
+ * The most snapshots a board keeps: a snapshot past it is refused until one is removed (no oldest dropped behind the
+ * keeper's back). Small, so the board's list of them is read whole.
+ */
+export const SNAPSHOTS_MAX = 50;
+
+/** The longest name a snapshot takes, in characters. */
+export const SNAPSHOT_NAME_MAX = 200;
+
 /** A coordinate on the board, in board units: x grows to the right, y down. */
 export const Coordinate = num({ min: -REACH, max: REACH });
 
@@ -209,6 +218,31 @@ export const Motion = union([
 /** What everyone holding the board sees move (see `Motion`). */
 export type Motion = Static<typeof Motion>;
 
+/** A snapshot's own id: the server's (`uuidv7()`), so a board's snapshots sort by when they were taken. */
+export type SnapshotId = Brand<string, "pi.canvas.snapshot">;
+export const SnapshotId = str<SnapshotId>({ min: 1, max: 64 });
+
+/** A snapshot's name: what it was kept for ("Before the review"). */
+export const SnapshotName = str({ min: 1, max: SNAPSHOT_NAME_MAX });
+
+/** A snapshot as the board lists it: its id, its name, when and by whom it was taken, and how many items it holds. */
+export const Snapshot = obj({ snapshot: SnapshotId, name: str(), takenAt: EpochMs, by: Caller, items: int() });
+
+/** A snapshot as the board lists it (see `Snapshot`). */
+export type Snapshot = Static<typeof Snapshot>;
+
+/** A snapshot read whole: as listed, with its items as they were when it was taken, by `z`. */
+export const SnapshotRead = obj({
+	snapshot: SnapshotId,
+	name: str(),
+	takenAt: EpochMs,
+	by: Caller,
+	items: arr(Item),
+});
+
+/** A snapshot read whole (see `SnapshotRead`). */
+export type SnapshotRead = Static<typeof SnapshotRead>;
+
 /** One open view of a board: an id its page mints each time a view of the board mounts. */
 export type TabId = Brand<string, "pi.canvas.tab">;
 export const TabId = str<TabId>({ min: 1, max: 64, pattern: "^[A-Za-z0-9_-]+$" });
@@ -277,7 +311,9 @@ export const CanvasSend = canvasPlugin.entry<CanvasSendData>("send");
  * (`send`, by the calling person). Draw includes Read and changes the board: `add`, then `transform`, `restyle`,
  * `retext`, `reorder` and `erase` (anyone's items: a shared sketch), each changing only what it names on the rows as
  * stored and answering what it applied; and `sketch`, showing the others what one draws or drags as it happens. Wipe,
- * people's and Admin's, clears the board (`clear`).
+ * people's and Admin's, clears the board (`clear`). Snapshots are kept copies of the board at a moment people want to
+ * remember, read only: Read lists them and reads one whole; Snapshot, Admin's, takes and removes them. Nothing restores
+ * one onto the board.
  */
 export const BoardKind = canvasPlugin.thing("board", {
 	version: 1,
@@ -287,6 +323,8 @@ export const BoardKind = canvasPlugin.thing("board", {
 		items: listOf(Item),
 		/** Who has the board open now where the caller sees it, one row per open view. */
 		here: arr(Viewer),
+		/** The board's snapshots, the oldest first: read whole (`SNAPSHOTS_MAX` bounds them). */
+		snapshots: listOf(Snapshot),
 	},
 	events: { motion: Motion },
 	methods: {
@@ -311,6 +349,12 @@ export const BoardKind = canvasPlugin.thing("board", {
 		erase: method(obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
 		/** Removes every item of the board. */
 		clear: method(),
+		/** Snapshot `snapshot` whole, its items as they were when it was taken. Refused for one the board doesn't have. */
+		readSnapshot: method(obj({ snapshot: SnapshotId }), SnapshotRead),
+		/** Keeps a copy of the board as it is now under `name`; answers its id. Refused past `SNAPSHOTS_MAX`. */
+		takeSnapshot: method(obj({ name: SnapshotName }), SnapshotId),
+		/** Removes snapshot `snapshot` (nothing for one already gone). */
+		removeSnapshot: method(obj({ snapshot: SnapshotId })),
 		/** Delivers the calling person's selection to the main agent of the session the board lives in. */
 		send: method(SendArgs, nul()),
 	},
@@ -319,7 +363,7 @@ export const BoardKind = canvasPlugin.thing("board", {
 		// there), so a reader who may not prompt that agent sends nothing.
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["items", "here", "motion", "point", "send"],
+			gives: ["items", "here", "motion", "point", "send", "snapshots", "readSnapshot"],
 			atLeast: viewer,
 		},
 		// An editing tick gives the reading one (target §3): nobody draws on a board they can't see.
@@ -330,6 +374,8 @@ export const BoardKind = canvasPlugin.thing("board", {
 		},
 		// Admin's (no `atLeast`), people's: clearing takes everyone's work at once, and an agent never does.
 		wipe: { label: messages.message("tickWipe"), for: "people", gives: ["read", "clear"] },
+		// Admin's (no `atLeast`): which moments of a board are kept is its admins' call.
+		snapshot: { label: messages.message("tickSnapshot"), gives: ["read", "takeSnapshot", "removeSnapshot"] },
 	},
 	input: obj({}),
 });

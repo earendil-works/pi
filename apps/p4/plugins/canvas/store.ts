@@ -1,13 +1,16 @@
-// The canvas store on the server (`CanvasStore`): every board's items, keyed by the board's thing id, their named
-// query, and every write. Each write changes only what it names, on the rows as stored, in one transaction, and answers
-// what it applied: two people working on one board at once never undo each other. A board's row keeps its next stacking
-// number and its counts (what `ITEMS_MAX` and `POINTS_MAX` bound). Items live as long as the board (the kind's
-// `deleted` drops them). It checks no caller: the things layer admits them.
+// The canvas store on the server (`CanvasStore`): every board's items and snapshots, keyed by the board's thing id,
+// their named queries, and every write. Each write changes only what it names, on the rows as stored, in one
+// transaction, and answers what it applied: two people working on one board at once never undo each other. A board's
+// row keeps its next stacking number and its counts (what `ITEMS_MAX`, `POINTS_MAX` and `SNAPSHOTS_MAX` bound). A
+// snapshot is a copy of the board's items at the moment it was taken, one row, never changed. Items and snapshots live
+// as long as the board (the kind's `deleted` drops them). It checks no caller: the things layer admits them.
 
 import {
 	arr,
 	bool,
 	Caller,
+	EpochMs,
+	epochNow,
 	eq,
 	type FacetHost,
 	int,
@@ -22,6 +25,7 @@ import {
 	query,
 	str,
 	type Tx,
+	uuidv7,
 } from "@earendil-works/p4/v1";
 import {
 	BoardId,
@@ -34,6 +38,10 @@ import {
 	type StylePatch as Patch,
 	Placement,
 	POINTS_MAX,
+	SNAPSHOTS_MAX,
+	Snapshot,
+	SnapshotId,
+	SnapshotRead,
 	type ItemStyle as Style,
 	StylePatch,
 	TEXT_MAX,
@@ -48,6 +56,8 @@ export const CanvasStore = canvasPlugin.local("store", {
 	members: {
 		/** Board `board`'s items, by `z` (the lowest first). */
 		items: queries(Item, { ofBoard: obj({ board: BoardId }) }),
+		/** Board `board`'s snapshots, the oldest first, without their items. */
+		snapshots: queries(Snapshot, { ofBoard: obj({ board: BoardId }) }),
 		/**
 		 * Adds `items` to board `board`, in order, above every item there, by `author`; answers the ids taken. An id the
 		 * board already has is taken as it is (a retried add); refused past `ITEMS_MAX` or `POINTS_MAX`, adding nothing.
@@ -65,9 +75,15 @@ export const CanvasStore = canvasPlugin.local("store", {
 		erase: method(obj({ board: BoardId, items: arr(ItemId) }), arr(ItemId)),
 		/** Which of `items` are on board `board`, in the order given. */
 		present: method(obj({ board: BoardId, items: arr(ItemId) }), arr(ItemId)),
-		/** Removes every item of board `board`; its stacking order goes on from where it was. */
+		/** Keeps board `board`'s items as they are now as snapshot `name`, by `by`; answers its id. Refused past the bound. */
+		takeSnapshot: method(obj({ board: BoardId, name: str(), by: Caller }), SnapshotId),
+		/** Snapshot `snapshot` of board `board` whole; refused for one it doesn't have. */
+		readSnapshot: method(obj({ board: BoardId, snapshot: SnapshotId }), SnapshotRead),
+		/** Removes snapshot `snapshot` of board `board` (nothing for one already gone). */
+		removeSnapshot: method(obj({ board: BoardId, snapshot: SnapshotId })),
+		/** Removes every item of board `board`, keeping its snapshots; its stacking order goes on from where it was. */
 		clear: method(obj({ board: BoardId })),
-		/** Removes board `board`'s items and its row: the board is gone. Safe to repeat. */
+		/** Removes board `board`'s items, snapshots and row: the board is gone. Safe to repeat. */
 		drop: method(obj({ board: BoardId })),
 	},
 });
@@ -97,20 +113,45 @@ const Items = canvasPlugin.table("items", {
 	indexes: { by_z: ["board", "z"] },
 });
 
-/** One row per board that was ever added to: its next stacking number, and how many items and points it holds. */
+/** A snapshot's id as a column: columns carry no bounds. */
+const SnapshotColumn = str<SnapshotId>();
+
+/**
+ * One row per snapshot, never changed: its items whole, as `Item`s by `z`, beside what its list shows. The key orders a
+ * board's snapshots by when they were taken (their ids are `uuidv7()`s).
+ */
+const Snapshots = canvasPlugin.table("snapshots", {
+	version: 1,
+	columns: {
+		board: BoardId,
+		snapshot: SnapshotColumn,
+		name: str(),
+		takenAt: EpochMs,
+		by: json(Caller, { version: 1 }),
+		count: int(),
+		items: json(arr(Item), { version: 1 }),
+	},
+	key: ["board", "snapshot"],
+});
+
+/**
+ * One row per board that was ever added to: its next stacking number, and how many items, points and snapshots it
+ * holds.
+ */
 const Boards = canvasPlugin.table("boards", {
 	version: 1,
-	columns: { board: BoardId, nextZ: int(), items: int(), points: int() },
+	columns: { board: BoardId, nextZ: int(), items: int(), points: int(), snapshots: int() },
 	key: ["board"],
 });
 
 /** A board's row as it starts, before its first add. */
-const NEW_BOARD = { nextZ: 0, items: 0, points: 0 };
+const NEW_BOARD = { nextZ: 0, items: 0, points: 0, snapshots: 0 };
 
 /** Serves `CanvasStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
 	host.serve(CanvasStore, (_params, self) => {
 		const items = self.table(Items);
+		const snapshots = self.table(Snapshots);
 		const boards = self.table(Boards);
 		/** Board `board`'s row, read in `tx`: its start before its first add. */
 		const boardIn = async (tx: Tx, board: BoardId) => (await tx.get(boards, { board })) ?? { board, ...NEW_BOARD };
@@ -144,6 +185,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// Index `by_z`: the board fixed, then its stacking order.
 				{ ofBoard: ({ board }: { board: BoardId }) => byZ(board, "asc") },
 			),
+			snapshots: self.queries(
+				snapshots,
+				{
+					// The list never reads a snapshot's items: they are read whole, one snapshot at a time.
+					map: ({ snapshot, name, takenAt, by, count }) => ({ snapshot, name, takenAt, by, items: count }),
+					reads: ["snapshot", "name", "takenAt", "by", "count"],
+				},
+				// The key: the board fixed, its snapshots the oldest first.
+				{ ofBoard: ({ board }: { board: BoardId }) => snapshotsOf(board) },
+			),
 			add: ({ board, items: added, author }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await boardIn(tx, board);
@@ -161,7 +212,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					for (const { id, body, ...box } of fresh) {
 						tx.put(items, { board, item: id, z: z++, author, ...box, body, points: pointsOf(body) });
 					}
-					tx.put(boards, { board, nextZ: z, items: row.items + fresh.length, points: row.points + points });
+					tx.put(boards, {
+						board,
+						nextZ: z,
+						items: row.items + fresh.length,
+						points: row.points + points,
+						snapshots: row.snapshots,
+					});
 					return [...seen];
 				}, ctx),
 			transform: ({ board, placements }, ctx) =>
@@ -218,6 +275,38 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				}, ctx),
 			present: ({ board, items: ids }, ctx) =>
 				self.tx(async (tx) => (await rowsIn(tx, board, ids)).map(({ item }) => item), ctx),
+			takeSnapshot: ({ board, name, by }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await boardIn(tx, board);
+					if (row.snapshots >= SNAPSHOTS_MAX) throw fullSnapshots(board);
+					const kept = [];
+					// Index `by_z`: the whole board, which `ITEMS_MAX` bounds.
+					for await (const { item, z, author, x, y, w, h, rotation, style, body } of tx.rows(
+						items,
+						byZ(board, "asc"),
+					)) {
+						kept.push({ id: item, z, author, x, y, w, h, rotation, style, body });
+					}
+					// Minted here, its one cast: a snapshot's id is the server's.
+					const snapshot = uuidv7() as SnapshotId;
+					tx.put(snapshots, { board, snapshot, name, takenAt: epochNow(), by, count: kept.length, items: kept });
+					tx.put(boards, { ...row, snapshots: row.snapshots + 1 });
+					return snapshot;
+				}, ctx),
+			readSnapshot: ({ board, snapshot }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(snapshots, { board, snapshot });
+					if (row === undefined) throw noSnapshot(board, snapshot);
+					return { snapshot, name: row.name, takenAt: row.takenAt, by: row.by, items: row.items };
+				}, ctx),
+			removeSnapshot: ({ board, snapshot }, ctx) =>
+				self.tx(async (tx) => {
+					if ((await tx.get(snapshots, { board, snapshot })) === undefined) return null;
+					tx.delete(snapshots, { board, snapshot });
+					const row = await boardIn(tx, board);
+					tx.update(boards, { board }, { snapshots: row.snapshots - 1 });
+					return null;
+				}, ctx),
 			clear: ({ board }, ctx) =>
 				self.tx(async (tx) => {
 					// The key's prefix: one statement.
@@ -228,6 +317,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			drop: ({ board }, ctx) =>
 				self.tx(async (tx) => {
 					tx.deleteWhere(items, (row) => eq(row.board, board));
+					tx.deleteWhere(snapshots, (row) => eq(row.board, board));
 					tx.delete(boards, { board });
 					return null;
 				}, ctx),
@@ -240,6 +330,13 @@ function byZ(board: BoardId, order: "asc" | "desc") {
 	return query(Items)
 		.where((row) => eq(row.board, board))
 		.orderBy((row) => row.z, order);
+}
+
+/** Board `board`'s snapshots, the oldest first: the key, the board fixed. */
+function snapshotsOf(board: BoardId) {
+	return query(Snapshots)
+		.where((row) => eq(row.board, board))
+		.orderBy((row) => row.snapshot, "asc");
 }
 
 /**
@@ -274,6 +371,20 @@ function fullItems(board: BoardId) {
 function fullPoints(board: BoardId) {
 	return invalid("args", `canvas: ${board} holds ${POINTS_MAX} pencil points at most`, {
 		message: messages.message("fullPoints"),
+	});
+}
+
+/** The refusal of a snapshot past `SNAPSHOTS_MAX`. */
+function fullSnapshots(board: BoardId) {
+	return invalid("args", `canvas: ${board} keeps ${SNAPSHOTS_MAX} snapshots at most`, {
+		message: messages.message("fullSnapshots", SNAPSHOTS_MAX),
+	});
+}
+
+/** The refusal of a snapshot the board doesn't keep. */
+function noSnapshot(board: BoardId, snapshot: SnapshotId) {
+	return invalid("args", `canvas: ${board} keeps no snapshot ${snapshot}`, {
+		message: messages.message("noSnapshot"),
 	});
 }
 
