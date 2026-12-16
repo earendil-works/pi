@@ -6,7 +6,8 @@
 // the session: none). A topic that can't be read is a row saying why (a link out of the folder, a FIFO, not UTF-8, a
 // folder), and the rest is listed; a 2 MB topic is listed by its head, a character cut at the head's end dropped;
 // repeated lists keep no descriptor open. A README added or removed shows at the next call, no apply. Of one name in
-// both owner roots, the Pi's own copy is listed and read. A section-only
+// both owner roots, the Pi's own copy is listed and read. A plugin switched off is listed off, its docs still read;
+// switched on again, loaded (the pending states are `entryState`'s own: `plugins/control/test/plugin-states.test.ts`). A section-only
 // doc is refused whole and read by section; a topic is read only while its plugin's `docs/` lists it; an unknown id
 // is refused naming a near one; an outline answers the headings.
 //
@@ -95,6 +96,10 @@ before(async () => {
 	// One name in both owner roots: the Pi's own copy (in the data directory's `plugins/`) and the shared one.
 	const dataDir = await mkdtemp(join(tmpdir(), "p4-docs-data-"));
 	own = await writePlugin(join(dataDir, "plugins", "docs-twin"), "docs-twin", TWIN("The Pi's own copy."));
+	// A plugin of the Pi's own root, which a switch may turn off (the tested root's are required).
+	await writePlugin(join(dataDir, "plugins", "docs-switched"), "docs-switched", {
+		"README.md": "# Switched\n\nOn or off.\n",
+	});
 	const sharedRoot = join(root, "shared");
 	await writePlugin(join(sharedRoot, "docs-twin-shared"), "docs-twin", TWIN("The shared copy."));
 	t = await testServer({ plugins: [TEST_MODEL_PROVIDER, probe, edited], dataDir, sharedRoot }, context);
@@ -246,7 +251,7 @@ describe("pi.docs.docs", () => {
 		const listed = await list("test.docs-");
 		assert.deepEqual(
 			listed.plugins.map(({ plugin }) => plugin),
-			["test.docs-edited", "test.docs-probe", "test.docs-twin"],
+			["test.docs-edited", "test.docs-probe", "test.docs-switched", "test.docs-twin"],
 		);
 		assert.equal(listed.base.length, SHIPPED_DOCS.length);
 	});
@@ -307,6 +312,25 @@ describe("pi.docs.docs", () => {
 		assert.ok(which?.kind === "doc" && which.summary === "The Pi's own copy.", JSON.stringify(which));
 		assert.equal((await read({ doc: "test.docs-twin" })).text, "# Twin\n\nThe Pi's own copy.\n");
 		assert.equal((await read({ doc: "test.docs-twin:which" })).text, "# Which\n\nThe Pi's own copy.\n");
+	});
+
+	it("lists a plugin switched off as off, its docs still listed and read, and loaded again once on", async () => {
+		const runtime = await t.host.registry(ServerRuntime, context);
+		const turn = async (on: boolean) => {
+			const request = { plugins: ["test.docs-switched"], on };
+			const answer = await runtime.value.plugins.change({ kind: "switch", request }, context);
+			assert.equal(answer.kind, "delivered", JSON.stringify(answer));
+		};
+		await turn(false);
+		try {
+			const off = pluginOf(await list(), "test.docs-switched");
+			assert.equal(off.state.kind, "off");
+			assert.equal(docOf(off, "test.docs-switched")?.kind, "doc");
+			assert.equal((await read({ doc: "test.docs-switched" })).text, "# Switched\n\nOn or off.\n");
+		} finally {
+			await turn(true);
+		}
+		assert.equal(pluginOf(await list(), "test.docs-switched").state.kind, "loaded");
 	});
 
 	it("refuses a person and the server", async () => {

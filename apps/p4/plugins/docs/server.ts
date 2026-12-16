@@ -1,7 +1,7 @@
 // The docs plugin on the server: `Docs`, Pi Roam's docs and its plugins' for any session's agents (`docs-found.ts`),
 // read at each call over the last judged discovery's rows. Each plugin's state is the Plugins page's, by the control
-// plugin's one rule (`entryState`) over the plugins view's marks, failures, applied folders and owed changes, followed
-// while the object is held. Paths on This device go only to a session whose agents hold Work there, asked at each call.
+// plugin's one rule (`entryState`) over the plugins view's marks, failures, applied folders, owed changes and switch
+// projection (off, off but not removed yet, on but not delivered yet), followed while the object is held. Paths on This device go only to a session whose agents hold Work there, asked at each call.
 
 import { allow, constant, defineFacet, deny, type P4Principal } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
