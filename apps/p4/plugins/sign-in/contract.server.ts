@@ -137,8 +137,8 @@ const Completed = union([
  * `revokeIdentity` ends every sign-in of an identity; `identities` lists them.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities`. 4: `personOf`.
-	version: 4,
+	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities` and `personOf`.
+	version: 3,
 	params: {},
 	members: {
 		/** The identities, each with its person: `ofProvider`, one provider's, by subject (the table's key). */
@@ -226,7 +226,4 @@ export type RelayedIdentitySource = {
 export const RelayedIdentities = signInPlugin.registry<
 	RelayedIdentitySource,
 	ReadonlyMap<string, RelayedIdentitySource>
->("relayed-identities", {
-	// 2: `joined`.
-	version: 2,
-});
+>("relayed-identities", { version: 1 });

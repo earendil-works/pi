@@ -5,9 +5,9 @@
 // `localStorage` (origin-scoped, no cookie). The page posts with the browser's kept sign-in as a bearer token, so a
 // refused link names the person still signed in and offers Pi (`/`): nobody asks for a fresh link they don't need.
 // It is plain HTML before any sign-in (no page bundle), so it links the page's own stylesheets and the provider's
-// `link.css`: the CSP allows stylesheets only from the origin, no inline style. The page's stylesheets are linked
-// under the invite address (the base serves them there too), where a relay may let a request through that it lets
-// nowhere else before a sign-in.
+// `link.css`: the CSP allows stylesheets only from the origin, no inline style. The invite page links the page's
+// stylesheets under the invite address (the base serves them there too), where a relay may let a request through that
+// it lets nowhere else before a sign-in.
 
 import { type Ctx, INVITE_PATH, type P4Principal, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/p4/v1/server";
@@ -23,7 +23,7 @@ const STORAGE = JSON.stringify(SIGN_IN_STORAGE);
  * that got no answer to read says to try again.
  */
 export function linkPage(path: string, nonce: string): string {
-	return page(nonce, "", [
+	return page(nonce, PAGE_STYLESHEETS, "", [
 		...prelude(path),
 		`const done = (answer) => { if (answer?.token) localStorage.setItem(${STORAGE}, answer.token);`,
 		"  if (answer?.open) { location.replace(answer.open); return; }",
@@ -49,7 +49,7 @@ export function inviteLinkPage(path: string, nonce: string): string {
 		`<button type=submit>${messages("join")}</button>`,
 		"</form>",
 	].join("\n");
-	return page(nonce, body, [
+	return page(nonce, INVITE_STYLESHEETS, body, [
 		...prelude(path),
 		"const form = document.getElementById('join');",
 		"const name = document.getElementById('name');",
@@ -121,11 +121,14 @@ export function linkRefused(signedIn: SignedInPerson | undefined, reason?: Refus
 	return { kind: "json", status: 403, value };
 }
 
+/** The stylesheets of p4's pages a sign-in page needs (the base serves them at stable paths): Niphra Sans, the tokens. */
+export const PAGE_STYLESHEETS: readonly string[] = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
+
 /**
- * The stylesheets of p4's pages a link page needs, as the base serves them under the invite address (`INVITE_PATH`):
- * Niphra Sans (its fonts beside it), the tokens.
+ * The same as the base serves them under the invite address (`INVITE_PATH`), for the invite page: a relay may let
+ * requests under it through before anyone signed in, and nothing else.
  */
-const PAGE_STYLESHEETS = [`${INVITE_PATH}fonts/elanor/niphra-sans.css`, `${INVITE_PATH}tokens.css`];
+const INVITE_STYLESHEETS = PAGE_STYLESHEETS.map((href) => `${INVITE_PATH}${href.slice(1)}`);
 
 /** Where a provider serves the stylesheet, relative to its page (`/_p4/sign-in/<name>/`). */
 const LINK_STYLESHEET = "link.css";
@@ -133,16 +136,17 @@ const LINK_STYLESHEET = "link.css";
 /**
  * A link page: the status line, the lines for a browser still signed in (hidden: who it is, `<strong id=who>` filled
  * with the name as text; Pi's address for next time, `<a id=address>` filled with the page's own host) with the link
- * into Pi, then `body`, in a centred column; then `script` (its lines) with `nonce`.
+ * into Pi, then `body`, in a centred column; then `script` (its lines) with `nonce`; it links `stylesheets` before
+ * `link.css`.
  */
-function page(nonce: string, body: string, script: readonly string[]): string {
+function page(nonce: string, stylesheets: readonly string[], body: string, script: readonly string[]): string {
 	return [
 		"<!doctype html>",
 		'<html lang="en">',
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">',
 		"<title>Pi</title>",
-		...[...PAGE_STYLESHEETS, LINK_STYLESHEET].map((href) => `<link rel="stylesheet" href="${href}">`),
+		...[...stylesheets, LINK_STYLESHEET].map((href) => `<link rel="stylesheet" href="${href}">`),
 		"<main>",
 		`<p id=status>${messages("signingIn")}</p>`,
 		"<div id=still hidden>",

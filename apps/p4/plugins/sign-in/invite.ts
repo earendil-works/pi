@@ -25,6 +25,7 @@ import { Http, type HttpRequest, type HttpResponse, People, type Spent } from "@
 import { browserLabel } from "./browser-label.ts";
 import {
 	RelayedIdentities,
+	type RelayedIdentity,
 	type RelayedIdentitySource,
 	SignInFlow,
 	SignInProviders,
@@ -33,7 +34,7 @@ import {
 import { inviteLinkPage, linkAnswer, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
 import { messages } from "./messages.ts";
 import { signInPlugin } from "./plugin.ts";
-import { maySignIn, type Relayed, relayedOf } from "./relayed.ts";
+import { maySignIn, type Relayed, relayedOf, signInAs } from "./relayed.ts";
 
 /** The invite provider's name: the provider its sign-ins name. */
 export const INVITE = "invite";
@@ -123,17 +124,20 @@ async function redemption(relayed: Relayed, request: HttpRequest, ctx: Ctx): Pro
 	const known = await (await ctx.get(SignInFlow, {})).personOf({ provider, subject }, ctx);
 	return known === null
 		? newcomer(link, name, { provider, subject }, label, ctx)
-		: joinAs(link, known, { provider, subject }, label, ctx);
+		: joinAs(link, known, identity, label, ctx);
 }
 
 /** An identity to sign in as: the provider and the subject it proved. */
 type Identity = { readonly provider: string; readonly subject: string };
 
-/** Redeems `link` for `person`, the person relayed identity `identity` is, and signs them in as it (browser `label`). */
+/**
+ * Redeems `link` for `person`, the person relayed identity `identity` is, and signs them in as it (browser `label`,
+ * `signInAs`).
+ */
 async function joinAs(
 	link: string,
 	person: PersonId,
-	identity: Identity,
+	identity: RelayedIdentity,
 	label: string,
 	ctx: Ctx,
 ): Promise<Redemption> {
@@ -141,13 +145,10 @@ async function joinAs(
 	if (joined.kind !== "joined") {
 		return answer(linkRefused(undefined, joined.kind === "refused" ? joined.reason : "invalid"));
 	}
-	const done = await (await ctx.get(SignInFlow, {})).complete(
-		{ ...identity, name: identity.subject, makes: "none", label, kind: "browser" },
-		ctx,
-	);
-	// The person gone meanwhile: as an unknown link.
-	if (done.kind !== "signed-in") return answer(linkRefused(undefined, "invalid"));
-	return { kind: "opened", open: open(joined), token: done.issued.token };
+	const token = await signInAs(identity, label, ctx);
+	// The person gone meanwhile, or an admission ended: as an unknown link.
+	if (token === undefined) return answer(linkRefused(undefined, "invalid"));
+	return { kind: "opened", open: open(joined), token };
 }
 
 /**

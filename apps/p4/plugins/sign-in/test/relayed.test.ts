@@ -10,6 +10,8 @@
 // of its sign-ins lives.
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, INVITE_PATH, type PersonId, SIGN_OUT_PATH, until } from "@earendil-works/p4/v1";
@@ -264,6 +266,29 @@ describe("redeeming an invite on a relayed request", () => {
 		assert.equal((await store.persons(context)).length, before);
 	});
 
+	it("signs no admission in again whose last sign-in ended as the new one was made", async () => {
+		await joined(await link(), "adm-race", "Ida");
+		const asIda: Via = { kind: "relayed", identity: "admission", subject: "adm-race" };
+		// Its sign-ins ended (signed out, End sign-ins) between the route's check and its issue: as the new row is written.
+		const database = new DatabaseSync(join(t.dataDir, "server", "store.sqlite"));
+		try {
+			database.exec(`CREATE TRIGGER end_admission AFTER INSERT ON "pi.sign-in.sign-ins:pi.sign-in.sign-ins"
+				WHEN NEW.subject = 'adm-race'
+				BEGIN DELETE FROM "pi.sign-in.sign-ins:pi.sign-in.sign-ins"
+					WHERE subject = 'adm-race' AND "signIn" != NEW."signIn"; END`);
+		} finally {
+			database.close();
+		}
+		assert.equal((await signIn(asIda)).status, 403, "the sign-in made as its admission ended stands");
+		const signIns = await t.host.get(SignIns, {}, context);
+		const left = await signIns.rows.ofIdentity.page(
+			{ provider: ADMISSION_PROVIDER, subject: "adm-race" },
+			5,
+			context,
+		);
+		assert.deepEqual(left.items, [], "none left");
+	});
+
 	it("signs an admission in again only while one of its sign-ins lives", async () => {
 		const first = await joined(await link(), "adm-3", "Hal");
 		const asHal: Via = { kind: "relayed", identity: "admission", subject: "adm-3" };
@@ -272,6 +297,14 @@ describe("redeeming an invite on a relayed request", () => {
 		for (const token of [first, again]) {
 			assert.equal((await call("POST", SIGN_OUT_PATH, asHal, token)).status, 200);
 			assert.equal(await signIns.verify(token, context), null);
+		}
+		// Checked before anything is written: a sign-in of it written (and then revoked) fails here.
+		const database = new DatabaseSync(join(t.dataDir, "server", "store.sqlite"));
+		try {
+			database.exec(`CREATE TRIGGER no_ended_admission BEFORE INSERT ON "pi.sign-in.sign-ins:pi.sign-in.sign-ins"
+				WHEN NEW.subject = 'adm-3' BEGIN SELECT RAISE(ABORT, 'written'); END`);
+		} finally {
+			database.close();
 		}
 		assert.equal((await signIn(asHal)).status, 403, "the route makes no sign-in of an ended admission");
 		const { status } = await redeem(asHal, { token: await link() });

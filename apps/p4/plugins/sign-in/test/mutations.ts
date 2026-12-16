@@ -67,8 +67,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a relay's route signs in only a person with a role",
 		file: `${S}/relayed.ts`,
-		find: "if (now.includes(done.person)) return done.issued.token;",
-		replace: "return done.issued.token;",
+		find: "if (!(await until(roles.persons, () => true, ctx)).includes(person)) return undefined;",
+		replace: "",
 		tests: [`${S}/test/relayed.test.ts`],
 		fails: "status: 200",
 	},
@@ -107,7 +107,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an admission is signed in again only while one of its sign-ins lives",
 		file: `${S}/relayed.ts`,
-		find: 'if (identity.kind !== "admission") return true;',
+		find: 'return identity.kind !== "admission" || (await livesBesides(identity, undefined, ctx));',
 		replace: "return true;",
 		tests: [`${S}/test/relayed.test.ts`],
 		fails: "the route makes no sign-in of an ended admission",
@@ -119,6 +119,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${S}/test/relayed.test.ts`],
 		fails: "the relay was told",
+	},
+	{
+		rule: "an admission's sign-in made as its last one ended does not stand",
+		file: `${S}/relayed.ts`,
+		find: 'if (identity.kind !== "admission" || (await livesBesides(identity, signIn, ctx))) return token;',
+		replace: "return token;",
+		tests: [`${S}/test/relayed.test.ts`],
+		fails: "the sign-in made as its admission ended stands",
 	},
 ];
 

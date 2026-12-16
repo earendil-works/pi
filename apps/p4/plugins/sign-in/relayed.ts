@@ -4,8 +4,8 @@
 //
 // The route signs in the owner as the machine's owner; an identity as the person who has it (made by its provider
 // before: the route makes no one), when they have a role (`RolePersons`); an admission likewise, only while one of its
-// sign-ins lives (a browser that lost its token); anything else is refused, a known identity without a role told whom
-// to ask. A joining identity is the invite page's alone.
+// sign-ins lives (a browser that lost its token). An identity unknown here or without a role is told whom to ask; a
+// request naming no one, or only a joining identity (the invite page's alone), is refused.
 
 import {
 	type Ctx,
@@ -14,6 +14,7 @@ import {
 	type P4Principal,
 	PI_WORKSPACE,
 	SIGN_IN_STORAGE,
+	type SignInId,
 	until,
 } from "@earendil-works/p4/v1";
 import { type HttpRequest, type HttpResponse, People, RolePersons } from "@earendil-works/p4/v1/server";
@@ -27,6 +28,7 @@ import {
 	type SignInRoute,
 	SignIns,
 } from "./contract.server.ts";
+import { PAGE_STYLESHEETS } from "./link-page.ts";
 import { messages } from "./messages.ts";
 
 /**
@@ -124,39 +126,53 @@ async function ownerSignIn(identity: RelayedIdentity, label: string, ctx: Ctx): 
 }
 
 /**
- * A sign-in of the person who has identity `identity`, when they have a role (`RolePersons`, held for this sign-in
- * alone: nothing computes it between sign-ins) and it may sign in (`maySignIn`): its token, or `undefined` (no such
- * person, or no role: a sign-in made meanwhile is ended at once).
+ * A sign-in of the person who has identity `identity`, when it may sign in (`maySignIn`) and they have a role
+ * (`RolePersons`, held for this sign-in alone: nothing computes it between sign-ins), all read before anything is
+ * written: its token, or `undefined` (no such person, no role).
  */
 async function identitySignIn(identity: RelayedIdentity, label: string, ctx: Ctx): Promise<string | undefined> {
 	if (!(await maySignIn(identity, ctx))) return undefined;
+	const { provider, subject } = identity;
+	const person = await (await ctx.get(SignInFlow, {})).personOf({ provider, subject }, ctx);
+	if (person === null) return undefined;
+	const roles = await ctx.get(RolePersons, { workspace: PI_WORKSPACE });
+	if (!(await until(roles.persons, () => true, ctx)).includes(person)) return undefined;
+	return signInAs(identity, label, ctx);
+}
+
+/**
+ * Whether relayed identity `identity` may be signed in now: an admission only while one of its sign-ins lives (one
+ * read of the first two), so a sign-in ended (signed out, ended by an owner) is never made again under the relay's
+ * word before the relay heard; any other always.
+ */
+export async function maySignIn(identity: RelayedIdentity, ctx: Ctx): Promise<boolean> {
+	return identity.kind !== "admission" || (await livesBesides(identity, undefined, ctx));
+}
+
+/**
+ * A sign-in of the person who has relayed identity `identity` (browser `label`): its token, or `undefined` (no such
+ * person, or gone). An admission's sign-in stands only while another of its sign-ins still lives once it was made:
+ * its last one ended between `maySignIn` and the issue (signed out, End sign-ins) ends this one too.
+ */
+export async function signInAs(identity: RelayedIdentity, label: string, ctx: Ctx): Promise<string | undefined> {
 	const { provider, subject } = identity;
 	const done = await (await ctx.get(SignInFlow, {})).complete(
 		{ provider, subject, name: subject, makes: "none", label, kind: "browser" },
 		ctx,
 	);
 	if (done.kind !== "signed-in") return undefined;
-	const roles = await ctx.get(RolePersons, { workspace: PI_WORKSPACE });
-	const now = await until(roles.persons, () => true, ctx);
-	if (now.includes(done.person)) return done.issued.token;
-	await (await ctx.get(SignIns, {})).revoke({ person: done.person, signIn: done.issued.signIn }, ctx);
+	const { signIn, token } = done.issued;
+	if (identity.kind !== "admission" || (await livesBesides(identity, signIn, ctx))) return token;
+	await (await ctx.get(SignIns, {})).revoke({ person: done.person, signIn }, ctx);
 	return undefined;
 }
 
-/**
- * Whether relayed identity `identity` may be signed in now: an admission only while one of its sign-ins lives (one
- * read of the first), so a sign-in ended (signed out, ended by an owner) is never made again under the relay's word
- * before the relay heard; any other always.
- */
-export async function maySignIn(identity: RelayedIdentity, ctx: Ctx): Promise<boolean> {
-	if (identity.kind !== "admission") return true;
+/** Whether a sign-in of `identity` other than `signIn` lives (one read of the first two of its sign-ins). */
+async function livesBesides(identity: RelayedIdentity, signIn: SignInId | undefined, ctx: Ctx): Promise<boolean> {
 	const { provider, subject } = identity;
-	const first = await (await ctx.get(SignIns, {})).rows.ofIdentity.page({ provider, subject }, 1, ctx);
-	return first.items.length > 0;
+	const first = await (await ctx.get(SignIns, {})).rows.ofIdentity.page({ provider, subject }, 2, ctx);
+	return first.items.some((row) => row.signIn !== signIn);
 }
-
-/** The stylesheets of p4's pages the page links (the base serves them at stable paths): Niphra Sans, the tokens. */
-const STYLESHEETS = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
 
 /** Where the owner's name goes in the no-access words: a text no name or translation holds. */
 const SLOT = "\u0000";
@@ -194,6 +210,6 @@ function page(path: string, nonce: string): string {
 		`    status.textContent = ${JSON.stringify(messages("relayedSignInFailed"))}; });`,
 		"</script>",
 		// Start the post without waiting for either stylesheet over the relay.
-		...STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
+		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
 	].join("\n");
 }
