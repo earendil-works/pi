@@ -5,7 +5,7 @@
 // transaction and flips the links. The start's part: the links converged before discovery, the startup commit as the
 // queue's first turn, then the sweep; the list is `starting` until both are done.
 
-import { lstat, mkdir, readFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { installDependencies, type Plugin } from "@earendil-works/chord/plugins";
@@ -32,6 +32,7 @@ import { type PiConfig, PiConfigFile } from "../config/pi-config.ts";
 import { FollowedValue, type ReadonlyJson } from "../followed-value.ts";
 import { readPluginFile } from "../plugin-files.ts";
 import { readManifest } from "../plugin-manifest.ts";
+import type { CandidateRead } from "../plugin-selection.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import {
 	type AppSource,
@@ -41,6 +42,7 @@ import {
 	type SourceRecord,
 	type SourceRecordBootstrap,
 } from "../selection-store.ts";
+import { judgeCandidates } from "./candidates.ts";
 import { CommandFailed, METADATA_MS, runCommand } from "./commands.ts";
 import {
 	convergeLinks,
@@ -206,6 +208,8 @@ export type SourcesBinding = {
 	plugins(): readonly { readonly name: string; readonly dir: string }[];
 	/** The Chord names whose dependencies are marked for install now. */
 	installMarks(): readonly string[];
+	/** The last judged discovery's candidates: what a publication's candidate check starts from. */
+	candidates(): readonly CandidateRead[];
 	/** The declared names of the plugins running now (what a staged plugin's `requires` finds on). */
 	runningNames(context: Context): Promise<ReadonlySet<PluginName>>;
 };
@@ -731,7 +735,7 @@ export class SourcesBase implements PluginSources {
 		this.#records = stored.records;
 		this.#list = this.#effective();
 		const outcomes: { source: PluginSourceKey; label: string; outcome: SourceOutcome }[] = [];
-		const passing: Planned[] = [];
+		let passing: Planned[] = [];
 		const boundaries = await this.#boundaries(prepared, stored.records, own);
 		// Windows replaces or removes a junction only at a start (nothing runs from it then): an existing link waits.
 		const deferring = new Set<string>();
@@ -739,13 +743,31 @@ export class SourcesBase implements PluginSources {
 			for (const { link } of prepared) if (await linkExists(this.#options.root, link)) deferring.add(link);
 		}
 		for (const each of prepared) {
-			const planned = this.#planned(each, stored, boundaries.get(each.source), deferring.has(each.link));
+			const result = this.#planned(each, stored, boundaries.get(each.source), deferring.has(each.link));
+			const planned =
+				result.kind === "planned"
+					? { ...result, staged: each.change.kind === "remove" ? undefined : each.change.staged }
+					: result;
 			if (planned.kind === "refused") {
 				outcomes.push({ source: each.source, label: each.label, outcome: { kind: "refused", why: planned.why } });
 				const staged = each.change.kind === "remove" ? undefined : each.change.staged;
 				if (staged !== undefined) await this.discard(staged, own);
 			} else passing.push(planned);
 		}
+		const judged = judgeCandidates(
+			passing.map(({ link, staged }) => ({ link, origin: "installed", plugins: staged?.plugins ?? [] })),
+			this.#bound().candidates(),
+			await realpath(this.#options.root),
+		);
+		for (const planned of passing.filter(({ link }) => judged.has(link))) {
+			outcomes.push({
+				source: planned.source,
+				label: planned.label,
+				outcome: { kind: "refused", why: `${planned.label}: ${judged.get(planned.link)}` },
+			});
+			if (planned.staged !== undefined) await this.discard(planned.staged, own);
+		}
+		passing = passing.filter(({ link }) => !judged.has(link));
 		if (passing.length === 0) throw new AllRefused(outcomes);
 		const generation = this.#file.generation;
 		const fileJudged = passing.some((planned) => planned.layer === "file");
@@ -1107,6 +1129,8 @@ type Planned = {
 	readonly restartNeeded: boolean;
 	/** Committed as a pending intent the next start makes (Windows: an existing junction is replaced only then). */
 	readonly deferred: boolean;
+	/** The staged copy or folder it publishes, if any (the candidate check judges its plugins). */
+	readonly staged?: Staged;
 };
 
 /** A planned change of `each`. */

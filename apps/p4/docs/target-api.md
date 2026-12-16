@@ -7868,11 +7868,12 @@ start's record changes and sweeps every copy no link points at; old copies stay 
 `ServerRuntime.plugins.sources` (`/v1/server` `PluginSources`): `listed` (the list, `starting` until the start's commit
 and sweep are done), `request(text)`, `stage(request)` (the inert preview: fetched and checked, nothing run, no
 dependency installed), `submit(changes)` (`add`, `update`, `remove`, `follow`: dependencies installed, then at its turn
-each change checked again, the passing ones committed in one transaction and their links flipped; only a changed link is
-rolled out), `discard` and `check` (an update check: reads only).
+each change checked again, also its plugins with the plugins found now by the selection's rules (a change whose plugin
+wouldn't be chosen is refused), the passing ones committed in one transaction and their links flipped; only a changed
+link is rolled out), `discard` and `check` (an update check: reads only).
 
-(ERNDL-1737, planned) The admin's sources installed at the start before discovery and the candidate checks of a change
-(A's verdict, the required plugins); update checks' schedule (at the start, daily and by hand); the control plugin's
+(ERNDL-1737, planned) The admin's sources installed at the start before discovery and the required plugins' part of a
+change's candidate check; update checks' schedule (at the start, daily and by hand); the control plugin's
 `pi.control.sources`, the Plugins page's source parts and the chip's `updates`, `p4 plugin
 install|remove|update|retry|check-updates|sources`, and the agents'
 `pi__control__plugins__{sources,install,remove,update,retry,check_updates}`.

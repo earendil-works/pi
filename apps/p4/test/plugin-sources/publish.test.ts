@@ -198,6 +198,31 @@ describe("a folder source", () => {
 		);
 		assert.deepEqual(await readdir(join(gone.dataDir, "plugin-sources")), []);
 	});
+
+	it("is refused when one of its plugins claims a name a running plugin holds: the candidate check, nothing written", async () => {
+		const first = await temp();
+		const second = await temp();
+		await write(first, plugin("ana.mine"));
+		await write(second, plugin("ana.mine"));
+		const { server, sources } = await serve();
+		await sources.submit(
+			[{ kind: "add", staged: staged(await sources.stage(`dir:${first}`, undefined, context)), turnOn: [] }],
+			context,
+		);
+		const runtime = (await server.host.registry(ServerRuntime, context)).value;
+		const link = symlinkName(`dir:${first}` as PluginSourceKey);
+		await followed(runtime.plugins.discovery, (rows) => rows.plugins.some(({ plugin }) => plugin === link));
+		const clash = await sources.submit(
+			[{ kind: "add", staged: staged(await sources.stage(`dir:${second}`, undefined, context)), turnOn: [] }],
+			context,
+		);
+		assert.deepEqual(clash.rollout, { kind: "none" });
+		assert.match(
+			clash.changes[0]?.outcome.kind === "refused" ? clash.changes[0].outcome.why : "",
+			/"ana.mine" is also claimed by/,
+		);
+		assert.deepEqual(await readdir(join(server.dataDir, "plugin-sources")), [link]);
+	});
 });
 
 /**

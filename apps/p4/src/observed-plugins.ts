@@ -141,6 +141,11 @@ export class ObservedPlugins implements Plugins {
 		if (this.#failed !== undefined && !this.#judgedOnce) throw this.#failed.error;
 	}
 
+	/** The last judged discovery: each folder read and its verdict (what a plugin source's candidate check starts from). */
+	get snapshot(): SelectionSnapshot {
+		return this.#snapshot;
+	}
+
 	/** The last judged discovery's rows and lookups, with the applied identity. */
 	rows(): PluginRows {
 		const applied = this.applied.value;

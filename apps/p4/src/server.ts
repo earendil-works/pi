@@ -607,6 +607,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				store: await host.get(PluginStateStore, {}, context),
 				change: (change, ctx) => changes.change(change, ctx),
 				plugins: () => plugins.discovery.plugins,
+				candidates: () => plugins.snapshot.verdicts.map(({ candidate }) => candidate),
 				installMarks: () => plugins.state.value.install,
 				runningNames: async (ctx) =>
 					new Set(

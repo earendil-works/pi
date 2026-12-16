@@ -303,10 +303,13 @@ followed: each generation makes the list again, republished and reported (`pi.pl
 `/plugins/sources/<i>` applied, held, waiting or not applied, value-free). Every change of a record goes through
 `submit`: a staged copy's dependencies installed first (never a folder source's), then at its turn of
 `ServerRuntime.plugins.change` its `publish` checks each change again against the list then (still listed or not, the
-record's revision, the request, admission, the `pi.json` generation), commits the passing ones in one transaction
-(`publishSources`, fenced by the generation in the transaction's check), and flips their links; a failed flip keeps the
-commit and marks the record pending, and on Windows a replaced or removed link waits for the next start. Only
-repositories whose link changed are owed; the queue's rollout delivers them. The rest (the selection's part, the start's
+record's revision, the request, admission, the `pi.json` generation) and judges the batch's plugins with the plugins
+found now by the selection's rules (`candidates.ts`: each changed source's old plugins left out, its staged ones in
+under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
+more drops), commits the passing ones in one transaction (`publishSources`, fenced by the generation in the
+transaction's check), and flips their links; a failed flip keeps the commit and marks the record pending, and on Windows
+a replaced or removed link waits for the next start. Only repositories whose link changed are owed; the queue's rollout
+delivers them. The rest (the required plugins' part of the candidate check, the selection's part, the start's
 device-policy installs, the update checks' schedule and the surfaces): [ERNDL-1737 Install plugins from npm, git or a
 local folder](https://linear.app/earendil/issue/ERNDL-1737), planned.
 

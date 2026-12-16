@@ -47,6 +47,8 @@ export type StagedPlugin = {
 	readonly facets: readonly string[];
 	readonly manifest: PluginManifest;
 	readonly requires: readonly PluginName[];
+	/** Chord's record of it as discovered under its final name (its root a scratch one: the base's check puts its own). */
+	readonly plugin: Plugin;
 };
 
 /** A source fetched and checked (or a folder source read and checked), waiting for a submission. */
@@ -539,6 +541,7 @@ async function readPlugin(
 		facets: Object.keys(plugin.facets).sort(),
 		manifest,
 		requires: manifest.requires,
+		plugin,
 	};
 }
 
