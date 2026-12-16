@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTestTemp } from "../scripts/test-temp.ts";
 import { copyApp } from "./copied.ts";
 
 /** One rule undone: in `file` (under `apps/p4`), `find` (once, exactly) becomes `replace`; `tests` must catch it. */
@@ -51,14 +52,15 @@ export async function mutate(all: readonly Mutation[]): Promise<void> {
 		console.log(`finds: each of ${mutations.length} found once in its file`);
 		return;
 	}
+	// Both copyApp's tmpdir() and every check spawned in the copy use this run's folder.
+	setTestTemp();
 	const copy = await copyApp();
-	// The type checks read the repository's compiler options too: the app's config extends the root's, which extends its
-	// base.
-	for (const config of ["tsconfig.json", "tsconfig.base.json"]) {
-		await cp(fileURLToPath(new URL(`../../../${config}`, import.meta.url)), join(copy.app, "../..", config));
-	}
 	let survived: number | undefined;
 	try {
+		// The app's config extends the root's, which extends its base.
+		for (const config of ["tsconfig.json", "tsconfig.base.json"]) {
+			await cp(fileURLToPath(new URL(`../../../${config}`, import.meta.url)), join(copy.app, "../..", config));
+		}
 		survived = await survivors(copy.app, mutations);
 	} finally {
 		await copy.remove();
