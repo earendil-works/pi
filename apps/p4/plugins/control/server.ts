@@ -11,12 +11,16 @@ import { controlPlugin } from "./plugin.ts";
 import { pluginList } from "./plugin-list.ts";
 import { servePluginsObject } from "./plugins-object.ts";
 
-/** What `p4 plugin on|off` says to send instead of `request`: the command naming more plugins, or `--only`. */
+/**
+ * What `p4 plugin on|off` says to send instead of `request` (the command naming more plugins, or `--only`), and to
+ * restart with.
+ */
 function commandHints(request: SwitchRequest): SwitchHints {
 	const verb = request.on ? "on" : "off";
 	return {
 		all: (names) => `p4 plugin ${verb} ${names.join(" ")}`,
 		alone: `p4 plugin ${verb} ${request.plugins.join(" ")} --only`,
+		restartBy: "p4 restart",
 	};
 }
 

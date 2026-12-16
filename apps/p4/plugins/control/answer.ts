@@ -43,12 +43,16 @@ export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer
 	};
 }
 
-/** How a refusal says what to send instead: the switch naming `names`, and the switch of the named plugins alone. */
-export type SwitchHints = { all(names: readonly string[]): string; readonly alone: string };
+/**
+ * What an answer says to send instead of a refused switch (the switch naming `names`, the switch of the named plugins
+ * alone), and what applies a restart its rollout needs (`p4 restart`, a tool's name).
+ */
+export type SwitchHints = { all(names: readonly string[]): string; readonly alone: string; readonly restartBy: string };
 
 /**
  * What a switch's `answer` to `request` says, one line each: a refusal's reasons (`hints` saying what to send instead);
- * else each plugin switched with its position, the rollout's lines, and what is still owed. `ok` only for `delivered`.
+ * else each plugin switched with its position, the rollout's lines (a restart needed naming `hints.restartBy`), and
+ * what is still owed. `ok` only for `delivered`.
  */
 export function switchAnswer(request: SwitchRequest, answer: ChangeAnswer, hints: SwitchHints): SwitchAnswer {
 	if (answer.kind === "refused") {
@@ -56,7 +60,7 @@ export function switchAnswer(request: SwitchRequest, answer: ChangeAnswer, hints
 	}
 	const lines = [
 		...answer.switched.map(({ plugin, on }) => `${plugin}  ${on ? "on" : "off"}`),
-		...(answer.record === null ? [] : applyAnswer(answer.record, "p4 restart").lines),
+		...(answer.record === null ? [] : applyAnswer(answer.record, hints.restartBy).lines),
 	];
 	if (answer.kind === "delivered") return { ok: true, lines };
 	return {

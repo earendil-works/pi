@@ -44,7 +44,8 @@ else that root counts as empty. A folder or file there others (or a group other 
 is refused with the `chmod` that fixes it. The port a Pi picked is in its data folder (`port.json`); `pi.json`'s `port`
 declares one. A device policy that doesn't read refuses the start, and `p4 start` says the file and why.
 A plugin that gets in the way turns off without a restart: `p4 plugin off <name>` (`p4 plugin on` brings it back,
-`p4 plugin list` shows each one's state). When the server won't start because of one, list it in the Pi's `pi.json`
+`p4 plugin list` shows each one's state); an agent with Work on This device does the same from a script
+(`pi__control__plugins__switch({ plugins: [name], on: false })`, `pi__control__plugins__list({})`). When the server won't start because of one, list it in the Pi's `pi.json`
 (`~/.config/pi/server/<name>/pi.json`): `{ "plugins": { "off": ["acme.broken"] } }`, read at the next start.
 A plugin in a repository of its own, outside the checkout, follows [writing-plugins.md](writing-plugins.md): `p4 plugin
 new` writes it and adds it as a source of the Pi (planned), and against a checkout it depends on a local release

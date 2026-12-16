@@ -1460,16 +1460,17 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   `configReportLines`; nothing of a credential reaches the transcript. Not standalone on its card: it changes nothing.
 - **Who may:** the session's agents while they hold Work on This device (the machine rule, section 14: their answer on
   the one This device thing at their session), asked at each call, so a role taken back or This device hidden in the
-  session refuses the next call: "control: applying and restarting need Work on This device (the server's machine) for
-  this session's agents: ask a person for that role". No person's approval per call: an agent with Work on the server's
-  machine has a shell there already.
+  session refuses the next call: "control: applying, restarting and switching plugins need Work on This device (the
+  server's machine) for this session's agents: ask a person for that role". No person's approval per call: an agent
+  with Work on the server's machine has a shell there already.
 - **On the server** the tools call `pi.control.agent-plugins { session }` (the control plugin's, not in its contract),
   admitted
   for that session's own worker only: `started` (when the server process started, one value across a plugin reload),
   `failedStarts` and `log` (`ServerRuntime`'s), `apply()` answering `{ plugins, record }`, `restart()` answering `{}`
   before the server closes (the control plugin's one restart rule with the owner's: refused where no supervisor runs
-  the server or where the checkout would not start, else the restart after the answer).
-  The owner's `pi.control.plugins` (section 21) stays the owner's: it streams the whole plugin view.
+  the server or where the checkout would not start, else the restart after the answer), `config()`, `list()` (every
+  listed plugin, as `p4 plugin list` reads them) and `switch()` (through `ServerRuntime.plugins.change`, as the
+  owner's). The owner's `pi.control.plugins` (section 21) stays the owner's: it streams the whole plugin view.
 - **`pi__control__plugins__new({ folder, name, description, title? })`** (ERNDL-1667, planned): writes a plugin
   repository into a new folder on the server's machine (a full path or `~/…`; an existing target, and one inside any
   plugin root, refused before anything is written; staged in the parent and published by one rename, all or nothing),
@@ -1484,14 +1485,17 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   "Restart failed", with the lines while its script runs and the error once it settled (a settled script keeps no
   output of its calls).
 - **Turning plugins off and on** ([ERNDL-1666 Turn any plugin off and on in Pi's
-  Settings](https://linear.app/earendil/issue/ERNDL-1666), planned): `pi__control__plugins__list({})` answers `{ plugins:
+  Settings](https://linear.app/earendil/issue/ERNDL-1666)): `pi__control__plugins__list({})` answers `{ plugins:
   AgentPluginRow[] }` (name, title, description, origin, switch, state, `requires`, `needs`: what `p4 plugin list
   --json` prints) and `pi__control__plugins__switch({ plugins, on, others? })` answers a `ChangeAnswer` (section 21,
-  "On and off"), under the same Work on This device rule. A refusal is an error result with the refusals as its value,
-  its text what to send ("pi.files is needed by pi.coding, pi.markdown-documents: switch them too, or send others: \"leave\""). Not
-  replay safe: a call cut off is never run again and claims nothing (`list` says where the change stands); turning off
-  a plugin the session runs on ends the session's run. Its card: "Turned off SSH hosts", "Turned off 3 plugins",
-  "Switched SSH hosts off, not removed everywhere yet", "Switch refused".
+  "On and off"), under the same Work on This device rule. A refusal (nothing written) and an `owed` answer (written,
+  not on or off everywhere yet) are error results, the answer still their value (a script's call resolves with it);
+  the text says what to send instead ("acme.files is needed by acme.notes: name them too (send plugins:
+  ["acme.files","acme.notes"]), or switch acme.files alone (send others: "leave")"). Not replay safe: a call cut
+  off is never run again and claims nothing (`list` says where the change stands); turning off a plugin the session
+  runs on ends the session's run. Its card, `standalone`: "Turning off pi.ssh", "Turned off pi.ssh", "Turned on 3
+  plugins", "Switch failed" (refused, or not delivered everywhere: its lines say which); the list's card is not
+  standalone ("Listed the plugins").
 
 ### Who the agent is, and the docs
 
@@ -8165,8 +8169,8 @@ planned). Any plugin that isn't required can be turned off and on again, without
   stored switches, the Pi's `pi.json` as the start read it (an edit of the file applies at the next start, not live
   yet) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`), not yet in the
   reporters; `ControlPlugins.switch` (version 6), `p4 plugin off|on <names…> [--only]` and `p4 plugin list [--json]`
-  (the control plugin's commands `plugin-switch` and `plugin-list`). Not yet: the page's switch, the agents' tools, a
-  live `pi.json`.
+  (the control plugin's commands `plugin-switch` and `plugin-list`); the agents' `pi__control__plugins__list` and
+  `pi__control__plugins__switch` (section 6). Not yet: the page's switch, a live `pi.json`.
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).

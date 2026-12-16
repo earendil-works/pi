@@ -1,20 +1,28 @@
-// What a session's agents may do to the server (`pi.control.agent-plugins { session }`, target §21): apply and
-// restart, only while the session's agents hold Work on This device: the power of a shell on the server's machine.
+// What a session's agents may do to the server (`pi.control.agent-plugins { session }`, target §21): apply, restart,
+// read the config files, list the plugins and turn them on and off, only while the session's agents hold Work on This device: the power of a shell on the server's machine.
 // Not in the contract: only the control plugin's own worker facet holds it.
 
 import {
 	ApplyRecord,
 	arr,
 	bool,
+	ChangeAnswer,
 	ConfigFileReport,
 	EpochMs,
+	evolve,
 	method,
+	nul,
 	obj,
 	opt,
+	PluginName,
+	PluginOrigin,
+	PluginSwitch,
 	Server,
 	SessionId,
 	type Static,
+	SwitchRequest,
 	str,
+	union,
 } from "@earendil-works/p4/v1";
 import { controlPlugin } from "./plugin.ts";
 
@@ -45,6 +53,28 @@ export const AgentConfig = obj({ files: arr(ConfigFileReport), checked: bool() }
 export type AgentConfig = Static<typeof AgentConfig>;
 
 /**
+ * A plugin as the agents' list shows it, as `p4 plugin list --json` prints it: its name, title and description, where it
+ * comes from, its switch (`null`: refused or shadowed), its state on the Plugins page (its kind), the plugins it
+ * requires and those of them that are off.
+ */
+export const AgentPluginRow = obj({
+	name: PluginName,
+	title: str(),
+	description: str(),
+	origin: PluginOrigin,
+	switch: union([nul(), PluginSwitch]),
+	state: str(),
+	requires: arr(PluginName),
+	needs: arr(PluginName),
+});
+
+/** The agents' list of plugins (the list tool's answer). */
+export const AgentPluginList = obj({ plugins: arr(AgentPluginRow) });
+
+/** The agents' list of plugins (see `AgentPluginList`). */
+export type AgentPluginList = Static<typeof AgentPluginList>;
+
+/**
  * The session's agents' control of the server, held by the session's worker only. `started` is when the server
  * process started (constant for its life, also across a plugin reload), so a restart's caller tells a new server from
  * the one it asked; `failedStarts` the starts that died before this one served (its supervisor tried again), and `log`
@@ -56,7 +86,7 @@ export type AgentConfig = Static<typeof AgentConfig>;
  * config files' report (`check`: read everything again and wait for the owners' reports), also only with Work on This
  * device. Version 2: `failedStarts`, `log`; version 3: `config`.
  */
-export const AgentPlugins = controlPlugin.remote("agent-plugins", {
+const AgentPluginsV3 = controlPlugin.remote("agent-plugins", {
 	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -68,3 +98,12 @@ export const AgentPlugins = controlPlugin.remote("agent-plugins", {
 		config: method(obj({ check: opt(bool()) }), AgentConfig),
 	},
 });
+
+/**
+ * Version 4 adds `list` (every listed plugin with its switch and state, `AgentPluginRow`) and `switch` (plugins turned on
+ * or off through `ServerRuntime.plugins.change`, answered refused, delivered or owed), both only with Work on This
+ * device.
+ */
+export const AgentPlugins = evolve(AgentPluginsV3, (e) =>
+	e.addMethod("list", obj({}), AgentPluginList).addMethod("switch", SwitchRequest, ChangeAnswer),
+);
