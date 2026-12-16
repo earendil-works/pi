@@ -70,7 +70,14 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 		step: () => {},
 		...made.options,
 	});
-	await sources.prepare({ switches: new Map(), sources: [], records: made.records ?? [] }, config.piConfig, context);
+	// No device policy source here: nothing linked provisionally, nothing for the candidate check to judge.
+	const check = async () => ({ refused: new Map<string, string>(), required: [] });
+	await sources.prepare(
+		{ switches: new Map(), sources: [], records: made.records ?? [] },
+		config.piConfig,
+		check,
+		context,
+	);
 	await made.beforeBind?.(sources);
 	await sources.bind(
 		{

@@ -7,7 +7,7 @@
 // done. The rows and reports are `listing.ts`'s, the update checks `update-check.ts`'s; this object keeps the state.
 
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { installDependencies } from "@earendil-works/chord/plugins";
 import {
@@ -49,6 +49,7 @@ import {
 	publishLink,
 	removeLink,
 	sweepCopies,
+	wholeAt,
 	writeCopyRecord,
 } from "./disk.ts";
 import {
@@ -85,7 +86,7 @@ import {
 	type SourceChange,
 	samePreview,
 } from "./publication.ts";
-import { mergeRecords } from "./records.ts";
+import { mergeRecords, withoutRevision } from "./records.ts";
 import { parseSource, placeSource, requestOf, sourceKey, sourceLabel, symlinkName } from "./source.ts";
 import { discardStaged, offeredOf, type Staged, type StageResult, type StagingContext, stage } from "./staging.ts";
 import { completeRecords, planStart, type StartPlan, startupRecord } from "./start.ts";
@@ -164,6 +165,16 @@ export class SourcesRefused extends Error {
 	}
 }
 
+/**
+ * The start's candidate check (design step 5): the plugins found with the provisional links as they stand, judged by
+ * the selection's rules and the required set: why a link's plugin would be refused, by link, and the required set's
+ * problems (none: it holds).
+ */
+export type CandidateCheck = (context: Context) => Promise<{
+	readonly refused: ReadonlyMap<string, string>;
+	readonly required: readonly string[];
+}>;
+
 /** What the sources take once the plugins loaded: the store, the change queue, the plugins found now. */
 export type SourcesBinding = {
 	readonly store: SourcesStore;
@@ -214,6 +225,8 @@ export class SourcesBase implements PluginSources {
 	#plan: StartupPlan | undefined;
 	/** The device policy's sources the start installed and linked provisionally: the startup commit records them. */
 	readonly #provisional = new Map<PluginSourceKey, Staged>();
+	/** The device policy's requests whose provisional copy failed to load at the last start, with why: recorded failed. */
+	readonly #failedLoads = new Map<PluginSourceKey, { readonly request: string; readonly why: string }>();
 	/** The failed state of a listed source, by key, with the inputs it was tried with: in memory, empty at a start. */
 	readonly #failed = new Map<PluginSourceKey, Extract<ListedState, { kind: "failed" }>>();
 	/** Sources whose running copy's p4 peer range this p4 doesn't meet, with the range: read when a copy is linked. */
@@ -257,7 +270,12 @@ export class SourcesBase implements PluginSources {
 	 * The start's steps before discovery, on the closed store's `read` and `pi.json`'s boot state: each record's pending
 	 * intent judged, the sources root made to match what may run. Nothing reaches the network.
 	 */
-	async prepare(read: SelectionStoreRead, boot: ConfigState<PiConfig, unknown>, context: Context): Promise<void> {
+	async prepare(
+		read: SelectionStoreRead,
+		boot: ConfigState<PiConfig, unknown>,
+		check: CandidateCheck,
+		context: Context,
+	): Promise<void> {
 		const { root, copies } = this.#options;
 		await privateDirectory(root);
 		await privateDirectory(copies);
@@ -265,8 +283,78 @@ export class SourcesBase implements PluginSources {
 		this.#records = read.records;
 		this.#readConfig(boot);
 		this.#complete = new Set(await completeRecords(read.records, copies));
+		this.#list = this.#effective();
+		await this.#readFailedLoads();
 		this.#plan = (await this.#startPlan(context)).plan;
 		await this.#installAdmin(context);
+		await this.#checkProvisional(check, context);
+	}
+
+	/**
+	 * The device policy's requests whose provisional copy the last start linked and failed to load (`loadFailed` in its
+	 * `copy.json`, its link still pointing at it): read before the links converge, not tried again at this start.
+	 */
+	async #readFailedLoads(): Promise<void> {
+		const { root, copies } = this.#options;
+		for (const view of this.#list.sources) {
+			if (view.layer !== "admin") continue;
+			const target = await linkTarget(root, view.link);
+			if (target === undefined) continue;
+			const id = basename(dirname(target));
+			if (target !== copyPackage(copies, id)) continue;
+			const state = await copyState(copies, id);
+			if (state.kind !== "complete" || !state.record.loadFailed || state.record.request !== view.request) continue;
+			this.#failedLoads.set(view.source, { request: view.request, why: "it failed to load at the last start" });
+		}
+	}
+
+	/**
+	 * The start's candidate check over the provisional links (design step 5): a provisional source whose plugin the
+	 * selection would refuse, or every provisional source when the required set doesn't hold, goes back to the device
+	 * policy's earlier copy (or, with none, refuses the start); then judged again, until it holds or none is left.
+	 */
+	async #checkProvisional(check: CandidateCheck, context: Context): Promise<void> {
+		while (this.#provisional.size > 0) {
+			const judged = await check(context);
+			const reverted = [...this.#provisional.values()].flatMap((staged) => {
+				const why =
+					judged.refused.get(staged.link) ?? (judged.required.length > 0 ? judged.required.join("; ") : undefined);
+				return why === undefined ? [] : [{ staged, why }];
+			});
+			if (reverted.length === 0) return;
+			const problems: string[] = [];
+			for (const { staged, why } of reverted) {
+				this.#provisional.delete(staged.source);
+				const view = this.#list.sources.find((each) => each.source === staged.source);
+				const earlier = view?.mayRun === undefined ? undefined : await this.#earlierTarget(view);
+				if (earlier !== undefined) await publishLink(this.#options.root, staged.link, earlier);
+				else await removeLink(this.#options.root, staged.link);
+				await this.discard(staged, context);
+				if (earlier === undefined) problems.push(`${staged.label}: ${why}`);
+				else this.#log(`plugin sources: ${staged.label} (device policy): ${why}; its earlier copy serves`);
+			}
+			if (problems.length > 0) throw new SourcesRefused(problems);
+		}
+	}
+
+	/** Where `view`'s earlier copy is (the one its record runs), when it may run. */
+	async #earlierTarget(view: SourceView): Promise<string | undefined> {
+		if (view.mayRun === undefined || view.record === undefined) return undefined;
+		return wholeAt(view.mayRun, view.record.copy, view.source, this.#options.copies);
+	}
+
+	/**
+	 * Marks every copy linked provisionally at this start as failed to load (`loadFailed`): its plugins refused the load,
+	 * so the next start serves the device policy's earlier copy instead of trying it again. A folder source has no copy to
+	 * mark.
+	 */
+	async markLoadFailed(): Promise<void> {
+		for (const staged of this.#provisional.values()) {
+			if (staged.copy === undefined) continue;
+			const state = await copyState(this.#options.copies, staged.copy);
+			if (state.kind === "complete")
+				await writeCopyRecord(this.#options.copies, staged.copy, { ...state.record, loadFailed: true });
+		}
 	}
 
 	/**
@@ -281,6 +369,12 @@ export class SourcesBase implements PluginSources {
 		for (const view of this.#list.sources) {
 			if (view.layer !== "admin" || view.case === "current") continue;
 			if (view.record?.failedRequest === view.request) continue;
+			const failed = this.#failedLoads.get(view.source);
+			if (failed !== undefined) {
+				if (view.mayRun === undefined) problems.push(`${view.label}: ${failed.why}`);
+				else this.#log(`plugin sources: ${view.label} (device policy): ${failed.why}; its earlier copy serves`);
+				continue;
+			}
 			this.#options.step(`installing ${view.label} (device policy)`);
 			const result = await this.#stageAdmin(view, context);
 			if (result.kind === "staged") continue;
@@ -795,6 +889,12 @@ export class SourcesBase implements PluginSources {
 			if (change.kind === "delete") removed.push(change.source);
 			else written.push(startupRecord(record, change));
 		}
+		// A device policy request whose copy failed to load at the last start: recorded failed, never tried again at a start.
+		for (const [source, failed] of this.#failedLoads) {
+			const record = byKey.get(source);
+			if (record === undefined || written.some((each) => each.source === source)) continue;
+			written.push({ ...withoutRevision(record), failedRequest: failed.request, failedWhy: failed.why });
+		}
 		// The device policy's sources the start installed: what they run now, as the device policy's.
 		for (const [source, staged] of this.#provisional) {
 			if (written.some((each) => each.source === source)) continue;
@@ -817,6 +917,7 @@ export class SourcesBase implements PluginSources {
 				await writeCopyRecord(this.#options.copies, staged.copy, { ...state.record, provisional: false });
 		}
 		this.#provisional.clear();
+		this.#failedLoads.clear();
 		return records;
 	}
 

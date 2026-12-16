@@ -217,6 +217,61 @@ describe("the admin's installed sources", () => {
 		assert.ok((await rowOf(second, "acme.gittools")) !== undefined, "its earlier copy serves");
 	});
 
+	it("puts back the earlier copy of a changed request whose plugins would break the set, before anything loads", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("checked", sourcePlugin("acme.checked"), temp);
+		await policy(at.admin, { sources: [repository.source] });
+		const first = await started(t, at);
+		const earlier = repository.head();
+		// The next commit requires a plugin nobody has: the required set refuses it.
+		await repository.commit({
+			"plugin.json": JSON.stringify({
+				name: "acme.checked",
+				version: "2.0.0",
+				title: "Checked",
+				description: "Checked.",
+				requires: ["acme.absent"],
+			}),
+		});
+		await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
+		const second = await first.restart(context);
+		t.after(() => second.close(context));
+		const [source] = (await readyListing(second)).sources;
+		assert.equal(
+			source?.running?.kind === "git" ? source.running.commit : undefined,
+			earlier,
+			"the earlier copy serves",
+		);
+		assert.ok((await rowOf(second, "acme.checked")) !== undefined);
+	});
+
+	it("marks a provisional copy failed when its plugins fail to load; the next start serves the earlier copy", async (t) => {
+		const at = await pi(t);
+		const { temp, clean } = folders();
+		t.after(clean);
+		const repository = await gitRepository("loaded", sourcePlugin("acme.loaded"), temp);
+		await policy(at.admin, { sources: [repository.source] });
+		const first = await started(t, at);
+		const earlier = repository.head();
+		// The next commit's server facet throws as it loads.
+		await repository.commit({
+			"server.ts":
+				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { throw new Error("boom"); });\n',
+		});
+		await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
+		await assert.rejects(first.restart(context));
+		const third = await started(t, at);
+		const [source] = (await readyListing(third)).sources;
+		assert.equal(
+			source?.running?.kind === "git" ? source.running.commit : undefined,
+			earlier,
+			"the earlier copy serves",
+		);
+		assert.ok((await rowOf(third, "acme.loaded")) !== undefined);
+	});
+
 	it("refuses the start when an admin's source can't be installed and no earlier copy serves", async (t) => {
 		const at = await pi(t);
 		const one = await folder(t, "p4-acme-one-");

@@ -8826,12 +8826,15 @@ installed at the start before discovery (`SourcesBase.prepare`): each whose case
 changed request, a lost copy) is staged, its dependencies installed, and linked provisionally while `p4 start` waits
 ("installing <label> (device policy)"); the startup commit records it as the device policy's, its copy then no longer
 provisional. One that can't be installed keeps the device policy's earlier copy serving (said in the log); with none the
-start is refused (`StartFailure` `sources`, each source by its label and why). A request whose copy failed to load at
-an earlier start (`failedRequest`) is not tried again at a start.
+start is refused (`StartFailure` `sources`, each source by its label and why). With provisional links made, the start
+discovers every root and judges it as its first discovery will (the selection's rules, the required set with scope
+`all`): a provisional source whose plugin would be refused, or every one when the required set doesn't hold, goes back
+to the device policy's earlier copy (none: the start is refused), judged again until it holds. When the first judgement
+or load fails with provisional copies linked, each is marked `loadFailed` in its `copy.json`: the next start doesn't
+try that request again, serves the earlier copy, and its startup commit records the request as the record's
+`failedRequest`, never tried again at a start (only Retry or another request do).
 
-(ERNDL-1737, planned) The start's candidate check over the provisional links (A's verdict and E's `requiredVerdict`,
-reverting a provisional change that breaks the set), a provisional copy whose required plugin fails to load marked
-`loadFailed` and recorded as the record's `failedRequest`, and the required plugins' part of a change's candidate check.
+(ERNDL-1737, planned) The required plugins' part of a change's candidate check.
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name

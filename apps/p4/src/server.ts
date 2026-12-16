@@ -45,6 +45,7 @@ import type { JsonValue } from "@earendil-works/chord/json";
 import {
 	type AppApi,
 	createPlugins,
+	discoverPlugins,
 	type FacetCache,
 	PluginError,
 	type PluginsDiscovery,
@@ -129,7 +130,7 @@ import { PluginsPolicyView } from "./plugin-policy-view.ts";
 import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
-import { SourcesBase } from "./plugin-sources/plugin-sources.ts";
+import { type CandidateCheck, SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { pluginStateReport } from "./plugin-state-report.ts";
 import { fileSwitchesOf } from "./plugin-switches.ts";
 import { requiredFailed, requiredPlugins, requiredVerdict } from "./required-plugins.ts";
@@ -376,9 +377,37 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			log: (line) => options.onError({ kind: "sources", error: line }),
 			step: startStep,
 		});
+		// Every call into the plugins component goes through this one, so `ControlPlugins` sees every discovery.
+		const selection = new PluginSelection(
+			roots.map(({ path, required, origin, layer, installed }) => ({
+				path,
+				required,
+				origin,
+				layer,
+				installed: installed === true,
+			})),
+			(plugin) => rootSet.originOf(plugin),
+			options.version,
+		);
+		// The plugins Pi can't run without, and what they require: judged at each discovery; a refusal fails it.
+		const required = requiredPlugins(policy, rootSet, options.omitted);
 		startStep("preparing the plugin sources");
 		const stored = readSelectionStore(storeFile);
-		await sources.prepare(stored, options.config.boot, context);
+		// The start's candidate check over the device policy's provisional links: every root discovered and judged as the
+		// first discovery will be, the required set over it.
+		const check: CandidateCheck = async (ctx) => {
+			await rootSet.resolve(ctx);
+			// Made by the sources' prepare, before it checks.
+			const realSources = await realpath(sourcesRoot);
+			const snapshot = await selection.judge(await discoverPlugins(roots, { kinds: Object.keys(KINDS) }, ctx), ctx);
+			const refused = new Map<string, string>();
+			for (const { candidate, verdict } of snapshot.verdicts)
+				if (candidate.plugin.root === realSources && verdict.kind === "refused")
+					refused.set(candidate.plugin.name.split("/")[0] ?? "", verdict.reason);
+			const judged = requiredVerdict(required, snapshot, policy, { kind: "all" });
+			return { refused, required: judged.kind === "refused" ? judged.error.problems : [] };
+		};
+		await sources.prepare(stored, options.config.boot, check, context);
 		startStep("opening the store");
 		const store = await openPrivateStore(storeFile, context);
 		closers.push((ctx) => store.close(ctx));
@@ -449,18 +478,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const failures = new PluginFailures();
 		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
 		closers.push(() => records.written());
-		// Every call into the plugins component goes through this one, so `ControlPlugins` sees every discovery.
-		const selection = new PluginSelection(
-			roots.map(({ path, required, origin, layer, installed }) => ({
-				path,
-				required,
-				origin,
-				layer,
-				installed: installed === true,
-			})),
-			(plugin) => rootSet.originOf(plugin),
-			options.version,
-		);
 		// Which plugins load: judged at each discovery before Chord installs it. The switches as the start read them: the
 		// app's (the selection store), the Pi's pi.json, the device policy's deny.
 		// The root set follows the owner's roots' targets as discovery does: resolved again before each judgement.
@@ -471,8 +488,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			},
 			adopt: (snapshot: SelectionSnapshot) => selection.adopt(snapshot),
 		};
-		// The plugins Pi can't run without, and what they require: judged at each discovery; a refusal fails it.
-		const required = requiredPlugins(policy, rootSet, options.omitted);
 		const hook = new SelectionHook(
 			judged,
 			{
@@ -703,16 +718,19 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// The server's set is built and its discovery judged before anything loads: every host-lifetime object reads the
 		// judged rows from its activation on. A first judgement that failed fails the start ("p4: the plugins could not be
 		// read: …").
-		await plugins.scripts("server", context);
-		startStep("loading the plugins");
-		const loaded = await plugins
-			.load(host, { kind: "server", core, modules: SERVER_MODULES }, context)
-			.catch((error: unknown) => {
-				// A required plugin that failed is named by its manifest; the required set's refusal passes as it is.
-				throw error instanceof PluginError
-					? requiredFailed(error, (path) => plugins.rows().byPath(path)?.manifest?.name)
-					: error;
-			});
+		// A first judgement or load that fails with the device policy's provisional copies linked marks them failed to
+		// load: the next start serves their earlier copies (design step 9).
+		const loaded = await (async () => {
+			await plugins.scripts("server", context);
+			startStep("loading the plugins");
+			return plugins.load(host, { kind: "server", core, modules: SERVER_MODULES }, context);
+		})().catch(async (error: unknown) => {
+			await sources.markLoadFailed();
+			// A required plugin that failed is named by its manifest; the required set's refusal passes as it is.
+			throw error instanceof PluginError
+				? requiredFailed(error, (path) => plugins.rows().byPath(path)?.manifest?.name)
+				: error;
+		});
 		await sources.bind(
 			{
 				store: await host.get(PluginStateStore, {}, context),
