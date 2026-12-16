@@ -81,10 +81,11 @@ in Pi, with a key and not fixed; its row's `keptBy`, `keptLayer` and `keptFile` 
 the generation current (`ServerRuntime.config.current`, through `MakeStore.configCurrent`) before `making` and again in
 its commit's check (`staleConfig`). A live kept thing of the id takes the kept live step (`store.ts` `keptLive`): one
 server write checking it is the keeper's from that file in Pi, writing the layer only when it changed (fenced the same
-way; unchanged writes nothing). `Things.remove`'s `kept` re-reads the row at its turn (`keptChanged`) and fences its
-commit. `removeRefusal` refuses a kept thing to people and agents (`keptStays`, after `notHere`), `moveRefusal` to
-everyone; `list-rows.ts` `bareAt` offers no Move on one. A kept thing is no different from any other thing to the
-rules: rename, roles, switches and marks work as usual.
+way; unchanged writes nothing). `Things.remove`'s `kept` is one write in Pi whose commit's check finds the row still
+the keeper's from that file (a row gone meanwhile included: `keptChanged`) and the generation current. `removeRefusal`
+refuses a kept thing to people and agents (`keptStays`, after `notHere`), `moveRefusal` to everyone; `list-rows.ts`
+`bareAt` offers no Move on one. A kept thing is no different from any other thing to the rules: rename, roles,
+switches and marks work as usual.
 
 **The keeper's loop** (`keep-from-file.ts`, `keepThingsFrom`): one routine on a JSON wake (the file's generation, the
 kinds' registration, `Things.restoring`, the keeper's dependencies). A pass reads the state once, prepares each read

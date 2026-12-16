@@ -42,6 +42,7 @@ import { isStaleConfig } from "./kept.ts";
 import type { KeptDeclaration } from "./kept-declaration.ts";
 import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { refusalKey } from "./messages.ts";
 import { readAll } from "./read-all.ts";
 import { isRestoreRefusal } from "./restores.ts";
 import { sameValue } from "./world-rows.ts";
@@ -629,9 +630,7 @@ function waitingFor(record: EntryRecord, kind: KindName): ConfigEntryReport {
 
 /** Why a write failed, value-free: a refusal's message key, else the failure's kind. */
 function reasonOf(error: unknown): string {
-	// The things layer's and the kinds' refusals carry their message as their details (`invalid`, `forbidden`).
-	const key = (error as { readonly details?: { readonly message?: { readonly key?: unknown } } } | undefined)?.details
-		?.message?.key;
+	const key = refusalKey(error);
 	return typeof key === "string" ? `refused: ${key}` : "it failed; see the log";
 }
 

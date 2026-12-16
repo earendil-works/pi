@@ -131,3 +131,10 @@ export const messages = thingsPlugin.messages({
 		renameFailed: (why: string) => `That didn't work: ${why}`,
 	},
 });
+
+/** The message key a refusal of the things layer carries (its `invalid`'s or `forbidden`'s details), if any. */
+export function refusalKey(error: unknown): unknown {
+	// Any thrown value: the layer's own refusals carry their message as their details (`invalid`'s third argument).
+	return (error as { readonly details?: { readonly message?: { readonly key?: unknown } } } | undefined)?.details
+		?.message?.key;
+}

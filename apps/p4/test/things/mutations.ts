@@ -3940,18 +3940,18 @@ const KEPT: readonly Mutation[] = [
 		fails: "no making for a stale state",
 	},
 	{
-		rule: "a kept make's commit is fenced by its file's generation",
+		rule: "a kept make's file state is checked again before making and at the commit",
 		file: "src/things/make.ts",
-		find: "\t\t\t\t\tif (request.kept !== undefined) fresh(store, request.kept);\n",
+		find: "\tif (part.kept !== undefined) fresh(store, part.kept);\n",
 		replace: "",
 		tests: [KEPT_TEST],
 		fails: "refusal: it was not refused",
 	},
 	{
-		rule: "a kept make needs a key, server code, Pi and no fixed",
+		rule: "a kept make needs a key, server code and Pi",
 		file: "src/things/store.ts",
-		find: "(args.caller !== undefined || args.workspace !== world!.pi || key === undefined || args.fixed)",
-		replace: "(args.caller !== undefined || key === undefined || args.fixed)",
+		find: "(args.caller !== undefined || args.workspace !== world!.pi || key === undefined)",
+		replace: "(args.caller !== undefined || key === undefined)",
 		tests: [KEPT_TEST],
 		fails: "refusal: it was not refused",
 	},
@@ -3990,7 +3990,7 @@ const KEPT: readonly Mutation[] = [
 	{
 		rule: "a kept removal re-checks its keeper and file at its turn",
 		file: "src/things/store.ts",
-		find: "if (row !== undefined && (row.keptBy !== kept.keeper || row.keptFile !== kept.file))",
+		find: "if (row === undefined || row.keptBy !== kept.keeper || row.keptFile !== kept.file)",
 		replace: "if (row !== undefined && row.keptFile !== kept.file)",
 		tests: [KEPT_TEST],
 		fails: "refusal: it was not refused",
@@ -3998,10 +3998,18 @@ const KEPT: readonly Mutation[] = [
 	{
 		rule: "a kept removal is fenced by its file's generation",
 		file: "src/things/store.ts",
-		find: "\t\t\t\t\t\t\t\tif (!makeStore.configCurrent(kept.file, kept.generation)) throw staleConfig(kept.file);\n",
+		find: "if (!makeStore.configCurrent(kept.file, kept.generation)) throw staleConfig(kept.file);",
 		replace: "",
 		tests: [KEPT_TEST],
 		fails: "refusal: it was not refused",
+	},
+	{
+		rule: "a keeper's removal is one write in Pi: a thing gone meanwhile is no longer its",
+		file: "src/things/store.ts",
+		find: "if (row === undefined || row.keptBy !== kept.keeper || row.keptFile !== kept.file)",
+		replace: "if (row !== undefined && (row.keptBy !== kept.keeper || row.keptFile !== kept.file))",
+		tests: [KEPT_TEST],
+		fails: "'invalid keptChanged'",
 	},
 	{
 		rule: "people and agents can't remove a kept thing",
@@ -6498,8 +6506,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r2: a kind's make whose plugin reloaded its hooks is refused",
 		file: "src/things/make.ts",
-		find: "\tif (store.hooks().get(part.make.kind)?.value === part.hooks) return;",
-		replace: "\treturn;",
+		find: "\tif (store.hooks().get(part.make.kind)?.value !== part.hooks)\n",
+		replace: "\tif (false)\n",
 		tests: ["test/things/make.test.ts"],
 	},
 	{

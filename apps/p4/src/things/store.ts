@@ -94,7 +94,7 @@ import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
-import { keptChanged, keptOf, keptOtherwise, staleConfig } from "./kept.ts";
+import { keptChanged, keptFromColumns, keptOtherwise, staleConfig } from "./kept.ts";
 import { ANSWER_LIVE, KeyedMakes, type LiveStep } from "./keyed-make.ts";
 import type { KindInfo } from "./kind.ts";
 import { FormRecorder } from "./kind-forms.ts";
@@ -656,13 +656,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			make: ({ key, kept, ...args }, ctx) => {
 				if (args.fixed && (args.caller !== undefined || args.workspace !== world!.pi || key !== undefined))
 					throw invalid("args", "things: a fixed make requires server code, Pi as its workspace, and no key");
-				if (
-					kept !== undefined &&
-					(args.caller !== undefined || args.workspace !== world!.pi || key === undefined || args.fixed)
-				)
+				if (kept !== undefined && (args.caller !== undefined || args.workspace !== world!.pi || key === undefined))
 					throw invalid(
 						"args",
-						"things: a kept make requires server code, Pi as its workspace, a key, and no fixed",
+						"things: a kept make requires server code, Pi as its workspace, and a key (a fixed one has none)",
 					);
 				if (key === undefined) return make(makeStore, { ...args, makes: "thing" }, ctx);
 				// A keyed make claims its key before `make` runs: refused before the claim, as `make` refuses at its entry.
@@ -681,23 +678,22 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				if (kept !== undefined && caller !== undefined)
 					throw invalid("args", "things: a kept removal is server code's, with no caller");
 				return write(
-					async (tx, changes) => {
-						if (kept !== undefined) {
-							// Read at its turn: still its keeper's from its file (a thing gone meanwhile is left to the check).
-							const row = await tx.get(t.things, { thing: args.thing });
-							if (row !== undefined && (row.keptBy !== kept.keeper || row.keptFile !== kept.file))
-								throw keptChanged(args.thing);
-							tx.check(() => {
-								if (!makeStore.configCurrent(kept.file, kept.generation)) throw staleConfig(kept.file);
-							});
-						}
-						return tree.remove(tx, changes, args);
-					},
+					(tx, changes) => tree.remove(tx, changes, args),
 					ctx,
 					guarded(
 						caller,
 						(c) => tickCheck(args.workspace, "move", c),
-						(asks) => removeRefusal(asks.reads, args, caller),
+						(asks) => {
+							// A keeper's removal, at the commit: still its keeper's from its file (gone counts as changed), and
+							// its file's state still the one it was decided from.
+							if (kept !== undefined) {
+								const row = asks.reads.things.get({ thing: args.thing });
+								if (row === undefined || row.keptBy !== kept.keeper || row.keptFile !== kept.file)
+									throw keptChanged(args.thing);
+								if (!makeStore.configCurrent(kept.file, kept.generation)) throw staleConfig(kept.file);
+							}
+							removeRefusal(asks.reads, args, caller);
+						},
 					),
 				);
 			},
@@ -782,7 +778,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// The live row in memory: one keyed read of the cache, no transaction.
 			keptOf: async ({ thing }) => {
 				const row = caches.things.get({ thing });
-				return row === undefined ? null : keptOf(row);
+				return row === undefined ? null : keptFromColumns(row);
 			},
 			madePending: pendingRun.madePending(self),
 			rename: ({ thing, name, from }, ctx) =>
@@ -1201,14 +1197,14 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => Workspa
 		things: self.queries(
 			t.things,
 			{
-				map: ({ thing, kind, name, view, madeBy, madeAt, ...columns }) => ({
-					thing,
-					kind,
-					name,
-					view,
-					madeBy,
-					madeAt,
-					kept: keptOf(columns),
+				map: (row) => ({
+					thing: row.thing,
+					kind: row.kind,
+					name: row.name,
+					view: row.view,
+					madeBy: row.madeBy,
+					madeAt: row.madeAt,
+					kept: keptFromColumns(row),
 				}),
 			},
 			{
@@ -1224,7 +1220,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => Workspa
 		kept: self.queries(
 			t.things,
 			// Only rows a keeper keeps match `ofKeeper` (its `keeper` is a plugin's name, never `NOT_KEPT`).
-			{ map: ({ thing, kind, ...columns }) => ({ thing, kind, kept: keptOf(columns)! }) },
+			{ map: (row) => ({ thing: row.thing, kind: row.kind, kept: keptFromColumns(row)! }) },
 			{
 				// Index `by_keeper`: a keeper's things from one file, in id order.
 				ofKeeper: ({ keeper, file }: { keeper: PluginName; file: string }) =>

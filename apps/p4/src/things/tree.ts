@@ -8,6 +8,7 @@ import {
 	epochNow,
 	eq,
 	invalid,
+	isChordError,
 	type KindName,
 	type PartyKey,
 	type PluginName,
@@ -43,9 +44,9 @@ import {
 	THINGS_PLUGIN,
 } from "./contract.ts";
 import { foldName } from "./fold.ts";
-import { keptColumns, keptOf, keptStays } from "./kept.ts";
+import { keptColumns, keptFromColumns, keptStays } from "./kept.ts";
 import type { KindInfo } from "./kind.ts";
-import { messages } from "./messages.ts";
+import { messages, refusalKey } from "./messages.ts";
 import type { MovedUses } from "./moves.ts";
 import { type InviteId, Invites } from "./people.ts";
 import { outsideSubtree, type RoleWrites, usableAt } from "./role-rows.ts";
@@ -722,7 +723,7 @@ export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing
 	if (row === undefined || c.places.get({ thing })?.workspace !== from) throw notHere(thing, from);
 	if (row.fixed) throw fixedStays(thing);
 	// A kept thing stays in Pi, whoever moves it (server code too).
-	const kept = keptOf(row);
+	const kept = keptFromColumns(row);
 	if (kept !== null) throw keptStays(thing, kept);
 	const line = mustBeLive(c, workspace);
 	if (workspace === from) throw invalid("args", `things: ${thing} lives in ${workspace} already`);
@@ -768,7 +769,7 @@ export function removeRefusal(
 	const row = c.things.get({ thing });
 	if (row === undefined || c.places.get({ thing })?.workspace !== workspace) throw notHere(thing, workspace);
 	if (row.fixed) throw fixedStays(thing);
-	const kept = keptOf(row);
+	const kept = keptFromColumns(row);
 	if (kept !== null && caller !== undefined && caller.kind !== "server") throw keptStays(thing, kept);
 }
 
@@ -781,6 +782,14 @@ function fixedStays(thing: ThingId): Error {
 function notHere(thing: ThingId, workspace: WorkspaceId): Error {
 	return invalid("args", `things: ${thing} does not live in ${workspace}`, { message: messages.message("notHere") });
 }
+
+/** Whether `error` is a removal's or a move's `notHere`: the thing is gone, or lives elsewhere now. */
+export function isNotHere(error: unknown): boolean {
+	return isChordError(error, "invalid") && refusalKey(error) === NOT_HERE;
+}
+
+/** `notHere`'s message key. */
+const NOT_HERE = messages.message("notHere").key;
 
 /** The keys of the rows a move removes: role rows and invites naming a group outside its manager's subtree. */
 type GroupUses = {

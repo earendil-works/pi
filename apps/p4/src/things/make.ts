@@ -120,7 +120,13 @@ export type MakeWrite = {
  * know of it, its kind's hooks as registered when the make read them, and whether its `making` started written down
  * (only then is there anything to clear: its kind has a `deleted`, or it is a thing).
  */
-type Part = { readonly make: PendingMake; readonly hooks: KindHook | undefined; started: boolean };
+type Part = {
+	readonly make: PendingMake;
+	readonly hooks: KindHook | undefined;
+	/** A kept make's claim (the made thing's own part only): its file's state must stay current until the commit. */
+	readonly kept: KeptClaim | undefined;
+	started: boolean;
+};
 
 /** A thing a workspace is made with, prepared for the commit: its part, what the tree writes, its input as checked. */
 type PreparedThing = { readonly part: Part; readonly made: Made<ThingId>; readonly input: unknown };
@@ -152,6 +158,7 @@ export async function make<O extends "thing" | "workspace">(
 	const own: Part = {
 		make: { thing, workspace: request.workspace, kind: request.kind },
 		hooks: store.hooks().get(request.kind)?.value,
+		kept: request.kept,
 		started: false,
 	};
 	const wire = request.caller === undefined || request.caller.kind === "server" ? undefined : request.caller;
@@ -241,7 +248,6 @@ export async function make<O extends "thing" | "workspace">(
 			{
 				...(wire === undefined ? {} : { permission: offered(request, wire) }),
 				structure: (asks: Asks) => {
-					if (request.kept !== undefined) fresh(store, request.kept);
 					for (const part of parts) unchanged(store, part);
 					write.structure?.(asks.reads, made, target);
 					checkRequirements(asks, answer.requires);
@@ -366,6 +372,7 @@ async function prepareThings(
 		const part: Part = {
 			make: { thing, workspace, kind: kind.name },
 			hooks: store.hooks().get(kind.name)?.value,
+			kept: undefined,
 			started: false,
 		};
 		const made: Made<ThingId> = {
@@ -398,14 +405,17 @@ async function prepareThings(
 
 /**
  * Throws (`invalid`, `makeRefused`) unless `part`'s kind's registration (its hooks contribution, by identity: a kind's
- * data and hooks come from one contributor, so a reload or an uninstall replaces it) is still the one the make read:
- * checked right before its `making` starts and in the commit's check, at its turn, whoever makes it.
+ * data and hooks come from one contributor, so a reload or an uninstall replaces it) is still the one the make read,
+ * and (`staleConfig`) unless a kept make's file is still at the state it was decided from: checked right before its
+ * `making` starts (after its pending job's commit, so a state that changed meanwhile prepares nothing) and in the
+ * commit's check, at its turn, whoever makes it.
  */
 function unchanged(store: MakeStore, part: Part): void {
-	if (store.hooks().get(part.make.kind)?.value === part.hooks) return;
-	throw invalid("args", `things: ${part.make.kind} changed while it was made`, {
-		message: messages.message("makeRefused"),
-	});
+	if (store.hooks().get(part.make.kind)?.value !== part.hooks)
+		throw invalid("args", `things: ${part.make.kind} changed while it was made`, {
+			message: messages.message("makeRefused"),
+		});
+	if (part.kept !== undefined) fresh(store, part.kept);
 }
 
 /**

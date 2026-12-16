@@ -20,9 +20,11 @@ import {
 	type P4Principal,
 	type PersonId,
 	type Reference,
+	sessionOf,
 	type ThingId,
 	ThingsList,
 	until,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Things, thingIdFor } from "@earendil-works/p4/v1/server";
@@ -31,8 +33,10 @@ import { ThingsStore } from "../../src/things/contract.server.ts";
 import { itemKey } from "../../src/things/contract.ts";
 import { KeyedMakes, type LiveStep } from "../../src/things/keyed-make.ts";
 import { NOT_ASKED } from "../../src/things/locate.ts";
+import { PendingMakesRun } from "../../src/things/pending-makes.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
+import { TreeWrites } from "../../src/things/tree.ts";
 import { eventually } from "../until.ts";
 import {
 	FILE,
@@ -548,5 +552,130 @@ describe("the reads", () => {
 		await until(things.restoring, (now) => now, context);
 		await things.endRestore(again, context);
 		await until(things.restoring, (now) => !now, context);
+	});
+});
+
+describe("the kept make's sequencing", () => {
+	it("does not start making if the file changed during the pending job's commit", async (t) => {
+		const begin = PendingMakesRun.prototype.begin;
+		t.mock.method(
+			PendingMakesRun.prototype,
+			"begin",
+			async function (this: PendingMakesRun, ...args: Parameters<typeof begin>) {
+				await begin.call(this, ...args);
+				GENERATIONS.set(FILE, 2);
+			},
+		);
+		assert.equal(await refusal(keep(1)), "invalid staleConfig");
+		assert.equal(columns(thingIdFor(pi, Kept, "linear")), undefined);
+		assert.deepEqual(KEPT.making, [], "no making for a stale state");
+	});
+	it("rejects a keeper's removal if its thing went away by the time the write started", async () => {
+		const thing = await keep(1);
+		await things.remove({ thing }, context);
+		assert.equal(await refusal(removeKept(thing)), "invalid keptChanged");
+	});
+	it("rejects the second keeper's removal if the first already took it at its turn", async () => {
+		const thing = await keep(1);
+		const result = await Promise.all([removeKept(thing), refusal(removeKept(thing))]);
+		assert.equal(result[1], "invalid keptChanged");
+	});
+	it("refuses a stale removal even after staging it", async (t) => {
+		const thing = await keep(1);
+		const remove = TreeWrites.prototype.remove;
+		t.mock.method(
+			TreeWrites.prototype,
+			"remove",
+			async function (this: TreeWrites, ...args: Parameters<typeof remove>) {
+				const result = await remove.call(this, ...args);
+				GENERATIONS.set(FILE, 2);
+				return result;
+			},
+		);
+		assert.equal(await refusal(removeKept(thing)), "invalid staleConfig");
+		assert.equal(columns(thing)?.keptLayer, "pi");
+		assert.equal(KEPT.data.get(thing), 1);
+	});
+	it("refuses a moved ordinary keyed thing", async () => {
+		const thing = await store.make(
+			{ kind: Kept.name, workspace: pi, name: "K", input: { n: 1 }, by: BY, key: "linear" },
+			context,
+		);
+		const area = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "A", input: {}, by: BY },
+			context,
+		);
+		await store.move({ workspace: area, from: pi, thing }, context);
+		assert.equal(await refusal(keep(2)), "invalid keptOtherwise");
+	});
+	it("refuses person and agent callers on Workspace.removeThing", async () => {
+		const thing = await keep(1);
+		const owner = await store.machineOwner({}, context);
+		const session = sessionOf(
+			await store.makeWorkspace({ kind: TestArea.name, workspace: pi, name: "A", input: {}, by: BY }, context),
+		);
+		await store.setRole(
+			{ workspace: pi, party: { kind: "agent", session }, role: "editor", source: BY, by: BY },
+			context,
+		);
+		for (const principal of [
+			{ kind: "person", person: owner.person, name: owner.name },
+			{ kind: "worker", session },
+		] as const) {
+			await w.host.root(
+				async (ctx) => {
+					const workspace = await ctx.get(Workspace, { workspace: pi });
+					assert.equal(await refusal(workspace.removeThing!({ thing }, ctx)), "invalid keptStaysPi");
+				},
+				context,
+				{ principal },
+			);
+		}
+	});
+	it("a delete that won the race does not remove a fresh make in its cleanup loop", async (t) => {
+		const thing = await keep(1);
+		const reached = Promise.withResolvers<void>();
+		const go = Promise.withResolvers<void>();
+		const real = KeyedMakes.prototype.make;
+		t.mock.method(KeyedMakes.prototype, "make", function (this: KeyedMakes, ...args: Parameters<typeof real>) {
+			const [kind, key, makeAt, live, ctx] = args;
+			const gated: LiveStep = async (id, c) => {
+				reached.resolve();
+				await go.promise;
+				return live(id, c);
+			};
+			return real.call(this, kind, key, makeAt, gated, ctx);
+		});
+		const made = keep(2);
+		await reached.promise;
+		const query = store.places.one;
+		const page = query.page;
+		let reads = 0;
+		t.mock.method(
+			Object.getPrototypeOf(query),
+			"page",
+			async function (this: typeof query, ...args: Parameters<typeof page>) {
+				const result = await page.call(this, ...args);
+				if (args[0].thing === thing && ++reads === 2) {
+					assert.equal(result.items.length, 0);
+					go.resolve();
+					await made;
+				}
+				return result;
+			},
+		);
+		try {
+			await things.remove({ thing }, context);
+		} finally {
+			go.resolve();
+		}
+		assert.equal(await made, thing);
+		await retired();
+		assert.equal(KEPT.making.length, 2);
+		assert.equal(
+			columns(thing)?.keptLayer,
+			"pi",
+			`one delete took two things; ${reads} reads, ${KEPT.deleted.length} retirements`,
+		);
 	});
 });

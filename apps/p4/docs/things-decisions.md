@@ -3560,13 +3560,16 @@ builds it.
        The words: a *keyed* thing is any thing made with a key (what "kept" meant before), a *kept* thing one kept from
        a file.
      - **Fenced writes:** every write a keeper decides from a state of its file commits only while that state's
-       generation is the file's current one (`staleConfig`): the make's first commit (and once before `making`, so a
-       stale state prepares nothing), the live step's layer write, the removal (which also re-reads at its turn that
-       the row is still its keeper's from that file, `keptChanged`). A write queued before a newer state commits
-       nothing.
+       generation is the file's current one (`staleConfig`): the make's first commit (and before `making`, after its
+       pending job's commit, so a stale state prepares nothing), the live step's layer write, the removal (one write in
+       Pi whose check finds the row still its keeper's from that file, a row gone meanwhile included, `keptChanged`).
+       A write queued before a newer state commits nothing.
      - **The layer is display:** `keptLayer` is written in the first commit and then only by a kept make's live step
        when it differs (unchanged writes nothing, no sequence). Authority is never judged by it (policy reads the
        keeper's declarations).
+     - **Words per layer:** the lock line and `keptStays` have a text for each config layer, `organization` included,
+       though no keeper reads an organization's file yet: `KeptClaim`'s layer is `ConfigLayer` (all three), and the
+       texts are keyed by it, so every layer a claim can carry has its words.
      - **Things named by key:** a config file names a keyed thing as `{ "thing": "<kind>:<key>" }`, a seeded one as
        `{ "thing": "<kind>" }`, read once where it is applied (`namedThing`, `keyedThingId`); nothing is followed. Not
        "reference": Chord's word for a held object.

@@ -10,7 +10,7 @@
 
 import { type ConfigLayer, invalid, isChordError, type ThingId } from "@earendil-works/p4/v1";
 import type { KeptFrom } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { messages, refusalKey } from "./messages.ts";
 import { NOT_KEPT } from "./tables.ts";
 
 /** A thing row's kept columns (`Things`' version 2). */
@@ -21,7 +21,7 @@ export type KeptColumns = {
 };
 
 /** Who keeps the thing whose row has `columns` from where; `null`: nobody. */
-export function keptOf({ keptBy, keptLayer, keptFile }: KeptColumns): KeptFrom | null {
+export function keptFromColumns({ keptBy, keptLayer, keptFile }: KeptColumns): KeptFrom | null {
 	// Written only from a `KeptClaim` (`keptColumns`), whose layer its schema checked.
 	return keptBy === NOT_KEPT ? null : { keeper: keptBy, layer: keptLayer as ConfigLayer, file: keptFile };
 }
@@ -56,17 +56,11 @@ export function staleConfig(file: string): Error {
 
 /** Whether `error` is a keeper's write refused for a stale state of its file (`staleConfig`). */
 export function isStaleConfig(error: unknown): boolean {
-	return isChordError(error, "invalid") && messageKey(error.details) === STALE_CONFIG;
+	return isChordError(error, "invalid") && refusalKey(error) === STALE_CONFIG;
 }
 
 /** `staleConfig`'s message key. */
 const STALE_CONFIG = messages.message("staleConfig").key;
-
-/** The message key of a refusal's details (`invalid`'s), if it has one. */
-function messageKey(details: unknown): unknown {
-	// The things layer's own refusals carry their message as their details (`invalid`'s third argument).
-	return (details as { readonly message?: { readonly key?: unknown } } | undefined)?.message?.key;
-}
 
 /** The refusal of a kept make whose id is a live thing its keeper doesn't keep from its file in Pi. */
 export function keptOtherwise(thing: ThingId): Error {

@@ -39,7 +39,7 @@ import {
 	type LinkPeopleSource,
 	linkPeople,
 } from "./invite-links.ts";
-import { keptOf } from "./kept.ts";
+import { keptFromColumns } from "./kept.ts";
 import { labelled, labelOf } from "./labels.ts";
 import {
 	AgentPickRowOrder,
@@ -252,7 +252,7 @@ export function thingRow(
 		available: kinds.versionOf(row.kind) > 0,
 		letIn: true,
 		fixed: row.fixed,
-		kept: keptOf(row),
+		kept: keptFromColumns(row),
 		shares,
 		ticks,
 	};

@@ -705,9 +705,10 @@ thingServer(host, NotesKind, {
     only when it differs (one fenced write; an unchanged one writes nothing); any other (a plain keyed thing, one moved
     out of Pi, a fixed one) refuses (`keptOtherwise`). One deleted meanwhile is made again, under the same id.
   - **Removed only by server code:** `Things.remove({ thing, kept: { keeper, file, generation } })` (`KeptRemoval`)
-    removes it only while it is still kept by `keeper` from `file` at the write's turn (else `keptChanged`) and
-    `generation` is the file's current one at the commit (else `staleConfig`); either refusal removes nothing. Only its
-    keeper removes it, by convention (the store can't tell plugins' server code apart).
+    removes it in one write in Pi, only while it is still kept by `keeper` from `file` at the commit (else
+    `keptChanged`, a thing gone meanwhile included) and `generation` is the file's current one (else `staleConfig`);
+    either refusal removes nothing. Only its keeper removes it, by convention (the store can't tell plugins' server code
+    apart).
   - **Reads:** `Things.kept.ofKeeper({ keeper, file })` lists a keeper's kept things from one file (`KeptRow`:
     `{ thing, kind, kept }`, paged as every query); `Things.keptOf({ thing })` answers who keeps it from where
     (`KeptFrom`), `null` for a thing nobody keeps or one gone (one keyed read); `Things.restoring` follows whether a

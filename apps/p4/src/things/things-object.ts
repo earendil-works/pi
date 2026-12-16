@@ -28,6 +28,7 @@ import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
 import { attachPulsed } from "./pulse-reads.ts";
 import type { NamedThing } from "./thing-by-key.ts";
+import { isNotHere } from "./tree.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** Serves `Things`, `People`, `WorkspaceKindOf` and `HasWorkspaceOfKind` on `host`. */
@@ -38,13 +39,23 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 			make: async (args, ctx) => ({ thing: await store.make(args, ctx) }),
 			makeWorkspace: async (args, ctx) => ({ workspace: await store.makeWorkspace(args, ctx) }),
 			remove: async ({ thing, kept }, ctx) => {
+				// A keeper's removal: one write in Pi, where a kept thing lives; its check refuses a thing no longer the
+				// keeper's from its file, one gone meanwhile included (`keptChanged`).
+				if (kept !== undefined) {
+					await store.remove({ workspace: await store.pi({}, ctx), thing, kept }, ctx);
+					return null;
+				}
 				for (;;) {
 					const [place] = (await store.places.one.page({ thing }, 1, ctx)).items;
 					if (place === undefined) return null;
-					await store.remove({ workspace: place.workspace, thing, ...(kept === undefined ? {} : { kept }) }, ctx);
-					// Moved between the read and the write, the remove found it elsewhere and left it: look again.
-					const [after] = (await store.places.one.page({ thing }, 1, ctx)).items;
-					if (after?.workspace === place.workspace) return null;
+					try {
+						await store.remove({ workspace: place.workspace, thing }, ctx);
+						return null;
+					} catch (error) {
+						// Moved or gone between the read and the write (`notHere`): look again. A removal that succeeded
+						// never looks again, so it never takes a thing made under the id after it.
+						if (!isNotHere(error)) throw error;
+					}
 				}
 			},
 			rename: (args, ctx) => store.rename(args, ctx),

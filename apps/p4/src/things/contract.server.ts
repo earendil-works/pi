@@ -754,9 +754,9 @@ export const Things = thingsPlugin.local("things", {
 		makeWorkspace: method(MakeArgs, obj({ workspace: WorkspaceId })),
 		/**
 		 * Deletes `thing` wherever it lives now (see `ThingsStore.remove`: its kind's `deleted` runs; a fixed one is
-		 * refused); one gone already is left. Safe to repeat. With `kept`, a keeper's removal: at its write's turn the
-		 * thing must still be kept by `kept.keeper` from `kept.file` (else `keptChanged`), and its commit must find
-		 * `kept.generation` the file's current one (else `staleConfig`); either refusal removes nothing.
+		 * refused); one gone already is left. Safe to repeat. With `kept`, a keeper's removal, one write in Pi: at its
+		 * commit the thing must still be kept by `kept.keeper` from `kept.file` (else `keptChanged`, a thing gone meanwhile
+		 * included) and `kept.generation` the file's current one (else `staleConfig`); either refusal removes nothing.
 		 */
 		remove: method(obj({ thing: ThingId, kept: opt(KeptRemoval) })),
 		/** A keeper's live kept things from one file (`ofKeeper`: index `by_keeper`), in id order. */
