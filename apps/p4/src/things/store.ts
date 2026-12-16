@@ -358,6 +358,36 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				entries: policy.entries(),
 			});
 		};
+		/**
+		 * The check that a caller's removal or archive of workspace `workspace` takes no thing a locked switch keeps,
+		 * living in its subtree, archived there already too: where each kept thing lives is read from disk now (the
+		 * caches hold live rows only, and a check can't await), decided at the commit by the locks then. The keeps it read
+		 * must still be the installed ones then: a keep added meanwhile has no place read, so the check throws
+		 * `KEEPS_CHANGED` and `keptWrite` runs the write again.
+		 */
+		const keptInside = async (tx: Tx, workspace: WorkspaceId): Promise<() => void> => {
+			const keeps = policy.now!.keeps;
+			const places = keeps.size === 0 ? [] : await tree.placesOf(tx, keeps.keys());
+			return () => {
+				const now = policy.now!;
+				if (now.keeps !== keeps) throw KEEPS_CHANGED;
+				for (const { thing, path } of places) {
+					if (!path.includes(workspace)) continue;
+					const refusal = keptRefusal(now, thing, "inside");
+					if (refusal !== undefined) throw refusal;
+				}
+			};
+		};
+		/** `write`, run again while its `keptInside` check finds the keeps changed since its body read them. */
+		const keptWrite = async <R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Context): Promise<R> => {
+			for (;;) {
+				try {
+					return await write(fn, ctx);
+				} catch (error) {
+					if (error !== KEEPS_CHANGED) throw error;
+				}
+			}
+		};
 		// A caller-checked write's check: the access rules over the caches through its step (`checks.ts`).
 		const checks = new Checks(caches, {
 			kinds: () => kinds.value,
@@ -839,15 +869,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			setArchived: ({ caller, archived, ...args }, ctx) => {
 				const permission = permitted(caller, (c) => tickCheck(args.parent, "move", c));
 				const check = (tx: Tx) => (checked: Checked) => checks.put(tx, checked);
-				// A caller's archive takes no thing a locked switch keeps; server code's may (target §4, "Policy").
-				const kept = (things: readonly ThingId[]) => {
-					if (permission === undefined) return;
-					for (const thing of things) {
-						const refusal = keptRefusal(policy.now!, thing, "inside");
-						if (refusal !== undefined) throw refusal;
-					}
-				};
-				if (archived) return write((tx) => archive.archive(tx, args, permission, check(tx), kept), ctx);
+				// A caller's archive takes no thing a locked switch keeps, live or archived below already; server code's may
+				// (target §4, "Policy").
+				if (archived)
+					return keptWrite(async (tx) => {
+						const kept = permission === undefined ? NOTHING_KEPT : await keptInside(tx, args.workspace);
+						return archive.archive(tx, args, permission, check(tx), kept);
+					}, ctx);
 				const restored = write((tx, changes) => archive.restore(tx, args, permission, check(tx), changes), ctx);
 				// The rows a restore brings back were skipped by the pass while archived: what they run is settled now, by a
 				// pass over the kinds of those still to settle (none: no pass).
@@ -954,23 +982,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					),
 				),
 			removeWorkspace: async ({ workspace, parent, caller }, ctx) => {
-				await write(async (tx, changes) => {
+				await keptWrite(async (tx, changes) => {
 					const permission =
 						parent === undefined ? undefined : permitted(caller, (c) => tickCheck(parent, "move", c));
-					// A caller's removal takes no thing a locked switch keeps: where each kept thing lives, read from disk
-					// before the cut (an archived one too), decided at the commit by the lock then (target §4, "Policy").
-					const kept = permission === undefined ? [] : await tree.placesOf(tx, policy.now!.keeps.keys());
+					// A caller's removal takes no thing a locked switch keeps (target §4, "Policy").
+					const kept = permission === undefined ? NOTHING_KEPT : await keptInside(tx, workspace);
 					// What the cut read on disk decides its refusal, after the caller's Move there.
 					const refusal = await tree.cut(tx, changes, workspace, parent);
 					checks.put(tx, {
 						permission,
 						structure: () => {
 							if (refusal !== null) throw refusal;
-							for (const { thing, path } of kept) {
-								if (!path.includes(workspace)) continue;
-								const held = keptRefusal(policy.now!, thing, "inside");
-								if (held !== undefined) throw held;
-							}
+							kept();
 						},
 					});
 					return null;
@@ -1593,3 +1616,9 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => Workspa
 		),
 	};
 }
+
+/** A `keptInside` check that refuses nothing: server code's removals and archives. */
+const NOTHING_KEPT = (): void => {};
+
+/** Thrown by a `keptInside` check whose keeps changed since its write's body read them: `keptWrite` runs it again. */
+const KEEPS_CHANGED = new Error("things: the locked keeps changed during the write");

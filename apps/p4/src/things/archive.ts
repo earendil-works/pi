@@ -135,21 +135,21 @@ export class ArchiveWrites {
 	 * Archives workspace `workspace`, right below `parent`, with everything live in its subtree, under `permission`
 	 * (none: server code): one value for every row it takes. One archived already changes nothing. Its lines leave the
 	 * caches in its commit, which asks the archive lists at, above and below them (`list-watches.ts`). `kept` throws,
-	 * in the check, when the things it takes may not be (a thing a locked switch keeps: `store.ts`).
+	 * in the check, when its subtree may not be archived (a thing a locked switch keeps lives there: `store.ts`).
 	 */
 	async archive(
 		tx: Tx,
 		args: ArchiveArgs,
 		permission: Permission | undefined,
 		check: CheckIn,
-		kept: (things: readonly ThingId[]) => void,
+		kept: () => void,
 	): Promise<ArchivedAfter> {
 		const found = await this.#archiving(tx, args.workspace);
 		check({
 			permission,
 			structure: (asks) => {
 				archiveRefusal(asks.reads, args, found);
-				if (found.kind === "archive") kept(found.things);
+				if (found.kind === "archive") kept();
 			},
 		});
 		if (found.kind !== "archive") return ARCHIVED;
