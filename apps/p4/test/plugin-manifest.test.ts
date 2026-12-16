@@ -205,7 +205,12 @@ describe("the icon set", () => {
 				.toLowerCase(),
 		);
 		assert.ok(names.length > 50, "the export block was found");
-		assert.deepEqual([...PLUGIN_ICONS].sort(), names.sort());
+		assert.deepEqual(
+			[...PLUGIN_ICONS].sort(),
+			names.sort(),
+			"When /v1/web icons change, update PLUGIN_ICONS in src/plugin-manifest.ts and ICONS in " +
+				"src/things/shown-plugins.ts, then run npm run generate:schemas in apps/p4 for schemas/p4-plugin.schema.json",
+		);
 	});
 });
 

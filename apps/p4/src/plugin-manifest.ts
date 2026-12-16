@@ -365,6 +365,7 @@ export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"smart_toy",
 	"steps",
 	"stop_circle",
+	"subdirectory_arrow_right",
 	"terminal",
 	"title",
 	"unarchive",
