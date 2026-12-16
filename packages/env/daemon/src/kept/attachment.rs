@@ -2,7 +2,7 @@
 //! `ptyWrite`, `ptyResize` and `ptyForeground` to the holder in arrival order. Cancelling the request, or the end of the
 //! connection, only detaches.
 
-use super::os::Stream;
+use super::Stream;
 use crate::errors::Failure;
 use crate::exec::{Control, Message};
 use crate::frame::{self, ERROR, EVENT, Frame, REQUEST, RESULT};

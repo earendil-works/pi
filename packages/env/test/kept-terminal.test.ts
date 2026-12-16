@@ -219,7 +219,7 @@ describe("kept terminals", () => {
 		// A Windows console adds a few sequences of its own to the program's output.
 		const [listed] = await until(
 			() => listTerminals(connection, "s"),
-			(terminals) => (windows ? terminals[0]!.end >= size : terminals[0]?.end === size),
+			(terminals) => (windows ? (terminals[0]?.end ?? 0) >= size : terminals[0]?.end === size),
 		);
 		const end = listed!.end;
 		const kept = 4 * 1024 * 1024;

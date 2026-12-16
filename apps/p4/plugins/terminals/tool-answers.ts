@@ -17,7 +17,12 @@ const WINDOW_FIELDS = {
 	window: WINDOW,
 	terminal: TERMINAL,
 	running: described(bool(), "Whether its shell still runs (false once it ended)."),
-	foreground: opt(described(str(), "The program in front of its shell, running now; absent at the prompt.")),
+	foreground: opt(
+		described(
+			str(),
+			"The program in front of its shell, running now; absent at the prompt and where the machine can't tell (see foregroundUnknown).",
+		),
+	),
 	foregroundUnknown: opt(
 		described(
 			lit(true),

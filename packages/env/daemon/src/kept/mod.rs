@@ -11,11 +11,14 @@ mod holder;
 mod place;
 
 #[cfg(unix)]
-#[path = "unix.rs"]
-mod os;
+mod unix;
+#[cfg(unix)]
+use unix::*;
+
 #[cfg(windows)]
-#[path = "windows.rs"]
-mod os;
+mod windows;
+#[cfg(windows)]
+use windows::*;
 
 pub use attachment::Attachment;
 pub use holder::main as hold;
@@ -25,7 +28,6 @@ use crate::exec::Control;
 use crate::frame::{self, ERROR, Frame, REQUEST};
 use crate::output::Output;
 use crate::pty::{PtyRequest, Terminals};
-use os::Stream;
 use serde_json::{Value, json};
 use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
@@ -63,9 +65,9 @@ pub fn start(
     let scope = scope(&json["keep"]["scope"])?;
     let folder = place::scope_path(scope);
     let terminal = place::new_id();
-    os::check_address(&folder, &terminal)?;
+    check_address(&folder, &terminal)?;
     start_holder(&folder, &terminal, json)?;
-    let stream = os::connect(&folder, &terminal).map_err(|error| {
+    let stream = connect(&folder, &terminal).map_err(|error| {
         Failure::new(
             "spawn_error",
             format!("the kept terminal's holder does not answer: {error}"),
@@ -97,10 +99,9 @@ fn start_holder(folder: &Path, terminal: &str, json: &Value) -> Result<(), Failu
     let request = serde_json::to_vec(json).unwrap_or_default();
     let never = AtomicBool::new(false);
     // Dropping stdin after the request ends the holder's read of it.
-    let written = child
-        .stdin
-        .take()
-        .map(|mut stdin| crate::sys::write_pipe(&mut stdin, &request, &never));
+    let written = child.stdin.take().map(|stdin| {
+        crate::sys::PipeWriter::new(stdin).is_ok_and(|mut stdin| stdin.write_all(&request, &never))
+    });
     let mut line = Vec::new();
     if let Some(stdout) = child.stdout.take() {
         crate::sys::read_pipe(stdout, &never, |bytes| {
@@ -136,10 +137,10 @@ fn open(scope: &str, terminal: &str) -> Result<(PathBuf, Stream), Failure> {
     if !place::valid_id(terminal) {
         return Err(unknown());
     }
-    match os::connect(&folder, terminal) {
+    match connect(&folder, terminal) {
         Ok(stream) => Ok((folder, stream)),
         Err(error) => {
-            if os::is_gone(&error) {
+            if is_gone(&error) {
                 place::remove(&folder, terminal);
             }
             Err(unknown())
@@ -198,13 +199,13 @@ pub fn list(json: &Value) -> Result<Value, Failure> {
     };
     let mut terminals: Vec<Value> = place::ids(&folder)
         .into_iter()
-        .filter_map(|terminal| match os::connect(&folder, &terminal) {
+        .filter_map(|terminal| match connect(&folder, &terminal) {
             Ok(stream) => {
                 let request = json!({ "protocol": PROTOCOL, "scope": scope, "op": "info" });
                 ask(stream, request, INFO_LIMIT).ok()
             }
             Err(error) => {
-                if os::is_gone(&error) {
+                if is_gone(&error) {
                     place::remove(&folder, &terminal);
                 }
                 None

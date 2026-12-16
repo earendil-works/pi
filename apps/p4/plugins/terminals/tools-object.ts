@@ -191,7 +191,7 @@ async function windowRow(host: TerminalHost, running: RunningTerminal): Promise<
 		window: number,
 		terminal,
 		running: run.kind === "running",
-		...(front.kind === "program" ? { foreground: front.name } : {}),
+		...(front.kind === "job" ? { foreground: front.name } : {}),
 		...(front.kind === "unknown" ? { foregroundUnknown: true as const } : {}),
 		...(run.kind === "ended" && run.exitCode !== null ? { exitCode: run.exitCode } : {}),
 	};

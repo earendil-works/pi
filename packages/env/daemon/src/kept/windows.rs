@@ -36,7 +36,7 @@ use windows_sys::Win32::System::Pipes::{
     PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, WaitNamedPipeW,
 };
 use windows_sys::Win32::System::Threading::{
-    CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
+    CreateEventW, INFINITE, ResetEvent, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
 
 /// A connection between the daemon (the pipe's client) and a holder (its server), as one thread uses it: each handle
@@ -216,7 +216,7 @@ const BUSY_WAIT_MS: u32 = 5000;
 
 /// Connect to the holder of `id`; `PermissionDenied` when the pipe's server is not a process of the user.
 pub fn connect(folder: &Path, id: &str) -> io::Result<Stream> {
-    let name = wide(&pipe_name(folder, id))?;
+    let name = wide(pipe_name(folder, id))?;
     let pipe = loop {
         // SAFETY: a NUL-terminated wide name; no security attributes, so the handle is not inherited. Identification
         // only: the holder may not act as this process.
@@ -260,11 +260,12 @@ pub fn is_gone(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound
 }
 
-/// The holder's pipe: one instance waiting for the next connection.
+/// The holder's pipe: one instance waiting for the next connection, and the event its waits use.
 pub struct Listener {
     name: Vec<u16>,
     access: &'static UserOnly,
     waiting: Option<OwnedHandle>,
+    done: OwnedHandle,
 }
 
 impl Listener {
@@ -287,28 +288,30 @@ impl Listener {
             name: wide_name,
             access,
             waiting: Some(first),
+            done: event().map_err(failed)?,
         })
     }
 
     /// A connection of one of the user's processes, after at most `timeout`; `None` without one. Another instance is
-    /// waiting before it returns, so the pipe never looks gone to a client.
-    pub fn accept(&mut self, timeout: Duration) -> Option<Stream> {
+    /// waiting before it returns, so the pipe never looks gone to a client. An error when no instance can be made now
+    /// (out of handles, say).
+    pub fn accept(&mut self, timeout: Duration) -> io::Result<Option<Stream>> {
         let pipe = match self.waiting.take() {
             Some(pipe) => pipe,
-            None => instance(&self.name, self.access, false).ok()?,
+            None => instance(&self.name, self.access, false)?,
         };
-        match connected(&pipe, timeout) {
+        match connected(&pipe, &self.done, timeout) {
             Wait::Connected => {}
             Wait::TimedOut => {
                 self.waiting = Some(pipe);
-                return None;
+                return Ok(None);
             }
             // A client that went away before it was accepted: this instance takes no other client until it is
             // disconnected and waits again; a new one listens at once. Made before the old one closes, so the pipe
             // never looks gone.
             Wait::Abandoned => {
-                self.waiting = instance(&self.name, self.access, false).ok();
-                return None;
+                self.waiting = Some(instance(&self.name, self.access, false)?);
+                return Ok(None);
             }
         }
         self.waiting = instance(&self.name, self.access, false).ok();
@@ -318,9 +321,9 @@ impl Listener {
             unsafe { GetNamedPipeClientProcessId(pipe.as_raw_handle() as HANDLE, &mut client) };
         // The pipe admits only the user; this holds where its access list did not.
         if known == FALSE || !sys::same_user(client) {
-            return None;
+            return Ok(None);
         }
-        Stream::new(pipe).ok()
+        Stream::new(pipe).map(Some)
     }
 
     /// Always: the pipe is no file, so nothing removes it while the holder runs.
@@ -338,15 +341,15 @@ enum Wait {
     Abandoned,
 }
 
-/// Wait up to `timeout` for a client on `pipe`.
-fn connected(pipe: &OwnedHandle, timeout: Duration) -> Wait {
-    let Ok(done) = event() else {
-        return Wait::Abandoned;
-    };
+/// Wait up to `timeout` for a client on `pipe`, with the event `done`.
+fn connected(pipe: &OwnedHandle, done: &OwnedHandle, timeout: Duration) -> Wait {
     let raw = pipe.as_raw_handle() as HANDLE;
     // SAFETY: a zeroed OVERLAPPED is valid; only its event is set.
     let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
     overlapped.hEvent = done.as_raw_handle() as HANDLE;
+    // SAFETY: an event this listener owns. Reset here, as the documentation promises it for `ReadFile` and `WriteFile`
+    // only.
+    unsafe { ResetEvent(overlapped.hEvent) };
     // SAFETY: a pipe instance waiting for a client; the OVERLAPPED outlives the operation, which completes or is
     // cancelled below.
     if unsafe { ConnectNamedPipe(raw, &mut overlapped) } != FALSE {
@@ -370,7 +373,6 @@ fn connected(pipe: &OwnedHandle, timeout: Duration) -> Wait {
         }
         CancelIoEx(raw, &overlapped);
         match GetOverlappedResult(raw, &overlapped, &mut transferred, TRUE) {
-            // A client connected just before the cancel.
             FALSE
                 if io::Error::last_os_error().raw_os_error()
                     == Some(ERROR_OPERATION_ABORTED as i32) =>
@@ -378,6 +380,7 @@ fn connected(pipe: &OwnedHandle, timeout: Duration) -> Wait {
                 Wait::TimedOut
             }
             FALSE => Wait::Abandoned,
+            // A client connected just before the cancel.
             _ => Wait::Connected,
         }
     }
@@ -434,7 +437,7 @@ pub fn check_address(_folder: &Path, _id: &str) -> Result<(), Failure> {
 /// What names this user in the runtime folder's and the pipes' names: the start of the SHA-256 of the user's SID.
 pub fn user_tag() -> String {
     static TAG: OnceLock<String> = OnceLock::new();
-    TAG.get_or_init(|| place::hash_prefix(&sys::user_sid().unwrap_or_default()))
+    TAG.get_or_init(|| place::hash_prefix(sys::user_sid().unwrap_or_default()))
         .clone()
 }
 
@@ -493,10 +496,16 @@ mod tests {
         let mut listener = Listener::bind(&folder, &id, &scope).unwrap();
         // Connected and gone before the holder accepted it: the instance needs a disconnect before it can wait again.
         drop(connect(&folder, &id).unwrap());
-        assert!(listener.accept(Duration::from_millis(200)).is_none());
+        assert!(
+            listener
+                .accept(Duration::from_millis(200))
+                .unwrap()
+                .is_none()
+        );
         let mut client = connect(&folder, &id).unwrap();
         let mut accepted = listener
             .accept(Duration::from_secs(5))
+            .unwrap()
             .expect("the next client");
         client.write_all(b"ping").unwrap();
         let mut bytes = [0u8; 4];

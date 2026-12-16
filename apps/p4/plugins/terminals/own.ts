@@ -238,8 +238,9 @@ export type WindowTarget = Static<typeof WindowTarget>;
  * conversations works. Writes take a `key`: a call with a key the server has seen answers the first call's result.
  */
 export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
-	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
-	version: 2,
+	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too). 3: `foregroundUnknown`, a
+	// machine that can't tell what is in front of a shell (Windows).
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
