@@ -370,13 +370,19 @@ function supervisorCases() {
 		const server = standIn(home, ['process.send("listening", () => process.exit(1));']);
 		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
 		t.after(() => supervisor.kill("SIGKILL"));
-		assert.equal(
-			await new Promise((resolve) => supervisor.once("exit", resolve)),
-			1,
-			"an old-style message is no listen",
+		const log = join(dataDir, "logs", "server.log");
+		// Counted as served, the start's death would be a crash, started again: the log would say so, the supervisor stay.
+		let code: number | null | undefined;
+		supervisor.once("exit", (exited) => {
+			code = exited;
+		});
+		const seen = await eventually(
+			async () => ({ code, text: await readFile(log, "utf8").catch(() => "") }),
+			({ code, text }) => code !== undefined || /starting it again/.test(text),
 		);
-		const log = await readFile(join(dataDir, "logs", "server.log"), "utf8");
-		assert.equal([...log.matchAll(/the server starts/g)].length, 1, "started once, not again as a crash");
+		assert.equal(seen.code, 1, "an old-style message is no listen");
+		const text = await readFile(log, "utf8");
+		assert.equal([...text.matchAll(/the server starts/g)].length, 1, "started once, not again as a crash");
 	});
 
 	it("gives up after five tries of a start that dies before it serves, and ends", async (t) => {
@@ -1093,14 +1099,16 @@ export default defineFacet((host) => {
 					}
 				: { kind: "starting", pid: named.pid, workers: [], step };
 		});
-		t.after(async () => {
-			if (server.kind === "taken") await server.socket.release();
-			if (supervisor.kind === "taken") await supervisor.socket.release();
-		});
-		const { stdout, stderr } = await run(process.execPath, [...COMMAND, "--port", "0"], { env, timeout: 60_000 });
-		assert.match(stdout, /port 4242/);
+		// Released before the home's cleanup, which would otherwise ask these stand-ins to stop and kill.
+		const ran = await run(process.execPath, [...COMMAND, "--port", "0"], { env, timeout: 60_000 }).finally(
+			async () => {
+				if (server.kind === "taken") await server.socket.release();
+				if (supervisor.kind === "taken") await supervisor.socket.release();
+			},
+		);
+		assert.match(ran.stdout, /port 4242/);
 		assert.deepEqual(
-			stderr.split("\n").filter((line) => line.startsWith("starting: ")),
+			ran.stderr.split("\n").filter((line) => line.startsWith("starting: ")),
 			["starting: installing npm:@acme/tools", "starting: loading the plugins"],
 			"each new step said once",
 		);
