@@ -5,7 +5,7 @@
 // `overlap` of the component that asked for it (`useAction`; they may be out together, none waits): the model has no
 // context of its own.
 
-import { type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
+import { type Context, isChordError, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { EntriesPage, EntriesQuery, ImageRef } from "@earendil-works/p4/v1/sessions";
 import {
 	type Action,
@@ -37,7 +37,7 @@ type FeedWatch = {
 };
 
 /**
- * What the model has: nothing yet, a conversation that isn't there, the view's watch failed or its latest value did
+ * What the model has: waiting for a view (also after losing Read), a conversation that isn't there, a failed watch or value
  * (until a value comes again, or it is followed again: Retry, the next first follower), or the conversation.
  */
 export type ModelState = "waiting" | "missing" | "failed" | "ready";
@@ -277,9 +277,12 @@ export class ConversationModel {
 	}
 
 	#fail(error: unknown): void {
-		this.#state = "failed";
+		// Losing Read can reach the watch before the hold stops it. The hold shows unavailable; the model waits
+		// for a fresh view if Read comes back, without offering Retry for an access change.
+		const denied = isChordError(error, "forbidden");
+		this.#state = denied ? "waiting" : "failed";
 		this.#notify();
-		reportError("transcript: the conversation's view", error);
+		if (!denied) reportError("transcript: the conversation's view", error);
 	}
 
 	#stopWatch(): void {

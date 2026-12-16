@@ -4,13 +4,13 @@
 // rebuilt per token), loads earlier pages through the feed's `entries` one at a time until the conversation's start,
 // and hands the live documents to its live store; it keeps the conversation's spend ledger
 // (`pi.usage`) and tells its subscribers once it changed, never for a value that kept it (a token); one model per feed,
-// kept weakly. A failed watch, earlier page or gap is a state of its own, which waits for the reader's Retry; a value
+// kept weakly. A loss of Read waits quietly for a new view. A failed watch, earlier page or gap waits for Retry; a value
 // coming meanwhile keeps it. The first view's live slices show with its rows. A page or a gap's page completing after a
 // value was merged (either order) leaves that value in: the items as of the latest view, never the page's older answer.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, forbidden, withAbortSignal } from "@earendil-works/p4/v1";
 import type { EntriesQuery } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { actionOverlap } from "../../../test/action-overlap.ts";
@@ -679,7 +679,25 @@ describe("the conversation's model, when a load fails", () => {
 		stop();
 	});
 
-	it("a value failing on an open watch is `failed` (the rows held are not current); the next value is ready again", async () => {
+	it("losing Read on an open watch waits for a new view without reporting a failure or offering Retry", async (t) => {
+		const reports = t.mock.method(console, "error", () => {});
+		const { ref, state, push, fail } = feed(2);
+		state.value = view(1, 1);
+		const model = new ConversationModel(ref, now);
+		const stop = model.follow(actionOverlap);
+		await settle();
+		assert.equal(model.state(), "ready");
+		fail(forbidden("no access to this session"));
+		assert.equal(model.state(), "waiting");
+		assert.equal(reports.mock.callCount(), 0);
+		push(view(1, 2));
+		assert.equal(model.state(), "ready");
+		assert.equal(model.items().length, 2);
+		stop();
+	});
+
+	it("a value failing on an open watch is `failed` (the rows held are not current); the next value is ready again", async (t) => {
+		const reports = t.mock.method(console, "error", () => {});
 		const { ref, state, push, fail } = feed(2);
 		state.value = view(1, 2);
 		const model = new ConversationModel(ref, now);
@@ -690,6 +708,7 @@ describe("the conversation's model, when a load fails", () => {
 		assert.equal(model.state(), "ready");
 		fail(new Error("failed derive"));
 		assert.equal(model.state(), "failed");
+		assert.equal(reports.mock.callCount(), 1);
 		push(view(1, 2));
 		assert.equal(model.state(), "ready");
 		assert.deepEqual(heard, ["ready", "failed", "ready"]);

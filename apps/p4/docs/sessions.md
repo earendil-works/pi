@@ -258,7 +258,10 @@ the server are refused, as for `submit`.
 **Entries** are Durable's: committed entries never change, so the page merges each view into Durable's
 `ConversationTranscript` (`conversation-model.ts`), which only grows and loads earlier pages and gaps through
 `entries`; a page or a gap that fails to load says so with Retry and asks no more until it is pressed (the list asks
-for earlier entries at every scroll frame), and so does a watch of the view that failed. The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
+for earlier entries at every scroll frame), and so does a watch of the view that failed. Losing Read is not a load
+failure: the hold shows the conversation as unavailable, even from a stale search hit. A watch that gets `forbidden`
+waits for a new view without logging an error or offering Retry.
+The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
 `EntryRecord`); it holds a window of the newest 50 to 100 entries. Rows are built from the entries only when they
 change, never per token; the streaming answer and queued
 inputs are a live tail. An exact message or saved committed scroll anchor outside the loaded entries uses a bounded
