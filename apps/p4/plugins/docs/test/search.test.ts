@@ -22,7 +22,6 @@ const folder = (name: string) => fileURLToPath(new URL(`../../${name}/`, import.
 /** The built-in plugins whose worker facets give the agent tools (`agent-tool-names.test.ts`'s), control, docs. */
 const PLUGINS = [
 	"mentions",
-	"notes",
 	"markdown-documents",
 	"tools",
 	"coding",

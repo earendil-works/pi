@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -21,7 +21,7 @@ const box = ids.thing("rig", EditBox);
 const device = ids.thing("device", EditBox);
 const idle = ids.thing("idle", EditBox);
 const unlisted = ids.thing("unlisted", EditBox);
-const plan = ids.thing("plan", NotesKind);
+const plan = ids.thing("plan", DocumentKind);
 
 let page: PageStandIns | undefined;
 
@@ -79,13 +79,13 @@ describe("a session's invite sheet on stand-ins (desktop)", () => {
 								machine(box, "Box"),
 								machine(device, "This device"),
 								machine(idle, "No work"),
-								{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"], shares: true },
+								{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"], shares: true },
 							],
 						},
 					],
 				},
-				kinds: [NotesKind, EditBox],
-				builtIns: ["notes", "mentions", "transcript", "preferences"],
+				kinds: [DocumentKind, EditBox],
+				builtIns: ["markdown-documents", "mentions", "transcript", "preferences"],
 				// The agents work on Box, This device and one the reader's list doesn't show; not on No work.
 				serve: [
 					invitePreviews({ [previewKey("viewer")]: [{ thing: plan, ticks: ["read"] }] }, [device, box, unlisted]),

@@ -1,4 +1,4 @@
-// A session's area on a phone (`session-strip.tsx`; target §20 "The session frame"), from notes made in Deploy fix and
+// A session's area on a phone (`session-strip.tsx`; target §20 "The session frame"), from documents made in Deploy fix and
 // the cards of `test/plugins/coding-side`, in a browser: many views stay readable (each chip at least 88 px) in a row
 // that scrolls between Chat and the "+" with Things · N, all pinned, the shown chip scrolled into view as it changes,
 // and a view opened unseen scrolled into view with its dot; the transcript hidden by the stylesheet while a view shows,
@@ -11,7 +11,15 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { address, areaWorld, makeNotes, noErrors, thingPane, visible, writeCall } from "../../../test/coding-area.ts";
+import {
+	address,
+	areaWorld,
+	makeDocument,
+	noErrors,
+	thingPane,
+	visible,
+	writeCall,
+} from "../../../test/coding-area.ts";
 import { at } from "../../../test/page-tools.ts";
 
 /** The transcript's pane id. */
@@ -34,7 +42,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				"Bugs",
 				"Metrics",
 			];
-			for (const name of names) things.push(await makeNotes(w, name));
+			for (const name of names) things.push(await makeDocument(w, name));
 			for (const [at, thing] of things.slice(0, 8).entries()) {
 				await page.open(address(deployFix, ["~thing", thing]));
 				await page.browser.wait(

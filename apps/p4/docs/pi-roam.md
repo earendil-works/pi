@@ -21,7 +21,7 @@ Pi Roam (their Pi). Pi Roam is the product and platform.
 
 - Workspaces are places. The top one is Global: what lives there applies everywhere. Below it are workspaces of
   kinds (a project in the Coding app), and sessions.
-- A thing is one item of a plugin's kind (a notebook, instructions, an SSH host, a sign-in to a model provider),
+- A thing is one item of a plugin's kind (a document, instructions, an SSH host, a sign-in to a model provider),
   with a name, living in a place. Content is used where it lives; configuration (instructions, coding tools, session
   defaults, skills) shapes the place and everything below it. A place may override one from above or disable it
   (Override here, Disable here in its Settings).
@@ -68,14 +68,14 @@ Pi Roam (their Pi). Pi Roam is the product and platform.
 - With Work on This device, agents can edit plugins and load the changes with `pi__control__plugins__apply`. A new
   plugin is made with `pi__control__plugins__new` (planned:
   [ERNDL-1667 Docs and example plugins for agents writing p4 plugins](https://linear.app/earendil/issue/ERNDL-1667)); the built-in
-  `pi.notes` is a model to read; `pi:writing-plugins` is the path from nothing to a shared plugin, `pi:plugins` and
+  `pi.markdown-documents` is a model to read; `pi:writing-plugins` is the path from nothing to a shared plugin, `pi:plugins` and
   `pi:recipes` the guides it sends you to.
 - Every plugin may document itself in `README.md` and `docs/<topic>.md`; `docs__list` lists them, with each plugin's
   title, description and state, and `docs__read` reads one. Read a plugin's docs before using or changing it.
 
 ## Reading these docs
 
-- Pi Roam's own docs are `pi:<topic>`; a plugin's README is its name (`pi.notes`), its other docs `<name>:<topic>`.
+- Pi Roam's own docs are `pi:<topic>`; a plugin's README is its name (`pi.markdown-documents`), its other docs `<name>:<topic>`.
 - A link between Pi Roam's docs (`[plugins.md](plugins.md)`) names the doc `pi:plugins`; links into `recipes/` name
   the recipes' files, shipped beside the docs. Links to the repository's other docs are web addresses.
 - `pi:target-api`, `pi:things` and `pi:sessions` are references, read by section:

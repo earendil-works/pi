@@ -250,7 +250,7 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`${refusal} !== null`);
 				// Its Where says so too, never an empty pill.
 				await browser.wait(`document.querySelector("[data-coding-where]")?.textContent === "Not available"`);
-				// In a session (Deploy fix, where Leo may make notes): its Make is there, no session kind among its makes.
+				// In a session (Deploy fix, where Leo may make documents): its Make is there, no session kind among its makes.
 				await w.page.open(`/-/~new/${w.deployFix}?app=pi.coding.app`);
 				await browser.wait(`${refusal} === "A session can't be started here."`);
 				assert.deepEqual(browser.errors, []);

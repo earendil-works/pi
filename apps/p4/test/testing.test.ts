@@ -26,7 +26,7 @@ import {
 	str,
 	until,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ServerCommands, ServerRuntime, ThingKinds } from "@earendil-works/p4/v1/server";
 import { ids, testPlugin, testServer, within, workerScripts } from "@earendil-works/p4/v1/testing";
 import { exchange, serverSocket } from "../src/local-socket.ts";
@@ -117,7 +117,7 @@ describe("testPlugin's directories", () => {
 
 /** Just two plugins for discovery: one to leave out, one to keep. */
 async function discoveryCopy(dir: string): Promise<void> {
-	for (const name of ["package.json", "chrome", "notes"]) {
+	for (const name of ["package.json", "chrome", "preferences"]) {
 		await cp(join("plugins", name), join(dir, name), {
 			recursive: true,
 			filter: (path) => !path.endsWith(`${sep}test`),
@@ -157,10 +157,10 @@ describe("testServer", () => {
 				await t.close(context);
 			}
 		};
-		assert.ok((await kinds({})).includes(NotesKind.name));
+		assert.ok((await kinds({})).includes(DocumentKind.name));
 		assert.ok(
-			!(await kinds({ leaveOut: onlyBuiltIns("runner") })).includes(NotesKind.name),
-			"the notes plugin was left out",
+			!(await kinds({ leaveOut: onlyBuiltIns("runner") })).includes(DocumentKind.name),
+			"the Markdown documents plugin was left out",
 		);
 		await assert.rejects(testServer({ leaveOut: ["chrom"] }, context), /leaveOut names no built-in plugin: chrom/);
 	});
@@ -178,10 +178,13 @@ describe("testServer", () => {
 
 	// Astra, ERNDL-1271 round 1, should 9: links relative to the temporary root, and any directory taken for a plugin.
 	it("leaves out of a root of its own (a relative path) as of the built-in one, and refuses a directory that is no plugin", async () => {
-		const relativeRoot = await testServer({ builtIn: "plugins", leaveOut: onlyBuiltIns("notes") }, context);
+		const relativeRoot = await testServer(
+			{ builtIn: "plugins", leaveOut: onlyBuiltIns("markdown-documents") },
+			context,
+		);
 		try {
 			const kinds = await relativeRoot.host.registry(ThingKinds, within("the things registry", context));
-			assert.ok(kinds.value.has(NotesKind.name));
+			assert.ok(kinds.value.has(DocumentKind.name));
 		} finally {
 			await relativeRoot.close(context);
 		}

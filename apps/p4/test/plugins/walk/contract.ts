@@ -1,10 +1,10 @@
 // The end-to-end walk's test plugin (ERNDL-1250 test 18): a model provider kind (`p4-test-walk.provider`: its worker
-// part gives a faux provider scripted with the notes tools' turn), the session worker's object a test sends to the
+// part gives a faux provider scripted with the document tools' turn), the session worker's object a test sends to the
 // agent through (`Walk`), and a gate on the server a script's `walk__wait` call waits at (`WalkGate`), so a test changes
 // a tick while the script waits.
 
 import { arr, bool, method, obj, Server, Session, SessionId, str } from "@earendil-works/p4/v1";
-import type { NotebookId } from "@earendil-works/p4/v1/notes";
+import type { DocumentId } from "@earendil-works/p4/v1/markdown-documents";
 import { walkPlugin } from "./plugin.ts";
 
 /** A model provider for the walk: the agents use it. */
@@ -21,9 +21,9 @@ export const Walk = walkPlugin.remote("walk", {
 	admission: obj({}),
 	methods: {
 		/** Sends `text` to the main conversation; answers how its run settled and the last tool result's text. */
-		send: method(obj({ text: str(), notebook: str<NotebookId>() }), obj({ status: str(), tool: str() })),
-		/** The notes tools the main conversation's agent has installed now (what its next request offers), sorted. */
-		notesTools: method(undefined, arr(str())),
+		send: method(obj({ text: str(), document: str<DocumentId>() }), obj({ status: str(), tool: str() })),
+		/** The document tools the main conversation's agent has installed now (what its next request offers), sorted. */
+		documentTools: method(undefined, arr(str())),
 	},
 });
 

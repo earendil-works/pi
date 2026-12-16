@@ -5,8 +5,8 @@ its agent changes the code of the Pi it runs in. You say what you want; the agen
 live in seconds, a restart puts a base change live; you look at the result on the page and ask for the next change.
 
 ```text
-you ──► session (in the dev Pi, working in ~/pi) ──► edits apps/p4/plugins/notes/notes-view.tsx
-                                                 ──► apply: server, workers and pages reload the notes plugin
+you ──► session (in the dev Pi, working in ~/pi) ──► edits apps/p4/plugins/markdown-documents/document-view.tsx
+                                                 ──► apply: server, workers and pages reload the markdown-documents plugin
 you ◄── the page shows the change (tables kept; the session's run goes on)
 ```
 

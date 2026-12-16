@@ -7,14 +7,14 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { useLocate } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
-const groceries = ids.thing("groceries", NotesKind);
+const groceries = ids.thing("groceries", DocumentKind);
 
 /** The link. */
 const LINK = "[data-things-where-it-lives]";
@@ -48,7 +48,7 @@ function tree(atPi: StandInPlace["ticks"]): StandInPlace {
 		kind: ids.kind("pi.things.pi"),
 		name: "Root",
 		ticks: atPi,
-		things: [{ thing: groceries, kind: NotesKind.name, name: "Groceries", ticks: [] }],
+		things: [{ thing: groceries, kind: DocumentKind.name, name: "Groceries", ticks: [] }],
 		children: [{ workspace: TEAM, kind: PLACE, name: "Team", ticks: ["move", "hide"] }],
 	};
 }
@@ -65,7 +65,7 @@ describe("Edit where it lives on stand-ins (phone)", () => {
 		page = await thingsProbe(
 			"settings-thing",
 			{ t: groceries },
-			{ tree: tree(["move", "hide"]), kinds: [NotesKind], viewport: PHONE },
+			{ tree: tree(["move", "hide"]), kinds: [DocumentKind], viewport: PHONE },
 		);
 		const face = page.history.url;
 		await present("[data-things-thing-settings='above']:not([data-drawing])");
@@ -89,7 +89,7 @@ describe("Edit where it lives on stand-ins (phone)", () => {
 		page = await thingsProbe(
 			"settings-thing",
 			{ t: groceries },
-			{ tree: tree("inert"), kinds: [NotesKind], viewport: PHONE, beside: <Located /> },
+			{ tree: tree("inert"), kinds: [DocumentKind], viewport: PHONE, beside: <Located /> },
 		);
 		await present(`[data-things-hide="${groceries}"]`);
 		// Where Groceries lives, as the face asks it (the same reference): the link's absence is its answer's.

@@ -134,6 +134,7 @@ update](https://linear.app/earendil/issue/ERNDL-1712).)
 ## A `json` column or a document
 
 ```ts
+// The pattern the notes plugin had (taken over by Markdown documents): a notebook's order, then its preferences.
 const OrdersV1 = notesPlugin.table("orders", {
 	version: 1,
 	columns: { notebook: str(), order: json(oneOf("newest", "oldest"), { version: 1 }) },
@@ -202,19 +203,19 @@ thingServer(host, NoteKind, {
 ## A contract's version
 
 A `local` or `remote` contract's `version` is the wire's: a member change bumps it (or `evolve`s it, with
-`accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping `NotesStore`
-migrates no note, and a table changed beside it still needs `evolveTable`. A registry's `version` is the same kind of
+`accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping `DocumentsStore`
+migrates no version, and a table changed beside it still needs `evolveTable`. A registry's `version` is the same kind of
 bump: a value whose shape changes (`pi.server-runtime`'s `home` replacing `workRoot`, a machine kind's connector giving
 its `home`) is a new version, so a reader or contributor built against the old one is never bound.
 
 ## The test every change needs
 
-Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
-version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
-type-checks and passes (the things store's records tables have one written from their old versions' SQL:
-`test/things/records-old-stores.test.ts`; `pi.things.things` version 2, which adds a kept thing's
-`keptBy`, `keptLayer` and `keptFile` with their defaults and no data step, has one written from version 1's SQL:
-`test/things/things-old-store.test.ts`):
+Write rows with the old definition, close the store, open it with the new code, and read them back. Here the notes
+plugin's version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); the notes
+plugin had this test (it is gone, taken over by Markdown documents); one like it type-checks and passes today (the
+things store's records tables have one written from their old versions' SQL: `test/things/records-old-stores.test.ts`;
+`pi.things.things` version 2, which adds a kept thing's `keptBy`, `keptLayer` and `keptFile` with their defaults and no
+data step, has one written from version 1's SQL: `test/things/things-old-store.test.ts`):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one
@@ -259,7 +260,8 @@ async function on(path: string, facet: Facet<P4Principal>, work: (host: Host<P4P
 }
 ```
 
-`openNodeSqliteDatabase` and `callerKey` come from `/v1/server`, the rest from `/v1`; `store.ts` exports `RowsV1`. A kind's
+`openNodeSqliteDatabase` and `callerKey` come from `/v1/server`, the rest from `/v1`; the notes plugin's `store.ts`
+exported `RowsV1`. A kind's
 change is tested through a holder of the older contract (`NoteKindV1.contract`), which binds through `accepts`.
 
 ## Read before Chord: the selection store

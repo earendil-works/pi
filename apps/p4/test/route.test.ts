@@ -50,10 +50,10 @@ describe("routeOf", () => {
 			app: { kind: "app", app: "acme.board.app" },
 			piece: [],
 		});
-		assert.deepEqual(routeOf("/-/w.coding~v.notes.notes/n1?app=acme.board.app"), {
+		assert.deepEqual(routeOf("/-/w.coding~v.markdown-documents.document/n1?app=acme.board.app"), {
 			kind: "home",
 			app: { kind: "app", app: "acme.board.app" },
-			piece: ["w.coding~v.notes.notes", "n1"],
+			piece: ["w.coding~v.markdown-documents.document", "n1"],
 		});
 		// The switcher's old sticky pick is gone: `?pick=` names nothing, and the page resolves what draws.
 		assert.deepEqual(routeOf("/-/x?pick=pi.coding.app"), { kind: "home", app: undefined, piece: ["x"] });
@@ -237,12 +237,12 @@ describe("routeOf", () => {
 		for (const path of [
 			"/",
 			"/?app=acme.board.app",
-			"/-/w.coding~v.pi.notes.notes?app=acme.board.app",
+			"/-/w.coding~v.pi.markdown-documents.document?app=acme.board.app",
 			"/w/pi?app=acme.board.app",
 			"/w/pi/coding/p3/deploy-fix?app=pi.coding.app",
 			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=pi.coding.app",
 			"/w/pi/f/settings",
-			"/w/pi/f/t/n?view=pi.notes.notes",
+			"/w/pi/f/t/n?view=pi.markdown-documents.document",
 			"/w/pi/f/t/n/settings",
 			"/w/pi/f/p/leo?view=test.person",
 			"/w/pi/a%2Fb/x%20y?view=test.app",
@@ -252,7 +252,7 @@ describe("routeOf", () => {
 			"/at/w/s1/t/n1/settings",
 			"/at/w/s1/-/inside?app=acme.herd.app",
 			"/at/w/s1?app=acme.herd.app",
-			"/at/w/s1/t/n1/-/a:b?view=pi.notes.notes",
+			"/at/w/s1/t/n1/-/a:b?view=pi.markdown-documents.document",
 			"/at/w/s1/p/leo",
 			"/at/w/a%2Fb",
 		]) {

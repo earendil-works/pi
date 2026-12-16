@@ -117,7 +117,7 @@ function Main({
 	return <Focused target={focus} route={route} />;
 }
 
-/** The focus's own view by the order (a team's board, a notebook's view), hosted; its Settings face if it has none. */
+/** The focus's own view by the order (a team's board, a document's view), hosted; its Settings face if it has none. */
 function Focused({ target, route }: { readonly target: Target; readonly route: ViewRoute<HubMode> }) {
 	return (
 		<HostedView

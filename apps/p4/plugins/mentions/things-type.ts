@@ -1,7 +1,7 @@
 // Thing kinds as mention types on the session's worker (target §6, "Thing kinds").
 // Nothing is held: as a kind's tool does, the check and the expansion open the thing for their call as the agents, so a
 // mention reads exactly what a tool could. The generic expansion gives only the id and kind: no namespace is looked up
-// per mention. The kind is written in agent form (`pi__notes__notes`), as every listing the agents read names it. The
+// per mention. The kind is written in agent form (`pi__markdown_documents__document`), as every listing the agents read names it. The
 // kind and the id are the mention's ids, on its block also where the agents can't open the thing.
 
 import {

@@ -128,14 +128,17 @@ describe("the view choices", () => {
 });
 
 describe("the order of a thing", () => {
-	const own = entry<HostedThingProps>("pi.notes.notes");
-	const other = entry<HostedThingProps>("notes.full");
+	const own = entry<HostedThingProps>("pi.markdown-documents.document");
+	const other = entry<HostedThingProps>("documents.full");
 
 	it("takes asked, Opens with, its kind's first, Settings", () => {
-		const thing = { asked: "notes.full", opensWith: "pi.notes.notes", own: [own, other] };
-		assert.equal(picked(orderThing(thing)), "notes.full");
-		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: "notes.full" })), "notes.full");
-		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: null })), "pi.notes.notes");
+		const thing = { asked: "documents.full", opensWith: "pi.markdown-documents.document", own: [own, other] };
+		assert.equal(picked(orderThing(thing)), "documents.full");
+		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: "documents.full" })), "documents.full");
+		assert.equal(
+			picked(orderThing({ ...thing, asked: undefined, opensWith: null })),
+			"pi.markdown-documents.document",
+		);
 		assert.equal(picked(orderThing({ asked: "machines.status", opensWith: null, own: [] })), "settings");
 		assert.equal(picked(orderThing({ asked: undefined, opensWith: null, own: [] })), "settings");
 	});

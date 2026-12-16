@@ -88,8 +88,8 @@ Brief Astra as a correctness and robustness reviewer, never as an attacker: its 
   key at the end of the first line when the change belongs to a backlog issue (`… (ERNDL-1061)`), never Linear's
   closing words (`fixes`, `closes`) next to it.
   ```sh
-  git add apps/p4/plugins/notes/notes-view.tsx apps/p4/plugins/notes/test/notes-view.test.ts
-  git commit -m "fix(p4): a note's date shows in the reader's time zone"
+  git add apps/p4/plugins/markdown-documents/document-view.tsx apps/p4/plugins/markdown-documents/test/document-view.test.ts
+  git commit -m "fix(p4): a document's version date shows in the reader's time zone"
   git pull --rebase && git push origin HEAD:main
   ```
 - Main stays green: a push breaks no check and no test it touches. Something you broke is fixed or reverted at once,

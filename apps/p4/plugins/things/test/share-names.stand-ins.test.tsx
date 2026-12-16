@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type EpochMs, type LinkRow } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -17,7 +17,7 @@ import { sheetOf } from "./share-page.ts";
 import { shareRow } from "./share-stand-ins.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
-const plan = ids.thing("plan", NotesKind);
+const plan = ids.thing("plan", DocumentKind);
 const guest = ids.person("guest");
 const kim = { kind: "person", person: ids.person("kim") } as const;
 const agents = { kind: "agent", session: ids.session("chat") } as const;
@@ -94,10 +94,10 @@ describe("Share's parties on stand-ins (desktop)", () => {
 					people: [ANNAS],
 					invites: [link],
 					things: [
-						{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"], shares: true, people: [row] },
+						{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"], shares: true, people: [row] },
 					],
 				}),
-				kinds: [NotesKind],
+				kinds: [DocumentKind],
 				viewport: DESKTOP,
 			},
 		);

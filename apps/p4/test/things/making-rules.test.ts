@@ -180,7 +180,7 @@ function attempt(
 }
 
 describe("the making table (step 2's rows)", () => {
-	it("1, 2: notes by an Editor (the maker Admin of it), not by a Participant (needs Editor)", async () => {
+	it("1, 2: a board by an Editor (the maker Admin of it), not by a Participant (needs Editor)", async () => {
 		await role(p, kim.party, "editor");
 		assert.deepEqual(await attempt(kim.principal, p, Board.name), { offered: true, made: "made" });
 		const made = (await store.places.here.page({ workspace: p }, 10, context)).items[0]!.thing;

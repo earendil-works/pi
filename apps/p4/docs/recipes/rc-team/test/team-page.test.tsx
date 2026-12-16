@@ -1,4 +1,4 @@
-// The team plugin's page parts on page stand-ins: New notebook's sheet starts fresh at each opening and a make that
+// The team plugin's page parts on page stand-ins: New document's sheet starts fresh at each opening and a make that
 // answers after its sheet closed acts on no later opening; Invite makes one link per press and says why one was
 // refused; a team row's line holds nothing; the "may write" switch is changeable only where its own row gives Write; the
 // message of the day writes a text typed back to it while the write before is out.
@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, invalid, type ShareRow, Workspace } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -22,7 +22,7 @@ import { TEAM_ROWS } from "../coding.tsx";
 import { MotdKind, Team } from "../contract.ts";
 import { InviteButton } from "../invite-button.tsx";
 import { MOTD_READ, MotdSettings } from "../motd-settings.tsx";
-import { NewNotebook } from "../new-notebook.tsx";
+import { NewDocument } from "../new-document.tsx";
 import { switchOf } from "../write-switches.tsx";
 
 const pi = ids.workspace("pi");
@@ -31,7 +31,7 @@ const team = ids.workspace("team");
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** The page at Pi > Team, where the reader holds Share and may make notebooks, its calls answered by `answers`. */
+/** The page at Pi > Team, where the reader holds Share and may make documents, its calls answered by `answers`. */
 async function opened(node: ReactNode, answers: StandInAnswers): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
@@ -40,7 +40,9 @@ async function opened(node: ReactNode, answers: StandInAnswers): Promise<PageSta
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Pi",
-				children: [{ workspace: team, kind: Team.name, name: "Crew", ticks: ["share"], makes: [NotesKind.name] }],
+				children: [
+					{ workspace: team, kind: Team.name, name: "Crew", ticks: ["share"], makes: [DocumentKind.name] },
+				],
 			},
 			answers,
 		},
@@ -50,29 +52,29 @@ async function opened(node: ReactNode, answers: StandInAnswers): Promise<PageSta
 	return page;
 }
 
-/** The New notebook sheet's name field, `null` while the sheet is closed. */
+/** The New document sheet's name field, `null` while the sheet is closed. */
 const nameField = () => document.querySelector<HTMLInputElement>('input[aria-label="Name"]');
 
-describe("New notebook", () => {
+describe("New document", () => {
 	// Round 1 page audit (recipes): Make, Back, open again: the first make's late answer navigated and closed the new
 	// sheet; a refusal also stayed on the next opening.
 	it("acts on a make's late answer only while its own sheet is open", async () => {
 		const first = Promise.withResolvers<{ thing: string }>();
-		const late = ids.thing("late", NotesKind);
-		const next = ids.thing("next", NotesKind);
+		const late = ids.thing("late", DocumentKind);
+		const next = ids.thing("next", DocumentKind);
 		let makes = 0;
-		const on = await opened(<NewNotebook workspace={team} />, (call) => {
+		const on = await opened(<NewDocument workspace={team} />, (call) => {
 			if (call.method !== "makeThing") return undefined;
 			makes++;
 			return makes === 1 ? first.promise : { thing: next };
 		});
-		await on.user.click(await on.screen.findByRole("button", { name: "New notebook" }));
+		await on.user.click(await on.screen.findByRole("button", { name: "New document" }));
 		await on.user.type(nameField()!, "Late");
 		await on.user.click(on.screen.getByRole("button", { name: "Make" }));
 		await waitFor(() => assert.equal(makes, 1));
 		on.back(); // the sheet closes while the make is out
 		await waitFor(() => assert.ok(nameField() === null, "closed"));
-		await on.user.click(on.screen.getByRole("button", { name: "New notebook" }));
+		await on.user.click(on.screen.getByRole("button", { name: "New document" }));
 		await waitFor(() => assert.equal(nameField()?.value, "", "a fresh opening: no name"));
 		first.resolve({ thing: late });
 		// The second make's answer comes after the first's on the one link: once it navigated, the first answered too.

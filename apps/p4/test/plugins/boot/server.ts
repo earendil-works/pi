@@ -1,25 +1,25 @@
-// The boot smoke's plugin (`test/boot.test.ts`), in a launched Pi's user root: the command `boot.notebook` makes a
-// notebook in Pi by server code, as a plugin does (`makeThing`), and answers its id and Pi's. Pi's id is not offered to
+// The boot smoke's plugin (`test/boot.test.ts`), in a launched Pi's user root: the command `boot.document` makes a
+// document in Pi by server code, as a plugin does (`makeThing`), and answers its id and Pi's. Pi's id is not offered to
 // a plugin's server code before the roots' reader (`rootsOf`, ERNDL-1248), so the test reads it from the launched
 // store and leaves it in the data directory's `boot-pi`.
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { contribute, defineFacet, type PluginName, plugin, type WorkspaceId } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 
 export default defineFacet((host) => {
-	contribute(host, plugin("p4-test-boot").id("notebook"), (self) => {
+	contribute(host, plugin("p4-test-boot").id("document"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const things = self.get(Things, {});
 		self.contribute(ServerCommands, {
-			name: "boot.notebook",
+			name: "boot.document",
 			run: async (ctx) => {
 				const pi = (await readFile(join(runtime.value.dataDir, "boot-pi"), "utf8")).trim();
 				const { thing } = await makeThing(
 					things,
-					NotesKind,
+					DocumentKind,
 					{
 						workspace: pi as WorkspaceId,
 						name: "Boot",
@@ -29,7 +29,7 @@ export default defineFacet((host) => {
 					},
 					ctx,
 				);
-				return { pi, notebook: thing };
+				return { pi, document: thing };
 			},
 		});
 	});

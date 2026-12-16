@@ -1,5 +1,5 @@
 // The add sheet's steps (`add-thing.tsx`) on page stand-ins (`things-stand-ins.tsx`: the things probe's `add` and
-// `add-start`), in Team, a place: Recommended (notes, session, place, as the places test plugin names them), then
+// `add-start`), in Team, a place: Recommended (document, session, place, as the places test plugin names them), then
 // Places and Things apart, each kind once; one search over both, kept across the steps; a session picked goes to where
 // it is made (the coding app's start screen, `MakeElsewhere`), no make step, the sheet closed; a kind's make step's All
 // kinds goes back to the list; Back closes the sheet whatever step it shows. A make form whose kind leaves `makes`
@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, invalid, type Makes } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
@@ -19,8 +19,8 @@ import { waitFor } from "@testing-library/dom";
 import { PLACES_PAGE } from "../../../test/places-page.ts";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
-/** What Team offers to make: notes, sessions, places, projects and session defaults. */
-const MAKES: Makes = [NotesKind.name, SessionWorkspace.name, PLACE, Project.name, SessionDefaultsKind.name];
+/** What Team offers to make: documents, sessions, places, projects and session defaults. */
+const MAKES: Makes = [DocumentKind.name, SessionWorkspace.name, PLACE, Project.name, SessionDefaultsKind.name];
 
 /** Pi > Team, where Anna is an Editor making `MAKES`. */
 const TREE: StandInPlace = {
@@ -47,7 +47,7 @@ afterEach(async () => {
 async function opened(probe: string, params: Readonly<Record<string, string>> = {}): Promise<PageStandIns> {
 	page = await thingsProbe(probe, params, {
 		tree: TREE,
-		kinds: [NotesKind, SessionDefaultsKind],
+		kinds: [DocumentKind, SessionDefaultsKind],
 		workspaceKinds: [SessionWorkspace, Project],
 		// A place's title, make form and Recommended (the places test plugin's); a session made where the coding app
 		// starts one (its `MakeElsewhere`); the session defaults' title and form; the registries they contribute to.
@@ -90,11 +90,11 @@ describe("the add sheet's steps on stand-ins", () => {
 	it("lists Recommended, then Places and Things apart; one search over both, kept; All kinds goes back; Back closes it", async () => {
 		await opened("add");
 		await present("[data-things-recommended] [data-things-make]");
-		assert.deepEqual(listed("[data-things-recommended]"), [NotesKind.name, SessionWorkspace.name, PLACE]);
+		assert.deepEqual(listed("[data-things-recommended]"), [DocumentKind.name, SessionWorkspace.name, PLACE]);
 		// Places and Things: what else the Editor may make here, each kind once (what Recommended shows, they leave out).
 		const places = listed("[data-things-places]");
 		assert.ok(places.includes(Project.name) && !places.includes(PLACE), places.join());
-		assert.ok(!listed("[data-things-things]").includes(NotesKind.name), "notes once, in Recommended");
+		assert.ok(!listed("[data-things-things]").includes(DocumentKind.name), "documents once, in Recommended");
 		await search("ses");
 		await waitFor(() => assert.deepEqual(listed("[data-things-recommended]"), [SessionWorkspace.name]));
 		assert.deepEqual(listed("[data-things-places]"), [], "no place kind matches");

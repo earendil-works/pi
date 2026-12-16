@@ -34,7 +34,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
@@ -91,7 +91,7 @@ beforeEach(async () => {
 	s = await sessionsServer(context, [
 		...(await withMachines(context)),
 		...(await withModels(context)),
-		await pluginFacet(builtInPlugin("notes"), "server", context),
+		await pluginFacet(builtInPlugin("markdown-documents"), "server", context),
 	]);
 });
 
@@ -481,7 +481,7 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 					["makeThing", "moveThing", "removeThing", "setName", "renameThing"],
 					"own agents: no Hide, no Share",
 				);
-				assert.ok(mayMake(ref.makes!.value, NotesKind));
+				assert.ok(mayMake(ref.makes!.value, DocumentKind));
 				// No Defaults in a session: they shape only sessions made below their place (and agents need Admin).
 				assert.ok(!mayMake(ref.makes!.value, SessionDefaultsKind), "own agents: no Override here of Defaults");
 				await refused(
@@ -531,15 +531,15 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 			context,
 		);
 
-		// Last: S's own agents make a notebook in S.
-		const notebook = await onWorkspace(
+		// Last: S's own agents make a document in S.
+		const document = await onWorkspace(
 			s,
 			agents,
 			session,
-			async (ref, ctx) => (await ref.makeThing!({ kind: NotesKind.name, name: "Notes", input: {} }, ctx)).thing,
+			async (ref, ctx) => (await ref.makeThing!({ kind: DocumentKind.name, name: "Plan", input: {} }, ctx)).thing,
 			context,
 		);
-		assert.equal(s.n.world.rows("places").find((row) => row.thing === notebook)?.workspace, session);
+		assert.equal(s.n.world.rows("places").find((row) => row.thing === document)?.workspace, session);
 	});
 });
 

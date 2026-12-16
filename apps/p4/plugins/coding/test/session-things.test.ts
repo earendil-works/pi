@@ -2,7 +2,7 @@
 // calling `open` (written as Durable writes it, step by step, by `test/plugins/transcript-answer`) of a thing made above
 // the session (coming down to it) is shown to a guest of the session, and Open shows it in the session's area; one
 // hidden in the session opens for the owner from its home, where they read it (a hidden row is no way in), both at the
-// phone's width (400 px) and a desktop's (1300 px); a guest not let in on a notebook made in another session sees
+// phone's width (400 px) and a desktop's (1300 px); a guest not let in on a document made in another session sees
 // "Showed something", "Not available" and no Open (one run, a desktop's). The card's rows live and settled, Things · N
 // and Settings' fixed parts on page stand-ins: `session-things.stand-ins.test.tsx` (ERNDL-1768).
 
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, DESKTOP, owner as machineOwner, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
@@ -25,10 +25,11 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 	{ name: "1300", viewport: DESKTOP },
 ];
 
-/** A notebook named `name` living in `workspace`, made by the test. */
-function notebook(w: CodingWorld, workspace: WorkspaceId, name: string): Promise<ThingId> {
+/** A document named `name` living in `workspace`, made by the test (empty). */
+function madeDocument(w: CodingWorld, workspace: WorkspaceId, name: string): Promise<ThingId> {
 	return w.store(
-		(store, ctx) => store.make({ kind: NotesKind.name, workspace, name, input: {}, by: BY }, ctx) as Promise<ThingId>,
+		(store, ctx) =>
+			store.make({ kind: DocumentKind.name, workspace, name, input: {}, by: BY }, ctx) as Promise<ThingId>,
 	);
 }
 
@@ -54,7 +55,7 @@ for (const { name, viewport } of LOOKS) {
 			try {
 				const { browser } = w.page;
 				// Made in p3, Deploy fix's parent: Kim, a guest of Deploy fix only, has no role there, and sees it come down.
-				const plan = await notebook(w, w.p3, "Plan");
+				const plan = await madeDocument(w, w.p3, "Plan");
 				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
 				const owner = await machineOwner(w.page.server, context).then(({ person }) => person);
@@ -63,9 +64,9 @@ for (const { name, viewport } of LOOKS) {
 				const card = `document.querySelector("[data-things-shown='${plan}']")`;
 				await browser.wait(`${card}?.textContent.startsWith("Plan") === true`);
 				await browser.click(`[data-things-shown='${plan}'] [data-things-shown-open]`);
-				// The notebook's own view (Kim reads it: no add box), drawn in the area, not "Not available".
+				// The document's own view (Kim reads it), drawn in the area, not "Not available".
 				await browser.wait(
-					`[...document.querySelectorAll("[data-coding-view]")].some((view) => view.textContent.includes("No notes yet.") && view.checkVisibility())`,
+					`[...document.querySelectorAll("[data-coding-view]")].some((view) => view.textContent.includes("This document is empty.") && view.checkVisibility())`,
 				);
 				assert.equal(
 					await browser.evaluate(`document.querySelector("[data-things-not-available]") === null`),
@@ -82,7 +83,7 @@ for (const { name, viewport } of LOOKS) {
 			try {
 				const { browser } = w.page;
 				// Plan lives in p3 and is hidden in Deploy fix: Anna holds Hide there, so her row there is no way in.
-				const plan = await notebook(w, w.p3, "Plan");
+				const plan = await madeDocument(w, w.p3, "Plan");
 				await w.store((store, ctx) =>
 					store.setSwitch({ workspace: w.deployFix, item: { kind: "thing", thing: plan }, shown: false }, ctx),
 				);
@@ -94,7 +95,7 @@ for (const { name, viewport } of LOOKS) {
 				await browser.wait(`${card}?.textContent.startsWith("Plan") === true`);
 				await browser.click(`[data-things-shown='${plan}'] [data-things-shown-open]`);
 				await browser.wait(
-					`[...document.querySelectorAll("[data-coding-view]")].some((view) => view.textContent.includes("No notes yet.") && view.checkVisibility())`,
+					`[...document.querySelectorAll("[data-coding-view]")].some((view) => view.textContent.includes("This document is empty.") && view.checkVisibility())`,
 				);
 				assert.equal(
 					await browser.evaluate(`document.querySelector("[data-things-not-available]") === null`),
@@ -115,7 +116,7 @@ describe("open on a session's page, for a reader not let in", { skip: BROWSER_SK
 		try {
 			const { browser } = w.page;
 			// Made in Loose ends, beside p3: Kim is a guest of Deploy fix only.
-			const secret = await notebook(w, w.loose, "Secret");
+			const secret = await madeDocument(w, w.loose, "Secret");
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-transcript]") !== null`);
 			const owner = await machineOwner(w.page.server, context).then(({ person }) => person);

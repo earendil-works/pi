@@ -1,6 +1,6 @@
 // What a Settings face shows by its kind and its host (`thing-settings.tsx`, `workspace-settings.tsx`,
 // `settings-up.tsx`; target §18 `Settings`, §20 "A place's Settings") on page stand-ins (`things-stand-ins.tsx`: the
-// things probe), for an owner (every tick): a notebook (a view of its own) shows Share, Move and Delete but no Opens
+// things probe), for an owner (every tick): a document (a view of its own) shows Share, Move and Delete but no Opens
 // with (one view); a card (two views) offers Opens with; a tag (configuration) shows no Share; a host offering only
 // Opens with and Inherit things leaves out a thing's Move and Delete (its Manage Rename alone), and a place's Move,
 // Archive and Delete; Inherit things follows the list; the way up: a thing's face to its place's Settings, a place's to
@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInPlace, StandInThing } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -19,10 +19,10 @@ import testApp from "../../../test/plugins/test-app/web.tsx";
 import { FACE } from "./share-page.ts";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
-const plan = ids.thing("plan", NotesKind);
+const plan = ids.thing("plan", DocumentKind);
 const card = ids.thing("card", CardKind);
 const tag = ids.thing("tag", TagKind);
-const piNotes = ids.thing("pi-notes", NotesKind);
+const piPlan = ids.thing("pi-plan", DocumentKind);
 
 let page: PageStandIns | undefined;
 
@@ -67,7 +67,7 @@ function tree(inTeam: readonly StandInThing[], inPi: readonly StandInThing[], sh
 }
 
 /**
- * The probe's `probe` page on `w`'s with `params`, over the owner's tree of `inTeam` and `inPi`, the notebook's and the
+ * The probe's `probe` page on `w`'s with `params`, over the owner's tree of `inTeam` and `inPi`, the document's and the
  * chrome fixtures' page facets beside it; the case's page before it closed first.
  */
 async function probe(
@@ -82,9 +82,9 @@ async function probe(
 	page = await thingsProbe(name, params, {
 		w,
 		tree: tree(inTeam, inPi, showsThings),
-		kinds: [NotesKind, CardKind, TagKind],
-		// The notebook's page facet, with the registries it contributes to.
-		builtIns: ["notes", "mentions", "transcript", "preferences"],
+		kinds: [DocumentKind, CardKind, TagKind],
+		// The document's page facet, with the registries it contributes to.
+		builtIns: ["markdown-documents", "mentions", "transcript", "preferences"],
 		// A registered app, which a place's Opens with offers.
 		facets: [
 			{ name: "chrome-kinds", facet: chromeKinds },
@@ -95,9 +95,9 @@ async function probe(
 	return page;
 }
 
-/** Team's things: a notebook, a card and a tag, each shared. */
+/** Team's things: a document, a card and a tag, each shared. */
 const THINGS: readonly StandInThing[] = [
-	{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"], shares: true },
+	{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"], shares: true },
 	// A card's kind has no ticks: an owner is let in all the same (a tick of none of its kind's stands for that here).
 	{ thing: card, kind: CardKind.name, name: "Card", ticks: ["let-in"], shares: true },
 	{ thing: tag, kind: TagKind.name, name: "Tag", ticks: ["use"], shares: true },
@@ -114,7 +114,7 @@ describe("a Settings face by its kind and its host, on stand-ins", () => {
 		await probe("settings-thing", { t: tag }, THINGS);
 		await present("[data-things-thing-settings]:not([data-drawing]) [data-things-delete]");
 		assert.ok(absent("[data-things-share]"), "configuration: shared through its place");
-		// Hosted by an app with its own Move and Delete: Manage holds Rename alone for a notebook (one view).
+		// Hosted by an app with its own Move and Delete: Manage holds Rename alone for a document (one view).
 		await probe("settings-thing-hosted", { t: plan }, THINGS);
 		await present("[data-things-thing-settings]:not([data-drawing]) [data-things-share]");
 		await present("[data-things-manage] [data-things-rename-start]");
@@ -123,15 +123,15 @@ describe("a Settings face by its kind and its host, on stand-ins", () => {
 	});
 
 	it("a place's face hosted: Inherit things after New here, no Move, Archive or Delete", async () => {
-		const notes: StandInThing = { thing: piNotes, kind: NotesKind.name, name: "Pi notes", ticks: ["read"] };
-		await probe("settings-hosted", {}, [], [notes]);
-		const row = `[data-things-row="${piNotes}"]`;
+		const piPlanRow: StandInThing = { thing: piPlan, kind: DocumentKind.name, name: "Pi plan", ticks: ["read"] };
+		await probe("settings-hosted", {}, [], [piPlanRow]);
+		const row = `[data-things-row="${piPlan}"]`;
 		const toggle = "[data-things-shows-things]";
 		await present(`${FACE} [data-things-list] ${row} [data-things-from="${PI}"]`);
 		await present(`${FACE} [data-things-inherit] ${toggle}`);
 		assert.match(
 			document.querySelector(FACE)?.textContent ?? "",
-			/Things.*Pi notes.*Inherit things/,
+			/Things.*Pi plan.*Inherit things/,
 			"after the list",
 		);
 		assert.equal(document.querySelector("[data-things-inherit]")?.textContent, "Inherit things", "Inherit things");
@@ -148,7 +148,7 @@ describe("a Settings face by its kind and its host, on stand-ins", () => {
 			),
 		);
 		// Off: the switch says so (which rows come from above is the World's: the browser's).
-		await probe("settings-hosted", {}, [], [notes], TEAM, false);
+		await probe("settings-hosted", {}, [], [piPlanRow], TEAM, false);
 		await waitFor(() =>
 			assert.match(
 				document.querySelector("[data-things-inherit]")?.textContent ?? "",
@@ -157,7 +157,7 @@ describe("a Settings face by its kind and its host, on stand-ins", () => {
 			),
 		);
 		// Every Manage row for a host that names none.
-		await probe("settings", {}, [], [notes]);
+		await probe("settings", {}, [], [piPlanRow]);
 		await present(`${FACE} [data-things-delete-place]`);
 	});
 

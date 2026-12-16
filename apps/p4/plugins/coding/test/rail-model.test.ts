@@ -195,7 +195,7 @@ describe("the rail model's things", () => {
 		// The override kind first (session defaults), then by title.
 		assert.deepEqual(groups(things.here), [
 			[KINDS.defaults, [RAIL.defaults]],
-			[KINDS.notes, [RAIL.plan]],
+			[KINDS.document, [RAIL.plan]],
 		]);
 		// Coding tools (override) first; the two providers one group under their interface, by name.
 		assert.deepEqual(groups(things.above), [
@@ -204,7 +204,7 @@ describe("the rail model's things", () => {
 		]);
 		assert.equal(things.above[1]!.group.kind, "interface");
 		assert.equal(things.aboveCount, 3, "inherited counts rows, not groups");
-		assert.deepEqual(ids(things.hidden), [RAIL.hiddenNotes]);
+		assert.deepEqual(ids(things.hidden), [RAIL.hiddenDocument]);
 	});
 
 	it("loading while the listing or the grouping isn't in", () => {
@@ -274,7 +274,7 @@ describe("the rail model's links and the apps they open in", () => {
 		kind: "thing",
 		workspace: path.at(-1)!,
 		thing: "th-pinned" as ThingId,
-		thingKind: KINDS.notes,
+		thingKind: KINDS.document,
 		name: "Pinned",
 		from: null,
 		letIn,
@@ -316,7 +316,7 @@ describe("the rail model's links and the apps they open in", () => {
 
 	it("a place opening with a view, or naming an unregistered app, or the coding app, draws no mark", () => {
 		for (const opensWith of [
-			{ kind: "view", view: "pi.notes.notes" },
+			{ kind: "view", view: "pi.markdown-documents.document" },
 			{ kind: "app", app: "gone.app" },
 			{ kind: "app", app: APPS.coding },
 		] as const) {
@@ -385,9 +385,9 @@ describe("the rail model's mentions", () => {
 	});
 
 	it("a thing's row drags its kind's mention where the kind is mentionable on the page, else none", () => {
-		assert.deepEqual(model.mentionOf(thingOf(KINDS.notes)), {
+		assert.deepEqual(model.mentionOf(thingOf(KINDS.document)), {
 			kind: "mention",
-			type: KINDS.notes,
+			type: KINDS.document,
 			subject: { workspace: RAIL.project, thing: RAIL.plan },
 			label: "Release plan",
 		});

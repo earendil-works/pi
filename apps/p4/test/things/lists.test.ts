@@ -41,7 +41,7 @@ const personKey = (id: string) => partyKey({ kind: "person", person: ids.person(
 
 const row = (id: string, name: string, hidden = false, level = 0): ThingListRow => ({
 	thing: ids.thing(id),
-	kind: ids.kind("pi.notes.notes"),
+	kind: ids.kind("pi.markdown-documents.document"),
 	implements: ids.kind(""),
 	name,
 	view: null,

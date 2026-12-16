@@ -89,7 +89,7 @@ function PaneContent({ pane }: { readonly pane: string }) {
 	return <i data-pane-content={pane} />;
 }
 
-/** A hosted view in a pane (a notebook in a session's pane): a named scope of its own, saving. */
+/** A hosted view in a pane (a document in a session's pane): a named scope of its own, saving. */
 function HostedContent({ pane }: { readonly pane: string }) {
 	return (
 		<NamedCommandScope name={`view ${pane}`}>

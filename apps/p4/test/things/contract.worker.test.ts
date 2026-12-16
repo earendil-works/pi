@@ -40,12 +40,12 @@ const answer = async (text: string) => ({ output: [{ type: "text" as const, text
 describe("defineTool", () => {
 	it("takes `direct` and `scope`, and types `args` from `parameters`", () => {
 		const tool = defineTool({
-			name: "pi__notes__notes__read",
+			name: "pi__markdown_documents__document__read",
 			description: "Reads.",
-			parameters: obj({ notebook: str() }),
+			parameters: obj({ document: str() }),
 			structuredOutputSchema: str(),
 			scope: "main",
-			execute: async ({ notebook }) => answer(notebook),
+			execute: async ({ document }) => answer(document),
 		});
 		const direct = defineTool({
 			name: "bash",
@@ -55,16 +55,16 @@ describe("defineTool", () => {
 			execute: async ({ command }) => answer(command),
 		});
 		defineTool({
-			name: "pi__notes__notes__list",
-			description: "Lists.",
-			parameters: obj({ notebook: str() }),
+			name: "pi__markdown_documents__document__edit",
+			description: "Edits.",
+			parameters: obj({ document: str() }),
 			structuredOutputSchema: str(),
 			// @ts-expect-error `args` is typed by `parameters`: there is no `page`.
 			execute: async ({ page }) => answer(page),
 		});
 		defineTool({
-			name: "pi__notes__notes__list",
-			description: "Lists.",
+			name: "pi__markdown_documents__document__edit",
+			description: "Edits.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
 			// @ts-expect-error `scope` is "main" or absent.
@@ -76,7 +76,7 @@ describe("defineTool", () => {
 
 	it("answers a `CodeModeTool` for a declaration without `direct`, a `DirectTool` for one with `direct: true`", () => {
 		const behind: CodeModeTool = defineTool({
-			name: "pi__notes__notes__read",
+			name: "pi__markdown_documents__document__read",
 			description: "Reads.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -97,8 +97,8 @@ describe("defineTool", () => {
 	it("refuses a tool behind code mode without `structuredOutputSchema`, and lets a direct one leave it out", () => {
 		// @ts-expect-error behind code mode, a tool declares what scripts get back.
 		defineTool({
-			name: "pi__notes__notes__list",
-			description: "Lists.",
+			name: "pi__markdown_documents__document__edit",
+			description: "Edits.",
 			parameters: obj({}),
 			execute: async () => answer(""),
 		});
@@ -124,8 +124,8 @@ describe("defineTool", () => {
 			execute: async () => answer(""),
 		});
 		defineTool({
-			name: "pi__notes__notes__list",
-			description: "Lists.",
+			name: "pi__markdown_documents__document__edit",
+			description: "Edits.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
 			// @ts-expect-error the harness gives `deferred`.
@@ -222,14 +222,14 @@ describe("defineTool", () => {
 			tools: [
 				// @ts-expect-error a part's tool behind code mode declares what scripts get back.
 				{
-					name: "pi__notes__notes__list",
-					description: "Lists.",
+					name: "pi__markdown_documents__document__edit",
+					description: "Edits.",
 					parameters: obj({}),
 					execute: async () => answer(""),
 				},
 				// @ts-expect-error a part's tool behind code mode answers a value on success.
 				{
-					name: "pi__notes__notes__read",
+					name: "pi__markdown_documents__document__read",
 					description: "Reads.",
 					parameters: obj({}),
 					structuredOutputSchema: str(),
@@ -291,7 +291,7 @@ describe("CodeModeReply: the value an output schema types", () => {
 		defineTool({ ...base, structuredOutputSchema: row, execute: async () => answered([]) });
 		// @ts-expect-error no row is a number
 		defineTool({ ...base, structuredOutputSchema: arr(row), execute: async () => answered([42]) });
-		// @ts-expect-error a change answers an empty object, not text (notes' writes: `obj({})`)
+		// @ts-expect-error a change answers an empty object, not text
 		defineTool({ ...empty, execute: async () => answered("done") });
 		// @ts-expect-error nor an array
 		defineTool({ ...empty, execute: async () => answered([1]) });

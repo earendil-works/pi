@@ -345,7 +345,7 @@ describe("readSelectionStore after a crash and a restore", () => {
 			await mkdir(join(dataDir, "server"));
 			await on(file, storeFacet, async (host) => {
 				const store = await host.get(PluginStateStore, {}, context);
-				await store.switch({ switches: [{ plugin: ids.plugin("pi.notes"), on: false }] }, context);
+				await store.switch({ switches: [{ plugin: ids.plugin("pi.markdown-documents"), on: false }] }, context);
 			});
 			const staged = join(stagedDir(dataDir), "server");
 			await mkdir(staged, { recursive: true });

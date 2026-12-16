@@ -37,8 +37,8 @@ describe("the built-in plugins", () => {
 		const all = plugins.map(({ name }) => name).sort();
 		assert.deepEqual(onlyBuiltIns().sort(), all);
 		assert.deepEqual(
-			onlyBuiltIns("runner", "notes").sort(),
-			all.filter((name) => name !== "runner" && name !== "notes"),
+			onlyBuiltIns("runner", "markdown-documents").sort(),
+			all.filter((name) => name !== "runner" && name !== "markdown-documents"),
 		);
 		assert.throws(() => onlyBuiltIns("runer"), /no built-in plugin runer/);
 	});

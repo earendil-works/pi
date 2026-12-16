@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Party } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT as context, partyKey } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, ids, owner as machineOwner, PHONE, Place, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { choose, fits, holder, openParty, person, pick, reads, rowOf, rows, sheetOf, why } from "./share-page.ts";
@@ -94,7 +94,7 @@ for (const [form, viewport] of [["phone", PHONE]] as const) {
 				// Their own Editor row in their session, the one added here.
 				assert.equal(await rows(w, agents, { [chat]: "chat" }), "chat editor, team participant");
 				// One thing: Leo made an Admin of the board alone.
-				const board = await w.thing("Board", { kind: NotesKind.name });
+				const board = await w.thing("Board", { kind: DocumentKind.name });
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share-thing", { t: board });
 				await holder(w);

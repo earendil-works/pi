@@ -1,16 +1,19 @@
 // A kind's parts embedded (`thing-part.ts`): `ThingPart` finds the thing's kind where it sits (`useLocate`, the World's
-// over the real store) and renders that kind's part as its plugin registered it (notes' Settings and its view, holding
-// the thing as the person; the Settings part without its writes when `readOnly`); nothing for a part the kind doesn't
-// have (a view id its kind's page doesn't register), a bare row, or a thing not located; `part` is `"Settings"`,
-// `"Status"` or any view id (kinds declare no view ids: the page's registration is the one list). `KindMake` renders a
-// kind's make step and hands its input on. Browser cases skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// over the real store) and renders that kind's part as its plugin registered it (coding tools' Settings and a
+// document's view, holding the thing as the person; the Settings part without its writes when `readOnly`); nothing for
+// a part the kind doesn't have (a view id its kind's page doesn't register), a bare row, or a thing not located; `part`
+// is `"Settings"`, `"Status"` or any view id (kinds declare no view ids: the page's registration is the one list).
+// `KindMake` renders a kind's make step and hands its input on. Browser cases skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
+import { DocumentKind, DocumentView } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
+import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import type { ThingPart } from "@earendil-works/p4/v1/web";
 import type { ComponentProps } from "react";
+import { BY } from "../../../test/things/kind-server.ts";
 
 /** The lists probe (`ThingPart` and `KindMake` on its page). */
 const PLUGINS = ["test/plugins/lists-probe"];
@@ -20,9 +23,9 @@ describe("ThingPart's part, typed", () => {
 		const parts: ComponentProps<typeof ThingPart>["part"][] = [
 			"Settings",
 			"Status",
-			NotesView,
+			DocumentView,
 			ids.view("any.view"),
-			"notes.other",
+			"pi.markdown-documents.other",
 		];
 		// @ts-expect-error a part is text
 		const wrong: ComponentProps<typeof ThingPart>["part"] = 1;
@@ -42,21 +45,28 @@ describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
 		try {
 			await part("none", "Settings");
 			assert.equal(await browser.evaluate(shown), false, "not located: nothing");
-			// Notes' Settings part and its view, holding the notebook as Anna.
-			const plans = await w.thing("Plans", { kind: NotesKind.name });
-			await part(plans, "Settings");
+			// Coding tools' Settings part, holding them as Anna (an Editor of Team).
+			const tools = await w.store((store, ctx) =>
+				store.make(
+					{ kind: CodingToolsKind.name, name: "Tools", workspace: w.team, by: BY, input: { disabled: [] } },
+					ctx,
+				),
+			);
+			await part(tools, "Settings");
 			await browser.wait(shown);
-			// Anna writes the notebook: its order is a dropdown; shown read-only, the order as text.
-			const writes = `document.querySelector("[data-part] button") !== null`;
+			// Anna edits the tools: their switches flip; shown read-only, none does.
+			const writes = `document.querySelector("[data-part] [data-tools-switch]:not([data-disabled])") !== null`;
 			await browser.wait(writes);
-			await w.probe("part", { t: plans, part: "Settings", readOnly: "" });
+			await w.probe("part", { t: tools, part: "Settings", readOnly: "" });
 			await browser.wait(`${shown} && !(${writes})`);
-			await part(plans, "pi.notes.notes");
+			// A document's view.
+			const plans = await w.thing("Plans", { kind: DocumentKind.name });
+			await part(plans, DocumentView);
 			await browser.wait(shown);
-			await part(plans, "notes.other");
+			await part(plans, "pi.markdown-documents.other");
 			assert.equal(await browser.evaluate(shown), false, "a part the kind doesn't have");
-			// A notebook Anna isn't let in on (her own None row on it): Move gives her its bare row, which has no part.
-			const ledger = await w.thing("Ledger", { kind: NotesKind.name });
+			// A document Anna isn't let in on (her own None row on it): Move gives her its bare row, which has no part.
+			const ledger = await w.thing("Ledger", { kind: DocumentKind.name });
 			await w.role(w.party, "none", { thing: ledger });
 			await w.probe("locate", { t: ledger });
 			await browser.wait(`document.querySelector("[data-answer]")?.textContent.includes('"letIn":false')`);
@@ -68,7 +78,7 @@ describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(`document.querySelector("[data-poster-make]").textContent`), "Title");
 			await browser.click("[data-poster-make]");
 			await browser.wait(`document.querySelector("[data-ready]").textContent === '{"title":"made"}'`);
-			await w.probe("make", { kind: ids.kind("pi.notes.notes") });
+			await w.probe("make", { kind: ids.kind("pi.markdown-documents.document") });
 			await browser.wait(`document.querySelector("[data-make]") !== null`);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-make]").children.length`), 1, "no step");
 			assert.deepEqual(browser.errors, []);

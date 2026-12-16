@@ -11,7 +11,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { overrideStateOf } from "@earendil-works/p4/v1/web";
 
 const DEFAULTS = ids.kind("pi.sessions.defaults");
-const NOTES = ids.kind("pi.notes.notes");
+const DOCUMENT = ids.kind("pi.markdown-documents.document");
 
 /** A row of the place's things list: `from` null lives here. */
 function row(thing: string, from: string | null, extra: Partial<ThingListRow> = {}, kind: KindName = DEFAULTS) {
@@ -44,7 +44,7 @@ describe("an override kind at a place", () => {
 	const here = row("d-here", null);
 
 	it("from above: the nearest shown applies, read only; Override here prefilled from it", () => {
-		const state = overrideStateOf([pi, row("n", "pi", {}, NOTES), webshop], DEFAULTS, [DEFAULTS], ALL);
+		const state = overrideStateOf([pi, row("n", "pi", {}, DOCUMENT), webshop], DEFAULTS, [DEFAULTS], ALL);
 		assert.equal(state.inEffect, webshop);
 		assert.equal(state.here, false);
 		assert.equal(state.overrides, webshop.thing);
