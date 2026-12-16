@@ -2,7 +2,8 @@
 // arguments, run at the package's install top (once for the plugins sharing it), the command overridable; a failure
 // and an abort reject; git dependencies with a ref, a plugin inside a repository of several reached by path;
 // repositories installed from git and npm (chord.plugins, scope folders, the refusals, claims and cleanup); the fetch
-// alone (`fetchPlugin`: nothing read, run or installed; an npm package's unpacked size bounded before extraction; an
+// alone (`fetchPlugin`: nothing read, run or installed; an npm package's unpacked size bounded before extraction,
+// refused with `FetchRefused` `unpacked_too_large`; an
 // abort kills the command's whole process group). Git repositories and tarballs are local: no network.
 
 import { execFileSync } from "node:child_process";
@@ -16,6 +17,7 @@ import { BACKGROUND_CONTEXT as context, withCancel } from "../../../src/context/
 import {
 	buildFacet,
 	discoverPlugins,
+	FetchRefused,
 	fetchPlugin,
 	installDependencies,
 	installPlugin,
@@ -534,7 +536,11 @@ describe("fetchPlugin", () => {
 			npmCommand,
 			maxUnpackedBytes: 1000,
 		});
-		expect(await rejection(fetching)).toMatchObject({
+		const refused = await rejection(fetching);
+		expect(refused).toBeInstanceOf(FetchRefused);
+		expect(refused).toMatchObject({
+			reason: "unpacked_too_large",
+			max: 1000,
 			message: expect.stringMatching(/pack @bob\/clock@1\.2\.0: unpacks to more than 1000 bytes$/),
 		});
 		expect(JSON.parse(await readFile(join(tools, "args.json"), "utf8"))).toContain("--ignore-scripts");
@@ -629,9 +635,7 @@ describe("fetchPlugin", () => {
 				npmCommand,
 				maxUnpackedBytes: 100_000,
 			});
-			expect(await rejection(fetching)).toMatchObject({
-				message: expect.stringMatching(/unpacks to more than 100000 bytes$/),
-			});
+			expect(await rejection(fetching)).toMatchObject({ reason: "unpacked_too_large", max: 100_000 });
 			expect(await readdir(parent)).toEqual([]);
 		}
 	});

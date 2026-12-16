@@ -45,6 +45,23 @@ export type FetchOptions = InstallOptions & {
 	readonly maxUnpackedBytes?: number;
 };
 
+/**
+ * What `fetchPlugin` rejects with when it refuses a source by what it holds, before anything of it is written:
+ * `unpacked_too_large`, an npm package whose archive holds more than `max` bytes decompressed. Its `reason` is the
+ * caller's to tell people in its own words; its message names the package for a log.
+ */
+export class FetchRefused extends Error {
+	readonly reason: "unpacked_too_large";
+	readonly max: number;
+
+	constructor(reason: "unpacked_too_large", max: number, message: string) {
+		super(message);
+		this.name = "FetchRefused";
+		this.reason = reason;
+		this.max = max;
+	}
+}
+
 /** Where `installPlugin` installs from: a git repository at a ref (a branch, tag or commit), or an npm package. */
 export type PluginSource =
 	| { readonly kind: "git"; readonly git: string; readonly ref: string }
@@ -126,7 +143,7 @@ export async function installPlugin(
  * working directory) and does nothing else: no discovery, no naming, no dependencies, nothing of the repository read or
  * run. From git a shallow fetch of the ref, checked out; from npm the packed package (`npm pack --ignore-scripts`, in a
  * hidden folder beside `dir`, removed after), refused when its archive holds more than `options.maxUnpackedBytes`
- * decompressed, then extracted. Refused: a source option (`-…`), an invalid package name, an existing `dir` (left as it
+ * decompressed (`FetchRefused`, reason `unpacked_too_large`), then extracted. Refused: a source option (`-…`), an invalid package name, an existing `dir` (left as it
  * is). On a failure or an abort (rejecting with the context's reason) the folder it made is removed, every command's
  * process group killed and awaited first.
  */
@@ -320,7 +337,7 @@ async function unpack(
 		const file = join(packed, tarball);
 		const max = options.maxUnpackedBytes;
 		if (max !== undefined && (await archiveSize(file, max, what, context)) > max) {
-			throw new Error(`${what}: unpacks to more than ${max} bytes`);
+			throw new FetchRefused("unpacked_too_large", max, `${what}: unpacks to more than ${max} bytes`);
 		}
 		await runCommand("tar", ["-xzf", file, "--strip-components=1", "-C", dir], packed, `extracting ${name}`, context);
 	} finally {

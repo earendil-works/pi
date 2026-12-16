@@ -24,6 +24,7 @@ export { type BuiltScript, type EvaluateOptions, evaluateFacet, type HostPackage
 export { FacetCache, type FacetCacheOptions } from "./facet-cache.ts";
 export {
 	type FetchOptions,
+	FetchRefused,
 	fetchPlugin,
 	type InstallOptions,
 	type InstallPluginOptions,

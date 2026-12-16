@@ -5852,3 +5852,16 @@ Refines "References share one wire hold".
   `addKeyed` (a local contract's, with its key).
 - (Design §27 "Versions and adapters"; tests: `evolve.test.ts`, "adding a group of members".)
 
+## fetchPlugin's size refusal is typed (ERNDL-1737, 2026-12-16; the owner said yes)
+
+- **Problem:** `fetchPlugin` refused an npm package over `maxUnpackedBytes` with a plain `Error` whose message said so.
+  An app telling that refusal apart from a failed command (p4 shows "unpacks to more than 256 MiB" as a refusal, a
+  failed `npm pack` as a failure with its output in the log) had to match the message's text, which nothing promised.
+- **Rule:** the refusal rejects with `FetchRefused` (`@earendil-works/chord/plugins`): `reason: "unpacked_too_large"`
+  and the `max` it was refused against, its message as before. Every other failure (a command, a read, an abort) keeps
+  its kind.
+- **Why not a ChordError code:** the error never crosses a link, and a new code or reason changes the error table,
+  which bumps the link protocol for every peer; an error class of the plugins component's own costs nothing.
+- (Design "Plugins", installing; tests: `install.test.ts`, "packs an npm package without its scripts, refuses one over
+  the bound before extracting it".)
+
