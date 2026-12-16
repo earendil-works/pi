@@ -36,6 +36,10 @@ export const messages = filesPlugin.messages({
 		uploadHere: "Upload here…",
 		folderMenu: (name: string) => `More for ${name}`,
 		downloadFile: (name: string) => `Download ${name}`,
+		/** The File pane's "…" menu at its foot, and its items. */
+		fileMenu: (name: string) => `More for ${name}`,
+		showInFiles: "Show in Files",
+		copyPath: "Copy path",
 		failedRetry: (why: string) => `${why} · Retry`,
 		uploadRefused: "You may not upload here.",
 		uploadFailed: "The upload failed.",

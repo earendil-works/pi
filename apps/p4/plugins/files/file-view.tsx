@@ -1,17 +1,19 @@
 // A file shown by its viewers (`file-showing.ts`: which viewers, the one chosen, its status, Download) in the File
 // pane, flat, no card around it (its tab names it): the whole file, the viewer shown before a newly chosen one kept
 // until that one is ready, and at the pane's foot, staying in sight, its size and the type its name says (`FileTypes`),
-// its viewers' menu (when it has several: the chosen one's name opening the others) and Download, one height whatever
-// the file has. A line asked for the file (`AskedLines`, a link of `FileLinks`) is marked by its viewers and brought
-// into sight once its viewer shows; a file shown otherwise than as text (a page, Markdown rendered) shows its text for
-// it.
-import { Button, Text } from "@earendil-works/elanor-react";
+// its viewers' menu (when it has several: the chosen one's name opening the others), Download and its "…" menu (Show in
+// Files where the pane is in a session's area, Copy path), one height whatever the file has. A line asked for the file
+// (`AskedLines`, a link of `FileLinks`) is marked by its viewers and brought into sight once its viewer shows; a file
+// shown otherwise than as text (a page, Markdown rendered) shows its text for it.
+import { Button, IconButton, Text } from "@earendil-works/elanor-react";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	CheckIcon,
 	DownloadIcon,
 	ExpandMoreIcon,
 	Menu,
+	MoreHorizIcon,
+	useAction,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
@@ -19,11 +21,12 @@ import {
 	usePopup,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useSessionSide } from "@earendil-works/p4/v1/web/transcript";
+import { type ComponentProps, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AskedLines } from "./asked-line.ts";
 import type { FileEntry } from "./contract.ts";
 import { FileTypes } from "./contract.ts";
-import type { FileViewer } from "./contract.web.ts";
+import { FilesPane, type FileViewer } from "./contract.web.ts";
 import { FileButton } from "./file-button.tsx";
 import { fileKey } from "./file-open.ts";
 import { type FileShowing, useFileShowing } from "./file-showing.ts";
@@ -92,8 +95,69 @@ export function FileView({
 				>
 					<DownloadIcon />
 				</FileButton>
+				<FileMenu machine={machine} name={entry.name} path={entry.path} />
 			</div>
 		</div>
+	);
+}
+
+/**
+ * The File pane's "…" menu of file `path` named `name` on `machine`: Show in Files (the Files pane at the file, its
+ * folder shown and the file its current row) where the pane is in a session's area, and Copy path (the file's full path
+ * on its machine).
+ */
+function FileMenu({
+	machine,
+	name,
+	path,
+}: {
+	readonly machine: MachineId;
+	readonly name: string;
+	readonly path: string;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
+	const side = useSessionSide();
+	const copying = useAction();
+	return (
+		<Menu.Root popup={popup}>
+			<Menu.Trigger render={<FileMenuButton label={t("fileMenu", name)} />}>
+				<MoreHorizIcon />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={4}>
+					<Menu.Popup data-files-file-menu="">
+						{side === undefined ? null : (
+							<Menu.Item data-files-show-in-files="" onClick={() => side.open(FilesPane, { machine, path })}>
+								{t("showInFiles")}
+							</Menu.Item>
+						)}
+						<Menu.Item
+							data-files-copy-path=""
+							onClick={() => copying.run(() => navigator.clipboard.writeText(path))}
+						>
+							{t("copyPath")}
+						</Menu.Item>
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
+
+/** The "…" menu's trigger labelled `label`, the foot's icon buttons' look; what a trigger gives it passes through. */
+function FileMenuButton({ label, ...trigger }: { readonly label: string } & ComponentProps<typeof IconButton>) {
+	const narrow = useNarrowViewport();
+	return (
+		<IconButton
+			{...trigger}
+			aria-label={label}
+			className={styles.fileButton}
+			data-files-file-menu-button=""
+			data-narrow={narrow ? "" : undefined}
+			density="compact"
+			hierarchy="tertiary"
+		/>
 	);
 }
 
@@ -141,6 +205,9 @@ export function LoadingFile({ name }: { readonly name: string }) {
 				<FileButton data={{ "data-files-download": "" }} disabled label={t("downloadFile", name)} onClick={NOTHING}>
 					<DownloadIcon />
 				</FileButton>
+				<FileMenuButton disabled label={t("fileMenu", name)}>
+					<MoreHorizIcon />
+				</FileMenuButton>
 			</div>
 		</div>
 	);
