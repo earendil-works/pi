@@ -65,6 +65,7 @@ describe("the entry points", () => {
 			"AllPeople",
 			"AppliedHost",
 			"ApplyRecord",
+			"ApplyScope",
 			"ArchivedList",
 			"ArchivedPlace",
 			"ArchivedRow",

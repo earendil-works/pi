@@ -8157,8 +8157,8 @@ planned). Any plugin that isn't required can be turned off and on again, without
   owed. The answer (`ChangeAnswer`) is `refused` (nothing written), `delivered`, or `owed` (written, not removed or
   running everywhere yet: "Off · not removed everywhere yet", "On · not running everywhere yet", which Apply or the same
   switch again retries). Built so far: the queue with Apply, switches and source publications in it
-  (`ServerRuntime.plugins.change`, `{ kind: "switch", request }` and `{ kind: "source", … }`), whose rollout is the full
-  apply until the targeted one lands (base.md, "One ordering point for what runs"); what is owed
+  (`ServerRuntime.plugins.change`, `{ kind: "switch", request }` and `{ kind: "source", … }`), each rolled out by a
+  targeted apply of what is owed (`ApplyRecord.scope`; base.md, "One ordering point for what runs"); what is owed
   (`ServerRuntime.plugins.owed`: plugins and repositories); `ChangeAnswer` `refused`, `delivered` or `owed` (each
   named plugin's state comes with the surfaces); the rule and a switch's check (`selectionOf`, `proposalFor`,
   `ALWAYS_ON` in `src/plugin-switches.ts`; the shapes in `/v1`) in discovery's hook (`src/selection-hook.ts`) over the

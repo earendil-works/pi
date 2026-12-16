@@ -30,6 +30,7 @@ import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-
 import {
 	type AppliedHost,
 	type ApplyRecord,
+	type ApplyScope,
 	type BaseComparison,
 	type EpochMs,
 	epochNow,
@@ -45,7 +46,7 @@ import type { PluginFailures } from "./plugin-failures.ts";
 
 /** What the apply path works with. */
 export type ApplyingOptions = {
-	readonly plugins: Pick<ObservedPlugins, "apply" | "changedBaseNow">;
+	readonly plugins: Pick<ObservedPlugins, "apply" | "applyOnly" | "changedBaseNow">;
 	readonly bases: Bases;
 	/**
 	 * The rollout's steps, in order: the server's, the runner's (the running workers), the page's publish; made for each
@@ -123,7 +124,24 @@ export class Applying {
 	 * wait for the rollout's first step; from then on the rollout runs to its end, whatever `requester` does. Who waits
 	 * for it with a context of its own waits through `PluginChanges`, the one caller.
 	 */
-	async apply(requester: Context): Promise<AppliedRollout> {
+	apply(requester: Context): Promise<AppliedRollout> {
+		return this.#run(undefined, (steps, context) => this.#options.plugins.apply(steps, context), requester);
+	}
+
+	/**
+	 * Applies only the plugins whose Chord names `taken` takes (Chord's `applyOnly`: each one built or removed as it
+	 * stands now, no other plugin's edit), recorded with `scope`, as `apply` does otherwise.
+	 */
+	applyOnly(scope: ApplyScope, taken: (name: string) => boolean, requester: Context): Promise<AppliedRollout> {
+		return this.#run(scope, (steps, context) => this.#options.plugins.applyOnly(taken, steps, context), requester);
+	}
+
+	/** One apply (`apply`'s doc), its rollout through `roll`, recorded with `scope` when it is targeted. */
+	async #run(
+		scope: ApplyScope | undefined,
+		roll: (steps: readonly RolloutStep[], context: Context) => Promise<AppliedChanges>,
+		requester: Context,
+	): Promise<AppliedRollout> {
 		const { plugins, bases, onWaiting } = this.#options;
 		const waits = (on: string) => {
 			this.#waiting = { on, since: epochNow() };
@@ -203,7 +221,7 @@ export class Applying {
 		const recorded = (async () => {
 			try {
 				waits("building");
-				const rolled = await plugins.apply([server, workers, web], run.context);
+				const rolled = await roll([server, workers, web], run.context);
 				const kinds = new Map([server, workers, web].map(({ name, kinds }) => [name, kinds] as const));
 				const delivery = deliveryOf(rolled, shipped, kinds);
 				this.#options.delivered(delivery);
@@ -213,7 +231,8 @@ export class Applying {
 				const restartNeeded = compared ?? (await plugins.changedBaseNow());
 				const applied = { ...rolled, restartNeeded };
 				await before;
-				return { ...applied, comparison, record: this.#record(applied, comparison, web.name, loads), evidence };
+				const record = this.#record(applied, comparison, web.name, loads, scope);
+				return { ...applied, comparison, record, evidence };
 			} finally {
 				// Settled with the one before it: an apply ending without a record (cancelled before its rollout) still
 				// keeps the next one waiting for the earlier ones' records.
@@ -248,14 +267,16 @@ export class Applying {
 	}
 
 	/**
-	 * Records `applied` with `comparison` as the next apply: its number, then the record and its file. The page's step
-	 * (`web`, its name) lists `loads`, the load failures the owner's pages reported, beside its build failures.
+	 * Records `applied` with `comparison` (and `scope`, a targeted apply's) as the next apply: its number, then the record
+	 * and its file. The page's step (`web`, its name) lists `loads`, the load failures the owner's pages reported, beside
+	 * its build failures.
 	 */
 	#record(
 		applied: AppliedChanges,
 		comparison: BaseComparison,
 		web: string,
 		loads: readonly FailedPlugin[],
+		scope: ApplyScope | undefined,
 	): ApplyRecord {
 		const { records } = this.#options;
 		const record: ApplyRecord = {
@@ -271,6 +292,7 @@ export class Applying {
 					: { step: applied.stopped.step, lines: failureLines(applied.stopped.error) },
 			restartNeeded: [...applied.restartNeeded],
 			comparison,
+			...(scope === undefined ? {} : { scope }),
 		};
 		records.record(record);
 		return record;

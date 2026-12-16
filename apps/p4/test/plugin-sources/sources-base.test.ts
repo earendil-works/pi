@@ -249,6 +249,9 @@ describe("the startup change", () => {
 				apply: async () => {
 					throw new Error("not delivered");
 				},
+				applyOnly: async () => {
+					throw new Error("not delivered");
+				},
 			},
 			applied: { value: { kinds: {} } },
 			// No plugin is listed, and nothing switches: a source change reads neither.

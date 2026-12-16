@@ -33,6 +33,7 @@ import {
 import { type SurfaceBuilt, type WebSurface, webSurface } from "@earendil-works/chord/surfaces";
 import {
 	type ApplyRecord,
+	type ApplyScope,
 	createHost,
 	epochNow,
 	type HostFailures,
@@ -123,6 +124,12 @@ function chordApply(
 			})();
 			rolling = rolled.catch(() => {});
 			return rolled;
+		},
+		/** The names a targeted apply took, each in a set of its Chord names as asked: what it would build. */
+		taken: [] as ((name: string) => boolean)[],
+		applyOnly: (which: (name: string) => boolean, steps: readonly RolloutStep[], ctx: Context) => {
+			chord.taken.push(which);
+			return chord.apply(steps, ctx);
 		},
 	};
 	return chord;
@@ -781,5 +788,21 @@ describe("the one apply path", () => {
 		turn.resolve();
 		await assert.rejects(applied, /the server closed/);
 		assert.equal(records.followed.value, null);
+	});
+});
+
+describe("a targeted apply", () => {
+	it("rolls out what its predicate takes and records its scope; Apply's record has none", async () => {
+		const chord = chordApply(Promise.resolve());
+		const path = applying(chord);
+		const scope: ApplyScope = { kind: "switch", plugins: [ids.plugin("acme.polls")] };
+		const targeted = await path.applyOnly(scope, (name) => name === "polls", context);
+		assert.deepEqual(targeted.record.scope, scope, "the targeted apply's scope recorded");
+		assert.deepEqual(
+			chord.taken.map((which) => [which("polls"), which("ports")]),
+			[[true, false]],
+		);
+		const full = await path.apply(context);
+		assert.equal(full.record.scope, undefined);
 	});
 });

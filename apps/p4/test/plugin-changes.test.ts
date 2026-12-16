@@ -15,6 +15,7 @@ import type { AppliedChanges, Built, BuiltFacet, Plugin, RolloutHost } from "@ea
 import {
 	type AppliedHost,
 	type ApplyRecord,
+	type ApplyScope,
 	BACKGROUND_CONTEXT as context,
 	type PluginOnOff,
 	type PluginRow,
@@ -179,7 +180,7 @@ describe("the order of changes", () => {
 				},
 				context,
 			);
-			changes.bind(loadedWith({ apply: () => assert.fail("no apply") }));
+			changes.bind(loadedWith({ apply: () => assert.fail("no apply"), applyOnly: () => assert.fail("no apply") }));
 			const later = (left: number): void => {
 				if (left === 0) own.cancel(new Error("server closed"));
 				else queueMicrotask(() => later(left - 1));
@@ -195,7 +196,7 @@ describe("the order of changes", () => {
 		// Each rollout made anew: its failed host's error is the result's alone.
 		const failing = async () =>
 			result(record([["workers", [{ kind: "failed", host: "s1", lines: ["lost worker"] }]]]));
-		changes.bind(loadedWith({ apply: failing }));
+		changes.bind(loadedWith({ apply: failing, applyOnly: failing }));
 		const error = await changes.apply(context).then((applied) => {
 			const host = applied.steps[0]!.hosts[0]!;
 			assert.ok(host.kind === "failed");
@@ -428,6 +429,24 @@ describe("what a source change owes", () => {
 		assert.deepEqual(owed(changes), []);
 	});
 
+	it("rolls out only what is owed: the published repositories' plugins, recorded as a source change", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		const answer = changes.change(
+			source(async () => PUBLISHED),
+			context,
+		);
+		const rollout = await applies.next();
+		assert.deepEqual(rollout.scope, { kind: "source", sources: [POLLS.source] });
+		assert.deepEqual(
+			["npm-polls", "npm-polls/votes", "npm-pollster", "ports"].map((name) => rollout.taken?.(name)),
+			[true, true, false, false],
+			"only the owed repository's plugins",
+		);
+		rollout.resolve(CLEAN);
+		await answer;
+	});
+
 	it("a plugin of its own removed from every host, and another plugin failing, leave nothing owed", async () => {
 		const { changes, applies, loaded } = queue();
 		changes.bind(loaded);
@@ -551,6 +570,12 @@ describe("a switch", () => {
 		const rollout = await Promise.race([applies.next(), answer.then(() => undefined)]);
 		assert.deepEqual(changes.owed.value.plugins, { "acme.polls": "off" }, "the switch owes the removal");
 		assert.ok(rollout !== undefined);
+		assert.deepEqual(rollout.scope, { kind: "switch", plugins: ["acme.polls"] }, "a targeted apply of the switch");
+		assert.deepEqual(
+			[rollout.taken?.("polls"), rollout.taken?.("ports")],
+			[true, false],
+			"it takes the switched plugin's folder alone",
+		);
 		assert.deepEqual(writes, [[{ plugin: "acme.polls", on: false }]]);
 		assert.equal(selection.inputs.switches.get(ids.plugin("acme.polls")), false, "the next discovery chooses by it");
 		applied.value = { kinds: { server: [], worker: [] } };
@@ -763,9 +788,12 @@ async function owedOn(runtime: ServerRuntime): Promise<OwedState | undefined> {
 	return (await runtime.plugins.owed(recording(), context))?.value;
 }
 
-/** A rollout the stand-in apply path started: its requester, and how the test settles it. */
+/** A rollout the stand-in apply path started: its requester, what a targeted one took, and how the test settles it. */
 type Rollout = {
 	readonly context: Context;
+	/** A targeted apply's scope and predicate; Apply's are `undefined`. */
+	readonly scope: ApplyScope | undefined;
+	readonly taken: ((name: string) => boolean) | undefined;
 	resolve(result: AppliedRollout): void;
 	reject(error: Error): void;
 };
@@ -776,18 +804,21 @@ function queue(listed: readonly PluginRow[] = []) {
 	const rollouts: Rollout[] = [];
 	let taken = 0;
 	let wake: (() => void) | undefined;
+	const start = (requester: Context, scope?: ApplyScope, which?: (name: string) => boolean) => {
+		const settled = Promise.withResolvers<AppliedRollout>();
+		rollouts.push({ context: requester, scope, taken: which, resolve: settled.resolve, reject: settled.reject });
+		wake?.();
+		return settled.promise;
+	};
 	const applies = {
 		own,
 		/** How many rollouts started. */
 		get started() {
 			return rollouts.length;
 		},
-		apply(requester: Context): Promise<AppliedRollout> {
-			const settled = Promise.withResolvers<AppliedRollout>();
-			rollouts.push({ context: requester, resolve: settled.resolve, reject: settled.reject });
-			wake?.();
-			return settled.promise;
-		},
+		apply: (requester: Context) => start(requester),
+		applyOnly: (scope: ApplyScope, which: (name: string) => boolean, requester: Context) =>
+			start(requester, scope, which),
 		/** The next rollout not taken yet, once it started. */
 		async next(): Promise<Rollout> {
 			while (taken === rollouts.length) {

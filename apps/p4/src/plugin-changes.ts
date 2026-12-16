@@ -10,17 +10,18 @@
 // rollout, no kind runs its folder (off), or every kind of its facets runs its folder and none of them failed to build
 // (on: a kind no host runs yet starts with it).
 //
-// Until Chord's targeted apply (`applyOnly`) lands, a change's rollout is the one full apply (`Applying.apply`): it
-// also ships every other pending edit. A published repository is paid by a rollout that stopped at no step and
-// delivered every plugin under it (its Chord names `<repository>` and `<repository>/…`): each facet of theirs it built
-// is a script that reached every host of its kind (the rollout's evidence, `deliveryOf`; a failed build is never paid,
-// also where no host of its kind runs), and no kind still runs one of theirs it removed or rebuilt without that kind
-// (the applied record after the rollout: a kind keeps an old facet where its step failed). Nothing may rely on a
-// source change shipping only its own repository.
+// A change's rollout is a targeted apply (`Applying.applyOnly`, recorded as `ApplyRecord.scope`): it builds and removes
+// only what is owed (the owed plugins' folders, every plugin under an owed repository), no other pending edit; Apply
+// ships everything and pays what it delivered too. A published repository is paid by a rollout that stopped at no
+// step and delivered every plugin under it (its Chord names `<repository>` and `<repository>/…`): each facet of theirs
+// it built is a script that reached every host of its kind (the rollout's evidence, `deliveryOf`; a failed build is
+// never paid, also where no host of its kind runs), and no kind still runs one of theirs it removed or rebuilt without
+// that kind (the applied record after the rollout: a kind keeps an old facet where its step failed).
 
 import { awaitWithContext, type Context } from "@earendil-works/chord/context";
 import type {
 	ApplyRecord,
+	ApplyScope,
 	ChangeAnswer,
 	PluginName,
 	PluginOnOff,
@@ -45,7 +46,7 @@ import type { SelectionHook } from "./selection-hook.ts";
  * rows, the selection's inputs (read and changed), and the selection store's write.
  */
 export type Loaded = {
-	readonly applying: Pick<Applying, "apply">;
+	readonly applying: Pick<Applying, "apply" | "applyOnly">;
 	readonly applied: Pick<AppliedPlugins, "value">;
 	readonly rows: () => PluginRows;
 	readonly selection: Pick<SelectionHook, "inputs" | "switched">;
@@ -149,7 +150,7 @@ export class PluginChanges {
 				source: sources.get(repository) as PluginSourceKey,
 			})),
 		);
-		return this.#settle({ switched: [], sources: outcomes }, loaded);
+		return this.#settle({ switched: [], sources: outcomes }, "source", loaded);
 	}
 
 	/**
@@ -176,20 +177,25 @@ export class PluginChanges {
 			else delete owed[plugin];
 		}
 		this.owed.set({ ...this.owed.value, plugins: owed });
-		return this.#settle({ switched, sources: [] }, loaded);
+		return this.#settle({ switched, sources: [] }, "switch", loaded);
 	}
 
 	/**
-	 * Rolls out everything owed (nothing when nothing is) and answers with what it delivered: `delivered` once nothing
-	 * is owed, else `owed` with the rollout's record and why.
+	 * Rolls out everything owed (nothing when nothing is), and only that (a targeted apply: the owed plugins' folders and
+	 * the owed repositories' plugins, no other pending edit), recorded as a change of `kind`; answers with what it
+	 * delivered: `delivered` once nothing is owed, else `owed` with the rollout's record and why.
 	 */
-	async #settle(answered: Answered, loaded: Loaded): Promise<SettledAnswer> {
+	async #settle(answered: Answered, kind: "switch" | "source", loaded: Loaded): Promise<SettledAnswer> {
 		const { plugins, repositories } = this.owed.value;
-		if (repositories.length === 0 && Object.keys(plugins).length === 0)
-			return { kind: "delivered", ...answered, record: null };
+		const names = Object.keys(plugins) as PluginName[];
+		if (repositories.length === 0 && names.length === 0) return { kind: "delivered", ...answered, record: null };
+		const scope: ApplyScope =
+			kind === "switch"
+				? { kind: "switch", plugins: names }
+				: { kind: "source", sources: repositories.map(({ source }) => source) };
 		let rollout: AppliedRollout;
 		try {
-			rollout = await loaded.applying.apply(this.#own);
+			rollout = await loaded.applying.applyOnly(scope, this.#owedScope(loaded), this.#own);
 		} catch (error) {
 			return {
 				kind: "owed",
@@ -202,6 +208,24 @@ export class PluginChanges {
 		return why === undefined
 			? { kind: "delivered", ...answered, record: rollout.record }
 			: { kind: "owed", ...answered, record: rollout.record, why };
+	}
+
+	/**
+	 * Which Chord names a targeted apply takes for what is owed: each owed plugin's folders (the one holding its name
+	 * now, the other copies claiming it, and any a kind runs under it) and every plugin under an owed repository.
+	 */
+	#owedScope({ rows, applied }: Loaded): (name: string) => boolean {
+		const lookup = rows();
+		const taken = new Set<string>();
+		for (const name of Object.keys(this.owed.value.plugins) as PluginName[]) {
+			const scope = lookup.byName(name) === undefined ? undefined : lookup.scopeOf(name);
+			if (scope?.kind === "scope") for (const { plugin } of [scope.winner, ...scope.claimants]) taken.add(plugin);
+			for (const folders of Object.values(applied.value.kinds))
+				for (const folder of folders) if (folder.name === name) taken.add(folder.plugin);
+		}
+		const repositories = this.owed.value.repositories.map(({ repository }) => repository);
+		return (name) =>
+			taken.has(name) || repositories.some((repository) => name === repository || name.startsWith(`${repository}/`));
 	}
 
 	/** Owes `repositories` (one entry per repository: the latest source wins). */

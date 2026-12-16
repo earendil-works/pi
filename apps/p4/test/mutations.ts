@@ -3128,6 +3128,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/plugin-changes.test.ts"],
 		fails: "a failed build is never paid",
 	},
+	{
+		rule: "ERNDL-1666: a change's rollout takes only what is owed",
+		file: "src/plugin-changes.ts",
+		find: "taken.has(name) || repositories.some(",
+		replace: "true || repositories.some(",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "it takes the switched plugin's folder alone",
+	},
 ];
 
 await mutate(MUTATIONS);

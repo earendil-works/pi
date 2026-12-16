@@ -280,10 +280,10 @@ or an Apply's) that stopped at no step and delivered each of its plugins (Chord 
 host of its kind runs, so no host failed) that reached every host of its kind (the rollout's evidence, `deliveryOf`,
 `src/delivery.ts`), and no kind still runs one of theirs it removed or rebuilt without a facet of that kind (the record
 of what each kind runs after the rollout, `src/applied-plugins.ts`: a kind whose step failed keeps the old facet, a
-kind that never ran the plugin has nothing to remove). Until the targeted apply lands
-([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666)), a change's
-rollout is the full apply (`Applying.apply`): it ships every other pending edit too, so nothing may rely on a source
-change shipping only its own repository.
+kind that never ran the plugin has nothing to remove). A change's rollout is a targeted apply (`Applying.applyOnly`,
+Chord's `applyOnly`, recorded as `ApplyRecord.scope`: a switch's plugins, a publication's sources): it builds and
+removes only what is owed, the owed plugins' folders (every copy claiming the name, and any a kind runs under it) and
+every plugin under an owed repository, never another pending edit; Apply ships everything and pays what it delivered.
 
 **A hung recording never holds an apply for good** (`BASE_RECORD_MS` in `src/base-code.ts`, 3 minutes; on an idle
 machine each recording takes about 0.4 s, the worst in the gates 50 s): a Node base's scan past it has its base child

@@ -779,6 +779,7 @@ export {
 export {
 	AppliedHost,
 	ApplyRecord,
+	ApplyScope,
 	Artifact,
 	BaseComparison,
 	Blocker,
