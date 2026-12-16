@@ -154,7 +154,8 @@ export type FailingPlugin = Static<typeof FailingPlugin>;
 /**
  * What the owner's chip says, the first that applies: plugins failing now (how many); the device policy's file has a
  * problem the next start would refuse; a restart needed (base files changed, or the device policy over plugins); plugins
- * changed (how many); updates of plugin sources (how many); nothing. Every kind is declared here, also those no part of the base says yet: a state's kinds can't grow.
+ * changed (how many); updates of plugin sources (how many); nothing. Every kind is declared here, also those no part of
+ * the base says yet: a state's kinds can't grow.
  */
 export const PluginsStatus = union([
 	obj({ kind: lit("failed"), count: int({ min: 1 }) }),

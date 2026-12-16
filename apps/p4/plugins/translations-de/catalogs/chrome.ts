@@ -46,7 +46,7 @@ export const catalog = {
 		policyInvalid: "Die Geräterichtlinie hat ein Problem. Der nächste Start wird verweigert, bis es behoben ist:",
 		policyCheck: "p4 config check sagt mehr.",
 		ownFolderOff: (origin: string) =>
-			`Deine Plugin-Ordner werden nicht geladen: durch die Geräterichtlinie festgelegt (${origin})`,
+			`Deine Plugin-Ordner (p4 paths: plugins) werden nicht geladen: durch die Geräterichtlinie festgelegt (${origin})`,
 		problems: "Nicht geladene Plugins",
 		lastApply: (seq: number) => `Letztes Anwenden Nr. ${seq}`,
 		stoppedAt: (step: string) => `Angehalten bei ${step}`,

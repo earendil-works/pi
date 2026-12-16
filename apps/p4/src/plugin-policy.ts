@@ -215,6 +215,7 @@ export function policyReport(
 	change: PluginPolicyChange,
 	listed: SelectionLookup,
 ): ConfigReport {
+	// Only the problems in this reporter's part: the reader reports its own (an unreadable layer, a key elsewhere).
 	const problems =
 		change.kind === "invalid" ? change.problems.filter((problem) => fieldOf(problem.at) !== undefined) : [];
 	const entries: ConfigEntryReport[] = problems.map((problem) => ({

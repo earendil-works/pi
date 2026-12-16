@@ -8026,8 +8026,9 @@ answer is out), and from version 5 `policy` (`PluginsPolicy`, `ServerRuntime.plu
 plugin roots load, and what the device policy's files would change at the next start, section 28). The Plugins page
 says the owner's folders aren't loaded and the file that says so; lists a change of the device policy apart from base
 files in its "Restart needed" row (Restart offered where a supervisor runs the server); and, for a problem the next start
-would refuse, says so with each problem and offers no Restart. The chip and the rows read a plugin's state with one rule, `entryState` (above): what fails now is
-every running host's current failures (the record is never read); a chosen plugin's state is needs install, failed with
+would refuse, says so with each problem and offers no Restart (a confirm open then is withdrawn with its history entry;
+the commands offer Restart server only where the page does). The chip and the rows read a plugin's state with one rule,
+`entryState` (above): what fails now is every running host's current failures (the record is never read); a chosen plugin's state is needs install, failed with
 `changedSince`, changed or loaded. The page counts Apply's changes over the whole marks and what fails over the whole
 `failing`, never over the rows loaded so far.
 
@@ -8247,9 +8248,9 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
   map.
 - **The Plugins chip** shows the owner, as a status, the first that applies: "Apply failed" (plugins failing now, how
   many, by the control plugin's rule), "Device policy has a problem" (the next start would refuse the device policy's
-  file), "Restart needed" (base files changed, or the device policy over plugins), "n plugins changed" (changed or needing install), "n plugin updates" (plugin sources
-  with an update: [ERNDL-1737 Install plugins from npm, git or a local
-  folder](https://linear.app/earendil/issue/ERNDL-1737), planned), else nothing. It sits in a link to the Plugins page
+  file), "Restart needed" (base files changed, or the device policy over plugins), "n plugins changed" (changed or
+  needing install), "n plugin updates" (plugin sources with an update: [ERNDL-1737 Install plugins from npm, git or a
+  local folder](https://linear.app/earendil/issue/ERNDL-1737), planned), else nothing. It sits in a link to the Plugins page
   in the coding app (`/-/~plugins?app=pi.coding.app`, built from the app's id as data, `homePath(["~plugins"],
   CodingApp)`; a history step; the link takes the status's name); on a phone compact (its icon and "1 change" or
   "Restart", the full words its accessible name). A person who isn't an owner never holds `pi.control.plugins`.

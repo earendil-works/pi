@@ -130,6 +130,7 @@ describe("the reports", () => {
 		assert.deepEqual(
 			reports.map(({ generation }) => generation),
 			[3],
+			"an overtaken generation reports nothing",
 		);
 		view.close();
 	});
@@ -147,10 +148,11 @@ describe("the reports", () => {
 		const starting = view.start(context);
 		read.state.set(json(stateOf(2, { deny: ["pi.ssh"] })));
 		await starting;
-		await read.reported(2);
+		await Promise.race([read.reported(1), read.reported(2)]);
 		assert.deepEqual(
 			read.reports.map(({ generation }) => generation),
 			[2],
+			"the newer generation kept",
 		);
 		view.close();
 	});
