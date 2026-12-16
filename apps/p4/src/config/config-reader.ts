@@ -305,11 +305,15 @@ export class ConfigReader implements ServerConfig {
 		const first = this.#base.first();
 		const signal = context.abortSignal;
 		if (signal === undefined) return typed(await first);
-		const aborted = new Promise<never>((_resolve, reject) => {
-			if (signal.aborted) reject(signal.reason);
-			signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-		});
-		return typed(await Promise.race([first, aborted]));
+		if (signal.aborted) throw signal.reason;
+		const aborted = Promise.withResolvers<never>();
+		const abort = () => aborted.reject(signal.reason);
+		signal.addEventListener("abort", abort, { once: true });
+		try {
+			return typed(await Promise.race([first, aborted.promise]));
+		} finally {
+			signal.removeEventListener("abort", abort);
+		}
 	}
 
 	get piConfig(): ConfigState<PiConfig, AdminPiConfig> {

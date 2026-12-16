@@ -11,7 +11,10 @@ import {
 	type JsonValue,
 } from "@earendil-works/p4/v1";
 
-/** JSON, also in readonly types (a config file's state). */
+/**
+ * JSON, also in readonly types (a config file's state): Chord's `JsonValue` has no readonly form, and a state's types
+ * are readonly throughout.
+ */
 export type ReadonlyJson =
 	| null
 	| boolean

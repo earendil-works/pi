@@ -548,8 +548,9 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-// Version 8: `plugins.rows`, `plugins.applied` and the judged `plugins.discovery`; version 9: `plugins.sources`; version
-// 10: `configDir` removed (a plugin reads its own config file through `configFile`); version 11: `plugins.policy`.
+// Version 6: `config`; version 7: `plugins.change` and `plugins.owed`; version 8: `plugins.rows`, `plugins.applied` and the
+// judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
+// config file through `configFile`); version 11: `plugins.policy`.
 export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 11 });
 
 /**

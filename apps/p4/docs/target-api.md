@@ -9166,8 +9166,12 @@ schema)` makes.
 **Reports.** `ConfigReport` (`generation`, `reporter`, `entries`: per entry `at`, `layer?`, `status` `applied` |
 `not-applied` | `waiting` | `held` | `next-start`, `rule?`, `effective?`, `running?`, `text`) is kept beside the
 state, dropped for an old generation and at a new one. A file's reporters split its pointers without overlap.
-`ServerRuntime.config.check(ctx)` reads everything again, waits for each file to settle and for every reporter of the
-settled generation, within 30 s, and says who is pending.
+`ServerRuntime.config.check(ctx)` reads everything again and waits, within one deadline (30 s), until every file is
+quiet (no read or settle under way) and every reporter reported its current generation, joining a file that changes or
+a declaration that comes or goes meanwhile; what it answers is judged and projected at once, so the files are those its
+verdict is about. At the deadline it says who is pending, a file never read among them. Each layer's files merged must
+fit the file's schema too (a union's two branches don't): else the layer is unreadable, held. A drop-in folder that
+can't be listed is unreadable, its entries not taken as gone; offline, a folder that can't be listed is a problem.
 
 **`pi.json`** is the base's own file (`pi.config` reports the port and the keys it drops; `pi.plugin-sources` its
 plugin sources and `updateChecks`, from a running server only: offline they are said not checked):
@@ -9192,7 +9196,7 @@ plugin sources and `updateChecks`, from a running server only: offline they are 
 - **The start result:** a refused start says why: `p4 start` and `p4 server` print each problem's file, place and
   reason (`StartFailure`, `base.md` "The start result"), also after the supervisor gave up (`start.json` in the state
   folder, which the Mac app reads), and `p4 status` repeats it; a long start prints its steps.
-- `ServerRuntime.config` (`pi.server-runtime` version 6): `piConfig`, `state(file)`, `attach(file)`,
+- `ServerRuntime.config` (`pi.server-runtime` since version 6, now 11): `piConfig`, `state(file)`, `attach(file)`,
   `current(name, generation)`, `report(name, report)`, `reconcile`, `check`, `reports`.
 
 **The device policy's plugins section** (planned, [ERNDL-1843 Admin file: which plugins load](https://linear.app/earendil/issue/ERNDL-1843):
