@@ -1,0 +1,38 @@
+/* Add plugin's sheet (add-plugin.tsx): Look up and Install across the rows' width, the preview's lines muted where
+ * they describe, a requirement that is off or missing in the warning colour. Elanor's tokens only. */
+
+.buttons {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
+.buttons > button {
+	inline-size: 100%;
+}
+
+.from,
+.trust {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	overflow-wrap: anywhere;
+}
+
+.trust,
+.description,
+.requires {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.description,
+.requires {
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.requires[data-state="off"],
+.requires[data-state="missing"] {
+	color: var(--semantic-color-text-warning);
+}

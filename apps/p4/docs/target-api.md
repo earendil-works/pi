@@ -8562,8 +8562,30 @@ not rolled out, a host failing). They are the control plugin's `ServerCommands` 
 
 The agents' tools over them are section 6's ("The control plugin's tools").
 
+On the Plugins page (`plugins/chrome/plugins-page.tsx`, `add-plugin.tsx`, `source-section.tsx`): a plugin's row says
+"Update available: 1.3.0" when its source's last check found one; a source with no plugin to show it (installing,
+failed, missing, refused, needing another p4) has a row of its own at the list's top, saying how it stands; **Update
+all (n)** sits beside Apply while updates exist (on a phone too: the only buttons there besides Apply); the list ends
+with **Add plugin** (a sheet: one field, Look up, the preview with its plugins, what they require and how each stands,
+the offered ones each a checkbox on by default, the trust line "Its server code runs on the server's machine with access
+to all of this Pi's data", Install; a refusal or a source added already said in the sheet; a page's lookup sends no
+`base`, so a relative folder is refused), **Check for updates** (its last run, "Checking…" while one runs) and the
+switch **Check automatically** (read only, "Set in <file>", while the Pi's `pi.json` sets it). A plugin's own view
+(`plugin-view.tsx`, after its state) and a pluginless source's own sheet show the **Source** section (`SourceSection`;
+`PluginSource { plugin, changelog }` finds a plugin's own): the label and the version running, where it is listed ("Added here", "Listed in <file>", "Required by device
+policy", "also added here" when it shadows the app's row), pinned or following, the other plugins of the source,
+"Requested 1.3.0, running 1.2.0" when they differ, how it stands, its last check, and its acts, each its own action:
+**Update to 1.3.0** (what the check found), **Retry** (failed, missing, pending) and **Remove** (a source added here
+only; `ConfirmSheet` naming the plugins that stop; removed from a plugin's view, the page goes back to the list). What
+a change couldn't do shows under its button; a removal's and Update all's, and the plugins needing a removed source's
+(`neededBy`), stay above the list until dismissed (the page slot `SourceNotice`), since the section goes with its
+source. In a plugin's view **What's new** follows: "Updated from 1.2.0" (the record's `boundary` for the plugin, set by
+an update) and the CHANGELOG's entries above its `## [1.2.0]` heading (`changelogSince`, over the CHANGELOG the view
+read), the whole CHANGELOG with "Earlier versions aren't marked" when no such heading exists. Sheets are `SheetFrame`s with their own history entry:
+Back closes them.
+
 (ERNDL-1737, planned) The admin's sources installed at the start before discovery and the required plugins' part of a
-change's candidate check; the Plugins page's source parts.
+change's candidate check.
 
 A plugin's docs are its `README.md` and `docs/<topic>.md`: the files its page shows people, and what a session's agents
 read with the docs plugin's tools (section 6, "Who the agent is, and the docs"), by the plugin's name

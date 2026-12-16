@@ -45,6 +45,7 @@ import { type ChromeWords, messages } from "./messages.ts";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
 import { holdsName, idOfRow, type PluginId, type PluginsRoute, pluginsPath, rowOf } from "./plugins-route.ts";
+import { PluginSource } from "./source-section.tsx";
 import { StateWord } from "./state-word.tsx";
 
 /** What the view reads of the owner's plugins to find its row: the rows. */
@@ -195,6 +196,9 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 				<ValueRow label={t("pluginOrigin")} value={originWords(row.origin, t)} />
 			</RowList>
 			<Standing row={row} />
+			{row.manifest === null || !holdsName(row) ? null : (
+				<PluginSource changelog={docs?.changelog} plugin={row.manifest.name} />
+			)}
 			{docs === undefined ? null : <Needs details={docs.details} />}
 			{failed.map(({ host, hostKey, lines }) => (
 				<Stack gap="xSmall" key={hostKey}>
