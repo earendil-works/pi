@@ -13,7 +13,7 @@ import {
 	openAIResponsesApi,
 	type ProviderStreams,
 } from "@earendil-works/p4/v1/worker";
-import { COMPATIBLE_APIS, COMPATIBLE_TYPE, type CompatibleApi } from "./contract.ts";
+import { COMPATIBLE_APIS, COMPATIBLE_NAME, COMPATIBLE_TYPE, type CompatibleApi } from "./contract.ts";
 import { isCompatibleApi } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
@@ -21,7 +21,7 @@ import { providersPlugin } from "./plugin.ts";
 const FACTORIES: Record<CompatibleApi, () => ProviderStreams> = {
 	"openai-completions": openAICompletionsApi,
 	"openai-responses": openAIResponsesApi,
-	"anthropic-messages": () => anthropicMessagesApi(),
+	"anthropic-messages": anthropicMessagesApi,
 	"google-generative-ai": googleGenerativeAIApi,
 	"mistral-conversations": mistralConversationsApi,
 };
@@ -51,7 +51,7 @@ export class CompatibleStreams {
 export function compatibleProvider(streams: CompatibleStreams): Provider {
 	return {
 		id: COMPATIBLE_TYPE,
-		name: "Compatible endpoint",
+		name: COMPATIBLE_NAME,
 		auth: { apiKey: { name: "API key", resolve: async () => undefined } },
 		chatApis: COMPATIBLE_APIS,
 		getModels: () => [],

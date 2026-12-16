@@ -142,6 +142,7 @@ export const messages = providersPlugin.messages({
 		checkModelId: (model: string) => `The model's id must be ${model}.`,
 		keptField: (file: string) => `Set in this Pi's ${file}: edit the file to change it.`,
 		keyInFile: (file: string) => `Its key is set in ${file}: no sign-in here.`,
+		keeperWaiting: "Its provider can't be loaded now: kept as it was.",
 		keptPending: "Its entry in models.json isn't in force now: see `p4 config check`.",
 		configNoLongerFits: "Its configuration no longer fits: edit it as JSON.",
 		// A provider's configuration in its Settings (`config-sheets.tsx`).

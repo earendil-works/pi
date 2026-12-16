@@ -136,6 +136,7 @@ export const catalog = {
 		checkModelId: (model: string) => `Die ID des Modells muss ${model} sein.`,
 		keptField: (file: string) => `In der ${file} dieses Pi festgelegt: ändere die Datei, um es zu ändern.`,
 		keyInFile: (file: string) => `Sein Schlüssel steht in ${file}: hier keine Anmeldung.`,
+		keeperWaiting: "Sein Anbieter lässt sich gerade nicht laden: so belassen, wie er war.",
 		keptPending: "Sein Eintrag in models.json gilt gerade nicht: siehe `p4 config check`.",
 		configNoLongerFits: "Seine Konfiguration passt nicht mehr: bearbeite sie als JSON.",
 		address: "Adresse",

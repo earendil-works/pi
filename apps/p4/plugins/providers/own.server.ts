@@ -69,8 +69,8 @@ export const Route = obj({
 export type Route = Static<typeof Route>;
 
 /**
- * Where a model provider's key comes from when no file declares one: Secrets (`secret`, a sign-in or the login
- * import's copy), an owner's `"$NAME"` or `"!command"` key value (`config-value`), or nowhere (`none`).
+ * Where a model provider's key comes from when no models.json entry declares one: Secrets (`secret`, a sign-in), an
+ * owner's `"$NAME"` or `"!command"` key value (`config-value`), or nowhere (`none`).
  */
 export const KeyFrom = oneOf("secret", "config-value", "none");
 
@@ -180,7 +180,7 @@ export const LoginPlace = union([
 export type LoginPlace = Static<typeof LoginPlace>;
 
 /**
- * Every built-in model provider, keyed by thing id: its Secrets token, model ids, and its request auth, refreshed here
+ * Every model provider of this plugin's kinds (a built-in kind's, a compatible endpoint), keyed by thing id: its Secrets token, model ids, and its request auth, refreshed here
  * and only here. Server code of this plugin only: it checks no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
@@ -357,7 +357,7 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 
 /**
  * The login shell's variables the model providers' keys and headers read, as last read (`provider-variables.ts`):
- * those of owners' key and header values. `read` answers `names`' values now (`values`,
+ * those of owners' key and header values and of the models.json entries in force. `read` answers `names`' values now (`values`,
  * memory only), the ones unset or empty (`missing`) and the ones whose changes can't be read now (`stopped`), waiting
  * while one was not read yet since it was named, until the caller's context ends. Server code of this plugin only.
  */

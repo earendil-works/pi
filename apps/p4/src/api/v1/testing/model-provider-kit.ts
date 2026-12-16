@@ -162,7 +162,10 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 			const under = await setup(t);
 			const { request } = under;
 			// A provider whose auth isn't per model answers a version 4 holder's `{}` (the V2 case above asks it so).
-			if (request === undefined) return;
+			if (request === undefined) {
+				t.skip("its auth isn't per model: the version 4 case answers it");
+				return;
+			}
 			await holding(under, under.agent, async (ref) => {
 				await assert.rejects(ref.authorize!({}, context), { code: "pi.providers.needs-model" });
 				const old = { model: request.model, revision: `${request.revision}-old` };

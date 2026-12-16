@@ -66,6 +66,9 @@ export type CompatibleApi = Static<typeof CompatibleApi>;
 /** The provider type of a compatible endpoint's rows: no pi-ai provider has this id (a test pins it). */
 export const COMPATIBLE_TYPE = "compatible" as ProviderTypeId;
 
+/** A compatible endpoint's provider name, as everyone let in sees it: a stable label, never its address. */
+export const COMPATIBLE_NAME = "Compatible endpoint";
+
 /** A provider with no configuration's revision: its setup is the default one. */
 export const NO_CONFIG = "" as ConfigRevision;
 
