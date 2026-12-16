@@ -6,7 +6,7 @@
 // (`ModelsRow`) and "Models last refreshed" with Refresh (`ModelsRefreshedRow`) are also any model provider kind's
 // (`/v1/web/providers`).
 
-import { Button, Search, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { FlowName } from "@earendil-works/p4/v1/auth";
 import {
 	ErrorLine,
@@ -22,18 +22,15 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
-import { type ComponentType, useMemo, useState } from "react";
+import type { ComponentType } from "react";
 import { ConfigRows } from "./config-sheets.tsx";
-import { type CompatibleKind, type ModelInfo, problemMessage } from "./contract.ts";
+import { type CompatibleKind, problemMessage } from "./contract.ts";
 import type { ModelsRefreshedRowProps, ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
+import { ConfiguredModelsRow, ModelList } from "./model-sheet.tsx";
 import type { BuiltInModelProvider } from "./own.ts";
 import { PromptCacheSettingsView } from "./prompt-cache-settings.tsx";
-import { modelSearch } from "./search.ts";
-
-/** From how many models on the list offers a search field. */
-const SEARCH_FROM = 12;
 
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
@@ -130,7 +127,17 @@ function ModelProviderSettings({
 	return (
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
-				<ModelsRowView models={models.rows} providerName={info.providerName} />
+				{held.can.configure === undefined ? (
+					<ModelsRowView models={models.rows} providerName={info.providerName} />
+				) : (
+					<ConfiguredModelsRow
+						change={configure}
+						compatible={compatible}
+						inspect={held.can.configure}
+						models={models.rows}
+						providerName={info.providerName}
+					/>
+				)}
 				<ModelsRefreshedRowView
 					refresh={
 						refresh === undefined
@@ -212,33 +219,5 @@ export function ModelsRowView({ models, providerName }: ModelsRowProps) {
 				</SheetFrame>
 			) : null}
 		</>
-	);
-}
-
-/** The account's models, searched by name when the list is long; each a row. */
-function ModelList({ models, providerName }: { readonly models: readonly ModelInfo[]; readonly providerName: string }) {
-	const { t } = useMessages(messages);
-	const [query, setQuery] = useState("");
-	// Each model's words folded once per list, not once per keystroke.
-	const search = useMemo(() => modelSearch(models, providerName), [models, providerName]);
-	const shown = useMemo(() => search.filter(query), [search, query]);
-	return (
-		<Stack gap="small">
-			{models.length >= SEARCH_FROM ? (
-				<Search
-					aria-label={t("search")}
-					onChange={(event) => setQuery(event.currentTarget.value)}
-					placeholder={t("search")}
-					value={query}
-				/>
-			) : null}
-			{models.length === 0 ? <Text>{t("noModels")}</Text> : null}
-			{models.length > 0 && shown.length === 0 ? <Text>{t("noneFound")}</Text> : null}
-			<RowList>
-				{shown.map(({ model, name }) => (
-					<ValueRow data={{ "data-providers-model": model }} key={model} label={name} />
-				))}
-			</RowList>
-		</Stack>
 	);
 }

@@ -3,7 +3,9 @@
 // setter; without Configure none of it shows; a kept provider's are read only (no change, no JSON editor) though its
 // reader holds Configure; the headers sheet shows a plain header's value, an owner's variables and a file's "Set",
 // never a file's value; the JSON editor round-trips a custom model's plain headers, refuses a key as typed and saves at
-// the revision it opened at; the status line says the last request's problem; a compatible endpoint shows its API.
+// the revision it opened at; the status line says the last request's problem; a compatible endpoint shows its API. A
+// model's sheet shows its values with the catalog's under an override, resets a field, removes a custom model and
+// adds one; read only for a kept provider.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -35,9 +37,11 @@ import {
 	builtInKindOf,
 	CompatibleKind,
 	DEFAULT_PROMPT_CACHE,
+	type ModelFields,
 	type ModelInfo,
 	type ModelProviderInfo,
 	ModelProviderPromptCache,
+	type ModelView,
 	type PromptCacheTier,
 	type ProviderConfigView,
 	type RequestProblem,
@@ -126,6 +130,7 @@ afterEach(async () => {
 	page = undefined;
 	config.set(CONFIG);
 	problem.set(null);
+	models.set([]);
 });
 
 /** No models. */
@@ -167,12 +172,44 @@ async function opened(ticks: string[], kept: KeptFrom | null = null): Promise<Pa
 			],
 			// Every setter answers the configuration as it is.
 			answers: (call: StandInCall) =>
-				call.method.startsWith("set") || call.method === "replaceConfig" ? config.value : undefined,
+				call.method === "model"
+					? viewOf(call.args)
+					: call.method.startsWith("set") || call.method === "replaceConfig"
+						? config.value
+						: undefined,
 		},
 		context,
 	);
 	return page;
 }
+
+/** A model's fields, as the sheet shows them. */
+const FIELDS = (contextWindow: number): ModelFields => ({
+	name: "Sonnet",
+	api: "anthropic-messages",
+	reasoning: true,
+	input: ["text"],
+	contextWindow,
+	maxTokens: 64000,
+	cost: {},
+});
+
+/** `model`'s view: Sonnet overridden to 500000 tokens over its catalog's 200000; any other a custom model. */
+function viewOf(args: unknown): ModelView {
+	const { model } = args as { readonly model: string };
+	return model === "sonnet"
+		? { effective: FIELDS(500000), catalog: FIELDS(200000), custom: false }
+		: { effective: { ...FIELDS(32000), name: "Mine" }, catalog: null, custom: true };
+}
+
+/** A model's summary. */
+const summary = (model: string, name: string): ModelInfo => ({
+	model: own.model(model),
+	name,
+	reasoning: true,
+	contextWindow: 1000,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+});
 
 /** The Settings part and status line of `thing`. */
 function Provider({ thing }: { readonly thing: typeof proxy | typeof local }) {
@@ -291,6 +328,55 @@ describe("a compatible endpoint", () => {
 		const p = await opened(["read", "configure"]);
 		p.render(<Provider thing={local} />);
 		assert.equal((await shown("[data-providers-api]")).dataset.providersApi, "openai-completions");
+		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("a model's sheet", () => {
+	it("shows a model's effective values with the catalog's under an override, and resets one field", async () => {
+		models.set([summary("sonnet", "Sonnet"), summary("mine", "Mine")]);
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-models-open]"));
+		await p.user.click(await shown('[data-providers-model="sonnet"]'));
+		assert.equal((await shown("[data-providers-model-sheet]")).dataset.providersModelSheet, "catalog");
+		await p.screen.findByText("Default: 200000");
+		await p.user.click(await shown('[data-providers-model-reset="contextWindow"]'));
+		await waitFor(() =>
+			assert.deepEqual(callsOf("setOverride"), [{ model: "sonnet", patch: { contextWindow: null } }]),
+		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("removes a custom model, and adds one", async () => {
+		models.set([summary("sonnet", "Sonnet"), summary("mine", "Mine")]);
+		const p = await opened(["read", "configure"]);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-models-open]"));
+		await p.user.click(await shown('[data-providers-model="mine"]'));
+		await p.screen.findByText("Added here: not in the provider's catalog.");
+		await p.user.click(await shown("[data-providers-model-remove]"));
+		await waitFor(() => assert.deepEqual(callsOf("setModel"), [{ model: "mine", definition: null }]));
+		await p.user.click(await shown("[data-providers-models-open]"));
+		await p.user.click(await shown("[data-providers-add-model]"));
+		await p.user.type(await shown("[data-providers-new-model-id]"), "qwen");
+		await p.user.click(await shown("[data-providers-new-model-add]"));
+		await waitFor(() =>
+			assert.deepEqual(callsOf("setModel").at(-1), { model: "qwen", definition: { id: "qwen", reasoning: false } }),
+		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("is read only for a kept provider: no Reset, no Add model", async () => {
+		models.set([summary("sonnet", "Sonnet")]);
+		const p = await opened(["read", "configure"], KEPT);
+		p.render(<Provider thing={proxy} />);
+		await p.user.click(await shown("[data-providers-models-open]"));
+		assert.ok(document.querySelector("[data-providers-add-model]") === null, "no Add model");
+		await p.user.click(await shown('[data-providers-model="sonnet"]'));
+		await p.screen.findByText("Default: 200000");
+		assert.ok(document.querySelector("[data-providers-model-reset]") === null, "no Reset");
+		assert.deepEqual(callsOf("setOverride"), []);
 		assert.deepEqual(p.errors, []);
 	});
 });
