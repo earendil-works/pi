@@ -619,7 +619,10 @@ direction and the phone's real drawer), at the one width its browser-only step n
   (`test/installable-page.test.ts`).
 - **One Chromium per test process**: each `Browser` (an `openPage`'s too) is a page in a browser context
   and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
-  each page emulates focus. The Chromium starts at the first page, again once it died, and closes when the file's tests
+  each page emulates focus. A desktop page starts with a mouse (`hover: hover`, `pointer: fine`), a phone with touch
+  (`hover: none`, `pointer: coarse`). For mouse hover after a phone use a new desktop page: `size(DESKTOP)` on the
+  same page turns off touch but restores the machine's own pointer, which can be none in headless Chromium.
+  The Chromium starts at the first page, again once it died, and closes when the file's tests
   end (one still starting then is cancelled: its process stopped, its profile removed); a page asked for after that (a
   case that timed out and goes on) is refused, as nothing would close its Chromium. That close is the driver's root
   `after` hook, the root's first: a file's own root-level `after` runs after it, so it can't open a page. Outside the

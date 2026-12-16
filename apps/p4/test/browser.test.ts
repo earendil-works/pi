@@ -1,6 +1,6 @@
 // The browser driver (`src/api/v1/testing/browser.ts`) and a page test's start (`src/api/v1/testing/open-page.ts`), on the test page
 // probe (`test/plugins/page-probe/`): `openPage` signs the page in (the page shows its root, not "Signed out"); size
-// and colour scheme reach the page; a wheel turn scrolls at each corner of the viewport (the window holds it); click
+// and colour scheme reach the page; a desktop has a mouse, a phone touch; a wheel turn scrolls at each corner; click
 // and type are real input; Back, Forward and reload step through the history as the browser's buttons do; a screenshot
 // is written; the page's errors are kept; the close ends browser and server. The process's Chromium (ERNDL-1587): two
 // pages at once share no cookies or storage and both have focus; a closed page's context is gone and the next page
@@ -49,6 +49,19 @@ async function probing(options: Partial<Parameters<typeof openPage>[0]>, fn: (pa
 }
 
 describe("the browser driver", { skip: BROWSER_SKIP }, () => {
+	it("gives a desktop a hovering mouse and a phone a touch screen", async () => {
+		for (const viewport of [DESKTOP, PHONE]) {
+			const browser = await Browser.start();
+			try {
+				await browser.size(viewport);
+				const query = viewport.phone ? "(hover: none) and (pointer: coarse)" : "(hover: hover) and (pointer: fine)";
+				assert.equal(await browser.evaluate(`matchMedia("${query}").matches`), true, query);
+			} finally {
+				await browser.close();
+			}
+		}
+	});
+
 	it("opens a page signed in, at the viewport and colour scheme asked for", async () => {
 		await probing({ viewport: PHONE, colorScheme: "dark" }, async ({ browser, open }) => {
 			await open("/w/pi");

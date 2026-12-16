@@ -105,6 +105,7 @@ export class Browser {
 	readonly #devtools: DevTools;
 	readonly #loaded = new Set<string>();
 	#loads = 0;
+	#touch = false;
 	/** The window's own bars around the page, measured at the start: `size` adds them to the viewport. */
 	#bars = { width: 0, height: 0 };
 	/** What the page logged, and its uncaught errors, in order. */
@@ -197,7 +198,12 @@ export class Browser {
 			deviceScaleFactor: 1,
 			mobile: viewport.phone,
 		});
-		await this.call("Emulation.setTouchEmulationEnabled", { enabled: viewport.phone });
+		// Disabling touch restores the machine's pointer settings, not the mouse Chromium started with. Don't
+		// disable it on a desktop page. A test of hover after using a phone needs a new page, not just a resize.
+		if (viewport.phone !== this.#touch) {
+			await this.call("Emulation.setTouchEmulationEnabled", { enabled: viewport.phone });
+			this.#touch = viewport.phone;
+		}
 	}
 
 	/** Makes the page see the system's colour scheme as `scheme`. */
@@ -612,6 +618,9 @@ class Chromium {
 			CHROMIUM,
 			[
 				"--headless=new",
+				// Headless Linux can report no pointer even while dispatching mouse events. Start with a desktop
+				// mouse (Blink's hover and fine pointer bits); size(PHONE) overrides it with touch on that page.
+				"--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
 				"--no-sandbox",
 				"--no-zygote",
 				"--disable-gpu",
