@@ -1196,7 +1196,11 @@ tx.check(() => checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "
   `applying`, `inForce` or `heldClosed`) and the unlocked fields a file sets, by layer; no value, no reason.
   `useFilePolicy(kind)` (`/v1/web`) answers one kind's row, `null`, or `"loading"` (never read as "no lock").
   Owners read the states and shown values themselves in `PolicyValuesView` (`/v1`, `admitOwner`).
-- **On the page** (the 🔒 line, "Default from pi.json", "Not applied here", the Policy page): (ERNDL-1844, planned).
+- **On the page:** a locked kind's seed has the 🔒 line on its Settings face ("Set in pi.json", "Set by device
+  policy", by the lock's layer; "Being applied" or "can't be applied" while gated) and no Hide switch, nor Hide in its
+  row's sheet (nothing lock-dependent is offered while `useFilePolicy` loads); another thing of the kind says "Not
+  applied here: set in pi.json", beside Delete; a seed with unlocked values from a file says "Default from pi.json:
+  user, project" and stays editable. The owners' Policy page: (ERNDL-1844, planned).
 
 ---
 

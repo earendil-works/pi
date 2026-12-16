@@ -52,7 +52,24 @@ export const catalog = {
 			by === "organization"
 				? "Die Richtlinie deiner Organisation kann nicht angewendet werden"
 				: "Die Geräterichtlinie kann nicht angewendet werden",
-		blockedNotAppliedHere: "Hier nicht angewendet",
+		blockedNotAppliedHere: (by: string) =>
+			by === "pi"
+				? "Hier nicht angewendet: in pi.json festgelegt"
+				: by === "organization"
+					? "Hier nicht angewendet: durch die Richtlinie deiner Organisation festgelegt"
+					: "Hier nicht angewendet: durch die Geräterichtlinie festgelegt",
+		lockedBy: (by: string) =>
+			by === "pi"
+				? "In pi.json festgelegt"
+				: by === "organization"
+					? "Durch die Richtlinie deiner Organisation festgelegt"
+					: "Durch die Geräterichtlinie festgelegt",
+		defaultsFrom: (by: string, fields: string) =>
+			by === "pi"
+				? `Standard aus pi.json: ${fields}`
+				: by === "organization"
+					? `Standard aus der Richtlinie deiner Organisation: ${fields}`
+					: `Standard aus der Geräterichtlinie: ${fields}`,
 		notAvailable: "Nicht verfügbar",
 		appCannotShow: (app: string, place: string) => `${app} kann ${place} nicht anzeigen.`,
 		openDefault: "Mit Standardansicht öffnen",

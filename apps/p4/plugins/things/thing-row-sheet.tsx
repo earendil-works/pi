@@ -83,7 +83,7 @@ export function ThingRowSheet({
 						: move === undefined
 							? undefined
 							: t("deleteNote")
-				: hide === undefined
+				: !shows.hide
 					? undefined
 					: overrides
 						? hiddenLine
@@ -264,7 +264,7 @@ export function blockedLine(block: RowBlock): MessageData {
 		case "unapplied":
 			return page.message("blockedUnapplied", by);
 		case "locked":
-			return page.message("blockedNotAppliedHere");
+			return page.message("blockedNotAppliedHere", by);
 		case "unregistered":
 		case "gone":
 			return page.message("notAvailable");

@@ -6,6 +6,7 @@ import { type KindView, type ManagedRow, mayMake, type WorkspaceId } from "@eare
 import { useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { ThingPages } from "@earendil-works/p4/v1/web/kit";
 import { useCallback } from "react";
+import { useLockedSeeds } from "./file-policy-lines.tsx";
 import { useKindsData } from "./kinds-data.ts";
 
 /** The actions a row's sheet offers, each where the reader's ticks and the row give it. */
@@ -20,7 +21,7 @@ export type SheetActions = {
 	readonly override: boolean;
 	/** Delete (living here, neither fixed nor kept, the workspace's Move). */
 	readonly remove: boolean;
-	/** Hide here (from above, the workspace's Hide). */
+	/** Hide here (from above, the workspace's Hide, not a lock's seed: it comes down everywhere). */
 	readonly hide: boolean;
 };
 
@@ -43,6 +44,8 @@ export function useSheetActions(
 	const rename = can?.rename !== undefined;
 	const move = can?.move !== undefined;
 	const hide = can?.hide !== undefined;
+	// Nothing lock-dependent is offered while what the files fix loads.
+	const locked = useLockedSeeds();
 	return useCallback(
 		(row: ManagedRow): SheetActions => {
 			const here = row.from === null;
@@ -52,10 +55,10 @@ export function useSheetActions(
 				move: here && !row.fixed && row.kept === null && row.letIn && move,
 				override: overridable(row, kinds) && makes !== undefined && mayMake(makes, { name: row.kind }),
 				remove: here && !row.fixed && row.kept === null && move,
-				hide: !here && hide,
+				hide: !here && hide && locked !== "loading" && !locked.has(row.thing),
 			};
 		},
-		[destination, pages, kinds, makes, rename, move, hide],
+		[destination, pages, kinds, makes, rename, move, hide, locked],
 	);
 }
 

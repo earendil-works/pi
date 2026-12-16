@@ -55,6 +55,7 @@ import type { JSDOM } from "jsdom";
 import { createElement, Fragment, type ReactNode, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { callerKey, SERVER, workerPrincipal } from "../../../../app.ts";
+import type { FilePolicyRow } from "../../../../things/file-policy.ts";
 import { thingsPageFacet } from "../../../../things/page-registries.ts";
 import { Pi } from "../../../../things/workspace.ts";
 import { type PageEngines, pageEngines } from "../../../../web/engines.ts";
@@ -135,6 +136,11 @@ export type PageStandInsOptions = {
 	 * as the server registers it.
 	 */
 	readonly workspaceKinds?: readonly WorkspaceKind[];
+	/**
+	 * What the config files fix on seeded kinds, as `FilePolicy` names it (its seed, lock and defaults per kind; by
+	 * default nothing: no file sets a value or a lock).
+	 */
+	readonly filePolicy?: readonly FilePolicyRow[];
 	/** How the page's calls are answered (see `StandInAnswers`; by default none is: every call is refused). */
 	readonly answers?: StandInAnswers;
 	/** Stand-ins of other plugins' component tokens (`componentOf(SessionFrame, Fake)`). */
@@ -433,6 +439,7 @@ async function hosts(
 		serveStandIns(serving, model, person, calls, {
 			kinds: options.kinds ?? [],
 			workspaceKinds: options.workspaceKinds ?? [],
+			filePolicy: options.filePolicy ?? [],
 		});
 		servePeople(serving, model, calls, containerKinds(options.workspaceKinds ?? []));
 		for (const standIn of standIns) if (standIn.session === undefined) standIn.serve(serving, calls);

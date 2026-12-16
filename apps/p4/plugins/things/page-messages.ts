@@ -60,7 +60,25 @@ export const page = thingsPlugin.messages(
 			blockedApplying: "Being applied",
 			blockedUnapplied: (by: string): string =>
 				by === "organization" ? "Your organization's policy can't be applied" : "Device policy can't be applied",
-			blockedNotAppliedHere: "Not applied here",
+			blockedNotAppliedHere: (by: string): string =>
+				by === "pi"
+					? "Not applied here: set in pi.json"
+					: by === "organization"
+						? "Not applied here: set by your organization's policy"
+						: "Not applied here: set by device policy",
+			// What the config files fix on a seeded kind's thing (target §4, "a seeded kind's values and locks").
+			lockedBy: (by: string): string =>
+				by === "pi"
+					? "Set in pi.json"
+					: by === "organization"
+						? "Set by your organization's policy"
+						: "Set by device policy",
+			defaultsFrom: (by: string, fields: string): string =>
+				by === "pi"
+					? `Default from pi.json: ${fields}`
+					: by === "organization"
+						? `Default from your organization's policy: ${fields}`
+						: `Default from device policy: ${fields}`,
 			notAvailable: "Not available",
 			// An app drawing a place it can't show (`app-cannot-show.tsx`): its line and the ways on.
 			appCannotShow: (app: string, place: string) => `${app} can't show ${place}.`,

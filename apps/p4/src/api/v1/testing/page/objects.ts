@@ -34,6 +34,7 @@ import {
 import { MyPreferences } from "@earendil-works/p4/v1/preferences";
 import { DENIED } from "../../../../things/admission.ts";
 import { DefaultApp } from "../../../../things/default-app.ts";
+import { FilePolicy, type FilePolicyRow } from "../../../../things/file-policy.ts";
 import { ThingKindsView } from "../../../../things/kinds-view.ts";
 import {
 	ChildRowOrder,
@@ -163,14 +164,18 @@ export function admitOwner(_params: unknown, _principal: P4Principal, self: Admi
 
 /**
  * Serves the things layer's objects from `model` on `host`, the person `person`, their methods through `calls`, the
- * kinds `kinds` names in `ThingKindsView`.
+ * kinds `kinds` names in `ThingKindsView`, what the config files fix on seeded kinds as `FilePolicy` names it.
  */
 export function serveStandIns(
 	host: FacetHost<P4Principal>,
 	model: StandInModel,
 	person: StandInPerson,
 	calls: StandInCalls,
-	kinds: { readonly kinds: readonly AnyKind[]; readonly workspaceKinds: readonly WorkspaceKind[] },
+	kinds: {
+		readonly kinds: readonly AnyKind[];
+		readonly workspaceKinds: readonly WorkspaceKind[];
+		readonly filePolicy: readonly FilePolicyRow[];
+	},
 ): void {
 	host.serve(PlaceGrants, ({ workspace }, self) => ({ grant: model.grant(workspace).watch(self) }));
 	host.serve(ThingGrants, ({ workspace, thing }, self) => ({ grant: model.thingGrant(workspace, thing).watch(self) }));
@@ -231,6 +236,7 @@ export function serveStandIns(
 		// No device policy in a page stand-in: nothing is refused.
 		policies: constant({}),
 	}));
+	host.serve(FilePolicy, () => ({ kinds: constant([...kinds.filePolicy]) }));
 	host.serve(
 		MyPreferences,
 		({ key }, _principal, _admitted, self) => ({

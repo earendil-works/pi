@@ -86,7 +86,9 @@ describe("a blocked thing on stand-ins", () => {
 			await probe("settings-thing", { t: blocked }, { reason: "checking" }, viewport);
 			await waitFor(() => assert.deepEqual(line(), { reason: "checking", text: "Being checked" }));
 			await probe("settings-thing", { t: blocked }, { reason: "locked", by: "admin" }, viewport);
-			await waitFor(() => assert.deepEqual(line(), { reason: "locked", text: "Not applied here" }));
+			await waitFor(() =>
+				assert.deepEqual(line(), { reason: "locked", text: "Not applied here: set by device policy" }),
+			);
 		});
 
 		it(`offers Delete in its row's sheet, the line saying why (${form})`, async () => {
