@@ -4,7 +4,8 @@
 // one New; New opens a shell in the session's folder and shows it live (a step); typed text reaches the program and its
 // echo shows; a reload lands on the same terminal with its screen; a second terminal is a step, the list on the pane's
 // edge shows both and switches (a step, also pressed with the transcript focused: Back returns to the transcript), and
-// Back returns to the one before; the list's border drags it wider, kept over a reload. × kills a terminal, asking
+// Back returns to the one before; Open terminal from the menu, the composer focused, gives the terminal's field the
+// focus; the list's border drags it wider, kept over a reload. × kills a terminal, asking
 // first while a job runs in it. A hidden terminal that prints or ends marks its row until the person looks. After a
 // server restart a new page shows the same terminal and screen (an open page can't follow: the next server listens on
 // another port); after an apply of the plugin the open pane reconnects on a new attach socket to them. An ended
@@ -42,6 +43,13 @@ import {
 	transcriptLoaded,
 	typeLine,
 } from "./terminals-world.ts";
+
+/** K, in DevTools' key description. */
+const KEY_K = { key: "k", code: "KeyK", windowsVirtualKeyCode: 75 };
+
+/** Ctrl and Meta, in DevTools' modifier bits: `mod` off a Mac and on one. */
+const CTRL = 2;
+const META = 4;
 
 describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 	it("opens a terminal, echoes what is typed, and reload and Back land on the terminal shown", async () => {
@@ -186,6 +194,34 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await moved(page, seen, ["pushState"], "the row's step alone");
 			await page.browser.back();
 			await at(page, address(w.path));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("gives the terminal's field the focus when Open terminal from the menu shows it, the composer focused before", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.open(address(w.path, piece()));
+			await page.browser.click("[data-terminals-new]");
+			const terminal = await shownLive(w);
+			await at(page, address(w.path, piece(terminal)));
+			await settledArea(page);
+			await page.browser.click(`[data-pane-tab="transcript"] [role="tab"]`);
+			await at(page, address(w.path));
+			await settledArea(page);
+			await page.browser.click("[data-message]");
+			await page.browser.wait(`document.activeElement?.closest("[data-message]") != null`);
+			const mod = (await page.browser.evaluate<boolean>("/Mac|iPhone|iPad/.test(navigator.platform)")) ? META : CTRL;
+			await page.browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...KEY_K, modifiers: mod });
+			await page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...KEY_K, modifiers: mod });
+			const row = `[data-command-menu] [data-command-row="Open terminal"]`;
+			await page.browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
+			await page.browser.click(row);
+			await at(page, address(w.path, piece(terminal)));
+			await page.browser.wait(`document.activeElement?.matches("[data-terminal-input]") === true`);
 			noErrors(w);
 		} finally {
 			await w.close();

@@ -97,6 +97,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 		// `onState` is the pane's one reporter (`useViewConnection`'s `tell`): it starts no new session.
 	}, [terminals, terminal, onState]);
 	useFocusOnTap(area, field, session);
+	useFocusFromAround(area, field, touch);
 	const paste = useCallback(() => {
 		navigator.clipboard.readText().then(
 			(text) => {
@@ -181,4 +182,45 @@ function useFocusOnTap(
 		element.addEventListener("click", focus);
 		return () => element.removeEventListener("click", focus);
 	}, [area, field, session]);
+}
+
+/**
+ * The focus landing on the focusable element around the screen (its pane's body: an Open terminal from the menu, a pane
+ * focused by its key or its tab) goes on to the field, also where it was there before the terminal mounted, so keys
+ * and the browser's paste reach the program at once. Not from a press on the screen, which focuses the field on its
+ * click unless it selected text (`useFocusOnTap`), and not on a touch screen, where the field's focus raises the
+ * on-screen keyboard.
+ */
+function useFocusFromAround(
+	area: { readonly current: HTMLElement | null },
+	field: { readonly current: HTMLTextAreaElement | null },
+	touch: boolean,
+): void {
+	useEffect(() => {
+		const element = area.current!;
+		const around = element.parentElement?.closest<HTMLElement>("[tabindex]");
+		if (touch || around == null) return;
+		// Set before the pane's own capture handler focuses its body on the same press.
+		let pressed = false;
+		const take = () => {
+			if (!pressed && document.activeElement === around) field.current?.focus({ preventScroll: true });
+		};
+		const press = (event: PointerEvent) => {
+			pressed = event.target instanceof Node && element.contains(event.target);
+		};
+		const release = () => {
+			pressed = false;
+		};
+		take();
+		around.addEventListener("focus", take);
+		window.addEventListener("pointerdown", press, { capture: true });
+		window.addEventListener("pointerup", release, { capture: true });
+		window.addEventListener("pointercancel", release, { capture: true });
+		return () => {
+			around.removeEventListener("focus", take);
+			window.removeEventListener("pointerdown", press, { capture: true });
+			window.removeEventListener("pointerup", release, { capture: true });
+			window.removeEventListener("pointercancel", release, { capture: true });
+		};
+	}, [area, field, touch]);
 }

@@ -7565,7 +7565,8 @@ tab index of its own) focuses the pane's body (no tab stop, `focus({ preventScro
 command scope too), so the keys and the scrolling keys act on the pane pressed; a field, the composer and a terminal
 keep the focus they take. The other way round, the page's focus follows the host's: once the host focuses another pane
 (a person's open from the menu, Back to another pane) while the page's focus is on nothing or in another pane's body of
-the grid, the new pane's body takes it, so the keys act where the person now looks; a focus elsewhere (a tab, the rail,
+the grid, the new pane's body takes it, so the keys act where the person now looks (a terminal's pane hands it on to the
+terminal's field, but on a touch screen); a focus elsewhere (a tab, the rail,
 a field of the pane focused) stays, and an open without the focus (an agent's) moves nothing. The grid's commands
 (section 21, "Commands and keys", "The pane grid's commands": focus,
 split, close, zoom, tabs, move) act on the innermost grid around the focus through the same props: the host's
