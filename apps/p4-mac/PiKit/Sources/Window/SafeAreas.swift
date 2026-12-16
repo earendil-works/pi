@@ -23,7 +23,7 @@ struct SafeAreas: Equatable, Encodable {
 	/// One native control's rectangle: where, never what.
 	struct Region: Equatable, Encodable {
 		/// What the control is: `window-controls` (the window buttons), or a toolbar control's (ToolbarControl.swift):
-		/// `back-forward`, `pi-switcher`.
+		/// `back-forward`, `home`, `pi-switcher`.
 		var id: String
 		var rect: CGRect
 

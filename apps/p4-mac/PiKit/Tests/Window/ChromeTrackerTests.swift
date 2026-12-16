@@ -5,8 +5,8 @@
 // once, a window followed again after `detach` from anew; a defaults change and a change of the content's layout with
 // no resize measure the window again. The Pi switcher's toolbar item is a region, the titlebar area after it, and a
 // change of its frame alone (its width follows the Pi's name) measures the window again. The window's bar has Back and
-// Forward first, after the window buttons, then the switcher: each a region in that order, the titlebar area after
-// the switcher.
+// Forward first, after the window buttons, then Home, then the switcher: each a region in that order, the titlebar
+// area after the switcher.
 
 import AppKit
 import QuartzCore
@@ -267,7 +267,8 @@ extension OnScreen {
 			#expect(reported().last?.titlebarArea.minX == wider.maxX + SafeAreas.gap)
 		}
 
-		@Test func `the window's bar has Back and Forward first, then the switcher, each a region in that order`()
+		@Test
+		func `the window's bar has Back and Forward first, then Home, then the switcher, each a region in that order`()
 			async throws
 		{
 			let directory = PiDirectory(sources: [StandInSource(.loaded([.standIn("dev")]))])
@@ -290,16 +291,19 @@ extension OnScreen {
 			}
 			let (tracker, _) = following(window)
 			defer { tracker.detach() }
-			try await until("both laid out and measured") {
-				tracker.current?.regions.count == 3 && tracker.current?.regions.allSatisfy { $0.rect.width > 0 } == true
+			try await until("all laid out and measured") {
+				tracker.current?.regions.count == 4 && tracker.current?.regions.allSatisfy { $0.rect.width > 0 } == true
 			}
 			let regions = try #require(tracker.current?.regions)
-			#expect(regions.map(\.id) == ["window-controls", "back-forward", "pi-switcher"])
+			#expect(regions.map(\.id) == ["window-controls", "back-forward", "home", "pi-switcher"])
 			let backForward = try pageRect(of: try #require(window.toolbarItemView(holding: .backForward)), in: window)
+			let home = try pageRect(of: try #require(window.toolbarItemView(holding: .home)), in: window)
 			#expect(regions[1].rect == backForward)
+			#expect(regions[2].rect == home)
 			#expect(regions[0].rect.maxX < backForward.minX)
-			#expect(backForward.maxX <= regions[2].rect.minX)
-			#expect(tracker.current?.titlebarArea.minX == regions[2].rect.maxX + SafeAreas.gap)
+			#expect(backForward.maxX <= home.minX)
+			#expect(home.maxX <= regions[3].rect.minX)
+			#expect(tracker.current?.titlebarArea.minX == regions[3].rect.maxX + SafeAreas.gap)
 		}
 	}
 }

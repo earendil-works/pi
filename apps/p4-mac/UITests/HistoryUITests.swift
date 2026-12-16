@@ -1,8 +1,9 @@
 // Back, Forward and Home as a person uses them, against a p4 from this checkout the tests start for this class
 // (`Support/P4.swift`), through XCUIAutomation: Back and Forward the bar's first item, after the window buttons and
-// before the Pi switcher; both disabled on the first page (the sign-in's document behind it is no step), Back enabled
+// before Home and the Pi switcher; both disabled on the first page (the sign-in's document behind it is no step), Back enabled
 // once the page moved, and the page goes back and forward by the bar's buttons and by the History menu's ⌘[ and ⌘],
-// each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new history entry. Reload,
+// each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new history entry, and so
+// does the bar's Home, the item before the switcher. Reload,
 // by ⌘R and by View › Reload, loads the settings over the page again as a new document, in place: Back stays enabled.
 // Reload's test lives here as it asserts Back, and uses this class's helpers and its p4 (one p4 per class).
 // Run with `xcodebuild test -testPlan UITests -only-testing:PiUITests/HistoryUITests`
@@ -42,17 +43,20 @@ final class HistoryUITests: XCTestCase {
 	private var window: XCUIElement { app.windows.firstMatch }
 	private var back: XCUIElement { window.toolbars.buttons["Back"] }
 	private var forward: XCUIElement { window.toolbars.buttons["Forward"] }
+	private var home: XCUIElement { window.toolbars.buttons["Home"] }
 	private var historyMenu: XCUIElement { app.menuBars.menuBarItems["History"] }
 
 	func testBackAndForwardLeadTheBarAndTheyAndHomeMoveThePageByButtonAndByKey() throws {
 		XCTAssertTrue(window.waitForExistence(timeout: 10))
 		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
-		// The bar's order: the window buttons, Back and Forward, the switcher.
+		// The bar's order: the window buttons, Back and Forward, Home, the switcher.
 		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
-		XCTAssertTrue(back.waitForExistence(timeout: 10) && switcher.exists)
+		XCTAssertTrue(back.waitForExistence(timeout: 10) && switcher.exists && home.exists)
 		XCTAssertLessThan(window.buttons[XCUIIdentifierCloseWindow].frame.maxX, back.frame.minX)
 		XCTAssertLessThan(back.frame.maxX, forward.frame.maxX)
-		XCTAssertLessThanOrEqual(forward.frame.maxX, switcher.frame.minX)
+		XCTAssertLessThanOrEqual(forward.frame.maxX, home.frame.minX)
+		XCTAssertLessThanOrEqual(home.frame.maxX, switcher.frame.minX)
+		XCTAssertTrue(home.isEnabled)
 		// The first page: the sign-in's document behind it is no step.
 		XCTAssertFalse(back.isEnabled)
 		XCTAssertFalse(forward.isEnabled)
@@ -93,6 +97,10 @@ final class HistoryUITests: XCTestCase {
 		app.typeKey("[", modifierFlags: .command)
 		wait(until: "back on the settings, home ahead") { self.back.isEnabled && self.forward.isEnabled }
 		XCTAssertTrue(settings.waitForExistence(timeout: 10), "the settings again")
+		// The bar's Home does the same: a new entry, so nothing ahead.
+		home.click()
+		wait(until: "the settings closed by the bar's Home") { !settings.exists && !self.forward.isEnabled }
+		XCTAssertTrue(back.isEnabled)
 	}
 
 	func testCommandRAndViewReloadLoadTheSettingsAgainAsANewDocumentWithBackStillEnabled() throws {

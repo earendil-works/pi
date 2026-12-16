@@ -258,7 +258,7 @@
       "extractionState": "manual"
     },
     "Home": {
-      "comment": "History menu: shows the Pi's home page, as the window shows it when switched to the Pi",
+      "comment": "Shows the Pi's home page, as the window shows it when switched to the Pi: the bar's button (the Pi logo) and the History menu's item",
       "extractionState": "manual"
     },
     "Another app named “%@” is already in %@. Move it to the Trash or rename it, then open Pi again.": {

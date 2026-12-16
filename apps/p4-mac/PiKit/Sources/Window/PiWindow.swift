@@ -2,11 +2,11 @@
 // relaunch ("SwiftUI persists the value of the binding for the purposes of state restoration, and reapplies the same
 // value when restoring the window", WindowGroup's documentation), so each window comes back on its Pi; the page of that
 // Pi (PiPage.swift), made anew for each Pi the window switches to (`.id`), the page before dropped; the transparent bar
-// with Back and Forward at its leading edge, after the window buttons (PageHistory.swift), then the Pi switcher
-// (PiSwitcher.swift); its title, the Pi's name (the Window menu, Mission Control, the Dock's window list), hidden in
-// the bar. The bar holds a flexible space after the switcher, which makes it 52 points tall, as it will be with the
-// native controls to come (Home, Share), so the page's top bar fits in it; the space lets left clicks through to the
-// page but takes right-clicks across the middle of the bar (measured in the spike).
+// with Back and Forward at its leading edge, after the window buttons (PageHistory.swift), then Home (PageHistory.swift)
+// and the Pi switcher (PiSwitcher.swift); its title, the Pi's name (the Window menu, Mission Control, the Dock's window
+// list), hidden in the bar. The bar holds a flexible space after the switcher, which makes it 52 points tall, as
+// it will be with the native controls to come (Share), so the page's top bar fits in it; the space lets left clicks
+// through to the page but takes right-clicks across the middle of the bar (measured in the spike).
 //
 // The window's own UUID is in its value because SwiftUI brings forward a window that already has the value `openWindow`
 // is given (same page: "If a window with a binding to the same value … already appears … the system brings the existing
@@ -80,7 +80,7 @@ final class WindowPage {
 	weak var model: PiWindowModel?
 }
 
-/// The window's bar, from its leading edge: Back and Forward, the Pi switcher, then the flexible space.
+/// The window's bar, from its leading edge: Back and Forward, Home, the Pi switcher, then the flexible space.
 struct WindowToolbar: ToolbarContent {
 	/// The page the window shows.
 	let windowPage: WindowPage
@@ -89,6 +89,7 @@ struct WindowToolbar: ToolbarContent {
 
 	var body: some ToolbarContent {
 		ToolbarItem(placement: .navigation) { BackForwardControl(windowPage: windowPage) }
+		ToolbarItem(placement: .navigation) { HomeControl(windowPage: windowPage) }
 		ToolbarItem(placement: .navigation) { PiSwitcher(value: $value) }
 		ToolbarSpacer(.flexible)
 	}
