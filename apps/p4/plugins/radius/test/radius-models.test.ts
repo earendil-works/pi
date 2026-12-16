@@ -25,19 +25,22 @@ import { thingIdFor } from "@earendil-works/p4/v1/server";
 import { ModelDefinitions } from "@earendil-works/p4/v1/server/providers";
 import { ids, type TestServer, within } from "@earendil-works/p4/v1/testing";
 import { signInRadius } from "../../../test/radius-stand-in.ts";
+import { onlyBuiltIns } from "../../../test/support.ts";
 import { deadlines, eventually } from "../../../test/until.ts";
 import { RadiusAccountSignIn } from "../account-sign-in.ts";
 import { RadiusModels } from "../contract.ts";
 import { GATEWAY_MS } from "../gateway-models.ts";
 import { MODELS_KEY } from "../provider-sync.ts";
 import { type GatewayModel, gatewayModel } from "./radius.ts";
-import { type RadiusWorld, radiusWorld } from "./radius-world.ts";
+import { RADIUS_BUILT_INS, type RadiusWorld, radiusWorld } from "./radius-world.ts";
 
+// Each case gets its own Pi: the sign-in and the models it keeps are shared by the whole server.
+const leaveOut = onlyBuiltIns(...RADIUS_BUILT_INS);
 let w: RadiusWorld;
 let next: TestServer | undefined;
 
 beforeEach(async () => {
-	w = await radiusWorld();
+	w = await radiusWorld({ leaveOut });
 });
 
 afterEach(async () => {
