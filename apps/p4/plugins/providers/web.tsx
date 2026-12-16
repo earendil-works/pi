@@ -2,7 +2,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
-import { Components, componentOf, interfaceHeading, KeyIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, interfaceHeading, NeurologyIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { compatibleMake } from "./compatible-make.tsx";
 import { BUILT_IN_MODEL_PROVIDERS, CompatibleKind, ModelProviderV5 } from "./contract.ts";
 import {
@@ -33,7 +33,7 @@ export default defineFacet((_host, self) => {
 	// A login is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
 	interfaceHeading(self, ModelProviderV5, {
 		title: messages.message("modelProvider"),
-		icon: KeyIcon,
+		icon: NeurologyIcon,
 		face: { share: false },
 	});
 	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
@@ -42,7 +42,7 @@ export default defineFacet((_host, self) => {
 		const flow = flowOf(Kind);
 		thingPage(self, Kind, {
 			title: messages.message("providerText", name),
-			icon: KeyIcon,
+			icon: NeurologyIcon,
 			views: [],
 			configuration: true,
 			make: { component: signInMake(flow, name) },
@@ -54,7 +54,7 @@ export default defineFacet((_host, self) => {
 	const compatibleFlow = flowOf(CompatibleKind);
 	thingPage(self, CompatibleKind, {
 		title: messages.message("compatibleName"),
-		icon: KeyIcon,
+		icon: NeurologyIcon,
 		views: [],
 		configuration: true,
 		make: { component: compatibleMake(compatibleFlow) },

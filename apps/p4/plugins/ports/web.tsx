@@ -2,7 +2,7 @@
 // given so the ticks are labelled in words.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { LanIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { SettingsEthernetIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { PortsKind } from "./contract.ts";
 import { ForwardsSettings } from "./forwards-settings.tsx";
@@ -12,7 +12,7 @@ import { PORT_CARDS } from "./tool-cards.tsx";
 export default defineFacet((_host, self) => {
 	thingPage(self, PortsKind, {
 		title: messages.message("kindTitle"),
-		icon: LanIcon,
+		icon: SettingsEthernetIcon,
 		views: [],
 		configuration: true,
 		settings: { component: ForwardsSettings },

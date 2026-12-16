@@ -6,9 +6,9 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	ActionRow,
 	ErrorLine,
-	LanIcon,
 	RowList,
 	RowSheet,
+	SettingsEthernetIcon,
 	SwitchRow,
 	useAction,
 	useMessages,
@@ -37,7 +37,7 @@ export function ForwardSheet({
 	return (
 		<RowSheet
 			data={{ "data-ports-sheet": forward }}
-			Icon={LanIcon}
+			Icon={SettingsEthernetIcon}
 			line={t("portOf", row.port)}
 			onClose={onClose}
 			title={row.name === "" ? t("portOf", row.port) : row.name}
