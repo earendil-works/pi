@@ -425,6 +425,8 @@ describe("removal, update and retry", () => {
 		});
 	});
 
+	// Astra, ERNDL-1737 5a/5b review (9a): after a failed update the row offered a Retry that could never go through; a
+	// failed update leaves the source ready now, and its Retry points at Update.
 	// Opus, ERNDL-1737 5a/5b review (M1): Retry of a running, current source fetched again and failed for good.
 	it("Retry of a ready source running what its list asks fetches nothing and says there is nothing to retry", async () => {
 		base.list([listedSource(POLLS)]);
@@ -434,7 +436,10 @@ describe("removal, update and retry", () => {
 				{
 					source: KEY,
 					label: POLLS,
-					outcome: { kind: "refused", why: `${POLLS} runs what its list asks: nothing to retry` },
+					outcome: {
+						kind: "refused",
+						why: `${POLLS} runs what its list asks: nothing to retry (an update installs a newer version)`,
+					},
 				},
 			]);
 			assert.deepEqual([base.asked.stages, base.asked.submits], [[], []]);

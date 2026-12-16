@@ -488,7 +488,7 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				const found = listedOf(source);
 				// Ready, running what its list asks: nothing to fetch or flip again.
 				if (found.case === "current" && found.pending === null && found.state.kind === "ready") {
-					const why = `${found.label} runs what its list asks: nothing to retry`;
+					const why = `${found.label} runs what its list asks: nothing to retry (an update installs a newer version)`;
 					const outcome = { kind: "refused", why } as const;
 					return changedOf(
 						{
