@@ -2845,8 +2845,8 @@
 		/**
 		 * Shows the route `key` (the host's `navigate`, its shape already checked) without a reload, in a new history entry
 		 * (`push`) or in place of the current one (`replace`, exactly: the key is the page's whole address, its modal route
-		 * too), spelled as the page's address spells it (`/w/a?` is `/w/a`, an `é` is `%C3%A9`); where the page is already,
-		 * it reports its route again instead; whether `key` is a route of the page's own, also as spelled so (else nothing
+		 * too), spelled as the page's address spells it (`/w/a?` is `/w/a`, an `é` is `%C3%A9`); where the page is already, it
+		 * reports its route again instead; whether `key` is a route of the page's own, also as spelled so (else nothing
 		 * happens). The move's entry change always reports its route, also one that leaves the key as it was (a modal route's
 		 * field written last), so the host's move is always settled.
 		 */
