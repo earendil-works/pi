@@ -1149,13 +1149,22 @@ describe("the §6 rows the review found unproven", () => {
 			}),
 		);
 		await until(keeper.declarations, (now) => now.length === 2, within("both declared", context));
-		await reported(
-			publish({
-				admin: read({ other: entry("https://p.example") }),
-				pi: read({ toString: entry("https://t.example") }),
-			}),
-		);
-		const now = await until(keeper.declarations, (d) => d.length === 2, within("still declared", context));
-		assert.ok(now.some(({ key }) => key === "toString"));
+		const seen = await recording(keeper.declarations);
+		try {
+			// An edit of the admin's other entry: the Pi's `toString` is never overridden by an inherited property.
+			await reported(
+				publish({
+					admin: read({ other: entry("https://p.example") }),
+					pi: read({ toString: entry("https://t.example") }),
+				}),
+			);
+			await until(keeper.declarations, (d) => d.some(({ key }) => key === "other"), within("redeclared", context));
+			assert.ok(
+				seen.values.every((declared) => declared.some(({ key }) => key === "toString")),
+				"never withdrawn",
+			);
+		} finally {
+			await seen.stop();
+		}
 	});
 });
