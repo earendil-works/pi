@@ -149,7 +149,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (!found.listed.providers.value.includes(subject.provider)) return NOT_OFFERED_HERE;",
 		replace: "",
 		tests: [`${P}/test/model-expansion.test.ts`],
-		fails: "no id goes out once the Use is gone",
+		fails: "no name goes out once the Use is gone",
 	},
 	{
 		rule: "ERNDL-1612: a model's block cuts its names",

@@ -6,7 +6,7 @@
 // thing's and the place's ticks from the rung, a private make's one commit, own agents and a setup agent, the machine's
 // Use under the rule for a thing from above; This device's home as the default start, and a person's recent folders
 // (ERNDL-1598); a session's name from its first message (ERNDL-1593); the session's `read` and `edit` for its agents
-// (ERNDL-1612).
+// (ERNDL-1612); the session mention type: read as the agents where they have a role, ids on every block, its `@` source.
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -1057,6 +1057,35 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const nearest = useNearestDefaultsAt(place, place);",
 		tests: [`${S}/test/defaults-commands.test.tsx`],
 		fails: "the page reads the defaults by the handler's keys",
+	},
+	{
+		rule: "a session mention is readable only where the agents have a role there",
+		file: `${S}/session-expansion.ts`,
+		find: "((await pathTo(session, ctx)) === undefined ? UNAVAILABLE : READABLE)",
+		replace: "READABLE",
+		tests: [`${S}/test/session-expansion.test.ts`],
+		fails: "the check: no role there",
+	},
+	{
+		rule: "a session mention carries its id, read or not",
+		file: `${S}/session-expansion.ts`,
+		find: 'ids: ({ session }) => [["session", session]],',
+		replace: "ids: () => [],",
+		tests: [`${S}/test/session-expansion.test.ts`],
+	},
+	{
+		rule: "the `@` list of sessions leaves the composer's own out",
+		file: `${S}/session-mention-web.ts`,
+		find: "if (row.session === own) continue;",
+		replace: "",
+		tests: [`${S}/test/session-mention-web.test.ts`],
+	},
+	{
+		rule: "the `@` list of sessions: newest first among equal matches",
+		file: `${S}/session-mention-web.ts`,
+		find: "found.sort((a, b) => b.score - a.score || b.row.touchedAt - a.row.touchedAt);",
+		replace: "found.sort((a, b) => b.score - a.score);",
+		tests: [`${S}/test/session-mention-web.test.ts`],
 	},
 ];
 

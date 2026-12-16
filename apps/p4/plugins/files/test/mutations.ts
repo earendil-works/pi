@@ -466,8 +466,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a file mention read on another machine says it lives elsewhere",
 		file: `${F}/file-expansion.ts`,
-		find: 'const attributes = reader.kind === "tools" ? ids : [...ids, ["note", ELSEWHERE] as const];',
-		replace: "const attributes = ids;",
+		find: 'reader.kind === "tools" ? NO_NOTE : READ_ELSEWHERE',
+		replace: "NO_NOTE",
 		tests: EXPANSION,
 		fails: "the block says it lives elsewhere",
 	},

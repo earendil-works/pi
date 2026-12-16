@@ -1,6 +1,6 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`) in the coding app on
 // page stand-ins (`coding-stand-ins.tsx`), with the exact history moves of each step: a place's Settings from its ⋯ in
-// one step; a project's + with Session opening the start screen there, Back returning; search and then + New (no rail
+// one step; a place's and a session's row dragged as their mentions, with their address; a project's + with Session opening the start screen there, Back returning; search and then + New (no rail
 // menu), no headings, each session once, sessions then places then things (on by the rail foot's things switch);
 // + New opens the add sheet at once (Recommended first), Back closes it; a place opening with another app: its icon
 // labelled, a click on it leaves the coding app for that app in one step, Back returns, a session below it stays in the
@@ -15,13 +15,16 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { mentionPart, WorkspaceMention } from "@earendil-works/p4/v1/mentions";
+import { SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
-import { waitFor } from "@testing-library/dom";
+import { droppedMentions } from "@earendil-works/p4/v1/web/mentions";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { agentOf } from "../../../test/agent-stand-in.ts";
 import { at, codingStandIns, LOOSE, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
+import { dragData } from "../../../test/drag-data.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingDeepPins from "../../../test/plugins/coding-deep-pins/web.tsx";
 import codingPins from "../../../test/plugins/coding-pins/web.tsx";
@@ -60,6 +63,26 @@ describe("the rail", () => {
 			],
 			"Settings opens in one step: its arrival address pushed, then replaced by the full address",
 		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drags a place's row as its workspace mention, a session's as its session mention, with the row's address (desktop)", async () => {
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, builtIns: ["sessions"] }, context);
+		const dragged = async (selector: string) => {
+			const data = dragData();
+			fireEvent.dragStart(await present(selector), { dataTransfer: data });
+			return { data, dropped: droppedMentions(data as DataTransfer) };
+		};
+		const place = await dragged(`[data-coding-row='${P3}']`);
+		assert.deepEqual(place.dropped, {
+			from: P3,
+			mentions: [mentionPart(WorkspaceMention, { workspace: P3 }, "p3")],
+		});
+		const address = new URL(document.querySelector<HTMLAnchorElement>(`[data-coding-row='${P3}']`)!.href).href;
+		assert.equal(place.data.getData("text/uri-list"), address);
+		assert.equal(place.data.getData("text/plain"), address);
+		const session = await dragged(`[data-coding-row='${LOOSE}']`);
+		assert.deepEqual(session.dropped?.mentions, [mentionPart(SessionMention, { session: LOOSE }, "Loose ends")]);
 		assert.deepEqual(page.errors, []);
 	});
 });

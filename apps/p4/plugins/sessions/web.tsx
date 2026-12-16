@@ -40,6 +40,7 @@ import { sessionsPlugin } from "./plugin.ts";
 import { SessionCommandsHold, SessionPlaceCommandsView, sessionCommands } from "./session-commands.tsx";
 import { SessionLocationView } from "./session-location.tsx";
 import { SessionMarkView } from "./session-mark.tsx";
+import { sessionMentionPage } from "./session-mention-web.ts";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), icon: ChatBubbleIcon });
@@ -80,6 +81,7 @@ export default defineFacet((_host, self) => {
 	sessionCommands(self);
 	defaultsCommands(self);
 	locationCommand(self);
+	sessionMentionPage(self);
 	pageHold(self, SessionCommandsHold);
 	pageHold(self, PlaceCommandsHold);
 	pageHold(self, MoveDialogHold);

@@ -42,7 +42,7 @@ import {
 	SentMention,
 	ToolsAllowlist,
 } from "@earendil-works/p4/v1/harness";
-import { MentionPart } from "@earendil-works/p4/v1/mentions";
+import { defineMentionType, MentionPart } from "@earendil-works/p4/v1/mentions";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
@@ -386,6 +386,18 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	}),
 	summary: SessionSummary,
 });
+
+/** What a session mention names: a session, by id. */
+export const SessionSubject = obj({ session: SessionId });
+
+/** What a session mention names (see `SessionSubject`). */
+export type SessionSubject = Static<typeof SessionSubject>;
+
+/**
+ * Sessions: the plugin's mention type (target §6, §18), so a message names another session ("as in @Fix login"); its
+ * agents read the session's name and path where they have a role there.
+ */
+export const SessionMention = defineMentionType(sessionsPlugin.id("session"), SessionSubject);
 
 /**
  * What a new session starts with where nothing else is chosen: its model, its location (`null`: This device's home),

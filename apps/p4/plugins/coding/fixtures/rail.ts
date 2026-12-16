@@ -19,8 +19,9 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { WorkspaceMention } from "@earendil-works/p4/v1/mentions";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { AgentKind, SessionDefaultsKind, SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import {
 	type Destination,
@@ -299,6 +300,11 @@ export const PINNED: CodingRailSection = {
 	section: Stub,
 };
 
+/** The mention types on the fixtures' page: workspaces, sessions and notes (no other thing kind is mentionable). */
+const MENTION_TYPES: ReadonlyMap<string, unknown> = new Map(
+	[WorkspaceMention.name, SessionMention.name, NotesKind.name].map((name) => [name, undefined]),
+);
+
 /** The coding plugin's session rows' look (stand-ins). */
 const BUILT_IN_ROWS: readonly CodingRailRow[] = [{ kind: KINDS.session, icon: Stub, line: Stub }];
 
@@ -523,6 +529,7 @@ function fixture(state: State): RailFixture {
 		// As composed: by order.
 		sections: [...(state.sections ?? BUILT_IN_SECTIONS)].sort((a, b) => a.order - b.order),
 		iconOf: () => Stub,
+		mentionTypes: MENTION_TYPES,
 		thingName: (_kind, name) => name,
 		switches: state.switches ?? { showThings: false },
 		// The state as named: nothing selected, the named levels open as the address opened them.

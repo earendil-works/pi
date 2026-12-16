@@ -16,8 +16,9 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { compareNames, Pi } from "@earendil-works/p4/v1";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { compareNames, Pi, sessionOf } from "@earendil-works/p4/v1";
+import { type MentionPart, mentionPart, thingMentionType, WorkspaceMention } from "@earendil-works/p4/v1/mentions";
+import { SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type Destination,
 	type GroupedRows,
@@ -176,6 +177,8 @@ export type RailInputs = {
 	readonly iconOf: (kind: KindName) => ComponentType;
 	/** The registered apps (`Apps`); `undefined` while the registry loads. */
 	readonly apps: RegisteredApps | undefined;
+	/** The mention types on the page by name (`MentionTypes`); `undefined` while the registry loads. */
+	readonly mentionTypes: ReadonlyMap<string, unknown> | undefined;
 	/** A thing's name as the reader sees it (a nameless thing: its kind's title). */
 	readonly thingName: (kind: KindName, name: string) => string;
 	/** An app's title in the reader's language (the menu's "Open in <App>"). */
@@ -220,6 +223,12 @@ export type RailModel = {
 	look(row: RailRow): RowLook;
 	/** The row's link's `href` (see the file's head). */
 	linkOf(row: RailRow): string;
+	/**
+	 * The mention a drag of the row carries, labelled by its name: a place's workspace mention, a session's session
+	 * mention, a thing's its kind's; `undefined` where that type is not on the page (a kind no plugin made mentionable)
+	 * or the row has no name. The same object for the same row.
+	 */
+	mentionOf(row: RailRow): MentionPart | undefined;
 	/** The other app a place row opens in, given its own facts (`source.useFacts`), if any. */
 	opensIn(row: RailRow, own: LevelFacts | undefined): OpensInApp | undefined;
 	/** The rows' menus: one object while what they are made of stays, so a memoized row may take it. */
@@ -410,6 +419,10 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		holdsOwn,
 		look: (row) => lookOf(row, inputs),
 		linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),
+		mentionOf: (row) => {
+			const part = row.name === "" ? undefined : partOf(row);
+			return part !== undefined && inputs.mentionTypes?.has(part.type) ? part : undefined;
+		},
 		opensIn: (row, own) => {
 			const app = holdsOwn(row) ? ownApp(own?.opensWith ?? null, inputs) : undefined;
 			return app === undefined ? undefined : appOf(app, inputs);
@@ -437,6 +450,27 @@ function targetOf(row: RailRow): Target {
 		? { kind: "workspace", workspace: row.workspace }
 		: { kind: "thing", workspace: row.workspace, thing: row.thing };
 }
+
+/** The mention naming `row` (see `RailModel.mentionOf`), kept per row so a memoized line takes it. */
+function partOf(row: RailRow): MentionPart {
+	const known = rowParts.get(row);
+	if (known !== undefined) return known;
+	const part =
+		row.kind === "thing"
+			? mentionPart(
+					thingMentionType({ name: row.thingKind }),
+					{ workspace: row.workspace, thing: row.thing },
+					row.name,
+				)
+			: row.workspaceKind === SessionWorkspace.name
+				? mentionPart(SessionMention, { session: sessionOf(row.workspace) }, row.name)
+				: mentionPart(WorkspaceMention, { workspace: row.workspace }, row.name);
+	rowParts.set(row, part);
+	return part;
+}
+
+/** Each row's mention, while its level keeps the row's object (see `partOf`). */
+const rowParts = new WeakMap<RailRow, MentionPart>();
 
 /**
  * A held level's rows (see `LevelModel`), kept per held level: a level answered again only for another level's change

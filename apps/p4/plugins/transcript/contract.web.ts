@@ -239,9 +239,9 @@ export type AttachDropProps = {
  * The conversation's view as a drop zone for files (Max's Composer spec, "Files dragged over the view"): while files
  * are dragged over it and its composer can attach (`ComposerHandle.attach`), a scrim over it with "Drop files to
  * attach" in a dashed outline; dropped, they go to the composer at its caret (dropped on the field, Elanor's own drop
- * takes them). Mentions dragged from this page's origin (`dragMentions`, a file's row in the Files pane) show "Drop to
- * mention" the same way and go in as chips at the caret, also dropped on the field. Dragged text shows nothing. It lays
- * its children out as a column filling its place (`data-attach-drop`).
+ * takes them). Mentions dragged from this page's origin (`dragMentions`, a file's row in the Files pane, a row of the
+ * coding rail) show "Drop to mention" the same way and go in as chips at the caret, also dropped on the field. Dragged
+ * text shows nothing. It lays its children out as a column filling its place (`data-attach-drop`).
  */
 export const AttachDrop = transcriptWeb.component<AttachDropProps>("attach-drop");
 

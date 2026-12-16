@@ -1,6 +1,6 @@
 // Workspaces on the session's worker (target §6, "Mentions"): a workspace's mention, read as the agents.
-// Never read as the sender. Readable while the agents have a role there; else unavailable, saying a person can give
-// them one. Nothing is held: each call opens what it reads for its own scope, released when it settles.
+// Never read as the sender. Readable while the agents have a role there; else unavailable, its id and why (a person
+// can give them one), no name. Nothing is held: each call opens what it reads for its own scope, released when it settles.
 
 import {
 	agentKind,
@@ -27,7 +27,7 @@ import { type Availability, type Expanded, mentionExpander } from "./contract.wo
 const READABLE: Availability = { kind: "readable" };
 const UNAVAILABLE: Availability = { kind: "unavailable" };
 
-/** A workspace the agents have no role in: why, and what would make it readable (no id, no name). */
+/** A workspace the agents have no role in: why, and what would make it readable (no name). */
 const NO_ROLE: Expanded = {
 	kind: "unavailable",
 	reason: "this session's agents have no role in this workspace; a person can give them one",
@@ -36,6 +36,7 @@ const NO_ROLE: Expanded = {
 /** Registers workspaces on the worker. */
 export function workspaceExpander(self: FacetSelf): void {
 	mentionExpander(self, WorkspaceMention, {
+		ids: ({ workspace }) => [["workspace", workspace]],
 		available: async ({ workspace }, _at, ctx) =>
 			(await pathTo(workspace, ctx)) === undefined ? UNAVAILABLE : READABLE,
 		expand: async ({ workspace }, at, _budget, ctx) => {
@@ -53,7 +54,6 @@ export function workspaceExpander(self: FacetSelf): void {
 			return {
 				kind: "expanded",
 				attributes: [
-					["workspace", workspace],
 					["kind", agentKind(place.kind)],
 					["name", place.name],
 					["path", path.map((row) => row.name).join(" › ")],

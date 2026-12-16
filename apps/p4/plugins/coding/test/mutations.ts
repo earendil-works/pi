@@ -562,6 +562,35 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 
 	{
+		rule: "a row drags its mention only where its type is on the page",
+		file: `${C}/rail-model.ts`,
+		find: "return part !== undefined && inputs.mentionTypes?.has(part.type) ? part : undefined;",
+		replace: "return part;",
+		tests: MODEL,
+	},
+	{
+		rule: "a session's row drags a session mention, not a workspace's",
+		file: `${C}/rail-model.ts`,
+		find: ": row.workspaceKind === SessionWorkspace.name\n\t\t\t\t? mentionPart(SessionMention",
+		replace: ": false\n\t\t\t\t? mentionPart(SessionMention",
+		tests: MODEL,
+	},
+	{
+		rule: "a row's mention is kept per row",
+		file: `${C}/rail-model.ts`,
+		find: "\tif (known !== undefined) return known;\n",
+		replace: "",
+		tests: MODEL,
+	},
+	{
+		rule: "a rail row's link drags its mention",
+		file: `${C}/rail-row-view.tsx`,
+		find: "dragMentions(event.dataTransfer, { from: row.workspace, mentions: [mention] }, address);",
+		replace: "",
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+	},
+
+	{
 		rule: "Open in Coding only where the row's tap leaves the coding app",
 		file: `${C}/rail-model.ts`,
 		find: "const shown = away === undefined ? undefined : appOf(CodingApp, inputs);",

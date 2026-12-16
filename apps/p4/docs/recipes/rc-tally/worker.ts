@@ -43,7 +43,7 @@ export default defineFacet((_host, self) => {
 	// A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
 	thingMention(self, TallyKind, {
 		expand: async (tally) => {
-			// Read, as it is now: without it the agents may not read the tally (no id, no content).
+			// Read, as it is now: without it the agents may not read the tally (its id, no content).
 			const read = withTicks(tally, "read");
 			if (read === undefined) return { kind: "unavailable" };
 			return {

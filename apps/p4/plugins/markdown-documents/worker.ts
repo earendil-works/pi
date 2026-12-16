@@ -59,7 +59,7 @@ const ENCODER = new TextEncoder();
  * lines); what is left is said in `cut`, with the tool that reads it whole.
  */
 async function documentText(document: Reference<typeof DocumentKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
-	// Read, as it is now: without it the agents may not read the document (no id, no content).
+	// Read, as it is now: without it the agents may not read the document (its ids, no content).
 	const read = withTicks(document, "read");
 	if (read === undefined) return { kind: "unavailable" } as const;
 	const { version, markdown } = await read.readVersion({}, ctx);

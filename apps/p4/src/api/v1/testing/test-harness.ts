@@ -58,6 +58,7 @@ import { ProviderDoc } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import harnessWorker from "../../../../plugins/harness/worker.ts";
 import { serveHolding } from "../../../../plugins/sessions/holding.ts";
+import { sessionMentionWorker } from "../../../../plugins/sessions/session-expansion.ts";
 import { serveSettings } from "../../../../plugins/sessions/settings.ts";
 import { AgentStore } from "../../../../plugins/sessions/store.ts";
 import { sessionTools } from "../../../../plugins/sessions/tools.ts";
@@ -424,16 +425,18 @@ async function agentModel(
 }
 
 /**
- * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), the session's
- * settings (the fixture's, or followed from the agent thing as the sessions plugin follows them), and the test model
- * provider's part giving the faux provider while its thing is held.
+ * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), its tools and
+ * mention type, the session's settings (the fixture's, or followed from the agent thing as the sessions plugin follows
+ * them), and the test model provider's part giving the faux provider while its thing is held.
  */
 function fixtureFacet(model: RecordingModel, settings: SessionSettings | "followed"): Facet<P4Principal> {
 	const providers = [model.provider];
 	return defineFacet<P4Principal>((host, self) => {
 		serveHolding(host);
-		// The sessions plugin's kinds' tools, as its worker facet gives them (the fixture stands in for that facet).
+		// The sessions plugin's kinds' tools and its mention type, as its worker facet gives them (the fixture stands in
+		// for that facet).
 		sessionTools(host);
+		sessionMentionWorker(self);
 		if (settings === "followed") serveSettings(host);
 		else self.contribute(SessionSettings, settings);
 		thingHarness(self, FauxModelProvider, (things) =>

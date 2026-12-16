@@ -292,7 +292,8 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   model's `state` (`RailState`), hooks each row reads on its own, so a click or a fold renders only the rows whose
   answer changed. The
   model turns their answers into everything a view needs: sections in order, a level's rows (`level(held)`), its
-  things (`things(...)`), looks, links (`linkOf`: the row's target by id, `useLinks().href`), the app a place opens in
+  things (`things(...)`), looks, links (`linkOf`: the row's target by id, `useLinks().href`), the mention a row's link drags
+  (`mentionOf`: the composed `MentionTypes` decide which, target §18, "Mentions on a drag"), the app a place opens in
   (`opensIn(row, facts)`), `newIn`, `settingsOf`, and the menus (`model.menus`: `levelsOf(row)` names what an open
   menu holds, `menu(row, levels)` its items, each call the granted tick's own, a move to a target a link item).
 - **Views:** `RailView`, `RailRowView`, component tokens; a plugin replaces one

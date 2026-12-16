@@ -3175,7 +3175,7 @@ import { TallyKind } from "./contract.ts";
   // A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
   thingMention(self, TallyKind, {
     expand: async (tally) => {
-      // Read, as it is now: without it the agents may not read the tally (no id, no content).
+      // Read, as it is now: without it the agents may not read the tally (its id, no content).
       const read = withTicks(tally, "read");
       if (read === undefined) return { kind: "unavailable" };
       return { kind: "expanded", content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }] };
@@ -3184,13 +3184,14 @@ import { TallyKind } from "./contract.ts";
 ```
 
 - The plugin wraps what you give in a `<mention n type kind thing label>` block after the said text, at send time: the
-  model reads a snapshot and the id to read it again with your tools. `kind` is in agent form (`acme__tally__tally`,
+  model reads a snapshot and the id to read it again with your tools; the plugin writes `kind` and `thing`, also on a
+  block the agents can't read. `kind` is in agent form (`acme__tally__tally`,
   `agentKind(TallyKind.name)`), as every listing the agents read names it.
 - `expand` gets the tally opened for this call as the agents (`getThing`, as your tools open it; released when the call
   settles), the budget, and the call scope `ctx` for what you read with it. Answer `{ kind: "unavailable" }` when the
   tick you read with is not on it: the model gets the label, `available="false"` and a `reason` (yours, `{ kind:
   "unavailable", reason }`: why, and what would let the agents read it, naming nothing they may not know; else the
-  plugin's own), no id. Don't throw for it: a thrown error is reported as a bug and the model reads
+  plugin's own), the tally's kind and id, no content. Don't throw for it: a thrown error is reported as a bug and the model reads
   "it could not be read".
 - Stay within `budget` (`expand`'s second argument: at most 50 KB, less when the input mentions several things, 2,000
   lines, one image) and say what you left out in `cut` ("312 more items; checklist__read gives them"); past it the
@@ -3198,11 +3199,13 @@ import { TallyKind } from "./contract.ts";
 - Nothing is held for a mentionable kind: the check and the expansion open the thing for their call, so a kind may be
   mentionable and nothing else. A thing the agents can't open with a tick is never expanded. Don't check the sender:
   the agents read as themselves.
-- A mention type that is no thing (a file, a person) is `defineMentionType` in your contract with `mentionType` on the
-  page and `mentionExpander` on the worker (target §6, "Mentions"; §18, "Mentions on the page"). The list renders its
-  source once per place the composer looks in (`SourceProps.scope`: the composer's own, `base`, then each a chip adds),
-  so key items by what they name; a type naming a place gives `scope`, so a chip of it widens where the others look
-  (§18, "Scopes: where a source looks").
+- A mention type that is no thing (a file, a person, a session) is `defineMentionType` in your contract with
+  `mentionType` on the page and `mentionExpander` on the worker (its `ids(subject)`: the ids your tools take, on every
+  block, read or not) (target §6, "Mentions"; §18, "Mentions on the page"; the sessions plugin's
+  `session-mention-web.ts` and `session-expansion.ts` are a small whole one). The list renders its source once per
+  place the composer looks in (`SourceProps.scope`: the composer's own, `base`, then each a chip adds), so key items by
+  what they name; a type naming a place gives `scope`, so a chip of it widens where the others look (§18, "Scopes:
+  where a source looks").
 
 To let a person drag one of your things into a conversation (a row of your list onto its view: its composer takes it
 as the thing's chip), put its mention on the drag as the row's drag starts, with its address as the text other
@@ -3222,16 +3225,22 @@ import { TallyKind } from "./contract.ts";
     onDragStart={(event) => {
       const target = { kind: "thing", workspace, thing: row.thing } as const;
       const mention = mentionPart(thingMentionType(TallyKind), { workspace, thing: row.thing }, row.name);
-      dragMentions(event.dataTransfer, [mention], new URL(links.href(target), location.href).href);
+      const address = new URL(links.href(target), location.href).href;
+      // `from`: the workspace the drag starts in (where a mention's bytes are read, `DraggedMentions`).
+      dragMentions(event.dataTransfer, { from: workspace, mentions: [mention] }, address);
+      event.dataTransfer.setData("text/uri-list", address);
     }}
   >
 ```
+
+The coding rail's rows drag the same way (`coding/rail-row-view.tsx`): a mentionable kind's thing needs nothing more
+than its `thingMention`.
 
 A drop target of your own takes mentions with `carriesMentions(data, [type.name])` while they are over it and
 `droppedMentions(data)` at the drop.
 
 Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, never held, its agents taken out,
-the hard rule), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`
+its ids kept), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`
 ("a mentioned tally"). See: target
 [§6](target-api.md#mentions).
 

@@ -77,7 +77,7 @@ const ENCODER = new TextEncoder();
  * what is left is said in `cut`, with the tool that reads it whole.
  */
 async function widgetText(widget: Reference<typeof WidgetKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
-	// Source, as it is now: without it the agents may not read the widget's HTML (no id, no content).
+	// Source, as it is now: without it the agents may not read the widget's HTML (its ids, no content).
 	const read = withTicks(widget, "source");
 	if (read === undefined) return { kind: "unavailable" } as const;
 	const { version, html } = await read.readVersion({}, ctx);

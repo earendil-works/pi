@@ -13,6 +13,8 @@ export const catalog = {
 		defaultsHidden:
 			"Hier deaktiviert: Neue Sitzungen beginnen hier mit den eingebauten Vorgaben (kein Modell ausgewählt, dein Benutzerordner, geteilt).",
 		sessionTitle: "Sitzung",
+		sessionsTitle: "Sitzungen",
+		sessionMention: "Sitzung",
 		fixedLine: "Teil dieser Sitzung: Kann nicht entfernt oder verschoben werden.",
 		tickRead: "Lesen",
 		tickSend: "Senden",

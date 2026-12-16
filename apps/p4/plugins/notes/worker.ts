@@ -43,7 +43,7 @@ export default defineFacet((_host, self) => {
  * `budget`; what is left is said in `cut`.
  */
 async function notebookText(notebook: Reference<typeof NotesKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
-	// Read, as it is now: without it the agents may not read the notebook (no id, no content).
+	// Read, as it is now: without it the agents may not read the notebook (its ids, no content).
 	const read = withTicks(notebook, "read");
 	if (read === undefined) return { kind: "unavailable" } as const;
 	const page = await read.page({}, ctx);

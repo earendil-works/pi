@@ -22,6 +22,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
 	createContext,
 	useCallback,
@@ -122,6 +123,7 @@ export function useRailModel(
 	const rows = useRegistry(CodingRailRows) ?? NO_ROWS;
 	const actions = useRegistry(CodingRailActions) ?? NO_ACTIONS;
 	const apps = useRegistry(Apps);
+	const mentionTypes = useRegistry(MentionTypes);
 	const iconOf = useKindIcon();
 	const names = useNames();
 	const appTitle = useMessageText();
@@ -157,6 +159,7 @@ export function useRailModel(
 				actions,
 				iconOf,
 				apps,
+				mentionTypes,
 				thingName: names.thing,
 				appTitle,
 				switches,
@@ -166,7 +169,23 @@ export function useRailModel(
 				act,
 				menus,
 			}),
-		[root, rootPath, sections, rows, actions, iconOf, apps, names, appTitle, switches, state, links, act, menus],
+		[
+			root,
+			rootPath,
+			sections,
+			rows,
+			actions,
+			iconOf,
+			apps,
+			mentionTypes,
+			names,
+			appTitle,
+			switches,
+			state,
+			links,
+			act,
+			menus,
+		],
 	);
 }
 
