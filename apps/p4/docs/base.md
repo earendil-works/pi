@@ -313,8 +313,9 @@ exclude refusals ([ERNDL-1838 Plugin manifest](https://linear.app/earendil/issue
 
 **Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless
 request, keys, labels, symlink names; `placeSource`: a folder source placed at its real path, the one its key,
-request and label are made of, for a request, a staging and each `pi.json` generation's entries alike, a folder that
-isn't there keeping its written path), versions (`versions.ts`, semver in the base, which facets can't import), and the
+request and label are made of, for a request, a staging and each `pi.json` generation's entries alike; a folder that
+can't be looked at, for any reason, keeps its written path and is refused by the staging with the reason, never
+failing the start, the file's follow or a request), versions (`versions.ts`, semver in the base, which facets can't import), and the
 inert preview (`staging.ts`, `stage`): a source's target resolved (npm's newest version within the want whose
 `@earendil-works/p4` peer range admits this p4; a git ref exactly, through `git ls-remote` with full ref names) and
 fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's `fetchPlugin` writes

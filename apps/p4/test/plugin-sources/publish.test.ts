@@ -638,3 +638,65 @@ describe("reports and marks", () => {
 		assert.equal(row?.state.kind, "deps_changed");
 	});
 });
+
+describe("a folder path that can't be looked at", () => {
+	/** A path through a regular file (ENOTDIR), a symlink loop (ELOOP) and a regular file. */
+	async function badPaths(): Promise<{ readonly notDir: string; readonly loop: string; readonly file: string }> {
+		const dir = await temp();
+		await writeFile(join(dir, "file"), "x");
+		await symlink(join(dir, "loop"), join(dir, "loop"));
+		return { notDir: join(dir, "file", "x"), loop: join(dir, "loop"), file: join(dir, "file") };
+	}
+
+	it("is answered a request at its written path, never thrown", async () => {
+		const { notDir, loop } = await badPaths();
+		const { sources } = await serve();
+		for (const path of [notDir, loop]) {
+			assert.deepEqual(sources.request(path, undefined), {
+				kind: "request",
+				source: `dir:${path}`,
+				label: path,
+				request: `dir:${path}`,
+			});
+		}
+	});
+
+	it("is refused by the staging with its reason, and so is a file", async () => {
+		const { notDir, file } = await badPaths();
+		const { sources } = await serve();
+		const refusal = async (path: string) => {
+			const result = await sources.stage(`dir:${path}`, undefined, context);
+			return result.kind === "refused" ? result.why : result.kind;
+		};
+		assert.match(await refusal(notDir), /can't be looked at \(ENOTDIR\)/);
+		assert.match(await refusal(file), /is no folder/);
+	});
+
+	it("as a pi.json entry leaves the file followed: a later entry is listed", async () => {
+		const { notDir } = await badPaths();
+		const good = await temp();
+		await write(good, plugin("ana.good"));
+		const { server, sources } = await serve();
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const file = join(server.dataDir, "pi.json");
+		await writeFile(file, JSON.stringify({ plugins: { sources: [notDir] } }));
+		await config.reconcile(context);
+		await writeFile(file, JSON.stringify({ plugins: { sources: [notDir, good] } }));
+		await config.reconcile(context);
+		const list = await listing(sources, (each) => each.sources.some((row) => row.source === `dir:${good}`));
+		assert.deepEqual(list.sources.map((row) => row.source).sort(), [`dir:${good}`, `dir:${notDir}`].sort());
+		assert.deepEqual(server.errors, []);
+	});
+
+	it("as a pi.json entry doesn't fail the start", async () => {
+		const { notDir } = await badPaths();
+		const { server } = await serve();
+		await writeFile(join(server.dataDir, "pi.json"), JSON.stringify({ plugins: { sources: [notDir] } }));
+		t = await server.restart(context);
+		const list = await listing(await sourcesOf(t));
+		assert.deepEqual(
+			list.sources.map((row) => [row.source, row.case]),
+			[[`dir:${notDir}`, "changed"]],
+		);
+	});
+});

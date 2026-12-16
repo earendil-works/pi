@@ -344,10 +344,17 @@ async function stageFolder(at: Staging, path: string): Promise<Staged> {
 	let real: string;
 	try {
 		real = await realpath(path);
-	} catch {
-		throw new Refusal("the folder isn't there");
+	} catch (error) {
+		const code = (error as NodeJS.ErrnoException).code;
+		throw new Refusal(code === "ENOENT" ? "the folder isn't there" : `the folder can't be looked at (${code})`);
 	}
-	const kind = await folderKind(real, at.context);
+	if (!(await stat(real)).isDirectory()) throw new Refusal("is no folder");
+	let kind: Awaited<ReturnType<typeof folderKind>>;
+	try {
+		kind = await folderKind(real, at.context);
+	} catch (error) {
+		throw new Refusal(`the folder can't be read (${(error as NodeJS.ErrnoException).code})`);
+	}
 	if (kind === "repositories")
 		throw new Refusal("holds several repositories: add each, or put them in your plugin folder");
 	if (kind === "none") throw new Refusal("holds no plugin (no package.json or facet file at its top or in src/)");
