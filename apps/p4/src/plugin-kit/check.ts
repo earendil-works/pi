@@ -38,8 +38,11 @@ export async function checkPluginRepository(
 	const names = new Map<string, string[]>();
 	const packages = new Map<string, Plugin[]>();
 	const manifests = new Map<Plugin, { readonly version: string }>();
+	const locations = new Map<Plugin, PluginLocation>();
 	for (const plugin of discovery.plugins) {
-		const manifest = await checkPlugin(plugin, version, findings, context);
+		const location = await locationOf(plugin);
+		locations.set(plugin, location);
+		const manifest = await checkPlugin(plugin, location, version, findings, context);
 		if (manifest !== undefined) {
 			manifests.set(plugin, manifest);
 			names.set(manifest.name, [...(names.get(manifest.name) ?? []), plugin.dir]);
@@ -54,7 +57,7 @@ export async function checkPluginRepository(
 				findings.error(join(dir, "plugin.json"), `${name} is named by ${dirs.length} plugins: one each`);
 	for (const [dir, plugins] of packages) {
 		const versions = plugins.map((plugin) => manifests.get(plugin)?.version);
-		await checkPackage(dir, plugins, versions.length === 1 ? versions[0] : undefined, version, findings);
+		await checkPackage(dir, plugins, locations, versions.length === 1 ? versions[0] : undefined, version, findings);
 	}
 	return findings.sorted();
 }
@@ -92,16 +95,16 @@ class Findings {
 }
 
 /**
- * One plugin's own files: its manifest (A's reader, not shipped), its maker's name, its name's dashes, its README and
+ * One plugin's own files at `location`: its manifest (A's reader, not shipped), its maker's name, its name's dashes, its README and
  * CHANGELOG. Answers the manifest's name and version when it reads.
  */
 async function checkPlugin(
 	plugin: Plugin,
+	location: PluginLocation,
 	version: string,
 	findings: Findings,
 	context: Context,
 ): Promise<{ readonly name: string; readonly version: string } | undefined> {
-	const location = await locationOf(plugin);
 	const manifestPath = join(plugin.dir, "plugin.json");
 	const text = await readPluginFile(location, { kind: "manifest" }, context);
 	if (text.kind !== "text") {
@@ -207,6 +210,7 @@ function packageName(specifier: string): string {
 async function checkPackage(
 	dir: string,
 	plugins: readonly Plugin[],
+	locations: ReadonlyMap<Plugin, PluginLocation>,
 	manifestVersion: string | undefined,
 	version: string,
 	findings: Findings,
@@ -241,7 +245,7 @@ async function checkPackage(
 			path,
 			`version ${JSON.stringify(pkg.version)} is not plugin.json's ${manifestVersion}: make them one`,
 		);
-	await checkExports(dir, pkg.exports, plugins, findings);
+	await checkExports(dir, pkg.exports, plugins, locations, findings);
 	await checkTsconfig(dir, findings);
 }
 
@@ -257,6 +261,7 @@ async function checkExports(
 	dir: string,
 	exports: unknown,
 	plugins: readonly Plugin[],
+	locations: ReadonlyMap<Plugin, PluginLocation>,
 	findings: Findings,
 ): Promise<void> {
 	const path = join(dir, "package.json");
@@ -268,12 +273,14 @@ async function checkExports(
 		if (/(^|\/)own(\.[a-z]+)?\.ts$/.test(file))
 			findings.error(path, `exports expose ${file}: own files are the plugin's alone, export its contracts only`);
 	for (const plugin of plugins) {
-		// The facet files' folder as Chord found it (`src/` unresolved): the package's files are listed as found too.
+		// The facet files' folder as Chord found it and its real path, the location's: the package's files are listed
+		// without following links, so a `src/` linking to another folder of the package lists them under that folder,
+		// and a package rooted at `src/` under the folder as found.
 		const facet = Object.values(plugin.facets)[0];
-		const facetDir = facet === undefined ? plugin.dir : dirname(facet);
+		const facetDirs = new Set([facet === undefined ? plugin.dir : dirname(facet), locations.get(plugin)!.makerDir]);
 		for (const file of files) {
 			const absolute = join(dir, file);
-			if (dirname(absolute) !== facetDir || !/^contract(\.[a-z]+)?\.ts$/.test(file.split("/").at(-1)!)) continue;
+			if (!facetDirs.has(dirname(absolute)) || !/^contract(\.[a-z]+)?\.ts$/.test(file.split("/").at(-1)!)) continue;
 			if (!exposed.files.has(file))
 				findings.warning(absolute, `not in package.json's exports: other plugins can't import it ("./${file}")`);
 		}

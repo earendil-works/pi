@@ -203,7 +203,7 @@ describe("p4 plugin check", () => {
 		);
 	});
 
-	it("reads a layout-B maker through a src/ that links inside the repository, never one linking out", async (t) => {
+	it("reads a layout-B maker and contract through a src/ that links inside the repository, never one linking out", async (t) => {
 		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-check-")));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const { "plugin.ts": maker, "server.ts": server, ...top } = plugin();
@@ -217,6 +217,12 @@ describe("p4 plugin check", () => {
 		await writeFile(join(dir, "source", "server.ts"), server!);
 		await symlink("source", join(dir, "src"), "dir");
 		assert.deepEqual(await checkPluginRepository(dir, VERSION, context), []);
+		// A contract beside the facets, unexported: found at the link's target, as beside a plain src/.
+		await writeFile(join(dir, "source", "contract.ts"), "export {};\n");
+		assert.deepEqual((await checkPluginRepository(dir, VERSION, context)).map(shown), [
+			"warning source/contract.ts: not in package.json's exports: other plugins can't import it (\"./source/contract.ts\")",
+		]);
+		await rm(join(dir, "source", "contract.ts"));
 
 		const outside = await realpath(await mkdtemp(join(tmpdir(), "p4-check-outside-")));
 		t.after(() => rm(outside, { recursive: true, force: true }));

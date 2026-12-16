@@ -224,12 +224,13 @@ function tokensOf(
 			if (char === "`" && source.includes("${")) return { kind: "declined", why: "a template with a substitution" };
 			tokens.push({ kind: "string", text: source });
 			at = end;
+		} else if (char === "/") {
+			// A slash that opens no comment starts a regular expression or divides: neither is a maker's, and a regular
+			// expression's text would read as code.
+			return { kind: "declined", why: "a regular expression or a division" };
 		} else {
 			WORD.lastIndex = at;
 			const word = WORD.exec(text);
-			// A slash that opens no comment starts a regular expression or divides: neither is a maker's, and a regular
-			// expression's text would read as code.
-			if (char === "/") return { kind: "declined", why: "a regular expression or a division" };
 			if (word === null) {
 				tokens.push({ kind: "mark", text: char });
 				at++;

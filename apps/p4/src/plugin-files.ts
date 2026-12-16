@@ -65,7 +65,7 @@ export async function pluginLocation(plugin: Plugin): Promise<PluginLocation> {
 	try {
 		makerDir = await realpath(found);
 	} catch (error) {
-		// Gone since discovery: its reads answer as the reader finds it then.
+		// Can't be resolved (gone since discovery, a loop, no access): its reads answer as the reader finds it then.
 		if (outOfDescriptors(error)) throw error;
 		makerDir = found;
 	}
