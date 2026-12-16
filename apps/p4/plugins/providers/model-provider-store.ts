@@ -7,9 +7,10 @@
 //
 // A login's own model catalog (OpenRouter's per key, a Radius login's from its gateway: `account-catalog.ts`) is a row of
 // its own table (`AccountCatalogs`), never read with the login's row: a request's auth reads the login's row, and a
-// catalog can be hundreds of models. It records the secret it was fetched with (`token`) and is saved only while the
-// login's row still selects that secret (`saveCatalog`); it counts only while it still does, so whatever selects a new
-// one (a sign-in again) leaves it behind without touching it, and a rotation, written at
+// catalog can be hundreds of models. It records the key source it was fetched with (`token`: the secret, or the
+// configuration revision an owner's key value or a file's key came with) and is saved only while the provider still
+// uses that source (`saveCatalog`); it counts only while it still does, so whatever selects a new one (a sign-in
+// again, a new key value) leaves it behind without touching it, and a rotation, written at
 // the same token, keeps it. Rows left behind go as the store opens and with their login. Only the login's account reads
 // them (`model-provider-account.ts`), through queries of their own.
 //
@@ -23,6 +24,7 @@
 
 import {
 	arr,
+	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	bool,
 	type Context,
@@ -86,6 +88,7 @@ import {
 	type StoredConfig,
 	StoredHeader,
 } from "./own.server.ts";
+import { REQUEST_BUDGET_MS } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 import { changedPromptCache } from "./prompt-cache.ts";
 import { catalogModelsOf } from "./provider-catalog.ts";
@@ -223,9 +226,6 @@ const Configs = providersPlugin.table("configs", {
 	key: ["provider"],
 	indexes: { by_values: ["hasValues", "provider"] },
 });
-
-/** How long one request may wait for its key and headers in all: its turn, the variables, each command. */
-const REQUEST_BUDGET_MS = 15_000;
 
 /** Each login's own model catalog (see the file's head): its model provider, the secret it was fetched with, the catalog. */
 const AccountCatalogs = providersPlugin.table("account-catalogs", {
@@ -618,7 +618,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				let variables: Reference<typeof ProviderVariables> | undefined;
 				// A back-reference (the variables follow this store): taken when a value reads one.
 				const variablesNow = async () => {
-					variables ??= await ctx.get(ProviderVariables, {});
+					variables ??= await awaitWithContext(ctx.get(ProviderVariables, {}), budget);
 					return variables;
 				};
 				/** One request's auth from key value `text` (a file's key, an owner's key value), or its problem. */
@@ -652,12 +652,13 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						}
 						auth =
 							row.providerType === COMPATIBLE_TYPE
-								? await storedKey(row, ctx)
+								? await storedKey(row, budget)
 								: await authorizeStored(
 										{ ...row, thing: provider },
 										await providerOf(row.providerType),
 										credentialRow(provider),
 										ctx,
+										signal,
 									);
 						break;
 				}

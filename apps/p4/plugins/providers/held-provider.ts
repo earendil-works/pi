@@ -40,7 +40,7 @@ import {
 import type { InterfaceHeld } from "@earendil-works/p4/v1/worker/harness";
 import type { BoundAt, RequestBinding, SentRequest } from "./cache-warming.ts";
 import type { ModelId, ModelProviderV5, ProviderId, RequestAuth } from "./contract.ts";
-import { accountTypeOf, NOT_OFFERED } from "./own.ts";
+import { accountTypeOf, NOT_OFFERED, REQUEST_BUDGET_MS } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 import { apisOf } from "./provider-config.ts";
 
@@ -92,9 +92,6 @@ type Run = (
 	options: StreamOptions | undefined,
 ) => AssistantMessageEventStream;
 
-/** How long a bound request may wait for its auth in all: the server's turn and key, a newer definition, the retry. */
-const BIND_BUDGET_MS = 15_000;
-
 /** Model provider `held`'s provider: see the file's head. */
 export function heldProvider(held: InterfaceHeld<typeof ModelProviderV5>, source: ProviderSource): Provider {
 	const { thing, kind, ref } = held;
@@ -111,7 +108,10 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV5>, source
 	 * definition (waited for while the held one is still the same), all within the request's budget.
 	 */
 	const bind = async (model: ModelId, signal: AbortSignal | undefined) => {
-		const budget = AbortSignal.any([AbortSignal.timeout(BIND_BUDGET_MS), ...(signal === undefined ? [] : [signal])]);
+		const budget = AbortSignal.any([
+			AbortSignal.timeout(REQUEST_BUDGET_MS),
+			...(signal === undefined ? [] : [signal]),
+		]);
 		const context = withAbortSignal(budget, BACKGROUND_CONTEXT);
 		const authorize = ref.authorize;
 		if (authorize === undefined) throw new PluginError(NOT_OFFERED, `providers: ${thing} is not given with Use`);

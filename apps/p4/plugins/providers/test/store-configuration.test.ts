@@ -32,6 +32,7 @@ import { eventually } from "../../../test/until.ts";
 import type { ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { ModelProviderStore, ProviderVariables } from "../own.server.ts";
+import { REQUEST_BUDGET_MS } from "../own.ts";
 import { VARIABLES_FOLLOWER } from "../provider-variables.ts";
 import { own } from "./own-ids.ts";
 import {
@@ -570,5 +571,42 @@ describe("a carried login's place", () => {
 			context,
 		);
 		assert.equal(place.kind, "none");
+	});
+});
+
+describe("a request's budget", () => {
+	// A reviewer's reproduction: a stored credential's resolution waited past the budget and kept the provider's turn.
+	it("ends the wait for a stored credential's auth at its end, freeing the turn", async (t) => {
+		const provider = await login();
+		const start = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const method = KINDS.key.provider.auth.apiKey!;
+		const original = method.resolve!;
+		t.mock.method(method, "resolve", async (args: Parameters<typeof original>[0]) => {
+			start.resolve();
+			await finish.promise;
+			return original(args);
+		});
+		const real = AbortSignal.timeout.bind(AbortSignal);
+		const end = new AbortController();
+		t.mock.method(AbortSignal, "timeout", (ms: number) => (ms === REQUEST_BUDGET_MS ? end.signal : real(ms)));
+		let settled = false;
+		const pending = keyOf(provider).catch(() => {
+			settled = true;
+		});
+		try {
+			await start.promise;
+			end.abort();
+			await eventually(
+				async () => settled,
+				(done) => done,
+			);
+			// The turn is free: the next request resolves while the first one's resolver is still paused.
+			t.mock.restoreAll();
+			assert.equal(await keyOf(provider), "sk-a");
+		} finally {
+			finish.resolve();
+			await pending;
+		}
 	});
 });

@@ -969,6 +969,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/restore-carry-over.test.ts`],
 		fails: "never on the default route",
 	},
+	{
+		rule: "ERNDL-1422: a request whose configuration moved, its model's definition the same, resolves once more",
+		file: `${P}/model-provider.ts`,
+		find: "if (!isStale(error)) throw error;",
+		replace: "throw error;",
+		tests: [`${P}/test/models-in-use.test.ts`],
+	},
+	{
+		rule: "ERNDL-1422: the wait for a stored credential's auth ends with the request's budget",
+		file: `${P}/stored-credential.ts`,
+		find: "result = await models.getAuth(pi.id, signal === undefined ? undefined : { signal });",
+		replace: "result = await models.getAuth(pi.id);",
+		tests: [`${P}/test/store-configuration.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -125,3 +125,9 @@ export function configurableKindOf(kind: KindName) {
 	const providerType = accountTypeOf(kind);
 	return providerType === undefined ? undefined : builtInKindOf(providerType);
 }
+
+/**
+ * One model request's budget for everything it waits on before it is sent: its turn, variables, commands, a stored
+ * credential's refresh, and the worker's one retry with a newer definition (decision 4).
+ */
+export const REQUEST_BUDGET_MS = 15_000;
