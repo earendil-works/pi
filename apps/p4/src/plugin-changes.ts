@@ -28,6 +28,7 @@ import type {
 	PluginPath,
 	PluginRow,
 	PluginSourceKey,
+	PluginSwitch,
 	RequiredWhy,
 	SourceOutcomeEntry,
 	SwitchRefusal,
@@ -178,15 +179,30 @@ export class PluginChanges {
 		await loaded.write(switched, this.#own);
 		loaded.selection.switched(switched);
 		const wanted = selectionOf(listed, { ...loaded.selection.inputs, required: inputs.required });
+		this.#oweNamed(
+			switched.map(({ plugin }) => plugin),
+			wanted,
+			loaded,
+		);
+		return this.#settle({ switched, sources: [] }, "switch", loaded);
+	}
+
+	/**
+	 * Owes each of `named` its wanted state (`wanted`) when it differs from what runs, or when a debt of it is still
+	 * outstanding: that one takes the latest direction and stays owed until a rollout converges, since a rollout that
+	 * failed may have shipped what the record of what runs doesn't show (Chord's set, which the next worker starts
+	 * with).
+	 */
+	#oweNamed(named: readonly PluginName[], wanted: ReadonlyMap<PluginName, PluginSwitch>, loaded: Loaded): void {
+		const rows = loaded.rows();
 		const owed = { ...this.owed.value.plugins };
-		for (const { plugin } of switched) {
+		for (const plugin of named) {
 			const on = selected(wanted.get(plugin) ?? null);
 			const row = rows.byName(plugin);
-			if (row !== undefined && runs(row, loaded.applied.value, on) !== on) owed[plugin] = on ? "on" : "off";
-			else delete owed[plugin];
+			if (owed[plugin] !== undefined || (row !== undefined && runs(row, loaded.applied.value, on) !== on))
+				owed[plugin] = on ? "on" : "off";
 		}
 		this.owed.set({ ...this.owed.value, plugins: owed });
-		return this.#settle({ switched, sources: [] }, "switch", loaded);
 	}
 
 	/**
@@ -321,21 +337,27 @@ function identityWords(name: string, why: "ambiguous" | "moved" | "shadowed"): s
 
 /**
  * Whether `row`'s plugin runs, as `applied` records it: off (`on` false) asks whether some kind still runs its folder;
- * on asks whether every kind of its facets with a baseline runs it (a kind no host runs yet starts with it).
+ * on asks whether every kind of its facets runs it. A kind with no set yet runs nothing: nothing says its facet builds.
  */
 function runs(row: PluginRow, applied: AppliedIdentity, on: boolean): boolean {
-	const at = (kind: string) =>
+	if (!on) return Object.keys(applied.kinds).some((kind) => runsAt(row, applied, kind));
+	return row.facets.every((kind) => runsAt(row, applied, kind));
+}
+
+/** Whether `applied` records `kind` running `row`'s folder. */
+function runsAt(row: PluginRow, applied: AppliedIdentity, kind: string): boolean {
+	return (
 		applied.kinds[kind]?.some(
 			({ plugin, root, dir }) => plugin === row.plugin && root === row.root && dir === row.dir,
-		);
-	if (!on) return Object.keys(applied.kinds).some((kind) => at(kind) === true);
-	return row.facets.every((kind) => applied.kinds[kind] === undefined || at(kind) === true);
+		) === true
+	);
 }
 
 /**
  * Why the switch of `name` (`row` its chosen row now, if any) owed `owed` isn't delivered after `rollout`, or
- * `undefined` when it is: off, no kind runs its folder; on, it runs where its facets' kinds run and none of them failed
- * to build.
+ * `undefined` when it is. Off: no kind runs its folder, and a removal the rollout shipped reached every host of each
+ * kind of its facets. On: for each kind of its facets, the facet the rollout built is a script that reached every host
+ * of the kind (by the rollout's evidence, also for a kind's first set), or, not built by it, the kind runs its folder.
  */
 function notSwitched(
 	{ record, evidence }: AppliedRollout,
@@ -347,16 +369,22 @@ function notSwitched(
 	if (record.stopped !== null) return `the rollout stopped at its ${record.stopped.step} step`;
 	if (owed === "off") {
 		const kind = Object.entries(applied.kinds).find(([, folders]) => folders.some((folder) => folder.name === name));
-		return kind === undefined ? undefined : `${name} is not removed from every ${kind[0]} host yet`;
+		if (kind !== undefined) return `${name} is not removed from every ${kind[0]} host yet`;
+		if (row === undefined || evidence === undefined || !evidence.built.removed.includes(row.plugin)) return undefined;
+		const covered = new Set([...evidence.kinds.values()].flat());
+		const left = row.facets.find(
+			(each) => covered.has(each) && evidence.delivery.removed.get(each)?.includes(row.plugin) !== true,
+		);
+		return left === undefined ? undefined : `${name} is not removed from every ${left} host yet`;
 	}
 	if (row === undefined) return `${name} is not listed`;
-	const failed = evidence?.built.facets.find(
-		(facet) => facet.plugin === row.plugin && facet.kind === "failed" && row.facets.includes(facet.facet),
-	);
-	if (failed !== undefined) return `${name}'s ${failed.facet} facet failed to build`;
-	if (!runs(row, applied, true)) {
-		const kind = row.facets.find((each) => applied.kinds[each] !== undefined);
-		return `${name} is not running on every ${kind ?? "host"} host yet`;
+	for (const kind of row.facets) {
+		const built = evidence?.built.facets.find((facet) => facet.plugin === row.plugin && facet.facet === kind);
+		if (evidence === undefined || built === undefined) {
+			if (!runsAt(row, applied, kind)) return `${name} is not running on every ${kind} host yet`;
+		} else if (built.kind === "failed") return `${name}'s ${kind} facet failed to build`;
+		else if (!evidence.delivery.delivered(row.plugin, kind))
+			return notReached(record, evidence.kinds, row.plugin, kind);
 	}
 	return undefined;
 }

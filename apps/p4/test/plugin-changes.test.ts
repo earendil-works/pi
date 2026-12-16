@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { describe, it, type TestContext } from "node:test";
 import { type Context, withCancel } from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, BuiltFacet, Plugin, RolloutHost } from "@earendil-works/chord/plugins";
 import {
@@ -793,7 +793,79 @@ export default defineFacet((host) => {
 		);
 		assert.equal(runtime.plugins.rows().scopeOf(ids.plugin(X)).kind, "refused");
 	});
+
+	it("owes an enable whose kind has no set yet: its facet fails to build, nothing ran it", async (t) => {
+		const { runtime, change } = await switchFixture(t, "worker.ts", BROKEN, "off");
+		assert.equal(runtime.plugins.rows().applied().kinds.worker, undefined, "no worker set yet");
+		const answer = await change(true);
+		assert.equal(answer.kind, "owed", `no build of it ran anywhere: ${JSON.stringify(answer)}`);
+	});
+
+	it("a switch reversing a failed enable takes the plugin out of the next worker's set too", async (t) => {
+		const { runtime, change } = await switchFixture(t, "worker.ts", GOOD, "off");
+		const inNext = async () => (await runtime.workerScripts(context)).some(({ plugin }) => plugin.name === "one");
+		failWorkersOnce(t, (await runtime.runner(context))!);
+		assert.equal((await change(true)).kind, "owed");
+		const off = await change(false);
+		assert.equal(off.kind, "delivered", JSON.stringify(off));
+		assert.equal(await inNext(), false, "the reversed enable leaves nothing in the next worker's set");
+	});
+
+	it("a switch reversing a failed removal puts the plugin back in the next worker's set", async (t) => {
+		const { runtime, change } = await switchFixture(t, "worker.ts", GOOD);
+		const inNext = async () => (await runtime.workerScripts(context)).some(({ plugin }) => plugin.name === "one");
+		assert.equal(await inNext(), true);
+		failWorkersOnce(t, (await runtime.runner(context))!);
+		assert.equal((await change(false)).kind, "owed");
+		const on = await change(true);
+		assert.equal(on.kind, "delivered", JSON.stringify(on));
+		assert.equal(await inNext(), true, "the reversed removal puts it back in the next worker's set");
+	});
+
+	it("the same switch again after a failed rollout retries it and delivers", async (t) => {
+		const { runtime, change } = await switchFixture(t, "worker.ts", GOOD, "off");
+		await runtime.workerScripts(context);
+		failWorkersOnce(t, (await runtime.runner(context))!);
+		assert.equal((await change(true)).kind, "owed");
+		const again = await change(true);
+		assert.equal(again.kind, "delivered", JSON.stringify(again));
+		assert.notEqual(again.kind === "delivered" ? again.record : null, null, "rolled out again");
+	});
+
+	for (const kind of ["workers", "web"] as const)
+		it(`an enable making the ${kind}' first set pays nothing when that step failed`, async (t) => {
+			let server = await testServer(
+				{ plugins: [], leaveOut: onlyBuiltIns("control", "runner"), bases: "installed" },
+				context,
+			);
+			t.after(() => server.close(context));
+			await putPlugin(server.userRoot, "one", X, kind === "workers" ? "worker.ts" : "web.ts", GOOD, "off");
+			await writeFile(join(server.userRoot, "one", "server.ts"), GOOD);
+			server = await server.restart(context);
+			const runtime = (await server.host.registry(ServerRuntime, context)).value;
+			if (kind === "workers") failWorkersOnce(t, (await runtime.runner(context))!);
+			// The page step refuses to publish while a file of the page's base changed.
+			else t.mock.method(INSTALLED_BASES, "pageRead", () => ["base.ts"], { times: 1 });
+			const answer = await runtime.plugins.change({ kind: "switch", request: { plugins: [X], on: true } }, context);
+			assert.equal(answer.kind, "owed", `a first set's failed step pays nothing: ${JSON.stringify(answer)}`);
+		});
 });
+
+/** A facet that does not build. */
+const BROKEN = "const = ;";
+
+/** Makes `runner`'s next rollout fail on a worker (`w1`), once. */
+function failWorkersOnce(
+	t: TestContext,
+	runner: { reload(context: Context): Promise<{ hosts: readonly RolloutHost[] }> },
+) {
+	t.mock.method(
+		runner,
+		"reload",
+		async () => ({ hosts: [{ kind: "failed", host: "w1", error: new Error("lost worker") }] }),
+		{ times: 1 },
+	);
+}
 
 /** A facet that builds and does nothing. */
 const GOOD = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
@@ -816,7 +888,7 @@ async function putPlugin(root: string, dir: string, name: string, file: string, 
  * A server with the control and runner plugins and `acme.x` in the user root's folder `one` (its facet `file`, on or off
  * by default), started with it; its runtime and the switch of `acme.x`.
  */
-async function switchFixture(t: { after(fn: () => Promise<void>): void }, file: string, body: string, initial = "on") {
+async function switchFixture(t: TestContext, file: string, body: string, initial = "on") {
 	let server = await testServer(
 		{ plugins: [], leaveOut: onlyBuiltIns("control", "runner"), bases: "installed" },
 		context,
