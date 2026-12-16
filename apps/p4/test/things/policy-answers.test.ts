@@ -1,12 +1,12 @@
-// Device policy in the things store, read from a device policy folder of the test's own (`thingsHost`'s `admin`,
-// target §4 "Device policy: a kind an admin may restrict"): a thing of a kind the policy lets nobody make gives no
-// answer, to server code neither, and answers again once the file relaxes; a kind the policy refuses to make is
-// refused to a caller with the policy's reason, and named in `ThingKindsView.policies`; a change of what a thing runs is
-// judged against `allow` at once; the report says what applied. What a thing's answer gives elsewhere (a Viewer's Share
-// list of it, an open invite preview) follows its judgement: withdrawn while it is blocked, back once it is let in. A
-// make refusal changing asks again only each workspace's own offer and the role places asking for that kind. A registration change (a kind uninstalled, or reloaded
-// to take restrictions) is judged at once, also while another kind's seeding holds the kinds' seeding open. The
-// judgements' memo lets a superseded snapshot go while the rows it judged live.
+// Device policy in the things store, read from a device policy folder of the test's own (`thingsHost`'s `admin`, target
+// §4 "Device policy: a kind an admin may restrict"): a thing of a kind the policy lets nobody make gives no answer, to
+// server code neither, and answers again once the file relaxes; a kind the policy refuses to make is refused to a
+// caller with the policy's reason, and named in `ThingKindsView.policies`; a change of what a thing runs is judged
+// against `allow` at once; the report says what applied. What a thing's answer gives elsewhere (a Viewer's Share list
+// of it, an open invite preview) follows its judgement: withdrawn while it is blocked, back once it is let in. A make
+// refusal changing asks again only each workspace's own offer and the role places asking for that kind. A registration
+// change (a kind uninstalled, or reloaded to take restrictions) is judged at once, also while another kind's seeding
+// holds the kinds' seeding open. The judgements' memo lets a superseded snapshot go while the rows it judged live.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";

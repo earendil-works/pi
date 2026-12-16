@@ -8267,9 +8267,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "policy: a registration change is installed while another kind's seed is made",
 		file: "src/things/store.ts",
-		find: "\t\tself.on(kinds, (_kinds, ctx) => {\n\t\t\tconst summariesChanged = notifySummaries(ctx);\n\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tapplyPolicy(policy.resolveAgain());\n\t\t\tif (live !== undefined) seedAsked.set(seedAsked.value + 1);\n",
+		find: "\t\tself.on(kinds, (_kinds, ctx) => {\n\t\t\tconst summariesChanged = notifySummaries(ctx);\n\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tif (live !== undefined) seedAsked.set(seedAsked.value + 1);\n",
 		replace:
-			"\t\tself.on(kinds, async (_kinds, ctx) => {\n\t\t\tconst summariesChanged = notifySummaries(ctx);\n\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tapplyPolicy(policy.resolveAgain());\n\t\t\tif (live !== undefined) await seeding.all(live);\n",
+			"\t\tself.on(kinds, async (_kinds, ctx) => {\n\t\t\tconst summariesChanged = notifySummaries(ctx);\n\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tif (live !== undefined) await seeding.all(live);\n",
 		tests: ["test/things/policy-answers.test.ts"],
 		fails: "unregistered while another kind seeds",
 	},

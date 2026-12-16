@@ -431,8 +431,6 @@ export class World {
 	readonly #previews = new Set<AskedSource>();
 	/** The Share lists of a thing (`ShareList` with a `thing`), by it: asked again whole when it is judged again. */
 	readonly #thingShares = new Map<ThingId, Set<AskedSource>>();
-	/** Each such list's thing, to unfile it. */
-	readonly #shareThing = new Map<AskedSource, ThingId>();
 	/** The pulses of the values read from the store (`MovePreview`'s report, `HasWorkspaceOfKind`; `pulses.ts`). */
 	readonly #pulses: Pulses;
 	/** When each invite links list's earliest link expires: it is asked again then. */
@@ -684,8 +682,10 @@ export class World {
 	 */
 	#policyRecataloged(): void {
 		const before = this.#catalog;
+		// No catalog read since the last registration change: nothing to ask.
+		if (before === undefined) return;
 		const next = this.#makeCatalog();
-		const changed = before === undefined ? undefined : policyChangesOf(before, next);
+		const changed = policyChangesOf(before, next);
 		if (changed === undefined) {
 			this.catalogChanged([]);
 			return;
@@ -1122,7 +1122,6 @@ export class World {
 		this.#linkPeople.clear();
 		this.#previews.clear();
 		this.#thingShares.clear();
-		this.#shareThing.clear();
 		this.#everywhere.clear();
 		this.#linkExpiries.close();
 		this.#listsAt.clear();
@@ -1591,15 +1590,17 @@ export class World {
 		if (source.list === "linkPeople") this.#linkPeople.set(list, source.invite);
 		if (source.list === "invitePreview" || source.list === "inviteAgents" || source.list === "privateLeaving")
 			this.#previews.add(list);
-		if (source.list === "share" && source.thing !== "") {
-			addTo(this.#thingShares, source.thing, list);
-			this.#shareThing.set(list, source.thing);
-		}
+		const shared = source.list === "share" && source.thing !== "" ? source.thing : undefined;
+		if (shared !== undefined) addTo(this.#thingShares, shared, list);
 		if (piWide) this.#everywhere.add(list);
 		const rows = list.start();
 		this.#show(list);
 		this.#expiresNext(list);
-		return { value: rows, detach: () => this.#detachList(list) };
+		const detach = () => {
+			if (shared !== undefined) removeFrom(this.#thingShares, shared, list);
+			this.#detachList(list);
+		};
+		return { value: rows, detach };
 	}
 
 	/**
@@ -2090,11 +2091,6 @@ export class World {
 			this.#linkExpiries.dropOwner(list);
 		if (list instanceof RowsSource) this.#everywhere.delete(list);
 		this.#previews.delete(list);
-		const shared = this.#shareThing.get(list);
-		if (shared !== undefined) {
-			removeFrom(this.#thingShares, shared, list);
-			this.#shareThing.delete(list);
-		}
 		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
 		this.#shown.delete(list);
 		this.#agentsShown.delete(list);
@@ -2681,7 +2677,8 @@ function judgesOtherwise(before: ThingLine, after: ThingLine): boolean {
 	if (before.runsState !== after.runsState || before.runsMark !== after.runsMark) return true;
 	if (before.keptBy !== after.keptBy || before.keptFile !== after.keptFile) return true;
 	// The column holds only what `RunsFacts` writes: a placed value, or none.
-	const [a, b] = [before.runs as ThingRuns | undefined, after.runs as ThingRuns | undefined];
+	const a = before.runs as ThingRuns | undefined;
+	const b = after.runs as ThingRuns | undefined;
 	return a === undefined || b === undefined ? a !== b : !sameRuns(a, b);
 }
 

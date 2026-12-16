@@ -704,8 +704,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			await self.tx((tx) => movePendingSecrets(t.records, pendingSecretsV1, tx), ctx);
 			await seeding.all(ctx);
 		});
-		// The kinds and the interfaces' owners now, installed as the World's snapshot; answers whether they changed
-		// (the World then asked every view and resolved its views again).
+		// The kinds and the interfaces' owners now, installed as the World's snapshot and the policy's together, on every
+		// path that sees them (no `ThingBlocks` watcher keeps a judgement of the registration before); answers whether
+		// they changed (the World then asked every view and resolved its views again).
 		const installKinds = (): boolean => {
 			const snapshot = kinds.value;
 			const owners = interfaces.value;
@@ -715,6 +716,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			installedOwners = owners;
 			lookup = undefined;
 			world?.kindsChanged();
+			applyPolicy(policy.resolveAgain());
 			return true;
 		};
 		// The kinds' seeded things made (a kind loaded may bring one), then what things run settled: once per ask, folded;
@@ -732,7 +734,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		self.on(kinds, (_kinds, ctx) => {
 			const summariesChanged = notifySummaries(ctx);
 			if (!installKinds()) world?.views.redeclaredFor(summariesChanged);
-			applyPolicy(policy.resolveAgain());
 			if (live !== undefined) seedAsked.set(seedAsked.value + 1);
 		});
 		// A kind's hooks changed (what its things run): the declarations resolved again.
