@@ -46,6 +46,9 @@ export type PublisherParts = {
 
 type Stable = Extract<Observation, { kind: "stable" }>;
 
+/** One wait for a settled observation. */
+type Waiter = { readonly resolve: () => void; readonly reject: (error: unknown) => void };
+
 /** One declaration's observations, settle and states. */
 export class Publisher {
 	readonly file: ErasedConfigFile;
@@ -69,10 +72,11 @@ export class Publisher {
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#closed = false;
 	/** Waiters for the end of an observation asked for after they came: published, unchanged or explicit. */
-	#waiters: (() => void)[] = [];
+	#waiters = new Set<Waiter>();
 	/** Waiters for any change (a publication, a report): `check`'s. */
 	readonly #changes = new Set<() => void>();
-	readonly #first = Promise.withResolvers<void>();
+	/** The first state's waiters; made again when an observation failed before it. */
+	#first = Promise.withResolvers<void>();
 	readonly #reports = new Map<string, ConfigReport>();
 	/** Keys the base dropped from the Pi layer at the current generation (`pi.json`'s reporter). */
 	#dropped: readonly { readonly at: string; readonly text: string }[] = [];
@@ -99,11 +103,20 @@ export class Publisher {
 		return this.#dropped;
 	}
 
-	/** Resolves with the first state (observing if nothing did); rejects once closed before it. */
+	/** Resolves with the first state (observing if nothing did); rejects once closed before it, or its observation failed. */
 	async first(): Promise<AnyState> {
-		if (this.#followed === undefined) this.request();
+		if (this.#followed !== undefined) return this.#followed.value;
+		this.request();
 		await this.#first.promise;
 		return this.#followed!.value;
+	}
+
+	/**
+	 * Whether nothing is under way: no observation running or asked for, no settle armed (a result waiting for its
+	 * confirmation, or an unstable one observed again). Then the state is what the file shows now, as far as asked.
+	 */
+	get quiet(): boolean {
+		return !this.#observing && !this.#again && this.#timer === undefined;
 	}
 
 	/** Follows the states: the one now (after the first observation) and every later one. */
@@ -143,17 +156,21 @@ export class Publisher {
 
 	/** Asks for an observation and resolves once one asked after now ended settled (rejects at the context's end or the close). */
 	settled(context: Context): Promise<void> {
+		const signal = context.abortSignal;
+		if (signal?.aborted === true) return Promise.reject(signal.reason);
 		const done = Promise.withResolvers<void>();
-		this.#waiters.push(done.resolve);
+		const waiter: Waiter = { resolve: done.resolve, reject: done.reject };
+		this.#waiters.add(waiter);
 		if (this.#observing) this.#again = true;
 		else this.request();
-		const signal = context.abortSignal;
 		if (signal === undefined) return done.promise;
-		if (signal.aborted) return Promise.reject(signal.reason);
-		const abort = Promise.withResolvers<never>();
-		const onAbort = () => abort.reject(signal.reason);
+		// An abandoned wait leaves no waiter behind.
+		const onAbort = () => {
+			this.#waiters.delete(waiter);
+			done.reject(signal.reason);
+		};
 		signal.addEventListener("abort", onAbort, { once: true });
-		return Promise.race([done.promise, abort.promise]).finally(() => signal.removeEventListener("abort", onAbort));
+		return done.promise.finally(() => signal.removeEventListener("abort", onAbort));
 	}
 
 	/** Calls `listener` at every publication and report until the returned function is called. */
@@ -170,9 +187,7 @@ export class Publisher {
 		this.#timer = undefined;
 		this.#followed?.end(end);
 		this.#first.reject(new Error(`config: ${this.file.name} is no longer read here`));
-		for (const waiter of this.#waiters) waiter();
-		this.#waiters = [];
-		this.#changed();
+		this.#settle();
 	}
 
 	/** Observes until nothing more is asked, as the file's rules say (see the file's head). */
@@ -181,6 +196,12 @@ export class Publisher {
 		let result: Awaited<ReturnType<PublisherParts["observe"]>>;
 		try {
 			result = await this.#parts.observe(this.file);
+		} catch (error) {
+			this.#observing = false;
+			// A close cancels the observation under way: nothing to say. Another failure (a bug, the watcher gone) goes
+			// to whoever waits for this observation, never out of this detached run.
+			if (!this.#closed) this.#failed(error);
+			return;
 		} finally {
 			this.#observing = false;
 		}
@@ -348,11 +369,26 @@ export class Publisher {
 		return { kind: "read", value, sources: reads };
 	}
 
-	/** Resolves the waiters of a settled observation. */
+	/** Resolves the waiters of a settled observation, and tells the listeners (`check`'s) it ended. */
 	#settle(): void {
 		const waiters = this.#waiters;
-		this.#waiters = [];
-		for (const waiter of waiters) waiter();
+		this.#waiters = new Set();
+		for (const { resolve } of waiters) resolve();
+		this.#changed();
+	}
+
+	/** An observation failed: its waiters (and the first state's, before it) get the failure; the next request tries again. */
+	#failed(error: unknown): void {
+		this.#again = false;
+		const waiters = this.#waiters;
+		this.#waiters = new Set();
+		for (const { reject } of waiters) reject(error);
+		if (this.#followed === undefined) {
+			this.#first.reject(error);
+			this.#first = Promise.withResolvers<void>();
+			this.#first.promise.catch(() => {});
+		}
+		this.#changed();
 	}
 
 	#changed(): void {

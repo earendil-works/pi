@@ -230,6 +230,8 @@ export class ConfigReader implements ServerConfig {
 	/** The port the server listens on, once it does (`pi.config`'s report of `/port`). */
 	#running: number | undefined;
 	#closed = false;
+	/** Called when the declarations change (a winner came, changed or went): `check`'s waits. */
+	readonly #declarationsChanged = new Set<() => void>();
 
 	constructor(places: ConfigPlaces, io: ConfigIo, env: NodeJS.ProcessEnv) {
 		this.#places = places;
@@ -327,6 +329,7 @@ export class ConfigReader implements ServerConfig {
 	/** Reads `token`'s file too, held by the base (an offline check's files that no plugin declares there). */
 	readAlso(token: ConfigFileToken): void {
 		this.#winners.set(token.name, { plugin: "base", token, publisher: this.#publisher(token) });
+		this.#declared();
 	}
 
 	/** Follows `ConfigFiles`: the declarations now, and each composition after (in a microtask: an observer only records). */
@@ -350,16 +353,84 @@ export class ConfigReader implements ServerConfig {
 		await Promise.all([...this.#winners.values()].map(({ publisher }) => publisher.settled(context)));
 	}
 
+	/**
+	 * Reads every file again and waits, within one deadline (`CHECK_MS`), until the declarations stand still, each file
+	 * is quiet (no observation or settle under way) and every reporter reported its current generation; a file that came
+	 * or changed meanwhile is joined. What it answers is judged and projected in one synchronous step, so the files are
+	 * those the verdict is about.
+	 */
 	async check(context: Context): Promise<ConfigCheck> {
 		const deadline = withAbortSignal(AbortSignal.timeout(CHECK_MS), context);
-		const outcomes = await Promise.all([...this.#winners.values()].map((winner) => checked(winner, deadline)));
-		return { files: await this.reports(context), checked: outcomes.every(Boolean) };
+		const joined = new Set<Publisher>();
+		try {
+			for (;;) {
+				const winners = [...this.#winners.values()];
+				// Each file observed again once, whatever the watcher said (a declaration that came meanwhile too).
+				const fresh = winners.filter(({ publisher }) => !joined.has(publisher));
+				for (const { publisher } of fresh) joined.add(publisher);
+				await Promise.all(fresh.map(({ publisher }) => publisher.settled(deadline)));
+				if (!this.#stillDeclared(winners)) continue;
+				if (this.#checkedNow(winners)) return { files: this.#reportsNow(), checked: true };
+				await this.#nextChange(winners, deadline);
+			}
+		} catch {
+			// The deadline, or an observation that failed: what is there is answered, the silent reporters pending.
+			return { files: this.#reportsNow(), checked: false };
+		}
 	}
 
 	async reports(_context: Context): Promise<readonly ConfigFileReport[]> {
-		return [...this.#winners.values()].flatMap((winner) => {
+		return this.#reportsNow();
+	}
+
+	/** Every declared file's report now; one not read yet with its reporters pending. */
+	#reportsNow(): ConfigFileReport[] {
+		return [...this.#winners.values()].map((winner) => {
 			const state = winner.publisher.state;
-			return state === undefined ? [] : [fileReport(winner, state)];
+			return state === undefined ? unreadReport(winner) : fileReport(winner, state);
+		});
+	}
+
+	/**
+	 * Whether `winners` are still the declarations, each quiet with a state and a report of each of its reporters for
+	 * that state's generation (a publisher keeps only the current generation's reports).
+	 */
+	#checkedNow(winners: readonly Winner[]): boolean {
+		if (!this.#stillDeclared(winners)) return false;
+		return winners.every(({ publisher, token }) => {
+			if (!publisher.quiet || publisher.state === undefined) return false;
+			return token[CONFIG_FILE].reporters.every(({ id }) => publisher.reports.has(id));
+		});
+	}
+
+	/** Whether `winners` are the declarations now, each as it was. */
+	#stillDeclared(winners: readonly Winner[]): boolean {
+		if (winners.length !== this.#winners.size) return false;
+		return winners.every((winner) => this.#winners.get(winner.token.name) === winner);
+	}
+
+	/** Resolves at the next change of `winners`' publishers (an observation ended, a publication, a report) or of the declarations. */
+	#nextChange(winners: readonly Winner[], context: Context): Promise<void> {
+		const signal = context.abortSignal;
+		if (signal?.aborted === true) return Promise.reject(signal.reason);
+		return new Promise<void>((resolve, reject) => {
+			const stops: (() => void)[] = [];
+			const finish = () => {
+				for (const stop of stops) stop();
+				signal?.removeEventListener("abort", abort);
+			};
+			const changed = () => {
+				finish();
+				resolve();
+			};
+			const abort = () => {
+				finish();
+				reject(signal?.reason);
+			};
+			for (const { publisher } of winners) stops.push(publisher.onChange(changed));
+			this.#declarationsChanged.add(changed);
+			stops.push(() => void this.#declarationsChanged.delete(changed));
+			signal?.addEventListener("abort", abort, { once: true });
 		});
 	}
 
@@ -379,7 +450,9 @@ export class ConfigReader implements ServerConfig {
 		const publisher: Publisher = new Publisher(token[CONFIG_FILE], {
 			observe: async (file) => {
 				const observation = await observe(file, this.#places, this.#io, this.#env);
-				if (this.#closed) return { observation, armed: false };
+				// A publisher closed meanwhile (the reader's close, its name withdrawn or won by another) takes no watch.
+				if (this.#closed || this.#winners.get(token.name)?.publisher !== publisher)
+					return { observation, armed: false };
 				const armed = await this.#plan.update(publisher, observation.looked, this.#own.context);
 				return { observation, armed };
 			},
@@ -416,6 +489,12 @@ export class ConfigReader implements ServerConfig {
 			if (next === undefined) continue;
 			this.#winners.set(name, { plugin: next.plugin, token: next.token, publisher: this.#publisher(next.token) });
 		}
+		this.#declared();
+	}
+
+	/** Tells the waits on the declarations (`check`'s) they changed. */
+	#declared(): void {
+		for (const listener of [...this.#declarationsChanged]) listener();
 	}
 
 	/** Ends `winner`'s hold of `name`: its publisher closed, its watches released. */
@@ -453,50 +532,17 @@ function limited(io: ConfigIo, reads: ContentReads, context: Context): ConfigIo 
 	};
 }
 
-/**
- * Whether `winner`'s file settled and every reporter reported for the settled generation within `context`: observed
- * again, then waited for at once; a newer generation meanwhile starts over.
- */
-async function checked({ publisher, token }: Winner, context: Context): Promise<boolean> {
-	const reporters = token[CONFIG_FILE].reporters;
-	try {
-		for (;;) {
-			await publisher.settled(context);
-			const generation = publisher.state!.generation;
-			await until(
-				publisher,
-				() => publisher.state!.generation !== generation || reporters.every(({ id }) => publisher.reports.has(id)),
-				context,
-			);
-			if (publisher.state!.generation === generation) return true;
-		}
-	} catch {
-		// The deadline: what is there is answered, the silent reporters pending.
-		return false;
-	}
-}
-
-/** Resolves once `done()` holds, checked now and at each change of `publisher`; rejects at `context`'s end. */
-function until(publisher: Publisher, done: () => boolean, context: Context): Promise<void> {
-	if (done()) return Promise.resolve();
-	const signal = context.abortSignal;
-	return new Promise<void>((resolve, reject) => {
-		const stop = publisher.onChange(() => {
-			if (!done()) return;
-			finish();
-			resolve();
-		});
-		const abort = () => {
-			finish();
-			reject(signal?.reason);
-		};
-		const finish = () => {
-			stop();
-			signal?.removeEventListener("abort", abort);
-		};
-		if (signal?.aborted === true) abort();
-		else signal?.addEventListener("abort", abort, { once: true });
-	});
+/** A declared file not read yet (no state): its name and plugin, every reporter pending. */
+function unreadReport({ plugin, token }: Winner): ConfigFileReport {
+	const file = token[CONFIG_FILE];
+	return {
+		name: file.name,
+		declaredBy: plugin,
+		layers: [],
+		problems: [],
+		entries: [],
+		pending: file.reporters.map(({ id }) => id),
+	};
 }
 
 /** `winner`'s file as a report shows it: through its display only. */

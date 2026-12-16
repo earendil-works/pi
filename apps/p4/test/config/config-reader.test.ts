@@ -11,11 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { awaitWithContext, withAbortSignal } from "@earendil-works/chord/context";
+import { FileWatcher } from "@earendil-works/chord/files";
 import { BACKGROUND_CONTEXT as context, type FollowObserver, map, unknown } from "@earendil-works/p4/v1";
 import { within } from "@earendil-works/p4/v1/testing";
 import type { PluginPath } from "../../src/api/v1/shared/ids.ts";
 import { type ConfigCandidates, type ConfigState, declaredFile } from "../../src/config/config-file.ts";
-import { ConfigRefused, offlineReports, openConfig } from "../../src/config/config-reader.ts";
+import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "../../src/config/config-reader.ts";
 import {
 	type AdminPiConfig,
 	type PiConfig,
@@ -25,6 +26,9 @@ import {
 	SOURCES_REPORTER,
 } from "../../src/config/pi-config.ts";
 import type { AdminPlaces, ConfigPlaces } from "../../src/config/places.ts";
+import type { Publisher } from "../../src/config/publisher.ts";
+import { type ConfigIo, NODE_IO } from "../../src/config/walk.ts";
+import { WatchPlan } from "../../src/config/watch-plan.ts";
 import { recording } from "../observer.ts";
 
 const ME = { kind: "posix", owners: [process.getuid!(), 0], groups: [process.getgid!(), 0] } as const;
@@ -42,8 +46,8 @@ async function places(t: TestContext): Promise<{ places: ConfigPlaces; config: s
 }
 
 /** Opens the config at `at`, closed after the case. */
-async function opened(t: TestContext, at: ConfigPlaces) {
-	const config = await openConfig(at, context);
+async function opened(t: TestContext, at: ConfigPlaces, io?: ConfigIo) {
+	const config = await openConfig(at, context, io);
 	t.after(() => config.reader.close());
 	return config;
 }
@@ -302,6 +306,57 @@ describe("declarations", () => {
 		assert.deepEqual(zObserver.ended, { kind: "ended" }, "the old holder's source ended");
 		assert.equal(reader.current("acme.json", before), false);
 		assert.ok(reader.state(a)!.generation > before, "a fresh generation");
+	});
+
+	// Astra, code review: a withdrawn declaration's observation under way took watches after its publisher closed.
+	it("leave a withdrawn declaration's observation under way no watch", async (t) => {
+		const { places: at, config } = await places(t);
+		const path = join(config, "acme.json");
+		await writeFile(path, "{}");
+		const gate = Promise.withResolvers<void>();
+		const reading = Promise.withResolvers<void>();
+		const { reader } = await opened(t, at, {
+			...NODE_IO,
+			read: async (read) => {
+				if (read === path) {
+					reading.resolve();
+					await gate.promise;
+				}
+				return NODE_IO.read(read);
+			},
+		});
+		const acme = declared("acme.json");
+		const updates = t.mock.method(WatchPlan.prototype, "update");
+		const held = reader.attach(acme, candidates([acme, "acme"]))(recording(), context);
+		await reading.promise;
+		reader.attach(PiConfigFile, new Map());
+		await assert.rejects(held, /no longer read here/);
+		gate.resolve();
+		await reader.reconcile(context);
+		assert.equal(
+			updates.mock.calls.some(({ arguments: [owner] }) => (owner as Publisher).file.name === "acme.json"),
+			false,
+			"no watch for the withdrawn declaration",
+		);
+	});
+
+	// Astra, code review: the close cancelled the first listing, and its rejection escaped the detached observation.
+	it("close during the first observation: the start's read rejects, nothing escapes", async (t) => {
+		const { places: at } = await places(t);
+		const reader = new ConfigReader(at, NODE_IO, {});
+		const listed = FileWatcher.prototype.listed;
+		t.mock.method(FileWatcher.prototype, "listed", function (this: FileWatcher, ...args: Parameters<typeof listed>) {
+			const wait = listed.apply(this, args);
+			reader.close();
+			return wait;
+		});
+		const escaped: unknown[] = [];
+		const onUnhandled = (error: unknown) => escaped.push(error);
+		process.on("unhandledRejection", onUnhandled);
+		t.after(() => process.off("unhandledRejection", onUnhandled));
+		await assert.rejects(reader.boot(context));
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		assert.deepEqual(escaped, []);
 	});
 
 	it("refuse pi.json to a plugin: the base holds it", async (t) => {

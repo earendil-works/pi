@@ -233,6 +233,30 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "an entry made there is a change",
 	},
 	{
+		rule: "config: a withdrawn declaration's observation takes no watch",
+		file: "src/config/config-reader.ts",
+		find: "this.#winners.get(token.name)?.publisher !== publisher",
+		replace: "false",
+		tests: ["test/config/config-reader.test.ts"],
+		fails: "no watch for the withdrawn declaration",
+	},
+	{
+		rule: "config: check answers only once every file is quiet",
+		file: "src/config/config-reader.ts",
+		find: "if (!publisher.quiet || publisher.state === undefined) return false;",
+		replace: "if (publisher.state === undefined) return false;",
+		tests: ["test/config/report.test.ts"],
+		fails: "no answer while the settle runs",
+	},
+	{
+		rule: "config: an immutable store entry's folder is never watched",
+		file: "src/config/watch-plan.ts",
+		find: "if (immutable(walked, end)) continue;",
+		replace: "",
+		tests: ["test/config/watch-plan.test.ts"],
+		fails: "the store is never listed",
+	},
+	{
 		rule: "offline, a reporter only a running server reports is answered empty",
 		file: "src/config/config-reader.ts",
 		find: "reader.report(PiConfigFile.name, { generation: state.generation, reporter, entries: [] });",
@@ -243,8 +267,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a running reader's check waits for the reporters only a running server reports",
 		file: "src/config/config-reader.ts",
-		find: "reporters.every(({ id }) => publisher.reports.has(id)),",
-		replace: 'reporters.every(({ id, by }) => by === "server" || publisher.reports.has(id)),',
+		find: "return token[CONFIG_FILE].reporters.every(({ id }) => publisher.reports.has(id));",
+		replace:
+			'return token[CONFIG_FILE].reporters.every(({ id, by }) => by === "server" || publisher.reports.has(id));',
 		tests: ["test/config/config-reader.test.ts"],
 		fails: "not checked while the things store is silent",
 	},
