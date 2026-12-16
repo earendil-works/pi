@@ -100,7 +100,10 @@ export const ColorScheme = oneOf("light", "dark");
 /** A terminal's name as it is opened with one: short, one line. */
 export const TerminalName = str({ min: 1, max: 60, pattern: "^[^\\n\\r]+$" });
 
-/** What closing a terminal did: closed, or not yet because a job runs in front of its shell (`program`, if known). */
+/**
+ * What closing a terminal did: closed, or not yet because a job runs in front of its shell (`program`), or may (`""`:
+ * the machine can't tell, as on Windows).
+ */
 export const Closed = union([obj({ kind: lit("closed") }), obj({ kind: lit("busy"), program: str() })]);
 
 /** What closing a terminal did (see `Closed`). */

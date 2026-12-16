@@ -1498,7 +1498,13 @@ export function TerminalView({
 			{state.busy && state.busy.terminalId === current?.id && (
 				<p className="notice workspace-note terminal-confirm">
 					<span>
-						{state.busy.program ? <code>{state.busy.program}</code> : "A program"} is running in this terminal.
+						{state.busy.program ? (
+							<>
+								<code>{state.busy.program}</code> is running in this terminal.
+							</>
+						) : (
+							"A program might be running in this terminal."
+						)}{" "}
 						Close it anyway?
 					</span>
 					<button type="button" className="text-action danger" onClick={() => session.current?.close(true)}>

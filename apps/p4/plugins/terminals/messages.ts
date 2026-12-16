@@ -44,7 +44,8 @@ export const messages = terminalsPlugin.messages({
 		/** The question before killing a terminal whose shell runs a job. */
 		killTitle: (number: number) => `Kill terminal ${number}?`,
 		killText: (program: string) => `${program} is running in this terminal. Killing the terminal ends it.`,
-		killUnknown: "A program is running in this terminal. Killing the terminal ends it.",
+		/** Kill where the machine can't tell whether a program runs in front of the shell (Windows). */
+		killUnknown: "A program might be running in this terminal. Killing the terminal ends it.",
 		killAct: "Kill",
 		/** A kill the machine didn't carry out: the program may still run. */
 		killRefused: "The machine didn't end the program; it may still run. Try again.",

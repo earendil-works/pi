@@ -481,7 +481,8 @@ function handle(client: Client, message: unknown): void {
 						send(client, {
 							type: "busy",
 							terminalId: hosted.info.id,
-							...(front.kind === "job" && front.name ? { program: front.name } : {}),
+							// Without a program, the machine can't tell (Windows); a job without a name is named by its pid.
+							...(front.kind === "job" ? { program: front.name ?? `process ${front.pid}` } : {}),
 						});
 					else close(hosted);
 				});
