@@ -8586,8 +8586,9 @@ planned). Any plugin that isn't required can be turned off and on again, without
   `delivered` or `owed` (each named plugin's state comes with the surfaces); the rule and a switch's check (`selectionOf`, `proposalFor`,
   `ALWAYS_ON` in `src/plugin-switches.ts`; the shapes in `/v1`) in discovery's hook (`src/selection-hook.ts`) over the
   stored switches, the identity a change's targeted apply was made for checked in the hook before anything is built
-  (`src/captured-identity.ts`), the Pi's `pi.json` as the start read it (an edit of the file applies at the next start, not live
-  yet) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`) in the server's
+  (`src/captured-identity.ts`), the Pi's `pi.json` live (each generation a turn of the queue: the newest taken, its
+  entries reported as `pi.plugin-state`, an empty report included, then what it changed rolled out;
+  `src/plugin-state-report.ts`) and the manifests' defaults; the quiet hosts' rule (`aboutExcluded`, `src/excluded-names.ts`) in the server's
   reporter (the names from the installed discovery's rows, `excludedNames`, at each report) and each worker's (the
   runner sends them with its start and, when a rollout finds them changed, apart from any reload:
   `ServerRuntime.excluded()`) and the page's (`src/web/quiet-reports.ts`: the names from `OffPlugins`, the two
@@ -8597,8 +8598,8 @@ planned). Any plugin that isn't required can be turned off and on again, without
   (section 6); the Plugins page's groups and switches (`plugins/chrome/plugins-page.tsx`: a free switch turning at once
   while its call is out, a required row without one, a locked one disabled with what locks it, the one confirm for the
   plugins a switch needs, a refusal's words in the row's line, each switch's ⋯ apart through `SwitchRow`'s `more`,
-  opening the plugin's view). Not yet: a live `pi.json`, `ChangeAnswer`'s per-plugin states, `ControlPlugins.toApply`
-  (Apply counts the marks).
+  opening the plugin's view). Not yet: `ChangeAnswer`'s per-plugin states, `ControlPlugins.toApply` (Apply counts the
+  marks).
 - **The page:** rows grouped by origin (Earendil, Installed, Yours), each with its switch (none for a required plugin,
   disabled for a locked one) and ⋯ opening its sheet, in a stable order (failed first, then by title: a row never moves
   under the finger); "No changes pending", or Apply with its count (`ControlPlugins.toApply`).

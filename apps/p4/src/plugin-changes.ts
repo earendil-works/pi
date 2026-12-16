@@ -42,13 +42,21 @@ import type {
 	SettledAnswer,
 	SwitchProjection,
 } from "@earendil-works/p4/v1/server";
+import type { ConfigGeneration } from "./api/v1/shared/config-layer.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import type { AppliedIdentity, AppliedPlugins } from "./applied-plugins.ts";
 import type { AppliedRollout, Applying, RolloutEvidence } from "./applying.ts";
 import { capture, withCaptured } from "./captured-identity.ts";
 import { FollowedValue } from "./followed-value.ts";
 import type { PluginRows } from "./plugin-rows.ts";
-import { type ListedPlugin, proposalFor, selected, selectionOf } from "./plugin-switches.ts";
+import {
+	type FileSwitches,
+	type ListedPlugin,
+	proposalFor,
+	type SwitchInputs,
+	selected,
+	selectionOf,
+} from "./plugin-switches.ts";
 import type { SelectionHook } from "./selection-hook.ts";
 
 /**
@@ -59,9 +67,19 @@ export type Loaded = {
 	readonly applying: Pick<Applying, "apply" | "applyOnly">;
 	readonly applied: Pick<AppliedPlugins, "value">;
 	readonly rows: () => PluginRows;
-	readonly selection: Pick<SelectionHook, "inputs" | "switched">;
+	readonly selection: Pick<SelectionHook, "inputs" | "switched" | "filed">;
 	/** Writes `switches` to the selection store, one transaction. */
 	readonly write: (switches: readonly PluginOnOff[], context: Context) => Promise<void>;
+};
+
+/**
+ * A `pi.json` generation as its turn takes it: its generation, the Pi's on and off lists, and its report of their
+ * entries against the plugins listed and the inputs then.
+ */
+export type FileTurn = {
+	readonly generation: ConfigGeneration;
+	readonly file: FileSwitches;
+	readonly report: (listed: readonly ListedPlugin[], inputs: SwitchInputs) => void;
 };
 
 /** What an answer says of the change itself: the switches it wrote, each source's outcome. */
@@ -80,6 +98,8 @@ export class PluginChanges {
 	readonly projection = new FollowedValue<SwitchProjection>([]);
 	/** What the queue works with, once the plugins loaded. */
 	#loaded: Loaded | undefined;
+	/** The last `pi.json` generation a turn took: the same one is not taken twice. */
+	#generation: ConfigGeneration | undefined;
 	/** The apply path and the applied record, once the plugins loaded (`bind`): no turn starts before it. */
 	readonly #bound = Promise.withResolvers<Loaded>();
 	/** Settled when the last change queued so far settled: the next one's turn. */
@@ -133,6 +153,17 @@ export class PluginChanges {
 				const { evidence: _evidence, ...result } = applied;
 				return result;
 			}, context),
+			context,
+		);
+	}
+
+	/**
+	 * Takes the newest `pi.json` generation at its turn (`take`; the base's follower queues one per state it sees), reports
+	 * its on and off entries and rolls out what they changed. `context` bounds only the wait for the turn.
+	 */
+	config(take: () => FileTurn | undefined, context: Context): Promise<void> {
+		return awaitWithContext(
+			this.#turn((loaded) => this.#config(take, loaded), context),
 			context,
 		);
 	}
@@ -211,6 +242,33 @@ export class PluginChanges {
 		return this.#settle({ switched, sources: [] }, "switch", loaded);
 	}
 
+	/**
+	 * A `pi.json` generation at its turn: the newest one then (`take`; one taken already is not taken again, and a
+	 * superseded one is judged by the newer's report), its on and off lists taken as the selection's and projected, its
+	 * entries reported, each listed plugin whose effective on or off they changed owed by what runs, then a rollout of
+	 * everything owed when that changed anything.
+	 */
+	async #config(take: () => FileTurn | undefined, loaded: Loaded): Promise<void> {
+		const turn = take();
+		if (turn === undefined || turn.generation === this.#generation) return;
+		this.#generation = turn.generation;
+		const rows = loaded.rows();
+		const listed = listedOf(rows.all);
+		const required = requiredOf(rows.all);
+		const before = selectionOf(listed, { ...loaded.selection.inputs, required });
+		loaded.selection.filed(turn.file);
+		this.#project(loaded);
+		const inputs = { ...loaded.selection.inputs, required };
+		turn.report(listed, inputs);
+		const wanted = selectionOf(listed, inputs);
+		const changed = listed
+			.map(({ name }) => name)
+			.filter((name) => selected(before.get(name) ?? null) !== selected(wanted.get(name) ?? null));
+		if (changed.length === 0) return;
+		this.#oweNamed(changed, wanted, loaded);
+		await this.#settle({ switched: [], sources: [] }, "config", loaded);
+	}
+
 	/** Publishes each listed plugin's switch from the selection's inputs now (`projection`). */
 	#project(loaded: Loaded): void {
 		const rows = loaded.rows().all;
@@ -241,14 +299,14 @@ export class PluginChanges {
 	 * the owed repositories' plugins, no other pending edit), recorded as a change of `kind`; answers with what it
 	 * delivered: `delivered` once nothing is owed, else `owed` with the rollout's record and why.
 	 */
-	async #settle(answered: Answered, kind: "switch" | "source", loaded: Loaded): Promise<SettledAnswer> {
+	async #settle(answered: Answered, kind: "switch" | "config" | "source", loaded: Loaded): Promise<SettledAnswer> {
 		const { plugins, repositories } = this.owed.value;
 		const names = Object.keys(plugins) as PluginName[];
 		if (repositories.length === 0 && names.length === 0) return { kind: "delivered", ...answered, record: null };
 		const scope: ApplyScope =
-			kind === "switch"
-				? { kind: "switch", plugins: names }
-				: { kind: "source", sources: repositories.map(({ source }) => source) };
+			kind === "source"
+				? { kind: "source", sources: repositories.map(({ source }) => source) }
+				: { kind, plugins: names };
 		// The folders the owed plugins hold now, after the write: a discovery finding them otherwise ships nothing.
 		const identity = capture(names, loaded.rows());
 		if (identity.kind === "refused")

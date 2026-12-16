@@ -3385,6 +3385,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the folder's other plugin never built",
 	},
 	{
+		rule: "ERNDL-1666: the Pi's pi.json plugins.off and plugins.on apply live",
+		file: "src/plugin-changes.ts",
+		find: "loaded.selection.filed(turn.file);",
+		replace: "",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "acme.x off by pi.json",
+	},
+	{
 		rule: "ERNDL-1666: the page reports nothing about a plugin excluded on purpose",
 		file: "src/web/quiet-reports.ts",
 		find: "else if (!aboutExcluded(error.error, this.#names)) this.#report(error);",

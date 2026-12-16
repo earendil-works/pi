@@ -98,6 +98,7 @@ import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { ConfigFiles, configCandidates } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
+import { PiConfigFile } from "./config/pi-config.ts";
 import { CurrentWorkers } from "./current-workers.ts";
 import { aboutExcluded, excludedNames } from "./excluded-names.ts";
 import {
@@ -117,7 +118,7 @@ import { SignInLinks } from "./links.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
-import { PluginChanges } from "./plugin-changes.ts";
+import { type FileTurn, PluginChanges } from "./plugin-changes.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import type { PluginPolicy } from "./plugin-policy.ts";
 import { PluginsPolicyView } from "./plugin-policy-view.ts";
@@ -125,6 +126,7 @@ import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { SourcesBase } from "./plugin-sources/plugin-sources.ts";
+import { pluginStateReport } from "./plugin-state-report.ts";
 import { fileSwitchesOf } from "./plugin-switches.ts";
 import { requiredFailed, requiredPlugins, requiredVerdict } from "./required-plugins.ts";
 import { ownRootsOf, rootSetOf, type ShippedRoot } from "./root-set.ts";
@@ -725,6 +727,25 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				);
 			},
 		});
+		// `pi.json`'s `plugins.off` and `plugins.on` live: each state the reader publishes queues a turn, which takes the
+		// newest generation then (the start's first), reports its entries and rolls out what they changed.
+		const fileTurn = (): FileTurn | undefined => {
+			const state = reader.state(PiConfigFile);
+			if (state === undefined) return undefined;
+			return {
+				generation: state.generation,
+				file: fileSwitchesOf(state),
+				report: (listed, inputs) => reader.report(PiConfigFile.name, pluginStateReport(state, listed, inputs)),
+			};
+		};
+		const queueFileTurn = () =>
+			void changes.config(fileTurn, own.context).catch((error: unknown) => {
+				// The server's close ends a turn still queued: nothing to say then.
+				if (own.context.abortSignal?.aborted !== true) reportError("p4: pi.json's plugins", error, own.context);
+			});
+		const piFile = await reader.attach(PiConfigFile)({ advance: queueFileTurn, end: () => {} }, own.context);
+		closers.push(() => piFile?.detach());
+		queueFileTurn();
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
 		reader.declarations(await host.registry(ConfigFiles, context), own.context);

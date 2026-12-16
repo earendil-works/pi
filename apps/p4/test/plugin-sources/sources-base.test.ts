@@ -263,6 +263,7 @@ describe("the startup change", () => {
 			selection: {
 				inputs: { denied: new Map(), file: { off: new Map(), on: new Map() }, switches: new Map() },
 				switched: () => {},
+				filed: () => {},
 			},
 			write: async () => {},
 		});

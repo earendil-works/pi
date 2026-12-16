@@ -35,6 +35,7 @@ import {
 	type PiConfig,
 	PiConfigFile,
 	PLUGIN_POLICY_REPORTER,
+	PLUGIN_STATE_REPORTER,
 	POLICY_REPORTER,
 	SOURCES_REPORTER,
 } from "../../src/config/pi-config.ts";
@@ -96,9 +97,14 @@ describe("the start's read of pi.json", () => {
 				["/port", "applied", "the port"],
 			],
 		);
-		// A reader alone: the reports a running server gives (the plugin sources', the things store's, the device policy's
-		// plugins section's) are pending.
-		assert.deepEqual(report?.pending, [SOURCES_REPORTER, POLICY_REPORTER, PLUGIN_POLICY_REPORTER]);
+		// A reader alone: the reports a running server gives (the plugin sources', the things store's, the Pi's plugins on
+		// and off, the device policy's plugins section's) are pending.
+		assert.deepEqual(report?.pending, [
+			SOURCES_REPORTER,
+			POLICY_REPORTER,
+			PLUGIN_STATE_REPORTER,
+			PLUGIN_POLICY_REPORTER,
+		]);
 	});
 
 	it("refuses a device policy that doesn't parse, with its path and place, after a settle", async (t) => {
@@ -359,7 +365,7 @@ describe("the reporters only a running server reports", () => {
 		);
 		assert.equal(
 			report?.unchecked,
-			"not checked offline: pi.json's /kinds/acme.k/allow (pi.things.policy), /plugins/sources (pi.plugin-sources): start the Pi",
+			"not checked offline: pi.json's /kinds/acme.k/allow (pi.things.policy), /plugins/sources (pi.plugin-sources), /plugins/off (pi.plugin-state): start the Pi",
 		);
 	});
 
@@ -377,6 +383,7 @@ describe("the reporters only a running server reports", () => {
 		const { generation } = reader.piConfig;
 		reader.report("pi.json", { generation, reporter: SOURCES_REPORTER, entries: [] });
 		reader.report("pi.json", { generation, reporter: PLUGIN_POLICY_REPORTER, entries: [] });
+		reader.report("pi.json", { generation, reporter: PLUGIN_STATE_REPORTER, entries: [] });
 		// The things store never reports here: the check ends at its deadline (the case's, short), that reporter pending.
 		const short = await reader.check(withAbortSignal(AbortSignal.timeout(500), context));
 		assert.equal(short.checked, false, "not checked while the things store is silent");

@@ -13,6 +13,7 @@ import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
 import type { SwitchRequest } from "../src/api/v1/shared/plugin-state.ts";
 import type { ConfigState, LayerRead } from "../src/config/config-file.ts";
 import type { PiConfig } from "../src/config/pi-config.ts";
+import { pluginStateReport } from "../src/plugin-state-report.ts";
 import {
 	ALWAYS_ON,
 	fileSwitchesOf,
@@ -272,6 +273,44 @@ describe("the Pi's pi.json's switches", () => {
 		});
 		assert.deepEqual(fileSwitchesOf(held).off, new Map([[ids.plugin("pi.ssh"), PI_JSON]]));
 		assert.deepEqual(fileSwitchesOf(stateOf({ kind: "absent" })), { off: new Map(), on: new Map() });
+	});
+});
+
+describe("what the Pi's pi.json on and off entries did", () => {
+	const at = (state: ConfigState<PiConfig, unknown>, inputs: Partial<SwitchInputs>) =>
+		pluginStateReport(state, [plugin("acme.x"), plugin("acme.core"), plugin("acme.ports"), plugin("pi.backup")], {
+			...NOTHING,
+			...inputs,
+		}).entries.map(({ at: pointer, status, text }) => [pointer, status, text]);
+	const file = (value: PiConfig): ConfigState<PiConfig, unknown> => ({
+		name: "pi.json",
+		generation: 3,
+		layers: {
+			admin: { kind: "absent" },
+			pi: { kind: "read", value, sources: [{ source: PI_JSON, value, kept: false }] },
+		},
+		problems: [],
+	});
+
+	it("loses to what is stronger, saying so: required, denied, the base's always-on", () => {
+		const value: PiConfig = { plugins: { off: ["acme.core", "pi.backup", "acme.x"], on: ["acme.ports"] } };
+		assert.deepEqual(
+			at(file(value), {
+				required: new Map([[ids.plugin("acme.core"), { kind: "base" }]]),
+				denied: new Map([[ids.plugin("acme.ports"), POLICY]]),
+			}),
+			[
+				["/plugins/off/0", "not-applied", "acme.core is required: it stays on"],
+				["/plugins/off/1", "not-applied", "pi.backup is always on: backups need it"],
+				["/plugins/off/2", "applied", "acme.x off: set in pi.json"],
+				["/plugins/on/0", "not-applied", "acme.ports is denied by the device policy: it stays off"],
+			],
+		);
+	});
+
+	it("reports a generation with no plugins section too, empty, bound to its generation", () => {
+		const report = pluginStateReport(file({}), [plugin("acme.x")], NOTHING);
+		assert.deepEqual([report.generation, report.reporter, report.entries], [3, "pi.plugin-state", []]);
 	});
 });
 

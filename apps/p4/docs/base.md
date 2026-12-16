@@ -320,8 +320,11 @@ identity a change's targeted apply was made for (`src/captured-identity.ts`: eac
 folders claiming its name, captured after the change's write and carried in that apply's context alone; a name held or
 claimed otherwise now refuses the discovery, nothing built; a scope refused at the capture rolls nothing out), then the
 switches (`selectionOf`, `src/plugin-switches.ts`:
-the start's stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on`, the device policy's deny: all as the
-start read them, so an edit of the file applies at the next start until the queue takes `pi.json`'s changes). A chosen
+the stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on` live, the device policy's deny as the start read
+it). Each `pi.json` state the reader publishes queues a turn of the change queue, which takes the newest generation then
+(one taken already is not taken again), reports its entries (`pi.plugin-state`, `src/plugin-state-report.ts`: applied,
+waiting for a plugin of that name, or not applied with why; an empty report for a generation without them) and owes and
+rolls out each listed plugin whose effective on or off it changed. A chosen
 plugin that isn't selected is excluded: listed, never built or loaded on any host, its row's switch saying why. A
 discovery that can't be judged is refused before Chord installs it. The judgement is kept with the choices it answered,
 so the rows (`ObservedPlugins`) are the judgement of the discovery Chord installed. Every other folder claiming a name

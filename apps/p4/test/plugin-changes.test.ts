@@ -20,6 +20,7 @@ import {
 	type PluginOnOff,
 	type PluginRow,
 	type PluginSourceKey,
+	until,
 } from "@earendil-works/p4/v1";
 import {
 	type OwedState,
@@ -29,7 +30,7 @@ import {
 	ServerRuntime,
 	type SourcePublished,
 } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import type { AppliedFolder, AppliedIdentity } from "../src/applied-plugins.ts";
 import type { AppliedRollout } from "../src/applying.ts";
 import { INSTALLED_BASES } from "../src/base-code.ts";
@@ -37,6 +38,7 @@ import { deliveryOf } from "../src/delivery.ts";
 import { type Loaded, PluginChanges } from "../src/plugin-changes.ts";
 import type { PluginRows } from "../src/plugin-rows.ts";
 import { PluginSelection } from "../src/plugin-selection.ts";
+import type { FileSwitches } from "../src/plugin-switches.ts";
 import type { SelectionInputs } from "../src/selection-hook.ts";
 import { PluginStateStore } from "../src/selection-store.ts";
 import { recording } from "./observer.ts";
@@ -930,7 +932,54 @@ export default defineFacet((host) => {
 			"the folder's other plugin never built: the captured identity refused the discovery",
 		);
 	});
+
+	it("takes the Pi's pi.json plugins.off and plugins.on live: reported per generation, rolled out, locked rows", async (t) => {
+		const { server, runtime } = await switchFixture(t, "server.ts", PINGING);
+		const commands = await server.host.registry(ServerCommands, context);
+		const reportOf = async (what: string) =>
+			(await runtime.config.check(within(what, context))).files
+				.find(({ name }) => name === "pi.json")
+				?.entries.filter(({ reporter }) => reporter === "pi.plugin-state")
+				.map(({ at, status }) => [at, status]);
+		await writeFile(
+			join(server.dataDir, "pi.json"),
+			JSON.stringify({ plugins: { off: [X, "acme.nobody", "Not A Name", "acme.both"], on: ["acme.both"] } }),
+		);
+		assert.deepEqual(
+			await reportOf("the report of plugins.off"),
+			[
+				["/plugins/off/0", "applied"],
+				["/plugins/off/1", "waiting"],
+				["/plugins/off/2", "not-applied"],
+				["/plugins/off/3", "not-applied"],
+				["/plugins/on/0", "not-applied"],
+			],
+			"each entry of the newest generation judged",
+		);
+		await until(commands, (served) => !served.has("x-ping"), within("acme.x off by pi.json", context));
+		const row = await listed(server);
+		const current = row?.switch;
+		assert.equal(
+			current?.kind === "locked" ? current.by.kind : JSON.stringify(current),
+			"file",
+			"locked by the file",
+		);
+		await writeFile(join(server.dataDir, "pi.json"), "{}");
+		assert.deepEqual(await reportOf("the report of an empty plugins section"), [], "an empty report, still made");
+		await until(commands, (served) => served.has("x-ping"), within("acme.x back on", context));
+	});
 });
+
+/** A server facet serving the command `x-ping`. */
+const PINGING = `import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
+import { ServerCommands } from "@earendil-works/p4/v1/server";
+
+export default defineFacet((host) => {
+	contribute(host, plugin("acme.x").id("ping"), (self) => {
+		self.contribute(ServerCommands, { name: "x-ping", run: async () => "pong" });
+	});
+});
+`;
 
 /** `acme.x` as `p4 plugin list` lists it on `server`. */
 async function listed(server: TestServer): Promise<PluginListAnswer["plugins"][number] | undefined> {
@@ -1066,6 +1115,9 @@ function loadedWith(applying: Loaded["applying"], listed: readonly PluginRow[] =
 			const stored = new Map(inputs.switches);
 			for (const { plugin, on } of switches) stored.set(plugin, on);
 			inputs = { ...inputs, switches: stored };
+		},
+		filed: (file: FileSwitches) => {
+			inputs = { ...inputs, file };
 		},
 	};
 	const loaded: Loaded = {

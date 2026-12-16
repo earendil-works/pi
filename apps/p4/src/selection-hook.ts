@@ -22,7 +22,7 @@ import { capturedIn, changedIdentity } from "./captured-identity.ts";
 import { unread } from "./observed-plugins.ts";
 import { pluginRows } from "./plugin-rows.ts";
 import { type PluginSelection, type SelectionSnapshot, shadowedByChord } from "./plugin-selection.ts";
-import { type ListedPlugin, type SwitchInputs, selected, selectionOf } from "./plugin-switches.ts";
+import { type FileSwitches, type ListedPlugin, type SwitchInputs, selected, selectionOf } from "./plugin-switches.ts";
 import type { RequiredScope } from "./required-plugins.ts";
 
 /**
@@ -62,8 +62,9 @@ export class SelectionHook {
 	readonly #selection: Pick<PluginSelection, "judge" | "adopt">;
 	readonly #steps: SelectionSteps;
 	/**
-	 * The switches' inputs: the device policy's deny and the Pi's `pi.json` as the start read them, the app's switches
-	 * as the start read them and as each switch since wrote them (`switched`).
+	 * The switches' inputs: the device policy's deny as the start read it, the Pi's `pi.json` as the start read it and
+	 * as each generation's turn since took it (`filed`), the app's switches as the start read them and as each switch
+	 * since wrote them (`switched`).
 	 */
 	#inputs: SelectionInputs;
 	/** Each judgement, by the choices it answered: what the installed discovery's `choices` finds again. */
@@ -84,6 +85,11 @@ export class SelectionHook {
 	/** The switches' inputs now. */
 	get inputs(): SelectionInputs {
 		return this.#inputs;
+	}
+
+	/** Takes `file` as the Pi's `pi.json` on and off lists now: the next discovery chooses by them. */
+	filed(file: FileSwitches): void {
+		this.#inputs = { ...this.#inputs, file };
 	}
 
 	/** Takes `switches`, written to the selection store, as the app's: the next discovery chooses by them. */

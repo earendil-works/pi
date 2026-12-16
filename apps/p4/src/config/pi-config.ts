@@ -132,6 +132,9 @@ export const SOURCES_REPORTER = "pi.plugin-sources";
 /** The things store's reporter of `pi.json`: device policy's restrictions, `/kinds/<kind>/make`, `allow` and `deny`. */
 export const POLICY_REPORTER = "pi.things.policy";
 
+/** The reporter of the Pi's `/plugins/off` and `/plugins/on` (`plugin-state-report.ts`). */
+export const PLUGIN_STATE_REPORTER = "pi.plugin-state";
+
 /** The reporter of the device policy's `/plugins/*` fields (`plugin-policy.ts`). */
 export const PLUGIN_POLICY_REPORTER = "pi.plugin-policy";
 
@@ -157,6 +160,8 @@ export const PiConfigFile: ConfigFileDef<PiConfig, AdminPiConfig> = declaredFile
 		// `policy-store.ts`): a running server's.
 		{ id: SOURCES_REPORTER, by: "server" },
 		{ id: POLICY_REPORTER, by: "server" },
+		// The Pi's `plugins.off` and `plugins.on` (`plugin-state-report.ts`): a running server's, at each generation's turn.
+		{ id: PLUGIN_STATE_REPORTER, by: "server" },
 		// The device policy's plugins section (`plugin-policy.ts`): a running server's, and the offline check's.
 		{ id: PLUGIN_POLICY_REPORTER, by: "base" },
 	],
