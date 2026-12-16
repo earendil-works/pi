@@ -17,13 +17,16 @@
 //   migration ended, as its key is not here; with the source's key here too, both are kept;
 // - a record that is no vault fails the carry-over's schema (the backup plugin drops it); a vault whose key is not
 //   here is refused, the selection unchanged.
+//
+// Two backups for the file's cases (`backUp`: the old Pi's, one of them taken during a migration), which they only read;
+// each case restores one into a new Pi of its own and changes only that Pi (its vault selection, its key files).
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { it } from "node:test";
+import { after, before, it } from "node:test";
 import { checkValue, BACKGROUND_CONTEXT as context, type JsonValue, type ThingId } from "@earendil-works/p4/v1";
 import { Secrets } from "../contract.server.ts";
 import { fileVaultKeyPath } from "../file-vault.ts";
@@ -31,6 +34,8 @@ import { secretsPlugin } from "../plugin.ts";
 import { STAGED_KEY_FILE } from "../staged-recovery-key.ts";
 import {
 	apply,
+	type Backup,
+	backUp,
 	copyKey,
 	finish,
 	MIGRATED_VALUE,
@@ -43,6 +48,18 @@ import {
 	withRestore,
 } from "./restored-pi.ts";
 
+/** The old Pi's backup, and one taken during a migration (the second vault switched to). */
+let backup: Backup;
+let midMigration: Backup;
+
+before(async () => {
+	[backup, midMigration] = await Promise.all([backUp(), backUp({ midMigration: true })]);
+});
+
+after(async () => {
+	await Promise.all([backup?.close(), midMigration?.close()]);
+});
+
 /** The vault the carried record names, as a vault selection names it (the record holds its restore attempt too). */
 function vaultOf(carried: JsonValue): { readonly vault: string; readonly fingerprint: string } {
 	const { vault, fingerprint } = carried as { vault: string; fingerprint: string };
@@ -50,7 +67,7 @@ function vaultOf(carried: JsonValue): { readonly vault: string; readonly fingerp
 }
 
 it("adopts the new Pi's vault when the old key is not here, dropping what it can't read", async () => {
-	await withRestore(async ({ server, old, carried, sealed }) => {
+	await withRestore(backup, async ({ server, old, carried, sealed }) => {
 		const secrets = await server.host.get(Secrets, {}, context);
 		await assert.rejects(secrets.put({ thing: old.thing, value: OLD_VALUE }, context), {
 			code: secretsPlugin.id("key-missing"),
@@ -79,6 +96,7 @@ it("adopts the new Pi's vault when the old key is not here, dropping what it can
 
 it("keeps the restored vault with the key written at the restore, and removes the new Pi's key once done", async () => {
 	await withRestore(
+		backup,
 		async ({ server, old, carried, sealed }) => {
 			const newVault = (carried as { vault: ThingId }).vault;
 			const before = await selection(server);
@@ -104,6 +122,7 @@ it("keeps the restored vault with the key written at the restore, and removes th
 
 it("drops the old values of a restore given no key, and removes a key file another restore left", async () => {
 	await withRestore(
+		backup,
 		async ({ server, old, carried }) => {
 			await apply(server, carried);
 			assert.deepEqual((await selection(server)).primaryVault, vaultOf(carried), "the carried vault is adopted");
@@ -119,6 +138,7 @@ it("drops the old values of a restore given no key, and removes a key file anoth
 
 it("keeps the old values when a restore given the key finds it gone, failing the record for the next pass", async () => {
 	await withRestore(
+		backup,
 		async ({ server, old, carried }) => {
 			const before = await selection(server);
 			await assert.rejects(apply(server, carried), { code: secretsPlugin.id("key-missing") });
@@ -135,6 +155,7 @@ it("keeps the old values when a restore given the key finds it gone, failing the
 
 it("takes no decision another restore left: its key file and its decision go, the old values with them", async () => {
 	await withRestore(
+		backup,
 		async ({ server, old, carried }) => {
 			await apply(server, carried);
 			assert.deepEqual((await selection(server)).primaryVault, vaultOf(carried), "the carried vault is adopted");
@@ -157,6 +178,7 @@ it("takes no decision another restore left: its key file and its decision go, th
 
 it("removes a stale key file before adopting, so a removal that failed is tried again", async () => {
 	await withRestore(
+		backup,
 		async ({ server, old, carried }) => {
 			const folder = dirname(fileVaultKeyPath(server.dataDir, old.vault));
 			// The folder swapped for a link: the removal is refused.
@@ -177,6 +199,7 @@ it("removes a stale key file before adopting, so a removal that failed is tried 
 
 it("drops a migration source's values when its key is not here, keeping the switched-to vault's", async () => {
 	await withRestore(
+		midMigration,
 		async ({ server, old, carried }) => {
 			const migrated = old.migrated;
 			assert.ok(migrated !== undefined);
@@ -187,12 +210,13 @@ it("drops a migration source's values when its key is not here, keeping the swit
 			assert.deepEqual(await read(server, old.thing, migrated.token), [...MIGRATED_VALUE]);
 			await assert.rejects(read(server, old.thing, old.token), { code: secretsPlugin.id("item-missing") });
 		},
-		{ midMigration: true, stage: (newPi, staged, old) => stageKey(newPi, staged, old.migrated!.recoveryKey) },
+		{ stage: (newPi, staged, old) => stageKey(newPi, staged, old.migrated!.recoveryKey) },
 	);
 });
 
 it("keeps a migration source's values when its key is here too", async () => {
 	await withRestore(
+		midMigration,
 		async ({ server, old, carried }) => {
 			const migrated = old.migrated;
 			assert.ok(migrated !== undefined);
@@ -203,7 +227,6 @@ it("keeps a migration source's values when its key is here too", async () => {
 			assert.deepEqual(await read(server, old.thing, old.token), [...OLD_VALUE]);
 		},
 		{
-			midMigration: true,
 			stage: (newPi, staged, old) => stageKey(newPi, staged, old.migrated!.recoveryKey),
 			// The source's key copied over by hand: it can't be typed at the restore, only one key is.
 			beforeStart: (old, newDataDir) => copyKey(old.dataDir, newDataDir, old.vault),
@@ -212,7 +235,7 @@ it("keeps a migration source's values when its key is here too", async () => {
 });
 
 it("refuses a record that is no vault (its schema), or a vault whose key is not here, the selection unchanged", async () => {
-	await withRestore(async ({ server, carried }) => {
+	await withRestore(backup, async ({ server, carried }) => {
 		const before = await selection(server);
 		const { schema } = await vaultCarryOver(server);
 		assert.notEqual(checkValue(schema, { vault: 1 }), undefined, "the backup plugin drops it: no apply sees it");

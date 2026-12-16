@@ -1,9 +1,10 @@
-// The secrets plugin's tests' restore, on p4's real servers (`withRestore`): an old Pi keeps a secret (and, during a
-// migration, a second one in the vault it switched to) and backs its server store up; a new Pi exports its vault
-// record, seals a value, and is handed the backup's server store in a staging folder, as the backup plugin's restore
-// pulls it (`stage`: where the owner's recovery key is checked and written, `Secrets.stageRecoveryKey`); then it stops,
-// its server store is replaced by the old Pi's (with the staged decision on the key), and it starts again, restored.
-// With the helpers its cases share.
+// The secrets plugin's tests' restore, on p4's real servers: an old Pi keeps a secret (and, during a migration, a
+// second one in the vault it switched to) and backs its server store up (`backUp`, one per file's kind of backup: the
+// cases only read it); per case a new Pi of its own exports its vault record, seals a value, and is handed the backup's
+// server store in a staging folder of the case's, as the backup plugin's restore pulls it (`stage`: where the owner's
+// recovery key is checked and written, `Secrets.stageRecoveryKey`; `withStaged` ends there); then (`withRestore`) it
+// stops, its server store is replaced by the old Pi's (with the staged decision on the key), and it starts again,
+// restored. With the helpers its cases share.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -64,90 +65,156 @@ export type Restored = {
 	readonly sealed: Sealed;
 };
 
+/** The old Pi's backup a file's cases share (`backUp`): the old Pi and the sync remote holding its server store. */
+export type Backup = {
+	readonly old: OldPi;
+	/** Removes the backup: stops the old Pi, removes the remote. */
+	close(): Promise<void>;
+	/** A scratch folder of the backup's: each case's staging folder is made in it. */
+	readonly root: string;
+	readonly remote: FileSystemSyncRemote;
+	readonly env: NodeExecutionEnv;
+};
+
 /** How a restore is set up (see `withRestore`). */
 export type RestoreOptions = {
-	/** The old Pi switches to a second file vault and keeps a second secret there before its backup. */
-	readonly midMigration?: boolean;
 	/** Runs on the new Pi, still the new one, with the backup's server store staged in `staged`. */
 	readonly stage?: (newPi: TestServer, staged: string, old: OldPi) => Promise<unknown>;
 	/** Runs before the restored Pi starts, on the old and new data directories. */
 	readonly beforeStart?: (old: OldPi, newDataDir: string) => Promise<void>;
 };
 
-/** Runs `test` on a restore set up as `options` say (see the file's head). */
-export async function withRestore(
-	test: (restored: Restored) => Promise<void>,
-	{ midMigration = false, stage, beforeStart }: RestoreOptions = {},
-): Promise<void> {
+/**
+ * Starts the old Pi, keeps its secret (`midMigration`: switches to a second file vault and keeps a second secret there)
+ * and backs its server store up. The cases using it only read it: each restores it into a new Pi of its own.
+ */
+export async function backUp({ midMigration = false }: { readonly midMigration?: boolean } = {}): Promise<Backup> {
 	// Leave room for the servers' Unix sockets on macOS.
 	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-c-")));
+	let oldPi: TestServer | undefined;
 	try {
 		const folder = join(root, "backup");
 		await mkdir(folder, { mode: 0o700 });
 		const env = new NodeExecutionEnv({ cwd: root });
 		const remote = new FileSystemSyncRemote(env, folder);
-		const oldPi = await testServer({}, context);
-		let fresh: TestServer | undefined;
+		oldPi = await testServer({}, context);
+		const things = await thingsStore(oldPi.host, context);
+		const by = { kind: "plugin", plugin: secretsPlugin.name } as const;
+		const thing = await things.make(
+			{ kind: NotesKind.name, workspace: things.pi, name: "Old", input: {}, by },
+			context,
+		);
+		const one = await oldPi.host.get(OneThing, { kind: FileVaultKind.name }, context);
+		const vault = await until(one.thing, (value) => value !== "", within("the old Pi's vault", context));
+		const token = await (await oldPi.host.get(Secrets, {}, context)).put({ thing, value: OLD_VALUE }, context);
+		const recoveryKey = await recoveryKeyOf(oldPi);
+		const migrated = midMigration ? await switchVault(oldPi, thing) : undefined;
+		const old: OldPi = {
+			thing,
+			token,
+			vault,
+			dataDir: oldPi.dataDir,
+			recoveryKey,
+			...(migrated === undefined ? {} : { migrated }),
+		};
+		const { store } = (await oldPi.host.registry(ServerRuntime, context)).value;
+		const snapshot = encodeSnapshot(store.export(context));
+		await remote.putBatch("server-device", 0, store.lastSeq, "device", snapshot, context, { archive: true });
+		const started = oldPi;
+		return {
+			old,
+			root,
+			remote,
+			env,
+			close: async () => {
+				try {
+					await started.close(context);
+				} finally {
+					await rm(root, { recursive: true, force: true });
+				}
+			},
+		};
+	} catch (error) {
 		try {
-			const things = await thingsStore(oldPi.host, context);
-			const by = { kind: "plugin", plugin: secretsPlugin.name } as const;
-			const thing = await things.make(
-				{ kind: NotesKind.name, workspace: things.pi, name: "Old", input: {}, by },
-				context,
-			);
-			const one = await oldPi.host.get(OneThing, { kind: FileVaultKind.name }, context);
-			const vault = await until(one.thing, (value) => value !== "", within("the old Pi's vault", context));
-			const token = await (await oldPi.host.get(Secrets, {}, context)).put({ thing, value: OLD_VALUE }, context);
-			const recoveryKey = await recoveryKeyOf(oldPi);
-			const migrated = midMigration ? await switchVault(oldPi, thing) : undefined;
-			const old: OldPi = {
-				thing,
-				token,
-				vault,
-				dataDir: oldPi.dataDir,
-				recoveryKey,
-				...(migrated === undefined ? {} : { migrated }),
-			};
-			const { store } = (await oldPi.host.registry(ServerRuntime, context)).value;
-			const snapshot = encodeSnapshot(store.export(context));
-			await remote.putBatch("server-device", 0, store.lastSeq, "device", snapshot, context, { archive: true });
+			await oldPi?.close(context);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+		throw error;
+	}
+}
 
-			fresh = await testServer({}, context);
-			const newPi = fresh;
-			const seeded = await newPi.host.get(OneThing, { kind: FileVaultKind.name }, context);
-			await until(seeded.thing, (value) => value !== "", within("the new Pi's vault", context));
-			const carryOver = await vaultCarryOver(newPi);
-			const { carried, sealed } = await newPi.host.root(async (ctx) => {
-				const secrets = await ctx.get(Secrets, {});
-				return {
-					carried: await carryOver.exported(ctx),
-					sealed: await secrets.seal({ value: Uint8Array.of(1, 2, 3) }, ctx),
-				};
-			}, context);
-			const staged = join(root, "staged");
-			if (stage !== undefined) {
-				await restoreServerStore(staged, remote, env, "server-device", context);
-				await stage(newPi, staged, old);
-			}
+/**
+ * A new Pi of the case's own, before the restore: its vault record exported (this restore's attempt) and a value
+ * sealed; with `stage`, the backup's server store staged in `staged` and `stage` run on it.
+ */
+async function newPiStaged(
+	backup: Backup,
+	staged: string,
+	stage: RestoreOptions["stage"],
+): Promise<{ readonly newPi: TestServer; readonly carried: JsonValue; readonly sealed: Sealed }> {
+	const newPi = await testServer({}, context);
+	try {
+		const seeded = await newPi.host.get(OneThing, { kind: FileVaultKind.name }, context);
+		await until(seeded.thing, (value) => value !== "", within("the new Pi's vault", context));
+		const carryOver = await vaultCarryOver(newPi);
+		const { carried, sealed } = await newPi.host.root(async (ctx) => {
+			const secrets = await ctx.get(Secrets, {});
+			return {
+				carried: await carryOver.exported(ctx),
+				sealed: await secrets.seal({ value: Uint8Array.of(1, 2, 3) }, ctx),
+			};
+		}, context);
+		if (stage !== undefined) {
+			await restoreServerStore(staged, backup.remote, backup.env, "server-device", context);
+			await stage(newPi, staged, backup.old);
+		}
+		assert.ok(carried !== null && carried !== undefined);
+		// The vault's own record: JSON of its schema, as the backup carries it.
+		return { newPi, carried: carried as JsonValue, sealed };
+	} catch (error) {
+		await newPi.close(context);
+		throw error;
+	}
+}
+
+/** Runs `stage` on a new Pi of its own with `backup`'s server store staged, the new Pi still the new one. */
+export async function withStaged(backup: Backup, stage: NonNullable<RestoreOptions["stage"]>): Promise<void> {
+	const staged = await mkdtemp(join(backup.root, "staged-"));
+	try {
+		const { newPi } = await newPiStaged(backup, staged, stage);
+		await newPi.close(context);
+	} finally {
+		await rm(staged, { recursive: true, force: true });
+	}
+}
+
+/** Runs `test` on `backup` restored into a new Pi of its own, as `options` say (see the file's head). */
+export async function withRestore(
+	backup: Backup,
+	test: (restored: Restored) => Promise<void>,
+	{ stage, beforeStart }: RestoreOptions = {},
+): Promise<void> {
+	const staged = await mkdtemp(join(backup.root, "staged-"));
+	try {
+		const { newPi, carried, sealed } = await newPiStaged(backup, staged, stage);
+		let fresh = newPi;
+		try {
 			await newPi.stop(context);
 			await rm(join(newPi.dataDir, "server"), { recursive: true, force: true });
-			await restoreServerStore(newPi.dataDir, remote, env, "server-device", context);
+			await restoreServerStore(newPi.dataDir, backup.remote, backup.env, "server-device", context);
 			// The restore's decision on the key moves into the data directory with the stores, as the base's start does.
 			if (existsSync(join(staged, STAGED_KEY_FILE))) {
 				await copyFile(join(staged, STAGED_KEY_FILE), join(newPi.dataDir, STAGED_KEY_FILE));
 			}
-			await beforeStart?.(old, newPi.dataDir);
-			const server = await newPi.restart(context);
-			fresh = server;
-			assert.ok(carried !== null && carried !== undefined);
-			// The vault's own record: JSON of its schema, as the backup carries it.
-			await test({ server, old, carried: carried as JsonValue, sealed });
+			await beforeStart?.(backup.old, newPi.dataDir);
+			fresh = await newPi.restart(context);
+			await test({ server: fresh, old: backup.old, carried, sealed });
 		} finally {
-			await fresh?.close(context);
-			await oldPi.close(context);
+			await fresh.close(context);
 		}
 	} finally {
-		await rm(root, { recursive: true, force: true });
+		await rm(staged, { recursive: true, force: true });
 	}
 }
 
