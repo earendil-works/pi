@@ -191,8 +191,8 @@ describe("the owner's Policy page, on stand-ins", () => {
 			await waitFor(() =>
 				assert.notEqual(document.querySelector("[data-policy-hold]")?.getAttribute("data-policy-hold"), "loading"),
 			);
-			assert.equal(document.querySelector("[data-chrome-policy]"), null, "no page");
-			assert.equal(document.querySelector("[data-chrome-policy-row]"), null, "no row");
+			assert.ok(document.querySelector("[data-chrome-policy]") === null, "no page");
+			assert.ok(document.querySelector("[data-chrome-policy-row]") === null, "no row");
 		});
 	}
 });

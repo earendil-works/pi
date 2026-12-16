@@ -84,7 +84,7 @@ describe("a seeded kind's thing the config files fix, on stand-ins", () => {
 			const line = await present("[data-things-policy-line]");
 			assert.deepEqual([line.getAttribute("data-things-policy-line"), line.textContent], ["pi", "Set in pi.json"]);
 			await present("[data-things-where-it-lives]");
-			assert.equal(document.querySelector("[data-things-hide]"), null, "no Hide on a lock's seed");
+			assert.ok(document.querySelector("[data-things-hide]") === null, "no Hide on a lock's seed");
 			await opened("settings-thing", { t: files }, [locked("admin")], viewport);
 			await waitFor(() =>
 				assert.equal(document.querySelector("[data-things-policy-line]")?.textContent, "Set by device policy"),
@@ -95,7 +95,7 @@ describe("a seeded kind's thing the config files fix, on stand-ins", () => {
 			await opened("settings", {}, [locked("pi")], viewport);
 			await page!.user.click(await present(`[data-things-row-more="${files}"]`));
 			const sheet = await present(`[data-things-thing-sheet="${files}"]`);
-			assert.equal(sheet.querySelector("[data-things-row-hide]"), null, "no Hide here");
+			assert.ok(sheet.querySelector("[data-things-row-hide]") === null, "no Hide here");
 			assert.ok(!(sheet.textContent ?? "").includes("Disabled here"), "no hide note");
 		});
 
@@ -117,7 +117,7 @@ describe("a seeded kind's thing the config files fix, on stand-ins", () => {
 				),
 			);
 			await present(`[data-things-hide="${files}"]`);
-			assert.equal(document.querySelector("[data-things-policy-line]"), null, "no lock line");
+			assert.ok(document.querySelector("[data-things-policy-line]") === null, "no lock line");
 		});
 	}
 });

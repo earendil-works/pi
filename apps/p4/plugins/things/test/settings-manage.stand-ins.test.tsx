@@ -78,6 +78,8 @@ function tree(ticks: StandInPlace["ticks"]): StandInPlace {
 
 /** The things layer's objects a workspace's Settings face holds for an Editor there (no Share), each once. */
 const FACE_HOLDS: readonly string[] = [
+	// What pi.json and the device policy set and lock (a locked kind's lines, Hide offered or not).
+	"pi.things.file-policy",
 	// The kinds' facts: the Things groups (override first, an interface's heading).
 	"pi.things.kinds",
 	// The path names inherited rows and supplies the Opens with default.
