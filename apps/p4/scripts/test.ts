@@ -72,7 +72,7 @@ const P4 = fileURLToPath(new URL("..", import.meta.url));
 const TIMINGS = join(P4, "test", "timings.json");
 const A_DAY_MS = 24 * 60 * 60 * 1000;
 
-// Node's on-disk compile cache for every process the run starts (test files, their workers and children): a test
+// Node's on-disk compile cache for the test processes (session workers have their own, below): a test
 // process loads about 5,000 source files, and warm it starts in about half the time. Kept under the repository's
 // node_modules unless the environment names one.
 process.env.NODE_COMPILE_CACHE ??= join(P4, "..", "..", "node_modules", ".cache", "node-compile");
@@ -180,6 +180,10 @@ for (const entry of readdirSync(testsTemp)) {
 const runTemp = mkdtempSync(join(testsTemp, "run-"));
 for (const name of ["TMPDIR", "TEMP", "TMP"]) process.env[name] = runTemp;
 process.on("exit", () => rmSync(runTemp, { recursive: true, force: true }));
+// Session workers start with a Pi's own compile cache. A test may share just that cache across its fresh servers
+// (`warmWorkers` in test/worker-cache.ts). A nested run, too, gets its own, removed with its temporary folder.
+process.env.P4_TEST_WORKER_CACHE = join(runTemp, "worker-cache");
+mkdirSync(process.env.P4_TEST_WORKER_CACHE, { mode: 0o700 });
 
 const running = new Set<ChildProcess>();
 const stopAll = (): void => {

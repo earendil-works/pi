@@ -76,8 +76,12 @@ server's start itself.
   took a second or more per plugin, against 30 to 100 ms elsewhere (the vanilla files: 18 minutes and 20,500 CPU-s
   before, 4.4 minutes and 3,900 CPU-s after). So run test files through the runner (`npm test -- <files>`), not
   `node --test <file>`.
-- **Node's compile cache** for every process of the run (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
+- **Node's compile cache** for the test processes (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
+  A session worker uses its Pi's own `cacheDir/node`. In built-in tests, before the first worker of a fresh Pi,
+  `await warmWorkers(cacheDir)` (`test/worker-cache.ts`, `cacheDir` from `ServerRuntime`) links just `node` to a
+  compile cache in this run's temporary folder (`P4_TEST_WORKER_CACHE`). Other caches stay private to that Pi.
+  Call once, not again on a restart. Outside the runner nothing is shared.
 - Each process has a hard limit (`--file-timeout`, 1800 s: a hang outside any case, a stuck exit) and is stopped with
   everything it started. Each job's output goes to its log in a temporary folder (`--logs <dir>`); the run prints a line
   per job, the failed jobs' logs, and the totals as Node's spec reporter prints them.
