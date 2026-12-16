@@ -1,4 +1,4 @@
-// The mutation check (testing.md rule 12; "test/mutate.ts") for the things layer's rules and fixes and the notes kind.
+// The mutation check (testing.md rule 12; "test/mutate.ts") for the things layer's rules and fixes.
 // Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning test/things/mutations.ts [--rule=<rule>...]
 
@@ -50,7 +50,6 @@ const HOOKS = {
 	action: "plugins/things/test/contract.web.stand-ins.test.tsx",
 	events: "test/web.test.ts",
 	signedOut: "test/page-storage.test.ts",
-	rows: "plugins/notes/test/notes-view.test.ts",
 };
 
 /** The parts of `brokenUseEvents`' hook: as Chord's `useEvents` has them, unless a mutant changes one. */
@@ -432,7 +431,7 @@ const APPS: readonly Mutation[] = [
 		find: 'return at({ kind: "view", view: to.view }, to.piece ?? NO_PIECE);',
 		replace: "return at(NONE, NO_PIECE, drawing);",
 		tests: ["test/things/destination.test.ts"],
-		fails: "view=pi.notes.notes",
+		fails: "view=pi.markdown-documents.document",
 	},
 	{
 		rule: "ERNDL-1550 an app that can't show a place: Open with its default replaces the address",
@@ -968,7 +967,7 @@ const MOVED_IN: readonly Mutation[] = [
 		file: "src/things/texts.ts",
 		find: "return useCallback((message: MessageData) => messageText(message, language), [language]);",
 		replace: "return (message: MessageData) => messageText(message, language);",
-		tests: [HOOKS.texts, HOOKS.rows],
+		tests: [HOOKS.texts],
 		fails: "a render keeps both functions",
 	},
 	{
@@ -1060,22 +1059,6 @@ const MOVED_IN: readonly Mutation[] = [
 		replace: "localStorage.removeItem(SIGN_IN_STORAGE);",
 		tests: [HOOKS.signedOut],
 		fails: "the other tab's token stays",
-	},
-	{
-		rule: "ERNDL-1271 moved-in: a note's row renders only when its note or the writer changes (memo)",
-		file: "plugins/notes/notes-view.tsx",
-		find: "const NoteRow = memo(function NoteRow({",
-		replace: "const NoteRow = (function NoteRow({",
-		tests: [HOOKS.rows],
-		fails: "only the new row renders",
-	},
-	{
-		rule: "ERNDL-1271 moved-in: a row keeps its props while its note and the writer stay",
-		file: "plugins/notes/notes-view.tsx",
-		find: "\t\t\t\t\t\t\t\twrite={write}\n",
-		replace: "\t\t\t\t\t\t\t\twrite={write && { ...write }}\n",
-		tests: [HOOKS.rows],
-		fails: "only the new row renders",
 	},
 ];
 
@@ -1600,7 +1583,7 @@ const NAMES_1539: readonly Mutation[] = [
 		find: 'return name.slice(0, name.lastIndexOf(".")) as PluginName;',
 		replace: 'return name.slice(0, name.indexOf(".")) as PluginName;',
 		tests: ["test/things/contract.test.ts"],
-		fails: "pi.notes declares pi.notes.notes",
+		fails: "pi.markdown-documents declares pi.markdown-documents.document",
 	},
 	{
 		rule: "ERNDL-1539 r1: Workspace.children's view is named as the things plugin's",
@@ -5120,7 +5103,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/things/make.ts",
 		find: 'if (failed !== undefined) throw invalid("args", `things: input of',
 		replace: "if (failed === 'never') throw invalid(\"args\", `things: input of",
-		tests: ["test/things/thing-server.test.ts", "plugins/notes/test/server.test.ts"],
+		tests: ["test/things/thing-server.test.ts", "plugins/markdown-documents/test/server.test.ts"],
 	},
 	{
 		rule: "a commit refused after `making` runs `deleted`",
@@ -5186,27 +5169,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/things/kind.test.ts"],
 	},
 	{
-		rule: "target §24: at most 1,000 authors named",
-		file: "plugins/notes/server.ts",
-		find: "const AUTHORS = 1_000;",
-		replace: "const AUTHORS = 2_000;",
-		tests: ["plugins/notes/test/server.test.ts"],
-	},
-	{
-		rule: "target §24: a cursor of another order is refused",
-		file: "plugins/notes/server.ts",
-		find: "if (after !== undefined && !after.startsWith(prefix)) {",
-		replace: 'if (after !== undefined && after.startsWith("sideways")) {',
-		tests: ["plugins/notes/test/server.test.ts", "plugins/notes/test/worker.test.ts"],
-	},
-	{
 		rule: "ERNDL-1547: a tool's thing without the tick it needs is refused with what the agents may do and the fix",
 		file: "plugins/harness/get-thing.ts",
 		find: "if (granted === undefined) throw mayNot(thing, tick, (ref as { readonly granted: ReadonlySet<string> }).granted);",
 		replace: "if (granted === undefined) return ref as never;",
 		tests: [
 			"plugins/harness/test/get-thing.test.ts",
-			"plugins/notes/test/worker.test.ts",
+			"plugins/markdown-documents/test/worker.test.ts",
 			"plugins/sessions/test/tools.test.ts",
 			"plugins/tools/test/agent-tools.test.ts",
 		],
@@ -5466,13 +5435,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/things/group-object.test.ts"],
 	},
 	{
-		rule: "notes' list names a note once per note object: all again only when the names change",
-		file: "plugins/notes/server.ts",
-		find: "if (naming.names !== found.rows) naming = { names: found.rows, map: namedBy(found.rows) };",
-		replace: "naming = { names: found.rows, map: namedBy(found.rows) };",
-		tests: ["plugins/notes/test/server.test.ts"],
-	},
-	{
 		rule: "a group's members are the rows as the query maps them: an unchanged member keeps its object",
 		file: "src/things/group-object.ts",
 		find: 'members: self.list("members", [[store.groupMembersNamed.ofGroup, { group }]]).value,',
@@ -5481,18 +5443,11 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/things/group-object.test.ts"],
 	},
 	{
-		rule: "useMessageText answers one function per language (rows keep their callbacks)",
-		file: "src/things/texts.ts",
-		find: "return useCallback((message: MessageData) => messageText(message, language), [language]);",
-		replace: "return (message: MessageData) => messageText(message, language);",
-		tests: ["plugins/notes/test/notes-view.test.ts"],
-	},
-	{
 		rule: "useErrorText answers one function per language (useAction's run stays)",
 		file: "src/things/texts.ts",
 		find: "\t\t[text],\n\t);",
 		replace: "\t\t[{}],\n\t);",
-		tests: ["plugins/notes/test/notes-view.test.ts"],
+		tests: [HOOKS.texts],
 	},
 	{
 		// The hook's Node cases, on page stand-ins (`test/action.test.tsx`).
@@ -7343,14 +7298,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'if (located.kind !== "ready") return located.kind === "failed" ? UNAVAILABLE : located;',
 		tests: ["test/things/views.test.tsx"],
 		fails: "view draws a failed Locate's words",
-	},
-	{
-		rule: "a note's agent author is named only to a reader present in its session, not where it is an inert crumb",
-		file: "plugins/notes/notes-view.tsx",
-		find: "agent={session?.present ? session.name : undefined}",
-		replace: "agent={session?.name}",
-		tests: ["plugins/notes/test/notes-view.stand-ins.test.tsx"],
-		fails: "an agent named only where the reader is present in its session",
 	},
 	{
 		rule: "a bare row's failed workspace hold is its words, not Not available",

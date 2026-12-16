@@ -3,8 +3,8 @@
 // hold's `info` and `children`), `archived`, `people`, `picker`, `agents`, `locate`: of thing `t=`; `selection`: the
 // probe's Selection of the last hour, or of all with `all=`; `places`: the probe's Selection by place; `part`:
 // `ThingPart` of thing `t=` with `part=`, read-only with `readOnly=`; `make`: `KindMake` of `kind=`), on the workspace
-// `w=`, with the filters the test sets in its params (`of=notes`, `from=above`, `purpose=...`, `query=...`), its answer
-// as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
+// `w=`, with the filters the test sets in its params (`of=documents`, `from=above`, `purpose=...`, `query=...`), its
+// answer as JSON (and a button for a paged list's `more`); the screen's id (`useScreenId`); buttons that navigate away,
 // replace the address in place, go to a new entry showing the archive list again (page-wide with
 // `screen=pi.page`), and go to a new entry with the query `requery=` names (the probe staying mounted), each keeping
 // `w=`. Test code: plain elements.
@@ -18,7 +18,7 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import {
 	type MakeProps,
 	navigate,
@@ -180,7 +180,7 @@ function Probe({
 function filters(query: URLSearchParams): { kind?: ListKind; from?: "here" | "above" } {
 	const from = query.get("from");
 	return {
-		kind: query.get("of") === "notes" ? NotesKind : undefined,
+		kind: query.get("of") === "documents" ? DocumentKind : undefined,
 		from: from === "here" || from === "above" ? from : undefined,
 	};
 }

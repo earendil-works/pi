@@ -37,7 +37,7 @@ with p4's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, `make
 
 ### Acting or shaping
 
-- **Acting kinds** (what the agent works on: notes, session defaults, the session (its own settings too), plain and
+- **Acting kinds** (what the agent works on: documents, session defaults, the session (its own settings too), plain and
   project workspace kinds, coding tools' make/read/switch) give tools with `thingTools(self, Kind, declaration)` or
   `workspaceTools(self, WorkspaceKind, declaration)`. Nothing is held for them; each tool opens what it acts on for
   its call.
@@ -51,27 +51,26 @@ with p4's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, `make
 ### Tools on a kind (acting)
 
 ```ts
-// notes/worker.ts
-import { agentTool, defineFacet, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
+// markdown-documents/worker.ts (shortened)
+import { agentTool, defineFacet, obj, opt, Workspace } from "@earendil-works/p4/v1";
 import { chord } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
 	defineTool,
 	getThingWith,
-	MAKER_NOTE,
-	makeAsAgents,
 	type SessionObjects,
 	thingTools,
 } from "@earendil-works/p4/v1/worker/harness";
-import { NotebookId, NoteId, NotesKind, NotesPage, NoteText } from "./contract.ts";
+import { DocumentEdits, DocumentId, DocumentKind, DocumentVersion, VersionRead } from "./contract.ts";
 
-/** Where a notebook's id comes from, as the tools' descriptions say it. */
-const NOTEBOOK_FROM = `\`notebook\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
+/** Where a document's id comes from, as the tools' descriptions say it. */
+const DOCUMENT_FROM = `\`document\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 export default defineFacet((_host, self) => {
-	thingTools(self, NotesKind, {
-		description: "Notebooks: lists of notes everyone here sees.",
-		tools: ({ here }) => [make(here), read(), add(), edit(), remove(), order()],
+	thingTools(self, DocumentKind, {
+		description: "Documents: Markdown you write for a person (a plan, a report, notes) …",
+		instructions: INSTRUCTIONS,
+		tools: ({ here }) => [make(here), write(), edit(), read()],
 	});
 });
 
@@ -79,29 +78,35 @@ function read() {
 	return defineTool({
 		name: "read",
 		description:
-			`Reads a page of a notebook's notes in its order (${NOTEBOOK_FROM}). \`next\` goes into \`after\` for the ` +
-			"next page; without `next` there are no more.",
-		parameters: obj({ notebook: NotebookId, after: opt(str()) }),
-		structuredOutputSchema: NotesPage,
+			`Reads a version of a document (${DOCUMENT_FROM}) whole: \`version\`, or its newest when left out. Answers ` +
+			"`{ version, writtenAt, markdown }`; pass its `version` to write as `base`.",
+		parameters: obj({ document: DocumentId, version: opt(DocumentVersion) }),
+		structuredOutputSchema: VersionRead,
 		replay: "safe", // a read: a restart runs it again
-		execute: async ({ notebook, ...page }, _api, context) =>
+		execute: async ({ document, ...which }, _api, context) =>
 			answered(
-				await chord(async (ctx) => (await getThingWith(NotesKind, notebook, "read", ctx)).page(page, ctx), context),
+				await chord(
+					async (ctx) => (await getThingWith(DocumentKind, document, "read", ctx)).readVersion(which, ctx),
+					context,
+				),
 			),
 	});
 }
 
-function add() {
+function edit() {
 	return defineTool({
-		name: "add", // its verb: installed as `pi__notes__notes__add`
-		description: `Adds a note to a notebook you may write (${NOTEBOOK_FROM}). Answers \`{ note }\`.`,
-		parameters: obj({ notebook: NotebookId, text: NoteText }),
-		structuredOutputSchema: obj({ note: NoteId }),
-		execute: async ({ notebook, text }, _api, context) =>
+		name: "edit", // its verb: installed as `pi__markdown_documents__document__edit`
+		description:
+			`Writes the next version of a document you may write (${DOCUMENT_FROM}) with \`edits\` applied to its newest, ` +
+			"in order: each `old` must occur exactly once in the text it applies to, or nothing is written. Answers " +
+			"`{ version }`.",
+		parameters: obj({ document: DocumentId, edits: DocumentEdits }),
+		structuredOutputSchema: obj({ version: DocumentVersion }),
+		execute: async ({ document, edits }, _api, context) =>
 			answered({
 				// as the agents, for this call, with Write (else the refusal with what they may do)
-				note: await chord(
-					async (ctx) => (await getThingWith(NotesKind, notebook, "write", ctx)).add({ text }, ctx),
+				version: await chord(
+					async (ctx) => (await getThingWith(DocumentKind, document, "write", ctx)).edit({ edits }, ctx),
 					context,
 				),
 			}),
@@ -162,8 +167,8 @@ function add() {
   | Parameter | Source |
   |---|---|
   | `workspace` (a make's place, `things`' place) | `pi__things__workspace__workspaces` (a row's `workspace`) |
-  | a thing's id (`notebook`, `defaults`, `codingTools`, `tally`) | `pi__things__workspace__things` (a row's `thing`) or a make's answer |
-  | a note's `note` | the kind's `__read` |
+  | a thing's id (`document`, `defaults`, `codingTools`, `tally`) | `pi__things__workspace__things` (a row's `thing`) or a make's answer |
+  | a version's `base` | the kind's `__read` or a make's answer |
   | `machine` (a project's) | a row's `thing` from `pi__things__workspace__things({ kind: "pi__environments__machine" })` |
   | `under` (`workspaces`) | a row's `workspace` |
 
@@ -264,8 +269,9 @@ await host.root(async (root) =>
 ### Tools
 
 - **Names:** a kind's tool is named by its verb (kebab case) and installed under the kind's agent form
-  (`pi.notes.notes` reads `pi__notes__notes`, the tool `pi__notes__notes__add`; scripts may also write
-  `tools.pi.notes.notes.add(...)`). A part's own tools behind code mode carry their full name under the form
+  (`pi.markdown-documents.document` reads `pi__markdown_documents__document`, the tool
+  `pi__markdown_documents__document__edit`; scripts may also write `tools.pi.markdown_documents.document.edit(...)`).
+  A part's own tools behind code mode carry their full name under the form
   (`pi__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
   `<noun>__<verb>` ([names.md](names.md)). The one exception: a part's tool in a namespace of its own (Durable's
   `ToolRegistration.namespace`) is named under that namespace, which must be an MCP server's: the MCP server kind's
@@ -408,8 +414,9 @@ messages out of context. Earlier entries are still in the transcript. The harnes
 
 The harness installs Durable's code mode first, with `models: false` (models come only through the session's model
 providers) and no `tool_search`. Tools behind code mode are deferred: the `codemode` section lists each namespace in one
-line, the model looks up its tools with `api("pi__notes__notes")` and calls them from scripts
-(`await tools.pi__notes__notes__read({ notebook })`, or dotted, `tools.pi.notes.notes.read(...)`).
+line, the model looks up its tools with `api("pi__markdown_documents__document")` and calls them from scripts
+(`await tools.pi__markdown_documents__document__read({ document })`, or dotted,
+`tools.pi.markdown_documents.document.read(...)`).
 Often only a description's first sentence shows (larger namespaces, search results), so write it to stand alone, and
 word errors so they say the fix (`invalid(...)`).
 
@@ -425,7 +432,7 @@ word errors so they say the fix (`invalid(...)`).
 
 The docs plugin's namespace `docs` (one line in the `codemode` section; `api("docs")` gives its instructions) serves
 Pi Roam's own docs, `pi:<topic>` (the base's `SHIPPED_DOCS`: `pi:pi-roam` first, the plugin guides, the references),
-and every plugin's: its `README.md` by its name (`pi.notes`), its `docs/<topic>.md` as `<name>:<topic>` (planned, with
+and every plugin's: its `README.md` by its name (`pi.markdown-documents`), its `docs/<topic>.md` as `<name>:<topic>` (planned, with
 the plugin manifest's rows:
 [ERNDL-1835 Agent docs](https://linear.app/earendil/issue/ERNDL-1835)). `tools.docs__list({})` lists each doc's id,
 title, summary and size. `tools.docs__read({ doc })` answers the
@@ -490,7 +497,7 @@ its call scope; the agents need a role at the place, and the commit checks the k
 
 ```ts
 // execute: async ({ workspace, name, ...input }, _api, context) =>
-const notebook = await chord((ctx) => makeAsAgents(here, workspace, NotesKind, { name, input }, ctx), context);
+const document = await chord((ctx) => makeAsAgents(here, workspace, DocumentKind, { name, input }, ctx), context);
 ```
 
 A make that changes the agent's own tools (coding tools on the session's path) reads everything it needs before the
@@ -618,7 +625,7 @@ const part = machinePart([{ thing: "d1", granted: new Set(["work"]), ref: fakeRe
 await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => { ... });
 ```
 
-A kind's tools are tested through `testHarness` and a script, as the model calls them (`notes/test/worker.test.ts`).
+A kind's tools are tested through `testHarness` and a script, as the model calls them (`markdown-documents/test/worker.test.ts`).
 
 ### Durable's rules that bite
 
@@ -637,7 +644,7 @@ From Durable's spec §12 (read it once before writing hooks or tasks):
 
 Paths under `apps/p4/plugins/`.
 
-- An acting kind's tools: `notes/worker.ts` (the whole file), `sessions/tools.ts` (an Override here make, a partial
+- An acting kind's tools: `markdown-documents/worker.ts` (the whole file), `sessions/tools.ts` (an Override here make, a partial
   `edit`) and `sessions/session-tools.ts` (a workspace make, the session's own read and edit).
 - A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the
   call: `tools/worker.ts` (its facet's `contribute`, `codingTool`).
@@ -645,7 +652,7 @@ Paths under `apps/p4/plugins/`.
 - An always-installed extension whose tools call a server object for one call, one of them a replay-safe write that
   outlives a restart: `control/worker.ts` (the agents' apply and restart, [developing.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/developing.md)).
 - Testing a part over real references: `environments/test/worker.test.ts` (`giving`); testing a kind's tools:
-  `notes/test/worker.test.ts` (scripts through `testHarness`).
+  `markdown-documents/test/worker.test.ts` (scripts through `testHarness`).
 - The part's types: `harness/harness-part.ts` (`HeldThing`, `HarnessTool`, `HarnessPart`), through the harness's
   `contract.worker.ts`.
 - Harness code that shows a pattern to copy: `harness/again-when.ts` (`againWhen`), `harness/waits.ts` (`Completion`: a

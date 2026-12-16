@@ -671,9 +671,12 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		t.registry.install(defineExtension({ name: "test.direct", tools: [tool("read"), tool("bash")] }));
 		t.registry.install(
 			defineExtension({
-				name: "test.notes",
-				namespace: { name: "pi__notes__notes", description: "Notebooks." },
-				tools: [member("pi__notes__notes__read"), member("pi__notes__notes__add")],
+				name: "test.documents",
+				namespace: { name: "pi__markdown_documents__document", description: "Documents." },
+				tools: [
+					member("pi__markdown_documents__document__read"),
+					member("pi__markdown_documents__document__write"),
+				],
 			}),
 		);
 		t.registry.install(defineExtension({ name: "test.subagents", tools: [tool("subagent")] }));
@@ -692,11 +695,17 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		await t.durable.root(context);
 		const sub = await subagentOf(t.durable);
 		const own = (tools: string[] | null) => settingsOf(null, new Map([[conversationKey(sub), { tools }]]));
-		t.state.settings = own(["read", "pi__notes__notes"]);
+		t.state.settings = own(["read", "pi__markdown_documents__document"]);
 		await t.settings.follow(context);
 		assert.deepEqual(
 			await t.enabled(sub),
-			["codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
+			[
+				"codemode",
+				"pi__markdown_documents__document__read",
+				"pi__markdown_documents__document__write",
+				"read",
+				"subagent",
+			],
 			"the allowlist's tools, a namespace's whole, code mode with them and subagent",
 		);
 		const sections = async () =>
@@ -713,19 +722,33 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		await t.settings.follow(context);
 		assert.deepEqual(await t.enabled(sub), ["subagent"], "none but subagent: no code mode");
 		assert.ok(!(await sections()).includes("codemode"), "no code mode section");
-		t.state.settings = own(["pi__notes__notes__read"]);
+		t.state.settings = own(["pi__markdown_documents__document__read"]);
 		await t.settings.follow(context);
 		assert.deepEqual(await t.enabled(sub), ["subagent"], "whole namespaces only: a member's own name grants nothing");
 		t.state.settings = own(null);
 		await t.settings.follow(context);
 		assert.deepEqual(
 			await t.enabled(sub),
-			["bash", "codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
+			[
+				"bash",
+				"codemode",
+				"pi__markdown_documents__document__read",
+				"pi__markdown_documents__document__write",
+				"read",
+				"subagent",
+			],
 			"cleared: everything the main agent has",
 		);
 		assert.deepEqual(
 			await t.enabled(ROOT_CONVERSATION_ID),
-			["bash", "codemode", "pi__notes__notes__add", "pi__notes__notes__read", "read", "subagent"],
+			[
+				"bash",
+				"codemode",
+				"pi__markdown_documents__document__read",
+				"pi__markdown_documents__document__write",
+				"read",
+				"subagent",
+			],
 			"the main conversation untouched",
 		);
 	});
@@ -735,21 +758,27 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		install(t);
 		await t.durable.root(context);
 		const sub = await subagentOf(t.durable);
-		t.state.settings = settingsOf(null, new Map([[conversationKey(sub), { tools: ["pi__notes__notes"] }]]));
+		t.state.settings = settingsOf(
+			null,
+			new Map([[conversationKey(sub), { tools: ["pi__markdown_documents__document"] }]]),
+		);
 		await t.settings.follow(context);
 		t.registry.install(
 			defineExtension({
-				name: "test.notes",
-				namespace: { name: "pi__notes__notes", description: "Notebooks." },
+				name: "test.documents",
+				namespace: { name: "pi__markdown_documents__document", description: "Documents." },
 				tools: [
-					member("pi__notes__notes__read"),
-					member("pi__notes__notes__add"),
-					member("pi__notes__notes__order"),
+					member("pi__markdown_documents__document__read"),
+					member("pi__markdown_documents__document__write"),
+					member("pi__markdown_documents__document__edit"),
 				],
 			}),
 		);
 		assert.ok(t.settings.allowlists(), "a change of the installed tools makes a follow while there is an allowlist");
 		await t.settings.follow(context);
-		assert.ok((await t.enabled(sub)).includes("pi__notes__notes__order"), "a tool installed later in its namespace");
+		assert.ok(
+			(await t.enabled(sub)).includes("pi__markdown_documents__document__edit"),
+			"a tool installed later in its namespace",
+		);
 	});
 });

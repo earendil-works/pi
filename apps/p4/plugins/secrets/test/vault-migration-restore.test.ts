@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { it } from "node:test";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { BACKGROUND_CONTEXT as context, type Reference, type ThingId, until } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { owner as machineOwner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
@@ -41,7 +41,7 @@ it("restores source, mixed and completed backups only with their exact file keys
 			const workspace = things.pi;
 			const thing = await things.make(
 				{
-					kind: NotesKind.name,
+					kind: DocumentKind.name,
 					workspace,
 					name: "Backup owner",
 					input: {},

@@ -19,7 +19,7 @@ import {
 	type ThingId,
 	until,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { owner, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
@@ -101,7 +101,7 @@ export async function backUp({ midMigration = false }: { readonly midMigration?:
 		const things = await thingsStore(oldPi.host, context);
 		const by = { kind: "plugin", plugin: secretsPlugin.name } as const;
 		const thing = await things.make(
-			{ kind: NotesKind.name, workspace: things.pi, name: "Old", input: {}, by },
+			{ kind: DocumentKind.name, workspace: things.pi, name: "Old", input: {}, by },
 			context,
 		);
 		const one = await oldPi.host.get(OneThing, { kind: FileVaultKind.name }, context);
@@ -296,7 +296,10 @@ export async function read(server: TestServer, thing: ThingId, token: string): P
 export async function roundTrip(server: TestServer, value: Uint8Array): Promise<number[]> {
 	const things = await thingsStore(server.host, context);
 	const by = { kind: "plugin", plugin: secretsPlugin.name } as const;
-	const thing = await things.make({ kind: NotesKind.name, workspace: things.pi, name: "New", input: {}, by }, context);
+	const thing = await things.make(
+		{ kind: DocumentKind.name, workspace: things.pi, name: "New", input: {}, by },
+		context,
+	);
 	const token = await (await server.host.get(Secrets, {}, context)).put({ thing, value }, context);
 	return read(server, thing, token);
 }

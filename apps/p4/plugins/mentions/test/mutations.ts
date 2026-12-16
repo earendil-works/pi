@@ -2,7 +2,7 @@
 // mention the agents can't open carries its ids and no content; the check opens the thing as the agents, a refusal is no error; the
 // session's own agent from its workspace; the composer asks per subject without an answer, a recheck about every chip
 // and owed when cut short, an answer dropped with its subject's leaving the draft; Things here without a thing hidden
-// here; a notebook's expansion says what it left; the input's mention count bound; each mention's share of the input's
+// here; a document's expansion says what it left; the input's mention count bound; each mention's share of the input's
 // bytes, the blocks' own text counted; a type's error gives a fixed reason, its forbidden unavailable; a subject
 // nothing checked is not stored; no lines left keeps nothing; the composer's check is a person's; the feed empties the
 // expansions; on the page, obsolete reports are dropped, a late check rechecks, a draft's subject is checked, the
@@ -147,12 +147,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a thing hidden here is not offered",
 	},
 	{
-		rule: "a mentioned notebook says what it left past its first page",
-		file: "plugins/notes/worker.ts",
-		find: "if (left === 0 && page.next === undefined) return",
-		replace: "if (left === 0) return",
-		tests: ["plugins/notes/test/worker.test.ts"],
-		fails: "past the first page: cut",
+		rule: "a mentioned document says what it left past its budget",
+		file: "plugins/markdown-documents/worker.ts",
+		find: 'if (kept.length === lines.length) return { kind: "expanded", content } as const;',
+		replace: 'return { kind: "expanded", content } as const;',
+		tests: ["plugins/markdown-documents/test/worker.test.ts"],
+		fails: "The input did not match the regular expression /^\\d+ more lines;",
 	},
 	{
 		rule: "an input expands 20 mentions, the rest are over",

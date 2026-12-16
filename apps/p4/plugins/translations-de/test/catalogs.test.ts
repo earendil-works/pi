@@ -33,7 +33,6 @@ import { messages as loginImport } from "@earendil-works/p4/v1/login-import";
 import { messages as documents } from "@earendil-works/p4/v1/markdown-documents";
 import { messages as mcp } from "@earendil-works/p4/v1/mcp";
 import { messages as mentions } from "@earendil-works/p4/v1/mentions";
-import { messages as notes } from "@earendil-works/p4/v1/notes";
 import { messages as ports } from "@earendil-works/p4/v1/ports";
 import { messages as preferences } from "@earendil-works/p4/v1/preferences";
 import { messages as prompt } from "@earendil-works/p4/v1/prompt";
@@ -71,7 +70,6 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"login-import/messages.ts": loginImport,
 	"mcp/messages.ts": mcp,
 	"mentions/messages.ts": mentions,
-	"notes/messages.ts": notes,
 	"html-widgets/messages.ts": htmlWidgets,
 	"ports/messages.ts": ports,
 	"preferences/messages.ts": preferences,
@@ -147,7 +145,7 @@ it("contributes German catalog functions, including plurals and dates, through T
 		assert.equal(thingsPage.in(language)("days", 1), "1 Tag");
 		assert.equal(thingsPage.in(language)("days", 3), "3 Tage");
 		const at = new Date(2026, 10, 3, 14, 5).getTime();
-		assert.equal(notes.in(language)("written", "Ada", at), "Ada · 03.11.2026, 14:05");
+		assert.equal(backup.in(language)("since", at), "Seit 03.11.2026, 14:05");
 	} finally {
 		await host.close(context);
 	}

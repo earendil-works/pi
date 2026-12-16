@@ -216,7 +216,7 @@ export async function codingStandIns(
 		 * and of those `conversations` names (by default each with its main conversation alone).
 		 */
 		readonly agents?: AgentsStandIn;
-		/** More built-in plugins' real page facets (a thing kind's views: `["notes"]`). */
+		/** More built-in plugins' real page facets (a thing kind's views: `["markdown-documents"]`). */
 		readonly builtIns?: readonly string[];
 		/** What the owner's plugins say (`ControlPlugins.status`): by default nothing changed. */
 		readonly pluginsStatus?: StandInValue<PluginsStatus>;

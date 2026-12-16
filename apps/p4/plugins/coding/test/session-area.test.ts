@@ -1,6 +1,6 @@
 // A session's area in the coding app on a desktop (`area-moves.ts`, `session-area.tsx`; target §20 "The session frame",
-// §21 "Back, reload, links"), from the side entries and cards of `test/plugins/coding-side` and notes made in Deploy
-// fix, with the exact history moves of each step: the transcript alone at first (one pane under its one tab); a pick
+// §21 "Back, reload, links"), from the side entries and cards of `test/plugins/coding-side` and documents made in
+// Deploy fix, with the exact history moves of each step: the transcript alone at first (one pane under its one tab); a pick
 // from the "+" after Chat's tab opens its entry split off to the transcript's right at 60/40 (a push), the menu offering
 // it no more while it is open, the entry's `go` pushes and its `replace` replaces, its × closes in place (the transcript
 // whole again) and Back reopens it; a pick from the "+" of a group with none right of it splits off to its right; a
@@ -36,7 +36,7 @@ import {
 	gone,
 	goneWorld,
 	groups,
-	makeNotes,
+	makeDocument,
 	moved,
 	NOTES,
 	noErrors,
@@ -147,9 +147,9 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { page } = w;
 			const [plan, notes, ideas] = [
-				await makeNotes(w, "Plan"),
-				await makeNotes(w, "Deploy notes"),
-				await makeNotes(w, "Ideas"),
+				await makeDocument(w, "Plan"),
+				await makeDocument(w, "Deploy notes"),
+				await makeDocument(w, "Ideas"),
 			];
 			for (const thing of [plan, notes, ideas]) await writeCall(w, "thing_open", thing);
 			await page.browser.wait(`document.querySelectorAll("[data-thing-open]").length === 3`);
@@ -222,7 +222,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		const { w, deployFix } = await areaWorld(DESKTOP);
 		try {
 			const { page } = w;
-			const [plan, notes] = [await makeNotes(w, "Plan"), await makeNotes(w, "Deploy notes")];
+			const [plan, notes] = [await makeDocument(w, "Plan"), await makeDocument(w, "Deploy notes")];
 			for (const thing of [plan, notes]) await writeCall(w, "thing_open", thing);
 			await page.browser.wait(`document.querySelectorAll("[data-thing-show]").length === 2`);
 			// The agent's open, which comes with its call, never with a press: each card's show is pressed from the
@@ -464,7 +464,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		const { w, deployFix } = await areaWorld(DESKTOP);
 		try {
 			const { page } = w;
-			const plan = await makeNotes(w, "Plan");
+			const plan = await makeDocument(w, "Plan");
 			await page.open(address(deployFix, ["~thing", plan]));
 			await page.browser.wait(drawn(thingPane(plan)));
 			// From Chat's "+": beside it, a tab of the plan's group right of it.

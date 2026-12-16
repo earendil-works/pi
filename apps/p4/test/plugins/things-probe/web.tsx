@@ -11,7 +11,7 @@
 // `[data-probe-text="clamped"]`, and whole, `[data-probe-text="whole"]`), `person` and `group` (the person or group views of `p` or `g`
 // hosted, by the view order as a host's tab shows them; `useLinks().open` from inside shows that target there instead, as a
 // host's tabs do), `person-details` (of `p`), `unused` (a reader of `w`'s info that uses nothing of it but its state:
-// `onPages` must report it, `test/page-tools.test.ts`)) on workspace `w` (thing `t`, `of=notes` or `of=providers` where it
+// `onPages` must report it, `test/page-tools.test.ts`)) on workspace `w` (thing `t`, `of=documents` or `of=providers` where it
 // narrows); a dialog's close and add are shown (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's
 // reads of the plugins' titles registry (one per subscriber: what a list of people reads it with). Test code: plain
 // elements around the components.
@@ -26,7 +26,7 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
@@ -51,9 +51,9 @@ export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ThingsProbe);
 });
 
-/** What `?of=` narrows a component to: notes, or the model providers' interface. */
-const OF: Readonly<Record<string, typeof NotesKind | typeof ModelProviderV2>> = {
-	notes: NotesKind,
+/** What `?of=` narrows a component to: documents, or the model providers' interface. */
+const OF: Readonly<Record<string, typeof DocumentKind | typeof ModelProviderV2>> = {
+	documents: DocumentKind,
 	providers: ModelProviderV2,
 };
 
@@ -128,7 +128,7 @@ function Probe({
 	readonly w: WorkspaceId;
 	readonly t: ThingId;
 	readonly party: { readonly p: PersonId; readonly g: GroupId };
-	readonly of: typeof NotesKind | typeof ModelProviderV2 | undefined;
+	readonly of: typeof DocumentKind | typeof ModelProviderV2 | undefined;
 	readonly from: WorkspaceId | null;
 	readonly start: { readonly kind: KindName; readonly overrides?: ThingId } | undefined;
 }) {

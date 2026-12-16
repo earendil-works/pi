@@ -127,7 +127,7 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   `backup-list` and `backup-restore` (`plugins/backup/commands.ts`) restore it; the server restarts into it and the
   restored owner's link is printed. The command calls them by name over the Pi's socket (`ServerCommands`): the base
   imports no plugin's module. With `--from` the command first refuses a data directory that holds anything: it makes
-  a new Pi only (a Pi with no session yet may hold projects, notes, people and settings).
+  a new Pi only (a Pi with no session yet may hold projects, documents, people and settings).
 - **Failures:** one nobody awaits goes to `reportError` (stderr; `<state directory>/logs/server.log` for a background
   server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.

@@ -1,6 +1,6 @@
 # Plugins and kinds
 
-Copy notes (`plugins/notes/`).
+Copy Markdown documents (`plugins/markdown-documents/`), which took over notes as the model kind.
 
 ## 1. The shape
 
@@ -30,9 +30,11 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
   `plugin()` makes the names, and the facets register what they serve with `defineFacet` and the things layer's
   helpers (`thingServer` from `/v1/server`, `thingPage` from `/v1/web`) and the harness's (`thingTools`,
   `thingHarness` from `/v1/worker/harness`).
-- **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin = plugin("pi.notes")` makes every
-  name the plugin declares: `notesPlugin.thing("notes", …)` is `pi.notes.notes`, `notesPlugin.table("rows", …)`,
-  `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
+- **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s
+  `markdownDocumentsPlugin = plugin("pi.markdown-documents")` makes every name the plugin declares:
+  `markdownDocumentsPlugin.thing("document", …)` is `pi.markdown-documents.document`,
+  `markdownDocumentsPlugin.table("versions", …)`, `markdownDocumentsPlugin.messages(catalog)`,
+  `markdownDocumentsPlugin.view("document")`; and `markdownDocumentsPlugin.id(short)` every other name in a space
   plugins share (a `contribute` object, a page slot (its web maker's `pageSlot`), a telemetry counter, an error code).
   The plugin name is plain,
   dot-separated kebab-case parts (`[a-z0-9]+(-[a-z0-9]+)*`), yours to make unique (`acme.polls`); a built-in's is
@@ -50,7 +52,7 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 	"title": "Polls",
 	"description": "Polls and votes in a workspace.",
 	"icon": "how_to_vote",
-	"requires": ["pi.notes"],
+	"requires": ["pi.markdown-documents"],
 	"default": "on"
 }
 ```
@@ -98,8 +100,8 @@ acme-suite/                          acme-suite/
 E  npm workspaces                   F  p4's built-ins
 acme-tools/                          apps/p4/plugins/      (the root is one repository)
   package.json                         package.json   { "chord": { "plugins": ["*"] } }
-    { "workspaces": ["packages/*"],    notes/  things/  sign-in/  …   no package.json each
-      "chord": { "plugins":            Chord's names: notes, things, sign-in
+    { "workspaces": ["packages/*"],    tools/  things/  sign-in/  …   no package.json each
+      "chord": { "plugins":            Chord's names: tools, things, sign-in
         ["packages/*"] } }
   packages/lint/package.json  packages/lint/server.ts
   packages/format/server.ts
@@ -108,7 +110,8 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
 
 - **Docs** are the plugin's `README.md` and its `docs/<topic>.md`: what its page shows people and what the agents' docs
   tools read (`docs__list`, `docs__read`, the docs plugin's; [harness.md](harness.md) "Reading docs in Code Mode").
-  Their ids are names: the README is the plugin's name (`pi.notes`), a topic `<name>:<topic>` (`pi.notes:sharing`);
+  Their ids are names: the README is the plugin's name (`pi.markdown-documents`), a topic `<name>:<topic>`
+  (`pi.markdown-documents:sharing`);
   the plugin's summary in the agents' listing is its manifest's `description` (planned, with the manifest's rows:
   [ERNDL-1835 Agent docs](https://linear.app/earendil/issue/ERNDL-1835)). Each doc starts with a `# Title` line and
   one short paragraph, which the listing shows as its summary; a section is read by its heading, so headings that
@@ -205,16 +208,17 @@ The built-ins follow the same split; `apps/p4/package.json` maps theirs as `/v1/
 A kind is data holding one Chord contract (`Kind.contract`) with one `version`.
 
 ```ts
-export const NotesKind = notesPlugin.thing("notes", {
+// markdown-documents/contract.ts (shortened: its version 1, which `DocumentKind` evolves)
+const DocumentKindV1 = markdownDocumentsPlugin.thing("document", {
 	version: 1,
 	make: { atLeast: editor },
-	state: { order: NotesOrder, list: listOf(Note) },
-	methods: { more: method(), add: method(obj({ text: NoteText }), str()), /* page, edit, remove, setOrder */ },
+	state: { newest: VersionRow },
+	methods: { readVersion: method(obj({ version: opt(DocumentVersion) }), VersionRead), /* writeVersion, edit, send */ },
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"], atLeast: viewer },
-		write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"], atLeast: participant },
+		read: { label: messages.message("tickRead"), gives: ["newest", "readVersion", "send"], atLeast: viewer },
+		write: { label: messages.message("tickWrite"), gives: ["read", "writeVersion", "edit"], atLeast: participant },
 	},
-	input: obj({ text: opt(NoteText) }),
+	input: obj({ markdown: opt(DocumentMarkdown) }),
 });
 ```
 
@@ -224,7 +228,7 @@ export const NotesKind = notesPlugin.thing("notes", {
 | `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("work")` (a machine's agents' Work, `ThisDevice`'s `work` in `environments/contract.ts`); its grant is a last state too (§7, "References go away"): an action a flag tick gates runs only while the reference is `live` and grants the tick (`machinePart` in `environments/worker.ts`) |
 | `atLeast` (per tick) | the lowest rung that has it: reading Viewer, using and changing content Participant, configuring Editor, none (Admin's) for what only an Admin should do; a plugin role in a list (`[admin, Moderator]`); `{ people: editor, agents: admin }` for a tick that changes what agents may do (their tools, Defaults, instructions), so a session's own agents (Editor of it) don't and a setup agent (Admin) does |
 | `make` | who may make one: `{ atLeast, for? }` (`atLeast` a rung or `{ people, agents }`; `for: "people"` for credentials, money, code); none: only its plugin's server code |
-| `override` | where things of the kind are, and which apply (the default, left out, is additive). **Additive** (notes, instructions, logins): any number per place, every one from Pi down applies (a session's agents get every instructions thing on the path, each place's by name, the nearest place last); a place below hides one it doesn't want with Disable here (`hideThing`, Hide's tick: that one is gone there and below, the rest stay; a session keeps only some of its project's rules), a quiet place hides them all. **`override: true`** (coding tools, AGENTS.md files, skills, templates, session defaults: one setting a place may change): one per place (a second make or a move into a place with one is refused, "This place already has one: edit it", and "+ New" offers none there), and the nearest one shown applies; "different here" is Override here (a nearer one, its form starting from the one in effect); Disable here on one from above hides every one of the kind from above there and below (no fallback to one further up: the kind's "nothing", worded by `thingPage`'s `hiddenLine`), showing one again brings it back |
+| `override` | where things of the kind are, and which apply (the default, left out, is additive). **Additive** (documents, instructions, logins): any number per place, every one from Pi down applies (a session's agents get every instructions thing on the path, each place's by name, the nearest place last); a place below hides one it doesn't want with Disable here (`hideThing`, Hide's tick: that one is gone there and below, the rest stay; a session keeps only some of its project's rules), a quiet place hides them all. **`override: true`** (coding tools, AGENTS.md files, skills, templates, session defaults: one setting a place may change): one per place (a second make or a move into a place with one is refused, "This place already has one: edit it", and "+ New" offers none there), and the nearest one shown applies; "different here" is Override here (a nearer one, its form starting from the one in effect); Disable here on one from above hides every one of the kind from above there and below (no fallback to one further up: the kind's "nothing", worded by `thingPage`'s `hiddenLine`), showing one again brings it back |
 | `appliesOnlyBelow` | `true` only when its things shape nothing but workspaces made below their place (session defaults: read when a session is made below): none lives where no workspaces are held (a leaf, a session), so `makes` offers none there (no "+ New" row, no Override here), and a make there, a workspace made with one there and a move there are refused (`appliesOnlyBelow`, "This only applies to workspaces made below it, and this place holds none."); one from above still shows there, read only, and can be disabled |
 | `input` | what a make hands over, checked on the server; never a secret |
 | `seed` | `{ name, input }`: the plugin seeds one in Pi, fixed there (the only one without `make`); server code finds it with `OneThing { kind }` |
@@ -300,67 +304,71 @@ thingServer(host, CounterKind, {
 });
 ```
 
-**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`NotesStore`, `serveStore` in
-`notes/store.ts`): it owns the tables, keys rows by thing id, reads through named queries, writes one transaction each,
+**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`DocumentsStore`, `serveStore`
+in `markdown-documents/store.ts`): it owns the tables, keys rows by thing id, reads through named queries, writes one transaction each,
 and checks no caller. An id, a key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`,
-`PartyKey`, `EpochMs`, `KindName`; your own `NoteId` from `str<NoteId>()`, its brand named `<name>.<noun>` so no other
+`PartyKey`, `EpochMs`, `KindName`; your own `VoteId` from `str<VoteId>()`, its brand named `<name>.<noun>` so no other
 plugin's id passes for it, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`,
 `opt(…)` or `json(…)`. Your own UUID ids are made with `uuidv7()` (`/v1`; the same function in `/v1/server` and
 `/v1/worker`), not `randomUUID` (kept for a value that must be unguessable, which an id isn't): the ids it mints sort in
 the order it minted them, so new rows' keys sit together in their index (locality, not an order across processes). An
 id derived from a key is a UUIDv5, as `thingIdFor` makes a thing's; an id whose format a token or a protocol fixes
 keeps it, as a forward's DNS label does (target §2, "Typed ids"). Columns carry no bounds or patterns (argument schemas
-check them). Keys and conditions are checked by brand: `tx.get(rows, { notebook, note })` with the two swapped, or
-`eq(n.notebook, workspace)`, doesn't compile (a condition takes its column's type; name a wider one to compare as it:
+check them). Keys and conditions are checked by brand: `tx.get(versions, { document: workspace, version })`, or
+`eq(row.document, workspace)`, doesn't compile (a condition takes its column's type; name a wider one to compare as it:
 `inArray<ThingId>(r.machine, things)`).
 
 ```ts
-export type NoteId = Brand<string, "pi.notes.note">; // the plugin's own id, named <name>.<noun>
-export const NoteId = str<NoteId>();
-const Rows = notesPlugin.table("rows", { version: 1,
-	columns: { notebook: NotebookId, note: NoteId, text: str(), writtenAt: EpochMs, author: json(Caller, { version: 1 }) },
-	key: ["notebook", "note"], indexes: { by_time: ["notebook", "writtenAt"] } });
+export type VoteId = Brand<string, "acme.polls.vote">; // a plugin's own id, named <name>.<noun>
+export const VoteId = str<VoteId>();
 
-host.serve(NotesStore, (_params, self) => {
-	const rows = self.table(Rows);
+// markdown-documents/store.ts (shortened)
+const Versions = markdownDocumentsPlugin.table("versions", { version: 1,
+	columns: { document: DocumentId, version: int(), markdown: str(), writtenAt: EpochMs },
+	key: ["document", "version"] });
+
+host.serve(DocumentsStore, (_params, self) => {
+	const versions = self.table(Versions);
 	return {
-		notes: self.queries(rows, { map, reads: ["note", "text", "writtenAt", "author"] }, {
-			// Index `by_time`: the notebook fixed, then `writtenAt` either way.
-			ofNotebook: ({ notebook, order }) => query(Rows).where((n) => eq(n.notebook, notebook))
-				.orderBy((n) => n.writtenAt, order === "newest" ? "desc" : "asc"),
-		}),
-		edit: ({ notebook, note, text, author }, ctx) => self.tx(async (tx) => {
-			if ((await tx.get(rows, { notebook, note })) === undefined) throw noNote(notebook, note);
-			tx.update(rows, { notebook, note }, { text, writtenAt: await nextAt(tx, notebook), author });
-			return null;
+		versions: self.queries(
+			versions,
+			{ map: ({ version, writtenAt }) => ({ version, writtenAt }), reads: ["version", "writtenAt"] },
+			// The key: the document fixed, its versions the newest first.
+			{
+				ofDocument: ({ document }) =>
+					query(Versions).where((row) => eq(row.document, document)).orderBy((row) => row.version, "desc"),
+			},
+		),
+		read: ({ document, version }, ctx) => self.tx(async (tx) => {
+			const row = version === undefined ? await newestIn(tx, document) : await tx.get(versions, { document, version });
+			if (row === undefined) throw noVersion(document, version);
+			return { version: row.version, writtenAt: row.writtenAt, markdown: row.markdown };
 		}, ctx),
 	};
 });
 ```
 
-**`thingServer`** registers the kind and serves one object per thing and caller (`notes/server.ts`). The things
-layer admits; `implement` only reads and writes. Its `thing` and the hooks' come typed as the kind's
-(`IdOf<typeof NotesKind>`, aliased `NotebookId` beside the kind), so one kind's id can't reach another's store.
+**`thingServer`** registers the kind and serves one object per thing and caller (`markdown-documents/server.ts`). The
+things layer admits; `implement` only reads and writes. Its `thing` and the hooks' come typed as the kind's
+(`IdOf<typeof DocumentKind>`, aliased `DocumentId` beside the kind), so one kind's id can't reach another's store.
 
 ```ts
-thingServer(host, NotesKind, {
-	implement: ({ thing, caller, self }) => {
-		const store = self.get(NotesStore, {});          // self.get only in the factory
-		const people = self.get(People, {});
-		let loaded: NotesList | undefined;               // set by the `list` builder; `more` comes with it (both Read's)
+thingServer(host, DocumentKind, {
+	implement: ({ thing, self }) => {
+		const store = self.get(DocumentsStore, {});      // self.get only in the factory
 		return {
-			order: () => orderOf(self, store, thing),      // a builder: runs only for a caller granted `order`
-			list: () => {
-				loaded = notesList(self, store, people, thing);
-				return loaded.value;
-			},
-			more: (ctx) => loaded!.more(ctx),
-			add: ({ text }, ctx) => store.add({ notebook: thing, text, author: caller }, ctx),
+			newest: () => newestOf(self, store, thing),    // a builder: runs only for a caller granted `newest`
+			readVersion: ({ version }, ctx) =>
+				store.read({ document: thing, ...(version === undefined ? {} : { version }) }, ctx),
+			writeVersion: ({ markdown, base }, ctx) => store.write({ document: thing, markdown, base }, ctx),
+			// edit, saveUrl, send
 		};
 	},
-	making: async ({ thing, input, by }, ctx) => { /* the first note, author callerOf(by) */ },
+	making: async ({ thing, input }, ctx) => {        // the first version, before the commit that makes the thing
+		await (await ctx.get(DocumentsStore, {})).write({ document: thing, markdown: input.markdown ?? "" }, ctx);
+	},
 	deleted: async (thing, ctx) => {
-		await (await ctx.get(NotesStore, {})).clear({ notebook: thing }, ctx);
+		await (await ctx.get(DocumentsStore, {})).clear({ document: thing }, ctx);
 	},
 });
 ```
@@ -383,11 +391,11 @@ thingServer(host, NotesKind, {
 ## 4. Making, workspace kinds, interfaces
 
 **Making.** A kind's `make` says who may make one anywhere: `make: { atLeast: editor }` lets every
-Editor of a place (a session's own agents too) make notebooks there, a kind installed later included, with nothing to
+Editor of a place (a session's own agents too) make documents there, a kind installed later included, with nothing to
 set per place. To put a kind first in "+ New" at a place, contribute it to `Recommended` (one array per facet):
 
 ```ts
-self.contribute(Recommended, [{ place: Project, app: CodingApp, kinds: [NotesKind] }]);   // web.tsx; no app: every app
+self.contribute(Recommended, [{ place: Project, app: CodingApp, kinds: [DocumentKind] }]);   // web.tsx; no app: every app
 ```
 
 A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `make: { component }`): it gets
@@ -456,8 +464,8 @@ interface tick. Native code goes through the owner's registries keyed by kind
 
 ## 5. Messages, refusals, routes
 
-**Messages** (`notes/messages.ts`). `notesPlugin.messages(catalog)`: the namespace is the plugin name; keys are
-names (`noNote`), never English.
+**Messages** (`markdown-documents/messages.ts`). `markdownDocumentsPlugin.messages(catalog)`: the namespace is the
+plugin name; keys are names (`noVersion`), never English.
 A message sent as data is `messages.message("key", …)`; plurals and dates are catalog functions.
 Contribute `messages.translations` to `Translations`. Prompts, tool descriptions, logs and codes stay English. Test:
 `checkCatalog(messages)`.
@@ -465,8 +473,10 @@ Contribute `messages.translations` to `Translations`. Prompts, tool descriptions
 **Refusals** are thrown inside the write's transaction: English text for logs and agents, a message for people.
 
 ```ts
-function noNote(notebook: NotebookId, note: NoteId) {
-	return invalid("args", `notes: ${notebook} has no note ${note}`, { message: messages.message("noNote") });
+// markdown-documents/store.ts
+function noVersion(document: DocumentId, version: number | undefined) {
+	const which = version === undefined ? "no version" : `no version ${version}`;
+	return invalid("args", `markdown-documents: ${document} has ${which}`, { message: messages.message("noVersion") });
 }
 ```
 
@@ -479,7 +489,7 @@ reach an error, log or state. Tests assert the code and the key.
 **Routes** carry bytes a browser reads or sends directly (downloads, uploads, streams); everything else is a member.
 Contribute `Http`'s `routes` from `contribute(host, <plugin>Plugin.id("<route>"), …)` (`sign-in/providers.ts`); a
 handler answers an `HttpResponse` (`json`, `bytes`, `error`). A plugin's routes live under `/x/<name>/`
-(`/x/pi.notes/export`), made by `<plugin>Plugin.route(path)`; the base's own stay under `/_p4/`. A route about a
+(`/x/pi.markdown-documents/save`), made by `<plugin>Plugin.route(path)`; the base's own stay under `/_p4/`. A route about a
 thing reads `request.query` as the trust boundary it is, holds the thing **as the person**
 (`ctx.get(Kind.contract, { workspace, thing })`: admission applies), answers 403 when the member is absent, and ends a
 body the moment the hold loses it (`abortWhenLost(ref, member, controller, ctx)`, `/v1/server`). Every way out
@@ -506,8 +516,9 @@ migration and a test that opens the old store; nothing is edited in place. How: 
   (`read_after_bulk`).
 - A write under way in a call when the thing is deleted can land after `deleted`: the things layer runs `deleted`
   again once that call ended (target §22), so a method awaits what it starts. Background work (outside calls) is not
-  counted and updates only rows that exist, as notes' `edit` does; so does a `made` hook for any row not keyed by its
-  thing (it is retried, also after its thing left a workspace that went since).
+  counted and updates only rows that exist, as the notes plugin's `edit` did (it is gone, taken over by Markdown
+  documents); so does a `made` hook for any row not keyed by its thing (it is retried, also after its thing left a
+  workspace that went since).
 
 **Lists**
 - A list member is `listOf(Row)`, backed by a `self.list` value only. It runs only while followed (a hold naming it, a
@@ -579,7 +590,7 @@ no flag parameters, tagged unions, casts with their why). Also:
 
 ## 8. Latency and cost
 
-- A change costs what it changed: keep unchanged row objects (`mapShared`, `namedBy` in `notes/server.ts`); equal
+- A change costs what it changed: keep unchanged row objects (`mapShared` in `sign-in/mine.ts`); equal
   derived arguments keep a query.
 
 ## 9. Footguns
@@ -634,10 +645,10 @@ methods: { edit: method(…) }, ticks: { edit: { label, gives: ["edit"] } }
 // right: rename the method
 methods: { change: method(…) }, ticks: { edit: { label, gives: ["change"] } }
 
-// A cast to a brand outside its minting point: a row of another kind passes for a notebook
-const notebook = row.thing as NotebookId;
+// A cast to a brand outside its minting point: a row of another kind passes for a document
+const document = row.thing as DocumentId;
 // right: narrow by the row's kind (undefined for another kind's), or take the id from the brand's mint (`makeThing`)
-const notebook = idOf(NotesKind, row);
+const document = idOf(DocumentKind, row);
 
 // A key or an id made by hand in a test: the test passes text the code never writes
 held.line("person/" + ann.person);
@@ -655,8 +666,9 @@ what you compose ([page.md](page.md), "Identity", with the code).
 ## 10. Reference code
 
 Under `apps/p4/plugins/`.
-- **notes**: `contract.ts` (`NotesKind`), `store.ts` (`NotesStore`, `serveStore`), `server.ts` (`thingServer`;
-  `notesList`, a list per caller with joined names; `pageOf`, a page read now), `messages.ts`, `web.tsx`.
+- **markdown-documents** (it took over notes as the model kind): `contract.ts` (`DocumentKind`, a version 1 evolved),
+  `store.ts` (`DocumentsStore`, `serveStore`), `server.ts` (`thingServer`; `newestOf`, the newest version live per
+  holder; `making` and `deleted`), `messages.ts`, `web.tsx`.
 - **tools**: `contract.ts` (`CodingToolsKind`: a switch as state, `disabled`, Read for all, Use for agents, Edit per
   party, `seed`, `override`), `server.ts` (`CodingToolsStore`, a store keyed by the thing, `making` and `deleted`).
 - **environments**: `contract.ts` (`MachineV1`, an interface; `ThisDevice`, a kind implementing it),
@@ -706,8 +718,7 @@ contribute(host, acmePlugin.id("keeper"), (own) => {
 
 - `environments/worker.ts` (`envsByKind`), `environments/hosts.ts` (`byKind`), `providers/registries.ts` (`firstByKey`),
   `backup/targets.ts` (`BackupTargets`' compose): hand-made keyed compose (footgun above).
-- History in comments, also in the model files: the head of `notes/messages.ts` ("decision 65"), the backup plugin's
-  file heads (issue keys).
+- History in comments, also in the model files: the backup plugin's file heads (issue keys).
 
 ## 13. Read next
 

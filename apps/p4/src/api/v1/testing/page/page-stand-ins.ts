@@ -137,7 +137,7 @@ export type PageStandInsOptions = {
 	readonly answers?: StandInAnswers;
 	/** Stand-ins of other plugins' component tokens (`componentOf(SessionFrame, Fake)`). */
 	readonly components?: readonly ComponentEntry[];
-	/** The plugin's own page facets, by their plugin's name (its folder's: `{ name: "notes", facet: notesWeb }`). */
+	/** The plugin's own page facets, by their plugin's name (its folder's: `{ name: "markdown-documents", facet: documentsWeb }`). */
 	readonly facets?: readonly PluginFacet<P4Principal>[];
 	/** The built-in plugins whose real page facets load, by folder (`["layout"]`), built as a Pi builds them. */
 	readonly builtIns?: readonly string[];

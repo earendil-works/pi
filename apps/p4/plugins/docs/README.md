@@ -11,7 +11,7 @@ whole, a section of it, a part of either, or its outline.
 
 - `pi:<topic>`: Pi Roam's own, shipped with it (`SHIPPED_DOCS` in the base): the overview `pi:pi-roam`, the plugin
   guides and the references. `pi:target-api`, `pi:things` and `pi:sessions` are read by section.
-- A plugin's `README.md` is its name (`pi.notes`), each of its `docs/<topic>.md` is `<name>:<topic>`.
+- A plugin's `README.md` is its name (`pi.markdown-documents`), each of its `docs/<topic>.md` is `<name>:<topic>`.
 
 Each doc starts with a `# Title` line and one short paragraph: the listing shows that paragraph as the doc's summary,
 so it says what the doc answers. A section is read by its key from the outline (`h1`, `h2`, ...) or its heading's

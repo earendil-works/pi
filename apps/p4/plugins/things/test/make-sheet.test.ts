@@ -26,7 +26,6 @@ import {
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 
-const _NOTES = "pi.notes.notes";
 const PLACE = "pi.test-places.place";
 const PROVIDER = "pi.providers.model-provider";
 

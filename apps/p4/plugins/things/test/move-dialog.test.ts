@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, ids, type PageWorld, pageWorld } from "@earendil-works/p4/v1/testing";
 import { pickDestination } from "../../../test/things/move-pick.ts";
 import { eventually } from "../../../test/until.ts";
@@ -34,7 +34,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
 			const moved = await w.workspace("W", ids.workspace(a));
-			await w.thing("Notes of A", { kind: NotesKind.name, workspace: ids.workspace(a) });
+			await w.thing("Notes of A", { kind: DocumentKind.name, workspace: ids.workspace(a) });
 			await w.probe("dialog", { w: a, ws: moved });
 			// Its own level first: the moved one listed, never a destination, never entered.
 			await w.shows(`[data-things-move-destination="${moved}"]`);
@@ -115,7 +115,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			const b = await w.workspace("B", w.team);
 			const moved = await w.workspace("W", ids.workspace(a));
 			const archived = await w.workspace("Old", ids.workspace(moved));
-			await w.thing("Notes of A", { kind: NotesKind.name, workspace: ids.workspace(a) });
+			await w.thing("Notes of A", { kind: DocumentKind.name, workspace: ids.workspace(a) });
 			await w.person("Bob", ids.workspace(a));
 			await w.store((store, ctx) =>
 				store.setArchived(

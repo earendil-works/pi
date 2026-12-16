@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, partyKey, type ShareRow } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
@@ -15,7 +15,7 @@ import testApp from "../../../test/plugins/test-app/web.tsx";
 import { FACE, sheetOf } from "./share-page.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
-const plan = ids.thing("plan", NotesKind);
+const plan = ids.thing("plan", DocumentKind);
 
 let page: PageStandIns | undefined;
 
@@ -70,7 +70,7 @@ function tree(ticks: StandInPlace["ticks"]): StandInPlace {
 				name: "Team",
 				ticks,
 				people: [ANNAS_ROW],
-				things: [{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"] }],
+				things: [{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"] }],
 			},
 		],
 	};
@@ -100,7 +100,7 @@ describe("what the Settings face holds on stand-ins (counted from the frames the
 			{},
 			{
 				tree: tree(["move", "rename", "hide"]),
-				kinds: [NotesKind],
+				kinds: [DocumentKind],
 				// A registered app: Opens with offers it.
 				facets: [{ name: "test-app", facet: testApp }],
 			},
@@ -131,7 +131,7 @@ describe("a workspace's Settings without Rename on stand-ins", () => {
 			{},
 			{
 				tree: tree([]),
-				kinds: [NotesKind],
+				kinds: [DocumentKind],
 				facets: [{ name: "test-app", facet: testApp }],
 			},
 		);

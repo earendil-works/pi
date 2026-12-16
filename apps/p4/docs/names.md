@@ -18,9 +18,9 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | root | the one workspace with no parent (workspace kind `pi.things.pi`, `PI_WORKSPACE` in params): what applies everywhere lives there. Stored as "Root", the name agents and logs read; people read "Global" (below, "The root on the page") | Pi (as a place), home, top |
 | workspace kind | what a workspace is (`<plugin>Plugin.workspace`: `pi.sessions.session`); every workspace's contract is `Workspace` | workspace type |
 | session | a session workspace: a leaf with one agent thing and its own worker | chat, thread |
-| thing | one record of a plugin's kind (a notebook, a login, a session's agent), with an id and a name, linked in one or more workspaces | resource, feature |
+| thing | one record of a plugin's kind (a document, a login, a session's agent), with an id and a name, linked in one or more workspaces | resource, feature |
 | kind | a plugin's type of thing (`<plugin>Plugin.thing`) | type |
-| configuration | a kind someone sets up for the places below (coding tools, instructions, session defaults, a login), declared with `thingPage`'s `configuration: true` (`isConfiguration`); the rest is content (a notebook) | settings, config kind |
+| configuration | a kind someone sets up for the places below (coding tools, instructions, session defaults, a login), declared with `thingPage`'s `configuration: true` (`isConfiguration`); the rest is content (a document) | settings, config kind |
 | interface | a contract many kinds implement (`<plugin>Plugin.interface`: `pi.environments.machine`) | family, trait |
 | kind hooks | a kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), registry `KindHooks` | thing hooks |
 | fixed thing, starter thing | what a workspace kind's `making` answers (`WorkspaceThing`): fixed stays, a starter may go | seeds |
@@ -108,10 +108,11 @@ What the page says for a mechanism whose code name differs (the code keeps its n
 
 ## Names inside a plugin
 
-Examples are from `apps/p4/plugins/notes/` unless named.
+Examples are from `apps/p4/plugins/markdown-documents/` unless named.
 
 Every name a plugin declares, and every name it puts in a space plugins share, is its plugin name, a dot and a short
-name (`pi.notes.notes`), made by its maker in `plugin.ts`, `notesPlugin = plugin("pi.notes")`
+name (`pi.markdown-documents.document`), made by its maker in `plugin.ts`,
+`markdownDocumentsPlugin = plugin("pi.markdown-documents")`
 ([target-api.md](target-api.md) §2, "Names"). A plugin name is plain: dot-separated parts, at most 128 characters (a
 view id is at most 256), its author's to make unique (`acme.polls`; dots namespace it); a built-in's is `pi.<folder>`,
 the base's own names are `pi.<short>`, and no plugin is named `pi`. **`pi.` is reserved for pi core** (the base, the
@@ -129,7 +130,7 @@ when no name holds `_` or `--`, and is an identifier only when no part starts wi
 `plugin()` keep their own rules: ticks, members, columns, index names (`by_time`), message keys and tool names. The
 table gives the short names; `<name>` is the plugin name.
 
-Chord names a plugin otherwise, by its folder's path in its root (`notes`, `acme-suite/polls`; `PluginPath`): what the
+Chord names a plugin otherwise, by its folder's path in its root (`markdown-documents`, `acme-suite/polls`; `PluginPath`): what the
 Plugins tab, marks and reload reports show. It is the host's alone and never stored; stored rows naming a plugin
 (`madeBy`, `managedBy`, a source) hold its plugin name (`PluginName`), taken from a kind's name. Orders across plugins
 (a registry's first contribution winning, a target's views, apps, home's first listed app) follow Chord's plugin
@@ -137,29 +138,29 @@ order, by `PluginPath`.
 
 | What | Its name | Example |
 | --- | --- | --- |
-| folder, plugin name | `plugins/<plugin>/` in the built-ins' repository (no `package.json` of its own), `plugin("pi.<plugin>")` | `notes/`, `pi.notes` |
-| maker | `<plugin>Plugin` in `plugin.ts` (`/v1`'s `plugin`); `<plugin>Web` in `contract.web.ts` for component tokens (`/v1/web`'s) | `notesPlugin` |
-| kind | `<name>.<kind>`, lower case; with one kind the two may be the same word | `notesPlugin.thing("notes", …)` (`contract.ts`) |
-| kind constant | `<Thing>Kind` | `NotesKind` |
+| folder, plugin name | `plugins/<plugin>/` in the built-ins' repository (no `package.json` of its own), `plugin("pi.<plugin>")` | `markdown-documents/`, `pi.markdown-documents` |
+| maker | `<plugin>Plugin` in `plugin.ts` (`/v1`'s `plugin`); `<plugin>Web` in `contract.web.ts` for component tokens (`/v1/web`'s) | `markdownDocumentsPlugin` |
+| kind | `<name>.<kind>`, lower case; with one kind the two may be the same word | `markdownDocumentsPlugin.thing("document", …)` (`contract.ts`) |
+| kind constant | `<Thing>Kind` | `DocumentKind` |
 | interface | `<name>.<noun>`; constants `<Noun>V1`, `<Noun>V2` | `pi.environments.machine`, `MachineV1` |
 | workspace kind | `<name>.<noun>`; constant `<Noun>` or `<Noun>Workspace` | `pi.coding.project`, `SessionWorkspace` |
 | tick | a verb, lower case, never a member's name; label key `tick<Name>` | `write`, `tickWrite` |
-| store, tables | `<name>.store`; `<name>.<rows>` | `notesPlugin.local("store", …)`, `notesPlugin.table("rows", …)` (`store.ts`) |
+| store, tables | `<name>.store`; `<name>.<rows>` | `markdownDocumentsPlugin.local("store", …)`, `markdownDocumentsPlugin.table("versions", …)` (`store.ts`) |
 | index | `by_<what it orders by>` | `by_time` |
-| another object, a `contribute` object | `<name>.<what>` | `pi.control.plugins`; `contribute(host, notesPlugin.id("x"), …)` |
-| messages | namespace = the plugin name (`notesPlugin.messages(catalog)`; a second catalog `<name>.<short>`); keys are names, never English | `noNote` (`messages.ts`) |
-| a kind's tool | its verb (kebab case), installed under the kind's (or interface's) agent form, `<agent form>__<verb>`: the declared name with `.` written `__` and `-` written `_` (`agentKind`, `agentTool`; names start with a letter, so two never meet in one script identifier); its namespace is the agent form, so scripts call `tools.<agent form>__<verb>()` or, dotted, `tools.pi.notes.notes.add()` | `pi__notes__notes__add`, `acme__tally__tally__add`; a part's own `pi__providers__model_provider__models` |
+| another object, a `contribute` object | `<name>.<what>` | `pi.control.plugins`; `contribute(host, markdownDocumentsPlugin.id("save"), …)` (`save.ts`) |
+| messages | namespace = the plugin name (`markdownDocumentsPlugin.messages(catalog)`; a second catalog `<name>.<short>`); keys are names, never English | `noVersion` (`messages.ts`) |
+| a kind's tool | its verb (kebab case), installed under the kind's (or interface's) agent form, `<agent form>__<verb>`: the declared name with `.` written `__` and `-` written `_` (`agentKind`, `agentTool`; names start with a letter, so two never meet in one script identifier); its namespace is the agent form, so scripts call `tools.<agent form>__<verb>()` or, dotted, `tools.pi.markdown_documents.document.edit()` | `pi__markdown_documents__document__edit`, `acme__tally__tally__add`; a part's own `pi__providers__model_provider__models` |
 | an MCP server's tool (the one exception) | as pi names MCP tools: `mcp__<server>__<tool>` (pi-mcp's `createMcpToolName`) in a namespace of its own per server, `mcp__<server>`; `<server>` is the server thing's alias, its name unless set (letters and digits, one `_` between words, at most 30 characters), the nearest of several with one alias keeping it and each other one a short hash of its id after it (so a nearer server of the same alias takes the plain name over: a script's `mcp__github__…` then calls it). A server of an `mcp.json` file (the MCP files kind) is named by its name in the file the same way, one namespace for that name at every location the session works at, a call going to the one at the caller's location; the things name theirs first, and a file's server whose part a thing has gets a short hash of its name after it. A part's tool in a namespace of its own is named under that namespace, which must be an MCP server's; a plugin's name never starts with `mcp` (its agent forms would read as MCP tools) | `mcp__github__list_issues`, `mcp__github_3fa9c1__list_issues` |
 | another tool (direct, always installed) | `<noun>__<verb>`: the noun is the plugin's name, or what the tool works on (scripts call `tools.<noun>.<verb>()`); direct tools keep Durable's names | `walk__wait`, `counter__peek`, `docs__list`; `read`, `bash` |
-| a doc (the agents' docs tools) | Pi Roam's own `pi:<topic>` (no plugin is named `pi`, so they never meet a plugin's); a plugin's README its plugin name, each `docs/<topic>.md` `<name>:<topic>` (topics kebab case); a section of a doc `h<n>`, its heading's index in the doc (`h0` the text before the first heading) | `pi:pi-roam`, `pi.notes`, `pi.notes:sharing`, `h12` |
-| files | `server.ts`, `worker.ts`, `web.tsx`; `plugin.ts` (the maker), `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `notes/` |
-| view id, app id, modal route id | the kind's name while it has one view, else `<name>.<view>`; an app `<name>.app`; a modal route `<name>.<what>`; made once in `contract.ts` (a modal route's in `contract.web.ts`) as an exported token, `<What>View`, `<What>App` or `<What>ModalRoute`, that everything naming it imports (its component named apart: `NotesScreen`, `CodingAppView`, `MeModalRoutePart`) | `export const NotesView = notesPlugin.view("notes")`, `SessionView` (`pi.transcript.session`), `CodingApp` (`pi.coding.app`), `MeModalRoute` (`pi.chrome.me`) |
+| a doc (the agents' docs tools) | Pi Roam's own `pi:<topic>` (no plugin is named `pi`, so they never meet a plugin's); a plugin's README its plugin name, each `docs/<topic>.md` `<name>:<topic>` (topics kebab case); a section of a doc `h<n>`, its heading's index in the doc (`h0` the text before the first heading) | `pi:pi-roam`, `pi.markdown-documents`, `pi.markdown-documents:sharing`, `h12` |
+| files | `server.ts`, `worker.ts`, `web.tsx`; `plugin.ts` (the maker), `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `markdown-documents/` |
+| view id, app id, modal route id | the kind's name while it has one view, else `<name>.<view>`; an app `<name>.app`; a modal route `<name>.<what>`; made once in `contract.ts` (a modal route's in `contract.web.ts`) as an exported token, `<What>View`, `<What>App` or `<What>ModalRoute`, that everything naming it imports (its component named apart: `DocumentScreen`, `CodingAppView`, `MeModalRoutePart`) | `export const DocumentView = markdownDocumentsPlugin.view("document")`, `SessionView` (`pi.transcript.session`), `CodingApp` (`pi.coding.app`), `MeModalRoute` (`pi.chrome.me`) |
 | test hook | `data-<what>` on what a browser test finds | `data-pane-layout` (`layout/`) |
-| route | under `/x/<name>/`, made by `notesPlugin.route(path)` (sign-in serves under `/_p4/sign-in/`, a base path) | `/x/pi.notes/export` |
+| route | under `/x/<name>/`, made by `markdownDocumentsPlugin.route(path)` (sign-in serves under `/_p4/sign-in/`, a base path) | `/x/pi.markdown-documents/save` (`save.ts`) |
 | a name in a shared space | `<name>.<short>` through `<plugin>Plugin.id(short)`: page slots and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable storage), telemetry counters, `PluginError` codes; a key of a name and other parts joined by `:` | `thingsPlugin.id("world-computes")`, `pollsPlugin.id("closed")` |
 | short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); direct tools' names (a model API's ~64-character limit) and other always-installed tools' `<noun>__<verb>`; `ServerCommands` names (people type them). Not a kind's tools or namespace: those are its declared name in agent form, prefix included, with no length limit behind code mode (row above) | `write`, `read`, `walk__wait`, `owner-link` |
-| log and error text | starts with `<plugin>: ` | `notes: <id> has no note <id>` (`store.ts`) |
-| test | `describe` the mechanism, `it` the rule; never a review round | `notes/test/server.test.ts` |
+| log and error text | starts with `<plugin>: ` | `markdown-documents: <id> has no version <n>` (`store.ts`) |
+| test | `describe` the mechanism, `it` the rule; never a review round | `markdown-documents/test/server.test.ts` |
 
 ## Ids, keys and fields
 
@@ -169,18 +170,18 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
 | What | Type | Field |
 | --- | --- | --- |
 | a workspace, a session, a person, a group | `WorkspaceId`, `SessionId`, `PersonId`, `GroupId` | `workspace`, `session`, `person`, `group` |
-| any thing; a thing of one kind or interface | `ThingId`; `IdOf<typeof Kind>`, aliased `<KindNoun>Id` beside its kind | `thing`; `agentThing`, `machine`, `notebook` |
+| any thing; a thing of one kind or interface | `ThingId`; `IdOf<typeof Kind>`, aliased `<KindNoun>Id` beside its kind | `thing`; `agentThing`, `machine`, `document` |
 | a key a key function makes | `<Noun>Key`: `PartyKey`, `CallerKey`, `SourceKey`, `ItemKey`, `ManagedByKey`, `ConversationKey` | `partyKey`, `callerKey`, ...; `conversation` (below) |
 | a kind's name | `KindName` | `kind` |
 | a time | `EpochMs` | `<event>At`: `touchedAt`, `expiresAt` |
 | a folder, a workspace's path text, a view's or an app's id | `FolderPath`, `WorkspacePath`, `ViewId` | `folder`, `path`, `view` |
 | a plugin: its declared name; Chord's name of it (its folder's path, never stored) | `PluginName`; `PluginPath` | `plugin` |
-| a plugin's own id | `<Noun>Id` in its contract, `Brand<string, "<name>.<noun>">` | `note` (a row's own id too) |
+| a plugin's own id | `<Noun>Id` in its contract, `Brand<string, "<name>.<noun>">` | `vote` (`acme.polls`; a row's own id too) |
 
 - A field holding a key is `<noun>Key` where a `<noun>` field would hold the object itself (`partyKey`: `party`
   holds a `Party`); a key that is its noun's only identifier is named after the noun (`conversation:
   ConversationKey`: p4 holds no conversation object). Internal code names its variables the same way.
-- A plugin's own brand is named `<name>.<noun>` (`Brand<string, "pi.notes.note">`), as kinds are:
+- A plugin's own brand is named `<name>.<noun>` (`Brand<string, "acme.polls.vote">`), as kinds are:
   brands are told apart by name only, so two plugins' `"device"` ids would pass for each other. A convention: a brand
   is type-only and `plugin()` makes none.
 - Never a bare `id`, never `of`: a field is named for what it holds. A TypeScript-only tag is `kind`, or the noun it

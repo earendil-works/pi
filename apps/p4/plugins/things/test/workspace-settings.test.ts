@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, ids, pageWorld, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
 import { press } from "../../../test/page-tools.ts";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
@@ -76,14 +76,14 @@ for (const [form, viewport] of [
 				);
 				await w.page.browser.screenshot(`${SHOTS}/settings-machines-open-${viewport.width}.png`);
 				// A shared origin still belongs on each thing, not the group.
-				await w.thing("Aardvark", { kind: NotesKind.name });
+				await w.thing("Aardvark", { kind: DocumentKind.name });
 				await w.probe("settings", { w: w.team });
 				const group = `document.querySelector('${MACHINES}')`;
 				await w.page.browser.wait(`${group}?.innerText === "Machines\\n3"`);
 				const names = await w.page.browser.evaluate<string[]>(
 					`[...document.querySelectorAll("[data-things-list] button:not([data-things-new-here]):not([data-things-row-more])")].map(row => row.innerText.split("\\n")[0].split(" (from ")[0])`,
 				);
-				assert.equal(names[0], "Aardvark", "sort by the notebook's name, not its kind");
+				assert.equal(names[0], "Aardvark", "sort by the document's name, not its kind");
 				assert.deepEqual(
 					names,
 					[...names].sort((a, b) => a.localeCompare(b)),

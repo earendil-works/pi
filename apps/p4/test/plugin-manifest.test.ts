@@ -56,7 +56,7 @@ describe("readManifest", () => {
 			manifest({
 				$schema: "https://pi.dev/schemas/p4-plugin.schema.json",
 				icon: "how_to_vote",
-				requires: ["pi.notes", "acme.tools"],
+				requires: ["pi.markdown-documents", "acme.tools"],
 				default: "off",
 			}),
 			"installed",
@@ -65,7 +65,7 @@ describe("readManifest", () => {
 		assert.equal(read.kind, "read");
 		if (read.kind !== "read") return;
 		assert.equal(read.manifest.icon, "how_to_vote");
-		assert.deepEqual(read.manifest.requires, ["pi.notes", "acme.tools"]);
+		assert.deepEqual(read.manifest.requires, ["pi.markdown-documents", "acme.tools"]);
 		assert.equal(read.manifest.default, "off");
 		assert.deepEqual(read.warnings, []);
 	});
@@ -98,10 +98,10 @@ describe("readManifest", () => {
 			[{ description: undefined }, "description: missing"],
 			[{ description: ["x"] }, "description: not a string"],
 			[{ icon: 4 }, "icon: not a string"],
-			[{ requires: "pi.notes" }, "requires: not a list of plugin names"],
+			[{ requires: "pi.markdown-documents" }, "requires: not a list of plugin names"],
 			[{ requires: [1] }, "requires: not a list of plugin names"],
 			[{ requires: ["Bad"] }, `requires: "Bad": ${pluginNameProblem("Bad")}`],
-			[{ requires: ["pi.notes", "pi.notes"] }, 'requires: "pi.notes" twice'],
+			[{ requires: ["pi.markdown-documents", "pi.markdown-documents"] }, 'requires: "pi.markdown-documents" twice'],
 			[{ default: "maybe" }, 'default: neither "on" nor "off"'],
 		];
 		for (const [fields, error] of cases) {
@@ -133,7 +133,11 @@ describe("readManifest", () => {
 	});
 
 	it("takes p4's version for a shipped plugin: none written is fine, a written one warns", () => {
-		const shipped = JSON.stringify({ name: "pi.notes", title: "Notes", description: "Notebooks." });
+		const shipped = JSON.stringify({
+			name: "pi.markdown-documents",
+			title: "Markdown documents",
+			description: "Markdown documents.",
+		});
 		const read = readManifest(shipped, "earendil", P4);
 		assert.equal(read.kind === "read" && read.manifest.version, P4);
 		assert.deepEqual(read.kind === "read" && read.warnings, []);
@@ -146,7 +150,11 @@ describe("readManifest", () => {
 			refusal(shipped, "yours").error,
 			"plugin.json: version: missing (every plugin outside Pi's own has one)",
 		);
-		assert.equal(refusal(shipped, "yours").name, "pi.notes", "the name is answered: the reserved rule comes first");
+		assert.equal(
+			refusal(shipped, "yours").name,
+			"pi.markdown-documents",
+			"the name is answered: the reserved rule comes first",
+		);
 	});
 
 	it("warns on an unknown icon (the default icon shows) and on an unknown field, and still reads", () => {
@@ -192,14 +200,15 @@ describe("the icon set", () => {
 
 describe("pluginTsName", () => {
 	it("reads the repo's form: header, import, doc comment", () => {
-		const text = `// The maker of the notes plugin's names (target §2, "Names"): each is \`pi.notes.<short>\`.
+		const text = `// The maker of the Markdown documents plugin's names (target §2, "Names"): each is
+// \`pi.markdown-documents.<short>\`.
 
 import { plugin } from "@earendil-works/p4/v1";
 
 /** The maker of the plugin's names. */
-export const notesPlugin = plugin("pi.notes");
+export const markdownDocumentsPlugin = plugin("pi.markdown-documents");
 `;
-		assert.deepEqual(pluginTsName(text), { kind: "name", name: "pi.notes" });
+		assert.deepEqual(pluginTsName(text), { kind: "name", name: "pi.markdown-documents" });
 	});
 
 	it("reads every real maker of the built-ins and the recipes", () => {
@@ -219,35 +228,40 @@ export const notesPlugin = plugin("pi.notes");
 	});
 
 	it("takes the same whitespace in a call and a declaration, and a comment between tokens as whitespace", () => {
-		const notes = readFileSync(join(import.meta.dirname, "../plugins/notes/plugin.ts"), "utf8");
-		const pi = { kind: "name", name: "pi.notes" };
-		assert.deepEqual(pluginTsName(notes.replace("= plugin(", "= plugin (")), pi);
-		assert.deepEqual(pluginTsName(notes.replace("= plugin(", "= plugin\n(")), pi);
-		assert.deepEqual(pluginTsName('export/*one*/const p = plugin("pi.notes");'), pi);
-		assert.deepEqual(pluginTsName('export const café = plugin("pi.notes")'), pi);
-		assert.deepEqual(pluginTsName('// src/*.ts\n/** Notes */\nexport const p = plugin("pi.notes");'), pi);
-		assert.equal(pluginTsName(`${notes}const second = plugin (name);`).kind, "declined");
+		const documents = readFileSync(join(import.meta.dirname, "../plugins/markdown-documents/plugin.ts"), "utf8");
+		const pi = { kind: "name", name: "pi.markdown-documents" };
+		assert.deepEqual(pluginTsName(documents.replace("= plugin(", "= plugin (")), pi);
+		assert.deepEqual(pluginTsName(documents.replace("= plugin(", "= plugin\n(")), pi);
+		assert.deepEqual(pluginTsName('export/*one*/const p = plugin("pi.markdown-documents");'), pi);
+		assert.deepEqual(pluginTsName('export const café = plugin("pi.markdown-documents")'), pi);
+		assert.deepEqual(
+			pluginTsName('// src/*.ts\n/** Documents */\nexport const p = plugin("pi.markdown-documents");'),
+			pi,
+		);
+		assert.equal(pluginTsName(`${documents}const second = plugin (name);`).kind, "declined");
 		assert.equal(
-			pluginTsName('export const p = plugin("pi.notes");\nconst q = plugin<Name>(name);').kind,
+			pluginTsName('export const p = plugin("pi.markdown-documents");\nconst q = plugin<Name>(name);').kind,
 			"declined",
 		);
 	});
 
 	it("never reads a declaration from a trailing comment or from text", () => {
-		const notes = readFileSync(join(import.meta.dirname, "../plugins/notes/plugin.ts"), "utf8");
-		const computed = notes.replace(
-			'= plugin("pi.notes");',
-			'= make(name); // previously export const notesPlugin = plugin("pi.notes");',
+		const documents = readFileSync(join(import.meta.dirname, "../plugins/markdown-documents/plugin.ts"), "utf8");
+		const computed = documents.replace(
+			'= plugin("pi.markdown-documents");',
+			'= make(name); // previously export const markdownDocumentsPlugin = plugin("pi.markdown-documents");',
 		);
 		assert.equal(pluginTsName(computed).kind, "declined");
 		assert.equal(
 			pluginTsName(
-				'import { plugin } from "@earendil-works/p4/v1"; // export const old = plugin("pi.notes");\nexport const p = plugin(name);',
+				'import { plugin } from "@earendil-works/p4/v1"; // export const old = plugin("pi.markdown-documents");\nexport const p = plugin(name);',
 			).kind,
 			"declined",
 		);
 		assert.deepEqual(
-			pluginTsName('const example = `export const p = plugin("pi.notes");`;\nexport const p = makePlugin(name);'),
+			pluginTsName(
+				'const example = `export const p = plugin("pi.markdown-documents");`;\nexport const p = makePlugin(name);',
+			),
 			{ kind: "declined", why: "a plugin(…) call inside a string" },
 		);
 		assert.deepEqual(pluginTsName('const doc = "see plugin (x)";\nexport const p = plugin("acme.p");'), {
@@ -263,13 +277,15 @@ export const notesPlugin = plugin("pi.notes");
 		// A `//` comment ends at any of JavaScript's line ends: a second call after one is seen.
 		for (const end of ["\r", "\u2028", "\u2029"])
 			assert.equal(
-				pluginTsName(`export const p = plugin("pi.notes"); // old${end}const q = plugin(name);`).kind,
+				pluginTsName(`export const p = plugin("pi.markdown-documents"); // old${end}const q = plugin(name);`).kind,
 				"declined",
 				JSON.stringify(end),
 			);
 		// A regular expression's text is no code: a slash outside a comment or string declines.
 		assert.deepEqual(
-			pluginTsName('const example = /export const p = plugin("pi.notes")/;\nexport const p = makePlugin(name);'),
+			pluginTsName(
+				'const example = /export const p = plugin("pi.markdown-documents")/;\nexport const p = makePlugin(name);',
+			),
 			{ kind: "declined", why: "a regular expression or a division" },
 		);
 		// A comment marker inside a string is text: it neither opens a comment nor hides what follows.
@@ -308,11 +324,12 @@ describe("pluginNameProblem and reservedName", () => {
 			assert.ok(problem !== undefined, name);
 			assert.throws(() => plugin(name), { message: `plugin ${JSON.stringify(name)}: ${problem}` });
 		}
-		for (const name of ["acme.polls", "pi.notes", "earendil"]) assert.equal(pluginNameProblem(name), undefined);
+		for (const name of ["acme.polls", "pi.markdown-documents", "earendil"])
+			assert.equal(pluginNameProblem(name), undefined);
 	});
 
 	it("reserves earendil, and every name under pi or earendil", () => {
-		for (const name of ["earendil", "earendil.tools", "pi.notes", "pi.a.b"])
+		for (const name of ["earendil", "earendil.tools", "pi.markdown-documents", "pi.a.b"])
 			assert.equal(reservedName(name as PluginName), true, name);
 		for (const name of ["acme.pi", "pinot.notes", "earendils", "acme.earendil"])
 			assert.equal(reservedName(name as PluginName), false, name);

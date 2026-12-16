@@ -294,12 +294,12 @@ the last run. Write under the call's context too: a caller's cancel then reaches
 
 ```ts
 // wrong: answers at once; the write is nobody's call
-add: async ({ text }, _ctx) => {
-	void store.add({ notebook: thing, text, author: caller }, BACKGROUND_CONTEXT);
-	return null;
+writeVersion: async ({ markdown, base }, _ctx) => {
+	void store.write({ document: thing, markdown, base }, BACKGROUND_CONTEXT);
+	return base + 1;
 },
-// right (notes/server.ts)
-add: ({ text }, ctx) => store.add({ notebook: thing, text, author: caller }, ctx),
+// right (markdown-documents/server.ts)
+writeVersion: ({ markdown, base }, ctx) => store.write({ document: thing, markdown, base }, ctx),
 ```
 
 A long call holds the cleanup: a stream on a thing held in a workspace keeps the workspace's `deleted` and

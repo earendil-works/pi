@@ -29,11 +29,10 @@ const folder = (path: string) => fileURLToPath(new URL(`../${path}/`, import.met
 
 /**
  * The built-in plugins whose worker facets give the agent tools, besides the base's (things, harness, sessions), and
- * the mentions plugin, whose registry the notebooks' and the tallies' mentions join.
+ * the mentions plugin, whose registry the documents' and the tallies' mentions join.
  */
 const BUILT_IN = [
 	"plugins/mentions",
-	"plugins/notes",
 	"plugins/markdown-documents",
 	"plugins/html-widgets",
 	"plugins/tools",
@@ -90,12 +89,6 @@ const INVENTORY = [
 	"pi__markdown_documents__document__make",
 	"pi__markdown_documents__document__read",
 	"pi__markdown_documents__document__write",
-	"pi__notes__notes__add",
-	"pi__notes__notes__edit",
-	"pi__notes__notes__make",
-	"pi__notes__notes__order",
-	"pi__notes__notes__read",
-	"pi__notes__notes__remove",
 	"pi__ports__forwards__close",
 	"pi__ports__forwards__list",
 	"pi__ports__forwards__open",

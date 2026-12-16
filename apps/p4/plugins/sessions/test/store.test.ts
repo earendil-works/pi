@@ -721,9 +721,12 @@ describe("a subagent's tools and archive", () => {
 		s.current.set(session, "w1");
 		const sub = ids.conversation("7");
 		await report(session, "w1", whole(1, { conversations: [conversation(ROOT_CONVERSATION), conversation(sub)] }));
-		await s.store.setTools({ agentThing: agent, conversation: sub, tools: ["read", "pi__notes__notes"] }, context);
+		await s.store.setTools(
+			{ agentThing: agent, conversation: sub, tools: ["read", "pi__markdown_documents__document"] },
+			context,
+		);
 		const rows = async () => (await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items;
-		assert.deepEqual(await rows(), [{ conversation: sub, tools: ["read", "pi__notes__notes"] }]);
+		assert.deepEqual(await rows(), [{ conversation: sub, tools: ["read", "pi__markdown_documents__document"] }]);
 		await s.store.setTools({ agentThing: agent, conversation: sub, tools: null }, context);
 		assert.deepEqual(await rows(), [{ conversation: sub, tools: null }]);
 	});

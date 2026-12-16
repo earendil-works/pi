@@ -14,7 +14,7 @@ import {
 	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	ids,
@@ -59,11 +59,12 @@ after(async () => {
 
 const by = () => ({ kind: "person", person: owner.person }) as const;
 
-/** A notebook named `name` made by the owner in `workspace`. */
-const notebook = (workspace: WorkspaceId, name: string) =>
+/** A document named `name` made by the owner in `workspace`. */
+const ownersDocument = (workspace: WorkspaceId, name: string) =>
 	t.host.root(
 		async (ctx) =>
-			(await makeThing(await ctx.get(Things, {}), NotesKind, { workspace, name, input: {}, by: by() }, ctx)).thing,
+			(await makeThing(await ctx.get(Things, {}), DocumentKind, { workspace, name, input: {}, by: by() }, ctx))
+				.thing,
 		context,
 	);
 
@@ -87,7 +88,7 @@ async function script(code: string): Promise<{ readonly isError: boolean; readon
 
 describe("open from a script", () => {
 	it("shows a thing in the session: emitted to every page viewing it", async () => {
-		const plan = await notebook(h.workspace, "Plan");
+		const plan = await ownersDocument(h.workspace, "Plan");
 		// Held while the call runs, as a page showing the session holds `ShownThings`.
 		await h.host.root(async (ctx) => {
 			const heard = Promise.withResolvers<unknown>();
@@ -103,7 +104,7 @@ describe("open from a script", () => {
 	});
 
 	it("shows a thing from a turn another session's agent started: no person asked", async () => {
-		const plan = await notebook(h.workspace, "From an agent");
+		const plan = await ownersDocument(h.workspace, "From an agent");
 		scripted(`return await tools.pi__things__workspace__open({ thing: "${plan}" });`);
 		const harness = await h.harness(context);
 		const author = { kind: "agent", session: ids.session("elsewhere"), name: "Elsewhere" } as const;
@@ -118,7 +119,7 @@ describe("open from a script", () => {
 	});
 
 	it("writes its details before answering: the thing", async () => {
-		const plan = await notebook(h.workspace, "Details");
+		const plan = await ownersDocument(h.workspace, "Details");
 		const extension = await thingsExtension(h.host, context);
 		const tool = extension.tools!.find(({ name }) => name === OPEN_TOOL)!;
 		const written: unknown[] = [];
@@ -149,7 +150,7 @@ describe("open from a script", () => {
 				).workspace,
 			context,
 		);
-		const hidden = await notebook(other, "Hidden");
+		const hidden = await ownersDocument(other, "Hidden");
 		const { isError, text } = await script(`
 			const elsewhere = await tools.pi__things__workspace__open({ thing: "${hidden}" }).catch((e) => e.message);
 			const gone = await tools.pi__things__workspace__open({ thing: "t_nothing" }).catch((e) => e.message);
@@ -176,7 +177,7 @@ describe("open from a script", () => {
 		);
 		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
 		await store.setRole({ workspace: shared, party: agents, role: "viewer", source: by(), by: by() }, context);
-		const there = await notebook(shared, "There");
+		const there = await ownersDocument(shared, "There");
 		const extension = await thingsExtension(h.host, context);
 		const tool = extension.tools!.find(({ name }) => name === OPEN_TOOL)!;
 		const api = { details: async () => {} };
@@ -190,7 +191,7 @@ describe("open from a script", () => {
 	it("refuses a thing hidden in the session whose home the agents have no role at", async () => {
 		// The agents are Admin of the session, so they hold Hide there and its row shows; a hidden row is no way in.
 		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
-		const hidden = await notebook(pi, "Hidden");
+		const hidden = await ownersDocument(pi, "Hidden");
 		await store.setRole({ workspace: h.workspace, party: agents, role: "admin", source: by(), by: by() }, context);
 		await store.setSwitch({ workspace: h.workspace, item: { kind: "thing", thing: hidden }, shown: false }, context);
 		const { isError, text } = await script(

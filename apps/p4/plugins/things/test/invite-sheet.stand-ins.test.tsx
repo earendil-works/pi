@@ -18,7 +18,7 @@ import {
 	type ThingId,
 	Translations,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import type {
 	PageStandIns,
@@ -34,10 +34,10 @@ import { BellKind, messages as bellMessages } from "../../../test/plugins/hooks-
 import { invitePreviews, previewKey as key, shareRow } from "./share-stand-ins.ts";
 import { ANNA, PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
-const plan = ids.thing("plan", NotesKind);
-const other = ids.thing("other", NotesKind);
-const defaults = ids.thing("defaults", NotesKind);
-const unlisted = ids.thing("unlisted", NotesKind);
+const plan = ids.thing("plan", DocumentKind);
+const other = ids.thing("other", DocumentKind);
+const defaults = ids.thing("defaults", DocumentKind);
+const unlisted = ids.thing("unlisted", DocumentKind);
 const tag = ids.thing("tag", TagKind);
 const bell = ids.thing("bell", BellKind);
 const crew = ids.group("crew");
@@ -50,13 +50,13 @@ const bellWords = defineFacet((_host, self) => {
 	self.contribute(Translations, bellMessages.translations);
 });
 
-/** The notes plugin's page facet (a note's ticks' words), and the registries it and they contribute to. */
-const NOTES = ["notes", "mentions", "transcript", "preferences"];
+/** The documents plugin's page facet (a document's ticks' words), and the registries it and they contribute to. */
+const DOCUMENTS = ["markdown-documents", "mentions", "transcript", "preferences"];
 
-/** A note in Team the reader may read and share. */
-const note = (thing: ThingId, name: string): StandInThing => ({
+/** A document in Team the reader may read and share. */
+const doc = (thing: ThingId, name: string): StandInThing => ({
 	thing,
-	kind: NotesKind.name,
+	kind: DocumentKind.name,
 	name,
 	ticks: ["read"],
 	shares: true,
@@ -178,8 +178,8 @@ async function inviteSheet(
 		{
 			tree: seed,
 			...(options.w === undefined ? {} : { w: options.w }),
-			kinds: [NotesKind, ...(options.kinds ?? [])],
-			builtIns: NOTES,
+			kinds: [DocumentKind, ...(options.kinds ?? [])],
+			builtIns: DOCUMENTS,
 			facets: options.facets ?? [],
 			groups: options.groups ?? [],
 			serve: [invitePreviews(options.table ?? {})],
@@ -215,8 +215,8 @@ async function linkSheet(invite: string): Promise<string> {
 describe("the invite sheet on stand-ins (desktop)", () => {
 	it("previews per thing what the rung gives, held again for each rung", async () => {
 		await inviteSheet(
-			tree([note(plan, "Plan"), { thing: bell, kind: BellKind.name, name: "Bell", ticks: ["pull"], shares: true }], {
-				inPi: [note(defaults, "Defaults")],
+			tree([doc(plan, "Plan"), { thing: bell, kind: BellKind.name, name: "Bell", ticks: ["pull"], shares: true }], {
+				inPi: [doc(defaults, "Defaults")],
 			}),
 			{
 				kinds: [BellKind],
@@ -253,7 +253,7 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 	});
 
 	it("previews what the group the link joins gives too", async () => {
-		await inviteSheet(tree([note(plan, "Plan")]), {
+		await inviteSheet(tree([doc(plan, "Plan")]), {
 			groups: [CREW],
 			table: {
 				[key("viewer")]: [{ thing: plan, ticks: ["read"] }],
@@ -269,7 +269,7 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 	});
 
 	it("makes the link as chosen: Admin of one thing for three uses, valid an hour, into a group", async () => {
-		await inviteSheet(tree([note(plan, "Plan"), note(other, "Other")]), {
+		await inviteSheet(tree([doc(plan, "Plan"), doc(other, "Other")]), {
 			groups: [CREW],
 			table: {
 				[key("admin", plan)]: [{ thing: plan, ticks: ["read", "write"] }],
@@ -373,7 +373,7 @@ describe("the invite sheet on stand-ins (desktop)", () => {
 
 	it("offers a thing from above as a target", async () => {
 		await inviteSheet(
-			tree([note(plan, "Above")], {
+			tree([doc(plan, "Above")], {
 				children: [
 					{
 						workspace: lab,
@@ -400,11 +400,11 @@ for (const viewport of [DESKTOP, PHONE])
 				{},
 				{
 					tree: tree([
-						note(plan, "Plan"),
+						doc(plan, "Plan"),
 						{ thing: tag, kind: TagKind.name, name: "Tag", ticks: ["use"], shares: true },
 					]),
-					kinds: [NotesKind, TagKind],
-					builtIns: NOTES,
+					kinds: [DocumentKind, TagKind],
+					builtIns: DOCUMENTS,
 					facets: [{ name: "chrome-kinds", facet: chromeKinds }],
 					serve: [invitePreviews({})],
 					viewport,

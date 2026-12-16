@@ -5,7 +5,7 @@
 // a thing's Settings from the coding app shows them in the app, its arrival address replaced in place; a thing from
 // above's "Edit where it lives" links to its Settings in the coding app at its place, one step, clicked as soon as the
 // face shows (the link keeps its element while the face's lines settle; its click is the base listener's:
-// test/follow-links.test.ts); a notebook opened from Settings stays in Settings in the coding app below a place opening
+// test/follow-links.test.ts); a thing opened from Settings stays in Settings in the coding app below a place opening
 // with another app; a session's side view added from a "+" menu and closed by its ×, or a view's × on a phone, leaves
 // no entry to Back through. The flows across documents, a real removal and archive under the page in a browser:
 // `back-stack.test.ts` (ERNDL-1768).
@@ -161,7 +161,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			assert.deepEqual(page.errors, []);
 		});
 
-		it(`a notebook opened from Settings stays in Settings in the coding app, below a place opening with another app (${form})`, async () => {
+		it(`a thing opened from Settings stays in Settings in the coding app, below a place opening with another app (${form})`, async () => {
 			const settings = pathTo([PI, P3], `/-/~settings?app=${CodingApp}`);
 			page = await codingStandIns(
 				{

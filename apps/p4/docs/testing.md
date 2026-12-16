@@ -143,7 +143,7 @@ Never pass a built-in's folder in `plugins` too: discovery refuses it as a dupli
 **Plugins under test** are repositories: each directory in `plugins` is linked into a root of their own, so one with
 `chord.plugins` loads every plugin it lists, one without loads as one plugin (its facets at its top or in `src/`), and
 the Plugins tab and `server.plugins` name each by its folder's path there (`polls`, `acme-suite/stats`;
-`ids.pluginPath("polls")` in a test). `leaveOut` names built-in folders (`["notes"]`); a name that isn't one is refused.
+`ids.pluginPath("polls")` in a test). `leaveOut` names built-in folders (`["radius"]`); a name that isn't one is refused.
 The server gives Chord the built-in root with `only` naming the folders to keep: the checkout's plugins keep their
 paths, so the run's facet cache serves them even when different servers keep different plugins. Leaving out
 the chrome (a component test with its own page root) also has the server serve Chord's `LocaleChoice` with no pick:
@@ -186,7 +186,7 @@ the store itself.
 | --- | --- | --- |
 | `until(member, done, ctx)` | `/v1` | waits until a watchable passes `done` (not after a call on the same reference) |
 | `person(server, { name, in?, role? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person given `role` (Editor by default) in `in`'s workspaces; the machine's owner (`test/identities.test.ts`) |
-| `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text, but `ids.folder`, minted as a placed folder is: joined, its schema checked, so a folder the machine would spell otherwise is realpathed first; `test/ids.test.ts`) |
+| `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("d1", DocumentKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text, but `ids.folder`, minted as a placed folder is: joined, its schema checked, so a folder the machine would spell otherwise is realpathed first; `test/ids.test.ts`) |
 | `within("what", ctx)` | `/v1/testing` | names a wait (no deadline: a case that timed out prints the waits it began) |
 | `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | polls what no watchable shows; GC check |
 | `kindServer(plugin, Kind, ctx, beside?)`: `host`, `world` (`KindServerHost`: `path`, `errors`, `reload`, `stop`), `things`, `pi`, `person`, `workspace`, `thingIn`, `role`, `holding`, `granted`, `holders`, `count`, `reload`, `giving`, `worker`, `close` | `/v1/testing` | a kind's setup, each with its doc comment |
@@ -352,20 +352,21 @@ grep -E '\.test\.ts(\.slow)? \([0-9.]+ s' run.log | sort -t '(' -k2,2nr | head
 ## A kind's tests
 
 ```ts
-// plugins/notes/test/server.test.ts: its setup; "denies Leo once his None row on the notebook lands"
+// plugins/markdown-documents/test/server.test.ts: its setup; "denies Leo once his None row on the document lands: live
+// on the same hold"
 beforeEach(async () => {
-	n = await kindServer({ name: NOTES, root: ROOT, server: notesServer }, NotesKind, context);
+	n = await kindServer({ name: DOCUMENTS, root: ROOT, server: documentsServer }, DocumentKind, context);
 });
 
 afterEach(() => n.close());
 
 		const leo = await n.person("Leo");
-		const notebook = await n.thingIn(n.pi);
-		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
-			assert.notEqual(notes.list, undefined);
-			await n.role(n.pi, notebook, { kind: "person", person: leo.person }, "none");
+		const document = await documentIn();
+		await n.holding(leo, n.pi, document, async (ref, ctx) => {
+			assert.notEqual(ref.newest, undefined);
+			await n.role(n.pi, document, { kind: "person", person: leo.person }, "none");
 			await until(
-				notes.state,
+				ref.state,
 				(state) => state.kind === "failed" && state.cause.kind === "denied",
 				within("Leo denied", ctx),
 			);
@@ -394,7 +395,7 @@ afterEach(() => n.close());
   session's objects (`here`, `agent`) as in production; the server starts no worker of its own for it (nothing routes to
   it but the fixture's own linked worker). A shaping kind's thing made there is held through the agents' role a moment
   after the make: `await h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) =>
-  !held.granted.has("write")` after a role change). An acting kind's thing (a notebook, a tally) is never held: use it
+  !held.granted.has("write")` after a role change). An acting kind's thing (a document, a tally) is never held: use it
   at once, `h.held` would wait until its deadline. Then `h.respond([...])` with pi-ai's faux steps
   (`fauxToolCall("codemode", { code })` runs a script; a direct tool is the model's own tool call) and `h.ask(text,
   ctx)` (the settled submission's record). `h.results()` and `h.sections()` read the main conversation's latest request
@@ -414,7 +415,7 @@ afterEach(() => n.close());
   name and archive), for a part that writes A and reads its own writes back on the worker
   (`plugins/subagents/test/worker.test.ts`).
 - **A kind's agent tools (acting):** through `testHarness` and a script, as the model calls them: the tool's answer as
-  the script returns it, a refusal as its error's line (`plugins/notes/test/worker.test.ts`,
+  the script returns it, a refusal as its error's line (`plugins/markdown-documents/test/worker.test.ts`,
   `plugins/sessions/test/tools.test.ts`). Run calls a script makes at once (`Promise.all`) when a tool changes part of a
   thing: both changes must hold. A fault in the middle of a call (a read failing before the write, a Stop during a wait)
   runs the tool's declaration on stubbed session objects and a stubbed call scope, the harness's and Durable's halves
@@ -426,9 +427,9 @@ afterEach(() => n.close());
   `createHost`, load `THINGS`, a `pi.server` facet serving `ServerRuntime` (`RUNTIME` of `test/things/world.ts`;
   without one the things store waits until the case times out) and your server facet, write two rows, then `assertPlans` rows `[name, reads, index]`
   (`"<store>:<table>:<index>"`, or `undefined` for the key; `first` for a keyed read, `pages` for a paged one). Model:
-  `plugins/sessions/test/plans.test.ts`; the notes queries:
-  `plugins/notes/test/plans.test.ts`.
-- **The store alone** with a mocked clock (`plugins/notes/test/store.test.ts`); messages with `checkCatalog`
+  `plugins/sessions/test/plans.test.ts`; the documents query:
+  `plugins/markdown-documents/test/plans.test.ts`.
+- **The store alone** with a mocked clock (`plugins/sessions/test/store.test.ts`); messages with `checkCatalog`
   (`test/things/catalog.ts`).
 
 ## The page, stand-ins
@@ -583,7 +584,7 @@ server. And for these, each kept as one browser run:
 - one run per role only where the assertions differ by who reads (`plugins/things/test/add-thing.test.ts`: owner,
   editor and guest);
 - render invariants under the real link's timing and the production build (`plugins/coding/test/render-counts.test.ts`;
-  `notes-view.test.ts` the renders in the production build).
+  `plugins/transcript/test/transcript-view.test.ts` the renders per frame in the production build).
 
 A rule tested on stand-ins keeps a browser twin only for what the browser adds (`rail-foot.test.ts` keeps the menu's
 direction and the phone's real drawer), at the one width its browser-only step needs.
@@ -682,8 +683,8 @@ direction and the phone's real drawer), at the one width its browser-only step n
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
   `plugins/chrome/test/plugins-chip.test.ts`). A built-in: copy its folder (it imports other plugins only through their
   contracts, `@earendil-works/p4/v1/<plugin>`, so it builds alone), `leaveOut` the original and pass the copy in
-  `plugins` (`countedCopy` in `plugins/notes/test/notes-view.test.ts`; each copy passed is a repository of its own in
-  the tested root; `kindE2E(["notes"], ctx)` does it for the folders it names). Copy only what the case edits: the
+  `plugins` (`plugins/host-bridge/test/test-pi.ts`; each copy passed is a repository of its own in
+  the tested root; `kindE2E(["backup"], ctx)` does it for the folders it names). Copy only what the case edits: the
   other built-ins then load from the checkout, whose builds the run's facet cache serves (a copy builds every time,
   every part of every plugin in it). `testServer({ builtIn })` on a copy of the whole `plugins/` is for a case that
   needs the built-in root itself to change. Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each
@@ -696,18 +697,18 @@ direction and the phone's real drawer), at the one width its browser-only step n
 ```ts
 // wrong
 await new Promise((r) => setTimeout(r, 200));
-await Promise.race([until(notes.name, (n) => n === "Ideas", ctx), timeout(2000)]);
+await Promise.race([until(ref.newest, ({ version }) => version === 2, ctx), timeout(2000)]);
 // right: the case timeout is the guard; `within` names the wait if it hangs
-await until(notes.name, (name) => name === "Ideas", within("the new name", ctx));
+await until(ref.newest, ({ version }) => version === 2, within("version 2", ctx));
 ```
 
 **A deadline hidden in a hold.** `readyTimeout` races the machine like any other deadline.
 
 ```ts
 // wrong
-const ref = await ctx.get(NotesKind.contract, params, { readyTimeout: 500 });
+const ref = await ctx.get(DocumentKind.contract, params, { readyTimeout: 500 });
 // right: the host's default wait; the case timeout is the guard
-const ref = await ctx.get(NotesKind.contract, params);
+const ref = await ctx.get(DocumentKind.contract, params);
 ```
 
 **An element in a comparing assertion** takes the machine's memory instead of failing. A failing `assert.equal` or
@@ -751,14 +752,15 @@ await browser.click("[data-pane-close]");
 
 ## Reference code
 
-- A kind: `plugins/notes/test/server.test.ts`: its setup, a live regrant ("follows the roles live, on the same
-  hold"), holders across a reload ("keep each caller's pages across a reload of the plugin"), counted work ("is one
-  keyed lookup per holder per note"), GC ("is collected"); a shaping part `plugins/environments/test/worker.test.ts`
-  (`giving`); a kind's agent tools `plugins/notes/test/worker.test.ts` (scripts through `testHarness`); end to end with
-  an edit and an apply `plugins/notes/test/e2e.test.ts`.
+- A kind: `plugins/markdown-documents/test/server.test.ts`: its setup, a live regrant ("denies Leo once his None row
+  on the document lands: live on the same hold"), holders across a reload ("follow the newest for a holder across a
+  reload of the plugin"), counted work ("is one run of the newest's query however many hold the document"), GC ("is
+  collected"); a shaping part `plugins/environments/test/worker.test.ts` (`giving`); a kind's agent tools
+  `plugins/markdown-documents/test/worker.test.ts` (scripts through `testHarness`); end to end with an edit and an apply
+  `plugins/backup/test/e2e.test.ts` ("is kept through a reload of the plugin while the owner holds it").
 - A facet alone: `plugins/runner/test/worker.test.ts` (`testPlugin`, mocked timers).
 - Page stand-ins: `plugins/coding/test/rail-foot.stand-ins.test.tsx` (a built-in's real facets, history moves, a sheet),
-  `plugins/notes/test/notes-view.stand-ins.test.tsx` (a kind's stand-in, its list's rows, renders per row),
+  `plugins/markdown-documents/test/document-view.stand-ins.test.tsx` (a kind's stand-in, its versions, a stored draft),
   `plugins/sessions/test/session-mark.stand-ins.test.tsx` (a Selection and a level, a mark set live),
   `docs/recipes/rc-counter/test/counter-view.test.tsx` (the page host drawing a kind's view at its address),
   `test/page-stand-ins.test.tsx` (every seed and setter).

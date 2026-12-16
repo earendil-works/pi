@@ -15,7 +15,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
@@ -94,7 +94,7 @@ describe("Things · N", () => {
 									things: [
 										{
 											thing: ids.thing("plan"),
-											kind: ids.kind("pi.notes.notes"),
+											kind: ids.kind("pi.markdown-documents.document"),
 											name: "Plan",
 											ticks: ["read"],
 										},
@@ -137,9 +137,9 @@ describe("Things · N", () => {
 	});
 });
 
-/** A notebook named Plan in Deploy fix. */
-const plan = ids.thing("plan", NotesKind);
-const PLAN = { thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"] };
+/** A document named Plan in Deploy fix. */
+const plan = ids.thing("plan", DocumentKind);
+const PLAN = { thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"] };
 /** The reader, Anna, as a turn's author. */
 const ANNA = { kind: "person", person: ids.person("anna"), name: "Anna" } as const;
 
@@ -204,7 +204,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		it(`names nothing to a reader not let in on the thing (${form})`, async () => {
 			await deployFix(viewport, []);
 			// A thing of no place the reader is in: where it lives and the session both refuse.
-			const secret = ids.thing("secret", NotesKind);
+			const secret = ids.thing("secret", DocumentKind);
 			for (const step of ["start", "end", "settle"] as const)
 				await conversations!.writes.shown({ call: "s2", things: [secret], to: ANNA, step }, context);
 			const unavailable = await present("[data-things-shown-unavailable]");
@@ -233,17 +233,17 @@ for (const viewport of [PHONE, DESKTOP]) {
 			await present(viewport.phone ? "[data-coding-session]" : "[data-coding-session-header]");
 			// None yet (the session's agent thing doesn't count): no button.
 			assert.ok(document.querySelector("[data-coding-things]") === null, "no Things · N");
-			const two = ids.thing("two", NotesKind);
+			const two = ids.thing("two", DocumentKind);
 			page.behavior.setThings(DEPLOY_FIX, [
 				agentRow(DEPLOY_FIX),
 				PLAN,
-				{ thing: two, kind: NotesKind.name, name: "Notes two", ticks: ["read"] },
+				{ thing: two, kind: DocumentKind.name, name: "Plan two", ticks: ["read"] },
 			]);
 			await waitFor(() =>
 				assert.equal(document.querySelector("[data-coding-things]")?.textContent, "Things · 2", "Things · 2"),
 			);
 			await page.user.click(await present("[data-coding-things]"));
-			// Two notebooks: one row as Settings groups them, folding open in place to both.
+			// Two documents: one row as Settings groups them, folding open in place to both.
 			await page.user.click(await present("[data-coding-things-list] [data-things-kind-group]"));
 			await present(`[data-coding-things-list] [data-things-kind-item='${plan}']`);
 			await present(`[data-coding-things-list] [data-things-kind-item='${two}']`);

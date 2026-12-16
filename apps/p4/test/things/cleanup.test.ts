@@ -147,7 +147,7 @@ describe("the cleanup of a source", () => {
 			{ workspace: pi, party: { kind: "person", person: guest }, role: "editor", source: share, by: share },
 			context,
 		);
-		// The guest made a notebook: they are its maker, with the maker's Admin row on it (the system's: it keeps no
+		// The guest made a board: they are its maker, with the maker's Admin row on it (the system's: it keeps no
 		// one).
 		const made = await store.make(
 			{ kind: Board.name, name: "note", workspace: pi, input: {}, by: { kind: "person", person: guest } },

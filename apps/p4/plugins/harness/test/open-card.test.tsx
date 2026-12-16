@@ -18,7 +18,7 @@ import {
 	ThingPlace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -53,8 +53,8 @@ const TREE: StandInPlace = {
 			kind: ids.kind("pi.coding.project"),
 			name: "p3",
 			things: [
-				{ thing: plan, kind: NotesKind.name, name: "Plan", ticks: ["read"] },
-				{ thing: shelved, kind: NotesKind.name, name: "Shelved", ticks: ["read"], hidden: true },
+				{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"] },
+				{ thing: shelved, kind: DocumentKind.name, name: "Shelved", ticks: ["read"], hidden: true },
 			],
 			children: [{ workspace: session, kind: ids.kind("pi.sessions.session"), name: "Deploy fix", ticks: [] }],
 		},

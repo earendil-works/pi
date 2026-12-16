@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Brand, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import type { NotebookId } from "@earendil-works/p4/v1/notes";
+import type { DocumentId } from "@earendil-works/p4/v1/markdown-documents";
 import type { BackupTargetId } from "../contract.ts";
 import type { MachineReach } from "../folder.ts";
 import type { CopyId, DeviceId, UploadId } from "../own.ts";
@@ -37,8 +37,8 @@ describe("the folder target's machine", () => {
 	it("is reached by its machine id: another kind's thing does not pass", async () => {
 		const reach: MachineReach = async () => undefined;
 		// Minted here for the test only.
-		const notebook = "n1" as NotebookId;
-		// @ts-expect-error a notebook's id where a machine's belongs
-		assert.equal(await reach(notebook, context), undefined);
+		const document = "n1" as DocumentId;
+		// @ts-expect-error a document's id where a machine's belongs
+		assert.equal(await reach(document, context), undefined);
 	});
 });

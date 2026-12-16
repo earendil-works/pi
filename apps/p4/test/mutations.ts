@@ -855,18 +855,10 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1547: every tool behind code mode is in the agent's inventory: a tool left out fails",
-		file: "plugins/notes/worker.ts",
-		find: "tools: ({ here }) => [make(here), read(), add(), edit(), remove(), order()],",
-		replace: "tools: ({ here }) => [make(here), add(), edit(), remove(), order()],",
+		file: "plugins/markdown-documents/worker.ts",
+		find: "tools: ({ here }) => [make(here), write(), edit(), read()],",
+		replace: "tools: ({ here }) => [make(here), write(), edit()],",
 		tests: ["test/agent-tool-names.test.ts"],
-	},
-	{
-		rule: "ERNDL-1789: a note's agent author the reader may not hold shows as an agent (the hidden-names rule)",
-		file: "plugins/notes/notes-view.tsx",
-		find: '(agent ?? t("anAgent"))',
-		replace: "(agent ?? author.session)",
-		tests: ["plugins/notes/test/notes-view.stand-ins.test.tsx"],
-		fails: '"an agent"',
 	},
 	{
 		rule: "ERNDL-1547: hold releases its reference when its context aborts",

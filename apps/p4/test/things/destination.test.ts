@@ -42,10 +42,10 @@ describe("a destination's arrival address", () => {
 			atPath(arrivalAt(ws, { kind: "app", app: board, piece: ["a"] }, herd)),
 			"/at/w/s1/-/a?app=acme.board.app",
 		);
-		const notes = ids.view("pi.notes.notes");
+		const document = ids.view("pi.markdown-documents.document");
 		assert.equal(
-			atPath(arrivalAt(ws, { kind: "view", view: notes, piece: ["n"] }, herd)),
-			"/at/w/s1/-/n?view=pi.notes.notes",
+			atPath(arrivalAt(ws, { kind: "view", view: document, piece: ["n"] }, herd)),
+			"/at/w/s1/-/n?view=pi.markdown-documents.document",
 		);
 	});
 
