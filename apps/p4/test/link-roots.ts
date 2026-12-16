@@ -6,9 +6,9 @@ import { readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { testServer } from "@earendil-works/p4/v1/testing";
-import { PROBE } from "./support.ts";
+import { onlyBuiltIns, PROBE } from "./support.ts";
 
-await (await testServer({ plugins: [PROBE], leaveOut: ["notes"] }, context)).close(context);
+await (await testServer({ plugins: [PROBE], leaveOut: onlyBuiltIns("runner") }, context)).close(context);
 for (let attempt = 0; attempt < 3; attempt++) {
 	await testServer({ leaveOut: ["not-a-plugin"] }, context).then(
 		() => console.error("a leaveOut naming no plugin started"),

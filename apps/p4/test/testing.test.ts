@@ -27,12 +27,13 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { ServerCommands, ThingKinds } from "@earendil-works/p4/v1/server";
+import { ServerCommands, ServerRuntime, ThingKinds } from "@earendil-works/p4/v1/server";
 import { ids, testPlugin, testServer, within, workerScripts } from "@earendil-works/p4/v1/testing";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
-import { AGENTS_PROBE, ANN, letIn, PROBE, WITHOUT_SESSIONS } from "./support.ts";
+import { AGENTS_PROBE, ANN, letIn, onlyBuiltIns, PROBE } from "./support.ts";
 import { collected } from "./until.ts";
+import { warmWorkers } from "./worker-cache.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
 const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });
@@ -114,9 +115,20 @@ describe("testPlugin's directories", () => {
 	});
 });
 
+/** Just two plugins for discovery: one to leave out, one to keep. */
+async function discoveryCopy(dir: string): Promise<void> {
+	for (const name of ["package.json", "chrome", "notes"]) {
+		await cp(join("plugins", name), join(dir, name), {
+			recursive: true,
+			filter: (path) => !path.endsWith(`${sep}test`),
+		});
+	}
+}
+
 describe("testServer", () => {
 	it("loads the plugins under test beside the built-in ones; stop keeps the data directory, close removes it", async () => {
-		const t = await testServer({ plugins: [plugin, PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
+		const t = await testServer({ plugins: [plugin, PROBE, AGENTS_PROBE], leaveOut: onlyBuiltIns("runner") }, context);
+		await warmWorkers((await t.host.registry(ServerRuntime, context)).value.cacheDir);
 		const dataDir = await t.host.root(
 			async (ctx) => (await ctx.get(Dir, {})).dir.value,
 			within("the plugin", context),
@@ -146,12 +158,12 @@ describe("testServer", () => {
 			}
 		};
 		assert.ok((await kinds({})).includes(NotesKind.name));
-		assert.ok(!(await kinds({ leaveOut: ["notes"] })).includes(NotesKind.name));
+		assert.ok(!(await kinds({ leaveOut: onlyBuiltIns("runner") })).includes(NotesKind.name));
 		await assert.rejects(testServer({ leaveOut: ["chrom"] }, context), /leaveOut names no built-in plugin: chrom/);
 	});
 
 	it("without the chrome, serves the page's language with no pick: a page's hold binds at once", async () => {
-		const t = await testServer({ leaveOut: ["chrome"] }, context);
+		const t = await testServer({ leaveOut: onlyBuiltIns() }, context);
 		try {
 			const ann = await t.client(ANN, context);
 			const choice = await ann.get(LocaleChoice, {}, within("the page's language", context));
@@ -163,7 +175,7 @@ describe("testServer", () => {
 
 	// Astra, ERNDL-1271 round 1, should 9: links relative to the temporary root, and any directory taken for a plugin.
 	it("leaves out of a root of its own (a relative path) as of the built-in one, and refuses a directory that is no plugin", async () => {
-		const relativeRoot = await testServer({ builtIn: "plugins", leaveOut: ["chrome"] }, context);
+		const relativeRoot = await testServer({ builtIn: "plugins", leaveOut: onlyBuiltIns("notes") }, context);
 		try {
 			const kinds = await relativeRoot.host.registry(ThingKinds, within("the things registry", context));
 			assert.ok(kinds.value.has(NotesKind.name));
@@ -172,7 +184,7 @@ describe("testServer", () => {
 		}
 		const copy = await mkdtemp(join(tmpdir(), "p4-built-in-copy-"));
 		try {
-			await cp("plugins", copy, { recursive: true, filter: (path) => !path.endsWith(`${sep}test`) });
+			await discoveryCopy(copy);
 			await mkdir(join(copy, "build-notes"));
 			await assert.rejects(
 				testServer({ builtIn: copy, leaveOut: ["build-notes"] }, context),
@@ -203,7 +215,7 @@ describe("testServer", () => {
 	it("discovers a builtIn copy again for each server: a plugin left out and removed since is refused", async () => {
 		const copy = await mkdtemp(join(tmpdir(), "p4-builtin-copy-"));
 		try {
-			await cp("plugins", copy, { recursive: true, filter: (path) => !path.endsWith(`${sep}test`) });
+			await discoveryCopy(copy);
 			const options = { builtIn: copy, leaveOut: ["chrome"] };
 			await (await testServer(options, context)).close(context);
 			await rm(join(copy, "chrome"), { recursive: true });
@@ -232,7 +244,7 @@ describe("testServer", () => {
 	});
 
 	it("signs a request in as the principal its token names; a request without one is anonymous", async () => {
-		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
+		const t = await testServer({ plugins: [PROBE], leaveOut: onlyBuiltIns() }, context);
 		try {
 			const asked = (headers: Record<string, string>) =>
 				fetch(`http://127.0.0.1:${t.port}/_probe/principal`, { headers, signal: context.abortSignal });
@@ -250,7 +262,7 @@ describe("testServer", () => {
 
 	// Astra (should), ERNDL-1295 review round 1: the tokens' principals stayed for the handle's life, not the server's.
 	it("lets go of the principals it signed in once the server stopped, and signs nobody in after", async () => {
-		const t = await testServer({}, context);
+		const t = await testServer({ leaveOut: onlyBuiltIns() }, context);
 		try {
 			const issued = (): WeakRef<object> => {
 				const principal: P4Principal = { kind: "person", person: ids.person("ephemeral"), name: "Ephemeral" };
@@ -271,13 +283,13 @@ describe("testServer", () => {
 		await mkdir(broken);
 		await writeFile(join(broken, "package.json"), JSON.stringify({ name: "broken", private: true, type: "module" }));
 		await writeFile(join(broken, "server.ts"), 'throw new Error("broken: on purpose");\n');
-		await assert.rejects(testServer({ plugins: [broken] }, context), /broken/);
+		await assert.rejects(testServer({ plugins: [broken], leaveOut: onlyBuiltIns() }, context), /broken/);
 	});
 
 	// Astra S4, review round 4: a missing plugin left the required root empty and the start passed; a relative path was
 	// read from the root's temporary directory.
 	it("loads a plugin under test given relative to the working directory, and fails the start for a missing one", async () => {
-		const t = await testServer({ plugins: [relative(process.cwd(), plugin)] }, context);
+		const t = await testServer({ plugins: [relative(process.cwd(), plugin)], leaveOut: onlyBuiltIns() }, context);
 		try {
 			const dir = await t.host.root(
 				async (ctx) => (await ctx.get(Dir, {})).dir.value,
@@ -295,7 +307,8 @@ describe("testServer", () => {
 
 	// Astra S5, review round 4: the first handle's close after a restart removed the data directory under the new server.
 	it("hands the data directory over at a restart: the first handle's close leaves it to the new server", async () => {
-		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: onlyBuiltIns("runner") }, context);
+		await warmWorkers((await t.host.registry(ServerRuntime, context)).value.cacheDir);
 		await letIn(t.host, ids.session("s1"), ANN, context);
 		const next = await t.restart(context);
 		try {
@@ -315,7 +328,8 @@ describe("testServer", () => {
 	// ERNDL-1740: an apply over a minute under load told it still waited through `errors`, and every case ending with
 	// `errors` empty failed. The minute is the base's (`Applying`): the interval is mocked, ticked while the apply waits.
 	it("keeps an apply's note that it still waits in `waiting`, out of `errors`", async () => {
-		const t = await testServer({ leaveOut: WITHOUT_SESSIONS }, context);
+		// The wait starts synchronously, before even an installed base's comparison answers. No base files change.
+		const t = await testServer({ leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		try {
 			mock.timers.enable({ apis: ["setInterval"] });
 			let applied: Promise<unknown>;
@@ -338,7 +352,7 @@ describe("testServer", () => {
 	// Astra S5, review round 4: a second stop closed the server while the first still closed the clients, and a client
 	// whose close failed kept the server open.
 	it("stops once, a second stop waiting for the first; a client's failed close still closes the server", async () => {
-		const t = await testServer({}, context);
+		const t = await testServer({ leaveOut: onlyBuiltIns() }, context);
 		try {
 			const client = await t.client(ANN, context);
 			const entered = Promise.withResolvers<void>();
