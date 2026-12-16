@@ -243,6 +243,8 @@ export function sourceAnswer(
 			const rollout = rolloutLines(answer.rollout, restartBy);
 			const needed = answer.neededBy.map(({ plugin, requires }) => `${plugin} needs ${requires}, which is gone`);
 			const restart = answer.restartNeeded ? [`restart needed: ${restartBy} applies it`] : [];
+			// A change of no source: an update that found nothing newer.
+			if (answer.sources.length === 0) return { lines: ["nothing to update"], failed: false };
 			return {
 				lines: [
 					...answer.sources.map(({ label, outcome }) => outcomeLine(label, outcome)),

@@ -206,6 +206,14 @@ describe("a plugin source answer", () => {
 		assert.deepEqual(delivered, { lines: ["installed npm:@acme/polls 1.2.0", "acme.base  on"], failed: false });
 	});
 
+	it("says an update that found nothing newer changed nothing, and doesn't fail", () => {
+		const answer = sourceAnswer(
+			{ kind: "changed", sources: [], neededBy: [], rollout: { kind: "none" }, restartNeeded: false },
+			"p4 restart",
+		);
+		assert.deepEqual(answer, { lines: ["nothing to update"], failed: false });
+	});
+
 	it("names the plugins needing a removed one", () => {
 		const answer = sourceAnswer(
 			{

@@ -2,9 +2,10 @@
 // base the test drives (`sources-base.ts`): a lookup's inert preview waits as a ticket an install takes whole (a newer
 // lookup, the expiry and the object's end discard only a ticket still waiting); an install turns on only what its preview
 // offered, through the switch after its rollout (none when it didn't go through); `add` looks up and installs in one
-// call; a removal names who needs its plugins; an update stages exactly what the last check found; Retry follows the
-// source (no stage for a drop); the live reconcile gives an owner's source that needs work one attempt, never an
-// admin's, a failed or a pending one; the update checks ask only sources that follow something, are admitted and run a
+// call; a removal names who needs its plugins; an update stages exactly what the last check found (one source without
+// a check result resolved now, nothing submitted when it resolves to what runs, a pinned one not fetched); Retry
+// follows the source (no stage for a drop); the live reconcile gives an owner's source that needs work one attempt,
+// never an admin's, a failed or a pending one; the update checks ask only sources that follow something, are admitted and run a
 // copy, their results shown while they judged what is listed now; the schedule checks once at a start; the app's switch
 // persists across a close and an open of the store, and is refused while pi.json sets it; the chip counts the updates;
 // the `p4 plugin` commands check their arguments and answer a change's lines.
@@ -284,6 +285,35 @@ describe("removal, update and retry", () => {
 			await sources.update({ source: KEY }, ctx);
 			assert.deepEqual(base.asked.stages, [{ request: POLLS, target: to }]);
 			assert.deepEqual(base.asked.submits, [[{ kind: "update", staged }]]);
+		});
+	});
+
+	// Opus, ERNDL-1737 5a/5b review (M3): an update of one source with no fresh check result did nothing.
+	it("an update of one source with no update known resolves it now: newer submitted, the same discarded, pinned none", async () => {
+		base.list([listedSource(POLLS)]);
+		const newer = stagedSource(POLLS, "1.3.0", "acme.polls");
+		base.stagings.set(POLLS, newer);
+		await withSources(async (sources, ctx) => {
+			// The last check found nothing; the registry has 1.3.0 since.
+			await sources.checkUpdates({}, ctx);
+			await sources.update({ source: KEY }, ctx);
+			assert.deepEqual(base.asked.stages, [{ request: POLLS, target: undefined }]);
+			assert.deepEqual(base.asked.submits, [[{ kind: "update", staged: newer }]]);
+			// Resolved to what runs: nothing submitted, its copy discarded.
+			const same = stagedSource(POLLS, "1.0.0", "acme.polls");
+			base.stagings.set(POLLS, same);
+			const answer = await sources.update({ source: KEY }, ctx);
+			assert.deepEqual(answer.sources, []);
+			assert.equal(base.asked.submits.length, 1);
+			assert.deepEqual(base.asked.discards, [same]);
+			// Pinned: nothing to follow, nothing fetched.
+			base.list([listedSource(POLLS, { pinned: true })]);
+			await eventually(
+				() => sources.list({}, ctx),
+				(rows) => rows[0]?.pinned === true,
+			);
+			await sources.update({ source: KEY }, ctx);
+			assert.equal(base.asked.stages.length, 2);
 		});
 	});
 

@@ -369,16 +369,24 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				return changedOf(submitted, neededByOf(found, discovery.value.plugins));
 			},
 			update: async ({ source }, ctx) => {
-				const targets = (source === undefined ? listed() : [listedOf(source)]).flatMap((each) => {
-					const update = shownUpdate(each, results.value);
-					return update?.result.kind === "available" ? [{ each, to: update.result.to }] : [];
-				});
+				// Every source with an update its last check found; one named source also without one, resolved now (a
+				// check may be older than its registry or branch), unless it is pinned or runs nothing to update from.
+				const targets = (source === undefined ? listed() : [listedOf(source)]).flatMap(
+					(each): { readonly each: ListedSource; readonly to: Artifact | undefined }[] => {
+						const update = shownUpdate(each, results.value);
+						if (update?.result.kind === "available") return [{ each, to: update.result.to }];
+						return source === undefined || each.pinned || each.running === null ? [] : [{ each, to: undefined }];
+					},
+				);
 				const early: Submitted["changes"][number][] = [];
 				const staged: Staged[] = [];
 				for (const { each, to } of targets) {
 					const result = await stageAgain(each, to, ctx);
-					if (result.kind === "staged") staged.push(result);
-					else early.push({ source: each.source, label: each.label, outcome: result });
+					if (result.kind !== "staged") early.push({ source: each.source, label: each.label, outcome: result });
+					// Resolved to what runs already: nothing to update, its copy not kept.
+					else if (each.running !== null && sameArtifact(result.artifact, each.running))
+						await sources().discard(result, own);
+					else staged.push(result);
 				}
 				if (staged.length === 0)
 					return changedOf({ changes: early, rollout: { kind: "none" }, restartNeeded: false }, []);
