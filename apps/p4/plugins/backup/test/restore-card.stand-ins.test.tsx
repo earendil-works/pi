@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
 import {
+	allow,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -19,9 +20,10 @@ import {
 	Translations,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type MachineId, Machines } from "@earendil-works/p4/v1/environments";
+import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { pageStandIns, type StandIn, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { componentOf } from "@earendil-works/p4/v1/web";
 import { LocationPicker, type LocationPickerProps } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
@@ -40,6 +42,47 @@ const OLDER = ids.epochMs(1_796_000_000_000 - 86_400_000);
 const TEXTS = defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
+
+/** The card lists machines beside its folder picker. None needed for these picks. */
+const NO_MACHINES: StandIn = {
+	serve: (host) => {
+		host.serve(Machines, () => ({ machines: constant({ rows: [], moreAfter: false }) }), {
+			admit: () => constant(allow({})),
+		});
+	},
+};
+
+/** A restore from Radius is offered only on a Pi signed in to Radius. */
+const RADIUS = {
+	thing: ids.thing("radius", RadiusAccount),
+	kind: RadiusAccount.name,
+	name: "Radius",
+	ticks: ["manage"],
+};
+const SIGNED_IN = standIn(RadiusAccount, ({ answer }) => ({
+	account: () =>
+		constant({
+			status: "signedIn",
+			user: "anna@example.com",
+			organization: "Example",
+			gateway: "https://radius.example",
+		}),
+	sync: () => constant(true),
+	listing: () => constant({ kind: "none" }),
+	machines: () => constant({ rows: [], moreAfter: false }),
+	models: () => constant(true),
+	tools: () => constant(false),
+	remote: () => constant(false),
+	remoteStatus: () => constant({ status: "off" }),
+	signIn: (args, ctx) => answer("signIn", args, ctx),
+	signOut: (args, ctx) => answer("signOut", args, ctx),
+	setSync: (args, ctx) => answer("setSync", args, ctx),
+	addMachine: (args, ctx) => answer("addMachine", args, ctx),
+	enroll: (args, ctx) => answer("enroll", args, ctx),
+	setModels: (args, ctx) => answer("setModels", args, ctx),
+	setTools: (args, ctx) => answer("setTools", args, ctx),
+	setRemote: (args, ctx) => answer("setRemote", args, ctx),
+}));
 
 /** An hour, in milliseconds. */
 const HOUR = 3_600_000;
@@ -62,11 +105,14 @@ async function choicesOn(t: TestContext, backups: readonly PiBackup[], restores:
 				kind: ids.kind("pi.things.pi"),
 				name: "Pi",
 				things: [
+					RADIUS,
 					{ thing: ids.thing("backup", BackupKind), kind: BackupKind.name, name: "Backup", ticks: ["manage"] },
 				],
 			},
 			components: [componentOf(LocationPicker, () => null)],
 			serve: [
+				NO_MACHINES,
+				SIGNED_IN,
 				standIn(BackupKind, () => ({
 					enabled: () => constant(false),
 					target: () => constant(null),
@@ -89,13 +135,7 @@ async function choicesOn(t: TestContext, backups: readonly PiBackup[], restores:
 	);
 	t.after(() => page.close(context));
 	page.render(<RestoreCard />);
-	await page.user.click(
-		await waitFor(() => {
-			const radius = document.querySelector<HTMLElement>("[data-backup-restore-radius]");
-			assert.ok(radius);
-			return radius;
-		}),
-	);
+	await page.user.click(await page.screen.findByRole("button", { name: "Your Radius account" }));
 	const buttons = await waitFor(() => {
 		const found = [...document.querySelectorAll<HTMLElement>("[data-backup-restore-device]")];
 		assert.equal(found.length, backups.length);
@@ -157,7 +197,7 @@ it("restores with the old Pi's recovery key when typed, and without one when the
 	assert.deepEqual(restores[1], { target: { type: "radius", settings: {} }, device: LATER }, "no key: none sent");
 	await page.user.type(field, "7K2M");
 	await page.user.click(page.screen.getByRole("button", { name: "Back" }));
-	await page.user.click(document.querySelector<HTMLElement>("[data-backup-restore-radius]")!);
+	await page.user.click(await page.screen.findByRole("button", { name: "Your Radius account" }));
 	const again = await waitFor(() => {
 		const found = document.querySelector<HTMLInputElement>("[data-backup-restore-key]");
 		assert.ok(found !== null);
@@ -218,11 +258,14 @@ it("shows how far a restore is with Cancel, and a cancelled one says so above th
 				kind: ids.kind("pi.things.pi"),
 				name: "Pi",
 				things: [
+					RADIUS,
 					{ thing: ids.thing("backup", BackupKind), kind: BackupKind.name, name: "Backup", ticks: ["manage"] },
 				],
 			},
 			components: [componentOf(LocationPicker, () => null)],
 			serve: [
+				NO_MACHINES,
+				SIGNED_IN,
 				standIn(BackupKind, ({ self }) => ({
 					enabled: () => constant(false),
 					target: () => constant(null),
@@ -344,6 +387,7 @@ it("looks in a second folder picked while the first one's look is out, and offer
 			},
 			components: [componentOf(LocationPicker, TwoFolders)],
 			serve: [
+				NO_MACHINES,
 				standIn(BackupKind, () => ({
 					enabled: () => constant(false),
 					target: () => constant(null),
@@ -423,6 +467,7 @@ for (const earlier of ["new", "refused"] as const)
 				facets: [{ name: "backup-test-texts", facet: TEXTS }],
 				components: [componentOf(LocationPicker, () => null)],
 				serve: [
+					NO_MACHINES,
 					standIn(BackupKind, () => ({
 						enabled: () => constant(false),
 						target: () => constant(null),
