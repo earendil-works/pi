@@ -5,10 +5,14 @@
 // the last check found; Retry follows the source (no stage for a drop); the live reconcile gives an owner's source that
 // needs work one attempt, never an admin's, a failed or a pending one; the update checks ask only sources that follow
 // something, are admitted and run a copy, their results shown while they judged what is listed now; the schedule checks
-// once at a start; `setAutomatic` is refused while pi.json sets it; the chip counts the updates. Each case its own world:
+// once at a start; the app's switch persists across a close and an open of the store, and is refused while pi.json
+// sets it; the chip counts the updates. Each case its own world:
 // every case drives the base's list.
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type ApplyRecord,
@@ -38,9 +42,8 @@ let w: World;
 let base: SourcesBase;
 let discovery: FollowedValue<DiscoveryRows>;
 
-beforeEach(async () => {
-	base = new SourcesBase();
-	discovery = new FollowedValue<DiscoveryRows>({ plugins: [], problems: [] });
+/** The world over `base` and `discovery`, its store at `at` when given (else a store of its own). */
+async function opened(at?: string): Promise<World> {
 	const runtime = {
 		machine: { user: "ann", hostname: "test" },
 		config: standInConfig(),
@@ -62,10 +65,20 @@ beforeEach(async () => {
 		// The parts of the base's runtime the things plugin and `pi.control.sources` read.
 		host.serve(ServerRuntime, { compose: () => runtime as unknown as ServerRuntime }),
 	);
-	w = await world(context, [
-		{ name: "pi.server", facet },
-		{ name: "pi.control", facet: controlServer },
-	]);
+	return world(
+		context,
+		[
+			{ name: "pi.server", facet },
+			{ name: "pi.control", facet: controlServer },
+		],
+		at === undefined ? {} : { at },
+	);
+}
+
+beforeEach(async () => {
+	base = new SourcesBase();
+	discovery = new FollowedValue<DiscoveryRows>({ plugins: [], problems: [] });
+	w = await opened();
 });
 
 afterEach(() => w.close(context));
@@ -331,6 +344,31 @@ describe("the update checks", () => {
 			() => base.asked.checks,
 			(checks) => checks.includes(KEY),
 		);
+	});
+
+	it("their own runs switched off stay off after the store is closed and opened again", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sources-store-"));
+		try {
+			const at = join(dir, "store.sqlite");
+			let held = await opened(at);
+			await held.host.root(
+				async (ctx) => (await ctx.get(SourcesObject, {})).setAutomatic({ on: false }, ctx),
+				context,
+			);
+			await held.close(context);
+			held = await opened(at);
+			try {
+				await held.host.root(async (ctx) => {
+					const sources = await ctx.get(SourcesObject, {});
+					await until(sources.updates, (updates) => !updates.automatic, within("the switch read back", ctx));
+					assert.equal(sources.updates.value.automatic, false, "the switch persisted");
+				}, context);
+			} finally {
+				await held.close(context);
+			}
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("their own runs can't be switched while pi.json sets them", async () => {
