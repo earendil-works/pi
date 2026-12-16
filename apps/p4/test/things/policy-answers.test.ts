@@ -432,12 +432,17 @@ describe("a make refusal changing", () => {
 			rows: { kind: "kinds", kinds: [Server.name] },
 			sort: [],
 		});
-		const shown = () => view.rows.length;
-		assert.equal(shown(), 1, `the owner's Selection shows ${thing}`);
+		// No watchable shows a Selection's rows here: polled, the last miss printed if it never comes.
+		const shows = (rows: number) =>
+			eventually(() => {
+				if (view.rows.length !== rows)
+					throw new Error(`the owner's Selection shows ${view.rows.length}, not ${rows}`);
+			});
+		assert.equal(view.rows.length, 1, `the owner's Selection shows ${thing}`);
 		await policy({ [Server.name]: { make: "none" } });
-		await eventually(shown, (rows) => rows === 0);
+		await shows(0);
 		await policy({});
-		await eventually(shown, (rows) => rows === 1);
+		await shows(1);
 	});
 
 	it("asks again only what reads it: each workspace's own offer and the role places asking for that kind", async () => {

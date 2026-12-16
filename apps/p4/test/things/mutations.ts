@@ -8260,8 +8260,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "policy: a registration change is installed while another kind's seed is made",
 		file: "src/things/store.ts",
-		find: "\t\t\tif (live !== undefined) seedAsked.set(seedAsked.value + 1);\n",
-		replace: "\t\t\tif (live !== undefined) await seeding.all(live);\n",
+		find: "\t\tself.on(kinds, (_kinds, ctx) => {\n\t\t\tconst summariesChanged = notifySummaries(ctx);\n\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tapplyPolicy(policy.kindsChanged());\n\t\t\tif (live !== undefined) seedAsked.set(seedAsked.value + 1);\n",
+		replace:
+			"\t\tself.on(kinds, async (_kinds, ctx) => {\n\t\t\tconst summariesChanged = notifySummaries(ctx);\n\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tapplyPolicy(policy.kindsChanged());\n\t\t\tif (live !== undefined) await seeding.all(live);\n",
 		tests: ["test/things/policy-answers.test.ts"],
 		fails: "unregistered while another kind seeds",
 	},
@@ -8287,7 +8288,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\t\tif (state.viewer.kind !== "server" || bindsServer(block)) return false;\n',
 		replace: "",
 		tests: ["test/things/policy-answers.test.ts"],
-		fails: "await eventually(shown, (rows) => rows === 0);",
+		fails: "the owner's Selection shows 1, not 0",
 	},
 	{
 		rule: "policy: an install touches the Selections showing the things it judges again",
@@ -8295,7 +8296,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tthis.views.judged(pending.judged);\n",
 		replace: "",
 		tests: ["test/things/policy-answers.test.ts"],
-		fails: "await eventually(shown, (rows) => rows === 0);",
+		fails: "the owner's Selection shows 1, not 0",
 	},
 	{
 		rule: "policy: a make refusal asks again only each view's own answer and the role places for that kind",
