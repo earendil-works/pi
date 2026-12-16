@@ -153,7 +153,7 @@ first apply; a release records none, its code changes by an upgrade).
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
   zone for files); `mentions` (mention types: `@` in the composer,
   mentions stored in an input and expanded for the agent at send, people and agents as the first type);
-  `markdown-documents` (Markdown documents the agents and people write, every version kept, and a
+  `markdown-documents` (Markdown documents the agents and people write and edit live at once, and a
   person's comments on one sent to the session's agent); `canvas` (shared boards people and agents sketch on together:
   items with a box, a rotation and a style, who has a board open through Chord's presence, cursors and what is being
   drawn as events, snapshots its admins keep, a person's selection sent to the session's agent); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's

@@ -6,7 +6,6 @@ import { DraftIcon, thingPage } from "@earendil-works/p4/v1/web";
 import { thingMention } from "@earendil-works/p4/v1/web/mentions";
 import { entryRenderer } from "@earendil-works/p4/v1/web/transcript";
 import { DocumentComments, DocumentKind, DocumentView } from "./contract.ts";
-import { DocumentRoute } from "./document-route.ts";
 import { DOCUMENT_READ, DocumentScreen } from "./document-view.tsx";
 import { messages } from "./messages.ts";
 import { DocumentCommentsBody } from "./send-row.tsx";
@@ -22,7 +21,6 @@ export default defineFacet((_host, self) => {
 				area: "main",
 				component: DocumentScreen,
 				read: DOCUMENT_READ,
-				route: DocumentRoute,
 			},
 		],
 	});

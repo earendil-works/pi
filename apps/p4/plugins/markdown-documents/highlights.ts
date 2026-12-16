@@ -1,25 +1,32 @@
 // The words a person's comments not sent yet are about, highlighted where the document shows them (CSS custom
 // highlights: the page's DOM stays as React made it). The page has one highlight of that name, shared by every document
 // view open on it (two panes, two documents): each view adds its own ranges and takes back only those. Each comment's
-// words are found in the text of its own blocks only (from the block its place starts in to the one it ends in), the
-// match it was made on (`occurrence`); one whose words aren't found there (a selection across blocks, say) shows no
-// highlight and is still listed with its words.
+// words are found in the text of its own blocks only (from the block its place now starts in to the one it ends in),
+// the match it was made on (`occurrence`); one whose words aren't found there (a selection across blocks, or words
+// edited since) shows no highlight and is still listed with its words.
 
 import { type RefObject, useLayoutEffect } from "react";
-import type { DraftComment } from "./comment-drafts.ts";
 import { BLOCK, BLOCK_END, spaced } from "./source-range.ts";
+
+/** A comment as highlighted: its place in the rendered Markdown now, its words and which match of them it is. */
+export type Mark = {
+	readonly start: number;
+	readonly end: number;
+	readonly selected: string;
+	readonly occurrence: number;
+};
 
 /** The highlight's name, which `documents.module.css` styles (`::highlight(pi-markdown-documents-comments)`). */
 const NAME = "pi-markdown-documents-comments";
 
 /**
  * Highlights `comments`' words in `content` while it shows them (none: nothing highlighted), found again once `drawn`,
- * the version drawn there, changes: the text is drawn after the comments are known (a reload finds them first).
+ * the Markdown drawn there, changes: the text is drawn after the comments are known (a reload finds them first).
  */
 export function useCommentHighlights(
 	content: RefObject<HTMLElement | null>,
-	comments: readonly DraftComment[],
-	drawn: number | undefined,
+	comments: readonly Mark[],
+	drawn: string | undefined,
 ): void {
 	useLayoutEffect(() => {
 		const element = content.current;
@@ -48,7 +55,7 @@ export function useCommentHighlights(
  * matches counted as the selection counted them, in the text of the blocks from the one its place starts in to the one
  * it ends in; `undefined` where not found.
  */
-function rangeOf(content: HTMLElement, markers: readonly Element[], comment: DraftComment): Range | undefined {
+function rangeOf(content: HTMLElement, markers: readonly Element[], comment: Mark): Range | undefined {
 	const first = markers.findLastIndex((marker) => Number(marker.getAttribute(BLOCK)) <= comment.start);
 	const last = markers.findIndex((marker) => Number(marker.getAttribute(BLOCK_END)) >= comment.end);
 	if (first < 0 || last < first) return undefined;

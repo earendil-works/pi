@@ -1,6 +1,7 @@
 // A person's comments on a document, on the server (`DocumentKind.send`): delivered to the main agent of the session
 // the document lives in, by the person who sent them. Who sent them is the call's principal (the person's signed-in
-// link), never anything the request says; what they quote is read from the version itself. The harness places them
+// link), never anything the request says; what they quote is read from the live text as it is at the send, each
+// comment's anchor found there (a comment whose every character was deleted says so). The harness places them
 // (`SessionInputs`, as the server) as an input of the plugin's own entry kind (`DocumentComments`); the model reads the
 // person's sender block, then the comments in a `document-comments` element naming the document.
 //
@@ -15,8 +16,9 @@ import {
 	invalid,
 	type KindName,
 	type P4Principal,
-	type Reference,
 	sessionOf,
+	type TextQuote,
+	type ThingTextAt,
 	until,
 	type Watchable,
 	type WorkspaceId,
@@ -34,7 +36,6 @@ import {
 	type SentComment,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { DocumentsStore } from "./store.ts";
 
 /** Where a send goes and what it reads: the document as its caller sees it, and the objects the kind's factory got. */
 export type SendTarget = {
@@ -42,7 +43,8 @@ export type SendTarget = {
 	readonly host: Pick<Host<P4Principal>, "root">;
 	readonly workspace: WorkspaceId;
 	readonly document: DocumentId;
-	readonly store: Reference<typeof DocumentsStore>;
+	/** The document's text as the kind's object holds it for the caller: what the quotes are read from. */
+	readonly text: Pick<ThingTextAt<"text">, "quote">;
 	/** What the caller gets where they see the document (`Gives`' answers): whether it lives there, and its name. */
 	readonly given: Watchable<Readonly<Record<string, { readonly depth: number; readonly name: string }>>>;
 	/** The workspace kind of where they see it (`WorkspaceKindOf`): whether that is a session. */
@@ -50,15 +52,16 @@ export type SendTarget = {
 };
 
 /**
- * Delivers a person's comments on version `version` of document `document` to the main agent of the session the
- * document lives in, by that person: refused for anyone but a person, for a document that lives in no session (or is
- * seen from elsewhere than where it lives), for a person who may not send to that session's agents (also once Send
- * goes before the input is placed), for a version the document doesn't have, for a comment whose place is outside that
- * version's text or splits a character, and for comments whose text the model would read past the input's bound.
+ * Delivers a person's comments on document `document` to the main agent of the session the document lives in, by that
+ * person, each quoting the text its anchor names now: refused for anyone but a person, for a document that lives in no
+ * session (or is seen from elsewhere than where it lives), for a person who may not send to that session's agents (also
+ * once Send goes before the input is placed), for an anchor of a lineage the text has left (`textMoved`: the page finds
+ * it again and sends again) or naming ids the text never had, and for comments whose text the model would read past the
+ * input's bound.
  */
 export async function sent(
-	{ host, workspace, document, store, given, place }: SendTarget,
-	{ version, comments, requestId }: SendArgs,
+	{ host, workspace, document, text: shared, given, place }: SendTarget,
+	{ comments, requestId }: SendArgs,
 	ctx: Ctx<P4Principal>,
 ): Promise<null> {
 	const principal = ctx.principal;
@@ -89,12 +92,18 @@ export async function sent(
 			stop("session"),
 			stop("session"),
 		);
-		const { markdown } = await store.read({ document, version }, ctx);
+		// One read of the text for every anchored comment.
+		const quotes = await shared.quote(
+			comments.flatMap(({ anchor }) => (anchor === undefined ? [] : [anchor])),
+			ctx,
+		);
+		let next = 0;
 		const data: DocumentCommentsData = {
 			document,
 			name: answer.name,
-			version,
-			comments: comments.map(({ start, end, text }) => commentOn(markdown, version, start, end, text)),
+			comments: comments.map(({ anchor, text }) =>
+				commentOn(anchor === undefined ? DELETED : quotes[next++]!, text),
+			),
 		};
 		const text = commentsText(data);
 		const length = codePoints(text);
@@ -153,26 +162,13 @@ function mayNotSend() {
 	});
 }
 
-/**
- * The comment from `start` to `end` of version `version`'s `markdown`, saying `text`, with its quote: refused when its
- * place is outside the text or splits a character (a surrogate pair).
- */
-function commentOn(markdown: string, version: number, start: number, end: number, text: string): SentComment {
-	if (start >= end || end > markdown.length) {
-		throw invalid(
-			"args",
-			`markdown-documents: a comment's place ${start}..${end} is outside version ${version}'s text`,
-			{
-				message: messages.message("outsideText"),
-			},
-		);
-	}
-	if (splits(markdown, start) || splits(markdown, end)) {
-		throw invalid("args", `markdown-documents: a comment's place ${start}..${end} splits a character`, {
-			message: messages.message("splitsCharacter"),
-		});
-	}
-	return { start, end, quote: quoteOf(markdown, start, end), text };
+/** What a comment without an anchor quotes: its text was deleted. */
+const DELETED: TextQuote = { kind: "deleted" };
+
+/** A comment saying `text` on what `quote` found: its text cut to `QUOTE_MAX`, or that it was deleted. */
+function commentOn(quote: TextQuote, text: string): SentComment {
+	if (quote.kind === "deleted") return { quote: "", deleted: true, text };
+	return { quote: cut(quote.text), text };
 }
 
 /** Whether offset `at` of `text` falls between a surrogate pair's halves. */
@@ -184,20 +180,22 @@ const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
 
-/** The text from `start` to `end` of `markdown`, cut to `QUOTE_MAX` code units, never between a pair's halves. */
-function quoteOf(markdown: string, start: number, end: number): string {
-	if (end - start <= QUOTE_MAX) return markdown.slice(start, end);
-	const cut = splits(markdown, start + QUOTE_MAX) ? start + QUOTE_MAX - 1 : start + QUOTE_MAX;
-	return `${markdown.slice(start, cut)}…`;
+/** `text` cut to `QUOTE_MAX` code units (marked `…`), never between a pair's halves. */
+function cut(text: string): string {
+	if (text.length <= QUOTE_MAX) return text;
+	return `${text.slice(0, splits(text, QUOTE_MAX) ? QUOTE_MAX - 1 : QUOTE_MAX)}…`;
 }
 
-/** What the model reads of comments: one element naming the document and the version, a comment each, all escaped. */
-function commentsText({ document, name, version, comments }: DocumentCommentsData): string {
-	const lines = comments.map(
-		({ start, end, quote, text }) =>
-			`<comment start="${start}" end="${end}">\n<quote>${escaped(quote)}</quote>\n<text>${escaped(text)}</text>\n</comment>`,
-	);
-	const attributes = `document="${escaped(document)}" name="${escaped(name)}" version="${version}"`;
+/**
+ * What the model reads of comments: one element naming the document, a comment each (one whose text was deleted says
+ * so instead of quoting), all escaped.
+ */
+function commentsText({ document, name, comments }: DocumentCommentsData): string {
+	const lines = comments.map(({ quote, deleted, text }) => {
+		const on = deleted ? `<comment deleted="true">` : `<comment>\n<quote>${escaped(quote)}</quote>`;
+		return `${on}\n<text>${escaped(text)}</text>\n</comment>`;
+	});
+	const attributes = `document="${escaped(document)}" name="${escaped(name)}"`;
 	return `<document-comments ${attributes}>\n${lines.join("\n")}\n</document-comments>`;
 }
 

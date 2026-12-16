@@ -1,23 +1,27 @@
-// A person's comments on the version shown: the selection inside the document followed as a place in its Markdown
+// A person's comments on a document: the selection inside the rendered text followed as a place in its Markdown
 // (`useSelectedRange`), the form a comment is written in (`CommentForm`), and the comments not sent yet with Send
 // (`CommentsPanel`), which delivers them all to the session's agent as the person's input (`send`, as a widget's
-// `pi.send`). The comments are a stored draft per document (`comment-drafts.ts`), on one version at a time.
+// `pi.send`), each quoting the live text its anchor names at the send. The comments are a stored draft per document
+// (`comment-drafts.ts`), each anchored to the live text (`placed-comments.ts`: one whose text was deleted says so).
 
 import { Button, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
+import type { Context } from "@earendil-works/p4/v1";
 import { type Access, CloseIcon, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type RefObject, useEffect, useState } from "react";
 import { type DraftComment, type DraftComments, draftsOf } from "./comment-drafts.ts";
-import { COMMENT_MAX, type DocumentKind } from "./contract.ts";
+import { COMMENT_MAX, type DocumentComment, type DocumentKind } from "./contract.ts";
 import styles from "./documents.module.css";
+import type { OpenText } from "./live-text.ts";
 import { messages } from "./messages.ts";
+import type { Placement } from "./placed-comments.ts";
 import { type SourceRange, sourceRange } from "./source-range.ts";
 
 /** How much of a comment's selected words its row and form show. */
 const EXCERPT = 160;
 
 /**
- * The person's selection inside `content`, the drawn version of `markdown`, as a place in the Markdown; `undefined`
- * while nothing is selected there.
+ * The person's selection inside `content`, `markdown` rendered, as a place in the Markdown; `undefined` while nothing
+ * is selected there.
  */
 export function useSelectedRange(
 	content: RefObject<HTMLElement | null>,
@@ -37,6 +41,8 @@ export function useSelectedRange(
 			);
 		};
 		page.addEventListener("selectionchange", changed);
+		// A text drawn anew under a selection (another's typing) moves its place in the Markdown: read it again now.
+		changed();
 		return () => {
 			page.removeEventListener("selectionchange", changed);
 			setRange(undefined);
@@ -51,20 +57,16 @@ export function useSelectedRange(
  */
 function without(drafts: DraftComments | null, gone: readonly DraftComment[]): DraftComments | null {
 	if (drafts === null) return null;
-	return draftsOf(
-		drafts.version,
-		drafts.comments.filter((comment) => !gone.includes(comment)),
-	);
+	return draftsOf(drafts.comments.filter((comment) => !gone.includes(comment)));
 }
 
 /**
- * Each comment's row key: its place and words, with how many alike came before it where the same comment is there
- * twice (a list's rows keep their elements by key, never by index).
+ * Each comment's row key: `keys`' own (its words and what it says), with how many alike came before it where the same
+ * comment is there twice (a list's rows keep their elements by key, never by index).
  */
-export function rowKeys(comments: readonly { start: number; end: number; text: string }[]): string[] {
+export function rowKeys(keys: readonly string[]): string[] {
 	const seen = new Map<string, number>();
-	return comments.map(({ start, end, text }) => {
-		const key = `${start}:${end}:${text}`;
+	return keys.map((key) => {
 		const before = seen.get(key) ?? 0;
 		seen.set(key, before + 1);
 		return `${key}:${before}`;
@@ -129,52 +131,55 @@ export function CommentForm({
 }
 
 /**
- * The comments not sent yet: each with its words and what it says, removable; Send delivers them all to the session's
- * agent with their request id (a retry of the same comments is placed once) and clears those it sent, Clear drops them.
- * `drawn` is the version shown, to say when they are on another; `unsaved`, that storage kept no copy of them.
+ * The comments not sent yet: each with its words (or that they were deleted) and what it says, removable; Send delivers
+ * them all to the session's agent with their request id (a retry of the same comments is placed once) and clears those
+ * it sent, Clear drops them. `placements` are where they are in the live text now; `unsaved`, that storage kept no copy
+ * of them.
  */
 export function CommentsPanel({
 	drafts,
-	drawn,
+	placements,
+	session,
 	read,
 	onChange,
 	unsaved,
 }: {
 	readonly drafts: DraftComments;
-	readonly drawn: number;
+	readonly placements: readonly Placement[];
+	readonly session: OpenText["session"];
 	readonly read: Access<typeof DocumentKind.contract, "read">;
 	readonly onChange: (next: (now: DraftComments | null) => DraftComments | null) => void;
 	readonly unsaved: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(read);
-	const keys = rowKeys(drafts.comments);
+	const keys = rowKeys(drafts.comments.map(({ selected, text }) => `${selected}\n${text}`));
 	// While a send of them is out (here or before a reload), the comments don't change: only Send again, the same send.
 	const frozen = drafts.sending || action.pending;
 	const remove = (gone: DraftComment) => onChange((now) => without(now, [gone]));
 	const send = async () => {
 		const { requestId } = drafts;
-		const comments = drafts.comments.map(({ start, end, text }) => ({ start, end, text }));
 		onChange((now) => (now?.requestId === requestId ? { ...now, sending: true } : now));
-		const sent = await action.run((ctx) => read.send({ version: drafts.version, comments, requestId }, ctx));
-		// These comments, as they were sent (nothing changes them while it is out): placed, they go; refused, they stay
-		// to change.
+		const sent = await action.run((ctx) => sentComments(read, session, drafts, placements, ctx));
+		// These comments, as they were sent (nothing changes them while it is out but their anchors named anew): placed,
+		// they go; refused, they stay to change.
 		onChange((now) =>
 			now?.requestId !== requestId ? now : sent.kind === "done" ? null : { ...now, sending: false },
 		);
 	};
 	return (
 		<section className={styles.panel} data-markdown-documents-comments={drafts.comments.length}>
-			<Text className={styles.faded}>
-				{drafts.version === drawn
-					? t("comments", drafts.comments.length)
-					: t("otherVersion", drafts.comments.length, drafts.version)}
-			</Text>
+			<Text className={styles.faded}>{t("comments", drafts.comments.length)}</Text>
 			<ul className={styles.drafts}>
 				{drafts.comments.map((comment, index) => (
 					<li className={styles.draft} data-markdown-documents-draft={index} key={keys[index]}>
 						<div className={styles.draftBody}>
 							<Text className={styles.quote}>{excerpt(comment.selected)}</Text>
+							{placements[index]?.kind === "deleted" ? (
+								<Text className={styles.faded} data-markdown-documents-draft-deleted="">
+									{t("deleted")}
+								</Text>
+							) : null}
 							<Text>{comment.text}</Text>
 						</div>
 						<IconButton
@@ -213,4 +218,38 @@ export function CommentsPanel({
 			{unsaved ? <Text className={styles.faded}>{t("unsaved")}</Text> : null}
 		</section>
 	);
+}
+
+/**
+ * Sends `drafts`, placed at `placements`, through `read`, once the person's own edits are the owner's (an anchor names
+ * only characters the owner has): each anchored as the text names it now, one whose text was deleted without. Refused
+ * because the owner folded the text's ids before this page saw it (`textMoved`), it is sent once more as soon as the
+ * placements name the anchors anew: the fold's row came before the refusal.
+ */
+async function sentComments(
+	read: Access<typeof DocumentKind.contract, "read">,
+	session: OpenText["session"],
+	drafts: DraftComments,
+	placements: readonly Placement[],
+	ctx: Context,
+): Promise<null> {
+	await session.flush();
+	const comments = (anchors: readonly (DraftComment["anchor"] | undefined)[]): DocumentComment[] =>
+		drafts.comments.map(({ text }, index) => {
+			const anchor = anchors[index];
+			return anchor === undefined ? { text } : { anchor, text };
+		});
+	const sentAnchors = placements.map((placement) => (placement.kind === "range" ? placement.anchor : undefined));
+	try {
+		return await read.send({ comments: comments(sentAnchors), requestId: drafts.requestId }, ctx);
+	} catch (error) {
+		// The anchors sent, as the text names them now: the same objects unless a fold came between.
+		const now = sentAnchors.map((sent) => {
+			if (sent === undefined) return undefined;
+			const range = session.rangeOf(sent);
+			return range.kind === "range" ? range.anchor : range.kind === "deleted" ? undefined : sent;
+		});
+		if (now.every((anchor, index) => anchor === sentAnchors[index])) throw error;
+		return read.send({ comments: comments(now), requestId: drafts.requestId }, ctx);
+	}
 }

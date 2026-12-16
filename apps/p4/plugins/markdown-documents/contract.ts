@@ -1,7 +1,8 @@
 // The document kind (`pi.markdown-documents.document`, `@earendil-works/p4/v1/markdown-documents`): a Markdown document
-// the agents and people write (a plan, a report, notes), every version kept. People read it as text, rendered without
-// raw HTML, so Read gives the Markdown itself. A person's comments on a version go to the main agent of the session the
-// document lives in, as their input (`send`). Data only: every facet imports it.
+// the agents and people write (a plan, a report, notes): one live text several people and agents edit at once, each
+// edit kept as it is made, no versions. People read it as text, rendered without raw HTML, so Read gives the Markdown
+// itself. A person's comments, anchored to the live text, go to the main agent of the session the document lives in,
+// as their input (`send`). Data only: every facet imports it.
 
 import {
 	arr,
@@ -16,6 +17,7 @@ import {
 	participant,
 	type Static,
 	str,
+	TextAnchor,
 	viewer,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
@@ -26,29 +28,24 @@ export { messages } from "./messages.ts";
 
 /**
  * The largest document, in UTF-8 bytes (2 MiB): far above what a person or a model writes, and a stop for a runaway or
- * a pasted file before it fills the store and the agent's context. The store checks it on every version written
- * (`writeVersion`, `edit`, a make's first version).
+ * a pasted file before it fills the store and the agent's context. Checked on every server edit (`writeText`, `edit`,
+ * a make's first text) before anything is written; a person's typing is bounded in UTF-16 code units by the same number
+ * (`server.ts`).
  */
 export const DOCUMENT_BYTES_MAX = 2 * 1024 * 1024;
 
 /**
- * A version's Markdown, empty allowed (a new document). The schema bounds its UTF-16 code units by
+ * A document's Markdown, empty allowed (a new document). The schema bounds its UTF-16 code units by
  * `DOCUMENT_BYTES_MAX`, a loose bound (a code unit is at least one UTF-8 byte) that refuses an oversized argument
- * before it reaches the store, which checks the bytes.
+ * before it reaches the text, whose check counts the bytes.
  */
 export const DocumentMarkdown = str({ max: DOCUMENT_BYTES_MAX });
 
-/** A version's number: 1 for the first, one more for each written after it. */
-export const DocumentVersion = int({ min: 1 });
-
-/** An exact replacement in a document's newest version: `old` occurs in it exactly once. */
+/** An exact replacement in a document's text now: `old` occurs in it exactly once. */
 export const DocumentEdit = obj({
 	old: str({ min: 1, max: DOCUMENT_BYTES_MAX }),
 	new: str({ max: DOCUMENT_BYTES_MAX }),
 });
-
-/** An exact replacement (see `DocumentEdit`). */
-export type DocumentEdit = Static<typeof DocumentEdit>;
 
 /** How many replacements one edit takes. */
 export const EDITS_MAX = 100;
@@ -56,17 +53,8 @@ export const EDITS_MAX = 100;
 /** The replacements of one edit, applied in order: 1 to `EDITS_MAX`. */
 export const DocumentEdits = arr(DocumentEdit, { min: 1, max: EDITS_MAX });
 
-/** A version as lists show it: its number and when it was written. */
-export const VersionRow = obj({ version: DocumentVersion, writtenAt: EpochMs });
-
-/** A version as lists show it (see `VersionRow`). */
-export type VersionRow = Static<typeof VersionRow>;
-
-/** A version read whole: its number, when it was written, and its Markdown. */
-export const VersionRead = obj({ version: DocumentVersion, writtenAt: EpochMs, markdown: str() });
-
-/** A version read whole (see `VersionRead`). */
-export type VersionRead = Static<typeof VersionRead>;
+/** The document's shared text: its members `text`, `textOpen`, `textEdit`, `textSelect`, `textCursors`. */
+export const DocumentText = markdownDocumentsPlugin.text("text");
 
 /** The longest comment, in characters (Unicode code points, as the schema counts them). */
 export const COMMENT_MAX = 4_000;
@@ -76,30 +64,25 @@ export const COMMENTS_MAX = 50;
 
 /**
  * The longest stretch of the document a comment quotes to the agent, in UTF-16 code units: past it the quote is cut
- * (the comment's place still names the whole stretch).
+ * (the comment's anchor still names the whole stretch).
  */
 export const QUOTE_MAX = 2_000;
 
 /**
- * A person's comment on a version: the stretch of its Markdown it is about (`start` to `end`, UTF-16 code units,
- * `end` past the last) and what they say. The server reads the quoted text from the version itself, so a comment
- * can't put words in the document's mouth.
+ * A person's comment on the live text: the stretch it is about, as an anchor (its characters' ids: it moves with the
+ * edits around it and inside it), and what they say; no anchor for a comment whose every character the page saw
+ * deleted. The server reads the quoted text from the text itself, so a comment can't put words in the document's mouth.
  */
-export const DocumentComment = obj({
-	start: int({ min: 0 }),
-	end: int({ min: 1 }),
-	text: str({ min: 1, max: COMMENT_MAX }),
-});
+export const DocumentComment = obj({ anchor: opt(TextAnchor), text: str({ min: 1, max: COMMENT_MAX }) });
 
-/** A person's comment on a version (see `DocumentComment`). */
+/** A person's comment (see `DocumentComment`). */
 export type DocumentComment = Static<typeof DocumentComment>;
 
 /**
- * What a person sends to the agent of the session the document lives in: the version they commented on, their
- * comments, and an id the page chose (a retried send with the same id is placed once).
+ * What a person sends to the agent of the session the document lives in: their comments, and an id the page chose (a
+ * retried send with the same id is placed once).
  */
 export const SendArgs = obj({
-	version: DocumentVersion,
 	comments: arr(DocumentComment, { min: 1, max: COMMENTS_MAX }),
 	// The server places it as `<document>:<id>`, within the 200 characters an input's request id may have.
 	requestId: str({ min: 1, max: 160 }),
@@ -109,25 +92,25 @@ export const SendArgs = obj({
 export type SendArgs = Static<typeof SendArgs>;
 
 /**
- * A comment as its input carries it: its place, the text there as the version has it (cut to `QUOTE_MAX`), and what it
- * says.
+ * A comment as its input carries it: the text it is about as the document had it when it was sent (cut to
+ * `QUOTE_MAX`), or `deleted` (every character of it was deleted before the send: `quote` is empty), and what it says.
  */
 export type SentComment = {
-	readonly start: number;
-	readonly end: number;
 	readonly quote: string;
+	readonly deleted?: true;
 	readonly text: string;
 };
 
 /**
- * A person's comments on a document (`send`), as the transcript draws them: the document, its name then, the version
- * they commented on and the comments. Placed as an input by the person who sent them (the harness keeps the author
- * beside it); the main agent reads it as their message. A changed shape is a new entry kind.
+ * A person's comments on a document (`send`), as the transcript draws them: the document, its name then, and the
+ * comments. Placed as an input by the person who sent them (the harness keeps the author beside it); the main agent
+ * reads it as their message. Entries stored before documents had a live text carry a `version` and each comment's
+ * `start` and `end` besides: they fit this shape (the renderer reads none of those), so the kind stays; a shape they
+ * don't fit is a new entry kind.
  */
 export type DocumentCommentsData = {
 	readonly document: DocumentId;
 	readonly name: string;
-	readonly version: number;
 	// Mutable: an entry's data is a `JsonValue`, whose arrays are.
 	readonly comments: SentComment[];
 };
@@ -141,10 +124,25 @@ export const DocumentComments = markdownDocumentsPlugin.entry<DocumentCommentsDa
  */
 export const DocumentView = markdownDocumentsPlugin.view("document");
 
+/** A version's number in versions 1 and 2 of the kind. */
+const DocumentVersion = int({ min: 1 });
+
 /**
- * Version 1 of the document kind: `writeVersion` took `base` as optional, and there was no `saveUrl`. Its holders are
- * refused (`server.ts` accepts none): no released Pi had it.
+ * Versions 1 and 2 of the kind kept every version: these were its members' schemas. Their holders are refused
+ * (`server.ts` accepts none): a page and a worker load the newest kind with the server.
  */
+const VersionRow = obj({ version: DocumentVersion, writtenAt: EpochMs });
+const VersionRead = obj({ version: DocumentVersion, writtenAt: EpochMs, markdown: str() });
+const VersionSendArgs = obj({
+	version: DocumentVersion,
+	comments: arr(obj({ start: int({ min: 0 }), end: int({ min: 1 }), text: str({ min: 1, max: COMMENT_MAX }) }), {
+		min: 1,
+		max: COMMENTS_MAX,
+	}),
+	requestId: str({ min: 1, max: 160 }),
+});
+
+/** Version 1 of the document kind: `writeVersion` took `base` as optional, and there was no `saveUrl`. */
 const DocumentKindV1 = markdownDocumentsPlugin.thing("document", {
 	version: 1,
 	make: { atLeast: editor },
@@ -166,7 +164,7 @@ const DocumentKindV1 = markdownDocumentsPlugin.thing("document", {
 		 */
 		edit: method(obj({ edits: DocumentEdits }), DocumentVersion),
 		/** Delivers the calling person's comments to the main agent of the session the document lives in. */
-		send: method(SendArgs, nul()),
+		send: method(VersionSendArgs, nul()),
 	},
 	ticks: {
 		// Sending comes with reading: what a person may send is decided by the session's agent (`send` checks Send
@@ -175,23 +173,37 @@ const DocumentKindV1 = markdownDocumentsPlugin.thing("document", {
 		// An editing tick gives the reading one (target §3): nobody writes a document they can't see.
 		write: { label: messages.message("tickWrite"), gives: ["read", "writeVersion", "edit"], atLeast: participant },
 	},
-	/** The first version (empty when left out). */
+	/** The first text (empty when left out). */
 	input: obj({ markdown: opt(DocumentMarkdown) }),
 });
 
-/**
- * A document: Read sees its newest version, reads any version whole and sends comments to the agent of the session it
- * lives in (`send`, by the calling person); Write includes Read and writes the next version, whole (`writeVersion`
- * from `base`, the version the writer started from: refused when another came since) or by exact replacements
- * (`edit`), and gives the address a person's page saves a whole version through (`saveUrl`: a version is up to 2 MiB,
- * past what one call carries over the page's link).
- */
-export const DocumentKind = DocumentKindV1.evolve((e) =>
+/** Version 2 of the document kind: every whole write named its `base`, and a page saved through `saveUrl`. */
+const DocumentKindV2 = DocumentKindV1.evolve((e) =>
 	e
-		// A whole write that starts from no version would undo whatever was written since: every write names its base.
 		.args("writeVersion", obj({ markdown: DocumentMarkdown, base: DocumentVersion }))
 		.addMethod("saveUrl", obj({ base: DocumentVersion }), obj({ url: str() }))
 		.changeTick("write", { gives: ["read", "writeVersion", "edit", "saveUrl"] }),
+);
+
+/**
+ * A document (version 3): its live text. Read follows it (`text` and the text's reading members: a reader's cursor
+ * shows too), reads it whole (`readText`) and sends comments to the agent of the session it lives in (`send`, by the
+ * calling person); Write includes Read and edits it: typing (`textEdit`), a whole new text applied as the one stretch
+ * that differs (`writeText`), or exact replacements (`edit`), each merged with whoever types.
+ */
+export const DocumentKind = DocumentKindV2.evolve((e) =>
+	e
+		.removeState("newest")
+		.removeMethod("readVersion")
+		.removeMethod("writeVersion")
+		.removeMethod("saveUrl")
+		.result("edit", nul())
+		.args("send", SendArgs)
+		.addMethod("readText", obj({}), obj({ markdown: str() }))
+		.addMethod("writeText", obj({ markdown: DocumentMarkdown }), nul())
+		.addMembers(DocumentText)
+		.changeTick("read", { gives: ["readText", "send", ...DocumentText.reads] })
+		.changeTick("write", { gives: ["read", "writeText", "edit", ...DocumentText.writes] }),
 );
 
 /** A document's id: a thing of `DocumentKind`. */

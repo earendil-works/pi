@@ -1,5 +1,5 @@
 /*
- * The documents plugin's parts: the view (a bar of versions over the rendered document, or over the edit's text area).
+ * The documents plugin's parts: the view (a bar over the rendered document, or over the live editor), the comments.
  * Elanor's tokens only.
  */
 
@@ -24,7 +24,7 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* The bar's actions keep to its end, the versions to its start. */
+/* The bar's actions keep to its end. */
 .end {
 	margin-inline-start: auto;
 }
@@ -41,11 +41,10 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* The edit's Markdown fills what the view leaves below the bar. */
+/* The live editor fills what the view leaves below the bar, scrolling in it. */
 .source {
 	flex: 1;
 	min-block-size: 50dvh;
-	resize: vertical;
 }
 
 /* The first block follows a hidden marker (`source-range.ts`): no gap above it, as if it were first. */
@@ -109,7 +108,7 @@
 	background-color: var(--semantic-color-background-fill-ghost-warning-hover);
 }
 
-/* A person's comments in the transcript: the document's chip and version over the comments. */
+/* A person's comments in the transcript: the document's chip over the comments. */
 .sent {
 	display: flex;
 	flex-direction: column;
@@ -122,9 +121,4 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.sentVersion {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
 }

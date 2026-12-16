@@ -1,9 +1,9 @@
 // The document kind's tools, run by a real session's agents on a faux model (`testHarness`): `make` in the session,
-// with a first version or empty, the agents Admin of it; `write` (from a `base`, which it requires: a stale one
-// refused, none refused, nothing written), `edit` and `read` as the agents; two edits a script runs at once both hold;
-// an edit that doesn't apply writes nothing; a document they may only read refuses a write with what they may do and
-// the fix. A mentioned document expands to its newest version's Markdown, cut to the mention's budget with the tool
-// that reads the rest.
+// with a first text or empty, the agents Admin of it; `write`, `edit` (on the text as it is now: a person's edit
+// elsewhere in it since stays) and `read` on the live text as the agents; two edits a
+// script runs at once both hold; an edit that doesn't apply writes nothing; a document they may only read refuses a
+// write with what they may do and the fix. No answer names a version. A mentioned document expands to its text now,
+// cut to the mention's budget with the tool that reads the rest.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -85,18 +85,20 @@ async function script(code: string): Promise<unknown> {
 }
 
 describe("the document kind's tools", () => {
-	it("make a document (the agents Admin of it), then write from a base, edit and read a version", async () => {
+	it("make a document (the agents Admin of it), then write, edit and read its live text", async () => {
 		const result = (await script(`
-			const { document, version } = await tools.pi__markdown_documents__document__make({ name: "Plan", markdown: "# One" });
-			const read = await tools.pi__markdown_documents__document__read({ document });
-			const second = await tools.pi__markdown_documents__document__write({ document, markdown: "# Two", base: read.version });
-			const third = await tools.pi__markdown_documents__document__edit({ document, edits: [{ old: "Two", new: "Three" }] });
-			const newest = await tools.pi__markdown_documents__document__read({ document });
-			const first = await tools.pi__markdown_documents__document__read({ document, version: 1 });
-			return { document, versions: [version, second.version, third.version], newest: newest.markdown, first: first.markdown };
-		`)) as { document: string; versions: number[]; newest: string; first: string };
-		assert.deepEqual([result.versions, result.newest, result.first], [[1, 2, 3], "# Three", "# One"]);
-		const rows = await store.rolesAt(result.document as ThingId, context);
+			const made = await tools.pi__markdown_documents__document__make({ name: "Plan", markdown: "# One" });
+			const first = await tools.pi__markdown_documents__document__read({ document: made.document });
+			const wrote = await tools.pi__markdown_documents__document__write({ document: made.document, markdown: "# Two" });
+			const edited = await tools.pi__markdown_documents__document__edit({ document: made.document, edits: [{ old: "Two", new: "Three" }] });
+			const now = await tools.pi__markdown_documents__document__read({ document: made.document });
+			return { made, first, wrote, edited, now };
+		`)) as { made: { document: string }; first: unknown; wrote: unknown; edited: unknown; now: unknown };
+		assert.deepEqual(
+			[Object.keys(result.made), result.first, result.wrote, result.edited, result.now],
+			[["document"], { markdown: "# One" }, {}, {}, { markdown: "# Three" }],
+		);
+		const rows = await store.rolesAt(result.made.document as ThingId, context);
 		assert.ok(rows.some(({ party, role }) => party.kind === "agent" && role === "admin"));
 	});
 
@@ -104,52 +106,30 @@ describe("the document kind's tools", () => {
 		assert.deepEqual(
 			await script(`
 				const { document } = await tools.pi__markdown_documents__document__make({ name: "Blank" });
-				const { version, markdown } = await tools.pi__markdown_documents__document__read({ document });
-				return { version, markdown };
+				return await tools.pi__markdown_documents__document__read({ document });
 			`),
-			{ version: 1, markdown: "" },
+			{ markdown: "" },
 		);
 	});
 
-	it("refuse a write from a stale base, writing nothing, with what to do", async () => {
+	it("edit the text as it is now: a person's edit elsewhere since stays", async () => {
 		const made = (await script(
-			`return await tools.pi__markdown_documents__document__make({ name: "Shared", markdown: "a" });`,
+			`return await tools.pi__markdown_documents__document__make({ name: "Shared", markdown: "# Title\\n\\nBody." });`,
 		)) as { document: string };
-		// A person saved version 2 meanwhile; the agents still write from version 1.
+		// A person edits the body after the agents read it; the agents then change the title.
 		await t.host.root(
 			async (ctx) =>
 				(await ctx.get(DocumentKind.contract, { workspace: h.workspace, thing: made.document as DocumentId }))
-					.writeVersion!({ markdown: "b", base: 1 }, ctx),
+					.edit!({ edits: [{ old: "Body.", new: "Body, edited." }] }, ctx),
 			context,
 			{ principal: owner },
 		);
-		const refused = (await script(
-			`return await tools.pi__markdown_documents__document__write({ document: "${made.document}", markdown: "c", base: 1 });`,
-		)) as { error: string };
-		assert.match(refused.error, /newest version is 2, not 1: read it again and write from it/);
-		assert.deepEqual(
-			await script(`
-				const { version, markdown } = await tools.pi__markdown_documents__document__read({ document: "${made.document}" });
-				return { version, markdown };
-			`),
-			{ version: 2, markdown: "b" },
+		await script(
+			`return await tools.pi__markdown_documents__document__edit({ document: "${made.document}", edits: [{ old: "# Title", new: "# New title" }] });`,
 		);
-	});
-
-	it("refuse a write without a base, writing nothing: a person's version saved since would be undone", async () => {
-		const made = (await script(
-			`return await tools.pi__markdown_documents__document__make({ name: "Baseless", markdown: "a" });`,
-		)) as { document: string };
-		const refused = (await script(
-			`return await tools.pi__markdown_documents__document__write({ document: "${made.document}", markdown: "b" });`,
-		)) as { error?: string };
-		// Its arguments are checked before it runs: `base` is missing.
-		assert.match(refused.error ?? "", /Validation failed for tool "pi__markdown_documents__document__write"/);
 		assert.deepEqual(
-			await script(
-				`return { version: (await tools.pi__markdown_documents__document__read({ document: "${made.document}" })).version };`,
-			),
-			{ version: 1 },
+			await script(`return await tools.pi__markdown_documents__document__read({ document: "${made.document}" });`),
+			{ markdown: "# New title\n\nBody, edited." },
 		);
 	});
 
@@ -160,10 +140,9 @@ describe("the document kind's tools", () => {
 				tools.pi__markdown_documents__document__edit({ document, edits: [{ old: "first", new: "FIRST" }] }),
 				tools.pi__markdown_documents__document__edit({ document, edits: [{ old: "second", new: "SECOND" }] }),
 			]);
-			const { version, markdown } = await tools.pi__markdown_documents__document__read({ document });
-			return { version, markdown };
-		`)) as { version: number; markdown: string };
-		assert.deepEqual(result, { version: 3, markdown: "FIRST\nSECOND" });
+			return await tools.pi__markdown_documents__document__read({ document });
+		`)) as { markdown: string };
+		assert.deepEqual(result, { markdown: "FIRST\nSECOND" });
 	});
 
 	it("refuse an edit that doesn't apply, writing nothing", async () => {
@@ -174,15 +153,11 @@ describe("the document kind's tools", () => {
 			await script(
 				`return await tools.pi__markdown_documents__document__edit({ document: "${made.document}", edits: [{ old: "a", new: "" }] });`,
 			),
-			{
-				error: 'Error: markdown-documents: a replacement\'s old text is in the document more than once (give more of it): "a"',
-			},
+			{ error: 'Error: text: a replacement\'s old text is in the text more than once (give more of it): "a"' },
 		);
 		assert.deepEqual(
-			await script(
-				`return { version: (await tools.pi__markdown_documents__document__read({ document: "${made.document}" })).version };`,
-			),
-			{ version: 1 },
+			await script(`return await tools.pi__markdown_documents__document__read({ document: "${made.document}" });`),
+			{ markdown: "a a" },
 		);
 	});
 
@@ -214,7 +189,7 @@ describe("the document kind's tools", () => {
 		);
 		assert.deepEqual(
 			await script(
-				`return await tools.pi__markdown_documents__document__write({ document: "${document}", markdown: "y", base: 1 });`,
+				`return await tools.pi__markdown_documents__document__write({ document: "${document}", markdown: "y" });`,
 			),
 			{ error: `Error: you may read ${document} but not write it (ask a person for a role there)` },
 		);
@@ -254,14 +229,14 @@ async function expanded(document: DocumentId, label: string): Promise<{ texts: s
 }
 
 describe("a document's mention", () => {
-	it("expands to its newest version's Markdown", async () => {
+	it("expands to its text now", async () => {
 		const { document } = (await script(`
 			const { document } = await tools.pi__markdown_documents__document__make({ name: "Mentioned", markdown: "# Q3" });
-			await tools.pi__markdown_documents__document__write({ document, markdown: "# Q3\\n\\nNumbers are up.", base: 1 });
+			await tools.pi__markdown_documents__document__write({ document, markdown: "# Q3\\n\\nNumbers are up." });
 			return { document };
 		`)) as { document: DocumentId };
 		const { texts } = await expanded(document, "Mentioned");
-		assert.equal(texts[1], "Version 2:\n# Q3\n\nNumbers are up.");
+		assert.equal(texts[1], "Text now:\n# Q3\n\nNumbers are up.");
 	});
 
 	it("cuts a long document at its budget, saying how much is left and which tool reads it", async () => {
@@ -270,7 +245,7 @@ describe("a document's mention", () => {
 			`return await tools.pi__markdown_documents__document__make({ name: "Long", markdown: "${lines}" });`,
 		)) as { document: DocumentId };
 		const { texts, cut } = await expanded(document, "Long");
-		assert.ok(texts[1]?.startsWith("Version 1:\nline 0\nline 1\n"), texts[1]?.slice(0, 40));
+		assert.ok(texts[1]?.startsWith("Text now:\nline 0\nline 1\n"), texts[1]?.slice(0, 40));
 		assert.match(cut ?? "", /^\d+ more lines; pi__markdown_documents__document__read gives the whole document$/);
 	});
 });
