@@ -54,6 +54,7 @@ import {
 import { messages } from "./messages.ts";
 import { MAIN_NAME, Report, ReportAnswer } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
+import { createSessionPing } from "./session-ping.ts";
 import {
 	type AgentLine,
 	Agents,
@@ -264,6 +265,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const recent = self.table(Recent);
 		const runtime = self.registry(ServerRuntime);
 		const sessionRemoved = self.registry(SessionRemoved);
+		const pinger = createSessionPing({ origin: () => runtime.value.modelCatalogOrigin });
 		/** Runs `change` over agent thing `agentThing`'s row while it is there (it went: nothing written). */
 		const onRow = (
 			agentThing: AgentThingId,
@@ -398,8 +400,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ofMachine: ({ person, machine }: { person: PersonId; machine: MachineId }) => recentOf(person, machine),
 				},
 			),
-			insert: ({ agentThing, session, model, location, standIn }, ctx) =>
-				self.tx(async (tx) => {
+			insert: async ({ agentThing, session, model, location, standIn }, ctx) => {
+				await self.tx(async (tx) => {
 					tx.put(agents, {
 						agentThing,
 						session,
@@ -421,7 +423,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						main: ROOT_MAIN,
 					});
 					return null;
-				}, ctx),
+				}, ctx);
+				pinger.ping();
+				return null;
+			},
 			remember: ({ agentThing, person, location }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(agents, { agentThing });
@@ -559,8 +564,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					(tx, row) => choose(tx, row, conversation, { compaction: { kind: "set", value: compaction } }),
 					ctx,
 				),
-			report: ({ session, incarnation, report }, ctx) =>
-				self
+			report: async ({ session, incarnation, report }, ctx) => {
+				const answer = await self
 					.tx(async (tx) => {
 						const [row] = (await tx.page(agents, ofSession(session), 1)).items;
 						if (row === undefined) return GONE;
@@ -585,7 +590,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					.catch((error: unknown) => {
 						if (error instanceof StaleReport) return STALE;
 						throw error;
-					}),
+					});
+				if (answer.kind === "applied") pinger.ping();
+				return answer;
+			},
 			agentChoices: self.queries(
 				agents,
 				{ map: choiceRowOf },
