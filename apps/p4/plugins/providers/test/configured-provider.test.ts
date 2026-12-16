@@ -151,6 +151,19 @@ describe("a configured provider's models", () => {
 	});
 });
 
+describe("a custom model", () => {
+	// A reviewer's reproduction: a key in a model's definition would be stored and shown in the clear.
+	it("refuses a key in its definition", async () => {
+		const { maker, ws, thing, first } = await made("Field");
+		await assert.rejects(
+			holding(maker, ws, thing, (ref) =>
+				ref.setModel!({ model: first, definition: { id: first, apiKey: "TEST-SENTINEL" } }, context),
+			),
+			(error: { readonly code?: unknown }) => error.code === "invalid",
+		);
+	});
+});
+
 describe("a request", () => {
 	it("is today's for {} only without a configuration; bound to its model's revision once configured", async () => {
 		const { maker, ws, thing, account, first } = await made("Eve");

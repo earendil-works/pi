@@ -75,15 +75,17 @@ function ruleRefusal(kind: CheckKind, entry: FileProviderValue, from: CheckFrom)
 		return messages.message("checkAdminLiteral");
 	}
 	const models = entry.models ?? [];
+	const overrides = Object.values(entry.modelOverrides ?? {});
+	// pi's model and override entries are open: a credential there would travel as configuration, shown and stored.
+	if ([...models, ...overrides].some((one) => CREDENTIAL_FIELDS.some((field) => Object.hasOwn(one, field)))) {
+		return messages.message("checkModelKey");
+	}
 	const seen = new Set<string>();
-	for (const model of models) {
-		if (seen.has(model.id)) return messages.message("checkModelTwice", model.id);
+	for (const [at, model] of models.entries()) {
+		if (seen.has(model.id)) return messages.message("checkModelTwice", at + 1);
 		seen.add(model.id);
 	}
-	const modelHeaders = [
-		...models.map((model) => model.headers),
-		...Object.values(entry.modelOverrides ?? {}).map((override) => override.headers),
-	];
+	const modelHeaders = [...models.map((model) => model.headers), ...overrides.map((override) => override.headers)];
 	if (modelHeaders.some((headers) => Object.values(headers ?? {}).some(isReference))) {
 		return messages.message("checkModelHeaders");
 	}
@@ -94,6 +96,9 @@ function ruleRefusal(kind: CheckKind, entry: FileProviderValue, from: CheckFrom)
 			return compatibleRefusal(entry, from);
 	}
 }
+
+/** The fields of pi's provider entry that hold a credential: a model or an override has none of them. */
+const CREDENTIAL_FIELDS = ["apiKey", "oauth"] as const;
 
 /** The rules of a built-in kind's configuration. */
 function builtInRefusal(
@@ -121,10 +126,10 @@ function builtInRefusal(
 	) {
 		return messages.message("checkEmpty");
 	}
-	for (const model of models) {
+	for (const [at, model] of models.entries()) {
 		const api = model.api ?? entry.api;
 		if (api !== undefined && !kind.apis.has(api) && !isCompatibleApi(api)) {
-			return messages.message("checkModelApi", model.id);
+			return messages.message("checkModelApi", at + 1);
 		}
 	}
 	return undefined;

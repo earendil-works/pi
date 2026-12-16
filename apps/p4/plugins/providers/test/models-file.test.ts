@@ -203,6 +203,24 @@ describe("an entry named as a built-in provider", () => {
 	});
 });
 
+describe("a refused entry", () => {
+	// A reviewer's reproduction: a model-level key would have shown in Configure's view and the config tool.
+	it("is refused for a key in a model, and its report holds no value of the entry", async () => {
+		await writeModels(
+			JSON.stringify({
+				providers: { anthropic: { apiKey: "test-top", models: [{ id: "m", apiKey: "TEST-MISPLACED" }] } },
+			}),
+		);
+		assert.equal((await keeperEntries())?.entries[0]?.status, "not-applied");
+		await writeModels(
+			JSON.stringify({ providers: { anthropic: { models: [{ id: "id-SENTINEL" }, { id: "id-SENTINEL" }] } } }),
+		);
+		const report = JSON.stringify(await keeperEntries());
+		assert.equal(report.includes("SENTINEL") || report.includes("TEST-MISPLACED"), false, "value-free");
+		assert.deepEqual(t.errors, []);
+	});
+});
+
 describe("an entry of another name", () => {
 	it("is a compatible endpoint offering its models, its key the file's, a variable read from the login shell", async () => {
 		await writeModels(

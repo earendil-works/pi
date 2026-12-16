@@ -96,12 +96,13 @@ export const catalog = {
 		checkAppKeys: "Den Schlüssel setzt Anmelden, Header ihre eigenen Zeilen: nicht die Konfiguration.",
 		checkAdminLiteral:
 			'Ein Schlüssel in einer Datei, die jeder Benutzer dieses Rechners lesen kann: nimm stattdessen "$NAME" oder "!befehl".',
-		checkModelTwice: (model: string) => `Das Modell ${model} steht zweimal da.`,
+		checkModelTwice: (at: number) => `Das Modell ${at} steht zweimal da.`,
+		checkModelKey: "Ein Modell oder eine Überschreibung nimmt keinen Schlüssel: setze ihn beim Anbieter.",
 		checkModelHeaders:
 			"Die Header eines Modells nehmen nur feste Werte: eine Variable oder ein Befehl gehört zum Anbieter.",
 		checkRadiusRoute: "Radius' Adresse kommt mit seiner Anmeldung: baseUrl und api lassen sich nicht setzen.",
 		checkEmpty: 'Gib "baseUrl", "headers", "compat", "modelOverrides", "models", "apiKey" oder "authHeader" an.',
-		checkModelApi: (model: string) => `Modell ${model}: an diese API kann pi hier nicht senden.`,
+		checkModelApi: (at: number) => `Modell ${at}: an diese API kann pi hier nicht senden.`,
 		checkNoModels: "Nennt keine Modelle.",
 		checkCompatibleApi:
 			"Spricht eine von openai-completions, openai-responses, anthropic-messages, google-generative-ai, mistral-conversations.",
