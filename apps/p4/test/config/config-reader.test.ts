@@ -12,7 +12,13 @@ import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { awaitWithContext, withAbortSignal } from "@earendil-works/chord/context";
 import { FileWatcher } from "@earendil-works/chord/files";
-import { BACKGROUND_CONTEXT as context, type FollowObserver, map, unknown } from "@earendil-works/p4/v1";
+import {
+	configReportLines,
+	BACKGROUND_CONTEXT as context,
+	type FollowObserver,
+	map,
+	unknown,
+} from "@earendil-works/p4/v1";
 import { within } from "@earendil-works/p4/v1/testing";
 import type { PluginPath } from "../../src/api/v1/shared/ids.ts";
 import { type ConfigCandidates, type ConfigState, declaredFile } from "../../src/config/config-file.ts";
@@ -202,6 +208,47 @@ describe("a running reader", () => {
 		await reader.reconcile(context);
 		assert.equal(reader.piConfig.layers.pi.kind, "absent");
 		assert.deepEqual((await reader.reports(context))[0]?.entries, [], "nothing of the removed file");
+	});
+
+	// Astra, code review: a good main file beside a bad drop-in at the first read listed only the bad one, and a held
+	// layer listed yesterday's sources as read beside one unreadable source per problem.
+	it("reports each source the state's observation saw, once, the layer unreadable", async (t) => {
+		const { places: at, admin } = await places(t);
+		await writeFile(join(admin, "pi.json"), "{}");
+		await mkdir(join(admin, "pi.d"));
+		await writeFile(join(admin, "pi.d", "later.json"), "{");
+		const reader = new ConfigReader(at, NODE_IO, {});
+		t.after(() => reader.close());
+		await reader.boot(context);
+		const [report] = await reader.reports(context);
+		const layer = report?.layers.find(({ layer }) => layer === "admin");
+		assert.equal(layer?.state, "unreadable");
+		assert.deepEqual(
+			layer?.sources.map(({ source, state }) => [source.kind === "file" && source.path, state]),
+			[
+				[join(admin, "pi.json"), "read"],
+				[join(admin, "pi.d", "later.json"), "unreadable"],
+			],
+		);
+	});
+
+	it("says each entry's layer in text, so two layers' entries at one pointer are told apart", () => {
+		const entry = { reporter: "pi.commands.keys", at: "/acme.run", status: "not-applied", text: "skipped" } as const;
+		const lines = configReportLines([
+			{
+				name: "keybindings.json",
+				declaredBy: "commands",
+				layers: [],
+				problems: [],
+				entries: [
+					{ ...entry, layer: "admin" },
+					{ ...entry, layer: "pi" },
+				],
+				pending: [],
+			},
+		]);
+		assert.equal(lines.filter((line) => /device policy/.test(line)).length, 1);
+		assert.equal(lines.filter((line) => /this Pi/.test(line)).length, 1);
 	});
 
 	it("finds a chmod watching can't see at a reconciliation", async (t) => {

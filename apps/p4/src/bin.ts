@@ -794,7 +794,11 @@ async function config(dirs: PiDirs, check: boolean, json: boolean): Promise<void
 	const pending = answer.files.flatMap(({ name, pending }) => pending.map((reporter) => `${name}: ${reporter}`));
 	const output: ConfigOutput = { v: 1, files: answer.files, checked: answer.checked, pending };
 	if (json) console.log(JSON.stringify(output));
-	else for (const line of configReportLines(answer.files)) console.log(line);
+	else {
+		for (const line of configReportLines(answer.files)) console.log(line);
+		// Said also when nobody is pending: a file that never settled within the check's time.
+		if (check && !answer.checked) console.log("not checked: the check ran out of time; `p4 config check` again");
+	}
 	if (check && !clean(output)) process.exitCode = 1;
 }
 

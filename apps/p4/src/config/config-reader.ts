@@ -600,25 +600,31 @@ function unreadReport({ plugin, token }: Winner): ConfigFileReport {
 /** `winner`'s file as a report shows it: through its display only. */
 function fileReport({ plugin, token, publisher }: Winner, state: AnyState): ConfigFileReport {
 	const file = token[CONFIG_FILE];
-	const latest = publisher.latest;
+	const seen = publisher.published;
 	const layers = (["admin", "pi"] as const).map((layer) => {
 		const read = state.layers[layer];
-		const seen = latest?.layers[layer];
-		const endsAt = (path: string) => seen?.sources.find(({ key }) => key === path)?.endsAt;
 		const shown = layerShown(read);
-		const unreadable = read.kind === "unreadable" ? read.problems.map(({ source }) => source) : [];
+		// Each source the state's observation saw, once: read, kept (its last good value stands) or unreadable. The
+		// leaves are what the layer applies (held while it is unreadable), apart from them. A source read is the very
+		// object of the observation it was published from: told apart by identity.
+		const kept = new Set(
+			read.kind === "read" ? read.sources.filter((source) => source.kept).map(({ source }) => source) : [],
+		);
+		const sources = (seen?.layers[layer].sources ?? []).map(({ source, endsAt, outcome }) => ({
+			source,
+			...(endsAt === undefined ? {} : { endsAt }),
+			state:
+				outcome.kind === "good"
+					? ("read" as const)
+					: kept.has(source)
+						? ("kept" as const)
+						: ("unreadable" as const),
+		}));
 		return {
-			layer: layer as ConfigLayer,
+			layer,
 			state: read.kind,
-			looked: [...(seen?.looked ?? [])],
-			sources: [
-				...(shown?.sources ?? []).map(({ source, kept }) => ({
-					source,
-					...optionalEnd(source.kind === "file" ? endsAt(source.path) : undefined),
-					state: kept ? ("kept" as const) : ("read" as const),
-				})),
-				...unreadable.map((source) => ({ source, state: "unreadable" as const })),
-			],
+			looked: [...(seen?.layers[layer].looked ?? [])],
+			sources,
 			leaves: shown === undefined ? [] : shownLeaves(shown.value, file.display),
 		};
 	});
@@ -639,10 +645,6 @@ function fileReport({ plugin, token, publisher }: Winner, state: AnyState): Conf
 function layerShown(read: LayerRead<JsonValue>) {
 	if (read.kind === "read") return read;
 	return read.kind === "unreadable" ? read.held : undefined;
-}
-
-function optionalEnd(endsAt: string | undefined): { endsAt?: string } {
-	return endsAt === undefined ? {} : { endsAt };
 }
 
 /** `problem` with its pointer cut back by `token`'s display. */

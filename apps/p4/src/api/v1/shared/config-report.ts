@@ -103,8 +103,10 @@ export function configReportLines(files: readonly ConfigFileReport[]): string[] 
 			const effective = entry.effective === undefined ? "" : ` ${JSON.stringify(entry.effective)}`;
 			const running = entry.running === undefined ? "" : ` (running ${JSON.stringify(entry.running)})`;
 			const rule = entry.rule === undefined ? "" : ` ${entry.rule}`;
+			// Two layers' entries at one pointer (the device policy's keys and the Pi's) are told apart by their layer.
+			const layer = entry.layer === undefined ? "" : ` (${LAYER_LABELS[entry.layer]})`;
 			lines.push(
-				`  ${entry.at.padEnd(30)} ${STATUS_LABELS[entry.status].padEnd(12)}${rule}${effective}${running} ${entry.text}  ${entry.reporter}`.trimEnd(),
+				`  ${entry.at.padEnd(30)} ${STATUS_LABELS[entry.status].padEnd(12)}${rule}${effective}${running} ${entry.text}${layer}  ${entry.reporter}`.trimEnd(),
 			);
 		}
 		if (file.pending.length > 0) lines.push(`  no report yet from ${file.pending.join(", ")}`);

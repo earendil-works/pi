@@ -99,6 +99,11 @@ export class Publisher {
 		return this.#latest;
 	}
 
+	/** The observation the state now was published from (its sources as seen then). */
+	get published(): Stable | undefined {
+		return this.#published?.seen;
+	}
+
 	/** The keys dropped from the Pi layer at the current generation. */
 	get dropped(): readonly { readonly at: string; readonly text: string }[] {
 		return this.#dropped;
