@@ -235,8 +235,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "config: a withdrawn declaration's observation takes no watch",
 		file: "src/config/config-reader.ts",
-		find: "this.#winners.get(token.name)?.publisher !== publisher",
-		replace: "false",
+		find: "const declared = () => !this.#closed && this.#winners.get(token.name)?.publisher === publisher;",
+		replace: "const declared = () => !this.#closed;",
 		tests: ["test/config/config-reader.test.ts"],
 		fails: "no watch for the withdrawn declaration",
 	},
@@ -255,6 +255,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["test/config/watch-plan.test.ts"],
 		fails: "the store is never listed",
+	},
+	{
+		rule: "config: offline, a folder that can't be listed is a problem",
+		file: "src/config/config-reader.ts",
+		find: 'if (code !== "ENOENT" && code !== "ENOTDIR") {',
+		replace: "if (false) {",
+		tests: ["test/config/config-reader.test.ts"],
+		fails: "the folder can't be listed",
 	},
 	{
 		rule: "offline, a reporter only a running server reports is answered empty",

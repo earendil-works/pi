@@ -80,7 +80,7 @@ export async function observe(
 ): Promise<Observation> {
 	const visits: Visit[] = [];
 	const listings: Listing[] = [];
-	const folders: string[] = [places.configDir];
+	const folders = lookedFolders(file.name, places);
 	const visit = async (path: string, expected: Expected, rules: Owners): Promise<Walked> => {
 		const walked = await walk(path, expected, rules, io);
 		visits.push({ path, expected, rules, walked });
@@ -101,7 +101,6 @@ export async function observe(
 			const main = join(folder, file.name);
 			const dropIns = join(folder, `${stemOf(file.name)}.d`);
 			adminLooked.push(main, `${dropIns}/`);
-			folders.push(folder, dropIns);
 			const mainSeen = await fileSource(main, rules);
 			if (mainSeen !== undefined) admin.push(mainSeen);
 			const listing = await visit(dropIns, "listing", rules);
@@ -150,6 +149,16 @@ export async function observe(
 		},
 		looked,
 	};
+}
+
+/** The folders every observation of the file `name` looks in: the Pi's config folder, the admin's and its drop-ins'. */
+export function lookedFolders(name: string, places: ConfigPlaces): string[] {
+	const folders = [places.configDir];
+	const admin = places.admin;
+	if (admin.kind === "system" && admin.folder !== undefined) {
+		folders.push(admin.folder, join(admin.folder, `${stemOf(name)}.d`));
+	}
+	return folders;
 }
 
 /** Whether two stable observations saw the same: per source its key, outcome, bytes' hash, value and ownership. */

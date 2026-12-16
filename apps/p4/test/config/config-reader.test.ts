@@ -260,6 +260,60 @@ describe("the reporters only a running server reports", () => {
 	});
 });
 
+describe("the reads", () => {
+	// Opus, code review: the first observation armed the folders it looked in, then read everything again.
+	it("read pi.json once at the start: the folders it looks in are watched before the read", async (t) => {
+		const { places: at, config } = await places(t);
+		await writeFile(join(config, "pi.json"), "{}");
+		let reads = 0;
+		await opened(t, at, {
+			...NODE_IO,
+			read: async (path) => {
+				if (path === join(config, "pi.json")) reads++;
+				return NODE_IO.read(path);
+			},
+		});
+		assert.equal(reads, 1, "one read of pi.json");
+	});
+
+	// Opus, code review: an offline check watched folders and awaited their listings to answer once.
+	it("watch nothing for an offline check", async (t) => {
+		const { places: at, config } = await places(t);
+		await writeFile(join(config, "pi.json"), "{}");
+		const watched = t.mock.method(FileWatcher.prototype, "watchDirectory");
+		await offlineReports(at, new Set(), context);
+		assert.equal(watched.mock.callCount(), 0);
+	});
+
+	// Astra, code review: a config folder that couldn't be listed read as an empty one, a clean check.
+	it("say offline a folder that can't be listed, so the check fails", async (t) => {
+		const { places: at } = await places(t);
+		const refusing: ConfigIo = {
+			...NODE_IO,
+			readdir: async (path) => {
+				if (path === at.configDir) throw Object.assign(new Error("no access"), { code: "EACCES" });
+				return NODE_IO.readdir(path);
+			},
+		};
+		const [report] = await offlineReports(at, new Set(), context, refusing);
+		assert.deepEqual(
+			report?.problems.map(({ source, text }) => [source.kind === "file" && source.path, text]),
+			[[at.configDir, "the folder can't be listed: no access"]],
+		);
+	});
+
+	// Astra, code review: a file name no plugin could declare threw out of the offline check.
+	it("read offline a config file of any name", async (t) => {
+		const { places: at, config } = await places(t);
+		await writeFile(join(config, "old keys.json"), "{}");
+		const reports = await offlineReports(at, new Set(), context);
+		assert.equal(
+			reports.some(({ name }) => name === "old keys.json"),
+			true,
+		);
+	});
+});
+
 describe("declarations", () => {
 	const declared = (name: string) =>
 		declaredFile<Record<string, unknown>, Record<string, unknown>>({
@@ -331,10 +385,13 @@ describe("declarations", () => {
 		await reading.promise;
 		reader.attach(PiConfigFile, new Map());
 		await assert.rejects(held, /no longer read here/);
+		const withdrawn = updates.mock.callCount();
 		gate.resolve();
 		await reader.reconcile(context);
 		assert.equal(
-			updates.mock.calls.some(({ arguments: [owner] }) => (owner as Publisher).file.name === "acme.json"),
+			updates.mock.calls
+				.slice(withdrawn)
+				.some(({ arguments: [owner] }) => (owner as Publisher).file.name === "acme.json"),
 			false,
 			"no watch for the withdrawn declaration",
 		);

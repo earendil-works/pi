@@ -27,14 +27,14 @@ import {
 	type ConfigGeneration,
 	type ConfigReport,
 	type ConfigState,
-	declaredFile,
+	foundFile,
 	type LayerRead,
 	notDeclarer,
 	type ServerConfig,
 } from "./config-file.ts";
 import { type ConfigDisplay, pointerOf, shownLeaves, shownPointer } from "./display.ts";
 import type { ConfigFormat } from "./formats.ts";
-import { observe } from "./observation.ts";
+import { lookedFolders, observe } from "./observation.ts";
 import {
 	type AdminPiConfig,
 	ownsPointer,
@@ -46,7 +46,7 @@ import {
 } from "./pi-config.ts";
 import type { AdminPlaces, ConfigPlaces } from "./places.ts";
 import { type AnyState, Publisher } from "./publisher.ts";
-import { type ConfigIo, NODE_IO } from "./walk.ts";
+import { type ConfigIo, codeOf, codeText, NODE_IO } from "./walk.ts";
 import { WatchPlan } from "./watch-plan.ts";
 
 /** How long `check` waits in all for every file to settle and every reporter to report. */
@@ -54,6 +54,11 @@ export const CHECK_MS = 30_000;
 
 /** A declaration holding its name: its plugin (`base` for `pi.json`), its token and its publisher. */
 type Winner = { readonly plugin: PluginPath | "base"; readonly token: ConfigFileToken; readonly publisher: Publisher };
+
+/** How a reader follows its files: live (watched, a server's), or read once (an offline check's: no watcher). */
+export type Following = { readonly kind: "live" } | { readonly kind: "once" };
+
+const LIVE: Following = { kind: "live" };
 
 /** What `openConfig` gives: the reader, and `pi.json`'s first state (generation g₀), checked. */
 export type OpenedConfig = { readonly reader: ConfigReader; readonly boot: ConfigState<PiConfig, AdminPiConfig> };
@@ -115,18 +120,19 @@ export async function offlineReports(
 	io: ConfigIo = NODE_IO,
 	env: NodeJS.ProcessEnv = process.env,
 ): Promise<readonly ConfigFileReport[]> {
-	const reader = new ConfigReader(places, io, env);
+	const reader = new ConfigReader(places, io, env, { kind: "once" });
 	try {
 		await reader.boot(context);
-		const names = await configNames(places, skip, io);
+		const { names, unlisted } = await configNames(places, skip, io);
 		const unchecked = new Map<string, string>();
 		for (const name of names) {
 			if (name === PiConfigFile.name) continue;
 			const known = KNOWN_OWNERS[name];
 			const owner = known?.owner ?? "its plugin";
 			unchecked.set(name, `not checked offline: ${name}'s entries (${owner}): start the Pi`);
+			// A name found on disk, any spelling: never a plugin's declaration, so never its naming rule.
 			reader.readAlso(
-				declaredFile({
+				foundFile({
 					name,
 					format: known?.format ?? "jsonc",
 					schema: unknown(),
@@ -144,7 +150,10 @@ export async function offlineReports(
 		const reports = await reader.reports(context);
 		return reports.map((report) => {
 			const text = unchecked.get(report.name);
-			return text === undefined ? report : { ...report, unchecked: text };
+			const withText = text === undefined ? report : { ...report, unchecked: text };
+			// A folder that couldn't be listed hides files: pi.json's report says so, so the check fails.
+			if (report.name !== PiConfigFile.name || unlisted.length === 0) return withText;
+			return { ...withText, problems: [...withText.problems, ...unlisted] };
 		});
 	} finally {
 		reader.close();
@@ -196,21 +205,43 @@ function coveredBy(
 	}
 }
 
-/** The names of the config files at `places`: `*.json` in the Pi's folder and the device policy's, and drop-in folders' stems. */
-async function configNames(places: ConfigPlaces, skip: ReadonlySet<string>, io: ConfigIo): Promise<readonly string[]> {
-	const listed = (folder: string) => io.readdir(folder).catch(() => [] as string[]);
+/**
+ * The names of the config files at `places` (`*.json` in the Pi's folder and the device policy's, and drop-in folders'
+ * stems), and each folder that exists but couldn't be listed, as a problem (a missing folder holds nothing).
+ */
+async function configNames(
+	places: ConfigPlaces,
+	skip: ReadonlySet<string>,
+	io: ConfigIo,
+): Promise<{ readonly names: readonly string[]; readonly unlisted: readonly ConfigProblem[] }> {
+	const unlisted: ConfigProblem[] = [];
+	const listed = (folder: string, layer: ConfigLayer) =>
+		io.readdir(folder).catch((error: unknown) => {
+			const code = codeOf(error);
+			if (code !== "ENOENT" && code !== "ENOTDIR") {
+				const text = `the folder can't be listed: ${codeText(code)}`;
+				unlisted.push({
+					layer,
+					source: { kind: "file", path: folder },
+					kind: "unreadable",
+					text,
+					applied: "left-out",
+				});
+			}
+			return [] as string[];
+		});
 	const names = new Set<string>([PiConfigFile.name]);
-	for (const name of await listed(places.configDir)) {
+	for (const name of await listed(places.configDir, "pi")) {
 		if (name.endsWith(".json") && !name.startsWith(".") && !skip.has(name)) names.add(name);
 	}
 	if (places.admin.kind === "system" && places.admin.folder !== undefined) {
-		for (const name of await listed(places.admin.folder)) {
+		for (const name of await listed(places.admin.folder, "admin")) {
 			if (name.startsWith(".")) continue;
 			if (name.endsWith(".json")) names.add(name);
 			else if (name.endsWith(".d")) names.add(`${name.slice(0, -".d".length)}.json`);
 		}
 	}
-	return [...names].sort();
+	return { names: [...names].sort(), unlisted };
 }
 
 /** One server's config files: read, watched, reconciled, reported. */
@@ -219,8 +250,8 @@ export class ConfigReader implements ServerConfig {
 	readonly #io: ConfigIo;
 	readonly #env: NodeJS.ProcessEnv;
 	readonly #own = withCancel(BACKGROUND_CONTEXT);
-	readonly #files: FileWatcher;
-	readonly #plan: WatchPlan<Publisher>;
+	/** The watcher and its plan of a live reader; none for one reading once (an offline check). */
+	readonly #watch: { readonly files: FileWatcher; readonly plan: WatchPlan<Publisher> } | undefined;
 	readonly #winners = new Map<string, Winner>();
 	readonly #base: Publisher;
 	#candidates: ConfigCandidates | undefined;
@@ -233,10 +264,24 @@ export class ConfigReader implements ServerConfig {
 	/** Called when the declarations change (a winner came, changed or went): `check`'s waits. */
 	readonly #declarationsChanged = new Set<() => void>();
 
-	constructor(places: ConfigPlaces, io: ConfigIo, env: NodeJS.ProcessEnv) {
+	constructor(places: ConfigPlaces, io: ConfigIo, env: NodeJS.ProcessEnv, following: Following = LIVE) {
 		this.#places = places;
 		this.#env = env;
-		this.#files = new FileWatcher({
+		if (following.kind === "once") {
+			this.#watch = undefined;
+			this.#io = io;
+		} else {
+			const files = this.#watcher(places);
+			this.#watch = { files, plan: new WatchPlan(files) };
+			this.#io = limited(io, files.reads, this.#own.context);
+		}
+		this.#base = this.#publisher(PiConfigFile);
+		this.#winners.set(PiConfigFile.name, { plugin: "base", token: PiConfigFile, publisher: this.#base });
+	}
+
+	/** The file watcher of a live reader: a change asks the declarations watching there; its failure is said on each file. */
+	#watcher(places: ConfigPlaces): FileWatcher {
+		return new FileWatcher({
 			changed: ({ content, entries }) => this.#touched([...content, ...entries]),
 			failed: (error) => {
 				reportError("p4: config files are no longer watched", error);
@@ -253,10 +298,6 @@ export class ConfigReader implements ServerConfig {
 			},
 			unread: (paths) => this.#touched(paths),
 		});
-		this.#io = limited(io, this.#files.reads, this.#own.context);
-		this.#plan = new WatchPlan(this.#files);
-		this.#base = this.#publisher(PiConfigFile);
-		this.#winners.set(PiConfigFile.name, { plugin: "base", token: PiConfigFile, publisher: this.#base });
 	}
 
 	/** `pi.json`'s first state. */
@@ -442,18 +483,27 @@ export class ConfigReader implements ServerConfig {
 		for (const { publisher } of this.#winners.values()) publisher.close();
 		this.#winners.clear();
 		this.#own.cancel(new Error("p4: the config reader closed"));
-		this.#files.close();
+		this.#watch?.files.close();
 	}
 
 	/** A publisher for `token`'s file, observing through this reader's places, io and watch plan. */
 	#publisher(token: ConfigFileToken): Publisher {
+		const watch = this.#watch;
+		const declared = () => !this.#closed && this.#winners.get(token.name)?.publisher === publisher;
+		let armedFirst = false;
 		const publisher: Publisher = new Publisher(token[CONFIG_FILE], {
 			observe: async (file) => {
+				// Arm, then read: the folders every observation looks in are watched and listed before the first, so only a
+				// chain that leads elsewhere costs a second one.
+				if (watch !== undefined && !armedFirst) {
+					armedFirst = true;
+					const looked = { folders: lookedFolders(file.name, this.#places), walks: [] };
+					await watch.plan.update(publisher, looked, this.#own.context);
+				}
 				const observation = await observe(file, this.#places, this.#io, this.#env);
 				// A publisher closed meanwhile (the reader's close, its name withdrawn or won by another) takes no watch.
-				if (this.#closed || this.#winners.get(token.name)?.publisher !== publisher)
-					return { observation, armed: false };
-				const armed = await this.#plan.update(publisher, observation.looked, this.#own.context);
+				if (watch === undefined || !declared()) return { observation, armed: false };
+				const armed = await watch.plan.update(publisher, observation.looked, this.#own.context);
 				return { observation, armed };
 			},
 			extraProblems: () => this.#watching,
@@ -500,14 +550,16 @@ export class ConfigReader implements ServerConfig {
 	/** Ends `winner`'s hold of `name`: its publisher closed, its watches released. */
 	#end(name: string, winner: Winner): void {
 		winner.publisher.close();
-		this.#plan.release(winner.publisher);
+		this.#watch?.plan.release(winner.publisher);
 		this.#winners.delete(name);
 	}
 
 	/** A change at `paths`: the declarations watching there observe. */
 	#touched(paths: readonly string[]): void {
 		const owners = new Set<Publisher>();
-		for (const path of paths) for (const owner of this.#plan.ownersOf(path)) owners.add(owner);
+		const plan = this.#watch?.plan;
+		if (plan === undefined) return;
+		for (const path of paths) for (const owner of plan.ownersOf(path)) owners.add(owner);
 		for (const owner of owners) owner.request();
 	}
 }

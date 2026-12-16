@@ -119,6 +119,14 @@ export function declaredFile<T, A>(file: ErasedConfigFile): ConfigFileDef<T, A> 
 	return { name: file.name, [CONFIG_FILE]: file } as ConfigFileDef<T, A>;
 }
 
+/**
+ * A token for a file found on disk (an offline check's names): any file name, as no plugin declares it, so no
+ * declaration's naming rule applies.
+ */
+export function foundFile(file: ErasedConfigFile): ConfigFileToken {
+	return { name: file.name, [CONFIG_FILE]: file };
+}
+
 /** Every declaration of each name, with its plugin, in table order: the reader keeps the incumbent. */
 export type ConfigCandidates = ReadonlyMap<
 	string,
