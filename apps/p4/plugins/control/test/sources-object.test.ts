@@ -3,13 +3,14 @@
 // lookup, the expiry and the object's end discard only a ticket still waiting); the rows come by key; an install turns
 // on only what its preview offered, through the switch after its rollout (none when it didn't go through); `add` looks
 // up and installs in one call; a removal names who needed its plugins before it (nobody when it wasn't removed); an
-// update stages exactly what the last check found (one source without a check result resolved now, also one running
-// nothing, nothing submitted when it resolves to what runs, a pinned one not fetched); Retry follows the source (no
-// stage for a drop, nothing for a ready current one); the live reconcile gives an owner's source that needs work one
-// attempt, never an admin's, a failed or a pending one; the update checks ask only sources that follow something, are
-// admitted and run a copy, their results shown while they judged what is listed now; the schedule checks once at a
-// start; the app's switch persists across a close and an open of the store, and is refused while pi.json sets it; the
-// chip counts the updates; the `p4 plugin` commands check their arguments and answer a change's lines.
+// update stages exactly what the last check found (none staged against a newer record than its target was chosen from;
+// one source without a check result resolved now, also one running nothing, nothing submitted when it resolves to what
+// runs, a pinned one not fetched); Retry follows the source (no stage for a drop, nothing for a ready current one); the
+// live reconcile gives an owner's source that needs work one attempt, never an admin's, a failed or a pending one; the
+// update checks ask only sources that follow something, are admitted and run a copy, their results shown while they
+// judged what is listed now; the schedule checks once at a start; the app's switch persists across a close and an open
+// of the store, and is refused while pi.json sets it; the chip counts the updates; the `p4 plugin` commands check their
+// arguments and answer a change's lines.
 // Each case its own world: every case drives the base's list.
 
 import assert from "node:assert/strict";
@@ -360,6 +361,22 @@ describe("removal, update and retry", () => {
 			);
 			await sources.update({ source: KEY }, ctx);
 			assert.equal(base.asked.stages.length, 2);
+		});
+	});
+
+	// Astra, ERNDL-1737 5a/5b review (2): an update waiting in the lane rolled a newer install back to its older target.
+	it("an update staged against a newer record than its target was chosen from is refused, its copy discarded", async () => {
+		const to = { kind: "npm", name: "@acme/polls", version: "1.3.0" } as const;
+		base.list([listedSource(POLLS)]);
+		base.checks.set(POLLS, { kind: "available", to, blocked: null });
+		// Another change took its turn meanwhile: the staging begins against revision 2.
+		const staged = { ...stagedSource(POLLS, "1.3.0", "acme.polls"), against: { generation: undefined, revision: 2 } };
+		base.stagings.set(POLLS, staged);
+		await withSources(async (sources, ctx) => {
+			await sources.checkUpdates({}, ctx);
+			const answer = await sources.update({ source: KEY }, ctx);
+			assert.equal(answer.sources[0]?.outcome.kind, "refused");
+			assert.deepEqual([base.asked.submits, base.asked.discards], [[], [staged]]);
 		});
 	});
 

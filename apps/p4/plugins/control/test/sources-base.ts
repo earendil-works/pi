@@ -60,7 +60,8 @@ export function stagedSource(
 		plugins: [stagedPlugin(name, plugin, version, requires)],
 		peers: [],
 		offered: offered as PluginName[],
-		against: { generation: undefined, revision: 0 },
+		// Staged against the record `listedSource` lists by default.
+		against: { generation: undefined, revision: 1 },
 		warnings: [],
 		external: false,
 		pinned: false,

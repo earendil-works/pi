@@ -390,7 +390,18 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				const staged: Staged[] = [];
 				for (const { each, to } of targets) {
 					const result = await stageAgain(each, to, ctx);
-					if (result.kind !== "staged") early.push({ source: each.source, label: each.label, outcome: result });
+					if (result.kind !== "staged") {
+						early.push({ source: each.source, label: each.label, outcome: result });
+						continue;
+					}
+					// Staged against a newer record or pi.json than the one its target was chosen from (another change took
+					// its turn while this waited in the lane): it would roll that change back.
+					const against = result.against;
+					if (against.revision !== each.revision || (against.generation ?? null) !== each.generation) {
+						await sources().discard(result, own);
+						const why = `${each.label} changed since its update was chosen: check again`;
+						early.push({ source: each.source, label: each.label, outcome: { kind: "refused", why } });
+					}
 					// Resolved to what runs already: nothing to update, its copy not kept.
 					else if (each.running !== null && sameArtifact(result.artifact, each.running))
 						await sources().discard(result, own);
