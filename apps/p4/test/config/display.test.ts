@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { arr, bool, int, map, obj, opt, str, unknown } from "@earendil-works/p4/v1";
+import { arr, bool, int, map, obj, opt, str, union, unknown } from "@earendil-works/p4/v1";
 import { declaredFile } from "../../src/config/config-file.ts";
 import {
 	type ConfigDisplay,
@@ -57,7 +57,25 @@ describe("a config file's display", () => {
 		);
 	});
 
-	it("hides a label that throws, never the value", () => {
+	// Astra, code review: a path below unknown(), a wildcard over an open object's keys and an untyped union branch
+	// were taken as paths the schema can't have, and their values shown.
+	it("refuses a value pattern below unknown(), over an open object's keys, or over an untyped branch", () => {
+		const file = (schema: Parameters<typeof declaredFile>[0]["schema"], display: ConfigDisplay) =>
+			declaredFile({ name: "acme.json", format: "json", schema, adminSchema: schema, display, reporters: [] });
+		assert.throws(() => file(obj({ data: unknown() }), { "/data/title": "value" }), /throughout/, "below unknown()");
+		assert.throws(() => file(obj({ title: str() }, { open: true }), { "/*": "value" }), /throughout/, "a wildcard");
+		assert.throws(() => file(obj({ title: str() }, { open: true }), { "/other": "value" }), /throughout/);
+		assert.throws(
+			() => file(union([obj({ a: obj({ b: str() }) }), obj({ a: unknown() })]), { "/a/b": "value" }),
+			/throughout/,
+			"an untyped union branch",
+		);
+		assert.doesNotThrow(() => file(obj({ title: str() }, { open: true }), { "/title": "value" }), "a declared field");
+		assert.doesNotThrow(() => file(obj({ a: int() }), { "/b/c": "value" }), "a path the schema can't have");
+	});
+
+	it("hides a label that throws, never the value, and logs only where it failed", (t) => {
+		const errors = t.mock.method(console, "error", () => {});
 		const leaves = shownLeaves(
 			{ a: MARKER },
 			{
@@ -67,6 +85,9 @@ describe("a config file's display", () => {
 			},
 		);
 		assert.deepEqual(leaves, [{ at: "/a", value: HIDDEN_LABEL }]);
+		const logged = errors.mock.calls.map(({ arguments: [line] }) => String(line)).join("\n");
+		assert.match(logged, /the display label of \/a failed/);
+		assert.doesNotMatch(logged, new RegExp(MARKER));
 	});
 
 	it("shows a value only through a typed schema it checks against", () => {

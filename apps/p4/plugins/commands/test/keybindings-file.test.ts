@@ -44,6 +44,20 @@ describe("entriesOf", () => {
 		assert.doesNotMatch(read.skipped["a.b.c"] ?? "", /SECRET-MARKER/);
 	});
 
+	// Astra, code review: the key parser's reason quoted the rejected key into `p4 config`'s report.
+	it("says why in fixed words, the bad key's list and place, never its text", () => {
+		const read = entriesOf({
+			"acme.add": { add: ["mod+k", "mod+NOT_A_KEY"] },
+			"acme.remove": { remove: ["mod+NOT_A_KEY"] },
+			"acme.shape": { add: "NOT_A_KEY" },
+		});
+		assert.deepEqual(read.skipped, {
+			"acme.add": "add, key 2: not a key",
+			"acme.remove": "remove, key 1: not a key",
+			"acme.shape": "not a change of keys: an object with lists add and remove",
+		});
+	});
+
 	it("has no changes for no entries", () => {
 		assert.deepEqual(entriesOf({}), { changes: {}, skipped: {} });
 	});

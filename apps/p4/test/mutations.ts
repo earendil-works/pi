@@ -201,6 +201,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "beneath its own overlay, the view's",
 	},
 	{
+		rule: "a display's value pattern below unknown() is refused",
+		file: "src/config/display.ts",
+		find: "return { parts: [], unchecked: true };",
+		replace: "return NOTHING_AT;",
+		tests: ["test/config/display.test.ts"],
+		fails: "below unknown()",
+	},
+	{
 		rule: "offline, a reporter only a running server reports is answered empty",
 		file: "src/config/config-reader.ts",
 		find: "reader.report(PiConfigFile.name, { generation: state.generation, reporter, entries: [] });",
@@ -1714,8 +1722,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "config: a display shows a value only over a part its schema types throughout",
 		file: "src/config/display.ts",
-		find: "if (!typedThroughout(part)) {",
-		replace: "if (false) {",
+		find: "if (at.unchecked || !at.parts.every(typedThroughout)) {",
+		replace: "if (at.unchecked) {",
 		tests: ["test/config/display.test.ts"],
 		fails: "a value pattern over unknown() is refused",
 	},

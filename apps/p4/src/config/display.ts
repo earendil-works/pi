@@ -7,6 +7,7 @@
 
 import type { Schema } from "@earendil-works/chord";
 import type { JsonValue } from "@earendil-works/chord/json";
+import { reportError } from "@earendil-works/p4/v1";
 import { compile, type JsonSchema, type ValidationError, type Validator } from "@earendil-works/pi-schema";
 
 /** What may be shown of a config file, by JSON pointer pattern (`*` matches one key; `/plugins/on`, `/kinds/*\/lock`). */
@@ -32,12 +33,9 @@ export function checkDisplay(name: string, display: ConfigDisplay, schemas: read
 		if (!pattern.startsWith("/")) throw new Error(`${name}: display pattern ${pattern} is no JSON pointer`);
 		if (shown !== "value") continue;
 		for (const schema of schemas) {
-			for (const part of schemasAt(schema as JsonSchema, segmentsOf(pattern))) {
-				if (!typedThroughout(part)) {
-					throw new Error(
-						`${name}: display shows ${pattern} as "value", but its schema doesn't type it throughout`,
-					);
-				}
+			const at = schemasAt(schema as JsonSchema, segmentsOf(pattern));
+			if (at.unchecked || !at.parts.every(typedThroughout)) {
+				throw new Error(`${name}: display shows ${pattern} as "value", but its schema doesn't type it throughout`);
 			}
 		}
 	}
@@ -196,22 +194,52 @@ function typedThroughout(schema: JsonSchema): boolean {
 	return verdict;
 }
 
-/** The parts of `schema` at the pointer `segments` (`*`: any key), through unions. */
-function schemasAt(schema: JsonSchema, segments: readonly string[]): JsonSchema[] {
-	if (typeof schema !== "object" || schema === null) return [];
+/**
+ * What `schema` says of the values at the pointer `segments` (`*`: any key), through unions: the parts that type them,
+ * and whether some value there is unchecked (it lies in or below an `unknown()`, or under an open object's undeclared
+ * key). A path no branch can have gives no parts and nothing unchecked.
+ */
+function schemasAt(schema: JsonSchema, segments: readonly string[]): SchemasAt {
+	if (typeof schema !== "object" || schema === null) return NOTHING_AT;
 	const node = schema as Readonly<Record<string, unknown>>;
-	if (Array.isArray(node.anyOf)) return (node.anyOf as JsonSchema[]).flatMap((branch) => schemasAt(branch, segments));
-	if (segments.length === 0) return [schema];
+	if (Array.isArray(node.anyOf)) {
+		const branches = (node.anyOf as JsonSchema[]).map((branch) => schemasAt(branch, segments));
+		return { parts: branches.flatMap(({ parts }) => parts), unchecked: branches.some(({ unchecked }) => unchecked) };
+	}
+	if (segments.length === 0) return { parts: [schema], unchecked: false };
+	// No type, no constant: `unknown()`, and everything below it is unchecked.
+	if (node.type === undefined && !Object.hasOwn(node, "const") && !Array.isArray(node.enum)) {
+		return { parts: [], unchecked: true };
+	}
 	const [first, ...rest] = segments as [string, ...string[]];
 	const children: JsonSchema[] = [];
-	const properties = (node.properties ?? {}) as Record<string, JsonSchema>;
-	const patterns = (node.patternProperties ?? {}) as Record<string, JsonSchema>;
-	if (first === "*") children.push(...Object.values(properties), ...Object.values(patterns));
-	else if (Object.hasOwn(properties, first)) children.push(properties[first]!);
-	else children.push(...Object.values(patterns));
-	if (node.items !== undefined) children.push(node.items as JsonSchema);
-	return children.flatMap((child) => schemasAt(child, rest));
+	let unchecked = false;
+	if (node.type === "object") {
+		const properties = (node.properties ?? {}) as Record<string, JsonSchema>;
+		const patterns = Object.values((node.patternProperties ?? {}) as Record<string, JsonSchema>);
+		// An open object's undeclared keys hold anything: a declared field of it stays typed.
+		const open = node.additionalProperties !== false && patterns.length === 0;
+		if (first === "*") {
+			children.push(...Object.values(properties), ...patterns);
+			unchecked = open;
+		} else if (Object.hasOwn(properties, first)) children.push(properties[first]!);
+		else {
+			children.push(...patterns);
+			unchecked = open;
+		}
+	} else if (node.type === "array" && node.items !== undefined) children.push(node.items as JsonSchema);
+	const below = children.map((child) => schemasAt(child, rest));
+	return {
+		parts: below.flatMap(({ parts }) => parts),
+		unchecked: unchecked || below.some((at) => at.unchecked),
+	};
 }
+
+/** What a schema says of the values at a pointer (`schemasAt`). */
+type SchemasAt = { readonly parts: readonly JsonSchema[]; readonly unchecked: boolean };
+
+/** A path a schema can't have. */
+const NOTHING_AT: SchemasAt = { parts: [], unchecked: false };
 
 /** The display rule of the part at `segments`: the first pattern matching it exactly. */
 function displayOf(display: ConfigDisplay, segments: readonly string[]): ConfigDisplay[string] | undefined {
@@ -227,7 +255,9 @@ function leafOf(value: JsonValue, at: string, shown: ConfigDisplay[string]): Sho
 	if (shown === "value") return { at, value };
 	try {
 		return { at, value: shown(value) };
-	} catch {
+	} catch (error) {
+		// The log gets where and the error's kind, never its message: it may quote the value.
+		reportError(`p4: the display label of ${at} failed`, error instanceof Error ? error.name : typeof error);
 		return { at, value: HIDDEN_LABEL };
 	}
 }

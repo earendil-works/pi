@@ -76,6 +76,11 @@ export type ErasedConfigFile = {
 	readonly schema: Schema;
 	readonly adminSchema: Schema;
 	readonly display: ConfigDisplay;
+	/**
+	 * The schemas of the values a report shows, when the base's refinement changes them (`pi.json`'s Pi layer closes
+	 * its open objects); by default the schema and the admin schema. `display`'s "value" patterns are checked on them.
+	 */
+	readonly shown?: readonly Schema[];
 	readonly reporters: readonly ConfigReporter[];
 	/** The base's own rules (`pi.json`'s); plugins' files have none. */
 	readonly refine?: Refine;
@@ -109,7 +114,7 @@ export function defineConfigFile<S extends Schema, A extends Schema = S>(
 export function declaredFile<T, A>(file: ErasedConfigFile): ConfigFileDef<T, A> {
 	// Declaration policy: a name is a file name in one folder, never a path.
 	if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(file.name)) throw new Error(`config: ${file.name} is no file name`);
-	checkDisplay(file.name, file.display, [file.schema, file.adminSchema]);
+	checkDisplay(file.name, file.display, file.shown ?? [file.schema, file.adminSchema]);
 	// The phantom of the values' types exists only in the type: the one place a token becomes a typed definition.
 	return { name: file.name, [CONFIG_FILE]: file } as ConfigFileDef<T, A>;
 }

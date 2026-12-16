@@ -28,28 +28,27 @@ export const FileMatcher = union([
 /** A device policy matcher (see the schema); its meaning checked by `adminProblems` on every observation. */
 export type FileMatcher = Static<typeof FileMatcher>;
 
-/** The Pi's own plugin fields: sources to install, plugins turned off and on, update checks. */
-export const PiPluginsSection = obj(
-	{
-		sources: opt(arr(str())),
-		off: opt(arr(str())),
-		on: opt(arr(str())),
-		updateChecks: opt(bool()),
-	},
-	{ open: true },
-);
+/**
+ * The Pi's own `pi.json`: its port, its plugins section (sources to install, plugins turned off and on, update checks)
+ * and its kinds' values and locks; `open`: each object takes undeclared keys too.
+ */
+function piConfigOf(open: boolean) {
+	const plugins = obj(
+		{ sources: opt(arr(str())), off: opt(arr(str())), on: opt(arr(str())), updateChecks: opt(bool()) },
+		{ open },
+	);
+	const kind = obj({ value: opt(map(unknown())), lock: opt(bool()) }, { open });
+	return obj({ port: opt(int({ min: 1, max: 65535 })), plugins: opt(plugins), kinds: opt(map(kind)) }, { open });
+}
 
-const PiKindEntry = obj({ value: opt(map(unknown())), lock: opt(bool()) }, { open: true });
+/**
+ * The Pi's own `pi.json` as the file may hold it: open, so an undeclared key (unknown, or one only device policy may
+ * set) is reported and dropped by the refinement (`piKeys`), the rest still applying.
+ */
+export const PiConfig = piConfigOf(true);
 
-/** The Pi's own `pi.json`: its port, its plugins section and its kinds' values and locks. */
-export const PiConfig = obj(
-	{
-		port: opt(int({ min: 1, max: 65535 })),
-		plugins: opt(PiPluginsSection),
-		kinds: opt(map(PiKindEntry)),
-	},
-	{ open: true },
-);
+/** The Pi's own `pi.json` as its refinement leaves it, every object closed: what a report shows of the Pi's layer. */
+const RefinedPiConfig = piConfigOf(false);
 
 /** The Pi's own `pi.json` (see the schema). */
 export type PiConfig = Static<typeof PiConfig>;
@@ -125,6 +124,7 @@ export const PiConfigFile: ConfigFileDef<PiConfig, AdminPiConfig> = declaredFile
 	format: "jsonc",
 	schema: PiConfig,
 	adminSchema: AdminPiConfig,
+	shown: [RefinedPiConfig, AdminPiConfig],
 	display: PI_DISPLAY,
 	reporters: [
 		{ id: PI_CONFIG_REPORTER, by: "base" },

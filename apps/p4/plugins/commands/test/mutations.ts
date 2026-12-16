@@ -37,8 +37,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an entry with a key that doesn't parse is skipped",
 		file: `${C}/keybindings-file.ts`,
-		find: "const refusal = checkValue(StoredChangeSchema, entry) ?? badKey(entry as StoredChange);",
-		replace: "const refusal = checkValue(StoredChangeSchema, entry);",
+		find: "checkValue(StoredChangeSchema, entry) === undefined ? badKey(entry as StoredChange) : NOT_A_CHANGE;",
+		replace: "checkValue(StoredChangeSchema, entry) === undefined ? undefined : NOT_A_CHANGE;",
 		tests: [`${C}/test/keybindings-file.test.ts`],
 		fails: "only the good entry kept",
 	},
