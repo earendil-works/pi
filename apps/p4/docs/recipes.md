@@ -1093,7 +1093,8 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
 - Each control needs its tick: without it a row is read only, never hidden.
 - A Settings face can show in a pane (a session's area shows a kind with no view of its own by its face): a row that
   opens a sheet or another page is a button or a link (`onChoose`, `href`), so a press on it there is that open alone.
-- An install-wide setting of Pi's own, not a thing, is a row in This Pi: `PiSettings` (`/v1/web`), owners only.
+- An install-wide setting uses `PiSettings` (`/v1/web`), owners only. Its row appears in This Pi by default, or in
+  Pi's Things section with `section: "things"`.
 
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
 screens"](apps.md#settings-screens).
@@ -2354,7 +2355,7 @@ describe("a secret", () => {
 
 - Never the value in state, a make input, a log or a feature plugin's store row: a credential comes into a make as a
   one-time sign-in attempt that `making` puts into `Secrets` (the model provider kinds).
-- Every `put` uses Pi's active vault. The owner can change it under Settings → This Pi → Secrets. To offer a vault,
+- Every `put` uses Pi's active vault. The owner can change it under Settings → Things → Vault. To offer a vault,
   serve a `VaultV1` kind and contribute its backend to `VaultBackends` on compatible hosts. Set `migration.label` for
   the name shown in Settings and provide `migration.input` if the kind's make needs input beyond an empty object.
 - Secrets stores authenticated ciphertext and the vault's expected key fingerprint; the file vault stores its one
@@ -2375,7 +2376,7 @@ See: target [§15](target-api.md#15-secrets-the-vault).
 
 ### I want to keep Pi's vault key in macOS Keychain
 
-When the Pi server itself runs on macOS, open **Settings → This Pi → Secrets**, expand **Current vault**, choose
+When the Pi server itself runs on macOS, open **Settings → Things → Vault**, expand **Current vault**, choose
 **macOS Keychain**, and select **Migrate vault**. If macOS prompts for access, respond on the Mac that runs the server.
 Opening Settings does not read the key. Pi creates a fresh key and moves the saved secrets without changing their
 bindings. If migration stops before the switch, you can resume or cancel it; after the switch, resume to move the

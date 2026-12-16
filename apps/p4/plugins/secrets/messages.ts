@@ -18,7 +18,7 @@ export const messages = secretsPlugin.messages({
 			"Your logins are encrypted with this key, which is never in a backup. Keep it somewhere safe: restoring this Pi needs it to bring your logins back.",
 		recoveryKeyCopy: "Copy",
 		recoveryKeyCopied: "Copied",
-		secrets: "Secrets",
+		vault: "Vault",
 		inventory: "Saved secrets",
 		plugin: "Plugin",
 		provider: "Provider",

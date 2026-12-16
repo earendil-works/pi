@@ -5106,7 +5106,7 @@ await secrets.remove({ token, thing }, ctx);
 and clears the returned buffer in `finally`; a caller that uses `get` directly clears its own copy.
 
 - **One active vault:** `put` requires Pi's seeded `pi.secrets.file` thing and uses the active custodian.
-  Plugins' value calls take no vault or workspace selector. The owner's Secrets settings can switch custody for the
+  Plugins' value calls take no vault or workspace selector. The owner's Vault settings can switch custody for the
   whole Pi. A migration makes a new vault Thing and encryption key, switches new writes to it, and re-encrypts the
   existing values. Choosing the current kind rotates the key. An interrupted migration can resume from its saved phase.
 - **Key-only custody:** the custodian receives only the vault id and its registered key fingerprint. It returns a
@@ -5336,7 +5336,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   I and L read as 1, O as 0). The owner can show it in Backup Settings while backups are on (`RecoveryKeyRow`,
   `VaultRecovery.recoveryKey`) or temporarily after switching to or rotating a file vault. A vault that keeps its own
   key, or no vault, has no recovery key (`no-recovery-key`).
-- **Secrets settings:** Settings → This Pi → Secrets shows things with committed secret bindings, grouped by their
+- **Vault settings:** Settings → Things → Vault shows things with committed secret bindings, grouped by their
   plugin, and the active vault. It offers compatible `VaultBackends` registered by their vault kinds' owners. The
   backend can supply the display label and the Thing's make input. The inventory reads metadata without decrypting values.
 
@@ -7085,13 +7085,15 @@ Manage (`codingManage`: a thing has a rail row only with things shown, so its fa
    `hiddenLine`, since it hides the kind from above there and below). A row the reader isn't let in on opens the
    thing's Settings face too (its head, the 🔒 line of a fixed one, Share and Manage where they apply); its ⋯ shows only
    where its sheet holds an action for the reader (Delete, Override here, Disable here), so Global's Subagents, which
-   only agents are let in on, has none. **+ New here** ends the list, then
+   only agents are let in on, has none. At Pi, owners see the `PiSettings` rows with `section: "things"` after the
+   thing rows, including Vault. **+ New here** ends the list, then
    **Inherit things**, then **Disabled here** with a count: each thing disabled from above, with Enable for a Hide
    holder. The face reads the place's management listing whole
    (`useManagedThings(place)`, section 14), as the rail reads it, and groups, counts and filters those rows on the
    page; if a place's things ever need paging, that is a things-layer item of its own.
 3. **This Pi** (at Pi, for its owners): the install's own settings, not things: Start app (`DefaultApp`), then the rows
-   plugins contribute (`PiSettings`, `/v1/web`: `{ key, order, Row }`; the chrome's Plugins, opening the Plugins page),
+   plugins contribute without a section (`PiSettings`, `/v1/web`: `{ key, order, component, section? }`; the chrome's
+   Plugins, opening the Plugins page),
    then All people, All groups and All invite links, each a list in a sheet (section 10).
 4. **Share** as rows (section 18), where the workspace kind's face shows it (section 8, `face`; every built-in kind's
    does): the parties with their roles (past a handful, one row with their count opening their list, searched by
@@ -7113,7 +7115,7 @@ face like any other; the coding app keeps no settings registry of its own.
 // coding/coding-app.tsx: a place's or a thing's Settings face in the main area, naming its target in its own head
 <Settings manage={codingManage(target)} target={target} />
 // a plugin's row in Pi's This Pi group (the chrome's Plugins)
-self.contribute(PiSettings, { key: "plugins", order: 10, Row: PluginsSettingRow });
+self.contribute(PiSettings, { key: "plugins", order: 10, component: PluginsSettingRow });
 ```
 
 `~settings` on a person's or a group's address is replaced by the app's main area in place. On a phone the app's start
