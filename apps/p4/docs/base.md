@@ -311,7 +311,8 @@ logs it); only `ENOENT` counts as nothing there. A copy counts only whole and ex
 its record naming the record's source and exact artifact, its dependencies installed). The sweep deletes every owned
 copy no link points at but those being staged (each kept from the moment its folder is made), and nothing at all when
 it can't list the root, the copies or a link. The effective list (`effective.ts`): the
-admin's sources, `pi.json`'s and the app's merged by key, admin over file over app, each with its record's case
+admin's sources (but its folders of repositories, each a root of its own in the root set, never also linked),
+`pi.json`'s and the app's merged by key, admin over file over app, each with its record's case
 (current; exact recovery of the running artifact when its copy is gone, or of a committed target for the same request;
 a changed request to resolve, also when the record is another layer's; the app's approved artifact back once the file
 dropped it, the file's copy stopped; dropped), an owner's copy never serving the admin's; a `pi.json` never read whole

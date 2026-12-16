@@ -16,10 +16,13 @@ export type SourcesStartInput = {
 	admits(key: PluginSourceKey): boolean;
 };
 
-/** The sources' input of device policy `policy`: its sources, and `admitsSource` as the gate on an owner's source. */
+/**
+ * The sources' input of device policy `policy`: its sources but its folders of repositories (each a plugin root of its
+ * own in the root set, never also linked), and `admitsSource` as the gate on an owner's source.
+ */
 export function sourcesInput(policy: PluginPolicy): SourcesStartInput {
 	return {
-		admin: policy.sources.specs.map(({ spec }) => spec),
+		admin: policy.sources.specs.filter(({ folder }) => folder !== "repositories").map(({ spec }) => spec),
 		admits: (key) => admitsSource(policy, key).kind === "admitted",
 	};
 }

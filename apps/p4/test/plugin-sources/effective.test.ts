@@ -5,16 +5,24 @@
 // a file never read keeping its recorded sources), and the pending intents judged before the links are made, a copy
 // counted only when it holds exactly the record's artifact.
 
+// `/v1` first: the base's modules import it, and it re-exports the things layer's (import order).
+import "@earendil-works/p4/v1";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import type { Artifact, PluginSourceKey } from "@earendil-works/p4/v1";
+import { NO_PLUGIN_POLICY, type PluginPolicy } from "../../src/plugin-policy.ts";
 import { COPY_MARK, copyPackage, writeCopyRecord } from "../../src/plugin-sources/disk.ts";
-import { effectiveSources, type FileSources, type SourceDisk } from "../../src/plugin-sources/effective.ts";
+import {
+	effectiveSources,
+	type FileSources,
+	type SourceDisk,
+	sourcesInput,
+} from "../../src/plugin-sources/effective.ts";
 import { runningColumns, targetColumns } from "../../src/plugin-sources/records.ts";
-import { parseSource, type SourceSpec, symlinkName } from "../../src/plugin-sources/source.ts";
+import { parseSource, requestOf, type SourceSpec, symlinkName } from "../../src/plugin-sources/source.ts";
 import { planStart } from "../../src/plugin-sources/start.ts";
 import type { AppSourceBootstrap, SourceRecordBootstrap } from "../../src/selection-store.ts";
 
@@ -140,6 +148,30 @@ describe("effectiveSources: the layers", () => {
 		);
 		assert.equal(by("npm:@acme/polls")?.admitted, false);
 		assert.equal(by("dir:/opt/acme/tools")?.admitted, true);
+	});
+});
+
+describe("sourcesInput", () => {
+	it("leaves the admin's folders of repositories out: each is a root of its own, never also linked", () => {
+		const admin = (text: string, folder?: "repository" | "repositories") => {
+			const parsed = spec(text);
+			return { spec: parsed, request: requestOf(parsed), label: text, ...(folder === undefined ? {} : { folder }) };
+		};
+		const policy: PluginPolicy = {
+			...NO_PLUGIN_POLICY,
+			sources: {
+				specs: [
+					admin("/opt/acme/suite", "repositories"),
+					admin("/opt/acme/tools", "repository"),
+					admin("npm:@acme/polls"),
+				],
+				origin: undefined,
+			},
+		};
+		assert.deepEqual(
+			sourcesInput(policy).admin.map((each) => requestOf(each)),
+			["dir:/opt/acme/tools", "npm:@acme/polls"],
+		);
 	});
 });
 
