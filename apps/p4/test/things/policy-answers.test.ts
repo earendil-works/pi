@@ -27,7 +27,7 @@ import {
 	viewer,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Gives, ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/server";
+import { Gives, ServerRuntime, ThingBlocks, Things, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
@@ -227,5 +227,16 @@ describe("the report", () => {
 			deny: 0,
 			by: "admin",
 		});
+		// pi.json's report kept by the reader: the store's entries for the kind, the store's reporter not pending.
+		const config = (await w.host.registry(ServerRuntime, context)).value.config;
+		const file = (await config.reports(context)).find(({ name }) => name === "pi.json");
+		assert.deepEqual(
+			file?.entries
+				.filter(({ at }) => at === `/kinds/${Server.name}/allow`)
+				.map(({ reporter, status }) => [reporter, status]),
+			[["pi.things.policy", "applied"]],
+			"the reader keeps the store's report",
+		);
+		assert.ok(!file?.pending.includes("pi.things.policy"));
 	});
 });

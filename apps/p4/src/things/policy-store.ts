@@ -81,11 +81,8 @@ export class InstalledPolicy {
 		const workspaceKinds = this.#sources.workspaceKinds();
 		const entries: ConfigEntryReport[] = [];
 		for (const { input } of this.#layers) {
-			if (input.layer === "pi") continue;
-			if (input.unreadable !== undefined) {
-				entries.push({ at: "/kinds", layer: input.layer, status: "held", text: input.unreadable });
-				continue;
-			}
+			// The Pi's own file restricts nothing; an unreadable layer has no entries (the reader reports it itself).
+			if (input.layer === "pi" || input.unreadable !== undefined) continue;
 			for (const [key, entry] of Object.entries(input.kinds)) {
 				const fields = (["make", "allow", "deny"] as const).filter((field) => entry[field] !== undefined);
 				if (fields.length === 0) continue;

@@ -227,13 +227,10 @@ describe("the report", () => {
 		);
 	});
 
-	it("reports an unreadable layer held, with nothing applied from it", () => {
+	it("reports no entry of an unreadable layer, nothing applied from it", () => {
 		const unreadable = state(1);
 		policy.config({ ...unreadable, layers: { ...unreadable.layers, admin: { kind: "unreadable", problems: [] } } });
-		assert.deepEqual(
-			policy.entries().map(({ at, status }) => [at, status]),
-			[["/kinds", "held"]],
-		);
+		assert.deepEqual(policy.entries(), []);
 		assert.equal(policy.report?.layers[0]?.read, "unreadable");
 	});
 });
