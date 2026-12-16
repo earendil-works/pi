@@ -1,12 +1,13 @@
 // The control plugin on the server: the owner's control of the server.
 // Its `ServerCommands` are the owner's alone, over the data directory's socket (`stop`, `apply`, `config`,
-// `config-check`, `plugin-switch`, `plugin-list`); `stop`'s answer may not arrive.
+// `config-check`, `plugin-switch`, `plugin-list`, the plugin sources' and `plugin-new`); `stop`'s answer may not arrive.
 // `pi.control.agent-plugins` is only for a session's agents that hold Work on This device.
 
 import { contribute, defineFacet, SwitchRequest } from "@earendil-works/p4/v1";
 import { checkValue, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { serveAgentPlugins } from "./agent-plugins.ts";
 import { applyAnswer, configAnswer, type SwitchHints, switchAnswer } from "./answer.ts";
+import { serveNewPluginCommand } from "./new-plugin.ts";
 import { controlPlugin } from "./plugin.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
 import { servePluginsObject } from "./plugins-object.ts";
@@ -89,5 +90,6 @@ export default defineFacet((host) => {
 		self.get(SourcesObject, {});
 	});
 	serveSourceCommands(host);
+	serveNewPluginCommand(host);
 	serveAgentPlugins(host);
 });

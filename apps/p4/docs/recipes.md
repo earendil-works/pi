@@ -13,7 +13,7 @@ They aren't installed: copy one into a plugin root (its own repository: one plug
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.ops`), made by their
 maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`; [target-api.md](target-api.md)
-§2 "Names"): rename it in `plugin(...)` when you copy one. Or start from `p4 plugin new` (planned), which writes
+§2 "Names"): rename it in `plugin(...)` when you copy one. Or start from `p4 plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
 
 ---

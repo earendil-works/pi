@@ -788,7 +788,7 @@ export {
 } from "./shared/key-names.ts";
 export { isLoopback } from "./shared/loopback.ts";
 // What `p4 plugin new` and the agents' tool ask for, and the repository the scaffold made (target §6).
-export { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
+export { dashedNameWarning, MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
 // `plugin()`, the one way a plugin makes a name, and what its `preference` declares.
 export { kindNameOf, type Plugin, type Preference, plugin } from "./shared/plugin.ts";
 // A plugin's manifest (`plugin.json`), its bounds, where a plugin comes from, a plugin's text file as read (target §21).

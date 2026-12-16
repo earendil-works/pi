@@ -3,16 +3,15 @@
 A plugin is a folder with a `plugin.json`, a `plugin.ts` and its facets, in a repository of its own that you install
 into a Pi and may publish on npm. This guide is the path from nothing to a shared plugin; each step names the tool or
 command and the doc to read next. A doc is named by its id for the agents' docs tool and by its file in p4's folder:
-`pi:plugins` (`docs/plugins.md`), so every pointer works with the docs plugin off. Parts marked "(planned)" are
-designed and not built yet: [ERNDL-1667](https://linear.app/earendil/issue/ERNDL-1667) builds the scaffold, the check
-and the example, and [ERNDL-1737](https://linear.app/earendil/issue/ERNDL-1737) the sources.
+`pi:plugins` (`docs/plugins.md`), so every pointer works with the docs plugin off. Parts marked "planned" are designed
+and not built yet.
 
 ## 1. Make it
 
-An agent with Work on This device: `pi__control__plugins__new({ folder, name, description })` (planned). From a
-terminal: `p4 plugin new <folder> --name <name> --description <text> [--title <text>]` (planned). Both write the
-repository into a new folder (an existing one is refused, as is one inside a plugin root, step 9) and add it to the Pi
-as a plugin source:
+An agent with Work on This device: `pi__control__plugins__new({ folder, name, description })`. From a terminal:
+`p4 plugin new <folder> --name <name> --description <text> [--title <text>]`. Both write the repository into a new
+folder (an existing one is refused, as is one inside a plugin root, step 9) and add it to the running Pi as a plugin
+source; with no Pi running the command makes it and says to `p4 plugin install <folder>` after a start:
 
 ```text
 reading-list/
@@ -110,13 +109,13 @@ store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after 
 - `@earendil-works/p4` stays a peer (`^` the version you tested) and a dev dependency, never in `dependencies`, nor
   React, React DOM, Elanor or the other host packages: the running Pi's are the ones your plugin gets.
 - The manifest's `version` equals `package.json`'s; `CHANGELOG.md` gets a `## [<version>]` heading per release (the
-  Plugins page shows the newer entries as "What's new", planned).
+  Plugins page shows the newer entries as "What's new").
 - Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in p4.
-- Elsewhere: `p4 plugin install npm:<name>`, or **Add plugin** on the Plugins page (planned).
+- Elsewhere: `p4 plugin install npm:<name>`, or **Add plugin** on the Plugins page.
 
 ## 9. Where it lives
 
-`new` makes a source of this Pi in a folder of its own, outside the plugin roots (planned). A folder you put by hand into
+`new` makes a source of this Pi in a folder of its own, outside the plugin roots. A folder you put by hand into
 the Pi's own root `~/.config/pi/server/<name>/plugins/` or the family root `~/.config/pi/plugins/` (every Pi of the
 machine loads it; the Pi's own copy of a name wins) is loaded by Apply, which delivers every pending edit, not only
 yours.
@@ -124,7 +123,7 @@ yours.
 ## 10. Before p4 is on npm, and against a checkout
 
 Until `@earendil-works/p4` is published, `npm install` can't resolve it. Make a local release from a checkout and
-scaffold with it (planned); the release's own command writes its version and tarballs:
+scaffold with it; the release's own command writes its version and tarballs:
 
 ```sh
 # once, in the checkout: every system's pi-env daemon in packages/env/bin/ (the published pi-env's bin/ at the

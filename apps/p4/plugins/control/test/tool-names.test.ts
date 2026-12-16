@@ -9,6 +9,7 @@ import {
 	CONFIG_TOOL,
 	CONTROL_TOOLS,
 	INSTALL_TOOL,
+	NEW_TOOL,
 	REMOVE_TOOL,
 	RESTART_TOOL,
 	RETRY_TOOL,
@@ -17,7 +18,7 @@ import {
 } from "../tool-names.ts";
 
 describe("the control plugin's tools", () => {
-	it("are apply, restart, config and the six plugin source tools, under pi__control__plugins", () => {
+	it("are apply, restart, config, the six plugin source tools and new, under pi__control__plugins", () => {
 		assert.equal(CONTROL_TOOLS, "pi__control__plugins");
 		assert.deepEqual(
 			[
@@ -30,6 +31,7 @@ describe("the control plugin's tools", () => {
 				UPDATE_TOOL,
 				RETRY_TOOL,
 				CHECK_UPDATES_TOOL,
+				NEW_TOOL,
 			],
 			[
 				"pi__control__plugins__apply",
@@ -41,6 +43,7 @@ describe("the control plugin's tools", () => {
 				"pi__control__plugins__update",
 				"pi__control__plugins__retry",
 				"pi__control__plugins__check_updates",
+				"pi__control__plugins__new",
 			],
 		);
 	});

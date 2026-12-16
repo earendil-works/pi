@@ -69,5 +69,9 @@ export const messages = controlPlugin.messages({
 		cardRetryFailed: "Retry failed",
 		cardRetries: (count: number) =>
 			count === 1 ? "Retried a plugin source" : `Retried plugin sources ${count} times`,
+		cardMaking: "Making a new plugin",
+		cardMade: "Made a new plugin",
+		cardMakeFailed: "Making the plugin failed",
+		cardMakes: (count: number) => (count === 1 ? "Made a new plugin" : `Made ${count} new plugins`),
 	},
 });

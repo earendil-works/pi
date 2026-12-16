@@ -49,7 +49,7 @@ A plugin that gets in the way turns off without a restart: `p4 plugin off <name>
 (`~/.config/pi/server/<name>/pi.json`): `{ "plugins": { "off": ["acme.broken"] } }`, read at the start and live after
 it (`p4 config` says what each entry did).
 A plugin in a repository of its own, outside the checkout, follows [writing-plugins.md](writing-plugins.md): `p4 plugin
-new` writes it and adds it as a source of the Pi (planned), and against a checkout it depends on a local release
+new` writes it and adds it as a source of the Pi, and against a checkout it depends on a local release
 (`npm run release:p4:local`, then `--p4 <release folder>`), never on the checkout's files. After a version bump, a pin
 change or an edit of `docs/recipes/rc-counter`, `npm run examples:write` regenerates `examples/hello`, the scaffold's
 output (`test/plugin-scaffold.test.ts` fails while it differs).

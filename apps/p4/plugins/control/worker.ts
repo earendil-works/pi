@@ -21,6 +21,7 @@ import {
 	isChordError,
 	type JsonValue,
 	lit,
+	NewPluginArgs,
 	obj,
 	opt,
 	type P4Principal,
@@ -31,11 +32,19 @@ import {
 	type Static,
 	SwitchRequest,
 	sleep,
+	str,
 	union,
 } from "@earendil-works/p4/v1";
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { answered, defineTool, HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
-import { type AgentApplied, AgentConfig, AgentPluginList, AgentPlugins, APPLIED } from "./agent-contract.ts";
+import {
+	type AgentApplied,
+	AgentConfig,
+	AgentPluginList,
+	AgentPlugins,
+	APPLIED,
+	NewPluginAnswer,
+} from "./agent-contract.ts";
 import {
 	applyAnswer,
 	recordFailed,
@@ -54,6 +63,7 @@ import {
 	CONTROL_TOOLS,
 	INSTALL_TOOL,
 	LIST_TOOL,
+	NEW_TOOL,
 	REMOVE_TOOL,
 	RESTART_TOOL,
 	RETRY_TOOL,
@@ -97,8 +107,8 @@ export default defineFacet((host) => {
 					description:
 						"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
 						"edits of its own code, read its config files (why a value is what it is), list the plugins, " +
-						"turn plugins on and off, and install, update, remove and retry plugin sources (npm, git, a " +
-						"folder); each needs Work on This device.",
+						"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
+						"folder), and make a new plugin; each needs Work on This device.",
 				},
 				tools: [
 					applyTool(session),
@@ -107,6 +117,7 @@ export default defineFacet((host) => {
 					listTool(session),
 					switchTool(session),
 					...sourceTools(session),
+					newTool(session),
 				],
 			}),
 		]);
@@ -402,6 +413,73 @@ function sourceTools(session: SessionId) {
 				changed(await agents((ref, ctx) => ref.retrySource(args, ctx), context)),
 		}),
 	];
+}
+
+/**
+ * The new plugin tool's answer: the made repository and its install (`made`), or `replaced`: the object answering the
+ * call was replaced before it returned (a reload of the control plugin's server facet), so the folder may have been
+ * made, and installed, or not; never made again.
+ */
+const NewToolAnswer = union([NewPluginAnswer, obj({ kind: lit("replaced"), folder: str() })]);
+
+/** The new plugin tool's answer (see `NewToolAnswer`). */
+type NewToolAnswer = Static<typeof NewToolAnswer>;
+
+/** What the new plugin tool says after the made folder: the commands to run there, and the guide. */
+const NEXT_STEPS =
+	"Next, in a shell in that folder: npm install --ignore-scripts, npm run format, npm run check, npm test, npm run " +
+	'test:page. Read the guide: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
+	`p4's folder). Edit, then ${APPLY_TOOL}.`;
+
+/**
+ * `new`: a plugin repository in a new folder on the server's machine (`ServerRuntime.newPlugin`), added as a folder
+ * source. Not replay safe (it writes): a restart answers `interrupted`; the folder then exists and the sources say
+ * whether it was installed.
+ */
+function newTool(session: SessionId) {
+	return defineTool({
+		name: NEW_TOOL,
+		description:
+			"Creates a new Pi plugin in a new folder on the server's machine and installs it as a plugin source: " +
+			"plugin.json, a starter counter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config. " +
+			'Read the guide first: docs__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
+			"p4's folder). Then in a shell there: npm install --ignore-scripts, npm run format, npm run check, npm test. " +
+			"`folder` is a full path or ~/…, new and outside every plugin root; `name` dot-separated kebab-case parts " +
+			'(acme.reading-list). Answers `{ kind: "made", folder, files, install, lines, failed }`: the folder always, ' +
+			"the install as the plugin sources answered it (an error result when it failed or isn't known). Needs Work " +
+			"on This device.",
+		parameters: NewPluginArgs,
+		structuredOutputSchema: NewToolAnswer,
+		execute: async (args, _api, context) => {
+			const made = await chord(
+				async (ctx) => (await ctx.get(AgentPlugins, { session })).new(args, ctx),
+				context,
+			).catch((error: unknown) => {
+				// The object the call waits on ended under it: the folder may have been made; it is never made again.
+				if (isChordError(error, "released")) return null;
+				throw error;
+			});
+			if (made === null)
+				return {
+					...answered<NewToolAnswer>({ kind: "replaced", folder: args.folder }),
+					output: [
+						{
+							type: "text" as const,
+							text:
+								`The control object was replaced before this call returned: ${args.folder} may have been ` +
+								`made and installed. Check it, and ${SOURCES_TOOL}; don't make it again.`,
+						},
+					],
+					isError: true,
+				};
+			return {
+				// An answer is JSON by its schema; its optional fields' `undefined` is TypeScript's alone.
+				...answered(made as NewToolAnswer & { [key: string]: JsonValue }),
+				output: [{ type: "text" as const, text: [`Made ${made.folder}`, ...made.lines, NEXT_STEPS].join("\n") }],
+				isError: made.failed,
+			};
+		},
+	});
 }
 
 /** An apply's text for the model and the card: what it applied, then the record's lines. */

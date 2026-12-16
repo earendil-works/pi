@@ -268,6 +268,7 @@ describe("the entry points", () => {
 			"configSourceText",
 			"contribute",
 			"covers",
+			"dashedNameWarning",
 			"defineSummary",
 			"described",
 			"editor",

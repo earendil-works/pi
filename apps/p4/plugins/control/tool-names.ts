@@ -29,3 +29,6 @@ export const REMOVE_TOOL = agentTool(ControlPlugins.name, "remove");
 export const UPDATE_TOOL = agentTool(ControlPlugins.name, "update");
 export const RETRY_TOOL = agentTool(ControlPlugins.name, "retry");
 export const CHECK_UPDATES_TOOL = agentTool(ControlPlugins.name, "check_updates");
+
+/** The new plugin tool, as installed: `pi__control__plugins__new`. */
+export const NEW_TOOL = agentTool(ControlPlugins.name, "new");

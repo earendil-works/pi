@@ -26,6 +26,7 @@ import type { PluginSources } from "../../plugin-sources/plugin-sources.ts";
 import type { StartCheck } from "../../start-check.ts";
 import type { Session } from "./index.ts";
 import type { FolderPath, PluginName, SessionId, SignInId } from "./shared/ids.ts";
+import type { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
 import type { PluginOrigin } from "./shared/plugin-manifest.ts";
 import type {
 	ApplyRecord,
@@ -476,6 +477,13 @@ export type ServerRuntime = {
 	/** The background server's log file: its output and its supervisor's lines (`p4 paths`' `log`). */
 	readonly log: string;
 	/**
+	 * Writes a plugin repository on the server's machine against this p4 (`p4 plugin new`'s scaffold, the control
+	 * plugin's `plugin-new` and the agents' `new`): its folder new, outside every plugin root of every Pi of this machine
+	 * (`~/…` read in `home`), its name no plugin's of this Pi. Refused (`invalid`) as the scaffold refuses, all or
+	 * nothing; answers the folder's real path and the files written.
+	 */
+	newPlugin(request: NewPluginArgs, context: Context): Promise<MadePlugin>;
+	/**
 	 * Closes every open link of sign-in `signIn` (the base records each signed-in person's link under its
 	 * sign-in before any hook sees it): the sign-in plugin calls it after deleting the sign-in's row.
 	 */
@@ -605,8 +613,8 @@ export type WorkerPluginsReport =
 // Version 6: `config`; version 7: `plugins.change` and `plugins.owed`; version 8: `plugins.rows`, `plugins.applied` and the
 // judged `plugins.discovery`; version 9: `plugins.sources`; version 10: `configDir` removed (a plugin reads its own
 // config file through `configFile`); version 11: `plugins.policy`; version 12: `excluded`; version 13:
-// `plugins.projection`; version 14: `plugins.recheck`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 14 });
+// `plugins.projection`; version 14: `plugins.recheck`; version 15: `newPlugin`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 15 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

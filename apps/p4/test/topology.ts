@@ -198,6 +198,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		log: serverLog(dirs.state),
 		// No listener: no link to close.
 		closeLinks: () => {},
+		newPlugin: () => Promise.reject(new Error("topology: no plugin repositories")),
 	};
 	// Chord's HTTP component without a listener: its registries are served (the probe's route, `LinkOpened`).
 	const http = createHttp(server, { onError: (error) => errors.push({ kind: "http", error }) }, context);

@@ -20,6 +20,9 @@ p4 list            the Pis on this machine and their state (--json: as one JSON 
 p4 paths           where the Pi keeps its files (--json: as one JSON object)
 p4 config [check]  its config files: each layer's sources, what they may show, problems and what each owner did with
                    each entry; check reads everything again and waits for the owners (exit 1 on a problem); --json
+p4 plugin new      make a plugin repository in a new folder (--name, --description, [--title], [--p4 <release>]),
+                   outside every plugin root, and add it to the running Pi as a plugin source (no Pi running: made
+                   here, then `p4 plugin install <folder>` after a start); the guide is docs/writing-plugins.md
 p4 plugin check    check a plugin's repository (the working folder by default) as p4 would load it, no Pi asked: one
                    line per finding (--json: the findings), exit 1 on an error
 p4 plugin off|on   turn plugins off or on in the running Pi (--only: the named ones alone); refused with why when

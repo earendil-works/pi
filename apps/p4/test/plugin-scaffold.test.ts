@@ -11,9 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, dashedNameWarning, withCancel } from "@earendil-works/p4/v1";
 import { ROOT, version } from "../src/install.ts";
-import { dashedNameWarning, type NewPlugin, newPluginProblems } from "../src/plugin-kit/input.ts";
+import { type NewPlugin, newPluginProblems } from "../src/plugin-kit/input.ts";
 import { scaffoldPlugin } from "../src/plugin-kit/scaffold.ts";
 import {
 	derivedTitle,
@@ -198,7 +198,7 @@ describe("writing", () => {
 	it("writes the repository into a new folder and answers its real path; ~/ reads in the home given", async (t) => {
 		const dir = await scratch(t);
 		await mkdir(join(dir, "home", "code"), { recursive: true });
-		const made = await scaffoldPlugin(request("~/code/reading-list"), join(dir, "home"), P4, context);
+		const made = await scaffoldPlugin(request("~/code/reading-list"), join(dir, "home"), P4, [], context);
 		assert.deepEqual(made, { folder: join(dir, "home", "code", "reading-list"), files: FILES });
 		assert.deepEqual((await readdir(join(dir, "home", "code"))).sort(), ["reading-list"], "no staging folder left");
 		assert.match(await readFile(join(made.folder, "plugin.ts"), "utf8"), /plugin\("acme\.reading-list"\)/);
@@ -213,7 +213,7 @@ describe("writing", () => {
 		await symlink(join(dir, "nowhere"), join(dir, "link"));
 		for (const name of ["file", "empty", "full", "link"])
 			assert.match(
-				await refusal(() => scaffoldPlugin(request(join(dir, name)), dir, P4, context)),
+				await refusal(() => scaffoldPlugin(request(join(dir, name)), dir, P4, [], context)),
 				/already exists/,
 			);
 		assert.equal(await readFile(join(dir, "file"), "utf8"), "kept");
@@ -222,21 +222,42 @@ describe("writing", () => {
 		assert.deepEqual((await readdir(dir)).sort(), ["empty", "file", "full", "link"]);
 	});
 
+	it("refuses a target inside a plugin root, the root itself or below it, before writing anything", async (t) => {
+		const dir = await scratch(t);
+		await mkdir(join(dir, "plugins", "inner"), { recursive: true });
+		const roots = [join(dir, "plugins")];
+		for (const target of [
+			join(dir, "plugins"),
+			join(dir, "plugins", "polls"),
+			join(dir, "plugins", "inner", "polls"),
+		])
+			assert.match(
+				await refusal(() => scaffoldPlugin(request(target), dir, P4, roots, context)),
+				/is in the plugin root .*: new makes a plugin as a source in a folder of its own/,
+				target,
+			);
+		assert.deepEqual((await readdir(join(dir, "plugins"))).sort(), ["inner"]);
+		assert.deepEqual(await readdir(join(dir, "plugins", "inner")), []);
+	});
+
 	it("refuses a parent that is missing or no folder", async (t) => {
 		const dir = await scratch(t);
 		await writeFile(join(dir, "file"), "");
 		assert.match(
-			await refusal(() => scaffoldPlugin(request(join(dir, "gone", "x")), dir, P4, context)),
+			await refusal(() => scaffoldPlugin(request(join(dir, "gone", "x")), dir, P4, [], context)),
 			/does not exist/,
 		);
-		assert.match(await refusal(() => scaffoldPlugin(request(join(dir, "file", "x")), dir, P4, context)), /no folder/);
+		assert.match(
+			await refusal(() => scaffoldPlugin(request(join(dir, "file", "x")), dir, P4, [], context)),
+			/no folder/,
+		);
 	});
 
 	it("two scaffolds of one target at once: one made, one refused, no staging folder left", async (t) => {
 		const dir = await scratch(t);
 		const results = await Promise.allSettled([
-			scaffoldPlugin(request(join(dir, "polls")), dir, P4, context),
-			scaffoldPlugin(request(join(dir, "polls")), dir, P4, context),
+			scaffoldPlugin(request(join(dir, "polls")), dir, P4, [], context),
+			scaffoldPlugin(request(join(dir, "polls")), dir, P4, [], context),
 		]);
 		assert.deepEqual(results.map((result) => result.status).sort(), ["fulfilled", "rejected"]);
 		assert.deepEqual(await readdir(dir), ["polls"]);
@@ -252,7 +273,7 @@ describe("writing", () => {
 		await chmod(join(dir, "locked"), 0o500);
 		try {
 			assert.match(
-				await refusal(() => scaffoldPlugin(request(join(dir, "locked", "polls")), dir, P4, context)),
+				await refusal(() => scaffoldPlugin(request(join(dir, "locked", "polls")), dir, P4, [], context)),
 				/EACCES/,
 			);
 		} finally {
@@ -261,7 +282,7 @@ describe("writing", () => {
 		assert.deepEqual(await readdir(join(dir, "locked")), []);
 		const cancelled = withCancel(context);
 		cancelled.cancel(new Error("stopped"));
-		await refusal(() => scaffoldPlugin(request(join(dir, "polls")), dir, P4, cancelled.context));
+		await refusal(() => scaffoldPlugin(request(join(dir, "polls")), dir, P4, [], cancelled.context));
 		assert.deepEqual((await readdir(dir)).sort(), ["locked"]);
 	});
 });
@@ -284,7 +305,7 @@ describe("the longest name", () => {
 		const dir = await scratch(t);
 		const name = `acme.${"a".repeat(60)}-${"b".repeat(62)}`;
 		assert.equal(name.length, 128);
-		const made = await scaffoldPlugin(request(join(dir, "long"), name), dir, P4, context);
+		const made = await scaffoldPlugin(request(join(dir, "long"), name), dir, P4, [], context);
 		// The repository's Biome base, as an install has it.
 		await mkdir(join(made.folder, "node_modules", "@earendil-works"), { recursive: true });
 		await symlink(APP, join(made.folder, "node_modules", "@earendil-works", "p4"));
@@ -302,7 +323,7 @@ describe("the example", () => {
 	it("examples/hello is the scaffold's output for acme.hello, byte for byte", async (t) => {
 		const dir = await scratch(t);
 		const p4 = { kind: "published", root: ROOT, version: version() } as const;
-		const made = await scaffoldPlugin({ ...HELLO, folder: join(dir, "hello") }, dir, p4, context);
+		const made = await scaffoldPlugin({ ...HELLO, folder: join(dir, "hello") }, dir, p4, [], context);
 		const example = join(APP, "examples", "hello");
 		const stale =
 			"examples/hello is not the scaffold's output: run npm run examples:write (in apps/p4) and commit it";

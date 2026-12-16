@@ -71,5 +71,9 @@ export const catalog = {
 		cardRetryFailed: "Erneuter Versuch fehlgeschlagen",
 		cardRetries: (count: number) =>
 			count === 1 ? "Plugin-Quelle erneut versucht" : `${count}-mal Plugin-Quellen erneut versucht`,
+		cardMaking: "Neues Plugin wird angelegt",
+		cardMade: "Neues Plugin angelegt",
+		cardMakeFailed: "Anlegen des Plugins fehlgeschlagen",
+		cardMakes: (count: number) => (count === 1 ? "Neues Plugin angelegt" : `${count} neue Plugins angelegt`),
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

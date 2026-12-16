@@ -1,5 +1,5 @@
-// `pi.control.agent-plugins { session }` on the server: a session's agents' apply, restart, config report, plugin list
-// and switch, held by its worker only.
+// `pi.control.agent-plugins { session }` on the server: a session's agents' apply, restart, config report, plugin list,
+// switch, plugin sources and new plugin, held by its worker only.
 // Each call asks whether the session's agents hold Work on This device, the server's machine: the power of a shell
 // there, where `p4 apply`, `p4 restart` and `p4 plugin` run. Asked at the call, so a role taken back refuses the next call.
 
@@ -17,16 +17,19 @@ import { type ApplyResult, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { AgentPlugins } from "./agent-contract.ts";
 import { agentsHoldWork } from "./contract.server.ts";
 import { messages } from "./messages.ts";
+import { makeAndInstall } from "./new-plugin.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
 import { restartSupervised } from "./restart.ts";
 import { SourcesObject } from "./sources-object.ts";
+import { RESTART_TOOL } from "./tool-names.ts";
 
 /** When this server process started: one value for its life, also across a reload of the control plugin. */
 const STARTED = epochOf(performance.timeOrigin);
 
 /** What a session's agents without Work on This device read. */
 const NO_WORK =
-	"control: applying, restarting, switching plugins and changing plugin sources need Work on This device (the " +
+	"control: applying, restarting, switching plugins, changing plugin sources and making plugins need Work on This " +
+	"device (the " +
 	"server's machine) for this session's agents: ask a person for that role";
 
 /** What a restart on a server no supervisor runs says. */
@@ -82,6 +85,10 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 				checkUpdates: async (_args, ctx) => {
 					await mayControl(ctx);
 					return sources.checkUpdates({}, ctx);
+				},
+				new: async (args, ctx) => {
+					await mayControl(ctx);
+					return makeAndInstall(args, runtime.value, sources, RESTART_TOOL, ctx);
 				},
 				config: async ({ check }, ctx) => {
 					await mayControl(ctx);

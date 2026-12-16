@@ -29,14 +29,6 @@ export function newPluginProblems(request: NewPlugin): readonly string[] {
 	return problems;
 }
 
-/** The warning a valid name gets when a part holds a dash: how a kind's tools read it (`reading-list` as `reading_list`). */
-export function dashedNameWarning(name: string): string | undefined {
-	const dashed = name.split(".").find((part) => part.includes("-"));
-	if (dashed === undefined) return undefined;
-	const tool = `${name.replaceAll(".", "__").replaceAll("-", "_")}__counter__increment`;
-	return `${dashed} reads ${dashed.replaceAll("-", "_")} in a kind's tool names: ${tool}`;
-}
-
 /** Why `text`, the manifest's `field`, can't be: empty, more than one line, or past `max` characters. */
 function lineProblems(field: string, text: string, max: number): string[] {
 	if (text.trim() === "") return [`${field}: empty`];
@@ -49,8 +41,17 @@ function lineProblems(field: string, text: string, max: number): string[] {
 function folderProblems(folder: string): string[] {
 	if (!isFullPath(folder) && !folder.startsWith("~/"))
 		return [`folder ${folder}: a full path (/home/ann/code/polls) or one in your home (~/code/polls)`];
+	const leaf = leafProblem(folder);
+	return leaf === undefined ? [] : [leaf];
+}
+
+/**
+ * Why `folder`, as typed (relative too: the command's), names no new folder last: its last name empty, `.` or `..`.
+ * Judged before any resolve, which would drop a trailing `/.` or `/..`.
+ */
+export function leafProblem(folder: string): string | undefined {
 	const leaf = folder.slice(lastSeparator(folder, folder) + 1);
 	if (leaf === "" || leaf === "." || leaf === "..")
-		return [`folder ${folder}: name the new folder last (~/code/polls), not a root, . or ..`];
-	return [];
+		return `folder ${folder}: name the new folder last (~/code/polls), not a root, . or ..`;
+	return undefined;
 }

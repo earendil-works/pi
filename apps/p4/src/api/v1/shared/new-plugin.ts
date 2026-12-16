@@ -3,15 +3,17 @@
 // Browser-safe: plain schemas.
 
 import { arr, obj, opt, type Static, str } from "@earendil-works/chord";
+import { agentTool } from "./agent-names.ts";
 import { described } from "./described.ts";
 import { FolderPath, PluginName } from "./ids.ts";
 import { MANIFEST_BOUNDS } from "./plugin-manifest.ts";
+import { SOURCE_TEXT_MAX } from "./plugin-state.ts";
 
 /** A new plugin repository: where, its manifest name, its title (default from the name) and description. */
 export const NewPluginArgs = obj({
-	// The wire's bound of a typed path, as `TypedPath`'s; `~/…` is read in This device's home.
+	// A plugin source's bound: the made folder is added as one. `~/…` is read in This device's home.
 	folder: described(
-		str({ min: 1, max: 4096 }),
+		str({ min: 1, max: SOURCE_TEXT_MAX }),
 		"A full path on the server's machine, or ~/… : the new folder (it must not exist yet).",
 	),
 	name: described(
@@ -38,3 +40,13 @@ export const MadePlugin = obj({ folder: FolderPath, files: arr(str()) });
 
 /** The repository the scaffold made (see `MadePlugin`). */
 export type MadePlugin = Static<typeof MadePlugin>;
+
+/**
+ * What a plugin name with a dash in a part warns of (none without one): how a kind's tools read it, the dash as `_`
+ * (`reading-list` as `reading_list`): agents stumble over the tool names it makes.
+ */
+export function dashedNameWarning(name: string): string | undefined {
+	const dashed = name.split(".").find((part) => part.includes("-"));
+	if (dashed === undefined) return undefined;
+	return `${dashed} reads ${dashed.replaceAll("-", "_")} in a kind's tool names: ${agentTool(`${name}.counter`, "increment")}`;
+}

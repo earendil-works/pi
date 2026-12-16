@@ -75,6 +75,7 @@ describe("p4 plugin check", () => {
 			{ folder: join(dir, "hello"), name: "acme.hello" as PluginName, description: "A starter." },
 			dir,
 			{ kind: "published", root: APP, version: VERSION },
+			[],
 			context,
 		);
 		assert.deepEqual(await checkPluginRepository(made.folder, VERSION, context), []);

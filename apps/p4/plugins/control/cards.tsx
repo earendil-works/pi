@@ -1,5 +1,5 @@
 // The cards of the control plugin's agent tools (target §18, "Tool cards").
-// Apply's, restart's, switch's and the plugin source changes' `standalone`: each is something people should see without
+// Apply's, restart's, switch's, the plugin source changes' and the new plugin's `standalone`: each is something people should see without
 // opening the script that made it; reading the configuration, the plugins' list or the sources, and a check, change
 // nothing.
 
@@ -162,6 +162,17 @@ export const RETRY_CARD = sourceCard(
 		done: messages.message("cardRetried"),
 		failed: messages.message("cardRetryFailed"),
 		summary: (count) => messages.message("cardRetries", count),
+	},
+	true,
+);
+
+/** A new plugin: making, made, or failed (refused, or made with an install that failed or isn't known). */
+export const NEW_CARD = sourceCard(
+	{
+		running: messages.message("cardMaking"),
+		done: messages.message("cardMade"),
+		failed: messages.message("cardMakeFailed"),
+		summary: (count) => messages.message("cardMakes", count),
 	},
 	true,
 );

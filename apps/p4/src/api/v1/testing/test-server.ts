@@ -44,7 +44,7 @@ import { type ConfigReader, openConfig } from "../../../config/config-reader.ts"
 import { configPlaces, NO_ADMIN } from "../../../config/places.ts";
 import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
-import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, WORKER } from "../../../install.ts";
+import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, version, WORKER } from "../../../install.ts";
 import { PluginFailures } from "../../../plugin-failures.ts";
 import { pluginPolicyOf } from "../../../plugin-policy.ts";
 import {
@@ -269,6 +269,7 @@ function serverStubs(
 		log: serverLog(dirs.state),
 		// The plugin tier opens no link.
 		closeLinks: () => {},
+		newPlugin: () => Promise.reject(new Error("testPlugin: the plugin tier makes no plugin repositories")),
 	};
 	// The server's core as a Pi loads it: the base's facet and the things layer's.
 	return [
@@ -545,7 +546,8 @@ async function startTestServer(
 						? { kind: "installed" }
 						: { kind: "recorded", bootstrap: SERVER_MODULE },
 				port: 0,
-				version: "test",
+				// The p4 this process runs: what a plugin's p4 peer range is judged against, and what `new` writes.
+				version: version(),
 				worker: WORKER,
 				workerIdleMs: idleMs,
 				memo: MEMO,

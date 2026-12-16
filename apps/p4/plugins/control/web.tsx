@@ -1,5 +1,5 @@
-// The control plugin's web facet: the cards of the agents' apply, restart, config, list, switch and plugin source tools
-// (`cards.tsx`), and its texts.
+// The control plugin's web facet: the cards of the agents' apply, restart, config, list, switch, plugin source and new
+// plugin tools (`cards.tsx`), and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { toolCard } from "@earendil-works/p4/v1/web/transcript";
@@ -9,6 +9,7 @@ import {
 	CONFIG_CARD,
 	INSTALL_CARD,
 	LIST_CARD,
+	NEW_CARD,
 	REMOVE_CARD,
 	RESTART_CARD,
 	RETRY_CARD,
@@ -23,6 +24,7 @@ import {
 	CONFIG_TOOL,
 	INSTALL_TOOL,
 	LIST_TOOL,
+	NEW_TOOL,
 	REMOVE_TOOL,
 	RESTART_TOOL,
 	RETRY_TOOL,
@@ -43,5 +45,6 @@ export default defineFacet((_host, self) => {
 	toolCard(self, REMOVE_TOOL, REMOVE_CARD);
 	toolCard(self, UPDATE_TOOL, UPDATE_CARD);
 	toolCard(self, RETRY_TOOL, RETRY_CARD);
+	toolCard(self, NEW_TOOL, NEW_CARD);
 	self.contribute(Translations, messages.translations);
 });

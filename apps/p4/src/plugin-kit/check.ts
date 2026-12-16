@@ -8,14 +8,13 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { Plugin } from "@earendil-works/chord/plugins";
-import { changelogSince } from "@earendil-works/p4/v1";
+import { changelogSince, dashedNameWarning } from "@earendil-works/p4/v1";
 import { KINDS } from "../app.ts";
 import { type PluginLocation, pluginLocation, readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, quoted, readManifest, reservedName } from "../plugin-manifest.ts";
 import { P4_PACKAGE, p4PeerRange, peerRangeFits } from "../plugin-sources/versions.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import { exposedFiles } from "./exports.ts";
-import { dashedNameWarning } from "./input.ts";
 
 /** One finding: how bad, where (relative to the repository, `/`-separated), what and the fix. */
 export type CheckFinding = { readonly level: "error" | "warning"; readonly path: string; readonly text: string };

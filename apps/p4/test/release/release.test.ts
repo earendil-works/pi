@@ -12,6 +12,8 @@
 // installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
 // installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on
 // a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; a
+// plugin made by the installed `p4 plugin new --p4 <release>`, installed from the release's tarballs, formatted,
+// checked and tested as an author does after a publish, a test of it importing another package's contract from npm; a
 // third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
 // declarations alone, an icon outside the set refused; and, where the runner may write /etc/pi as root, a start refused
 // by a device policy `pi.json` that doesn't parse, with its path and reason.
@@ -409,6 +411,80 @@ describe("the installed release", () => {
 		} finally {
 			await server.stop();
 		}
+	});
+
+	// Network: the repository's tools (TypeScript, Biome, jsdom, Testing Library) come from the registry, p4 and its
+	// workspace packages from the release's tarballs.
+	it("makes a plugin with the release's own `p4 plugin new --p4`, which installs, formats, checks and tests as after a publish", async (t) => {
+		const dir = join(root, "scaffolded");
+		await mkdir(dir);
+		const env = { ...envWithHome(await temporaryHome("p4-release-new-")), NODE_TEST_CONTEXT: undefined };
+		const release = join(P4_RELEASE!, "..");
+		const made = await run(
+			process.execPath,
+			[
+				...P4,
+				"plugin",
+				"new",
+				join(dir, "hello"),
+				"--name",
+				"acme.hello",
+				"--description",
+				"A starter.",
+				"--p4",
+				release,
+			],
+			{ env },
+		);
+		const plugin = join(dir, "hello");
+		assert.match(made.stdout, new RegExp(`^made ${await realpath(plugin)}$`, "m"));
+		// Another plugin's contract from npm, as source: the register hook strips it in a test.
+		const greeting = join(dir, "greeting");
+		await mkdir(greeting);
+		await writeFile(
+			join(greeting, "package.json"),
+			JSON.stringify({
+				name: "@someone/greeting",
+				version: "1.0.0",
+				type: "module",
+				exports: { "./contract": "./contract.ts" },
+			}),
+		);
+		await writeFile(join(greeting, "contract.ts"), 'export const greeting: string = "hello";\n');
+		const packed = await run("npm", ["pack", "--json", "--pack-destination", dir], { cwd: greeting, env });
+		const [{ filename }] = JSON.parse(packed.stdout) as [{ filename: string }];
+		const manifest = JSON.parse(await readFile(join(plugin, "package.json"), "utf8"));
+		manifest.devDependencies["@someone/greeting"] = `file:${join(dir, filename)}`;
+		await writeFile(join(plugin, "package.json"), `${JSON.stringify(manifest, null, "\t")}\n`);
+		await writeFile(
+			join(plugin, "test", "greeting.test.ts"),
+			'import assert from "node:assert/strict";\nimport { it } from "node:test";\nimport { greeting } from "@someone/greeting/contract";\n\nit("reads another package\'s contract", () => {\n\tassert.equal(greeting, "hello");\n});\n',
+		);
+		const npm = (...args: string[]) =>
+			run("npm", args, { cwd: plugin, env, timeout: 600_000 }).catch((error: { stdout: string; stderr: string }) =>
+				assert.fail(`npm ${args.join(" ")}:\n${error.stdout}\n${error.stderr}`),
+			);
+		await npm("install", "--ignore-scripts", "--no-audit", "--no-fund");
+		await npm("run", "format");
+		await npm("run", "check");
+		assert.match((await npm("test")).stdout, /ℹ pass 3\n/);
+		assert.match((await npm("run", "test:page")).stdout, /ℹ pass 2\n/);
+		// The type check read the plugin, its node_modules and TypeScript's library, never a checkout's files.
+		const listed = await run(
+			process.execPath,
+			[join(plugin, "node_modules", "typescript", "bin", "tsc"), "-p", plugin, "--listFiles"],
+			{
+				cwd: plugin,
+			},
+		);
+		const real = await realpath(plugin);
+		assert.deepEqual(
+			listed.stdout
+				.split("\n")
+				.filter((file) => file !== "" && !file.startsWith(`${real}/`) && !TS_LIBRARY.test(file)),
+			[],
+		);
+		t.diagnostic(`scaffolded, installed and tested in ${plugin}`);
 	});
 
 	it("type-checks a third-party web facet against the installed release alone: JSX, the page's packages, its icons", async () => {

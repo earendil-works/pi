@@ -728,6 +728,42 @@ export default defineFacet((host) => {
 		assert.deepEqual([stopped.code, /not running/.test(stopped.out)], [1, true], stopped.out);
 	});
 
+	it("makes a plugin with `p4 plugin new`: here with no Pi running, through the running Pi's control plugin installed; never in a plugin root", async (t) => {
+		const { p4, home } = await homeOf(t);
+		const code = join(home, "code");
+		await mkdir(code, { recursive: true });
+		const offline = await p4("plugin", "new", "~/code/first", "--name", "ana.first", "--description", "First.");
+		assert.deepEqual(offline, {
+			code: 0,
+			out: `made ${join(await realpath(code), "first")}\nstart the Pi, then: p4 plugin install ${join(await realpath(code), "first")}\n`,
+		});
+		assert.ok((await readdir(join(code, "first"))).includes("plugin.json"));
+		// The Pi's own root and the family's, made but empty, no Pi data yet: a folder in either is refused, written nowhere.
+		const { plugins } = piDirsIn(home);
+		for (const root of plugins) {
+			await mkdir(root, { recursive: true });
+			const refused = await p4("plugin", "new", join(root, "inside"), "--name", "ana.inside", "--description", "D.");
+			assert.equal(refused.code, 1, refused.out);
+			assert.match(refused.out, /is in the plugin root .*: new makes a plugin as a source in a folder of its own/);
+			assert.deepEqual(await readdir(root), []);
+		}
+		const started = await p4("--port", "0");
+		assert.equal(started.code, 0, started.out);
+		const made = await p4("plugin", "new", join(code, "second"), "--name", "ana.second", "--description", "Second.");
+		assert.equal(made.code, 0, made.out);
+		assert.match(made.out, new RegExp(`^made ${join(await realpath(code), "second")}\n`));
+		assert.match(made.out, /^installed /m);
+		const listed = JSON.parse((await p4("plugin", "list", "--json")).out) as { plugins: { name: string }[] };
+		assert.ok(
+			listed.plugins.some(({ name }) => name === "ana.second"),
+			"the made plugin is loaded",
+		);
+		const again = await p4("plugin", "new", join(code, "second"), "--name", "ana.third", "--description", "D.");
+		assert.deepEqual([again.code, /already exists/.test(again.out)], [1, true], again.out);
+		assert.equal((await p4("plugin", "new", join(code, "x"), "--name", "ana.x")).code, 2, "no --description");
+		assert.equal((await p4("status", "--name", "ana.x")).code, 2, "plugin new's flags only");
+	});
+
 	it("lists a Pi that runs with no config file at all", async (t) => {
 		const { p4, configDir } = await homeOf(t);
 		const started = await p4("--port", "0");

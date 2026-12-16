@@ -18,6 +18,7 @@ import {
 	type Facet,
 	type Host,
 	type HostError,
+	invalid,
 	keyedEntries,
 	type PluginFailure,
 	type RegistryTable,
@@ -113,7 +114,7 @@ import {
 	sourceDirs,
 	takeStaged,
 } from "./files.ts";
-import { CHECKOUT, PLUGIN_API, WEB_ENTRY } from "./install.ts";
+import { CHECKOUT, PLUGIN_API, ROOT, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
@@ -121,6 +122,8 @@ import { ObservedPlugins } from "./observed-plugins.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { type FileTurn, PluginChanges } from "./plugin-changes.ts";
 import { PluginFailures } from "./plugin-failures.ts";
+import { pluginRootsToAvoid } from "./plugin-kit/roots.ts";
+import { scaffoldPlugin } from "./plugin-kit/scaffold.ts";
 import type { PluginPolicy } from "./plugin-policy.ts";
 import { PluginsPolicyView } from "./plugin-policy-view.ts";
 import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
@@ -673,6 +676,14 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			failedStarts: options.failedStarts,
 			log: serverLog(dirs.state),
 			closeLinks: (signIn) => signInLinks.close(signIn),
+			newPlugin: async (request, ctx) => {
+				// One name rule: a name any plugin of this Pi has, a source's, a root's or a built-in's, is taken.
+				if (plugins.rows().byName(request.name) !== undefined)
+					throw invalid("args", `${request.name} is a plugin of this Pi already: pick another name`);
+				const avoid = await pluginRootsToAvoid(dirs, policy, ctx);
+				const p4 = { kind: "published", root: ROOT, version: options.version } as const;
+				return scaffoldPlugin(request, home, p4, avoid, ctx);
+			},
 		};
 		const core = [
 			{ name: "chord.http", facet: http.facet },
