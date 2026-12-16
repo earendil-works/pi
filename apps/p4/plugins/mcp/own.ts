@@ -5,18 +5,26 @@ import {
 	type Admission,
 	allow,
 	type Caller,
+	type Context,
 	constant,
 	deny,
 	invalid,
+	type NativeWatchable,
+	obj,
+	opt,
 	type P4Principal,
 	type PersonId,
 	type Problem,
 	type SessionId,
+	type Static,
+	str,
+	until,
 	type Watchable,
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { type McpServerKey, McpServerKind, type McpStatus, type McpTransportInput } from "./contract.ts";
+import type { ThingRuns } from "@earendil-works/p4/v1/server";
+import { type McpServerKey, McpServerKind, type McpStatus, McpTransport, type McpTransportInput } from "./contract.ts";
 import { McpFilesKind } from "./files-kind.ts";
 
 /** The problem `status` holds: none while connected, or while connecting the first time. */
@@ -31,6 +39,25 @@ export function statusProblem(status: McpStatus): Problem | null {
 export function firstConnect(status: McpStatus): boolean {
 	return status.kind === "connecting" && status.problem === null;
 }
+
+/**
+ * What a placed transport runs, as device policy judges it (target §4, "Policy"): its URL, or its program with its
+ * arguments and folder (none: the server's home).
+ */
+export function runsOfTransport(transport: McpTransport): ThingRuns {
+	return transport.kind === "http"
+		? { kind: "url", url: transport.url }
+		: { kind: "command", command: transport.command, args: transport.args, folder: transport.folder ?? null };
+}
+
+/**
+ * An MCP server make's input as prepared (device policy's `prepared`, target §4 "Policy"): its transport placed, and
+ * the sign-in source it reaches it with, if any. What a keeper of this Pi's mcp.json hands a make too.
+ */
+export const McpPrepared = obj({ transport: McpTransport, source: opt(str()) });
+
+/** An MCP server make's prepared input (see `McpPrepared`). */
+export type McpPrepared = Static<typeof McpPrepared>;
 
 /** Whether `a` and `b` reach a server the same way, field by field. */
 export function sameTransport(a: McpTransportInput, b: McpTransportInput): boolean {
@@ -100,4 +127,14 @@ export function ownWorker(
 	principal: P4Principal,
 ): Watchable<Admission<Record<string, never>>> {
 	return constant(principal.kind === "worker" && principal.session === session ? OWN_WORKER : NOT_OWN);
+}
+
+/** Resolves once `watchable` holds another value than now, or once `context` ends. */
+export async function changed(watchable: NativeWatchable<unknown>, context: Context): Promise<void> {
+	const now = watchable.value;
+	try {
+		await until(watchable, (value) => value !== now, context);
+	} catch {
+		// Ended: whoever waits goes on (its own end, or the next round).
+	}
 }

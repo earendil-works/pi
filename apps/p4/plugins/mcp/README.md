@@ -16,3 +16,13 @@ Model Context Protocol servers Pi connects to, their sign-ins and tools, and the
 - **The agents' `mcp.json`** (`~/.pi/p4/mcp.json` today, and a project's `.pi/mcp.json` behind its switch): read by a
   session's worker on each machine it works on. Its servers are programs or addresses for that session, not things
   (Settings, "mcp.json").
+
+## Device policy
+
+An administrator's `pi.json` may restrict what MCP servers reach (`allow`, `deny` under `kinds["pi.mcp.server"]`). A
+server's address or program is a fact of its thing, judged at every make and every change: a change is marked first
+(the server closed for everyone while it is made), written only if the policy at its commit lets it, then settled
+with what its document holds (`store.ts`). A server the policy holds back gives no answer, its connection runs no
+attempt and no sign-in is selected for it; once the policy relaxes it connects again. Servers signed in through a
+sign-in source follow it outside their connections (`sign-ins.ts`), also when the policy changes, so one kept at its
+old address moves once the new one is let in.

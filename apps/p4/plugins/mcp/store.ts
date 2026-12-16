@@ -6,10 +6,20 @@
 // `setTransport` is the one write of a live transport change, whoever asks (a person over the wire, a sign-in source,
 // the keeper of this Pi's `mcp.json`): it never makes a document (`make` does), writes nothing for the same transport,
 // and the keeper's write commits only while the file's state it decided from is the current one.
+//
+// Device policy judges what a server runs as a fact of its thing's row (target §4, "Policy"): a change is marked
+// first (the thing closed for everyone), written only while the policy at its commit lets the new transport be
+// written (`writeBlock`), then settled with what committed, whatever happened to the write. Every write of a server's
+// document runs on that server's line (`KeyedLine`), so the mark, the write and the settle of one change are never
+// interleaved with another's. A settle that fails leaves the thing closed and its id in `pendingSettles`, which a
+// routine recovers (`recover`: a healthy row left alone, else marked and settled from the document). A document's
+// `life` is fresh at each make, so a source request bound to the document it read never writes into one made again
+// under the same id.
 
 import {
 	arr,
 	bool,
+	type Context,
 	type Ctx,
 	type FacetHost,
 	FolderColumn,
@@ -22,14 +32,32 @@ import {
 	opt,
 	type P4Principal,
 	PluginName,
+	reportError,
 	type Static,
+	sleep,
 	str,
 	union,
+	uuidv7,
 } from "@earendil-works/p4/v1";
-import { configFile, staleConfig } from "@earendil-works/p4/v1/server";
-import { McpServerId, McpTransport } from "./contract.ts";
+import {
+	type Current,
+	configFile,
+	policyNow,
+	policyRefusal,
+	policySnapshot,
+	runBlock,
+	sameRuns,
+	staleConfig,
+	storeWork,
+	ThingBlocks,
+	ThingKinds,
+	Things,
+	writeBlock,
+} from "@earendil-works/p4/v1/server";
+import { McpServerId, McpServerKind, McpTransport } from "./contract.ts";
+import { KeyedLine } from "./keyed-line.ts";
 import { McpFile } from "./own.server.ts";
-import { sameTransport } from "./own.ts";
+import { runsOfTransport, sameTransport } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
 
 /**
@@ -62,7 +90,17 @@ const StoredTransport = union([
  * (`""`: none), its own sign-in's Secrets token (`""`: none) and the tokens replaced since (`retired`), still in Secrets
  * until removed.
  */
-const Stored = obj({ transport: StoredTransport, alias: str(), source: str(), token: str(), retired: arr(str()) });
+const Stored = obj({
+	transport: StoredTransport,
+	alias: str(),
+	source: str(),
+	token: str(),
+	retired: arr(str()),
+	life: str(),
+});
+
+/** The life of a document no make of this version wrote: an older version's, or none made yet. */
+export const LEGACY_LIFE = "legacy";
 
 /** An MCP server's stored data (see `Stored`). */
 export type StoredServer = Static<typeof Stored>;
@@ -78,29 +116,42 @@ const StoredV2 = obj({ transport: StoredTransport, token: str(), retired: arr(st
 /** Version 4's stored server: no alias. */
 const StoredV4 = obj({ transport: StoredTransport, source: str(), token: str(), retired: arr(str()) });
 
-/** A server stored by version `from` (1 to 4) as version 5 stores it: its alias its name's. */
+/** Version 5's stored server: no life. */
+const StoredV5 = obj({ transport: StoredTransport, alias: str(), source: str(), token: str(), retired: arr(str()) });
+
+/** A server stored by version `from` (1 to 5) as version 6 stores it: its alias its name's, its life the legacy one. */
 function migrateServer(old: object, from: number): StoredServer {
 	// Each older version's documents are that version's (the store checked them when they were written).
 	switch (from) {
 		case 1: {
 			const v1 = old as Static<typeof StoredV1>;
-			return { transport: v1.transport, alias: "", source: "", token: v1.secret ?? "", retired: v1.retired ?? [] };
+			return {
+				transport: v1.transport,
+				alias: "",
+				source: "",
+				token: v1.secret ?? "",
+				retired: v1.retired ?? [],
+				life: LEGACY_LIFE,
+			};
 		}
 		case 2:
-			return { ...(old as Static<typeof StoredV2>), alias: "", source: "" };
+			return { ...(old as Static<typeof StoredV2>), alias: "", source: "", life: LEGACY_LIFE };
+		case 5:
+			return { ...(old as Static<typeof StoredV5>), life: LEGACY_LIFE };
 		default:
 			// Version 3's documents are version 4's shape, their folder checked by a stricter schema when written.
-			return { ...(old as Static<typeof StoredV4>), alias: "" };
+			return { ...(old as Static<typeof StoredV4>), alias: "", life: LEGACY_LIFE };
 	}
 }
 
 /** Every MCP server's data, by its id; absent until made (`at` answers no transport). */
 const Servers = mcpPlugin.document("servers", {
 	schema: Stored,
-	version: 5,
+	// 6: `life`.
+	version: 6,
 	keyed: true,
 	persist: true,
-	initial: (): StoredServer => ({ transport: null, alias: "", source: "", token: "", retired: [] }),
+	initial: (): StoredServer => ({ transport: null, alias: "", source: "", token: "", retired: [], life: LEGACY_LIFE }),
 	migrate: migrateServer,
 	// Each write replaces the whole value: only the latest is kept, and a load replays nothing.
 	checkpointWhen: () => true,
@@ -110,8 +161,9 @@ const Servers = mcpPlugin.document("servers", {
 export const McpStore = mcpPlugin.local("store", {
 	// Tokens and ids; a server's `source`, set by `make`; `setToken` answers whether it selected the token; a folder or
 	// path in either system's spelling (`FolderPath`: a Windows one too); `setAlias`. 7: `setTransport`'s `writer` and
-	// its answer; it never makes a document.
-	version: 7,
+	// its answer; it never makes a document. 8: `setTransport`'s `life`, `recover`, `setToken` refused while device
+	// policy holds the server back; a document's `life`.
+	version: 8,
 	params: {},
 	members: {
 		/** MCP server `key`'s data: `get` answers `undefined` until it is made, `at` no transport. */
@@ -120,19 +172,28 @@ export const McpStore = mcpPlugin.local("store", {
 		make: method(obj({ server: McpServerId, transport: McpTransport, source: str() })),
 		/**
 		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in): `gone`
-		 * when it has no document (deleted, or never made: nothing is made), `unchanged` for the same transport (nothing
-		 * written), else `written`. A keeper's write commits only while its generation is the file's current one
-		 * (`staleConfig`).
+		 * when it has no document (deleted, or never made: nothing is made), no live thing (a make still under way), or
+		 * a document of another `life` than the one given (made again since it was read); `unchanged` for the same
+		 * transport while its thing's fact is that transport's (nothing written); else `written`. Marked, written and
+		 * settled on the server's line; refused (`forbidden`, the policy's reason) when device policy doesn't let the new
+		 * transport be written at the commit. A keeper's write commits only while its generation is the file's current
+		 * one (`staleConfig`).
 		 */
 		setTransport: method(
-			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter }),
+			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter, life: opt(str()) }),
 			SetTransportResult,
 		),
+		/**
+		 * Recovers MCP server `server`'s fact on its line: a thing whose fact is its document's transport is left alone,
+		 * else marked and settled from the document (closed while it has no transport). None for no live thing.
+		 */
+		recover: method(obj({ server: McpServerId })),
 		/** Writes MCP server `server`'s alias (`""`: its name). */
 		setAlias: method(obj({ server: McpServerId, alias: str() })),
 		/**
 		 * Selects MCP server `server`'s sign-in, its Secrets token `token`, replacing the last. Answers false without
-		 * selecting unless the server still has the address it signed in at.
+		 * selecting unless the server still has the address it signed in at, device policy lets it run there and its
+		 * thing's fact is that address, at the commit.
 		 */
 		setToken: method(obj({ server: McpServerId, token: str({ min: 1 }), url: str() }), bool()),
 		/** Drops MCP server `server`'s sign-in. Safe to repeat. */
@@ -152,10 +213,74 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const servers = self.document(Servers);
 		// This Pi's mcp.json: its keeper's writes are fenced by the generation they were decided from.
 		const file = configFile(self, McpFile);
-		const write = async (server: McpServerId, change: (draft: StoredServer) => void, ctx: Ctx<P4Principal>) => {
-			await servers.change(server, change, ctx);
-			return null;
+		const policy = policySnapshot(self);
+		const kinds = self.registry(ThingKinds);
+		const things = self.get(Things, {});
+		const line = new KeyedLine<McpServerId>();
+		// The object's live context: what a change's mark and settle run on (`storeWork`), and recovery.
+		let live: Context | undefined;
+		self.onLive((ctx) => {
+			live = ctx;
+		});
+		/** The servers whose settle failed: closed until a recovery settles them (the routine below). */
+		const pendingSettles = self.writable<ReadonlySet<McpServerId>>(NO_SERVERS);
+		const pend = (server: McpServerId) => pendingSettles.set(new Set([...pendingSettles.value, server]));
+		const write = async (server: McpServerId, change: (draft: StoredServer) => void, ctx: Ctx<P4Principal>) =>
+			line.run(server, ctx, async () => {
+				await servers.change(server, change, ctx);
+				return null;
+			});
+		/** Settles `server`'s mark `token` with its committed document; a failure (or no transport) leaves it pending. */
+		const settle = async (server: McpServerId, token: string, work: Context) => {
+			try {
+				const transport = (await servers.get(server, work))?.transport ?? null;
+				const current: Current =
+					transport === null ? NO_TRANSPORT : { kind: "known", runs: runsOfTransport(transport) };
+				await things.settleRuns({ thing: server, token, current }, work);
+				if (current.kind === "unknown") pend(server);
+			} catch (error) {
+				reportError(`mcp: what ${server} runs isn't settled yet`, error, work);
+				pend(server);
+			}
 		};
+		/** `server`'s fact recovered, on its line already: answers whether it is settled now (or has no live thing). */
+		const recoverOn = async (server: McpServerId, work: Context): Promise<boolean> => {
+			const row = await things.judgedRow({ thing: server }, work);
+			if (row === null) return true;
+			const transport = (await servers.get(server, work))?.transport ?? null;
+			// A row's committed value is there only while its fact is set: then the document's is a healthy row's.
+			if (transport !== null && row.runs !== undefined && sameRuns(row.runs, runsOfTransport(transport)))
+				return true;
+			// Marked (replacing a leftover mark), settled from the document: closed while it has no transport.
+			const { token } = await things.markRuns({ thing: server }, work);
+			const current: Current =
+				transport === null ? NO_TRANSPORT : { kind: "known", runs: runsOfTransport(transport) };
+			await things.settleRuns({ thing: server, token, current }, work);
+			return current.kind === "known";
+		};
+		// The settles that failed, recovered on their lines, again after a pause while any fails; an id leaves the set
+		// once settled or gone.
+		self.on(pendingSettles, async ({ value }, ctx) => {
+			if (value.size === 0 || live === undefined) return;
+			const left = new Set<McpServerId>();
+			for (const server of value) {
+				try {
+					const settled = await line.run(server, ctx, () => recoverOn(server, storeWork(ctx, live!)));
+					if (!settled) left.add(server);
+				} catch (error) {
+					reportError(`mcp: what ${server} runs couldn't be recovered`, error, ctx);
+					left.add(server);
+				}
+			}
+			// Ids pended meanwhile stay too.
+			const now = new Set([...pendingSettles.value].filter((server) => left.has(server) || !value.has(server)));
+			if (now.size === 0) {
+				pendingSettles.set(NO_SERVERS);
+				return;
+			}
+			await sleep(RECOVERY_PAUSE_MS, ctx);
+			pendingSettles.set(now);
+		});
 		return {
 			servers,
 			make: ({ server, transport, source }, ctx) =>
@@ -164,24 +289,56 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					(draft) => {
 						draft.transport = transport;
 						draft.source = source;
+						draft.life = uuidv7();
 					},
 					ctx,
 				),
-			setTransport: ({ server, transport, writer }, ctx) =>
-				self.tx(async (tx): Promise<SetTransportResult> => {
-					const draft = await tx.draft(servers, server);
+			setTransport: ({ server, transport, writer, life }, ctx) =>
+				line.run(server, ctx, async (): Promise<SetTransportResult> => {
+					// The call's chain with the store's lifetime: what committed is settled though the caller goes.
+					const work = storeWork(ctx, live!);
+					const stored = await servers.get(server, work);
 					// Gone (deleted, or never made): a live write never makes a document (`make` does).
-					if (draft.transport === null) return "gone";
-					// The same transport: no check, nothing written.
-					if (sameTransport(draft.transport, transport)) return "unchanged";
-					tx.check(() => {
-						if (writer.kind === "keeper" && !file.current(writer.generation)) throw staleConfig(writer.file);
-					});
-					// A sign-in is its address's: another address, or a program, has none.
-					if (draft.token !== "" && !sameAddress(draft.transport, transport)) retire(draft);
-					draft.transport = transport;
+					if (stored === undefined || stored.transport === null) return "gone";
+					// Bound to the document a source request read: one made again since is another server's.
+					if (life !== undefined && stored.life !== life) return "gone";
+					const row = await things.judgedRow({ thing: server }, work);
+					// No live thing (its make still under way): nothing to change yet.
+					if (row === null) return "gone";
+					const runs = runsOfTransport(transport);
+					// The same transport, and the thing's fact says so (a committed value is there only while its fact is
+					// set): nothing written. A fact not set is recovered below, the same transport written again.
+					if (sameTransport(stored.transport, transport) && row.runs !== undefined && sameRuns(row.runs, runs))
+						return "unchanged";
+					// Replaces a mark a crash or an abort left: the thing stays closed until this change's settle.
+					const { token } = await things.markRuns({ thing: server }, work);
+					try {
+						await self.tx(async (tx) => {
+							const draft = await tx.draft(servers, server);
+							// A sign-in is its address's: another address, or a program, has none.
+							const dropsToken = draft.token !== "" && !sameAddress(draft.transport, transport);
+							tx.check(() => {
+								if (writer.kind === "keeper" && !file.current(writer.generation))
+									throw staleConfig(writer.file);
+								const facts = kinds.value.get(McpServerKind.name)?.value.policy;
+								// Its plugin reloading: no registration to judge by, so nothing is written.
+								if (facts === undefined) throw policyRefusal(McpServerKind.name, { reason: "unregistered" });
+								const block = writeBlock(policyNow(policy), facts, row, runs, writer);
+								if (block !== undefined) throw policyRefusal(McpServerKind.name, block);
+							});
+							if (dropsToken) retire(draft);
+							draft.transport = transport;
+						}, ctx);
+					} finally {
+						await settle(server, token, work);
+					}
 					return "written";
-				}, ctx),
+				}),
+			recover: ({ server }, ctx) =>
+				line.run(server, ctx, async () => {
+					if (!(await recoverOn(server, storeWork(ctx, live!)))) pend(server);
+					return null;
+				}),
 			setAlias: ({ server, alias }, ctx) =>
 				write(
 					server,
@@ -191,16 +348,21 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 				),
 			setToken: ({ server, token, url }, ctx) =>
-				servers.change(
-					server,
-					(draft) => {
+				line.run(server, ctx, async () => {
+					// The server's judgement, held for this call: a policy narrowed since the sign-in started refuses it.
+					const blocks = await ctx.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
+					return self.tx(async (tx) => {
+						const draft = await tx.draft(servers, server);
 						if (draft.transport?.kind !== "http" || draft.transport.url !== url) return false;
+						tx.check(() => {
+							const block = runBlock(blocks.judged.value, { kind: "url", url });
+							if (block !== undefined) throw policyRefusal(McpServerKind.name, block);
+						});
 						if (draft.token !== "") retire(draft);
 						draft.token = token;
 						return true;
-					},
-					ctx,
-				),
+					}, ctx);
+				}),
 			dropToken: ({ server }, ctx) =>
 				write(
 					server,
@@ -223,14 +385,24 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				for await (const key of servers.keys(ctx)) ids.push(key as McpServerId);
 				return ids;
 			},
-			clear: async ({ server }, ctx) => {
-				// Its secrets go with the thing (Secrets retires a deleted thing's own).
-				await servers.retire(server, ctx);
-				return null;
-			},
+			clear: ({ server }, ctx) =>
+				line.run(server, ctx, async () => {
+					// Its secrets go with the thing (Secrets retires a deleted thing's own).
+					await servers.retire(server, ctx);
+					return null;
+				}),
 		};
 	});
 }
+
+/** No servers. */
+const NO_SERVERS: ReadonlySet<McpServerId> = new Set();
+
+/** How long recovery waits before trying the servers whose settle failed again. */
+const RECOVERY_PAUSE_MS = 5000;
+
+/** What a server with no transport runs: not known, so its thing stays closed. */
+const NO_TRANSPORT: Current = { kind: "unknown", why: "no transport" };
 
 /** Moves `draft`'s token to its retired ones: no sign-in any more. */
 function retire(draft: StoredServer): void {

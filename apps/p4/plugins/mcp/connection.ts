@@ -13,6 +13,12 @@
 //
 // An attempt that ends closes its client and waits for a connect still under way, so a program never outlives its
 // attempt. Status and tools live in memory: a restart lists them again.
+//
+// Device policy gates every attempt (target §4, "Policy"): the connection holds the server's judgement
+// (`ThingBlocks`) and lets an attempt run only while nothing blocks the server and its committed value is what the
+// attempt captured (an attempt captured before a change of the address never reaches the new one). It is judged before
+// opening, after each wait and before `connect`; a change of the judgement judges the running attempt again and ends a
+// denied one (its client closed, calls refused).
 import {
 	arr,
 	awaitWithContext,
@@ -23,7 +29,6 @@ import {
 	invalid,
 	map,
 	method,
-	type NativeWatchable,
 	nul,
 	obj,
 	opt,
@@ -32,14 +37,15 @@ import {
 	type Static,
 	str,
 	unknown,
-	until,
 	untilAborted,
 	type Writable,
 	withCancel,
 } from "@earendil-works/p4/v1";
 import {
+	blockMessage,
 	type McpTransport as ClientTransport,
 	createMcpAuthProvider,
+	type Judged,
 	McpAuthRequiredError,
 	McpClient,
 	McpConnectionClosedError,
@@ -51,21 +57,24 @@ import {
 	McpTimeoutError,
 	type OAuthChallenge,
 	parseWwwAuthenticate,
+	policyRefusal,
+	runBlock,
 	ServerRuntime,
 	STATELESS_PROTOCOL_VERSION,
 	StdioTransport,
 	StreamableHttpTransport,
+	ThingBlocks,
+	type ThingRuns,
 } from "@earendil-works/p4/v1/server";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
-import { McpServerId, McpStatus, McpTool, McpToolCall } from "./contract.ts";
+import { McpServerId, McpServerKind, McpStatus, McpTool, McpToolCall } from "./contract.ts";
 import { PI_CLIENT, SecretOAuthStore } from "./credential.ts";
 import { FIRST_PAUSE_MS, followTools, type ListedTool, type Listing, owned, pauseAfter } from "./mcp-session.ts";
 import { messages } from "./messages.ts";
-import { sameTransport, statusProblem } from "./own.ts";
+import { changed, runsOfTransport, sameTransport, statusProblem } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { closedProblem, type McpErrors, problemOf } from "./problems.ts";
-import { McpSignIns } from "./sign-ins.ts";
 import { McpStore, type StoredServer } from "./store.ts";
 
 /** A server's challenge: where its resource metadata is, the scope it asks for, and its error (each: none). */
@@ -105,13 +114,23 @@ export function serveConnection(host: FacetHost<P4Principal>): void {
 		const instructions = self.writable("");
 		const secrets = self.get(Secrets, {});
 		const sources = self.registry(McpSignInSources);
-		const signIns = self.get(McpSignIns, {});
-		const follow = (context: Context) => signIns.followSource({ server }, context);
-		const parts = { server, secrets, sources, follow, status, tools, instructions, home: () => runtime.value.home };
+		const blocks = self.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
+		const parts = {
+			server,
+			secrets,
+			sources,
+			status,
+			tools,
+			instructions,
+			home: () => runtime.value.home,
+			judged: blocks.judged,
+		};
 		const attempts = new Attempts(parts);
 		self.on(store.servers.at(server), ({ value }) => attempts.follow(value));
 		// A source contributed or taken away (its plugin applied): a server using it starts over.
 		self.on(sources, () => attempts.sourcesChanged());
+		// The policy's judgement changed: the running attempt judged again.
+		self.on(blocks.judged, () => attempts.judgedChanged());
 		self.onLive((ctx) => attempts.run(ctx));
 		return {
 			// A native writable becomes state through a derive (state carries Chord's ops).
@@ -192,10 +211,8 @@ type Parts = {
 	readonly home: () => string;
 	/** The sign-in sources, by name: a server's source gives its requests their token. */
 	readonly sources: { readonly value: ReadonlyMap<string, McpSignInSource> };
-	/**
-	 * Moves a server using a sign-in source to the source's address now (its maker's sign-in moved: another gateway).
-	 */
-	readonly follow: (context: Context) => Promise<unknown>;
+	/** The server's judgement by the policy now (`ThingBlocks`). */
+	readonly judged: { readonly value: Judged };
 };
 
 /** A connection calls may use: its client, and the check a failed call asks for. */
@@ -226,6 +243,10 @@ class Attempts {
 	#live: Live | undefined = undefined;
 	/** The server's last challenge at the transport followed (a 401's). */
 	#challenge: OAuthChallenge = {};
+	/** What the attempt under way runs, as it captured it (none between attempts). */
+	#captured: ThingRuns | undefined = undefined;
+	/** Whether the attempt under way waits because the policy holds the server back. */
+	#heldBack = false;
 
 	constructor(parts: Parts) {
 		this.#parts = parts;
@@ -267,6 +288,22 @@ class Attempts {
 		if (this.#source !== "") this.restart();
 	}
 
+	/**
+	 * After the policy's judgement changed: an attempt it denies now ends, and one held back waiting for it starts over.
+	 * Any other attempt goes on (one moving the server with its source changes its own judgement on the way).
+	 */
+	judgedChanged(): void {
+		const captured = this.#captured;
+		if (captured !== undefined ? runBlock(this.#parts.judged.value, captured) !== undefined : this.#heldBack)
+			this.restart();
+	}
+
+	/** Throws (`forbidden`) unless the policy lets the attempt that captured `captured` run now. */
+	#admit(captured: ThingRuns): void {
+		const block = runBlock(this.#parts.judged.value, captured);
+		if (block !== undefined) throw policyRefusal(McpServerKind.name, block);
+	}
+
 	/** Ends the attempt under way (no call goes to it any more): the loop starts the next at once. */
 	restart(): void {
 		this.#live = undefined;
@@ -290,6 +327,8 @@ class Attempts {
 	/** Calls `tool` with `args` while connected, for `ctx`'s caller; a failure outside JSON-RPC checks the server. */
 	async call(tool: string, args: Record<string, unknown>, ctx: Ctx<P4Principal>): Promise<unknown> {
 		const live = this.#live;
+		const captured = this.#captured;
+		if (captured !== undefined) this.#admit(captured);
 		if (live === undefined) {
 			throw invalid("args", `mcp: server ${this.#parts.server} is not connected`, {
 				message: messages.message("notConnected"),
@@ -317,6 +356,20 @@ class Attempts {
 			return FIRST_PAUSE_MS;
 		}
 		if (await this.#moved(transport, context)) return FIRST_PAUSE_MS;
+		const captured = runsOfTransport(transport);
+		const denied = runBlock(this.#parts.judged.value, captured);
+		if (denied !== undefined) {
+			// Nothing runs while the policy denies it: the judgement's next change ends this wait.
+			this.#parts.status.set({ kind: "failed", problem: { message: blockMessage(denied), details: denied.reason } });
+			this.#heldBack = true;
+			try {
+				await untilAborted(context);
+			} finally {
+				this.#heldBack = false;
+			}
+			return FIRST_PAUSE_MS;
+		}
+		this.#captured = captured;
 		// The source's sign-in changing (out, in, another one) ends the attempt whenever it comes: the next asks it
 		// again.
 		const source = this.#sourceEntry();
@@ -335,8 +388,10 @@ class Attempts {
 		try {
 			opened = this.#open(transport, context);
 			client = new McpClient(CLIENT);
+			this.#admit(captured);
 			connecting = owned(client.connect(opened.transport));
 			await awaitWithContext(connecting, context);
+			this.#admit(captured);
 			const since = performance.now();
 			const live = client;
 			try {
@@ -349,6 +404,7 @@ class Attempts {
 			outcome = { kind: "failed", error };
 		} finally {
 			this.#live = undefined;
+			this.#captured = undefined;
 			// A connect the attempt's end left behind goes on: closed here and waited for, so its program is gone first.
 			await client?.close();
 			await connecting.catch(() => undefined);
@@ -381,8 +437,10 @@ class Attempts {
 		return pauseAfter(lasted, pause, context);
 	}
 
-	/** Takes a listing of `client`, connected: its tools and instructions, and calls may go to it. */
+	/** Takes a listing of `client`, connected: its tools and instructions, and calls may go to it (while admitted). */
 	#listed(client: McpClient, { tools, instructions, check }: Listing): void {
+		const captured = this.#captured;
+		if (captured === undefined || runBlock(this.#parts.judged.value, captured) !== undefined) return;
 		this.#parts.tools.set(tools);
 		this.#parts.instructions.set(instructions);
 		this.#live = { client, check };
@@ -391,13 +449,12 @@ class Attempts {
 
 	/**
 	 * Whether the sign-in source followed signs in at another address than `transport`'s now (a sign-in at another
-	 * gateway): then the server moves there, and this waits until the store's change ends the attempt (its token is
-	 * never sent to the old address).
+	 * gateway): then the server moves there (`McpSignIns` follows its source), and this waits until the store's change
+	 * ends the attempt (its token is never sent to the old address).
 	 */
 	async #moved(transport: NonNullable<Stored>, context: Context): Promise<boolean> {
 		const url = this.#sourceEntry()?.url();
 		if (transport.kind !== "http" || url === undefined || url === transport.url) return false;
-		await this.#parts.follow(context);
 		await untilAborted(context);
 		return true;
 	}
@@ -475,14 +532,4 @@ function asksSignIn(error: unknown): boolean {
 /** `error`'s own words. */
 function wordsOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
-}
-
-/** Resolves once `watchable` holds another value than now, or once `context` ends. */
-async function changed(watchable: NativeWatchable<unknown>, context: Context): Promise<void> {
-	const now = watchable.value;
-	try {
-		await until(watchable, (value) => value !== now, context);
-	} catch {
-		// Ended: the attempt's end starts the next (or the object's end).
-	}
 }

@@ -5,7 +5,8 @@
 // stays the thing's. `signIn` adopts only the caller's finished sign-in that `startSignIn` started for this server. A
 // server kept from this Pi's or its administrator's mcp.json (`pi-file.ts`) takes no transport over the wire
 // (`keptField`): its file says it; its sign-in, alias and reconnect work as for any server. The connection is shared
-// by every holder and ends with its last holder.
+// by every holder and ends with its last holder. Device policy may restrict what its servers reach: a make's input is
+// prepared (its transport placed) once, judged, and handed to `making`.
 
 import { type Ctx, type FacetHost, forbidden, invalid, type P4Principal } from "@earendil-works/p4/v1";
 import { callerOf, Things, thingServer } from "@earendil-works/p4/v1/server";
@@ -15,13 +16,30 @@ import { McpSignInSources } from "./contract.server.ts";
 import { McpServerKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { placedTransport } from "./own.server.ts";
-import { MCP_FLOW, personOf } from "./own.ts";
+import { MCP_FLOW, McpPrepared, personOf, runsOfTransport } from "./own.ts";
 import { McpSignIns } from "./sign-ins.ts";
 import { McpStore } from "./store.ts";
 
 /** Serves the MCP server kind on `host`. */
 export function serveMcpServer(host: FacetHost<P4Principal>): void {
 	thingServer(host, McpServerKind, {
+		// Device policy may restrict what its servers reach (`allow`, `deny`): a server's prepared input is its transport
+		// placed, which runs its URL or its program; the store recovers a thing's fact from its document.
+		policy: {
+			restrict: {
+				runs: {
+					prepared: McpPrepared,
+					prepare: async ({ transport, source }, { workspace, by }, ctx) => ({
+						transport: await placedTransport(transport, workspace, callerOf(by), ctx),
+						...(source === undefined ? {} : { source }),
+					}),
+					runsOf: ({ transport }) => runsOfTransport(transport),
+					recover: async (thing, ctx) => {
+						await (await ctx.get(McpStore, {})).recover({ server: thing }, ctx);
+					},
+				},
+			},
+		},
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(McpStore, {});
 			const signIns = self.get(McpSignIns, {});
@@ -96,9 +114,11 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				call: (args, ctx) => connection.call(args, ctx),
 			};
 		},
-		making: async ({ thing, workspace, input, by }, ctx) => {
+		// Its input placed once before (`prepare`, or the keeper of this Pi's mcp.json), and judged by device policy.
+		making: async ({ thing, prepared, by }, ctx) => {
 			const signIns = await ctx.get(McpSignIns, {});
-			const { transport, source } = input;
+			// The kind says what its things run: every make of it is prepared.
+			const { transport, source } = prepared!;
 			if (source !== undefined) {
 				// Only the source's plugin makes one (its server code: `by` names it), at the source's address.
 				if (by.kind !== "plugin") {
@@ -106,13 +126,11 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 						message: messages.message("sourceFixed"),
 					});
 				}
-				const placed = await placedTransport(transport, workspace, callerOf(by), ctx);
-				await signIns.makeWithSource({ server: thing, transport: placed, source, by: by.plugin }, ctx);
+				await signIns.makeWithSource({ server: thing, transport, source, by: by.plugin }, ctx);
 				return;
 			}
 			// A new server's document, its transport in it: from Settings, or from this Pi's mcp.json.
-			const placed = await placedTransport(transport, workspace, callerOf(by), ctx);
-			await signIns.make({ server: thing, transport: placed }, ctx);
+			await signIns.make({ server: thing, transport }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(McpSignIns, {})).deleted({ server: thing }, ctx);

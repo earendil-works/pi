@@ -78,6 +78,10 @@ beforeEach(async () => {
 						config: standInConfig(),
 						dataDir: dir,
 						home: dir,
+						// Read when used: the machine keeper holds a machine's judgement through this host's root.
+						get host() {
+							return k.host;
+						},
 					}) as unknown as ServerRuntime,
 			});
 		}),

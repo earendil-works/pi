@@ -32,7 +32,11 @@ export const CONFIG_RUNTIME: PluginFacet<P4Principal> = {
 		serveConfigFiles(host);
 		host.serve(ServerRuntime, {
 			compose: () =>
-				({ machine: { user: "ann", hostname: "test" }, config: standInConfig() }) as unknown as ServerRuntime,
+				({
+					machine: { user: "ann", hostname: "test" },
+					home: "/",
+					config: standInConfig(),
+				}) as unknown as ServerRuntime,
 		});
 	}),
 };

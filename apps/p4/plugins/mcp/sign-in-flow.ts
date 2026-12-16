@@ -25,7 +25,9 @@ import {
 	McpSignInCancelledError,
 	type OAuthChallenge,
 	OAuthError,
+	runBlock,
 	startMcpSignIn,
+	ThingBlocks,
 	Things,
 	waitForLoopbackSignIn,
 } from "@earendil-works/p4/v1/server";
@@ -37,7 +39,7 @@ import {
 } from "@earendil-works/p4/v1/server/auth";
 import { type MachineKeep, machineFetch } from "@earendil-works/p4/v1/server/environments";
 import { type Challenge, McpConnection } from "./connection.ts";
-import type { McpServerId } from "./contract.ts";
+import { type McpServerId, McpServerKind } from "./contract.ts";
 import { type FileCredential, type FileTarget, type McpCredential, PI_CLIENT, targetKey } from "./credential.ts";
 import { type KeptChallenge, McpFileCredentials } from "./file-credentials.ts";
 import type { McpFilesId } from "./files-kind.ts";
@@ -63,14 +65,34 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 			if (thing === null) throw new Refusal("Sign in from the MCP server's settings.");
 			const server = thing as McpServerId;
 			const url = await addressOf(server, ctx);
-			const challenge = await (await ctx.get(McpConnection, { server })).challenge(ctx);
-			const https = httpsReturn(method, browserOrigin, returns);
-			const state = await signIn(url, challengeOf(challenge), interaction, https, fetch).catch((error: unknown) => {
-				throw failureOf(error, https !== undefined);
+			// Signed in only where device policy lets the server run, and only while it does: the address its thing's
+			// fact committed, held from here through completion (its change, or a block, ends the sign-in).
+			const blocks = await ctx.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
+			const admitted = () => runBlock(blocks.judged.value, { kind: "url", url }) === undefined;
+			if (!admitted()) throw new Refusal("Device policy doesn't let this server be reached now.");
+			const gate = new AbortController();
+			const watch = await blocks.judged.watch(ctx);
+			watch.start(async () => {
+				if (!admitted()) gate.abort();
 			});
-			const credential: McpCredential = { url, state };
-			// pi-mcp's state is JSON (its stores write it as files).
-			return credential as unknown as JsonValue;
+			try {
+				const challenge = await (await ctx.get(McpConnection, { server })).challenge(ctx);
+				const https = httpsReturn(method, browserOrigin, returns);
+				const gated: CredentialInteraction = {
+					signal: AbortSignal.any([interaction.signal, gate.signal]),
+					notify: (notice) => interaction.notify(notice),
+					prompt: (question) => interaction.prompt(question),
+				};
+				const state = await signIn(url, challengeOf(challenge), gated, https, fetch).catch((error: unknown) => {
+					if (gate.signal.aborted) throw new Refusal("Device policy stopped this server's sign-in.");
+					throw failureOf(error, https !== undefined);
+				});
+				const credential: McpCredential = { url, state };
+				// pi-mcp's state is JSON (its stores write it as files).
+				return credential as unknown as JsonValue;
+			} finally {
+				await watch.stop();
+			}
 		},
 	};
 }
