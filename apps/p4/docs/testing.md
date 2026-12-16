@@ -44,7 +44,9 @@ file except for slow cases and grouped stand-ins. What it does:
   file skips them (`--test-skip-pattern`). Both jobs run the file's hooks; the timings record their sum. With
   `--name` or `--serial` there's no separate slow job (`--record` refuses `--name`).
 - **Heavy files** (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of p4 or apply with
-  builds) run at most a few at once.
+  builds) run at most a few at once. `test/command.test.ts` also limits the command cases in each job to half the
+  available CPUs (at least two cases): each starts its own processes, and too many simultaneous server builds run past
+  the command's start limit.
 - **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
   are asked for; without, they run with the rest and their browser cases skip.
 - **Only what a change needs** (`--changed`, the landing gates; `scripts/test-changes.ts`): every non-browser file and

@@ -6,7 +6,7 @@
 // after its own answer), a server or supervisor that does not answer, a stop during a start, the stop's answer on the
 // socket, a held take guard (the supervisor's named in the log), a store that fails, two starts at once and the
 // supervisor's waits (a stop after a crash, none after a restart the server asked for), and `p4 list` as text and as
-// the JSON programs read. The cases run at once: each has its own home, so nothing but the machine is shared.
+// the JSON programs read. The cases run in parallel: each has its own home, so nothing but the machine is shared.
 // Slow cases wait out the supervisor's 1 s (then 2 s) after a crash or failed start, the sockets' 10 s take guard or
 // 5 s unanswered ask, a stop's 1 s --wait, or SQLite's 5 s busy wait.
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
@@ -16,6 +16,7 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { access, chmod, cp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
+import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
@@ -127,6 +128,14 @@ async function homeOf(t: TestContext) {
 		await cp(PROBE, join(configDir, "plugins", "probe"), { recursive: true });
 	};
 	return { home, p4, pids, withProbe, env, dataDir, configDir, log };
+}
+
+/** A kill frees the sockets before the system necessarily reaps both processes. */
+async function reaped(server: number, supervisor: number): Promise<void> {
+	await eventually(
+		async () => alive(server) || alive(supervisor),
+		(lives) => !lives,
+	);
 }
 
 /** The pid of the server running on the data directory `dir`, if one does. */
@@ -373,8 +382,12 @@ function standIn(home: string, starts: readonly string[]): string[] {
 	];
 }
 
-describe("the p4 command", { concurrency: true }, () => {
-	describe("the supervisor", { concurrency: true }, supervisorCases);
+// Each start builds plugins in a real server. Starting them all at once on a four-CPU runner ran past the command's
+// 30 s start limit. Allow two CPUs per case, at least two cases to overlap waits, in each job (slow and ordinary).
+const concurrency = Math.max(2, Math.floor(availableParallelism() / 2));
+
+describe("the p4 command", { concurrency }, () => {
+	describe("the supervisor", { concurrency }, supervisorCases);
 
 	it("starts a Pi in the background once, says its port and a fresh owner link (the sign-in plugin's), says it runs, and stops it", async (t) => {
 		const { p4 } = await homeOf(t);
@@ -823,10 +836,7 @@ export default defineFacet((host) => {
 		const { pid, supervisor } = await pids();
 		process.kill(supervisor!, "SIGKILL");
 		process.kill(pid, "SIGKILL");
-		await eventually(
-			async () => alive(pid) || alive(supervisor!),
-			(lives) => !lives,
-		);
+		await reaped(pid, supervisor!);
 		await access(join(dataDir, "server.sock"));
 		assert.match((await p4("status")).out, /not running/);
 		const again = await p4("--port", "0");
@@ -841,7 +851,7 @@ export default defineFacet((host) => {
 		process.kill(pid, "SIGSTOP");
 		const stopped = await p4("stop", "--wait", "1");
 		assert.equal(stopped.out.trim(), "killed", stopped.out);
-		assert.ok(!alive(pid) && !alive(supervisor!));
+		await reaped(pid, supervisor!);
 	});
 
 	// Opus, review round 2 (B1, M16): nothing failed when the server's socket answered a stop without stopping.
