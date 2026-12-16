@@ -1,7 +1,8 @@
 // Sending the board to the agent, as a document's comments go to it: the bar's Send opens a note under it, and Send
 // there delivers what the view shows (its region) with the note to the main agent of the session the board lives in
-// (`send`); a refusal (no session, no right to prompt its agent) says why under the note. In the transcript the person's
-// message draws the board's chip and the note (`CanvasSendBody`), the transcript drawing the bubble and whose it is.
+// (`send`); a refusal (no session, no right to prompt its agent) says why under the note. In the transcript the
+// person's message draws the board's chip and the note (`CanvasSendBody`), the transcript drawing the bubble and whose
+// it is.
 
 import { Button, IconButton, TextArea } from "@earendil-works/elanor-react";
 import { uuidv7 } from "@earendil-works/p4/v1";
@@ -45,12 +46,13 @@ export function SendToAgent({ read, region }: { readonly read: Read; readonly re
 			)
 			.then((result) => {
 				if (result.kind !== "done") return;
-				setNote("");
+				// The note sent; one written meanwhile (a slow answer) stays.
+				setNote((now) => (now.trim() === text ? "" : now));
 				popup.onOpenChange(false);
 			});
 	};
 	return (
-		<Popover.Root {...popup}>
+		<Popover.Root popup={popup}>
 			<Popover.Trigger
 				render={
 					<IconButton

@@ -6110,8 +6110,9 @@ text's words, by item, in one transaction); version 1's holders are accepted fro
 - **What moves** (`motion`, about 30 a second, one person each): `point` (a cursor) and `sketch` (a stroke's points
   added since the last, a shape as it stands, its end or cancel, items being moved, resized or rotated), each stamped
   by the server with who sent it, through one `BoardMotion { workspace, board }` local whose events every holder's
-  object hands out, at most 60 a second from one caller (the rest of that second dropped: a flood can't reach every
-  holder). Every presence change rebuilds the rows for every holder, so fast motion never goes through it.
+  object hands out, at most 60 a second from one caller, counted on that relay so holding the board anew starts no
+  fresh budget (the rest of that second dropped: a flood can't reach every holder; an end or a cancel always goes, so
+  no draft stays on the others' boards). Every presence change rebuilds the rows for every holder, so fast motion never goes through it.
 - **`send({ selection, note?, requestId })`**: a person's selection (items, or a region) and a note go to the main
   agent of the session the board lives in, as a widget's send and a document's comments do: refused, each with words
   for people, for anyone but a person, a board living in no session (or seen there from above), a person without Send

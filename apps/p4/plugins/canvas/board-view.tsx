@@ -33,8 +33,10 @@ import {
 	type BoardKind,
 	ITEMS_PER_CALL,
 	type Item,
+	type ItemId,
 	type ItemStyle,
 	type NewItem,
+	REACH,
 	type Rect,
 	type Viewer,
 } from "./contract.ts";
@@ -47,7 +49,7 @@ import { messages } from "./messages.ts";
 import { SendToAgent } from "./send.tsx";
 import { type Editing, TextEditor, type Written } from "./text-editor.tsx";
 import { Bar } from "./toolbar.tsx";
-import { BoardUndo, NO_STACKS, redo, type UndoEntry, type Undoer, undo, withDone } from "./undo.ts";
+import { asApplied, BoardUndo, NO_STACKS, redo, type UndoEntry, type Undoer, undo, withDone } from "./undo.ts";
 
 /** What the view reads: the board's items and who has it open, in the hold's first answer. */
 export const BOARD_READ = ["items", "here"] as const;
@@ -115,7 +117,9 @@ function Board(props: {
 	});
 	const [style, setStyle] = useState<ItemStyle>(FIRST_STYLE);
 	const [adding, setAdding] = useState<readonly NewItem[]>([]);
-	const [editing, setEditing] = useState<(Editing & { readonly item: Item | undefined }) | undefined>(undefined);
+	const [editing, setEditing] = useState<
+		(Editing & { readonly item: Item | undefined; readonly color: ItemStyle["color"] }) | undefined
+	>(undefined);
 	const action = useAction(draw);
 	const undoer = useMemo(() => (draw === undefined ? undefined : undoerOf(draw)), [draw]);
 	/** Does `entry` through the board, and keeps it as the person's last gesture once it applied. */
@@ -134,7 +138,9 @@ function Board(props: {
 								live.strokeDone(item.id, result.kind === "done" ? "end" : "cancel");
 						}
 					}
-					if (result.kind === "done") setStacks((now) => withDone(now ?? NO_STACKS, entry));
+					// Kept to undo as far as it applied: an erase of items someone erased first keeps nothing to put back.
+					const applied = result.kind === "done" ? asApplied(entry, result.value) : undefined;
+					if (applied !== undefined) setStacks((now) => withDone(now ?? NO_STACKS, applied));
 				});
 		},
 		[action, undoer, setStacks, live.strokeDone],
@@ -164,11 +170,18 @@ function Board(props: {
 			if (draw === undefined) return;
 			setEditing(
 				item === undefined || item.body.kind !== "text"
-					? { at, size: TEXT_SIZE, text: "", width: undefined, item: undefined }
-					: { at: [item.x, item.y], size: item.body.size, text: item.body.text, width: item.w, item },
+					? { at, size: TEXT_SIZE, text: "", width: undefined, item: undefined, color: style.color }
+					: {
+							at: [item.x, item.y],
+							size: item.body.size,
+							text: item.body.text,
+							width: item.w,
+							item,
+							color: item.style.color,
+						},
 			);
 		},
-		[draw],
+		[draw, style.color],
 	);
 	/** A text written: a new one added, an existing one rewritten (or erased, emptied), each one undo entry. */
 	const onWritten = (written: Written) => {
@@ -184,7 +197,7 @@ function Board(props: {
 				y: now.at[1],
 				text: written.text,
 				size: now.size,
-				color: style.color,
+				color: now.color,
 			});
 			apply({ kind: "add", items: [{ ...made, w: written.w, h: written.h }] });
 			return;
@@ -211,6 +224,7 @@ function Board(props: {
 		panning,
 		onDone: apply,
 		onText,
+		writing: editing !== undefined,
 		onPoint: (at) => {
 			pointer.current = at;
 			live.pointAt(at);
@@ -268,24 +282,37 @@ function Board(props: {
 		// biome-ignore lint/correctness/useHookAtTopLevel: the tools are a fixed list, the same hooks every render.
 		useCommand(TOOL_COMMANDS[each], draw !== undefined ? () => setTool(each) : undefined);
 	}
-	useCommand(UndoCommand, done.done.length > 0 && draw !== undefined ? onUndo : undefined);
-	useCommand(RedoCommand, done.undone.length > 0 && draw !== undefined ? onRedo : undefined);
+	// Off while a write is out: an undo then would be refused as busy, or move whatever entry is last when it settles.
+	useCommand(UndoCommand, done.done.length > 0 && draw !== undefined && !action.pending ? onUndo : undefined);
+	useCommand(RedoCommand, done.undone.length > 0 && draw !== undefined && !action.pending ? onRedo : undefined);
 	useCommand(FitCommand, fit);
 	useCommand(ZoomInCommand, () => zoomBy(1.25));
 	useCommand(ZoomOutCommand, () => zoomBy(1 / 1.25));
 	useCommand(ZoomResetCommand, () => zoomBy(1 / camera.zoom));
 	// A text being written shows in its field alone.
-	const shown = editing?.item === undefined ? items : items.filter(({ id }) => id !== editing.item?.id);
+	const editedId = editing?.item?.id;
+	const shown = useMemo(
+		() => (editedId === undefined ? items : items.filter(({ id }) => id !== editedId)),
+		[items, editedId],
+	);
+	// The board's items drawn once per change of them: the others' cursors and strokes move often, the items seldom.
+	const erasing = state.erasing;
+	const layer = useMemo(
+		() => shown.map((item) => <ItemSvg faded={erasing.has(item.id)} item={item} key={item.id} />),
+		[shown, erasing],
+	);
+	// What is on the board already: another's draft whose row arrived is drawn by its row alone (its `end` may be lost).
+	const onBoard = useMemo(() => new Set(items.map(({ id }) => id)), [items]);
 	const cursor = state.grabbing ? "grabbing" : panning ? "grab" : draw === undefined ? "default" : tool;
 	return (
 		<section aria-label={t("board")} className={styles.board} data-canvas="">
 			<Bar
 				drawing={draw !== undefined}
 				onClear={props.wipe === undefined ? undefined : () => setAsking(true)}
-				onRedo={done.undone.length > 0 ? onRedo : undefined}
+				onRedo={done.undone.length > 0 && !action.pending ? onRedo : undefined}
 				onStyle={(patch) => setStyle((now) => ({ ...now, ...patch }))}
 				onTool={setTool}
-				onUndo={done.done.length > 0 ? onUndo : undefined}
+				onUndo={done.done.length > 0 && !action.pending ? onUndo : undefined}
 				following={following}
 				onFollow={setFollowing}
 				present={live.present}
@@ -315,12 +342,12 @@ function Board(props: {
 					}}
 				>
 					<g transform={`scale(${camera.zoom}) translate(${-camera.x} ${-camera.y})`}>
-						{shown.map((item) => (
-							<ItemSvg faded={state.erasing.has(item.id)} item={item} key={item.id} />
+						{layer}
+						{state.drafts.map((draft) => (
+							<ItemSvg item={draft} key={draft.id} />
 						))}
-						{state.draft === undefined ? null : <ItemSvg item={state.draft} />}
 						{live.others.map((other) => (
-							<OthersStrokes key={other.key} other={other} />
+							<OthersStrokes key={other.key} onBoard={onBoard} other={other} />
 						))}
 						{live.others.flatMap((other) =>
 							other.shapes.map((item) => <ItemSvg faded item={item} key={item.id} />),
@@ -331,7 +358,7 @@ function Board(props: {
 					other.cursor === undefined ? null : <Cursor camera={camera} key={other.key} other={other} />,
 				)}
 				{editing === undefined ? null : (
-					<TextEditor camera={camera} color={style.color} editing={editing} onDone={onWritten} />
+					<TextEditor camera={camera} color={editing.color} editing={editing} onDone={onWritten} />
 				)}
 				{rows.length === 0 && adding.length === 0 ? (
 					<p className={styles.note}>{draw === undefined ? t("viewOnly") : t("empty")}</p>
@@ -358,10 +385,11 @@ function Board(props: {
 }
 
 /** Another's strokes in progress, in their own look, as their events draw them. */
-function OthersStrokes({ other }: { readonly other: Other }) {
+function OthersStrokes({ other, onBoard }: { readonly other: Other; readonly onBoard: ReadonlySet<ItemId> }) {
 	return (
 		<g data-canvas-others-strokes={other.key}>
 			{other.strokes.map(({ item, style, points }) => {
+				if (onBoard.has(item)) return null;
 				const at: string[] = [];
 				for (let i = 0; i + 1 < points.length; i += 2) at.push(`${points[i]},${points[i + 1]}`);
 				return (
@@ -408,12 +436,12 @@ function shownAs(region: Rect, width: number, height: number): Camera {
 /** What of the board `element` shows through `camera`. */
 function viewportOf(camera: Camera, element: HTMLElement | null): Rect {
 	const box = element?.getBoundingClientRect();
-	const clamp = (value: number) => Math.max(-1_000_000, Math.min(1_000_000, value));
+	const clamp = (value: number) => Math.max(-REACH, Math.min(REACH, value));
 	return {
 		x: clamp(camera.x),
 		y: clamp(camera.y),
-		w: Math.min(2_000_000, (box?.width ?? 0) / camera.zoom),
-		h: Math.min(2_000_000, (box?.height ?? 0) / camera.zoom),
+		w: Math.min(2 * REACH, (box?.width ?? 0) / camera.zoom),
+		h: Math.min(2 * REACH, (box?.height ?? 0) / camera.zoom),
 	};
 }
 
@@ -529,7 +557,13 @@ function undoerOf(draw: Draw) {
 	});
 }
 
-/** Runs `call` over `all` in parts of `ITEMS_PER_CALL`, one after another. */
-async function inChunks<T>(all: readonly T[], call: (part: readonly T[]) => Promise<unknown>): Promise<void> {
-	for (let at = 0; at < all.length; at += ITEMS_PER_CALL) await call(all.slice(at, at + ITEMS_PER_CALL));
+/** Runs `call` over `all` in parts of `ITEMS_PER_CALL`, one after another; answers the ids every part applied to. */
+async function inChunks<T>(
+	all: readonly T[],
+	call: (part: readonly T[]) => Promise<readonly ItemId[]>,
+): Promise<readonly ItemId[]> {
+	const applied: ItemId[] = [];
+	for (let at = 0; at < all.length; at += ITEMS_PER_CALL)
+		applied.push(...(await call(all.slice(at, at + ITEMS_PER_CALL))));
+	return applied;
 }

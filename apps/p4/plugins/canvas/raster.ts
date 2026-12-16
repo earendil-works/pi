@@ -61,10 +61,12 @@ export function regionOf(items: readonly Item[]): Rect {
 		}
 	}
 	const margin = Math.max(40, 0.05 * Math.max(right - left, bottom - top));
-	// Within the board's reach: a region is a `Rect`, whose coordinates the schema bounds.
-	const x = Math.max(-REACH, left - margin);
-	const y = Math.max(-REACH, top - margin);
-	return { x, y, w: Math.min(REACH, right + margin) - x, h: Math.min(REACH, bottom + margin) - y };
+	// Within the board's reach at both ends: a region is a `Rect`, whose coordinates the schema bounds (a rotated item
+	// near the edge reaches past it).
+	const within = (value: number) => Math.min(REACH, Math.max(-REACH, value));
+	const x = within(left - margin);
+	const y = within(top - margin);
+	return { x, y, w: Math.max(0, within(right + margin) - x), h: Math.max(0, within(bottom + margin) - y) };
 }
 
 /** `items` (by `z`) drawn as `frame` shows them, over the grid. */
@@ -298,13 +300,21 @@ function drawArrowhead(canvas: Canvas, from: Pixel, tip: Pixel, length: number, 
 function wrapped(text: string, width: number): string[] {
 	const lines: string[] = [];
 	for (const paragraph of text.split("\n")) {
+		// Each line's advance kept as it grows: measuring the whole line again per word costs the square of its length.
 		let line = "";
+		let advance = 0;
+		const space = glyphOf(" ").advance;
 		for (const word of paragraph.split(" ")) {
-			const next = line === "" ? word : `${line} ${word}`;
-			if (line !== "" && advanceOf(next) / EM > width) {
+			const wordAdvance = advanceOf(word);
+			const next = line === "" ? wordAdvance : advance + space + wordAdvance;
+			if (line !== "" && next / EM > width) {
 				lines.push(line);
 				line = word;
-			} else line = next;
+				advance = wordAdvance;
+			} else {
+				line = line === "" ? word : `${line} ${word}`;
+				advance = next;
+			}
 		}
 		lines.push(line);
 	}

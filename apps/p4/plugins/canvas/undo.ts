@@ -5,7 +5,7 @@
 // device's storage. An item someone erased meanwhile is skipped by every change.
 
 import { arr, lit, nullable, obj, type Static, union } from "@earendil-works/p4/v1";
-import { ItemChange, NewItem } from "./contract.ts";
+import { ItemChange, type ItemId, NewItem } from "./contract.ts";
 import { canvasWeb } from "./web-plugin.ts";
 
 /**
@@ -44,8 +44,14 @@ export const BoardUndo = canvasWeb.pageSlot<UndoStacks | null>("undo", {
 /** No stacks: nothing to undo or redo. */
 export const NO_STACKS: UndoStacks = { done: [], undone: [] };
 
-/** `stacks` with `entry` done: the redo stack cleared, the oldest dropped past the bounds. */
+/**
+ * `stacks` with `entry` done: the redo stack cleared, the oldest dropped past the bounds (an entry over the byte bound
+ * by itself is not kept).
+ */
 export function withDone(stacks: UndoStacks, entry: UndoEntry): UndoStacks {
+	// One gesture past the bound on its own (an erase of many long strokes) is kept by no one: keeping it would push out
+	// every other entry and still overflow.
+	if (bytesOf([entry]) > UNDO_BYTES_MAX) return { done: stacks.done, undone: [] };
 	const done = [...stacks.done, entry];
 	while (done.length > UNDO_MAX || (done.length > 1 && bytesOf(done) > UNDO_BYTES_MAX)) done.shift();
 	return { done, undone: [] };
@@ -56,15 +62,38 @@ function bytesOf(entries: readonly UndoEntry[]): number {
 	return new TextEncoder().encode(JSON.stringify(entries)).length;
 }
 
-/** What a board's Draw takes to undo or redo an entry. */
+/**
+ * What a board's Draw takes to undo or redo an entry, each answering the items it applied to (one another erased
+ * meanwhile is skipped by the board, and missing here).
+ */
 export type Undoer = {
-	add(items: readonly NewItem[]): Promise<unknown>;
-	erase(ids: readonly NewItem["id"][]): Promise<unknown>;
-	change(changes: readonly ItemChange[]): Promise<unknown>;
+	add(items: readonly NewItem[]): Promise<readonly ItemId[]>;
+	erase(ids: readonly ItemId[]): Promise<readonly ItemId[]>;
+	change(changes: readonly ItemChange[]): Promise<readonly ItemId[]>;
 };
 
-/** Takes `entry` back through `board`. */
-export function undo(entry: UndoEntry, board: Undoer): Promise<unknown> {
+/**
+ * `entry` as far as the board applied it (`applied`: the items it answered): an erase or a change of items someone
+ * else erased first keeps only the rest; `undefined` when nothing applied, so nothing is kept to undo.
+ */
+export function asApplied(entry: UndoEntry, applied: readonly ItemId[]): UndoEntry | undefined {
+	const kept = new Set(applied);
+	switch (entry.kind) {
+		case "add":
+		case "erase": {
+			const items = entry.items.filter(({ id }) => kept.has(id));
+			return items.length === 0 ? undefined : { ...entry, items };
+		}
+		case "change": {
+			const before = entry.before.filter(({ item }) => kept.has(item));
+			const after = entry.after.filter(({ item }) => kept.has(item));
+			return after.length === 0 ? undefined : { kind: "change", before, after };
+		}
+	}
+}
+
+/** Takes `entry` back through `board`; answers what it applied to. */
+export function undo(entry: UndoEntry, board: Undoer): Promise<readonly ItemId[]> {
 	switch (entry.kind) {
 		case "add":
 			return board.erase(entry.items.map(({ id }) => id));
@@ -75,8 +104,8 @@ export function undo(entry: UndoEntry, board: Undoer): Promise<unknown> {
 	}
 }
 
-/** Does `entry` again through `board`. */
-export function redo(entry: UndoEntry, board: Undoer): Promise<unknown> {
+/** Does `entry` again through `board`; answers what it applied to. */
+export function redo(entry: UndoEntry, board: Undoer): Promise<readonly ItemId[]> {
 	switch (entry.kind) {
 		case "add":
 			return board.add(entry.items);

@@ -123,6 +123,19 @@ async function drawn(w: HooksWorld, at: string, phone: boolean): Promise<void> {
 	await w.page.browser.call("Input.insertText", { text: "Kickoff" });
 	await w.page.browser.escape();
 	await w.page.browser.wait(`[...document.querySelectorAll("[data-item]")].some((e) => e.textContent === "Kickoff")`);
+	// Undo takes back the person's own work, the newest first, down to the board as the agent left it.
+	const count = `document.querySelectorAll("[data-canvas-surface] [data-item]").length`;
+	const drawnNow = await w.value<number>(count);
+	await w.page.browser.click('button[data-tool="pen"]');
+	for (const dy of [0, 30])
+		await mouse(w, { x: from.x, y: from.y + 60 + dy }, { x: from.x + 120, y: from.y + 60 + dy });
+	await w.page.browser.wait(`${count} === ${drawnNow + 2}`);
+	for (let left = drawnNow + 1; left >= 6; left--) {
+		await w.page.browser.wait(`!document.querySelector("[data-canvas-undo]").disabled`);
+		await w.page.browser.click("[data-canvas-undo]");
+		await w.page.browser.wait(`${count} === ${left}`);
+	}
+	await w.page.browser.wait(`document.querySelector("[data-canvas-undo]").disabled`);
 	// The wheel with Ctrl zooms the board; the page keeps its scale.
 	await w.page.browser.call("Input.dispatchMouseEvent", {
 		type: "mouseWheel",

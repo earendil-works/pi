@@ -367,6 +367,38 @@ describe("what moves on a board", () => {
 		});
 	});
 
+	it("keeps one caller's budget across holding the board anew: a flood by re-holding is cut too", async () => {
+		const [ann, ben] = [await n.person("Ann"), await n.person("Ben")];
+		const board = await n.thingIn(n.pi);
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			let heard = 0;
+			await mine.motion!.on(({ value }) => value.kind === "cursor" && heard++, ctx);
+			for (let round = 0; round < 3; round++) {
+				await n.holding(ben, n.pi, board, async (theirs, bctx) => {
+					for (let i = 0; i < 60; i++) await theirs.point!({ x: i, y: i }, bctx);
+				});
+			}
+			await theirsSettled(mine, ctx);
+			// 180 sent within one or two seconds of the clock: at most two seconds' budgets reach Ann.
+			assert.ok(heard > 0 && heard <= 120, `${heard} of 180 sent`);
+		});
+	});
+
+	it("always passes an end or a cancel, past the budget: a draft never stays on the others' boards", async () => {
+		const [ann, ben] = [await n.person("Ann"), await n.person("Ben")];
+		const board = await n.thingIn(n.pi);
+		await n.holding(ann, n.pi, board, async (mine, ctx) => {
+			let ended = 0;
+			await mine.motion!.on(({ value }) => value.kind === "end" && ended++, ctx);
+			await n.holding(ben, n.pi, board, async (theirs, bctx) => {
+				for (let i = 0; i < 120; i++) await theirs.point!({ x: i, y: i }, bctx);
+				await theirs.sketch!({ kind: "end", item: item("s") }, bctx);
+			});
+			await theirsSettled(mine, ctx);
+			assert.equal(ended, 1);
+		});
+	});
+
 	it("takes no `who` from the call: a sketch naming one is refused", async () => {
 		const [ann, ben] = [await n.person("Ann"), await n.person("Ben")];
 		const board = await n.thingIn(n.pi);

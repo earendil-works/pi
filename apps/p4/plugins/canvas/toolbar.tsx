@@ -1,6 +1,7 @@
-// The board's bar (`board-view.tsx`), along its top as a widget's: the tools (pen, text, eraser), the colours, the pen's
-// widths, then who is here (another's chip follows their view), Send to the agent, undo and redo, and Clear for an Admin. One row, scrolling sideways where the view is too
-// narrow for it (a phone). Elanor's buttons, pressed or not; it holds no state: the view owns what is picked.
+// The board's bar (`board-view.tsx`), along its top as a widget's: the tools (pen, text, eraser), the colours, the
+// pen's widths, then who is here (another's chip follows their view), Send to the agent, undo and redo, and Clear for
+// an Admin. One row, scrolling sideways where the view is too narrow for it (a phone). Elanor's buttons, pressed or
+// not; it holds no state: the view owns what is picked.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import {

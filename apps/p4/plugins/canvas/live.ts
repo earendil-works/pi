@@ -2,11 +2,11 @@
 // its own (a tab id per mount) and says what of the board it shows and where its cursor is (`look`, at most four times
 // a second), so `here` lists it for everyone; its cursor moving and the stroke it draws go to the others as events
 // (`point`, `sketch`: at most 30 a second, the stroke's new points batched), never stored. From the others' events it
-// keeps each one's cursor and strokes in progress, a stroke dropped once its row arrives (`end`) or it is dropped
-// (`cancel`); a cursor not heard from for 10 s is let go. Each person has a colour of their own, the same on every
-// page (the transcript's sender colours).
+// keeps each one's cursor and drafts in progress, a draft dropped once its row arrives (`end`, or its row is on the
+// board) or it is dropped (`cancel`); a cursor and its drafts not heard from for 10 s are let go. Each person has a
+// colour of their own, the same on every page (the transcript's sender colours).
 
-import { type Caller, uuidv7, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type Caller, callerKeyOf, uuidv7, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type Access, PageConnection, useAction, useEvents, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
@@ -64,11 +64,7 @@ const COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--semantic-color-text-message-
 
 /** `caller`'s key: the same for every view of one person or one session's agents. */
 function keyOf(caller: Caller): string {
-	return caller.kind === "person"
-		? `person:${caller.person}`
-		: caller.kind === "agent"
-			? `agent:${caller.session}`
-			: "server";
+	return callerKeyOf(caller);
 }
 
 /** The colour of key `key`. */
@@ -111,13 +107,13 @@ export function useLive(props: {
 		if (key === myKey) return;
 		setHeard((now) => heardWith(now, key, value));
 	});
-	// Cursors not heard from let go.
+	// Cursors and drafts not heard from let go.
 	useEffect(() => {
 		const timer = setInterval(() => {
 			setHeard((now) => {
-				const stale = [...now].filter(
-					([, one]) => Date.now() - one.at > STALE_MS && one.strokes.size === 0 && one.shapes.size === 0,
-				);
+				// A draft not heard of for as long is dropped with its cursor: its `end` or `cancel` was lost (a dropped
+				// event, a disconnect), and it would stay on the board for good.
+				const stale = [...now].filter(([, one]) => Date.now() - one.at > STALE_MS);
 				if (stale.length === 0) return now;
 				const kept = new Map(now);
 				for (const [key] of stale) kept.delete(key);
@@ -135,19 +131,23 @@ export function useLive(props: {
 		const text = JSON.stringify(said);
 		if (text === lastLook.current) return;
 		lastLook.current = text;
-		// A lost look is no error: the next one replaces it.
-		void action.overlap((ctx) => plain.look(said, ctx));
+		// Marked told only once the server took it: a look that failed (the link down, a restart) goes again next tick.
+		void action
+			.overlap((ctx) => plain.look(said, ctx))
+			.then((result) => {
+				if (result.kind !== "done" && lastLook.current === text) lastLook.current = "";
+			});
 	});
 	const leave = useEffectEvent(() => {
 		if (plain !== undefined) void action.overlap((ctx) => plain.leave(ctx));
 	});
-	// Keyed by the viewer's link alone: a call's outcome renders the view again (a new `action`), and leaving then
-	// would take the view off the list and put it back, a chip that blinks.
 	// The connection back: the server may have forgotten the view meanwhile, so it says again where it looks.
 	const connection = useRegistry(PageConnection);
 	useEffect(() => {
 		if (connection === "connected") lastLook.current = "";
 	}, [connection]);
+	// Keyed by the viewer's link alone: a call's outcome renders the view again (a new `action`), and leaving then
+	// would take the view off the list and put it back, a chip that blinks.
 	useEffect(() => {
 		if (plain === undefined) return;
 		lastLook.current = "";
@@ -166,6 +166,8 @@ export function useLive(props: {
 		const { cursor, stroke } = pending.current;
 		pending.current = {};
 		const { read, draw } = props;
+		// Offline, motion is dropped rather than queued: it would arrive stale, all at once.
+		if (connection !== "connected") return;
 		// A lost motion event is no error: the next one says where things are.
 		if (stroke !== undefined && draw !== undefined && stroke.points.length > 0) {
 			void motion.overlap((ctx) => draw.sketch({ kind: "stroke", ...stroke }, ctx));

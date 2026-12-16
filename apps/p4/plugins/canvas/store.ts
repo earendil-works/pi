@@ -86,7 +86,7 @@ export const CanvasStore = canvasPlugin.local("store", {
 		erase: method(obj({ board: BoardId, items: arr(ItemId) }), arr(ItemId)),
 		/** Which of `items` are on board `board`, in the order given. */
 		present: method(obj({ board: BoardId, items: arr(ItemId) }), arr(ItemId)),
-		/** Keeps board `board`'s items as they are now as snapshot `name`, by `by`; answers its id. Refused past the bound. */
+		/** Keeps board `board`'s items as they are now as snapshot `name`, by `by`; answers its id. Bounded. */
 		takeSnapshot: method(obj({ board: BoardId, name: str(), by: Caller }), SnapshotId),
 		/** Snapshot `snapshot` of board `board` whole; refused for one it doesn't have. */
 		readSnapshot: method(obj({ board: BoardId, snapshot: SnapshotId }), SnapshotRead),

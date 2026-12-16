@@ -7,7 +7,6 @@ export const catalog = {
 	namespace: "pi.canvas",
 	locale: "de",
 	messages: {
-		plugin: "Canvas",
 		kindTitle: "Board",
 		tickRead: "Ansehen",
 		tickDraw: "Zeichnen",
