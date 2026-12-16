@@ -9,6 +9,7 @@ import {
 	constant,
 	deny,
 	invalid,
+	isLoopback,
 	type NativeWatchable,
 	obj,
 	opt,
@@ -99,14 +100,6 @@ export function serverKey(namespace: string, url: string, machine: MachineId): M
 	// The one mint of a server's key.
 	return (isLoopback(parsed) ? `${key}|${machine}` : key) as McpServerKey;
 }
-
-/** Whether `url`'s host is this machine's own: `localhost`, `127.0.0.0/8` or `::1` (`URL.hostname`'s `[::1]`). */
-export function isLoopback(url: URL): boolean {
-	return LOOPBACK_HOST.test(url.hostname);
-}
-
-/** A loopback host as `URL.hostname` writes it. */
-const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/;
 
 /**
  * The person `caller` is: the sign-ins (an MCP server's Edit, an MCP files thing's) are people's; server code and the

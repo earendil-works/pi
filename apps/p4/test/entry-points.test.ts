@@ -277,6 +277,7 @@ describe("the entry points", () => {
 			"groupRosterPlugin",
 			"idOf",
 			"isFullPath",
+			"isLoopback",
 			"isPlainStep",
 			"keyText",
 			"kindNameOf",

@@ -143,9 +143,9 @@ keeps no invite records and checks no token: the Pi redeems.
    the base serves under the prefix too) and nothing else to a joining principal.
    - The page asks a newcomer's name and posts, as today (`plugins/sign-in/invite.ts`, `redeem`).
    - The redemption is for the identity `("pi.radius.admission", <id>)`: a new person with that identity, signed in.
-     When that identity has a live sign-in after the answer (one read of `SignIns.rows.ofIdentity` once the answer's
-     head came), the radius plugin adds `x-radius-admit: <id>` to it (a page's own header of that name never passes);
-     the relay
+     The sign-in plugin tells the relay of the redemption before it answers (`RelayedIdentitySource.joined`); the
+     radius plugin records the id in memory and, when the answer to that channel comes, takes it out and adds
+     `x-radius-admit: <id>` (a page's or a forward's own header of that name never passes); the relay
      accepts only the id it made for that channel, creates the admission, and cortex sets the guest cookie and strips
      the header. Cookie and token come in the same answer, so there is no state between them to lose.
    - From then on the channel's principal is the admission; p4 finds the sign-in it belongs to and its person. A
@@ -160,7 +160,8 @@ keeps no invite records and checks no token: the Pi redeems.
    - p4 redeems the link for the person with the identity `("radius", <user id>)`: the one roster sync made, or a new
      one with that identity. The person has a role now, so they enter `users`: p4 sends the access report and answers
      only once Radius took it (the sign-in plugin tells the relay, `RelayedIdentitySource.joined`, before it answers;
-     the radius plugin waits for a committed report naming the user, at most 15 s, then the answer goes anyway).
+     the radius plugin waits for a report of the link kept now naming the user, committed, at most 15 s, then the
+     answer goes anyway).
    - The page then opens the link's target at the Pi's Radius origin. The join grant is not valid there, so cortex
      sends the browser to Radius sign-in, which now finds the person in `users` and sets a view cookie: from here on
      they come in with a Radius identity (above), and the Pi is listed in their Radius account until revoked.
@@ -196,7 +197,7 @@ bare 403.
 ## Where the code lives
 
 Radius lives in the radius plugin alone. The base, the things layer and the sign-in plugin offer three general points
-and never name Radius; with no radius plugin nobody contributes to them and the Pi behaves exactly as without this
+and never name Radius (the base only for features of its own it had before, below); with no radius plugin nobody contributes to them and the Pi behaves exactly as without this
 work.
 
 | Part | Owns | Gets |
@@ -212,7 +213,8 @@ where its invite links start.
 
 **`RolePersons`** (`/v1/server`, a local object of the things layer, `{ workspace }`, Pi for all): the persons with a
 role at a live place at or below the workspace (directly, through a group, on a thing there) or the owner flag, live
-and whole; a `none` row gives no role. Computed only while held: the radius plugin holds it for the report, the
+and whole; a `none` row gives no role. Computed only while held: the radius plugin holds it for the report while a
+host link is kept (`ReportedAccess`, `reported-access.ts`, with the identities and the admissions' sign-ins), the
 sign-in plugin only for one relayed sign-in.
 
 **`RelayedIdentities`** (sign-in plugin registry, `/v1/server/sign-in`): per relay (by its name), its sign-in route's
@@ -233,13 +235,19 @@ left, the route makes none, the report leaves it out).
 **Without the radius plugin.** Never installed: no relay, no relayed identities, no public addresses; invites are
 `/_p4/invite/#<token>` on the Pi's own address. Disabled or unloaded: its data stays (persons with Radius identities,
 their roles, admission identities) and nothing vouches for it; roster groups are suspended (`target-api.md` §10);
-Radius shows the Pi offline until the plugin reports again. Remote access turned off on purpose: the plugin sends an
-empty access report first, so Radius stops listing the Pi and drops its admissions at once. Uninstalled: the cleanup
-of automated sources (`deleteEverythingFrom`) takes the persons roster sync made and the admission identities.
+Radius shows the Pi offline until the plugin reports again. Remote access turned off on purpose: the plugin stops its reports
+(one under way is answered first) and then sends an empty access report, so Radius stops listing the Pi and drops its
+admissions at once, and no earlier report overtakes it. Uninstalled: the cleanup
+of automated sources (`deleteEverythingFrom`) takes the persons roster sync made. The persons who came by link stay,
+as any invitee does, with their roles, their admission identities and their sign-ins: with no relay to name an
+admission, no relayed request is ever signed in as one, and their tokens live only in the browser storage of the
+Radius origin. An owner removes such a person as any other.
 
-**Kept clean by tests:** no `radius` in the code of `src/things/`, `plugins/sign-in/` or `plugins/things/`
-(`test/radius-boundary.test.ts`, a gating test; the rest of `src/` names Radius for its own features: the restore
-command's `--radius`, `pi.json`'s refused pin); a test relay
+**Kept clean by tests:** no Radius in any spelling (`isRadiusOwner`, `pi.radius_admission`; CSS's `border-radius`
+and the tokens' `dimension-radius` aside) in the code of `src/`, `plugins/sign-in/` or `plugins/things/`
+(`test/radius-boundary.test.ts`, a gating test), but in the base files that named Radius for features of their own
+before, listed there on purpose (the restore command's `--radius`, `pi.json`'s refused pin, the Radius gateway's
+address, the framing shell): a new mention fails until it is listed; a test relay
 using the same two registries signs in, redeems and is held to Rule 2 without the radius plugin; the sign-in plugin's
 invite and sign-in tests pass with the radius plugin absent.
 

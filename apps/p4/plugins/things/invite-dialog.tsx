@@ -21,6 +21,7 @@ import {
 	InviteAgents,
 	InvitePreview,
 	type InviteUses,
+	isLoopback,
 	NO_GROUP,
 	NO_THING,
 	RUNGS,
@@ -229,12 +230,6 @@ function LocalOnly() {
 			{Setup === undefined ? null : <Setup />}
 		</>
 	);
-}
-
-/** Whether `url` is on a loopback address: `localhost` (and its subdomains), 127.0.0.0/8 or `[::1]`. */
-function isLoopback(url: URL): boolean {
-	const host = url.hostname;
-	return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
 }
 
 /**

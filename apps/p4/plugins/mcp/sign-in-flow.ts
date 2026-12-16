@@ -11,6 +11,7 @@ import {
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Ctx,
+	isLoopback,
 	type JsonValue,
 	type P4Principal,
 	type Static,
@@ -44,7 +45,7 @@ import { type FileCredential, type FileTarget, type McpCredential, PI_CLIENT, ta
 import { type KeptChallenge, McpFileCredentials } from "./file-credentials.ts";
 import type { McpFilesId } from "./files-kind.ts";
 import { messages } from "./messages.ts";
-import { isLoopback, MCP_FILES_FLOW, MCP_FLOW, OAUTH, OAUTH_LOOPBACK } from "./own.ts";
+import { MCP_FILES_FLOW, MCP_FLOW, OAUTH, OAUTH_LOOPBACK } from "./own.ts";
 import { McpStore } from "./store.ts";
 
 /** The ways both flows sign in: Pi's own return or a loopback one, the paste always beside it. */
