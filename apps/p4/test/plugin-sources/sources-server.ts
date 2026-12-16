@@ -115,7 +115,7 @@ export function staged(result: StageResult): Staged {
 /**
  * A git repository holding `files` on branch `main`, served as `https://git.test/acme/<name>`: git's `insteadOf`
  * (through `GIT_CONFIG_*` in this process's environment, which the server's commands inherit) maps it to a local bare
- * repository. `commit` adds a commit on `main`; `head` is its commit now.
+ * repository. `commit` adds a commit on `main`; `head` is its commit now; `unreachable` takes the remote away.
  */
 export async function gitRepository(
 	name: string,
@@ -125,6 +125,8 @@ export async function gitRepository(
 	readonly source: string;
 	commit(more: Readonly<Record<string, string>>): Promise<void>;
 	head(): string;
+	/** Maps the address to a repository that isn't there from now: the remote unreachable. */
+	unreachable(): void;
 }> {
 	const work = await temp();
 	const git = (...args: string[]) =>
@@ -152,5 +154,8 @@ export async function gitRepository(
 			git("push", "--quiet", "--force", join(served, name), "refs/heads/main");
 		},
 		head: () => git("rev-parse", "HEAD"),
+		unreachable: () => {
+			process.env[`GIT_CONFIG_KEY_${index}`] = `url.file://${join(served, `${name}-gone`)}.insteadOf`;
+		},
 	};
 }

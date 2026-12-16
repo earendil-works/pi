@@ -1236,8 +1236,9 @@ export class SourcesBase implements PluginSources {
 
 	/**
 	 * A follow with no staged copy: a pending install flipped again (only while it still stands: the record's layer and
-	 * request the effective ones), or the running copy linked again (never a folder that is gone). On Windows a link
-	 * that would change waits for the next start.
+	 * request the effective ones), or what may run linked again, only as its case names it and only whole (never a copy
+	 * or folder that is gone). An unshadowed source whose approved artifact isn't fetched stops the file's copy: its
+	 * record keeps the approved artifact as the exact target. On Windows a link that would change waits for the start.
 	 */
 	async #followWithout(
 		each: Prepared,
@@ -1251,22 +1252,22 @@ export class SourcesBase implements PluginSources {
 		const pending = before.pending === "install" && target !== undefined;
 		if (pending && (before.layer !== view.layer || before.request !== view.request))
 			return refused(`${each.label}'s pending change no longer stands: look it up again`);
-		const artifact = pending ? target : runningOf(before);
-		if (artifact === undefined) return nothing;
+		const artifact = pending ? target : view.mayRun;
+		const named = artifact !== undefined && (view.wanted === undefined || sameArtifact(artifact, view.wanted));
+		if (artifact === undefined || !named) {
+			return view.case === "unshadowed" && view.wanted !== undefined
+				? this.#unshadowedStopped(each, view, view.wanted, before, deferring)
+				: nothing;
+		}
 		const copy = pending ? before.targetCopy : before.copy;
-		const linked =
-			artifact.kind === "dir"
-				? artifact.path
-				: copy === undefined
-					? undefined
-					: copyPackage(this.#options.copies, copy);
-		if (linked === undefined) return nothing;
-		// A folder source's folder that is gone gets no link (it is listed missing until it comes back).
-		if (artifact.kind === "dir" && !(await folderExists(linked))) return refused(`${each.label}: its folder is gone`);
+		const linked = await this.#whole(artifact, copy, each.source);
+		if (linked === undefined) return refused(`${each.label}: ${shownVersion(artifact)} is gone: retry fetches it`);
 		if (deferring && (await linkTarget(this.#options.root, each.link)) !== linked) {
+			// The next start links it: a pending install keeps its intent; a plain relink needs no record change.
+			const row = pending ? { ...withoutRevision(before), pendingWhy: RESTART } : withoutRevision(before);
 			return planned(each, before, {
 				app: { kind: "keep" },
-				record: { kind: "put", row: { ...withoutRevision(before), pendingWhy: RESTART } },
+				record: { kind: "put", row },
 				outcome: { kind: "pending", why: RESTART },
 				staged: undefined,
 				action: { kind: "defer", pending: "install" },
@@ -1292,6 +1293,47 @@ export class SourcesBase implements PluginSources {
 			staged: undefined,
 			action: { kind: "set", target: linked },
 			restartNeeded: false,
+		});
+	}
+
+	/** Where `artifact` of `source` is whole now: its folder, or `copy`'s repository holding it; undefined when gone. */
+	async #whole(artifact: Artifact, copy: string | undefined, source: PluginSourceKey): Promise<string | undefined> {
+		if (artifact.kind === "dir") return (await folderExists(artifact.path)) ? artifact.path : undefined;
+		if (copy === undefined || !(await copyHolds(this.#options.copies, copy, source, artifact))) return undefined;
+		return copyPackage(this.#options.copies, copy);
+	}
+
+	/**
+	 * The file's copy of an unshadowed source stopped while the app's approved artifact (`approved`) isn't fetched: the
+	 * link removed, the record the app's with nothing running and `approved` as its exact target.
+	 */
+	#unshadowedStopped(
+		each: Prepared,
+		view: SourceView,
+		approved: Artifact,
+		before: SourceRecord,
+		deferring: boolean,
+	): Planned {
+		const row = {
+			...withoutRevision(before),
+			layer: view.layer,
+			request: view.request,
+			...runningColumns(undefined),
+			runningRequest: undefined,
+			copy: undefined,
+			...targetColumns(approved),
+			targetCopy: undefined,
+			pending: deferring ? "remove" : "none",
+			pendingWhy: deferring ? RESTART : undefined,
+		};
+		const why = `the file's copy stopped; ${shownVersion(approved)} is fetched by a retry`;
+		return planned(each, before, {
+			app: { kind: "keep" },
+			record: { kind: "put", row },
+			outcome: { kind: "pending", why: deferring ? RESTART : why },
+			staged: undefined,
+			action: deferring ? { kind: "defer", pending: "remove" } : { kind: "remove" },
+			restartNeeded: deferring,
 		});
 	}
 

@@ -773,3 +773,88 @@ describe("a follow staged for a file's entry", () => {
 		assert.deepEqual((await listing(sources)).sources[0]?.running, first.artifact);
 	});
 });
+
+describe("a follow without a stage links only what may run, whole", () => {
+	/** A git source the app installed at its first commit, a second commit made; pi.json listing it or not. */
+	async function installed(name: string) {
+		const repository = await gitRepository(name, plugin(`ana.${name}`), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await repository.commit(plugin(`ana.${name}`, "2.0.0"));
+		const config = (await server.host.registry(ServerRuntime, context)).value.config;
+		const file = join(server.dataDir, "pi.json");
+		const listed = async (on: boolean) => {
+			if (on) await writeFile(file, JSON.stringify({ plugins: { sources: [repository.source] } }));
+			else await unlink(file);
+			await config.reconcile(context);
+		};
+		const link = join(server.dataDir, "plugin-sources", first.link);
+		return { server, sources, repository, first, listed, link, copies: join(server.dataDir, "plugin-copies") };
+	}
+
+	it("an unshadowed source whose approved artifact can't be fetched stops the file's copy, the approved one its target", async () => {
+		const { sources, repository, first, listed, link } = await installed("unshadow");
+		await listed(true);
+		const second = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "follow", source: first.source, revision: 1, staged: second }], context);
+		await listed(false);
+		const [row] = (await listing(sources, (list) => list.sources[0]?.case === "unshadowed")).sources;
+		assert.deepEqual([row?.wanted, row?.running], [first.artifact, null]);
+		// The remote unreachable: the approved artifact can't be fetched.
+		repository.unreachable();
+		assert.equal((await sources.stage(repository.source, first.artifact, context)).kind, "failed");
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, revision: row?.revision ?? 0, staged: undefined }],
+			context,
+		);
+		assert.equal(
+			result.changes[0]?.outcome.kind,
+			"pending",
+			"the file's copy stops though the approved one isn't fetched",
+		);
+		assert.equal(await readlink(link).catch(() => undefined), undefined);
+		const [after] = (await listing(sources)).sources;
+		assert.deepEqual([after?.case, after?.wanted, after?.running], ["exact_recovery", first.artifact, null]);
+	});
+
+	it("a pending target whose copy is gone is refused: the working link stays", async () => {
+		const { sources, repository, first, link, copies } = await installed("missingtarget");
+		const second = staged(await sources.stage(repository.source, undefined, context));
+		const working = await readlink(link);
+		await unlink(link);
+		await writeFile(link, "not a link");
+		assert.equal(
+			(await sources.submit([{ kind: "update", staged: second }], context)).changes[0]?.outcome.kind,
+			"pending",
+		);
+		await unlink(link);
+		await symlink(working, link);
+		await rm(join(copies, second.copy ?? ""), { recursive: true });
+		const [row] = (await listing(sources)).sources;
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, staged: undefined, revision: row?.revision ?? 0 }],
+			context,
+		);
+		assert.deepEqual(
+			[result.changes[0]?.outcome.kind, await readlink(link), (await listing(sources)).sources[0]?.running],
+			["refused", working, first.artifact],
+		);
+	});
+
+	it("exact recovery of a copy that is gone stays exact recovery: nothing to link", async () => {
+		const { server, copies, first } = await installed("missingcopy");
+		await rm(join(copies, first.copy ?? ""), { recursive: true });
+		t = await server.restart(context);
+		const sources = await sourcesOf(t);
+		assert.equal((await listing(sources)).sources[0]?.case, "exact_recovery");
+		const result = await sources.submit(
+			[{ kind: "follow", source: first.source, staged: undefined, revision: 1 }],
+			context,
+		);
+		assert.deepEqual(
+			[result.changes[0]?.outcome.kind, (await listing(sources)).sources[0]?.case],
+			["refused", "exact_recovery"],
+		);
+	});
+});

@@ -345,7 +345,9 @@ dropped it, the file's copy stopped; dropped), an owner's copy never serving the
 keeps its sources as recorded. A listed source's `running` is what may run now; a record no layer lists is listed
 `dropped` (its link's name and revision) until a `follow` without a stage made against that revision unlinks it and
 deletes it. A `follow` takes exactly the artifact its case names (exact recovery, an unshadowing), a staged one for a
-source no longer listed is refused (its copy discarded), one without a stage never links a folder that is gone, and a
+source no longer listed is refused (its copy discarded), one without a stage links only what may run, as its case names it and whole (never a copy or folder that is gone; an
+unshadowed source whose approved artifact isn't fetched has the file's copy stopped, the approved artifact its exact
+target), and a
 refused one is remembered as the source's failed state for the inputs it was made against. `byLink` answers a plugin's source by
 its link's name. The start's plan (`start.ts`): pending intents judged against the list first, then the links
 to make, the missing folders and the startup commit's record changes. The base's object (`plugin-sources.ts`,
