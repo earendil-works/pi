@@ -127,6 +127,18 @@ export const messages = thingsPlugin.messages({
 		policyBadMatcher: "Not a web address with a host: the kind isn't available.",
 		policyWorkspaceKind: "Workspace kinds can't be restricted.",
 		policyNotRestrictable: "This kind can't be restricted.",
+		policyKept: (by: string): string =>
+			by === "pi"
+				? "Kept by pi.json."
+				: by === "organization"
+					? "Kept by your organization's policy."
+					: "Kept by device policy.",
+		policyKeptInside: (by: string): string =>
+			by === "pi"
+				? "Something in it is kept by pi.json: move it out first."
+				: by === "organization"
+					? "Something in it is kept by your organization's policy: move it out first."
+					: "Something in it is kept by device policy: move it out first.",
 		// A rename refused (the title renamed in place, `thing-title.tsx`).
 		renameFailed: (why: string) => `That didn't work: ${why}`,
 	},

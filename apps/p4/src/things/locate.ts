@@ -80,8 +80,9 @@ export type LocateAnswer = Static<typeof LocateAnswer>;
  */
 export const Locate = thingsPlugin.remote("locate", {
 	// 3: a group at its home with no people row there answers `group`. 4: a people row without `inherited` and
-	// `whenPrivate`, with `extrasHere` (`ShareList` 2). 5: a thing row's `kept` (`ThingsList` 3).
-	version: 5,
+	// `whenPrivate`, with `extrasHere` (`ShareList` 2). 5: a thing row's `kept` (`ThingsList` 3). 6: a thing row's
+	// `blocked` (`ThingsList` 4).
+	version: 6,
 	params: { workspace: WorkspaceId, thing: ThingId, person: PersonId, group: GroupId, under: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),

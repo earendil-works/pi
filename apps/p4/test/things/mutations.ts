@@ -11,6 +11,7 @@ const KEYED = "test/things/keyed-make.test.ts";
 /** Device policy's compile and judgements (`policy-compile.ts`, `policy.ts`, target §4 "Policy"). */
 const POLICY = "test/things/policy.test.ts";
 const POLICY_COMPILE = "test/things/policy-compile.test.ts";
+const MAKE_POLICY = "test/things/make-policy.test.ts";
 
 /** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
 const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
@@ -2186,8 +2187,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "a removal through a parent decides the caller's Move before its structure",
 		file: "src/things/store.ts",
-		find: 'permission: parent === undefined ? undefined : permitted(caller, (c) => tickCheck(parent, "move", c)),',
-		replace: "permission: undefined,",
+		find: 'parent === undefined ? undefined : permitted(caller, (c) => tickCheck(parent, "move", c));',
+		replace: "undefined;",
 		tests: ["test/things/access-rules.test.ts"],
 	},
 	{
@@ -3901,8 +3902,8 @@ const RUNNING_CALLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1251 the server is denied once the workspace it holds a thing in is gone",
 		file: "src/things/admission.ts",
-		find: "holder ? serverDecision(found, contract, () => allow({ granted: all, caller: SERVER })) : DENIED,",
-		replace: "serverDecision(found, contract, () => allow({ granted: all, caller: SERVER })),",
+		find: "\t\t\t\t\tif (!holder) return DENIED;\n",
+		replace: "",
 		tests: ["test/things/admission.test.ts"],
 		fails: "denied once its workspace is gone",
 	},
@@ -5891,8 +5892,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §3: a kind's one thing is made once its kind registers",
 		file: "src/things/store.ts",
-		find: "\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);\n\t\t\tif (live !== undefined) await seeding.all(live);",
-		replace: "\t\t\tif (!installKinds()) world?.views.redeclaredFor(summariesChanged);",
+		find: "\t\t\t\tawait seeding.all(live);\n\t\t\t\taskPass();",
+		replace: "\t\t\t\taskPass();",
 		tests: ["test/things/store.test.ts"],
 	},
 	{
@@ -6855,8 +6856,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346: a make keeps to the registration its input was checked by, before making",
 		file: "src/things/make.ts",
-		find: "\tunchanged(store, part);\n\tpart.started = clears;",
-		replace: "\tpart.started = clears;",
+		find: "\tunchanged(store, part);\n\t// Device policy at `making`'s boundary",
+		replace: "\t// Device policy at `making`'s boundary",
 		tests: ["test/things/make.test.ts"],
 	},
 	{
@@ -7580,7 +7581,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: a fixed thing's kind's `making` runs before the commit",
 		file: "src/things/make.ts",
-		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by, kept: null }, ctx),\n\t\t\tctx,\n\t\t);',
+		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) =>\n\t\t\t\thooks.makingThing?.({ thing: made.thing, workspace, input, by, kept: null, prepared: ran?.prepared }, ctx),\n\t\t\tctx,\n\t\t);',
 		replace: "const answer = undefined;",
 		tests: ["test/things/make.test.ts"],
 	},
@@ -7608,8 +7609,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: every part's registration is checked at the commit",
 		file: "src/things/make.ts",
-		find: "for (const part of parts) unchanged(store, part);",
-		replace: "unchanged(store, own);",
+		find: "\t\t\t\t\tfor (const part of parts) {\n\t\t\t\t\t\tunchanged(store, part);",
+		replace: "\t\t\t\t\tfor (const part of parts) {\n\t\t\t\t\t\tif (part === own) unchanged(store, part);",
 		tests: ["test/things/make.test.ts"],
 	},
 	{
@@ -7658,9 +7659,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249 r1: a fixed thing's `making` is written down as its own `pi.things.making` job",
 		file: "src/things/make.ts",
-		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by, kept: null }, ctx),\n\t\t\tctx,\n\t\t);',
+		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) =>\n\t\t\t\thooks.makingThing?.({ thing: made.thing, workspace, input, by, kept: null, prepared: ran?.prepared }, ctx),\n\t\t\tctx,\n\t\t);',
 		replace:
-			"part.started = true;\n\t\tconst answer = await part.hooks?.makingThing?.({ thing: made.thing, workspace, input, by }, ctx);",
+			"part.started = true;\n\t\tconst answer = await part.hooks?.makingThing?.({ thing: made.thing, workspace, input, by, kept: null, prepared: ran?.prepared }, ctx);",
 		tests: ["test/things/pending-makes.test.ts"],
 	},
 	{
@@ -8052,7 +8053,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: the seeded things a restore refused are made once it ends",
 		file: "src/things/store.ts",
-		find: "if (live !== undefined) void seeding.afterRestore(live);",
+		find: "\t\t\t\t\tvoid seeding.afterRestore(live);\n",
 		replace: "",
 		tests: [RESTORES],
 		// The wait for the seeded thing on disk never passes: the case's waits name it.
@@ -8089,6 +8090,29 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (ownApplies) for",
 		tests: [POLICY_COMPILE],
 		fails: "a kind bound only through its interface is blocked",
+	},
+	{
+		rule: "policy: a make device policy refuses prepares nothing (judged at making's boundary)",
+		file: "src/things/make.ts",
+		find: "\t// Device policy at `making`'s boundary: nothing is prepared for a thing it refuses.\n\tallowed(store, part);\n",
+		replace: "",
+		tests: [MAKE_POLICY],
+		fails: "making never ran",
+	},
+	{
+		rule: "policy: a make's commit judges it by the policy at its turn",
+		file: "src/things/make.ts",
+		find: "\t\t\t\t\t\tallowed(store, part);\n",
+		replace: "",
+		tests: [MAKE_POLICY],
+		fails: "the commit judges by the policy at its turn",
+	},
+	{
+		rule: "policy: a make writes what its thing runs as its fact",
+		file: "src/things/tree.ts",
+		find: "\t\t\t...(runs === undefined ? {} : { runsState: SET, runs }),\n",
+		replace: "",
+		tests: [MAKE_POLICY],
 	},
 	{
 		rule: "policy: a kind's merged policy keeps its object while it says the same",

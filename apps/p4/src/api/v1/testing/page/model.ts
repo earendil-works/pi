@@ -1053,6 +1053,7 @@ export class StandInModel {
 					letIn: (thing.ticks ?? NO_TICKS).length > 0,
 					fixed: thing.fixed ?? false,
 					kept: thing.kept ?? null,
+					blocked: null,
 					shares: thing.shares ?? false,
 					ticks: [...(thing.ticks ?? NO_TICKS)].sort(),
 				}),

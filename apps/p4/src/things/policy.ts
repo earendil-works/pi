@@ -26,7 +26,8 @@ import {
 } from "@earendil-works/p4/v1";
 import type { KeptClaim } from "@earendil-works/p4/v1/server";
 // The config layers straight from their file: `/v1` re-exports this module, a value read at load needs its source.
-import { type ConfigGeneration, ConfigLayer } from "../api/v1/shared/config-layer.ts";
+import type { ConfigGeneration, ConfigLayer } from "../api/v1/shared/config-layer.ts";
+import type { Block } from "./block.ts";
 import type { RegisteredKind } from "./contract.server.ts";
 import type { KindFacts } from "./kind-facts.ts";
 import { messages } from "./messages.ts";
@@ -123,30 +124,6 @@ export const JudgedRowSchema = obj({
 
 /** A thing's row as the judgements read it (see the schema). */
 export type JudgedRow = Static<typeof JudgedRowSchema>;
-
-/** Every block's reason: why a row, a make or a write is refused. */
-export const BLOCK_REASONS = [
-	"noMake",
-	"notListed",
-	"notAllowed",
-	"checking",
-	"invalid",
-	"gone",
-	"unregistered",
-	"applying",
-	"unapplied",
-	"locked",
-] as const;
-
-/** Why a row, a make or a write is refused, and by which layer. */
-export type Block = {
-	readonly reason: (typeof BLOCK_REASONS)[number];
-	/** The layer refusing (none for a reason no layer gives: a change under way, a thing gone, no registration). */
-	readonly by?: ConfigLayer;
-};
-
-/** The schema of `Block` (`ThingBlocks`' answer). */
-export const BlockSchema = obj({ reason: oneOf(...BLOCK_REASONS), by: opt(ConfigLayer) });
 
 /** Who writes what a thing runs: a caller of the owner's setter, or the keeper of the thing's file. */
 export type Writer =
@@ -406,6 +383,20 @@ export function protects(now: PolicyNow, thing: ThingId): LockedKeep["lock"] | u
 	const field = entry?.fields.get(lock.field);
 	if (field === undefined) return undefined;
 	return field.kind === "frozen" || field.value === true ? lock : undefined;
+}
+
+/**
+ * The refusal of removing thing `thing` while a locked switch keeps it (`protects`), or of removing or archiving a
+ * workspace holding it (`inside`); `undefined`: nothing keeps it now.
+ */
+export function keptRefusal(now: PolicyNow, thing: ThingId, inside: boolean): ChordError | undefined {
+	const lock = protects(now, thing);
+	if (lock === undefined) return undefined;
+	// `protects` found the lock's entry, requested or in force.
+	const by = (now.gates.get(lock.kind) ?? now.locked.get(lock.kind))!.by;
+	return forbidden(`things: ${thing} is kept while ${lock.kind}'s ${lock.field} is locked by ${by}`, {
+		message: messages.message(inside ? "policyKeptInside" : "policyKept", by),
+	});
 }
 
 /** `handle`'s snapshot, or a `policyUnavailable` refusal while the things store isn't open (fail closed). */

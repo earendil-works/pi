@@ -121,6 +121,18 @@ export const catalog = {
 		policyBadMatcher: "Keine Webadresse mit Host: Die Art ist nicht verfügbar.",
 		policyWorkspaceKind: "Arten von Arbeitsbereichen können nicht eingeschränkt werden.",
 		policyNotRestrictable: "Diese Art kann nicht eingeschränkt werden.",
+		policyKept: (by: string) =>
+			by === "pi"
+				? "Von pi.json gehalten."
+				: by === "organization"
+					? "Von der Richtlinie deiner Organisation gehalten."
+					: "Von der Geräterichtlinie gehalten.",
+		policyKeptInside: (by: string) =>
+			by === "pi"
+				? "Etwas darin wird von pi.json gehalten: verschiebe es zuerst hinaus."
+				: by === "organization"
+					? "Etwas darin wird von der Richtlinie deiner Organisation gehalten: verschiebe es zuerst hinaus."
+					: "Etwas darin wird von der Geräterichtlinie gehalten: verschiebe es zuerst hinaus.",
 		renameFailed: (why: string) => `Das hat nicht funktioniert: ${why}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

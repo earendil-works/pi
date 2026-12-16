@@ -221,13 +221,18 @@ export type {
 export type { Staged, StagedPlugin, StageResult } from "../../plugin-sources/staging.ts";
 export { readShippedDoc, SHIPPED_DOCS, type ShippedDoc, statShippedDoc } from "../../shipped-docs.ts";
 export type { StartCheck } from "../../start-check.ts";
+export type { Block } from "../../things/block.ts";
+export { policySnapshot } from "../../things/blocks.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
 export {
 	abortWhenLost,
 	Gives,
 	givesTo,
 	HasWorkspaceOfKind,
+	Judged,
+	KeptDeclarations,
 	KeptRow,
+	LockedKeeps,
 	OneThing,
 	OwnerAccess,
 	People,
@@ -240,6 +245,7 @@ export {
 	RefusalReason,
 	RestoreId,
 	Spent,
+	ThingBlocks,
 	type ThingCleanup,
 	ThingCleanups,
 	ThingInterfaces,
@@ -253,6 +259,9 @@ export {
 // claim, a kept removal's check), for the keepers' and policy's server code.
 export { KeptClaim, KeptFrom, KeptRemoval, NEW_AGENTS } from "../../things/contract.ts";
 export type {
+	Current,
+	PolicyHooks,
+	RunsHooks,
 	ServerHooks,
 	ThingMaking,
 	WorkspaceHooks,
@@ -274,6 +283,24 @@ export { staleConfig } from "../../things/kept.ts";
 export { KeptDeclaration } from "../../things/kept-declaration.ts";
 export { serveMarks } from "../../things/my-marks.ts";
 export { admitOwner } from "../../things/owner-access.ts";
+// Device policy (target §4, "Policy"): what a restrictable kind's owner writes and judges with.
+export {
+	bindsServer,
+	blockMessage,
+	checkLocks,
+	type LockedKeep,
+	type PolicyNow,
+	type PolicySlice,
+	policyNow,
+	policyRefusal,
+	policySlice,
+	runBlock,
+	sameSlice,
+	storeWork,
+	type Writer,
+	writeBlock,
+} from "../../things/policy.ts";
+export { sameRuns, type ThingRuns } from "../../things/policy-compile.ts";
 export type { Requirement } from "../../things/requires.ts";
 export { serveSelections } from "../../things/selection-list.ts";
 export { type InterfaceHolder, thingAs } from "../../things/thing-as.ts";

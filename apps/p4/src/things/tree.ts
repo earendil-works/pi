@@ -49,6 +49,7 @@ import type { KindInfo } from "./kind.ts";
 import { messages, refusalKey } from "./messages.ts";
 import type { MovedUses } from "./moves.ts";
 import { type InviteId, Invites } from "./people.ts";
+import type { ThingRuns } from "./policy-compile.ts";
 import { outsideSubtree, type RoleWrites, usableAt } from "./role-rows.ts";
 import {
 	type Changes,
@@ -60,6 +61,7 @@ import {
 	pathOf,
 	type Retired,
 	Roles,
+	SET,
 	type Tables,
 	Things,
 	Workspaces,
@@ -99,6 +101,11 @@ export type Made<I extends ThingOrWorkspaceId = ThingOrWorkspaceId> = {
 	readonly fixed: boolean;
 	/** A thing's: who keeps it from which config file (target §8, "Kept things"); `null`: nobody. */
 	readonly kept: KeptFrom | null;
+	/**
+	 * A thing's: what it runs, as its make judged it (a kind whose things run something, target §4 "Device policy"),
+	 * written as its fact (`SET`); `undefined`: its kind's things run nothing.
+	 */
+	readonly runs: ThingRuns | undefined;
 	/** The plugin of its kind. */
 	readonly plugin: PluginName;
 };
@@ -213,6 +220,26 @@ export class TreeWrites {
 			changes.archivedRemoved.add(line.parent);
 		}
 		return null;
+	}
+
+	/**
+	 * Where each of `things` lives, read from disk (archived rows included: the caches hold live rows only): the
+	 * workspaces from Pi down to its own, for a check deciding whether a workspace holds it. A thing with no place is
+	 * left out.
+	 */
+	async placesOf(
+		tx: Tx,
+		things: Iterable<ThingId>,
+	): Promise<readonly { readonly thing: ThingId; readonly path: readonly WorkspaceId[] }[]> {
+		const found: { thing: ThingId; path: readonly WorkspaceId[] }[] = [];
+		for (const thing of things) {
+			const place = await tx.get(this.#t.places, { thing });
+			if (place === undefined) continue;
+			const line = await tx.get(this.#t.workspaces, { workspace: place.workspace });
+			if (line === undefined) continue;
+			found.push({ thing, path: [...pathOf(line.pathText), place.workspace] });
+		}
+		return found;
 	}
 
 	/**
@@ -529,7 +556,8 @@ export class TreeWrites {
 			view,
 			fixed,
 			kept,
-		}: Pick<Made<ThingId>, "thing" | "kind" | "name" | "by" | "view" | "fixed" | "kept">,
+			runs,
+		}: Pick<Made<ThingId>, "thing" | "kind" | "name" | "by" | "view" | "fixed" | "kept" | "runs">,
 	): void {
 		const now = epochNow();
 		tx.put(this.#t.things, {
@@ -542,6 +570,7 @@ export class TreeWrites {
 			madeAt: now,
 			fixed,
 			...keptColumns(kept),
+			...(runs === undefined ? {} : { runsState: SET, runs }),
 			...newFacts(now),
 		});
 	}

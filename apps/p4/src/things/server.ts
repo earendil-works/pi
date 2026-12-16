@@ -2,12 +2,14 @@
 
 import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
+import { serveBlocks } from "./blocks.ts";
 import { RunningCalls, ThingCalls } from "./calls.ts";
 import {
 	AccessHandles,
 	KindHooks,
 	PersonsRemoved,
 	PluginGroupSources,
+	PolicySnapshots,
 	Selections,
 	ThingCleanups,
 	ThingInterfaces,
@@ -21,6 +23,7 @@ import { serveGroup } from "./group-object.ts";
 import type { InterfaceIdentity } from "./interface.ts";
 import { kindView, ThingKindsView, workspaceKindView } from "./kinds-view.ts";
 import { serveLists } from "./list-objects.ts";
+import { type PolicyRefusal, policyRefusalOf } from "./makes.ts";
 import { serveMe } from "./me-object.ts";
 import { serveMovePreview } from "./move-preview.ts";
 import { serveMyMarks } from "./my-marks.ts";
@@ -86,29 +89,47 @@ export default defineFacet((host) => {
 	});
 	host.serve(ThingReferencesRegistry, { compose: (table) => table.map(({ value }) => value) });
 	// Every kind's and workspace kind's data for workers and pages, following the registries.
-	host.serve(ThingKindsView, (_params, _principal, self) => ({
-		kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
-			Object.fromEntries([...table].map(([name, item]) => [name, kindView(item.value, owners)])),
-		),
-		interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
-			Object.fromEntries(
-				// The owner's history handed on, not copied (values handed to Chord never change; see `kindView`).
-				[...owners].map(([name, item]) => [
-					name,
-					{ plugin: pluginPathOf(item), versions: item.value.versions as InterfaceIdentity[] },
-				]),
+	host.serve(
+		ThingKindsView,
+		(_params, _principal, self) => ({
+			kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
+				Object.fromEntries([...table].map(([name, item]) => [name, kindView(item.value, owners)])),
 			),
-		),
-		workspaceKinds: self.derive([self.registry(WorkspaceKinds)], ([table]) =>
-			Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value)])),
-		),
-	}));
+			interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
+				Object.fromEntries(
+					// The owner's history handed on, not copied (values handed to Chord never change; see `kindView`).
+					[...owners].map(([name, item]) => [
+						name,
+						{ plugin: pluginPathOf(item), versions: item.value.versions as InterfaceIdentity[] },
+					]),
+				),
+			),
+			workspaceKinds: self.derive([self.registry(WorkspaceKinds)], ([table]) =>
+				Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value)])),
+			),
+			// Before the store installed a policy nothing is refused yet: a make waits for its policy anyway.
+			policies: self.derive([self.registry(ThingKinds), self.registry(PolicySnapshots)], ([table, now]) => {
+				const refused: Record<string, PolicyRefusal> = {};
+				if (now === undefined) return refused;
+				for (const [name, { value }] of table) {
+					const refusal = policyRefusalOf(now, value.policy);
+					if (refusal !== undefined) refused[name] = refusal;
+				}
+				return refused;
+			}),
+		}),
+		{
+			// Version 1 has this version's members but `policies` (unread by it).
+			accepts: { 1: {} },
+		},
+	);
 	// The things layer's own workspace kind, the root.
 	workspaceServer(host, Pi, {});
 	serveStore(host);
 	serveThingRecords(host);
 	serveInterfaceReports(host);
 	serveGives(host);
+	serveBlocks(host);
 	serveLists(host);
 	serveMovePreview(host);
 	serveSelectionList(host);

@@ -18,7 +18,8 @@ import type {
 	WorkspaceId,
 	WorkspacePath,
 } from "@earendil-works/p4/v1";
-import type { Reads, WorkspaceLine } from "./caches.ts";
+import type { Block } from "./block.ts";
+import type { Reads, ThingLine, WorkspaceLine } from "./caches.ts";
 import {
 	asThing,
 	type Caller,
@@ -31,10 +32,12 @@ import {
 	sessionOf,
 } from "./contract.ts";
 import { entriesOf, groupsOf, type PersonEntries, personOf } from "./entries.ts";
+import type { KindFacts } from "./kind-facts.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, type Makes, makeRefusalOf, makesOf, sameCatalog } from "./makes.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { NO_ROLES, type OfferedRoles, offeredRoles } from "./plugin-roles.ts";
+import { lockBlock, type PolicyNow, restrictionBlock, rowBlock } from "./policy.ts";
 import { type CallerParties, NO_ROLE, type RoleAnswer, type RoleRowView, roleAt, type WalkStep } from "./role-at.ts";
 import {
 	ABOVE_THE_ROOT,
@@ -49,7 +52,8 @@ import {
 } from "./rules.ts";
 import { type Audience, ticksAt } from "./rung-table.ts";
 import { admin, participant, type Role, type Rung } from "./rungs.ts";
-import { NO_PARENT } from "./tables.ts";
+import { judgedOf } from "./runs-facts.ts";
+import { CHANGING, NO_PARENT } from "./tables.ts";
 import { homeWalkOf, type ThingSide, thingRole, thingSideOf } from "./thing-rung.ts";
 import { isInternalTick, WORKSPACE_ITEM } from "./workspace.ts";
 
@@ -167,10 +171,14 @@ export type Offering = {
 	readonly roots: readonly WorkspaceLine[];
 };
 
-/** What the access rules read: the tables, the kinds and the Make catalog now, what a workspace has available. */
+/**
+ * What the access rules read: the tables, the kinds, the installed policy and the Make catalog now, what a workspace
+ * has available.
+ */
 export type AccessRulesSources = {
 	readonly reads: Reads;
 	readonly kinds: () => Kinds;
+	readonly policy: () => PolicyNow;
 	readonly catalog: () => MakeCatalog;
 	readonly accessOf: (workspace: WorkspaceId) => WorkspaceAccess;
 	/** The callers' roles per workspace kept between questions (the World's), or none. */
@@ -178,6 +186,12 @@ export type AccessRulesSources = {
 	/** What its own work (counters) runs under. */
 	readonly context: Context;
 };
+
+/** Each cached row's restrictions' judgement, with the snapshot and registration it was made under. */
+const BLOCKED = new WeakMap<
+	ThingLine,
+	{ readonly now: PolicyNow; readonly facts: KindFacts; readonly block: Block | undefined }
+>();
 
 /** The server's role: Admin everywhere (trusted server code). */
 const SERVER_ROLE: RoleAnswer = { role: admin, extras: [], decided: null };
@@ -343,12 +357,15 @@ export class AccessRules implements Asks {
 	newAgentsTicks(workspace: WorkspaceId, thing: ThingId): readonly string[] {
 		const given = this.available(workspace, thing);
 		if (given === undefined) return [];
+		const row = this.reads.things.get({ thing });
+		if (row === undefined || this.blocked(row) !== undefined) return [];
 		return [...ticksAt(this.#s.kinds().tableOf(given.kind), participant, "agents")];
 	}
 
 	/**
-	 * The answer for `thing`, available in `workspace` as `given` (its ancestors at `depths`): the ticks `who`'s role on
-	 * it gives (the server's: Admin's for people), its name from the cache.
+	 * The answer for `thing`, available in `workspace` as `given` (its ancestors at `depths`), as leave to act: the ticks
+	 * `who`'s role on it gives (the server's: Admin's for people), its name from the cache; none for a thing the policy
+	 * blocks now (no answer at all, not even Read: option (c), target §4 "Policy").
 	 */
 	thingAnswer(
 		workspace: WorkspaceId,
@@ -359,10 +376,58 @@ export class AccessRules implements Asks {
 	): Answer | undefined {
 		const row = this.reads.things.get({ thing });
 		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
+		if (row === undefined || this.blocked(row) !== undefined) return undefined;
+		return this.#answerOf(workspace, row, given, depths, who);
+	}
+
+	/**
+	 * The answer for `thing` as a list shows it (`thingAnswer` for listing only): the same, but a thing of a kind no
+	 * plugin registers keeps its recorded answer (at version 0: listed as unavailable, never leave to act).
+	 */
+	listedThingAnswer(
+		workspace: WorkspaceId,
+		thing: ThingId,
+		given: ThingHere,
+		depths: ReadonlyMap<WorkspaceId, number>,
+		who: Who,
+	): Answer | undefined {
+		const row = this.reads.things.get({ thing });
 		if (row === undefined) return undefined;
+		const block = this.blocked(row);
+		if (block !== undefined && block.reason !== "unregistered") return undefined;
+		return this.#answerOf(workspace, row, given, depths, who);
+	}
+
+	/** The answer for `row`'s thing, available in `workspace` as `given`, by `who`'s role on it. */
+	#answerOf(
+		workspace: WorkspaceId,
+		row: ThingLine,
+		given: ThingHere,
+		depths: ReadonlyMap<WorkspaceId, number>,
+		who: Who,
+	): Answer | undefined {
 		const kinds = this.#s.kinds();
-		const ticks = ticksOfRole(kinds.tableOf(given.kind), this.roleOn(who, workspace, thing, given), who.audience);
+		const role = this.roleOn(who, workspace, row.thing, given);
+		const ticks = ticksOfRole(kinds.tableOf(given.kind), role, who.audience);
 		return thingAnswerOf(given.kind, ticks, depths.get(given.at) ?? 0, row.name, kinds);
+	}
+
+	/**
+	 * Why `row`'s thing gives nothing now (`undefined`: admitted; `policy.ts` `rowBlock`): a lock's part read on every
+	 * call (two map reads), the rest memoized per row, snapshot and registration (one map read for an unrestricted kind).
+	 */
+	blocked(row: ThingLine): Block | undefined {
+		const now = this.#s.policy();
+		const facts = this.#s.kinds().facts(row.kind);
+		const judged = judgedOf(row);
+		if (judged.runsState === CHANGING || facts === undefined) return rowBlock(now, facts, judged);
+		const lock = lockBlock(now, facts.kind, row.thing);
+		if (lock !== undefined) return lock;
+		const memo = BLOCKED.get(row);
+		if (memo !== undefined && memo.now === now && memo.facts === facts) return memo.block;
+		const block = restrictionBlock(now, facts, judged);
+		BLOCKED.set(row, { now, facts, block });
+		return block;
 	}
 
 	/** How far above `workspace` each of its ancestors is: itself 0, its parent 1, ... */

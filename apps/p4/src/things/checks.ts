@@ -20,13 +20,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { AccessRules, type Asks, stepAccess, stepRoles } from "./access-rules.ts";
 import { type Caches, readsOf } from "./caches.ts";
+import type { RegisteredKind } from "./contract.server.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
-import type { KindInfo } from "./kind.ts";
 import { type KindsOver, kindsLookupOf } from "./lookup.ts";
 import { catalogOf, type MakeCatalog } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { offers } from "./picker.ts";
+import type { PolicyNow } from "./policy.ts";
 import { admin } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
@@ -74,9 +75,10 @@ export function permitted(
 	return caller === undefined || caller.kind === "server" ? undefined : permission(caller);
 }
 
-/** What checks read besides the caches: the registries now, and the store's live context. */
+/** What checks read besides the caches: the registries and the installed policy now, and the store's live context. */
 export type CheckSources = {
-	readonly kinds: () => ReadonlyMap<KindName, TableItem<KindInfo>>;
+	readonly kinds: () => ReadonlyMap<KindName, TableItem<RegisteredKind>>;
+	readonly policy: () => PolicyNow;
 	readonly workspaceKinds: () => ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
 	readonly interfaces: () => OwnerHistories;
 	readonly context: () => Ctx<P4Principal>;
@@ -88,7 +90,12 @@ export class Checks {
 	readonly #s: CheckSources;
 	/** The kinds and the Make catalog a check reads, built again when a registry's value changed. */
 	#kinds:
-		| { readonly inputs: readonly unknown[]; readonly kinds: KindsOver; readonly catalog: MakeCatalog }
+		| {
+				readonly inputs: readonly unknown[];
+				readonly kinds: KindsOver;
+				readonly policy: PolicyNow;
+				readonly catalog: MakeCatalog;
+		  }
 		| undefined;
 
 	constructor(c: Caches, sources: CheckSources) {
@@ -114,6 +121,7 @@ export class Checks {
 		return new AccessRules({
 			reads,
 			kinds: () => kinds,
+			policy: () => now.policy,
 			catalog: () => now.catalog,
 			accessOf: stepAccess(reads, kinds),
 			memo: stepRoles(),
@@ -121,15 +129,19 @@ export class Checks {
 		});
 	}
 
-	/** The registries' kinds and catalog now (a step check's: the registries' current values). */
+	/**
+	 * The registries' kinds, the installed policy and the catalog now (a step check's: their current values), built
+	 * again when one of them changed (the policy by the snapshot's identity).
+	 */
 	#kindsNow() {
-		const inputs = [this.#s.kinds(), this.#s.workspaceKinds(), this.#s.interfaces()] as const;
+		const inputs = [this.#s.kinds(), this.#s.workspaceKinds(), this.#s.interfaces(), this.#s.policy()] as const;
 		const known = this.#kinds;
 		if (known === undefined || inputs.some((value, i) => value !== known.inputs[i])) {
 			this.#kinds = {
 				inputs,
 				kinds: kindsLookupOf(inputs[0], inputs[2]),
-				catalog: catalogOf(inputs[0], inputs[1]),
+				policy: inputs[3],
+				catalog: catalogOf(inputs[0], inputs[1], inputs[3]),
 			};
 		}
 		return this.#kinds!;
