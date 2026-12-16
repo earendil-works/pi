@@ -4,11 +4,14 @@
 // by its link as the sources' list names it now (also after a flip), never by a path.
 
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, realpath, rm, symlink, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
 // `/v1` first: the base's modules import it, and it re-exports the things layer's (import order).
 import "@earendil-works/p4/v1";
-import type { ConfigSource, PluginName } from "@earendil-works/p4/v1";
+import { type ConfigSource, BACKGROUND_CONTEXT as context, type PluginName } from "@earendil-works/p4/v1";
 import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import { type LinkedSource, type LinkedSources, type RootSetInput, rootSetOf } from "../src/root-set.ts";
 
@@ -241,5 +244,24 @@ describe("expectedAdmin", () => {
 		entries.push(entry("git-suite-ddddddddddddd", "admin", "installed"));
 		assert.equal(set.expectedAdmin().length, 2);
 		assert.deepEqual(rootSetOf(input(NO_PLUGIN_POLICY, list)).expectedAdmin(), []);
+	});
+});
+
+describe("resolve", () => {
+	it("finds an owner's root by its link's target now, as discovery lists it", async (t) => {
+		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		t.after(() => rm(own, { recursive: true, force: true }));
+		for (const name of ["old", "new"]) await mkdir(join(own, name));
+		const root = join(own, "plugins");
+		await symlink(join(own, "old"), root);
+		const { list } = sourcesList([]);
+		const set = rootSetOf(input(NO_PLUGIN_POLICY, list, { ownRoots: [root] }));
+		await set.resolve(context);
+		assert.deepEqual(set.sourceOf(plugin(join(own, "old"), "mine")), { kind: "own_folder", root });
+		await unlink(root);
+		await symlink(join(own, "new"), root);
+		await set.resolve(context);
+		assert.deepEqual(set.sourceOf(plugin(join(own, "new"), "mine")), { kind: "own_folder", root });
+		assert.throws(() => set.sourceOf(plugin(join(own, "old"), "mine")), /no plugin root of this start/);
 	});
 });

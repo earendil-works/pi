@@ -2,6 +2,8 @@
 // with which flags, and where each plugin and each discovery problem comes from (shipped, an admin source, an owner's
 // source, an owner's plugin folder, a test's own root).
 
+import { realpath } from "node:fs/promises";
+import type { Context } from "@earendil-works/chord/context";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
 import type { ConfigSource, PluginOrigin, SourceLayer } from "@earendil-works/p4/v1";
 import type { PluginPolicy } from "./plugin-policy.ts";
@@ -66,9 +68,14 @@ export type RootSet = {
 	problemSource(problem: DiscoveryProblem): PluginSource | undefined;
 	/** The admin's sources the sources root must hold now: link name, label and where the `sources` field was set. */
 	expectedAdmin(): readonly { readonly entry: string; readonly source: string; readonly origin: ConfigSource }[];
+	/**
+	 * Resolves each root's path again, as discovery does at each listing (a plugin's `root` is the real path of its
+	 * root then): before each judgement, so an owner's root whose link now points elsewhere is still that root.
+	 */
+	resolve(context: Context): Promise<void>;
 };
 
-/** What the root set is made of; every path real already (the owner roots: their real paths where they exist). */
+/** What the root set is made of: every path real already but the owner's roots, as the Pi names them. */
 export type RootSetInput = {
 	readonly policy: PluginPolicy;
 	readonly shipped: readonly ShippedRoot[];
@@ -87,10 +94,13 @@ export type RootSetInput = {
 /** The root set for `input.policy`: synchronous, so it is made before the sources' start steps, which discover over it. */
 export function rootSetOf(input: RootSetInput): RootSet {
 	const { policy, links } = input;
-	const kinds = new Map<string, RootKind>();
+	const given: { readonly path: string; readonly kind: RootKind }[] = [];
+	// Each root's kind by its path, then by its real path as the last `resolve` found it.
+	let kinds = new Map<string, RootKind>();
 	const roots: SetRoot[] = [];
 	const add = (root: SetRoot, kind: RootKind) => {
 		roots.push(root);
+		given.push({ path: root.path, kind });
 		kinds.set(root.path, kind);
 	};
 	for (const { path, only } of input.shipped) {
@@ -144,6 +154,13 @@ export function rootSetOf(input: RootSetInput): RootSet {
 			if (kind.kind === "shipped") return SHIPPED;
 			if (kind.kind === "source") return kind.source;
 			return problem.entry === undefined ? undefined : linked(problem.entry);
+		},
+		async resolve() {
+			// A root that isn't there keeps its path: nothing of it is listed until it is made.
+			const resolved = await Promise.all(
+				given.map(async ({ path, kind }) => [await realpath(path).catch(() => path), kind] as const),
+			);
+			kinds = new Map(resolved);
 		},
 		expectedAdmin() {
 			if (adminOrigin === undefined) return [];
