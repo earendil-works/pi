@@ -32,14 +32,21 @@ import { messages } from "./messages.ts";
 import { homeWeb } from "./web-plugin.ts";
 
 /**
- * Home: the welcome, the setup cards while they apply, then the apps; the intro in their place once it is decided that
- * it plays (a new Pi's first start). The launcher never waits for that decision: what decides it may never answer
- * (providers off or failed, its hold then loading for good), and no signal tells failed from slow.
+ * Home: the welcome, the setup cards while they apply, then the apps; the intro over them once it is decided that it
+ * plays (a new Pi's first start). The launcher never waits for that decision: what decides it may never answer
+ * (providers off or failed, its hold then loading for good), and no signal tells failed from slow. It stays mounted
+ * under the intro, hidden, so its elements (a tile someone reached for) are the same ones once the intro ends.
  */
 export function HomeAppView(_props: AppProps) {
 	const intro = useIntro();
-	if (intro.kind === "play") return <RoamIntro onDone={intro.done} />;
-	return <Launcher entering={intro.kind === "played"} />;
+	return (
+		<>
+			<div hidden={intro.kind === "play"}>
+				<Launcher entering={intro.kind === "played"} />
+			</div>
+			{intro.kind === "play" ? <RoamIntro onDone={intro.done} /> : null}
+		</>
+	);
 }
 
 /**
@@ -62,11 +69,29 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 	const firstUse = useFirstUse(owner ? info.workspace : undefined);
 	const appsFirst = !owner || firstUse !== true;
 	const apps = (
-		<section className={styles.group}>
+		<section className={styles.group} key="apps">
 			<Heading className={styles.label} level={2} size={6}>
 				{t("apps")}
 			</Heading>
 			{Tiles === undefined ? null : <Tiles />}
+		</section>
+	);
+	// A box whose card draws nothing hides, the group with its last box.
+	const setup = (
+		<section className={styles.setup} data-home-setup="" key="setup">
+			<Heading className={styles.label} level={2} size={6}>
+				{t("setUp")}
+			</Heading>
+			{/* The first-login ask, kept once a model works (the providers listed, each with Disconnect, and the ways in
+				    to add more), for a reader present in Pi (a guest of a workspace below has none: Pi isn't theirs). */}
+			<div className={styles.box}>
+				{info?.present === true ? <FirstLogin keep workspace={info.workspace} /> : null}
+			</div>
+			<div className={styles.box}>{Radius === undefined ? null : <Radius />}</div>
+			<div className={styles.box}>{Restore === undefined ? null : <Restore />}</div>
+			<div className={styles.box}>
+				<MachinesCard />
+			</div>
 		</section>
 	);
 	return (
@@ -85,24 +110,8 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 						</Heading>
 					</Stack>
 				) : null}
-				{appsFirst ? apps : null}
-				{/* A box whose card draws nothing hides, the group with its last box. */}
-				<section className={styles.setup} data-home-setup="">
-					<Heading className={styles.label} level={2} size={6}>
-						{t("setUp")}
-					</Heading>
-					{/* The first-login ask, kept once a model works (the providers listed, each with Disconnect, and the ways in
-					    to add more), for a reader present in Pi (a guest of a workspace below has none: Pi isn't theirs). */}
-					<div className={styles.box}>
-						{info?.present === true ? <FirstLogin keep workspace={info.workspace} /> : null}
-					</div>
-					<div className={styles.box}>{Radius === undefined ? null : <Radius />}</div>
-					<div className={styles.box}>{Restore === undefined ? null : <Restore />}</div>
-					<div className={styles.box}>
-						<MachinesCard />
-					</div>
-				</section>
-				{owner && firstUse === true ? apps : null}
+				{/* One keyed list: the apps and the setup swap places by moving, never drawn anew. */}
+				{appsFirst ? [apps, setup] : [setup, apps]}
 				{Radius === undefined ? <AboutRadius /> : null}
 			</Stack>
 		</Container>
