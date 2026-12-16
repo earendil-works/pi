@@ -45,6 +45,7 @@ import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
 import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, WORKER } from "../../../install.ts";
 import { PluginFailures } from "../../../plugin-failures.ts";
+import { pluginPolicyOf } from "../../../plugin-policy.ts";
 import {
 	admitRoute,
 	IDLE_MS,
@@ -490,25 +491,27 @@ async function startTestServer(
 		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
 		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
 		const config = await openConfig(await configPlaces(dataDir, testAdmin(options.admin)), context);
+		// The device policy over plugins as a Pi compiles it: from the test's `admin` folder, if it has one.
+		const policy = await pluginPolicyOf(config.boot, config.reader.adminPlaces, home, context).catch(
+			(error: unknown) => {
+				config.reader.close();
+				throw error;
+			},
+		);
 		const server = await startServer(
 			{
-				dirs: inOneDirectory(dataDir),
+				// The Pi's own plugin root is `inOneDirectory`'s (`userRoot`), then the shared one when given: one stack.
+				dirs:
+					options.sharedRoot === undefined
+						? inOneDirectory(dataDir)
+						: { ...inOneDirectory(dataDir), plugins: [userRoot, options.sharedRoot] },
 				config,
 				home,
-				roots: [
-					// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
-					options.builtIn === undefined && INSTALLED
-						? { ...plugins, installed: true, origin: "earendil" }
-						: { ...plugins, origin: "earendil" },
-					{ path: tested, required: true, origin: "yours" },
-					// The Pi's own plugin root, as `inOneDirectory` makes it, then the shared one in its stack when given.
-					...(options.sharedRoot === undefined
-						? [{ path: userRoot, required: false, origin: "yours", layer: "own" } as const]
-						: ([
-								{ path: userRoot, required: false, origin: "yours", layer: "own", stack: "owner" },
-								{ path: options.sharedRoot, required: false, origin: "yours", layer: "shared", stack: "owner" },
-							] as const)),
-				],
+				policy,
+				// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
+				shipped: [plugins],
+				...(options.builtIn === undefined && INSTALLED ? { installed: true } : {}),
+				tested: [tested],
 				// This process loaded the server's code: its module is the start script whose graph is recorded.
 				bases:
 					INSTALLED || options.bases === "installed"

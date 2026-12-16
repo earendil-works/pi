@@ -14,7 +14,7 @@ import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import type { ConfigEntryReport, ConfigReport, ConfigState } from "./config/config-file.ts";
 import { configOrigin } from "./config/config-origin.ts";
 import { type ShownValue, shownValue } from "./config/display.ts";
-import type { PiConfig } from "./config/pi-config.ts";
+import { type PiConfig, PLUGIN_POLICY_REPORTER } from "./config/pi-config.ts";
 import { type AdminPlaces, type Owners, UNCHECKED } from "./config/places.ts";
 import { distrust } from "./config/trust.ts";
 import {
@@ -53,8 +53,8 @@ export const ADMIN_PLUGINS_HINTS: Readonly<Record<string, string>> = {
 	"/plugins/updateChecks": "updateChecks is the Pi's own setting, in its pi.json",
 };
 
-/** The admin layer of pi.json as the policy reads it: its plugins section. */
-export type AdminPluginsLayer = { readonly plugins?: AdminPluginsSection };
+/** The admin layer of pi.json as the policy reads it: its plugins section, among its other keys. */
+export type AdminPluginsLayer = { readonly plugins?: AdminPluginsSection; readonly [key: string]: unknown };
 
 /** pi.json's state as the policy reads it: the admin layer's plugins section, the problems, the generation. */
 export type PluginsConfigState = ConfigState<PiConfig, AdminPluginsLayer>;
@@ -204,9 +204,6 @@ export async function policyChange(
 /** Whether a name is among the plugins the installed discovery found (whatever the selection made of them). */
 export type SelectionLookup = { has(name: PluginName): boolean };
 
-/** The reporter of pi.json's admin `/plugins/*` fields. */
-export const PLUGIN_POLICY_REPORTER = "pi.plugin-policy";
-
 /**
  * The complete `/plugins/*` report for `state`'s generation: each field either side sets, `applied` or `next-start`
  * (running values from the frozen `policy`, current ones from `change`), the problems `change` carries at their
@@ -244,10 +241,29 @@ export function policyReport(
 	return { generation: state.generation, reporter: PLUGIN_POLICY_REPORTER, entries };
 }
 
+/**
+ * The `/plugins/*` report of `state` with no server running (`p4 config` offline): its fields as the next start would
+ * compile them, `applied`, and its problems; no discovery, so no denied name is judged against the plugins.
+ */
+export async function offlinePolicyReport(
+	state: PluginsConfigState,
+	places: AdminPlaces,
+	home: string,
+	context: Context,
+): Promise<ConfigReport> {
+	const change = await policyChange(NO_PLUGIN_POLICY, state, places, home, context);
+	const next = change.current ?? NO_PLUGIN_POLICY;
+	const judged: PluginPolicyChange = change.kind === "invalid" ? change : { kind: "same", current: next };
+	return policyReport(next, state, judged, EVERY_NAME);
+}
+
+/** Every name found: what a report without a discovery takes. */
+const EVERY_NAME: SelectionLookup = { has: () => true };
+
 const ADMITTED = { kind: "admitted" } as const;
 
-/** One problem as a line: where, and why. */
-function problemText(problem: PluginPolicyProblem): string {
+/** One problem as a line: its file, its pointer, and why. */
+export function problemText(problem: PluginPolicyProblem): string {
 	const source = problem.source === undefined ? "" : `${configSourceText(problem.source)} `;
 	return `${source}${problem.at}: ${problem.text}`;
 }
@@ -395,11 +411,16 @@ type Placed = { readonly kind: "placed"; readonly spec: SourceSpec; readonly fol
 async function adminFolder(path: string, owners: Owners, context: Context): Promise<Placed | Refused> {
 	const real = await realFolder(path);
 	if (real.kind === "refused") return real;
-	const untrusted = await untrustedOnPath(real.path, owners);
-	if (untrusted !== undefined) return { kind: "refused", why: untrusted };
-	const kind = await folderKind(real.path, context);
-	if (kind === "none") return { kind: "refused", why: `${real.path} holds no plugin repository` };
-	return { kind: "placed", spec: { kind: "dir", path: real.path }, folder: kind };
+	try {
+		const untrusted = await untrustedOnPath(real.path, owners);
+		if (untrusted !== undefined) return { kind: "refused", why: untrusted };
+		const kind = await folderKind(real.path, context);
+		if (kind === "none") return { kind: "refused", why: `${real.path} holds no plugin repository` };
+		return { kind: "placed", spec: { kind: "dir", path: real.path }, folder: kind };
+	} catch (error) {
+		// A trust boundary: the folder, read now (it may change under the read).
+		return { kind: "refused", why: `${real.path} can't be read (${errorCode(error)})` };
+	}
 }
 
 /** The real path of the folder `path`, or why it is none. */
@@ -410,11 +431,16 @@ async function realFolder(path: string): Promise<{ readonly kind: "folder"; read
 		return { kind: "folder", path: real };
 	} catch (error) {
 		// A trust boundary: Node's error.
-		const code = (error as NodeJS.ErrnoException).code;
+		const code = errorCode(error);
 		if (code === "ENOENT") return { kind: "refused", why: `${path} is missing` };
 		if (code === "ENOTDIR") return { kind: "refused", why: `${path} is no folder` };
-		throw error;
+		return { kind: "refused", why: `${path} can't be read (${code})` };
 	}
+}
+
+/** A Node error's code, or the error's text when it has none. */
+function errorCode(error: unknown): string {
+	return (error as NodeJS.ErrnoException).code ?? String(error);
 }
 
 /**

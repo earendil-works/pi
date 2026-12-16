@@ -12,6 +12,7 @@ import {
 	type PluginMarks,
 	type PluginPath,
 	type PluginRow,
+	type PluginsPolicy,
 	type RunningHost,
 } from "@earendil-works/p4/v1";
 import type { AppliedIdentity, OwedState } from "@earendil-works/p4/v1/server";
@@ -175,15 +176,24 @@ function compare(a: string, b: string): number {
 	return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** What the chip says over the marks and each running host's failures now (see the file's head). */
-export function pluginsStatus(marks: PluginMarks, failures: readonly HostFailures[]): PluginsStatus {
+/**
+ * What the chip says over the marks, each running host's failures and the device policy now (see the file's head): a
+ * problem in the device policy over plugins before a restart, and a change of it needs one.
+ */
+export function pluginsStatus(
+	marks: PluginMarks,
+	failures: readonly HostFailures[],
+	policy: PluginsPolicy,
+): PluginsStatus {
 	const failed = failingPlugins(failures).size;
 	if (failed > 0) return { kind: "failed", count: failed };
-	if (marks.base.length > 0) return STATUS_RESTART;
+	if (policy.change.kind === "invalid") return STATUS_POLICY;
+	if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;
 	const changed = new Set([...marks.dirty, ...marks.install]).size;
 	return changed > 0 ? { kind: "changed", count: changed } : STATUS_NONE;
 }
 
 // One object per status without data.
+const STATUS_POLICY: PluginsStatus = { kind: "policy" };
 const STATUS_RESTART: PluginsStatus = { kind: "restart" };
 const STATUS_NONE: PluginsStatus = { kind: "none" };

@@ -7,6 +7,7 @@ import {
 	ApplyRecord,
 	arr,
 	bool,
+	evolve,
 	int,
 	listOf,
 	lit,
@@ -20,6 +21,7 @@ import {
 	PluginOrigin,
 	PluginPath,
 	PluginSwitch,
+	PluginsPolicy,
 	PluginText,
 	ProblemRow,
 	RunningHost,
@@ -151,8 +153,8 @@ export type FailingPlugin = Static<typeof FailingPlugin>;
 
 /**
  * What the owner's chip says, the first that applies: plugins failing now (how many); the device policy's file has a
- * problem the next start would refuse; a restart needed; plugins changed (how many); updates of plugin sources (how
- * many); nothing. Every kind is declared here, also those no part of the base says yet: a state's kinds can't grow.
+ * problem the next start would refuse; a restart needed (base files changed, or the device policy over plugins); plugins
+ * changed (how many); updates of plugin sources (how many); nothing. Every kind is declared here, also those no part of the base says yet: a state's kinds can't grow.
  */
 export const PluginsStatus = union([
 	obj({ kind: lit("failed"), count: int({ min: 1 }) }),
@@ -183,7 +185,7 @@ export const FailingOrder = ordered(FailingPlugin, { key: ["plugin", "hostKey"] 
  * (an unknown row, or a topic it doesn't list, refused `invalid`). Version 4: the plugin folders with their manifests,
  * verdicts and switches, a new base (the base's landing restarts the server: no page of version 3 survives it).
  */
-export const ControlPlugins = controlPlugin.remote("plugins", {
+const ControlPluginsV4 = controlPlugin.remote("plugins", {
 	version: 4,
 	params: {},
 	hostAddress: () => Server(),
@@ -212,3 +214,9 @@ export const ControlPlugins = controlPlugin.remote("plugins", {
 		topics: method(obj({ ...ROW_KEY, after: union([nul(), str()]) }), obj({ topics: arr(TopicRow), more: bool() })),
 	},
 });
+
+/**
+ * Version 5 adds `policy`: the device policy over plugins (`ServerRuntime.plugins.policy`): whether the owner's plugin
+ * roots load, and what the device policy's files now would change at the next start.
+ */
+export const ControlPlugins = evolve(ControlPluginsV4, (e) => e.addState("policy", PluginsPolicy));

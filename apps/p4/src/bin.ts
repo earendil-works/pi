@@ -6,6 +6,7 @@
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -53,6 +54,7 @@ import {
 	supervisorSocket,
 } from "./local-socket.ts";
 import { type CommandRun, pluginCheckCommand } from "./plugin-kit/commands.ts";
+import { type PluginPolicy, PolicyRefused, pluginPolicyOf } from "./plugin-policy.ts";
 import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import { watchStalls } from "./stall-watch.ts";
 import { startCheck } from "./start-check.ts";
@@ -358,8 +360,11 @@ async function startedServer(
 	const dirs = await openPiDirs(resolved);
 	const config = await openConfig(await configPlaces(dirs.config), context);
 	let listenOn: { readonly port: number; readonly keep: boolean };
+	let policy: PluginPolicy;
 	try {
 		listenOn = await portOf(port, config.boot.layers.pi, dirs.data);
+		// The device policy over plugins, compiled once from the state the start read: it holds for the server's life.
+		policy = await pluginPolicyOf(config.boot, config.reader.adminPlaces, homedir(), context);
 	} catch (error) {
 		config.reader.close();
 		throw error;
@@ -368,22 +373,11 @@ async function startedServer(
 		{
 			dirs,
 			config,
-			roots: [
-				// A release's own plugins change only by an upgrade, which restarts: installed; a checkout passes nothing.
-				INSTALLED
-					? { path: PLUGINS, required: true, installed: true, origin: "earendil" }
-					: { path: PLUGINS, required: true, origin: "earendil" },
-				// The Pi's own plugin root first (`PiDirs.plugins`), then the family's, in one stack: of two plugins of one
-				// Chord name the Pi's own loads, and the other is shadowed (no problem); p4's selection takes the Pi's own
-				// copy of a manifest name over the shared one's.
-				...dirs.plugins.map((path, at) => ({
-					path,
-					required: false,
-					origin: "yours" as const,
-					layer: at === 0 ? ("own" as const) : ("shared" as const),
-					stack: "owner",
-				})),
-			],
+			policy,
+			// p4's own plugins; a release's change only by an upgrade, which restarts: installed. The rest of the roots
+			// (the device policy's, the sources', the owner's two, `PiDirs.plugins`) come from the policy and the dirs.
+			shipped: [{ path: PLUGINS }],
+			...(INSTALLED ? { installed: true } : {}),
 			// A checkout's bases are recorded for an apply's answer (this script is the server's own code); a release's not.
 			bases: INSTALLED ? { kind: "installed" } : { kind: "recorded", bootstrap: import.meta.filename },
 			port: listenOn.port,
@@ -414,7 +408,7 @@ async function refused(error: unknown): Promise<never> {
 	process.exit(1);
 }
 
-/** The start failure `error` is: the config's refusal, the port's, or another (its error only to the log). */
+/** The start failure `error` is: the config's, the device policy's or the port's refusal, or another (its error to the log). */
 function startFailureOf(error: unknown): StartFailure {
 	if (error instanceof ConfigRefused) {
 		return {
@@ -427,6 +421,16 @@ function startFailureOf(error: unknown): StartFailure {
 						? {}
 						: { at: problem.at }),
 				text: problem.text,
+			})),
+		};
+	}
+	if (error instanceof PolicyRefused) {
+		return {
+			code: "policy",
+			problems: error.problems.map(({ source, at, text }) => ({
+				...(source === undefined ? {} : { path: configSourceText(source) }),
+				...(at === "" ? {} : { at }),
+				text,
 			})),
 		};
 	}

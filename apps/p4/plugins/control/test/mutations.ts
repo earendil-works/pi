@@ -52,7 +52,21 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip: changed base files need a restart",
 		file: `plugins/control/plugin-states.ts`,
-		find: "if (marks.base.length > 0) return STATUS_RESTART;",
+		find: 'if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
+		replace: 'if (policy.change.kind === "changed") return STATUS_RESTART;',
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "the chip: a change of the device policy over plugins needs a restart",
+		file: `plugins/control/plugin-states.ts`,
+		find: 'if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
+		replace: "if (marks.base.length > 0) return STATUS_RESTART;",
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "the chip: a problem in the device policy over plugins comes before a restart needed",
+		file: `plugins/control/plugin-states.ts`,
+		find: 'if (policy.change.kind === "invalid") return STATUS_POLICY;',
 		replace: "",
 		tests: [`plugins/control/test/plugin-states.test.ts`],
 	},
@@ -89,7 +103,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip's status is the server's rule over the live marks and failures",
 		file: `${C}/plugins-object.ts`,
-		find: "status: self.derive([marks, failures], ([given, failed]) => pluginsStatus(given, failed)),",
+		find: "status: self.derive([marks, failures, policy], ([given, failed, device]) =>\n\t\t\t\t\tpluginsStatus(given, failed, device),\n\t\t\t\t),",
 		replace: 'status: self.derive([marks, failures], () => ({ kind: "none" as const })),',
 		tests: [`${C}/test/plugins-object.test.ts`],
 	},

@@ -3,7 +3,10 @@
 // (Back then goes where it should, and the plugin found again opens nothing by itself); a plugin is named by the title
 // it gives (`pluginTitle`), found by its folder, only while it is chosen, else by its manifest's title; a refused folder
 // says it still runs and why it is refused, a shadowed one what shadows it; two folders of one Chord name in two roots
-// are two rows; Apply counts every change in the marks, whatever rows are loaded and whatever their verdicts.
+// are two rows; Apply counts every change in the marks, whatever rows are loaded and whatever their verdicts. The device
+// policy over plugins: the owner's folders left out say so and why; a change of it needs a restart (listed apart from
+// base files, Restart offered where a supervisor runs the server); a problem in it says the next start would refuse, and
+// no Restart is offered.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -12,7 +15,9 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	type PluginMarks,
 	type PluginPath,
+	type PluginsPolicy,
 	thingsMessages,
 } from "@earendil-works/p4/v1";
 import {
@@ -25,7 +30,13 @@ import {
 	ProblemOrder,
 } from "@earendil-works/p4/v1/control";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { FolderIcon, pluginTitle } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { PluginsPage } from "../plugins-page.tsx";
@@ -69,14 +80,26 @@ const NO_DETAILS: PluginDetails = {
 	folder: "",
 };
 
+/** No device policy over plugins: the owner's folders load, nothing waits for a restart. */
+const NO_POLICY: PluginsPolicy = { ownFolder: { on: true, origin: null }, change: { kind: "same" } };
+
+/** The marks with one plugin changed and no base file. */
+const MARKS: PluginMarks = { dirty: [ids.pluginPath("p200")], install: [], set: true, base: [] };
+
 describe("the owner's Plugins page", () => {
 	let page: PageStandIns;
 	const plugins = standInRows("plugins", PluginEntryOrder, []);
 	const problems = standInRows("problems", ProblemOrder, []);
 	const failing = standInRows("failing", FailingOrder, []);
+	const marks = standInValue<PluginMarks>(MARKS);
+	const policy = standInValue<PluginsPolicy>(NO_POLICY);
+	const supervised = standInValue<boolean>(false);
 
 	beforeEach(async () => {
 		plugins.set([row("notes"), row("polls"), row("team/notes")]);
+		marks.set(MARKS);
+		policy.set(NO_POLICY);
+		supervised.set(false);
 		const served: StandIn = {
 			serve: (host) =>
 				host.serve(
@@ -86,9 +109,10 @@ describe("the owner's Plugins page", () => {
 						plugins: plugins.list(self, "plugins", { first: 200 }).value,
 						problems: problems.list(self, "problems").value,
 						failing: failing.list(self, "failing").value,
-						marks: constant({ dirty: [ids.pluginPath("p200")], install: [], set: true, base: [] }),
+						marks: marks.watch(self),
 						lastApply: constant(null),
-						supervised: constant(false),
+						supervised: supervised.watch(self),
+						policy: policy.watch(self),
 						apply: async () => ({ seq: 1 }),
 						restart: async () => ({}),
 						more: async () => null,
@@ -225,6 +249,76 @@ describe("the owner's Plugins page", () => {
 			document.querySelector("[data-chrome-plugins-status]")?.textContent ?? "no status",
 		);
 	});
+	it("says the owner's folders aren't loaded, and the device policy's file that says so", async () => {
+		policy.set({ ownFolder: { on: false, origin: "/etc/pi/pi.json" }, change: { kind: "same" } });
+		page.render(<PluginsPage />);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-chrome-plugins-own-folder]")?.textContent,
+				"Your plugin folders aren't loaded: set by device policy (/etc/pi/pi.json)",
+			),
+		);
+		policy.set(NO_POLICY);
+		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-own-folder]") === null));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("needs a restart for base files, for the device policy, and for both, each listed apart", async () => {
+		supervised.set(true);
+		page.render(<PluginsPage />);
+		const restartSheet = async () => {
+			await page.user.click(document.querySelector<HTMLElement>("[data-chrome-plugins-restart-row]")!);
+			return waitFor(() => {
+				const sheet = document.querySelector("[data-chrome-plugins-restart-sheet]");
+				assert.ok(sheet !== null);
+				return sheet;
+			});
+		};
+		const changed: PluginsPolicy = {
+			...NO_POLICY,
+			change: { kind: "changed", fields: ["deny"], origins: ["/etc/pi/pi.d/50-ports.json"] },
+		};
+		for (const [base, device] of [
+			[["src/server.ts"], NO_POLICY],
+			[[], changed],
+			[["src/server.ts"], changed],
+		] as const) {
+			marks.set({ ...MARKS, base: [...base] });
+			policy.set(device);
+			await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-restart-go]") !== null));
+			const sheet = await restartSheet();
+			assert.equal(sheet.textContent?.includes("src/server.ts"), base.length > 0, "the base files, when changed");
+			assert.equal(
+				sheet.textContent?.includes("Device policy changed: deny (/etc/pi/pi.d/50-ports.json)"),
+				device === changed,
+				"the device policy's change, when changed",
+			);
+			page.back();
+			await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-restart-sheet]") === null));
+		}
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says a problem in the device policy makes the next start refuse, and offers no Restart", async () => {
+		supervised.set(true);
+		marks.set({ ...MARKS, base: ["src/server.ts"] });
+		policy.set({
+			...NO_POLICY,
+			change: { kind: "invalid", problems: ["/etc/pi/pi.json /plugins/deny/0: pi.ssh is both required and denied"] },
+		});
+		page.render(<PluginsPage />);
+		await waitFor(() =>
+			assert.ok(
+				document
+					.querySelector("[data-chrome-plugins-policy-problem]")
+					?.textContent?.includes("pi.ssh is both required and denied"),
+			),
+		);
+		assert.equal(document.querySelector("[data-chrome-plugins-status]")?.textContent, "Device policy has a problem");
+		assert.ok(document.querySelector("[data-chrome-plugins-restart-go]") === null, "no Restart");
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("titles a refused folder by its own manifest, also while its old code runs, never by the running page's title", async () => {
 		plugins.set([row("team/notes", { kind: "refused_running", reason: "name reserved" }, "/own", "My copy")]);
 		page.render(<PluginsPage />);

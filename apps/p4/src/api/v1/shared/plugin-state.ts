@@ -193,6 +193,24 @@ export const PluginMarks = obj({ dirty: arr(PluginPath), install: arr(PluginPath
 /** The plugins' marks (see `PluginMarks`). */
 export type PluginMarks = Static<typeof PluginMarks>;
 
+/**
+ * The device policy over plugins as the owner's Plugins page shows it: whether the owner's plugin roots load (and the
+ * file that says so: `null` when nothing does), and what its plugins section in the device policy's files now would
+ * change at the next start: nothing, some fields (and the files that set them), or nothing it could apply (its
+ * problems, value-free: the next start refuses until they are fixed).
+ */
+export const PluginsPolicy = obj({
+	ownFolder: obj({ on: bool(), origin: union([nul(), str()]) }),
+	change: union([
+		obj({ kind: lit("same") }),
+		obj({ kind: lit("changed"), fields: arr(str()), origins: arr(str()) }),
+		obj({ kind: lit("invalid"), problems: arr(str()) }),
+	]),
+});
+
+/** The device policy over plugins (see `PluginsPolicy`). */
+export type PluginsPolicy = Static<typeof PluginsPolicy>;
+
 /** A switch asked for: these plugins on or off; `others: "leave"` switches no dependent or requirement with them. */
 export const SwitchRequest = obj({ plugins: arr(str(), { min: 1 }), on: bool(), others: opt(oneOf("ask", "leave")) });
 

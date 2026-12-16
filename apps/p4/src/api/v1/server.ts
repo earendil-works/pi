@@ -34,6 +34,7 @@ import type {
 	PluginMarks,
 	PluginRow,
 	PluginSourceKey,
+	PluginsPolicy,
 	ProblemRow,
 	SourceOutcomeEntry,
 } from "./shared/plugin-state.ts";
@@ -473,6 +474,11 @@ export type PluginsView = {
 	/** What committed changes still owe (`OwedState`), apart from the plugins' pending edits: a new value per change. */
 	readonly owed: FollowAttach<OwedState>;
 	/**
+	 * The device policy over plugins: whether the owner's plugin roots load (fixed at the start), and what the device
+	 * policy's files now would change at the next start (a new value only when that changes).
+	 */
+	readonly policy: FollowAttach<PluginsPolicy>;
+	/**
 	 * Starts recording the bases now, if nothing started it (no wait): the marks' `base` names a base edit from then on,
 	 * before any apply; a release records nothing.
 	 */
@@ -547,8 +553,8 @@ export type WorkerPluginsReport =
 
 /** The server's process values (`ServerRuntime`), served by the base. */
 // Version 8: `plugins.rows`, `plugins.applied` and the judged `plugins.discovery`; version 9: `plugins.sources`; version
-// 10: `configDir` removed (a plugin reads its own config file through `configFile`).
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 10 });
+// 10: `configDir` removed (a plugin reads its own config file through `configFile`); version 11: `plugins.policy`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 11 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

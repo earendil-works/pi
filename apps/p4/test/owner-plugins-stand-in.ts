@@ -46,6 +46,7 @@ export function ownerPluginsStandIn(
 						marks: constant({ dirty: [], install: [], set: true, base: [] }),
 						lastApply: constant(null),
 						supervised: constant(false),
+						policy: constant({ ownFolder: { on: true, origin: null }, change: { kind: "same" } }),
 						apply: (args, ctx) =>
 							calls.answer({ contract: ControlPlugins.name, params, method: "apply", args }, ctx),
 						restart: (args, ctx) =>

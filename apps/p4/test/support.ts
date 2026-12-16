@@ -47,6 +47,7 @@ import {
 } from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local-socket.ts";
+import { NO_PLUGIN_POLICY } from "../src/plugin-policy.ts";
 import { SERVER_MODULE, type ServerEnd, startServer } from "../src/server.ts";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
 
@@ -442,10 +443,9 @@ export async function starting(
 			dirs: inOneDirectory(dataDir),
 			config,
 			home,
-			roots: [
-				{ ...(await builtInRoot(builtIn, options.leaveOut, context)), origin: "earendil" },
-				{ path: root, required: false, origin: "yours" },
-			],
+			policy: NO_PLUGIN_POLICY,
+			// The Pi's own plugin root is `inOneDirectory`'s (`root`).
+			shipped: [await builtInRoot(builtIn, options.leaveOut, context)],
 			bases: options.bases === "installed" ? { kind: "installed" } : { kind: "recorded", bootstrap: SERVER_MODULE },
 			memo: MEMO,
 			...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),

@@ -47,6 +47,13 @@ export const messages = chromePlugin.messages({
 		restartWhat:
 			"It stops and starts again at once with the changed files. Running sessions pause and go on; open pages reload.",
 		restartFileCount: (count: number) => (count === 1 ? "1 file" : `${count} files`),
+		// The device policy over plugins on the Plugins page.
+		restartPolicyWhy: "Restart needed: device policy changed",
+		restartPolicy: "device policy",
+		policyChanged: (fields: string, origins: string) => `Device policy changed: ${fields} (${origins})`,
+		policyInvalid: "Device policy has a problem. The next start will refuse until it's fixed:",
+		policyCheck: "p4 config check says more.",
+		ownFolderOff: (origin: string) => `Your plugin folders aren't loaded: set by device policy (${origin})`,
 		problems: "Plugins not loaded",
 		lastApply: (seq: number) => `Last apply #${seq}`,
 		stoppedAt: (step: string) => `Stopped at ${step}`,

@@ -789,6 +789,7 @@ export {
 	PluginRow,
 	PluginSourceKey,
 	PluginSwitch,
+	PluginsPolicy,
 	PluginVerdict,
 	ProblemRow,
 	RequiredWhy,

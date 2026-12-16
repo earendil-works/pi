@@ -1715,8 +1715,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the Plugins page offers Restart only where a supervisor runs the server (in a browser)",
 		file: `${C}/plugins-page.tsx`,
-		find: "{marks.base.length === 0 || supervised !== true ? null : (",
-		replace: "{marks.base.length === 0 ? null : (",
+		find: '{!restartNeeded || supervised !== true || change.kind === "invalid" ? null : (',
+		replace: '{!restartNeeded || change.kind === "invalid" ? null : (',
 		tests: [`${C}/test/plugins-restart.test.ts`],
 		fails: "no Restart without a supervisor",
 	},
