@@ -62,6 +62,7 @@ export const messages = sessionsPlugin.messages({
 		machineGone: "a machine no longer here",
 		home: "Home",
 		connecting: "Connecting…",
+		current: "Current",
 		noMachine: "No machine you may work on here is online.",
 		browse: "Browse…",
 		// Where a session runs (`session-location.tsx`).

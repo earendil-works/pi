@@ -317,6 +317,16 @@ describe("Change location… on the start screen", () => {
 		assert.deepEqual(asked(page, "folder"), [{ path: "/home/this/code" }]);
 	});
 
+	it("shows the location's own folder first, marked current, before Home; not repeated among the recent ones", async () => {
+		page = await opened();
+		page.render(<Start value={{ machine: box, folder: "/home/box/recent" as FolderPath }} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await waitFor(() => assert.deepEqual(rows(), ["~/recent", "Home", "Browse…", "this", "off"]));
+		await page.user.type(field(), "rec");
+		await waitFor(() => assert.deepEqual(rows().slice(0, 1), ["~/recent"], "a search ranks it as any other"));
+	});
+
 	it("lists the current folder's subfolders at Browse…, its path typed", async () => {
 		page = await opened();
 		page.render(<Start value={{ machine: box, folder: "/home/box/recent" as FolderPath }} />);

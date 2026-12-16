@@ -59,6 +59,7 @@ export const catalog = {
 		machineGone: "ein nicht mehr vorhandener Rechner",
 		home: "Benutzerordner",
 		connecting: "Verbindung wird hergestellt…",
+		current: "Aktuell",
 		noMachine: "Kein Rechner, auf dem du hier arbeiten darfst, ist online.",
 		browse: "Durchsuchen…",
 		whereItRuns: "Wo die Sitzung läuft",

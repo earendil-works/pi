@@ -3,8 +3,9 @@
 // answer it. One field: the machine is a chip in it (the location's own when it is usable and online, else This
 // device, else the first online), Backspace in the empty field takes it away and the page lists the machines to pick
 // another (one offline shown, not picked). With a machine:
-// - nothing typed: its home, the person's recent folders there, Browse… (the current folder's subfolders, as a path
-//   typed), then the other machines;
+// - nothing typed: the location's own folder there first (marked current; the home row when it is the home), its
+//   home, the person's recent folders there, Browse… (the current folder's subfolders, as a path typed), then the
+//   other machines;
 // - words: the recent folders, Home and the machine's folders below its home matching them (`Files.search`, folders
 //   alone), then the machines matching them;
 // - a path (`~/…`, a full one, one holding a separator: `location-query.ts`): "Use <path>", then the subfolders of the
@@ -245,12 +246,29 @@ function Folders({
 			</CommandGroup>
 		);
 	const words = ask.kind === "search" ? ask.words : "";
-	const recentShown = recent.filter((folder) => folder !== homeFolder && rankLabel(words, said(folder)) > 0);
+	// Nothing typed: the location's own folder on this machine is the first row (Home when it is the home), so the
+	// person sees where it works first, wherever they opened the page from.
+	const here =
+		ask.kind === "empty" && value !== null && value.machine === at && value.folder !== homeFolder
+			? value.folder
+			: undefined;
+	const recentShown = recent.filter(
+		(folder) => folder !== homeFolder && folder !== here && rankLabel(words, said(folder)) > 0,
+	);
 	const searched = (found?.folders ?? NO_PATHS).filter((folder) => !recentShown.some((each) => each === folder));
 	// Browse… lists the subfolders of the folder the location is in on this machine, else of its home.
 	const browsed = value !== null && value.machine === at ? value.folder : homeFolder;
 	return (
 		<CommandGroup title={title}>
+			{here === undefined ? null : (
+				<CommandItem
+					hint={t("current")}
+					icon={CheckIcon}
+					onContinue={goInto(here)}
+					onPick={pick(here)}
+					title={said(here)}
+				/>
+			)}
 			{rankLabel(words, t("home")) === 0 ? null : (
 				<CommandItem
 					hint={home.kind === "known" ? home.home : home.kind === "failed" ? home.error : t("connecting")}
