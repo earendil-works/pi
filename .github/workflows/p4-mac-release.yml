@@ -245,6 +245,9 @@ jobs:
     uses: ./.github/workflows/p4-release.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
+      # For now: docs/target-api.md is past the docs reader's 1 MiB (PLUGIN_TEXT_MAX), and the app ships until it is
+      # back under it (owner, 2026-12-16); install-trial.ts and smoke-app.sh skip the same case.
+      skip-test: ships the base's docs agents read
     permissions:
       contents: read
 
