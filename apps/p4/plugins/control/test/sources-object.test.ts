@@ -454,12 +454,18 @@ describe("the live reconcile", () => {
 });
 
 describe("the update checks", () => {
-	it("ask only sources that follow something, are admitted and run a copy; a result shows while it judged the list", async () => {
+	// Astra, ERNDL-1737 5a/5b review (1): a changed request's fallback copy was checked, its offer credited to the new
+	// request (an absent branch's update installing HEAD).
+	it("ask only sources that follow something, are admitted and run what their request asks; a result shows while it judged the list", async () => {
 		const to = { kind: "npm", name: "@acme/polls", version: "1.3.0" } as const;
 		base.checks.set(POLLS, { kind: "available", to, blocked: null });
 		const polls = listedSource(POLLS);
 		base.list([
 			polls,
+			listedSource("npm:@acme/changed", {
+				case: "changed",
+				state: { kind: "failed", why: "no branch", at: ids.epochMs(1), inputs: {} } as never,
+			}),
 			listedSource("npm:@acme/pinned", { pinned: true }),
 			listedSource("npm:@acme/refused", { admitted: false }),
 			listedSource("npm:@acme/none", { running: null }),

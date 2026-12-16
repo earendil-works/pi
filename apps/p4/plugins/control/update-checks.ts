@@ -1,7 +1,7 @@
 // One run of the plugin sources' update checks (target §21, "Plugin sources"): every source that follows something (a
-// range, a dist-tag, a branch, the remote's HEAD), is admitted and runs a copy, asked its registry or remote through
-// the base's `check` (reads only: never a retry, never an install), four at a time, each result kept with the running
-// artifact, request and record revision it judged. A refused source is never asked.
+// range, a dist-tag, a branch, the remote's HEAD), is admitted and runs the copy its request asks for, asked its
+// registry or remote through the base's `check` (reads only: never a retry, never an install), four at a time, each
+// result kept with the running artifact, request and record revision it judged. A refused source is never asked.
 
 import { type Artifact, type Context, epochNow, type PluginSourceKey, type UpdateCheck } from "@earendil-works/p4/v1";
 import type { ListedSource } from "@earendil-works/p4/v1/server";
@@ -41,11 +41,13 @@ export async function checkSources(
 }
 
 /**
- * What a run checks `source` against: its running npm or git artifact when it follows something and is admitted;
- * undefined when it isn't checked (pinned, a folder, refused, nothing running, dropped).
+ * What a run checks `source` against: its running npm or git artifact when it follows something, is admitted and runs
+ * what its request asks (case `current`); undefined when it isn't checked (pinned, a folder, refused, nothing running;
+ * a changed request, whose running copy is a fallback another ref resolved: an offer for it would be credited to the
+ * new request).
  */
 function checkedAgainst(source: ListedSource): Artifact | undefined {
 	const running = source.running;
 	if (running === null || running.kind === "dir") return undefined;
-	return !source.pinned && source.admitted && source.case !== "dropped" ? running : undefined;
+	return !source.pinned && source.admitted && source.case === "current" ? running : undefined;
 }
