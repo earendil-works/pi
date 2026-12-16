@@ -566,7 +566,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		});
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
-			configDir: dirs.config,
 			config: reader,
 			dataDir,
 			stateDir: dirs.state,

@@ -32,6 +32,7 @@ export const messages = commandsPlugin.messages({
 		editorNoKey: "No key",
 		editorDefault: "Default",
 		editorFromPi: "From this Pi",
+		editorFromPolicy: "From device policy",
 		editorYours: "Yours",
 		editorRemoveKey: (key: string) => `Remove ${key}`,
 		editorAlso: (titles: string) => `Also on: ${titles}`,
@@ -46,10 +47,11 @@ export const messages = commandsPlugin.messages({
 		editorCancel: "Cancel",
 		editorSave: "Save",
 		editorPiProblem: (reason: string) => `This Pi's keybindings.json is skipped here: ${reason}`,
+		editorPolicyProblem: (reason: string) => `The device policy's keybindings.json is skipped here: ${reason}`,
 		editorYourProblem: (reason: string) => `Your change is skipped: ${reason}`,
-		editorPiBroken: (path: string, error: string) =>
-			`This Pi's ${path} can't be read: ${error}. Its last good content is in effect.`,
-		editorPiBrokenNone: (path: string, error: string) => `This Pi's ${path} can't be read: ${error}.`,
+		editorFileHeld: (path: string, problems: string) =>
+			`${path} can't be read: ${problems}. Its last good keys are in effect.`,
+		editorFileUnread: (path: string, problems: string) => `${path} can't be read: ${problems}.`,
 		editorPiSkipped: (path: string, command: string, reason: string) => `${path} skips ${command}: ${reason}`,
 		editorUnknown: "No plugin declares this command",
 		editorUnknownGroup: "Not declared by any plugin",

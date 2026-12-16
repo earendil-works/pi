@@ -61,8 +61,7 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 		// Only the recording this add was asked from closes: one started since stays.
 		if (done.kind === "done") setAdding((now) => (now === asked ? undefined : now));
 	};
-	const sourceOf = (layer: KeyLayer) =>
-		layer === "person" ? t("editorYours") : layer === "pi" ? t("editorFromPi") : t("editorDefault");
+	const sourceOf = (layer: KeyLayer) => t(SOURCE_WORDS[layer]);
 	// + on the first line's end, after the column of ×: one line for a command with no key.
 	const add =
 		adding === undefined ? (
@@ -138,14 +137,10 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 				);
 			})}
 			{row.problems.map((problem) =>
-				problem.layer === "pi" && !owner ? null : (
+				problem.layer !== "person" && !owner ? null : (
 					<ErrorLine
 						key={`${problem.layer}:${problem.reason}`}
-						text={
-							problem.layer === "pi"
-								? t("editorPiProblem", problem.reason)
-								: t("editorYourProblem", problem.reason)
-						}
+						text={t(PROBLEM_WORDS[problem.layer], problem.reason)}
 					/>
 				),
 			)}
@@ -202,3 +197,18 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 		</div>
 	);
 }
+
+/** Where a key comes from, in the editor's words. */
+const SOURCE_WORDS = {
+	person: "editorYours",
+	pi: "editorFromPi",
+	admin: "editorFromPolicy",
+	default: "editorDefault",
+} as const satisfies Record<KeyLayer, string>;
+
+/** A skipped change's words, by its layer. */
+const PROBLEM_WORDS = {
+	person: "editorYourProblem",
+	pi: "editorPiProblem",
+	admin: "editorPolicyProblem",
+} as const satisfies Record<Exclude<KeyLayer, "default">, string>;

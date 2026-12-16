@@ -720,6 +720,9 @@ contribute(host, acmePlugin.id("keeper"), (own) => {
   write's `tx.check`, never before an `await`.
 - Keys apply per layer where that is the format's meaning (the commands plugin's keys); merge the layers yourself:
   only the owner knows how.
+- A working example: the commands plugin's `keybindings.json` (`plugins/commands/own.server.ts` declares it with a
+  display function that labels a key without its args; `pi-keys-server.ts` follows it, checks each layer's entries,
+  reports them and serves the keys).
 
 ## 12. Don't copy
 

@@ -1,10 +1,11 @@
 // Which keys run which command on this device (target §21, "Commands and keys"): each command's keys are its defaults,
-// then the Pi's change, then the person's (each layer: less its `remove`, plus its `add`), and the index the dispatcher
-// reads a press through, `key → bound keys` by the first step. Order in each list: the person's added keys first, then
-// the Pi's, then the defaults, each in plugin order. Built once per change of the declarations or the rules (and per
-// kind of device), kept while the declarations' value lives; a command's list stays the same array across a rebuild
-// that didn't change it, so a hook answering from it keeps its identity. A change naming a command no plugin declares is
-// kept and ignored; one holding a key that doesn't parse is skipped whole and listed in `problems`. Browser only, pure.
+// then the device policy's change, then the Pi's, then the person's (each layer: less its `remove`, plus its `add`),
+// and the index the dispatcher reads a press through, `key → bound keys` by the first step. Order in each list: the
+// person's added keys first, then the Pi's, then the device policy's, then the defaults, each in plugin order. Built
+// once per change of the declarations or the rules (and per kind of device), kept while the declarations' value lives;
+// a command's list stays the same array across a rebuild that didn't change it, so a hook answering from it keeps its
+// identity. A change naming a command no plugin declares is kept and ignored; one holding a key that doesn't parse is
+// skipped whole and listed in `problems`. Browser only, pure.
 
 import { type KeySteps, parseKey } from "../shared/key-names.ts";
 import type { DeclaredCommands, KeyBinding, KeyChange, KeyRulesValue } from "./commands.ts";
@@ -21,14 +22,17 @@ export type BoundKey = {
 	readonly layer: KeyLayer;
 };
 
-/** Where a key comes from: the person's preference, the Pi's file, the plugin's declaration. */
-export type KeyLayer = "person" | "pi" | "default";
+/** Where a key comes from: the person's preference, the Pi's file, the device policy's file, the plugin's declaration. */
+export type KeyLayer = "person" | "pi" | "admin" | "default";
 
-/** A bound key in the index, with its place in the whole order (person's, Pi's, defaults; each in plugin order). */
+/** A bound key in the index, with its place in the whole order (person's, Pi's, device policy's, defaults). */
 export type IndexedKey = { readonly bound: BoundKey; readonly order: number };
 
 /** A change skipped because a key of it doesn't parse. */
-export type KeyProblem = { readonly command: string; readonly layer: "pi" | "person"; readonly reason: string };
+export type KeyProblem = { readonly command: string; readonly layer: ChangeLayer; readonly reason: string };
+
+/** A layer that changes the defaults. */
+export type ChangeLayer = Exclude<KeyLayer, "default">;
 
 /** The keys in effect on one kind of device. */
 export type Bindings = {
@@ -80,7 +84,7 @@ export function bindingsOf(
 }
 
 /** The layers in the index's order. */
-const LAYERS: readonly KeyLayer[] = ["person", "pi", "default"];
+const LAYERS: readonly KeyLayer[] = ["person", "pi", "admin", "default"];
 
 /** Builds the bindings, keeping each command's list of `previous` that came out the same. */
 function build(
@@ -93,7 +97,8 @@ function build(
 	const byCommand = new Map<string, readonly BoundKey[]>();
 	for (const [id, { value }] of commands) {
 		const defaults = boundKeys(id, value.keys ?? [], "default");
-		const afterPi = changed(id, defaults, rules?.pi.get(id), "pi", problems);
+		const afterAdmin = changed(id, defaults, rules?.admin.get(id), "admin", problems);
+		const afterPi = changed(id, afterAdmin, rules?.pi.get(id), "pi", problems);
 		const keys = changed(id, afterPi, rules?.person.get(id), "person", problems);
 		if (keys.length === 0) continue;
 		const before = previous?.byCommand.get(id);
@@ -155,7 +160,7 @@ function changed(
 	command: string,
 	keys: readonly BoundKey[],
 	change: KeyChange | undefined,
-	layer: "pi" | "person",
+	layer: ChangeLayer,
 	problems: KeyProblem[],
 ): readonly BoundKey[] {
 	if (change === undefined) return keys;

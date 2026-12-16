@@ -327,12 +327,6 @@ export { SessionAccess } from "./shared/session-access.ts";
 /** The server's process values, for plugins: what only the base has. */
 export type ServerRuntime = {
 	/**
-	 * The Pi's config directory: what a person writes, `pi.json`, the plugin root `plugins/` and a plugin's own file there
-	 * (the commands plugin's `keybindings.json`). Plugins read it, never write it. A stopgap until the configuration
-	 * work's `configFile` reads such files for plugins.
-	 */
-	readonly configDir: string;
-	/**
 	 * The config files (target §28): `pi.json`'s state, a declared file's state and follow by its definition, the fence
 	 * and reports by its name, reconciliation, `check` and the reports `p4 config` shows.
 	 */
@@ -551,8 +545,9 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-// Version 8: `plugins.rows`, `plugins.applied` and the judged `plugins.discovery`; version 9: `plugins.sources`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 9 });
+// Version 8: `plugins.rows`, `plugins.applied` and the judged `plugins.discovery`; version 9: `plugins.sources`; version
+// 10: `configDir` removed (a plugin reads its own config file through `configFile`).
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 10 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

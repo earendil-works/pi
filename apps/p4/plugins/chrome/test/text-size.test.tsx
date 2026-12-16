@@ -25,6 +25,7 @@ let page: PageStandIns | undefined;
 /** The person's changes: Bigger text on Ctrl+Shift+B in place of Ctrl+=. */
 const annaKeys = defineFacet((_host, self: FacetSelf) => {
 	self.contribute(KeyRules, {
+		admin: new Map(),
 		pi: new Map(),
 		person: new Map([["pi.chrome.text-bigger", { add: ["mod+shift+b"], remove: ["mod+="] }]]),
 	});

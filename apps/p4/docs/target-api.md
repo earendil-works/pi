@@ -6344,13 +6344,14 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `SessionHarness` (`pi.harness.session`) | the open harness (`objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's groups, by order, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
-The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 9; its
+The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 10; its
 `modelCatalogOrigin` is where the server fetches live model catalogs: `P4_MODEL_CATALOG`'s origin, else pi.dev; `null`
 fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`, `failedStarts`
 and `log` are the restart's, section 21 "Plugins"; version 6 adds `config`, the config reader, section 28; version 7
 adds `plugins.change` and `plugins.owed`, the ordering point for what runs, section 21 "On and off"; version 8 adds
 `plugins.rows()` and `plugins.applied`, the judged plugins, section 21 "Plugins"; version 9 adds `plugins.sources`, the
-plugin sources, section 21 "Plugin sources"), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations,
+plugin sources, section 21 "Plugin sources"; version 10 removes `configDir`: a plugin reads its config file through
+`configFile`, section 28), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations,
 section 28) and `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds
 session-scoped objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or
 directory, as the backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of
@@ -8280,8 +8281,8 @@ instead (no plugin named, the repair at the command line: `p4 status` and the se
 
 A **command** is a named action (New terminal, Send, Bigger text) that Cmd+K and the keys editor list and a key, the
 menu or a button runs. A plugin **declares** it once on the page; a **view implements** it where it knows its target,
-with `useCommand(Command, handler)`; **which keys run which command** is the plugin's defaults, changed by the Pi's
-`keybindings.json`, then by the person (ERNDL-993, ERNDL-1024). The base's part (`/v1/web`, `src/api/v1/web/commands.ts`
+with `useCommand(Command, handler)`; **which keys run which command** is the plugin's defaults, changed by the device
+policy's `keybindings.json`, then by the Pi's, then by the person (ERNDL-993, ERNDL-1024). The base's part (`/v1/web`, `src/api/v1/web/commands.ts`
 and its siblings) is built, and so is the commands plugin (`pi.commands`: the preference `pi.commands.keys`, the Pi's
 file, the menu `pi.commands.open`, the key log `pi.commands.log-keys`, the keys editor in the person's settings;
 below). "Go to" finds what the mention types' sources answer for `purpose: "open"`; sessions and the other types come
@@ -8367,8 +8368,9 @@ base's page facet. Per press:
    completing nothing ends the step and goes on (typed into the field). Only someone who just pressed a first step has
    the next key taken.
 3. **Bound:** the index `first step → keys`, built once per change of the declarations or `KeyRules` (`bindingsOf`):
-   each command's keys are its defaults, then the Pi's change, then the person's (each less its `remove`, plus its
-   `add`); in the index the person's added keys first, then the Pi's, then the defaults, each in plugin order. A change
+   each command's keys are its defaults, then the device policy's change, then the Pi's, then the person's (each less
+   its `remove`, plus its `add`); in the index the person's added keys first, then the Pi's, then the device policy's,
+   then the defaults, each in plugin order. A change
    naming a command no plugin declares is kept and ignored; one holding a key that doesn't parse is skipped whole.
    Nothing bound: the key goes on (one decision made once).
 4. **The start:** the focus's scope (its nearest `[data-command-scope]`); with the focus on a scope's own element itself
@@ -8399,8 +8401,9 @@ shows it; `{ page }` goes to `CommandMenu`'s `open` (the commands plugin's contr
 value is ignored (a `() => void` handler may return one: only an object holding a `page` is a page).
 
 **What the commands plugin builds on** (`/v1/web/kit`: the base's, internal): `Commands` (every command by id,
-`DeclaredCommands`), `KeyRules` (the first contribution: the key changes in effect, `KeyRulesValue`: `pi` and `person`,
-each a `KeyChange` per command id, `add` and `remove`; none, the defaults alone), `CommandMenu` (the first
+`DeclaredCommands`), `KeyRules` (`pi.key-rules` version 2; the first contribution: the key changes in effect,
+`KeyRulesValue`: `admin`, `pi` and `person`, each a `KeyChange` per command id, `add` and `remove`; none, the defaults
+alone; a version 1 contribution has no `admin`), `CommandMenu` (the first
 contribution: `open(page)`, a handler's page), `KeyLog` (the first contribution that isn't `undefined`: told every press's
 `KeyDecision`: the key as written, the commands bound, the scopes walked by name, the handler that ran or why the key
 went on; those details, `KeyPress`, are built only while one is contributed, so a log switched off contributes a
@@ -8419,16 +8422,23 @@ its modifiers in the device's order, then its key, and the separator between the
 
 **The commands plugin** (`plugins/commands`). The **person's keys** are the preference `pi.commands.keys` (version 1), a
 map from command id to `{ add, remove }` (`own.ts`, `Keys`). The **Pi's** are `keybindings.json` in the Pi's config
-folder beside `pi.json`, the same map (and an optional `$schema`): read each time the server's object for it goes live
-(the first page after a start, again once no page held it, a reload of the plugin; the config watcher, ERNDL-1781, isn't
-there, so an edit counts from then, not as it is saved; "reading" until a read ends; the folder is
-`ServerRuntime.configDir` until the configuration work's `configFile` replaces it), never written. A file that reads is
-kept as the last good one (a row of the plugin's store), an entry that isn't a change or holds a key that doesn't parse
-skipped; a broken file (not JSON, not an object) keeps the last good one's changes in effect across starts; no file, no
-changes and nothing kept. Every person signed in follows the changes in effect (`PiKeys`); only owners see the path, the
-skipped entries and the error (`PiKeysFile`, `admitOwner`), which the editor shows them. The page merges both into
-`KeyRules` (a `contribute` object following the preference and `PiKeys` live, a side that didn't change keeping its
-map). **The menu** (`OpenMenu`, `pi.commands.open`: `mod+k`, and `{ key: "mod+shift+k", inKeptViews: true }` for a
+folder beside `pi.json`, the same map (and an optional `$schema`), and the **device policy's** the same file in its
+folder (`/etc/pi/keybindings.json` and `keybindings.d/`), both read by the config reader (section 28): the plugin
+declares the file (`KeybindingsFile`, `own.server.ts`: `jsonc`, so comments and trailing commas read; its schema
+`map(unknown())`, every entry arriving whole) and follows it (`configFile`), live: an edit reaches every page as it is
+saved, never written. Each layer applies apart, the device policy's below the Pi's, never a deep merge of the two:
+each entry is checked on its own (`entriesOf`), one that isn't a change or holds a key that doesn't parse skipped;
+command ids aren't checked. A file that stops being an object, or doesn't parse, keeps its last good content while the
+server runs (`kept`); a layer that can't be read (a dangling link, no access) applies its last good changes since the
+start (`held`); one never good since the start, or since it was removed, applies nothing (no copy of the file is
+stored: the old `last-good` table is no longer declared, its row left unread). A device policy's file never stops a
+start. A host-lifetime object reports each generation (`p4 config check` waits for it): a skipped entry `not-applied`
+at its command, a layer applying its held changes `held`; `p4 config` shows a key by its text, never its `args`. Every
+person signed in follows the changes in effect (`PiKeys` version 2: `keys`, the Pi's, and `admin`, the device
+policy's); only owners see how each layer stands (`PiKeysFile` version 2, `admitOwner`: per layer read with its paths,
+whether a source's last good content stands in and the entries skipped, absent, or unreadable with the reader's
+problems and whether its held changes apply), which the editor shows them. The page merges them into `KeyRules` (a
+`contribute` object following the preference and `PiKeys` live, a side that didn't change keeping its map). **The menu** (`OpenMenu`, `pi.commands.open`: `mod+k`, and `{ key: "mod+shift+k", inKeptViews: true }` for a
 terminal off a Mac) is handled by a page hold at the page level: pressed while open it closes; an app keeping the reader
 in has none. It is Elanor's `SearchDialog` (the whole screen on a phone), one sheet (Back closes it whole), its popup
 the menu's modal scope. It lists `commandsAt(focus, { beneath: its own scope })`, read again whenever the page's scopes
@@ -8474,11 +8484,12 @@ the person changed ("2 commands changed by you", "1 change skipped"), nothing wh
 It lists every declared command (`Commands`), with keys or without, under its plugin's title (`PluginTitles`; the groups
 by title, the person's entries naming a command no plugin declares last), by title: its keys in effect on this device
 as key caps (one cap per key, a step's modifiers in the device's order and then its key: ⇧ ⌘ T side by side on a Mac,
-Ctrl + Shift + T elsewhere, a two-step key's steps parted by a space; `bindingsOf`: the Pi's layer from `KeyRules`, the
-person's from their preference as the editor holds it, so a write shows at once) with each one's source (Default, From
-this Pi, Yours) and the other commands it is also on ("Also on: …": information; two commands on one key are fine where
-different views handle them), the keys the person removed with Restore, a skipped change's reason, to owners how the
-Pi's file stands (`PiKeysFile`: broken, its last good content in effect or none; entries skipped, each with why), and a
+Ctrl + Shift + T elsewhere, a two-step key's steps parted by a space; `bindingsOf`: the device policy's and the Pi's
+layers from `KeyRules`, the person's from their preference as the editor holds it, so a write shows at once) with each
+one's source (Default, From device policy, From this Pi, Yours) and the other commands it is also on ("Also on: …": information; two commands on one key are fine where
+different views handle them), the keys the person removed with Restore, a skipped change's reason, to owners how each
+layer of `keybindings.json` stands (`PiKeysFile`: one that can't be read, with its problems and whether its last good
+keys are in effect; entries skipped, each with why), and a
 row per entry naming a command no plugin declares. On
 a desktop a command is a row of four columns as a setting's (its title over the first two, its keys in the last: each
 key a line of its caps, its source and ×, the first line ending with +, so the acts stand in columns at the end, × and +
@@ -8489,7 +8500,7 @@ switched to "Press keys", by a key pressed or typed by name. + records a key: a 
 a key no press can record is written by name (`escape`: Escape cancels, Enter takes the key); the field prevents the
 default of what it records, so the dispatcher, which leaves a prevented press alone, runs nothing meanwhile. The actions
 are the format's, on the person's entry: + adds to `add` (or takes the key out of `remove`), × on one of theirs takes it
-out of `add`, × on a default or one from this Pi puts it in `remove`, Restore takes it out of `remove`, Reset deletes the
+out of `add`, × on a default or one from the device policy or this Pi puts it in `remove`, Restore takes it out of `remove`, Reset deletes the
 entry. Each write replaces the person's whole value (it is theirs alone): the editor's writes go one at a time, each
 applying its change to what the one before it wrote, so two quick changes both stay; two of their own tabs at once are
 the one race left. Keys are compared as the device presses them (`stepIndexKey`: off a Mac `ctrl+t` and `mod+t` are one
@@ -9083,10 +9094,11 @@ holding for the server's life; an edit shows "restart to apply" and `next-start`
   ConfigFileReport[], "checked", "pending" }`, stable. The agents read the same through `pi__control__plugins__config`
   (section 6).
 - **Published schemas** (`apps/p4/schemas/`, generated by `npm run generate:schemas`, shipped, served by pi.dev):
-  `p4.schema.json` (a Pi's `pi.json`) and `p4-admin.schema.json` (the device policy's), each taking `$schema`;
+  `p4.schema.json` (a Pi's `pi.json`), `p4-admin.schema.json` (the device policy's) and `p4-keys.schema.json` (a
+  `keybindings.json` of either layer, the strict shape of its entries), each taking `$schema`;
   `p4-plugin.schema.json`, a plugin's `plugin.json` as written (`PluginManifestFile` in `src/plugin-manifest.ts`):
   what the manifest's reader reads without a warning, but for `version`, which it can't require outside the shipped
   plugins (section 21, "Plugins").
 
-Planned with [ERNDL-1840 Config files](https://linear.app/earendil/issue/ERNDL-1840): `keybindings.json` read through
-`configFile` (section 21), with the device policy's keys below the Pi's, and its schema `p4-keys.schema.json`.
+**The files read so far:** `pi.json` (the base's), `keybindings.json` (the commands plugin's, section 21 "Commands and
+keys": its device policy's keys below the Pi's, each layer's entries checked one by one, a key shown by its text).

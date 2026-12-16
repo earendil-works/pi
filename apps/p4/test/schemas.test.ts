@@ -1,7 +1,8 @@
-// The published schemas of `pi.json` and `plugin.json` (`scripts/generate-schemas.ts`): the committed files are what the
-// script renders; an editor checking against them flags what the config reader refuses in device policy (the port, a
-// plugins section, a Radius pin) while a Pi's own file with `$schema` passes, and flags in a manifest exactly what the
-// manifest's reader refuses or warns on, while every shipped plugin's, recipe's and the example's manifest passes.
+// The published schemas of `pi.json`, `keybindings.json` and `plugin.json` (`scripts/generate-schemas.ts`): the
+// committed files are what the script renders; an editor checking against them flags what the config reader refuses in
+// device policy (the port, a plugins section, a Radius pin) while a Pi's own file with `$schema` passes, flags a keys
+// entry the commands plugin skips, and flags in a manifest exactly what the manifest's reader refuses or warns on, while
+// every shipped plugin's, recipe's and the example's manifest passes.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -86,6 +87,15 @@ describe("the published schemas", () => {
 		for (const file of manifests) {
 			const manifest: unknown = JSON.parse(await readFile(new URL(file, import.meta.url), "utf8"));
 			assert.ok(plugin.check(manifest), `${file} passes`);
+		}
+	});
+
+	it("take a keybindings.json with $schema, and flag an entry the commands plugin skips", async () => {
+		const keys = compile(await published("p4-keys.schema.json"));
+		const entry = { add: ["mod+k", { key: "mod+j", args: { session: "s1" }, inKeptViews: true }], remove: ["mod+t"] };
+		assert.ok(keys.check({ $schema: "https://pi.dev/schemas/p4-keys.schema.json", "pi.commands.open": entry }));
+		for (const skipped of [{ "a.b": ["mod+k"] }, { "a.b": { add: "mod+k" } }, { "a.b": { keys: ["mod+k"] } }]) {
+			assert.equal(keys.check(skipped), false, `flags ${JSON.stringify(skipped)}`);
 		}
 	});
 });

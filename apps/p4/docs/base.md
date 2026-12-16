@@ -52,8 +52,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 ## The command, its sockets, a Pi's directories
 
 - **A Pi's directories** (`files.ts`): config (`pi.json` and the other config files, read by the config reader and
-  never written, target §28; the owner's plugin root; a logical path, never made real or made; the commands plugin's
-  `keybindings.json` still read through `ServerRuntime.configDir` until it moves onto `configFile`), data (stores,
+  never written, target §28, the commands plugin's `keybindings.json` among them; the owner's plugin root; a logical
+  path, never made real or made), data (stores,
   sign-ins, sockets, the port a Pi picked at its first start without a declared one, `port.json`:
   `ServerRuntime.dataDir`), state (the log: `stateDir`), cache (`cacheDir`), each where the platform puts that kind
   (`piDirsOn`: Apple's folders on macOS, the XDG base directories elsewhere; the config in `pi/server/<name>`, the rest
