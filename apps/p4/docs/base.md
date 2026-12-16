@@ -335,7 +335,8 @@ one; the copies under `<data>/plugin-copies/` (both private, `sourceDirs` in `fi
 holding `.p4-copy`, and never replaces or removes something at a link's name that is no link (the start leaves it and
 logs it); only `ENOENT` counts as nothing there. A copy counts only whole and exactly (`copyHolds`: its `package/` there,
 its record naming the record's source and exact artifact, its dependencies installed). The sweep deletes every owned
-copy no link points at but those being staged (each kept from the moment its folder is made), and nothing at all when
+copy no link points at but those being staged (each kept from the moment its folder is made) and those a record names
+(a running copy or a pending target whose link is blocked, retried later), and nothing at all when
 it can't list the root, the copies or a link. The effective list (`effective.ts`): the
 admin's sources (but its folders of repositories, each a root of its own in the root set, never also linked),
 `pi.json`'s and the app's merged by key, admin over file over app, each with its record's case
@@ -349,8 +350,10 @@ source no longer listed is refused (its copy discarded), one without a stage lin
 unshadowed source whose approved artifact isn't fetched has the file's copy stopped, the approved artifact its exact
 target), and a
 refused one is remembered as the source's failed state for the inputs it was made against. `byLink` answers a plugin's source by
-its link's name. The start's plan (`start.ts`): pending intents judged against the list first, then the links
-to make, the missing folders and the startup commit's record changes. The base's object (`plugin-sources.ts`,
+its link's name. The start's plan (`start.ts`): pending intents judged against the list first (a pending target
+promoted only whole: a copy holding it, a folder source's folder there), then the links to make, the missing folders
+and the startup commit's record changes; a link something else occupies isn't made, so its source runs nothing and
+its pending target isn't promoted. The base's object (`plugin-sources.ts`,
 `ServerRuntime.plugins.sources`): at the start, after a staged restore is taken and before the store opens, the records
 are read below Chord (`readSelectionStore`), the list made from them and `pi.json`'s boot state, and the sources root
 made to match what may run; the sources root is a plugin root of the root set, after the shipped roots and the

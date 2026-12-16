@@ -3,6 +3,7 @@
 // run (`convergeLinks`), and the startup commit's record changes computed, which the base writes once its store is
 // served, before the sweep. Nothing here reaches the network.
 
+import { lstat } from "node:fs/promises";
 import type { Artifact, PluginSourceKey } from "@earendil-works/p4/v1";
 import type { SourceRecordBootstrap } from "../selection-store.ts";
 import { copyHolds, copyPackage } from "./disk.ts";
@@ -14,9 +15,9 @@ export type StartupChange =
 	| {
 			readonly kind: "promote";
 			readonly source: PluginSourceKey;
-			/** The pending target linked now: it becomes the running artifact, its copy the running copy. */
+			/** The pending target linked now: it becomes the running artifact, its copy (none: a folder) the running copy. */
 			readonly running: Artifact;
-			readonly copy: string;
+			readonly copy: string | undefined;
 	  }
 	| {
 			readonly kind: "recover";
@@ -53,12 +54,9 @@ export async function planStart(list: EffectiveSources, copies: string): Promise
 			else {
 				const target = targetOf(record);
 				const targetCopy = record.targetCopy;
-				const whole =
-					target !== undefined &&
-					targetCopy !== undefined &&
-					(await copyHolds(copies, targetCopy, source.source, target));
-				if (whole) {
-					links.set(source.link, copyPackage(copies, targetCopy));
+				const linked = target === undefined ? undefined : await wholeTarget(target, targetCopy, source, copies);
+				if (target !== undefined && linked !== undefined) {
+					links.set(source.link, linked);
 					changes.push({ kind: "promote", source: source.source, running: target, copy: targetCopy });
 					continue;
 				}
@@ -72,6 +70,19 @@ export async function planStart(list: EffectiveSources, copies: string): Promise
 	}
 	for (const record of list.dropped) changes.push({ kind: "delete", source: record.source });
 	return { links, missing, changes };
+}
+
+/** Where a pending target is whole now: a folder source's folder, or its copy holding it; undefined when it isn't. */
+async function wholeTarget(
+	target: Artifact,
+	copy: string | undefined,
+	source: SourceView,
+	copies: string,
+): Promise<string | undefined> {
+	if (target.kind === "dir")
+		return (await lstat(target.path).catch(() => undefined))?.isDirectory() ? target.path : undefined;
+	if (copy === undefined || !(await copyHolds(copies, copy, source.source, target))) return undefined;
+	return copyPackage(copies, copy);
 }
 
 /** Whether a record's pending install still stands: its layer and request are the effective ones, and not promoted. */

@@ -200,3 +200,52 @@ describe("a store from before the revision counter", () => {
 		assert.equal((await again.sources.submit([stale], context)).changes[0]?.outcome.kind, "refused");
 	});
 });
+
+describe("a link something else occupies", () => {
+	it("at a restart promotes no pending target and credits nothing; the target's copy is kept for the retry", async () => {
+		const repository = await gitRepository("occupy", plugin("ana.occupy"), temp);
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(repository.source, undefined, context));
+		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
+		await repository.commit(plugin("ana.occupy", "2.0.0"));
+		const second = staged(await sources.stage(repository.source, undefined, context));
+		const link = join(server.dataDir, "plugin-sources", first.link);
+		await unlink(link);
+		await writeFile(link, "occupied");
+		assert.equal(
+			(await sources.submit([{ kind: "update", staged: second }], context)).changes[0]?.outcome.kind,
+			"pending",
+		);
+		const again = await restarted(server);
+		const [row] = again.list.sources;
+		assert.deepEqual(
+			[row?.case, row?.wanted, row?.running],
+			[`exact_recovery`, second.artifact, null],
+			"nothing runs behind an occupied link",
+		);
+		assert.ok(
+			(await readdir(join(again.server.dataDir, "plugin-copies"))).includes(second.copy ?? ""),
+			"the target's copy is kept",
+		);
+	});
+
+	it("a folder add whose link was occupied is linked at the restart once it is free", async () => {
+		const folder = await temp();
+		await write(folder, plugin("ana.folder"));
+		const { server, sources } = await serve();
+		const first = staged(await sources.stage(folder, undefined, context));
+		const link = join(server.dataDir, "plugin-sources", first.link);
+		await writeFile(link, "occupied");
+		assert.equal(
+			(await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context)).changes[0]?.outcome.kind,
+			"pending",
+		);
+		await unlink(link);
+		const again = await restarted(server);
+		const [row] = again.list.sources;
+		assert.deepEqual(
+			[row?.case, row?.state.kind, await readlink(link).catch(() => undefined)],
+			["current", "ready", folder],
+		);
+	});
+});

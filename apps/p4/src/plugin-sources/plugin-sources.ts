@@ -314,15 +314,24 @@ export class SourcesBase implements PluginSources {
 		const { root, copies } = this.#options;
 		this.#list = this.#effective();
 		const generation = this.#file.generation;
-		const plan = await planStart(this.#list, copies);
-		const converged = await convergeLinks(root, plan.links, context);
-		for (const name of converged.occupied)
+		const planned = await planStart(this.#list, copies);
+		const converged = await convergeLinks(root, planned.links, context);
+		// A link something else occupies wasn't made: nothing of its source runs, and no pending target is promoted.
+		const blocked = new Set<PluginSourceKey>();
+		for (const name of converged.occupied) {
 			this.#log(`plugin sources: ${join(root, name)} is no link of p4's: its source isn't linked`);
-		for (const [link, target] of plan.links) {
+			const view = this.#list.byLink(name);
+			if (view !== undefined) blocked.add(view.source);
+		}
+		for (const source of blocked) this.#complete.delete(source);
+		if (blocked.size > 0) this.#list = this.#effective();
+		const links = new Map([...planned.links].filter(([link]) => !converged.occupied.includes(link)));
+		const changes = planned.changes.filter((change) => change.kind !== "promote" || !blocked.has(change.source));
+		for (const [link, target] of links) {
 			const view = this.#list.byLink(link);
 			if (view !== undefined) await this.#readPeer(view.source, target);
 		}
-		return { plan: { ...plan, generation }, changed: converged.changed };
+		return { plan: { ...planned, links, changes, generation }, changed: converged.changed };
 	}
 
 	/** Reads the p4 peer range of the package linked for `source` at `target`: `needs_p4` when this p4 isn't in it. */
@@ -759,7 +768,14 @@ export class SourcesBase implements PluginSources {
 					for (const link of again.changed) published.add(link);
 				}
 			}
-			const swept = await sweepCopies(this.#options.root, this.#options.copies, this.#staging, own);
+			// Kept: the copies being staged, and every copy a record names (a running copy or a target whose link is
+			// blocked is retried, never fetched again).
+			const kept = new Set(this.#staging);
+			for (const { copy, targetCopy } of this.#records) {
+				if (copy !== undefined) kept.add(copy);
+				if (targetCopy !== undefined) kept.add(targetCopy);
+			}
+			const swept = await sweepCopies(this.#options.root, this.#options.copies, kept, own);
 			for (const { copy, why } of swept.deferred)
 				this.#log(`plugin sources: copy ${copy} left for the next start: ${why}`);
 		} catch (error) {
