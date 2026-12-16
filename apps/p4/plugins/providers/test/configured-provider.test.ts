@@ -17,13 +17,15 @@ import {
 	type P4Principal,
 	type Reference,
 	type SessionId,
+	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
 	type ModelId,
+	ModelProviderPromptCache,
 	type ModelProviderV4,
 	NO_CONFIG,
 	type ProviderId,
@@ -148,6 +150,26 @@ describe("a configured provider's models", () => {
 		);
 		const view = await holding(maker, ws, thing, (ref) => ref.model!({ model: custom }, context));
 		assert.deepEqual([view.custom, view.catalog, view.effective.name], [true, null, "Mine"]);
+	});
+});
+
+describe("a configured provider's prompt cache tiers", () => {
+	// A reviewer's reproduction: an override of a model's tiers alone left the held tiers as they were.
+	it("follow an override that changes only a model's tiers", async () => {
+		const { maker, ws, thing, account, first } = await made("Tiers");
+		const tiers = await s.host.get(ModelProviderPromptCache, { provider: thing }, context);
+		await until(tiers.tiers, (list) => list.length > 0, context);
+		const before = account.defined.value;
+		await holding(maker, ws, thing, (ref) =>
+			ref.setOverride!({ model: first, patch: { promptCache: { short: 1234 } } }, context),
+		);
+		await until(account.defined, (now) => now !== before, context);
+		assert.equal((await account.model({ model: first }, context))?.effective.promptCache?.short, 1234);
+		await until(
+			tiers.tiers,
+			(list) => list.some(({ seconds }) => seconds === 1234),
+			within("the override's tier", context),
+		);
 	});
 });
 
