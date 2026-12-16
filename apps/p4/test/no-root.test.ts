@@ -5,11 +5,11 @@
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE } from "@earendil-works/p4/v1/testing";
 import { messages } from "../src/web/messages.ts";
+import { pluginFile } from "./support.ts";
 
 /** What the notice shows: its Elanor parts, its words, and whether it fits the window's width. */
 const SHOWN = `(() => {
@@ -50,11 +50,11 @@ describe("the page with no root", { skip: BROWSER_SKIP }, () => {
 		try {
 			// Neither contributes its root: one's build fails (an import of nothing), the other throws before it would.
 			await writeFile(
-				join(page.server.userRoot, "unbuilt-root.web.ts"),
+				await pluginFile(page.server.userRoot, "unbuilt-root", "web.ts"),
 				'import "./nowhere.ts";\nexport default {};\n',
 			);
 			await writeFile(
-				join(page.server.userRoot, "thrown-root.web.ts"),
+				await pluginFile(page.server.userRoot, "thrown-root", "web.ts"),
 				'throw new Error("thrown-root: broken in the page");\nexport default {};\n',
 			);
 			await page.server.apply(context);

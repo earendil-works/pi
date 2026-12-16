@@ -8,12 +8,12 @@
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type HostFailures, until } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, openPage, owner, within } from "@earendil-works/p4/v1/testing";
 import { recording } from "./observer.ts";
+import { pluginFile } from "./support.ts";
 import { eventually } from "./until.ts";
 
 describe("the page's reports of its plugins", { skip: BROWSER_SKIP }, () => {
@@ -54,7 +54,7 @@ describe("the page's reports of its plugins", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage({ plugins: [], as: owner, viewport: DESKTOP }, context);
 		try {
 			await writeFile(
-				join(page.server.userRoot, "unshown.web.ts"),
+				await pluginFile(page.server.userRoot, "unshown", "web.ts"),
 				"throw Object.create(null);\nexport default {};\n",
 			);
 			await page.server.apply(context);
@@ -83,7 +83,7 @@ describe("the page's reports of its plugins", { skip: BROWSER_SKIP }, () => {
 	it("reports a plugin whose new script throws in an open page after an apply", async () => {
 		const page = await openPage({ plugins: [], as: owner, viewport: DESKTOP }, context);
 		try {
-			const file = join(page.server.userRoot, "later.web.ts");
+			const file = await pluginFile(page.server.userRoot, "later", "web.ts");
 			await writeFile(
 				file,
 				'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n',

@@ -13,7 +13,7 @@
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
@@ -30,6 +30,7 @@ import {
 	recordHistory,
 	releaseFrames,
 } from "./page-tools.ts";
+import { pluginFile } from "./support.ts";
 import { paging } from "./test-app-page.ts";
 
 const PROBE = "p4-app-link-probe.app";
@@ -144,7 +145,7 @@ const WATCHED = ["test/plugins/drawing-monitor", "test/plugins/app-link-probe"];
 
 /** Writes `other.app` (`sibling` its sibling link's workspace, `version` its registration's) and applies it. */
 async function installOther(page: OpenedPage, sibling: string, version: string): Promise<string> {
-	const file = join(page.server.userRoot, "other.web.tsx");
+	const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 	await mkdir(page.server.userRoot, { recursive: true });
 	await writeFile(file, OTHER.replaceAll("SIBLING", sibling).replaceAll("VERSION", version));
 	await page.server.apply(context);
@@ -231,7 +232,7 @@ for (const [form, viewport] of [
 						await page.browser.evaluate(PAINTED);
 						assert.equal(await mark(page, "drawing"), "other.app");
 						if (change === "removed") {
-							await rm(file);
+							await rm(dirname(file), { recursive: true });
 							await page.server.apply(context);
 							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 							await page.browser.evaluate(PAINTED);
@@ -269,7 +270,7 @@ for (const [form, viewport] of [
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 						const load = async (version: string, route: boolean) => {
 							await writeFile(file, reloadable(version, route));
 							await page.server.apply(context);
@@ -294,7 +295,7 @@ for (const [form, viewport] of [
 						await gatedFrames(page);
 						await page.browser.evaluate(PAINTED);
 						if (change === "removed") {
-							await rm(file);
+							await rm(dirname(file), { recursive: true });
 							await page.server.apply(context);
 							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 							await page.browser.evaluate(PAINTED);
@@ -341,7 +342,7 @@ for (const [form, viewport] of [
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 						await mkdir(page.server.userRoot, { recursive: true });
 						await writeFile(file, reloadable("1", true));
 						await page.server.apply(context);
@@ -357,7 +358,7 @@ for (const [form, viewport] of [
 						await gatedFrames(page);
 						await press({ page }, "[data-account]");
 						await page.browser.wait(`document.querySelector("[data-me]") !== null`);
-						await rm(file);
+						await rm(dirname(file), { recursive: true });
 						await page.server.apply(context);
 						await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 						await page.browser.evaluate(PAINTED);
@@ -383,7 +384,7 @@ for (const [form, viewport] of [
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 						const load = async (version: string, child: string) => {
 							await writeFile(file, hosting(version, child));
 							await page.server.apply(context);
@@ -476,7 +477,7 @@ for (const [form, viewport] of [
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 						const load = async (version: string) => {
 							await writeFile(
 								file,
@@ -555,7 +556,7 @@ for (const [form, viewport] of [
 				await paging(
 					who,
 					async (page, { pi, A, C, person, secret }, writes) => {
-						const file = join(page.server.userRoot, "other.web.tsx");
+						const file = await pluginFile(page.server.userRoot, "other", "web.tsx");
 						const load = async (version: string) => {
 							await writeFile(file, reloadable(version, version === "1"));
 							await page.server.apply(context);
@@ -673,7 +674,7 @@ for (const [form, viewport] of [
 						const stale = pathTo([pi, A, O], `${level === "outer" ? "/-/old" : "/-/details/old"}?app=other.app`);
 						const to = change === "good" ? clean : stale;
 						await mkdir(page.server.userRoot, { recursive: true });
-						await writeFile(join(page.server.userRoot, "other.web.tsx"), linking(to, level));
+						await writeFile(await pluginFile(page.server.userRoot, "other", "web.tsx"), linking(to, level));
 						await page.server.apply(context);
 						await recordFrames(page);
 						await recordHistory(page);

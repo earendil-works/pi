@@ -5,13 +5,13 @@
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import type { OpenedPage, Viewport } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "./coding-world.ts";
 import { type HistoryMove, historyMoves, pathTo, recordHistory } from "./page-tools.ts";
 import { TranscriptAnswer } from "./plugins/transcript-answer/contract.ts";
+import { pluginFile } from "./support.ts";
 import { BY } from "./things/kind-server.ts";
 
 /** The side entries and the card that opens one. */
@@ -139,7 +139,7 @@ export async function goneWorld(
 ): Promise<{ readonly w: CodingWorld; readonly deployFix: readonly WorkspaceId[]; readonly file: string }> {
 	const w = await codingWorld(viewport, "light", "owner");
 	const deployFix = [w.pi, w.p3, w.deployFix];
-	const file = join(w.page.server.userRoot, "gone-side.web.tsx");
+	const file = await pluginFile(w.page.server.userRoot, "gone-side", "web.tsx");
 	await opened(w, async () => {
 		await mkdir(w.page.server.userRoot, { recursive: true });
 		await writeFile(file, GONE_PLUGIN);

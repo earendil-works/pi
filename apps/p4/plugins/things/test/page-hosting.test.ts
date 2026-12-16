@@ -19,6 +19,7 @@ import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { BROWSER_SKIP, ids, type OpenedPage, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
 import { at, pathTo } from "../../../test/page-tools.ts";
+import { pluginFile } from "../../../test/support.ts";
 import { paging, personOf } from "../../../test/test-app-page.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 
@@ -80,7 +81,9 @@ export default defineFacet((host) => {
 describe("all-workspace views", { skip: BROWSER_SKIP }, () => {
 	it("are offered on a workspace of a kind installed later, whose look isn't on the page", async () => {
 		await paging("anna", async (page, { pi, A }) => {
-			await applied(page, () => writeFile(join(page.server.userRoot, "later.server.ts"), LATER_KIND));
+			await applied(page, async () =>
+				writeFile(await pluginFile(page.server.userRoot, "later", "server.ts"), LATER_KIND),
+			);
 			const later = await page.server.host.root(
 				async (ctx) =>
 					(await thingsStore(page.server.host, ctx)).makeWorkspace(
@@ -135,7 +138,7 @@ WebSocket.prototype.send = function (data) {
 	});
 
 	it("an app installed and removed while it draws re-decides the address live, in place", async () => {
-		const file = (page: OpenedPage) => join(page.server.userRoot, "other-app.web.ts");
+		const file = (page: OpenedPage) => pluginFile(page.server.userRoot, "other-app", "web.ts");
 		await paging("lea", async (page, { pi, A, O }, writes) => {
 			// O opens with an app no plugin registers yet: passed over, A's app draws.
 			await writes.store((store, ctx) =>
@@ -146,13 +149,13 @@ WebSocket.prototype.send = function (data) {
 			);
 			await page.open(pathTo([pi, A, O]));
 			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
-			await applied(page, () => writeFile(file(page), OTHER_APP));
+			await applied(page, async () => writeFile(await file(page), OTHER_APP));
 			// O's own app is registered now: the deepest Opens with, for an address naming none.
 			await page.open(pathTo([pi, A, O]));
 			await at(page, pathTo([pi, A, O], "?app=later.app"));
 			await shows(page, "[data-later-app]");
 			const before = (await page.browser.history()).urls.length;
-			await applied(page, () => rm(file(page)));
+			await applied(page, () => rm(join(page.server.userRoot, "other-app"), { recursive: true }));
 			// Its `?app=` and O's Opens with name no app now: passed over, A's app draws, written in place.
 			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
 			assert.equal((await page.browser.history()).urls.length, before, "in place");

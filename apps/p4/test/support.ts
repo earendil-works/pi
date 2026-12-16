@@ -365,6 +365,19 @@ export function manifestOf(name: string): string {
 	return JSON.stringify({ name, version: "1.0.0", title: name, description: `The test plugin ${name}.` });
 }
 
+/**
+ * The path of plugin `name`'s file `file` in `root` (a facet: `web.tsx`), its folder made and its `plugin.json`
+ * (`manifestOf(name)`) written when it has none: a plugin is a folder with its manifest.
+ */
+export async function pluginFile(root: string, name: string, file: string): Promise<string> {
+	const manifest = join(root, name, "plugin.json");
+	await mkdir(dirname(manifest), { recursive: true });
+	await writeFile(manifest, manifestOf(name), { flag: "wx" }).catch((error: NodeJS.ErrnoException) => {
+		if (error.code !== "EEXIST") throw error;
+	});
+	return join(root, name, file);
+}
+
 /** The contract of a plugin `constantPlugin` writes: one value on a session's worker. */
 export function constantContract(name: string) {
 	return plugin(name).remote(name, {

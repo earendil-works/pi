@@ -11,11 +11,12 @@
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
 import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
+import { pluginFile } from "./support.ts";
 
 describe("component tokens", { skip: BROWSER_SKIP }, () => {
 	it("render the implementation `Components` has, and nothing while none does", async () => {
@@ -80,8 +81,8 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser, server } = page;
 			await mkdir(server.userRoot, { recursive: true });
-			const first = join(server.userRoot, "z-override.web.tsx");
-			const second = join(server.userRoot, "zz-override.web.tsx");
+			const first = await pluginFile(server.userRoot, "z-override", "web.tsx");
+			const second = await pluginFile(server.userRoot, "zz-override", "web.tsx");
 			const placed = (text: string) =>
 				browser.wait(`document.querySelector("[data-placed]")?.textContent === ${JSON.stringify(text)}`);
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: KEEP_REPORTS });
@@ -105,10 +106,10 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 					plugins: ["z-override", "zz-override"],
 				},
 			]);
-			await rm(first);
+			await rm(dirname(first), { recursive: true });
 			await server.apply(context);
 			await placed("placed zz");
-			await rm(second);
+			await rm(dirname(second), { recursive: true });
 			await server.apply(context);
 			await placed("placed");
 			assert.equal(await browser.evaluate(`document.querySelector("[data-component-probe]").dataset.kept`), "yes");

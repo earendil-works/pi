@@ -166,7 +166,7 @@ describe("the agents' apply, restart and config", () => {
 		assert.ok(failed.seq > applied.record.seq);
 		const lines = failed.failed.find(({ plugin }) => plugin === "edited")?.lines ?? [];
 		assert.ok(
-			lines.some((line) => /edited\/server\.ts:\d+:\d+: /.test(line)),
+			lines.some((line) => /^server\.ts:\d+:\d+: /.test(line)),
 			`the failure's located lines: ${JSON.stringify(failed)}`,
 		);
 		assert.equal(await applyStatus(), "error", "a failed apply is an error result, its record still the value");
