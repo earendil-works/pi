@@ -124,8 +124,13 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 			if (found === undefined) throw invalid("args", NOT_LISTED);
 			return found;
 		};
+		// In the ordered member's order (by key), as its splices need: the base lists by layer, then as added.
 		const rows = self.derive([listing, discovery, steps, results], ([now, found, under, checked]) =>
-			now.kind === "ready" ? now.sources.map((source) => rowOf(source, found.plugins, under, checked)) : [],
+			now.kind === "ready"
+				? now.sources
+						.map((source) => rowOf(source, found.plugins, under, checked))
+						.sort((a, b) => SourceRowOrder.compare(a, b))
+				: [],
 		);
 
 		/** Takes `staged` as a ticket (a newer lookup of its source replaces an older one); answers the preview. */

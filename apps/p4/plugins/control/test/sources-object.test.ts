@@ -1,14 +1,15 @@
 // `pi.control.sources` (`sources-object.ts`, target §21 "Plugin sources") on a server host with the things plugin and a
 // base the test drives (`sources-base.ts`): a lookup's inert preview waits as a ticket an install takes whole (a newer
-// lookup, the expiry and the object's end discard only a ticket still waiting); an install turns on only what its preview
-// offered, through the switch after its rollout (none when it didn't go through); `add` looks up and installs in one
-// call; a removal names who needs its plugins; an update stages exactly what the last check found (one source without
-// a check result resolved now, nothing submitted when it resolves to what runs, a pinned one not fetched); Retry
-// follows the source (no stage for a drop, nothing for a ready current one); the live reconcile gives an owner's source that needs work one attempt,
-// never an admin's, a failed or a pending one; the update checks ask only sources that follow something, are admitted and run a
-// copy, their results shown while they judged what is listed now; the schedule checks once at a start; the app's switch
-// persists across a close and an open of the store, and is refused while pi.json sets it; the chip counts the updates;
-// the `p4 plugin` commands check their arguments and answer a change's lines.
+// lookup, the expiry and the object's end discard only a ticket still waiting); the rows come by key; an install turns
+// on only what its preview offered, through the switch after its rollout (none when it didn't go through); `add` looks
+// up and installs in one call; a removal names who needs its plugins; an update stages exactly what the last check
+// found (one source without a check result resolved now, nothing submitted when it resolves to what runs, a pinned one
+// not fetched); Retry follows the source (no stage for a drop, nothing for a ready current one); the live reconcile
+// gives an owner's source that needs work one attempt, never an admin's, a failed or a pending one; the update checks
+// ask only sources that follow something, are admitted and run a copy, their results shown while they judged what is
+// listed now; the schedule checks once at a start; the app's switch persists across a close and an open of the store,
+// and is refused while pi.json sets it; the chip counts the updates; the `p4 plugin` commands check their arguments and
+// answer a change's lines.
 // Each case its own world: every case drives the base's list.
 
 import assert from "node:assert/strict";
@@ -260,6 +261,21 @@ describe("a lookup and its install", () => {
 });
 
 describe("removal, update and retry", () => {
+	// Astra, ERNDL-1737 5a/5b review (10): the rows came in the base's order, which the ordered member's splices refuse.
+	it("lists the rows in their member's order, by key, whatever order the base lists them in", async () => {
+		base.list([listedSource("npm:z-last"), listedSource("npm:a-first")]);
+		await withSources(async (sources, ctx) => {
+			const rows = await eventually(
+				() => sources.list({}, ctx),
+				(listed) => listed.length === 2,
+			);
+			assert.deepEqual(
+				rows.map((row) => row.source),
+				["npm:a-first", "npm:z-last"],
+			);
+		});
+	});
+
 	it("a removal submits the listed revision and names the plugins needing its own", async () => {
 		const polls = listedSource(POLLS, { revision: 4 });
 		base.list([polls]);
