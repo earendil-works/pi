@@ -8,6 +8,16 @@
 	grid-template-columns: minmax(0, 1fr);
 }
 
+/* The field's row reads search icon, chips, query: Elanor draws the icon inside the input's own span, after the
+ * chips, so that span gives its parts to the form's row and the icon moves to its start. */
+.form > span:has(> input) {
+	display: contents;
+}
+
+.form > span:has(> input) > [aria-hidden="true"] {
+	order: -1;
+}
+
 /* A chip of the field gives way to the field down to a few letters (its label cut with an ellipsis), so a phone's
  * narrow field never pushes the query out of view. */
 .chip {

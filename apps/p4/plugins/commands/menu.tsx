@@ -169,7 +169,7 @@ function Popup(props: {
 		>
 			<CommandScopeProvider scope={scope}>
 				<PopupElement value={element}>
-					<SearchDialog.Form onSubmit={(event) => event.preventDefault()}>
+					<SearchDialog.Form className={styles.form} onSubmit={(event) => event.preventDefault()}>
 						<FieldChips back={back} chip={chip} stack={stack} />
 						<SearchDialog.Input onKeyDown={onKeyDown} placeholder={props.placeholder} ref={field} />
 						<SearchDialog.Close aria-label={props.closeLabel} data-command-close="" />
@@ -236,8 +236,8 @@ function chipLabel(title: string): string {
 }
 
 /**
- * One chip of the field, a page's or the top page's own: its label and a `›` after it; a press takes it away, so does
- * Backspace in the empty field after it.
+ * One chip of the field, a page's or the top page's own, Elanor's outline chip: its label and a `›` after it; a press
+ * takes it away, so does Backspace in the empty field after it.
  */
 function FieldChip(props: {
 	readonly kind: "page" | "own";
@@ -252,7 +252,6 @@ function FieldChip(props: {
 			// Out of the tab order: the dialog focuses its first tabbable element as it opens, which is the field's (the
 			// keyboard takes a chip away with Backspace).
 			render={<button aria-label={props.removeLabel} onClick={props.onPress} tabIndex={-1} type="button" />}
-			variant="soft"
 		>
 			<Chip.Label>{props.label}</Chip.Label>
 			<Chip.Separator />
