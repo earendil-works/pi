@@ -23,6 +23,12 @@
 //   the record is gone from the file by the request's look;
 // - a pass run again after its apply committed (the file's checkpoint failed) writes nothing (the record's id marks
 //   its import): a carried sign-in revoked in between stays revoked.
+//
+// One world for the cases on sign-ins: each makes persons and sign-ins of its own and reads only the closes asked
+// during it. A case that reloads the plugin, changes its store, moves the clock past a sign-in's 400 days or counts
+// the idle routine's timers has a world of its own. A carry-over case that reads a Pi's whole state (an export, the
+// restored owner's sign-ins, a carry-over file, a restart) makes Pis of its own; the others share one new Pi and one
+// restored Pi, each reading only the sign-ins and persons it made there.
 
 import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";
@@ -30,7 +36,7 @@ import fsPromises, { rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
+import { after, afterEach, before, beforeEach, describe, it, type TestContext } from "node:test";
 import {
 	checkValue,
 	BACKGROUND_CONTEXT as context,
@@ -51,15 +57,30 @@ import { signInPlugin } from "../plugin.ts";
 import { URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
 
+/** The file's world, shared by the cases on sign-ins. */
+let shared: SignInWorld | undefined;
+/** The case's world: the file's, or one of its own. */
 let w: SignInWorld;
 let signIns: Reference<typeof SignIns>;
+/** How many closes `w` was asked for before the case. */
+let closedBefore: number;
 
-beforeEach(async () => {
-	w = await signInWorld(context);
-	signIns = await w.host.get(SignIns, {}, context);
+before(async () => {
+	shared = await signInWorld(context);
 });
 
-afterEach(() => w.close(context));
+after(async () => {
+	await shared?.close(context);
+});
+
+beforeEach(async () => {
+	w = shared!;
+	signIns = await w.host.get(SignIns, {}, context);
+	closedBefore = w.closed.length;
+});
+
+/** The sign-ins whose links the base was asked to close during the case, in order. */
+const closedNow = () => w.closed.slice(closedBefore);
 
 /** A person and a sign-in of theirs: its id and token. */
 async function signedIn(name = "Ada") {
@@ -101,7 +122,7 @@ describe("a sign-in's token", () => {
 		assert.equal(await signIns.revoke({ person: ada.person, signIn: ada.signIn }, context), true);
 		assert.equal(await status(request("/_p4/signed-in", { token: ada.token })), 401);
 		assert.equal(await status(request("/_p4/signed-in", { token: kim.token })), 200);
-		assert.deepEqual(w.closed, [ada.signIn]);
+		assert.deepEqual(closedNow(), [ada.signIn]);
 	});
 
 	it("ends with its step for removed persons: every sign-in of its persons", async () => {
@@ -111,121 +132,7 @@ describe("a sign-in's token", () => {
 		await end!.value([ada.person], context);
 		assert.equal(await status(request("/_p4/signed-in", { token: ada.token })), 401);
 		assert.equal(await status(request("/_p4/signed-in", { token: kim.token })), 200);
-		assert.deepEqual(w.closed, [ada.signIn]);
-	});
-
-	it("writes its last use at most once a minute: of 32 uses at once past the minute one writes, one within it none", async (t: TestContext) => {
-		const { token, signIn } = await signedIn();
-		// Every write of `lastUsedAt`, counted in the store's file.
-		const file = new DatabaseSync(w.path);
-		t.after(() => file.close());
-		file.exec(
-			`CREATE TABLE touches (n INTEGER); CREATE TRIGGER touched AFTER UPDATE OF lastUsedAt ON "pi.sign-in.sign-ins:pi.sign-in.sign-ins" BEGIN INSERT INTO touches VALUES (1); END`,
-		);
-		const touches = () => (file.prepare("SELECT COUNT(*) AS n FROM touches").get() as { n: number }).n;
-		const later = Date.now() + 60_001;
-		const now = t.mock.method(Date, "now", () => later);
-		const uses = await Promise.all(Array.from({ length: 32 }, () => signIns.verify(token, context)));
-		assert.ok(uses.every((principal) => principal?.kind === "person" && principal.signIn === signIn));
-		assert.equal(touches(), 1);
-		assert.equal(
-			(await signIns.rows.all.page({}, 10, context)).items.find((row) => row.signIn === signIn)?.lastUsedAt,
-			later,
-		);
-		now.mock.mockImplementation(() => later + 59_000);
-		await signIns.verify(token, context);
-		assert.equal(touches(), 1);
-	});
-
-	it("ends after 400 days unused, its row gone", async (t: TestContext) => {
-		const { token, signIn } = await signedIn();
-		const later = Date.now() + 401 * 24 * 60 * 60_000;
-		t.mock.method(Date, "now", () => later);
-		assert.equal(await status(request("/_p4/signed-in", { token })), 401);
-		await eventually(
-			async () => (await signIns.rows.all.page({}, 10, context)).items.map((row) => row.signIn),
-			(left) => !left.includes(signIn),
-		);
-	});
-
-	it("ends a device unused for 400 days that never comes back as soon as the plugin starts, its links closed also on a reload (Astra)", async (t: TestContext) => {
-		// Signed in 401 days ago and never used since.
-		const past = Date.now() - 401 * 24 * 60 * 60_000;
-		t.mock.method(Date, "now", () => past);
-		const { person, signIn } = await signedIn();
-		t.mock.restoreAll();
-		await w.reload("pi.sign-in", context);
-		const reloaded = await w.host.get(SignIns, {}, context);
-		// The token itself is never presented: the idle routine ends it, and a reload keeps the base and its links,
-		// which close as on any end.
-		await eventually(
-			async () => (await reloaded.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length,
-			(left) => left === 0,
-		);
-		assert.deepEqual(w.closed, [signIn]);
-	});
-
-	it("ends a device unused for 400 days while the server runs, its links closed", async (t: TestContext) => {
-		// Last used a second short of 400 days ago: still a sign-in when the plugin (re)starts, due a second later.
-		const past = Date.now() - 400 * 24 * 60 * 60_000 + 1_000;
-		t.mock.method(Date, "now", () => past);
-		const unused = await signedIn();
-		t.mock.restoreAll();
-		await w.reload("pi.sign-in", context);
-		const reloaded = await w.host.get(SignIns, {}, context);
-		const fresh = await signedIn("Ben");
-		const ids = async () => (await reloaded.rows.all.page({}, 10, context)).items.map((row) => row.signIn);
-		assert.ok((await ids()).includes(unused.signIn), "not ended at the start");
-		// The idle routine waits for the earliest end and ends it then, leaving the fresh one.
-		await eventually(ids, (now) => !now.includes(unused.signIn) && now.includes(fresh.signIn));
-		assert.deepEqual(w.closed, [unused.signIn]);
-	});
-
-	it("issues leave no timer behind: the idle routine keeps one wait (Opus)", async () => {
-		const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
-		const ada = (await person(w, { name: "Ada" }, context)).person;
-		const issue = () =>
-			signIns.issue(
-				{ person: ada, name: "Ada", provider: "test", subject: ada, label: "a browser", kind: "browser" },
-				context,
-			);
-		await issue();
-		// The routine read the earliest sign-in and waits for its end.
-		await signIns.revokeOf({ persons: [] }, context);
-		const before = timers();
-		for (let i = 0; i < 200; i++) await issue();
-		await signIns.revokeOf({ persons: [] }, context);
-		assert.ok(timers() - before < 10, `${timers() - before} timers more after 200 issues`);
-	});
-
-	it("keeps at most one long wait across issues, also those issued while it waits with no sign-in (Astra)", async () => {
-		const long = new Set<{ _destroyed: boolean }>();
-		const hook = createHook({
-			init(_id, type, _trigger, resource: { _idleTimeout?: number; _destroyed: boolean }) {
-				if (type === "Timeout" && resource._idleTimeout === 2 ** 31 - 1) long.add(resource);
-			},
-		}).enable();
-		try {
-			for (let i = 0; i < 8; i++) {
-				await signIns.issue(
-					{
-						person: ids.person("fixture"),
-						name: "Test",
-						provider: "test",
-						subject: "test",
-						kind: "device",
-						label: "test",
-					},
-					context,
-				);
-				// The writer's turn behind the routine's read ends.
-				await signIns.revokeOf({ persons: [] }, context);
-			}
-			// One: the first issue woke the routine from its wait with no sign-in, and it waits for that sign-in's end.
-			assert.equal([...long].filter((timer) => !timer._destroyed).length, 1);
-		} finally {
-			hook.disable();
-		}
+		assert.deepEqual(closedNow(), [ada.signIn]);
 	});
 
 	it("closes a link whose sign-in ended at its open (the link check)", async () => {
@@ -253,32 +160,162 @@ describe("a sign-in's token", () => {
 		);
 	});
 
-	it("closes a revoked sign-in's link at its open also when a reload of the plugin came between its authentication and its open (Opus)", async () => {
-		const ada = await signedIn();
-		const sent = request("/chord", { token: ada.token, carried: "subprotocol" });
-		const asHttp = { headers: sent.headers, query: new URLSearchParams() } as never;
-		// Authenticated by the plugin as it runs now, then the plugin reloads and the sign-in is revoked.
-		for (const { authenticate } of (await w.host.registry(Authenticators, context)).value) {
-			await authenticate(asHttp, context);
-		}
-		await w.reload("pi.sign-in", context);
-		await (await w.host.get(SignIns, {}, context)).revoke({ person: ada.person, signIn: ada.signIn }, context);
-		assert.deepEqual(w.closed, [ada.signIn], "the revoke asked the base to close: nothing was recorded yet");
-		// The link opens: the base records it, then the new attempt's check closes it.
-		let closed = 0;
-		(await w.host.registry(LinkOpened, context)).value(asHttp, () => closed++);
-		await eventually(
-			() => closed,
-			(count) => count === 1,
-		);
-	});
-
 	it("leaves a link another authenticator signed in to that authenticator (a test server's own sign-ins)", async () => {
 		const hook = (await w.host.registry(LinkOpened, context)).value;
 		const sent = request("/chord", { token: "not-ours", carried: "subprotocol" });
 		let closed = 0;
 		hook({ headers: sent.headers, query: new URLSearchParams() } as Parameters<typeof hook>[0], () => closed++);
 		assert.equal(closed, 0);
+	});
+
+	describe("on a world of its own", () => {
+		let own: SignInWorld | undefined;
+
+		beforeEach(async () => {
+			own = await signInWorld(context);
+			w = own;
+			signIns = await w.host.get(SignIns, {}, context);
+			closedBefore = 0;
+		});
+
+		afterEach(async () => {
+			await own?.close(context);
+			own = undefined;
+		});
+
+		it("writes its last use at most once a minute: of 32 uses at once past the minute one writes, one within it none", async (t: TestContext) => {
+			const { token, signIn } = await signedIn();
+			// Every write of `lastUsedAt`, counted in the store's file.
+			const file = new DatabaseSync(w.path);
+			t.after(() => file.close());
+			file.exec(
+				`CREATE TABLE touches (n INTEGER); CREATE TRIGGER touched AFTER UPDATE OF lastUsedAt ON "pi.sign-in.sign-ins:pi.sign-in.sign-ins" BEGIN INSERT INTO touches VALUES (1); END`,
+			);
+			const touches = () => (file.prepare("SELECT COUNT(*) AS n FROM touches").get() as { n: number }).n;
+			const later = Date.now() + 60_001;
+			const now = t.mock.method(Date, "now", () => later);
+			const uses = await Promise.all(Array.from({ length: 32 }, () => signIns.verify(token, context)));
+			assert.ok(uses.every((principal) => principal?.kind === "person" && principal.signIn === signIn));
+			assert.equal(touches(), 1);
+			assert.equal(
+				(await signIns.rows.all.page({}, 10, context)).items.find((row) => row.signIn === signIn)?.lastUsedAt,
+				later,
+			);
+			now.mock.mockImplementation(() => later + 59_000);
+			await signIns.verify(token, context);
+			assert.equal(touches(), 1);
+		});
+
+		it("ends after 400 days unused, its row gone", async (t: TestContext) => {
+			const { token, signIn } = await signedIn();
+			const later = Date.now() + 401 * 24 * 60 * 60_000;
+			t.mock.method(Date, "now", () => later);
+			assert.equal(await status(request("/_p4/signed-in", { token })), 401);
+			await eventually(
+				async () => (await signIns.rows.all.page({}, 10, context)).items.map((row) => row.signIn),
+				(left) => !left.includes(signIn),
+			);
+		});
+
+		it("ends a device unused for 400 days that never comes back as soon as the plugin starts, its links closed also on a reload (Astra)", async (t: TestContext) => {
+			// Signed in 401 days ago and never used since.
+			const past = Date.now() - 401 * 24 * 60 * 60_000;
+			t.mock.method(Date, "now", () => past);
+			const { person, signIn } = await signedIn();
+			t.mock.restoreAll();
+			await w.reload("pi.sign-in", context);
+			const reloaded = await w.host.get(SignIns, {}, context);
+			// The token itself is never presented: the idle routine ends it, and a reload keeps the base and its links,
+			// which close as on any end.
+			await eventually(
+				async () => (await reloaded.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length,
+				(left) => left === 0,
+			);
+			assert.deepEqual(closedNow(), [signIn]);
+		});
+
+		it("ends a device unused for 400 days while the server runs, its links closed", async (t: TestContext) => {
+			// Last used a second short of 400 days ago: still a sign-in when the plugin (re)starts, due a second later.
+			const past = Date.now() - 400 * 24 * 60 * 60_000 + 1_000;
+			t.mock.method(Date, "now", () => past);
+			const unused = await signedIn();
+			t.mock.restoreAll();
+			await w.reload("pi.sign-in", context);
+			const reloaded = await w.host.get(SignIns, {}, context);
+			const fresh = await signedIn("Ben");
+			const ids = async () => (await reloaded.rows.all.page({}, 10, context)).items.map((row) => row.signIn);
+			assert.ok((await ids()).includes(unused.signIn), "not ended at the start");
+			// The idle routine waits for the earliest end and ends it then, leaving the fresh one.
+			await eventually(ids, (now) => !now.includes(unused.signIn) && now.includes(fresh.signIn));
+			assert.deepEqual(closedNow(), [unused.signIn]);
+		});
+
+		it("issues leave no timer behind: the idle routine keeps one wait (Opus)", async () => {
+			const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
+			const ada = (await person(w, { name: "Ada" }, context)).person;
+			const issue = () =>
+				signIns.issue(
+					{ person: ada, name: "Ada", provider: "test", subject: ada, label: "a browser", kind: "browser" },
+					context,
+				);
+			await issue();
+			// The routine read the earliest sign-in and waits for its end.
+			await signIns.revokeOf({ persons: [] }, context);
+			const before = timers();
+			for (let i = 0; i < 200; i++) await issue();
+			await signIns.revokeOf({ persons: [] }, context);
+			assert.ok(timers() - before < 10, `${timers() - before} timers more after 200 issues`);
+		});
+
+		it("keeps at most one long wait across issues, also those issued while it waits with no sign-in (Astra)", async () => {
+			const long = new Set<{ _destroyed: boolean }>();
+			const hook = createHook({
+				init(_id, type, _trigger, resource: { _idleTimeout?: number; _destroyed: boolean }) {
+					if (type === "Timeout" && resource._idleTimeout === 2 ** 31 - 1) long.add(resource);
+				},
+			}).enable();
+			try {
+				for (let i = 0; i < 8; i++) {
+					await signIns.issue(
+						{
+							person: ids.person("fixture"),
+							name: "Test",
+							provider: "test",
+							subject: "test",
+							kind: "device",
+							label: "test",
+						},
+						context,
+					);
+					// The writer's turn behind the routine's read ends.
+					await signIns.revokeOf({ persons: [] }, context);
+				}
+				// One: the first issue woke the routine from its wait with no sign-in, and it waits for that sign-in's end.
+				assert.equal([...long].filter((timer) => !timer._destroyed).length, 1);
+			} finally {
+				hook.disable();
+			}
+		});
+
+		it("closes a revoked sign-in's link at its open also when a reload of the plugin came between its authentication and its open (Opus)", async () => {
+			const ada = await signedIn();
+			const sent = request("/chord", { token: ada.token, carried: "subprotocol" });
+			const asHttp = { headers: sent.headers, query: new URLSearchParams() } as never;
+			// Authenticated by the plugin as it runs now, then the plugin reloads and the sign-in is revoked.
+			for (const { authenticate } of (await w.host.registry(Authenticators, context)).value) {
+				await authenticate(asHttp, context);
+			}
+			await w.reload("pi.sign-in", context);
+			await (await w.host.get(SignIns, {}, context)).revoke({ person: ada.person, signIn: ada.signIn }, context);
+			assert.deepEqual(closedNow(), [ada.signIn], "the revoke asked the base to close: nothing was recorded yet");
+			// The link opens: the base records it, then the new attempt's check closes it.
+			let closed = 0;
+			(await w.host.registry(LinkOpened, context)).value(asHttp, () => closed++);
+			await eventually(
+				() => closed,
+				(count) => count === 1,
+			);
+		});
 	});
 });
 
@@ -482,43 +519,6 @@ describe("the owner's sign-ins carried over a restore", () => {
 		});
 	});
 
-	it("leave an id another person's sign-in holds on the restored Pi to them", async () => {
-		await withPis(async (fresh, restored) => {
-			const other = await person(restored, { name: "Bea" }, context);
-			const theirs = await issueOn(restored, other.person, "Bea", "invite", "bea");
-			const owner = await ownerOf(fresh);
-			const record = {
-				id: "a-restore",
-				signIns: [
-					{
-						signIn: theirs.signIn,
-						hash: "0".repeat(64),
-						provider: OWNER,
-						subject: owner.person,
-						label: "a browser",
-						kind: "browser",
-						createdAt: 1,
-						lastUsedAt: 1,
-					},
-				],
-			};
-			await apply(restored, record);
-			const signIns = await restored.host.get(SignIns, {}, context);
-			const verified = await signIns.verify(theirs.token, context);
-			assert.equal(verified?.kind === "person" ? verified.person : undefined, other.person, "still Bea's");
-		});
-	});
-
-	it("apply first, and refuse a record that is no sign-ins under an id: their schema, checked before any apply", async () => {
-		await withPis(async (_fresh, restored) => {
-			const entry = (await restored.host.registry(RestoreCarryOvers, context)).value.get(NAME)?.value;
-			assert.ok(entry !== undefined);
-			assert.equal(entry.stage, "browser", "the owner's browser signed in again first");
-			assert.notEqual(checkValue(entry.schema, { signIn: "x" }), undefined);
-			assert.notEqual(checkValue(entry.schema, []), undefined, "a list without the record's id");
-		});
-	});
-
 	it("sign the browser's reconnect right after the restart in as the restored owner", async () => {
 		const fresh = await testServer({}, context);
 		let restored = await testServer({}, context);
@@ -649,20 +649,78 @@ describe("the owner's sign-ins carried over a restore", () => {
 		});
 	});
 
-	it("never write again a sign-in revoked after the apply's commit when the pass runs again", async () => {
-		await withPis(async (fresh, restored) => {
-			const owner = await ownerOf(fresh);
-			const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
-			const kept = await issueOn(fresh, owner.person, owner.name, "radius", "principal-1");
-			const record = await exported(fresh);
-			await apply(restored, record);
-			// The file's checkpoint failed: the record stays, and the owner revokes a carried device meanwhile.
-			const restoredOwner = await ownerOf(restored);
-			const signIns = await restored.host.get(SignIns, {}, context);
-			assert.equal(await signIns.revoke({ person: restoredOwner.person, signIn: browser.signIn }, context), true);
-			await apply(restored, record);
-			assert.equal(await signIns.verify(browser.token, context), null, "the revoked sign-in stays revoked");
-			assert.notEqual(await signIns.verify(kept.token, context), null, "the other carried sign-in kept");
+	describe("on one new Pi and one restored Pi", () => {
+		let fresh: TestServer | undefined;
+		let restored: TestServer | undefined;
+
+		before(async () => {
+			fresh = await testServer({}, context);
+			restored = await testServer({}, context);
+		});
+
+		after(async () => {
+			try {
+				await restored?.close(context);
+			} finally {
+				await fresh?.close(context);
+			}
+		});
+
+		/** Runs `test` on the two Pis the cases share. */
+		const onPis = (test: (fresh: TestServer, restored: TestServer) => Promise<void>) => test(fresh!, restored!);
+
+		it("leave an id another person's sign-in holds on the restored Pi to them", async () => {
+			await onPis(async (fresh, restored) => {
+				const other = await person(restored, { name: "Bea" }, context);
+				const theirs = await issueOn(restored, other.person, "Bea", "invite", "bea");
+				const owner = await ownerOf(fresh);
+				const record = {
+					id: "a-restore",
+					signIns: [
+						{
+							signIn: theirs.signIn,
+							hash: "0".repeat(64),
+							provider: OWNER,
+							subject: owner.person,
+							label: "a browser",
+							kind: "browser",
+							createdAt: 1,
+							lastUsedAt: 1,
+						},
+					],
+				};
+				await apply(restored, record);
+				const signIns = await restored.host.get(SignIns, {}, context);
+				const verified = await signIns.verify(theirs.token, context);
+				assert.equal(verified?.kind === "person" ? verified.person : undefined, other.person, "still Bea's");
+			});
+		});
+
+		it("apply first, and refuse a record that is no sign-ins under an id: their schema, checked before any apply", async () => {
+			await onPis(async (_fresh, restored) => {
+				const entry = (await restored.host.registry(RestoreCarryOvers, context)).value.get(NAME)?.value;
+				assert.ok(entry !== undefined);
+				assert.equal(entry.stage, "browser", "the owner's browser signed in again first");
+				assert.notEqual(checkValue(entry.schema, { signIn: "x" }), undefined);
+				assert.notEqual(checkValue(entry.schema, []), undefined, "a list without the record's id");
+			});
+		});
+
+		it("never write again a sign-in revoked after the apply's commit when the pass runs again", async () => {
+			await onPis(async (fresh, restored) => {
+				const owner = await ownerOf(fresh);
+				const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
+				const kept = await issueOn(fresh, owner.person, owner.name, "radius", "principal-1");
+				const record = await exported(fresh);
+				await apply(restored, record);
+				// The file's checkpoint failed: the record stays, and the owner revokes a carried device meanwhile.
+				const restoredOwner = await ownerOf(restored);
+				const signIns = await restored.host.get(SignIns, {}, context);
+				assert.equal(await signIns.revoke({ person: restoredOwner.person, signIn: browser.signIn }, context), true);
+				await apply(restored, record);
+				assert.equal(await signIns.verify(browser.token, context), null, "the revoked sign-in stays revoked");
+				assert.notEqual(await signIns.verify(kept.token, context), null, "the other carried sign-in kept");
+			});
 		});
 	});
 });
