@@ -91,8 +91,9 @@ export class PluginSelection {
 	}
 
 	/**
-	 * Reads every plugin of `discovery` and judges them all; keeps each folder's claim for the next judgement. Rejects
-	 * when the process is out of descriptors (nothing is judged then).
+	 * Reads every plugin of `discovery` (`READS_AT_ONCE` folders at a time, each one file at a time, in discovery's order)
+	 * and judges them all; keeps each folder's claim for the next judgement. Rejects when the process is out of
+	 * descriptors (nothing is judged then).
 	 */
 	async judge(discovery: Discovery, context: Context): Promise<SelectionSnapshot> {
 		// The configured roots' real paths, once per judgement: a root made since (an owner's first plugin) matches then.
@@ -100,13 +101,11 @@ export class PluginSelection {
 			this.#roots.map(async (root) => ({ ...root, path: await realpath(root.path).catch(() => root.path) })),
 		);
 		const locations = new Map<Plugin, PluginLocation>();
-		const candidates = await Promise.all(
-			discovery.plugins.map(async (plugin) => {
-				const location = await pluginLocation(plugin);
-				locations.set(plugin, location);
-				return this.#read(plugin, location, roots, context);
-			}),
-		);
+		const candidates = await inTurns(discovery.plugins, async (plugin) => {
+			const location = await pluginLocation(plugin);
+			locations.set(plugin, location);
+			return this.#read(plugin, location, roots, context);
+		});
 		const verdicts = judgeFolders(candidates);
 		const claims = new Map<string, PluginName>();
 		for (const { candidate, claim } of verdicts)
@@ -124,12 +123,11 @@ export class PluginSelection {
 	): Promise<CandidateRead> {
 		// A plugin under no configured root is someone's own, never taken for shipped.
 		const root = roots.find(({ path }) => path === plugin.root) ?? UNKNOWN_ROOT;
-		const [manifest, maker, readme, changelog] = await Promise.all([
-			readPluginFile(location, { kind: "manifest" }, context),
-			readPluginFile(location, { kind: "maker" }, context),
-			statPluginFile(location, { kind: "readme" }, context),
-			statPluginFile(location, { kind: "changelog" }, context),
-		]);
+		// One file at a time: a folder's reads hold one descriptor (`inTurns` bounds the folders).
+		const manifest = await readPluginFile(location, { kind: "manifest" }, context);
+		const maker = await readPluginFile(location, { kind: "maker" }, context);
+		const readme = await statPluginFile(location, { kind: "readme" }, context);
+		const changelog = await statPluginFile(location, { kind: "changelog" }, context);
 		return {
 			plugin,
 			root,
@@ -149,6 +147,35 @@ export class PluginSelection {
 			docs: { readme: readme.kind === "file", changelog: changelog.kind === "file" },
 		};
 	}
+}
+
+/**
+ * How many folders a judgement reads at once, each holding one descriptor at a time: Chord's own content reads take
+ * eight, so a root of many plugins never opens a file per plugin at once.
+ */
+const READS_AT_ONCE = 8;
+
+/**
+ * `each` over `items`, `READS_AT_ONCE` at a time, the answers in the items' order; the first rejection rejects it (no
+ * item starts after it).
+ */
+async function inTurns<T, R>(items: readonly T[], each: (item: T) => Promise<R>): Promise<R[]> {
+	const answers: R[] = [];
+	let next = 0;
+	let failed = false;
+	const turn = async () => {
+		while (!failed && next < items.length) {
+			const at = next++;
+			try {
+				answers[at] = await each(items[at]!);
+			} catch (error) {
+				failed = true;
+				throw error;
+			}
+		}
+	};
+	await Promise.all(Array.from({ length: Math.min(READS_AT_ONCE, items.length) }, turn));
+	return answers;
 }
 
 /** No file there: one value. */
@@ -224,27 +251,26 @@ function verdictOf(
 	candidates: readonly CandidateRead[],
 ): Pick<FolderVerdict, "manifest" | "warnings" | "verdict"> {
 	const { manifest, plugin } = candidate;
-	if (plugin.layout === "file") return refusedFor("a plugin needs a folder with plugin.json", null);
+	if (plugin.layout === "file") return refusedFor("a plugin needs a folder with plugin.json", NOTHING_READ);
 	if (manifest.kind === "missing")
-		return refusedFor("no plugin.json: every plugin folder needs one (name, title, description)", null);
-	if (manifest.kind === "unshown") return refusedFor(`plugin.json: ${UNSHOWN_WORDS[manifest.why]}`, null);
-	if (manifest.kind === "refused" && manifest.name === undefined) return refusedFor(manifest.error, null);
+		return refusedFor("no plugin.json: every plugin folder needs one (name, title, description)", NOTHING_READ);
+	if (manifest.kind === "unshown") return refusedFor(`plugin.json: ${UNSHOWN_WORDS[manifest.why]}`, NOTHING_READ);
+	if (manifest.kind === "refused" && manifest.name === undefined) return refusedFor(manifest.error, NOTHING_READ);
 	// The manifest gave a name: the name rules judge before its other fields.
 	const name = claim!;
-	const read = manifest.kind === "read" ? manifest : undefined;
-	const shown = read?.manifest ?? null;
-	const warnings = read?.warnings ?? [];
+	// What was read of the manifest: a refusal keeps it (and its warnings) for the row.
+	const shown: ReadManifest =
+		manifest.kind === "read" ? { manifest: manifest.manifest, warnings: manifest.warnings } : NOTHING_READ;
 	if (reservedRefused(candidate, name))
 		return refusedFor(
-			`plugin.json: ${JSON.stringify(name)} is reserved for Pi's shipped plugins: name it after yourself (acme.${lastPart(name)})`,
+			`plugin.json: ${quoted(name)} is reserved for Pi's shipped plugins: name it after yourself (acme.${lastPart(name)})`,
 			shown,
 		);
 	const winner = shadowedBy.get(at);
 	if (winner !== undefined) {
 		const by = candidates[winner]!.plugin;
 		return {
-			manifest: shown,
-			warnings,
+			...shown,
 			verdict: { kind: "shadowed", by: { kind: "row", plugin: by.name as PluginPath, root: by.root } },
 		};
 	}
@@ -252,7 +278,7 @@ function verdictOf(
 	if (others !== undefined) {
 		const other = candidates[others.find((each) => each !== at)!]!.plugin.dir;
 		return refusedFor(
-			`plugin.json: ${JSON.stringify(name)} is also claimed by ${other}: remove or rename one of them`,
+			`plugin.json: ${quoted(name)} is also claimed by ${other}: remove or rename one of them`,
 			shown,
 		);
 	}
@@ -260,11 +286,11 @@ function verdictOf(
 	if (maker.kind === "too_large") return refusedFor("plugin.ts: larger than 16 KiB", shown);
 	if (maker.kind === "name" && maker.name !== name)
 		return refusedFor(
-			`plugin.ts names ${quoted(maker.name)}, plugin.json ${JSON.stringify(name)}: make them the same`,
+			`plugin.ts names ${quoted(maker.name)}, plugin.json ${quoted(name)}: make them the same`,
 			shown,
 		);
-	if (manifest.kind === "refused") return refusedFor(manifest.error, null);
-	return { manifest: shown, warnings, verdict: CHOSEN };
+	if (manifest.kind === "refused") return refusedFor(manifest.error, NOTHING_READ);
+	return { ...shown, verdict: CHOSEN };
 }
 
 /** Chosen: one value. */
@@ -279,13 +305,16 @@ const UNSHOWN_WORDS: Readonly<Record<UnshownWhy, string>> = {
 	unreadable: "can't be read",
 };
 
-/** A refusal with `reason`, and the manifest as far as it was read. */
-function refusedFor(
-	reason: string,
-	manifest: PluginManifest | null,
-): Pick<FolderVerdict, "manifest" | "warnings" | "verdict"> {
-	return { manifest, warnings: [], verdict: { kind: "refused", reason } };
+/** A refusal with `reason`, and the manifest as far as it was read, with its warnings. */
+function refusedFor(reason: string, read: ReadManifest): Pick<FolderVerdict, "manifest" | "warnings" | "verdict"> {
+	return { ...read, verdict: { kind: "refused", reason } };
 }
+
+/** A manifest as far as it was read, with its warnings (`null`: none read whole). */
+type ReadManifest = { readonly manifest: PluginManifest | null; readonly warnings: readonly string[] };
+
+/** No manifest read: one value. */
+const NOTHING_READ: ReadManifest = { manifest: null, warnings: [] };
 
 /** The last dot-separated part of a plugin name: the suggestion's short name. */
 function lastPart(name: PluginName): string {

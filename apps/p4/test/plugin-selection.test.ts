@@ -5,7 +5,8 @@
 // roots matched by their real paths, a missing one matched once made, a plugin under none never taken for shipped.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -135,6 +136,17 @@ describe("the rules, in order", () => {
 			reason,
 			`refused: plugin.ts names "${long.slice(0, 128)}…", plugin.json "acme.long": make them the same`,
 		);
+	});
+
+	it("keeps a readable manifest's warnings on a folder refused for another rule (its maker's name)", () => {
+		const [judged] = judgeFolders([
+			candidate("polls", {
+				manifest: { name: "acme.polls", version: "1.0.0", title: "Polls", description: "X", future: 1 },
+				maker: "acme.other",
+			}),
+		]);
+		assert.equal(judged?.verdict.kind, "refused");
+		assert.deepEqual(judged?.warnings, ['unknown field "future"']);
 	});
 });
 
@@ -284,6 +296,41 @@ describe("PluginSelection", () => {
 		const a = await folder(root, "a", polls);
 		const fresh = await selection.judge(discovery(a, elsewhere), context);
 		assert.equal(fresh.rows[0]?.verdict.kind, "chosen");
+	});
+
+	it("reads a few folders at a time, one file each: a root of many plugins never holds a descriptor per plugin", async () => {
+		const root = join(scratch, "many");
+		const roots: SelectionRoot[] = [{ path: root, origin: "yours", required: false, layer: undefined }];
+		const plugins: Plugin[] = [];
+		for (let at = 0; at < 40; at++)
+			plugins.push(await folder(root, `p${at}`, polls.replace("acme.polls", `acme.p${at}`)));
+		// The reader's descriptors, counted while open: `node:fs/promises` patched, synced to its named exports.
+		const open = fs.open;
+		let held = 0;
+		let most = 0;
+		fs.open = async (...args: Parameters<typeof open>) => {
+			const handle = await open(...args);
+			most = Math.max(most, ++held);
+			const close = handle.close.bind(handle);
+			handle.close = async () => {
+				held--;
+				await close();
+			};
+			return handle;
+		};
+		syncBuiltinESMExports();
+		try {
+			const judged = await new PluginSelection(roots, "9.9.9").judge(discovery(...plugins), context);
+			assert.deepEqual(
+				judged.rows.map(({ plugin }) => plugin),
+				plugins.map(({ name }) => name),
+				"in discovery's order",
+			);
+		} finally {
+			fs.open = open;
+			syncBuiltinESMExports();
+		}
+		assert.ok(most <= 8, `at most eight descriptors at once, ${most} were`);
 	});
 
 	it("matches roots by real path: a root behind a link, one made later; a plugin under none is not shipped", async () => {
