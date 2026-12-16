@@ -39,7 +39,8 @@ export type ListedPlugin = { readonly name: PluginName; readonly manifest: Plugi
 
 /**
  * The base's plugins that have no switch but aren't required, each with why: `pi.backup` (switched off, nothing would
- * trim its stores' outboxes, which grow with every commit). Its failure doesn't stop the start, as a required one's does.
+ * trim its stores' outboxes, which grow with every commit). Its failure doesn't stop the start, as a required one's
+ * does.
  */
 export const ALWAYS_ON: ReadonlyMap<PluginName, string> = new Map([["pi.backup" as PluginName, "backups need it"]]);
 
@@ -150,7 +151,8 @@ function dependentsOf(
 		(plugin) => dependents.get(plugin) ?? [],
 		(plugin) => {
 			const current = switches.get(plugin)!;
-			// Off already: it needs nothing switched, but what needs it is walked (it may run, needing it through this one).
+			// Off already: it needs nothing switched, but what needs it is walked (it may run, needing it through this
+			// one).
 			if (!selected(current)) return { kind: "pass" };
 			if (current.kind === "required") return { kind: "blocked", reason: { kind: "required", why: current.why } };
 			if (current.kind === "locked") return { kind: "blocked", reason: { kind: "locked", by: current.by } };
@@ -174,7 +176,8 @@ function requirementsOf(
 		(plugin) => {
 			const current = switches.get(plugin);
 			if (current === undefined) return { kind: "blocked", reason: { kind: "missing" } };
-			// On already: it needs nothing switched, but its own requirements are walked (turning `named` on needs them too).
+			// On already: it needs nothing switched, but its own requirements are walked (turning `named` on needs them
+			// too).
 			if (selected(current)) return { kind: "pass" };
 			if (current.kind === "locked") {
 				return {
@@ -190,7 +193,10 @@ function requirementsOf(
 	);
 }
 
-/** What a walk does with a plugin it reaches: leave it and walk on from it (`pass`), switch it too and walk on, or stop with why. */
+/**
+ * What a walk does with a plugin it reaches: leave it and walk on from it (`pass`), switch it too and walk on, or stop
+ * with why.
+ */
 type Step =
 	| { readonly kind: "pass" }
 	| { readonly kind: "switch" }

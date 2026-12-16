@@ -635,7 +635,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			},
 			context,
 		);
-		changes.bind(applying);
+		changes.bind({ applying, applied: plugins.applied });
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
 		reader.declarations(await host.registry(ConfigFiles, context), own.context);

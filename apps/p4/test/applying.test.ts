@@ -6,8 +6,8 @@
 // never edited here; the same lists again publish nothing), the page's step's record listing the load failures the
 // owner's pages reported but those of the plugins it published anew; a requester aborted before the rollout's first
 // step builds nothing and records nothing; the rollout of one aborted during it runs to its end under the server's
-// own context, is recorded and answered (`PluginChanges` ends only the requester's wait); the server's close ends it; an apply in flight says what it waits
-// on (a rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the
+// own context, is recorded and answered (`PluginChanges` ends only the requester's wait); the server's close ends
+// it; an apply in flight says what it waits on (a rollout step), told every minute, and nothing once it ended; an apply whose base scan hangs rolls out at the
 // scan's deadline with that base not compared, and the next apply compares it; on Chord's real apply and web surface,
 // applies roll out while the page's build runs past its deadline, the page's host failed without waiting for that build
 // and its plugins dirty, and the first apply after the build ended publishes them; and the page's step publishes

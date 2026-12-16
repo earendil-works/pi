@@ -20,11 +20,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { type OwedState, type PluginChange, ServerRuntime, type SourcePublished } from "@earendil-works/p4/v1/server";
 import { ids, testServer } from "@earendil-works/p4/v1/testing";
+import type { AppliedFolder, AppliedIdentity } from "../src/applied-plugins.ts";
 import type { AppliedRollout } from "../src/applying.ts";
 import { deliveryOf } from "../src/delivery.ts";
 import { PluginChanges } from "../src/plugin-changes.ts";
 import { recording } from "./observer.ts";
 import { onlyBuiltIns } from "./support.ts";
+import { collected } from "./until.ts";
 
 /** A source and the repository it publishes. */
 const POLLS = { source: "npm:@acme/polls" as PluginSourceKey, repository: "npm-polls" };
@@ -47,6 +49,14 @@ const KINDS = new Map([
 	["web", ["web"]],
 ]);
 
+/** No kind runs anything: the applied record before any baseline. */
+const NOTHING_RUNS: AppliedIdentity = { kinds: {} };
+
+/** A folder of the user root as the applied record keeps it. */
+function folder(plugin: string): AppliedFolder {
+	return { plugin: ids.pluginPath(plugin), root: "/plugins", dir: `/plugins/${plugin}`, name: null };
+}
+
 /** The server reloaded with nothing failing. */
 const CLEAN_SERVER: AppliedHost = { kind: "reloaded", host: "server", failed: [] };
 
@@ -55,7 +65,7 @@ const CLEAN = result(record([["server", [CLEAN_SERVER]]]));
 
 describe("the order of changes", () => {
 	it("runs no turn before the plugins loaded, then one change at a time, each to its rollout's end", async () => {
-		const { changes, applies } = queue();
+		const { changes, applies, loaded } = queue();
 		const log: string[] = [];
 		const first = changes.change(
 			source(async () => {
@@ -73,7 +83,7 @@ describe("the order of changes", () => {
 		);
 		await Promise.resolve();
 		assert.deepEqual(log, [], "nothing before bind");
-		changes.bind(applies);
+		changes.bind(loaded);
 		const rollout = await applies.next();
 		assert.deepEqual(log, ["publish 1"], "the second waits for the first's rollout");
 		rollout.resolve(CLEAN);
@@ -84,8 +94,8 @@ describe("the order of changes", () => {
 	});
 
 	it("drops a change whose caller aborted before its turn: nothing published, nothing rolled out", async () => {
-		const { changes, applies } = queue();
-		changes.bind(applies);
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
 		const held = Promise.withResolvers<SourcePublished>();
 		const first = changes.change(
 			source(() => held.promise),
@@ -112,31 +122,50 @@ describe("the order of changes", () => {
 		await apply;
 	});
 
-	it("starts no change once the server closed, also one whose wait ended as it closed", async () => {
-		const own = withCancel(context);
-		const changes = new PluginChanges(own.context);
-		let published = false;
-		const answer = changes.change(
-			{
-				kind: "source",
-				sources: [],
-				publish: async () => {
-					published = true;
-					return { published: [], outcomes: [] };
+	for (let depth = 0; depth < 8; depth++) {
+		it(`starts no change once the server closed, ${depth} microtasks after the plugins loaded`, async () => {
+			const own = withCancel(context);
+			const changes = new PluginChanges(own.context);
+			let published = false;
+			const answer = changes.change(
+				{
+					kind: "source",
+					sources: [],
+					publish: async (ctx) => {
+						published = ctx.abortSignal?.aborted === true;
+						return { published: [], outcomes: [] };
+					},
 				},
-			},
-			context,
-		);
-		changes.bind({ apply: () => assert.fail("no apply") });
-		queueMicrotask(() => own.cancel(new Error("server closed")));
-		await Promise.allSettled([answer]);
-		assert.equal(published, false, "nothing published on a closed server");
-		await assert.rejects(answer, /server closed/);
+				context,
+			);
+			changes.bind({ applying: { apply: () => assert.fail("no apply") }, applied: { value: NOTHING_RUNS } });
+			const later = (left: number): void => {
+				if (left === 0) own.cancel(new Error("server closed"));
+				else queueMicrotask(() => later(left - 1));
+			};
+			later(depth);
+			await Promise.allSettled([answer]);
+			assert.equal(published, false, "nothing published on a closed server");
+		});
+	}
+
+	it("an idle queue keeps nothing of the last rollout's outcome", async () => {
+		const changes = new PluginChanges(withCancel(context).context);
+		// Each rollout made anew: its failed host's error is the result's alone.
+		const failing = async () =>
+			result(record([["workers", [{ kind: "failed", host: "s1", lines: ["lost worker"] }]]]));
+		changes.bind({ applying: { apply: failing }, applied: { value: NOTHING_RUNS } });
+		const error = await changes.apply(context).then((applied) => {
+			const host = applied.steps[0]!.hosts[0]!;
+			assert.ok(host.kind === "failed");
+			return new WeakRef(host.error as object);
+		});
+		assert.equal(await collected([error]), true, "the rollout's error collected");
 	});
 
 	it("runs a change to its end once its turn came, its caller aborted meanwhile: the rollout runs, the debt is paid", async () => {
-		const { changes, applies } = queue();
-		changes.bind(applies);
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
 		const caller = withCancel(context);
 		const answer = changes.change(
 			source(async () => PUBLISHED),
@@ -157,8 +186,8 @@ describe("the order of changes", () => {
 	});
 
 	it("Apply's requester gone during its rollout stops waiting; the rollout settles and pays before the next turn", async () => {
-		const { changes, applies } = queue();
-		changes.bind(applies);
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
 		const published = changes.change(
 			source(async () => PUBLISHED),
 			context,
@@ -179,8 +208,8 @@ describe("the order of changes", () => {
 	});
 
 	it("Apply takes its turn behind a change, and the next change waits for Apply's rollout", async () => {
-		const { changes, applies } = queue();
-		changes.bind(applies);
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
 		const apply = changes.apply(context);
 		const applying = await applies.next();
 		assert.equal(applying.context, context, "Apply runs for its requester");
@@ -203,8 +232,8 @@ describe("the order of changes", () => {
 
 describe("what a source change owes", () => {
 	it("a publication that throws: the change rejects, nothing owed, nothing rolled out", async () => {
-		const { changes, applies } = queue();
-		changes.bind(applies);
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
 		await assert.rejects(
 			changes.change(
 				source(async () => {
@@ -219,8 +248,8 @@ describe("what a source change owes", () => {
 	});
 
 	it("nothing published and nothing owed: delivered with no record and the outcomes, no rollout", async () => {
-		const { changes, applies } = queue();
-		changes.bind(applies);
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
 		const outcomes: SourcePublished["outcomes"] = [
 			{ source: POLLS.source, outcome: { kind: "refused", why: "pinned by pi.json" } },
 		];
@@ -239,7 +268,7 @@ describe("what a source change owes", () => {
 		assert.equal(applies.started, 0);
 	});
 
-	for (const [title, failed, why] of [
+	for (const [title, failed, why, after = NOTHING_RUNS] of [
 		[
 			"a host of a kind it built failed",
 			result(record([["server", [{ kind: "failed", host: "server", lines: ["exited"] }]]]), [
@@ -278,7 +307,7 @@ describe("what a source change owes", () => {
 			"npm-polls's worker facet failed to build",
 		],
 		[
-			"one of its plugins removed but not from every host",
+			"one of its plugins removed, a worker it ran on failing",
 			result(
 				record([
 					["server", [CLEAN_SERVER]],
@@ -288,20 +317,34 @@ describe("what a source change owes", () => {
 				[POLLS.repository],
 			),
 			"npm-polls is not removed from every worker host yet",
+			{ kinds: { server: [], worker: [folder(POLLS.repository)] } },
+		],
+		[
+			"a plugin of its own whose new manifest dropped its worker facet, the workers step failing",
+			result(
+				record([
+					["server", [CLEAN_SERVER]],
+					["workers", [{ kind: "failed", host: "session:s1", lines: ["exited"] }]],
+				]),
+				[[POLLS.repository, "server", "script"]],
+			),
+			"npm-polls is not removed from every worker host yet",
+			{ kinds: { server: [folder(POLLS.repository)], worker: [folder(POLLS.repository)] } },
 		],
 		[
 			"the rollout stopped",
 			result({ ...record([["server", [CLEAN_SERVER]]]), stopped: { step: "workers", lines: ["x"] } }),
 			"the rollout stopped at its workers step",
 		],
-	] satisfies [string, AppliedRollout, string][]) {
+	] satisfies [string, AppliedRollout, string, AppliedIdentity?][]) {
 		it(`${title}: owed with the record and why, until a later rollout delivers it`, async () => {
-			const { changes, applies } = queue();
-			changes.bind(applies);
+			const { changes, applies, applied, loaded } = queue();
+			changes.bind(loaded);
 			const answer = changes.change(
 				source(async () => PUBLISHED),
 				context,
 			);
+			applied.value = after;
 			(await applies.next()).resolve(failed);
 			assert.deepEqual(
 				await answer,
@@ -314,15 +357,39 @@ describe("what a source change owes", () => {
 				source(async () => ({ published: [], outcomes: [] })),
 				context,
 			);
+			// The retry delivered: no kind runs an old facet of it any more.
+			applied.value = NOTHING_RUNS;
 			(await applies.next()).resolve(CLEAN);
 			assert.deepEqual(await retry, { kind: "delivered", switched: [], sources: [], record: CLEAN.record });
 			assert.deepEqual(owed(changes), []);
 		});
 	}
 
+	it("a server-only plugin removed while a worker host fails is delivered: no worker ran it", async () => {
+		const { changes, applies, applied, loaded } = queue();
+		changes.bind(loaded);
+		const answer = changes.change(
+			source(async () => PUBLISHED),
+			context,
+		);
+		applied.value = { kinds: { server: [], worker: [] } };
+		(await applies.next()).resolve(
+			result(
+				record([
+					["server", [CLEAN_SERVER]],
+					["workers", [{ kind: "failed", host: "session:s1", lines: ["exited"] }]],
+				]),
+				[],
+				[POLLS.repository],
+			),
+		);
+		assert.equal((await answer).kind, "delivered");
+		assert.deepEqual(owed(changes), []);
+	});
+
 	it("a plugin of its own removed from every host, and another plugin failing, leave nothing owed", async () => {
-		const { changes, applies } = queue();
-		changes.bind(applies);
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
 		const other = result(
 			record([
 				[
@@ -354,8 +421,8 @@ describe("what a source change owes", () => {
 	});
 
 	it("a rollout that rejects (a build that threw): owed with no record and its words", async () => {
-		const { changes, applies } = queue();
-		changes.bind(applies);
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
 		const answer = changes.change(
 			source(async () => PUBLISHED),
 			context,
@@ -372,8 +439,8 @@ describe("what a source change owes", () => {
 	});
 
 	it("Apply pays what its rollout delivered", async () => {
-		const { changes, applies } = queue();
-		changes.bind(applies);
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
 		const answer = changes.change(
 			source(async () => PUBLISHED),
 			context,
@@ -479,7 +546,9 @@ function queue() {
 			return rollouts[taken++]!;
 		},
 	};
-	return { changes: new PluginChanges(own), applies };
+	// What each kind runs after a rollout, as the test sets it: A's record of the applied folders.
+	const applied: { value: AppliedIdentity } = { value: { kinds: {} } };
+	return { changes: new PluginChanges(own), applies, applied, loaded: { applying: applies, applied } };
 }
 
 /**

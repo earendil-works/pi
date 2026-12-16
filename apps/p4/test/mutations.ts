@@ -2667,6 +2667,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/plugins-judgement.test.ts"],
 		fails: "the rollout stopped before any host reloaded",
 	},
+	{
+		rule: "ERNDL-1666: nothing waits between a change's last abort check and its start",
+		file: "src/plugin-changes.ts",
+		find: "return work(loaded);",
+		replace: "await Promise.resolve();\n\t\t\treturn work(loaded);",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "nothing published on a closed server",
+	},
+	{
+		rule: "ERNDL-1666: a facet kind a plugin's new manifest dropped stays owed while a host of the kind runs it",
+		file: "src/plugin-changes.ts",
+		find: "const gone = removed.has(plugin) || (shipped !== undefined && shipped.facets[kind] === undefined);",
+		replace: "const gone = removed.has(plugin);",
+		tests: ["test/plugin-changes.test.ts"],
+		fails: "owed until a rollout delivers it",
+	},
 ];
 
 await mutate(MUTATIONS);

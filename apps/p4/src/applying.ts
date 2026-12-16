@@ -222,8 +222,6 @@ export class Applying {
 				done();
 			}
 		})();
-		// A requester that stopped waiting leaves the apply's own outcome to nobody: it is recorded or built nothing.
-		recorded.catch(() => {});
 		return recorded;
 	}
 
