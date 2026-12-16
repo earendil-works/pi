@@ -721,7 +721,7 @@
 	block-size: 1.2em;
 }
 
-/* The folder pill's "on" between the folder and the machine: a joining word, quiet as the sentence's own. */
+/* The folder pill's "at" between the folder and the machine: a joining word, quiet as the sentence's own. */
 .startPart [data-sessions-location-joiner] {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
@@ -756,7 +756,7 @@
 	color: inherit;
 }
 
-/* "without a project on build-box": "on" quiet as the sentence's words. */
+/* "without a project at build-box": "at" quiet as the sentence's words. */
 .startJoiner {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);

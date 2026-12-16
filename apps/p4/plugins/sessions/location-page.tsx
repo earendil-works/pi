@@ -183,7 +183,7 @@ export function LocationPage({ holder }: { readonly holder: Holder }) {
 
 /**
  * The place's own location (`preset`), first and in a group of its own, by its words ("~/code/pi",
- * "build-box:~/code/pi", "Scratch folder", "Scratch folder on build-box"), checked while it is `current`; shown for no
+ * "~/code/pi at build-box", "Scratch folder", "Scratch folder at build-box"), checked while it is `current`; shown for no
  * query or words it matches, never for a path typed.
  */
 function Preset({

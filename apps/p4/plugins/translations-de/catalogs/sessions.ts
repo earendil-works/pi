@@ -52,7 +52,7 @@ export const catalog = {
 		whereItWorks: "Wo die Sitzung arbeitet",
 		thisDevice: "Dieses Gerät",
 		machineFolder: (first: string, second: string) => `${first} · ${second}`,
-		onJoiner: "auf",
+		atJoiner: "auf",
 		machineHeading: "Rechner",
 		otherMachines: "Andere Rechner",
 		folderOnMachine: (machine: string) => `Ordner auf ${machine}`,

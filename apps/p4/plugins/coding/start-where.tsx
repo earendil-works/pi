@@ -1,7 +1,7 @@
 // The start screen's sentence of where the session works, under its question (target §20, "The view"): a project or a
 // folder. With no project (the place Global), one pill: "Work without a project" while the session gets a scratch
-// folder (how it starts empty and keeps nothing is no word of the person's), "on <machine>" added off This device;
-// "Work in <folder>" for a folder (the location picker's phrase words: "~/code/pi", "build-box:~/code/pi"). At a project
+// folder (how it starts empty and keeps nothing is no word of the person's), "at <machine>" added off This device;
+// "Work in <folder>" for a folder (the location picker's phrase words: "~/code/pi", "~/code/pi at build-box"). At a project
 // (or another place): "Work on <place>", and while it works in the place's own default folder a quiet "Change folder"
 // beside it (the default its tooltip); once another folder is picked, "Work on <place> in <folder>", the folder a
 // pill of its own. The location page opened from either (and Change location… in the command menu) offers the
@@ -253,7 +253,7 @@ function ChangeFolder({ onPress, tip }: { readonly onPress: () => void; readonly
 }
 
 /**
- * "without a project", "on <machine>" added for a scratch folder off This device (`machine` `null`: This device), named
+ * "without a project", "at <machine>" added for a scratch folder off This device (`machine` `null`: This device), named
  * once the machines are known.
  */
 function WithoutProject({
@@ -275,7 +275,7 @@ function WithoutProject({
 	if (name === undefined) return <span data-coding-start-scratch="">{t("withoutProject")}</span>;
 	return (
 		<span data-coding-start-scratch="">
-			{t("withoutProject")} <span className={styles.startJoiner}>{t("onMachine")}</span> {name}
+			{t("withoutProject")} <span className={styles.startJoiner}>{t("atMachine")}</span> {name}
 		</span>
 	);
 }

@@ -413,7 +413,7 @@ describe("Change location… on the start screen", () => {
 		await pick(page, "Change location…");
 		await waitFor(() =>
 			assert.deepEqual(rows(), [
-				"box:~/proj",
+				"~/proj at box",
 				"Scratch folder",
 				"~/other",
 				"Home",
@@ -423,8 +423,8 @@ describe("Change location… on the start screen", () => {
 				"off",
 			]),
 		);
-		assert.ok(!checked("box:~/proj"), "another folder chosen");
-		await pick(page, "box:~/proj");
+		assert.ok(!checked("~/proj at box"), "another folder chosen");
+		await pick(page, "~/proj at box");
 		await waitFor(menuClosed);
 		assert.deepEqual(presetPicks, [1], "the holder went back to its own");
 		assert.deepEqual(picked, [], "no choice handed over");
@@ -471,8 +471,8 @@ describe("Change location… of a session's conversation", () => {
 		page.render(<Conversation />);
 		await openMenu(page, "Change location…");
 		await pick(page, "Change location…");
-		await waitFor(() => assert.equal(rows()[0], "box:~/proj"));
-		await pick(page, "box:~/proj");
+		await waitFor(() => assert.equal(rows()[0], "~/proj at box"));
+		await pick(page, "~/proj at box");
 		await waitFor(menuClosed);
 		await waitFor(() =>
 			assert.deepEqual(

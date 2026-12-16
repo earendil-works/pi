@@ -20,7 +20,7 @@ export const messages = codingPlugin.messages({
 		 */
 		work: "Work",
 		withoutProject: "without a project",
-		onMachine: "on",
+		atMachine: "at",
 		workIn: "Work in",
 		workOn: "Work on",
 		workOnIn: "in",

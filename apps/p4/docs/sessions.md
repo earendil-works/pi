@@ -490,8 +490,8 @@ carried page by page to the conversation's start.
   app's frame wrap their conversation in it, the start screen its block (`attach-drop.tsx`).
 
 **The folder picker** (`LocationPicker`, target §18; its words `LocationWords`): one component wherever a machine and
-folder are chosen, the start screen (`look="phrase"`: the folder's path below the home, the machine before it off This device,
-"~/code/webshop" or "build-box:~/code/webshop", its full path in a tooltip and the words' description; picked for one session's make only: a pick never changes
+folder are chosen, the start screen (`look="phrase"`: the folder's path below the home, "at <machine>" after it off This device,
+"~/code/webshop" or "~/code/webshop at build-box", its full path in a tooltip and the words' description; picked for one session's make only: a pick never changes
 the Defaults it starts from), a project's make step, the session defaults' rows
 and where backups go (settings rows). The start screen and the session defaults pick a `LocationChoice`
 (`takes: "choice"`): the location page offers "Scratch folder" first on the machine shown, and the words say

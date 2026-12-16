@@ -57,8 +57,8 @@ export const messages = sessionsPlugin.messages({
 		whereItWorks: "Where it works",
 		thisDevice: "This device",
 		machineFolder: (first: string, second: string) => `${first} · ${second}`,
-		/** A location in a sentence: "webshop on build-box", the word between the folder and the machine. */
-		onJoiner: "on",
+		/** A location in a sentence: "~/code/pi at build-box", the word between the folder and the machine. */
+		atJoiner: "at",
 		machineHeading: "Machine",
 		otherMachines: "Other machines",
 		folderOnMachine: (machine: string) => `Folder on ${machine}`,
@@ -73,7 +73,7 @@ export const messages = sessionsPlugin.messages({
 		scratchFolder: "Scratch folder",
 		/** The location page's group of a place's own folder, the way back to it. */
 		placeFolder: (name: string) => `${name}'s folder`,
-		/** A scratch folder in a sentence: "Work on Pi in a scratch folder on build-box". */
+		/** A scratch folder in a sentence: "Work on Pi in a scratch folder at build-box". */
 		aScratchFolder: "a scratch folder",
 		scratchNote: "A new empty folder, made for each session",
 		// Where a session runs (`session-location.tsx`).

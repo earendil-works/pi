@@ -17,7 +17,7 @@ export const catalog = {
 		startAppLine: "Was alle zuerst auf der Startseite sehen.",
 		work: "Arbeite",
 		withoutProject: "ohne Projekt",
-		onMachine: "auf",
+		atMachine: "auf",
 		workIn: "Arbeite in",
 		workOn: "Arbeite an",
 		workOnIn: "in",

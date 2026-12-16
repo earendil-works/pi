@@ -94,11 +94,11 @@ export type LocationPickerProps = LocationPickerValue & {
 	readonly empty?: MessageData;
 	/**
 	 * A ghost pill ("🖥 This device · ~ ▾": a restore's target); a ghost pill in a sentence at the sentence's type, the
-	 * folder's path below the home, the machine before it off This device ("~/code/webshop ▾", "build-box:~/code/webshop
-	 * ▾": the start composer's "Work on webshop in …"; a scratch folder "a scratch folder", "on build-box" after it off
-	 * This device), the folder's full path its tooltip and its description, "on" marked `data-sessions-location-joiner`
-	 * for the placing view's own rules (the start composer's quiet words), read-only the same words with the same path;
-	 * a settings row's value ("~ · This device ›"); a session header's line ("slayer · ~/code/pi": the line under its
+	 * folder's path below the home, "at <machine>" after it off This device ("~/code/webshop ▾", "~/code/webshop at
+	 * build-box ▾": the start composer's "Work on webshop in …"; a scratch folder "a scratch folder", "a scratch folder at
+	 * build-box" off This device), the folder's full path its tooltip and its description, "at" marked
+	 * `data-sessions-location-joiner` for the placing view's own rules (the start composer's quiet words), read-only the
+	 * same words with the same path; a settings row's value ("~ · This device ›"); a session header's line ("slayer · ~/code/pi": the line under its
 	 * title); or a toolbar's ghost computer icon whose tooltip says where ("slayer · ~/code/pi": a session composer's
 	 * footer).
 	 */
