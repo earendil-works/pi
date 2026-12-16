@@ -131,7 +131,7 @@ describe("the rail's levels", () => {
 		await page.user.click(more(RAIL.defaults)!);
 		await waitFor(() =>
 			assert.equal(
-				document.querySelector("[data-coding-menu] [data-coding-fixed]")?.textContent,
+				document.querySelector("[data-coding-menu] [data-coding-note]")?.textContent,
 				"Fixed: it comes with this place",
 			),
 		);
@@ -139,7 +139,7 @@ describe("the rail's levels", () => {
 		await waitFor(() =>
 			assert.ok(
 				document
-					.querySelector("[data-coding-menu] [data-coding-fixed]")
+					.querySelector("[data-coding-menu] [data-coding-note]")
 					?.parentElement?.querySelector("[data-coding-action]") != null,
 				"the note heads its items' group",
 			),
@@ -148,7 +148,7 @@ describe("the rail's levels", () => {
 		await waitFor(() => assert.ok(menu() === null, "the menu closed"));
 		await page.user.click(more(RAIL.plan)!);
 		await waitFor(() => assert.ok(document.querySelector("[data-coding-menu] [data-coding-action]") !== null));
-		assert.ok(document.querySelector("[data-coding-menu] [data-coding-fixed]") === null, "no note on Plan's");
+		assert.ok(document.querySelector("[data-coding-menu] [data-coding-note]") === null, "no note on Plan's");
 	});
 });
 

@@ -1,5 +1,6 @@
 // The coding app's default `RailRowView` (target §20, "The rail"): one line over the rail's model, on the rail's row
-// grid (rail.module.css: the lead the model decides, a place's fold, an icon or none; the name; the end, a mark last).
+// grid (rail.module.css: the lead the model decides, a place's fold, an icon or none; the name; the end, one cell of
+// its words or its mark).
 // A present place's row holds its own `Workspace` while it shows (the app it opens in). The model's derived values go
 // to a memoized line, so a model computed again for another row's change renders this row's line only for its own. A
 // row's link dragged carries the row's mention (`RailModel.mentionOf`), where it has one.
@@ -20,6 +21,7 @@ import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import { RowActions } from "./rail-menu.tsx";
 import type { LevelSource, RailMenus, RailModel, RowLook } from "./rail-model.ts";
+import { useFailure } from "./session-rows.tsx";
 
 /** One rail row over `model` (see the file's head). */
 export function RailRowViewImpl({ row, model }: { readonly row: RailRow; readonly model: RailModel }) {
@@ -89,6 +91,7 @@ const RowLine = memo(function RowLine({
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
+	const failure = useFailure(row);
 	// An open place shows its icon's open form where it has one (a folder opened).
 	const shownKind = open && kindIcon !== undefined ? (OPEN_FORMS.get(kindIcon) ?? kindIcon) : kindIcon;
 	// The row's icon as a component of its own, for its menu's sheet: one per row and look.
@@ -110,6 +113,8 @@ const RowLine = memo(function RowLine({
 		);
 	const marker = row.kind === "workspace" ? { "data-coding-row": row.workspace } : { "data-coding-thing": row.thing };
 	const opensIn = AppIcon === undefined || appTitle === undefined ? undefined : t("opensIn", text(appTitle));
+	// Where it opens, and a failed row's failure: ⋯ takes its mark's place on a hover, so its link says it too.
+	const description = failure === null ? opensIn : opensIn === undefined ? failure : `${opensIn}. ${failure}`;
 	return (
 		<RowActions
 			Icon={SheetIcon}
@@ -125,7 +130,7 @@ const RowLine = memo(function RowLine({
 				href={href}
 				onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, href)}
 				// The mark's span is hidden from assistive technology: the link says where it opens.
-				aria-description={opensIn}
+				aria-description={description}
 				iconEnd={
 					AppIcon === undefined || opensIn === undefined ? undefined : <OpensIn Icon={AppIcon} label={opensIn} />
 				}

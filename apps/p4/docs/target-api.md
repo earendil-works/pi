@@ -6988,7 +6988,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     section: ComponentType<{ root: WorkspaceId; model: RailModel }> };  // holds what it draws, rows through RailRowView
   /** How rows of one kind look and what their menu adds (the first in plugin order wins a kind). */
   type CodingRailRow = { kind: KindName; icon?: ComponentType<{ row: RailRow }>;
-    // given: a box last at every row's end, empty or not; no lead unless the row folds (a place keeps its fold)
+    // given: at the row's end in its line's place while it draws one; no lead unless the row folds (a place keeps its fold)
     mark?: ComponentType<{ row: RailRow }>;
     line?: ComponentType<{ row: RailRow }>; actions?: readonly RailAction[] };
   /** A menu item on rows of any kind, among the base items by `order` (section 20, "The rail"); `run` moves through `links.open`. */
@@ -7004,7 +7004,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   ```
 
   The built-ins contribute like any plugin: the coding plugin Active, Places and the session rows' look (their status
-  mark as the mark, its box empty while idle, so a session row has no lead; their last activity as the line). A place's
+  mark as the mark, none while idle, so a session row has no lead; their last activity as the line). A place's
   settings are no registry: they are its Settings face ("A place's Settings", below).
 - **The rail** shows, at its top, "+ New" at the root where its `makes` offers the reader anything (`rail-new.tsx`): a
   press opens the start screen at the root (the add sheet there where the root makes no session); its ⋯ (a menu on a
@@ -7014,7 +7014,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   at the root at Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there); then
   the sections `CodingRailSections` gives, in order, a plugin's own under its title (nothing drawn that isn't in the
   registry). The coding plugin's Places (no title) is the tree from the root: per level its sessions newest first (all
-  of them; each its name, then its time and its status mark at its end, no lead), then its places by name (its icon as
+  of them; each its name, then at its end its status mark or, with none, its time, no lead), then its places by name (its icon as
   its fold, its name as a link; making there is its ⋯'s New…), each with its level below while expanded (one with
   nothing to show there, no sessions, no places and with things on no things, says "Nothing here yet" where its rows
   would start, as the empty Archive says so); with things on, then its things at its rows' indent, at Pi under its label
@@ -7043,15 +7043,20 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   replaces with its full path: one step), a thing let in its view in the app, a thing only managed its Settings face in
   the app (`~settings`). A row's link dragged carries the row's mention (`RailModel.mentionOf`: a place's workspace, a
   session's session, a mentionable kind's thing; section 18, "Mentions on a drag"), so dropped on a conversation's view
-  it goes in as a chip. A row's menu (right click or ⋯ on a desktop; on a phone ⋯ only, no long press, as the row's
-  `RowSheet`), one flat list by slot on `RailAction.order`'s scale: Archive (5, a place or session: the most common act,
-  first), "Open in Coding" where it applies (10, below), New in W… (20, a place), Rename (30; in place: the sheet's head
-  on a phone, a rename-only `RowSheet` on a desktop), Move… (40; never for a thing the reader isn't let in on), Copy
-  link (50, a place), Share… (60, a place), Disable here or Enable here (65, a thing from above; on an `override` kind
-  Disable here disables every one of that kind from above, section 14), Settings (90); the row kind's `CodingRailRows`
-  actions and every `CodingRailActions` item that applies sit among them by their `order` (a tie after the base item,
-  then the kind's own first, then plugin order; 70-89 is the usual place, after Share and before Settings); Delete…
-  last, apart, in the danger colour (`ConfirmSheet`). Each by the roles rules (the row's own Rename and Share, the
+  it goes in as a chip. A row's menu (right click or ⋯ on a desktop, and from the keyboard on a focused row Shift+F10
+  or the ContextMenu key, the coding plugin's command `pi.coding.open-row-menu`, which the row listens for itself with
+  `useKeyMatch` (Chromium on macOS fires no `contextmenu` for them): ⋯'s menu, anchored at the row, Escape giving the
+  focus back to the row's link; on a phone ⋯ only, no long press, as the row's
+  `RowSheet`), its items by slot on `RailAction.order`'s scale: "Open in Coding" where it applies (10, below), New in
+  W… (20, a place), Rename (30; in place: the sheet's head on a phone, a rename-only `RowSheet` on a desktop), Move…
+  (40; never for a thing the reader isn't let in on), Copy link (50, a place), Share… (60, a place), Disable here or
+  Enable here (65, a thing from above; on an `override` kind Disable here disables every one of that kind from above,
+  section 14), Settings (90); the row kind's `CodingRailRows` actions and every `CodingRailActions` item that applies
+  sit among them by their `order` (a tie after the base item, then the kind's own first, then plugin order; 70-89 is the
+  usual place, after Share and before Settings); then, last and apart (`RowMenu`'s `end`), Archive (a place or
+  session) and Delete… in the danger colour (`ConfirmSheet`). Archive is last, next to Delete…, as in every other
+  harness's menu (Pine, bb, DeepSeek, T3 Code): it takes the row out of the list at once with no undo (it comes back
+  only by Restore in the root's Archive), so it never sits where a slip on an everyday item lands. Each by the roles rules (the row's own Rename and Share, the
   parent's Move, the level's Hide), read when the menu opens; the root offers only New, Copy link and Settings; an inert
   row nothing. Archive or Delete… of the session the main area shows (or a thing in it) first opens the present session
   below it at its level (the last one: the one above) in its place, no history step, so the page never shows the place
@@ -7066,13 +7071,16 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   Elanor's group label as Elanor draws it, a row's height, alike), each one grid at every depth: its lead (the model's
   `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as Elanor's
   disclosure does, while hovered or focused, and always on a device without hover; a session none, its name where a lead
-  would start), its name, its end (the words: a session's time, an inherited thing's origin below Pi, a fold's count,
-  right-aligned in their cell; on a desktop ⋯ in the words' place, shown while the row is hovered, holds the focus or
-  its menu is open; then, last, a session's status mark in a box of its own, kept on an idle session's row too, so the
-  marks of a column of rows stand in one column at its edge and their times end in one before them, whatever their
-  widths, the mark staying while ⋯ shows; on a phone ⋯ after it, 48 px wide), a level nesting one icon and its gap (28
-  px), so a place's rows line up under its name, a row's lead and its end (the mark's box, the time, ⋯'s glyph) 16 px
-  from the rail's edges alike (Elanor's sidebar inset, 8 px, inside the rail's scroller, and a row's padding), the
+  would start), its name, its end (one right-aligned cell: the words, a session's time, an inherited thing's origin
+  below Pi, a fold's count, or a session's status mark in its time's place while it has one, working, unread or failed
+  (the time then read by assistive technology alone); no box is kept for a mark a row hasn't, so the marks and the
+  times of a column of rows all end at its edge, as T3 Code's and bb's rows do; on a desktop ⋯ in the same cell in
+  place of either, shown while the row is hovered, holds the focus or its menu is open, nothing moving; on a phone ⋯
+  after the cell, 48 px wide). Only a failed mark is above the row's link (its reason its tooltip, where no ⋯ covers
+  it: a phone); the working and unread marks pass a click to the link. A desktop's hover puts ⋯ over a failed mark, so
+  the row's link has its failure as its description and its menu starts with it ("Failed: <reason>", the mark's
+  words), as a fixed thing's starts with saying so. A level nests one icon and its gap (28 px), so a place's rows line
+  up under its name; a row's lead and its end (the mark, the time, ⋯'s glyph) stand 16 px from the rail's edges alike (Elanor's sidebar inset, 8 px, inside the rail's scroller, and a row's padding), the
   foot's controls in the same columns, no lines inside the rail; the "Inherited" and "Disabled" folds and every row
   below them a step quieter than a row living here (a local mix of Elanor's secondary text toward the canvas, still
   4.5:1), their full colour back while hovered, focused or selected. The person is the chrome's account in the title
@@ -7406,6 +7414,11 @@ level.held.data.children.rows.map(
     ),
 );
 ```
+
+**How long ago** is the sessions web contract's `TimeAgo` (`/v1/web/sessions`, `<TimeAgo at={touchedAt} />` with a
+span's props): under a minute the reader's word for now (the sessions plugin's message `now`: "now", "jetzt"), never
+"0m"; else its largest whole unit, narrow in the reader's locale ("2m", "1h", "3d"); nothing for `NO_TIME`. One
+minute clock keeps every shown time current, its timer running only while one is shown.
 
 **The rail's lists are Selections the app registers by name** on the server, beside the levels' whole lists; the page
 names one and gets the generic list (a page never sends a spec). The coding app registers one, Active:

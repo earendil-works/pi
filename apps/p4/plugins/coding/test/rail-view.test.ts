@@ -19,7 +19,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, epochNow, epochPlus } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, epochNow, epochPlus, type WorkspaceId } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place, SHOTS } from "@earendil-works/p4/v1/testing";
@@ -161,32 +161,49 @@ const shows = (selector: string) => `document.querySelector(${JSON.stringify(sel
 const none = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) === null`;
 
 describe("a session's row", { skip: BROWSER_SKIP }, () => {
-	it("its time and mark in columns, ⋯ in the time's place on hover, a mark's click opening it (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
+	/** A world at `viewport` whose p3 has a third session, Idle. */
+	async function threeRows(viewport: typeof DESKTOP) {
+		const w = await codingWorld(viewport);
+		const idle = await w.store((store, ctx) =>
+			store.makeWorkspace({ kind: SessionWorkspace.name, workspace: w.p3, name: "Idle", input: {}, by: BY }, ctx),
+		);
+		return { w, idle };
+	}
+
+	/**
+	 * The three rows' facts, in one end column: Loose ends working, active 23 hours ago; Fix deploy failed (`REASON`),
+	 * active now ("now"); Idle, no mark, 120 days ago ("120d").
+	 */
+	async function setFacts(w: Awaited<ReturnType<typeof codingWorld>>, idle: WorkspaceId) {
+		await w.page.server.host.root(async (ctx) => {
+			const things = await ctx.get(Things, {});
+			const at = (ms: number) => epochPlus(epochNow(), ms);
+			const busy = { run: "busy", busy: 1, answeredAt: 0 } as const;
+			const loose = { touchedAt: at(-23 * 3_600_000), attention: "working", summary: busy } as const;
+			const fix = { touchedAt: at(0), attention: "failed", summary: { ...busy, reason: REASON } } as const;
+			await setRowFacts(things, SessionWorkspace, { row: w.loose, ...loose }, ctx);
+			await setRowFacts(things, SessionWorkspace, { row: w.deployFix, ...fix }, ctx);
+			const old = { touchedAt: at(-120 * 86_400_000), attention: "none" } as const;
+			const rest = { run: "idle", busy: 0, answeredAt: 0 } as const;
+			await setRowFacts(things, SessionWorkspace, { row: idle, ...old, summary: rest }, ctx);
+		}, context);
+	}
+
+	const REASON = "The model refused the request.";
+	const status = (session: string) => `[data-coding-item='${session}'] [data-coding-status]`;
+	const time = (session: string) => `[data-coding-item='${session}'] [data-coding-session-time]`;
+	const seen = (selector: string) =>
+		`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ opacityProperty: true }) === true`;
+	/** An element's box edge (`left`, `right`) or centre, by its selector. */
+	const at = (selector: string, edge: "left" | "right" | "centre") =>
+		`(() => { const b = document.querySelector("${selector}").getBoundingClientRect(); return ${edge === "centre" ? "b.left + b.width / 2" : `b.${edge}`}; })()`;
+
+	it("one end cell, its mark or else its time at the rows' edge, ⋯ in its place on hover; the failure in the menu (desktop)", async () => {
+		const { w, idle } = await threeRows(DESKTOP);
 		try {
 			const { browser } = w.page;
-			const idle = await w.store((store, ctx) =>
-				store.makeWorkspace({ kind: SessionWorkspace.name, workspace: w.p3, name: "Idle", input: {}, by: BY }, ctx),
-			);
-			// Loose ends working, active 23 hours ago ("23h"); Fix deploy failed, active now ("0m"); Idle, no mark, 120
-			// days ago ("120d"): times of three widths.
-			await w.page.server.host.root(async (ctx) => {
-				const things = await ctx.get(Things, {});
-				const at = (ms: number) => epochPlus(epochNow(), ms);
-				const loose = { touchedAt: at(-23 * 3_600_000), attention: "working" } as const;
-				const fix = { touchedAt: at(0), attention: "failed" } as const;
-				const summary = { run: "busy", busy: 1, answeredAt: 0 } as const;
-				await setRowFacts(things, SessionWorkspace, { row: w.loose, ...loose, summary }, ctx);
-				await setRowFacts(things, SessionWorkspace, { row: w.deployFix, ...fix, summary }, ctx);
-				const old = { touchedAt: at(-120 * 86_400_000), attention: "none" } as const;
-				const rest = { run: "idle", busy: 0, answeredAt: 0 } as const;
-				await setRowFacts(things, SessionWorkspace, { row: idle, ...old, summary: rest }, ctx);
-			}, context);
+			await setFacts(w, idle);
 			await w.page.open(w.at([w.pi, w.p3]));
-			const status = (session: string) => `[data-coding-item='${session}'] [data-coding-status]`;
-			const time = (session: string) => `[data-coding-item='${session}'] [data-coding-session-time]`;
-			const seen = (selector: string) =>
-				`document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ opacityProperty: true }) === true`;
 			await browser.wait(seen(`${status(w.loose)} [data-session-mark='working']`));
 			await browser.wait(seen(`${status(w.deployFix)} [data-session-mark='failed']`));
 			await browser.wait(seen(time(idle)));
@@ -198,77 +215,124 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 				true,
 				"a session row starts with its link",
 			);
-			// The mark last, after the time; an idle row keeps its empty box, so its time ends where the others' do.
-			assert.equal(
-				await browser.evaluate(`document.querySelector("${status(w.loose)}").nextElementSibling === null`),
-				true,
-				"the mark last on its line",
-			);
-			assert.equal(await browser.evaluate(`document.querySelector("${status(idle)}").childElementCount`), 0);
-			/** An element's box edge (`left`, `right`) or centre, by its selector. */
-			const at = (selector: string, edge: "left" | "right" | "centre") =>
-				`(() => { const b = document.querySelector("${selector}").getBoundingClientRect(); return ${edge === "centre" ? "b.left + b.width / 2" : `b.${edge}`}; })()`;
-			const edges = async (selector: (session: string) => string, edge: "right" | "centre") =>
-				Promise.all(
-					[w.loose, w.deployFix, idle].map((session) => browser.evaluate<number>(at(selector(session), edge))),
-				);
-			const ends = await edges(time, "right");
-			assert.ok(Math.max(...ends) - Math.min(...ends) < 0.5, `times end at ${ends.join(", ")}`);
-			const marks = await edges(status, "centre");
-			assert.ok(Math.max(...marks) - Math.min(...marks) < 0.5, `marks at ${marks.join(", ")}`);
-			// A failed mark takes the pointer above the row's link (its reason is its tooltip); a working mark and an idle
-			// row's empty box leave it to the link, which opens the row.
-			const hit = (session: string) =>
-				`(() => { const b = document.querySelector("${status(session)}").getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return e?.closest("[data-coding-status]") != null ? "mark" : e?.closest("[data-coding-row]") != null ? "link" : "other"; })()`;
-			assert.deepEqual(
-				await Promise.all([w.deployFix, w.loose, idle].map((session) => browser.evaluate<string>(hit(session)))),
-				["mark", "link", "link"],
-				"only a failed mark is under the pointer, not the link",
-			);
-			// Hovered, ⋯ takes the time's place, ending where the time does; the mark stays, shown, where it was.
-			const row = await browser.box(`[data-coding-row='${w.loose}']`);
-			await browser.call("Input.dispatchMouseEvent", {
-				type: "mouseMoved",
-				x: row.x + 4,
-				y: row.y + row.height / 2,
-			});
-			const more = `[data-coding-item='${w.loose}'] [data-coding-more]`;
-			await browser.wait(`getComputedStyle(document.querySelector("${more}").parentElement).opacity === "1"`);
+			// The mark in its time's place, the cell last on the line; an idle row keeps no box, its time shows.
 			assert.equal(
 				await browser.evaluate(
-					`getComputedStyle(document.querySelector("${time(w.loose)}").parentElement).opacity`,
+					`document.querySelector("${status(w.loose)}").parentElement.parentElement.lastElementChild === document.querySelector("${status(w.loose)}").parentElement`,
 				),
-				"0",
-				"⋯ takes the time's place",
-			);
-			assert.ok(
-				Math.abs(
-					(await browser.evaluate<number>(
-						`document.querySelector("${more}").parentElement.getBoundingClientRect().right`,
-					)) - ends[0]!,
-				) < 0.5,
-				"⋯ in the time's cell",
-			);
-			assert.ok(
-				Math.abs((await browser.evaluate<number>(at(status(w.loose), "centre"))) - marks[0]!) < 0.5,
-				"the mark stays",
-			);
-			assert.equal(
-				await browser.evaluate(seen(`${status(w.loose)} [data-session-mark='working']`)),
 				true,
-				"the mark shows",
+				"the cell last on its line",
 			);
-			// A click on an idle row's empty mark box opens the row.
-			const box = await browser.box(status(idle));
-			for (const type of ["mousePressed", "mouseReleased"])
+			for (const marked of [w.loose, w.deployFix])
+				assert.ok(
+					(await browser.evaluate<number>(
+						`document.querySelector("${time(marked)}").parentElement.getBoundingClientRect().width`,
+					)) <= 1,
+					"a mark shows in its time's place",
+				);
+			assert.equal(await browser.evaluate(`document.querySelector("${status(idle)}").childElementCount`), 0);
+			// The marks and the idle row's time end at one edge: where a place's cell (its ⋯) ends.
+			const ends = await Promise.all(
+				[status(w.loose), status(w.deployFix), time(idle)].map((selector) =>
+					browser.evaluate<number>(at(selector, "right")),
+				),
+			);
+			const placeCell = await browser.evaluate<number>(
+				`document.querySelector("[data-coding-item='${w.p3}'] [data-coding-more]").parentElement.parentElement.getBoundingClientRect().right`,
+			);
+			assert.ok(
+				Math.max(...ends, placeCell) - Math.min(...ends, placeCell) < 0.5,
+				`ends at ${ends.join(", ")}, a place's at ${placeCell}`,
+			);
+			// The failure is the failed row's link's description too.
+			const description = await browser.evaluate<string>(
+				`document.querySelector("[data-coding-row='${w.deployFix}']").getAttribute("aria-description")`,
+			);
+			assert.ok(description.includes(REASON), description);
+			// Hovered, ⋯ takes the mark's place, ending where the mark does; nothing moves.
+			for (const [session, shown] of [
+				[w.loose, status(w.loose)],
+				[idle, time(idle)],
+			] as const) {
+				const row = await browser.box(`[data-coding-row='${session}']`);
 				await browser.call("Input.dispatchMouseEvent", {
-					type,
-					x: box.x + box.width / 2,
-					y: box.y + box.height / 2,
-					button: "left",
-					clickCount: 1,
+					type: "mouseMoved",
+					x: row.x + 4,
+					y: row.y + row.height / 2,
 				});
-			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.p3, idle]))}`);
+				const more = `[data-coding-item='${session}'] [data-coding-more]`;
+				await browser.wait(`getComputedStyle(document.querySelector("${more}").parentElement).opacity === "1"`);
+				assert.equal(
+					await browser.evaluate(
+						`getComputedStyle(document.querySelector("${shown}")${session === idle ? ".parentElement" : ""}).opacity`,
+					),
+					"0",
+					"⋯ takes its place",
+				);
+				assert.ok(
+					Math.abs(
+						(await browser.evaluate<number>(
+							`document.querySelector("${more}").parentElement.getBoundingClientRect().right`,
+						)) - ends[0]!,
+					) < 0.5,
+					"⋯ in the end cell",
+				);
+				assert.ok(Math.abs((await browser.evaluate<number>(at(shown, "right"))) - ends[0]!) < 0.5, "nothing moves");
+			}
+			// A pointer can't reach the failed mark under ⋯ (hidden, ⋯ is under it; shown, over it): the menu starts with the
+			// failure, its mark's words.
+			const fixRow = await browser.box(`[data-coding-row='${w.deployFix}']`);
+			await browser.call("Input.dispatchMouseEvent", {
+				type: "mouseMoved",
+				x: fixRow.x + 4,
+				y: fixRow.y + fixRow.height / 2,
+			});
+			await browser.click(`[data-coding-item='${w.deployFix}'] [data-coding-more]`);
+			await browser.wait(shows("[data-coding-menu] [data-coding-note]"));
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-menu] [data-coding-note]").textContent`),
+				`Failed: ${REASON}`,
+			);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("the cell, then ⋯; only a failed mark is above the link (phone)", async () => {
+		const { w, idle } = await threeRows(PHONE);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3]));
+			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: a box read while it moves is elsewhere. The facts after: a working mark animates for good.
+			await browser.settled("[data-coding-drawer]");
+			await setFacts(w, idle);
+			await browser.wait(seen(`[data-coding-drawer] ${status(w.deployFix)} [data-session-mark='failed']`));
+			await browser.wait(seen(`[data-coding-drawer] ${time(idle)}`));
+			const inDrawer = (selector: string) => `[data-coding-drawer] ${selector}`;
+			// The marks and the idle row's time end at one edge, ⋯ after them.
+			const ends = await Promise.all(
+				[status(w.loose), status(w.deployFix), time(idle)].map((selector) =>
+					browser.evaluate<number>(at(inDrawer(selector), "right")),
+				),
+			);
+			assert.ok(Math.max(...ends) - Math.min(...ends) < 0.5, `ends at ${ends.join(", ")}`);
+			assert.ok(
+				(await browser.evaluate<number>(at(inDrawer(`[data-coding-item='${idle}'] [data-coding-more]`), "left"))) >=
+					ends[0]!,
+				"⋯ after the cell",
+			);
+			// A failed mark takes the pointer above the row's link (its reason is its tooltip); a working mark leaves it
+			// to the link, which opens the row.
+			const hit = (session: string) =>
+				`(() => { const b = document.querySelector("${inDrawer(status(session))}").getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return e?.closest("[data-coding-status]") != null ? "mark" : e?.closest("[data-coding-row]") != null ? "link" : "other"; })()`;
+			assert.deepEqual(
+				await Promise.all([w.deployFix, w.loose].map((session) => browser.evaluate<string>(hit(session)))),
+				["mark", "link"],
+				"only a failed mark is under the pointer, not the link",
+			);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
@@ -568,6 +632,54 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(none(line));
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens from a focused row's link with Shift+F10, at the row; Escape gives the link the focus back (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi]));
+			const line = `[data-coding-row='${w.p3}']`;
+			await browser.wait(shows(line));
+			await browser.evaluate(`document.querySelector(${JSON.stringify(line)}).focus()`);
+			// Shift (modifier 8) and F10, as Chromium on macOS sends them: no contextmenu event follows.
+			for (const type of ["rawKeyDown", "keyUp"])
+				await browser.call("Input.dispatchKeyEvent", {
+					type,
+					modifiers: 8,
+					key: "F10",
+					code: "F10",
+					windowsVirtualKeyCode: 121,
+					nativeVirtualKeyCode: 121,
+				});
+			await browser.wait(shows("[data-coding-menu] [data-coding-action='pi.coding.rename']"));
+			assert.deepEqual(
+				await browser.evaluate(
+					`[...document.querySelectorAll("[data-coding-menu] [data-coding-action]")].map((e) => e.dataset.codingAction)`,
+				),
+				[
+					"pi.coding.new",
+					"pi.coding.rename",
+					"pi.coding.move",
+					"pi.coding.copy-link",
+					"pi.coding.share",
+					"pi.coding.settings",
+					"pi.coding.archive",
+					"pi.coding.remove",
+				],
+			);
+			// At the row: the menu's top under the row's line, not at a pointer's last place.
+			const row = await browser.box(line);
+			const menu = await browser.box("[data-coding-menu]");
+			assert.ok(menu.y >= row.y + row.height - 1 && menu.y <= row.y + row.height + 16, `menu at ${menu.y}`);
+			await browser.wait(`document.querySelector("[data-coding-menu]").contains(document.activeElement)`);
+			await browser.escape();
+			await browser.wait(none("[data-coding-menu]"));
+			await browser.wait(`document.activeElement === document.querySelector(${JSON.stringify(line)})`);
+			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
 		}

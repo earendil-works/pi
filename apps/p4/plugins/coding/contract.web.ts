@@ -93,9 +93,9 @@ export const CodingRailSections = codingPlugin.registry<readonly CodingRailSecti
 );
 
 /**
- * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Archive 5,
- * Open in 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90; a tie after the base's;
- * Delete… always last), 70-89 its usual place.
+ * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Open in
+ * 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90; a tie after the base's), 70-89
+ * its usual place, between Share and Settings. Archive and Delete… always end the menu, apart: they have no undo.
  */
 export type RailAction = {
 	readonly id: string;
@@ -118,9 +118,9 @@ export type CodingRailRow = {
 	/** Its icon (its lead, its sheet's head); left out: the kind's own (`workspacePage` / `thingPage`). */
 	readonly icon?: ComponentType<{ readonly row: RailRow }>;
 	/**
-	 * Its status mark (nothing while it has none): given, every row of the kind keeps a box for it last at its end,
-	 * after its line, empty or not, so the marks stand in one column; and a row that doesn't fold (a session's) has no
-	 * lead, starting with its name, where a present place keeps its fold as its lead (a fold needs one).
+	 * Its status mark (nothing while it has none): drawn at the row's end in its line's place while it draws one (no
+	 * box kept for it otherwise), so marks and lines end at one edge; given, a row that doesn't fold (a session's) has
+	 * no lead, starting with its name, where a present place keeps its fold as its lead (a fold needs one).
 	 */
 	readonly mark?: ComponentType<{ readonly row: RailRow }>;
 	/** The row's end: a count, a time. */

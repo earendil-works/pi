@@ -1,12 +1,13 @@
-// A rail row's menu (target §20, "The rail"): right click and ⋯ on a desktop, the row's sheet from ⋯ on a phone. A move
-// to a target is a link item, so it can be copied or opened elsewhere. `MenuActions` draws any line's menu (an archived
-// row's too) and the line's end: its words, with ⋯ in the words' cell on a desktop (rail.module.css shows it in their
-// place while the line is hovered, holds the focus or its menu is open), then its status mark, last, staying (on a
-// phone ⋯ after it). A fixed thing's menu heads its items with saying so, the reason it offers no Move or Delete. While
-// the menu, or a dialog it opened, is open, a row holds the levels its items read, so what an item's call goes through
-// stays held until the dialog closes; closed, it holds nothing. A call answering after its menu closed closes no menu
-// opened since. The menus are the ones its `RailRowView` was given, never the app frame's: a view over a fixture has
-// its menus too.
+// A rail row's menu (target §20, "The rail"): right click, ⋯ and Shift+F10 or the ContextMenu key on a desktop, the
+// row's sheet from ⋯ on a phone. A move to a target is a link item, so it can be copied or opened elsewhere.
+// `MenuActions` draws any line's menu (an archived row's too) and the line's end: one cell holding its words, or its
+// status mark in their place where it has one, and on a desktop ⋯, which rail.module.css shows in place of either while
+// the line is hovered, holds the focus or its menu is open (on a phone ⋯ after the cell). A fixed thing's menu heads
+// its items with saying so, the reason it offers no Move or Delete; a failed session's with its failure, as ⋯ covers
+// its mark on a hover. While the menu, or a dialog it opened, is open, a row holds the levels its items read, so what
+// an item's call goes through stays held until the dialog closes; closed, it holds nothing. A call answering after its
+// menu closed closes no menu opened since. The menus are the ones its `RailRowView` was given, never the app frame's: a
+// view over a fixture has its menus too.
 
 import { IconButton, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
@@ -29,6 +30,7 @@ import {
 	SettingsIcon,
 	UnarchiveIcon,
 	useAction,
+	useKeyMatch,
 	useMessages,
 	useMessageText,
 	useNames,
@@ -41,6 +43,7 @@ import {
 	type ComponentType,
 	type Dispatch,
 	Fragment,
+	type KeyboardEvent,
 	type ReactNode,
 	type SetStateAction,
 	useEffect,
@@ -52,18 +55,20 @@ import { messages } from "./messages.ts";
 import { closeOf } from "./open-dialog.ts";
 import styles from "./rail.module.css";
 import { RailDialogView } from "./rail-dialogs.tsx";
+import { OpenRowMenu } from "./rail-keys.ts";
 import type { MenuIconName, MenuItem, RailDialog, RailMenus, RowMenu } from "./rail-model.ts";
+import { useFailure } from "./session-rows.tsx";
 
 /**
  * A row's head in its sheets: its icon, its line (its kind, or nothing where its name says it) and its note (a fixed
- * thing's "Fixed: it comes with this place"; else nothing), which its menu starts with.
+ * thing's "Fixed: it comes with this place", a failed session's failure; else nothing), which its menu starts with.
  */
 export type RowHead = { readonly Icon: ComponentType; readonly line: string | null; readonly note: string | null };
 
 /**
  * `children` (a row's lead and name) with the row's menu, by the viewport's form, and `end` (its words at the line's
- * end, before `status`, its status mark's slot: given where the row's kind gives a mark); `Icon` the row's (its sheet's
- * head).
+ * end) or in their place `status` (its status mark: given where the row's kind gives a mark, drawing nothing while it
+ * has none); `Icon` the row's (its sheet's head).
  */
 export function RowActions({
 	row,
@@ -85,11 +90,12 @@ export function RowActions({
 	const state = useMenuState();
 	const names = useNames();
 	const kind = names.kind(row.kind === "workspace" ? row.workspaceKind : row.thingKind);
+	const failure = useFailure(row);
 	// The row's head in its sheets: its icon, and its kind (a name that is its kind's title says the kind already).
 	const head = {
 		Icon,
 		line: kind === row.name ? null : kind,
-		note: row.kind === "thing" && row.fixed ? t("fixed") : null,
+		note: row.kind === "thing" && row.fixed ? t("fixed") : failure,
 	};
 	const levels = menus.levelsOf(row);
 	const own = menus.source.useFacts(state.held ? levels.own : undefined);
@@ -130,9 +136,10 @@ export function useMenuState(): MenuState {
 
 /**
  * `children` (a line's lead and name) with `menu`, by the viewport's form: right click and ⋯ on a desktop, ⋯ opening
- * the line's sheet (`head` its head) on a phone; the dialog an item opened beside it. The line ends with `end` (its
- * words), on a desktop ⋯ in the words' cell after `controls` (more buttons shown with it, an archived row's Delete; a
- * phone has them in the sheet), then `status` (its status mark's slot, if the row has one; on a phone ⋯ after it).
+ * the line's sheet (`head` its head) on a phone; the dialog an item opened beside it. The line ends with one cell: `end`
+ * (its words), or `status` in their place while it draws a mark, and on a desktop ⋯ after `controls` (more buttons
+ * shown with it, an archived row's Delete; a phone has them in the sheet), shown in their place; on a phone ⋯ after
+ * the cell.
  */
 export function MenuActions({
 	menu,
@@ -194,10 +201,10 @@ export function MenuActions({
 }
 
 /**
- * A line's end: its words in their cell, at its end, with `children` (a desktop's ⋯ and the controls shown with it) in
- * the same cell, shown in the words' place (rail.module.css); then `status`, its status mark's box (given: the slot of
- * a row whose kind gives a mark, kept while empty), last, so the marks of a column of rows stand in one column at its
- * edge whatever their words' widths; then `after` (a phone's ⋯).
+ * A line's end: one cell at its end holding its words, or `status` (its status mark, where the row's kind gives one) in
+ * their place while it draws a mark, so a column of rows' marks and words all end at one edge, with no box kept for a
+ * mark a row hasn't; `children` (a desktop's ⋯ and the controls shown with it) in the same cell, shown in place of
+ * either (rail.module.css); then `after` (a phone's ⋯).
  */
 export function LineEnd({
 	status,
@@ -214,13 +221,13 @@ export function LineEnd({
 		<span className={styles.end}>
 			<span className={styles.cell}>
 				<span className={styles.meta}>{words}</span>
+				{status === undefined ? null : (
+					<span className={styles.status} data-coding-status="">
+						{status}
+					</span>
+				)}
 				{children === undefined ? null : <span className={styles.reveal}>{children}</span>}
 			</span>
-			{status === undefined ? null : (
-				<span className={styles.status} data-coding-status="">
-					{status}
-				</span>
-			)}
 			{after}
 		</span>
 	);
@@ -234,8 +241,10 @@ const NO_PATH: readonly WorkspaceId[] = [];
 
 /**
  * The desktop's row: right click opens the menu (`context`'s popup), and so does its ⋯ (`more`'s), which shares the
- * words' cell with `end`, before `status`; the row holds what the items need while either is open. A `note` labels the
- * first group of items in both popups (the items it explains).
+ * end's cell with `end` and `status`, and so do the menu's keys (`OpenRowMenu`: Shift+F10, the ContextMenu key) on
+ * the line, opening ⋯'s menu: anchored at the row, not where a pointer last was, its close giving the focus back to
+ * where the key was pressed. The row holds what the items need while either is open. A `note` labels the first group
+ * of items in both popups (the items it explains).
  */
 function DesktopActions({
 	menu: items,
@@ -261,20 +270,35 @@ function DesktopActions({
 	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
+	const isMenuKey = useKeyMatch(OpenRowMenu);
 	// An item that opened a dialog: the menu's close leaves the focus to the dialog, not to its trigger.
 	const toDialog = useRef(false);
+	// Where the menu's key was pressed (the row's link): the menu's close gives it the focus back, not ⋯.
+	const keyedFrom = useRef<HTMLElement | null>(null);
 	const dialogOf = (dialog: RailDialog) => {
 		toDialog.current = true;
 		onDialog(dialog);
 	};
 	const finalFocus = () => {
 		const back = !toDialog.current;
+		const from = keyedFrom.current;
 		toDialog.current = false;
-		return back;
+		keyedFrom.current = null;
+		return back && from !== null ? from : back;
+	};
+	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+		// A DOM event's target: a trust boundary of the browser's. A press in the open menu (a portal, whose events
+		// bubble here through React) is the menu's own.
+		const { target } = event;
+		if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target) || !isMenuKey(event.nativeEvent))
+			return;
+		event.preventDefault();
+		keyedFrom.current = target;
+		menu.onOpenChange(true);
 	};
 	return (
 		<ContextMenu.Root popup={context}>
-			<ContextMenu.Trigger render={<div className={styles.line} />}>
+			<ContextMenu.Trigger onKeyDown={onKeyDown} render={<div className={styles.line} />}>
 				{children}
 				<LineEnd status={status} words={end}>
 					{controls}
@@ -384,7 +408,7 @@ function runsWith(parts: RunParts, note: string | null) {
 	return (key: string, rows: ReactNode, first: boolean) =>
 		first && note !== null ? (
 			<parts.Group key={key}>
-				<parts.GroupLabel data-coding-fixed="">{note}</parts.GroupLabel>
+				<parts.GroupLabel data-coding-note="">{note}</parts.GroupLabel>
 				{rows}
 			</parts.Group>
 		) : (
@@ -539,7 +563,7 @@ function ItemTitle({ item }: { readonly item: MenuItem }) {
 }
 
 /**
- * The menu's items (`menu`, the row's: loading, then ready), the destructive ones apart, and a refusal above them;
+ * The menu's items (`menu`, the row's: loading, then ready), its `end` (Archive, Delete…) apart, and a refusal above them;
  * `render` draws one with its click and whether it is held (a call out), `group` one run's drawn items.
  */
 function Items({
@@ -571,40 +595,31 @@ function Items({
 	return (
 		<>
 			<ErrorLine text={action.error} />
-			{groupsOf(menu.items).map((items, at) =>
-				group(
-					`group-${items[0]!.id}`,
-					items.map((item) =>
-						render(
-							item,
-							() => {
-								// A link is followed by the page's listener: nothing to run.
-								if (item.kind === "link") return;
-								if (item.kind === "dialog") {
-									onDialog(item.dialog);
-									return;
-								}
-								void action.run(item.run).then((result) => {
-									if (result.kind === "done" && shown.current) close();
-								});
-							},
-							action.pending,
+			{[menu.items, menu.end]
+				.filter((run) => run.length > 0)
+				.map((items, at) =>
+					group(
+						`group-${items[0]!.id}`,
+						items.map((item) =>
+							render(
+								item,
+								() => {
+									// A link is followed by the page's listener: nothing to run.
+									if (item.kind === "link") return;
+									if (item.kind === "dialog") {
+										onDialog(item.dialog);
+										return;
+									}
+									void action.run(item.run).then((result) => {
+										if (result.kind === "done" && shown.current) close();
+									});
+								},
+								action.pending,
+							),
 						),
+						at === 0,
 					),
-					at === 0,
-				),
-			)}
+				)}
 		</>
 	);
-}
-
-/** `items` cut into their runs: the items, then the destructive ones apart. */
-function groupsOf(items: readonly MenuItem[]): MenuItem[][] {
-	const groups: MenuItem[][] = [];
-	for (const item of items) {
-		const last = groups.at(-1);
-		if (last !== undefined && last[0]!.danger === item.danger) last.push(item);
-		else groups.push([item]);
-	}
-	return groups;
 }

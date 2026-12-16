@@ -1,6 +1,6 @@
 /* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
  * rail-dialogs.tsx, name-and-confirm.tsx): the top row ("+ New"), the sections, a row's one line on one grid at every
- * depth (its lead, its name with the app it opens in, its end; a session's no lead, its status mark last at its end),
+ * depth (its lead, its name with the app it opens in, its end; a session's no lead, its status mark or time at its end),
  * highlighted across the rail's whole width while hovered or selected, its content indented one icon and its gap per
  * level (`--rail-depth`, rail-sections.tsx), so what opens below a place starts under its name, the menus and dialogs.
  * No lines inside the rail: indentation alone says what is below what. Elanor's tokens only. */
@@ -134,8 +134,9 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* A row's line, the same grid at every depth: its lead (its icon, or its fold), its name, its end (its words: a time,
- * where an inherited thing comes from, a count; on a desktop ⋯ in the words' cell; then a status mark, last). A row
+/* A row's line, the same grid at every depth: its lead (its icon, or its fold), its name, its end (one cell: its words,
+ * a time, where an inherited thing comes from, a count, or a session's status mark in their place; on a desktop ⋯ in
+ * the same cell). A row
  * with no lead (a session's) starts with its name, where a lead would stand. A lead and a gap as Elanor's side
  * navigation link has them; its padding `.rail`'s `--rail-row-start` and `--rail-row-end`, so a name starts under
  * "+ New"'s glyph. 32 px tall on a desktop, 40 px on a phone. */
@@ -201,8 +202,7 @@
 }
 
 /* The line's controls, a link in its end and the link's own parts above its click area: a hit on the fold or ⋯ finds
- * them. Of the status marks only a failed one, whose reason is its tooltip; a click on any other mark, or on an idle
- * row's empty box, opens the row. */
+ * them. Of the status marks only a failed one, whose reason is its tooltip; a click on any other mark opens the row. */
 .line :is(button, input, [role="button"], .status:has([data-session-mark="failed"]), .end a),
 .line .link > * {
 	position: relative;
@@ -299,7 +299,7 @@
 	}
 }
 
-/* A row's end: its words (on a desktop ⋯ in their cell, and an archived row's Delete before it), then its status mark,
+/* A row's end: its cell (its words or its status mark; on a desktop ⋯ in it, and an archived row's Delete before ⋯),
  * then on a phone ⋯. */
 .end {
 	display: flex;
@@ -309,21 +309,18 @@
 	min-inline-size: 0;
 }
 
-/* A status mark's box (a session's comet, unread dot, failed mark), last on the line: one size on every row of a kind
- * that gives a mark, kept while empty (an idle session's), so the marks stand in one column at the rows' edge and the
- * words before them end in one column too, however wide they are ("2m", "120d", "59 Min."). Rows of other kinds have
- * none. */
+/* A status mark (a session's comet, unread dot, failed mark) in its words' place, at the cell's end: the marks and the
+ * words of a column of rows all end at the rows' edge, where a place's ⋯ and a thing's words end. No box is kept for a
+ * row without one (an idle session's: its time shows). */
 .status {
 	display: inline-flex;
 	flex: none;
 	align-items: center;
 	justify-content: center;
-	inline-size: var(--semantic-dimension-size-x-small);
-	block-size: var(--semantic-dimension-size-x-small);
 }
 
-/* The words' cell, its words at its end, as wide as they are; on a desktop ⋯ shares it, laid out while hidden, so the
- * cell is at least ⋯'s width there and ⋯ taking the words' place moves nothing. */
+/* The end's one cell, its words or mark at its end, as wide as they are; on a desktop ⋯ shares it, laid out while
+ * hidden, so the cell is at least ⋯'s width there and ⋯ taking their place moves nothing. */
 .cell {
 	display: flex;
 	align-items: center;
@@ -343,15 +340,26 @@
 	white-space: nowrap;
 }
 
+/* The words a mark shows in place of: out of the layout and out of sight, still read by assistive technology (the row
+ * says how long ago it was active). */
+.cell:has(> .status:not(:empty)) > .meta {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 .reveal {
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-/* On a desktop ⋯ shares one cell with the words, shown in their place while the line is hovered, holds the focus or its
- * menu is open (both stay laid out, so the line never shifts and ⋯ stays reachable by Tab); the status mark after the
- * cell stays. */
+/* On a desktop ⋯ shares one cell with the words or the mark, shown in their place while the line is hovered, holds the
+ * focus or its menu is open (all stay laid out, so the line never shifts and ⋯ stays reachable by Tab). A failed mark
+ * under ⋯ is out of a pointer's reach then: its row's link and menu say the failure (rail-menu.tsx). */
 @media (hover: hover) and (width >= 48rem) {
 	.cell {
 		display: grid;
@@ -360,7 +368,7 @@
 		justify-items: end;
 	}
 
-	.cell > :is(.meta, .reveal) {
+	.cell > :is(.meta, .status, .reveal) {
 		grid-area: 1 / 1;
 	}
 
@@ -373,8 +381,8 @@
 		opacity: 1;
 	}
 
-	.line:is(:hover, :focus-within, [data-popup-open]) .meta:has(+ .reveal),
-	.meta:has(+ .reveal [data-popup-open]) {
+	.cell:has(> .reveal [data-popup-open]) > :is(.meta, .status),
+	.line:is(:hover, :focus-within, [data-popup-open]) .cell:has(> .reveal) > :is(.meta, .status) {
 		opacity: 0;
 	}
 }

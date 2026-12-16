@@ -137,9 +137,11 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   wait for its return), so the main area takes the room; nothing animates, and nothing is a history step. In the
   expanded sidebar, New takes the rail's top row, its "+" where the root's rows start, its label where a place's name
   does. Every row is one grid at every depth (its lead: its icon or a place's fold, its chevron always shown on a device
-  without hover, a session none, starting with its name; its name; its end: a time, an origin or a count, ⋯ shown in the
-  words' place while the row is hovered or focused, then last a session's status mark in a box of its own, kept while
-  idle, so the marks and the times before them stand in columns), a level nesting one icon and its gap (28 px), so a
+  without hover, a session none, starting with its name; its name; its end: one right-aligned cell holding a time, an
+  origin or a count, or a session's status mark in its time's place while it has one, ⋯ shown in that cell in place of
+  either while the row is hovered, focused or its menu is open, no box kept for a mark a row hasn't, so the marks and the
+  times all end at the rows' edge; on a phone ⋯ after the cell; a failed session's menu starts with its failure, as ⋯
+  covers its mark on a hover), a level nesting one icon and its gap (28 px), so a
   place's sessions, folders and things start under its name, its lead 22 px and its end 16 px from the rail's edges
   (Elanor's sidebar inset and a row's padding, wider at its start), with no lines inside the rail (`coding/rail.module.css`); an open place
   with nothing to show (no sessions, no places, with things on no things) says "Nothing here yet" there, as the empty
@@ -354,7 +356,8 @@ The transcript opens with ordinary Read admission and says when a message cannot
   the line, empty while there is no mark, and its rows have no lead (they start with their name), but for a present
   place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** `CodingRailActions`, `{ id, title, order, icon?, appliesTo?, run }` on rows of any kind (among the
-  base items by `order`, 70-89 between Share and Settings), or a kind's own in its `CodingRailRows` entry.
+  base items by `order`, 70-89 between Share and Settings; Archive and Delete… always end the menu, apart, having no
+  undo), or a kind's own in its `CodingRailRows` entry.
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`).

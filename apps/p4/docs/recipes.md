@@ -1257,8 +1257,9 @@ export const TEAM_ROWS: CodingRailRow = { kind: Team.name, icon: () => <GroupIco
 
 - `icon`, `line` and `mark` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's
   entry styles its rows in the things view.
-- `mark` draws in a box of its own, last at the row's end after the line, kept empty where the mark draws nothing, so
-  the marks of a level stand in one column. A kind with a mark has no lead: its rows start with their name, as a
+- `mark` draws at the row's end in the line's place while it draws something (the line then stays for assistive
+  technology alone), so the marks and lines of a level all end at one edge; no box is kept where it draws nothing. A
+  kind with a mark has no lead: its rows start with their name, as a
   session's do; only a row that folds (a present place) keeps its fold as its lead.
 - A line that holds something holds per row while the row shows, for the rail's whole life: draw it from the row's own
   facts (a session's time is the coding plugin's own entry; the teams' line says "On the way" for a team the reader is
@@ -1268,10 +1269,10 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding 
 
 ### I want a menu item on the coding rail's rows
 
-A row's menu (right click or ⋯; on a phone ⋯ only) is one flat list: the base items by the roles rules, your
-`CodingRailActions` (`/v1/web/coding`) among them by `order`, on the base items' scale: Archive 5, Open in 10, New 20,
-Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90, Delete… always last (70-89 is the usual
-place; a tie sits after the base item). Yours show on every row, or where `appliesTo` holds; a kind's own items go in
+A row's menu (right click, ⋯ or Shift+F10 on a focused row; on a phone ⋯ only) is the base items by the roles rules, your
+`CodingRailActions` (`/v1/web/coding`) among them by `order`, on the base items' scale: Open in 10, New 20, Rename 30,
+Move 40, Copy link 50, Share 60, Disable here 65, Settings 90 (70-89 is the usual place; a tie sits after the base
+item); Archive and Delete… always end it, apart (no undo, so away from the everyday items). Yours show on every row, or where `appliesTo` holds; a kind's own items go in
 its `CodingRailRows` entry's `actions`.
 
 ```tsx

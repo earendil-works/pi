@@ -224,6 +224,8 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 				kind: "run",
 				run: (ctx) => move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx),
 			},
+		],
+		end: [
 			{
 				id: "pi.coding.remove",
 				title: messages.message("remove"),

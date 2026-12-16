@@ -76,6 +76,7 @@ export const catalog = {
 		copyLink: "Link kopieren",
 		newThing: "Neu…",
 		openSettings: "Einstellungen öffnen",
+		openRowMenu: "Zeilenmenü öffnen",
 		newSession: "Neue Sitzung",
 		renameProject: "Projekt umbenennen…",
 		archiveProject: "Projekt archivieren",

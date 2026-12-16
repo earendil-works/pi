@@ -85,6 +85,8 @@ export const messages = codingPlugin.messages({
 		copyLink: "Copy link",
 		newThing: "New…",
 		openSettings: "Open settings",
+		// The row menu's key (`rail-keys.ts`), as the keys editor lists it.
+		openRowMenu: "Open row menu",
 		// The command menu's commands (`commands.tsx`, `pane-commands.tsx`).
 		newSession: "New session",
 		renameProject: "Rename project…",

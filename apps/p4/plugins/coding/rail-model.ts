@@ -355,14 +355,16 @@ export type OpensInApp = {
 };
 
 /**
- * A row's menu: loading until the ticks it needs are in, then its items in order; `unavailable` when the row's own
- * level went for the reader, `failed` with the words of a level that failed.
+ * A row's menu: loading until the ticks it needs are in, then its items in order and, last and apart, its `end`: the
+ * acts that take the row out of the list (Archive, then Delete…), which have no undo, so they stand apart from the
+ * everyday ones (as every other harness's menu puts them); `unavailable` when the row's own level went for the reader,
+ * `failed` with the words of a level that failed.
  */
 export type RowMenu =
 	| { readonly kind: "loading" }
 	| { readonly kind: "unavailable" }
 	| { readonly kind: "failed"; readonly error: string }
-	| { readonly kind: "ready"; readonly items: readonly MenuItem[] };
+	| { readonly kind: "ready"; readonly items: readonly MenuItem[]; readonly end: readonly MenuItem[] };
 
 /** A base item's icon, by name (the view draws it). */
 export type MenuIconName =
@@ -381,7 +383,7 @@ export type MenuIconName =
 /**
  * A menu item: a link to a target (Settings, "Open in": its `href`, so it can be copied or opened elsewhere), a call it
  * runs, or a dialog the view draws; its icon (a base item's by name, a plugin action's own, none if it gave none) and
- * whether it destroys (Delete: last, apart, in the danger colour).
+ * whether it destroys (Delete…, in the danger colour).
  */
 export type MenuItem = {
 	readonly id: string;
@@ -733,7 +735,7 @@ function menuOf(row: RailRow, { own, parent, sessions }: MenuLevels, inputs: Men
 				)
 			: thingItems(row, own.value, inputs);
 	const items = [...base.items, ...pluginItems(row, inputs)].sort((a, b) => a.order - b.order).map(({ item }) => item);
-	return { kind: "ready", items: base.remove === undefined ? items : [...items, base.remove] };
+	return { kind: "ready", items, end: base.end };
 }
 
 const UNAVAILABLE = { kind: "unavailable" } as const;
@@ -760,16 +762,14 @@ function nextOf(
 /** A menu item at its slot among the others (`RailAction.order`'s scale, `SLOT`). */
 type Slotted = { readonly order: number; readonly item: MenuItem };
 
-/** A row's base items at their slots, and its Delete… (last, apart, in the danger colour) where offered. */
-type BaseItems = { readonly items: readonly Slotted[]; readonly remove: MenuItem | undefined };
+/** A row's base items at their slots, and its menu's `end` (`RowMenu`): its Archive and Delete… where offered. */
+type BaseItems = { readonly items: readonly Slotted[]; readonly end: readonly MenuItem[] };
 
 /**
  * The base items' slots on `RailAction.order`'s scale: a plugin's item sits among them by its `order` (a tie after the
- * base's); Delete… is always last.
+ * base's); Archive and Delete… always end the menu, apart (`RowMenu`'s `end`).
  */
 const SLOT = {
-	// The most common act on a row: first.
-	archive: 5,
 	openIn: 10,
 	new: 20,
 	rename: 30,
@@ -852,53 +852,48 @@ function workspaceItems(
 			},
 		});
 	const move = isRoot ? undefined : parent?.may.move;
-	if (move === undefined) return { items, remove: undefined };
+	if (move === undefined) return { items, end: NO_END };
 	// Leaving before the call: the page is on `next` before the session's hold says it went, so it never shows the
 	// place above in between (a refusal says so in the menu, on `next`).
 	const leave = () => {
 		if (next !== undefined) act.leave(row.workspace, next);
 	};
-	items.push(
-		{
-			order: SLOT.move,
-			item: {
-				id: "pi.coding.move",
-				title: m("move"),
-				icon: "move",
-				danger: false,
-				kind: "dialog",
-				dialog: {
-					kind: "move-workspace",
-					parent: row.path.at(-2)!,
-					workspace: row.workspace,
-					workspaceKind: row.workspaceKind,
-					name: row.name,
-				},
+	items.push({
+		order: SLOT.move,
+		item: {
+			id: "pi.coding.move",
+			title: m("move"),
+			icon: "move",
+			danger: false,
+			kind: "dialog",
+			dialog: {
+				kind: "move-workspace",
+				parent: row.path.at(-2)!,
+				workspace: row.workspace,
+				workspaceKind: row.workspaceKind,
+				name: row.name,
 			},
 		},
-		{
-			order: SLOT.archive,
-			item: {
-				id: "pi.coding.archive",
-				title: m("archive"),
-				icon: "archive",
-				danger: false,
-				kind: "run",
-				run: (ctx) => {
-					leave();
-					return move.archiveWorkspace({ workspace: row.workspace, archived: true }, ctx);
-				},
-			},
-		},
-	);
-	return {
-		items,
-		remove: removeItem(row, (ctx) => {
+	});
+	const archive: MenuItem = {
+		id: "pi.coding.archive",
+		title: m("archive"),
+		icon: "archive",
+		danger: false,
+		kind: "run",
+		run: (ctx) => {
 			leave();
-			return move.removeWorkspace({ workspace: row.workspace }, ctx);
-		}),
+			return move.archiveWorkspace({ workspace: row.workspace, archived: true }, ctx);
+		},
 	};
+	const remove = removeItem(row, (ctx) => {
+		leave();
+		return move.removeWorkspace({ workspace: row.workspace }, ctx);
+	});
+	return { items, end: [archive, remove] };
 }
+
+const NO_END: readonly MenuItem[] = [];
 
 /** A thing row's base items over its level's facts. */
 function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseItems {
@@ -937,11 +932,11 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 				run: (ctx) => hide.hideThing({ thing: row.thing, shown: row.hidden }, ctx),
 			},
 		});
-	const remove =
-		here && move !== undefined && !row.fixed && !row.kept
-			? removeItem(row, (ctx) => move.removeThing({ thing: row.thing }, ctx))
-			: undefined;
-	return { items, remove };
+	const removes = here && move !== undefined && !row.fixed && !row.kept;
+	return {
+		items,
+		end: removes ? [removeItem(row, (ctx) => move.removeThing({ thing: row.thing }, ctx))] : NO_END,
+	};
 }
 
 /** Settings: a link to the row's Settings face in the app, titled `title`. */
@@ -1005,4 +1000,4 @@ function pluginItems(row: RailRow, inputs: MenuInputs): Slotted[] {
 		}));
 }
 
-const NO_ITEMS = { kind: "ready", items: [] } as const;
+const NO_ITEMS = { kind: "ready", items: [], end: [] } as const;

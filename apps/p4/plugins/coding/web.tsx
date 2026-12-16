@@ -35,6 +35,7 @@ import { paneCommands } from "./pane-commands.tsx";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 import { ProjectScreen } from "./project-screen.tsx";
+import { railKeys } from "./rail-keys.ts";
 import { RailRowViewImpl } from "./rail-row-view.tsx";
 import { PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
@@ -87,6 +88,7 @@ export default defineFacet((host, self) => {
 	]);
 	codingCommands(self);
 	paneCommands(self);
+	railKeys(self);
 	pageHold(self, NewSessionHold);
 	self.contribute(Translations, messages.translations);
 });
