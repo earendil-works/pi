@@ -1,9 +1,10 @@
 // What the person's pointer does on a board (`useGestures`): one finger, a pen or a mouse uses the tool (a pen stroke,
-// the eraser, a text, or the hand panning); two fingers pan and pinch; a mouse's middle button or Space held pans; the
+// the eraser, a text); two fingers pan and pinch; a mouse's middle button or Space held pans; the
 // wheel pans and Ctrl/⌘ with it (a trackpad's pinch) zooms about the pointer, the page itself never zooming
 // (`onWheel` is the view's own listener, not a passive one). A stroke shows as it is drawn and is added on release, the
 // eraser fades what it passes over and erases it on release, each one undo entry (`onDone`); a gesture the browser
-// cancels (a touch taken over by the system) commits nothing.
+// cancels (a touch taken over by the system) commits nothing. The cursor and the stroke being drawn go to the others as
+// they move (`onPoint`, `onStroke`, `onStrokeDone`: `live.ts`).
 
 import { type PointerEvent, useRef, useState } from "react";
 import { boardPoint, type Camera, panned, zoomedAt } from "./camera.ts";
@@ -28,6 +29,12 @@ export type GestureInputs = {
 	readonly onDone: (entry: UndoEntry) => void;
 	/** A press with the text tool: edit text `item`, or write a new one at `at`. */
 	readonly onText: (at: BoardPoint, item: Item | undefined) => void;
+	/** The cursor is at `at` on the board, no stroke going on. */
+	readonly onPoint: (at: BoardPoint) => void;
+	/** Stroke `item` goes on through `points`, the first of them starting it. */
+	readonly onStroke: (item: ItemId, style: ItemStyle, points: readonly BoardPoint[]) => void;
+	/** Stroke `item` was dropped (the browser took the touch): the others drop it too. */
+	readonly onStrokeCancel: (item: ItemId) => void;
 };
 
 /** What shows while a gesture goes on: the stroke being drawn, what the eraser passes over, whether the board pans. */
@@ -53,7 +60,7 @@ const STEP_PIXELS = 2;
 
 /** What one pointer is doing. */
 type Doing =
-	| { readonly kind: "stroke"; points: BoardPoint[] }
+	| { readonly kind: "stroke"; readonly id: ItemId; points: BoardPoint[] }
 	| { readonly kind: "erase"; readonly touched: Set<ItemId> }
 	| { readonly kind: "pan"; last: BoardPoint }
 	| { readonly kind: "pinch"; readonly distance: number; readonly middle: BoardPoint; readonly camera: Camera };
@@ -79,14 +86,17 @@ export function useGestures(inputs: GestureInputs): {
 	const tolerance = () => TOUCH_PIXELS / inputs.camera.zoom;
 	const begin = (event: PointerEvent<Element>, at: BoardPoint): Doing | undefined => {
 		const { tool, drawing } = inputs;
-		if (event.button === 1 || inputs.panning || tool === "hand" || !drawing) {
+		if (event.button === 1 || inputs.panning || !drawing) {
 			setState({ ...IDLE, grabbing: true });
 			return { kind: "pan", last: screenOf(event) };
 		}
 		switch (tool) {
-			case "pen":
-				setState({ ...IDLE, draft: strokes([at], inputs.style)[0] });
-				return { kind: "stroke", points: [at] };
+			case "pen": {
+				const draft = strokes([at], inputs.style)[0]!;
+				setState({ ...IDLE, draft });
+				inputs.onStroke(draft.id, inputs.style, [at]);
+				return { kind: "stroke", id: draft.id, points: [at] };
+			}
 			case "eraser": {
 				const touched = new Set(inputs.items.filter((item) => touches(item, at, tolerance())).map(({ id }) => id));
 				setState({ ...IDLE, erasing: new Set(touched) });
@@ -106,7 +116,8 @@ export function useGestures(inputs: GestureInputs): {
 				const last = now.points.at(-1)!;
 				if (Math.hypot(at[0] - last[0], at[1] - last[1]) * inputs.camera.zoom < STEP_PIXELS) return;
 				now.points.push(at);
-				setState({ ...IDLE, draft: strokes(now.points, inputs.style).at(-1) });
+				setState({ ...IDLE, draft: strokes(now.points, inputs.style, now.id).at(-1) });
+				inputs.onStroke(now.id, inputs.style, [at]);
 				return;
 			}
 			case "erase": {
@@ -128,7 +139,7 @@ export function useGestures(inputs: GestureInputs): {
 	const finish = (now: Doing) => {
 		switch (now.kind) {
 			case "stroke":
-				inputs.onDone({ kind: "add", items: strokes(now.points, inputs.style) });
+				inputs.onDone({ kind: "add", items: strokes(now.points, inputs.style, now.id) });
 				return;
 			case "erase": {
 				const gone = inputs.items.filter((item) => now.touched.has(item.id)).map(asNew);
@@ -149,6 +160,8 @@ export function useGestures(inputs: GestureInputs): {
 			event.currentTarget.setPointerCapture?.(event.pointerId);
 			if (pointers.current.size === 2) {
 				// A second finger: whatever the first began is dropped, and the two pinch.
+				const was = doing.current;
+				if (was?.kind === "stroke") inputs.onStrokeCancel(was.id);
 				const [a, b] = [...pointers.current.values()] as [BoardPoint, BoardPoint];
 				doing.current = { kind: "pinch", distance: distance(a, b), middle: middleOf(a, b), camera: inputs.camera };
 				setState(IDLE);
@@ -160,6 +173,7 @@ export function useGestures(inputs: GestureInputs): {
 		onPointerMove: (event) => {
 			if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, screenOf(event));
 			const now = doing.current;
+			if (now === undefined || now.kind === "pan" || now.kind === "erase") inputs.onPoint(boardOf(event));
 			if (now === undefined) return;
 			if (now.kind === "pinch" && pointers.current.size === 2) {
 				const [a, b] = [...pointers.current.values()] as [BoardPoint, BoardPoint];
@@ -178,6 +192,8 @@ export function useGestures(inputs: GestureInputs): {
 		},
 		onPointerCancel: (event) => {
 			pointers.current.delete(event.pointerId);
+			const now = doing.current;
+			if (now?.kind === "stroke") inputs.onStrokeCancel(now.id);
 			end();
 		},
 	};
@@ -195,15 +211,17 @@ export function useGestures(inputs: GestureInputs): {
 
 /**
  * The pen strokes through board points `points` in `style`: cut into strokes of `STROKE_POINTS_MAX` points (each the
- * next starting where the last ended), each as the agent's tools make one (`drawn.ts`).
+ * next starting where the last ended), each as the agent's tools make one (`drawn.ts`); the first takes id `id` when
+ * given (the stroke the others saw drawn).
  */
-export function strokes(points: readonly BoardPoint[], style: ItemStyle): NewItem[] {
+export function strokes(points: readonly BoardPoint[], style: ItemStyle, id?: ItemId): NewItem[] {
 	const look = { color: style.color, stroke: style.stroke };
 	const made: NewItem[] = [];
 	for (let start = 0; start < points.length; start += STROKE_POINTS_MAX - 1) {
 		const part = points.slice(start, start + STROKE_POINTS_MAX);
 		const flat = part.length === 1 ? [...part[0]!, ...part[0]!] : part.flat();
-		made.push(newItemOf({ kind: "pencil", points: flat, ...look }));
+		const one = newItemOf({ kind: "pencil", points: flat, ...look });
+		made.push(made.length === 0 && id !== undefined ? { ...one, id } : one);
 		if (start + STROKE_POINTS_MAX >= points.length) break;
 	}
 	return made;

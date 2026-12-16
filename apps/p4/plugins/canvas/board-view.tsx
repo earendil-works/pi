@@ -1,26 +1,19 @@
-// The board kind's view (`BoardView`): the board fills its area, live, every item as SVG through the camera, with the
-// controls floating over it (`toolbar.tsx`): the tools and the look at the bottom (or the right), the camera at the
-// bottom end, the menu at the top end (a PNG of the board copied or downloaded; Clear for an Admin). A drawer draws
-// with the pen, writes texts and erases; each stroke, text and erase is one undo entry of their own (`undo.ts`), kept
-// on the device. The camera is kept per person and board (`camera.ts`), fitted to the board once when there is none.
-// A stroke shows as it is drawn and until its row arrives (`gestures.ts`); a refused change says why.
+// The board kind's view (`BoardView`), as a widget's canvas: a bar along the top (`toolbar.tsx`: the tools, colours and
+// widths, who is here, undo and redo, Clear for an Admin) over the board, live, every item as SVG through the camera.
+// The others' cursors and strokes in progress show as they move, each person in a colour of their own (`live.ts`). A
+// drawer draws with the pen, writes texts and erases; each stroke, text and erase is one undo entry of their own
+// (`undo.ts`), kept on the device. Two fingers, the wheel, Space or the middle button pan, a pinch or Ctrl/⌘ and the
+// wheel zoom; the camera is kept per person and board (`camera.ts`), fitted to the board once when there is none.
 
-import { IconButton } from "@earendil-works/elanor-react";
 import {
 	type Access,
 	ConfirmSheet,
-	ContentCopyIcon,
-	DeleteIcon,
 	ErrorLine,
-	ImageIcon,
-	Menu,
-	MoreHorizIcon,
 	type ThingViewProps,
 	useAction,
 	useCommand,
 	useMessages,
 	usePageSlot,
-	usePopup,
 } from "@earendil-works/p4/v1/web";
 import { type CSSProperties, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./board.module.css";
@@ -35,25 +28,37 @@ import {
 	ZoomOutCommand,
 	ZoomResetCommand,
 } from "./commands.ts";
-import { type BoardId, type BoardKind, ITEMS_PER_CALL, type Item, type ItemStyle, type NewItem } from "./contract.ts";
+import {
+	type BoardId,
+	type BoardKind,
+	ITEMS_PER_CALL,
+	type Item,
+	type ItemStyle,
+	type NewItem,
+	type Rect,
+	type Viewer,
+} from "./contract.ts";
 import { newItemOf } from "./drawn.ts";
-import { exported } from "./export.ts";
 import { type BoardPoint, boundsOf } from "./geometry.ts";
 import { asNew, useGestures } from "./gestures.ts";
-import { ItemSvg } from "./items-svg.tsx";
+import { ItemSvg, STROKE_WIDTH } from "./items-svg.tsx";
+import { type Other, useLive } from "./live.ts";
 import { messages } from "./messages.ts";
 import { type Editing, TextEditor, type Written } from "./text-editor.tsx";
-import { CameraControls, Toolbar } from "./toolbar.tsx";
+import { Bar } from "./toolbar.tsx";
 import { BoardUndo, NO_STACKS, redo, type UndoEntry, type Undoer, undo, withDone } from "./undo.ts";
 
-/** What the view reads: the board's items, in the hold's first answer. */
-export const BOARD_READ = ["items"] as const;
+/** What the view reads: the board's items and who has it open, in the hold's first answer. */
+export const BOARD_READ = ["items", "here"] as const;
 
 /** A board's Draw, as the view acts on it. */
 type Draw = Access<typeof BoardKind.contract, "draw">;
 
 /** A board's Wipe. */
 type Wipe = Access<typeof BoardKind.contract, "wipe">;
+
+/** A board's Read. */
+type Read = Access<typeof BoardKind.contract, "read">;
 
 /** The look a drawer starts with. */
 const FIRST_STYLE: ItemStyle = { color: "ink", stroke: "medium", fill: "none" };
@@ -62,24 +67,49 @@ const FIRST_STYLE: ItemStyle = { color: "ink", stroke: "medium", fill: "none" };
 const TEXT_SIZE = 24;
 
 /** The board view (`BoardView`). */
-export function BoardScreen({ thing, held }: ThingViewProps<typeof BoardKind, typeof BOARD_READ>) {
-	return <Board board={thing} draw={held.can.draw} rows={held.data.items.rows} wipe={held.can.wipe} />;
+export function BoardScreen({ workspace, thing, held }: ThingViewProps<typeof BoardKind, typeof BOARD_READ>) {
+	return (
+		<Board
+			board={thing}
+			draw={held.can.draw}
+			here={held.data.here}
+			read={held.can.read}
+			rows={held.data.items.rows}
+			wipe={held.can.wipe}
+			workspace={workspace}
+		/>
+	);
 }
 
 /** The board itself (see the file's head). */
 function Board(props: {
+	readonly workspace: ThingViewProps<typeof BoardKind, typeof BOARD_READ>["workspace"];
 	readonly board: BoardId;
 	readonly rows: readonly Item[];
+	readonly here: readonly Viewer[];
+	readonly read: Read | undefined;
 	readonly draw: Draw | undefined;
 	readonly wipe: Wipe | undefined;
 }) {
 	const { board, rows, draw } = props;
 	const { t } = useMessages(messages);
-	const element = useRef<HTMLElement>(null);
+	const element = useRef<HTMLDivElement>(null);
 	const [stored, setStored] = usePageSlot(BoardCamera, board);
 	const [camera, setCamera] = useCameraOf(stored, setStored, rows, element);
 	const [stacks, setStacks] = usePageSlot(BoardUndo, board);
-	const [tool, setTool] = useState<Tool>(draw === undefined ? "hand" : "pen");
+	const [tool, setTool] = useState<Tool>("pen");
+	const [asking, setAsking] = useState(false);
+	// Where the pointer is on the board (`null`: off it), for the view's look.
+	const pointer = useRef<BoardPoint | null>(null);
+	const latestCamera = useRef<Camera>({ x: 0, y: 0, zoom: 1 });
+	const live = useLive({
+		workspace: props.workspace,
+		board,
+		here: props.here,
+		read: props.read,
+		draw,
+		look: () => ({ viewport: viewportOf(latestCamera.current, element.current), cursor: pointer.current }),
+	});
 	const [style, setStyle] = useState<ItemStyle>(FIRST_STYLE);
 	const [adding, setAdding] = useState<readonly NewItem[]>([]);
 	const [editing, setEditing] = useState<(Editing & { readonly item: Item | undefined }) | undefined>(undefined);
@@ -93,11 +123,18 @@ function Board(props: {
 			void action
 				.overlap((ctx) => redo(entry, undoer(ctx)))
 				.then((result) => {
-					if (entry.kind === "add") setAdding((now) => now.filter((item) => !entry.items.includes(item)));
+					if (entry.kind === "add") {
+						setAdding((now) => now.filter((item) => !entry.items.includes(item)));
+						// The strokes the others saw drawn: done, their rows on the board (or dropped).
+						for (const item of entry.items) {
+							if (item.body.kind === "pencil")
+								live.strokeDone(item.id, result.kind === "done" ? "end" : "cancel");
+						}
+					}
 					if (result.kind === "done") setStacks((now) => withDone(now ?? NO_STACKS, entry));
 				});
 		},
-		[action, undoer, setStacks],
+		[action, undoer, setStacks, live.strokeDone],
 	);
 	const done = stacks ?? NO_STACKS;
 	const onUndo = useCallback(() => {
@@ -171,7 +208,14 @@ function Board(props: {
 		panning,
 		onDone: apply,
 		onText,
+		onPoint: (at) => {
+			pointer.current = at;
+			live.pointAt(at);
+		},
+		onStroke: live.strokeTo,
+		onStrokeCancel: (item) => live.strokeDone(item, "cancel"),
 	});
+	latestCamera.current = camera;
 	// The wheel and Safari's pinch over the board move the board alone, never the page (a passive listener can't stop
 	// the page zooming, so the view listens itself).
 	const wheel = useRef(onWheel);
@@ -210,55 +254,121 @@ function Board(props: {
 	useCommand(ZoomResetCommand, () => zoomBy(1 / camera.zoom));
 	// A text being written shows in its field alone.
 	const shown = editing?.item === undefined ? items : items.filter(({ id }) => id !== editing.item?.id);
-	const cursor = state.grabbing ? "grabbing" : panning || tool === "hand" || draw === undefined ? "grab" : tool;
+	const cursor = state.grabbing ? "grabbing" : panning ? "grab" : draw === undefined ? "default" : tool;
 	return (
-		<section aria-label={t("board")} className={styles.board} data-canvas="" ref={element} style={gridOf(camera)}>
-			<svg
-				aria-label={t("board")}
-				className={styles.surface}
-				data-canvas-surface=""
-				data-cursor={cursor}
-				role="img"
-				{...handlers}
-			>
-				<g transform={`scale(${camera.zoom}) translate(${-camera.x} ${-camera.y})`}>
-					{shown.map((item) => (
-						<ItemSvg faded={state.erasing.has(item.id)} item={item} key={item.id} />
-					))}
-					{state.draft === undefined ? null : <ItemSvg item={state.draft} />}
-				</g>
-			</svg>
-			{editing === undefined ? null : (
-				<TextEditor camera={camera} color={style.color} editing={editing} onDone={onWritten} />
-			)}
-			{rows.length === 0 && adding.length === 0 ? (
-				<p className={styles.note}>{draw === undefined ? t("viewOnly") : t("empty")}</p>
-			) : null}
-			<BoardMenu board={element} items={items} wipe={props.wipe} />
-			<CameraControls
-				onFit={fit}
-				onReset={() => zoomBy(1 / camera.zoom)}
-				onZoomIn={() => zoomBy(1.25)}
-				onZoomOut={() => zoomBy(1 / 1.25)}
-				zoom={camera.zoom}
+		<section aria-label={t("board")} className={styles.board} data-canvas="">
+			<Bar
+				drawing={draw !== undefined}
+				onClear={props.wipe === undefined ? undefined : () => setAsking(true)}
+				onRedo={done.undone.length > 0 ? onRedo : undefined}
+				onStyle={(patch) => setStyle((now) => ({ ...now, ...patch }))}
+				onTool={setTool}
+				onUndo={done.done.length > 0 ? onUndo : undefined}
+				present={live.present}
+				style={style}
+				tool={tool}
 			/>
-			{draw === undefined ? null : (
-				<Toolbar
-					onRedo={done.undone.length > 0 ? onRedo : undefined}
-					onStyle={(patch) => setStyle((now) => ({ ...now, ...patch }))}
-					onTool={setTool}
-					onUndo={done.done.length > 0 ? onUndo : undefined}
-					style={style}
-					tool={tool}
+			<div className={styles.paper} ref={element} style={gridOf(camera)}>
+				<svg
+					aria-label={t("board")}
+					className={styles.surface}
+					data-canvas-surface=""
+					data-cursor={cursor}
+					onPointerLeave={() => {
+						pointer.current = null;
+					}}
+					role="img"
+					{...handlers}
+				>
+					<g transform={`scale(${camera.zoom}) translate(${-camera.x} ${-camera.y})`}>
+						{shown.map((item) => (
+							<ItemSvg faded={state.erasing.has(item.id)} item={item} key={item.id} />
+						))}
+						{state.draft === undefined ? null : <ItemSvg item={state.draft} />}
+						{live.others.map((other) => (
+							<OthersStrokes key={other.key} other={other} />
+						))}
+					</g>
+				</svg>
+				{live.others.map((other) =>
+					other.cursor === undefined ? null : <Cursor camera={camera} key={other.key} other={other} />,
+				)}
+				{editing === undefined ? null : (
+					<TextEditor camera={camera} color={style.color} editing={editing} onDone={onWritten} />
+				)}
+				{rows.length === 0 && adding.length === 0 ? (
+					<p className={styles.note}>{draw === undefined ? t("viewOnly") : t("empty")}</p>
+				) : null}
+				{action.error === undefined ? null : (
+					<div className={styles.status} data-canvas-error="">
+						<ErrorLine text={action.error} />
+					</div>
+				)}
+			</div>
+			{asking && props.wipe !== undefined ? (
+				<ConfirmSheet
+					act={t("clearAct")}
+					data={{ "data-canvas-clear-confirm": "" }}
+					danger
+					onClose={() => setAsking(false)}
+					onConfirm={(ctx) => props.wipe!.clear(ctx)}
+					text={t("clearText")}
+					title={t("clearTitle")}
 				/>
-			)}
-			{action.error === undefined ? null : (
-				<div className={`${styles.panel} ${styles.status}`} data-canvas-error="">
-					<ErrorLine text={action.error} />
-				</div>
-			)}
+			) : null}
 		</section>
 	);
+}
+
+/** Another's strokes in progress, in their own look, as their events draw them. */
+function OthersStrokes({ other }: { readonly other: Other }) {
+	return (
+		<g data-canvas-others-strokes={other.key}>
+			{other.strokes.map(({ item, style, points }) => {
+				const at: string[] = [];
+				for (let i = 0; i + 1 < points.length; i += 2) at.push(`${points[i]},${points[i + 1]}`);
+				return (
+					<polyline
+						fill="none"
+						key={item}
+						points={at.join(" ")}
+						stroke={`var(--canvas-${style.color})`}
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						strokeWidth={STROKE_WIDTH[style.stroke]}
+					/>
+				);
+			})}
+		</g>
+	);
+}
+
+/** Another's cursor: a dot in their colour with their name beside it, where the camera shows it. */
+function Cursor({ other, camera }: { readonly other: Other; readonly camera: Camera }) {
+	const { t } = useMessages(messages);
+	const [x, y] = other.cursor!;
+	const left = (x - camera.x) * camera.zoom;
+	const top = (y - camera.y) * camera.zoom;
+	return (
+		<div className={styles.cursor} data-canvas-cursor={other.key} style={{ left, top, color: other.color }}>
+			<span className={styles.dot} />
+			<span className={styles.name}>
+				<span>{other.name || t("agent")}</span>
+			</span>
+		</div>
+	);
+}
+
+/** What of the board `element` shows through `camera`. */
+function viewportOf(camera: Camera, element: HTMLElement | null): Rect {
+	const box = element?.getBoundingClientRect();
+	const clamp = (value: number) => Math.max(-1_000_000, Math.min(1_000_000, value));
+	return {
+		x: clamp(camera.x),
+		y: clamp(camera.y),
+		w: Math.min(2_000_000, (box?.width ?? 0) / camera.zoom),
+		h: Math.min(2_000_000, (box?.height ?? 0) / camera.zoom),
+	};
 }
 
 /**
@@ -376,96 +486,4 @@ function undoerOf(draw: Draw) {
 /** Runs `call` over `all` in parts of `ITEMS_PER_CALL`, one after another. */
 async function inChunks<T>(all: readonly T[], call: (part: readonly T[]) => Promise<unknown>): Promise<void> {
 	for (let at = 0; at < all.length; at += ITEMS_PER_CALL) await call(all.slice(at, at + ITEMS_PER_CALL));
-}
-
-/** The menu at the top end: a PNG of the board copied or downloaded; Clear for an Admin. */
-function BoardMenu(props: {
-	readonly board: { readonly current: HTMLElement | null };
-	readonly items: readonly Item[];
-	readonly wipe: Wipe | undefined;
-}) {
-	const { t } = useMessages(messages);
-	const popup = usePopup();
-	const [asking, setAsking] = useState(false);
-	const [said, setSaid] = useState<string | undefined>(undefined);
-	const picture = async () => {
-		const board = props.board.current;
-		if (board === null) throw new Error("canvas: no board drawn");
-		return exported(props.items, board);
-	};
-	const copy = async () => {
-		try {
-			const { png, reduced } = await picture();
-			await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-			setSaid(reduced ? t("reducedSize") : t("copied"));
-		} catch {
-			setSaid(t("exportFailed"));
-		}
-	};
-	const download = async () => {
-		try {
-			const { png, reduced } = await picture();
-			const link = document.createElement("a");
-			link.href = URL.createObjectURL(png);
-			link.download = "board.png";
-			link.click();
-			URL.revokeObjectURL(link.href);
-			setSaid(reduced ? t("reducedSize") : undefined);
-		} catch {
-			setSaid(t("exportFailed"));
-		}
-	};
-	const wipe = props.wipe;
-	return (
-		<div className={styles.menu}>
-			<Menu.Root popup={popup}>
-				<Menu.Trigger
-					data-canvas-menu=""
-					render={
-						<IconButton
-							aria-label={t("more")}
-							className={styles.raised}
-							hierarchy="secondary"
-							title={t("more")}
-						/>
-					}
-				>
-					<MoreHorizIcon />
-				</Menu.Trigger>
-				<Menu.Portal>
-					<Menu.Positioner align="end" sideOffset={4}>
-						<Menu.Popup>
-							<Menu.Item data-canvas-copy="" icon={<ContentCopyIcon />} onClick={() => void copy()}>
-								{t("copyImage")}
-							</Menu.Item>
-							<Menu.Item data-canvas-download="" icon={<ImageIcon />} onClick={() => void download()}>
-								{t("downloadPng")}
-							</Menu.Item>
-							{wipe === undefined ? null : (
-								<Menu.Item data-canvas-clear="" icon={<DeleteIcon />} onClick={() => setAsking(true)}>
-									{t("clearBoard")}
-								</Menu.Item>
-							)}
-						</Menu.Popup>
-					</Menu.Positioner>
-				</Menu.Portal>
-			</Menu.Root>
-			{said === undefined ? null : (
-				<p className={styles.said} data-canvas-said="">
-					{said}
-				</p>
-			)}
-			{asking && wipe !== undefined ? (
-				<ConfirmSheet
-					act={t("clearAct")}
-					data={{ "data-canvas-clear-confirm": "" }}
-					danger
-					onClose={() => setAsking(false)}
-					onConfirm={(ctx) => wipe.clear(ctx)}
-					text={t("clearText")}
-					title={t("clearTitle")}
-				/>
-			) : null}
-		</div>
-	);
 }

@@ -6,12 +6,11 @@ import type { Command } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { canvasPlugin } from "./plugin.ts";
 
-/** What the person does with a press on the board: pan it, draw with the pen, write a text, or erase. */
-export type Tool = "hand" | "pen" | "text" | "eraser";
+/** What the person does with a press on the board: draw with the pen, write a text, or erase. */
+export type Tool = "pen" | "text" | "eraser";
 
 /** Each tool's command: picks it. */
 export const TOOL_COMMANDS: Readonly<Record<Tool, Command>> = {
-	hand: { id: canvasPlugin.id("hand"), title: messages.message("toolHand"), keys: ["h"] },
 	pen: { id: canvasPlugin.id("pen"), title: messages.message("toolPen"), keys: ["p"] },
 	text: { id: canvasPlugin.id("text"), title: messages.message("toolText"), keys: ["t"] },
 	eraser: { id: canvasPlugin.id("eraser"), title: messages.message("toolEraser"), keys: ["e"] },

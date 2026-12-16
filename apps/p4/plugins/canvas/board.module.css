@@ -1,27 +1,105 @@
-/* The board view: the board fills its area, the controls float over it. Their place follows the board's own shape
-   (a container query: a pane, not the window): as tall as wide or taller, the tools and the look are rows at the
-   bottom, the camera at the bottom end; wider than tall, they are columns at the right end, the camera at the bottom
-   start. The menu sits at the top end. Elanor's tokens only; an item's colour is a palette name drawn through the
-   variables below, per theme. */
+/* The board view, as a widget's canvas: a bar along the top, the board under it filling the rest. Elanor's tokens only;
+   an item's colour is a palette name drawn through the variables below, per theme. */
 
 .board {
-	/* The palette, per theme: Elanor's semantic colours (the senders' six are theme-aware hues). */
+	/* The palette, per theme: Elanor's semantic colours (the senders' six are theme-aware hues). No semantic text colour
+	   is orange: the data-viz palette's is (the same in both themes). */
 	--canvas-ink: var(--semantic-color-text-primary);
 	--canvas-gray: var(--semantic-color-text-secondary);
 	--canvas-red: var(--semantic-color-text-message-sender-2);
-	/* No semantic text colour is orange: the data-viz palette's is (the same in both themes). */
 	--canvas-orange: var(--semantic-color-background-fill-data-viz-200);
 	--canvas-yellow: var(--semantic-color-text-message-sender-6);
 	--canvas-green: var(--semantic-color-text-message-sender-3);
 	--canvas-blue: var(--semantic-color-text-message-sender-1);
 	--canvas-violet: var(--semantic-color-text-message-sender-4);
 
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-block-size: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+/* The bar: one row, scrolling sideways where the view is narrower than it. */
+.bar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-surface);
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.group {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	flex: none;
+	border: 0;
+	margin: 0;
+	padding: 0;
+}
+
+.divider {
+	flex: none;
+	align-self: stretch;
+	inline-size: 1px;
+	margin-block: var(--semantic-dimension-space-gap-x-small);
+	background: var(--semantic-color-border-secondary);
+}
+
+.spacer {
+	flex: 1;
+}
+
+.swatch {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	padding: 0;
+	border: 2px solid var(--semantic-color-background-surface);
+	border-radius: 50%;
+	outline: 1px solid var(--semantic-color-border-secondary);
+	cursor: pointer;
+}
+
+.swatch[aria-pressed="true"] {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+/* A width's sample, the size of an Elanor icon. */
+.sample {
+	inline-size: 20px;
+	block-size: 20px;
+}
+
+/* Who is here: a chip per person or agent, in their colour. */
+.who {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	flex: none;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.who li {
+	padding: 0 var(--semantic-dimension-space-gap-x-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	color: var(--semantic-color-background-canvas);
+	font-size: var(--semantic-font-size-small, 0.75rem);
+	line-height: 1.6;
+	white-space: nowrap;
+}
+
+/* The board: a tinted dot grid that pans and zooms with it (`--canvas-grid-*`, set by the view from its camera). */
+.paper {
 	position: relative;
 	flex: 1;
 	min-block-size: 0;
 	overflow: hidden;
-	/* A board looks like one in either theme: a neutral tint over the page's canvas colour, with a dot grid that pans
-	   and zooms with the board (`--canvas-grid-*`, set by the view from its camera). */
 	background-color: var(--semantic-color-background-canvas);
 	background-image:
 		radial-gradient(circle, var(--semantic-color-border-secondary) 1px, transparent 1.5px),
@@ -35,7 +113,6 @@
 	background-position:
 		var(--canvas-grid-x, 0) var(--canvas-grid-y, 0),
 		0 0;
-	container: board / size;
 }
 
 .surface {
@@ -50,11 +127,6 @@
 }
 
 /* The pointer: what a press does with the tool picked. */
-.surface[data-cursor="pen"],
-.surface[data-cursor="eraser"] {
-	cursor: crosshair;
-}
-
 .surface[data-cursor="text"] {
 	cursor: text;
 }
@@ -67,21 +139,53 @@
 	cursor: grabbing;
 }
 
+.surface[data-cursor="default"] {
+	cursor: default;
+}
+
 .text {
 	font-family: var(--semantic-font-family-ui);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 
+/* Another's cursor: a dot in their colour, their name beside it. */
+.cursor {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	pointer-events: none;
+	transform: translate(-4px, -4px);
+	transition:
+		left 80ms linear,
+		top 80ms linear;
+}
+
+.dot {
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.name {
+	padding: 0 var(--semantic-dimension-space-gap-x-small);
+	border-radius: var(--semantic-dimension-radius-full);
+	background: currentColor;
+	font-size: var(--semantic-font-size-small, 0.75rem);
+	line-height: 1.6;
+	white-space: nowrap;
+}
+
+.name > span {
+	color: var(--semantic-color-background-canvas);
+}
+
 /* A text being written: a field over the board, growing with its words. */
 .editor {
 	position: absolute;
 	pointer-events: auto;
-}
-
-.field {
-	max-inline-size: 100%;
-	text-align: center;
 }
 
 .field {
@@ -98,178 +202,18 @@
 	white-space: pre-wrap;
 }
 
-/* The floating controls. */
-.dock {
-	position: absolute;
-	inset-inline: 0;
-	inset-block-end: var(--semantic-dimension-space-gap-large);
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	pointer-events: none;
-	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
-}
-
-.panel {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	max-inline-size: calc(100% - 2 * var(--semantic-dimension-space-gap-large));
-	padding: var(--semantic-dimension-space-gap-small);
-	border: 1px solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-large);
-	background: var(--semantic-color-background-surface);
-	box-shadow: var(--semantic-shadow-popup);
-	pointer-events: auto;
-}
-
-.camera {
-	position: absolute;
-	inset-inline-end: var(--semantic-dimension-space-gap-large);
-	inset-block-end: var(--semantic-dimension-space-gap-large);
-	pointer-events: auto;
-}
-
-.menu {
-	position: absolute;
-	inset-inline-end: var(--semantic-dimension-space-gap-large);
-	inset-block-start: var(--semantic-dimension-space-gap-large);
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	pointer-events: auto;
-}
-
-/* The menu's button: raised off the board as the other controls are. */
-.raised {
-	box-shadow: var(--semantic-shadow-popup);
-}
-
-/* What the menu said last (copied, or why an export failed), under it. */
-.said {
-	margin: var(--semantic-dimension-space-gap-x-small) 0 0;
-	padding: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
-	border-radius: var(--semantic-dimension-radius-medium);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-secondary);
-	box-shadow: var(--semantic-shadow-popup);
-}
-
-/* The tools: a pill. */
-.panel[data-canvas-tools] {
-	border-radius: var(--semantic-dimension-radius-full);
-}
-
-/* A hairline between a panel's groups, across its row or its column. */
-.divider {
-	align-self: stretch;
-	inline-size: 1px;
-	margin-block: var(--semantic-dimension-space-gap-xx-small);
-	background: var(--semantic-color-border-secondary);
-}
-
-/* A stroke's or a fill's sample, the size of an Elanor icon. */
-.sample {
-	inline-size: 20px;
-	block-size: 20px;
-}
-
-.choices {
-	border: 0;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-xx-small);
-}
-
-.colors {
-	display: flex;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	border: 0;
-	margin: 0;
-	padding: 0;
-}
-
-.color {
-	inline-size: var(--semantic-dimension-size-medium);
-	block-size: var(--semantic-dimension-size-medium);
-	border: 2px solid var(--semantic-color-background-surface);
-	border-radius: 50%;
-	outline: 1px solid var(--semantic-color-border-secondary);
-	cursor: pointer;
-}
-
-.color[aria-pressed="true"] {
-	outline: 2px solid var(--semantic-color-focus-ring);
-}
-
 .note {
 	position: absolute;
 	inset-block-start: 50%;
 	inset-inline: 0;
+	margin: 0;
 	text-align: center;
 	color: var(--semantic-color-text-secondary);
 	pointer-events: none;
 }
 
 .status {
-	pointer-events: auto;
-}
-
-/* Wider than tall: the dock is a column at the right end (the tools outermost, their options beside them), the
-   camera at the bottom start. */
-@container board (aspect-ratio > 1) {
-	.dock {
-		inset-inline: auto var(--semantic-dimension-space-gap-large);
-		inset-block: 0;
-		flex-direction: row-reverse;
-		justify-content: center;
-		padding-block-end: 0;
-	}
-
-	.panel,
-	.choices {
-		flex-direction: column;
-		flex-wrap: nowrap;
-	}
-
-	.panel {
-		max-inline-size: none;
-		max-block-size: calc(100% - 2 * var(--semantic-dimension-space-gap-large));
-		overflow-y: auto;
-	}
-
-	.divider {
-		inline-size: auto;
-		block-size: 1px;
-		margin-block: 0;
-		margin-inline: var(--semantic-dimension-space-gap-xx-small);
-	}
-
-	.colors {
-		display: grid;
-		grid-template-columns: repeat(2, auto);
-	}
-
-	.camera {
-		inset-inline: var(--semantic-dimension-space-gap-large) auto;
-		flex-direction: row;
-	}
-}
-
-@media (width < 48rem) {
-	/* A phone: the look wraps onto two rows, with no hairline between them. */
-	.panel[data-canvas-look] .divider {
-		display: none;
-	}
-
-	/* A phone: the dock takes the bottom; the camera goes to the top start, out of the thumb's way. */
-	.camera {
-		inset-block: var(--semantic-dimension-space-gap-large) auto;
-		inset-inline: var(--semantic-dimension-space-gap-large) auto;
-	}
+	position: absolute;
+	inset-inline: var(--semantic-dimension-space-gap-small);
+	inset-block-end: var(--semantic-dimension-space-gap-small);
 }

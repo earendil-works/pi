@@ -6111,16 +6111,18 @@ text's words, by item, in one transaction); version 1's holders are accepted fro
   the JSON anyway), at most 1,600 px a side and 2 px a unit, encoded with Node's zlib; the worker's image processor
   fits it to the model. Its work is bounded: a line costs the band around it, and past 40 million blended pixels the
   rest of the items are left out (`view`'s `left` counts them), so no board holds the session's worker.
-- **The view** (`BoardView`, `board-view.tsx`): the board full-bleed on a tinted dot grid that moves with it, under
-  floating Elanor controls: a pill of tools (hand, pen, text, eraser) with undo and redo, the pen's colour and width or
-  the text's colour above it; rows at the bottom while the view is taller than wide, columns at the right while it is
-  wider (a container query). Pan with the hand, two fingers, the middle button, Space or the wheel; zoom by pinch or
-  Ctrl/⌘ and the wheel (the page never zooms), fit and 100%. Undo and redo take back the person's own strokes, texts
-  and erases only (a stored page slot per board, 100 entries and 512 KB at most). The menu copies or downloads a PNG
-  (2×, 8,192 px a side at most) and, for an Admin, clears the board (confirmed). The camera is kept per person and
-  board, fitted once when there is none. A reader pans and zooms. Selecting, moving, shapes and connectors are not
-  the people's: a board is a sketch, and the agent draws boxes and arrows.
-- Cursors, live drawing, follow and the send's row (ERNDL-1866, planned).
+- **The view** (`BoardView`, `board-view.tsx`), as a widget's canvas: a bar along the top (pen, text, eraser; the
+  palette; three widths; who is here, a chip per person or agent in their colour; undo and redo; Clear for an Admin,
+  confirmed) over the board, on a tinted dot grid that moves with it. Live as a widget's `pi.presence` (`live.ts`): the
+  view holds a `BoardViewer` (a tab id per mount) and says what it shows and where its cursor is (`look`, at most four
+  a second); its cursor and the stroke it draws go out as `point` and `sketch` (at most 30 a second, a stroke's new
+  points batched, `end` once its row is added); the others' cursors (a dot and their name) and strokes in progress show
+  as their events arrive, each person in a colour of their own. Two fingers, the wheel, Space or the middle button pan,
+  a pinch or Ctrl/⌘ and the wheel zoom (the page never zooms); the camera is kept per person and board, fitted once.
+  Undo and redo take back the person's own strokes, texts and erases (a stored page slot per board, 100 entries and
+  512 KB at most). A reader sees who is here and pans. Selecting, moving, shapes and connectors are not the people's:
+  a board is a sketch, and the agent draws boxes and arrows.
+- Follow and the send's row (ERNDL-1866, planned).
 
 ### Built-in kinds an app makes
 

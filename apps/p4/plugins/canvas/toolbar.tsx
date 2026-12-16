@@ -1,61 +1,69 @@
-// The board's floating controls (`board-view.tsx`): a pill of tools (hand, pen, text, eraser) with undo and redo at its
-// end, and above it the pen's or the text's look (a colour; the pen's width too); the camera (zoom out, the zoom
-// shown, zoom in, Fit). Where they float is the stylesheet's, by the board's shape: rows at the bottom while the board
-// is as tall as it is wide or taller, columns at the right end while it is wider. Every group is Elanor's icon buttons
-// pressed or not, which lay out either way (Elanor's segmented control is horizontal only). They hold no state: the
-// view owns what is picked.
+// The board's bar (`board-view.tsx`), along its top as a widget's: the tools (pen, text, eraser), the colours, the pen's
+// widths, then who is here, undo and redo, and Clear for an Admin. One row, scrolling sideways where the view is too
+// narrow for it (a phone). Elanor's buttons, pressed or not; it holds no state: the view owns what is picked.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
 import {
-	AddIcon,
+	DeleteIcon,
 	DrawIcon,
-	FitScreenIcon,
 	InkEraserIcon,
-	PanToolIcon,
 	RedoIcon,
-	RemoveIcon,
 	TitleIcon,
 	UndoIcon,
 	useCommandKeys,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import type { ReactNode } from "react";
 import styles from "./board.module.css";
 import { RedoCommand, TOOL_COMMANDS, type Tool, UndoCommand } from "./commands.ts";
 import type { ItemStyle } from "./contract.ts";
+import type { Present } from "./live.ts";
 import { messages } from "./messages.ts";
 
-/** The palette's names, in the order the look shows them. */
+/** The palette's names, in the order the bar shows them. */
 const COLORS: readonly ItemStyle["color"][] = ["ink", "gray", "red", "orange", "yellow", "green", "blue", "violet"];
 
-/** The tools, in the pill's order; a reader has the hand alone (no pill). */
-const TOOLS: readonly Tool[] = ["hand", "pen", "text", "eraser"];
+/** The pen's widths, in order. */
+const WIDTHS: readonly ItemStyle["stroke"][] = ["thin", "medium", "thick"];
 
-/** Each tool's icon and its name in the messages. */
-const TOOL_ICONS = { hand: PanToolIcon, pen: DrawIcon, text: TitleIcon, eraser: InkEraserIcon } as const;
-const TOOL_NAMES = { hand: "toolHand", pen: "toolPen", text: "toolText", eraser: "toolEraser" } as const;
+/** How wide each width's sample draws, in its 20-unit icon. */
+const SAMPLE: Readonly<Record<ItemStyle["stroke"], number>> = { thin: 1.5, medium: 3, thick: 5 };
 
-/** The pill of tools with undo and redo, and above it the look while the pen or the text tool is picked. */
-export function Toolbar(props: {
+/** The tools, their icons and their names in the messages. */
+const TOOLS: readonly Tool[] = ["pen", "text", "eraser"];
+const TOOL_ICONS = { pen: DrawIcon, text: TitleIcon, eraser: InkEraserIcon } as const;
+const TOOL_NAMES = { pen: "toolPen", text: "toolText", eraser: "toolEraser" } as const;
+
+/** The bar (see the file's head); `drawing` false: who is here alone. */
+export function Bar(props: {
+	readonly drawing: boolean;
 	readonly tool: Tool;
 	readonly onTool: (tool: Tool) => void;
 	readonly style: ItemStyle;
 	readonly onStyle: (patch: Partial<ItemStyle>) => void;
+	readonly present: readonly Present[];
 	readonly onUndo: (() => void) | undefined;
 	readonly onRedo: (() => void) | undefined;
+	/** Clearing the board, for an Admin; `undefined` for anyone else. */
+	readonly onClear: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const { tool, style } = props;
 	return (
-		<div className={styles.dock} data-canvas-dock="">
-			{tool === "pen" || tool === "text" ? (
-				<div className={styles.panel} data-canvas-look="">
-					<fieldset aria-label={t("colour")} className={styles.colors}>
+		<div className={styles.bar} data-canvas-bar="">
+			{props.drawing ? (
+				<>
+					<fieldset aria-label={t("tools")} className={styles.group}>
+						{TOOLS.map((each) => (
+							<ToolItem key={each} onTool={props.onTool} pressed={tool === each} tool={each} />
+						))}
+					</fieldset>
+					<span className={styles.divider} />
+					<fieldset aria-label={t("colour")} className={styles.group}>
 						{COLORS.map((color) => (
 							<button
 								aria-label={t(color)}
 								aria-pressed={style.color === color}
-								className={styles.color}
+								className={styles.swatch}
 								data-color={color}
 								key={color}
 								onClick={() => props.onStyle({ color })}
@@ -65,33 +73,55 @@ export function Toolbar(props: {
 							/>
 						))}
 					</fieldset>
-					{tool === "pen" ? (
-						<>
-							<span className={styles.divider} />
-							<Choices
-								data="stroke"
-								label={t("stroke")}
-								onPick={(stroke) => props.onStyle({ stroke })}
-								options={[
-									{ value: "thin", label: t("thin"), icon: <StrokeSample width={1.5} /> },
-									{ value: "medium", label: t("medium"), icon: <StrokeSample width={3} /> },
-									{ value: "thick", label: t("thick"), icon: <StrokeSample width={5} /> },
-								]}
-								value={style.stroke}
-							/>
-						</>
-					) : null}
-				</div>
+					<span className={styles.divider} />
+					<fieldset aria-label={t("stroke")} className={styles.group}>
+						{WIDTHS.map((width) => (
+							<IconButton
+								aria-label={t(width)}
+								aria-pressed={style.stroke === width}
+								data-stroke={width}
+								density="compact"
+								hierarchy={style.stroke === width ? "secondary" : "tertiary"}
+								key={width}
+								onClick={() => props.onStyle({ stroke: width })}
+								title={t(width)}
+							>
+								<svg aria-hidden="true" className={styles.sample} viewBox="0 0 20 20">
+									<line
+										stroke="currentColor"
+										strokeLinecap="round"
+										strokeWidth={SAMPLE[width]}
+										x1="4"
+										x2="16"
+										y1="16"
+										y2="4"
+									/>
+								</svg>
+							</IconButton>
+						))}
+					</fieldset>
+				</>
 			) : null}
-			<div className={styles.panel} data-canvas-tools="">
-				<fieldset aria-label={t("tools")} className={styles.choices}>
-					{TOOLS.map((each) => (
-						<ToolItem key={each} onTool={props.onTool} pressed={tool === each} tool={each} />
-					))}
-				</fieldset>
-				<span className={styles.divider} />
-				<History onRedo={props.onRedo} onUndo={props.onUndo} />
-			</div>
+			<span className={styles.spacer} />
+			<ul aria-label={t("here")} className={styles.who} data-canvas-who="">
+				{props.present.map((one) => (
+					<li data-canvas-present={one.key} key={one.key} style={{ background: one.color }} title={one.name}>
+						{one.me ? t("you", one.name) : one.name || t("agent")}
+					</li>
+				))}
+			</ul>
+			{props.drawing ? <History onRedo={props.onRedo} onUndo={props.onUndo} /> : null}
+			{props.onClear === undefined ? null : (
+				<Button
+					data-canvas-clear=""
+					density="compact"
+					hierarchy="tertiary"
+					iconStart={<DeleteIcon />}
+					onClick={props.onClear}
+				>
+					{t("clearAct")}
+				</Button>
+			)}
 		</div>
 	);
 }
@@ -116,49 +146,13 @@ function ToolItem({
 			aria-label={label}
 			aria-pressed={pressed}
 			data-tool={tool}
+			density="compact"
 			hierarchy={pressed ? "secondary" : "tertiary"}
 			onClick={() => onTool(tool)}
 			title={label}
 		>
 			<Icon />
 		</IconButton>
-	);
-}
-
-/** A group of choices, one pressed: Elanor's icon buttons, each named in its label and tooltip. */
-function Choices<V extends string>(props: {
-	readonly label: string;
-	readonly value: V;
-	readonly options: readonly { readonly value: V; readonly label: string; readonly icon: ReactNode }[];
-	readonly onPick: (value: V) => void;
-	readonly data: string;
-}) {
-	return (
-		<fieldset aria-label={props.label} className={styles.choices}>
-			{props.options.map((option) => (
-				<IconButton
-					aria-label={option.label}
-					aria-pressed={props.value === option.value}
-					{...{ [`data-${props.data}`]: option.value }}
-					density="compact"
-					hierarchy={props.value === option.value ? "secondary" : "tertiary"}
-					key={option.value}
-					onClick={() => props.onPick(option.value)}
-					title={option.label}
-				>
-					{option.icon}
-				</IconButton>
-			))}
-		</fieldset>
-	);
-}
-
-/** A width drawn as its choice's icon: a line that thick, in the text's colour. */
-function StrokeSample({ width }: { readonly width: number }) {
-	return (
-		<svg aria-hidden="true" className={styles.sample} viewBox="0 0 20 20">
-			<line stroke="currentColor" strokeLinecap="round" strokeWidth={width} x1="4" x2="16" y1="16" y2="4" />
-		</svg>
 	);
 }
 
@@ -176,10 +170,11 @@ function History({
 	const undoLabel = undoKeys === null ? t("undo") : `${t("undo")} (${undoKeys})`;
 	const redoLabel = redoKeys === null ? t("redo") : `${t("redo")} (${redoKeys})`;
 	return (
-		<div className={styles.choices}>
+		<span className={styles.group}>
 			<IconButton
 				aria-label={undoLabel}
 				data-canvas-undo=""
+				density="compact"
 				disabled={onUndo === undefined}
 				hierarchy="tertiary"
 				onClick={onUndo}
@@ -190,6 +185,7 @@ function History({
 			<IconButton
 				aria-label={redoLabel}
 				data-canvas-redo=""
+				density="compact"
 				disabled={onRedo === undefined}
 				hierarchy="tertiary"
 				onClick={onRedo}
@@ -197,61 +193,6 @@ function History({
 			>
 				<RedoIcon />
 			</IconButton>
-		</div>
-	);
-}
-
-/** The camera: zoom out, the zoom shown (a press: 100%), zoom in, Fit. */
-export function CameraControls(props: {
-	readonly zoom: number;
-	readonly onZoomOut: () => void;
-	readonly onZoomIn: () => void;
-	readonly onReset: () => void;
-	readonly onFit: () => void;
-}) {
-	const { t } = useMessages(messages);
-	return (
-		<div className={`${styles.panel} ${styles.camera}`} data-canvas-camera="">
-			<IconButton
-				aria-label={t("zoomOut")}
-				data-canvas-zoom-out=""
-				density="compact"
-				hierarchy="tertiary"
-				onClick={props.onZoomOut}
-				title={t("zoomOut")}
-			>
-				<RemoveIcon />
-			</IconButton>
-			<Button
-				aria-label={t("zoomReset")}
-				data-canvas-zoom=""
-				density="compact"
-				hierarchy="tertiary"
-				onClick={props.onReset}
-				title={t("zoomReset")}
-			>
-				{t("zoom", Math.round(props.zoom * 100))}
-			</Button>
-			<IconButton
-				aria-label={t("zoomIn")}
-				data-canvas-zoom-in=""
-				density="compact"
-				hierarchy="tertiary"
-				onClick={props.onZoomIn}
-				title={t("zoomIn")}
-			>
-				<AddIcon />
-			</IconButton>
-			<IconButton
-				aria-label={t("fit")}
-				data-canvas-fit=""
-				density="compact"
-				hierarchy="tertiary"
-				onClick={props.onFit}
-				title={t("fit")}
-			>
-				<FitScreenIcon />
-			</IconButton>
-		</div>
+		</span>
 	);
 }

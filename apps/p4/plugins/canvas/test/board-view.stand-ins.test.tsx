@@ -1,7 +1,8 @@
 // The board view (`board-view.tsx`, `gestures.ts`, `toolbar.tsx`, `undo.ts`) on page stand-ins: the board's items drawn,
-// an empty board saying what to do; a pen stroke added on release, undone and redone as the person's own; the eraser
+// an empty board saying what to do; a pen stroke shown to the others as it is drawn and done once added, undone and
+// redone as the person's own; the eraser
 // erasing what it passes over; the text tool writing a text added as the person leaves the field; a reader shown no
-// tools; Clear asked before it clears. What only a browser has (the layout at both widths, pinch, the wheel, the
+// tools; Clear asked before it clears. What the others see live (`live.ts`) is `board-view.test.ts`'s. What only a browser has (the layout at both widths, pinch, the wheel, the
 // export's pixels) is `board-view.test.ts`'s.
 
 import assert from "node:assert/strict";
@@ -60,10 +61,10 @@ function View(props: {
 		workspace: ids.workspace("w1"),
 		thing: ids.thing("b1", BoardKind),
 		held: {
-			data: { items: { rows: props.rows, moreAfter: false } },
+			data: { items: { rows: props.rows, moreAfter: false }, here: [] },
 			can: {
-				read: recording(props.calls, []),
-				...(props.drawing === false ? {} : { draw: recording(props.calls, ["add", "erase", "change"]) }),
+				read: recording(props.calls, ["point"]),
+				...(props.drawing === false ? {} : { draw: recording(props.calls, ["add", "erase", "change", "sketch"]) }),
 				...(props.admin === true ? { wipe: recording(props.calls, ["clear"]) } : {}),
 			},
 		},
@@ -89,8 +90,9 @@ async function drag(points: readonly (readonly [number, number])[]) {
 	await page!.user.pointer([{ ...first!, keys: "[MouseLeft>]" }, ...rest, { ...last, keys: "[/MouseLeft]" }]);
 }
 
-/** The methods called so far, in order. */
-const methods = (calls: readonly Call[]) => calls.map(({ method }) => method);
+/** The changes called so far, in order (what goes to the others live, `sketch` and `point`, left out). */
+const methods = (calls: readonly Call[]) =>
+	calls.map(({ method }) => method).filter((method) => method !== "sketch" && method !== "point");
 
 describe("the board view", () => {
 	it("draws the board's items, and says what to do on an empty board", async () => {
@@ -122,11 +124,23 @@ describe("the board view", () => {
 			[60, 40],
 		]);
 		await waitFor(() => assert.deepEqual(methods(calls), ["add"]));
-		const added = (calls[0]!.args as { items: { id: string; body: ItemBody }[] }).items;
+		const added = (calls.find(({ method }) => method === "add")!.args as { items: { id: string; body: ItemBody }[] })
+			.items;
 		assert.equal(added[0]?.body.kind, "pencil");
 		await page.user.click(await shown("[data-canvas-undo]"));
 		await waitFor(() => assert.deepEqual(methods(calls), ["add", "erase"]));
-		assert.deepEqual(calls[1]!.args, { items: [added[0]!.id] });
+		assert.deepEqual(calls.find(({ method }) => method === "erase")!.args, { items: [added[0]!.id] });
+		const sketched = calls
+			.filter(({ method }) => method === "sketch")
+			.map(({ args }) => args as { kind: string; item: string });
+		assert.ok(
+			sketched.some(({ kind, item }) => kind === "stroke" && item === added[0]!.id),
+			"the others saw it drawn",
+		);
+		assert.ok(
+			sketched.some(({ kind, item }) => kind === "end" && item === added[0]!.id),
+			"and done",
+		);
 		await page.user.click(await shown("[data-canvas-redo]"));
 		await waitFor(() => assert.deepEqual(methods(calls), ["add", "erase", "add"]));
 		assert.deepEqual(page.errors, []);
@@ -147,7 +161,7 @@ describe("the board view", () => {
 			[20, 20],
 		]);
 		await waitFor(() => assert.deepEqual(methods(calls), ["erase"]));
-		assert.deepEqual(calls[0]!.args, { items: ["box"] });
+		assert.deepEqual(calls.find(({ method }) => method === "erase")!.args, { items: ["box"] });
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -160,7 +174,7 @@ describe("the board view", () => {
 		await page.user.type(await shown("[data-canvas-text-editor]"), "Plan");
 		await page.user.keyboard("{Escape}");
 		await waitFor(() => assert.deepEqual(methods(calls), ["add"]));
-		const [made] = (calls[0]!.args as { items: Item[] }).items;
+		const [made] = (calls.find(({ method }) => method === "add")!.args as { items: Item[] }).items;
 		assert.deepEqual([made?.body, made?.x, made?.y], [{ kind: "text", text: "Plan", size: 24 }, 100, 80]);
 		assert.deepEqual(page.errors, []);
 	});
@@ -168,8 +182,9 @@ describe("the board view", () => {
 	it("shows a reader no tools", async () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		page.render(<View calls={[]} drawing={false} rows={[]} />);
-		await shown("[data-canvas-camera]");
-		assert.equal(document.querySelector("[data-canvas-dock]"), null);
+		await shown("[data-canvas-bar]");
+		assert.equal(document.querySelector("[data-tool]"), null);
+		assert.equal(document.querySelector("[data-canvas-undo]"), null);
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -177,7 +192,6 @@ describe("the board view", () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		const calls: Call[] = [];
 		page.render(<View admin calls={calls} rows={[]} />);
-		await page.user.click(await shown("[data-canvas-menu]"));
 		await page.user.click(await shown("[data-canvas-clear]"));
 		await page.user.click(await shown("[data-things-confirm-go]"));
 		await waitFor(() => assert.deepEqual(methods(calls), ["clear"]));

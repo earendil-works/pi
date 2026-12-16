@@ -1,7 +1,7 @@
 // The board view in a browser (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`): at both widths and in both
-// themes, a board with the agent's boxes, an arrow and a text drawn, the tools at the bottom on a phone and at the
-// right on a desktop; a pen stroke drawn adds one item and leaves the camera where it was; the wheel with Ctrl (a
-// trackpad's pinch) zooms the board and not the page. Shots in `SHOTS` (`canvas-board-<look>`, `canvas-drawn-<look>`).
+// themes, a board with the agent's boxes, an arrow and a text drawn under the bar, the person listed as here (their
+// view's `look` reached the server); a pen stroke drawn adds one item and leaves the camera where it was; the wheel
+// with Ctrl (a trackpad's pinch) zooms the board and not the page. Shots in `SHOTS` (`canvas-board-<look>`, `canvas-drawn-<look>`).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -80,11 +80,13 @@ async function drawn(w: HooksWorld, at: string, phone: boolean): Promise<void> {
 		host.style.flexDirection = "column";
 	})()`);
 	await w.shows("[data-item]:nth-child(6)");
+	await w.shows("[data-canvas-who] li");
 	await w.page.browser.screenshot(join(SHOTS, `canvas-board-${at}.png`));
-	const dock = await w.page.browser.box("[data-canvas-dock]");
+	const bar = await w.page.browser.box("[data-canvas-bar]");
 	const surface = await w.page.browser.box("[data-canvas-surface]");
-	if (phone) assert.ok(dock.y > surface.y + surface.height / 2, "the tools at the bottom on a phone");
-	else assert.ok(dock.x > surface.x + surface.width / 2, "the tools at the right on a desktop");
+	assert.ok(bar.y + bar.height <= surface.y + 1, "the bar above the board");
+	await w.shows("[data-canvas-who] li");
+	assert.match(await w.page.browser.text("[data-canvas-who]"), /\(you\)/, "the person listed as here");
 	if (phone) return;
 	// A pen stroke: added, and the board doesn't move under it.
 	const camera = `document.querySelector("[data-canvas-surface] > g").getAttribute("transform")`;
