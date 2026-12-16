@@ -219,6 +219,11 @@ the rest are [testing.md](testing.md)'s.
 - **Archived is unreadable until restored;** removed is gone at the cut, its cleanup in the background.
 - **Hidden names:** a row says where it comes from by a workspace id on the reader's own path; an agent is named only
   for people present in its session.
+- **Device policy binds in the layer** (`policy-compile.ts`, `policy.ts`, `policy-store.ts`; target §4 "Device policy:
+  a kind an admin may restrict"): a thing the installed policy blocks gives no answer to anyone (server code too, but
+  for a lock's blocks), a thing whose change of what it runs is marked is closed until settled, and a policy change
+  judges again by key only the rows of the kinds and things it changed ([things-decisions.md](things-decisions.md)
+  271).
 - **Kinds by their registration:** after a plugin reload the World reads the new kinds; holds catch up; a make that
   started under the old registration is refused.
 - **Typed ids:** the layer makes the `ThingId`s, `WorkspaceId`s (a session's as `SessionId` through `sessionOf`),

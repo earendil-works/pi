@@ -3576,3 +3576,32 @@ builds it.
      - **Stored:** `pi.things.things` version 2 adds `keptBy` (`""`: nobody), `keptLayer`, `keptFile` and index
        `by_keeper` (keeper, file, thing), no data step; `ThingsStore` 19, `Things` 8, the lists 3, `Locate` and its
        source 5.
+
+## Device policy's restrictions in the things layer (ERNDL-1845, 2026-12-16)
+
+271. DECIDED (Mario, 2026-12-15, the configuration and policy work's open decisions taken as recommended, on [ERNDL-1845
+     Policy: restrictions](https://linear.app/earendil/issue/ERNDL-1845); target §4 "Device policy: a kind an admin may
+     restrict"): **an admin's `make`, `allow` and `deny` bind in the things layer; a blocked thing gives no answer.**
+     - **Problem:** every kind's `make` was its plugin's, every thing answered by its roles, server code held whatever
+       had a row, and a connection ran whatever its document said: an admin couldn't keep a Pi off an MCP server or a
+       model provider.
+     - **Options for a blocked thing:** (a) listed with no ticks, (b) hidden from lists, (c) no answer at all, a
+       manager's bare row with the reason and Delete. **Taken: (c)**: every reader that treats an answer as leave to act
+       (`Gives`, `answerOf`, a make's requirement, the agents' answers) gets nothing; `placedOf` still locates it.
+       `listedThingAnswer` differs from `thingAnswer` only for a kind no plugin registers (kept listed as unavailable).
+     - **Existing things blocked by `make`:** yes, for restrictable kinds. An interface's entry binds every kind
+       implementing it (a third party's kind can't escape it by declaring no `restrict`); a seeded kind is never
+       restricted (This device implements the machines' interface and exists whatever the policy).
+     - **What a thing runs is a fact of its row, with a durable mark** (`runsState`, `runs`, `runsMark`): the owner marks
+       before it writes and settles from its committed value after; the thing is closed for everyone from the mark's
+       commit to the settle's. A second mark replaces a leftover one, so the row never reopens; a settle of an older
+       token is dropped. Older rows start unjudged and a pass through the kind's `recover` hook settles them.
+     - **Fail closed:** a restricting layer that can't be read with nothing held blocks every kind a restriction could
+       govern; an entry that can't be applied blocks its kind; no installed policy refuses `unavailable`.
+     - **Stored:** `pi.things.things` version 3 adds `runsState` (unjudged by default), `runs`, `runsMark` and indexes
+       `pending_runs` (state, kind, archived, thing) and `by_kind`, no data step; `ThingsStore` 20, `Things` 9, the
+       lists 4 (a row's `blocked`), `Locate` and its source 6, `ThingKindsView` 2 (`policies`), `ThingKinds` and
+       `KindHooks` 2.
+     - **Cost:** a row's judgement is memoized per row, snapshot and registration (a lock's part, two map reads, on
+       every call); a policy change re-judges the changed kinds' and things' rows by key, nothing else; an unchanged
+       kind keeps its merged policy's object across installs, so listeners compare slices by identity.

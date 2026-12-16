@@ -41,6 +41,9 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | mark | a per-person value a plugin declares on rows (`<plugin>Plugin.mark`) | tag |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |
 | agent thing | the thing in a session holding its agents (`AgentKind`, `pi.sessions.agent`) | |
+| device policy | the admin's `pi.json` (the strongest config layer); what restricts kinds, with the organization's later | admin config |
+| restriction | a device policy's `make`, `allow` or `deny` for a kind or an interface (`policy.restrict`) | rule, ban |
+| blocked | a thing the installed policy holds back (`Block`): no answer, a manager's bare row with the reason | disabled, forbidden |
 | conversation | one line of talk in a session; branches and subagents too | |
 | transcript | a conversation's entries, and the plugin and view that show them | chat |
 | mention | a person, a thing or a file an input names with `@`: its type, its `subject` (what it names) and its label; stored with the input, expanded for the agent | reference (Chord's word for a held object) |
