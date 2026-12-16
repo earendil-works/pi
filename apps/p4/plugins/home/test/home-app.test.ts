@@ -9,7 +9,8 @@
 // kinds at Pi; a member present in Pi who may make no model provider there (a Viewer) gets the tiles and a line that
 // the owner signs in, and no owner's action (Sign in) and no Radius card. On a new Pi the Pi Roam intro (`intro.tsx`)
 // plays first, home waiting, a key fading it out; none once a provider is in Pi, and none while nothing answers whether
-// one is (the launcher drawn meanwhile). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// one is (the launcher, its apps first, drawn meanwhile). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -133,7 +134,9 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = page;
 				await page.open("/");
-				await browser.wait(present("[data-home-welcome]"));
+				// The apps too: they wait on nothing either, first as on a Pi in use.
+				await browser.wait(present(CODING_TILE));
+				assert.equal(await browser.evaluate(APPS_FIRST), true, "the apps above the setup");
 				assert.equal(await browser.evaluate(present("[data-home-intro]")), false, "no intro while undecided");
 				assert.deepEqual(browser.errors, []);
 			} finally {
@@ -153,7 +156,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(present(`[data-sessions-first-login="owner"] [data-sessions-sign-in]`));
 				await browser.wait(present(`[data-radius-setup="sign-in"]`));
 				assert.equal(await browser.evaluate(MODELS_FIRST), true, "the first-login card comes first");
-				assert.equal(await browser.evaluate(APPS_FIRST), false, "the apps under the setup while no model works");
+				// Under the setup once it is known that no model works (first while unknown).
+				await browser.wait(`!(${APPS_FIRST})`);
 				assert.equal(await browser.evaluate(present("[data-home-about-radius]")), false);
 				await browser.screenshot(join(SHOTS, `home-owner-${form}.png`));
 				await testModelProvider(page.server, { workspace: pi, by: page.as as Person }, context);

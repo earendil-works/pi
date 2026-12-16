@@ -44,8 +44,8 @@ export function HomeAppView(_props: AppProps) {
 }
 
 /**
- * The welcome, then the setup cards while they apply, as one group, and the apps, first once a model works; `entering`:
- * right after the intro, its sections rise in.
+ * The welcome, then the setup cards while they apply, as one group, and the apps, first unless it is known that no model
+ * works yet; `entering`: right after the intro, its sections rise in.
  */
 function Launcher({ entering }: { readonly entering: boolean }) {
 	const { t } = useMessages(messages);
@@ -57,11 +57,12 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 	const Radius = useComponent(RadiusSetup);
 	const held = useWorkspace(PI_WORKSPACE, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	// Setup first only while no model works for an owner (no one else has setup to do). For an owner the apps wait until
-	// that is known, so they never jump from above the setup to below it.
+	// Setup first only once it is known that no model works for an owner (no one else has setup to do). While that is
+	// unknown the apps come first, as for a Pi in use: what decides it may never answer (providers off or failed, its hold
+	// then loading for good), and the apps never wait on it; on a new Pi they move below the setup once it answers.
 	const owner = me?.kind === "person" && me.owner && info?.present === true;
 	const firstUse = useFirstUse(owner ? info.workspace : undefined);
-	const appsFirst = !owner || firstUse === false;
+	const appsFirst = !owner || firstUse !== true;
 	const apps = (
 		<section className={styles.group}>
 			<Heading className={styles.label} level={2} size={6}>
