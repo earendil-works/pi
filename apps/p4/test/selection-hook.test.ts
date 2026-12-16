@@ -12,14 +12,14 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { withContextValue } from "@earendil-works/chord/context";
 import type { Discovery } from "@earendil-works/chord/plugins";
 import { BACKGROUND_CONTEXT as context, type PluginManifest, type PluginRow } from "@earendil-works/p4/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids, testServer } from "@earendil-works/p4/v1/testing";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
+import { CaptureMoved, withCaptured } from "../src/captured-identity.ts";
 import type { SelectionSnapshot } from "../src/plugin-selection.ts";
-import { CAPTURED, CaptureMoved, SelectionHook, type SelectionInputs } from "../src/selection-hook.ts";
+import { SelectionHook, type SelectionInputs } from "../src/selection-hook.ts";
 import { PluginStateStore } from "../src/selection-store.ts";
 import { recording } from "./observer.ts";
 import { onlyBuiltIns } from "./support.ts";
@@ -128,11 +128,20 @@ describe("which discovered plugins load", () => {
 	});
 
 	it("refuses a discovery where a targeted apply's capture moved, and answers one where it stands", async () => {
-		const hook = new SelectionHook(judging([row("polls", "acme.polls")]), NO_INPUTS);
-		const moved = withContextValue(CAPTURED, () => "acme.polls moved: Apply delivers both", context);
+		// A discovery with no folder: a captured name no folder claims any more has moved.
+		const hook = new SelectionHook(judging([]), NO_INPUTS);
+		const winner = {
+			plugin: ids.pluginPath("gone"),
+			root: "/plugins",
+			dir: "/plugins/gone",
+			name: ids.plugin("acme.gone"),
+		};
+		const moved = withCaptured(
+			[{ target: { kind: "name", name: ids.plugin("acme.gone") }, winner, claimants: [] }],
+			context,
+		);
 		await assert.rejects(hook.select(FOUND, moved), (error) => error instanceof CaptureMoved);
-		const stands = withContextValue(CAPTURED, () => undefined, context);
-		assert.equal((await hook.select(FOUND, stands)).get("polls")?.kind, "load");
+		assert.deepEqual(await hook.select(FOUND, withCaptured([], context)), new Map(), "nothing captured: it stands");
 	});
 
 	it("runs the steps' places in order: the sources' verdict, then the required set, then the switches", async () => {

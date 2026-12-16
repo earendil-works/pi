@@ -8503,7 +8503,7 @@ is the one to check): `ControlPlugins.recheck({ plugin, root })`, `ServerRuntime
 the changes, a targeted apply (`ApplyRecord.scope` `recheck`) of the folder and the folders claiming its name (the
 name's scope on the rows judged now, `PluginRows.scopeOf`, else the folder alone, `folderScope`), so a fixed manifest
 loads without shipping another plugin's pending edit; the scope's capture goes in the apply's context to the
-selection's hook (`CAPTURED`, `src/selection-hook.ts`), which refuses the discovery, nothing built, where the scope
+selection's hook (`src/captured-identity.ts`, as a switch's does), which refuses the discovery, nothing built, where the scope
 judges otherwise there. Answered `RecheckAnswer`: `applied` (its record's number; the view reads its texts again, as a
 docs-only edit leaves the row as it was) or `refused` with why (`moved`, `ambiguous`: in words with Apply, which
 delivers them; `shadowed`, `gone`). Above the

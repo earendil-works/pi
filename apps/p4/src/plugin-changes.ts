@@ -49,7 +49,7 @@ import type { ConfigGeneration } from "./api/v1/shared/config-layer.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import type { AppliedIdentity, AppliedPlugins } from "./applied-plugins.ts";
 import type { AppliedRollout, Applying, RolloutEvidence } from "./applying.ts";
-import { capture, withCaptured } from "./captured-identity.ts";
+import { type CaptureRefusal, capture, targetWords, withCaptured } from "./captured-identity.ts";
 import { FollowedValue } from "./followed-value.ts";
 import type { PluginRows } from "./plugin-rows.ts";
 import {
@@ -329,9 +329,17 @@ export class PluginChanges {
 				? { kind: "source", sources: repositories.map(({ source }) => source) }
 				: { kind, plugins: names };
 		// The folders the owed plugins hold now, after the write: a discovery finding them otherwise ships nothing.
-		const identity = capture(names, loaded.rows());
+		const identity = capture(
+			names.map((name) => ({ kind: "name", name })),
+			loaded.rows(),
+		);
 		if (identity.kind === "refused")
-			return { kind: "owed", ...answered, record: null, why: identityWords(identity.name, identity.why) };
+			return {
+				kind: "owed",
+				...answered,
+				record: null,
+				why: identityWords(targetWords(identity.target), identity.why),
+			};
 		let rollout: AppliedRollout;
 		try {
 			rollout = await loaded.applying.applyOnly(
@@ -425,8 +433,10 @@ function identityRefusals(
 }
 
 /** What an identity refusal says. */
-function identityWords(name: string, why: "ambiguous" | "moved" | "shadowed"): string {
+function identityWords(name: string, why: CaptureRefusal): string {
 	switch (why) {
+		case "gone":
+			return `${name} is no longer listed: Apply delivers it`;
 		case "ambiguous":
 			return `two plugin folders are named ${name}: remove or rename one of them`;
 		case "moved":

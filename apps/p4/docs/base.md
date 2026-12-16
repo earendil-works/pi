@@ -316,10 +316,10 @@ Settings](https://linear.app/earendil/issue/ERNDL-1666), planned.
 in one order: the manifest's rules (`PluginSelection.judge`), the plugin sources' verdict (ERNDL-1737's place), the
 required set (`requiredVerdict`, `src/required-plugins.ts`, target §21 "Required plugins": its refusal fails the
 discovery; a targeted apply's scope reaches it in its discovery's context, `TARGETED_APPLY`), the
-identity a change's targeted apply was made for (`src/captured-identity.ts`: each owed plugin's folder and the other
-folders claiming its name, captured after the change's write and carried in that apply's context alone; a name held or
-claimed otherwise now refuses the discovery, nothing built; a scope refused at the capture rolls nothing out; Check
-again's, `src/recheck.ts`, the folders it took, carried as `CAPTURED`, refused the same way), then the
+identity a targeted apply was made for (`src/captured-identity.ts`: for each target, a switch's owed plugin by its
+name or Check again's folder, the folder holding it and the other folders claiming its name, captured when the apply
+is asked for and carried in that apply's context alone; a target held or claimed otherwise now refuses the discovery,
+nothing built; a target refused at the capture rolls nothing out), then the
 switches (`selectionOf`, `src/plugin-switches.ts`:
 the stored switches, the Pi's `pi.json` `plugins.off` and `plugins.on` live, the device policy's deny as the start read
 it). Each `pi.json` state the reader publishes queues a turn of the change queue, which takes the newest generation then

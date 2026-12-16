@@ -10,16 +10,16 @@ import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT as context, type PluginName, type PluginPath } from "@earendil-works/p4/v1";
 import type { AppliedIdentity } from "../src/applied-plugins.ts";
 import type { AppliedRollout } from "../src/applying.ts";
+import { CaptureMoved, capturedIn, changedIdentity, targetWords } from "../src/captured-identity.ts";
 import type { Loaded } from "../src/plugin-changes.ts";
 import { pluginRows } from "../src/plugin-rows.ts";
 import type { SelectionSnapshot } from "../src/plugin-selection.ts";
 import { recheck } from "../src/recheck.ts";
-import { CAPTURED, CaptureMoved } from "../src/selection-hook.ts";
 import { type Folder, running, snapshotOf } from "./judged-rows.ts";
 
 const X = "acme.x" as PluginName;
 
-/** What the stand-in apply path saw: the scope recorded, the Chord names taken, the capture's words on `next`. */
+/** What the stand-in apply path saw: the scope recorded, the Chord names taken, the moved target on `next`. */
 type Seen = { scope?: unknown; taken?: string[]; captured?: string | undefined };
 
 /**
@@ -37,7 +37,11 @@ function loadedOf(folders: readonly Folder[], applied: AppliedIdentity, seen: Se
 			applyOnly: async (scope, taken, ctx: Context): Promise<AppliedRollout> => {
 				seen.scope = scope;
 				seen.taken = all.filter(taken);
-				seen.captured = ctx.value(CAPTURED)?.(later);
+				// As the selection's hook judges the capture: by the fresh discovery's claims alone.
+				const identity = capturedIn(ctx);
+				const changed =
+					identity === undefined ? undefined : changedIdentity(identity, pluginRows(later, { kinds: {} }));
+				seen.captured = changed === undefined ? undefined : targetWords(changed);
 				if (seen.captured !== undefined)
 					throw new Error("discovery failed", { cause: new CaptureMoved(seen.captured) });
 				// Only `record.seq` is read of the rollout here, and `#pay` is the queue's.
@@ -114,6 +118,6 @@ describe("Check again", () => {
 		const { answer, rollout } = await recheck(key("a"), loaded, context);
 		assert.deepEqual(answer, { kind: "refused", why: "moved", plugins: ["a"] });
 		assert.equal(rollout, undefined);
-		assert.match(seen.captured ?? "", /acme\.x moved while it was checked again \(ambiguous\): Apply delivers both/);
+		assert.equal(seen.captured, "acme.x", "the target that moved");
 	});
 });
