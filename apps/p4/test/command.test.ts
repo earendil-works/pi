@@ -739,6 +739,25 @@ export default defineFacet((host) => {
 		);
 	});
 
+	// Astra, code review: the list read the port by hand from a pi.json the start refuses whole, and named a port the
+	// next start doesn't take.
+	it("lists a stopped Pi's port as its next start takes it: none from a pi.json the reader refuses", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const dirs = piDirsIn(home, "other");
+		await mkdir(dirs.config, { recursive: true, mode: 0o700 });
+		await mkdir(join(dirs.data, "server"), { recursive: true, mode: 0o700 });
+		await writeFile(join(dirs.config, "pi.json"), '{ "port": 9000, "plugins": { "off": false } }');
+		await writeFile(join(dirs.data, "port.json"), '{ "port": 9001 }');
+		const json = await p4("list", "--json");
+		assert.equal(json.code, 0, json.out);
+		const listed = JSON.parse(json.out) as { pis: { name: string; port?: number }[] };
+		assert.equal(
+			listed.pis.find(({ name }) => name === "other")?.port,
+			9001,
+			"the picked port, as the start takes it",
+		);
+	});
+
 	it("gives a Pi's data directory as its real path once it was accepted, else as built", async (t) => {
 		const { home, p4 } = await homeOf(t);
 		// The Pis' data folder, a link to a folder elsewhere. "two" is accepted; "bad" too, then fails on its malformed

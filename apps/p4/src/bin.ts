@@ -5,7 +5,7 @@
 // First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,10 +16,10 @@ import { type ConfigFileReport, configReportLines, type JsonValue, reportError }
 import type { ApplyAnswer, ConfigCheck, LayerRead } from "@earendil-works/p4/v1/server";
 import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
-import { ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
-import { parseConfigText } from "./config/formats.ts";
+import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
 import { type PiConfig, shownPiPointer } from "./config/pi-config.ts";
-import { configPlaces } from "./config/places.ts";
+import { configPlaces, NO_ADMIN } from "./config/places.ts";
+import { NODE_IO } from "./config/walk.ts";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
@@ -1160,17 +1160,17 @@ async function asked(name: string, configDir: string, dataDir: string): Promise<
 }
 
 /**
- * The port the Pi's `pi.json` in `configDir` declares, read for `p4 list` alone (a file that doesn't parse, or names no
- * port, declares none); the server reads it through its config reader.
+ * The port the Pi's `pi.json` in `configDir` declares, as its next start would take it: read by the config reader once
+ * (its walk, ownership, schema and rules: a file it refuses whole declares none), for `p4 list` alone.
  */
 async function declaredPort(configDir: string): Promise<number | undefined> {
-	const bytes = await readFile(join(configDir, "pi.json")).catch(() => undefined);
-	if (bytes === undefined) return undefined;
-	const parsed = parseConfigText("jsonc", bytes);
-	if (!parsed.ok || parsed.value === null || typeof parsed.value !== "object" || Array.isArray(parsed.value))
-		return undefined;
-	const { port } = parsed.value;
-	return typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535 ? port : undefined;
+	const reader = new ConfigReader(await configPlaces(configDir, NO_ADMIN), NODE_IO, process.env, { kind: "once" });
+	try {
+		const pi = (await reader.boot(context)).layers.pi;
+		return pi.kind === "read" ? pi.value.port : undefined;
+	} finally {
+		reader.close();
+	}
 }
 
 /**
