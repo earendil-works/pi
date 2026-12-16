@@ -39,15 +39,20 @@ export function parseProblemText(failed: Extract<Parsed, { ok: false }>): string
 	return failed.kind === "syntax" ? `not valid JSON${at}` : `a number out of range${at}`;
 }
 
-/** A string literal, a `//` comment to the line's end, or a comma before a closing bracket (spaces and newlines between). */
-const JSONC_PARTS = /"(?:\\.|[^"\\])*"|\/\/[^\n]*|,(?=\s*[}\]])/g;
+/** A string literal, or a `//` comment to the line's end. */
+const COMMENTS = /"(?:\\.|[^"\\])*"|\/\/[^\n]*/g;
+
+/** A string literal, or a comma before a closing bracket (spaces and newlines between). */
+const TRAILING_COMMAS = /"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g;
 
 /**
  * `text` with its `//` comments and trailing commas replaced by spaces, string literals untouched (pi's rule, no
- * block comments): positions stay the file's, so a syntax error's line and column are where the person looks.
+ * block comments). Two passes as pi's: comments first, so a comma before a comment (`9000, // default`) is trailing in
+ * the second. Positions stay the file's, so a syntax error's line and column are where the person looks.
  */
 function blankedComments(text: string): string {
-	return text.replace(JSONC_PARTS, (part) => (part.startsWith('"') ? part : " ".repeat(part.length)));
+	const blank = (part: string) => (part.startsWith('"') ? part : " ".repeat(part.length));
+	return text.replace(COMMENTS, blank).replace(TRAILING_COMMAS, blank);
 }
 
 /**

@@ -13,6 +13,12 @@ describe("a config file's format", () => {
 		assert.deepEqual(parsed, { ok: true, value: { url: "https://a//b", list: [1, 2] }, empty: false });
 	});
 
+	// Astra, code review: the comma lookahead ran before the comment was blanked.
+	it("takes a trailing comma followed by a line comment, as pi does", () => {
+		const parsed = parseConfigText("jsonc", bytes('{"port":9000, // default\n}'));
+		assert.deepEqual(parsed, { ok: true, value: { port: 9000 }, empty: false });
+	});
+
 	it("refuses comments and trailing commas in json", () => {
 		assert.equal(parseConfigText("json", bytes('{ "a": 1, }')).ok, false);
 		assert.equal(parseConfigText("json", bytes('{ "a": 1 } // no')).ok, false);
