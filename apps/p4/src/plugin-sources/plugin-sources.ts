@@ -49,6 +49,7 @@ import {
 	convergeLinks,
 	copyPackage,
 	copyState,
+	linkTarget,
 	publishLink,
 	removeLink,
 	sweepCopies,
@@ -872,10 +873,10 @@ export class SourcesBase implements PluginSources {
 			if (passing.length === 0) throw new AllRefused(judged.outcomes);
 			const written = await this.#bound().store.publishSources(
 				{
-					app: passing.flatMap((planned) => (planned.app === undefined ? [] : [planned.app])),
-					appRemoved: passing.flatMap((planned) => (planned.appRemoved ? [planned.source] : [])),
-					records: passing.flatMap((planned) => (planned.record === undefined ? [] : [planned.record])),
-					recordsRemoved: passing.flatMap((planned) => (planned.recordRemoved ? [planned.source] : [])),
+					app: passing.flatMap(({ app }) => (app.kind === "put" ? [app.row] : [])),
+					appRemoved: passing.flatMap(({ app, source }) => (app.kind === "delete" ? [source] : [])),
+					records: passing.flatMap(({ record }) => (record.kind === "put" ? [record.row] : [])),
+					recordsRemoved: passing.flatMap(({ record, source }) => (record.kind === "delete" ? [source] : [])),
 					generation,
 				},
 				own,
@@ -885,7 +886,8 @@ export class SourcesBase implements PluginSources {
 			await this.#discardAll(prepared);
 			throw error;
 		}
-		for (const planned of judged.passing) if (planned.copy !== undefined) this.#staging.delete(planned.copy);
+		// Committed: the copies are the records' now, no longer staging ones.
+		for (const { staged } of judged.passing) if (staged?.copy !== undefined) this.#staging.delete(staged.copy);
 		return this.#flipped(judged, committed, own);
 	}
 
@@ -914,7 +916,7 @@ export class SourcesBase implements PluginSources {
 			const result = await this.#planned(each, list, stored, boundaries.get(each.source), deferring.has(each.link));
 			const staged = changeStaged(each.change);
 			if (result.kind === "planned") {
-				passing.push({ ...result, staged });
+				passing.push(result);
 				continue;
 			}
 			outcomes.push({ source: each.source, label: each.label, outcome: { kind: "refused", why: result.why } });
@@ -965,16 +967,17 @@ export class SourcesBase implements PluginSources {
 				label: planned.label,
 				outcome: { kind: "pending", why: flipped.why },
 			});
-			if (planned.deferred) {
+			if (planned.action.kind === "defer") {
 				restartNeeded = true;
 				continue;
 			}
-			// A failed flip keeps the commit and marks the record pending (a removal's record comes back for it).
-			const record =
-				committed.find((each) => each.source === planned.source) ??
-				stored.records.find((each) => each.source === planned.source);
-			if (record !== undefined)
-				flipFailed.push({ ...withoutRevision(record), pending: flipped.pending, pendingWhy: flipped.why });
+			// A failed flip keeps the commit and marks the record pending, what ran before still the one that may run.
+			const failed = flipFailedRecord(
+				planned,
+				committed.find((each) => each.source === planned.source),
+				flipped.why,
+			);
+			if (failed !== undefined) flipFailed.push(failed);
 		}
 		let rewritten: readonly SourceRecord[] = [];
 		if (flipFailed.length > 0) {
@@ -989,7 +992,7 @@ export class SourcesBase implements PluginSources {
 				);
 			}
 		}
-		const removed = passing.flatMap((planned) => (planned.recordRemoved ? [planned.source] : []));
+		const removed = passing.flatMap(({ record, source }) => (record.kind === "delete" ? [source] : []));
 		this.#records = mergeRecords(mergeRecords(stored.records, committed, removed), rewritten, []);
 		this.#app = mergeApp(stored.app, passing);
 		this.#refresh();
@@ -997,35 +1000,33 @@ export class SourcesBase implements PluginSources {
 		return { publication, restartNeeded };
 	}
 
-	/** What committing `each` writes, checked against the list now; or why it is refused. */
+	/** What committing `each` writes, checked against `list`; or why it is refused. */
 	async #planned(
 		each: Prepared,
 		list: EffectiveSources,
 		stored: { readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] },
 		boundary: SourceRecord["boundary"],
 		deferring: boolean,
-	): Promise<Planned | { readonly kind: "refused"; readonly why: string }> {
+	): Promise<Planned | Refused> {
 		const { change, source, label } = each;
 		const view = list.sources.find((entry) => entry.source === source);
-		const record = stored.records.find((entry) => entry.source === source);
+		const before = stored.records.find((entry) => entry.source === source);
 		const now = epochNow();
 		switch (change.kind) {
 			case "add": {
 				const { staged } = change;
 				if (view !== undefined) return refused(`${label} is listed already`);
 				if (!this.#options.policy.admits(source)) return refused(`${label}: not allowed by device policy`);
-				const app = { source, request: staged.request, addedAt: now, ...appColumns(staged.artifact) };
-				const next = installedRecord(source, "app", staged, undefined, now);
-				return planned(each, {
-					app,
-					record: next,
+				return planned(each, before, {
+					app: {
+						kind: "put",
+						row: { source, request: staged.request, addedAt: now, ...appColumns(staged.artifact) },
+					},
+					record: { kind: "put", row: installedRecord(source, "app", staged, undefined, now) },
 					outcome: { kind: "installed", artifact: staged.artifact },
-					layer: "app",
-					copy: staged.copy,
-					target: linkTarget(this.#options.copies, staged),
-					removeLink: false,
+					staged,
+					action: { kind: "set", target: stagedTarget(this.#options.copies, staged) },
 					restartNeeded: false,
-					deferred: false,
 				});
 			}
 			case "update":
@@ -1033,28 +1034,21 @@ export class SourcesBase implements PluginSources {
 				const staged = change.staged;
 				if (view === undefined) {
 					// Staged for an entry no layer lists any more: stale (its copy goes with the refusal).
-					if (staged !== undefined || change.kind === "update" || record === undefined)
+					if (staged !== undefined || change.kind === "update" || before === undefined)
 						return refused(`${label} is no longer listed: look it up again`);
 					// Only a drop made against this very record unlinks it and deletes it.
-					if (change.revision !== record.revision)
+					if (change.revision !== before.revision)
 						return refused(`${label} changed since it was looked at: look it up again`);
-					return planned(each, {
-						recordRemoved: true,
-						outcome: { kind: "removed" },
-						layer: record.layer as SourceLayer,
-						removeLink: true,
-						restartNeeded: false,
-						deferred: false,
-					});
+					return dropped(each, before, deferring);
 				}
 				// The record as the change was made against: the staged copy's, and a follow's own revision.
-				const revision = record?.revision ?? 0;
+				const revision = before?.revision ?? 0;
 				const stale =
 					(change.kind === "follow" && change.revision !== revision) ||
 					(staged !== undefined && staged.against.revision !== revision);
 				if (stale) return refused(`${label} changed since it was looked at: look it up again`);
 				if (view.layer !== "admin" && !view.admitted) return refused(`${label}: not allowed by device policy`);
-				if (staged === undefined) return await this.#followWithout(each, view, record);
+				if (staged === undefined) return await this.#followWithout(each, view, before, deferring);
 				if (staged.request !== view.request)
 					return refused(`${label}'s request changed since it was looked at: look it up again`);
 				if (view.layer === "file" && staged.against.generation !== view.generation)
@@ -1062,58 +1056,58 @@ export class SourcesBase implements PluginSources {
 				// A case that names its artifact (exact recovery, an unshadowing) takes that one exactly, never a newer.
 				if (change.kind === "follow" && view.wanted !== undefined && !sameArtifact(staged.artifact, view.wanted))
 					return refused(`${label}: ${shownVersion(view.wanted)} is wanted, not ${shownVersion(staged.artifact)}`);
-				const running = record === undefined ? undefined : runningOf(record);
-				const app =
+				const running = before === undefined ? undefined : runningOf(before);
+				const app: Planned["app"] =
 					view.layer === "app" && view.case !== "unshadowed"
 						? {
-								source,
-								request: staged.request,
-								addedAt: appAddedAt(stored.app, source, now),
-								...appColumns(staged.artifact),
+								kind: "put",
+								row: {
+									source,
+									request: staged.request,
+									addedAt: appAddedAt(stored.app, source, now),
+									...appColumns(staged.artifact),
+								},
 							}
-						: undefined;
-				const outcome: SourceOutcome =
-					running === undefined
-						? { kind: "installed", artifact: staged.artifact }
-						: change.kind === "update"
-							? { kind: "updated", from: running, to: staged.artifact }
-							: { kind: "retried", artifact: staged.artifact };
-				if (deferring && record !== undefined && running !== undefined) {
-					// The running junction keeps serving: the new copy is the committed target, linked at the next start.
-					const next = {
-						...withoutRevision(record),
+						: { kind: "keep" };
+				if (deferring && before !== undefined && running !== undefined) {
+					// The running junction keeps serving: the new copy is the committed target, in the layer it is for,
+					// linked at the next start.
+					const row = {
+						...withoutRevision(before),
+						layer: view.layer,
 						request: staged.request,
 						...targetColumns(staged.artifact),
 						targetCopy: staged.copy,
 						pending: "install",
 						pendingWhy: RESTART,
 					};
-					return planned(each, {
+					return planned(each, before, {
 						app,
-						record: next,
+						record: { kind: "put", row },
 						outcome: { kind: "pending", why: RESTART },
-						layer: view.layer,
-						copy: staged.copy,
-						removeLink: false,
+						staged,
+						action: { kind: "defer", pending: "install" },
 						restartNeeded: true,
-						deferred: true,
 					});
 				}
-				const next = {
-					...installedRecord(source, view.layer, staged, record, now),
-					boundary: boundary ?? record?.boundary ?? [],
+				const outcome: SourceOutcome =
+					running === undefined
+						? { kind: "installed", artifact: staged.artifact }
+						: change.kind === "update"
+							? { kind: "updated", from: running, to: staged.artifact }
+							: { kind: "retried", artifact: staged.artifact };
+				const row = {
+					...installedRecord(source, view.layer, staged, before, now),
+					boundary: boundary ?? before?.boundary ?? [],
 				};
 				const replacing = running !== undefined && !sameArtifact(running, staged.artifact);
-				return planned(each, {
+				return planned(each, before, {
 					app,
-					record: next,
+					record: { kind: "put", row },
 					outcome,
-					layer: view.layer,
-					copy: staged.copy,
-					target: linkTarget(this.#options.copies, staged),
-					removeLink: false,
+					staged,
+					action: { kind: "set", target: stagedTarget(this.#options.copies, staged) },
 					restartNeeded: replacing && staged.external,
-					deferred: false,
 				});
 			}
 			case "remove": {
@@ -1124,30 +1118,10 @@ export class SourcesBase implements PluginSources {
 							? `${label} is listed in pi.json: edit the file`
 							: `${label} is required by device policy`,
 					);
-				if ((record?.revision ?? 0) !== change.revision)
+				if ((before?.revision ?? 0) !== change.revision)
 					return refused(`${label} changed since it was looked at: look it up again`);
-				if (deferring && record !== undefined) {
-					// The junction keeps serving until the next start removes it with its record.
-					const next = { ...withoutRevision(record), pending: "remove", pendingWhy: RESTART };
-					return planned(each, {
-						appRemoved: true,
-						record: next,
-						outcome: { kind: "pending", why: RESTART },
-						layer: "app",
-						removeLink: false,
-						restartNeeded: true,
-						deferred: true,
-					});
-				}
-				return planned(each, {
-					appRemoved: true,
-					recordRemoved: true,
-					outcome: { kind: "removed" },
-					layer: "app",
-					removeLink: true,
-					restartNeeded: false,
-					deferred: false,
-				});
+				const removal = dropped(each, before, deferring);
+				return { ...removal, app: { kind: "delete" } };
 			}
 		}
 	}
@@ -1184,62 +1158,71 @@ export class SourcesBase implements PluginSources {
 		return boundaries;
 	}
 
-	/** A follow with no staged copy: a missing folder back, or a link flipped again from the record (a pending install). */
+	/**
+	 * A follow with no staged copy: a pending install flipped again (only while it still stands: the record's layer and
+	 * request the effective ones), or the running copy linked again (never a folder that is gone). On Windows a link
+	 * that would change waits for the next start.
+	 */
 	async #followWithout(
 		each: Prepared,
 		view: SourceView,
-		record: SourceRecord | undefined,
-	): Promise<Planned | { readonly kind: "refused"; readonly why: string }> {
-		if (record === undefined) return refused(`${each.label} has nothing fetched to link: retry fetches it`);
-		const target = targetOf(record);
-		const targetCopy = record.targetCopy;
-		if (record.pending === "install" && target !== undefined && targetCopy !== undefined) {
-			const next = {
-				...withoutRevision(record),
-				...runningColumns(target),
-				runningRequest: record.request,
-				copy: targetCopy,
-				...targetColumns(undefined),
-				targetCopy: undefined,
-				pending: "none",
-				pendingWhy: undefined,
-			};
-			return planned(each, {
-				record: next,
-				outcome: { kind: "retried", artifact: target },
-				layer: view.layer,
-				copy: targetCopy,
-				target: copyPackage(this.#options.copies, targetCopy),
-				removeLink: false,
-				restartNeeded: false,
-				deferred: false,
+		before: SourceRecord | undefined,
+		deferring: boolean,
+	): Promise<Planned | Refused> {
+		const nothing = refused(`${each.label} has nothing fetched to link: retry fetches it`);
+		if (before === undefined) return nothing;
+		const target = targetOf(before);
+		const pending = before.pending === "install" && target !== undefined;
+		if (pending && (before.layer !== view.layer || before.request !== view.request))
+			return refused(`${each.label}'s pending change no longer stands: look it up again`);
+		const artifact = pending ? target : runningOf(before);
+		if (artifact === undefined) return nothing;
+		const copy = pending ? before.targetCopy : before.copy;
+		const linked =
+			artifact.kind === "dir"
+				? artifact.path
+				: copy === undefined
+					? undefined
+					: copyPackage(this.#options.copies, copy);
+		if (linked === undefined) return nothing;
+		// A folder source's folder that is gone gets no link (it is listed missing until it comes back).
+		if (artifact.kind === "dir" && !(await folderExists(linked))) return refused(`${each.label}: its folder is gone`);
+		if (deferring && (await linkTarget(this.#options.root, each.link)) !== linked) {
+			return planned(each, before, {
+				app: { kind: "keep" },
+				record: { kind: "put", row: { ...withoutRevision(before), pendingWhy: RESTART } },
+				outcome: { kind: "pending", why: RESTART },
+				staged: undefined,
+				action: { kind: "defer", pending: "install" },
+				restartNeeded: true,
 			});
 		}
-		const running = runningOf(record);
-		if (running === undefined) return refused(`${each.label} has nothing fetched to link: retry fetches it`);
-		const linked =
-			running.kind === "dir"
-				? running.path
-				: record.copy === undefined
-					? undefined
-					: copyPackage(this.#options.copies, record.copy);
-		if (linked === undefined) return refused(`${each.label} has nothing fetched to link: retry fetches it`);
-		// A folder source's folder that is gone gets no link (it is listed missing until it comes back).
-		if (running.kind === "dir" && !(await folderExists(running.path)))
-			return refused(`${each.label}: its folder is gone`);
-		const next = { ...withoutRevision(record), pending: "none", pendingWhy: undefined };
-		return planned(each, {
-			record: next,
-			outcome: { kind: "retried", artifact: null },
-			layer: view.layer,
-			target: linked,
-			removeLink: false,
+		const row = pending
+			? {
+					...withoutRevision(before),
+					...runningColumns(artifact),
+					runningRequest: before.request,
+					copy,
+					...targetColumns(undefined),
+					targetCopy: undefined,
+					pending: "none",
+					pendingWhy: undefined,
+				}
+			: { ...withoutRevision(before), pending: "none", pendingWhy: undefined };
+		return planned(each, before, {
+			app: { kind: "keep" },
+			record: { kind: "put", row },
+			outcome: { kind: "retried", artifact: pending ? artifact : null },
+			staged: undefined,
+			action: { kind: "set", target: linked },
 			restartNeeded: false,
-			deferred: false,
 		});
 	}
 
-	/** Flips `planned`'s link: made, pointed elsewhere or removed; on Windows a replacement or removal waits for a restart. */
+	/**
+	 * Flips `planned`'s link: made or pointed elsewhere (nothing changed when it points there already) or removed; a
+	 * deferred change waits for the next start.
+	 */
 	async #flip(
 		planned: Planned,
 	): Promise<
@@ -1247,24 +1230,35 @@ export class SourcesBase implements PluginSources {
 		| { readonly kind: "pending"; readonly pending: "install" | "remove"; readonly why: string }
 	> {
 		const { root } = this.#options;
-		if (planned.deferred)
-			return { kind: "pending", pending: planned.removeLink ? "remove" : "install", why: RESTART };
-		const exists = await linkExists(root, planned.link);
-		try {
-			if (planned.removeLink) {
-				await removeLink(root, planned.link);
-				this.#complete.delete(planned.source);
-				this.#needsP4.delete(planned.source);
-				return { kind: "flipped", changed: exists };
-			}
-			if (planned.target === undefined) return { kind: "flipped", changed: false };
-			await publishLink(root, planned.link, planned.target);
-			this.#complete.add(planned.source);
-			await this.#readPeer(planned.source, planned.target);
-			return { kind: "flipped", changed: true };
-		} catch (error) {
-			const why = `its link could not change: ${error instanceof Error ? error.message : String(error)}`;
-			return { kind: "pending", pending: planned.removeLink ? "remove" : "install", why };
+		const { action, link, source } = planned;
+		const failed = (pending: "install" | "remove", error: unknown) => ({
+			kind: "pending" as const,
+			pending,
+			why: `its link could not change: ${error instanceof Error ? error.message : String(error)}`,
+		});
+		switch (action.kind) {
+			case "defer":
+				return { kind: "pending", pending: action.pending, why: RESTART };
+			case "remove":
+				try {
+					const there = (await linkTarget(root, link)) !== undefined;
+					await removeLink(root, link);
+					this.#complete.delete(source);
+					this.#needsP4.delete(source);
+					return { kind: "flipped", changed: there };
+				} catch (error) {
+					return failed("remove", error);
+				}
+			case "set":
+				try {
+					const there = (await linkTarget(root, link)) === action.target;
+					if (!there) await publishLink(root, link, action.target);
+					this.#complete.add(source);
+					await this.#readPeer(source, action.target);
+					return { kind: "flipped", changed: !there };
+				} catch (error) {
+					return failed("install", error);
+				}
 		}
 	}
 }
@@ -1332,37 +1326,103 @@ type Prepared = {
 	readonly link: string;
 };
 
+/** What a publication does to a source's link. */
+type LinkAction =
+	| { readonly kind: "set"; readonly target: string }
+	| { readonly kind: "remove" }
+	/** Committed as a pending intent the next start makes (Windows: an existing junction changes only then). */
+	| { readonly kind: "defer"; readonly pending: "install" | "remove" };
+
 /** What committing a change writes and does. */
 type Planned = {
 	readonly kind: "planned";
 	readonly source: PluginSourceKey;
 	readonly label: string;
 	readonly link: string;
-	readonly layer: SourceLayer;
-	readonly app?: AppSource;
-	readonly appRemoved?: boolean;
-	readonly record?: Omit<SourceRecord, "revision">;
-	readonly recordRemoved?: boolean;
+	/** The app's row: written, deleted, or left as it is. */
+	readonly app:
+		| { readonly kind: "put"; readonly row: AppSource }
+		| { readonly kind: "delete" }
+		| { readonly kind: "keep" };
+	readonly record:
+		| { readonly kind: "put"; readonly row: Omit<SourceRecord, "revision"> }
+		| { readonly kind: "delete" };
+	/** The record before the commit: what a failed flip falls back to. */
+	readonly before: SourceRecord | undefined;
 	readonly outcome: SourceOutcome;
-	readonly copy?: string;
-	/** Where the link points after (none: unchanged or removed). */
-	readonly target?: string;
-	readonly removeLink: boolean;
-	readonly restartNeeded: boolean;
-	/** Committed as a pending intent the next start makes (Windows: an existing junction is replaced only then). */
-	readonly deferred: boolean;
 	/** The staged copy or folder it publishes, if any (the candidate check judges its plugins). */
-	readonly staged?: Staged;
+	readonly staged: Staged | undefined;
+	readonly action: LinkAction;
+	readonly restartNeeded: boolean;
 };
 
-/** A planned change of `each`. */
-function planned(each: Prepared, parts: Omit<Planned, "kind" | "source" | "label" | "link">): Planned {
-	return { kind: "planned", source: each.source, label: each.label, link: each.link, ...parts };
+/** A change refused at its turn, and why. */
+type Refused = { readonly kind: "refused"; readonly why: string };
+
+/** A planned change of `each` over its record `before`. */
+function planned(
+	each: Prepared,
+	before: SourceRecord | undefined,
+	parts: Omit<Planned, "kind" | "source" | "label" | "link" | "before">,
+): Planned {
+	return { kind: "planned", source: each.source, label: each.label, link: each.link, before, ...parts };
 }
 
 /** A refusal saying `why`. */
-function refused(why: string): { readonly kind: "refused"; readonly why: string } {
+function refused(why: string): Refused {
 	return { kind: "refused", why };
+}
+
+/**
+ * The drop of `each`'s record `before`: unlinked and deleted; on Windows (`deferring`) kept as a pending removal the
+ * next start makes, its junction serving until then.
+ */
+function dropped(each: Prepared, before: SourceRecord | undefined, deferring: boolean): Planned {
+	if (deferring && before !== undefined) {
+		return planned(each, before, {
+			app: { kind: "keep" },
+			record: { kind: "put", row: { ...withoutRevision(before), pending: "remove", pendingWhy: RESTART } },
+			outcome: { kind: "pending", why: RESTART },
+			staged: undefined,
+			action: { kind: "defer", pending: "remove" },
+			restartNeeded: true,
+		});
+	}
+	return planned(each, before, {
+		app: { kind: "keep" },
+		record: { kind: "delete" },
+		outcome: { kind: "removed" },
+		staged: undefined,
+		action: { kind: "remove" },
+		restartNeeded: false,
+	});
+}
+
+/**
+ * The record a failed flip of `planned` leaves: a removal's record back, marked pending removal; a link that didn't
+ * change keeps what ran before as the running artifact (it still serves), the committed one its target, pending.
+ */
+function flipFailedRecord(
+	planned: Planned,
+	committed: SourceRecord | undefined,
+	why: string,
+): Omit<SourceRecord, "revision"> | undefined {
+	const { action, before } = planned;
+	if (action.kind === "remove") {
+		const record = committed ?? before;
+		return record === undefined ? undefined : { ...withoutRevision(record), pending: "remove", pendingWhy: why };
+	}
+	if (committed === undefined) return undefined;
+	return {
+		...withoutRevision(committed),
+		...runningColumns(before === undefined ? undefined : runningOf(before)),
+		runningRequest: before?.runningRequest,
+		copy: before?.copy,
+		...targetColumns(runningOf(committed)),
+		targetCopy: committed.copy,
+		pending: "install",
+		pendingWhy: why,
+	};
 }
 
 /** A record of `source` in `layer` running `staged` (its copy, or its folder), its What's new boundary kept. */
@@ -1403,10 +1463,10 @@ function appAddedAt(app: readonly AppSource[], source: PluginSourceKey, now: Epo
 }
 
 /** Where a staged source's link points: its copy's repository, or its folder. */
-function linkTarget(copies: string, staged: Staged): string {
-	return staged.copy === undefined
-		? (staged.artifact as { readonly path: string }).path
-		: copyPackage(copies, staged.copy);
+function stagedTarget(copies: string, staged: Staged): string {
+	if (staged.copy !== undefined) return copyPackage(copies, staged.copy);
+	// A folder source is staged without a copy: its artifact is its folder.
+	return staged.artifact.kind === "dir" ? staged.artifact.path : "";
 }
 
 /** `record` without its revision (a publication raises it). */
@@ -1456,9 +1516,9 @@ function mergeRecords(
 /** The app's rows after `passing` committed. */
 function mergeApp(before: readonly AppSource[], passing: readonly Planned[]): AppSource[] {
 	const byKey = new Map(before.map((row) => [row.source, row]));
-	for (const planned of passing) {
-		if (planned.appRemoved === true) byKey.delete(planned.source);
-		if (planned.app !== undefined) byKey.set(planned.source, planned.app);
+	for (const { app, source } of passing) {
+		if (app.kind === "delete") byKey.delete(source);
+		if (app.kind === "put") byKey.set(source, app.row);
 	}
 	return [...byKey.values()];
 }

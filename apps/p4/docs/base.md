@@ -341,8 +341,11 @@ under their final names; a change whose plugin wouldn't be chosen is refused and
 more drops), commits the passing ones in one transaction (`publishSources`, fenced by the snapshot's generation in the
 transaction's check, an app's own change too), and flips their links. From its turn's start the publication owns the
 staged copies (it discards each it doesn't commit; a caller that stops waiting undoes nothing). A failed flip keeps the
-commit and marks the record pending (a failure to write that mark is logged, the publication kept), and on Windows
-a replaced or removed link waits for the next start. Only repositories whose link changed are owed; the queue's rollout
+commit and marks the record pending (a failure to write that mark is logged, the publication kept): what ran before
+stays its running artifact, the committed one its target, and a `follow` without a stage flips it again while that
+change still stands (the record's layer and request the effective ones). On Windows a replaced or removed link (a
+removal, a drop, a relink) waits for the next start, recorded as the pending change with the layer it is for. A link
+already pointing where it should is no change. Only repositories whose link changed are owed; the queue's rollout
 delivers them. The rest (the required plugins' part of the candidate check, the selection's part, the start's
 device-policy installs, the update checks' schedule and the surfaces): [ERNDL-1737 Install plugins from npm, git or a
 local folder](https://linear.app/earendil/issue/ERNDL-1737), planned.
