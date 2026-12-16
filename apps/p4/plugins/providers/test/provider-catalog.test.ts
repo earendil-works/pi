@@ -28,7 +28,7 @@ import {
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
-import { getBuiltinModelDataGeneratedAt, PI_AI_VERSION } from "@earendil-works/p4/v1/server";
+import { formatUserAgent, getBuiltinModelDataGeneratedAt, PI_AI_VERSION } from "@earendil-works/p4/v1/server";
 import { refused, within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { ModelProviderTypes } from "../contract.server.ts";
@@ -163,7 +163,10 @@ describe("the catalog", () => {
 		assert.equal(request?.url.pathname, "/api/models/providers/anthropic");
 		assert.equal(request?.url.searchParams.get("types"), "chat,image,classifier");
 		assert.equal(request?.url.searchParams.get("pi-version"), PI_AI_VERSION);
-		assert.match(String(request?.headers["user-agent"]), /^pi\//u);
+		assert.equal(
+			request?.headers["user-agent"],
+			formatUserAgent({ userAgent: "detailed", version: PI_AI_VERSION, client: "pi-roam" }),
+		);
 	});
 
 	it("puts a catalog's model in the place of the shipped model of its id", async () => {
