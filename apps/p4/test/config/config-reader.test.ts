@@ -31,7 +31,8 @@ import { type ConfigIo, NODE_IO } from "../../src/config/walk.ts";
 import { WatchPlan } from "../../src/config/watch-plan.ts";
 import { recording } from "../observer.ts";
 
-const ME = { kind: "posix", owners: [process.getuid!(), 0], groups: [process.getgid!(), 0] } as const;
+// Windows has no uid: the module still loads there.
+const ME = { kind: "posix", owners: [process.getuid?.() ?? -1, 0], groups: [process.getgid?.() ?? -1, 0] } as const;
 
 /** A case's folders: the Pi's config and a device policy folder of its own, trusted when the test's user owns them. */
 async function places(t: TestContext): Promise<{ places: ConfigPlaces; config: string; admin: string }> {

@@ -11,7 +11,8 @@ import { after, before, describe, it } from "node:test";
 import type { Owners } from "../../src/config/places.ts";
 import { type ConfigIo, NODE_IO, readLeaf, unchanged, walk } from "../../src/config/walk.ts";
 
-const RULES: Owners = { kind: "posix", owners: [process.getuid!(), 0], groups: [process.getgid!(), 0] };
+// Windows has no uid: the module still loads there (its cases that need one skip).
+const RULES: Owners = { kind: "posix", owners: [process.getuid?.() ?? -1, 0], groups: [process.getgid?.() ?? -1, 0] };
 
 let root: string;
 
@@ -30,6 +31,37 @@ before(async () => {
 after(() => rm(root, { recursive: true, force: true }));
 
 describe("a config source's chain", () => {
+	// Astra, code review: a backslash split every name, so a legal POSIX file name was never found.
+	it(
+		"takes a backslash as part of a name on POSIX",
+		{ skip: process.platform === "win32" && "a separator there" },
+		async () => {
+			const path = join(root, "a\\b.json");
+			await writeFile(path, "{}");
+			assert.equal((await walk(path, "file", RULES, NODE_IO)).kind, "found");
+		},
+	);
+
+	// Opus, code review: every folder on the way was listed for its spelling, a store's too.
+	it(
+		"lists only the leaf's folder for its spelling, on a case-insensitive volume",
+		{ skip: !["darwin", "win32"].includes(process.platform) && "names are spelled as given here" },
+		async () => {
+			await mkdir(join(root, "deep", "er"), { recursive: true });
+			await writeFile(join(root, "deep", "er", "pi.json"), "{}");
+			const listed: string[] = [];
+			const io: ConfigIo = {
+				...NODE_IO,
+				readdir: async (path) => {
+					listed.push(path);
+					return NODE_IO.readdir(path);
+				},
+			};
+			assert.equal((await walk(join(root, "deep", "er", "pi.json"), "file", RULES, io)).kind, "found");
+			assert.deepEqual(listed, [join(root, "deep", "er")]);
+		},
+	);
+
 	it("is walked through every link to its leaf, each link kept with its target", async () => {
 		const walked = await walk(join(root, "etc", "pi", "pi.json"), "file", RULES, NODE_IO);
 		assert.equal(walked.kind, "found");

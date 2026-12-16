@@ -125,14 +125,16 @@ export async function walk(path: string, expected: Expected, rules: Owners, io: 
 			}
 			continue;
 		}
-		const spelled = await spelling(current, name, io);
-		const at = join(current, spelled);
+		const given = join(current, name);
 		let stats: BigIntStats;
 		try {
-			stats = await io.lstat(at);
+			stats = await io.lstat(given);
 		} catch (error) {
-			return failed(elements, at, error, fromLink);
+			return failed(elements, given, error, fromLink);
 		}
+		// What the watch plan wants (a link, the leaf) by the name its folder lists; never a store folder listed for it.
+		const wanted = stats.isSymbolicLink() || queue.length === 0;
+		const at = wanted && !storeFolder(currentStats) ? join(current, await spelling(current, name, io)) : given;
 		const folder = elementOf(current, "traversed", currentStats);
 		const folderDistrust = distrust("traversed", folder, rules, ownershipOf(stats));
 		if (folderDistrust !== undefined) return untrusted(elements, current, folderDistrust);
@@ -261,11 +263,14 @@ function untrusted(elements: readonly Element[], at: string, text: string): Walk
 	return { kind: "unreadable", elements, at, text, ownership: true };
 }
 
+/** The separators of a path on this machine: `/`, and on Windows `\\` too (a POSIX name may hold a backslash). */
+const SEPARATORS = process.platform === "win32" ? /[\\/]/ : /\//;
+
 /** The components of `path` after its root, each marked as coming from a link's target or not. */
 function componentsOf(path: string, fromLink: boolean): Component[] {
 	return path
 		.slice(rootOf(path).length)
-		.split(/[\\/]/)
+		.split(SEPARATORS)
 		.filter((name) => name !== "")
 		.map((name) => ({ name, fromLink }));
 }
@@ -279,8 +284,16 @@ function rootOf(path: string): string {
 const CASE_FOLDING = process.platform === "darwin" || process.platform === "win32";
 
 /**
- * `name` as folder `folder` lists it: on a case-insensitive volume `PI.json` for `pi.json`, so a watcher that compares
- * listed names exactly wants the right one. Elsewhere the name as given is the listed one.
+ * Whether a folder of stats `stats` is a store's (sticky and root's, `/nix/store`): listing it costs tens of thousands
+ * of entries, and nothing in it is replaced but by a link elsewhere moving.
+ */
+function storeFolder(stats: BigIntStats): boolean {
+	return stats.uid === 0n && (Number(stats.mode) & 0o1000) !== 0;
+}
+
+/**
+ * `name`, found in folder `folder`, as the folder lists it: on a case-insensitive volume `PI.json` for `pi.json`, so a
+ * watcher that compares listed names exactly wants the right one. Elsewhere the name as given is the listed one.
  */
 async function spelling(folder: string, name: string, io: ConfigIo): Promise<string> {
 	if (!CASE_FOLDING || folder === "") return name;
