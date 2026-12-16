@@ -108,9 +108,7 @@ describe("making a model provider", () => {
 		const provider = await s.host.get(ModelProviderStore, {}, context);
 		const visible = (await provider.rows.one.page({ provider: thing }, 1, context)).items[0]!;
 		assert.deepEqual(Object.keys(visible).sort(), [
-			"keyCommand",
 			"keyFrom",
-			"keyVariables",
 			"method",
 			"models",
 			"promptCache",

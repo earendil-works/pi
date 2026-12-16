@@ -23,7 +23,6 @@ import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
 import { servePromptCacheTiers } from "./prompt-cache-tiers.ts";
 import { serveProviderCatalog } from "./provider-catalog.ts";
-import { serveProviderVariables } from "./provider-variables.ts";
 import { firstByKey } from "./registries.ts";
 import { contributeCarryOver } from "./restore-carry-over.ts";
 import { serveSessionModels } from "./session-models.ts";
@@ -33,7 +32,6 @@ export default defineFacet((host, self) => {
 	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveModelProviderStore(host);
-	serveProviderVariables(host);
 	serveProviderCatalog(host);
 	serveModelProviderAccount(host);
 	serveModelProviderModels(host);

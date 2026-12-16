@@ -2,16 +2,12 @@
 // setter answers the configuration committed under a new revision, checked whole; a change of the route clears a
 // stored credential (its secret gone, a sign-in needed) and another change keeps it; a sign-in again needs the default
 // route, a sign-in at a revision is for the route then (`signedFor`); edits bound to a revision refuse a stale one; a
-// provider whose key or a header is an owner's value takes owners' changes only; an owner's header value keeps the
-// selected key. A request: an owner's "$NAME" key read now from the login shell, a "!command" run once per request,
-// a missing, empty or stopped variable refused and kept as the provider's problem (never cooling the login) until a
-// request with the same inputs works or the inputs change; a variable not read yet waited for, a withdrawn one ending
-// the wait; the configured headers (the provider's, a model's over them) and `Authorization` when `authHeader`; a
-// stale revision refused; a key switched during the resolution resolved once more; an OAuth-only provider's key value
-// as plain key auth; a provider needing more than a key refused. A key value's row survives a restart with no secret.
+// "$NAME" or "!command" value is refused where it is set (a header, a model's header). A request: the configured
+// headers (the provider's, a model's over them) and `Authorization` when `authHeader`; a stale revision refused. (A key
+// or header value stored before such values were unsupported: `model-provider-store.test.ts`, "an old store".)
 
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -21,16 +17,12 @@ import {
 	defineFacet,
 	type Provider,
 	type Reference,
-	until,
-	withCancel,
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
-import { eventually } from "../../../test/until.ts";
 import type { ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
-import { ModelProviderStore, ProviderVariables } from "../own.server.ts";
-import { VARIABLES_FOLLOWER } from "../provider-variables.ts";
+import { ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
 import {
 	holdProviderSignIn,
@@ -39,7 +31,6 @@ import {
 	storedProvider,
 	testProviderKind,
 } from "./server-world.ts";
-import { type ShellStandIn, shellStandIn } from "./shell-stand-in.ts";
 
 /** A provider signing in with an API key, resolved as the key alone. */
 function keyProvider(id: string): Provider {
@@ -57,60 +48,21 @@ function keyProvider(id: string): Provider {
 	};
 }
 
-/** A provider signing in with OAuth only. */
-function oauthOnlyProvider(): Provider {
-	const faux = fauxProvider({ provider: "test-oauth-only", models: [{ id: "small" }] });
-	return {
-		...faux.provider,
-		auth: {
-			oauth: {
-				name: "Test OAuth",
-				login: async () => ({ type: "oauth", access: "a", refresh: "r", expires: Date.now() + 3_600_000 }),
-				refresh: async (credential) => credential,
-				toAuth: async (credential) => ({ apiKey: credential.access }),
-			},
-		},
-	};
-}
-
-/** A provider whose key needs an account id beside it (as Cloudflare's), which only its sign-in stores. */
-function accountProvider(): Provider {
-	const faux = fauxProvider({ provider: "test-account", models: [{ id: "small" }] });
-	return {
-		...faux.provider,
-		auth: {
-			apiKey: {
-				name: "Test API key",
-				login: async () => ({ type: "api_key", key: "typed", env: { ACCOUNT: "acct" } }),
-				resolve: async ({ credential }) =>
-					credential?.type === "api_key" && credential.env?.ACCOUNT !== undefined
-						? { auth: { apiKey: credential.key }, env: { ACCOUNT: credential.env.ACCOUNT } }
-						: undefined,
-			},
-		},
-	};
-}
-
 const KINDS = {
 	key: { Kind: testProviderKind("test-key"), provider: keyProvider("test-key") },
-	oauth: { Kind: testProviderKind("test-oauth-only"), provider: oauthOnlyProvider() },
-	account: { Kind: testProviderKind("test-account"), provider: accountProvider() },
 } as const;
 
 type KindKey = keyof typeof KINDS;
 
 let s: ProvidersServer;
 let store: Reference<typeof ModelProviderStore>;
-let shell: ShellStandIn;
 let folder: string;
 
 beforeEach(async () => {
-	shell = shellStandIn();
 	folder = await mkdtemp(join(tmpdir(), "p4-store-configuration-"));
 	s = await providersServer(
 		Object.values(KINDS).map(({ Kind, provider }) => ({ flow: flowOf(Kind), provider })),
 		[
-			shell.plugin,
 			...Object.entries(KINDS).map(([key, { Kind, provider }]) => ({
 				name: `${key}-kind`,
 				facet: defineFacet((host) =>
@@ -161,27 +113,6 @@ const keyOf = async (provider: ProviderId) => (await store.authorize({ provider 
 /** Whether `error` is the providers plugin's refusal `code`. */
 const coded = (code: string) => (error: { readonly code?: unknown }) => error.code === `pi.providers.${code}`;
 
-/** Sets owner's key value `keyValue` on `provider` at its revision now. */
-const setKeyValue = async (provider: ProviderId, keyValue: string) =>
-	store.setKeyValue({ provider, keyValue, revision: await revisionOf(provider) }, context);
-
-/** Sets owner's header value `value` (`null`: removes it) of header `name` on `provider` at its revision now. */
-const setHeaderValue = async (provider: ProviderId, name: string, value: string | null) =>
-	store.setHeaderValue({ provider, name, value, revision: await revisionOf(provider) }, context);
-
-/** Waits until the providers plugin follows `name`. */
-const followed = (name: string) =>
-	eventually(
-		async () => shell.followed.get(VARIABLES_FOLLOWER) ?? [],
-		(names) => names.includes(name),
-	);
-
-/** The problem kept for `provider` now. */
-const problemOf = async (provider: ProviderId) => {
-	const now = await until(store.problems, () => true, context);
-	return Object.hasOwn(now, provider) ? now[provider] : undefined;
-};
-
 describe("a configuration write", () => {
 	it("answers the configuration committed under a new revision; a route change clears the stored credential", async () => {
 		const provider = await login();
@@ -212,7 +143,7 @@ describe("a configuration write", () => {
 		await assert.rejects(keyOf(provider), coded("sign-in-again"));
 	});
 
-	it("is checked whole: a key, headers or a mismatched model id refused, a header value that reads a variable too", async () => {
+	it("is checked whole: a key, headers or a mismatched model id refused, a variable or a command in a header too", async () => {
 		const provider = await login();
 		const revision = await revisionOf(provider);
 		await assert.rejects(
@@ -223,10 +154,24 @@ describe("a configuration write", () => {
 			store.setModel({ provider, owner: true, model: own.model("mine"), definition: { id: "other" } }, context),
 			(error: { readonly code?: unknown }) => error.code === "invalid",
 		);
+		for (const value of ["$TOKEN", "Bearer $TOKEN", "!pass show token"]) {
+			await assert.rejects(
+				store.setHeader({ provider, owner: true, name: "X-Token", value }, context),
+				coded("value-unsupported"),
+				value,
+			);
+		}
 		await assert.rejects(
-			store.setHeader({ provider, owner: true, name: "X-Token", value: "$TOKEN" }, context),
-			coded("owners-only"),
+			store.setOverride(
+				{ provider, owner: true, model: own.model("small"), patch: { headers: { "X-Token": "$TOKEN" } } },
+				context,
+			),
+			(error: { readonly code?: unknown }) => error.code === "invalid",
+			"a model's header too",
 		);
+		const escaped = await store.setHeader({ provider, owner: true, name: "X-Cost", value: "cost $5" }, context);
+		assert.deepEqual(escaped.headers, [{ name: "X-Cost", kind: "plain", value: "cost $5" }], "a lone $ is literal");
+		await store.setHeader({ provider, owner: true, name: "X-Cost", value: null }, context);
 		const plain = await store.setHeader({ provider, owner: false, name: "X-Plain", value: "p" }, context);
 		assert.deepEqual(plain.headers, [{ name: "X-Plain", kind: "plain", value: "p" }]);
 		const replaced = await store.setHeader({ provider, owner: false, name: "x-plain", value: "q" }, context);
@@ -241,24 +186,6 @@ describe("a configuration write", () => {
 			store.replaceConfig({ provider, owner: false, config: {}, revision }, context),
 			coded("changed-meanwhile"),
 		);
-		await store.setKeyValue({ provider, keyValue: "$A_KEY", revision: await revisionOf(provider) }, context);
-		await assert.rejects(
-			store.setKeyValue({ provider, keyValue: "$B_KEY", revision }, context),
-			coded("changed-meanwhile"),
-		);
-		await assert.rejects(setKeyValue(provider, "sk-literal"), coded("key-value-literal"));
-	});
-
-	it("of a provider whose key or a header is an owner's value takes owners' changes only", async () => {
-		const provider = await login();
-		const patch = { contextWindow: 5 };
-		await store.setOverride({ provider, owner: false, model: own.model("small"), patch }, context);
-		await setHeaderValue(provider, "X-Token", "$TOKEN");
-		await assert.rejects(
-			store.setOverride({ provider, owner: false, model: own.model("small"), patch }, context),
-			coded("owners-only"),
-		);
-		await store.setOverride({ provider, owner: true, model: own.model("small"), patch }, context);
 	});
 });
 
@@ -286,122 +213,9 @@ describe("a sign-in", () => {
 		assert.equal(row?.keyFrom, "secret");
 		assert.equal(await keyOf(provider), "sk-b");
 	});
-
-	it("keeps its key, token and route when an owner's header value is set, replaced or removed", async () => {
-		const provider = await login();
-		await store.setConnection({ provider, owner: false, patch: { baseUrl: "https://proxy.example/v1" } }, context);
-		await store.signInAt(
-			{ signIn: await signInOf(provider, { type: "api_key", key: "sk-b" }), revision: await revisionOf(provider) },
-			context,
-		);
-		const token = storedProvider(s.w, provider)?.token;
-		shell.held.set("TOKEN", "t1");
-		for (const value of ["$TOKEN", "$TOKEN-2", null]) {
-			await setHeaderValue(provider, "X-Token", value);
-			assert.equal(storedProvider(s.w, provider)?.token, token);
-			assert.deepEqual((await rowOf(provider))?.signedFor, { baseUrl: "https://proxy.example/v1", models: [] });
-		}
-		assert.equal(await keyOf(provider), "sk-b");
-	});
 });
 
 describe("a request", () => {
-	it("reads an owner's $NAME key from the login shell now, through the provider's own resolve", async () => {
-		const provider = await login();
-		shell.held.set("OWNER_KEY", "sk-owner");
-		await setKeyValue(provider, "$OWNER_KEY");
-		const row = await rowOf(provider);
-		assert.deepEqual([row?.keyFrom, row?.keyVariables, row?.keyCommand], ["config-value", ["OWNER_KEY"], false]);
-		assert.equal(storedProvider(s.w, provider)?.token, "", "the stored credential is gone");
-		await followed("OWNER_KEY");
-		assert.equal(await keyOf(provider), "sk-owner");
-		await shell.set("OWNER_KEY", "sk-owner-2");
-		assert.equal(await keyOf(provider), "sk-owner-2");
-	});
-
-	it("runs an owner's !command once per request", async () => {
-		const provider = await login();
-		const counter = join(folder, "runs");
-		await setKeyValue(provider, `!echo x >> '${counter}'; echo sk-command`);
-		assert.equal((await rowOf(provider))?.keyCommand, true);
-		assert.equal(await keyOf(provider), "sk-command");
-		assert.equal(await keyOf(provider), "sk-command");
-		assert.equal((await readFile(counter, "utf8")).split("\n").filter(Boolean).length, 2);
-	});
-
-	it("refuses a missing or empty variable, kept as its problem without cooling, until a request works", async () => {
-		const provider = await login();
-		await setKeyValue(provider, "$NOPE");
-		await followed("NOPE");
-		await assert.rejects(keyOf(provider), coded("key-missing"));
-		assert.deepEqual(await problemOf(provider), {
-			problem: { in: "key", kind: "missing", variables: ["NOPE"] },
-			revision: await revisionOf(provider),
-		});
-		assert.equal(storedProvider(s.w, provider)?.failedAt, 0, "a problem never cools the login");
-		await shell.set("NOPE", "");
-		await assert.rejects(keyOf(provider), coded("key-missing"));
-		await shell.set("NOPE", "sk-now");
-		assert.equal(await keyOf(provider), "sk-now");
-		assert.equal(await problemOf(provider), undefined);
-	});
-
-	it("refuses a header's missing variable; a change of the header drops its problem", async () => {
-		const provider = await login();
-		await setHeaderValue(provider, "X-Token", "$HDR");
-		await followed("HDR");
-		await assert.rejects(keyOf(provider), coded("key-missing"));
-		assert.deepEqual((await problemOf(provider))?.problem, {
-			in: "header",
-			header: "X-Token",
-			kind: "missing",
-			variables: ["HDR"],
-		});
-		await setHeaderValue(provider, "X-Token", "$HDR2");
-		assert.equal(await problemOf(provider), undefined);
-		await followed("HDR2");
-		await shell.set("HDR2", "h");
-		assert.deepEqual((await store.authorize({ provider }, context)).auth.headers, { "X-Token": "h" });
-	});
-
-	it("refuses while the login shell's variables can't be read", async () => {
-		const provider = await login();
-		shell.held.set("OWNER_KEY", "sk-owner");
-		await setKeyValue(provider, "$OWNER_KEY");
-		await followed("OWNER_KEY");
-		await shell.stop();
-		await assert.rejects(keyOf(provider), coded("key-stopped"));
-		assert.equal((await problemOf(provider))?.problem.kind, "stopped");
-	});
-
-	it("waits for a variable not read yet; a withdrawn one ends the wait as missing", async () => {
-		const provider = await login();
-		shell.held.set("LATE", "sk-late");
-		shell.pause();
-		await setKeyValue(provider, "$LATE");
-		let settled = false;
-		const key = keyOf(provider).finally(() => {
-			settled = true;
-		});
-		await followed("LATE");
-		assert.equal(settled, false, "it waits while the variable is not read");
-		await shell.resume();
-		assert.equal(await key, "sk-late");
-		const variables = await s.host.get(ProviderVariables, {}, context);
-		const other = await login();
-		shell.pause();
-		await setKeyValue(other, "$GONE");
-		await followed("GONE");
-		const read = variables.read({ names: ["GONE"] }, context);
-		await store.remove({ provider: other }, context);
-		assert.deepEqual(await read, { values: {}, missing: ["GONE"], stopped: [] });
-		const { context: cancelled, cancel } = withCancel(context);
-		const never = variables.read({ names: ["NEVER_NAMED"] }, cancelled);
-		cancel(new Error("budget"));
-		await assert.rejects(never);
-		await shell.resume();
-	});
-
 	it("carries the provider's headers, a model's over them, and Authorization when authHeader is set", async () => {
 		const provider = await login();
 		await store.setHeader({ provider, owner: false, name: "X-Plain", value: "p" }, context);
@@ -427,54 +241,5 @@ describe("a request", () => {
 			store.request({ provider, model: own.model("small"), revision: config.revision }, context),
 			coded("stale"),
 		);
-	});
-
-	it("resolves once more when its key switched during the resolution", async () => {
-		const provider = await login();
-		const started = join(folder, "started");
-		await setKeyValue(provider, `!touch '${started}'; sleep 0.5; echo sk-slow`);
-		const revision = await revisionOf(provider);
-		const key = store.request({ provider, model: own.model("small"), revision }, context);
-		await eventually(
-			() =>
-				readFile(started).then(
-					() => true,
-					() => false,
-				),
-			(found) => found,
-		);
-		await store.signInAt(
-			{ signIn: await signInOf(provider, { type: "api_key", key: "sk-signed" }), revision },
-			context,
-		);
-		assert.equal((await key).auth.apiKey, "sk-signed");
-	});
-
-	it("gives an OAuth-only provider's key value as plain key auth, and refuses a provider needing more than a key", async () => {
-		const oauth = await login({ type: "oauth", access: "a", refresh: "r", expires: Date.now() + 3_600_000 }, "oauth");
-		await setKeyValue(oauth, "!echo sk-oauth-key");
-		assert.deepEqual(await store.authorize({ provider: oauth }, context), {
-			auth: { apiKey: "sk-oauth-key" },
-			source: "configured key",
-		});
-		const account = await login({ type: "api_key", key: "typed", env: { ACCOUNT: "acct" } }, "account");
-		assert.equal(await keyOf(account), "typed");
-		await setKeyValue(account, "!echo sk-account");
-		await assert.rejects(keyOf(account), coded("key-not-enough"));
-	});
-});
-
-describe("a key value's row", () => {
-	it("survives a restart without a secret of its own", async () => {
-		const provider = await login();
-		await setKeyValue(provider, "!echo sk-command");
-		s = await s.restart();
-		store = await s.host.get(ModelProviderStore, {}, context);
-		assert.equal((await rowOf(provider))?.keyFrom, "config-value");
-		assert.equal(
-			s.w.rows("secrets").some((one) => one.thing === provider),
-			false,
-		);
-		assert.equal(await keyOf(provider), "sk-command");
 	});
 });

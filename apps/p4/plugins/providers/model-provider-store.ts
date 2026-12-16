@@ -16,10 +16,10 @@
 // An app-made model provider's configuration is a row of its own table (`Configs`): each setter changes it in one
 // transaction, checked whole (`checkConfig`) before it commits, under a new revision (what an edit, a sign-in at it and
 // an owner's value bind to). A stored credential is for the route it was signed in at (`signedFor`): a change of the
-// route clears it, and a request refuses one whose route differs. A key comes from Secrets (`keyFrom` `secret`), from
-// an owner's key value ("$NAME" or "!command": its text in `keyValue`, resolved per request, `provider-request.ts`), or
-// from nowhere (`none`). What went wrong resolving a request's key or header is kept in memory (`problems`), dropped by
-// any change of its key or configuration.
+// route clears it, and a request refuses one whose route differs. A key comes from Secrets (`keyFrom` `secret`) or from
+// nowhere (`none`); an owner's "$NAME" or "!command" key value (`config-value`, its text in `keyValue`) or header value
+// stored before such values were unsupported is refused at each request, never sent as it is, and kept in memory as
+// the provider's problem (`problems`), dropped by any change of its key or configuration.
 
 import {
 	arr,
@@ -43,7 +43,6 @@ import {
 	PluginError,
 	type Provider,
 	query,
-	type Reference,
 	str,
 	type Tx,
 	union,
@@ -56,7 +55,7 @@ import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, valueUnavailable, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { AccountCatalog } from "./catalog-models.ts";
 import { type CheckKind, checkConfig } from "./check-config.ts";
-import { isReference, parseConfigValue, variablesOf } from "./config-value.ts";
+import { isReference } from "./config-value.ts";
 import { type CredentialRow, ModelProviderTypes } from "./contract.server.ts";
 import {
 	type ConfigRevision,
@@ -76,7 +75,6 @@ import {
 	type LoginPlace,
 	ModelProviderStore,
 	type ProviderSignIn,
-	ProviderVariables,
 	Route,
 	type StoredConfig,
 	StoredHeader,
@@ -98,14 +96,7 @@ import {
 	withModel,
 	withOverride,
 } from "./provider-config.ts";
-import {
-	keyAuth,
-	problemRefusal,
-	refusal,
-	resolveHeaders,
-	resolveValue,
-	withConfiguredAuth,
-} from "./provider-request.ts";
+import { configuredHeaders, problemRefusal, refusal, withConfiguredAuth } from "./provider-request.ts";
 import {
 	authorizeStored,
 	decodeCredential,
@@ -191,16 +182,17 @@ export const RowsV6 = evolveTable(RowsV5, (t) =>
 
 /**
  * Version 7: no login follows a variable: `variable` goes with its index `by_variable`, and a login that followed one
- * keeps the key it last took, used as stored from now on.
+ * keeps the key it last took, used as stored from now on; and no owner's key value is followed: `by_key_from` goes (a
+ * key value stored before is refused at each request).
  */
-export const Rows = evolveTable(RowsV6, (t) => t.drop("variable"));
+export const Rows = evolveTable(RowsV6, (t) => t.drop("variable").dropIndex("by_key_from"));
 
 /**
  * An app-made provider's configuration (a kept one's is its file entry): JSON records, checked at each write by
- * `checkConfig`; `revision` a uuidv7 per write (the JSON editor, Sign in and owners' values bind to it); `hasValues`
- * whether a header is an owner's value, indexed so the variables to follow are a keyed read.
+ * `checkConfig`; `revision` a uuidv7 per write (the JSON editor and Sign in bind to it); `hasValues` whether a header
+ * is an owner's value, indexed so the variables to follow were a keyed read. Version 2 drops it.
  */
-const Configs = providersPlugin.table("configs", {
+export const ConfigsV1 = providersPlugin.table("configs", {
 	version: 1,
 	columns: {
 		provider: ProviderId,
@@ -216,7 +208,10 @@ const Configs = providersPlugin.table("configs", {
 	indexes: { by_values: ["hasValues", "provider"] },
 });
 
-/** How long one request may wait for its key and headers in all: its turn, the variables, each command. */
+/** Version 2: no header value is followed: `hasValues` goes with its index `by_values`. */
+const Configs = evolveTable(ConfigsV1, (t) => t.drop("hasValues"));
+
+/** How long one request may wait for its key in all: its turn and a stored credential's refresh. */
 const REQUEST_BUDGET_MS = 15_000;
 
 /** Each login's own model catalog (see the file's head): its model provider, the secret it was fetched with, the catalog. */
@@ -424,9 +419,8 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			};
 			/**
 			 * Changes model provider `provider`'s configuration by `step` in one transaction (T2, T4a, T4b), checked whole
-			 * before it commits, under a new revision; answers it as committed. A key value given (`step.keyValue`) becomes
-			 * the key; a changed route clears a stored credential (`clearedKey`); either way the old secret goes after the
-			 * commit.
+			 * before it commits, under a new revision; answers it as committed. A changed route clears a stored credential
+			 * (`clearedKey`), its secret going after the commit.
 			 */
 			const configure = async (provider: ProviderId, step: ConfigStep, context: Context): Promise<StoredConfig> => {
 				const kind = await checkKindOf(provider, context);
@@ -446,11 +440,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						});
 					}
 					const written: StoredConfig = { ...next, revision: uuidv7() as ConfigRevision };
-					tx.put(configs, { ...written, hasValues: written.headers.some(({ kind }) => kind === "config-value") });
-					if (step.keyValue !== undefined) {
-						tx.put(rows, { ...clearedKey(row), keyFrom: "config-value", keyValue: step.keyValue });
-						return { written, removed: row.token };
-					}
+					tx.put(configs, written);
 					if (sameRoute(configRoute(config), configRoute(next)) || row.keyFrom !== "secret") {
 						return { written, removed: "" };
 					}
@@ -466,7 +456,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			};
 			/**
 			 * One request's auth for model provider `provider` (`model`: its headers too; `revision`: bound to that
-			 * configuration revision), within one budget for everything it waits on: its turn, variables, commands.
+			 * configuration revision), within one budget for everything it waits on: its turn and a refresh.
 			 */
 			const request = async (
 				provider: ProviderId,
@@ -500,7 +490,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			): Promise<RequestAuth> => {
 				for (let tries = 0; ; tries++) {
 					const before = await bound(provider, revision, budget);
-					const outcome = await resolveFrom(before.row, before.config, model, budget, ctx);
+					const outcome = await resolveFrom(before.row, before.config, model, ctx);
 					const after = await bound(provider, revision, budget);
 					if (sameKeySource(before.row, after.row) && before.config.revision === after.config.revision) {
 						if (outcome.kind === "problem") {
@@ -533,18 +523,9 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				row: ProviderRow,
 				config: StoredConfig,
 				model: ModelId | undefined,
-				budget: Context,
 				ctx: Ctx<P4Principal>,
 			): Promise<{ kind: "auth"; auth: RequestAuth } | { kind: "problem"; problem: KeyProblem }> => {
 				const { provider } = row;
-				// Set: `request` gave the budget one.
-				const signal = budget.abortSignal!;
-				let variables: Reference<typeof ProviderVariables> | undefined;
-				// A back-reference (the variables follow this store): taken when a value reads one.
-				const variablesNow = async () => {
-					variables ??= await ctx.get(ProviderVariables, {});
-					return variables;
-				};
 				let auth: RequestAuth;
 				switch (row.keyFrom) {
 					case "none":
@@ -560,17 +541,10 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							ctx,
 						);
 						break;
-					case "config-value": {
-						const key = await resolveValue(row.keyValue, await variablesNow(), signal, budget);
-						if (key.kind === "problem") return { kind: "problem", problem: { in: "key", ...key.problem } };
-						auth = await keyAuth(provider, await providerOf(row.providerType), key.value, signal);
-						break;
-					}
+					case "config-value":
+						return { kind: "problem", problem: { in: "key", kind: "unsupported" } };
 				}
-				const headers =
-					config.headers.length === 0
-						? ({ kind: "headers", headers: {} } as const)
-						: await resolveHeaders(config.headers, await variablesNow(), signal, budget);
+				const headers = configuredHeaders(config.headers);
 				if (headers.kind === "problem") return headers;
 				const configured = { ...headers.headers, ...(model === undefined ? {} : modelHeaders(config, model)) };
 				const authHeader = config.connection.authHeader === true;
@@ -610,25 +584,18 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							longCache,
 							warmCache,
 							keyFrom,
-							keyValue,
 							signedFor,
-						}) => {
-							const key = keyFrom === "config-value" ? parseConfigValue(keyValue) : undefined;
-							return {
-								provider,
-								providerType,
-								method,
-								status: failedAt > 0 || keyFrom === "none" ? ("signInAgain" as const) : ("signedIn" as const),
-								models,
-								promptCache: promptCacheOf(longCache, warmCache),
-								keyFrom,
-								keyVariables: key === undefined ? [] : variablesOf(key),
-								keyCommand: key?.kind === "command",
-								...(signedFor === undefined ? {} : { signedFor }),
-							};
-						},
-						// The Secrets token is never read for the many holders of a model provider; a key value's text is
-						// read only to tell its variables and whether it runs a command.
+						}) => ({
+							provider,
+							providerType,
+							method,
+							status: failedAt > 0 || keyFrom === "none" ? ("signInAgain" as const) : ("signedIn" as const),
+							models,
+							promptCache: promptCacheOf(longCache, warmCache),
+							keyFrom,
+							...(signedFor === undefined ? {} : { signedFor }),
+						}),
+						// The Secrets token and a key value's text are never read for the many holders of a model provider.
 						reads: [
 							"provider",
 							"providerType",
@@ -638,7 +605,6 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							"longCache",
 							"warmCache",
 							"keyFrom",
-							"keyValue",
 							"signedFor",
 						],
 					},
@@ -646,11 +612,6 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						// The key.
 						one: ({ provider }: { provider: ProviderId }) =>
 							query(Rows).where((row) => eq(row.provider, provider)),
-						// Index `by_key_from`: the key source fixed.
-						keyValues: (_args: Record<string, never>) =>
-							query(Rows)
-								.where((row) => eq(row.keyFrom, "config-value"))
-								.orderBy((row) => row.provider),
 					},
 				),
 				configs: self.queries(
@@ -669,11 +630,6 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						// The key.
 						one: ({ provider }: { provider: ProviderId }) =>
 							query(Configs).where((row) => eq(row.provider, provider)),
-						// Index `by_values`: the flag fixed.
-						withValues: (_args: Record<string, never>) =>
-							query(Configs)
-								.where((row) => eq(row.hasValues, true))
-								.orderBy((row) => row.provider),
 					},
 				),
 				setConnection: ({ provider, owner, patch }, ctx) =>
@@ -686,9 +642,9 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						ctx,
 					),
 				setHeader: ({ provider, owner, name, value }, ctx) => {
-					// A plain header is a literal: a variable or a command is an owner's, set under Key.
+					// Pi reads no variable and runs no command: a value in pi's grammar of one would go out as it is.
 					if (value !== null && isReference(value)) {
-						throw refusal("owners-only", provider, messages.message("headerReference"));
+						throw refusal("value-unsupported", provider, messages.message("valueUnsupported"));
 					}
 					const header = value === null ? null : ({ name, kind: "plain", value } as const);
 					return configure(
@@ -720,33 +676,6 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					),
 				replaceConfig: ({ provider, owner, config: entry, revision }, ctx) =>
 					configure(provider, { owner, expected: revision, change: (config) => piecesOf(config, entry) }, ctx),
-				setKeyValue: ({ provider, keyValue, revision }, ctx) => {
-					// A literal key is typed with Sign in (into Secrets): a key value reads a variable or runs a command.
-					if (!isReference(keyValue)) {
-						throw refusal("key-value-literal", provider, messages.message("keyValueLiteral"));
-					}
-					return configure(
-						provider,
-						{ owner: true, expected: revision, keyValue, change: (config) => config },
-						ctx,
-					);
-				},
-				setHeaderValue: ({ provider, name, value, revision }, ctx) => {
-					// A literal header is a plain one (`setHeader`): a header value reads a variable or runs a command.
-					if (value !== null && !isReference(value)) {
-						throw refusal("key-value-literal", provider, messages.message("keyValueLiteral"));
-					}
-					const header = value === null ? null : ({ name, kind: "config-value", value } as const);
-					return configure(
-						provider,
-						{
-							owner: true,
-							expected: revision,
-							change: (config) => ({ ...config, headers: withHeader(config.headers, name, header) }),
-						},
-						ctx,
-					);
-				},
 				create: (signIn, ctx) => selectSignIn({ kind: "create" }, signIn, ctx),
 				replace: (signIn, ctx) => selectSignIn({ kind: "replace" }, signIn, ctx),
 				signInAt: ({ signIn, revision }, ctx) => selectSignIn({ kind: "at", revision }, signIn, ctx),
@@ -852,23 +781,17 @@ type Selection =
 
 /**
  * A configuration change: who makes it (`owner`), the revision it is bound to (`expected`, none: the current one), the
- * new configuration made from the current one (`change`), and an owner's key value it sets (`keyValue`).
+ * new configuration made from the current one (`change`).
  */
 type ConfigStep = {
 	readonly owner: boolean;
 	readonly expected?: ConfigRevision;
-	readonly keyValue?: string;
 	readonly change: (config: StoredConfig) => StoredConfig;
 };
 
 /** A stored configuration row as the configuration it is (`emptyConfig` when none). */
-function configIn(
-	row: (StoredConfig & { readonly hasValues: boolean }) | undefined,
-	provider: ProviderId,
-): StoredConfig {
-	if (row === undefined) return emptyConfig(provider);
-	const { hasValues: _hasValues, ...config } = row;
-	return config;
+function configIn(row: StoredConfig | undefined, provider: ProviderId): StoredConfig {
+	return row ?? emptyConfig(provider);
 }
 
 /** Whether two rows take their key from the same place: the same source, key value and stored secret. */

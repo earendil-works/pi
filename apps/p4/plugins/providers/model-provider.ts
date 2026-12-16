@@ -73,7 +73,6 @@ export function serveBuiltInKind(
 	});
 }
 
-
 /** Only a person supplies or replaces a model provider's credential. */
 function personOf(by: By, flow: FlowName): PersonId {
 	if (by.kind !== "person" || by.person === undefined) {

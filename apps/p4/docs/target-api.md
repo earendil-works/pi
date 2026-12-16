@@ -2256,21 +2256,15 @@ not its caller's; a failed one keeps the list and is tried again after a quarter
 same secret (one under a secret no longer selected is no failure); models p4 can't use are left out
 (`usableModels`), a non-empty list with none usable is a failed fetch. Server code hands a finished sign-in of its own
 (`CredentialSignIns.hold({ flow, credential })`: a restore's carried logins, Radius's account). A sign-in is selected only over
-the key source it read before it was saved (a sign-in or an owner's key value that landed meanwhile refuses it,
+the key source it read before it was saved (a sign-in that landed meanwhile refuses it,
 `pi.providers.changed-meanwhile`), and only for the route the provider's configuration gives then (its address and
-API, `signedFor`): a change of the route clears the stored credential, so it never goes to another destination. Besides
-Secrets, a provider's key can be an owner's key value, `"$NAME"` or `"!command"` as pi's `models.json` writes it, kept
-as its text and resolved per request on the server (a command run once per request with the server's environment in
-the server user's home folder, 10 s at most; a variable read from the login shell), every wait of one request within
-15 s; what failed is the provider's problem until its inputs change or a request works, never a cooldown of its login
-(ERNDL-1422; the configuration's setters on the kinds and the request bound to a model's definition are planned). The
-providers plugin follows the variables of owners' key values and header values itself, from each value's commit on, through the shell environment plugin (`ShellEnv`, `ShellVariableFollowers`,
-`/v1/server/shell-env`), which reads the login shell (`$SHELL -l -i -c`, Windows' registry) and reads again when a
-startup file it traced changes (it tells its followers when a read fails and when values can be trusted again, never
-handing a follower added meanwhile an older value; it runs programs through its one runner, `runProgram(file, args, {
-env, cwd, timeoutMs, maxBytes, signal?, texts })`, exported for other server code that reads what a program prints: the
-program's input closed, both outputs bounded, its own process group killed at the deadline or the signal, rejecting
-with the caller's texts only); values stay in the server's memory, never logged. On a session's
+API, `signedFor`): a change of the route clears the stored credential, so it never goes to another destination. A
+provider's key comes from Secrets; Pi reads no variable and runs no command for a key or a header (ERNDL-1422; the
+configuration's setters on the kinds and the request bound to a model's definition are planned): a value in pi's
+`models.json` grammar of one (`"$NAME"`, `"${NAME}"`, `"!command"`; `isReference`) is refused where it is set
+(`pi.providers.value-unsupported`: a header, a model's header, a file entry's key or header), and an owner's key value
+or header value stored before is refused at each request (the same code; never sent as it is), the provider's problem
+until its key or configuration changes. On a session's
 worker the providers plugin's one interface-wide part gives a provider per held model provider with Use whose kind has request
 code, registered under the thing's id (two model providers of one pi-ai provider are two providers; a `ModelChoice`'s
 `provider` names the thing), holding only the models in use, each fetched as its definition (`SessionModels.definition`,

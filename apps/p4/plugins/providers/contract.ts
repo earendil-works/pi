@@ -88,16 +88,10 @@ export const ConnectionPatch = obj({
 export type ConnectionPatch = Static<typeof ConnectionPatch>;
 
 /**
- * What went wrong when a request resolved a provider's key or one of its headers: in the key or a header (`header` its
- * name), a variable missing (`variables` the names), a command that failed, or the login shell's variables not followed
- * now (`stopped`). Never a value or a command's text.
+ * What kept a request of a provider: its key or one of its headers (`header` its name) is an owner's `"$NAME"` or
+ * `"!command"` value stored before such values were unsupported (`unsupported`). Never a value or a command's text.
  */
-export const KeyProblem = obj({
-	in: oneOf("key", "header"),
-	header: opt(HeaderName),
-	kind: oneOf("missing", "failed", "stopped"),
-	variables: arr(str()),
-});
+export const KeyProblem = obj({ in: oneOf("key", "header"), header: opt(HeaderName), kind: oneOf("unsupported") });
 
 /** What went wrong when a request resolved a provider's key or one of its headers (see `KeyProblem`). */
 export type KeyProblem = Static<typeof KeyProblem>;

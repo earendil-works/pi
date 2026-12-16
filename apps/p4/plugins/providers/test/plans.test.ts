@@ -1,12 +1,11 @@
-// The model provider store reads one provider by key, owners' key values by `by_key_from`, one configuration by key and
-// those with an owner's header value by `by_values`, without sorting. Explain the statements the store prepares on a
-// read-only connection.
+// The model provider store reads one provider by key and one configuration by key, without sorting. Explain the
+// statements the store prepares on a read-only connection.
 
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
-import { NO_CONFIG, type ProviderId } from "../contract.ts";
+import type { ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { keyWorld } from "./key-world.ts";
 import type { ProvidersServer } from "./server-world.ts";
@@ -48,39 +47,12 @@ describe("the plans of the provider store's reads", () => {
 });
 
 describe("the plans of the configuration reads", () => {
-	it("search by_key_from for owners' key values, and never sort", async () => {
-		for (const name of ["A_KEY", "B_KEY"]) {
-			await store.setKeyValue({ provider: await login("sk"), keyValue: `$${name}`, revision: NO_CONFIG }, context);
-		}
-		await store.rows.keyValues.page({}, 1, context);
-		// Prepared once, maybe before the case's own read (the variables follow it): every statement of it.
-		assertSearch(
-			prepared.filter((sql) => sql.includes('WHERE t."keyFrom" = ? ORDER BY')),
-			`INDEX ${T}:by_key_from`,
-		);
-	});
-
-	it("search the key for one configuration, by_values for owners' header values, and never sort", async () => {
-		for (const name of ["A", "B"]) {
-			const provider = await login("sk");
-			await store.setHeaderValue({ provider, name: "X-Token", value: `$${name}`, revision: NO_CONFIG }, context);
-		}
+	it("search the key for one configuration, and never sort", async () => {
 		const provider = await login("sk");
 		await store.setHeader({ provider, owner: true, name: "X-Plain", value: "p" }, context);
+		const before = prepared.length;
 		await store.configs.one.page({ provider }, 1, context);
-		const first = await store.configs.withValues.page({}, 1, context);
-		assert.ok(first.next !== undefined, "a second page");
-		// Prepared once, maybe before the case's own read (the variables follow them): every statement of each.
-		assertSearch(
-			prepared.filter((sql) => sql.includes('WHERE t."provider" = ?')),
-			"provider=?",
-			C,
-		);
-		assertSearch(
-			prepared.filter((sql) => sql.includes('WHERE t."hasValues" = ? ORDER BY')),
-			`INDEX ${C}:by_values`,
-			C,
-		);
+		assertSearch(prepared.slice(before), "provider=?", C);
 	});
 });
 
