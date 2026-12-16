@@ -97,6 +97,7 @@ import { CurrentSchema, JudgedRowSchema, type LockedKeep, type PolicyNow } from 
 import { PolicyReport } from "./policy-report.ts";
 import type { PathAsker } from "./presence-paths.ts";
 import type { MovePulseSource } from "./pulses.ts";
+import { RequestInboxFields, StoredRequestPage } from "./request-contract.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
@@ -400,8 +401,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answers it).
 	// 18: `syncPluginPeople` and `syncPluginGroups`. 19: kept things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`,
 	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
-	// 21: revoke a synced person's direct grants.
-	version: 21,
+	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries.
+	version: 22,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -735,6 +736,10 @@ export const ThingsStore = thingsPlugin.local("store", {
 		recordIsBound: method(ThingRecordRow, bool()),
 		/** Removes one committed record (its owner's, of its thing). Safe to repeat. */
 		removeRecord: method(ThingRecordRow),
+		inboxPage: method(obj({ ...RequestInboxFields, person: PersonId }), StoredRequestPage),
+		inboxCount: method(obj({ person: PersonId }), int()),
+		inboxChanges: queries(str(), { latest: obj({ person: PersonId }) }),
+		requestAccessRevision: str(),
 	},
 });
 

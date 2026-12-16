@@ -38,8 +38,8 @@ export const THINGS: PluginFacet<P4Principal> = { name: "pi.things", facet: thin
 /**
  * The base's `ServerRuntime` as far as the things plugin and the server code holding things read it (the machine's
  * user, "ann": it names the owner's person at the first start; the config reader `config`, `pi.json`'s state the store
- * installs its policy from; `host`, read when used: whose root holds things as the server), which a test host serves
- * in the base's place (as `pi.server`, the base's name: `world` loads it unless `more` brings a `pi.server` of its
+ * installs its policy from; `host`, read when used: whose root holds things as the server; no live catalog or worker
+ * runner), which a test host serves in the base's place (as `pi.server`, the base's name: `world` loads it unless `more` brings a `pi.server` of its
  * own); loaded beside `THINGS`.
  */
 export function runtimeFacet(config: ServerConfig, host?: () => Host<P4Principal>): PluginFacet<P4Principal> {
@@ -52,6 +52,8 @@ export function runtimeFacet(config: ServerConfig, host?: () => Host<P4Principal
 						machine: { user: "ann", hostname: "test" },
 						home: "/",
 						config,
+						modelCatalogOrigin: null,
+						runner: async () => undefined,
 						get host() {
 							return host?.();
 						},

@@ -181,6 +181,17 @@ describe("the plans of the things store's queries", () => {
 					`${T}.group-members:by_person`,
 				],
 				["home.one", first(things.home.one, {}), undefined],
+				[
+					"inboxChanges.latest",
+					first(things.inboxChanges.latest, { person: ann }),
+					`${T}.request-addressees:by_revision`,
+				],
+				["inboxCount", [() => things.inboxCount({ person: ann }, context)], `${T}.request-addressees:by_inbox`],
+				[
+					"inboxPage",
+					[() => things.inboxPage({ person: ann, closed: false, limit: 1 }, context)],
+					`${T}.request-addressees:by_inbox`,
+				],
 			];
 			await assertPlans(recording, cases);
 			// The activation pass's page of a kind's rows not settled (`runs-pass.ts`), read as the store went live:

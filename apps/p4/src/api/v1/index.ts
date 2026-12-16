@@ -640,6 +640,7 @@ export {
 } from "../../things/plugin-info.ts";
 // The device policy's restrictions as owners read them (target §4, "Policy").
 export { PolicyReport, PolicyReportView } from "../../things/policy-report.ts";
+export { type RequestId, RequestInbox, RequestInboxPage, type RequestView } from "../../things/request-contract.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {
 	admin,

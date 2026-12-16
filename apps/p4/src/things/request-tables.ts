@@ -76,6 +76,7 @@ export const RequestAddressees = thingsPlugin.table("request-addressees", {
 		respondedAt: opt(EpochMs),
 	},
 	key: ["request", "person"],
+	indexes: { by_inbox: ["person", "closed", "request"], by_revision: ["person", "revision"] },
 });
 
 /** The last accepted version and schema fingerprint of each request type. */

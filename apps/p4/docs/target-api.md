@@ -4807,9 +4807,17 @@ calls `APPROVALS` names whether or not a deploy target is held (the tally recipe
 
 `plugin(...).request(shortName, declaration)` (`/v1`) declares a request type under the plugin's qualified name. The
 version covers both the input and answer schemas. `serveRequestTypes(self, [Type])` (`/v1/server`) explicitly
-contributes the type from a server facet; declaring it alone does not contribute it. The registry composes
-contributions by qualified name. Pi does not yet serve this registry on its running Things host or use the
-contributions to raise requests. The request flows below are planned.
+contributes the type from a server facet; declaring it alone does not contribute it. Things composes the registry
+by qualified name and records each type's accepted version and schema fingerprint. A downgrade or a changed shape
+at the same version is reported without replacing the stored form. Reads use the accepted type to interpret older
+inputs and responses without rewriting stored rows.
+
+`RequestInbox` (`/v1`) serves the signed-in person's stored requests. `page` lists open or closed memberships,
+including visible observer rows and replies already made. `count` is narrower: eligible, unanswered, unexpired
+requests the person can still answer. An unprocessed expiry doesn't move a row to the closed page. `revision`
+invalidates the list when its rows, registered types or access change. Losing transcript read removes the
+conversation link, not eligibility to answer in the workspace. Raising, answering, expiry settlement, delivery,
+and the Inbox UI are still planned.
 
 A request asks people for a thing the asker can't make (an OAuth login needs a person). Participants and above may
 ask (ERNDL-1280, planned: the `request` tick comes with its methods); the answer goes back where the ask came from.

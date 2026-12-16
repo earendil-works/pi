@@ -30,6 +30,7 @@ import {
 	type PluginName,
 	type Problem,
 	query,
+	reportError,
 	type SourceKey,
 	type Static,
 	type StoreSelf,
@@ -37,6 +38,7 @@ import {
 	type ThingId,
 	type ThingOrWorkspaceId,
 	type Tx,
+	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type ConfigState, checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
@@ -134,6 +136,9 @@ import type { PolicyReport } from "./policy-report.ts";
 import { InstalledPolicy } from "./policy-store.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
+import { RequestTypes } from "./request-server.ts";
+import { RequestReads, requestFormAllows } from "./request-store.ts";
+import { RequestForms } from "./request-tables.ts";
 import { ThingRestores } from "./restores.ts";
 import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
@@ -218,6 +223,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// Version 1's uncommitted secret writes: read once, as the store goes live (`movePendingSecrets`).
 		const pendingSecretsV1 = self.table(PendingSecretsV1);
 		const kinds = self.registry(ThingKinds);
+		const requestTypes = self.registry(RequestTypes);
+		const requestForms = self.table(RequestForms);
 		const hooks = self.registry(KindHooks);
 		const workspaceKinds = self.registry(WorkspaceKinds);
 		const interfaces = self.registry(ThingInterfaces);
@@ -239,6 +246,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const q = namedQueries(self, t, () => world!.pi);
 		const caches = openCaches(self, t);
 		const people = new PeopleWrites(t);
+		const requests = new RequestReads(
+			self,
+			requestForms,
+			() => world!.listReads(),
+			() => requestTypes.value,
+		);
+		const requestAccess = self.writable(uuidv7());
 		// The kinds as the World sees them: one snapshot, installed at each registry change (`kindsChanged`), so a
 		// question of the World never mixes two generations of a kind.
 		let installed: ReadonlyMap<KindName, TableItem<RegisteredKind>> | undefined;
@@ -351,6 +365,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			if (change === undefined || now === undefined) return;
 			snapshot.set(now);
 			world?.policyChanged(now, change);
+			requestAccess.set(uuidv7());
 			if (policy.report === report.value) return;
 			report.set(policy.report!);
 			runtime.value.config.report(PiConfigFile.name, {
@@ -402,6 +417,27 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// The World follows every commit that changed its caches, inside it (once `open` made it; the load is no
 		// commit).
 		self.subscribeCommit((commit) => world?.apply(commit));
+		// After the World has applied the commit, invalidate the Inbox for changes to access or shown names.
+		self.subscribeCommit((commit) => {
+			if (
+				commit.changes(caches.roles).length > 0 ||
+				commit.changes(caches.groupMembers).length > 0 ||
+				commit.changes(caches.places).length > 0 ||
+				commit.changes(caches.switches).length > 0 ||
+				commit
+					.changes(caches.persons)
+					.some(({ before, after }) => before?.owner !== after?.owner || before?.name !== after?.name) ||
+				commit
+					.changes(caches.workspaces)
+					.some(
+						({ before, after }) =>
+							before?.private !== after?.private ||
+							before?.parent !== after?.parent ||
+							before?.name !== after?.name,
+					)
+			)
+				requestAccess.set(uuidv7());
+		});
 		// Set by `open`, before the store goes live: its own members (writes, `answerOf`) run only once
 		// live, so they read it set (`world!`); the handles other objects call may come before, so they ask
 		// (`world?.`).
@@ -773,6 +809,24 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			if (!installKinds()) world?.views.redeclaredFor(summariesChanged);
 			if (live !== undefined) seedAsked.set({ ...seedAsked.value, kinds: seedAsked.value.kinds + 1 });
 		});
+		// Like kind forms, this records registrations, not a request write that a restore must refuse.
+		self.on(requestTypes, async (_change, ctx) => {
+			await self.tx(async (tx) => {
+				for (const { value: type } of requestTypes.value.values()) {
+					const recorded = await tx.get(requestForms, { type: type.name });
+					if (recorded === undefined || type.version > recorded.version) {
+						tx.put(requestForms, { type: type.name, version: type.version, fingerprint: type.fingerprint });
+					} else if (!requestFormAllows(type, recorded)) {
+						reportError(
+							`things: incompatible request declaration for ${type.name}`,
+							new Error("Keep the recorded schema and version, or raise the version and supply migrations."),
+							ctx,
+						);
+					}
+				}
+			}, ctx);
+			requestAccess.set(uuidv7());
+		});
 		// A kind's hooks changed (what its things run): the declarations resolved again.
 		self.on(hooks, () => applyPolicy(policy.resolveAgain()));
 		// A keeper's declarations, or a switch's locked keeps, changed: resolved and installed at once (a withdrawn
@@ -812,6 +866,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		return {
 			...q,
+			inboxChanges: requests.changes(self),
+			requestAccessRevision: self.derive([requestAccess], ([revision]) => revision),
+			inboxPage: ({ person, ...args }, ctx) => self.tx((tx) => requests.page(tx, person, args), ctx),
+			inboxCount: ({ person }, ctx) => self.tx((tx) => requests.count(tx, person), ctx),
 			markRuns: ({ thing }, ctx) => write((tx) => runsFacts.mark(tx, thing), ctx),
 			settleRuns: ({ thing, token, current }, ctx) =>
 				write((tx) => runsFacts.settle(tx, thing, token, current), ctx),

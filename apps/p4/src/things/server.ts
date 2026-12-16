@@ -33,6 +33,8 @@ import { stepsByContributor } from "./persons-removed.ts";
 import { pluginGroupManager } from "./plugin-groups.ts";
 import { servePluginInfo } from "./plugin-info-object.ts";
 import { servePolicy } from "./policy-serve.ts";
+import { serveRequestInbox } from "./request-objects.ts";
+import { RequestTypes, requestTypesOf } from "./request-server.ts";
 import { RestoreGate, ThingRestores } from "./restores.ts";
 import { serveSelectionList } from "./selection-list.ts";
 import { serveStore } from "./store.ts";
@@ -71,6 +73,7 @@ export default defineFacet((host) => {
 	host.serve(Selections, {
 		compose: (table, { report }) => keyedEntries(table, (view) => ({ [view.name]: view }), report),
 	});
+	host.serve(RequestTypes, { compose: (table, { report }) => requestTypesOf(table, report) });
 	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
 	host.serve(PersonsRemoved, { compose: stepsByContributor });
@@ -146,6 +149,7 @@ export default defineFacet((host) => {
 	serveSelectionList(host);
 	serveOne(host);
 	serveThingsObjects(host);
+	serveRequestInbox(host);
 	serveWorkspace(host);
 	serveGroup(host);
 	serveMe(host);

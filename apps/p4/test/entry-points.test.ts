@@ -177,6 +177,8 @@ describe("the entry points", () => {
 			"ProviderCompatSchema",
 			"QUERY_MAX",
 			"RUNGS",
+			"RequestInbox",
+			"RequestInboxPage",
 			"RequiredWhy",
 			"ResetEntry",
 			"Role",
