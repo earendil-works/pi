@@ -110,6 +110,8 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 		const mutation = new Lane();
 		const tickets = new Map<string, { readonly staged: Staged; readonly timer: NodeJS.Timeout }>();
 		const inFlight = new Set<PluginSourceKey>();
+		// Sources the list changed for while their follow was in flight: looked at again once it settles.
+		const missed = new Set<PluginSourceKey>();
 		/** The object's own context once live: work started for a caller runs in it to its end. */
 		let own: Context = BACKGROUND_CONTEXT;
 		/** Wakes the schedule to compute its due time again. */
@@ -258,6 +260,11 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 				}
 			} finally {
 				inFlight.delete(source.source);
+				// The list changed while this ran (a newer pi.json generation): the latest inputs get their attempt too.
+				const now = missed.delete(source.source)
+					? listed().find((each) => each.source === source.source)
+					: undefined;
+				if (now !== undefined && needsWork(now)) void follow(now, own).catch(() => {});
 			}
 		};
 
@@ -327,8 +334,9 @@ export function serveSourcesObject(host: FacetHost<P4Principal>): void {
 			wake();
 			if (value.kind !== "ready") return;
 			for (const source of value.sources) {
-				if (!needsWork(source) || inFlight.has(source.source)) continue;
-				void follow(source, own).catch(() => {});
+				if (!needsWork(source)) continue;
+				if (inFlight.has(source.source)) missed.add(source.source);
+				else void follow(source, own).catch(() => {});
 			}
 			const known = new Set(value.sources.map(({ source }) => source));
 			const gone = [...results.value.keys()].filter((source) => !known.has(source));

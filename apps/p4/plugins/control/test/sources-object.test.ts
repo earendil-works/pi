@@ -463,6 +463,38 @@ describe("removal, update and retry", () => {
 });
 
 describe("the live reconcile", () => {
+	// Astra, ERNDL-1737 5a/5b review (4): a pi.json generation that came while the older one's attempt ran was never tried.
+	it("a source whose request changed while its follow ran gets an attempt at the newer request once it settles", async () => {
+		const first = "npm:@acme/polls@heads-absent";
+		const second = "npm:@acme/polls@1";
+		base.stagings.set(second, { ...stagedSource(POLLS, "1.0.0", "acme.polls"), request: second });
+		const gate = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const stage = base.sources.stage;
+		mock.method(base.sources, "stage", async (...args: Parameters<typeof stage>) => {
+			if (args[0] === first) {
+				entered.resolve();
+				await gate.promise;
+			}
+			return stage(...args);
+		});
+		base.list([listedSource(POLLS, { case: "changed", request: first })]);
+		// The object held, so its live reconcile runs.
+		await withSources(async () => {
+			await entered.promise;
+			base.list([listedSource(POLLS, { case: "changed", request: second, generation: 2 })]);
+			gate.resolve();
+			await eventually(
+				async () => base.asked.submits,
+				(submits) => submits.length === 1,
+			);
+			assert.deepEqual(
+				base.asked.stages.map(({ request }) => request),
+				[first, second],
+			);
+		});
+	});
+
 	it("an owner's source that needs work gets one stage and one follow; an admin's, a failed and a pending one none", async () => {
 		const staged = stagedSource(POLLS, "1.2.0", "acme.polls");
 		base.stagings.set(POLLS, staged);
