@@ -62,6 +62,7 @@ import {
 import { memo, type ReactNode, useMemo, useState } from "react";
 import { AccountRows } from "./account-rows.tsx";
 import { ErrorLine } from "./error-line.tsx";
+import { type LockedSeeds, useLockedSeeds } from "./file-policy-lines.tsx";
 import { OpensWithRow, useOpensWithChoices } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
@@ -112,6 +113,8 @@ function Face({
 		return new Map(located.path.map((step) => [step.workspace, names.place(step.kind, step.name)]));
 	}, [located, names]);
 	const kindsView = useHeld(ThingKindsView, {}, KINDS);
+	// Hide needs the locks, but their hold needs no row: send it with the lists, not a round trip later.
+	const locked = useLockedSeeds();
 	const kinds = kindsView.kind === "ready" ? kindsView.held.data.kinds : undefined;
 	const pages = useRegistry(WorkspacePages);
 	const me = useMe();
@@ -156,6 +159,7 @@ function Face({
 							order="name"
 							origins={origins}
 							idle={shown.idle}
+							locked={locked}
 							place={names.place(info.kind, info.name)}
 							rows={shown.rows}
 							workspace={workspace}
@@ -269,9 +273,17 @@ export function HereRowsView({
 	const held = useWorkspace(workspace, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	const names = useNames();
+	const locked = useLockedSeeds();
 	if (info?.present !== true) return null;
 	return (
-		<KindGroups order="kind" place={names.place(info.kind, info.name)} rows={rows} tap={tap} workspace={workspace} />
+		<KindGroups
+			locked={locked}
+			order="kind"
+			place={names.place(info.kind, info.name)}
+			rows={rows}
+			tap={tap}
+			workspace={workspace}
+		/>
 	);
 }
 
@@ -288,6 +300,7 @@ export function HereRowsView({
 const KindGroups = memo(function KindGroups({
 	workspace,
 	rows,
+	locked,
 	order,
 	place,
 	origins,
@@ -296,6 +309,7 @@ const KindGroups = memo(function KindGroups({
 }: {
 	readonly workspace: WorkspaceId;
 	readonly rows: readonly ManagedRow[];
+	readonly locked: LockedSeeds;
 	readonly order: "name" | "kind";
 	readonly place: string;
 	readonly origins?: ReadonlyMap<WorkspaceId, string>;
@@ -314,7 +328,7 @@ const KindGroups = memo(function KindGroups({
 	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(NONE_UNFOLDED);
 	// The rows not let in on get a ⋯ only where their sheet holds an action: theirs are the only actions asked.
 	const unread = useMemo(() => (tap === "open" ? NO_ROWS : rows.filter((row) => !row.letIn)), [rows, tap]);
-	const actionsOf = useSheetActions(workspace, unread, tap === "open" ? "view" : "settings");
+	const actionsOf = useSheetActions(workspace, unread, tap === "open" ? "view" : "settings", locked);
 	const open = (row: ManagedRow) =>
 		tap === "open"
 			? openThing(workspace, row.thing, row)
@@ -381,6 +395,7 @@ const KindGroups = memo(function KindGroups({
 				<ThingRowSheet
 					destination={tap === "open" ? "view" : "settings"}
 					from={selected.from === null ? place : (origins?.get(selected.from) ?? "")}
+					locked={locked}
 					onClose={() => setChosen(undefined)}
 					row={selected}
 					workspace={workspace}

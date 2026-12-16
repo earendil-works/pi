@@ -281,12 +281,14 @@ const action = useAction(held);
 ## The first wave
 
 A wave is the requests the page sends before reading an answer; each costs a round trip.
-`test/open-request-waves.test.ts` pins them: a document from its row 1, a workspace's link 2, Back within the
-linger 0.
+`test/open-request-waves.test.ts` pins them: a document from its row 2 (hold, then open the text), a workspace's
+link 2, Back to the document within the linger 1 (open its text again). The commands' background holds for Copy link
+and session defaults are counted separately: nothing drawn waits for their answers.
 
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
-- A hold whose params come from another answer is a wave later: hold side by side what needs no answer.
+- A hold whose params come from another answer is a wave later: hold side by side what needs no answer. A workspace's
+  Settings face asks for its lists, the kinds that group them and the file policy that decides Hide in one wave.
 - **A thing's address names its view to open in one wave.** With `?view=<id>` (also on its arrival address) the page
   host holds that view's object, with its registered `read`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to
   pick the view, then holds it: two waves. A row that knows its view opens it with

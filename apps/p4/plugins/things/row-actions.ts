@@ -6,7 +6,7 @@ import { type KindView, type ManagedRow, mayMake, type WorkspaceId } from "@eare
 import { useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { ThingPages } from "@earendil-works/p4/v1/web/kit";
 import { useCallback } from "react";
-import { useLockedSeeds } from "./file-policy-lines.tsx";
+import type { LockedSeeds } from "./file-policy-lines.tsx";
 import { useKindsData } from "./kinds-data.ts";
 
 /** The actions a row's sheet offers, each where the reader's ticks and the row give it. */
@@ -29,12 +29,13 @@ export type SheetActions = {
  * The actions of the sheets of `rows` at `workspace`, by row; `destination` is where the rows' own tap goes (the
  * thing's Settings face, or the thing: Open then for every thing let in). The place's `makes` is watched only while
  * one of `rows` is an `override` kind's thing from above (Override here), so the rows that need none ask nothing more.
- * One function while what it reads stays.
+ * No Hide while `locked` is loading. One function while what it reads stays.
  */
 export function useSheetActions(
 	workspace: WorkspaceId,
 	rows: readonly ManagedRow[],
 	destination: "settings" | "view",
+	locked: LockedSeeds,
 ): (row: ManagedRow) => SheetActions {
 	const pages = useRegistry(ThingPages);
 	const held = useWorkspace(workspace, NO_READ);
@@ -44,8 +45,6 @@ export function useSheetActions(
 	const rename = can?.rename !== undefined;
 	const move = can?.move !== undefined;
 	const hide = can?.hide !== undefined;
-	// Nothing lock-dependent is offered while what the files fix loads.
-	const locked = useLockedSeeds();
 	return useCallback(
 		(row: ManagedRow): SheetActions => {
 			const here = row.from === null;

@@ -8,11 +8,11 @@ import { LockIcon, RowNote, useFilePolicy, useHeld, useMessages } from "@earendi
 import { useMemo } from "react";
 import { page } from "./page-messages.ts";
 
-/**
- * The seeded things a lock binds (requested or in force: hiding them is refused), or `"loading"` until known: the
- * Hide predicate offers nothing while loading.
- */
-export function useLockedSeeds(): ReadonlySet<ThingId> | "loading" {
+/** The seeded things a lock binds (requested or in force), or `"loading"` until known. Neither offers Hide. */
+export type LockedSeeds = ReadonlySet<ThingId> | "loading";
+
+/** The locks for a place's rows and their sheets, held together. */
+export function useLockedSeeds(): LockedSeeds {
 	const hold = useHeld(FilePolicy, {}, KINDS);
 	const kinds = hold.kind === "ready" ? hold.held.data.kinds : undefined;
 	return useMemo(

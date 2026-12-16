@@ -21,7 +21,7 @@
 // on Anna's loads (`annasLoad`), and Copy link's one `PublicOrigin` hold on opening a document (`counted`). Neither
 // draws anything; each may share a wave with the view or send one of its own.
 // A place's Settings face in the coding app (its piece `~settings`, moved to in the document): a project needs its
-// settings lists and the kinds together in one wave, Back and opening it again none.
+// lists, kinds and file policy together in one wave, Back and opening it again none.
 // Pi's owner, present in Pi with its seeded session defaults: the page-wide defaults commands list them through
 // `PI_WORKSPACE` in the first wave, the defaults thing its row names a wave later (a thing's id comes from its list).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -411,7 +411,7 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`the project's settings load just the lists together, reopening sends nothing (${form})`, async () => {
+		it(`the project's settings load the lists, kinds and file policy together, reopening sends nothing (${form})`, async () => {
 			const { page, tree } = await annasPage(viewport);
 			try {
 				await page.open(pathTo([tree.pi, tree.team, tree.project]));
@@ -428,11 +428,16 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 				);
 				await b.wait(QUIET);
 				const held = heldPerWave(await b.evaluate(`window.__frames.slice(${mark})`));
-				// A plain Place is already in Settings. From a project's ordinary view only the lists are new, with the
-				// kinds the face reads its lists by (nothing on the project's view holds them: its start composer shows
-				// the first-login ask only once a send finds no model), never a hold per ancestor.
+				// From a project's ordinary view the face needs the lists, the kinds it groups them by and the locks
+				// that decide Hide. None needs another's answer or a hold per ancestor.
 				assert.deepEqual(held, [
-					["pi.things.invite-links", "pi.things.share-list", "pi.things.managed-things-list", "pi.things.kinds"],
+					[
+						"pi.things.invite-links",
+						"pi.things.share-list",
+						"pi.things.managed-things-list",
+						"pi.things.kinds",
+						"pi.things.file-policy",
+					],
 				]);
 				assert.equal(await waves(page, "history.back()", present("[data-coding-project]")), 0);
 				assert.equal(await waves(page, settings, present("[data-things-list]")), 0);
