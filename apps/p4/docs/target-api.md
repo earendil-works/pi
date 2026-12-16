@@ -8096,17 +8096,22 @@ of the code, and a checkout's files are what is on disk. The start that serves g
 **The manifest's judgement.** At each discovery the base reads every folder's `plugin.json` and maker through its one
 reader of a plugin's files (`readPluginFile`, `/v1/server`: by what the file is, never a path; its real path inside the
 plugin's folder; read within its bound) and judges them all at once by the rules of `plugins.md` §1, "The manifest". The
-judgement is published before anything reads it: the server's start awaits it before it loads, and an apply's steps
-await their discovery's before they reload. `ServerRuntime.plugins.discovery` follows the rows (`PluginRow`: every
-folder, chosen, refused or shadowed, with its manifest, warnings, verdict and switch); `plugins.rows()` looks them up
-synchronously (`PluginRows`: by name, by Chord name and root, who requires a name, where a plugin's files are, and what
-a by-name action may take: `scopeOf`, refused `moved`, `ambiguous` or `shadowed`, so no scoped action moves a name to
-another folder); `plugins.applied` follows which folder each host kind runs under each Chord name (`AppliedIdentity`:
-each kind's first set, then what each rollout delivered there). Every signed-in person reads one chosen plugin's
-manifest fields by name (`PluginInfo`, the things layer's) and the names of the plugins that are off (`OffPlugins`).
-Refused and shadowed folders still load (but for a folder claiming a name turned off, which never runs) until the
-manifest's rules exclude them in the selection's hook ([ERNDL-1838 Plugin manifest](https://linear.app/earendil/issue/ERNDL-1838),
-its step 2; Chord's hook is [ERNDL-1839 Chord: load a
+judgement is made by the selection's hook before Chord installs the discovery, and the rows are the installed
+discovery's judgement, taken whenever the installed discovery changed (after each call, before each rollout step, at
+each read of the rows). A discovery whose files can't be read (out of descriptors) is refused: the start fails ("p4: the
+plugins could not be read: …"); an apply fails with it, nothing installed, the last rows kept, Chord keeps the change,
+and the next apply ships it. The folders' last claims (rule 5) are the installed judgement's. Chord builds a kind's
+first set (the first page, the first session's worker) from the files as they are, so that take discovers first and the
+set is recorded under that judgement, or not at all while it fails. `ServerRuntime.plugins.discovery` follows the rows
+(`PluginRow`: every folder, chosen, refused or shadowed, with its manifest, warnings, verdict and switch);
+`plugins.rows()` looks them up synchronously (`PluginRows`: by name, by Chord name and root, who requires a name, where
+a plugin's files are, and what a by-name action may take: `scopeOf`, refused `moved`, `ambiguous` or `shadowed`, so no
+scoped action moves a name to another folder); `plugins.applied` follows which folder each host kind runs under each
+Chord name (`AppliedIdentity`: each kind's first set, then what each rollout delivered there). Every signed-in person
+reads one chosen plugin's manifest fields by name (`PluginInfo`, the things layer's) and the names of the plugins that
+are off (`OffPlugins`). Refused and shadowed folders still load (but for a folder claiming a name turned off, which
+never runs) until the manifest's rules exclude them in the selection's hook ([ERNDL-1838 Plugin
+manifest](https://linear.app/earendil/issue/ERNDL-1838), its step 2; Chord's hook is [ERNDL-1839 Chord: load a
 selection](https://linear.app/earendil/issue/ERNDL-1839)).
 
 **On and off** ([ERNDL-1666 Turn any plugin off and on in Pi's Settings](https://linear.app/earendil/issue/ERNDL-1666),
@@ -9230,8 +9235,9 @@ the device policy's files now would change at the next start: `same`, `changed` 
   `p4.schema.json` (a Pi's `pi.json`), `p4-admin.schema.json` (the device policy's) and `p4-keys.schema.json` (a
   `keybindings.json` of either layer, the strict shape of its entries), each taking `$schema`;
   `p4-plugin.schema.json`, a plugin's `plugin.json` as written (`PluginManifestFile` in `src/plugin-manifest.ts`):
-  what the manifest's reader reads without a warning, but for `version`, which it can't require outside the shipped
-  plugins (section 21, "Plugins").
+  what the manifest's reader reads without a warning, but for what depends on where the file sits (`version`, required
+  outside the shipped plugins and left out in them; a name under `pi` or `earendil`, refused outside them) and the
+  file's size (section 21, "Plugins").
 
 **The files read so far:** `pi.json` (the base's), `keybindings.json` (the commands plugin's, section 21 "Commands and
 keys": its device policy's keys below the Pi's, each layer's entries checked one by one, a key shown by its text).

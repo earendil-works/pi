@@ -27,6 +27,7 @@ import {
 	type PluginEntry,
 	PluginEntryOrder,
 	type PluginEntryState,
+	type PluginsStatus,
 	ProblemOrder,
 } from "@earendil-works/p4/v1/control";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -91,11 +92,13 @@ describe("the owner's Plugins page", () => {
 	const plugins = standInRows("plugins", PluginEntryOrder, []);
 	const problems = standInRows("problems", ProblemOrder, []);
 	const failing = standInRows("failing", FailingOrder, []);
+	const status = standInValue<PluginsStatus>({ kind: "changed", count: 1 });
 	const marks = standInValue<PluginMarks>(MARKS);
 	const policy = standInValue<PluginsPolicy>(NO_POLICY);
 	const supervised = standInValue<boolean>(false);
 
 	beforeEach(async () => {
+		status.set({ kind: "changed", count: 1 });
 		plugins.set([row("notes"), row("polls"), row("team/notes")]);
 		marks.set(MARKS);
 		policy.set(NO_POLICY);
@@ -105,7 +108,7 @@ describe("the owner's Plugins page", () => {
 				host.serve(
 					ControlPlugins,
 					(_params, _principal, _admitted, self) => ({
-						status: constant({ kind: "changed", count: 1 }),
+						status: status.watch(self),
 						plugins: plugins.list(self, "plugins", { first: 200 }).value,
 						problems: problems.list(self, "problems").value,
 						failing: failing.list(self, "failing").value,
@@ -301,6 +304,7 @@ describe("the owner's Plugins page", () => {
 
 	it("says a problem in the device policy makes the next start refuse, and offers no Restart", async () => {
 		supervised.set(true);
+		status.set({ kind: "policy" });
 		marks.set({ ...MARKS, base: ["src/server.ts"] });
 		policy.set({
 			...NO_POLICY,
@@ -369,6 +373,24 @@ describe("the owner's Plugins page", () => {
 		assert.ok(
 			document.querySelector("[data-chrome-plugin]")?.textContent?.includes("My copy"),
 			document.querySelector("[data-chrome-plugin]")?.textContent ?? "no row",
+		);
+	});
+	it("says the server's status, and counts Apply over the marks: each plugin changed or needing install once", async () => {
+		status.set({ kind: "failed", count: 3 });
+		marks.set({
+			dirty: [ids.pluginPath("a"), ids.pluginPath("b")],
+			install: [ids.pluginPath("b")],
+			set: true,
+			base: [],
+		});
+		page.render(<PluginsPage />);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-chrome-plugins-status]")?.textContent, "3 plugins failed"),
+		);
+		assert.equal(document.querySelector("[data-chrome-plugins-apply]")?.textContent, "Apply 2 changes");
+		status.set({ kind: "none" });
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-chrome-plugins-status]")?.textContent, "All plugins running"),
 		);
 	});
 });

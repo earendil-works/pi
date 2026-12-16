@@ -13,7 +13,13 @@ import {
 	type PluginsPolicy,
 	type RunningHost,
 } from "@earendil-works/p4/v1";
-import type { ControlPlugins, FailingPlugin, PluginEntry, PluginEntryState } from "@earendil-works/p4/v1/control";
+import type {
+	ControlPlugins,
+	FailingPlugin,
+	PluginEntry,
+	PluginEntryState,
+	PluginsStatus,
+} from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,
 	ErrorLine,
@@ -52,8 +58,27 @@ export function PluginsPage({ titled }: { readonly titled?: "host" }) {
 	}
 }
 
+/** The server's status in the page's words: the chip's, a restart naming its base files (else the policy's change). */
+function statusText(status: PluginsStatus, base: readonly string[], t: ChromeWords): string {
+	switch (status.kind) {
+		case "failed":
+			return t("pluginsFailed", status.count);
+		case "policy":
+			return t("policyProblem");
+		case "restart":
+			// Base files changed, else the device policy over plugins did.
+			return base.length > 0 ? t("restartWhy", restartWhy(base)) : t("restartPolicyWhy");
+		case "changed":
+			return t("changesToApply", status.count);
+		case "updates":
+			return t("updatesAvailable", status.count);
+		case "none":
+			return t("allRunning");
+	}
+}
+
 /** What the page reads of the owner's plugins. */
-const PLUGINS = ["plugins", "problems", "marks", "failing", "lastApply", "supervised", "policy"] as const;
+const PLUGINS = ["status", "plugins", "problems", "marks", "failing", "lastApply", "supervised", "policy"] as const;
 
 /**
  * Pi's "This Pi → Plugins" row (`PiSettings`, the owners' group of Pi's Settings face): its state in a few words when
@@ -94,7 +119,7 @@ function Plugins({
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const titles = useRegistry(PluginTitles);
-	const { plugins, problems, marks, failing, lastApply, supervised, policy } = held.data;
+	const { status, plugins, problems, marks, failing, lastApply, supervised, policy } = held.data;
 	const action = useAction(held);
 	const more = useAction(held);
 	const sheet = useSheet();
@@ -117,32 +142,20 @@ function Plugins({
 			};
 		})
 		.sort((a, b) => STATE_ORDER[a.state.kind] - STATE_ORDER[b.state.kind] || a.title.localeCompare(b.title));
-	// Counted over the whole marks and failures, never over the rows loaded so far or their verdicts: what an apply would
-	// take (the plugins changed or needing install, a failed build Chord keeps changed among them), and what fails now.
+	// What an apply would take, counted over the whole marks, never over the rows loaded so far or their verdicts: the
+	// plugins changed or needing install (a failed build Chord keeps changed among them).
 	const changes = new Set([...marks.dirty, ...marks.install]).size;
-	const failed = new Set(failing.rows.map(({ plugin }) => plugin)).size;
 	// The device policy over plugins: a change applies at the next start; a problem makes the next start refuse, so no
 	// restart is offered while it stands.
 	const { change } = policy;
 	const restartNeeded = marks.base.length > 0 || change.kind === "changed";
-	const status =
-		failed > 0
-			? t("pluginsFailed", failed)
-			: change.kind === "invalid"
-				? t("policyProblem")
-				: marks.base.length > 0
-					? t("restartWhy", restartWhy(marks.base))
-					: change.kind === "changed"
-						? t("restartPolicyWhy")
-						: changes > 0
-							? t("changesToApply", changes)
-							: t("allRunning");
+	const said = statusText(status, marks.base, t);
 	const open = listed.find(({ row }) => row.plugin === shown?.plugin && row.root === shown.root);
 	return (
 		<div className={styles.page} data-chrome-plugins="">
 			{titled === "host" ? (
 				<Text className={styles.hostStatus} data-chrome-plugins-status="">
-					{status}
+					{said}
 				</Text>
 			) : (
 				<div className={styles.head}>
@@ -154,7 +167,7 @@ function Plugins({
 							{t("plugins")}
 						</Heading>
 						<Text className={styles.status} data-chrome-plugins-status="">
-							{status}
+							{said}
 						</Text>
 					</div>
 				</div>

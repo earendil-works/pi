@@ -132,6 +132,15 @@ describe("readManifest", () => {
 		}
 	});
 
+	it("counts a field's characters as code points: a character outside the Basic Multilingual Plane is one", () => {
+		const wide = "\u{1F600}";
+		assert.equal(readManifest(manifest({ title: wide.repeat(MANIFEST_BOUNDS.title) }), "yours", P4).kind, "read");
+		assert.equal(
+			refusal(manifest({ title: wide.repeat(MANIFEST_BOUNDS.title + 1) })).error,
+			`plugin.json: title: longer than ${MANIFEST_BOUNDS.title} characters`,
+		);
+	});
+
 	it("takes p4's version for a shipped plugin: none written is fine, a written one warns", () => {
 		const shipped = JSON.stringify({
 			name: "pi.markdown-documents",
@@ -157,7 +166,7 @@ describe("readManifest", () => {
 		);
 	});
 
-	it("warns on an unknown icon (the default icon shows) and on an unknown field, and still reads", () => {
+	it("warns on an unknown icon (the default icon shows), an unknown field and a $schema not a string, and still reads", () => {
 		const read = readManifest(manifest({ icon: "rocket_launch", homepage: "https://acme.example" }), "yours", P4);
 		assert.equal(read.kind, "read");
 		if (read.kind !== "read") return;
@@ -166,6 +175,8 @@ describe("readManifest", () => {
 			'icon: "rocket_launch" is no icon of p4\'s set; the default icon shows',
 			'unknown field "homepage"',
 		]);
+		const schema = readManifest(manifest({ $schema: 3 }), "yours", P4);
+		assert.deepEqual(schema.kind === "read" && schema.warnings, ["$schema: not a string"]);
 	});
 });
 

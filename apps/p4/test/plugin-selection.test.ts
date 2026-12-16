@@ -292,11 +292,14 @@ describe("PluginSelection", () => {
 		const roots: SelectionRoot[] = [{ path: root, origin: "yours", required: false, layer: undefined }];
 		const selection = new PluginSelection(roots, NO_SOURCES_ROOT, "9.9.9");
 		const z = await folder(root, "z", polls);
-		assert.equal((await selection.judge(discovery(z), context)).verdicts[0]?.verdict.kind, "chosen");
+		const first = await selection.judge(discovery(z), context);
+		assert.equal(first.verdicts[0]?.verdict.kind, "chosen");
+		selection.adopt(first);
 		for (const save of ["{", "", '{"name":']) {
 			await writeFile(join(z.dir, "plugin.json"), save);
 			const a = await folder(root, "a", polls);
 			const judged = await selection.judge(discovery(a, z), context);
+			selection.adopt(judged);
 			assert.match(
 				judged.rows[0]?.verdict.kind === "refused" ? judged.rows[0].verdict.reason : "",
 				/is also claimed by .*\/z/,
@@ -308,6 +311,31 @@ describe("PluginSelection", () => {
 		const a = await folder(root, "a", polls);
 		const fresh = await selection.judge(discovery(a, elsewhere), context);
 		assert.equal(fresh.rows[0]?.verdict.kind, "chosen");
+	});
+
+	it("keeps the claims of the judgement adopted, never of one whose discovery wasn't installed", async () => {
+		const root = join(scratch, "adopted");
+		const roots: SelectionRoot[] = [{ path: root, origin: "yours", required: false, layer: undefined }];
+		const selection = new PluginSelection(roots, NO_SOURCES_ROOT, "9.9.9");
+		const z = await folder(root, "z", polls);
+		selection.adopt(await selection.judge(discovery(z), context));
+		// A judgement of z renamed, its discovery refused (or its call cancelled): not adopted.
+		await writeFile(join(z.dir, "plugin.json"), polls.replace("acme.polls", "acme.votes"));
+		await selection.judge(discovery(z), context);
+		await writeFile(join(z.dir, "plugin.json"), "{");
+		const votes = await folder(root, "v", polls.replace("acme.polls", "acme.votes"));
+		const polled = await folder(root, "p", polls);
+		const judged = await selection.judge(discovery(z, votes, polled), context);
+		const kinds = judged.rows.map((row) => [row.plugin, row.verdict.kind]);
+		assert.deepEqual(
+			kinds,
+			[
+				["z", "refused"],
+				["v", "chosen"],
+				["p", "refused"],
+			],
+			"z still claims the adopted judgement's name",
+		);
 	});
 
 	it("reads a few folders at a time, one file each: a root of many plugins never holds a descriptor per plugin", async () => {

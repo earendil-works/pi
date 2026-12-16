@@ -1,8 +1,9 @@
 // The published schemas of `pi.json`, `keybindings.json` and `plugin.json` (`scripts/generate-schemas.ts`): the
 // committed files are what the script renders; an editor checking against them flags what the config reader refuses in
 // device policy (the port, a plugins section, a Radius pin) while a Pi's own file with `$schema` passes, flags a keys
-// entry the commands plugin skips, and flags in a manifest exactly what the manifest's reader refuses or warns on, while
-// every shipped plugin's, recipe's and the example's manifest passes.
+// entry the commands plugin skips, and flags in a manifest what the manifest's reader refuses or warns on but for what
+// depends on where the file sits (`PluginManifestFile`), while every shipped plugin's, recipe's and the example's
+// manifest passes.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -45,7 +46,7 @@ describe("the published schemas", () => {
 		}
 	});
 
-	it("flag in a plugin.json exactly what the manifest's reader refuses or warns on", async () => {
+	it("flag in a plugin.json what the manifest's reader refuses or warns on, where the file sits aside", async () => {
 		const plugin = compile(await published("p4-plugin.schema.json"));
 		const base = { name: "acme.polls", version: "1.2.0", title: "Polls", description: "Polls and votes." };
 		const samples: readonly Record<string, unknown>[] = [
@@ -72,6 +73,9 @@ describe("the published schemas", () => {
 			{ ...base, requires: "acme.votes" },
 			{ ...base, default: "maybe" },
 			{ ...base, extra: true },
+			{ ...base, $schema: 3 },
+			{ ...base, title: "\u{10000}".repeat(101) },
+			{ ...base, title: "\u{10000}".repeat(201) },
 		];
 		for (const sample of samples) {
 			const read = readManifest(JSON.stringify(sample), "yours", "9.9.9");

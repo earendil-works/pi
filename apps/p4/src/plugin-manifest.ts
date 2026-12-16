@@ -42,6 +42,7 @@ export function readManifest(text: string, origin: PluginOrigin, p4Version: stri
 	const read = readFields(fields, origin, p4Version, warnings);
 	if (read.kind === "refused") return refused(read.error, pluginName);
 	for (const key of Object.keys(fields)) if (!KNOWN_FIELDS.has(key)) warnings.push(`unknown field ${quoted(key)}`);
+	if (fields.$schema !== undefined && typeof fields.$schema !== "string") warnings.push("$schema: not a string");
 	return { kind: "read", manifest: { name: pluginName, ...read.fields }, warnings };
 }
 
@@ -118,13 +119,23 @@ function versionOf(value: unknown, origin: PluginOrigin, p4Version: string, warn
 	return boundedText(value, "version", MANIFEST_BOUNDS.version);
 }
 
-/** A required text field of at least one and at most `max` characters. */
+/**
+ * A required text field of at least one and at most `max` characters, counted as code points (as JSON Schema's
+ * `maxLength` counts them, so the published schema says the same).
+ */
 function boundedText(value: unknown, field: string, max: number): Field<string> {
 	if (value === undefined) return { kind: "refused", error: `${field}: missing` };
 	if (typeof value !== "string") return { kind: "refused", error: `${field}: not a string` };
 	if (value.trim() === "") return { kind: "refused", error: `${field}: empty` };
-	if (value.length > max) return { kind: "refused", error: `${field}: longer than ${max} characters` };
+	if (codePoints(value) > max) return { kind: "refused", error: `${field}: longer than ${max} characters` };
 	return { kind: "value", value };
+}
+
+/** How many code points `text` holds: a character outside the Basic Multilingual Plane counts once. */
+function codePoints(text: string): number {
+	let count = 0;
+	for (const _ of text) count++;
+	return count;
 }
 
 /** The icon: a name of p4's set; an unknown name warns and shows the default icon (`null`). */
@@ -369,10 +380,10 @@ function textField(max: number, description: string): Schema<string> {
 
 /**
  * `plugin.json` as written, before defaults: what the reader reads with no warning, for the published
- * `p4-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. Two rules
- * it can't say: `version` is required outside Pi's shipped plugins (the schema doesn't know where the file sits), and
- * the bounds count code points where the reader counts UTF-16 units (a text of characters outside the Basic
- * Multilingual Plane may pass here and be refused).
+ * `p4-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
+ * can't say, since it doesn't know where the file sits: `version` is required outside Pi's shipped plugins and left out
+ * in them, and a name under `pi` or `earendil` is refused outside them (`reservedName`); nor does it bound the file's
+ * bytes (`MANIFEST_BOUNDS.file`).
  */
 export const PluginManifestFile = obj({
 	name: str({

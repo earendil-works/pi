@@ -85,6 +85,7 @@ describe("which discovered plugins load", () => {
 	it("refuses a discovery that can't be judged: nothing for Chord to install", async () => {
 		const failing = {
 			judge: () => Promise.reject(new Error("p4: out of descriptors")),
+			adopt: () => {},
 		};
 		await assert.rejects(
 			new SelectionHook(failing, NO_INPUTS).select(FOUND, context),
@@ -215,6 +216,8 @@ function judging(rows: readonly PluginRow[]) {
 			rows,
 			locations: new Map(),
 		}),
+		// The stand-in keeps no claims.
+		adopt: () => {},
 	};
 }
 

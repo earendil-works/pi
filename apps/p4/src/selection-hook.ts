@@ -39,14 +39,18 @@ export type SelectionSteps = {
 
 /** Chord's `select` over the selection, the steps and the switches' inputs. */
 export class SelectionHook {
-	readonly #selection: Pick<PluginSelection, "judge">;
+	readonly #selection: Pick<PluginSelection, "judge" | "adopt">;
 	readonly #steps: SelectionSteps;
 	/** The switches' inputs, as the start read them. */
 	readonly #inputs: SelectionInputs;
 	/** Each judgement, by the choices it answered: what the installed discovery's `choices` finds again. */
 	readonly #judged = new WeakMap<ReadonlyMap<string, PluginChoice>, SelectionSnapshot>();
 
-	constructor(selection: Pick<PluginSelection, "judge">, inputs: SelectionInputs, steps: SelectionSteps = {}) {
+	constructor(
+		selection: Pick<PluginSelection, "judge" | "adopt">,
+		inputs: SelectionInputs,
+		steps: SelectionSteps = {},
+	) {
 		this.#selection = selection;
 		this.#inputs = inputs;
 		this.#steps = steps;
@@ -68,6 +72,11 @@ export class SelectionHook {
 		return choices;
 	};
 
+	/** The judgement that answered `choices` (`ObservedPlugins` takes the installed discovery's), if this hook made it. */
+	of(choices: ReadonlyMap<string, PluginChoice>): SelectionSnapshot | undefined {
+		return this.#judged.get(choices);
+	}
+
 	/**
 	 * The judgement of `discovery` as Chord installed it: the one `select` made for its choices, as that discovery's;
 	 * one no hook chose for (the component's empty first discovery) judged now.
@@ -77,6 +86,11 @@ export class SelectionHook {
 		return judged === undefined
 			? this.#selection.judge(discovery, context)
 			: Promise.resolve({ ...judged, discovery });
+	}
+
+	/** Takes `snapshot`'s claims as the folders' last (`PluginSelection.adopt`): its discovery is the installed one. */
+	adopt(snapshot: SelectionSnapshot): void {
+		this.#selection.adopt(snapshot);
 	}
 }
 

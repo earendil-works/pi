@@ -120,7 +120,7 @@ import { PluginChanges } from "./plugin-changes.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import type { PluginPolicy } from "./plugin-policy.ts";
 import { PluginsPolicyView } from "./plugin-policy-view.ts";
-import { PluginSelection } from "./plugin-selection.ts";
+import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { SourcesBase } from "./plugin-sources/plugin-sources.ts";
@@ -231,8 +231,6 @@ export type ServerError =
 	| { readonly kind: "apply_record"; readonly error: unknown }
 	/** An apply still in flight after another minute: what it waits on, since when. */
 	| { readonly kind: "apply_waiting"; readonly error: string }
-	/** The plugins' manifests could not be read after a discovery (out of descriptors): the last rows stay. */
-	| { readonly kind: "plugin_manifests"; readonly error: unknown }
 	/** A plugin source's command failed (its output, for the log) or its copies' sweep left a copy for the next start. */
 	| { readonly kind: "sources"; readonly error: string };
 
@@ -449,6 +447,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				await rootSet.resolve(ctx);
 				return selection.judge(discovery, ctx);
 			},
+			adopt: (snapshot: SelectionSnapshot) => selection.adopt(snapshot),
 		};
 		const hook = new SelectionHook(judged, {
 			denied: policy.deny,
@@ -471,7 +470,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			),
 			failures,
 			hook,
-			(error) => options.onError({ kind: "plugin_manifests", error }),
 		);
 		closers.push(() => plugins.close());
 		// The server's own work after the start (the page's build, the bases' scans): it ends at the close.
@@ -605,7 +603,11 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			sessions: recovery.handle,
 			worker: options.worker,
 			workerIdleMs: options.workerIdleMs ?? IDLE_MS,
-			workerScripts: async (ctx) => plugins.current("worker") ?? (await plugins.scripts("worker", ctx)),
+			// Through the observed `scripts` until the workers' baseline is recorded: a first set whose requester went
+			// before it was recorded (Chord finishes it in its own context) is recorded by the next take.
+			workerScripts: async (ctx) =>
+				(plugins.applied.has("worker") ? plugins.current("worker") : undefined) ??
+				(await plugins.scripts("worker", ctx)),
 			listening: () => listening,
 			apply: (ctx) => changes.apply(ctx),
 			plugins: {

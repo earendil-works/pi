@@ -1,13 +1,14 @@
 // The one plugins component the base calls (`src/observed-plugins.ts`), over Chord's real one and plugin folders of the
-// test's own: after a call that discovered, the new discovery is judged (its manifests read) and reaches its followers
-// as rows, an unchanged one publishes nothing, a manifest-only edit publishes; judgements run in order, a later one wins
-// and a failed one keeps the last rows (an initial failure fails `judged`); a kind's first set is its baseline of what
-// runs, also from a step whose reload throws; a judgement superseded while it read publishes nothing; nothing is
-// recorded after the close; a folder found under a renamed link is moved while its old Chord name runs; the page's first
-// web set tells its failed builds once; the marks are followed through a watch; a base file
-// counts as changed only when its code did (a comment or a type alone is no change), and the marks show an apply's
-// comparison though Chord's list did not change (a code edit after a comment-only one, and back), the same marks not
-// published again; a scoped apply is judged as an apply.
+// test's own, its discoveries judged by the selection's hook: after a call that discovered, the installed discovery's
+// judgement reaches its followers as rows, an unchanged one publishes nothing, a manifest-only edit publishes; a first
+// use whose discovery can't be judged fails, a later refused discovery keeps the last rows; a kind's first set is its
+// baseline of what runs, also from a step whose reload throws, named only by a judgement of the files it was built from
+// (its take discovers first; none taken while that discovery is refused); nothing is taken, recorded or told after the
+// close; a folder found under a renamed link is moved while its old Chord name runs; the page's first web set tells its
+// failed builds once; the marks are followed through a watch; a base file counts as changed only when its code did (a
+// comment or a type alone is no change), and the marks show an apply's comparison though Chord's list did not change (a
+// code edit after a comment-only one, and back), the same marks not published again; a scoped apply's judgement is
+// taken as an apply's.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -24,6 +25,7 @@ import { BaseCodeChanges, codeOf } from "../src/base-code-changes.ts";
 import { ObservedPlugins } from "../src/observed-plugins.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { PluginSelection, type SelectionSnapshot } from "../src/plugin-selection.ts";
+import { SelectionHook, type SelectionInputs } from "../src/selection-hook.ts";
 import { recording } from "./observer.ts";
 import { eventually } from "./until.ts";
 
@@ -35,8 +37,6 @@ let failures: PluginFailures;
 let plugins: ObservedPlugins;
 /** The code comparison `plugins` hashes base records with. */
 let code: BaseCodeChanges;
-/** What the judgements' failures said. */
-let judgeFailures: unknown[];
 
 /** Writes plugin folder `name` under the root: its manifest (with `fields`) and its facet `file`. */
 async function pluginFolder(name: string, file: string, fields: Record<string, unknown> = {}): Promise<void> {
@@ -52,12 +52,14 @@ async function pluginFolder(name: string, file: string, fields: Record<string, u
 	await writeFile(join(root, name, file), `export const ${name} = 1;\n`);
 }
 
-/** The observed component over a fresh Chord component of the root, judging with `selection`. */
+/** The observed component over a fresh Chord component of the root, its discoveries judged by `selection`'s hook. */
 function observed(selection: PluginSelection, codeChanges = new BaseCodeChanges()): ObservedPlugins {
+	const hook = new SelectionHook(selection, NOTHING_SWITCHED);
 	return new ObservedPlugins(
 		createPlugins(
 			{
 				roots: [{ path: root, required: false }],
+				select: hook.select,
 				kinds: {
 					server: { platform: "node", hostPackages: [] },
 					worker: { platform: "node", hostPackages: [] },
@@ -68,11 +70,17 @@ function observed(selection: PluginSelection, codeChanges = new BaseCodeChanges(
 			context,
 		),
 		failures,
-		selection,
-		(error) => judgeFailures.push(error),
+		hook,
 		codeChanges,
 	);
 }
+
+/** No switch set: every plugin on by its default. */
+const NOTHING_SWITCHED: SelectionInputs = {
+	denied: new Map(),
+	file: { off: new Map(), on: new Map() },
+	switches: new Map(),
+};
 
 /** The root's selection: its plugins someone's own. */
 function selectionOf(): PluginSelection {
@@ -91,7 +99,6 @@ beforeEach(async () => {
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	failures = new PluginFailures();
 	code = new BaseCodeChanges();
-	judgeFailures = [];
 	plugins = observed(selectionOf(), code);
 });
 
@@ -147,11 +154,9 @@ describe("the observed plugins component", () => {
 		const observer = recording<DiscoveryRows>();
 		await plugins.discoveryRows.attach(observer, context);
 		await plugins.build([], context);
-		await plugins.judged(context);
 		assert.equal(observer.values.length, 0);
 		await pluginFolder("gamma", "server.ts");
 		await plugins.build([], context);
-		await plugins.judged(context);
 		assert.deepEqual(
 			observer.values.map(({ plugins: rows }) => rows.map(({ plugin }) => plugin)),
 			[["alpha", "beta", "gamma"]],
@@ -169,21 +174,20 @@ describe("the observed plugins component", () => {
 		await eventually(
 			async () => {
 				await plugins.build([], context);
-				await plugins.judged(context);
 				return observer.values.at(-1);
 			},
 			(rows) => rows !== undefined && shown(rows)[0]![1] === "Alpha",
 		);
 	});
 
-	it("judges a scoped apply as an apply: its discovery's rows published, only the plugin it took shipped", async () => {
+	it("takes a scoped apply's judgement as an apply's: its discovery's rows published, only the plugin it took shipped", async () => {
 		await plugins.scripts("server", context);
 		const observer = recording<DiscoveryRows>();
 		await plugins.discoveryRows.attach(observer, context);
 		await pluginFolder("gamma", "server.ts");
 		await pluginFolder("delta", "server.ts");
 		const shipped: string[][] = [];
-		// What the rows said as the step ran: a scoped apply's discovery is judged before any host reloads.
+		// What the rows said as the step ran: a scoped apply's judgement is taken before any host reloads.
 		const rowsAtReload: string[][] = [];
 		const step: RolloutStep = {
 			name: "server",
@@ -195,7 +199,6 @@ describe("the observed plugins component", () => {
 			},
 		};
 		await plugins.applyOnly((name) => name === "gamma", [step], context);
-		await plugins.judged(context);
 		assert.deepEqual(shipped, [["gamma"]]);
 		assert.deepEqual(rowsAtReload, [["alpha", "beta", "delta", "gamma"]]);
 		assert.deepEqual(
@@ -266,58 +269,37 @@ class HeldSelection extends PluginSelection {
 }
 
 describe("judgements", () => {
-	it("fails `judged` when the first judgement failed, and keeps the last rows when a later one fails", async () => {
-		const selection = new HeldSelection(
-			[{ path: root, origin: "yours", required: false, layer: undefined }],
-			NO_SOURCES_ROOT,
-			"9.9.9",
+	it("fails the first use when its discovery can't be judged, and keeps the last rows when a later one is refused", async (t) => {
+		// The next judgement fails with `failing`, once.
+		let failing: Error | undefined = new Error("out of descriptors");
+		const judge = PluginSelection.prototype.judge;
+		t.mock.method(
+			PluginSelection.prototype,
+			"judge",
+			function (this: PluginSelection, ...args: Parameters<typeof judge>) {
+				const fail = failing;
+				failing = undefined;
+				return fail === undefined ? judge.apply(this, args) : Promise.reject(fail);
+			},
 		);
-		const held = observed(selection);
-		try {
-			const first = held.scripts("server", context);
-			await eventually(
-				() => selection.turns.length,
-				(turns) => turns === 1,
-			);
-			selection.turns[0]!.release(new Error("out of descriptors"));
-			await assert.rejects(first, /out of descriptors/);
-			await assert.rejects(held.judged(context), /out of descriptors/);
-			assert.equal(judgeFailures.length, 1);
-			await pluginFolder("gamma", "server.ts");
-			const second = held.build([], context);
-			await eventually(
-				() => selection.turns.length,
-				(turns) => turns === 2,
-			);
-			selection.turns[1]!.release();
-			await second;
-			await held.judged(context);
-			assert.deepEqual(
-				shown(held.discoveryRows.value).map(([plugin]) => plugin),
-				["alpha", "beta", "gamma"],
-			);
-			await writeFile(join(root, "gamma", "server.ts"), "export const gamma = 2;\n");
-			await pluginFolder("delta", "server.ts");
-			const third = held.build([], context);
-			await eventually(
-				() => selection.turns.length,
-				(turns) => turns === 3,
-			);
-			selection.turns[2]!.release(new Error("later failure"));
-			await third;
-			await held.judged(context);
-			assert.deepEqual(
-				shown(held.discoveryRows.value).map(([plugin]) => plugin),
-				["alpha", "beta", "gamma"],
-				"a failed judgement keeps the last rows",
-			);
-			assert.equal(judgeFailures.length, 2);
-		} finally {
-			held.close();
-		}
+		await assert.rejects(plugins.scripts("server", context), /p4: the plugins could not be read: out of descriptors/);
+		await pluginFolder("gamma", "server.ts");
+		await plugins.build([], context);
+		assert.deepEqual(
+			shown(plugins.discoveryRows.value).map(([plugin]) => plugin),
+			["alpha", "beta", "gamma"],
+		);
+		failing = new Error("later failure");
+		await pluginFolder("delta", "server.ts");
+		await assert.rejects(plugins.build([], context), /later failure/);
+		assert.deepEqual(
+			shown(plugins.discoveryRows.value).map(([plugin]) => plugin),
+			["alpha", "beta", "gamma"],
+			"a refused discovery keeps the last rows",
+		);
 	});
 
-	it("takes nothing after the close: a judgement still held then publishes no rows and reports nothing", async () => {
+	it("takes nothing after the close: a judgement still held then publishes no rows", async () => {
 		const selection = new HeldSelection(
 			[{ path: root, origin: "yours", required: false, layer: undefined }],
 			NO_SOURCES_ROOT,
@@ -329,12 +311,10 @@ describe("judgements", () => {
 			() => selection.turns.length,
 			(turns) => turns === 1,
 		);
-		await first;
 		held.close();
 		selection.turns[0]!.release();
-		await held.judged(context);
-		assert.deepEqual(held.discoveryRows.value.plugins, []);
-		assert.equal(judgeFailures.length, 0);
+		await first.catch(() => {});
+		assert.deepEqual(held.discoveryRows.value.plugins, [], "no rows taken after the close");
 	});
 });
 
@@ -530,112 +510,147 @@ describe("the base code", () => {
 	});
 });
 
-it("takes a kind's first set made in a step as its baseline, also when the step's reload throws", async () => {
-	await pluginFolder("work", "worker.ts");
-	await plugins.scripts("server", context);
-	const result = await plugins.apply(
-		[
-			{
-				name: "workers",
-				kinds: ["worker"],
-				reload: async () => {
-					throw Error("step threw");
+describe("baselines", () => {
+	it("takes a kind's first set made in a step as its baseline, also when the step's reload throws", async () => {
+		await pluginFolder("work", "worker.ts");
+		await plugins.scripts("server", context);
+		const result = await plugins.apply(
+			[
+				{
+					name: "workers",
+					kinds: ["worker"],
+					reload: async () => {
+						throw Error("step threw");
+					},
 				},
-			},
-		],
-		context,
-	);
-	assert.equal(result.stopped?.step, "workers");
-	assert.equal(plugins.current("worker")?.[0]?.plugin.name, "work");
-	assert.equal(plugins.rows().applied().kinds.worker?.[0]?.plugin, "work");
-});
+			],
+			context,
+		);
+		assert.equal(result.stopped?.step, "workers");
+		assert.equal(plugins.current("worker")?.[0]?.plugin.name, "work");
+		assert.equal(plugins.rows().applied().kinds.worker?.[0]?.plugin, "work", "the step's first set is the baseline");
+	});
 
-it("publishes no judgement whose discovery was replaced while it read, also when the later one fails", async () => {
-	const selection = new HeldSelection(
-		[{ path: root, origin: "yours", required: false, layer: undefined }],
-		NO_SOURCES_ROOT,
-		"9.9.9",
-	);
-	const held = observed(selection);
-	try {
-		await held.build([], context);
+	it("names a first set's baseline by a judgement of the files it was built from: its take discovers first", async (t) => {
+		await plugins.scripts("server", context);
+		await pluginFolder("beta", "web.tsx", { name: "acme.gamma" });
+		await writeFile(join(root, "beta", "web.tsx"), "export const beta = 2;\n");
+		t.mock.method(
+			PluginSelection.prototype,
+			"judge",
+			async () => {
+				throw new Error("out of descriptors");
+			},
+			{ times: 1 },
+		);
+		await assert.rejects(plugins.build([], context), /out of descriptors/, "the build's discovery refused");
+		await plugins.scripts("web", context);
+		const web = plugins.applied.value.kinds.web?.find(({ plugin }) => plugin === "beta");
+		assert.equal(web?.name, "acme.gamma", "named by the files the set was built from, never an older judgement's");
+	});
+
+	it("takes no baseline while its take's discovery is refused, and takes it at the next first take", async (t) => {
+		await plugins.scripts("server", context);
+		await pluginFolder("beta", "web.tsx", { name: "acme.gamma" });
+		t.mock.method(
+			PluginSelection.prototype,
+			"judge",
+			async () => {
+				throw new Error("out of descriptors");
+			},
+			{ times: 2 },
+		);
+		await assert.rejects(plugins.build([], context), /out of descriptors/, "the build's discovery refused");
+		await plugins.scripts("web", context);
+		assert.equal(plugins.applied.has("web"), false, "no baseline under an older judgement's names");
+		await plugins.scripts("web", context);
+		const web = plugins.applied.value.kinds.web?.find(({ plugin }) => plugin === "beta");
+		assert.equal(web?.name, "acme.gamma", "the next first take names it");
+	});
+
+	it("records no baseline after the close, also once a held first judgement settles", async () => {
+		const selection = new HeldSelection(
+			[{ path: root, origin: "yours", required: false, layer: undefined }],
+			NO_SOURCES_ROOT,
+			"9.9.9",
+		);
+		const held = observed(selection);
+		const starting = held.scripts("server", context);
 		await eventually(
 			() => selection.turns.length,
 			(n) => n === 1,
 		);
-		selection.turns[0]!.release();
-		await held.judged(context);
-		await pluginFolder("gamma", "server.ts");
-		await held.build([], context);
-		await eventually(
-			() => selection.turns.length,
-			(n) => n === 2,
-		);
-		await rm(join(root, "gamma"), { recursive: true });
-		await held.build([], context);
-		assert.equal(
-			held.discovery.plugins.some((p) => p.name === "gamma"),
-			false,
-		);
-		selection.turns[1]!.release();
-		await eventually(
-			() => selection.turns.length,
-			(n) => n === 3,
-		);
-		const stale = held.rows().all.some((p) => p.plugin === "gamma");
-		selection.turns[2]!.release(new Error("later read failed"));
-		await held.judged(context);
-		assert.deepEqual(
-			[stale, held.rows().all.some((p) => p.plugin === "gamma")],
-			[false, false],
-			"no superseded judgement's rows",
-		);
-	} finally {
 		held.close();
-	}
-});
+		selection.turns[0]!.release();
+		await starting.catch(() => {});
+		assert.equal(held.applied.has("server"), false, "nothing recorded after the close");
+	});
 
-it("records no baseline after the close, also once a held first judgement settles", async () => {
-	const selection = new HeldSelection(
-		[{ path: root, origin: "yours", required: false, layer: undefined }],
-		NO_SOURCES_ROOT,
-		"9.9.9",
-	);
-	const held = observed(selection);
-	const starting = held.scripts("server", context);
-	await eventually(
-		() => selection.turns.length,
-		(n) => n === 1,
-	);
-	held.close();
-	selection.turns[0]!.release();
-	await starting.catch(() => {});
-	assert.equal(held.applied.has("server"), false, "nothing recorded after the close");
-});
-
-it("refuses moved for a folder found under another Chord name (its root's link renamed) while the old name runs", async () => {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "real-")));
-	try {
-		await writeFile(join(dir, "server.ts"), "export const x=1");
-		await writeFile(
-			join(dir, "plugin.json"),
-			JSON.stringify({ name: "acme.x", title: "X", description: "X", version: "1.0.0" }),
-		);
-		await symlink(dir, join(root, "z"), "dir");
+	it("records nothing of a step that ends after the close", async () => {
+		await pluginFolder("work", "worker.ts");
 		await plugins.scripts("server", context);
-		assert.ok(plugins.applied.value.kinds.server?.some((p) => p.plugin === "z" && p.name === "acme.x"));
-		await rename(join(root, "z"), join(root, "a"));
-		await plugins.build([], context);
-		await plugins.judged(context);
-		const name = ids.plugin("acme.x");
-		assert.equal(plugins.rows().byName(name)?.plugin, "a");
-		const scope = plugins.rows().scopeOf(name);
-		assert.equal(
-			scope.kind === "scope" ? [scope.winner, ...scope.claimants].map((p) => p.plugin).join(",") : scope.why,
-			"moved",
-			"moved while the old Chord name runs",
+		await plugins
+			.apply(
+				[
+					{
+						name: "workers",
+						kinds: ["worker"],
+						reload: async () => {
+							plugins.close();
+							throw Error("closed");
+						},
+					},
+				],
+				context,
+			)
+			.catch(() => {});
+		assert.equal(plugins.applied.has("worker"), false, "nothing recorded after the close");
+	});
+
+	it("tells nothing of the page's first set after the close", async () => {
+		const selection = new HeldSelection(
+			[{ path: root, origin: "yours", required: false, layer: undefined }],
+			NO_SOURCES_ROOT,
+			"9.9.9",
 		);
-	} finally {
-		await rm(dir, { recursive: true, force: true });
-	}
+		const held = observed(selection);
+		await writeFile(join(root, "beta", "web.tsx"), "export const broken = ;");
+		const starting = held.scripts("web", context);
+		await eventually(
+			() => selection.turns.length,
+			(n) => n === 1,
+		);
+		held.close();
+		selection.turns[0]!.release();
+		await starting.catch(() => {});
+		assert.deepEqual(failures.followed.value, [], "no failed build told after the close");
+	});
+});
+
+describe("scopes", () => {
+	it("refuses moved for a folder found under another Chord name (its root's link renamed) while the old name runs", async () => {
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "real-")));
+		try {
+			await writeFile(join(dir, "server.ts"), "export const x=1");
+			await writeFile(
+				join(dir, "plugin.json"),
+				JSON.stringify({ name: "acme.x", title: "X", description: "X", version: "1.0.0" }),
+			);
+			await symlink(dir, join(root, "z"), "dir");
+			await plugins.scripts("server", context);
+			assert.ok(plugins.applied.value.kinds.server?.some((p) => p.plugin === "z" && p.name === "acme.x"));
+			await rename(join(root, "z"), join(root, "a"));
+			await plugins.build([], context);
+			const name = ids.plugin("acme.x");
+			assert.equal(plugins.rows().byName(name)?.plugin, "a");
+			const scope = plugins.rows().scopeOf(name);
+			assert.equal(
+				scope.kind === "scope" ? [scope.winner, ...scope.claimants].map((p) => p.plugin).join(",") : scope.why,
+				"moved",
+				"moved while the old Chord name runs",
+			);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
 });

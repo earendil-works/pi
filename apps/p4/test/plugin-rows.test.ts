@@ -224,21 +224,21 @@ describe("scopeOf", () => {
 		);
 		assert.equal(said(rows.folderScope("gone" as PluginPath, "/own")), "unlisted");
 	});
-});
 
-it("a copy refused for a reserved name claims nothing: the shipped plugin is the name's scope", () => {
-	const snapshot = snapshotOf([
-		{ name: "notes", root: "/shipped", claims: "pi.notes" },
-		{ name: "copy", root: "/own", claims: "pi.notes" },
-	]);
-	const candidates = snapshot.verdicts.map((v) => v.candidate);
-	const shipped = candidates[0]!;
-	const verdicts = judgeFolders([{ ...shipped, root: { ...shipped.root, origin: "earendil" } }, candidates[1]!]);
-	const rows = pluginRows(
-		{ ...snapshot, verdicts, rows: snapshot.rows.map((r, i) => ({ ...r, verdict: verdicts[i]!.verdict })) },
-		running(["notes", "/shipped", "pi.notes"]),
-	);
-	const name = "pi.notes" as PluginName;
-	assert.equal(rows.byName(name)?.plugin, "notes");
-	assert.equal(said(rows.scopeOf(name)), "scope /shipped/notes");
+	it("a copy refused for a reserved name claims nothing: the shipped plugin is the name's scope", () => {
+		const snapshot = snapshotOf([
+			{ name: "notes", root: "/shipped", claims: "pi.notes" },
+			{ name: "copy", root: "/own", claims: "pi.notes" },
+		]);
+		const candidates = snapshot.verdicts.map((v) => v.candidate);
+		const shipped = candidates[0]!;
+		const verdicts = judgeFolders([{ ...shipped, root: { ...shipped.root, origin: "earendil" } }, candidates[1]!]);
+		const rows = pluginRows(
+			{ ...snapshot, verdicts, rows: snapshot.rows.map((r, i) => ({ ...r, verdict: verdicts[i]!.verdict })) },
+			running(["notes", "/shipped", "pi.notes"]),
+		);
+		const name = "pi.notes" as PluginName;
+		assert.equal(rows.byName(name)?.plugin, "notes");
+		assert.equal(said(rows.scopeOf(name)), "scope /shipped/notes");
+	});
 });

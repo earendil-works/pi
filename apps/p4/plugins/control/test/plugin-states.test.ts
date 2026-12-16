@@ -287,16 +287,16 @@ describe("a folder's row", () => {
 		});
 		assert.equal(rows[1]!.switch, null);
 	});
-});
 
-it("tells two single-file plugins of one root apart by Chord name: one running leaves the other refused", () => {
-	const row = {
-		...folder("bad", "/r", { kind: "refused", reason: "a plugin needs a folder with plugin.json" }),
-		dir: "/r",
-	};
-	const applied = { kinds: { server: [{ plugin: ids.pluginPath("good"), root: "/r", dir: "/r", name: null }] } };
-	assert.equal(
-		entryState(row, { marks: marks({}), failures: [], applied, owed: { plugins: {}, repositories: [] } }).kind,
-		"refused",
-	);
+	it("tells two single-file plugins of one root apart by Chord name: one running leaves the other refused", () => {
+		const row = {
+			...folder("bad", "/r", { kind: "refused", reason: "a plugin needs a folder with plugin.json" }),
+			dir: "/r",
+		};
+		const applied = { kinds: { server: [{ plugin: ids.pluginPath("good"), root: "/r", dir: "/r", name: null }] } };
+		assert.equal(
+			entryState(row, { marks: marks({}), failures: [], applied, owed: { plugins: {}, repositories: [] } }).kind,
+			"refused",
+		);
+	});
 });

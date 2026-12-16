@@ -186,7 +186,6 @@ describe("deliveries", () => {
 		const shipped = built([a], [facet("a", "server"), facet("a", "worker")]);
 		const outcome = applied({ server: [reloaded("server", "a")], workers: [reloaded("s0"), FAILED_HOST] });
 		const delivery = deliveryIn(outcome, shipped);
-		assert.equal(delivery.built("a" as PluginPath, "server"), "script");
 		assert.equal(delivery.delivered("a" as PluginPath, "server"), false, "its new code failed there");
 		assert.equal(delivery.delivered("a" as PluginPath, "worker"), false, "a worker of the step failed");
 		deliver(record, outcome, shipped);
@@ -242,12 +241,31 @@ describe("deliveries", () => {
 		deliver(record, applied({ workers: [] }), built([a], [facet("a", "worker")]), ["worker"]);
 		assert.equal(record.value.kinds.worker, undefined);
 	});
-});
 
-it("takes a facet a step left out (a newer build superseded it) for no removal: its plugin still declares it", () => {
-	const record = new AppliedPlugins();
-	const a = plugin("a", "worker", "server");
-	record.baseline("worker", [script(a, "worker")], nameOf);
-	deliver(record, applied({ server: [reloaded("server")], workers: [] }), built([a], [facet("a", "server")]));
-	assert.deepEqual(names(record, "worker"), ["a"], "a facet left out keeps its folder");
+	it("takes a facet a step left out (a newer build superseded it) for no removal: its plugin still declares it", () => {
+		const record = new AppliedPlugins();
+		const a = plugin("a", "worker", "server");
+		record.baseline("worker", [script(a, "worker")], nameOf);
+		deliver(record, applied({ server: [reloaded("server")], workers: [] }), built([a], [facet("a", "server")]));
+		assert.deepEqual(names(record, "worker"), ["a"], "a facet left out keeps its folder");
+	});
+
+	it("reads each step from what it shipped: a worker facet the workers step left out isn't delivered there", () => {
+		const record = new AppliedPlugins();
+		const a = plugin("a", "worker", "server");
+		record.baseline("worker", [script(a, "worker")], nameOf);
+		const outcome = applied({ server: [reloaded("server")], workers: [] });
+		const delivery = deliveryOf(
+			outcome,
+			new Map([
+				["server", built([a], [facet("a", "server"), facet("a", "worker")])],
+				["workers", built([a], [facet("a", "server")])],
+			]),
+			KINDS,
+		);
+		assert.equal(delivery.delivered("a" as PluginPath, "worker"), false, "not shipped by the workers step");
+		assert.equal(delivery.delivered("a" as PluginPath, "server"), true);
+		record.delivered(delivery, ["worker"], () => "acme.new" as PluginName);
+		assert.equal(record.value.kinds.worker?.[0]?.name, "acme.a", "the worker keeps its old folder and name");
+	});
 });

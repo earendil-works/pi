@@ -13,8 +13,6 @@ import type { PluginPath } from "@earendil-works/p4/v1";
 
 /** What a rollout delivered, per Chord name and facet kind. */
 export type Delivery = {
-	/** How `plugin`'s facet of `kind` was shipped: a script, a failure, or not at all (no change, or no such facet). */
-	built(plugin: PluginPath, kind: string): "script" | "failed" | undefined;
 	/** Whether `plugin`'s new facet of `kind` reached every host of that kind. */
 	delivered(plugin: PluginPath, kind: string): boolean;
 	/** Per kind, the plugins whose new facet of it reached every host, as Chord records them (their folders). */
@@ -66,7 +64,6 @@ export function deliveryOf(
 		}
 	}
 	return {
-		built: (plugin, kind) => builds.get(keyOf(plugin, kind)),
 		delivered: (plugin, kind) => delivered.has(keyOf(plugin, kind)),
 		reached,
 		removed,

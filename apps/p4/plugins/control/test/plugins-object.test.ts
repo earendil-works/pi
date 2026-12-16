@@ -464,18 +464,21 @@ describe("pi.control.plugins", () => {
 		);
 		assert.equal(b.asked.restarts, 0);
 	});
-});
 
-it("refuses a topic the plugin doesn't list before reading anything, also one longer than a file name", async () => {
-	await w.host.root(
-		async (ctx) => {
-			const ref = await ctx.get(ControlPlugins, {});
-			await refusedInvalid(
-				ref.file({ plugin: ids.pluginPath("a"), root: "/r", file: { kind: "topic", topic: "x".repeat(500) } }, ctx),
-				"a topic outside the listing: invalid",
-			);
-		},
-		context,
-		{ principal: owner },
-	);
+	it("refuses a topic the plugin doesn't list before reading anything, also one longer than a file name", async () => {
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(ControlPlugins, {});
+				await refusedInvalid(
+					ref.file(
+						{ plugin: ids.pluginPath("a"), root: "/r", file: { kind: "topic", topic: "x".repeat(500) } },
+						ctx,
+					),
+					"a topic outside the listing: invalid",
+				);
+			},
+			context,
+			{ principal: owner },
+		);
+	});
 });

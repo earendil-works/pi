@@ -90,12 +90,15 @@ export type SelectionSnapshot = {
 	readonly locations: ReadonlyMap<Plugin, PluginLocation>;
 };
 
-/** Reads and judges each discovery's plugins, keeping the folders' last claims. */
+/**
+ * Reads and judges each discovery's plugins; keeps the folders' last claims of the judgement whose discovery Chord
+ * installed (`adopt`), never of one it refused or one a cancelled call finished late.
+ */
 export class PluginSelection {
 	readonly #roots: readonly SelectionRoot[];
 	readonly #originOf: (plugin: Plugin) => PluginOrigin;
 	readonly #p4Version: string;
-	/** Each folder's last readable name, by its root and real path: only the folders of the last judgement. */
+	/** Each folder's last readable name, by its root and real path: only the folders of the last judgement adopted. */
 	#claims: ReadonlyMap<string, PluginName> = new Map();
 	/**
 	 * An installed root's plugins as read, by Chord's record of each: Chord lists an installed root once and keeps its
@@ -115,7 +118,7 @@ export class PluginSelection {
 
 	/**
 	 * Reads every plugin of `discovery` (`READS_AT_ONCE` folders at a time, each one file at a time, in discovery's order)
-	 * and judges them all; keeps each folder's claim for the next judgement. Rejects when the process is out of
+	 * and judges them all, each folder's last claim the adopted judgement's. Rejects when the process is out of
 	 * descriptors (nothing is judged then).
 	 */
 	async judge(discovery: Discovery, context: Context): Promise<SelectionSnapshot> {
@@ -144,11 +147,15 @@ export class PluginSelection {
 			return { plugin, root, ...read.files, lastClaim: this.#claims.get(folderKey(plugin.root, plugin.dir)) };
 		});
 		const verdicts = judgeFolders(candidates);
+		return { discovery, verdicts, rows: verdicts.map(rowOf), locations };
+	}
+
+	/** Takes `snapshot`'s claims as each folder's last: its discovery is the one Chord installed. */
+	adopt(snapshot: SelectionSnapshot): void {
 		const claims = new Map<string, PluginName>();
-		for (const { candidate, claim } of verdicts)
+		for (const { candidate, claim } of snapshot.verdicts)
 			if (claim !== undefined) claims.set(folderKey(candidate.plugin.root, candidate.plugin.dir), claim);
 		this.#claims = claims;
-		return { discovery, verdicts, rows: verdicts.map(rowOf), locations };
 	}
 
 	/** The files read at `location` from `root`: its manifest, its maker's name, its README's and CHANGELOG's presence. */
@@ -235,11 +242,16 @@ export function folderKey(root: string, dir: string): string {
  */
 export function judgeFolders(candidates: readonly CandidateRead[]): FolderVerdict[] {
 	const claims = candidates.map(claimOf);
-	// The folders that contend for a name: those claiming one that the reserved rule doesn't refuse.
-	const contenders = new Map<PluginName, number[]>();
-	candidates.forEach((candidate, at) => {
+	// The name each folder contends for: its claim unless the reserved rule refuses it. A copy the reserved rule refuses
+	// contends for nothing: it holds no name, here, in the rows' index or as run.
+	const contending = candidates.map((candidate, at) => {
 		const claim = claims[at];
-		if (claim === undefined || reservedRefused(candidate, claim)) return;
+		return claim === undefined || reservedRefused(candidate, claim) ? undefined : claim;
+	});
+	const contenders = new Map<PluginName, number[]>();
+	candidates.forEach((_candidate, at) => {
+		const claim = contending[at];
+		if (claim === undefined) return;
 		const holders = contenders.get(claim);
 		if (holders === undefined) contenders.set(claim, [at]);
 		else holders.push(at);
@@ -254,16 +266,11 @@ export function judgeFolders(candidates: readonly CandidateRead[]): FolderVerdic
 			for (const at of holders) if (candidates[at]!.root.layer === "shared") shadowedBy.set(at, own[0]!);
 		if (rest.length > 1) for (const at of rest) duplicates.set(at, rest);
 	}
-	return candidates.map((candidate, at) => {
-		const claim = claims[at];
-		const judged = verdictOf(candidate, claim, at, shadowedBy, duplicates, candidates);
-		// A copy the reserved rule refuses contends for nothing: it holds no name, here, in the rows' index or as run.
-		return {
-			candidate,
-			...judged,
-			claim: claim !== undefined && reservedRefused(candidate, claim) ? undefined : claim,
-		};
-	});
+	return candidates.map((candidate, at) => ({
+		candidate,
+		...verdictOf(candidate, claims[at], contending[at], at, shadowedBy, duplicates, candidates),
+		claim: contending[at],
+	}));
 }
 
 /** The name `candidate` claims: its manifest's (read or refused for another field), else its last readable one. */
@@ -279,10 +286,14 @@ function reservedRefused(candidate: CandidateRead, claim: PluginName): boolean {
 	return candidate.root.origin !== "earendil" && reservedName(claim);
 }
 
-/** One candidate's verdict by the rules, in order, with its manifest and warnings. */
+/**
+ * One candidate's verdict by the rules, in order, with its manifest and warnings: `claim` the name it claims,
+ * `contending` that name unless the reserved rule refuses it.
+ */
 function verdictOf(
 	candidate: CandidateRead,
 	claim: PluginName | undefined,
+	contending: PluginName | undefined,
 	at: number,
 	shadowedBy: ReadonlyMap<number, number>,
 	duplicates: ReadonlyMap<number, readonly number[]>,
@@ -299,7 +310,7 @@ function verdictOf(
 	// What was read of the manifest: a refusal keeps it (and its warnings) for the row.
 	const shown: ReadManifest =
 		manifest.kind === "read" ? { manifest: manifest.manifest, warnings: manifest.warnings } : NOTHING_READ;
-	if (reservedRefused(candidate, name))
+	if (contending === undefined)
 		return refusedFor(
 			`plugin.json: ${quoted(name)} is reserved for Pi's shipped plugins: name it after yourself (acme.${lastPart(name)})`,
 			shown,
@@ -376,7 +387,8 @@ function rowOf({ candidate, manifest, warnings, verdict }: FolderVerdict): Plugi
 		facets: Object.keys(plugin.facets).sort(),
 		origin: root.origin,
 		manifest,
-		warnings: [...warnings],
+		// Immutable by convention: the row's schema type is a mutable array, and no reader changes it.
+		warnings: warnings as string[],
 		docs,
 		verdict,
 		switch: verdict.kind !== "chosen" ? null : root.required ? REQUIRED_BY_BASE : ON_BY_DEFAULT,
