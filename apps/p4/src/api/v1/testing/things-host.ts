@@ -36,19 +36,26 @@ import { standInConfig, testAdmin } from "./test-config.ts";
 export const THINGS: PluginFacet<P4Principal> = { name: "pi.things", facet: thingsServer };
 
 /**
- * The base's `ServerRuntime` as far as the things plugin reads it (the machine's user, "ann": it names the owner's
- * person at the first start; the config reader `config`, `pi.json`'s state the store installs its policy from), which a
- * test host serves in the base's place (as `pi.server`, the base's name: `world` loads it unless `more` brings a
- * `pi.server` of its own); loaded beside `THINGS`.
+ * The base's `ServerRuntime` as far as the things plugin and the server code holding things read it (the machine's
+ * user, "ann": it names the owner's person at the first start; the config reader `config`, `pi.json`'s state the store
+ * installs its policy from; `host`, read when used: whose root holds things as the server), which a test host serves
+ * in the base's place (as `pi.server`, the base's name: `world` loads it unless `more` brings a `pi.server` of its
+ * own); loaded beside `THINGS`.
  */
-export function runtimeFacet(config: ServerConfig): PluginFacet<P4Principal> {
+export function runtimeFacet(config: ServerConfig, host?: () => Host<P4Principal>): PluginFacet<P4Principal> {
 	return {
 		name: "pi.server",
-		facet: defineFacet((host) =>
-			host.serve(ServerRuntime, {
-				// The things plugin reads its machine and the config only.
+		facet: defineFacet((facetHost) =>
+			facetHost.serve(ServerRuntime, {
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, home: "/", config }) as unknown as ServerRuntime,
+					({
+						machine: { user: "ann", hostname: "test" },
+						home: "/",
+						config,
+						get host() {
+							return host?.();
+						},
+					}) as unknown as ServerRuntime,
 			}),
 		),
 	};
@@ -158,7 +165,7 @@ export async function thingsHost(
 		reloadDrainTimeout,
 		onError: (error) => errors.push(error),
 	});
-	const base = ownRuntime ? [] : [reader === undefined ? RUNTIME : runtimeFacet(reader)];
+	const base = ownRuntime ? [] : [runtimeFacet(reader ?? standInConfig(), () => host)];
 	const http = createHttp(host, { onError: (error) => console.error("thingsHost: http:", error) }, context);
 	let facets: readonly PluginFacet<P4Principal>[] = [
 		{ name: "chord.http", facet: http.facet },

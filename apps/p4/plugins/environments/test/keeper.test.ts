@@ -9,7 +9,10 @@
 // when its connection is dropped is closed when it resolves, never kept, and its callers are refused at the drop.
 // Another kind's connector changing keeps it. Nothing happens for a machine with none, and a dropped connection is let
 // go (GC). A machine's home (`machineHome`, the keeper's `home`) is its kept host's. A second contribution to
-// `MachineConnections` is reported, the keeper's kept.
+// `MachineConnections` is reported, the keeper's kept. A machine its judgement holds back (`ThingBlocks`: here its
+// place archived, gone to server code) is never reached: its connection closes, a connect under way is abandoned, a
+// reach is refused, and once it is let in the next reach connects; the keeper holds the judgement only while it keeps
+// the machine's connection.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
@@ -24,11 +27,12 @@ import {
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { makeThing, OneThing, ThingBlocks, Things } from "@earendil-works/p4/v1/server";
 import { ids, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { deviceRuntime } from "../../../test/device-runtime.ts";
 import { BOX_HOME, BoxConnects, connectedBoxes, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
+import { TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { collected, eventually } from "../../../test/until.ts";
 import {
@@ -71,7 +75,7 @@ let dir: string;
 beforeEach(async () => {
 	boxes = new BoxConnects();
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-keeper-")));
-	w = await world(context, [deviceRuntime(dir), ENVIRONMENTS, connectedBoxes(boxes), OTHER_HOSTS]);
+	w = await world(context, [deviceRuntime(dir, () => w.host), ENVIRONMENTS, connectedBoxes(boxes), OTHER_HOSTS]);
 	open = w;
 	box = await makeBox("Build box");
 });
@@ -133,10 +137,15 @@ async function cancelledReach(): Promise<WeakRef<AbortSignal>> {
 
 describe("one connection per machine", () => {
 	it("serves every caller from one connect, kept across calls", async () => {
-		const [first, second] = await Promise.all([reachBox(), reachBox()]);
-		const third = await reachBox();
+		const first = await reachBox();
+		const second = await reachBox();
 		assert.equal(boxes.connects, 1, "a single connect for every caller");
-		assert.ok(first !== undefined && first === second && second === third, "the same host for every caller");
+		const [third, fourth] = await Promise.all([reachBox(), reachBox()]);
+		assert.equal(boxes.connects, 1, "a single connect for callers at once too");
+		assert.ok(
+			first !== undefined && first === second && second === third && third === fourth,
+			"the same host for every caller",
+		);
 	});
 
 	it("reaches each machine through its own kind's connector, by the server's answer", async () => {
@@ -218,9 +227,13 @@ describe("a dropped connection", () => {
 		const store = await thingsStore(w.host, context);
 		const things = await w.host.get(Things, {}, context);
 		await store.remove({ workspace: await things.pi({}, context), thing: box }, context);
-		// The box's `deleted` refuses the caller waiting on its connect at the drop.
-		await assert.rejects(waiting, /closed while it was made/);
-		assert.equal((await keep()).status(box), "ready", "forgotten: as before any connect");
+		// Its removal (its judgement gone) refuses the caller waiting on its connect at once.
+		await assert.rejects(waiting, /is gone/);
+		// The box's `deleted` (after the removal's commit) forgets its status: as before any connect.
+		await eventually(
+			async () => (await keep()).status(box),
+			(status) => status === "ready",
+		);
 		release();
 		await eventually(
 			() => boxes.made[1]?.closes,
@@ -357,6 +370,84 @@ describe("a dropped connection", () => {
 		await asServer((ctx) => machineGone(box, ctx));
 		boxes.made.length = 0;
 		assert.ok(await collected([ref]), "the dropped host is collected");
+	});
+});
+
+describe("a machine device policy holds back (its judgement, ThingBlocks)", () => {
+	/** A box in an area of Pi, and the area's archive or restore (an archived thing is gone to server code). */
+	async function boxInArea(): Promise<{ machine: MachineId; archived: (on: boolean) => Promise<unknown> }> {
+		const store = await thingsStore(w.host, context);
+		const things = await w.host.get(Things, {}, context);
+		const pi = await things.pi({}, context);
+		const area = await store.makeWorkspace(
+			{ kind: TestArea.name, workspace: pi, name: "Area", input: {}, by: BY },
+			context,
+		);
+		const made = await makeThing(things, TestBox, { workspace: area, name: "Area box", input: {}, by: BY }, context);
+		const archived = (on: boolean) => store.setArchived({ parent: pi, workspace: area, archived: on }, context);
+		return { machine: ids.thing(made.thing, MachineV1), archived };
+	}
+
+	/** A reach of `machine` as the keeper takes it, with no lookup of its own. */
+	const reachKept = async (machine: MachineId, ctx = context) => (await keep()).reach(machine, TestBox.name, ctx);
+
+	/** How many holds of a machine's judgement the host has now. */
+	const judgementHolds = () => w.host.references(ThingBlocks).value.length;
+
+	/** Waits until `probe` passes `done`; a case that times out prints `what` with its last value. */
+	const seen = <T>(what: string, probe: () => T, done: (value: T) => boolean) =>
+		eventually(() => {
+			const value = probe();
+			if (!done(value)) throw new Error(`${what}: ${String(value)}`);
+			return value;
+		});
+
+	it("is never reached: its connection closes, a reach is refused, and it connects again once let in", async () => {
+		const { machine, archived } = await boxInArea();
+		const host = await reachKept(machine);
+		await archived(true);
+		await seen(
+			"the connection closed while held back",
+			() => boxes.made[0]?.closes,
+			(closes) => closes === 1,
+		);
+		await assert.rejects(reachKept(machine), /is gone/);
+		assert.equal(boxes.connects, 1, "no connect while held back");
+		await archived(false);
+		const again = await reachKept(machine);
+		assert.equal(boxes.connects, 2, "connected again once let in");
+		assert.notEqual(again, host);
+	});
+
+	it("abandons a connect under way: its caller is refused at once, the connection closed when it resolves", async () => {
+		const { machine, archived } = await boxInArea();
+		const release = boxes.hold();
+		const waiting = reachKept(machine, within("the refusal at the block", context));
+		await connectsReach(1);
+		await archived(true);
+		await assert.rejects(waiting, /is gone/);
+		release();
+		await eventually(
+			() => boxes.made[0]?.closes,
+			(closes) => closes === 1,
+		);
+	});
+
+	it("lets go of its judgement when its connection is dropped, its connect fails, or the keeper ends", async () => {
+		const before = judgementHolds();
+		const holds = (what: string, count: number) => seen(what, judgementHolds, (now) => now === count);
+		await reachBox();
+		await holds("held while connected", before + 1);
+		await asServer((ctx) => reconnectMachine(box, ctx));
+		await holds("let go at the drop", before);
+		boxes.failing = true;
+		await assert.rejects(reachBox());
+		await holds("let go at a failed connect", before);
+		boxes.failing = false;
+		await reachBox();
+		await holds("held while connected again", before + 1);
+		await w.reload(ENVIRONMENTS.name, context);
+		await holds("let go at the keeper's end", before);
 	});
 });
 

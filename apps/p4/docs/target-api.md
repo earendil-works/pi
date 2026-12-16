@@ -2095,8 +2095,12 @@ contract, checked in the types and again at runtime, in the declaration and in e
   `deleted` calls it; nothing checks one that forgets), on `reconnectMachine(machine, ctx)` (a kind's data changed: an
   SSH host's new address), when its kind's connector changes (reloaded, uninstalled, replaced: each composition
   compared by identity, in order) and at its own end; its waiting callers are refused at the drop, and a connect that
-  resolves after it is closed, never kept. A machine's `status` is the keeper's last connect outcome
-  (`machineStatus(self, machine)` in a kind's `implement`: `unavailable` after a failed connect until one succeeds). The
+  resolves after it is closed, never kept. A machine its judgement holds back (`ThingBlocks`: device policy, or
+  removed, or its place archived) is never reached: the keeper holds the judgement while it keeps the connection,
+  checks it before connecting and before handing out a finished connect, and drops the connection (a connect under
+  way too) when a block appears; once let in, the next reach connects. A machine's `status` is the keeper's last
+  connect outcome (`machineStatus(self, machine)` in a kind's `implement`: `unavailable` after a failed connect until
+  one succeeds). The
   keeper's side is the registry `MachineConnections` (`MachineKeep`), and `reachMachine(things, keep, workspace,
   machine, ctx)` finds a machine's native `MachineHost` through it (`env`, its files and commands; `home`, the folder
   `~` names there, a full path: the home of the account its connection runs as, This device's the server option
