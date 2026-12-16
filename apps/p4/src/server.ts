@@ -106,6 +106,7 @@ import {
 	type PiDirs,
 	privateDirectory,
 	serverLog,
+	sourceDirs,
 	takeStaged,
 } from "./files.ts";
 import { CHECKOUT, PLUGIN_API, WEB_ENTRY } from "./install.ts";
@@ -331,8 +332,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const storeFile = join(dataDir, "server", "store.sqlite");
 		// The plugin sources' links made to match the records before discovery (read below Chord: the store is closed).
 		const sources = new SourcesBase({
-			root: join(dataDir, "plugin-sources"),
-			copies: join(dataDir, "plugin-copies"),
+			root: sourceDirs(dataDir).sources,
+			copies: sourceDirs(dataDir).copies,
 			home,
 			version: options.version,
 			kinds: Object.keys(KINDS),

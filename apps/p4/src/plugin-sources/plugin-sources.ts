@@ -5,7 +5,7 @@
 // transaction and flips the links. The start's part: the links converged before discovery, the startup commit as the
 // queue's first turn, then the sweep; the list is `starting` until both are done.
 
-import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { installDependencies } from "@earendil-works/chord/plugins";
@@ -29,6 +29,7 @@ import {
 import type { PluginChange, SourcePublished } from "@earendil-works/p4/v1/server";
 import type { ConfigEntryReport, ConfigState, ServerConfig, SourceRead } from "../config/config-file.ts";
 import { type PiConfig, PiConfigFile, SOURCES_REPORTER } from "../config/pi-config.ts";
+import { privateDirectory } from "../files.ts";
 import { FollowedValue, type ReadonlyJson } from "../followed-value.ts";
 import type { PluginRows } from "../plugin-rows.ts";
 import type { CandidateRead } from "../plugin-selection.ts";
@@ -295,8 +296,8 @@ export class SourcesBase implements PluginSources {
 	 */
 	async prepare(read: SelectionStoreRead, boot: ConfigState<PiConfig, unknown>, context: Context): Promise<void> {
 		const { root, copies } = this.#options;
-		await mkdir(root, { recursive: true, mode: 0o700 });
-		await mkdir(copies, { recursive: true, mode: 0o700 });
+		await privateDirectory(root);
+		await privateDirectory(copies);
 		this.#app = read.sources;
 		this.#records = read.records;
 		this.#readConfig(boot);

@@ -36,6 +36,7 @@ import {
 	pis,
 	RESTART_EXIT,
 	serverLog,
+	sourceDirs,
 	undeclaredPort,
 } from "./files.ts";
 import { CHECKOUT, COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
@@ -814,7 +815,7 @@ async function configOffline(dirs: PiDirs): Promise<readonly ConfigFileReport[]>
  * paths too.
  */
 function paths(dirs: PiDirs, json: boolean): void {
-	const all = { ...dirs, log: serverLog(dirs.state) };
+	const all = { ...dirs, log: serverLog(dirs.state), ...sourceDirs(dirs.data) };
 	if (json) console.log(JSON.stringify(all));
 	else
 		for (const [kind, path] of Object.entries(all))

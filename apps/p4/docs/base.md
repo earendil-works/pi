@@ -329,7 +329,8 @@ and awaited, the killer too, at their deadline (30 s for metadata, 10 minutes fo
 goes to the server's log only, its last 64 KiB, terminal controls stripped, as everything the sources log. A staging
 that throws is a failed attempt like any other, one its caller stopped none. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
 one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
-one; the copies under `<data>/plugin-copies/`; p4 deletes only a link with a reserved name (never its target) and a copy
+one; the copies under `<data>/plugin-copies/` (both private, `sourceDirs` in `files.ts`; `p4 paths` names them
+`sources` and `copies`); p4 deletes only a link with a reserved name (never its target) and a copy
 holding `.p4-copy`, and never replaces or removes something at a link's name that is no link (the start leaves it and
 logs it); only `ENOENT` counts as nothing there. A copy counts only whole and exactly (`copyHolds`: its `package/` there,
 its record naming the record's source and exact artifact, its dependencies installed). The sweep deletes every owned

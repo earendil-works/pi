@@ -2,11 +2,11 @@
 // `plugin-sources.ts`): a copy counts only whole (its repository there), a `pi.json` that can't be read at the start
 // changes none of its sources, an unshadowed app source brings back exactly its approved artifact (the file's copy
 // stops), a restored pending update keeps its committed target wanted, and a follow takes exactly the artifact its case
-// names. Git through `file://` bare repositories;
-// no network. Each case its own server: every case changes the sources and restarts.
+// names; the sources' folders are private. Git through `file://` bare repositories; no network. Each case its own
+// server: every case changes the sources and restarts.
 
 import assert from "node:assert/strict";
-import { readdir, readlink, rm, unlink, writeFile } from "node:fs/promises";
+import { chmod, readdir, readlink, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
@@ -160,5 +160,16 @@ describe("a follow takes the artifact its case names", () => {
 			context,
 		);
 		assert.deepEqual(recovered.changes[0]?.outcome, { kind: "retried", artifact: first.artifact });
+	});
+});
+
+describe("the sources' folders", () => {
+	it("are private, also when they were there with a wider mode", async () => {
+		const { server } = await serve();
+		const folders = [join(server.dataDir, "plugin-sources"), join(server.dataDir, "plugin-copies")];
+		for (const folder of folders) await chmod(folder, 0o755);
+		const again = await restarted(server);
+		for (const folder of folders) assert.equal((await stat(folder)).mode & 0o777, 0o700, folder);
+		assert.equal(again.list.kind, "ready");
 	});
 });

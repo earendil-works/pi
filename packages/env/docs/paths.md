@@ -53,6 +53,9 @@ lower case on Linux and in the config family folder everywhere (it follows the X
   test that sets `HOME` moves them all.
 - **One folder.** `p4 --dir <path>` keeps all of a Pi's kinds in that folder (its log in `logs/`, its cache in
   `cache/`), `pi-env --state <dir>` all of pi-env's.
+- **A Pi's plugin sources** live in its data: `plugin-sources/` (one link per source, a plugin root) and
+  `plugin-copies/` (the fetched copies, outside every root), both private; `p4 paths` names them `sources` and
+  `copies`.
 - **Config folders by reach.** What a person writes lives in the config family folder. What every Pi reads is at
   its top (`plugins/`); the agents' files are in `~/.config/pi`, the family folder's default place (below); what one
   tool reads alone is in that tool's folder: a Pi's own in `server/<name>`, pi-env's in `env` (planned: it reads no

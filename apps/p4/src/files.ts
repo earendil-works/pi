@@ -78,6 +78,14 @@ export function dirsOf(choice: PiChoice): PiDirs {
 	return piDirsOn(process.platform, process.env, homedir(), choice.pi ?? DEFAULT_PI);
 }
 
+/**
+ * The plugin sources' folders in the Pi's data directory `dataDir`: the root of one link per source (a plugin root),
+ * and the copies outside every root. Private, not in a backup (a restore fetches what its records name).
+ */
+export function sourceDirs(dataDir: string): { readonly sources: string; readonly copies: string } {
+	return { sources: join(dataDir, "plugin-sources"), copies: join(dataDir, "plugin-copies") };
+}
+
 /** The background server's log in the Pi's state directory `stateDir`. */
 export function serverLog(stateDir: string): string {
 	return join(stateDir, "logs", "server.log");

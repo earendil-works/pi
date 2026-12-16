@@ -835,9 +835,10 @@ export default defineFacet((host) => {
 		const { home, p4 } = await homeOf(t);
 		const { config, plugins, data, state, cache } = piDirsIn(home, "work");
 		const log = serverLog(state);
+		const { sources, copies } = { sources: join(data, "plugin-sources"), copies: join(data, "plugin-copies") };
 		const json = await p4("paths", "--pi", "work", "--json");
 		assert.equal(json.code, 0, json.out);
-		assert.deepEqual(JSON.parse(json.out), { config, plugins, data, state, cache, log });
+		assert.deepEqual(JSON.parse(json.out), { config, plugins, data, state, cache, log, sources, copies });
 		const lines = await p4("paths", "--pi", "work");
 		assert.deepEqual(lines.out.trim().split("\n"), [
 			`config   ${config}`,
@@ -847,6 +848,8 @@ export default defineFacet((host) => {
 			`state    ${state}`,
 			`cache    ${cache}`,
 			`log      ${log}`,
+			`sources  ${sources}`,
+			`copies   ${copies}`,
 		]);
 		const dir = join(home, "one");
 		const one = JSON.parse((await p4("paths", "--dir", dir, "--json")).out) as unknown;
@@ -857,6 +860,8 @@ export default defineFacet((host) => {
 			state: dir,
 			cache: join(dir, "cache"),
 			log: join(dir, "logs", "server.log"),
+			sources: join(dir, "plugin-sources"),
+			copies: join(dir, "plugin-copies"),
 		});
 		assert.deepEqual(await readdir(home), [], "paths makes nothing");
 	});
