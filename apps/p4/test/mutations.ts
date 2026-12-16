@@ -2435,6 +2435,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/plugin-switches.test.ts"],
 		fails: "its dependents proposed",
 	},
+	{
+		rule: "ERNDL-1666: a name is an excluded plugin's only by its part before the last dot",
+		file: "src/excluded-names.ts",
+		find: 'return name.slice(0, name.lastIndexOf(".")) as PluginName;',
+		replace: 'return name.slice(0, name.indexOf(".")) as PluginName;',
+		tests: ["test/excluded-names.test.ts"],
+		fails: "acme.polls is not acme",
+	},
 ];
 
 await mutate(MUTATIONS);
