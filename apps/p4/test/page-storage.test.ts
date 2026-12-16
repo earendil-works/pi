@@ -76,6 +76,12 @@ async function page(
 		"../api/v1/web/code-colors.ts": { CodeTokenizerContext: "CodeTokenizerContext" },
 		"./page-facet.ts": { pageFacet: () => ({}) },
 		"./page-plugins.ts": { pagePluginReports: () => ({ failed: () => {}, started: () => {} }) },
+		// No Chord host here to hold OffPlugins; quiet-reports.test.tsx covers that subscription.
+		"./quiet-reports.ts": {
+			QuietReports: class {
+				started() {}
+			},
+		},
 		"./web-modules.ts": { WEB_MODULES: {} },
 		"./signed-out.tsx": { SignedOut: "SignedOut" },
 		"./too-old.tsx": { TooOld: "TooOld" },
