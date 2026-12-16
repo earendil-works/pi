@@ -1,7 +1,8 @@
 // A shared text per thing on a server (`thing-text.ts`, `text-source.ts`, `text-session.ts`; target §4 "A text per
 // thing"): people typing at once through real holds converge on the owner's text, their editors patched with the change
 // sets they're handed; an agent's replacement racing a person's typing keeps both; a source's outside change merges
-// with typing; an agent's edit shows as its cursor, by its session (each page names it for its reader), and fades; a
+// with typing; an agent's edit shows as its cursor, by its session (each page names it for its reader), and fades (one
+// whose time passed before the next cursor was heard at once, never with a negative timer); a
 // person's server edit and an outside change show none; a reader sees cursors and edits
 // nothing; a client's number belongs to its caller; the log is checkpointed into the snapshot and a joiner still
 // converges; a fold makes the ids anew while people type; the text survives its owner and the plugin's reload; deleting a thing
@@ -668,6 +669,43 @@ describe("retries, folds and leaving (Astra's probes)", () => {
 			await new Promise((resolve) => setImmediate(resolve));
 			assert.equal(editor.cursors.length, 0, "the editor was told at the expiry");
 		});
+	});
+
+	it("fades a cursor whose time passed before the next was heard at once, never with a negative timer", async (t) => {
+		const thing = await padOfBoth();
+		const warnings: string[] = [];
+		const warned = (warning: Error) => void warnings.push(warning.name);
+		process.on("warning", warned);
+		try {
+			await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+				t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+				const editor = await editorOn(ref, ctx);
+				// Nobody draws the cursors (a rendered view, no editor): nothing drops an expired one as cursors come.
+				editor.session.listen(undefined);
+				const selection: [null, number, null, number] = [null, 0, null, 0];
+				const first = await ref.textOpen!({}, ctx);
+				await ref.textSelect!({ client: first.client, lineage: first.snapshot.lineage, selection }, ctx);
+				await eventually(() => editor.session.cursors().length === 1, Boolean);
+				// The page stalls past the first cursor's time; the next cursor heard finds its fade already due.
+				t.mock.timers.setTime(Date.now() + CURSOR_GONE_MS + 1);
+				const second = await ref.textOpen!({}, ctx);
+				await ref.textSelect!({ client: second.client, lineage: second.snapshot.lineage, selection }, ctx);
+				await eventually(
+					() => editor.session.cursors().map(({ client }) => client),
+					(clients) => clients.length === 1 && clients[0] === second.client,
+				);
+				// The fade timer's turn, and a warning's (emitted on the next tick).
+				await new Promise((resolve) => setTimeout(resolve, 0));
+				await new Promise((resolve) => setImmediate(resolve));
+			});
+		} finally {
+			process.off("warning", warned);
+		}
+		assert.deepEqual(
+			warnings.filter((name) => name === "TimeoutNegativeWarning"),
+			[],
+			"no timer set for a time past",
+		);
 	});
 
 	it("keeps no caller of a closed editor on a pad held open", async () => {

@@ -398,12 +398,16 @@ export class TextSession {
 			if (next === undefined || expiry < next) next = expiry;
 		}
 		if (next === undefined) return;
-		this.#fade = setTimeout(() => {
-			const now = Date.now();
-			for (const [client, other] of this.#others) if (now >= expiryOf(other)) this.#others.delete(client);
-			this.#listener?.cursors();
-			this.#fadeNext();
-		}, next - Date.now());
+		// One already due (the page stalled past it before a cursor was heard) fades at once: never a negative delay.
+		this.#fade = setTimeout(
+			() => {
+				const now = Date.now();
+				for (const [client, other] of this.#others) if (now >= expiryOf(other)) this.#others.delete(client);
+				this.#listener?.cursors();
+				this.#fadeNext();
+			},
+			Math.max(0, next - Date.now()),
+		);
 	}
 
 	/**
