@@ -136,7 +136,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		});
 
 		// Mario, 2026-12-08: the rail was four rows of chrome, headings, Active repeating the session, a tree-hide button.
-		it(`draws search above + New and its ⋯, no headings, each session once; the foot's switch shows things (${form})`, async () => {
+		it(`draws one row for New and Search, no headings, each session once; the foot's switch shows things (${form})`, async () => {
 			page = await codingStandIns(
 				{
 					address: at([PI, LOOSE]),
@@ -151,15 +151,17 @@ for (const viewport of [DESKTOP, PHONE]) {
 				? "[data-coding-drawer] [data-coding-rail]"
 				: "[data-coding-sidebar] [data-coding-rail]";
 			await present(`${rail} [data-coding-row='${P3}']`);
-			await present(`${rail} input[aria-label="Search messages"]`);
-			// With search blank, + New and its ⋯ share one row above the sections (Pinned's empty: no pins).
-			const top = document.querySelector(`${rail} [data-coding-browse]`)!;
+			const toolbar = `${rail} [data-coding-rail-actions]`;
+			const search = await present(`${toolbar} [data-coding-search-toggle]`);
+			assert.equal(search.textContent, "");
+			assert.ok(document.querySelector(`${toolbar} [data-coding-new]`) !== null);
+			assert.ok(document.querySelector(`${toolbar} [data-coding-new-more]`) !== null);
+			assert.ok(document.querySelector(`${rail} [data-coding-search]`) === null);
+			const browse = document.querySelector(`${rail} [data-coding-browse]`)!;
 			assert.deepEqual(
-				[...top.children].map((e) => e.tagName + ((e as HTMLElement).dataset.codingSection ?? "")),
-				["DIV", "SECTIONpi.coding.pinned-section", "SECTIONpi.coding.places"],
+				[...browse.children].map((section) => section.getAttribute("data-coding-section")),
+				["pi.coding.pinned-section", "pi.coding.places"],
 			);
-			assert.ok(document.querySelector(`${rail} > div [data-coding-new]`) !== null, "+ New on top");
-			assert.equal(top.firstElementChild?.children.length, 2, "+ New and its ⋯ alone");
 			assert.ok(document.querySelector(`${rail} h3`) === null, "no headings");
 			// The session once (no Active repeating it), before the place.
 			assert.equal(document.querySelectorAll(`${rail} [data-coding-row='${LOOSE}']`).length, 1);

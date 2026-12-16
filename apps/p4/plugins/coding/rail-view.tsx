@@ -15,8 +15,7 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	const text = useMessageText();
 	return (
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={model.root}>
-			<RailSearch>
-				<RailNew model={model} />
+			<RailSearch newAction={<RailNew model={model} />}>
 				{model.sections.map(({ id, title, section: Section }) => (
 					<section className={styles.section} data-coding-section={id} key={id}>
 						{title === undefined ? null : (

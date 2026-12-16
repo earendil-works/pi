@@ -337,14 +337,18 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… npm test -- plugins/coding/test/rail-view.test.ts --name "draws every state"` (in
   `apps/p4`).
 
-### Searching messages from the rail
+### Searching sessions and messages from the rail
 
-The default Coding rail offers **Search messages** in the sidebar and the phone drawer. Search covers the Pi's
-readable indexed transcripts. The results keep their server order and show the session title, a permitted location
-when available, the message age and a snippet. Older messages may be missing. Clearing the field brings back the
-same rail folds.
+Choose the magnifying glass after the **+ New** row's ⋯ in the Coding sidebar or phone drawer. The focused search field
+and its close button take the row's place. The rail keeps showing its list until you enter a query. Deleting the query
+restores the list, including its scroll position and folds. The × beside the field or Escape brings back **+ New**.
 
-A live result follows an ordinary link to the current session path by ID. The Coding app piece
+Matching titles of live sessions the reader can browse appear first. Each query word matches the start of a title word,
+and picking a title opens the session. Session results show the last-active time when available. Message results follow
+in server order and show the session title, a permitted location when available, the message age and a snippet with
+matching text in bold. Older messages may be missing.
+
+A message result follows an ordinary link to the current session path by ID. The Coding app piece
 `~c/<conversation>/~entry/<entry>` names the exact message in that conversation, even if the session's main
 conversation changes or the session itself is Coding's app root. The transcript keeps the reader's place when that
 conversation stays on screen.

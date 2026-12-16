@@ -12,8 +12,7 @@
 	 * one icon and its gap per level, so a child's lead or name starts under its parent's name. Resolved on each row
 	 * (`:is(.line, .quiet)` below): `--rail-depth` is its block's (rail-sections.tsx `Nested`). */
 	--rail-step: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-control-gap-large));
-	/* A row's own padding inside its fill: more at its start than at its end, so a name stands clear of the selection's
-	 * edge. "+ New" and the search field start their content at the same column. */
+	/* A row's own padding inside its fill. "+ New", the search icon and the results use the same content column. */
 	--rail-row-start: calc(
 		var(--semantic-dimension-space-control-padding-inline-small) +
 		var(--semantic-dimension-space-padding-small)
@@ -33,21 +32,47 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
-/* The search field's box on the rows' fills' edges: the rail's inset gives its focus ring room at its sides, so the
- * field keeps its own room above and below only (the things plugin's `SearchField`, `--search-field-ring-room`). Its
- * icon stands in the column of the rows' content below. */
-.find {
-	--search-field-ring-room: var(--semantic-dimension-border-width-focus-halo) 0;
-}
-
-.find :has(> input[type="search"]) {
+.searchField {
+	--semantic-color-focus-ring: var(--semantic-color-border-primary);
+	flex: 1;
 	padding-inline: calc(var(--rail-row-start) - var(--semantic-dimension-border-width-default))
 		calc(var(--rail-row-end) - var(--semantic-dimension-border-width-default));
+}
+
+@media (forced-colors: none) {
+	.searchField {
+		/* The focused border is enough here. Keep Elanor's outline in forced colors. */
+		--semantic-dimension-border-width-focus-halo: 0px;
+	}
+}
+
+.toolbarIcon {
+	color: var(--semantic-color-text-secondary);
+}
+
+@media (width < 48rem) {
+	.toolbarIcon {
+		min-block-size: var(--semantic-dimension-size-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+.searchToggle {
+	margin-inline-start: auto;
 }
 
 .searchHint {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+.searchResults :is(.searchLabel, .searchHint, .match) {
+	padding-inline: var(--rail-row-start) var(--rail-row-end);
+}
+
+.searchAction {
+	align-self: flex-start;
+	margin-inline-start: calc(var(--rail-row-start) - var(--semantic-dimension-space-control-padding-inline-x-small));
 }
 
 .searchResults[data-idle] {
@@ -108,12 +133,12 @@
 	gap: 0;
 }
 
-/* "+ New" and its ⋯ fill the top row as a row's line does: one fill while hovered, one ring around both while New
- * has the keyboard's focus; its ⋯ shows as a row's does (`.reveal`). */
+/* "+ New" and its ⋯ share a fill while hovered and a ring while New has the keyboard's focus. */
 .top {
 	display: flex;
+	flex: 1;
 	align-items: center;
-	padding-inline-end: var(--rail-row-end);
+	min-inline-size: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 }
 
@@ -156,9 +181,13 @@
 	align-items: center;
 	column-gap: var(--semantic-dimension-space-control-gap-large);
 	min-inline-size: 0;
-	min-block-size: var(--semantic-dimension-size-medium);
 	padding-inline-end: var(--rail-row-end);
 	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.line,
+.sessionMatch {
+	min-block-size: var(--semantic-dimension-size-medium);
 }
 
 .line:has(> :is(.lead, .foldLead)) {
@@ -166,7 +195,8 @@
 }
 
 @media (width < 48rem) {
-	.line {
+	.line,
+	.sessionMatch {
 		min-block-size: var(--semantic-dimension-size-large);
 	}
 }
@@ -385,7 +415,7 @@
 		opacity: 0;
 	}
 
-	:is(.line, .top):is(:hover, :focus-within, [data-popup-open]) .reveal,
+	.line:is(:hover, :focus-within, [data-popup-open]) .reveal,
 	.reveal:has([data-popup-open]) {
 		opacity: 1;
 	}

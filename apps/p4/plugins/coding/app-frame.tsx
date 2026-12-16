@@ -12,7 +12,15 @@ import { MenuIcon, useMessages, useNarrowViewport, usePageSlot, useSheet } from 
 import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
-import { type CSSProperties, createContext, type ReactNode, useCallback, useEffect, useRef } from "react";
+import {
+	type CSSProperties,
+	createContext,
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useRef,
+} from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { SidebarCommands } from "./pane-commands.tsx";
@@ -32,6 +40,9 @@ const Collapsed = codingWeb.pageSlot("sidebar-collapsed", {
 
 /** Where the rail is visible. The drawer has a sheet entry that a same-address navigation first closes. */
 export const RailDisplay = createContext<"sidebar" | "drawer" | "hidden">("sidebar");
+
+/** The visible rail's scroller, so the search disclosure can return to the browse position. */
+export const RailScroll = createContext<RefObject<HTMLDivElement | null> | null>(null);
 
 /**
  * Whether the main area shows without the rail beside it (a phone, its drawer open or not; a collapsed sidebar): its
@@ -53,6 +64,7 @@ export function AppFrame({
 	const narrow = useNarrowViewport();
 	const [collapsed, setCollapsed] = usePageSlot(Collapsed);
 	const sheet = useSheet();
+	const drawerScroll = useRef<HTMLDivElement>(null);
 	const { t } = useMessages(messages);
 	const drawerOpen = sheet.isOpen("rail");
 	// Widened past the phone's form (a rotation, a resize) with the drawer open: it closes through its sheet, so no
@@ -125,9 +137,9 @@ export function AppFrame({
 											<CommandMenuButton onPress={sheet.close} />
 										</span>
 									</div>
-									<div className={styles.railScroll} data-coding-rail-scroll="">
+									<div className={styles.railScroll} data-coding-rail-scroll="" ref={drawerScroll}>
 										<RailDisplay.Provider value={drawerOpen ? "drawer" : "hidden"}>
-											{rail}
+											<RailScroll.Provider value={drawerScroll}>{rail}</RailScroll.Provider>
 										</RailDisplay.Provider>
 									</div>
 									{foot({ kind: "drawer", close: sheet.close })}
@@ -155,6 +167,7 @@ function DesktopSidebar({
 }) {
 	const { t } = useMessages(messages);
 	const sidebar = useRef<HTMLElement>(null);
+	const scroll = useRef<HTMLDivElement>(null);
 	const width = useRailWidth(sidebar);
 	return (
 		<>
@@ -168,8 +181,10 @@ function DesktopSidebar({
 				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
 					    scroll position for its return. */}
 				<div className={styles.railContent}>
-					<Sidebar.Content data-coding-rail-scroll="">
-						<RailDisplay.Provider value={collapsed ? "hidden" : "sidebar"}>{rail}</RailDisplay.Provider>
+					<Sidebar.Content data-coding-rail-scroll="" ref={scroll}>
+						<RailDisplay.Provider value={collapsed ? "hidden" : "sidebar"}>
+							<RailScroll.Provider value={scroll}>{rail}</RailScroll.Provider>
+						</RailDisplay.Provider>
 					</Sidebar.Content>
 				</div>
 				<Sidebar.Footer>

@@ -1,99 +1,201 @@
-// Message search in the default Coding rail. The page resolves links by ID when followed.
+// Session and message search in the default Coding rail. The page resolves links by ID when followed.
 
-import { Button, SearchDialog, SideNavigation, Text } from "@earendil-works/elanor-react";
-import { Pi } from "@earendil-works/p4/v1";
+import { Button, IconButton, Search, SearchDialog, SideNavigation, Stack, Text } from "@earendil-works/elanor-react";
+import {
+	compareNames,
+	foldName,
+	matches,
+	PI_WORKSPACE,
+	Pi,
+	QUERY_MAX,
+	type RolePlaceRow,
+	RolePlaces,
+	wordsOf,
+} from "@earendil-works/p4/v1";
 import type { SearchHit } from "@earendil-works/p4/v1/search";
-import { SearchField, useLinks, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import {
+	CloseIcon,
+	SearchIcon,
+	useHeld,
+	useLinks,
+	useMe,
+	useMessages,
+	useNarrowViewport,
+} from "@earendil-works/p4/v1/web";
 import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
-import { type ReactNode, useContext, useState } from "react";
-import { RailDisplay } from "./app-frame.tsx";
+import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { RailDisplay, RailScroll } from "./app-frame.tsx";
 import { codingRoute } from "./app-route.ts";
 import { useMessageSearch } from "./message-search.ts";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
 
-/** Search sits above the ordinary rail, whose folds stay mounted while results are shown. */
-export function RailSearch({ children }: { readonly children: ReactNode }) {
-	const display = useContext(RailDisplay);
+/** Search takes the toolbar's place, while the ordinary rail's folds stay mounted. */
+export function RailSearch({ newAction, children }: { readonly newAction: ReactNode; readonly children: ReactNode }) {
+	const visible = useContext(RailDisplay) !== "hidden";
 	const me = useMe();
-	return (
-		<SearchPanel person={me?.kind === "person" ? me.person : ""} visible={display !== "hidden"}>
-			{children}
-		</SearchPanel>
-	);
-}
-
-/**
- * The search field above `children` (the rail) and its results. Another person's search starts empty, while the rail
- * stays mounted (apps.md, "The rail's extension points"): no key on the panel, whose change (the reader known once
- * `useMe` loads) would mount the whole rail anew, its folds and holds with it.
- */
-function SearchPanel({
-	person,
-	visible,
-	children,
-}: {
-	readonly person: string;
-	readonly visible: boolean;
-	readonly children: ReactNode;
-}) {
+	const person = me?.kind === "person" ? me.person : "";
 	const { t } = useMessages(messages);
-	const [search, setSearch] = useState({ person, value: "" });
-	const value = search.person === person ? search.value : "";
-	const setValue = (typed: string) => setSearch({ person, value: typed });
+	const narrow = useNarrowViewport();
+	const density = narrow ? "default" : "compact";
+	const scroller = useContext(RailScroll);
+	const trigger = useRef<HTMLButtonElement>(null);
+	const returnFocus = useRef(false);
+	const browsePosition = useRef<{ readonly element: HTMLDivElement; readonly top: number }>(undefined);
+	const [search, setSearch] = useState<{ readonly person: string; readonly value: string }>();
+	// Another reader starts with search closed without remounting the rail and its folds.
+	const active = search?.person === person ? search : undefined;
+	const open = active !== undefined;
+	const value = active?.value ?? "";
 	const query = visible ? value.trim() : "";
+	const hasQuery = query !== "";
+	useLayoutEffect(() => {
+		if (!open && returnFocus.current) {
+			returnFocus.current = false;
+			trigger.current?.focus({ preventScroll: true });
+		}
+		const position = browsePosition.current;
+		if (!visible || hasQuery || position === undefined) return;
+		position.element.scrollTop = position.top;
+		if (!open) browsePosition.current = undefined;
+	}, [open, hasQuery, visible]);
+	const showSearch = () => {
+		// Focusing the field or bringing its caret into view can scroll the list before the query changes.
+		const element = scroller?.current;
+		if (element != null) browsePosition.current = { element, top: element.scrollTop };
+		setSearch({ person, value: "" });
+	};
+	const close = () => {
+		returnFocus.current = true;
+		setSearch(undefined);
+	};
 	return (
 		<>
-			<div className={styles.find}>
-				<SearchField
-					autoFocus={false}
-					clearLabel={t("clearSearch")}
-					data={{ "data-coding-search": "" }}
-					onChange={setValue}
-					placeholder={t("searchMessages")}
-					value={value}
-				/>
-			</div>
-			<div className={styles.browse} data-coding-browse="" hidden={query !== ""}>
+			<Stack
+				align="stretch"
+				direction="column"
+				gap="small"
+				onKeyDown={(event) => {
+					if (!open || event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
+					event.preventDefault();
+					event.stopPropagation();
+					close();
+				}}
+			>
+				<Stack align="center" data-coding-rail-actions="" direction="row" gap="xSmall">
+					{open ? (
+						<>
+							<Search
+								aria-label={t("searchSessions")}
+								autoFocus
+								data-coding-search=""
+								maxLength={QUERY_MAX}
+								onValueChange={(value) => setSearch({ person, value })}
+								placeholder={t("searchSessions")}
+								rootClassName={styles.searchField}
+								value={value}
+							/>
+							<IconButton
+								aria-label={t("closeSearch")}
+								className={styles.toolbarIcon}
+								data-coding-search-close=""
+								density="compact"
+								hierarchy="tertiary"
+								onClick={close}
+							>
+								<CloseIcon />
+							</IconButton>
+						</>
+					) : (
+						<>
+							{newAction}
+							<IconButton
+								aria-label={t("searchSessions")}
+								className={`${styles.toolbarIcon} ${styles.searchToggle}`}
+								data-coding-search-toggle=""
+								density={density}
+								hierarchy="tertiary"
+								onClick={showSearch}
+								ref={trigger}
+							>
+								<SearchIcon />
+							</IconButton>
+						</>
+					)}
+				</Stack>
+				{open ? <SearchResults query={query} /> : null}
+			</Stack>
+			<div className={styles.browse} data-coding-browse="" hidden={hasQuery}>
 				{children}
 			</div>
-			<SearchResults query={query} />
 		</>
 	);
 }
 
+const SESSION_PLACES = {
+	under: PI_WORKSPACE,
+	kind: SessionWorkspace.name,
+	containers: false,
+	makes: "",
+	activity: true,
+};
+const READ_LIST = ["list"] as const;
+const SESSION_PAGE = 12;
+
 function SearchResults({ query }: { readonly query: string }) {
 	const { t } = useMessages(messages);
-	const { matches, retry } = useMessageSearch(query);
+	const places = useHeld(RolePlaces, query === "" ? undefined : SESSION_PLACES, READ_LIST);
+	const rows = places.kind === "ready" ? places.held.data.list.rows : undefined;
+	const sessions = useMemo(() => {
+		const words = wordsOf(query);
+		return words.length === 0 ? undefined : rows?.filter((row) => matches(row.name, words)).sort(compareNames);
+	}, [query, rows]);
+	const { matches: messagesFound, retry } = useMessageSearch(query);
+	// Message search treats each whitespace-separated term as a literal token or phrase.
+	const phrases = useMemo(
+		() => (query.replaceAll("\0", " ").match(/\S+/g) ?? []).map(wordsOf).filter((phrase) => phrase.length > 0),
+		[query],
+	);
+	// Hold fast message hits until titles are known, so a title never jumps in above an already visible hit.
+	const awaitingSessions = query !== "" && places.kind === "loading";
 	const words =
-		matches.kind === "idle"
+		messagesFound.kind === "idle"
 			? ""
-			: matches.kind === "loading"
+			: awaitingSessions || messagesFound.kind === "loading"
 				? t("searching")
-				: matches.kind === "failed"
+				: messagesFound.kind === "failed"
 					? t("searchUnavailable")
-					: matches.kind === "ready" && matches.hits.length > 0
-						? t("searchMatches", matches.hits.length)
+					: messagesFound.kind === "ready" && messagesFound.hits.length > 0
+						? t("searchMatches", messagesFound.hits.length)
 						: t("searchEmpty");
 	return (
-		<div className={styles.searchResults} data-idle={matches.kind === "idle" ? "" : undefined}>
-			{query !== "" ? <Text className={styles.searchHint}>{t("searchCoverage")}</Text> : null}
+		<div className={styles.searchResults} data-idle={messagesFound.kind === "idle" ? "" : undefined}>
+			{sessions === undefined || sessions.length === 0 ? null : <SessionMatches key={query} rows={sessions} />}
+			{query !== "" && places.kind === "failed" ? (
+				<Text className={styles.searchHint}>{t("sessionSearchUnavailable")}</Text>
+			) : null}
+			{query !== "" && !awaitingSessions ? (
+				<SideNavigation.GroupLabel className={styles.searchLabel}>
+					{t("messageSearchResults")}
+				</SideNavigation.GroupLabel>
+			) : null}
 			<Text className={styles.searchHint} role="status">
 				{words}
 			</Text>
-			{matches.kind === "failed" ? (
+			{!awaitingSessions && messagesFound.kind === "failed" ? (
 				<div className={styles.searchFailure}>
-					<Button density="compact" hierarchy="secondary" onClick={retry}>
+					<Button className={styles.searchAction} density="compact" hierarchy="secondary" onClick={retry}>
 						{t("searchRetry")}
 					</Button>
 				</div>
 			) : null}
-			{matches.kind === "ready" && matches.hits.length > 0 ? (
-				<SideNavigation.List aria-label={t("searchMessages")}>
-					{matches.hits.map((hit) => (
+			{!awaitingSessions && messagesFound.kind === "ready" && messagesFound.hits.length > 0 ? (
+				<SideNavigation.List aria-label={t("messageSearchResults")}>
+					{messagesFound.hits.map((hit) => (
 						<SideNavigation.Item key={`${hit.session}/${hit.conversation}/${hit.entry}`}>
-							<LiveMatch hit={hit} />
+							<LiveMatch hit={hit} phrases={phrases} />
 						</SideNavigation.Item>
 					))}
 				</SideNavigation.List>
@@ -102,8 +204,54 @@ function SearchResults({ query }: { readonly query: string }) {
 	);
 }
 
+function SessionMatches({ rows }: { readonly rows: readonly RolePlaceRow[] }) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const [shown, setShown] = useState(SESSION_PAGE);
+	return (
+		<Stack align="stretch" direction="column" gap="xSmall">
+			<SideNavigation.List aria-label={t("sessionSearchResults")}>
+				{rows.slice(0, shown).map(({ workspace, name, activity }) => (
+					<SideNavigation.Item key={workspace}>
+						<SideNavigation.Link
+							className={`${styles.match} ${styles.sessionMatch}`}
+							data-coding-session-match=""
+							href={links.href({ kind: "workspace", workspace })}
+						>
+							<span className={styles.matchBody}>
+								<span className={styles.matchHeading}>
+									<span className={styles.matchTitle}>{name}</span>
+									{activity === undefined ? null : (
+										<TimeAgo
+											at={activity.touchedAt}
+											className={styles.matchTime}
+											data-coding-session-match-time=""
+										/>
+									)}
+								</span>
+							</span>
+						</SideNavigation.Link>
+					</SideNavigation.Item>
+				))}
+			</SideNavigation.List>
+			{shown < rows.length ? (
+				<Button
+					className={styles.searchAction}
+					density="compact"
+					hierarchy="tertiary"
+					onClick={() => setShown(shown + SESSION_PAGE)}
+				>
+					{t("moreSessionMatches")}
+				</Button>
+			) : null}
+		</Stack>
+	);
+}
+
+type QueryPhrases = readonly (readonly string[])[];
+
 /** The live result's action. Another placement can present MatchText with its own action. */
-function LiveMatch({ hit }: { readonly hit: SearchHit }) {
+function LiveMatch({ hit, phrases }: { readonly hit: SearchHit; readonly phrases: QueryPhrases }) {
 	const links = useLinks();
 	const message = { kind: "message", conversation: hit.conversation, entry: hit.entry } as const;
 	const target = { kind: "workspace", workspace: hit.session } as const;
@@ -115,12 +263,12 @@ function LiveMatch({ hit }: { readonly hit: SearchHit }) {
 			data-p4-reactivate=""
 			href={links.href(target, to)}
 		>
-			<MatchText hit={hit} />
+			<MatchText hit={hit} phrases={phrases} />
 		</SideNavigation.Link>
 	);
 }
 
-function MatchText({ hit }: { readonly hit: SearchHit }) {
+function MatchText({ hit, phrases }: { readonly hit: SearchHit; readonly phrases: QueryPhrases }) {
 	const path = hit.place.path
 		.filter((place) => place.kind !== Pi.name)
 		.map((place) => place.name)
@@ -137,8 +285,36 @@ function MatchText({ hit }: { readonly hit: SearchHit }) {
 				<SearchDialog.ResultContext className={styles.matchPath}>{path}</SearchDialog.ResultContext>
 			)}
 			<SearchDialog.ResultExcerpt className={styles.matchSnippet} data-coding-search-excerpt="">
-				{hit.snippet}
+				{highlightSnippet(hit.snippet, phrases)}
 			</SearchDialog.ResultExcerpt>
 		</span>
 	);
+}
+
+/** Match whole folded words while keeping the snippet's original text and punctuation. */
+function highlightSnippet(snippet: string, phrases: QueryPhrases): ReactNode {
+	const tokens = [...snippet.matchAll(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)].map((match) => ({
+		word: foldName(match[0]),
+		start: match.index,
+		end: match.index + match[0].length,
+	}));
+	const ranges: { start: number; end: number }[] = [];
+	for (const [at, { start }] of tokens.entries()) {
+		for (const phrase of phrases) {
+			if (!phrase.every((word, offset) => tokens[at + offset]?.word === word)) continue;
+			const end = tokens[at + phrase.length - 1]!.end;
+			const previous = ranges.at(-1);
+			// Phrases can overlap. Keep one bold span so each character is rendered once.
+			if (previous !== undefined && start < previous.end) previous.end = Math.max(previous.end, end);
+			else ranges.push({ start, end });
+		}
+	}
+	const parts: ReactNode[] = [];
+	let cursor = 0;
+	for (const { start, end } of ranges) {
+		parts.push(snippet.slice(cursor, start), <strong key={start}>{snippet.slice(start, end)}</strong>);
+		cursor = end;
+	}
+	parts.push(snippet.slice(cursor));
+	return parts;
 }
