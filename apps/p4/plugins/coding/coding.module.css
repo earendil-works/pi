@@ -323,12 +323,12 @@
 	}
 }
 
-/* A project's screen (project-screen.tsx) under its header: on a desktop its mark stands clear of the header, as the
- * start screen's never comes closer to the bar; on a phone it stays as close as every screen's content. */
-@media not ((pointer: coarse) and (not (any-pointer: fine))) {
-	.projectScreen {
-		padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
-	}
+/* A project's screen (project-screen.tsx): the start screen's block at a project, placed as the start screen places it
+ * (`.startPlace`), from its own height: hosted, the inset's room below the app's header, which is the start screen's
+ * (both pad the main area's height by `.inset`'s padding); drawn alone, the main area's. */
+.projectScreen {
+	flex: 1;
+	container-type: size;
 }
 
 /*
@@ -424,6 +424,17 @@
 	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
+}
+
+/* A focus's view hosted under the app's header (coding-app.tsx `HostedFocus`): the inset's height, the view's root a
+ * flex item of a column, as the main area has it (page.md), so a view that fills it (the project's) fills here too. */
+.hostedFocus {
+	flex: 1;
+}
+
+.hostedView {
+	display: flex;
+	flex-direction: column;
 }
 
 /* A session's area below its header: the pane grid on a desktop, one view under the strip on a phone. */
@@ -657,7 +668,9 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
-	column-gap: var(--semantic-dimension-space-gap-x-small);
+	/* Its parts apart as a part's words are from its picker (`.startPart`'s gap): the pickers' ⌄ and the buttons' own
+	 * padding already stand between them. */
+	column-gap: var(--semantic-dimension-space-gap-xx-small);
 	row-gap: var(--semantic-dimension-space-gap-xx-small);
 	inline-size: 100%;
 	min-inline-size: 0;
@@ -760,10 +773,13 @@
 	block-size: 1.2em;
 }
 
-/* The sentence's ×: quiet, as its words; overhanging the line, so showing it moves nothing. */
+/* The sentence's ×: quiet, as its words; overhanging the line (its 24px less 8px, under the words' line height), so
+ * the line is the words' with it or without it and the field below never moves; drawn into the line by the room around
+ * its glyph, so it stands as far from the last part as the parts from each other. */
 .startReset {
 	flex: none;
-	margin-block: calc(-1 * var(--semantic-dimension-space-padding-xx-small));
+	margin-block: calc(-1 * var(--semantic-dimension-space-padding-x-small));
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-padding-x-small));
 	color: var(--semantic-color-icon-secondary);
 }
 

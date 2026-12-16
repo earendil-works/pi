@@ -204,9 +204,9 @@ function HostedFocus({
 			</div>
 		);
 	return (
-		<div className={styles.screen} data-coding-hosted="">
+		<div className={`${styles.screen} ${styles.hostedFocus}`} data-coding-hosted="">
 			{title}
-			<div className={styles.hosted} data-coding-hosted-view="">
+			<div className={`${styles.hosted} ${styles.hostedView}`} data-coding-hosted-view="">
 				<HostedView
 					onPiece={(piece, how) => {
 						if (route.value.kind !== "main") return;

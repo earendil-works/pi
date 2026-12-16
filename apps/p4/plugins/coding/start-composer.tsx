@@ -422,7 +422,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 						<ModelCommands models={models} onChange={setModel} value={shownModel ?? null} />
 						<MakeDefaultCommand models={models} value={shownModel} workspace={where} />
 						<div className={styles.startHead}>
-							{/* 52px: the start screen's placement counts it (`coding.module.css`, `.startPlace`). */}
+							{/* 52px: the start block's placement counts it (`coding.module.css`, `.startPlace`). */}
 							<PiMark size={52} />
 							<Heading level={2}>{t("whatToDo")}</Heading>
 							{/* One sentence, "Work in <folder>" or "Work on <place> in <folder>", wrapping between its parts. */}
