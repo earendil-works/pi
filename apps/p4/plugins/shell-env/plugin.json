@@ -1,7 +1,0 @@
-{
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
-	"name": "pi.shell-env",
-	"title": "Shell environment",
-	"description": "The login shell's environment on the server's machine, followed as its startup files change.",
-	"icon": "terminal"
-}

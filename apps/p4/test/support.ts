@@ -161,7 +161,7 @@ export function onlyBuiltIns(...keep: string[]): string[] {
  *   and radius (`RadiusAccess`).
  * - radius contributes to ports (`ForwardCarriers`), mcp (`McpSignInSources`), sign-in (`SignInProviders`),
  *   auth (`CredentialFlows`) and providers (`ModelDefinitions`).
- * - providers needs auth, backup, secrets (`Secrets`) and shell-env (`ShellVariableFollowers`).
+ * - providers needs auth, backup and secrets (`Secrets`).
  */
 export function signInBuiltIns(...tested: string[]): string[] {
 	return onlyBuiltIns(
@@ -169,7 +169,6 @@ export function signInBuiltIns(...tested: string[]): string[] {
 		"auth",
 		"backup",
 		"secrets",
-		"shell-env",
 		"environments",
 		"radius",
 		"ports",
