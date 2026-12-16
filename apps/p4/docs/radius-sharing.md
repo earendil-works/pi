@@ -137,7 +137,9 @@ keeps no invite records and checks no token: the Pi redeems.
    - "Continue without an account".
 2. **Without an account.** Radius sends the browser to `https://<label>.rdtun.com/_p4/invite/<id>.<secret>`: the
    Pi's join prefix (`INVITE_PATH`), which the Pi names when it connects, so Radius knows no p4 path and p4 rewrites
-   none. Cortex lets requests under that prefix through without a cookie, rate limited as public forwards are, with
+   none. The browser gets there through cortex's `/__join-link`, which trades a short-lived token from the link page
+   for a join cookie naming the Pi and its prefix; a direct visit without it goes to Radius sign-in. Cortex lets
+   requests under that prefix through with the join cookie and no view or guest cookie, rate limited, with
    the principal `{ kind: "joining", id }`, `id` an admission id Radius made for this request. The Pi serves its
    invite page there (reading the token from the path when there is no fragment; its stylesheets and fonts, which
    the base serves under the prefix too) and nothing else to a joining principal.
@@ -261,7 +263,8 @@ Both sides build against this; a change here changes both.
 - **Channel principals** (`connection_open`): `{ kind: "user", id, organization_id, email?, joining?: true }`,
   `{ kind: "service_account", id, organization_id }`, `{ kind: "guest", id }` (an admission),
   `{ kind: "joining", id }` (an anonymous request under the join prefix; `id` the admission it may become). Only
-  requests under the join prefix pass without a cookie: everything the invite page needs before admission (scripts,
+  requests under the join prefix pass without a view or guest cookie (with the join cookie the link page's way in
+  sets): everything the invite page needs before admission (scripts,
   styles, the redeem request) lives under it or is inlined. Each request is its own channel with its own `id`.
 - **Admitting:** the Pi's answer to a joining channel may carry `x-radius-admit: <id>`, the channel's own `id` only
   (the redeem request's, not the page load's); the relay strips it from every answer.
