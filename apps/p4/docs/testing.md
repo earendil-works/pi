@@ -740,8 +740,8 @@ plugin:
   render again), `alone` (one plugin at a time, the others untouched); `remove` takes plugins out at the end;
 - the tour is what a person reaches, in the same document (never a page load, which would start every generation
   over; the probe throws if one happens): the session in the coding app with an agent turn and every side entry its
-  "+" menu adds, the start screen, every app the switcher lists, every view and Settings face Opens with offers on
-  Pi, the project, the session and the owner, and the `targets` you add;
+  "+" menu adds, the start screen, home and every app its tiles list, every view and Settings face Opens with offers
+  on Pi, the project, the session and the owner, and the `targets` you add;
 - the page runs production React (the page base is bundled so), whose fibers keep no debug records; a retaining path
   counts a WeakMap entry only once both its key and the map are reached (an ephemeron), and skips the probe's own
   `WeakRef` reads;

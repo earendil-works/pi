@@ -12,7 +12,7 @@ import { hotSwapPlugin } from "./plugin.ts";
 /** The map app's id. */
 const MAP = hotSwapPlugin.app("map");
 
-/** The map's title, a catalog of its own (the switcher never lists it). */
+/** The map's title, a catalog of its own (home's tiles never list it). */
 const messages = hotSwapPlugin.messages({ en: { map: "Hot-swap map" } });
 
 /** What the map draws: the focus's views and Settings, and the side entries a session's "+" menu adds. */

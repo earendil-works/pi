@@ -106,7 +106,8 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 
 	for (const { ms, retained } of [
 		{ ms: 2000, retained: [] },
-		{ ms: 60_000, retained: ["apply 2: server#0", "apply 3: server#0", "apply 3: server#1"] },
+		// An hour: past the bound however slow the applies run on a loaded machine; the case clears its timers at its end.
+		{ ms: 3_600_000, retained: ["apply 2: server#0", "apply 3: server#0", "apply 3: server#1"] },
 	]) {
 		it(
 			`${retained.length === 0 ? "waits out" : "reports past"} a reload's hand-over bound: a retired generation kept ${ms} ms`,

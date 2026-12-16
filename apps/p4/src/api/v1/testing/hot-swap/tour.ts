@@ -1,6 +1,6 @@
 // The hot-swap probe's tour (`probe.ts`): what a person can reach on the page, in the one document the run keeps
-// (in-page moves only: the router follows `history.pushState` as it follows the page's own links, and the switcher is
-// clicked; never a navigation, which would start every generation over). Every app the switcher lists; for each
+// (in-page moves only: the router follows `history.pushState` as it follows the page's own links, and home's app tiles
+// are clicked; never a navigation, which would start every generation over). Home and every app its tiles list; for each
 // target, every view its Opens with offers and its Settings face (as the probe's map app reads them, `plugin/web.tsx`);
 // in the session, an agent turn, a draft, and every side entry its "+" menu adds (open from then on).
 
@@ -56,10 +56,10 @@ export async function tour(world: TourWorld, turn: number, step: (where: string)
 	await page.browser.wait(present(start));
 	await page.browser.type(start, "a draft");
 	await at("start screen, a draft");
-	// Every app the switcher lists, picked there.
-	for (const app of await switcherApps(page, `/w/${world.session[0]}`)) {
-		await page.browser.click("[data-switcher]");
-		await page.browser.click(`[data-switcher-popup] [data-switcher-app=${JSON.stringify(app)}]`);
+	// Home, then every app its tiles list, picked there.
+	for (const app of await homeApps(page, at)) {
+		await move(page, "/");
+		await page.browser.click(`${TILES} [data-app-tile=${JSON.stringify(app)}]`);
 		await page.browser.wait(`new URLSearchParams(location.search).get("app") === ${JSON.stringify(app)}`);
 		await at(`app ${app}`);
 	}
@@ -131,18 +131,17 @@ function addItem(part: string): string {
 	return `[data-coding-add-menu] [data-coding-add-item=${JSON.stringify(part)}]`;
 }
 
-/** The apps the switcher lists at `path`, read from its open popup, closed again. */
-async function switcherApps(page: OpenedPage, path: string): Promise<readonly string[]> {
-	await move(page, `${path}?app=pi.coding.app`);
-	await page.browser.click("[data-switcher]");
-	await page.browser.wait(present("[data-switcher-popup] [data-switcher-app]"));
-	const apps = await page.browser.evaluate<string[]>(
-		`[...document.querySelectorAll("[data-switcher-popup] [data-switcher-app]")].map((each) => each.getAttribute("data-switcher-app"))`,
+/** Home's app tiles: every app but home, each a link to it. */
+const TILES = "[data-app-tiles]";
+
+/** Home, visited (`at`), and the apps its tiles list. */
+async function homeApps(page: OpenedPage, at: (where: string) => Promise<void>): Promise<readonly string[]> {
+	await move(page, "/");
+	await page.browser.wait(present(`${TILES} [data-app-tile]`));
+	await at("home");
+	return page.browser.evaluate<string[]>(
+		`[...document.querySelectorAll(${JSON.stringify(`${TILES} [data-app-tile]`)})].map((each) => each.getAttribute("data-app-tile"))`,
 	);
-	await page.browser.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
-	await page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape" });
-	await page.browser.wait(`document.querySelector("[data-switcher-popup]") === null`);
-	return apps;
 }
 
 /** Moves the document to `address` as the page's own links do: a new history entry the router follows, no load. */
