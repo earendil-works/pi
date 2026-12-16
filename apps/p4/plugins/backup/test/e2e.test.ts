@@ -54,6 +54,9 @@ const BUILDS = { timeout: 600_000 };
 /** The probe plugin: a session worker's writer. */
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
 
+/** The other target's registry: even a Pi backing up to a folder loads the Radius target. */
+const RADIUS_ACCESS = fileURLToPath(new URL("../../../test/plugins/radius-access/", import.meta.url));
+
 /** Who makes the tests' sessions. */
 const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
 
@@ -62,12 +65,12 @@ const folderServer = { leaveOut: onlyBuiltIns("backup", "environments"), bases: 
 const sessionServer = {
 	leaveOut: onlyBuiltIns("backup", "environments", "sessions", "runner", "harness", "mentions"),
 	bases: "installed",
-	plugins: [PROBE],
+	plugins: [PROBE, RADIUS_ACCESS],
 } as const;
 
 describe("whether the Pi is backed up", () => {
 	it("is kept across a restart", async () => {
-		const first = await testServer(folderServer, context);
+		const first = await testServer({ ...folderServer, plugins: [RADIUS_ACCESS] }, context);
 		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-restart-")));
 		let t = first;
 		try {
@@ -87,7 +90,7 @@ describe("whether the Pi is backed up", () => {
 	});
 
 	it("is kept through a reload of the plugin while the owner holds it", BUILDS, async () => {
-		const e = await kindE2E(["backup"], context, [], folderServer);
+		const e = await kindE2E(["backup"], context, [RADIUS_ACCESS], folderServer);
 		const { t } = e;
 		try {
 			const client = await t.client(await machineOwner(t, context), context);
