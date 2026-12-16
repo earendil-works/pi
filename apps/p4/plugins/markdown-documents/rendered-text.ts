@@ -22,30 +22,21 @@ export function renderedText(text: string): RenderedText {
 	return {
 		markdown: text.replaceAll("\r\n", "\n"),
 		// Each pair before `at` (its `\n` before `at`) had one more character in the live text.
-		source: (at) => at + countBelow(pairs, at),
-		rendered: (at) => {
-			// The pairs whose `\r` (at `pair + index` in the live text) is before `at`, each one character fewer.
-			let low = 0;
-			let high = pairs.length;
-			while (low < high) {
-				const middle = (low + high) >> 1;
-				if (pairs[middle]! + middle < at) low = middle + 1;
-				else high = middle;
-			}
-			return at - low;
-		},
+		source: (at) => at + countBelow(pairs.length, (index) => pairs[index]!, at),
+		// Each pair whose `\r` (at `pair + index` in the live text) is before `at` has one character fewer here.
+		rendered: (at) => at - countBelow(pairs.length, (index) => pairs[index]! + index, at),
 	};
 }
 
 const same = (at: number) => at;
 
-/** How many of `sorted` are below `at`: a binary search. */
-function countBelow(sorted: readonly number[], at: number): number {
+/** How many of the `length` keys `keyAt` gives (rising with the index) are below `at`: a binary search. */
+function countBelow(length: number, keyAt: (index: number) => number, at: number): number {
 	let low = 0;
-	let high = sorted.length;
+	let high = length;
 	while (low < high) {
 		const middle = (low + high) >> 1;
-		if (sorted[middle]! < at) low = middle + 1;
+		if (keyAt(middle) < at) low = middle + 1;
 		else high = middle;
 	}
 	return low;

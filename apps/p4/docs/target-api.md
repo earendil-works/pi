@@ -5961,7 +5961,8 @@ here). Version 3 of the kind (by `evolve`): versions 1 and 2 kept every version 
 - **The text** (`DocumentText = markdownDocumentsPlugin.text("text")`, served by `textServer` with the base's
   `documentSource`): people type into it through the page's live editor, the agents write it through `writeText` and
   `edit`, each merged with whoever types; a reader follows it live and shows their cursor. A make's first text (empty
-  when its input gives none) is the text's before the make answers. Its bound is 2 MiB: a server edit (`writeText`,
+  when its input gives none) is the text's before the make answers (`making`: `Text.start`), so only documents made
+  before the live text read their old versions. Its bound is 2 MiB: a server edit (`writeText`,
   `edit`, a make's first text) is refused before anything is written when the text it leaves is past 2 MiB of UTF-8
   (`check`, `tooLarge`); a person's typing past 2 Mi UTF-16 code units (`maxLength`, `textTooLong`). Its log and
   snapshot are retired with the document.
@@ -5979,8 +5980,9 @@ here). Version 3 of the kind (by `evolve`): versions 1 and 2 kept every version 
   it is (never anything the request says). Refused, each with words for people, for anyone but a person, a document
   living in no session (or seen there from above), a person without Send on that session's agents (also once Send goes,
   or the document leaves the session, while the input waits: both held through the delivery, as a widget's send holds
-  Send), an anchor of a lineage the text has left (`textMoved`: the page finds it again and sends once more) or naming
-  ids it never had, and comments whose escaped text is past an input's bound. The server reads each quote from the
+  Send), an anchor of a lineage the text has left (`textMoved`: the page finds it again and sends once more), naming
+  ids it never had, or whose ends split a character (`textSplitsCharacter`), and comments whose escaped text is past an
+  input's bound. The server reads each quote from the
   text as it is at the send (`ThingTextAt.quote`, cut at 2,000 code units, never inside a surrogate pair; a stretch
   whose every character was deleted is quoted as deleted), so a comment can't put words in the document's mouth, and
   places one input through the harness's `SessionInputs` as a drawn input of `DocumentComments`
@@ -6000,11 +6002,11 @@ here). Version 3 of the kind (by `evolve`): versions 1 and 2 kept every version 
 - **The view** (`DocumentView`, `document-view.tsx`): the text read or edited, one toggle per document and person
   (`DocumentEditing`, a stored page slot: a switch of tabs or a reload finds the editor open where it was left). Read,
   it is rendered with Elanor's Markdown blocks and follows the text as others write (the session `useCollabText` opens
-  for every reader, followed through its observers); the reader's place is kept across a change (the block at the top
+  for every reader, followed through its followers, `session.follow`); the reader's place is kept across a change (the block at the top
   of the nearest scroller, by its tag and text, else the heading above it: `reading-place.ts`); a run of changes renders
   once it settles. For a writer, Edit opens the live editor (`TextEditor`: everyone's typing and named cursors at once,
   an agent's caret for a moment after its edit); Done goes back to reading once every edit made is the owner's
-  (`session.flush()`; an edit refused for good says why under the editor and Done stays). Without Write the view only
+  (`session.flush()` in its action; an edit refused for good says why under the editor and Done stays). Without Write the view only
   reads. The renderer reads `\r\n` as `\n`; the view maps offsets between the two (`rendered-text.ts`). A document is
   made at once from "+ New" (empty), and is mentionable (`@`).
 - **Comments on the page** (`comments.tsx`): text selected in the rendered text gets Comment while the text drawn is
@@ -6015,17 +6017,19 @@ here). Version 3 of the kind (by `evolve`): versions 1 and 2 kept every version 
   mark), the match the selection is (as many passed over, overlapping ones too, as the reader's words show before it),
   a search examining at most 2 million characters; found, the comment covers just them, else the blocks whole, as an
   anchor in the live text (`session.anchor`). The comments not sent yet are a stored page slot per document
-  (`CommentDrafts`, version 2, `evict: "last"`), each its anchor, the words selected and which match of them it is, and
+  (`CommentDrafts`, version 2, `evict: "last"`), each its anchor (`null` once seen deleted), the words selected and
   what it says, with the request id their send goes with, made anew when they change, and whether that send is out:
   while it is, here or before a reload, they don't change (Send again is the same send, placed once), and a comment
   that can't be added keeps its form and words. Each comment is placed at every change of the text
   (`session.rangeOf`, `placed-comments.ts`): its stretch now (the anchor named anew across a fold is written back), or
-  deleted ("Its text was deleted.", sent without an anchor); one the session can't follow (made before a fold this
+  deleted ("Its text was deleted.", sent without an anchor; written back as `null`, for good: kept as an anchor, it would
+  be lost at a later fold and found again on other words); one the session can't follow (made before a fold this
   page didn't see: a page loaded after it) is found again by its selected words, the first match, and anchored anew,
   else counts as deleted. Listed above the text in both modes, their words highlighted while read (one CSS custom
-  highlight per page, `pi-markdown-documents-comments`, each view adding and taking back its own ranges); Send waits
-  for the person's own edits to be the owner's, calls `send` with them all and clears only those it sent; a refusal
-  keeps them with its words. Send shows for every reader: whether the person may send to the session's agent is the
+  highlight per page, `pi-markdown-documents-comments`, each view adding and taking back its own ranges), on the copy
+  of the words the comment's place is (the match of them in its blocks' Markdown that starts at its anchor; none
+  painted once the words there changed); Send waits for the person's own edits to be the owner's, calls `send` with
+  them all and clears only those it sent; a refusal keeps them with its words, and only `textMoved` sends them again. Send shows for every reader: whether the person may send to the session's agent is the
   server's answer. The transcript draws the input (`entryRenderer`): the document's chip, each quote (or that its text
   was deleted) with its words.
 

@@ -2,8 +2,8 @@
 // owner (`view-stand-in.tsx`): the live text rendered (raw HTML in it shown as text), an empty one saying so; another's
 // typing showing in the rendered text as it comes; Edit only for a writer, opening the live editor, kept open when the
 // view mounts again; the person's typing there going out as they type, and Done back to reading once it is the
-// owner's, the rendered text showing it. In a browser: `document-view.test.ts`. Run with `node --conditions=source
-// --import @earendil-works/p4/v1/testing/page --test plugins/markdown-documents/test/document-view.stand-ins.test.tsx`.
+// owner's, the rendered text showing it. In a browser: `document-view.test.ts`. Run with `npm test --
+// ./plugins/markdown-documents/test/document-view.stand-ins.test.tsx` (in `apps/p4`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

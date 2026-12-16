@@ -51,11 +51,11 @@ export default defineFacet((host) => {
 			};
 		},
 		/**
-		 * A new document's first text, before the commit that makes it: every read finds it from then on. Without one
-		 * the text starts empty.
+		 * A new document's first text (empty when the make gave none), before the commit that makes it: every read finds
+		 * it from then on, and only documents made before the live text read their old versions.
 		 */
 		making: async ({ thing, input }, ctx) => {
-			if (input.markdown !== undefined && input.markdown !== "") await Text.start(thing, input.markdown, ctx);
+			await Text.start(thing, input.markdown ?? "", ctx);
 		},
 		/** Its old versions go with it (its text goes with it too, the base's). `clear` is safe to repeat. */
 		deleted: async (thing, ctx) => {

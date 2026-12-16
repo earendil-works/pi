@@ -1,12 +1,13 @@
 // Where selected words lie in a document's Markdown (`source-range.ts`, `wordsIn`): found as they are, or with the
 // inline markup the reader doesn't see skipped (bold, inline code), white space runs read as one, a list's and a
 // heading's line marks skipped between lines but a number the reader sees mid-line kept; not found across a link's
-// address, where the comment covers its blocks whole. A selection in a drawn document:
-// `document-view.stand-ins.test.tsx`.
+// address, where the comment covers its blocks whole; which match of them starts at a place (`occurrenceAt`: the
+// highlight's), none where the words starting there changed. A selection in a drawn document:
+// `comments.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { count, cut, wordsIn } from "../source-range.ts";
+import { count, cut, occurrenceAt, wordsIn } from "../source-range.ts";
 
 /** What of `source` match `occurrence` of the words is, or `undefined`. */
 function matched(source: string, words: string, occurrence = 0): string | undefined {
@@ -75,5 +76,18 @@ describe("the words a draft keeps", () => {
 	it("are cut before a character, never between a surrogate pair's halves", () => {
 		assert.equal(cut(`ab😀`, 3), "ab");
 		assert.equal(cut("abc", 3), "abc");
+	});
+});
+
+describe("the match at a place", () => {
+	it("is counted as `wordsIn` counts, markup skipped, and none where the words there changed", () => {
+		const source = "first **first** one first";
+		assert.deepEqual(
+			[0, 8, 20].map((at) => occurrenceAt(source, "first", at)),
+			[0, 1, 2],
+		);
+		assert.equal(occurrenceAt(source, "first one", 8), 0, "the first match of these words");
+		assert.equal(occurrenceAt(source, "first", 3), undefined, "no match starts inside a word");
+		assert.equal(occurrenceAt("fi-rst", "first", 0), undefined, "the words there changed");
 	});
 });

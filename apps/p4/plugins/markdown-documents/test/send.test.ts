@@ -5,9 +5,9 @@
 // without an anchor, says so) and whose words are escaped; a retried send with the same id placed once, one id on two
 // documents two sends; a long stretch quoted cut, never inside a surrogate pair; refused, each with its words, for a
 // reader who may not send to the session's agent, a document living above the session, an anchor of a lineage the
-// text has left or naming ids it never had, and comments whose escaped text is past an input's bound. Send withdrawn
-// while the input waits for the session's worker is not tested here: no fixture holds a real session's worker back from
-// being ready.
+// text has left or naming ids it never had, an anchor splitting a character, and comments whose escaped text is past an
+// input's bound. Send withdrawn while the input waits for the session's worker is not tested here: no fixture holds a
+// real session's worker back from being ready.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -304,6 +304,11 @@ describe("a person's comments", () => {
 			send(anna, document, [HM], "r4", (anchor) => ({ ...anchor, start: ["zz.0", 0], end: ["zz.0", 0] })),
 			"invalid",
 		);
+	});
+
+	it("are refused for an anchor whose end splits a character: no half a surrogate pair is quoted", async () => {
+		const document = await documentHere("Split", "😀 done");
+		await refused(send(anna, document, [{ at: [0, 1], text: "Half" }], "r5"), "invalid", "textSplitsCharacter");
 	});
 
 	it("are refused when their text, escaped, is past what one input carries", async () => {

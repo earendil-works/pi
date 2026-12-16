@@ -1,8 +1,7 @@
 // A person's comments in the transcript (`send-row.tsx`) on page stand-ins: the document named by its mention (its
 // words outside a transcript, where no chip opens anything), and each comment's quote (or that its text was deleted)
 // and words; an entry stored before documents had a live text (a version, each comment's place) draws the same, its
-// version not shown. Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
-// plugins/markdown-documents/test/send-row.stand-ins.test.tsx`.
+// version not shown. Run with `npm test -- ./plugins/markdown-documents/test/send-row.stand-ins.test.tsx` (in `apps/p4`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

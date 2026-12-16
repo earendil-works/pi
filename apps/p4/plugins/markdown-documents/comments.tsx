@@ -5,7 +5,7 @@
 // (`comment-drafts.ts`), each anchored to the live text (`placed-comments.ts`: one whose text was deleted says so).
 
 import { Button, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
-import type { Context } from "@earendil-works/p4/v1";
+import { type Context, isChordError, type MessageData, type TextAnchor, thingsMessages } from "@earendil-works/p4/v1";
 import { type Access, CloseIcon, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type RefObject, useEffect, useState } from "react";
 import { type DraftComment, type DraftComments, draftsOf } from "./comment-drafts.ts";
@@ -223,8 +223,9 @@ export function CommentsPanel({
 /**
  * Sends `drafts`, placed at `placements`, through `read`, once the person's own edits are the owner's (an anchor names
  * only characters the owner has): each anchored as the text names it now, one whose text was deleted without. Refused
- * because the owner folded the text's ids before this page saw it (`textMoved`), it is sent once more as soon as the
- * placements name the anchors anew: the fold's row came before the refusal.
+ * because the owner folded the text's ids before this page saw it (`textMoved`, and only then), it is sent once more
+ * with the anchors as the text names them now: the fold's row came before the refusal. Any other refusal is the
+ * person's to read.
  */
 async function sentComments(
 	read: Access<typeof DocumentKind.contract, "read">,
@@ -234,7 +235,7 @@ async function sentComments(
 	ctx: Context,
 ): Promise<null> {
 	await session.flush();
-	const comments = (anchors: readonly (DraftComment["anchor"] | undefined)[]): DocumentComment[] =>
+	const comments = (anchors: readonly (TextAnchor | undefined)[]): DocumentComment[] =>
 		drafts.comments.map(({ text }, index) => {
 			const anchor = anchors[index];
 			return anchor === undefined ? { text } : { anchor, text };
@@ -243,6 +244,7 @@ async function sentComments(
 	try {
 		return await read.send({ comments: comments(sentAnchors), requestId: drafts.requestId }, ctx);
 	} catch (error) {
+		if (!isTextMoved(error)) throw error;
 		// The anchors sent, as the text names them now: the same objects unless a fold came between.
 		const now = sentAnchors.map((sent) => {
 			if (sent === undefined) return undefined;
@@ -252,4 +254,12 @@ async function sentComments(
 		if (now.every((anchor, index) => anchor === sentAnchors[index])) throw error;
 		return read.send({ comments: comments(now), requestId: drafts.requestId }, ctx);
 	}
+}
+
+/** Whether `error` is the text's refusal of an anchor of a lineage it has left (`textMoved`, the things layer's words). */
+function isTextMoved(error: unknown): boolean {
+	if (!isChordError(error) || error.code !== "invalid") return false;
+	// A refusal's details carry the message the person reads (`invalid`'s third argument).
+	const message = (error.details as { readonly message?: MessageData } | undefined)?.message;
+	return message?.namespace === thingsMessages.namespace && message.key === "textMoved";
 }

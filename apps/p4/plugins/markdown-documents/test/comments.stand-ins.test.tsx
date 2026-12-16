@@ -1,19 +1,21 @@
 // A person's comments in the document view (`comments.tsx`, `comment-drafts.ts`, `placed-comments.ts`,
-// `source-range.ts`, `rendered-text.ts`) on page stand-ins over a stand-in of the text's owner (`view-stand-in.tsx`):
-// no Comment without a selection; a selection inside one block gets Comment, its form quotes the words, Add lists the
-// comment, and Send sends its anchor in the live text (just the words, the bold the reader doesn't see included; the
-// blocks whole where the words can't be found), then clears them; the anchor follows another's typing before it and
-// inside it, and across a fold the page saw; a comment whose words another deleted says so and goes without an anchor;
-// one made on ids this page never saw folded (stored before a reload) is found again by its words; a text with `\r\n`
-// line breaks anchors the words selected; while their send is out they can't change; a refused send keeps them to
-// change and says why; one out when the page was loaded again is sent again with the same id; a comment that can't be
-// added any more keeps its form and words; Remove and Clear; comments not sent are still there when the view mounts
-// again; their highlights are the view's own. In a browser: `documents.test.ts`. Run with `node --conditions=source
-// --import @earendil-works/p4/v1/testing/page --test plugins/markdown-documents/test/comments.stand-ins.test.tsx`.
+// `source-range.ts`, `rendered-text.ts`, `highlights.ts`) on page stand-ins over a stand-in of the text's owner
+// (`view-stand-in.tsx`): no Comment without a selection; a selection inside one block gets Comment, its form quotes the
+// words, Add lists the comment, and Send sends its anchor in the live text (just the words, the bold the reader doesn't
+// see included; the blocks whole where the words can't be found), then clears them; the anchor follows another's
+// typing before it and inside it, and across a fold the page saw; a comment whose words another deleted says so, goes
+// without an anchor, and stays deleted across later folds whatever words the text has; one made on ids this page never
+// saw folded (stored before a reload) is found again by its words; a text with `\r\n` line breaks anchors the words
+// selected; while their send is out they can't change; a refused send keeps them to change and says why, and only a
+// `textMoved` refusal is sent again; one out when the page was loaded again is sent again with the same id; a comment
+// that can't be added any more keeps its form and words; Remove and Clear; comments not sent are still there when the
+// view mounts again; their highlights are the view's own, on the copy of the words the comment is on. In a browser:
+// `documents.test.ts`. Run with `npm test -- ./plugins/markdown-documents/test/comments.stand-ins.test.tsx` (in
+// `apps/p4`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, invalid, thingsMessages } from "@earendil-works/p4/v1";
 import { slotOf } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { CommentDrafts, type DraftComment, draftsOf } from "../comment-drafts.ts";
@@ -43,7 +45,6 @@ const PLAN = "Ship the **first** step.\n\nThen the [rest](https://example.com) o
 const SHIP = {
 	anchor: { lineage: "l1", start: ["0.0", 0], end: ["0.0", 3] },
 	selected: "Ship",
-	occurrence: 0,
 	text: "Theirs",
 } satisfies DraftComment;
 
@@ -116,7 +117,7 @@ describe("a comment", () => {
 		await waitFor(() => assert.match(shownText(), /Now: Ship the fi-rst step\./));
 		v.owner.fold("l2");
 		await waitFor(() =>
-			assert.equal(slotOf(v.page.host, CommentDrafts, DOCUMENT).read()?.comments[0]?.anchor.lineage, "l2"),
+			assert.equal(slotOf(v.page.host, CommentDrafts, DOCUMENT).read()?.comments[0]?.anchor?.lineage, "l2"),
 		);
 		await send(v);
 		await waitFor(() => assert.equal(v.sent.length, 1));
@@ -142,6 +143,29 @@ describe("a comment", () => {
 		assert.deepEqual(v.page.errors, []);
 	});
 
+	it("seen deleted stays deleted across later folds, though its words are elsewhere in the text", async () => {
+		const v = await opened({ text: "one first\n\ntwo first" });
+		select(1, 4, 9);
+		await comment(v.page, "Only the second one");
+		const at = v.owner.state.text.text.toString().lastIndexOf("first");
+		v.owner.replace(at, at + "first".length, "");
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-markdown-documents-draft-deleted]") !== null, "said deleted"),
+		);
+		// Two folds: an anchor kept would be lost after the second, and found again on the first paragraph's word.
+		v.owner.fold("l2");
+		v.owner.type("X");
+		await waitFor(() => assert.match(shownText(), /X/));
+		v.owner.fold("l3");
+		v.owner.type("Y");
+		await waitFor(() => assert.match(shownText(), /Y/));
+		assert.ok(document.querySelector("[data-markdown-documents-draft-deleted]") !== null, "still deleted");
+		await send(v);
+		await waitFor(() => assert.equal(listed(), 0));
+		assert.deepEqual(v.sent[0]?.comments, [{ text: "Only the second one" }]);
+		assert.deepEqual(v.page.errors, []);
+	});
+
 	it("made on ids folded before this page opened is found again by its words, and anchored anew", async () => {
 		const v = await opened({
 			before: (page) =>
@@ -150,14 +174,13 @@ describe("a comment", () => {
 						{
 							anchor: { lineage: "gone", start: ["9.0", 0], end: ["9.0", 3] },
 							selected: "step",
-							occurrence: 0,
 							text: "Which step?",
 						},
 					]),
 				),
 		});
 		await waitFor(() =>
-			assert.equal(slotOf(v.page.host, CommentDrafts, DOCUMENT).read()?.comments[0]?.anchor.lineage, "l1"),
+			assert.equal(slotOf(v.page.host, CommentDrafts, DOCUMENT).read()?.comments[0]?.anchor?.lineage, "l1"),
 		);
 		assert.ok(document.querySelector("[data-markdown-documents-draft-deleted]") === null, "not deleted");
 		await send(v);
@@ -213,6 +236,53 @@ describe("a comment", () => {
 			document.querySelector<HTMLButtonElement>("[data-markdown-documents-draft-remove]")?.disabled,
 			false,
 		);
+		assert.deepEqual(v.page.errors, []);
+	});
+
+	it("refused `textMoved` (a fold this page hadn't seen) are sent again once, anchored as the text names them now", async () => {
+		let calls = 0;
+		const v = await opened({
+			answer: async () => {
+				if (++calls > 1) return null;
+				// The owner folded before the send reached it: the fold's row is out before the refusal.
+				view!.owner.fold("l2");
+				throw invalid("args", "text: an anchor of a lineage the text has left", {
+					message: thingsMessages.message("textMoved"),
+				});
+			},
+		});
+		select(0, 0, 4);
+		await comment(v.page, "Why");
+		await send(v);
+		await waitFor(() => assert.equal(listed(), 0, "placed the second time"));
+		assert.deepEqual(
+			v.sent.map(({ comments }) => comments[0]?.anchor?.lineage),
+			["l1", "l2"],
+		);
+		assert.deepEqual(sentWords(v, 1), [{ words: "Ship", text: "Why" }]);
+		assert.deepEqual(v.page.errors, []);
+	});
+
+	it("are sent again only when refused `textMoved`, never for another refusal after a fold", async () => {
+		const answer = Promise.withResolvers<null>();
+		const v = await opened({ answer: () => answer.promise });
+		select(0, 0, 4);
+		await comment(v.page, "Why");
+		await send(v);
+		await waitFor(() => assert.equal(v.sent.length, 1));
+		// A fold while the send is out names the anchor anew; the send is then refused for another reason.
+		v.owner.fold("l2");
+		await waitFor(() =>
+			assert.equal(slotOf(v.page.host, CommentDrafts, DOCUMENT).read()?.comments[0]?.anchor?.lineage, "l2"),
+		);
+		answer.reject(new Error("markdown-documents: the comments are too long"));
+		await waitFor(() =>
+			assert.match(
+				document.querySelector("[data-markdown-documents-comments] [data-error-line]")?.textContent ?? "",
+				/too long/,
+			),
+		);
+		assert.equal(v.sent.length, 1, "sent once");
 		assert.deepEqual(v.page.errors, []);
 	});
 
@@ -312,6 +382,35 @@ describe("the highlights of comments not sent", () => {
 			v.page.render(<p>elsewhere</p>);
 			await waitFor(() => assert.equal(ranges(), 1, "the other view's words stay"));
 			assert.ok(highlights.get("pi-markdown-documents-comments")?.has(theirs));
+			assert.deepEqual(v.page.errors, []);
+		} finally {
+			Reflect.deleteProperty(globalThis.CSS, "highlights");
+			Reflect.deleteProperty(globalThis, "Highlight");
+		}
+	});
+
+	it("stay on the copy of the words the comment is on when the same words are written before it", async () => {
+		const highlights = new Map<string, Set<Range>>();
+		try {
+			const v = await opened({ text: "one first\n\ntwo words" });
+			Object.defineProperty(globalThis.CSS, "highlights", { value: highlights, configurable: true });
+			Object.defineProperty(globalThis, "Highlight", { value: Set, configurable: true, writable: true });
+			select(0, 4, 9);
+			await comment(v.page, "Only this word");
+			const painted = () => [...(highlights.get("pi-markdown-documents-comments") ?? [])][0];
+			await waitFor(() => assert.equal(painted()?.toString(), "first"));
+			v.owner.replace(0, 0, "first ");
+			await waitFor(() => assert.match(shownText(), /first one first/));
+			// The words before the painted range: the copy written before the comment's is not it.
+			const before = () => {
+				const p = document.querySelector("[data-markdown-documents-text] p")!;
+				const range = document.createRange();
+				range.setStart(p, 0);
+				range.setEnd(painted()!.startContainer, painted()!.startOffset);
+				return range.toString();
+			};
+			await waitFor(() => assert.equal(before(), "first one "));
+			assert.equal(painted()?.toString(), "first");
 			assert.deepEqual(v.page.errors, []);
 		} finally {
 			Reflect.deleteProperty(globalThis.CSS, "highlights");

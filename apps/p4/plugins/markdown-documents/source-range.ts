@@ -5,8 +5,8 @@
 // any run of white space as one, never starting in what the source holds and the reader doesn't see (a link's address,
 // an image's alt text, a code fence's info string, a reference definition, a list item's mark: `hiddenSpans`); and not
 // the first such match but the one selected: as many matches, overlapping ones too, are passed over as the reader's
-// words show before the selection in its first block (`occurrence`). Found, the comment covers just them, else the
-// whole of those blocks. Known limit: the words before the selection are read without the breaks between elements a
+// words show before the selection in its first block. Found, the comment covers just them, else the whole of those
+// blocks. Known limit: the words before the selection are read without the breaks between elements a
 // selection's text has, so a selection across elements may be counted short. The server reads the quote from the source
 // (`sends.ts`), so a selection this misreads quotes too much, never words that aren't there.
 
@@ -17,16 +17,10 @@ export const BLOCK = "data-markdown-documents-block";
 export const BLOCK_END = "data-markdown-documents-block-end";
 
 /**
- * A stretch of the Markdown, in UTF-16 code units (`end` past its last), the words selected for it as a draft keeps
- * them (cut to `QUOTE_MAX`, never inside a surrogate pair), and which match of those kept words in its first block they
- * are (`occurrence`, from 0), as the highlights find them again.
+ * A stretch of the Markdown, in UTF-16 code units (`end` past its last), and the words selected for it as a draft keeps
+ * them (cut to `QUOTE_MAX`, never inside a surrogate pair).
  */
-export type SourceRange = {
-	readonly start: number;
-	readonly end: number;
-	readonly selected: string;
-	readonly occurrence: number;
-};
+export type SourceRange = { readonly start: number; readonly end: number; readonly selected: string };
 
 /**
  * The longest stretch of source the selected words are looked for in, without markup: past it the comment covers the
@@ -72,12 +66,11 @@ export function sourceRange(content: HTMLElement, selection: Selection, markdown
 	before.setEnd(range.startContainer, range.startOffset);
 	const prefix = spaced(before.toString());
 	const kept = cut(selected, QUOTE_MAX);
-	const occurrence = count(prefix, kept);
 	const found =
 		end - start > SEARCH_MAX ? undefined : wordsIn(markdown.slice(start, end), selected, count(prefix, selected));
 	return found === undefined
-		? { start, end, selected: kept, occurrence }
-		: { start: start + found.start, end: start + found.end, selected: kept, occurrence };
+		? { start, end, selected: kept }
+		: { start: start + found.start, end: start + found.end, selected: kept };
 }
 
 /** `text` with every run of white space as one space, as a selection's words are kept. */
@@ -134,19 +127,39 @@ export function wordsIn(
 	words: string,
 	occurrence = 0,
 ): { readonly start: number; readonly end: number } | undefined {
+	let seen = 0;
+	for (const match of matchesIn(source, words)) {
+		if (seen === occurrence) return match;
+		seen++;
+	}
+	return undefined;
+}
+
+/**
+ * Which match of `words` in `source` (from 0, counted as `wordsIn` counts them) starts at `at`; `undefined` where none
+ * does: the reader's words there are no longer the comment's (or finding them would examine past `STEPS_MAX`).
+ */
+export function occurrenceAt(source: string, words: string, at: number): number | undefined {
+	let seen = 0;
+	for (const match of matchesIn(source, words)) {
+		if (match.start > at) return undefined;
+		if (match.start === at) return seen;
+		seen++;
+	}
+	return undefined;
+}
+
+/** The matches of `words` in `source` in order (see `wordsIn`), ending once a search examined `STEPS_MAX` characters. */
+function* matchesIn(source: string, words: string): Generator<{ readonly start: number; readonly end: number }> {
 	const hidden = hiddenSpans(source);
 	const steps: Steps = { taken: 0 };
-	let seen = 0;
 	for (let start = 0; start < source.length; start++) {
 		steps.taken++;
 		if (source[start] !== words[0] || within(hidden, start)) continue;
 		const end = matchedFrom(source, start, words, steps);
-		if (steps.taken > STEPS_MAX) return undefined;
-		if (end === undefined) continue;
-		if (seen === occurrence) return { start, end };
-		seen++;
+		if (steps.taken > STEPS_MAX) return;
+		if (end !== undefined) yield { start, end };
 	}
-	return undefined;
 }
 
 /** A stretch of the source the reader doesn't see: from `start` to `end` (past its last), sorted by `start`. */

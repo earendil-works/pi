@@ -1,6 +1,6 @@
 // The versions documents kept before each became one live text (`DocumentsStore`): read once per document, by its text's
-// first open, which starts from the newest (`server.ts`), and cleared when the document goes. Nothing writes a version
-// any more; the table goes with the first release's reset of stored names (ERNDL-1192). It checks no caller: the
+// first open, which starts from the newest (`server.ts`), and cleared when the document goes. Nothing writes a version;
+// the table goes with the first release's reset of stored names (ERNDL-1192). It checks no caller: the
 // things layer admits them.
 
 import {

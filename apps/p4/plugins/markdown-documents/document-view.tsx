@@ -18,6 +18,7 @@ import {
 	slotOf,
 	TextEditor,
 	type ThingViewProps,
+	useAction,
 	useCollabText,
 	useErrorText,
 	useHost,
@@ -50,8 +51,9 @@ import { BLOCK, BLOCK_END, type SourceRange } from "./source-range.ts";
 /** What the view reads in the hold's first answer: nothing; the text opens as a session of its own. */
 export const DOCUMENT_READ = [] as const;
 
-/** A document's Read, as the view acts on it. */
+/** A document's Read and Write, as the view acts on them. */
 type Read = Access<typeof DocumentKind.contract, "read">;
+type Write = Access<typeof DocumentKind.contract, "write">;
 
 /** The document view (`DocumentView`). */
 export function DocumentScreen({ thing, held }: ThingViewProps<typeof DocumentKind, typeof DOCUMENT_READ>) {
@@ -67,7 +69,7 @@ export function DocumentScreen({ thing, held }: ThingViewProps<typeof DocumentKi
 		case "failed":
 			return <ErrorLine text={errorText(text.error)} />;
 		case "open":
-			return <Document document={thing} read={read} text={text} />;
+			return <Document document={thing} read={read} text={text} write={held.can.write} />;
 	}
 }
 
@@ -75,10 +77,12 @@ export function DocumentScreen({ thing, held }: ThingViewProps<typeof DocumentKi
 function Document({
 	document,
 	read,
+	write,
 	text,
 }: {
 	readonly document: DocumentId;
 	readonly read: Read;
+	readonly write: Write | undefined;
 	readonly text: OpenText;
 }) {
 	const { session, writable } = text;
@@ -106,7 +110,8 @@ function Document({
 			/>
 		);
 	// Write withdrawn while editing reads the text again; the mode is kept for when it comes back.
-	if (editing && writable) return <Editing onDone={() => modes.set(false)} panel={panel} text={text} />;
+	if (editing && writable && write !== undefined)
+		return <Editing onDone={() => modes.set(false)} panel={panel} text={text} write={write} />;
 	return (
 		<Reader
 			comments={comments}
@@ -171,7 +176,7 @@ function Reader({
 		onChange((now) => {
 			if (!takes(now)) return now;
 			added = true;
-			const comment = { anchor, selected: range.selected, occurrence: range.occurrence, text: words };
+			const comment = { anchor, selected: range.selected, text: words };
 			return draftsOf([...(now?.comments ?? []), comment]);
 		});
 		setRefusedAdd(!added);
@@ -242,10 +247,10 @@ function marksOf(
 	drawn: RenderedText,
 ): readonly Mark[] {
 	if (comments === null) return NO_MARKS;
-	return comments.comments.flatMap(({ selected, occurrence }, index) => {
+	return comments.comments.flatMap(({ selected }, index) => {
 		const placement = placements[index];
 		if (placement?.kind !== "range") return [];
-		return [{ start: drawn.rendered(placement.from), end: drawn.rendered(placement.to), selected, occurrence }];
+		return [{ start: drawn.rendered(placement.from), end: drawn.rendered(placement.to), selected }];
 	});
 }
 
@@ -304,18 +309,20 @@ const Blocks = memo(function Blocks({ markdown }: { readonly markdown: string })
  */
 function Editing({
 	text,
+	write,
 	panel,
 	onDone,
 }: {
 	readonly text: OpenText;
+	readonly write: Write;
 	readonly panel: ReactNode;
 	readonly onDone: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const [finishing, setFinishing] = useState(false);
-	const done = () => {
-		setFinishing(true);
-		text.session.flush().then(onDone, () => setFinishing(false));
+	const action = useAction(write);
+	// The refusal's words show under the editor (`TextEditor`): the action's error would say them twice.
+	const done = async () => {
+		if ((await action.run(() => text.session.flush())).kind === "done") onDone();
 	};
 	return (
 		<div className={styles.view} data-markdown-documents-editing="">
@@ -324,8 +331,8 @@ function Editing({
 					className={styles.end}
 					data-markdown-documents-done=""
 					density="compact"
-					disabled={finishing}
-					onClick={done}
+					disabled={action.pending}
+					onClick={() => void done()}
 				>
 					{t("done")}
 				</Button>
