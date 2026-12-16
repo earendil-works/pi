@@ -5,9 +5,11 @@
 // apply while one of its things is held (a block, target §12's gate as a part, a let go waking a parked call to be
 // checked again, install order, a running phase keeping its hooks, an image an `afterTool` returns fitted, a throwing
 // `afterTool` reported, a throwing `beforeTool` a block).
+// The stand-ins use one server: each worker has its own session and store, and reloads only worker facets.
+// A case reaching the server to change grants or reload things gets its own server (`ownWorld`).
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it, mock } from "node:test";
+import { after, afterEach, before, describe, it, mock } from "node:test";
 import { deflateSync } from "node:zlib";
 import { createContextKey, withContextValue } from "@earendil-works/chord/context";
 import {
@@ -56,6 +58,7 @@ import {
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
+import { type SessionsServer, sessionsServer } from "../../../test/sessions-server.ts";
 import { collected, eventually } from "../../../test/until.ts";
 import { againWhen } from "../again-when.ts";
 import { type ConversationKey, conversationKey, type ExpandedMention, INPUT_ENTRY } from "../contract.ts";
@@ -81,9 +84,9 @@ import {
 	FAUX,
 	HARNESS,
 	type HarnessWorld,
-	harnessWorld,
 	holdingOf,
 	ModelProviderKind,
+	harnessWorld as ownWorld,
 	PROVIDER,
 	partFacet,
 	SENDER,
@@ -93,7 +96,23 @@ import {
 
 const testNames = plugin("test");
 
+let server: SessionsServer;
 let world: HarnessWorld | undefined;
+
+before(async () => {
+	server = await sessionsServer(context, [], "none");
+});
+
+after(() => server?.close());
+
+/** Without a stand-in the fixture itself holds the pair, which needs its own server. */
+async function harnessWorld(
+	ctx: Context,
+	options: Omit<WorldOptions, "server" | "session"> = {},
+): Promise<HarnessWorld> {
+	if (options.standIn === false) return ownWorld(ctx, options);
+	return ownWorld(ctx, { ...options, server: server.n.host, session: await server.session("Test") });
+}
 
 afterEach(async () => {
 	await world?.close(context);
@@ -127,11 +146,11 @@ describe("opening and resuming", () => {
 		for (const holdingFirst of [true, false]) {
 			world = await harnessWorld(context);
 			await world.harness(context);
-			await settledFor(30);
+			await turn();
 			assert.equal(await scheduling(world), "paused");
 			if (holdingFirst) world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 			else world.settle(SETTINGS);
-			await settledFor(30);
+			await turn();
 			assert.equal(await scheduling(world), "paused");
 			if (holdingFirst) world.settle(SETTINGS);
 			else world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
@@ -162,14 +181,14 @@ describe("a worker's first input", () => {
 			if (order === "settings after the submit") {
 				world.hold(held);
 				submitting = harness.submit(undefined, { text: "hi", requestId: "r-first", author: SENDER }, context);
-				await settledFor(0);
+				await turn();
 				world.settle(SETTINGS);
 			} else if (order === "settings first") {
 				world.settle(SETTINGS);
 				world.hold(held);
 			} else {
 				world.hold(held);
-				if (order === "settings a turn later") await settledFor(0);
+				if (order === "settings a turn later") await turn();
 				world.settle(SETTINGS);
 			}
 			submitting ??= harness.submit(undefined, { text: "hi", requestId: "r-first", author: SENDER }, context);
@@ -205,7 +224,7 @@ describe("a worker's first input", () => {
 				context,
 			);
 			world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
-			await settledFor(0);
+			await turn();
 			world.settle({
 				...SETTINGS,
 				conversations: new Map([[ROOT_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
@@ -225,6 +244,7 @@ describe("a worker's first input", () => {
 		const loaded = Promise.withResolvers<void>();
 		let offered = false;
 		let refresh: (() => void) | undefined;
+		const askedReady = Promise.withResolvers<void>();
 		let readies = 0;
 		world = await harnessWorld(context, {
 			holding: holdingOf({}),
@@ -239,6 +259,7 @@ describe("a worker's first input", () => {
 							return () => {};
 						},
 						ready: () => {
+							askedReady.resolve();
 							readies++;
 							return loaded.promise;
 						},
@@ -262,7 +283,7 @@ describe("a worker's first input", () => {
 			await given.promise;
 			world.settle({ ...SETTINGS, model: { ...CHOICE, provider: LATE } });
 			late.setResponses([fauxAssistantMessage("from late")]);
-			await settledFor(40);
+			await askedReady.promise;
 			offered = true;
 			refresh!();
 			loaded.resolve();
@@ -283,6 +304,7 @@ describe("a worker's first input", () => {
 		const loaded = Promise.withResolvers<void>();
 		let offered = false;
 		let refresh: (() => void) | undefined;
+		const askedReady = Promise.withResolvers<void>();
 		let readies = 0;
 		world = await harnessWorld(context, {
 			holding: holdingOf({}),
@@ -298,6 +320,7 @@ describe("a worker's first input", () => {
 							return () => {};
 						},
 						ready: () => {
+							askedReady.resolve();
 							readies++;
 							return loaded.promise;
 						},
@@ -327,7 +350,7 @@ describe("a worker's first input", () => {
 			gate.resolve();
 			mock.restoreAll();
 			late.setResponses([fauxAssistantMessage("from late")]);
-			await settledFor(40);
+			await askedReady.promise;
 			offered = true;
 			refresh!();
 			loaded.resolve();
@@ -437,7 +460,7 @@ describe("a submit", () => {
 		world.settle({ ...SETTINGS, conversations: new Map() });
 		gates[0]!.resolve();
 		await asked[1]!.promise;
-		await settledFor(30);
+		await turn();
 		assert.equal(submitted, false, "the submit waits for the readiness of the settings it runs on");
 		gates[1]!.resolve();
 		const settled = await (await harness.durable.submission(await submitting, context))!.wait(context);
@@ -717,32 +740,19 @@ describe("the session's work ended", () => {
 		}
 	});
 
-	it("ends a send's wait for readiness at the end: refused at once, not after the ready bound", async () => {
-		// No holding: a send waits for it (up to the ready bound, 10 s).
+	it("ends a send's wait for readiness at the end: refused at once, not after the ready bound", async (t) => {
 		world = await harnessWorld(context, { settings: SETTINGS });
 		const harness = await world.harness(context);
+		// Freeze only the send's wait for the missing holding. It must end without the ready timer firing.
+		t.mock.timers.enable({ apis: ["setTimeout"] });
 		const pending = harness.submit(
 			undefined,
 			{ text: "while waiting", requestId: "r-waiting", author: SENDER },
 			context,
 		);
 		world.settle({ ...SETTINGS, ended: true });
-		// A deadline for the refusal well inside the ready bound: past it, the end didn't end the wait.
-		const deadline = Promise.withResolvers<"still waiting">();
-		const timer = setTimeout(() => deadline.resolve("still waiting"), 2_000);
-		try {
-			const outcome = await Promise.race([
-				pending.then(
-					() => "sent",
-					(error: unknown) =>
-						isChordError(error, "forbidden") && /work ended/.test(error.message) ? "refused" : error,
-				),
-				deadline.promise,
-			]);
-			assert.equal(outcome, "refused");
-		} finally {
-			clearTimeout(timer);
-		}
+		await assert.rejects(pending, (error) => isChordError(error, "forbidden") && /work ended/.test(error.message));
+		t.mock.timers.reset();
 	});
 
 	// Astra, ERNDL-1250 close delta: a restore while the close waited for a tool's cleanup made the settings follower
@@ -989,12 +999,14 @@ async function lastInput(harness: OpenHarness): Promise<readonly { type: string;
 // Astra, ERNDL-1496 review round 1 (must 6): a send waited for readiness, then for the mentions' own 10 s, then for
 // readiness again; and an expansion could read the session before any holding.
 describe("a send's mentions", () => {
-	it("are expanded once, after the one readiness, with the ready bound as the send's one deadline", async () => {
+	it("are expanded once, after the one readiness, with the ready bound as the send's one deadline", async (t) => {
 		world = await harnessWorld(context, { settings: SETTINGS });
 		const harness = await world.harness(context);
 		FAUX.setResponses([fauxAssistantMessage("ok")]);
 		const calls: { at: number; deadline: number; session: boolean }[] = [];
+		// Advance just the wall clock between the submit and the give. Its deadline must start at the submit.
 		const started = Date.now();
+		t.mock.timers.enable({ apis: ["Date"], now: started });
 		const submitting = harness.submit(
 			undefined,
 			{
@@ -1008,52 +1020,52 @@ describe("a send's mentions", () => {
 			},
 			context,
 		);
-		await settledFor(200);
+		t.mock.timers.tick(200);
+		await turn();
 		assert.equal(calls.length, 0, "not before the holding came");
 		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		await submitting;
+		t.mock.timers.reset();
 		assert.equal(calls.length, 1);
 		assert.ok(calls[0]!.session, "the session is there once a holding was applied");
-		assert.ok(
-			Math.abs(calls[0]!.deadline - (started + READY_MS)) < 100,
-			"the deadline is the ready bound from the call",
-		);
+		assert.equal(calls[0]!.deadline, started + READY_MS, "the deadline is the ready bound from the call");
 		assert.deepEqual(
 			(await lastInput(harness)).slice(1).map(({ text }) => text),
 			["@Plan", "about Plan"],
 		);
 	});
 
-	// Waits out `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
-	it(
-		"with no holding in time: expanded at the deadline, with no session to read (slow)",
-		{ timeout: 30_000 },
-		async () => {
-			const reported = mock.method(console, "error", () => {});
-			try {
-				world = await harnessWorld(context, { settings: SETTINGS });
-				const harness = await world.harness(context);
-				const seen: { late: boolean; session: boolean }[] = [];
-				await harness.submit(
-					undefined,
-					{
-						text: "@Plan",
-						requestId: "r-absent",
-						author: SENDER,
-						mentions: async (deadline) => {
-							seen.push({ late: deadline <= Date.now(), session: harness.objects !== undefined });
-							return { text: "@Plan", mentions: [expansionOf("Plan", [{ type: "text", text: "nothing" }])] };
-						},
+	it("with no holding in time: expanded at the deadline, with no session to read", async (t) => {
+		const reported = mock.method(console, "error", () => {});
+		try {
+			world = await harnessWorld(context, { settings: SETTINGS });
+			const harness = await world.harness(context);
+			// The worker is open, no work running. Only the submit arms a timer here: the ready bound
+			// (timed below in "bounds the whole wait"). Restore the clock before the worker closes.
+			t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+			const seen: { late: boolean; session: boolean }[] = [];
+			const submitting = harness.submit(
+				undefined,
+				{
+					text: "@Plan",
+					requestId: "r-absent",
+					author: SENDER,
+					mentions: async (deadline) => {
+						seen.push({ late: deadline <= Date.now(), session: harness.objects !== undefined });
+						return { text: "@Plan", mentions: [expansionOf("Plan", [{ type: "text", text: "nothing" }])] };
 					},
-					context,
-				);
-				assert.deepEqual(seen, [{ late: true, session: false }]);
-				assert.ok(reported.mock.callCount() > 0, "the missing holding is reported");
-			} finally {
-				mock.restoreAll();
-			}
-		},
-	);
+				},
+				context,
+			);
+			t.mock.timers.tick(READY_MS);
+			await submitting;
+			t.mock.timers.reset();
+			assert.deepEqual(seen, [{ late: true, session: false }]);
+			assert.ok(reported.mock.callCount() > 0, "the missing holding is reported");
+		} finally {
+			mock.restoreAll();
+		}
+	});
 
 	it("a cancelled send places nothing: the expansion's context ends with it", async () => {
 		world = await harnessWorld(context, {
@@ -1885,7 +1897,7 @@ describe("a worker restart", () => {
 });
 
 describe("deadlines at a restart", () => {
-	it("resume nothing before work resumes: a due sleep waits for the holding", async () => {
+	it("resume nothing before work resumes: a due sleep waits for the holding", async (t) => {
 		const first = await harnessWorld(context, { standIn: false, facets: [napping] });
 		world = first;
 		const harness = await first.harness(context);
@@ -1894,19 +1906,30 @@ describe("deadlines at a restart", () => {
 				tx.createTask(Napper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		await until(harness.deadline, ({ wakeAt }) => wakeAt !== undefined, context);
+		const { wakeAt } = await until(harness.deadline, ({ wakeAt }) => wakeAt !== undefined, context);
 		await first.stop(context);
+		// Durable takes its clock at open. Restart just before the stored deadline, then cross only that
+		// deadline: 500 ms is short of the activation and ready bounds, no other task is running.
+		t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: wakeAt! - 300 });
 		world = await harnessWorld(context, { facets: [napping], at: first.path });
 		try {
 			const resumed = await world.harness(context);
 			const status = async () => (await resumed.durable.commit((tx) => tx.task(napper), context))?.state.status;
+			const busy = await world.host.registry(WorkerBusy, context);
+			await until(busy, (value) => value === 1, within("sleep restored", context));
+			assert.equal(resumed.deadline.value.wakeAt, wakeAt);
 			// Past the nap's deadline, with no holding yet: the sleep stays.
-			await settledFor(500);
+			t.mock.timers.tick(500);
+			assert.equal(await scheduling(world), "paused");
 			assert.equal(await status(), "sleeping");
 			world.hold(holdingOf({}));
 			world.settle(SETTINGS);
-			await eventually(status, (state) => state === "terminal");
+			await until(busy, (value) => value === 0, within("sleep finished", context));
+			assert.equal(await status(), "terminal");
 		} finally {
+			// Durable captured Date.now at open. Stop it before resetting the clock it uses.
+			await world.stop(context);
+			t.mock.timers.reset();
 			await first.close(context);
 		}
 	});
@@ -1974,7 +1997,8 @@ describe("the ready bound", () => {
 				harness.submit(undefined, { text: "hi", requestId: "r-cancel", author: SENDER }, cancelled),
 				(error) => error === gone,
 			);
-			setTimeout(() => cancel(gone), 50);
+			await turn();
+			cancel(gone);
 			await submitting;
 			assert.ok(performance.now() - started < 1000);
 			assert.ok(!reported.some((line) => line.includes("not ready")), reported.join("\n"));
@@ -2004,7 +2028,7 @@ describe("the ready bound", () => {
 			world.hold(holdingOf({ [Part.name]: [PROVIDER] }));
 			await updated.promise;
 			first.resolve();
-			await settledFor(30);
+			await turn();
 			assert.equal(await scheduling(world), "paused");
 			second.resolve();
 			await eventually(
@@ -2041,7 +2065,7 @@ describe("the ready bound", () => {
 			world.hold(holdingOf({ [First.name]: [], [Gate.name]: [PROVIDER] }));
 			await given.promise;
 			first.resolve();
-			await settledFor(30);
+			await turn();
 			assert.equal(await scheduling(world), "paused", "the new kind's part not ready");
 			gate.resolve();
 			await eventually(
@@ -2075,7 +2099,7 @@ describe("the ready bound", () => {
 		try {
 			await world.harness(context);
 			await entered.promise;
-			await settledFor(30);
+			await turn();
 			assert.equal(await scheduling(world), "paused");
 			done.resolve();
 			await eventually(
@@ -2107,18 +2131,25 @@ const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, nul
 describe("the runner's idle stop", () => {
 	// Astra, ERNDL-1250 worker-end recheck: the idle stop's timer, armed before the worker started ending, fired and
 	// stopped it while its end still owed a step; an idle worker that isn't ending still stops.
-	it("never stops an ending worker, a timer armed before the end included; an idle one stops", async () => {
+	it("never stops an ending worker, a timer armed before the end included; an idle one stops", async (t) => {
+		// The runner arms at startup. Move its clock only after startup, with no pending holds or calls.
 		const idleMs = 100;
+		t.mock.timers.enable({ apis: ["setTimeout"] });
 		world = await harnessWorld(context, { standIn: false, idleMs, facets: [RUNNER] });
 		await world.harness(context);
 		const runtime = (await world.host.registry(WorkerRuntime, context)).value;
-		// Idle from the start (nothing held or busy): the idle stop's timer is armed; the end comes before it fires.
+		// Idle from the start (nothing held or busy): let the idle check arm its timer before the end.
+		await turn();
 		const step = Promise.withResolvers<void>();
 		runtime.atEnd(() => step.promise);
 		runtime.end();
-		await settledFor(idleMs * 5);
-		assert.equal(world.closes(), 0, "the idle stop stood down: the end owes its step");
-		step.resolve();
+		try {
+			t.mock.timers.tick(idleMs * 5);
+			assert.equal(world.closes(), 0, "the idle stop stood down: the end owes its step");
+		} finally {
+			t.mock.timers.reset();
+			step.resolve();
+		}
 		await eventually(
 			() => world!.closes(),
 			(count) => count === 1,
@@ -2133,11 +2164,13 @@ describe("the runner's idle stop", () => {
 		);
 	});
 
-	it("waits while a sleep is armed, and stops the worker once none is", async () => {
+	it("waits while a sleep is armed, and stops the worker once none is", async (t) => {
 		const plugin = defineFacet((_host, self) =>
 			self.contribute(HarnessPlugins, [defineExtension({ name: "test.sleeps", tasks: [Sleeper] })]),
 		);
 		const idleMs = 100;
+		// Capture the runner's first timer too. The worker's only deadline at the tick is an hour away.
+		t.mock.timers.enable({ apis: ["setTimeout"] });
 		world = await harnessWorld(context, {
 			standIn: false,
 			idleMs,
@@ -2151,8 +2184,10 @@ describe("the runner's idle stop", () => {
 		);
 		await until(harness.deadline, ({ wakeAt }) => wakeAt !== undefined, context);
 		// Several idle times pass with every task parked: the armed sleep keeps the worker.
-		await settledFor(idleMs * 5);
+		await turn();
+		t.mock.timers.tick(idleMs * 5);
 		assert.equal(world.closes(), 0);
+		t.mock.timers.reset();
 		await harness.durable.abortTask(sleeper, context);
 		await eventually(
 			() => world!.closes(),
@@ -2221,7 +2256,7 @@ describe("GC", () => {
 						{ text: "hi", requestId: `r-gone-${i}`, author: SENDER },
 						own,
 					);
-					await settledFor(0);
+					await turn();
 					// The reason carries the caller too: what a waiter left on the shared work would keep.
 					cancel(Object.assign(new Error("the caller went"), { caller }));
 					await assert.rejects(submitting, /the caller went/);
@@ -2409,7 +2444,7 @@ describe("the session's objects (the pair)", () => {
 		const Board = testNames.thing("board", { version: 1, ticks: {}, input: obj({}) });
 		let calls = 0;
 		const seen: SessionObjects[] = [];
-		world = await harnessWorld(context, {
+		world = await ownWorld(context, {
 			holding: holdingOf({ [Leased.name]: [PROVIDER] }),
 			settings: SETTINGS,
 			facets: [
@@ -2545,7 +2580,7 @@ describe("the models", () => {
 					[ROOT_CONVERSATION, { model: { ...CHOICE, provider: LATE, model: ids.model("m9") } }],
 				]),
 			});
-			await settledFor(20);
+			await harness.ready(context);
 			// The models don't have it yet: the conversation keeps its model.
 			assert.equal((await root.agent(context)).model?.modelId, "m1");
 			offered = true;
@@ -2656,7 +2691,7 @@ describe("the models", () => {
 		const other = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
 		assert.equal((await root.agent(context)).model, undefined);
 		world.settle({ ...SETTINGS, model: { ...CHOICE, model: ids.model("m2") } });
-		await settledFor(0);
+		await turn();
 		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
 		const asked: string[] = [];
 		FAUX.setResponses([
@@ -3054,8 +3089,8 @@ describe("where a conversation works", () => {
 	});
 });
 
-/** Lets `ms` pass (a test's settling time, never a gate on work). */
-const settledFor = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Let the current publication and its microtasks finish before checking what stayed pending. */
+const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** A solid grey PNG of `width` x `height`. */
 function png(width: number, height: number): Buffer {
@@ -3108,7 +3143,7 @@ function crc(bytes: Buffer): number {
 describe("the pair across a hand-over (Unit A review r1547a)", () => {
 	it("withdraws every part once the applied pair goes down while no new holding is published (Opus M1)", async () => {
 		const Leased = testNames.thing("leased", { version: 1, ticks: {}, input: obj({}) });
-		world = await harnessWorld(context, {
+		world = await ownWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Leased.name]: [] }),
 			settings: SETTINGS,
 			facets: [partFacet("test.leased", Leased, () => ({}))],
@@ -3192,13 +3227,13 @@ describe("the pair across a hand-over (Unit A review r1547a)", () => {
 		const applied = new AppliedHolding(() => void told++, context, LOADING_MS);
 		assert.ok(applied.choose({ ...world.pair!, things: new Map() }) !== undefined);
 		applied.close();
-		await new Promise((resolve) => setImmediate(resolve));
+		await turn();
 		assert.equal(told, 0);
 	});
 
 	it("answers a submit sent while the things plugin's reload has the pair loading, on the give it keeps (roles-1503 S2)", async () => {
 		const Leased = testNames.thing("leased", { version: 1, ticks: {}, input: obj({}) });
-		world = await harnessWorld(context, {
+		world = await ownWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Leased.name]: [] }),
 			settings: SETTINGS,
 			facets: [partFacet("test.leased", Leased, () => ({}))],
@@ -3229,7 +3264,7 @@ describe("the pair across a hand-over (Unit A review r1547a)", () => {
 		assert.deepEqual(states.slice(0, 2), ["loading", "live"]);
 	});
 	it("starts no submitted request while the pair is down: the submit waits until it is live again (its model's provider given)", async () => {
-		world = await harnessWorld(context, {
+		world = await ownWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
 			settings: SETTINGS,
 		});
@@ -3253,7 +3288,7 @@ describe("the pair across a hand-over (Unit A review r1547a)", () => {
 				submitted = true;
 				return id;
 			});
-		await new Promise((resolve) => setImmediate(resolve));
+		await turn();
 		assert.equal(submitted, false, "the submit waits while the pair is down");
 		const own = { kind: "system", as: "own-agents" } as const;
 		await things.setRole({ workspace: world.session, party, role: "editor", source: own, by: own }, context);
@@ -3283,7 +3318,7 @@ describe("a pair only loading keeps its give, for a bounded time", () => {
 				return { output: [{ type: "text", text: "loading" }] };
 			},
 		});
-		world = await harnessWorld(context, {
+		world = await ownWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Waits.name]: [] }),
 			settings: SETTINGS,
 			facets: [partFacet("test.waits", Waits, () => ({ tools: [tool] }))],
@@ -3319,7 +3354,8 @@ describe("a pair only loading keeps its give, for a bounded time", () => {
 		);
 	});
 
-	it("withdraws once the pair stays loading past the bound", async () => {
+	// Keep the real LOADING_MS (5 s) here; the sessions tests advance this timer on link loss.
+	it("withdraws once the pair stays loading past the bound (slow)", async () => {
 		const w = await loadingWorld();
 		const installed = async () => (await extensions(w.harness)).some(({ name }) => name === Waits.name);
 		await eventually(installed, (has) => has);
