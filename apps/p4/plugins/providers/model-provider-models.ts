@@ -3,7 +3,7 @@
 // worker holds (`ModelProviderV5`), so any kind implementing it lists its models the same way, and a kind too old for
 // the worker to run is refused here (`interface_version`, reported once) and lists none. The list is followed only
 // while read, each change told as splices, so an unchanged model sends nothing. While the thing is removed or its place
-// archived it lists no models, no failure.
+// archived it lists no models (and keeps the provider's last name and refresh), no failure.
 //
 // For this plugin's own kinds it also follows the thing's account's `defined` (which composition its definitions are,
 // held as the server, its kind read once: a thing's kind never changes), so a worker fetches the models in use again
@@ -11,8 +11,9 @@
 //
 // It holds the thing three times, on purpose: for its `info` and for its `modelsRefreshedAt` (each for the object's
 // life, a hold per followed member), and for the rows (only while read), so the list's demand stays apart from the
-// object's; and the thing's place (`ThingPlace`) for the object's life, because the server's hold of the thing itself
-// isn't denied while its place is archived.
+// object's; each only while the thing is given here. Whether it is, the thing's place (`ThingPlace`, held for the
+// object's life) tells: the server's holds of the thing are denied (`forbidden`) while it is removed or its place
+// archived, and the place says when it is restored or remade.
 //
 // Admitted to the server, sessions' workers and any signed-in person: its rows carry no secret and name no workspace or
 // thing (`providerName` is the provider's name, never the thing's).
@@ -96,9 +97,6 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 			root.catch((error: unknown) => held.reject(error));
 			return held.promise;
 		};
-		/** Member `read` of the thing, live for as long as this object lives. */
-		const followed = <T>(read: (ref: InterfaceRef<typeof ModelProviderV5>) => Watchable<T>) =>
-			followedFrom((lifetime) => heldThing(read, lifetime));
 		/** The watchable `source` holds for as long as its lifetime lasts, live for as long as this object lives. */
 		const followedFrom = <T>(source: (lifetime: Context) => Promise<Watchable<T>>) =>
 			self.follow<T>(async (observer, context) => {
@@ -115,7 +113,6 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 					throw error;
 				}
 			});
-		const info = followed<ModelProviderInfo>((ref) => ref.info);
 		// The attach waiting for the thing's first models (a list that fails before its first value is waited for
 		// through failures; after `info.catalog`, only a broken kind's does). At most one waits per object: it is let go
 		// at the next attach (Chord attaches a source again only after letting go of the one before), at the first value
@@ -123,9 +120,9 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 		// go of an attachment still pending, so a wait outlives its last window until one of those.
 		let waiting: (() => void) | undefined;
 		// Whether the thing is given here: its place (`ThingPlace`, held as the server for the object's life) answers
-		// while the thing lives in a live workspace, is denied while the thing is removed or its place archived (the
-		// server's hold of the thing itself is not), and answers again once it is restored or remade under its id. Its
-		// first answer is known before the object goes live; the rows list none while it is denied.
+		// while the thing lives in a live workspace, is denied while the thing is removed or its place archived, and
+		// answers again once it is restored or remade under its id. Its first answer is known before the object goes
+		// live; the rows list none while it is denied, `info` and `modelsRefreshedAt` keep their last values.
 		const given = self.writable(false);
 		self.open(
 			async (context) => {
@@ -157,9 +154,40 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 			},
 			(place) => place.release(),
 		);
+		/**
+		 * Member `read` of the thing, live while this object lives and the thing is given here (as the rows, it is gone to
+		 * the server's hold while removed or its place archived, `forbidden`: no failure); while not given, its last
+		 * value, `none` before it had one, and attached anew once it is given again.
+		 */
+		const followed = <T>(read: (ref: InterfaceRef<typeof ModelProviderV5>) => Watchable<T>, none: T) => {
+			let last = none;
+			return self.follow<boolean, T>(given, async (isGiven, observer, context) => {
+				if (!isGiven) return { value: last, detach: () => {} };
+				const { context: lifetime, cancel } = withCancel(context);
+				try {
+					const watch = await (await heldThing(read, lifetime)).watch(lifetime);
+					last = watch.value;
+					watch.start(async (call) => {
+						if (call.kind === "failed" && isChordError(call.error, "forbidden")) return;
+						if (call.kind === "value") last = call.value;
+						observer.advance(call, context);
+					});
+					void watch.closed.then((end) =>
+						lifetime.abortSignal?.aborted === true ? undefined : observer.end(end),
+					);
+					return { value: watch.value, detach: cancel };
+				} catch (error) {
+					cancel();
+					// Gone before this attach (and before its place's denial arrived): `given` attaches again once it is back.
+					if (isChordError(error, "forbidden")) return { value: last, detach: () => {} };
+					throw error;
+				}
+			});
+		};
+		const info = followed<ModelProviderInfo | null>((ref) => ref.info, null);
 		return {
-			providerName: self.derive([info], ([now]) => now.providerName),
-			refreshedAt: followed<ModelsRefreshedAt>((ref) => ref.modelsRefreshedAt),
+			providerName: self.derive([info], ([now]) => now?.providerName ?? ""),
+			refreshedAt: followed<ModelsRefreshedAt>((ref) => ref.modelsRefreshedAt, NOTHING_TO_REFRESH),
 			defined: followedFrom(heldDefined),
 			// Attached only while a list reads it and the thing is given: the thing's models now (held as the server for
 			// as long), in its list's order (the interface's), then each change told as the splices that make it; while
@@ -178,8 +206,8 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 					let before = watch.value.rows;
 					let failed = false;
 					watch.start(async (call, context) => {
-						// A thing removed is denied to the server's hold (`forbidden`): no models are given then, none listed,
-						// and they come back with the thing remade under its id. That is no failure of these rows; passed on,
+						// A thing removed or archived is denied to the server's hold (`forbidden`): no models are given then,
+						// none listed, and they come back with the thing restored or remade under its id. That is no failure of these rows; passed on,
 						// Chord would report it as one (`follow_failed`). Any other failure is.
 						if (call.kind === "failed" && !isChordError(call.error, "forbidden")) {
 							failed = true;
@@ -224,6 +252,9 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 
 /** The definitions of another plugin's kind: none of this plugin's compositions. Never changed. */
 const NOT_DEFINED: Watchable<string> = constant("");
+
+/** The refresh of a thing not given here when first read: nothing to refresh. */
+const NOTHING_TO_REFRESH: ModelsRefreshedAt = { kind: "none" };
 
 /** The rows of a thing not given here (removed, or its place archived); never changed. */
 const NO_MODELS: ModelInfo[] = [];
