@@ -1,6 +1,8 @@
 import {
 	type AssistantMessage,
 	fauxAssistantMessage,
+	fauxThinking,
+	fauxToolCall,
 	type Message,
 	type Models,
 	PI_ATTRIBUTION,
@@ -23,6 +25,7 @@ import {
 	ProviderDoc,
 	type RegistrySnapshot,
 	type TaskId,
+	UsageDoc,
 	UserEntry,
 	wrapSection,
 } from "@earendil-works/pi-durable";
@@ -34,6 +37,8 @@ import { addSection } from "./harness-support.ts";
 import { ControlledStorage, context, followCommits } from "./session-support.ts";
 
 const ERROR_503 = fauxAssistantMessage([], { stopReason: "error", errorMessage: "503 Service Unavailable" });
+/** What a run that stopped without an answer reports, and what its retry shows meanwhile. */
+const EMPTY_ANSWER = "The model stopped without text or a tool call";
 
 async function live(harness: Harness, conversation: Conversation): Promise<Readonly<LiveState> | undefined> {
 	return harness.snapshot(LiveDoc, conversation.id, context);
@@ -220,7 +225,7 @@ describe("generation", () => {
 		await harness.close(context);
 	});
 
-	it("retries an empty answer as the same request, without a message the user did not write", async () => {
+	it("retries an empty answer as the same request, without a message the user did not write (#13259)", async () => {
 		const setup = chatSetup();
 		// What each request carried: the empty answer is retried as the request the model did not answer.
 		const requests: Message[][] = [];
@@ -248,22 +253,79 @@ describe("generation", () => {
 		await harness.close(context);
 	});
 
-	it("fails with empty_answer once its retries are spent, and says so without inventing a message", async () => {
+	it("retries a length-cut reply that carries calls and no text, since no round would run it (#13259)", async () => {
+		const setup = chatSetup();
+		// `startToolRound` needs `toolUse`, so these calls never run, and there is no text to read either.
+		setup.faux.setResponses([
+			fauxAssistantMessage([fauxToolCall("t1", {})], { stopReason: "length" }),
+			fauxAssistantMessage("Hello there"),
+		]);
+		setup.settings.retry = { enabled: true, maxRetries: 3, baseDelayMs: 1 };
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		harness.resume();
+		const settled = await (await root.submit({ type: "input", content: "hi" }, context)).wait(context);
+		expect(settled.status).toBe("done");
+		expect(setup.faux.state.callCount).toBe(2);
+		// The truncated call leaves no entry of its own: the thread holds the question and the answer.
+		expect((await allEntries(root)).map((entry) => entry.kind)).toEqual(["pi.user", "pi.assistant"]);
+		await harness.close(context);
+	});
+
+	it("drops a streamed thinking-only reply, partial and all, instead of committing it (#13259)", async () => {
+		const setup = chatSetup({ tokensPerSecond: 200, tokenSize: { min: 1, max: 1 } });
+		setup.settings.progress = { partialIntervalMs: 1 };
+		setup.faux.setResponses([
+			fauxAssistantMessage([fauxThinking("hmm ".repeat(80))]),
+			fauxAssistantMessage("Hello there"),
+		]);
+		setup.settings.retry = { enabled: true, maxRetries: 3, baseDelayMs: 1 };
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		const values = livePublications(harness);
+		harness.resume();
+		const settled = await (await root.submit({ type: "input", content: "hi" }, context)).wait(context);
+		expect(settled.status).toBe("done");
+		// A partial of the thinking-only reply reached Storage, and the commit that classified it cleared it: no
+		// aborted `pi.assistant` entry, and no entry of the reply at all.
+		expect(values.some((value) => value.generation?.message !== undefined)).toBe(true);
+		expect((await allEntries(root)).map((entry) => entry.kind)).toEqual(["pi.user", "pi.assistant"]);
+		await harness.close(context);
+	});
+
+	it("fails at once with empty_answer when the retry policy is disabled (#13259)", async () => {
+		const setup = chatSetup();
+		setup.faux.setResponses([fauxAssistantMessage([]), fauxAssistantMessage("never")]);
+		setup.settings.retry = { enabled: false };
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		harness.resume();
+		const settled = await (await root.submit({ type: "input", content: "hi" }, context)).wait(context);
+		expect(settled).toMatchObject({ status: "unanswered", reason: "empty_answer" });
+		expect(setup.faux.state.callCount).toBe(1);
+		expect((await allEntries(root)).map((entry) => entry.kind)).toEqual(["pi.user"]);
+		await harness.close(context);
+	});
+
+	it("fails with empty_answer once its retries are spent, and counts the spend it dropped (#13259)", async () => {
 		const setup = chatSetup();
 		setup.faux.setResponses([fauxAssistantMessage([]), fauxAssistantMessage([]), fauxAssistantMessage("never")]);
 		setup.settings.retry = { enabled: true, maxRetries: 1, baseDelayMs: 1 };
 		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		const values = livePublications(harness);
 		harness.resume();
 		const settled = await (await root.submit({ type: "input", content: "hi" }, context)).wait(context);
-		const sentence = "The agent stopped without answering. Ask it what happened.";
-		expect(settled).toMatchObject({ status: "unanswered", reason: "empty_answer", detail: sentence });
+		expect(settled).toMatchObject({ status: "unanswered", reason: "empty_answer", detail: EMPTY_ANSWER });
+		// The retry shows what happened, never the client's own sentence about a turn being over.
+		expect(values.some((value) => value.generation?.retry?.error === EMPTY_ANSWER)).toBe(true);
 		// Nothing the model returned is committed, and nothing the person did not write is either.
 		expect((await allEntries(root)).map((entry) => entry.kind)).toEqual(["pi.user"]);
 		expect((await live(harness, root))?.runFailure).toMatchObject({
 			reason: "empty_answer",
-			detail: sentence,
+			detail: EMPTY_ANSWER,
 			inputs: [expect.any(Number)],
 		});
+		// Both attempts were charged by the provider, so their spend is in the ledger with no entry of theirs (spec 8.7),
+		// and nothing else in this run writes one.
+		const usage = (await harness.snapshot(UsageDoc, root.id, context))!.models["faux/faux-1"];
+		expect(usage).toBeDefined();
 		expect(setup.faux.getPendingResponseCount()).toBe(1);
 		await harness.close(context);
 	});

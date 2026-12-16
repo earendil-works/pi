@@ -97,7 +97,9 @@ type MistralStreamToolCall = {
 	id?: string;
 	index?: number;
 	function: {
-		name: string;
+		// Absent while the call's opening delta carries only its arguments, as the stream splits them; the block and
+		// its id exist then, and the name stays empty (openai-completions defaults it the same way).
+		name?: string;
 		arguments: string | Record<string, unknown>;
 	};
 };
@@ -696,7 +698,7 @@ async function consumeChatStream(
 			const key = toolCall.index ?? callId;
 			let open = toolCallsByKey.get(key);
 			if (!open) {
-				output.content.push({ type: "toolCall", id: callId, name: toolCall.function.name, arguments: {} });
+				output.content.push({ type: "toolCall", id: callId, name: toolCall.function.name ?? "", arguments: {} });
 				open = { contentIndex: output.content.length - 1, arguments: new ToolCallArgumentsStream() };
 				toolCallsByKey.set(key, open);
 				stream.push({ type: "toolcall_start", contentIndex: open.contentIndex, partial: output });

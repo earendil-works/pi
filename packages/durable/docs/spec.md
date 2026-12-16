@@ -3214,17 +3214,19 @@ anything to answer is checked when the run's generation prepares (section 8.3),
 not at admission: a context that does not end in a user message or tool results,
 system messages aside, ends the run without a request, `unanswered` with
 `nothing_to_answer`. An answer cut off at its output limit (`length`) is an
-answer, so a text answer is not continued; one with tool calls is, because its
-calls never ran and the context ends in their synthesized `missing_result`
-error results (section 2.1). A host offers continue while the conversation is
+answer when it has text to read, so a text answer is not continued; one with tool
+calls is, because its calls never ran and the context ends in their synthesized
+`missing_result` error results (section 2.1). One cut off before any text, with
+calls only, is not an answer: it is retried as the same request (section 8.3), or
+fails `empty_answer`, and its calls never run. A host offers continue while the conversation is
 idle and `pi.live.runFailure` is set (section 8.2); a stale failure (one a later
 run started in its commit kept) settles `nothing_to_answer`. Each continue starts
 a run with its own turn budget.
 
 `settings.afterFailedRun` decides what a run that fails with `model_error`,
-`no_model`, `interrupted`, `restart_limit`, `nothing_to_answer`, or
-`turn_limit` does with the inputs queued behind it, in the commit that settles its
-own inputs: `keep` (the default) leaves them queued; `continue` applies the
+`empty_answer`, `no_model`, `interrupted`, `restart_limit`,
+`nothing_to_answer`, or `turn_limit` does with the inputs queued behind it, in the
+commit that settles its own inputs: `keep` (the default) leaves them queued; `continue` applies the
 final boundary, so the next run starts with them, as after an answer;
 `withdraw` settles them `unanswered` with reason `run_failed`, keeping queued
 writes. A run whose task is aborted, faults, or is orphaned keeps its inbox.
@@ -5440,6 +5442,7 @@ type RunFailure = {
   inputs: SubmissionId[];
   reason:
     | "model_error"
+    | "empty_answer"
     | "no_model"
     | "aborted"
     | "reset"
@@ -5450,9 +5453,10 @@ type RunFailure = {
     | "nothing_to_answer"
     | "turn_limit";
   /**
-   * `model_error`: the error text; `no_model`: which model is missing; `faulted`: the error message; `orphaned`: why
-   * the task could not run (`missing_task`, `task_too_old`, `migration_failed`); `interrupted` and `restart_limit`:
-   * what was cut off, and how often; `turn_limit`: the tool rounds the run took, `"1 turn"` or `"N turns"`.
+   * `model_error`: the error text; `empty_answer`: the sentence; `no_model`: which model is missing;
+   * `faulted`: the error message; `orphaned`: why the task could not run (`missing_task`, `task_too_old`,
+   * `migration_failed`); `interrupted` and `restart_limit`: what was cut off, and how often; `turn_limit`: the tool
+   * rounds the run took, `"1 turn"` or `"N turns"`.
    */
   detail?: string;
   /** The failed run's `run.first`, which a continue takes over. */
@@ -5549,6 +5553,7 @@ that settles its inputs `unanswered`:
 | reason | the run ended because | input settlement |
 |---|---|---|
 | `model_error` | the response failed after any retries, or a blocking or overflow compaction it needed failed; `detail` is the error text | `model_error` with the text |
+| `empty_answer` | the model stopped with no text to read and no round to run, after any retries (section 8.3); `detail` says so | `empty_answer` with the text |
 | `no_model` | no model is configured, or the configured one is not available; `detail` names it | `no_model` |
 | `aborted` | its task was aborted (`Conversation.abort()`, `abortTask()`); `detail` says when its abort handler was cut off `restartLimit` times (section 5.4) | `aborted`, with that detail |
 | `reset` | a queued reset started a new context at the post-tools boundary (a tool's handoff continues the run) | `reset` |
@@ -5747,6 +5752,13 @@ The run's inputs live in `pi.live.run`, not in the task input.
 - Before classifying, the handler stops the partial throttle and awaits any
   partial commit in flight, so no stale partial lands after the outcome. The
   terminal message is classified in one commit that also clears the partial:
+  - `stop`/`length`/`toolUse` with no text to read and no round to run (no call
+    at all, or calls under a stop that is not `toolUse`): the commit adds the
+    attempt's `usage` to the ledger with no entry of its own (section 8.7) and
+    clears the partial; the retry policy then sends the same request again
+    (`retry`, section 5.6, with `pi.live.generation.retry.error` saying so) or the
+    run settles its inputs `unanswered` with `empty_answer` and fails. Nothing of
+    the reply is committed, so the next attempt sees the context it did not answer.
   - `stop`/`length`: before the commit, the `onYield` chain runs; the first
     result wins. When it is `{ tasks }` and a requested task passes the
     checks below, the commit appends the answer, keeps `run` with its inputs
@@ -5882,7 +5894,8 @@ A tool round starts in the commit that appends the tool-calling answer:
    tool-calling answer as its first entry.
 
 Input and continue submissions settle `unanswered` with one of these reasons:
-`no_model`, `model_error` (detail: provider error text), `nothing_to_answer`,
+`no_model`, `model_error` (detail: provider error text), `empty_answer` (detail:
+what the model did instead of answering), `nothing_to_answer`,
 `turn_limit` (detail: the turn count, section 8.5), `aborted`, `faulted` (detail: error message), or an orphaning blocked reason
 (section 5.4). Fault and orphan
 settlement convert a committed partial into an aborted `pi.assistant` entry,

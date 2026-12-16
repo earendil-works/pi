@@ -93,8 +93,8 @@ export type CompactionFailure = {
 /**
  * Why a run ended without an answer:
  * - `model_error`: the model's response failed, after any retries, or the compaction a request needed failed;
- * - `empty_answer`: the model stopped without readable text and without a tool call, after any retries, so there was
- *   no answer to commit;
+ * - `empty_answer`: the model stopped with no text to read and no round to run (no call, or calls under a stop
+ *   that is not `toolUse`), after any retries, so there was no answer to commit;
  * - `no_model`: no model is configured, or the configured one is not available;
  * - `aborted`: the run was aborted (`Conversation.abort()`, `abortTask()`); `detail` says when its abort handler was
  *   cut off `settings.restartLimit` times and did not finish;

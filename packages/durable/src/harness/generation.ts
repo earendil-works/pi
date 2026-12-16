@@ -41,6 +41,7 @@ import {
 	type LiveState,
 	PROGRESS_COMMIT,
 	type RunEnd,
+	type RunFailureReason,
 	salvageable,
 	type ToolSlot,
 } from "./live.ts";
@@ -824,49 +825,73 @@ async function streamResponse(
 	}
 }
 
-/** What the person can read, or a round the host can run, counted the way the agent
- * loop counts it: text with a non-blank body, or at least one tool call. A reply is text
- * a person reads (getLastAssistantText() in coding-agent's agent-session, #12119: "Skip
- * messages without text from a turn that ... [was] only calling tools"), and one tool
- * call is already a round the loop runs (runLoop() in agent's agent-loop). A call whose
- * name never arrived still counts: the loop answers it "Tool undefined not found" as an
- * error result and the model corrects itself (prepareToolCall() in agent's agent-loop),
- * which this harness does the same way (isUnoffered() in tool, "Tool X is not
- * available"). So the empty answer is the message with NO text and NO call at all. */
+/**
+ * What makes a terminal message an answer: text a person can read, or a round the host runs. A reply is the text a
+ * person reads (getLastAssistantText() in coding-agent's agent-session, #12119), and only a `toolUse` stop is a round
+ * the loop runs (runLoop() in agent's agent-loop). A `stop` or `length` that carries calls and no text is neither:
+ * its calls never run, and an answer with no text is one nobody can read, so it is as empty as a message with nothing
+ * in it.
+ */
 function readableAnswer(message: AssistantMessage, calls: readonly ToolCall[]): boolean {
 	for (const part of message.content) {
 		if (part.type === "text" && part.text.trim() !== "") return true;
 	}
-	return calls.length > 0;
+	return message.stopReason === "toolUse" && calls.length > 0;
 }
 
-/** The sentence a spent repair leaves in the thread. It is the person's next move, not
- * a stack trace: the turn is over and they can ask again. */
-const INCOMPLETE_ANSWER = "The agent stopped without answering. Ask it what happened.";
+/** What a run that stopped without an answer reports: what happened, not a stack trace. A client shows its own words
+ * for the reason. */
+const EMPTY_ANSWER = "The model stopped without text or a tool call";
 
 /**
- * A terminal message with nothing to read and nothing to run (pc-tenant #1577, measured
- * on the tutto slice 2026-12-14): the provider ended the completion — a tool call cut
- * before its name arrived, or a model that stopped inside its own reasoning — and
- * committing it as the answer ends the turn on an empty item, in silence.
+ * A terminal message with nothing to read and no round to run (#13259): the provider ended the completion — a model
+ * that stopped inside its own reasoning, or a call cut before its name arrived — and committing it as the answer ends
+ * the turn on an item there is nothing to read, in silence.
  *
- * The same request is retried under the retry policy, and the empty message is NOT
- * committed, so the context the model sees is the one it just failed to answer. A retry
- * that is spent ends the run with INCOMPLETE_ANSWER, which the client shows.
+ * The same request is retried under the retry policy, and the empty message is NOT committed, so the context the model
+ * sees is the one it just failed to answer. The provider charged for the attempt whatever happens to it, so its usage
+ * is recorded without an entry (spec 8.7).
  */
-async function incompleteAnswer(runtime: Runtime, request: Request, context: Context): Promise<void> {
+async function incompleteAnswer(
+	runtime: Runtime,
+	request: Request,
+	message: AssistantMessage,
+	context: Context,
+): Promise<void> {
 	const conversationId = runtime.conversationId;
+	await retryOrEnd(
+		runtime,
+		request,
+		context,
+		{ reason: "empty_answer", detail: EMPTY_ANSWER, retryable: true },
+		async (tx) => recordUsage(tx, conversationId, "models", `${message.provider}/${message.model}`, message.usage),
+	);
+}
+
+/**
+ * The commit that follows an attempt which is not an answer: under `settings.retry` it shows the backoff and sleeps
+ * until the `retry` phase resumes as the next attempt; spent, it settles the run's inputs `unanswered` with `reason`
+ * and `detail`, and fails. `record` writes what the attempt leaves behind either way.
+ */
+async function retryOrEnd(
+	runtime: Runtime,
+	request: Request,
+	context: Context,
+	end: { readonly reason: RunFailureReason; readonly detail: string; readonly retryable: boolean },
+	record: (tx: Tx) => Promise<void>,
+): Promise<void> {
 	const { attempt, compacted } = request;
 	const policy = runtime.settings.retry;
-	const retry = policy.enabled && attempt <= policy.maxRetries;
-	if (retry) {
-		const from = runtime.now();
-		const until = from + retryDelayMs(policy, attempt);
-		await runtime.commit(async (tx): Promise<Next> => {
-			(await tx.doc(LiveDoc, conversationId)).generation = {
-				attempt,
-				retry: { from, at: until, error: INCOMPLETE_ANSWER },
-			};
+	const retry = end.retryable && policy.enabled && attempt <= policy.maxRetries;
+	const from = runtime.now();
+	const until = retry ? from + retryDelayMs(policy, attempt) : 0;
+	await runtime.commit(async (tx): Promise<Next> => {
+		// Read before the first table write; only a failure uses it.
+		const failure = retry ? undefined : await prepareFailure(tx, runtime);
+		const live = await tx.doc(LiveDoc, runtime.conversationId);
+		await record(tx);
+		if (failure === undefined) {
+			live.generation = { attempt, retry: { from, at: until, error: end.detail } };
 			const checkpoint = {
 				phase: "retry",
 				attempt,
@@ -874,20 +899,11 @@ async function incompleteAnswer(runtime: Runtime, request: Request, context: Con
 				until,
 			} as const;
 			return { status: "sleeping", checkpoint, until };
-		}, context);
-		return;
-	}
-	await runtime.commit(async (tx): Promise<Next> => {
-		const failure = await prepareFailure(tx, runtime);
-		const live = await tx.doc(LiveDoc, conversationId);
-		await endFailedRun(tx, runtime, live, failure, {
-			status: "unanswered",
-			reason: "empty_answer",
-			detail: INCOMPLETE_ANSWER,
-		});
+		}
+		await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: end.reason, detail: end.detail });
 		return {
 			status: "terminal",
-			outcome: { status: "failed", error: { message: INCOMPLETE_ANSWER, detail: { reason: "empty_answer" } } },
+			outcome: { status: "failed", error: { message: end.detail, detail: { reason: end.reason } } },
 		};
 	}, context);
 }
@@ -929,22 +945,10 @@ async function classify(
 	}
 	await runtime.hooks.each("afterResponse", (hook) => hook(message, runtime, context));
 	const calls = message.content.filter((content): content is ToolCall => content.type === "toolCall");
-	// A call cut off before its function.name arrived. prepareToolCall() in agent's
-	// agent-loop runs it and answers "Tool undefined not found", so the model corrects
-	// itself in one round; this harness cannot, because its entries are strict JSON and an
-	// undefined name faults the whole turn ("Value contains a non-JSON undefined; expected
-	// strict JSON", measured). The name is repaired to the empty string here, which
-	// persists, and the round reports the call as the unavailability it is (isUnoffered()
-	// in tool, "Tool  is not available") — the same correction the loop hands the model.
-	for (const call of calls) {
-		if (typeof call.name !== "string") call.name = "";
-	}
-	// A stop is not an answer when it carries neither text nor a callable call: retry the
-	// same request instead of committing an empty answer (pc-tenant #1577).
 	const stopped = message.stopReason === "stop" || message.stopReason === "length" || message.stopReason === "toolUse";
-	if (stopped && !readableAnswer(message, calls)) {
-		return incompleteAnswer(runtime, request, context);
-	}
+	// A stop that leaves nothing to read and no round to run is not an answer: the same request is sent again
+	// instead of committing an empty one (#13259).
+	if (stopped && !readableAnswer(message, calls)) return incompleteAnswer(runtime, request, message, context);
 	if (message.stopReason === "toolUse" && calls.length > 0) {
 		return startToolRound(runtime, request, message, calls, context);
 	}
@@ -973,38 +977,20 @@ async function classify(
 			return;
 		}
 	}
-	const policy = settings.retry;
-	// An overflow is never retried: only a compaction can make the next request fit.
-	const retry =
-		message.stopReason === "error" &&
-		!overflow &&
-		isRetryableAssistantError(message) &&
-		policy.enabled &&
-		attempt <= policy.maxRetries;
-	const from = runtime.now();
-	const until = retry ? from + retryDelayMs(policy, attempt) : 0;
-	await runtime.commit(async (tx): Promise<Next> => {
-		// Read before the first table write; only a failure uses it.
-		const failure = retry ? undefined : await prepareFailure(tx, runtime);
-		const live = await tx.doc(LiveDoc, conversationId);
-		await appendAssistant(tx, conversationId, message);
-		if (failure === undefined) {
-			live.generation = { attempt, retry: { from, at: until, error: message.errorMessage ?? "" } };
-			const checkpoint = {
-				phase: "retry",
-				attempt,
-				...(compacted === undefined ? {} : { compacted }),
-				until,
-			} as const;
-			return { status: "sleeping", checkpoint, until };
-		}
-		const text = message.errorMessage ?? `Model response ended with stop reason ${message.stopReason}`;
-		await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "model_error", detail: text });
-		return {
-			status: "terminal",
-			outcome: { status: "failed", error: { message: text, detail: { reason: "model_error" } } },
-		};
-	}, context);
+	await retryOrEnd(
+		runtime,
+		request,
+		context,
+		{
+			reason: "model_error",
+			detail: message.errorMessage ?? `Model response ended with stop reason ${message.stopReason}`,
+			// An overflow is never retried: only a compaction can make the next request fit.
+			retryable: message.stopReason === "error" && !overflow && isRetryableAssistantError(message),
+		},
+		async (tx) => {
+			await appendAssistant(tx, conversationId, message);
+		},
+	);
 }
 
 /**
