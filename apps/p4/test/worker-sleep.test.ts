@@ -89,6 +89,13 @@ async function probe(t: Server, session: SessionId) {
 /** The gated calls parked at their gates: their tasks, sleeping on their requests. */
 const sleeping = (state: Inspected) => state.tasks.filter((task) => task.state.status === "sleeping");
 
+/**
+ * Whether the worker is not busy: Durable's wake inactive, and `WorkerBusy` 0. The harness follows the wake through
+ * `onWake`, which Durable calls in a microtask after `wake()` changed, so `WorkerBusy` may still read 1 a moment after
+ * `wake()` reads inactive.
+ */
+const idle = (state: Inspected) => !state.wake.active && state.busy === 0;
+
 /** Let go of the worker and wait until it stopped by itself: its process gone, the runner running none. */
 async function stopped(t: Server, held: Awaited<ReturnType<typeof probe>>): Promise<void> {
 	held.ref.release();
@@ -136,10 +143,9 @@ describe("a call a gate parks", () => {
 		const { t, session } = await sessionWith([callAnswer("gated", {}), "finished"]);
 		const first = await probe(t, session);
 		await first.ref.submit({}, context);
-		const parked = await eventually(first.inspect, (state) => sleeping(state).length === 1 && !state.wake.active);
 		// The run is busy; the worker is not.
+		const parked = await eventually(first.inspect, (state) => sleeping(state).length === 1 && idle(state));
 		assert.ok(parked.live.run);
-		assert.equal(parked.busy, 0);
 		await stopped(t, first);
 
 		const second = await probe(t, session);
@@ -162,16 +168,14 @@ describe("a code mode script waiting on a call a gate parks", () => {
 		const { t, session } = await sessionWith([callAnswer("codemode", { code }), "finished"]);
 		const first = await probe(t, session);
 		await first.ref.submit({}, context);
-		const parked = await eventually(first.inspect, (state) => sleeping(state).length === 1 && !state.wake.active);
+		const parked = await eventually(first.inspect, (state) => sleeping(state).length === 1 && idle(state));
 		assert.ok(parked.tasks.some((task) => task.kind === "pi.tool" && task.state.status === "waiting"));
-		assert.equal(parked.busy, 0);
 		await stopped(t, first);
 
 		const second = await probe(t, session);
 		// Open asks the parked call's gate again and recovers nothing else: nothing runs, the worker would stop again.
-		const reopened = await eventually(second.inspect, (state) => state.passes.length === 1 && !state.wake.active);
+		const reopened = await eventually(second.inspect, (state) => state.passes.length === 1 && idle(state));
 		assert.deepEqual(reopened.runs, []);
-		assert.equal(reopened.busy, 0);
 		const { task, request } = await target(t, "");
 		assert.equal(await second.ref.answer({ task, request, allow: true }, context), "delivered");
 		const end = await finished(second.inspect);
