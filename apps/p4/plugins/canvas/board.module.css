@@ -159,6 +159,8 @@
 }
 
 .text {
+	/* A text's every line, past its box's height (its foreignObject draws overflowing content). */
+	overflow: visible;
 	font-family: var(--semantic-font-family-ui);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;

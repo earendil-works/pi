@@ -1,12 +1,13 @@
 // Editing a text item's words together (`board-view.tsx`): the item's shared text (`BoardTextView`, keyed by the
 // item's id) in the base's editor over the item, everyone's typing merged live and their cursors shown, a reader's
-// read only. Escape or a press on the board closes it; what was typed is already the text's (and its row's).
+// read only; the caret goes to the others as the person's cursor (`caret.ts`). Escape or a press on the board closes it; what was typed is already the text's (and its row's).
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { TextEditor, useCollabText, useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef } from "react";
 import styles from "./board.module.css";
 import type { Camera } from "./camera.ts";
+import { selectionCaret } from "./caret.ts";
 import { type BoardId, BoardText, BoardTextView, type Item } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -21,9 +22,11 @@ export function SharedTextEditor(props: {
 	readonly camera: Camera;
 	readonly writable: boolean;
 	readonly onClose: () => void;
+	/** The caret moved in the editor: its place on the page, for the others to see. */
+	readonly onCaret: (at: { readonly x: number; readonly y: number }) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { workspace, board, item, camera, writable, onClose } = props;
+	const { workspace, board, item, camera, writable, onClose, onCaret } = props;
 	const params = useMemo(() => ({ workspace, board, item: item.id }), [workspace, board, item.id]);
 	const hold = useHeld(BoardTextView, params, NOTHING);
 	const plain = hold.kind === "ready" ? hold.held.plain : undefined;
@@ -40,6 +43,16 @@ export function SharedTextEditor(props: {
 		element?.addEventListener("keydown", onKey);
 		return () => element?.removeEventListener("keydown", onKey);
 	}, [onClose]);
+	// The caret wherever it moves in the editor (the selection is the document's: one listener for it).
+	useEffect(() => {
+		const moved = () => {
+			const element = box.current;
+			const at = element === null ? undefined : selectionCaret(element);
+			if (at !== undefined) onCaret(at);
+		};
+		document.addEventListener("selectionchange", moved);
+		return () => document.removeEventListener("selectionchange", moved);
+	}, [onCaret]);
 	if (item.body.kind !== "text") return null;
 	const size = item.body.size * camera.zoom;
 	return (
