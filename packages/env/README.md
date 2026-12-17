@@ -39,9 +39,9 @@ inside work trees, bounded by `maxEntries`, `maxBytes` and `timeoutMs` with a `t
 the context. It is Durable's optional `ExecutionEnv.listFiles`. A daemon released before it reports `not_supported`
 (`hello.features` lacks `listFiles`), and callers fall back to their own walk. For local sessions,
 `LocalExecutionEnv` is `NodeExecutionEnv` plus `listFiles` and `openFileSearch` through a daemon on the same machine.
-With `commands: "daemon"` its `exec` runs in the daemon too, which ends everything a command started on a timeout, an
-abort or `cleanup()` also on Windows (a job object per command), where Node's `taskkill /T` misses processes whose
-parent exited; its files stay Node's:
+`DaemonCommandsExecutionEnv`, with the same options, runs its `exec` in the daemon too, which ends everything a command
+started on a timeout, an abort or `cleanup()` also on Windows (a job object per command), where Node's `taskkill /T`
+misses processes whose parent exited; its files stay Node's:
 
 ```ts
 const local = new Connection({ command: [localDaemon()] }); // owned by the caller; close() it at shutdown

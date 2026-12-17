@@ -1,6 +1,8 @@
-// Commands run by a pi-env daemon (`exec`): what `RemoteExecutionEnv` and `LocalExecutionEnv` with `commands: "daemon"`
-// share. The daemon starts each command in a process group (Unix) or a job object (Windows) of its own, so a timeout,
-// an abort, `cleanup()` or a lost connection ends everything the command started.
+// Commands run by a pi-env daemon (`exec`): `DaemonCommands`, which `RemoteExecutionEnv` and
+// `DaemonCommandsExecutionEnv` share, and `DaemonCommandsExecutionEnv`, this machine's files on Node with its commands
+// in the daemon. The daemon starts each command in a process group (Unix) or a job object (Windows) of its own, so a
+// timeout, an abort, `cleanup()` or a lost connection ends everything the command started; on Windows Node can't
+// (`taskkill /T` misses a process whose parent exited).
 
 import type { Context } from "@earendil-works/chord/context";
 import {
@@ -14,6 +16,7 @@ import {
 	type ShellOutputSkip,
 } from "@earendil-works/pi-durable/env";
 import { type Connection, RemoteError } from "./connection.ts";
+import { LocalExecutionEnv, type LocalExecutionEnvOptions } from "./list-files.ts";
 
 /** How a daemon runs the commands: the shell of string commands, and variables added to those that inherit. */
 export interface DaemonCommandsOptions {
@@ -24,6 +27,40 @@ export interface DaemonCommandsOptions {
 
 /** Where a command runs: its working directory, resolved by the environment's own path rules. */
 export type CommandCwd = (signal: AbortSignal) => Promise<string>;
+
+/**
+ * `LocalExecutionEnv` with its commands in the daemon too: files stay Node's (the daemon's file calls copy Node's, a
+ * round trip slower), `exec` and `cleanup` are the daemon's. The connection belongs to the caller, as for
+ * `LocalExecutionEnv`.
+ */
+export class DaemonCommandsExecutionEnv extends LocalExecutionEnv {
+	readonly #commands: DaemonCommands;
+
+	constructor(options: LocalExecutionEnvOptions) {
+		super(options);
+		this.#commands = new DaemonCommands(options.connection, options);
+	}
+
+	async exec(
+		command: string | readonly string[],
+		options: ShellExecOptions | undefined,
+		context: Context,
+	): Promise<Result<ShellExecResult, ExecutionError>> {
+		const cwd = options?.cwd || this.cwd;
+		// Node's path rules: the daemon runs on this machine.
+		const folder = async () => {
+			const resolved = await this.absolutePath(cwd, context);
+			if (!resolved.ok) throw resolved.error;
+			return resolved.value;
+		};
+		return this.#commands.exec(command, options, folder, context);
+	}
+
+	async cleanup(context: Context): Promise<void> {
+		this.#commands.cleanup();
+		await super.cleanup(context);
+	}
+}
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 const MAX_TIMEOUT_SECONDS = MAX_TIMEOUT_MS / 1000;

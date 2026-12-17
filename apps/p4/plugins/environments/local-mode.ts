@@ -18,6 +18,7 @@
 
 import type {
 	Connection,
+	DaemonCommandsExecutionEnv,
 	ExecutionEnv,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
@@ -40,6 +41,7 @@ export type LocalMode =
  */
 export type EnvClasses = {
 	readonly Connection: typeof Connection;
+	readonly DaemonCommandsExecutionEnv: typeof DaemonCommandsExecutionEnv;
 	readonly NodeExecutionEnv: typeof NodeExecutionEnv;
 	readonly LocalExecutionEnv: typeof LocalExecutionEnv;
 	readonly RemoteExecutionEnv: typeof RemoteExecutionEnv;
@@ -145,7 +147,7 @@ function daemonEnv(
 		case "listing":
 			return new classes.LocalExecutionEnv({ cwd, connection });
 		case "commands":
-			return new classes.LocalExecutionEnv({ cwd, connection, commands: "daemon" });
+			return new classes.DaemonCommandsExecutionEnv({ cwd, connection });
 		case "pi-env":
 			return new classes.RemoteExecutionEnv({ connection, id: THIS_DEVICE_FILES, cwd });
 	}

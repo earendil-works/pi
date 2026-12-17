@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import {
 	Connection,
+	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
@@ -72,7 +73,14 @@ describe("This device's mode", () => {
 });
 
 /** pi-env's and Node's classes as a facet's API gives them. */
-const CLASSES = { Connection, NodeExecutionEnv, LocalExecutionEnv, RemoteExecutionEnv, openProcess };
+const CLASSES = {
+	Connection,
+	DaemonCommandsExecutionEnv,
+	NodeExecutionEnv,
+	LocalExecutionEnv,
+	RemoteExecutionEnv,
+	openProcess,
+};
 
 /** Whether this machine runs Windows, where some of the cases can't show what they pin (the file's head). */
 const WINDOWS = process.platform === "win32";
@@ -113,7 +121,7 @@ describe("This device's environments with the daemon's commands", () => {
 		envs = thisDeviceEnvs({ kind: "commands", daemon: daemon() }, CLASSES);
 		await envs.ready(undefined);
 		const env = envs.at(dir);
-		assert.ok(env instanceof LocalExecutionEnv && !(env instanceof RemoteExecutionEnv), "Node's files");
+		assert.ok(env instanceof DaemonCommandsExecutionEnv, "Node's files, the daemon's commands");
 		if (!WINDOWS) assert.notEqual(await parentOf(env), process.pid, "a command runs under the daemon");
 		assert.ok((await env.writeFile("a.txt", "a", context)).ok);
 		const listed = await env.listFiles!(dir, {}, context);

@@ -115,6 +115,7 @@ export {
 	type ConnectionFetch,
 	closeTerminal,
 	connectionFetch,
+	DaemonCommandsExecutionEnv,
 	envPathsOn,
 	forgetHostKey,
 	type KeptTerminal,

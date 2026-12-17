@@ -119,10 +119,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "This device on Windows runs its commands in the daemon",
 		file: `${E}/local-mode.ts`,
-		find: 'new classes.LocalExecutionEnv({ cwd, connection, commands: "daemon" })',
+		find: "new classes.DaemonCommandsExecutionEnv({ cwd, connection })",
 		replace: "new classes.LocalExecutionEnv({ cwd, connection })",
 		tests: LOCAL_MODE,
-		fails: "a command runs under the daemon",
+		fails: "Node's files, the daemon's commands",
 	},
 	{
 		rule: "This device with the daemon's commands is ready once the daemon answered",

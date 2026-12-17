@@ -1,6 +1,6 @@
 // This device on the server (`this-device.ts`, `local-mode.ts`, target §7), reached through the keeper as server code
 // reaches it: without `PI_ROAM_LOCAL_PI_ENV`, Node with `listFiles` through this machine's daemon
-// (`LocalExecutionEnv`; on Windows its commands go through the daemon too); with `PI_ROAM_LOCAL_PI_ENV=1`, wholly
+// (`LocalExecutionEnv`; on Windows `DaemonCommandsExecutionEnv`: its commands go through the daemon too); with `PI_ROAM_LOCAL_PI_ENV=1`, wholly
 // through the daemon (`RemoteExecutionEnv`: its commands run in the daemon); a daemon that exits before its `hello`
 // makes This device `unavailable` for a person holding it, and a working one at the next reach makes it `ready` again;
 // with no daemon (`PI_ROAM_PI_ENV_DAEMONS` on an empty directory: the only place then), Node without `listFiles`, and

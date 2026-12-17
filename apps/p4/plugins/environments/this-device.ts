@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import type { Context } from "@earendil-works/p4/v1";
 import {
 	Connection,
+	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
 	envPathsOn,
 	LocalExecutionEnv,
@@ -52,6 +53,7 @@ async function connectThisDevice(
 	const profile = process.platform === "win32" ? await realpath(homedir()) : home;
 	const envs = thisDeviceEnvs(mode, {
 		Connection,
+		DaemonCommandsExecutionEnv,
 		NodeExecutionEnv,
 		LocalExecutionEnv,
 		RemoteExecutionEnv,

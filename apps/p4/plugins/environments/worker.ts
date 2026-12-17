@@ -25,6 +25,7 @@ import { conversationKey } from "@earendil-works/p4/v1/harness";
 import {
 	Connection,
 	type ConversationId,
+	DaemonCommandsExecutionEnv,
 	type ExecutionEnv,
 	envPathsOn,
 	LocalExecutionEnv,
@@ -72,7 +73,14 @@ export default defineFacet((host, self) => {
 	contribute(host, environmentsPlugin.id("this-device-env"), (part) => {
 		const envs = part.open(
 			async () =>
-				thisDeviceEnvs(mode, { Connection, NodeExecutionEnv, LocalExecutionEnv, RemoteExecutionEnv, openProcess }),
+				thisDeviceEnvs(mode, {
+					Connection,
+					DaemonCommandsExecutionEnv,
+					NodeExecutionEnv,
+					LocalExecutionEnv,
+					RemoteExecutionEnv,
+					openProcess,
+				}),
 			(opened) => opened.close(),
 		);
 		part.contribute(MachineEnvs, [
