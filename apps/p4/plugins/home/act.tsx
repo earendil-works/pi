@@ -18,7 +18,7 @@ export type ActHead = { readonly mini: ReactNode; readonly title: string; readon
 /**
  * How the act sits on a phone: a sheet the size of its content (`fit`), the provider choice with its two sizes and a
  * close button (`sizes`), a modal one over a scrim with a close button (`modal`), or no sheet: in the page's column as
- * on a desktop, rising in on each change (`inline`, the returning Home's).
+ * on a desktop, rising in on each change, not as it first shows (`inline`, the returning Home's).
  */
 export type SheetKind = "fit" | "sizes" | "modal" | "inline";
 
@@ -56,7 +56,9 @@ function ActPanel({ name, head, sheet, onClose, children }: ActProps) {
 		if (before === name) return;
 		// A new act takes the panel back from the last one's exit (it sank, its end filling forwards).
 		for (const animation of element.getAnimations()) animation.cancel();
-		if (before === undefined && sheet !== "inline") enterFromSide(element);
+		// An inline act is there from the start (the returning Home's, drawn as the page opens); it rises as it changes.
+		if (before === undefined && sheet === "inline") return;
+		if (before === undefined) enterFromSide(element);
 		else void rise(element, { y: 6, duration: sheet === "inline" ? 350 : M.actIn });
 	}, [name, sheet]);
 	return (

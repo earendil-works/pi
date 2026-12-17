@@ -1,8 +1,8 @@
 # Home
 
-The home app is a Pi's home page. On a new Pi it plays the Pi Roam intro, then a first run whose one required step is
-a model provider, chosen beside Global's things; once a provider is there it is the returning Home: a welcome, every
-app, Global's things and the Pi's models. It is the Pi's default app until an owner picks another.
+The home app is a Pi's home page. On a new Pi it plays the Pi Roam intro, then a first run whose one required step is a
+model provider, chosen beside Global's things; once a provider is there it is the returning Home: a welcome, the two
+apps and the Pi's models, laid out as the first run left them. It is the Pi's default app until an owner picks another.
 
 ## What it adds
 
@@ -16,9 +16,10 @@ app, Global's things and the Pi's models. It is the Pi's default app until an ow
   in, and Session defaults takes the model new sessions start with. The floor ends on a full row, Session defaults
   right under the slot, and shows Radius as its model provider only (not the Radius account, nor the MCP server its
   sign-in reaches). Restore a Pi from its backup while the Pi is new (a line at the page's foot).
-- **The returning Home**: the welcome with other plugins' chips (the onboarding's Show me around), every listed app (Show all past
-  six), Global's things as a strip (each opening its own act), and Models: the providers with Disconnect, Session
-  defaults, Sign in, and Radius's rows (open this Pi from anywhere, backups, machines).
+- **The returning Home**: the first run's layout, so nothing the two share moves between them: the welcome in the
+  hero's place with other plugins' chips (the onboarding's Show me around), the same two app tiles, and in the act's
+  place Models: the providers with Disconnect, Session defaults, Sign in, and Radius's rows (open this Pi from
+  anywhere, backups, machines).
 - **Its look for other plugins** (`@earendil-works/p4/v1/web/home`): the squares of Global's things and their group,
   the act and its mini square, the hero, the building logo, the provider choice, Global's things as Home reads them
   (`GlobalThingsOf`, handing them to its children) and the mark's flight (`MarkFlight`), all component tokens; besides
@@ -40,8 +41,8 @@ Home is what `/` shows while it is the Pi's default app, and an app among the ot
   foot. Craft an app asks instead when pressed; with the onboarding plugin, its first press opens the guided track
   (later presses ask for a provider, then open Craft an app). Not every provider needs a card: All model providers lists
   every kind. Once a provider is there, pick the model new sessions start with and Continue to the app you asked from.
-- **Coming back:** "Welcome, <name>", Show me around (the owner's), the apps, Things in Global (a press opens a thing's
-  act; things not in effect are muted and can be set up from there), and Models.
+- **Coming back:** "Welcome, <name>", Show me around (the owner's), the two apps where they were, and Models. Other
+  apps are a switch away (Switch app, the app tiles).
 
 ## Rules
 

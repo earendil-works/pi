@@ -1,6 +1,6 @@
 // Home's motion, one place for every timing and curve of the first run and the return (the B18 design's `M`): rare
 // first-run moments move calmly (400-950 ms, an ease-out with a small blur on arrival); what a person repeats (hover,
-// press, Show all) stays fast (100-250 ms). With reduced motion nothing travels, scales or blurs: arrivals and exits
+// press) stays fast (100-250 ms). With reduced motion nothing travels, scales or blurs: arrivals and exits
 // are 160 ms fades and sizes snap. The helpers animate through the Web Animations API, so a caller awaits the end.
 
 /** Arrivals: fast out, a long settle. */
@@ -67,9 +67,6 @@ export const M = {
 	phraseGap: 400,
 	lockupHold: 400,
 	lockupMove: 900,
-	showAll: 250,
-	showAllOut: 150,
-	showAllStagger: 30,
 	appear: 600,
 	sheetIn: 450,
 	sheetOut: 300,

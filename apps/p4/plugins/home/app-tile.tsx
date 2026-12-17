@@ -1,11 +1,9 @@
-// An app's tile on Home (`AppTile`): its icon over its name, the whole a button. The first run's two apps (Coding,
-// Craft an app) draw their icon on the brand's pixel grid (`PIXEL_GLYPHS`): grey until the app is ready, tinted while
+// An app's tile on Home (`AppTile`): its icon over its name, the whole a button. Home's two apps (Coding, Craft
+// an app) draw their icon on the brand's pixel grid (`PIXEL_GLYPHS`): grey until the app is ready, tinted while
 // it asks for a model provider or is pointed at, lit in the logo's colours column by column (the cells' own staggered
-// transition) once it is ready. Another app draws its own icon in the same box. While pressing it again closes what
-// it opened (the first run's provider choice), it is expanded and says so with a × in its corner.
+// transition) once it is ready. The returning Home draws the same two tiles, lit.
 
-import { CloseIcon } from "@earendil-works/p4/v1/web";
-import type { ComponentType, CSSProperties, Ref } from "react";
+import type { CSSProperties } from "react";
 import styles from "./app-tile.module.css";
 
 /** A logo colour, as the pixel grids name them. */
@@ -55,73 +53,44 @@ export const PIXEL_GLYPHS = {
 	},
 } as const satisfies Record<string, PixelGlyph>;
 
-/** A tile's face: a pixel glyph, or an app's own icon. */
-export type TileFace =
-	| { readonly kind: "pixels"; readonly glyph: PixelGlyph }
-	| { readonly kind: "icon"; readonly Icon: ComponentType };
-
-/**
- * Where the tile is: the first run (tall, an empty status line keeping its height), or the returning Home's apps grid
- * (shorter, no status line).
- */
-export type TilePlace = "first" | "grid";
-
 /** How a tile stands: at rest (grey), aside (another app asks), asking for a model provider (tinted), or ready (lit). */
 export type TileState = "rest" | "aside" | "asking" | "lit";
 
 /** What a tile takes (see `AppTile`). */
 export type AppTileProps = {
-	readonly face: TileFace;
+	readonly glyph: PixelGlyph;
 	readonly title: string;
-	readonly place: TilePlace;
 	readonly state: TileState;
 	/** The tile pressed (the tile, which an opening app grows from). */
 	readonly onPress: (tile: HTMLButtonElement) => void;
-	/** Whether a press closes what the tile opened (expanded, a × in its corner). */
-	readonly closes?: boolean;
 	/** "Ready" for assistive tech once it is lit (the lit icon says it to the eye). */
 	readonly readyNote?: string;
-	readonly tileRef?: Ref<HTMLButtonElement>;
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 };
 
 /** One app's tile (see the file's head). */
-export function AppTile({ face, title, place, state, onPress, closes, readyNote, tileRef, data }: AppTileProps) {
+export function AppTile({ glyph, title, state, onPress, readyNote, data }: AppTileProps) {
 	return (
 		<button
 			aria-description={state === "lit" ? readyNote : undefined}
-			aria-expanded={closes === undefined ? undefined : closes}
 			className={styles.tile}
-			data-place={place}
 			data-state={state}
 			onClick={(event) => onPress(event.currentTarget)}
-			ref={tileRef}
 			type="button"
 			{...data}
 		>
-			{face.kind === "pixels" ? (
-				<span
-					aria-hidden="true"
-					className={styles.glyph}
-					data-glyph=""
-					style={{ gridTemplateColumns: `repeat(${face.glyph.columns}, var(--cell))` }}
-				>
-					{face.glyph.cells.map(([row, column, color]) => (
-						<i data-color={color} key={`${row}:${column}`} style={cellStyle(row, column)} />
-					))}
-				</span>
-			) : (
-				<span aria-hidden="true" className={styles.icon} data-glyph="">
-					<face.Icon />
-				</span>
-			)}
-			{closes === true ? (
-				<span aria-hidden="true" className={styles.closes} data-tile-closes="">
-					<CloseIcon />
-				</span>
-			) : null}
+			<span
+				aria-hidden="true"
+				className={styles.glyph}
+				data-glyph=""
+				style={{ gridTemplateColumns: `repeat(${glyph.columns}, var(--cell))` }}
+			>
+				{glyph.cells.map(([row, column, color]) => (
+					<i data-color={color} key={`${row}:${column}`} style={cellStyle(row, column)} />
+				))}
+			</span>
 			<span className={styles.title}>{title}</span>
-			{place === "first" ? <span className={styles.status} /> : null}
+			<span className={styles.status} />
 		</button>
 	);
 }

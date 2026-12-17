@@ -104,6 +104,21 @@ function seen(selector: string): string {
 const HERO_SYMBOL = "[data-home-hero] [data-symbol]";
 const LAST_LETTER = "[data-home-hero] [data-wordmark] path:nth-child(4)";
 
+/** What the first run's connected state and the returning Home share: the tiles and (a desktop's) the act. */
+const SHARED = [tile("coding"), tile("craft"), "[data-act-panel]"] as const;
+const SHARED_PHONE = [tile("coding"), tile("craft")] as const;
+
+/**
+ * A page expression: the boxes of what `selectors` match, from the top of home's column, rounded, as text (the act's
+ * without its height: its rows differ).
+ */
+function boxes(selectors: readonly string[]): string {
+	return `(() => { const top = document.querySelector("[data-home-app]").getBoundingClientRect().top; return JSON.stringify(${JSON.stringify(selectors)}.map((selector) => { const box = document.querySelector(selector).getBoundingClientRect(); const at = [box.left, box.top - top, box.width]; return (selector === "[data-act-panel]" ? at : [...at, box.height]).map(Math.round); })); })()`;
+}
+
+/** A page expression: whether home's stage has no arrival running (a loop or a hover's transition aside). */
+const STILL = `[...document.querySelectorAll("[data-stage]")].every((part) => part.getAnimations({ subtree: true }).every((animation) => animation instanceof CSSTransition || !Number.isFinite(Number(animation.effect.getComputedTiming().endTime))))`;
+
 /** Presses the button whose text is `text`, as a page script. */
 function press(text: string): string {
 	return `[...document.querySelectorAll("button")].find((button) => button.textContent === ${JSON.stringify(text)}).click()`;
@@ -194,7 +209,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = page;
 				await page.open("/");
-				await browser.wait(present(`[data-home-back] [data-app-tile="pi.coding.app"]`));
+				await browser.wait(present(`[data-home-back] ${tile("coding")}`));
 				assert.equal(await browser.evaluate(present("[data-home-intro]")), false, "no intro");
 				assert.deepEqual(browser.errors, []);
 			} finally {
@@ -288,11 +303,23 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					"the first on the floor",
 				);
 				await browser.screenshot(join(SHOTS, `home-another-${form}.png`));
+				// What the first run and the returning Home share sits at the same place and size in both: the tiles, and on
+				// a desktop the act (on a phone the first run's is a sheet).
+				const shared = viewport.phone ? SHARED_PHONE : SHARED;
+				await browser.wait(STILL);
+				const connected = await browser.evaluate<string>(boxes(shared));
 				// Continue opens the app that asked; Back is home, now the returning Home.
 				await browser.evaluate(press("Continue"));
 				await browser.wait(`location.search === "?app=pi.coding.app"`);
 				await browser.back();
 				await browser.wait(present("[data-home-back] [data-home-provider]"));
+				await browser.wait(STILL);
+				assert.equal(await browser.evaluate<string>(boxes(shared)), connected, "nothing shared moves");
+				// The page's own arrival (the app fading in) over before the picture.
+				await browser.wait(
+					`document.getAnimations().every((animation) => !Number.isFinite(Number(animation.effect.getComputedTiming().endTime)))`,
+				);
+				await browser.screenshot(join(SHOTS, `home-back-${form}.png`));
 				// Show me around: the onboarding plugin's chip under the welcome, opening its first screen, for the owner.
 				const tour = "[data-home-welcome] [data-onboarding-show-around]";
 				await browser.wait(present(tour));
@@ -302,10 +329,13 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				);
 				// Sign in, to add more.
 				await browser.wait(present("[data-home-sign-in]"));
+				// Disconnect (both providers are listed: the second landed above), which asks first.
+				const providerRows = `document.querySelectorAll("[data-home-provider]").length`;
+				assert.equal(await browser.evaluate(providerRows), 2);
 				await browser.evaluate(press("Disconnect"));
 				await browser.wait(present("[data-things-confirm-go]"));
 				await browser.click("[data-things-confirm-go]");
-				await browser.wait(`!${present("[data-home-provider]")}`);
+				await browser.wait(`${providerRows} === 1`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -406,7 +436,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = page;
 				await page.open("/");
-				await browser.wait(present(`[data-home-back] [data-app-tile="pi.coding.app"]`));
+				await browser.wait(present(`[data-home-back] ${tile("coding")}`));
 				assert.equal(await browser.evaluate(present("[data-home-sign-in]")), false);
 				assert.equal(
 					await browser.evaluate(present("[data-onboarding-show-around]")),
