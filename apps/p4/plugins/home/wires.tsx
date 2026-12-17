@@ -1,9 +1,9 @@
-// The first run's lines (`MapWires`, `LinkWire`), drawn behind the parts they join. In the map: the ask, a dashed coral
-// line from the asking app's tile down into the slot, revealed from the tile (a solid mask drawn along it); and the live
-// wire once a provider landed, the logo's colours from the provider (coral) to the app (blue), drawn from the provider
-// to the app. Beside the map (a desktop's): the link from the thing the act is about to the act's head, dashed grey for
-// the slot, solid blue (drawn in) for a thing. Each line is set from where its ends are; it follows them as the layout
-// changes (a resize, the caption's lines), without drawing in again.
+// The first run's lines (`MapWires`, `LinkWire`), drawn behind the parts they join. In the map: the ask, a dashed
+// primary blue line from the asking app's tile down into the slot, revealed from the tile (a solid mask drawn along
+// it); and the live wire once a provider landed, the logo's colours from the provider (coral) to the app (blue), drawn
+// from the provider to the app. Beside the map (a desktop's): the link from the thing the act is about to the act's
+// head, dashed primary blue for the slot, solid blue (drawn in) for a thing. Each line is set from where its ends are;
+// it follows them as the layout changes (a resize, the caption's lines), without drawing in again.
 
 import { type RefObject, useId, useLayoutEffect, useRef } from "react";
 import { EASE_OUT, M, reducedMotion } from "./motion.ts";

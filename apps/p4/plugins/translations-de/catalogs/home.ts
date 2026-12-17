@@ -32,6 +32,7 @@ export const catalog = {
 		addedTail: ". Jedes Projekt und jede Sitzung darunter erbt es.",
 		notSignedIn: "Nicht angemeldet",
 		notSetUp: "Nicht eingerichtet",
+		addAnother: (name: string) => `${name}: weiteren Modellanbieter verbinden`,
 		pickProvider: "Wähle einen Modellanbieter",
 		close: "Schließen",
 		signInRadius: "Bei Radius anmelden",

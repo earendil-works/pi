@@ -1,5 +1,5 @@
 // The act head's mini square (`Mini`): the look of the thing the act is about, as its square on the map has it: the
-// slot's (the thing being added, the coral of the slot) or a thing's in the information blue (the thing the act opened).
+// slot's (the thing being added, the slot's primary blue) or a thing's in the information blue (the thing the act opened).
 
 import type { ReactNode } from "react";
 import styles from "./act-mini.module.css";

@@ -1,5 +1,5 @@
 /* The act head's mini square (act-mini.tsx): 2.25rem (2rem in a sheet's head, act.module.css), its icon 1.25rem; the
- * slot's coral tint and edge, or the information blue's; no bottom edge, as Global's squares have none. Elanor's
+ * slot's primary blue tint and edge, or the information blue's; no bottom edge, as Global's squares have none. Elanor's
  * tokens, the logo's among them. */
 
 .mini {
@@ -20,9 +20,9 @@
 }
 
 .mini[data-mini="slot"] {
-	background: color-mix(in oklch, var(--semantic-color-logo-symbol-2) 14%, transparent);
-	color: var(--semantic-color-logo-symbol-2);
-	box-shadow: inset 0 0 0 1.5px var(--semantic-color-logo-symbol-2);
+	background: color-mix(in oklch, var(--semantic-color-text-link) 14%, transparent);
+	color: var(--semantic-color-text-link);
+	box-shadow: inset 0 0 0 1.5px var(--semantic-color-text-link);
 }
 
 .mini[data-mini="info"] {

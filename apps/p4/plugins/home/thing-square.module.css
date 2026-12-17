@@ -1,7 +1,7 @@
 /* A square of Global's things (thing-square.tsx), as large as its grid's cell. Its tone settles slowly enough to be
  * read (400 ms; a muted one 500 ms); its icon arrives with the design's one highlight (opacity, a 4 px blur that clears,
- * 90 % to full size; nothing but the tone's fade with reduced motion). The ring of the square the act is about and the
- * named things' marks are the logo's blue; the lock's flash is the logo's flash yellow (the intro's, no Elanor token).
+ * 90 % to full size; nothing but the tone's fade with reduced motion). The ring of the square the act is about is the logo's blue,
+ * the named things' marks its calamine blue, the slot Elanor's primary blue; the lock's flash is the logo's flash yellow (the intro's, no Elanor token).
  * Its name shows as a tooltip after a short wait. No bottom edge (the person's call): a square at rest is its fill, a
  * muted one a fainter fill and icon, a landed provider the canvas inside a hairline. A sized square's tile is its size
  * (small 1.75rem, medium 2.75rem, large 3.75rem) with its icon and mark to match; a captioned one is a column, the
@@ -92,7 +92,8 @@
 	transition-duration: 500ms;
 }
 
-/* A named thing marked with its name in the sentence: the logo's blue, quick as hover is. */
+/* A named thing marked with its name in the sentence: the logo's calamine blue (what is there already, apart from the
+ * primary blue of what is being added), quick as hover is. */
 .square[data-named] {
 	transition:
 		background-color 400ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -101,10 +102,10 @@
 }
 
 .square[data-named][data-hot] {
-	color: color-mix(in oklab, var(--semantic-color-logo-symbol-1) 70%, var(--semantic-color-text-primary));
+	color: color-mix(in oklab, var(--semantic-color-logo-symbol-4) 70%, var(--semantic-color-text-primary));
 	box-shadow:
-		inset 0 0 0 2px color-mix(in oklab, var(--semantic-color-logo-symbol-1) 75%, transparent),
-		0 4px 12px -6px color-mix(in oklab, var(--semantic-color-logo-symbol-1) 70%, transparent);
+		inset 0 0 0 2px color-mix(in oklab, var(--semantic-color-logo-symbol-4) 75%, transparent),
+		0 4px 12px -6px color-mix(in oklab, var(--semantic-color-logo-symbol-4) 70%, transparent);
 }
 
 .square[data-named]:focus-visible,
@@ -269,6 +270,16 @@
 	background: var(--semantic-color-background-canvas);
 }
 
+/* A provider's square that opens something (the first run's: the provider choice again) says so to the pointer and
+ * the keyboard. */
+.provider[role="button"] {
+	cursor: pointer;
+}
+
+.provider[role="button"]:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
 .provider[data-arrival="flight"] {
 	animation: lock 700ms ease-out;
 }
@@ -323,10 +334,10 @@
 .slot {
 	display: grid;
 	place-items: center;
-	border: 1.5px solid var(--semantic-color-logo-symbol-2);
+	border: 1.5px solid var(--semantic-color-text-link);
 	border-radius: var(--semantic-dimension-radius-small);
-	background: color-mix(in oklch, var(--semantic-color-logo-symbol-2) 14%, transparent);
-	color: var(--semantic-color-logo-symbol-2);
+	background: color-mix(in oklch, var(--semantic-color-text-link) 14%, transparent);
+	color: var(--semantic-color-text-link);
 	transition:
 		background-color 300ms cubic-bezier(0.22, 1, 0.36, 1),
 		border-color 300ms cubic-bezier(0.22, 1, 0.36, 1);
