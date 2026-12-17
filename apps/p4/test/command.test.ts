@@ -47,6 +47,7 @@ import {
 	PROBE,
 	piDirsIn,
 	pisDirsIn,
+	REQUIRED_BUILT_INS,
 	startOf,
 	temporaryHome,
 	written,
@@ -1184,6 +1185,41 @@ export default defineFacet((host) => {
 		assert.match(refused.out, new RegExp(`${file}: owned by uid \\d+, mode 666: others may write it`));
 		assert.match((await p4("status")).out, /running/, "the server still runs");
 		await chmod(file, 0o600);
+	});
+
+	it("says a required plugin that failed to start, by its name and not what it threw, from the start and in status", async (t) => {
+		const copy = await copyApp();
+		t.after(() => copy.remove());
+		const home = await temporaryHome("p4-home-");
+		t.after(() => rm(home, { recursive: true, force: true }));
+		const env = envWithHome(home);
+		// The plugins Pi can't run without alone, the chrome's server facet throwing.
+		await writeFile(
+			join(copy.app, "plugins", "package.json"),
+			JSON.stringify({ type: "module", chord: { plugins: [...REQUIRED_BUILT_INS] } }),
+		);
+		await writeFile(
+			join(copy.app, "plugins", "chrome", "server.ts"),
+			'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => { throw new Error("chrome broken"); });\n',
+		);
+		const copied = async (...args: string[]): Promise<Ran> => {
+			try {
+				const { stdout } = await run(process.execPath, [...copy.command, ...args], { env, timeout: 60_000 });
+				return { code: 0, out: stdout };
+			} catch (error) {
+				const failed = error as { readonly code?: number; readonly stdout?: string; readonly stderr?: string };
+				return { code: failed.code ?? 1, out: `${failed.stdout ?? ""}${failed.stderr ?? ""}` };
+			}
+		};
+		const line = "pi.chrome failed to start, and Pi can't run without it";
+		const started = await copied("start", "--port", "0");
+		assert.equal(started.code, 1, started.out);
+		assert.ok(started.out.includes(line), started.out);
+		assert.ok(!started.out.includes("chrome broken"), "what it threw is the log's alone");
+		const kept = await lastStartFailure(piDirsIn(home).state);
+		assert.deepEqual(kept?.failure, { code: "plugins", problems: [{ text: line }] });
+		const status = await copied("status");
+		assert.ok(status.out.includes(line), status.out);
 	});
 
 	it("refuses to restart onto a checkout the server would not start on, and leaves the server running", async (t) => {
