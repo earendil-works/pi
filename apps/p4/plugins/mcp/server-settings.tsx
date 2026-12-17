@@ -29,7 +29,7 @@ import {
 import { memo, useCallback, useMemo, useState } from "react";
 import type { McpServerId, McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { MCP_FLOW, sameTransport, statusProblem } from "./own.ts";
+import { asksSignIn, MCP_FLOW, sameTransport, statusProblem } from "./own.ts";
 import styles from "./server-settings.module.css";
 import { type SignInAsk, SignInRow } from "./sign-in-row.tsx";
 import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
@@ -80,7 +80,7 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 	if (status === undefined || tools === undefined || alias === undefined) return null;
 	const problem = statusProblem(status);
 	const signIn: SignInAsk =
-		transport?.kind !== "http" ? "none" : status.kind === "signIn" ? "ask" : signedIn === true ? "again" : "none";
+		transport?.kind !== "http" ? "none" : asksSignIn(status) ? "ask" : signedIn === true ? "again" : "none";
 	return (
 		<Stack align="stretch" data-mcp-settings gap="small">
 			{problem === null ? null : <ProblemLines problem={problem} retrying={status.kind === "failed"} />}

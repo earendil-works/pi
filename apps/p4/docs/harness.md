@@ -272,8 +272,9 @@ await host.root(async (root) =>
   (`pi__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
   `<noun>__<verb>` ([names.md](names.md)). The one exception: a part's tool in a namespace of its own (Durable's
   `ToolRegistration.namespace`) is named under that namespace, which must be an MCP server's: the MCP server kind's
-  tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>`, as are those of the servers of
-  `mcp.json` files the mcp plugin runs where the agents work (the things' first, names.md). A name that fails the
+  servers' tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>` (the kind's own tools are
+  `pi__mcp__server__<verb>`), as are those of the servers of `mcp.json` files the mcp plugin runs where the agents work
+  (the things' first, names.md). A name that fails the
   harness's checks is left out and reported once while it is given so (given right in between, or not at all, and
   wrong again: reported again; a refused provider id alike); the first extension with a tool name keeps it. Many
   actions: one tool per verb, never a flag parameter.
@@ -688,6 +689,8 @@ Paths under `apps/p4/plugins/`.
 - A part with `env` and a prompt section: `environments/worker.ts` (`machinePart`, `whereSection`).
 - An always-installed extension whose tools call a server object for one call, one of them a replay-safe write that
   outlives a restart: `control/worker.ts` (the agents' apply and restart, [developing.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/developing.md)).
+- A plugin's own request type raised from a kind's tool, with its form: `mcp/sign-in-request.ts` (`workerRaise`),
+  `mcp/agent-tools.ts` (`ask_sign_in`, `raiseAsAgents`), `mcp/sign-in-form.tsx` (`requestForm`'s form).
 - Testing a part over real references: `environments/test/worker.test.ts` (`giving`); testing a kind's tools:
   `markdown-documents/test/worker.test.ts` (scripts through `testHarness`).
 - The part's types: `harness/harness-part.ts` (`HeldThing`, `HarnessTool`, `HarnessPart`), through the harness's

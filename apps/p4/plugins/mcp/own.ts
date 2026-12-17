@@ -33,6 +33,11 @@ export function statusProblem(status: McpStatus): Problem | null {
 	return status.kind === "connected" ? null : status.problem;
 }
 
+/** Whether a server in `status` asks a person to sign in: what its Settings and the agents' ask both show Sign in for. */
+export function asksSignIn(status: McpStatus): boolean {
+	return status.kind === "signIn";
+}
+
 /**
  * Whether `status` is a first connect's: connecting with no problem yet (a failed attempt leaves its problem in the
  * next connecting status). A server on its first connect with no tools yet is one whose tools are still coming.

@@ -1,9 +1,10 @@
-// The mcp plugin on the server: the MCP server and MCP files kinds, the sign-in flows and sources, the file servers'
-// status, and the file servers' sign-ins by URL (`file-credentials.ts`). The MCP files kind checks no caller: the
-// things layer admits every one. The plugin's one MCP files thing in Pi is fixed; nearer ones people make can go.
+// The mcp plugin on the server: the MCP server and MCP files kinds, the sign-in flows and sources, the agents' sign-in
+// request, the file servers' status, and the file servers' sign-ins by URL (`file-credentials.ts`). The MCP files kind
+// checks no caller: the things layer admits every one. The plugin's one MCP files thing in Pi is fixed; nearer ones
+// people make can go.
 
 import { contribute, defineFacet, keyedEntries } from "@earendil-works/p4/v1";
-import { ConfigFiles } from "@earendil-works/p4/v1/server";
+import { ConfigFiles, serveRequestTypes } from "@earendil-works/p4/v1/server";
 import { CredentialFlows, OAuthReturnReceiver } from "@earendil-works/p4/v1/server/auth";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { serveConnection } from "./connection.ts";
@@ -18,12 +19,15 @@ import { serveMcpPiFile } from "./pi-file.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { serveSettingsKeys } from "./settings-keys.ts";
 import { mcpFilesSignInFlow, mcpSignInFlow } from "./sign-in-flow.ts";
+import { McpSignInRequest } from "./sign-in-request.ts";
 import { serveSignIns } from "./sign-ins.ts";
 import { serveStore } from "./store.ts";
 
 export default defineFacet((host, self) => {
 	// This Pi's and its administrator's mcp.json: declared here, kept as server things (`pi-file.ts`).
 	self.contribute(ConfigFiles, [McpFile]);
+	// The agents' ask for a person's sign-in at a server (`sign-in-request.ts`).
+	serveRequestTypes(self, [McpSignInRequest]);
 	host.serve(McpSignInSources, {
 		// Every contribution's sources by name, the first by plugin name keeping one, a second reported.
 		compose: (table, { report }) => {

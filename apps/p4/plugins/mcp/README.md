@@ -1,16 +1,16 @@
 # MCP servers
 
 Model Context Protocol servers Pi connects to, their sign-ins and tools, and the servers of mcp.json files. A server
-added in Settings, or by an `mcp.json` file, gives its tools to the agents at and below its place as
+added in Settings, by an agent, or by an `mcp.json` file, gives its tools to the agents at and below its place as
 `mcp__<alias>__<tool>`; this doc says how to add one, sign in, name its tools and limit what servers reach.
 
 ## What it adds
 
 - **MCP server** (kind `pi.mcp.server`): one server Pi's server reaches, over HTTP at an address (Streamable HTTP) or
   as a program it starts on This device (stdio), with its sign-in (OAuth, kept in Secrets), its connection's status,
-  the tools it lists and its alias. Made by people at Editor of the place; a program only by someone who may use This
-  device ("Only people who may use This device can run a program on it"). Agents can't make one. A configuration
-  thing: its tools reach every session where it applies.
+  the tools it lists and its alias. Made by people at Editor of the place and by agents at Admin there; a program only
+  by someone who may use This device (a person's Use, the agents' Work there). Agents never sign in: they ask a person
+  to (`ask_sign_in`). A configuration thing: its tools reach every session where it applies.
 - **mcp.json** (kind `pi.mcp.files`): the switches saying whether the agents' own `mcp.json` files run where they work:
   the machine's file (`~/.config/pi/mcp.json`, on unless set) and the project's (`.pi/mcp.json` in the working folder,
   off unless set: a folder's file starts programs as soon as a session works there). Pi has one at Global, "mcp.json";
@@ -44,8 +44,35 @@ if (found.isError) return found.output;
 return found.structuredOutput;
 ```
 
-Agents never sign in to a server, and this plugin gives them no tools to add or change one: people do that in
-Settings, or in the files.
+**The kind's own tools** (`pi__mcp__server`, `api("pi__mcp__server")`):
+
+- `make({ workspace?, name, transport })`: a server in the session or a place (Admin there); `transport` is
+  `{ kind: "http", url }` or `{ kind: "stdio", command, args, folder? }` (a program on This device: the agents need
+  Work there). Answers `{ server }`; the agents are Admin of what they make.
+- `read({ server })`: its name, alias, status (`connecting`, `connected`, `signIn`, `failed`), last problem in words,
+  its tools' names, how it is reached (with Configure) and whether a sign-in source keeps it. A server on its first
+  connect is waited for up to 10 s (a server the agents hold nowhere connects only while a call holds it).
+- `configure({ server, transport?, alias? })` and `reconnect({ server })`: Configure (people at Editor, agents at
+  Admin; theirs on what they made). A new address drops the sign-in.
+- `ask_sign_in({ server, why })`: only while the status is `signIn` (a first connect waited for as `read` does).
+  Raises the request `pi.mcp.sign-in` in the session (`sign-in-request.ts`): its card in the asking conversation and in the Inbox of the session's Editors draws
+  the server's Sign in row (`sign-in-form.tsx`); the person signs in there, which answers it, or Done once the server
+  no longer asks, or Decline. The agent gets a status notice when it settles. The form signs in through
+  the server's own Edit, held as the person where the server lives: someone without Edit there sees "You can't sign
+  in to this server here."
+
+**The mcp.json switches' tools** (`pi__mcp__files`, `files-agent-tools.ts`), at Admin of the place:
+`make({ workspace?, switches? })` (one per place: Override here, starting from the one in effect), `read({ files })`,
+`set({ files, switches })` (only the switches given change: `machineFile`, `projectFile`; it answers `{}`). Signing in
+to a file's server by URL stays people's.
+
+```ts
+// Make a server, wait for it to ask for a sign-in, ask a person.
+const transport = { kind: "http", url: "https://mcp.example.com/mcp" };
+const { server } = await tools.pi__mcp__server__make({ name: "Example", transport });
+const { status } = await tools.pi__mcp__server__read({ server });
+if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why: "To read the issues for the report." });
+```
 
 ## For people
 
@@ -62,12 +89,15 @@ Settings, or in the files.
   (.pi/mcp.json)". Seen from a session it also lists each location's files and servers with their status and tools,
   the entries left out ("Not loaded", with why), and a file's server by address with its own Sign in. It never starts
   a session's worker: a session not running says so.
+- **An agent's ask to sign in** ("Sign in to <server>"): a card in the agent's conversation and a row in Waiting for
+  me, with the server's Sign in row in place; signing in answers it. Decline refuses it.
 - Share an MCP server as any thing to narrow or widen who uses its tools.
 
 ## Rules
 
 - **Ticks of an MCP server:** Read (Viewer) shows its status, tools, sign-in source and alias; Use (agents, Viewer)
-  calls its tools; Edit (people, Editor) changes how it is reached and its alias, reconnects, signs in and out.
+  calls its tools; Configure (people at Editor, agents at Admin) changes how it is reached and its alias, reconnects;
+  Edit (people, Editor) gives Configure and signs in and out.
 - **Ticks of mcp.json:** Read (Viewer) shows the switches and which sign-ins are kept; Edit (people at Editor, agents at
   Admin) sets the switches; signing in is people's only.
 - **mcp.json is an override:** one per place, the nearest in effect applies; Disable here: "no mcp.json servers run here

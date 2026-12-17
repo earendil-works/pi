@@ -23,7 +23,7 @@ of a message. Each is a configuration a place sets for the sessions below it.
 
 ## For agents
 
-No tools: what this plugin gives arrives in the prompt.
+What this plugin gives arrives in the prompt:
 - `workspace_instructions`: "Project specific instructions:", then each instructions text as `<instructions id name>`.
 - AGENTS.md files: "Project-specific instructions and guidelines:", then each file as `<project_instructions path>`,
   globals first, the nearest folder last, read again when a file changes.
@@ -31,6 +31,15 @@ No tools: what this plugin gives arrives in the prompt.
   `SKILL.md`'s full path). Load a skill by reading its file with `read`; a skill a person mentions comes inline as
   `<skill name location>` with its text.
 - A message starting with `/name args` that names a template reaches you already filled in.
+
+The kinds' tools (`agent-tools.ts`), making and changing any of them only at Admin of the place (theirs on what they
+made); read them with Viewer:
+- `pi__prompt__instructions`: `make({ workspace?, name, text })`, `read({ instructions })`, `write({ instructions,
+  text })` (the whole text replaced: read it first).
+- `pi__prompt__agents_files`, `pi__prompt__skills`, `pi__prompt__templates`: `make({ workspace?, switches? })` (one per
+  place: Override here, starting from the one in effect, `switches` given replacing its), `read({ <id> })` and
+  `set({ <id>, switches })` (only the switches given change; it answers `{}`), the id named `agentsFiles`, `skills`,
+  `templates`.
 
 The files you can write for this, on the machine you work on:
 - AGENTS.md: in `~/.config/pi` (the global file) and in each folder from `/` down to the working folder, the first of
