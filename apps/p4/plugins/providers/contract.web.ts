@@ -108,7 +108,8 @@ export type ProviderMarkProps = {
 
 /**
  * A model provider's mark by its kind (`provider-marks.tsx`): a built-in kind's logo, single-colour in the text colour
- * where it stands (models.dev's logos, vendored), OpenRouter's glyph in its grape (its cloud colourway on dark); another
+ * where it stands (models.dev's logos, vendored), OpenRouter's glyph in its grape (its cloud colourway on dark), the
+ * built-in `radius` type Radius's symbol as the Radius plugin offers it (`RadiusMark`, `/v1/web/radius`); another
  * plugin's kind the icon its plugin registered for it (the Radius plugin's models provider: Radius's symbol); else the
  * first letter of its name, in the same box.
  */
