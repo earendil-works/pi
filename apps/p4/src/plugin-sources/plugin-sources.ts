@@ -369,8 +369,12 @@ export class SourcesBase implements PluginSources {
 	 */
 	async #installAdmin(context: Context): Promise<void> {
 		const problems: string[] = [];
+		// A standing pending target the plan linked already (its copy whole) is what the startup commit records.
+		const linked = new Set(
+			this.#plan?.changes.flatMap((change) => (change.kind === "promote" ? [change.source] : [])),
+		);
 		for (const view of this.#list.sources) {
-			if (view.layer !== "admin" || view.case === "current") continue;
+			if (view.layer !== "admin" || view.case === "current" || linked.has(view.source)) continue;
 			if (view.record?.failedRequest === view.request) continue;
 			const failed = this.#failedLoads.get(view.source);
 			if (failed !== undefined) {
@@ -888,25 +892,27 @@ export class SourcesBase implements PluginSources {
 		own: Context,
 	): Promise<readonly SourceRecord[]> {
 		const byKey = new Map(records.map((record) => [record.source, record]));
-		const written: Omit<SourceRecord, "revision">[] = [];
+		// One write per record, each step composed over the one before it.
+		const rows = new Map<PluginSourceKey, Omit<SourceRecord, "revision">>();
 		const removed: PluginSourceKey[] = [];
 		for (const change of plan.changes) {
 			const record = byKey.get(change.source);
 			if (record === undefined) continue;
 			if (change.kind === "delete") removed.push(change.source);
-			else written.push(startupRecord(record, change));
+			else rows.set(change.source, startupRecord(record, change));
 		}
 		// A device policy request whose copy failed to load at the last start: recorded failed, never tried again at a start.
 		for (const [source, failed] of this.#failedLoads) {
 			const record = byKey.get(source);
-			if (record === undefined || written.some((each) => each.source === source)) continue;
-			written.push({ ...withoutRevision(record), failedRequest: failed.request, failedWhy: failed.why });
+			if (record === undefined) continue;
+			const row = rows.get(source) ?? withoutRevision(record);
+			rows.set(source, { ...row, failedRequest: failed.request, failedWhy: failed.why });
 		}
-		// The device policy's sources the start installed: what they run now, as the device policy's.
-		for (const [source, staged] of this.#provisional) {
-			if (written.some((each) => each.source === source)) continue;
-			written.push(installedRecord(source, "admin", staged, byKey.get(source), epochNow()));
-		}
+		// The device policy's sources the start installed: what they run now, as the device policy's, whatever the plan
+		// made of the pending intent it replaced (a superseded target, a target recovered by this very install).
+		for (const [source, staged] of this.#provisional)
+			rows.set(source, installedRecord(source, "admin", staged, byKey.get(source), epochNow()));
+		const written = [...rows.values()];
 		if (written.length + removed.length > 0) {
 			const publication = { app: [], appRemoved: [], records: written, recordsRemoved: removed };
 			const committed = await this.#bound().store.publishSources(

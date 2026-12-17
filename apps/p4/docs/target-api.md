@@ -8998,9 +8998,11 @@ Back closes them.
 
 The device policy's own sources (npm, git, one repository's folder; a folder of repositories is a root of its own) are
 installed at the start before discovery (`SourcesBase.prepare`): each whose case needs a fetch (not installed yet, a
-changed request, a lost copy) is staged, its dependencies installed, and linked provisionally while `p4 start` waits
+changed request, a lost copy, a pending update's lost target; a pending update whose copy is whole is linked as it is)
+is staged, its dependencies installed, and linked provisionally while `p4 start` waits
 ("installing <label> (device policy)"); the startup commit records it as the device policy's, its copy then no longer
-provisional. One that can't be installed keeps the device policy's earlier copy serving (said in the log); with none the
+provisional (one write per record: what the start installed wins over the pending update it replaced). One that can't
+be installed keeps the device policy's earlier copy serving (said in the log); with none the
 start is refused (`StartFailure` `sources`, each source by its label and why). With provisional links made, the start
 discovers every root and judges it as its first discovery will (the selection's rules, the required set with scope
 `all`): a provisional source whose plugin would be refused, or every one when the required set doesn't hold, goes back

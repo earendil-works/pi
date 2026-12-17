@@ -11,7 +11,7 @@
 // the built-ins is loaded: each case starts a server of its own, on its own files.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readlink, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
@@ -291,6 +291,46 @@ describe("the admin's installed sources", () => {
 		t.after(() => second.close(context));
 		assert.deepEqual((await readyListing(second)).sources[0]?.running, view?.running);
 	});
+
+	// Final review (Astra 3): the startup commit wrote the plan's change of a pending update and skipped the install
+	// the start made, so the record said 1 while the link served what was installed.
+	for (const after of ["kept", "superseded", "lost"] as const)
+		it(`records what the start linked for the device policy's pending update (its target ${after})`, async (t) => {
+			const at = await pi(t);
+			const { temp, clean } = folders();
+			t.after(clean);
+			const repository = await gitRepository(`pending-${after}`, sourcePlugin("acme.pending"), temp);
+			await policy(at.admin, { sources: [repository.source] });
+			const first = await started(t, at);
+			const [view] = (await readyListing(first)).sources;
+			await repository.commit(sourcePlugin("acme.pending", "2.0.0"));
+			const sources = (await runtimeOf(first)).plugins.sources;
+			const next = staged(await sources.stage(view!.request, undefined, context));
+			// Something else holds the link's name: the flip fails, the update stays pending with its copy.
+			const link = join(sourceDirs(at.dataDir).sources, view!.repository);
+			await unlink(link);
+			await writeFile(link, "occupied");
+			const result = await sources.submit([{ kind: "update", staged: next }], context);
+			assert.deepEqual(
+				result.changes.map(({ outcome }) => outcome.kind),
+				["pending"],
+			);
+			await first.stop(context);
+			await unlink(link);
+			if (after === "lost") await rm(join(sourceDirs(at.dataDir).copies, next.copy!), { recursive: true });
+			if (after === "superseded") {
+				await repository.commit(sourcePlugin("acme.pending", "3.0.0"));
+				await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
+			}
+			const second = await started(t, at);
+			const [listed] = (await readyListing(second)).sources;
+			assert.equal(listed?.case, "current");
+			const commit = listed?.running?.kind === "git" ? listed.running.commit : undefined;
+			assert.equal(commit, repository.head());
+			// The target linked already is not fetched again.
+			if (after === "kept")
+				assert.equal(await readlink(link), join(sourceDirs(at.dataDir).copies, next.copy!, "package"));
+		});
 
 	it("marks a provisional copy failed when its plugins fail to load; the next start serves the earlier copy", async (t) => {
 		const at = await pi(t);
