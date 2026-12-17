@@ -92,7 +92,7 @@ async function keyOf(
 	bound: { readonly revision: string; readonly setup: ConfigRevision },
 ) {
 	const store = await t.host.get(ModelProviderStore, {}, context);
-	const args = { provider: provider as ProviderId, model, revision: bound.setup, modelRevision: bound.revision };
+	const args = { provider: provider as ProviderId, model, modelRevision: bound.revision };
 	return (await store.request(args, context)).auth.apiKey;
 }
 

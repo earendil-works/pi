@@ -963,11 +963,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "never on the default route",
 	},
 	{
-		rule: "ERNDL-1422: a request whose configuration moved, its model's definition the same, resolves once more",
-		file: `${P}/model-provider.ts`,
-		find: "if (!isStale(error)) throw error;",
-		replace: "throw error;",
-		tests: [`${P}/test/models-in-use.test.ts`],
+		rule: "ERNDL-1422: a request whose configuration moves while it waits ends that wait and resolves from the newest",
+		file: `${P}/model-provider-store.ts`,
+		find: "() => moved.abort(),",
+		replace: "() => {},",
+		tests: [`${P}/test/store-configuration.test.ts`],
+		fails: "resolved again from the newest, no wait for the withdrawn",
 	},
 	{
 		rule: "ERNDL-1422: the wait for a stored credential's auth ends with the request's budget",
@@ -1003,7 +1004,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1422: a queued request's model revision is checked in its turn, before its key resolves",
 		file: `${P}/model-provider-store.ts`,
-		find: 'if (binding.kind === "revision") await modelAt(before.row, binding, budget, ctx);',
+		find: 'if (binding.kind === "model") await modelAt(before.row, binding, budget, ctx);',
 		replace: "",
 		tests: [`${P}/test/store-configuration.test.ts`],
 		fails: "its command never ran",

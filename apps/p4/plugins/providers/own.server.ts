@@ -187,8 +187,9 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 14: no logins following a variable: no `notFollowed`, `following`, `keyChanged` or `setNotFollowed`, no row
 	// `source`. 15: kept providers, `createKept` and `settleKept`. 16: `authorize` only without a configuration,
 	// `catalogAuth` with its key source, `saveCatalog` bound to it. 17: a carried login's route (`logins`, `placeOf`,
-	// `LoginPlace.signInAgain`'s revision). 18: `request`'s `modelRevision`, checked in its turn.
-	version: 18,
+	// `LoginPlace.signInAgain`'s revision). 18: `request`'s `modelRevision`, checked in its turn. 19: `request` bound
+	// to its model's revision alone, resolving from the configuration now.
+	version: 19,
 	params: {},
 	members: {
 		/**
@@ -321,17 +322,14 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 			obj({ auth: RequestAuth, keySource: str(), destination: opt(str()) }),
 		),
 		/**
-		 * One request's auth for model `model` of model provider `provider` at configuration revision `revision`: its key
-		 * (a stored credential, an owner's key value resolved now), its configured headers (the provider's, then the
-		 * model's) and `Authorization` when `authHeader`. Refused `pi.providers.stale` when the configuration is at
-		 * another revision before or after the key was resolved, or its model's definition at another than `modelRevision`
-		 * when its turn comes (before anything is resolved); resolved once more when only the key changed meanwhile
-		 * (then `pi.providers.key-switched`). One request at a time per provider, everything it waits on within one budget.
+		 * One request's auth for model `model` of model provider `provider`, bound to its definition's revision
+		 * `modelRevision`: its key (a stored credential, an owner's or a file's key value resolved now), its configured
+		 * headers (the provider's, then the model's) and `Authorization` when `authHeader`, from the configuration now.
+		 * Refused `pi.providers.stale` when the model's definition is at another revision when its turn comes; resolved
+		 * once more when the configuration or the key moved during the resolution (a wait ending at once), then
+		 * `pi.providers.key-switched`. One request at a time per provider, everything it waits on within one budget.
 		 */
-		request: method(
-			obj({ provider: ProviderId, model: ModelId, revision: ConfigRevision, modelRevision: str({ max: 64 }) }),
-			RequestAuth,
-		),
+		request: method(obj({ provider: ProviderId, model: ModelId, modelRevision: str({ max: 64 }) }), RequestAuth),
 		/**
 		 * Saves model provider `provider`'s own catalog while its key source is still `token` (`catalogAuth`'s
 		 * `keySource`); answers whether it did.
