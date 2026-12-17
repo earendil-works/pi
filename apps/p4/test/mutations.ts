@@ -2311,11 +2311,11 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a server pended while another's recovery pauses is recovered after it",
-		file: "plugins/mcp/store.ts",
-		find: "\t\t\tfor (const server of failed) pend(server);",
-		replace: "\t\t\tpendingSettles.clear();\n\t\t\tfor (const server of failed) pend(server);",
-		tests: ["plugins/mcp/test/policy.test.ts"],
-		fails: "y pended during the pause, not recovered",
+		file: "plugins/mcp/pending-settles.ts",
+		find: "\t\tfor (const key of failed) this.pend(key);",
+		replace: "\t\tthis.#pending.clear();\n\t\tfor (const key of failed) this.pend(key);",
+		tests: ["plugins/mcp/test/pending-settles.test.ts"],
+		fails: "pended during the pause, recovered in the next round",
 	},
 	{
 		rule: "a cancelled waiter leaves its keyed line at once",

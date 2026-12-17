@@ -4,8 +4,7 @@
 // a keeper's change decided from a file's state no longer current; one to an address the policy doesn't allow is
 // refused, nothing written, and the thing's fact still the old address once its mark is settled; an allowed one is
 // written and settled at the new address; a source request bound to a document made again since is `gone`; a thing
-// a change left marked is recovered from its document, and one whose settle failed by the store's own recovery, also
-// when pended during the pause after another's (a server with no document stays closed); no connection runs and no sign-in is selected where the policy
+// a change left marked is recovered from its document; no connection runs and no sign-in is selected where the policy
 // holds the server back, and the connection tries again once it relaxes.
 
 import assert from "node:assert/strict";
@@ -20,7 +19,7 @@ import { eventually } from "../../../test/until.ts";
 import { McpConnection } from "../connection.ts";
 import { type McpServerId, McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
-import { McpStore, RECOVERY_PAUSE_MS } from "../store.ts";
+import { McpStore } from "../store.ts";
 
 let server: TestServer;
 let admin: string;
@@ -166,42 +165,6 @@ describe("a live transport change (`setTransport`)", () => {
 		await (await store()).recover({ server: thing }, context);
 		const row = await judged(thing);
 		assert.deepEqual([row?.runsState, row?.runs], [1, { kind: "url", url: A.url }], "settled from its document");
-	});
-});
-
-describe("the settles that failed (`pendingSettles`)", () => {
-	it("recover a server pended while another's recovery pauses, and keep marking nothing without a document", async (t) => {
-		// The recovery's pause (5 s), held until the case lets it pass: the mcp plugin's one sleep that long while none of
-		// its connections runs (its listener's pause is the other).
-		const pauses: (() => void)[] = [];
-		const schedule = globalThis.setTimeout;
-		t.mock.method(globalThis, "setTimeout", ((fn: () => void, ms?: number, ...rest: unknown[]) => {
-			if (ms !== RECOVERY_PAUSE_MS || new Error().stack?.includes("/chord-plugins/mcp/") !== true)
-				return schedule(fn, ms, ...rest);
-			pauses.push(fn);
-			return schedule(() => {}, 0);
-		}) as typeof setTimeout);
-		const paused = (count: number) =>
-			eventually(() => {
-				if (pauses.length !== count) throw new Error(`the recovery's pauses: ${pauses.length}, not ${count}`);
-			});
-		const s = await store();
-		// x has no document: its recovery fails for good, the routine pausing after it.
-		const x = await serverAt(A);
-		await s.clear({ server: x }, context);
-		await s.recover({ server: x }, context);
-		await paused(1);
-		// y is pended during that pause, then gets its document back.
-		const y = await serverAt(A);
-		await s.clear({ server: y }, context);
-		await s.recover({ server: y }, context);
-		await s.make({ server: y, transport: A, source: "" }, context);
-		pauses.shift()!();
-		await eventually(async () => {
-			const row = await judged(y);
-			if (row?.runsState !== 1) throw new Error(`y pended during the pause, not recovered: ${row?.runsState}`);
-		});
-		assert.equal((await judged(x))?.runsState, 2, "x stays closed without a document");
 	});
 });
 
