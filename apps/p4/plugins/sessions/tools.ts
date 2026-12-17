@@ -1,7 +1,7 @@
 // The sessions plugin's tools for a session's agents (target §6, §9, §20): session defaults' (the session kind's own
 // are `session-tools.ts`'s). Session defaults are never made in a session: they shape only sessions made below their
 // place. Agents make one only with Admin there, and edit an agent's only at Admin. A location is placed first, so the
-// make is one write and nothing is made when it can't be placed. `edit` changes only the fields given, in the store's
+// make is one write and nothing is made when it can't be placed. `configure` changes only the fields given, in the store's
 // commit, so a script's edits at once all hold. Nothing is held for them. Beside them, the extension that archives the
 // session once a run its agents marked answered (`archive-own.ts`).
 
@@ -125,10 +125,10 @@ async function placedByAgents(
 	return { machine: location.machine, folder: folder.value };
 }
 
-/** `read`: session defaults' values. */
+/** `config`: session defaults' values. */
 function readDefaults() {
 	return defineTool({
-		name: "read",
+		name: "config",
 		description: `Reads session defaults' values (${DEFAULTS_FROM}).`,
 		parameters: obj({ defaults: SessionDefaultsId }),
 		structuredOutputSchema: SessionDefaults,
@@ -143,10 +143,10 @@ function readDefaults() {
 	});
 }
 
-/** `edit`: session defaults' values changed, those left out kept: in the store's commit, so edits at once both hold. */
+/** `configure`: session defaults' values changed, those left out kept: in the store's commit, so edits at once both hold. */
 function editDefaults() {
 	return defineTool({
-		name: "edit",
+		name: "configure",
 		description:
 			`Changes session defaults you may edit (${DEFAULTS_FROM}): the fields you give replace theirs, the others ` +
 			`stay. ${LOCATION_NOTE} Answers the values as set.`,

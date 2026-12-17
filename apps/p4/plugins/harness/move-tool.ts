@@ -50,7 +50,7 @@ const PLACE_FROM = `a row's \`workspace\` of ${agentTool(Workspace.name, "worksp
 const PREVIEW_TOOL = agentTool(Workspace.name, "preview-move");
 
 /** The tool that changes a session's location and model, as the descriptions name it (the sessions plugin's). */
-const SESSION_EDIT = "pi__sessions__session__edit";
+const SESSION_EDIT = "pi__sessions__session__configure";
 
 /** What a workspace's move takes from it, as the agents read it (`MoveReport` without the share rows' fields). */
 const MoveTaken = obj({

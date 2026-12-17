@@ -24,6 +24,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { PolicySnapshots } from "../../../src/things/contract.server.ts";
 import { CodingToolsId, CodingToolsKind, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../contract.ts";
 import { toolsPlugin } from "../plugin.ts";
 import { CodingToolsStore, RowsV1, serveCodingToolsStore } from "../server.ts";
@@ -93,10 +94,13 @@ async function on(path: string, facet: Facet<P4Principal>, work: (host: Host<P4P
 	});
 	try {
 		// The store reads the policy's snapshot (its writes check the locks): a registry of the things plugin's, served by
-		// a plugin of that name, here one with nothing else.
+		// a plugin of that name, here one serving nothing else.
 		await host.load(
 			[
-				{ name: "pi.things", facet: defineFacet(() => {}) },
+				{
+					name: "pi.things",
+					facet: defineFacet((h) => h.serve(PolicySnapshots, { compose: ([first]) => first?.value })),
+				},
 				{ name: "pi.tools", facet },
 			],
 			context,

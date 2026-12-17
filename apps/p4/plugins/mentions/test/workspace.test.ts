@@ -2,7 +2,7 @@
 // no role, the composer's check says unavailable and the model reads its id and no name, with why and that a person
 // can give them a role; once given one, the check says readable and the model reads the workspace's id, kind, name and
 // path, the session defaults in effect there (the folder and the machine of a project's own) and the
-// `pi__sessions__session__edit` call that moves it there.
+// `pi__sessions__session__configure` call that moves it there.
 // `testHarness` gives the real holding (the sessions plugin's), the harness and the mentions plugin; the coding plugin
 // (built in) gives the project kind.
 
@@ -154,7 +154,7 @@ it("a workspace the agents have no role in is unavailable with why, its id and n
 	);
 	assert.ok(text.includes(`folder ${t.home} on "This device"`), "the project's folder and machine, by name");
 	assert.ok(
-		text.includes(`${agentTool(SessionWorkspace.name, "edit")}({ location: { machine: "`),
+		text.includes(`${agentTool(SessionWorkspace.name, "configure")}({ location: { machine: "`),
 		"how to work in its folder",
 	);
 	assert.ok(text.includes(`folder: "${t.home}" } })`), "the edit call's folder");

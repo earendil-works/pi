@@ -43,7 +43,7 @@ each mention has a block, numbered by `n` in the order the mentions appear:
   what would change that (no content). `failed="…"`: why it could not be read. `over="…"`: past the first 20
   mentions, not read.
 - A workspace mention reads the session defaults in effect there and how to move there
-  (`pi__sessions__session__edit({ location: { machine, folder } })`); a thing mention without a kind's own expansion
+  (`pi__sessions__session__configure({ location: { machine, folder } })`); a thing mention without a kind's own expansion
   gives only its kind and id. A mention moves or switches nothing: you do, when asked.
 - In answers, name a file or folder by its path in backticks, and a person or a mentioned thing as `@` and its label
   exactly as given: the transcript draws them as chips.

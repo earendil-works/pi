@@ -42,7 +42,7 @@ makes the call resolve with `{ text }`, `{ result }` or `{ error }` instead, and
 spawn waits the same and archives it once it answered (for fan-out); `schema` (a JSON Schema of an object, on a spawn
 with `wait` or `once`) gives it a `reply` tool, and the call resolves with `{ result }`. A subagent's final answer is
 its report; its `send` is for questions and notes while it works. A subagent changes its own model, thinking and
-location with `pi__sessions__session__edit`, never its tools.
+location with `pi__sessions__session__configure`, never its tools.
 
 ```ts
 const all = await Promise.all(["src", "test"].map((dir) => tools.subagent({

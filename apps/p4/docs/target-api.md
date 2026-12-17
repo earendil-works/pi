@@ -2088,7 +2088,7 @@ places the expansions after the said text; pages draw chips from the data, never
   (its `Locate` as them is ready): `<mention n type="pi__mentions__workspace" workspace kind name path label>` (the
   kind in agent form, the path the stored names from the root joined by ` › `), its content the session defaults in
   effect there (`inEffectAt`: the location's folder and machine, by its name where the agents are let in on it there,
-  and the model), how to work in its folder (`pi__sessions__session__edit({ location: { machine, folder } })`) and where
+  and the model), how to work in its folder (`pi__sessions__session__configure({ location: { machine, folder } })`) and where
   its things are listed; else unavailable, its block its id and no name, its `reason` that the agents have no role
   there and a person can give them one. A mention moves nothing: the agent's own edit does, when asked.
 - **Sessions** (the sessions plugin's `session` type, `pi.sessions.session`, `SessionMention`; its subject
@@ -2153,7 +2153,7 @@ places the expansions after the said text; pages draw chips from the data, never
   (`OpenHarness.env(location)`: a machine held with Work, its reference live); a mention of another machine than the
   conversation's is read through the agents' environment there (`ExpandAt.envAt` at the path's folder: a machine they
   hold with Work now), its block's `note` saying it lives on another machine than where the conversation's tools run
-  and to move there with `pi__sessions__session__edit` to use them; else it is unavailable (its block its machine and
+  and to move there with `pi__sessions__session__configure` to use them; else it is unavailable (its block its machine and
   path, no content), its `reason` a machine the
   agents may not work on (a person can give them Work there) or no machine at all to read with. Its path is resolved
   on that machine first (a link to a folder is the folder, to a file the file); a folder is its entries (folders
@@ -2187,7 +2187,7 @@ places the expansions after the said text; pages draw chips from the data, never
   offered to the session's agents, and
   that a person can give them a model provider that offers it). A level is always readable (the harness clamps it to the
   model): `<mention n type="pi.providers.thinking" level label/>`. A mention switches nothing: the agent's own
-  `pi__sessions__session__edit` does, when asked (section 9, "Models and locations: one writer").
+  `pi__sessions__session__configure` does, when asked (section 9, "Models and locations: one writer").
 - **Skills** (the prompt plugin's `skill` type, `pi.prompt.skill`): a skill by its name, as the skills found where the
   agent works name it, so a message asks for one ("@commit the staged files"). Its source looks in the composer's own
   place only (`base`; cmd+K opens none) and lists the skills an agent there gets (section 18, the skills paragraph after
@@ -3911,7 +3911,7 @@ await topLevel(api, context)                          // "is the caller a subage
   (`useMainConversation`; their loading rows until A answers, so no other conversation's transcript is ever drawn in its
   place).
 - **Top-level by its record:** what only the session's top-level conversations may do (`scope: "main"`, the session's
-  own fields of `pi__sessions__session__edit`) checks the calling conversation's record (`owner` unset), never its id.
+  own fields of `pi__sessions__session__configure`) checks the calling conversation's record (`owner` unset), never its id.
 - A fork of the main conversation gets a new id, its own inbox, `pi.usage` and `pi.provider`, and Durable copies no
   task: the subagents' anchors and carriers stay where they were made, and their reports go to the main conversation
   A names when they deliver. A whole-session fork (a new session) takes no subagents with it.
@@ -4000,7 +4000,7 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   they answer is what applies: exactly what each subagent got (`tools: ["read", "subagent"]`), as `list` says it to
   the main agent, and `list` offers `codemode` among the tools to give; a subagent's `list` says each allowlist as
   given (`null`: none, everything the main agent has). A subagent changes its own model, thinking and location
-  (`pi__sessions__session__edit`), never its tools.
+  (`pi__sessions__session__configure`), never its tools.
 - **One-shot:** `once: true` on a script's spawn waits as `wait` does, and its carrier archives the subagent once it
   answered (with a schema, after the last ask), or once it ended without sending the task (its model gone after a
   restart), which frees its name, whether or not the script still waits. `schema` (a JSON Schema of an object), on a spawn with `wait` or `once` only ("schema needs
@@ -4153,8 +4153,8 @@ What the session does with it:
   follows its owner again); without, the session's default for new top-level conversations. A new top-level
   conversation is made with the default as it is then, so a changed default reaches the conversations made after it
   (and a main conversation that has no model yet), never one that has a model; nothing is resolved at a submit.
-- **The agents read and edit their own session** with `pi__sessions__session__read({ session? })` and
-  `pi__sessions__session__edit({ session?, name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
+- **The agents read and edit their own session** with `pi__sessions__session__config({ session? })` and
+  `pi__sessions__session__configure({ session?, name?, model?, thinking?, location?, shared?, opensWith? })` (the sessions plugin's
   tools on the session kind, behind code mode): the fields Session defaults have (what a session starts with is what
   it then has), plus its `name` and a `thinking` level alone. `edit` changes only the fields given, each through the
   method that owns it, as the agents: `model` and `location` through A's `setModel` and `moveLocation` (Configure);
@@ -4213,7 +4213,7 @@ What the session does with it:
   way. The worker's settings have the move before the move's call answers (Chord: a call's answer follows its state),
   so the agent's own next call sees it. The changed `machine` section reaches the model at its next request.
   `OpenHarness.location` answers the same, so the reporter's `conversations` row shows it.
-- **The agents move themselves** with `pi__sessions__session__edit`'s `location` (above): the main agent moves the
+- **The agents move themselves** with `pi__sessions__session__configure`'s `location` (above): the main agent moves the
   session, a subagent only itself, from the conversation's next tool call or request.
 - **Archiving its own session:** `pi__sessions__session__archive({})` (`archive-own.ts`) archives the agents' own
   session once the calling run answered, never during the call: an archive freezes the session's work at once, so a

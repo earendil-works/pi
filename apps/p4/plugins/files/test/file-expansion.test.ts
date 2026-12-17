@@ -121,7 +121,7 @@ describe("a file on another machine", () => {
 			"the block says it lives elsewhere",
 		);
 		assert.deepEqual(there.asked.at(-1), { machine: OTHER, folder: dir }, "asked at the path's folder");
-		assert.match(ELSEWHERE, /pi__sessions__session__edit/, "names the tool that moves the location");
+		assert.match(ELSEWHERE, /pi__sessions__session__configure/, "names the tool that moves the location");
 	});
 
 	it("is read through the agents' environment when the conversation has no tools", async () => {

@@ -709,8 +709,8 @@ describe("tools allowlists", () => {
 			).tools.map(({ name }) => name);
 		})();
 		// Direct tools first (`subagent` is implicit), then Code Mode, then its namespaces.
-		assert.deepEqual(offered.slice(0, 2), ["handoff", "codemode"]);
-		const namespace = offered[2]!;
+		assert.deepEqual(offered.slice(0, 1), ["codemode"]);
+		const namespace = offered[1]!;
 		routed([
 			[
 				/spawn a scripter/,

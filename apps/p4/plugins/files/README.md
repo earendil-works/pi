@@ -26,7 +26,7 @@ No tools: the agents read and write files with the coding tools. What reaches th
 mention, expanded into the message:
 - On the machine the conversation's tools run on, it is read as the tools would read it.
 - On another machine the agents work on, it is read there, with a note that it lives on another machine and that
-  `pi__sessions__session__edit` moves the conversation's location there to use the tools on it.
+  `pi__sessions__session__configure` moves the conversation's location there to use the tools on it.
 - On a machine the agents may not work on (a person can give them Work there), it comes with its machine and path and
   no content, saying why.
 

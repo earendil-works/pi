@@ -137,7 +137,7 @@ async function defaultsText(workspace: WorkspaceId, at: DefaultsAt, ctx: Ctx<P4P
 	const machine = await named(location.machine);
 	return [
 		`A session made there starts in folder ${location.folder} on ${machine}, with ${chosen} (its session defaults).`,
-		`To work in its folder: ${agentTool(SessionWorkspace.name, "edit")}({ location: { machine: "${location.machine}", ` +
+		`To work in its folder: ${agentTool(SessionWorkspace.name, "configure")}({ location: { machine: "${location.machine}", ` +
 			`folder: "${location.folder}" } }).`,
 	];
 }

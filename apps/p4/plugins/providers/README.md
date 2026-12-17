@@ -42,12 +42,12 @@ configuration, and how `models.json` keeps providers from a file.
 
 `config` and `configure` work on this plugin's kinds only. Agents never set a key or a key value and never sign in. A
 model choice is a provider's id and a model's id there, as `models` answers them: the session's model changes through
-`pi__sessions__session__edit`, never through a mention.
+`pi__sessions__session__configure`, never through a mention.
 
 ```ts
 const rows = await tools.pi__providers__model_provider__models({ query: "opus" });
 const { provider, models } = rows[0];
-await tools.pi__sessions__session__edit({ model: { provider, model: models[0].model, thinking: "high" } });
+await tools.pi__sessions__session__configure({ model: { provider, model: models[0].model, thinking: "high" } });
 ```
 
 ## For people

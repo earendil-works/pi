@@ -112,8 +112,8 @@ async function provider(): Promise<string> {
 describe("the model tools", () => {
 	it("give no tools beside the kind's own while no model tools thing is held", async () => {
 		assert.deepEqual(await offered(), [
+			"pi__model_tools__tools__config",
 			"pi__model_tools__tools__make",
-			"pi__model_tools__tools__read",
 			"pi__model_tools__tools__switch",
 		]);
 	});
@@ -132,10 +132,10 @@ describe("the model tools", () => {
 		await h.held(modelTools, (held) => held.granted.has("use"), within("the model tools held", context));
 		assert.deepEqual(await offered(), [
 			"pi__model_tools__tools__classify",
+			"pi__model_tools__tools__config",
 			"pi__model_tools__tools__generate_images",
 			"pi__model_tools__tools__make",
 			"pi__model_tools__tools__models",
-			"pi__model_tools__tools__read",
 			"pi__model_tools__tools__switch",
 		]);
 		const images = await script('return await tools.pi__model_tools__tools__models({ type: "image" });');
@@ -205,9 +205,9 @@ describe("the model tools", () => {
 			await eventually(offered, (tools) => !tools.includes("pi__model_tools__tools__generate_images")),
 			[
 				"pi__model_tools__tools__classify",
+				"pi__model_tools__tools__config",
 				"pi__model_tools__tools__make",
 				"pi__model_tools__tools__models",
-				"pi__model_tools__tools__read",
 				"pi__model_tools__tools__switch",
 			],
 		);

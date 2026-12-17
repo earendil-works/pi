@@ -29,7 +29,7 @@ export function fileMentionWorker(self: FacetSelf): void {
 /** What a mention read on another machine says (the model reads it): where it is, and how to use the tools there. */
 export const ELSEWHERE =
 	"it lives on another machine than where this conversation's tools run; to use your tools on it, move your " +
-	`location there with ${agentTool(SessionWorkspace.name, "edit")}`;
+	`location there with ${agentTool(SessionWorkspace.name, "configure")}`;
 
 /**
  * The `file` mention type's worker side: readable on the conversation's tools' machine, read through their

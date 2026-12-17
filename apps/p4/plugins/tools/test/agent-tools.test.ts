@@ -231,7 +231,7 @@ describe("the coding tools' tools", () => {
 		});
 		// The read answered; the holding's one hold (Pi's coding tools come down to the session), shared by its
 		// reference.
-		assert.deepEqual([read, max, after], [{ disabled: [] }, 1, 1]);
+		assert.deepEqual([read, max, after], [{ disabled: [], ...LIMITS }, 1, 1]);
 	});
 
 	/** The session's own coding tools, the session moved below Pi › P › Q, its agents Admin of P and Q. */

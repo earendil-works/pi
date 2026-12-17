@@ -67,7 +67,7 @@ const { session } = await tools.pi__sessions__session__make({
 	name: "Fix login",
 	location: { kind: "folder", location: { machine: thisDevice, folder: "/home/ann/code/webshop" } },
 });
-await tools.pi__sessions__session__edit({ thinking: "high" });
+await tools.pi__sessions__session__configure({ thinking: "high" });
 ```
 
 ## For people

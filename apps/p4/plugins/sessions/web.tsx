@@ -85,7 +85,7 @@ export default defineFacet((_host, self) => {
 	pageHold(self, PlaceCommandsHold);
 	pageHold(self, MoveDialogHold);
 	// The agents' edit of their session: a move says the folder, any other edit what it changed.
-	toolCard(self, agentTool(SessionWorkspace.name, "edit"), {
+	toolCard(self, agentTool(SessionWorkspace.name, "configure"), {
 		describe: (call) => editLabel(call),
 		summary: (count) => ({ message: messages.message("cardEditedTimes", count), count }),
 	});

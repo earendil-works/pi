@@ -38,7 +38,7 @@ available here: commands cannot run."
 
 - Machines at a place: `pi__things__workspace__things({ kind: "pi__environments__machine" })` lists the things of
   every machine kind; a row's `thing` is what a `machine` parameter takes, its `may` holds `work` where you may work.
-- Moving: `pi__sessions__session__edit({ location: { folder, machine } })` (`pi.sessions`) moves your conversation to
+- Moving: `pi__sessions__session__configure({ location: { folder, machine } })` (`pi.sessions`) moves your conversation to
   a folder on another machine; it needs Work there and a folder the machine has.
 - Some powers need Work on This device itself: applying and restarting plugins (`pi.control`), the docs' file paths
   (`pi.docs`).
@@ -47,7 +47,7 @@ available here: commands cannot run."
 const machines = await tools.pi__things__workspace__things({ kind: "pi__environments__machine" });
 const box = machines.find((m) => m.name === "build-box" && m.may.includes("work"));
 if (box === undefined) return "no build-box I may work on here";
-await tools.pi__sessions__session__edit({ location: { machine: box.thing, folder: "/home/ann/code/webshop" } });
+await tools.pi__sessions__session__configure({ location: { machine: box.thing, folder: "/home/ann/code/webshop" } });
 ```
 
 ## For people

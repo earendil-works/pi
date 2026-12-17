@@ -172,11 +172,11 @@ describe("reading and editing the session", () => {
 		const name = `Deploy fix ${Date.now()}`;
 		const view = "pi.things.settings" as ViewId;
 		const edited = (await script(
-			`return await tools.pi__sessions__session__edit({ name: "${name}", opensWith: "${view}" });`,
+			`return await tools.pi__sessions__session__configure({ name: "${name}", opensWith: "${view}" });`,
 		)) as { name: string; opensWith: string };
 		assert.deepEqual([edited.name, edited.opensWith], [name, view], "the edit answers what it wrote");
 		const info = await infoOnServer((now) => now.name === name);
-		const read = (await script("return await tools.pi__sessions__session__read({});")) as Record<string, unknown>;
+		const read = (await script("return await tools.pi__sessions__session__config({});")) as Record<string, unknown>;
 		// Private once the make case gave its agents a role outside it (a session's agents with a role outside make it so).
 		assert.deepEqual(
 			[read.name, read.opensWith, read.shared],
@@ -186,7 +186,7 @@ describe("reading and editing the session", () => {
 	});
 
 	it("sets a thinking level alone on the running model, for the session and the conversation", async () => {
-		const edited = (await script(`return await tools.pi__sessions__session__edit({ thinking: "high" });`)) as {
+		const edited = (await script(`return await tools.pi__sessions__session__configure({ thinking: "high" });`)) as {
 			model: { model: string; thinking: string };
 		};
 		assert.deepEqual([edited.model.model, edited.model.thinking], ["faux-1", "high"], "the running model kept");
@@ -201,8 +201,8 @@ describe("reading and editing the session", () => {
 	it("sets a model by the ids a model mention carries, with a level", async () => {
 		const edited = (await script(`
 			// The provider the conversation runs on: the faux one's thing, as its choice names it.
-			const { model: { provider } } = await tools.pi__sessions__session__edit({ thinking: "off" });
-			return await tools.pi__sessions__session__edit({ model: { provider, model: "faux-thinking", thinking: "low" } });
+			const { model: { provider } } = await tools.pi__sessions__session__configure({ thinking: "off" });
+			return await tools.pi__sessions__session__configure({ model: { provider, model: "faux-thinking", thinking: "low" } });
 		`)) as { model: { model: string } };
 		assert.equal(edited.model.model, "faux-thinking");
 		assert.deepEqual((await modelsOnServer("low")).main, edited.model);
@@ -210,15 +210,15 @@ describe("reading and editing the session", () => {
 
 	it("refuses a call naming nothing, and a model the session's providers don't offer", async () => {
 		assert.deepEqual(
-			await script("return await tools.pi__sessions__session__edit({});"),
+			await script("return await tools.pi__sessions__session__configure({});"),
 			{
-				error: "Error: sessions: edit takes at least one of name, model, thinking, location, shared, opensWith",
+				error: "Error: sessions: configure takes at least one of name, model, thinking, location, shared, opensWith",
 			},
 			"a call naming nothing is refused",
 		);
 		const refused = (await script(`
-			const { model: { provider } } = await tools.pi__sessions__session__edit({ thinking: "off" });
-			return await tools.pi__sessions__session__edit({ model: { provider, model: "faux-missing", thinking: "off" } });
+			const { model: { provider } } = await tools.pi__sessions__session__configure({ thinking: "off" });
+			return await tools.pi__sessions__session__configure({ model: { provider, model: "faux-missing", thinking: "off" } });
 		`)) as { error: string };
 		assert.match(refused.error, /is not offered to session/);
 	});
@@ -226,7 +226,7 @@ describe("reading and editing the session", () => {
 	it("refuses a field whose tick the agents lack before writing any: Share, and Configure taken away", async () => {
 		const name = `Untouched ${Date.now()}`;
 		assert.deepEqual(
-			await script(`return await tools.pi__sessions__session__edit({ name: "${name}", shared: false });`),
+			await script(`return await tools.pi__sessions__session__configure({ name: "${name}", shared: false });`),
 			{ error: "Error: sessions: you may not make this session shared or Private (ask a person for Share (Admin))" },
 			"refused without Share",
 		);
@@ -240,14 +240,16 @@ describe("reading and editing the session", () => {
 		try {
 			await until(agent.state, () => !agent.granted.has("configure"), within("Configure gone", context));
 			assert.deepEqual(
-				await script(`return await tools.pi__sessions__session__edit({ name: "${name}", thinking: "low" });`),
+				await script(`return await tools.pi__sessions__session__configure({ name: "${name}", thinking: "low" });`),
 				{
 					error: "Error: sessions: you may not choose this session's model or location (ask a person for Configure)",
 				},
 				"refused while Configure is gone",
 			);
 			// A rename needs Rename on the session, which the agents keep.
-			const renamed = (await script(`return await tools.pi__sessions__session__edit({ name: "${name}" });`)) as {
+			const renamed = (await script(
+				`return await tools.pi__sessions__session__configure({ name: "${name}" });`,
+			)) as {
 				name: string;
 			};
 			assert.equal(renamed.name, name);
@@ -277,7 +279,7 @@ describe("moving the session with edit", () => {
 		// As an agent may type it: the server places it (`.` and the trailing separator gone, the machine's spelling).
 		const typed = JSON.stringify(`${join(t.home, "srv")}/./moved/`);
 		const moved = (await script(
-			`return await tools.pi__sessions__session__edit({ location: { folder: ${typed} } });`,
+			`return await tools.pi__sessions__session__configure({ location: { folder: ${typed} } });`,
 		)) as { location: unknown; note: string };
 		assert.equal(
 			moved.note,
@@ -297,13 +299,15 @@ describe("moving the session with edit", () => {
 		const folder = join(t.home, "srv", "named");
 		await mkdir(folder, { recursive: true });
 		const named = (await script(
-			`return await tools.pi__sessions__session__edit({ location: { folder: ${JSON.stringify(folder)}, machine: "This device" } });`,
+			`return await tools.pi__sessions__session__configure({ location: { folder: ${JSON.stringify(folder)}, machine: "This device" } });`,
 		)) as { location: { folder: string } };
 		assert.equal(named.location.folder, folder);
 		const missing = JSON.stringify(join(t.home, "srv", "missing"));
 		assert.match(
 			(
-				(await script(`return await tools.pi__sessions__session__edit({ location: { folder: ${missing} } });`)) as {
+				(await script(
+					`return await tools.pi__sessions__session__configure({ location: { folder: ${missing} } });`,
+				)) as {
 					error: string;
 				}
 			).error,
@@ -312,7 +316,7 @@ describe("moving the session with edit", () => {
 		);
 		assert.deepEqual(
 			await script(
-				`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/x", machine: "nowhere" } });`,
+				`return await tools.pi__sessions__session__configure({ location: { folder: "/srv/x", machine: "nowhere" } });`,
 			),
 			{ error: `Error: sessions: no machine here is named or has the id "nowhere"` },
 			"an unknown machine refused",
@@ -354,7 +358,7 @@ describe("editing another session with edit", () => {
 		await mkdir(folder, { recursive: true });
 		const model = { provider, model: "faux-thinking", thinking: "low" };
 		const edited = (await script(
-			`return await tools.pi__sessions__session__edit({
+			`return await tools.pi__sessions__session__configure({
 				session: "${session}",
 				model: ${JSON.stringify(model)},
 				location: { folder: ${JSON.stringify(folder)}, machine: "This device" },
@@ -372,18 +376,18 @@ describe("editing another session with edit", () => {
 			"its default and its main conversation's own",
 		);
 		const level = (await script(
-			`return await tools.pi__sessions__session__edit({ session: "${session}", thinking: "high" });`,
+			`return await tools.pi__sessions__session__configure({ session: "${session}", thinking: "high" });`,
 		)) as { model: unknown };
 		assert.deepEqual(level.model, { ...model, thinking: "high" }, "a level alone keeps that session's model");
 		const renamed = (await script(
-			`return await tools.pi__sessions__session__edit({ session: "${session}", name: "Other, renamed" });`,
+			`return await tools.pi__sessions__session__configure({ session: "${session}", name: "Other, renamed" });`,
 		)) as { name: string };
 		assert.deepEqual(
 			[renamed.name, (await store.workspace(session, context))?.name],
 			["Other, renamed", "Other, renamed"],
 			"renamed through its Workspace's Rename",
 		);
-		const read = (await script(`return await tools.pi__sessions__session__read({ session: "${session}" });`)) as {
+		const read = (await script(`return await tools.pi__sessions__session__config({ session: "${session}" });`)) as {
 			name: string;
 			model: unknown;
 			location: { folder: string };
@@ -402,7 +406,7 @@ describe("editing another session with edit", () => {
 		const before = await storedOf(viewed.session);
 		const why = (code: string) => script(code) as Promise<{ readonly error?: string }>;
 		const edit = (session: WorkspaceId, fields: string) =>
-			why(`return await tools.pi__sessions__session__edit({ session: "${session}", ${fields} });`);
+			why(`return await tools.pi__sessions__session__configure({ session: "${session}", ${fields} });`);
 		assert.deepEqual(
 			await edit(viewed.session, 'model: { provider: "p1", model: "m1", thinking: "high" }, name: "Renamed"'),
 			{
@@ -419,7 +423,7 @@ describe("editing another session with edit", () => {
 		);
 		assert.match(String((await edit(team, 'name: "x"')).error), new RegExp(`sessions: ${team} is no session`));
 		const read = (session: WorkspaceId) =>
-			why(`return await tools.pi__sessions__session__read({ session: "${session}" });`);
+			why(`return await tools.pi__sessions__session__config({ session: "${session}" });`);
 		assert.deepEqual(
 			[((await read(viewed.session)) as { name?: string }).name, (await read(away.session)).error],
 			[
@@ -478,7 +482,7 @@ function stubbedEdit(
 	const settings = { value: { known: true, main }, ...standing({ known: true, main }) } as never;
 	const tool = sessionToolsOf(settings)
 		.tools(objects)
-		.find(({ name }) => name === "edit")!;
+		.find(({ name }) => name === "configure")!;
 	const record_ = { id: conversationId, ...(owned ? { owner: { taskId: 1, conversationId: 1 } } : {}) };
 	const api = {
 		conversationId,

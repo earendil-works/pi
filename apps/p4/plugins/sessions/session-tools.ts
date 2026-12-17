@@ -1,9 +1,9 @@
-// The session's own tools for its agents (`pi__sessions__session`, target §6, §9, §20): make, read and edit a session,
+// The session's own tools for its agents (`pi__sessions__session`, target §6, §9, §20): make, config and configure a session,
 // and archive their own (`archive-own.ts`).
-// A made session's agents wait for a person's message: Send is a people's tick. `edit` writes each field through the
+// A made session's agents wait for a person's message: Send is a people's tick. `configure` writes each field through the
 // method that owns it, as the agents. The main agent changes the session (its defaults and the main conversation's
 // own); a subagent changes only its own model and location. Both apply from the conversation's next request or tool
-// call, also in the run that made the edit (the harness reads the location at each call). With `session`, `read`
+// call, also in the run that made the edit (the harness reads the location at each call). With `session`, `config`
 // answers another session's settings (its main conversation's model and location, else its default), and the main
 // agent edits another session the same way, through that session's `Workspace` and agent thing held for the call: its
 // model and location are its main conversation's and its default (Configure on its agent thing, Editor; a location
@@ -67,11 +67,11 @@ import { PlaceInput, placeOf } from "./place.ts";
 /** What the session's tools read of the worker's settings: the main conversation the agent thing names. */
 type Followed = RegistryValue<WorkerSettings | undefined | null>;
 
-/** The session kind's tools (`make`, `read`, `edit`), `settings` the worker's (the main conversation's). */
+/** The session kind's tools (`make`, `config`, `configure`), `settings` the worker's (the main conversation's). */
 export function sessionToolsOf(settings: Followed): KindToolsDeclaration {
 	return {
 		description:
-			"Sessions: places with an agent of their own; make one in a workspace, read and edit your own, archive it.",
+			"Sessions: places with an agent of their own; make one in a workspace, read and change your own settings (config, configure), archive it.",
 		tools: ({ here, agent }) => [
 			makeSession(here),
 			readSession(here, agent, settings),
@@ -127,24 +127,24 @@ const SETTINGS = {
 	opensWith: ViewOrNull,
 };
 
-/** A session's settings as `read` answers them (see `SETTINGS`). */
+/** A session's settings as `config` answers them (see `SETTINGS`). */
 const SessionSettings = obj(SETTINGS);
 
 /** A session's settings (see `SessionSettings`). */
 type SessionSettings = Static<typeof SessionSettings>;
 
-/** What `read` and `edit` say a session's `model` and `location` are, once for both. */
+/** What `config` and `configure` say a session's `model` and `location` are, once for both. */
 const MODEL_AND_LOCATION =
 	"`model` (provider, model, thinking) and `location` (machine, folder) are the calling conversation's own, else the " +
 	"session's";
 
-/** Where `read`'s and `edit`'s `session` comes from, as its description says it. */
+/** Where `config`'s and `configure`'s `session` comes from, as its description says it. */
 const SESSION_FROM = `a row of ${agentTool(Workspace.name, "workspaces")} of kind \`${agentKind(SessionWorkspace.name)}\``;
 
-/** `read`: the calling session's settings, or another session's (`session`). */
+/** `config`: the calling session's settings, or another session's (`session`). */
 function readSession(here: SessionObjects["here"], agent: SessionObjects["agent"], settings: Followed) {
 	return defineTool({
-		name: "read",
+		name: "config",
 		description:
 			"Reads your session's settings: `name`, `model`, `location`, `shared` (false: Private) and `opensWith` (the " +
 			`view it opens in, \`null\`: the place's), the fields Session defaults have; ${MODEL_AND_LOCATION}. ` +
@@ -191,18 +191,18 @@ async function settingsOf(
 	};
 }
 
-/** What `edit` answers: the settings as written, and when they apply. */
+/** What `configure` answers: the settings as written, and when they apply. */
 const Edited = obj({ ...SETTINGS, note: str() });
 
-/** What `edit` answers (see `Edited`). */
+/** What `configure` answers (see `Edited`). */
 type Edited = Static<typeof Edited>;
 
-/** `edit`: the calling session's settings, or another session's (`session`), those given changed, the others kept. */
+/** `configure`: the calling session's settings, or another session's (`session`), those given changed, the others kept. */
 function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"], settings: Followed) {
 	return defineTool({
-		name: "edit",
+		name: "configure",
 		description:
-			"Changes your session's settings: the fields you give change, the others stay (the fields of `read`, as " +
+			"Changes your session's settings: the fields you give change, the others stay (the fields of `config`, as " +
 			"Session defaults have them). As the main agent, `model` and `location` change the session (new " +
 			"conversations start with them) and your conversation; as a subagent, only your own, and the session's other " +
 			"settings are not yours to change. `location`: `folder`, a full path, and `machine`, a machine's id or a name " +
@@ -232,7 +232,7 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 			if ([name, model, location, shared, opensWith, thinking].every((field) => field === undefined))
 				throw invalid(
 					"args",
-					"sessions: edit takes at least one of name, model, thinking, location, shared, opensWith",
+					"sessions: configure takes at least one of name, model, thinking, location, shared, opensWith",
 				);
 			const other = session !== undefined && session !== here.info.value.workspace ? session : undefined;
 			// The session's own fields, and another session, are the top-level conversations' (the main one, a branch of
@@ -274,7 +274,7 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 type EditArgs = Edit & { readonly thinking?: ModelChoice["thinking"] | undefined };
 
 /**
- * Writes `edit` on session `session` (not the calling one) through its `Workspace` and agent thing held as the agents
+ * Writes `configure` on session `session` (not the calling one) through its `Workspace` and agent thing held as the agents
  * for this call: its main conversation's choices, which are its default too, and its own fields (see the file's head).
  * Refused alike where the agents have no role (`noPlace`), and where it is no session or they aren't let in on its agent
  * thing.
@@ -346,7 +346,7 @@ type Written = {
 };
 
 /**
- * Writes `edit` on session `here` and its agent thing `agent` for conversation `conversation` (the main one also writes
+ * Writes `configure` on session `here` and its agent thing `agent` for conversation `conversation` (the main one also writes
  * the session's model and location), each field through the method that owns it, once every tick it needs is granted
  * now (`which` names the session in a refusal); answers the settings as written and where it works when it moved.
  */
