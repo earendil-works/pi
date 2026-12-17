@@ -8,6 +8,8 @@ import {
 	int,
 	invalid,
 	KindName,
+	kindOfAgent,
+	map,
 	obj,
 	opt,
 	PersonId,
@@ -23,6 +25,7 @@ import {
 	SessionRequestWrites,
 	str,
 	union,
+	unknown,
 	Workspace,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -33,7 +36,14 @@ const Request = described(str<RequestId>(), "The request id returned by a reques
 
 /** Ask a person for a decision, then read or withdraw requests raised by this session. */
 export function requestTools(session: SessionId) {
-	return [askTool(), askRoleTool(), requestThingTool(), requestsTool(session), withdrawTool(session)];
+	return [
+		askTool(),
+		askRoleTool(),
+		requestThingTool(),
+		requestSchemaTool(session),
+		requestsTool(session),
+		withdrawTool(session),
+	];
 }
 
 function askTool() {
@@ -75,21 +85,50 @@ function askRoleTool() {
 	});
 }
 
+const RequestedKind = described(KindName, "The kind or interface name of the thing you need.");
+
+function requestSchemaTool(session: SessionId) {
+	return defineTool({
+		name: agentTool(Workspace.name, "request-schema"),
+		description:
+			"Returns the JSON Schema for `prefill` on a Make request. An interface accepts only a suggested name.",
+		parameters: obj({ kind: RequestedKind }),
+		structuredOutputSchema: map(unknown()),
+		replay: "safe",
+		execute: async ({ kind }, _api, context) =>
+			answered(
+				await chord(async (ctx) => {
+					const requests = await ctx.get(SessionRequests, { session });
+					return requests.requestSchema({ kind: kindOfAgent(kind) ?? kind }, ctx);
+				}, context),
+			),
+	});
+}
+
 function requestThingTool() {
 	return defineTool({
 		name: agentTool(Workspace.name, "request"),
 		description:
 			"Asks a person who can make a thing in a workspace to make one for you, for example when it needs their " +
-			"sign-in. Returns immediately. The person chooses the name and supplies the Make form; don't ask for " +
-			"credentials in the request. After approval, list things you can access with `things`.",
+			"sign-in. Call `request_schema` first and prefill the name and known public settings for the person to review. " +
+			"Never include credentials, sign-in handles or secrets. Returns immediately. After approval, check `things`.",
 		parameters: obj({
-			kind: described(KindName, "The kind or interface name of the thing you need."),
+			kind: RequestedKind,
+			prefill: opt(
+				described(ThingRequest.prefill, "Editable suggestions matching `request_schema`. Omit unknown fields."),
+			),
 			workspace: opt(described(WorkspaceId, "A `workspaces` row's `workspace`. Defaults to this session.")),
 			why: described(str({ max: 4000 }), "Why you need the thing."),
 		}),
 		structuredOutputSchema: SessionRequestReceipt,
-		execute: async ({ kind, workspace, why }, _api, context) =>
-			answered(await raiseAsAgents(ThingRequest, { workspace, input: { kind }, why }, context)),
+		execute: async ({ kind, workspace, why, ...suggestions }, _api, context) =>
+			answered(
+				await raiseAsAgents(
+					ThingRequest,
+					{ workspace, input: { kind: kindOfAgent(kind) ?? kind, ...suggestions }, why },
+					context,
+				),
+			),
 	});
 }
 

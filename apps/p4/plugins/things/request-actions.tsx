@@ -210,7 +210,7 @@ function MakeFields({ form, offer }: { form: MakeProps; offer: MakeOffer }) {
 	const { t } = useMessages(page);
 	const [state, setState] = useState<MakeState<unknown>>({ kind: "waiting" });
 	const [edited, edit] = useState<string>();
-	const name = edited ?? (state.name || offer.title);
+	const name = edited ?? form.input.prefill?.name ?? (state.name || offer.title);
 	const trimmed = name.trim();
 	const nameError =
 		trimmed === "" ? t("nameMissing") : trimmed.length > NAME_MAX ? t("nameTooLong", NAME_MAX) : undefined;
@@ -233,6 +233,7 @@ function MakeFields({ form, offer }: { form: MakeProps; offer: MakeOffer }) {
 						kind={offer.kind}
 						onState={setState}
 						overrides={offer.overrides}
+						prefill={form.input.prefill?.input}
 						workspace={form.workspace}
 					/>
 				</SignInResume>

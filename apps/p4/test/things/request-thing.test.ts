@@ -30,6 +30,8 @@ import {
 import { type ServerHooks, Things, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
 import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
 import { ThingRequest } from "@earendil-works/p4/v1/worker";
+import { ThingRequestForm } from "../../src/things/request-builtins.ts";
+import { SessionRequestsV1 } from "../../src/things/request-contract.ts";
 import { RequestStore } from "../../src/things/request-store.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
 import { eventually } from "../until.ts";
@@ -116,14 +118,17 @@ async function setup(t: TestContext) {
 	const as = <R>(principal: P4Principal, act: (ctx: Ctx<P4Principal>) => Promise<R>) =>
 		w.host.root(act, context, { principal });
 	let attempts = 0;
-	const raise = (kind: KindName, invocation = String(++attempts)) =>
+	const raise = (
+		kind: KindName,
+		{ invocation = String(++attempts), prefill }: { invocation?: string; prefill?: JsonValue } = {},
+	) =>
 		as(worker, async (ctx) => {
 			const writes = await ctx.get(SessionRequestWrites, { session });
 			return writes.raise(
 				{
 					type: ThingRequest.name,
 					workspace,
-					input: { kind },
+					input: { kind, ...(prefill === undefined ? {} : { prefill }) },
 					why: "Set up the lab",
 					origin: { conversation: "2", toolCall: "call_make" },
 					invocation,
@@ -197,6 +202,25 @@ function thingFrom(outcome: RequestOutcome | null): ThingId {
 }
 
 describe("a worker's Make request", () => {
+	it("checks suggestions before storing them and accepts only a name for an interface", async (t) => {
+		const { w, person, raise, read } = await setup(t);
+		const ada = await person("Ada");
+		await assert.rejects(raise(Basic.name, { prefill: { input: { unknown: true } } }), /Invalid prefill/);
+		await assert.rejects(raise(Basic.name, { prefill: { input: { secret: 5 } } }), /Invalid prefill/);
+		await assert.rejects(raise(Resource.name, { prefill: { input: {} } }), /Invalid prefill/);
+		assert.deepEqual(w.rows("requests"), []);
+		const prefill = { name: "Lab" };
+		const { request } = await raise(Resource.name, { prefill });
+		assert.deepEqual((await read(ada, request)).input, { kind: Resource.name, category: "interface", prefill });
+	});
+
+	it("reads the original version's Make targets and choices unchanged", () => {
+		const target = { kind: Basic.name, category: "kind" };
+		const choice = { kind: Basic.name, name: "Lab" };
+		assert.deepEqual(ThingRequestForm.inputAt(target, 1), target);
+		assert.deepEqual(ThingRequestForm.answerAt(choice, 1), choice);
+	});
+
 	it("is not available through the public generic raise", async (t) => {
 		const { w, workspace, person, as } = await setup(t);
 		const things = await w.host.get(Things, {}, context);
@@ -506,17 +530,25 @@ describe("a worker's Make request", () => {
 		const { w, person, raise, answer, read, as, session, worker, workspace } = await setup(t);
 		const ada = await person("Ada");
 		const invocation = "101";
-		const raised = await raise(Basic.name, invocation);
+		const raised = await raise(Basic.name, { invocation, prefill: { name: "Proposal" } });
 		const { request } = raised;
 		assert.deepEqual(raised, { request, status: "open" });
-		assert.deepEqual(await raise(Basic.name, invocation), raised);
+		assert.deepEqual(await raise(Basic.name, { invocation }), raised);
+		assert.deepEqual((await read(ada, request)).input, {
+			kind: Basic.name,
+			category: "kind",
+			prefill: { name: "Proposal" },
+		});
 		assert.ok(thingFrom(await answer(ada, request, Basic.name)));
-		assert.deepEqual(await raise(Basic.name, invocation), { request, status: "resolved" });
+		assert.deepEqual(await raise(Basic.name, { invocation }), { request, status: "resolved" });
 		const { raisedAt, expiresAt, outcome } = await read(ada, request);
 		await as(worker, async (ctx) => {
 			await refused(ctx.get(Request, { request }), "forbidden");
 			const ref = await ctx.get(SessionRequests, { session });
-			assert.deepEqual(await ref.read({ request }, ctx), {
+			const legacy = await ctx.get(SessionRequestsV1, { session });
+			const row = await ref.read({ request }, ctx);
+			assert.deepEqual(await legacy.read({ request }, ctx), row);
+			assert.deepEqual(row, {
 				request,
 				type: ThingRequest.name,
 				status: "resolved",

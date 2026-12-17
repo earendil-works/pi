@@ -953,7 +953,8 @@ it("discards a broader grant when the Role sheet is dismissed", async (test) => 
 });
 
 it("uses the chosen kind's real Make form and submits through Request.answer only once ready", async (test) => {
-	const input = { kind: WidgetKind.name, category: "kind" } as const;
+	const prefill = { name: "Suggestion", input: { html: "<p>Draft</p>" } };
+	const input = { kind: WidgetKind.name, category: "kind", prefill } as const;
 	const { shown, card, world, ready } = await openInline(
 		test,
 		{ type: ThingRequestForm.name, input, description: ThingRequestForm.describeInput(input) },
@@ -961,12 +962,16 @@ it("uses the chosen kind's real Make form and submits through Request.answer onl
 	);
 	await card.findByRole("heading", { name: "Make Widget" });
 	await shown.user.click(await card.findByRole("button", { name: "Make…" }));
-	const field = await shown.screen.findByRole("textbox", { name: "HTML" });
+	const field = await shown.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "HTML" });
+	const name = shown.screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+	assert.equal(name.value, prefill.name);
+	assert.equal(field.value, prefill.input.html);
 	assert.ok(within(await present("[data-sheet-frame]")).getByRole("heading", { name: "Make Widget" }));
 	const make = shown.screen.getByRole<HTMLButtonElement>("button", { name: "Make" });
+	assert.ok(!make.disabled);
+	await shown.user.clear(field);
 	assert.ok(make.disabled);
 	await shown.user.type(field, "<p>Hi</p>");
-	const name = shown.screen.getByRole("textbox", { name: "Name" });
 	fireEvent.change(name, { target: { value: "x".repeat(NAME_MAX + 1) } });
 	assert.ok(make.disabled);
 	await shown.screen.findByText(/at most 200 characters/);

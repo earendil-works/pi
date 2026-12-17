@@ -8,13 +8,14 @@ import {
 	type FacetHost,
 	forbidden,
 	isChordError,
+	type JsonValue,
 	type P4Principal,
 	type SessionId,
 	type Static,
 	type TickName,
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
-import { AccessHandles, ThingsStore } from "./contract.server.ts";
+import { AccessHandles, ThingInterfaces, ThingKinds, ThingsStore } from "./contract.server.ts";
 import { NO_WORKSPACE, sourceKey } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
@@ -27,6 +28,7 @@ import {
 	type StoredRequestView,
 } from "./request-contract.ts";
 import { Question } from "./request-question.ts";
+import { thingRequestKinds } from "./request-thing.ts";
 
 const NOT_GIVEN = messages.message("notGiven");
 const DENIED = deny("things: the request is not given to this caller", NOT_GIVEN);
@@ -104,12 +106,20 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 		SessionRequests,
 		({ session }, _principal, _admitted, self) => {
 			const store = self.get(ThingsStore, {});
+			const kinds = self.registry(ThingKinds);
+			const interfaces = self.registry(ThingInterfaces);
+			const targets = thingRequestKinds(
+				() => kinds.value,
+				() => interfaces.value,
+			);
 			return {
 				page: (page, ctx) => store.sessionRequestPage({ session, page }, ctx),
 				read: ({ request }, ctx) => store.readSessionRequest({ session, request }, ctx),
+				// Chord schemas are JSON Schema objects.
+				requestSchema: async ({ kind }) => targets.target(kind).schema as Record<string, JsonValue>,
 			};
 		},
-		{ admit: admitSessionWorker },
+		{ accepts: { 1: {} }, admit: admitSessionWorker },
 	);
 	host.serve(
 		SessionRequestWrites,

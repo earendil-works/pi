@@ -323,13 +323,15 @@ export class RequestStore {
 	}
 
 	/** Resolves a worker's Make target using the server's registry, never a caller-supplied category. */
-	#makeTarget(input: RaiseArgs["input"]): ThingRequestTarget {
-		if (checkValue(ThingRequest.input, input) !== undefined)
-			throw invalid("args", "A Make request must name a thing kind or interface.");
-		const { kind } = input as Static<typeof ThingRequest.input>;
-		const target = this.#thingKinds.target(kind);
-		if (target === undefined) throw invalid("args", `things: no thing kind or interface ${kind}`);
-		return target;
+	#makeTarget(input: RaiseArgs["input"]): Static<typeof ThingRequestForm.input> {
+		const error = checkValue(ThingRequest.input, input);
+		if (error !== undefined) throw invalid("args", `Invalid Make request at ${error}`);
+		const { kind, prefill } = input as Static<typeof ThingRequest.input>;
+		const { category, schema } = this.#thingKinds.target(kind);
+		if (prefill === undefined) return { kind, category };
+		const problem = checkValue(schema, prefill);
+		if (problem !== undefined) throw invalid("args", `Invalid prefill for ${kind} at ${problem}`);
+		return { kind, category, prefill };
 	}
 
 	/** The indexed keys a Request admission follows, and the newest change to a person's Inbox. */
@@ -1221,7 +1223,8 @@ function requestHeadOf(
 
 function thingTargetOf(row: Pick<RequestRow, "input" | "version">): ThingRequestTarget {
 	// The built-in schema checks the stored request at its version.
-	return ThingRequestForm.inputAt(row.input, row.version) as ThingRequestTarget;
+	const { kind, category } = ThingRequestForm.inputAt(row.input, row.version) as ThingRequestTarget;
+	return { kind, category };
 }
 
 function requestNotGiven() {

@@ -8521,6 +8521,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a request past due at commit cannot make a thing",
 	},
 	{
+		rule: "Make suggestions must match the requested kind before storage",
+		file: "src/things/request-store.ts",
+		find: "const problem = checkValue(schema, prefill);",
+		replace: "const problem = undefined;",
+		tests: ["test/things/request-thing.test.ts"],
+		fails: "Missing expected rejection",
+	},
+	{
 		rule: "Make requests keep the original target category after a reload",
 		file: "src/things/request-thing.ts",
 		find: 'if (target.category === "kind") {',

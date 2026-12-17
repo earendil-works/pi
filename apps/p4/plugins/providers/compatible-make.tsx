@@ -21,10 +21,10 @@ import { messages } from "./messages.ts";
 
 /** The compatible kind's make form, signing in through `flow` (see the file's head). */
 export function compatibleMake(flow: FlowName): ComponentType<MakeProps<InputOf<typeof CompatibleKind>>> {
-	return function CompatibleMake({ onState, blocked }) {
+	return function CompatibleMake({ onState, blocked, prefill }) {
 		const { t } = useMessages(messages);
-		const [address, setAddress] = useState("");
-		const [api, setApi] = useState<CompatibleApi>(COMPATIBLE_APIS[0]);
+		const [address, setAddress] = useState(prefill?.connection?.baseUrl ?? "");
+		const [api, setApi] = useState<CompatibleApi>(prefill?.connection?.api ?? COMPATIBLE_APIS[0]);
 		const [done, setDone] = useState<AttemptId | undefined>(undefined);
 		const host = hostOf(address.trim());
 		useMakeState(onState, () => {

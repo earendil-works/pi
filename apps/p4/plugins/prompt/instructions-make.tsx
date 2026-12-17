@@ -30,9 +30,9 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 const TEXT = ["text"] as const;
 
 /** The make form over the text `start`: one text area, each change telling the frame. */
-function MakeForm({ onState, start, blocked }: Props & { readonly start: string }) {
+function MakeForm({ onState, start, blocked, prefill }: Props & { readonly start: string }) {
 	const { t } = useMessages(messages);
-	const [text, setText] = useState(start);
+	const [text, setText] = useState(prefill?.text ?? start);
 	useMakeState(onState, () => ({ kind: "ready", input: { text } }), [text]);
 	return (
 		<Field.Root className={styles.field}>

@@ -56,10 +56,11 @@ const ENABLED = ["enabled"] as const;
  */
 function MakeForm({
 	onState,
+	prefill,
 	start,
 	source,
 }: Props & { readonly start: boolean; readonly source?: OverriddenStart<unknown>["source"] }) {
-	const [enabled, setEnabled] = useState(start);
+	const [enabled, setEnabled] = useState(prefill?.enabled ?? start);
 	useMakeState(onState, () => ({ kind: "ready", input: { enabled } }), [enabled]);
 	return (
 		<div data-subagents-override-source={source}>

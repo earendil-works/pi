@@ -8,9 +8,9 @@ import { messages } from "./messages.ts";
 import styles from "./widgets.module.css";
 
 /** The make form (see the file's head). */
-export function WidgetMake({ onState }: MakeProps<{ html: string }>) {
+export function WidgetMake({ onState, prefill }: MakeProps<{ html: string }>) {
 	const { t } = useMessages(messages);
-	const [html, setHtml] = useState("");
+	const [html, setHtml] = useState(prefill?.html ?? "");
 	useMakeState(
 		onState,
 		() => (html.trim() === "" ? { kind: "missing", line: t("makeMissing") } : { kind: "ready", input: { html } }),

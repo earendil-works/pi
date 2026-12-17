@@ -3,7 +3,14 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, Question, Request, type RequestId, withTicks } from "@earendil-works/p4/v1";
+import {
+	checkValue,
+	BACKGROUND_CONTEXT as context,
+	Question,
+	Request,
+	type RequestId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { raiseAsServer, Things } from "@earendil-works/p4/v1/server";
 import {
@@ -216,6 +223,27 @@ it("raises a Make request with only a kind from an independently bundled tool", 
 		},
 		context,
 		{ principal: maker },
+	);
+});
+
+it("discovers the registered Make schema and suggests a name and a nested transport through code mode", async () => {
+	const kind = "pi__mcp__server";
+	const schema = parsed(await script(`return await tools.pi__things__workspace__request_schema({kind: "${kind}"});`));
+	const prefill = { name: "Example", input: { transport: { kind: "http", url: "https://example.org/mcp" } } };
+	assert.equal(checkValue(schema, prefill), undefined);
+	assert.equal(checkValue(schema, { input: {} }), undefined);
+	assert.ok(checkValue(schema, { input: { transport: { kind: "http" } } }));
+	const args = JSON.stringify({ kind, prefill, why: "Connect this server." });
+	const receipt = parsed(await script(`return await tools.pi__things__workspace__request(${args});`));
+	assert.deepEqual(receipt, { request: receipt.request, status: "open" });
+	await server.host.root(
+		async (ctx) => {
+			const held = withTicks(await ctx.get(Request, { request: receipt.request }), "view");
+			assert.ok(held);
+			assert.deepEqual((await held.read({}, ctx)).input, { kind: "pi.mcp.server", category: "kind", prefill });
+		},
+		context,
+		{ principal: await owner(server, context) },
 	);
 });
 

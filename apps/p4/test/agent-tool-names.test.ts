@@ -148,6 +148,7 @@ const INVENTORY = [
 	"pi__things__workspace__remove",
 	"pi__things__workspace__rename",
 	"pi__things__workspace__request",
+	"pi__things__workspace__request_schema",
 	"pi__things__workspace__requests",
 	"pi__things__workspace__restore",
 	"pi__things__workspace__things",

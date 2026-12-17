@@ -4,13 +4,14 @@
 // piece in the part's own state, not the address (its navigation is no Back step). The part is keyed by the thing:
 // another thing is another mount, its piece starting anew. Base bundle: no JSX here.
 
-import type { KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { checkValue, type KindName, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";
-import { createElement, type ReactNode, useState } from "react";
+import { createElement, type ReactNode, useMemo, useState } from "react";
 import type { MakeProps } from "./hooks.ts";
 import { useHostedRoute } from "./hosted-route.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
+import { partialMakeInput } from "./request-thing-input.ts";
 import { targetKey } from "./target-key.ts";
 import { type HostedThingProps, ThingPages, WorkspacePages } from "./thing-page.ts";
 import type { HostedEntry } from "./views.ts";
@@ -81,9 +82,15 @@ function EmbeddedView({
 export type KindMakeProps = MakeProps<unknown> & { readonly kind: KindName };
 
 /** The make form of `kind` as its plugin registered it; nothing for a kind without one (it asks only a name). */
-export function KindMake({ kind, ...props }: KindMakeProps): ReactNode {
+export function KindMake({ kind, prefill, ...props }: KindMakeProps): ReactNode {
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
-	const Make = things?.get(kind)?.value.make ?? workspaces?.get(kind)?.value.make;
-	return Make === undefined ? null : createElement(Make, props);
+	const thing = things?.get(kind)?.value;
+	const Make = thing?.make ?? workspaces?.get(kind)?.value.make;
+	// A stored suggestion can outlive the version of the plugin that accepted it.
+	const initial = useMemo(() => {
+		if (prefill === undefined || thing === undefined) return undefined;
+		return checkValue(partialMakeInput(thing.info.input), prefill) === undefined ? prefill : undefined;
+	}, [thing, prefill]);
+	return Make === undefined ? null : createElement(Make, { ...props, prefill: initial });
 }

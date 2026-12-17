@@ -340,8 +340,11 @@ await host.root(async (root) =>
   session's worker and releases what it took when it settles.
 - **Requests for people.** `pi__things__workspace__ask({ question, choices?, why?, to? })` asks eligible people in
   this session. `__ask_role({ workspace, role, why })` asks for a role at a strict ancestor; an approved grant makes
-  the session Private. `__request({ kind, workspace?, why })` asks someone to make a thing, optionally by interface.
-  The responder supplies the Make inputs. Each tool returns `{ request, status }` immediately. A Question's checked
+  the session Private. `__request({ kind, workspace?, why, prefill? })` asks someone to make a thing, optionally by
+  interface. Call `__request_schema({ kind })` to discover the JSON Schema for `prefill`. Suggest a `name` and,
+  for a concrete kind, any known public Make fields in `input`. Each supplied field must match its full schema.
+  The request stores suggestions, so keep credentials and sign-in handles out. The person reviews and edits the
+  form before submitting. Each ask returns `{ request, status }` immediately. A Question's checked
   answer goes to the asking conversation and is visible to anyone with transcript Read. Role and Make send only a
   status update; the agent checks its current roles or reachable things through the ordinary lists. Settlement can
   reach an active run as steering. `__requests({ closed?, after?, limit? })` lists session requests, and

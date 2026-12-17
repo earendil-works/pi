@@ -60,9 +60,9 @@ function FromThing({ thing, ...props }: MakeFormProps & { readonly thing: ThingI
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
-function MakeForm({ onState, start, look }: MakeFormProps & { readonly start: Switches }) {
+function MakeForm({ onState, start, look, prefill }: MakeFormProps & { readonly start: Switches }) {
 	const { t } = useMessages(messages);
-	const [shown, setShown] = useState(start);
+	const [shown, setShown] = useState(() => ({ ...start, ...prefill }));
 	useMakeState(onState, () => ({ kind: "ready", input: shown }), [shown]);
 	return (
 		<div {...{ [`data-${look.prefix}-make`]: "" }}>

@@ -301,6 +301,8 @@ export type MakeProps<Input> = {
 	readonly workspace: WorkspaceId;
 	/** Override here: the thing from above this one overrides; the form starts from its values. */
 	readonly overrides?: ThingId;
+	/** Editable suggestions from a Make request. Initialize visible fields only. The form supplies the final input. */
+	readonly prefill?: Partial<Input>;
 	readonly blocked: boolean;
 	readonly onState: (state: MakeState<Input>) => void;
 };

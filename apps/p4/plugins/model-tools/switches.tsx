@@ -68,11 +68,12 @@ const OFF = ["disabled"] as const;
  */
 function MakeForm({
 	onState,
+	prefill,
 	start,
 	source,
 }: Props & { readonly start: readonly ModelTool[]; readonly source?: OverriddenStart<unknown>["source"] }) {
 	const { t } = useMessages(messages);
-	const [off, setOff] = useState(start);
+	const [off, setOff] = useState(prefill?.disabled ?? start);
 	useMakeState(onState, () => ({ kind: "ready", input: { disabled: [...off] } }), [off]);
 	return (
 		<div data-model-tools-override-source={source}>

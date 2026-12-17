@@ -38,7 +38,7 @@ import {
 	ShareRowOrder,
 	ThingRowOrder,
 } from "../../src/things/lists.ts";
-import { RequestInboxV1, RequestV1 } from "../../src/things/request-contract.ts";
+import { RequestInboxV1, RequestV1, SessionRequestsV1 } from "../../src/things/request-contract.ts";
 import { serveWorkspace } from "../../src/things/workspace-object.ts";
 import { TestArea } from "./kinds.ts";
 
@@ -213,7 +213,7 @@ describe("the rows", () => {
 // adds `raiseThingRequest` and the Make target in `requestHeads`, read from the existing request input. Store
 // version 30 adds the push step and lock members. Store version 31 and SessionRequestWrites version 2 share one
 // typed worker raise without changing a stored definition. `Request` 2 and the store's 33 can read at an exact
-// committed conversation entry; `Request` 1 keeps the original read.
+// committed conversation entry; `Request` 1 keeps the original read. SessionRequests 2 adds Make schema discovery.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [
@@ -228,6 +228,7 @@ describe("the lists' contracts", () => {
 			Request,
 			RequestInboxV1,
 			RequestInbox,
+			SessionRequestsV1,
 			SessionRequests,
 			SessionRequestWrites,
 			ArchivedList,
@@ -247,6 +248,7 @@ describe("the lists' contracts", () => {
 			["pi.things.request-inbox", 1, "ed7deabb9ad9f234"],
 			["pi.things.request-inbox", 2, "ec017cdc9bfeffa5"],
 			["pi.things.session-requests", 1, "6b6d3dcc74f4ab49"],
+			["pi.things.session-requests", 2, "02d47fc312e49534"],
 			["pi.things.session-request-writes", 2, "7238513afb0fa3a9"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 			["pi.things.picker-list", 4, "66f1f23e33d2bdeb"],

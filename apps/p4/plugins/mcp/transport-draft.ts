@@ -16,7 +16,7 @@ export type TransportDraft = {
 export const NO_DRAFT: TransportDraft = { kind: "http", url: "", command: "", folder: "" };
 
 /** `transport` as the fields show it. */
-export function draftOf(transport: McpTransport): TransportDraft {
+export function draftOf(transport: McpTransportInput): TransportDraft {
 	switch (transport.kind) {
 		case "http":
 			return { ...NO_DRAFT, url: transport.url };

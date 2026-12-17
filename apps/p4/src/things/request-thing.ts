@@ -1,11 +1,22 @@
 // The internal request to make a thing, including its compatible choices and the Make commit handoff.
 
-import type { Ctx, KindName, P4Principal, PersonId, TableItem, ThingId, Tx, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	invalid,
+	type KindName,
+	type P4Principal,
+	type PersonId,
+	type TableItem,
+	type ThingId,
+	type Tx,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { InterfaceEntry, RegisteredKind } from "./contract.server.ts";
 import { implementedName } from "./interface.ts";
 import { type MakeStore, make, treeMakeWrite } from "./make.ts";
 import type { ThingRequestAnswer } from "./request-builtins.ts";
 import type { RequestOutcome, ThingRequestTarget } from "./request-contract.ts";
+import { makePrefillSchema } from "./request-thing-input.ts";
 
 export { ThingRequestAnswer, ThingRequestForm } from "./request-builtins.ts";
 
@@ -15,10 +26,14 @@ export function thingRequestKinds(
 	interfaces: () => ReadonlyMap<KindName, TableItem<InterfaceEntry>>,
 ) {
 	return {
-		target(kind: KindName): ThingRequestTarget | undefined {
-			if (kinds().has(kind)) return { kind, category: "kind" };
-			if (interfaces().has(kind)) return { kind, category: "interface" };
-			return undefined;
+		target(kind: KindName) {
+			const concrete = kinds().get(kind)?.value;
+			if (concrete === undefined && !interfaces().has(kind))
+				throw invalid("args", `things: no thing kind or interface ${kind}`);
+			return {
+				category: concrete === undefined ? "interface" : "kind",
+				schema: makePrefillSchema(concrete?.make === undefined ? undefined : concrete.input),
+			} as const;
 		},
 		choices(target: ThingRequestTarget): readonly RegisteredKind[] {
 			const registered = kinds();
