@@ -1,17 +1,16 @@
-// The owner's restore card (`restore-card.tsx`, `RestoreCard`) on page stand-ins: two backups found under one machine's
-// name are told apart by when each last backed up and its sessions, in the order `backupsIn` gives (newest first), no
-// device id shown; one of today or yesterday says so with the time of day; a backup the target kept no time for says
-// so; the backup thing's hold failing says why on the card instead of drawing nothing; a restore under way shows how far
-// it is, that changes made elsewhere are not kept, and Cancel, and a cancelled one says so above the steps; a stuck one
-// says the Pi stays held, with no steps; a folder picked while the last look is out looks too; the old Pi's recovery
-// key's field is hidden until Show, Restore sends the key when typed (trimmed) and none when the field is empty, and
-// leaving the step forgets it. The browser twin
-// (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
+// The owner's restore (`restore-card.tsx`, `RestoreCard`) on page stand-ins: two backups found under one machine's name
+// are told apart by when each last backed up and its sessions, in the order `backupsIn` gives (newest first, the newest
+// picked; more than five in a dropdown), no device id shown; one of today or yesterday says so with the time of day; a
+// backup the target kept no time for says so; the backup thing's hold failing says why instead of drawing nothing; a
+// restore under way shows how far it is, that changes made elsewhere are not kept, and Cancel, and a cancelled one says
+// so above the steps; a stuck one says the Pi stays held, with no steps; a folder picked while the last look is out
+// looks too; the old Pi's recovery key's field is hidden until Show, Restore sends the key when typed (trimmed) and
+// none when the field is empty, and choosing where again forgets it. The browser twin (`restore-card.test.ts`) shows it
+// in a fresh Pi's Home restore act, at both widths.
 
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
 import {
-	allow,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -20,10 +19,10 @@ import {
 	Translations,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { type MachineId, Machines } from "@earendil-works/p4/v1/environments";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { pageStandIns, type StandIn, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { componentOf } from "@earendil-works/p4/v1/web";
 import { LocationPicker, type LocationPickerProps } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
@@ -42,15 +41,6 @@ const OLDER = ids.epochMs(1_796_000_000_000 - 86_400_000);
 const TEXTS = defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 });
-
-/** The card lists machines beside its folder picker. None needed for these picks. */
-const NO_MACHINES: StandIn = {
-	serve: (host) => {
-		host.serve(Machines, () => ({ machines: constant({ rows: [], moreAfter: false }) }), {
-			admit: () => constant(allow({})),
-		});
-	},
-};
 
 /** A restore from Radius is offered only on a Pi signed in to Radius. */
 const RADIUS = {
@@ -92,13 +82,16 @@ const HOUR = 3_600_000;
 /** The time as the card shows it for a day before yesterday, in the test's language. */
 const shown = (at: number) => formatTime(at, { dateStyle: "medium", timeStyle: "short" });
 
-/** The card's backup buttons once the owner chose Radius, with `backups` there. */
+/** A backup's row as it reads: its name, then its line. */
+const rowText = (radio: HTMLElement) => radio.closest("label")?.textContent;
+
+/** The backups' radios once the owner chose Radius, with `backups` there. */
 async function choices(t: TestContext, backups: readonly PiBackup[]) {
 	return (await choicesOn(t, backups, [])).buttons;
 }
 
-/** The card's page and its backup buttons once the owner chose Radius, with `backups` there; each restore's arguments in `restores`. */
-async function choicesOn(t: TestContext, backups: readonly PiBackup[], restores: unknown[]) {
+/** The page once the owner chose Radius, with `backups` there; each restore's arguments in `restores`. */
+async function radiusChosen(t: TestContext, backups: readonly PiBackup[], restores: unknown[]) {
 	const page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
@@ -113,7 +106,6 @@ async function choicesOn(t: TestContext, backups: readonly PiBackup[], restores:
 			},
 			components: [componentOf(LocationPicker, () => null)],
 			serve: [
-				NO_MACHINES,
 				SIGNED_IN,
 				standIn(BackupKind, () => ({
 					enabled: () => constant(false),
@@ -137,7 +129,13 @@ async function choicesOn(t: TestContext, backups: readonly PiBackup[], restores:
 	);
 	t.after(() => page.close(context));
 	page.render(<RestoreCard />);
-	await page.user.click(await page.screen.findByRole("button", { name: "Your Radius account" }));
+	await page.user.click(await page.screen.findByRole("radio", { name: /Your Radius account/ }));
+	return page;
+}
+
+/** The page and the backups' radios once the owner chose Radius, with `backups` there; each restore's arguments in `restores`. */
+async function choicesOn(t: TestContext, backups: readonly PiBackup[], restores: unknown[]) {
+	const page = await radiusChosen(t, backups, restores);
 	const buttons = await waitFor(() => {
 		const found = [...document.querySelectorAll<HTMLElement>("[data-backup-restore-device]")];
 		assert.equal(found.length, backups.length);
@@ -155,10 +153,11 @@ it("tells two backups under one machine's name apart by when each last backed up
 		buttons.map((button) => button.getAttribute("data-backup-restore-device")),
 		[LATER, EARLIER],
 	);
-	assert.deepEqual(
-		buttons.map((button) => button.textContent),
-		[`laptop · last backed up ${shown(NEWER)} · 23 sessions`, `laptop · last backed up ${shown(OLDER)} · 1 session`],
-	);
+	assert.deepEqual(buttons.map(rowText), [
+		`laptoplast backed up ${shown(NEWER)} · 23 sessions`,
+		`laptoplast backed up ${shown(OLDER)} · 1 session`,
+	]);
+	assert.equal(buttons[0]?.getAttribute("aria-checked"), "true", "the newest picked");
 });
 
 it("says today or yesterday with the time of day for a backup of those days", async (t) => {
@@ -170,20 +169,17 @@ it("says today or yesterday with the time of day for a backup of those days", as
 		{ device: EARLIER, name: "laptop", backedUpAt: yesterday, sessions: 2 },
 	]);
 	const clock = (at: number) => formatTime(at, { timeStyle: "short" });
-	assert.deepEqual(
-		buttons.map((button) => button.textContent),
-		[
-			`laptop · last backed up today ${clock(today)} · 2 sessions`,
-			`laptop · last backed up yesterday ${clock(yesterday)} · 2 sessions`,
-		],
-	);
+	assert.deepEqual(buttons.map(rowText), [
+		`laptoplast backed up today ${clock(today)} · 2 sessions`,
+		`laptoplast backed up yesterday ${clock(yesterday)} · 2 sessions`,
+	]);
 });
 
 it("restores with the old Pi's recovery key when typed, and without one when the field is left empty", async (t) => {
 	const restores: unknown[] = [];
 	const backups = [{ device: LATER, name: "laptop", backedUpAt: NEWER, sessions: 1 }];
-	const { page, buttons } = await choicesOn(t, backups, restores);
-	const button = buttons[0]!;
+	const { page } = await choicesOn(t, backups, restores);
+	const button = document.querySelector<HTMLElement>("[data-backup-restore-go]")!;
 	const field = document.querySelector<HTMLInputElement>("[data-backup-restore-key]");
 	assert.ok(field !== null, "the recovery key's field shows before Restore");
 	assert.equal(field.type, "password", "hidden as a credential's field is");
@@ -198,8 +194,8 @@ it("restores with the old Pi's recovery key when typed, and without one when the
 	await waitFor(() => assert.equal(restores.length, 2));
 	assert.deepEqual(restores[1], { target: { type: "radius", settings: {} }, device: LATER }, "no key: none sent");
 	await page.user.type(field, "7K2M");
-	await page.user.click(page.screen.getByRole("button", { name: "Back" }));
-	await page.user.click(await page.screen.findByRole("button", { name: "Your Radius account" }));
+	await page.user.click(page.screen.getByRole("radio", { name: /A folder/ }));
+	await page.user.click(page.screen.getByRole("radio", { name: /Your Radius account/ }));
 	const again = await waitFor(() => {
 		const found = document.querySelector<HTMLInputElement>("[data-backup-restore-key]");
 		assert.ok(found !== null);
@@ -209,12 +205,35 @@ it("restores with the old Pi's recovery key when typed, and without one when the
 	assert.equal(again.type, "password", "and hides it again");
 });
 
+it("offers more than five backups in a dropdown, the newest picked, and restores the one picked there", async (t) => {
+	const restores: unknown[] = [];
+	const backups = [6, 5, 4, 3, 2, 1].map(
+		(n): PiBackup => ({ device: `device-${n}`, name: `pi-${n}`, backedUpAt: null, sessions: n }),
+	);
+	const page = await radiusChosen(t, backups, restores);
+	const trigger = await waitFor(() => {
+		const found = document.querySelector<HTMLElement>("[data-backup-restore-whose]");
+		assert.ok(found !== null);
+		return found;
+	});
+	assert.equal(document.querySelectorAll("[role=radio][data-backup-restore-device]").length, 0, "no radios");
+	assert.match(trigger.textContent ?? "", /^pi-6 · last backup not known · 6 sessions/, "the newest picked");
+	await page.user.click(trigger);
+	const item = await waitFor(() => {
+		const found = document.querySelector<HTMLElement>('[data-backup-restore-device="device-3"]');
+		assert.ok(found !== null);
+		return found;
+	});
+	assert.equal(document.querySelectorAll("[data-backup-restore-device]").length, 6, "every backup listed");
+	await page.user.click(item);
+	await page.user.click(document.querySelector<HTMLElement>("[data-backup-restore-go]")!);
+	await waitFor(() => assert.equal(restores.length, 1));
+	assert.deepEqual(restores[0], { target: { type: "radius", settings: {} }, device: "device-3" });
+});
+
 it("says a backup's last time is not known where the target kept none", async (t) => {
 	const buttons = await choices(t, [{ device: EARLIER, name: null, backedUpAt: null, sessions: 2 }]);
-	assert.deepEqual(
-		buttons.map((button) => button.textContent),
-		["A Pi · last backup not known · 2 sessions"],
-	);
+	assert.deepEqual(buttons.map(rowText), ["A Pilast backup not known · 2 sessions"]);
 });
 
 it("says why when the backup thing's hold fails, instead of drawing no card", async (t) => {
@@ -266,7 +285,6 @@ it("shows how far a restore is with Cancel, and a cancelled one says so above th
 			},
 			components: [componentOf(LocationPicker, () => null)],
 			serve: [
-				NO_MACHINES,
 				SIGNED_IN,
 				standIn(BackupKind, ({ self }) => ({
 					enabled: () => constant(false),
@@ -380,6 +398,8 @@ it("looks in a second folder picked while the first one's look is out, and offer
 	const answers: ((backups: PiBackup[]) => void)[] = [];
 	const page = await pageStandIns(
 		{
+			// The things plugin draws the folder's settings row (`ValueRow`) the picker stands in.
+			builtIns: ["things"],
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: {
 				workspace: ids.workspace("pi"),
@@ -391,7 +411,6 @@ it("looks in a second folder picked while the first one's look is out, and offer
 			},
 			components: [componentOf(LocationPicker, TwoFolders)],
 			serve: [
-				NO_MACHINES,
 				standIn(BackupKind, () => ({
 					enabled: () => constant(false),
 					target: () => constant(null),
@@ -437,7 +456,7 @@ it("looks in a second folder picked while the first one's look is out, and offer
 	// The earlier look, aborted by the second pick, ended at once: an overtaken look offers nothing, so the card stays
 	// on where the backup is until the latest pick answers.
 	await roundTrip();
-	assert.ok(page.screen.queryByRole("button", { name: "b" }) !== null, "an overtaken look offers nothing");
+	assert.ok(document.querySelector("[data-backup-restore-device]") === null, "an overtaken look offers nothing");
 	// The later pick answers first, the earlier one last.
 	const backup = (device: string): PiBackup => ({ device, name: device, backedUpAt: NEWER, sessions: 1 });
 	answers[1]!([backup("in-b")]);
@@ -471,7 +490,6 @@ for (const earlier of ["new", "refused"] as const)
 				facets: [{ name: "backup-test-texts", facet: TEXTS }],
 				components: [componentOf(LocationPicker, () => null)],
 				serve: [
-					NO_MACHINES,
 					standIn(BackupKind, () => ({
 						enabled: () => constant(false),
 						target: () => constant(null),

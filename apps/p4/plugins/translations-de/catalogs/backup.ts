@@ -49,19 +49,23 @@ export const catalog = {
 		radius: "Dein Radius-Konto",
 		useRadius: "In deinem Radius-Konto sichern",
 		restoreTitle: "Ein Pi wiederherstellen",
-		restoreWhy: "Ein Pi aus seiner Sicherung wiederherstellen",
+		restoreLead:
+			"Eine Wiederherstellung ersetzt dieses neue Pi durch das gesicherte: seine Apps, Dinge, Sitzungen und Anmeldungen.",
+		restoreWhere: "Wo liegt die Sicherung?",
 		restoreFolder: "Ein Ordner",
-		restoreOnMachine:
-			"Ein Sicherungsordner liegt auf einem der Rechner dieses Pi. Liegt er auf einem Rechner, den du übersprungen hast, füge diesen zuerst hinzu.",
-		restoreOnlyThisDevice:
-			"Nur dieser Rechner ist verbunden. Liegt die Sicherung auf einem anderen Computer, füge ihn zuerst mit „Rechner hinzufügen“ hinzu.",
-		restoreMachineReady: "Bereit",
-		restoreMachineUnavailable: "Nicht erreichbar",
+		restoreFolderWhere: "Auf diesem Rechner oder einem anderen Rechner dieses Pi",
+		restoreFolderLabel: "Ordner",
+		restoreChoose: "Auswählen",
+		restoreOtherMachine: "Auf einem Computer, der noch fehlt?",
 		restoreAddMachine: "Rechner hinzufügen",
+		restoreRadiusSignedOut: "Melde dich an, um seine Sicherungen zu sehen",
+		restoreRadiusSignedIn: (user: string, organization: string) => `Angemeldet als ${user} (${organization})`,
+		restoreSignIn: "Bei Radius anmelden",
+		restoreSigningIn: "Schließe die Anmeldung bei Radius im neuen Tab ab",
 		restoreWhose: "Wessen Sicherung?",
 		restoreNone: "Dort liegt keine Sicherung eines Pi.",
-		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
-			`${name} · ${
+		restoreBackup: (at: number | null, days: number, sessions: number) =>
+			`${
 				at === null
 					? "letzte Sicherung unbekannt"
 					: days <= 0
@@ -78,7 +82,7 @@ export const catalog = {
 		restoreKeyHide: "Ausblenden",
 		restoreKeyWrong:
 			"Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht. Nichts wurde geändert: Dieses Pi ist noch neu.",
-		restoreBack: "Zurück",
+		restoreGo: "Wiederherstellen",
 		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite lädt neu, sobald es bereit ist.",
 		radiusSignedOut: "Dieses Pi ist derzeit nicht bei Radius angemeldet.",
 		radiusOtherOrganization:

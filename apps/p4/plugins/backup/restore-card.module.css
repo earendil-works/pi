@@ -1,5 +1,105 @@
-/* The owner's restore card (`restore-card.tsx`): its actions at the right of its line. Elanor's tokens only. */
+/* The owner's restore (restore-card.tsx), unframed in Home's restore act, laid out with Elanor's Stack (its gaps the
+ * space tokens): the lead in the secondary colour, then each question (Elanor's fieldset and radio group, Field and
+ * Input for the key, a settings row for the folder as Coding's New project has it) with what belongs to it right under
+ * it, then Restore the column's full width. Elanor's type tokens throughout. Custom: an answer's mark beside its title
+ * and line (Elanor's label holds one text), and the restore's progress bar (Elanor has none) in the logo's blue. */
 
-.actions {
-	margin-inline-start: auto;
+.restore {
+	min-inline-size: 0;
+}
+
+.lead {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+	text-wrap: pretty;
+}
+
+.sub {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-wrap: pretty;
+}
+
+/* An answer takes the column's width, so its whole row is the label's press. */
+.choice {
+	inline-size: 100%;
+}
+
+.answer {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.mark {
+	flex: none;
+	display: grid;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: 1lh;
+	color: var(--semantic-color-icon-secondary);
+	--provider-mark-size: var(--semantic-dimension-size-icon);
+}
+
+.mark > svg:not([data-provider-mark]) {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	fill: currentColor;
+}
+
+.text {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.title {
+	color: var(--semantic-color-text-primary);
+}
+
+/* A press inside a line of text, at the text's height. */
+.inline {
+	min-block-size: 0;
+	padding: 0;
+	vertical-align: baseline;
+}
+
+.keyInput {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.go {
+	inline-size: 100%;
+}
+
+.progress {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* The native bar, drawn as Elanor's Meter is (its 8px track, the secondary fill), its value the logo's blue. */
+.bar {
+	appearance: none;
+	inline-size: 100%;
+	block-size: var(--semantic-dimension-size-xx-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-fill-secondary);
+	overflow: hidden;
+}
+
+.bar::-webkit-progress-bar {
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+.bar::-webkit-progress-value {
+	background: var(--semantic-color-logo-symbol-1);
+	transition: inline-size 140ms linear;
+}
+
+.bar::-moz-progress-bar {
+	background: var(--semantic-color-logo-symbol-1);
 }

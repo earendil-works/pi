@@ -48,23 +48,26 @@ export const messages = backupPlugin.messages({
 		radius: "Your Radius account",
 		useRadius: "Back up to your Radius account",
 		restoreTitle: "Restore a Pi",
-		restoreWhy: "Restore a Pi from its backup",
+		restoreLead: "A restore replaces this new Pi with the backed-up one: its apps, things, sessions and sign-ins.",
+		restoreWhere: "Where is the backup?",
 		restoreFolder: "A folder",
-		restoreOnMachine:
-			"A backup folder is on one of this Pi's machines. If it's on a machine you skipped, add that machine first.",
-		restoreOnlyThisDevice:
-			"Only this device is connected. If the backup is on another computer, add it first with Add a machine.",
-		restoreMachineReady: "Ready",
-		restoreMachineUnavailable: "Unavailable",
+		restoreFolderWhere: "On This device, or another of this Pi's machines",
+		restoreFolderLabel: "Folder",
+		restoreChoose: "Choose",
+		restoreOtherMachine: "On a computer not added yet?",
 		restoreAddMachine: "Add a machine",
+		restoreRadiusSignedOut: "Sign in to see its backups",
+		restoreRadiusSignedIn: (user: string, organization: string) => `Signed in as ${user} (${organization})`,
+		restoreSignIn: "Sign in to Radius",
+		restoreSigningIn: "Finish signing in to Radius in the new tab",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
 		/**
-		 * A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its
-		 * sessions.
+		 * A backup's line under its machine's name: when it last backed up (`days` before today, in the reader's zone) and
+		 * its sessions.
 		 */
-		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
-			`${name} · ${
+		restoreBackup: (at: number | null, days: number, sessions: number) =>
+			`${
 				at === null
 					? "last backup not known"
 					: days <= 0
@@ -79,7 +82,7 @@ export const messages = backupPlugin.messages({
 		restoreKeyShow: "Show",
 		restoreKeyHide: "Hide",
 		restoreKeyWrong: "That key doesn't open this backup's logins. Nothing changed: this Pi is still new.",
-		restoreBack: "Back",
+		restoreGo: "Restore",
 		restoreDone: "Restoring your Pi… This page reloads once it's ready.",
 		radiusSignedOut: "This Pi is not signed in to Radius now.",
 		radiusOtherOrganization: "This Pi is signed in to another Radius organization than the one its backups are in.",
