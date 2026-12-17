@@ -305,7 +305,8 @@ describe("kind tools behind code mode", () => {
 			'<codemode>\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n' +
 				"- pi__things__workspace: What you can reach: things here and from above, and the workspaces you have " +
 				"a role in; showing a thing to the people viewing the session; renaming the session, a place or a thing; " +
-				"removing a place or a thing; archiving and restoring a place.\n" +
+				"removing a place or a thing; archiving and restoring a place; asking people questions in this session " +
+				"and checking their status.\n" +
 				"</codemode>",
 		);
 	});
