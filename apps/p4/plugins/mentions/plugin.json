@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.mentions",
 	"title": "Mentions",
 	"description": "Mentions in the composer: @ people, agents and other mention types, expanded for the agent when sent.",

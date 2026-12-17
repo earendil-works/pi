@@ -61,7 +61,7 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
 
 ```json
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "acme.polls",
 	"version": "1.2.0",
 	"title": "Polls",
@@ -84,7 +84,7 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
 
 The file is at most 16 KiB (read for every folder of every root before anything about it is trusted); a field past its
 bound is refused, never cut; an unknown field warns. `MANIFEST_BOUNDS` (`/v1`) holds the bounds, one definition for
-Pi Roam's reader and the scaffold's check. Its `$schema`, `p4-plugin.schema.json` (generated with Pi Roam's other
+Pi Roam's reader and the scaffold's check. Its `$schema`, `pi-roam-plugin.schema.json` (generated with Pi Roam's other
 schemas, `npm run generate:schemas`), lets an editor flag what the reader refuses or warns on, but for what depends on
 where the file sits (a missing `version`, a name under `pi` or `earendil`) and its size. The manifest sits at the
 plugin's folder (beside `package.json` in layouts A and B below, in each plugin's folder in C to E), with `README.md`,

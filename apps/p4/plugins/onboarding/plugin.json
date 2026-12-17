@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.onboarding",
 	"title": "Build your Pi",
 	"description": "A walk through your real Pi for its owners: Global's things, a session and its agent, a project, plugins. Show me around opens it from Coding or from Craft an app.",

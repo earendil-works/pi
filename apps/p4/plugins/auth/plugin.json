@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.auth",
 	"title": "Sign-in methods",
 	"description": "Sign-in flows with external services: attempts and their forms, and browser returns caught on Pi's own callback.",

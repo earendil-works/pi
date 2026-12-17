@@ -51,23 +51,25 @@ describe("readManifest", () => {
 		});
 	});
 
-	it("reads every field and keeps `$schema` without a warning", () => {
-		const read = readManifest(
-			manifest({
-				$schema: "https://pi.dev/schemas/p4-plugin.schema.json",
-				icon: "how_to_vote",
-				requires: ["pi.markdown-documents", "acme.tools"],
-				default: "off",
-			}),
-			"installed",
-			P4,
-		);
-		assert.equal(read.kind, "read");
-		if (read.kind !== "read") return;
-		assert.equal(read.manifest.icon, "how_to_vote");
-		assert.deepEqual(read.manifest.requires, ["pi.markdown-documents", "acme.tools"]);
-		assert.equal(read.manifest.default, "off");
-		assert.deepEqual(read.warnings, []);
+	it("reads every field and keeps `$schema` without a warning, also its name from before the rename", () => {
+		for (const schema of ["pi-roam-plugin.schema.json", "p4-plugin.schema.json"]) {
+			const read = readManifest(
+				manifest({
+					$schema: `https://pi.dev/schemas/${schema}`,
+					icon: "how_to_vote",
+					requires: ["pi.markdown-documents", "acme.tools"],
+					default: "off",
+				}),
+				"installed",
+				P4,
+			);
+			assert.equal(read.kind, "read", schema);
+			if (read.kind !== "read") return;
+			assert.equal(read.manifest.icon, "how_to_vote");
+			assert.deepEqual(read.manifest.requires, ["pi.markdown-documents", "acme.tools"]);
+			assert.equal(read.manifest.default, "off");
+			assert.deepEqual(read.warnings, [], schema);
+		}
 	});
 
 	it("refuses text that is no JSON object, and a name missing or no plugin name, saying none", () => {
@@ -209,7 +211,7 @@ describe("the icon set", () => {
 			[...PLUGIN_ICONS].sort(),
 			names.sort(),
 			"When /v1/web icons change, update PLUGIN_ICONS in src/plugin-manifest.ts and ICONS in " +
-				"src/things/shown-plugins.ts, then run npm run generate:schemas in apps/p4 for schemas/p4-plugin.schema.json",
+				"src/things/shown-plugins.ts, then run npm run generate:schemas in apps/p4 for schemas/pi-roam-plugin.schema.json",
 		);
 	});
 });

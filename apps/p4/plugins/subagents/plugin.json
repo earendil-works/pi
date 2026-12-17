@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.subagents",
 	"title": "Subagents",
 	"description": "Subagents a session's agent starts, their cards in the transcript and switching to one.",

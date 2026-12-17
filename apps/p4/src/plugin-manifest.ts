@@ -397,7 +397,7 @@ function textField(max: number, description: string): Schema<string> {
 
 /**
  * `plugin.json` as written, before defaults: what the reader reads with no warning, for the published
- * `p4-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
+ * `pi-roam-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
  * can't say, since it doesn't know where the file sits: `version` is required outside Pi Roam's shipped plugins and left out
  * in them, and a name under `pi` or `earendil` is refused outside them (`reservedName`); nor does it bound the file's
  * bytes (`MANIFEST_BOUNDS.file`).

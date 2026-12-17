@@ -1,5 +1,5 @@
 {
-	"$schema": "https://pi.dev/schemas/p4-plugin.schema.json",
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.home",
 	"title": "Home",
 	"description": "The home app: the Pi Roam intro, a new Pi's first run (a model provider chosen beside Global's things) and the returning Home (apps, Global's things, Models).",
