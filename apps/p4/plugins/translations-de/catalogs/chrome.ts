@@ -126,7 +126,7 @@ export const catalog = {
 		pluginRuns: "Läuft auf",
 		pluginVersion: "Version",
 		pluginOrigin: "Herkunft",
-		originEarendil: "Mit Pi ausgeliefert",
+		originEarendil: "Mit Pi Roam ausgeliefert",
 		originInstalled: "Installiert",
 		originYours: "Dein eigenes",
 		pluginWarnings: "Warnungen",

@@ -135,7 +135,7 @@ export const messages = chromePlugin.messages({
 		// A plugin's view (`plugin-view.tsx`).
 		pluginVersion: "Version",
 		pluginOrigin: "From",
-		originEarendil: "Shipped with Pi",
+		originEarendil: "Shipped with Pi Roam",
 		originInstalled: "Installed",
 		originYours: "Your own",
 		pluginWarnings: "Warnings",

@@ -10,8 +10,8 @@ export const messages = defineMessages("pi.page", {
 		signedOut: "Signed out",
 		signInHere: "Open a sign-in link to use Pi here.",
 		ownerLink: "On the computer Pi runs on, the p4 command prints the owner's sign-in link.",
-		tooOld: "This browser is too old for Pi",
-		updateBrowser: "Open Pi in a current Chrome, Safari or Firefox, or update this browser.",
+		tooOld: "This browser is too old for Pi Roam",
+		updateBrowser: "Open Pi Roam in a current Chrome, Safari or Firefox, or update this browser.",
 		noRoot: "Pi's page couldn't load its frame",
 		noRootRepair:
 			"On the computer Pi runs on, p4 status and the server's log say what failed. Fix it, run p4 apply, then reload this page.",
