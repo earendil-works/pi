@@ -1,7 +1,7 @@
 // The agents' `archive` and `restore` tools (`archive-tool.ts`) on a real session's worker with a faux model, called
 // from scripts: a place the agents made where they are Editors is archived (`{ archived: true }`) and restored by its id
 // alone (`{ restored: true }`); each call's details carry the name read before the write. Refused: archiving their own
-// session or a place above it (Pi), a place where their role at the parent gives no Move (Viewer), and one they have no
+// session (naming the sessions plugin's tool) or a place above it (Pi), a place where their role at the parent gives no Move (Viewer), and one they have no
 // role in (one refusal, existing or not); restoring one that is live, inside an archived one, gone or never theirs (one
 // refusal for every case), and one whose parent gives them no Move. Mutation rules: `test/mutations.ts` (`ARCHIVE`).
 
@@ -144,8 +144,12 @@ describe("archive and restore from a script", () => {
 				gone: await why(archive({ workspace: "w_nothing" })),
 			};
 		`);
-		const own = "you can't archive your own session or a place above it";
-		assert.deepEqual([why.session, why.pi], [own, own], "archiving the own session and Pi refused");
+		assert.equal(
+			why.session,
+			"you can't archive your own session here: pi__sessions__session__archive archives it once your run ends",
+			"archiving the own session refused, naming the sessions plugin's tool",
+		);
+		assert.equal(why.pi, "you can't archive your own session or a place above it", "archiving Pi refused");
 		assert.match(
 			String(why.noMove),
 			new RegExp(`^you may not archive ${below}: your role where it lives gives no Move`),

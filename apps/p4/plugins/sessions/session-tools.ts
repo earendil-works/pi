@@ -1,4 +1,5 @@
-// The session's own tools for its agents (`pi__sessions__session`, target §6, §9, §20): make, read and edit a session.
+// The session's own tools for its agents (`pi__sessions__session`, target §6, §9, §20): make, read and edit a session,
+// and archive their own (`archive-own.ts`).
 // A made session's agents wait for a person's message: Send is a people's tick. `edit` writes each field through the
 // method that owns it, as the agents. The main agent changes the session (its defaults and the main conversation's
 // own); a subagent changes only its own model and location. Both apply from the conversation's next request or tool
@@ -51,6 +52,7 @@ import {
 	WORKSPACE_FROM,
 	type SessionSettings as WorkerSettings,
 } from "@earendil-works/p4/v1/worker/harness";
+import { archiveOwnTool } from "./archive-own.ts";
 import {
 	AgentKind,
 	DefaultsFields,
@@ -68,11 +70,13 @@ type Followed = RegistryValue<WorkerSettings | undefined | null>;
 /** The session kind's tools (`make`, `read`, `edit`), `settings` the worker's (the main conversation's). */
 export function sessionToolsOf(settings: Followed): KindToolsDeclaration {
 	return {
-		description: "Sessions: places with an agent of their own; make one in a workspace, read and edit your own.",
+		description:
+			"Sessions: places with an agent of their own; make one in a workspace, read and edit your own, archive it.",
 		tools: ({ here, agent }) => [
 			makeSession(here),
 			readSession(here, agent, settings),
 			editSession(here, agent, settings),
+			archiveOwnTool(here),
 		],
 	};
 }

@@ -1672,7 +1672,8 @@ or a thing; removing a place or a thing."):
   everything in it, and bring an archived one back, as the agents, each through the parent's
   `Workspace.archiveWorkspace` (section 8). Their role decides (the Move tick in the parent, as a person's Archive and
   Restore). Archiving never takes the agents' own session or a place on its path ("you can't archive your own session
-  or a place above it": their own work would end); a workspace they aren't present at is one refusal, naming no place
+  or a place above it": their own work would end in the call; their own session alone is refused naming
+  `pi__sessions__session__archive`, section 9, which archives it once their run answered); a workspace they aren't present at is one refusal, naming no place
   beyond the id given; a parent where their role gives no Move is refused as such. An archived workspace is no place
   anyone can read, so a restore takes its id alone and finds its parent through `ArchivedPlace` (section 14): only where
   an archive list would show it to the agents; one refusal ("… is no archived workspace you can restore") for one that
@@ -4205,6 +4206,18 @@ What the session does with it:
   `OpenHarness.location` answers the same, so the reporter's `conversations` row shows it.
 - **The agents move themselves** with `pi__sessions__session__edit`'s `location` (above): the main agent moves the
   session, a subagent only itself, from the conversation's next tool call or request.
+- **Archiving its own session:** `pi__sessions__session__archive({})` (`archive-own.ts`) archives the agents' own
+  session once the calling run answered, never during the call: an archive freezes the session's work at once, so a
+  call that archived would be cut off, and the run a restore resumes would see it interrupted and might archive again.
+  The tool marks the run (a conversation document holding the run's first entry, `LiveRun.first`) and answers
+  `{ archives: "when this run ends" }`; the model writes its last message as usual. Once that run answered, an
+  `afterRun` hook asks for a task the run waits for, which archives through `OwnAgent.archive`; a run that fails or is
+  stopped archives nothing, and a later run is another run. The task writes a memo before the archive, so the restored
+  session's resumed task ends without archiving again. Main agent only (a top-level conversation: a subagent's would
+  end its owner's work). The agents' role in their session decides, not their parent's Move as for a person's Archive
+  (they rarely have a role in the parent): Move in the session (Editor, as made), checked at the call and again by the
+  server, which archives as the server through the parent's `Workspace`. A restore is a person's (or another agent's
+  `pi__things__workspace__restore`).
 - **Checks:** A's admission gives the method (`configure`, `archive`); A's writes check the rest,
   before their transaction (`choice-checks.ts`): a model the session's model providers offer (`SessionModels`, held as
   the server, through `listOffers`; `null` always); a conversation of S (A's `main`, or one the worker

@@ -6,7 +6,8 @@
 // thing's and the place's ticks from the rung, a private make's one commit, own agents and a setup agent, the machine's
 // Use under the rule for a thing from above; This device's home as the default start, and a person's recent folders
 // (ERNDL-1598); a session's name from its first message (ERNDL-1593); the session's `read` and `edit` for its agents
-// (ERNDL-1612); the session mention type: read as the agents where they have a role, ids on every block, its `@` source.
+// (ERNDL-1612); the session mention type: read as the agents where they have a role, ids on every block, its `@` source;
+// the agents archiving their own session: once their marked run answered, needing Move in the session.
 // Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -1095,6 +1096,38 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "found.sort((a, b) => b.score - a.score || b.row.touchedAt - a.row.touchedAt);",
 		replace: "found.sort((a, b) => b.score - a.score);",
 		tests: [`${S}/test/session-mention-web.test.ts`],
+	},
+	{
+		rule: "the agents' own archive needs Move in their session, checked by the server",
+		file: `${S}/own-agent.ts`,
+		find: 'if (gives.value[session]?.ticks.includes("move") !== true)',
+		replace: "if (false)",
+		tests: OWN,
+		fails: "refused without Move in the session",
+	},
+	{
+		rule: "the agents' own archive is refused at the call without Move in their session",
+		file: `${S}/archive-own.ts`,
+		find: 'if (withTicks(here, "move") === undefined)',
+		replace: "if (false)",
+		tests: [`${S}/test/archive-own.test.ts`],
+		fails: "refused at the call without Move",
+	},
+	{
+		rule: "the agents' own archive: the tool marks the calling run, archived once it answered",
+		file: `${S}/archive-own.ts`,
+		find: "(await tx.doc(ArchiveMarkDoc, api.conversationId)).run = run.first;\n",
+		replace: "",
+		tests: [`${S}/test/archive-own.test.ts`],
+		fails: "archived once the run answered",
+	},
+	{
+		rule: "the agents' own archive follows only the run they marked",
+		file: `${S}/archive-own.ts`,
+		find: "return mark?.run === run.first ? { tasks: [hookTask(ArchiveOwn, null)] } : undefined;",
+		replace: "return mark?.run !== null ? { tasks: [hookTask(ArchiveOwn, null)] } : undefined;",
+		tests: [`${S}/test/archive-own.test.ts`],
+		fails: "neither the stopped run nor the next one archives",
 	},
 ];
 

@@ -120,7 +120,11 @@ main conversation (so its default too) with Configure on its agent thing (Editor
 and the machine rule checked by A for the agents and that session's agents, `name`, `opensWith` and `shared` with
 Rename and Share at that session; a level alone keeps that session's model. A subagent is refused `session`. `read`'s
 `session` answers another session's settings the same way (Read there, Viewer): its model and location its main
-conversation's, else its default.
+conversation's, else its default. The main agent archives its own session with `pi__sessions__session__archive`
+(`archive-own.ts`): the tool marks the run (`ArchiveMarkDoc`), and once that run answered an `afterRun` hook's task
+archives through `OwnAgent.archive`, which checks the agents' Move in the session (Editor) and archives as the server;
+a memo written before the archive keeps the task a restore resumes from archiving again (target-api §9, "Archiving its
+own session").
 
 ### Subagents on A
 

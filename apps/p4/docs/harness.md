@@ -159,7 +159,9 @@ function edit() {
   place, or a thing living at a place, for every kind, `__archive({ workspace })` and `__restore({ workspace })` archive
   a place and bring it back by its id alone, and `__move({ to, workspace?, thing? })` moves a place (the session or one
   above it too) or a thing living at a place into `to`, its report read first with `__preview_move({ workspace, to })`
-  (target §6); a kind's tools leave them to it.
+  (target §6); a kind's tools leave them to it. The one exception: the agents' own session, which `__archive` refuses,
+  is archived by the session kind's `pi__sessions__session__archive` once their run answered (target §9, "Archiving its
+  own session").
 - **Every id parameter says where it comes from**, once in each description (one constant per file keeps the wording):
 
   | Parameter | Source |
@@ -686,7 +688,8 @@ From Durable's spec §12 (read it once before writing hooks or tasks):
 Paths under `apps/p4/plugins/`.
 
 - An acting kind's tools: `markdown-documents/worker.ts` (the whole file), `sessions/tools.ts` (an Override here make, a partial
-  `edit`) and `sessions/session-tools.ts` (a workspace make, the session's own read and edit).
+  `edit`) and `sessions/session-tools.ts` (a workspace make, the session's own read and edit, and its archive,
+  `sessions/archive-own.ts`).
 - A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the
   call: `tools/worker.ts` (its facet's `contribute`, `codingTool`).
 - A part with `env` and a prompt section: `environments/worker.ts` (`machinePart`, `whereSection`).

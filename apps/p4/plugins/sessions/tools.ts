@@ -2,7 +2,8 @@
 // are `session-tools.ts`'s). Session defaults are never made in a session: they shape only sessions made below their
 // place. Agents make one only with Admin there, and edit an agent's only at Admin. A location is placed first, so the
 // make is one write and nothing is made when it can't be placed. `edit` changes only the fields given, in the store's
-// commit, so a script's edits at once all hold. Nothing is held for them.
+// commit, so a script's edits at once all hold. Nothing is held for them. Beside them, the extension that archives the
+// session once a run its agents marked answered (`archive-own.ts`).
 
 import {
 	agentTool,
@@ -19,11 +20,12 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import type { Location, LocationInput } from "@earendil-works/p4/v1/harness";
-import { chord, placedFolder } from "@earendil-works/p4/v1/worker";
+import { chord, placedFolder, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
 	defineTool,
 	getThingWith,
+	HarnessPlugins,
 	inEffectAt,
 	MAKER_NOTE,
 	makeAsAgents,
@@ -35,6 +37,7 @@ import {
 	WORKSPACE_FROM,
 	workspaceTools,
 } from "@earendil-works/p4/v1/worker/harness";
+import { archiveOwnExtension } from "./archive-own.ts";
 import {
 	DefaultsFields,
 	FIRST_DEFAULTS,
@@ -58,7 +61,7 @@ const DEFAULTS_FROM = `\`defaults\` from ${agentTool(Workspace.name, "things")} 
 
 /**
  * Gives the session's agents the sessions plugin's tools, from an object of their own on `host` (the session's tools
- * read the worker's settings: a registry is read from an object).
+ * read the worker's settings: a registry is read from an object), and the extension archiving their own session.
  */
 export function sessionTools(host: FacetHost<P4Principal>): void {
 	contribute(host, sessionsPlugin.id("tools"), (self) => {
@@ -68,6 +71,7 @@ export function sessionTools(host: FacetHost<P4Principal>): void {
 			tools: ({ here }) => [makeDefaults(here, harness), readDefaults(), editDefaults()],
 		});
 		workspaceTools(self, SessionWorkspace, sessionToolsOf(self.registry(SessionSettings)));
+		self.contribute(HarnessPlugins, [archiveOwnExtension(self.registry(WorkerRuntime).value.session)]);
 	});
 }
 
