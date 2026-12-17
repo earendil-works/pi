@@ -867,8 +867,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const personsRemoved = servePersonsRemoved(self, { steps: personsRemovedSteps, incarnation });
 		const deliveries = serveRequestDeliveries(self, {
 			incarnation,
-			available: ({ delivery }, ctx) =>
-				gated((tx) => requests.deliveryPending(tx, delivery.request, delivery.kind), ctx),
+			available: ({ delivery }, ctx) => gated((tx) => requests.deliveryPending(tx, delivery), ctx),
 			acknowledge: ({ delivery }, result, ctx) =>
 				gated((tx) => requests.acknowledgeDelivery(tx, delivery, result), ctx),
 		});
@@ -1070,7 +1069,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const permission = permitted(caller, (person) => tickCheck(args.workspace, "request", person));
 				return writeRequest((tx) => requests.raise(tx, args), ctx, permission);
 			},
-			readRequest: ({ request, person }, ctx) => self.tx((tx) => requests.read(tx, request, person), ctx),
+			readRequest: ({ request, person, at }, ctx) => self.tx((tx) => requests.read(tx, request, person, at), ctx),
 			answerRequest: async ({ request, person, answer }, ctx) => {
 				const turn = await write((tx) => requests.answer(tx, request, person, answer), ctx);
 				if (turn.kind === "recorded") {

@@ -49,6 +49,7 @@ export function serveRequestDeliveries(host: FacetHost<P4Principal>): void {
 			};
 		},
 		{
+			accepts: { 1: { methods: { deliver: { args: (old) => old } } } },
 			admit: (_params, principal) =>
 				constant(principal.kind === "server" ? allow({}) : deny("sessions: the server only delivers requests")),
 		},
@@ -64,33 +65,33 @@ export async function placeRequestDelivery(
 ): Promise<SessionRequestDeliveryResult> {
 	context.abortSignal?.throwIfAborted();
 	const { durable } = open;
-	const { request, toolCall } = delivery;
+	const { request } = delivery;
 	// The wire schema checks decimal text. Never round an out-of-range key to a different conversation's id.
 	const id = conversationId(delivery.conversation as ConversationKey);
 	if (!Number.isSafeInteger(id)) return { kind: "gone" };
-	if (delivery.kind === "settled") await open.ready(context);
+	if (delivery.kind !== "raised") await open.ready(context);
 	if (open.closing) throw new Error("sessions: the request's worker is closing");
 	const conversation = await durable.conversation(id, context);
 	if (conversation === undefined) return { kind: "gone" };
+	// Durable's request ids are scoped to this conversation; card and notice are distinct submissions.
 	const requestId = `${delivery.kind}:${request}`;
 	const putAway = () => archived(conversationKey(id));
 
 	let record: SubmissionRecord;
-	if (delivery.kind === "raised") {
-		const submission = await conversation.submit(
-			{ type: "write", requestId, entry: { kind: "pi.things.request", data: { request, toolCall } } },
-			context,
-		);
-		record = await waitForPlacement(durable, conversation, submission.id, putAway, context);
+	if (delivery.kind === "raised" || delivery.kind === "card") {
+		const draft = {
+			type: "write",
+			requestId,
+			entry: { kind: "pi.things.request", data: { request, toolCall: delivery.toolCall } },
+		} as const;
+		const admitted =
+			delivery.kind === "raised"
+				? (await conversation.submit(draft, context)).id
+				: await admitWhileLive(conversation, draft, putAway, context);
+		if (admitted === undefined) return { kind: "gone" };
+		record = await waitForPlacement(durable, conversation, admitted, putAway, context);
 	} else {
-		const { status, answer } = delivery;
-		const notice = {
-			request,
-			status,
-			...(status === "resolved" && answer !== undefined && { answer: { text: answer.text } }),
-		};
-		const content = `Question status update (JSON): ${JSON.stringify(notice)}`;
-		const entry = { kind: "pi.things.reply", data: { ...notice, toolCall } };
+		const { content, entry } = settlementNotice(delivery);
 		const admitted = await admitWhileLive(
 			conversation,
 			{ type: "input", requestId, whenBusy: "steer", onAbort: "keep", content, entry },
@@ -125,7 +126,24 @@ export async function placeRequestDelivery(
 	return { kind: "delivered", entry: String(record.entry), ...(ancestors.length > 0 && { ancestors }) };
 }
 
-/** Recover earlier placement attempts even after archive. Only live conversations get a new reply submission. */
+function settlementNotice(delivery: Extract<SessionRequestDelivery, { kind: "settled" | "notice" }>) {
+	const { request, status } = delivery;
+	if (delivery.kind === "notice") {
+		const data = { request, status };
+		return {
+			content: `Request status update (JSON): ${JSON.stringify(data)}`,
+			entry: { kind: "pi.things.request-status", data },
+		};
+	}
+	const answer = status === "resolved" ? delivery.answer : undefined;
+	const data = { request, status, ...(answer !== undefined && { answer: { text: answer.text } }) };
+	return {
+		content: `Question status update (JSON): ${JSON.stringify(data)}`,
+		entry: { kind: "pi.things.reply", data: { ...data, toolCall: delivery.toolCall } },
+	};
+}
+
+/** Recover earlier placements even after archive. A new submission needs the exact live conversation. */
 function admitWhileLive(
 	conversation: Conversation,
 	draft: SubmissionDraft & { requestId: string },
@@ -135,7 +153,7 @@ function admitWhileLive(
 	return conversation.commit(async (tx) => {
 		const previous = await tx.submissionByRequest(conversation.id, draft.requestId);
 		if (previous !== undefined) return previous.id;
-		if (archived()) return undefined;
+		if ((await tx.conversation(conversation.id)) === undefined || archived()) return undefined;
 		return conversation.admit(tx, draft);
 	}, context);
 }

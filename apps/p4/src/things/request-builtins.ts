@@ -7,6 +7,9 @@ import { THING_REQUEST_SHORT } from "./request-thing-input.ts";
 import { admin, Rung, viewer } from "./rungs.ts";
 import { NAME_MAX } from "./workspace.ts";
 
+/** A Role request needs a reason so the responder can judge the grant. */
+export const RoleRequestWhy = str({ min: 1, max: 500 });
+
 const Input = obj({ role: Rung });
 export const RoleRequestAnswer = obj({ workspace: WorkspaceId, role: Rung });
 export type RoleRequestAnswer = Static<typeof RoleRequestAnswer>;

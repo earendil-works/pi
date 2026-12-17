@@ -24,11 +24,13 @@ export type QueuedInput = {
 };
 
 /** A system-delivered reply's model payload is for the agent. */
-export const REQUEST_REPLY_ENTRY = "pi.things.reply";
+export function isRequestReply(kind: string | undefined): boolean {
+	return kind === "pi.things.reply" || kind === "pi.things.request-status";
+}
 
 /** Passive writes and system-delivered request replies appear once committed. */
 export function showsQueuedInput(input: QueuedInput): input is QueuedInput & { readonly mode: "steer" | "followUp" } {
-	return input.mode !== "write" && input.entry?.kind !== REQUEST_REPLY_ENTRY;
+	return input.mode !== "write" && !isRequestReply(input.entry?.kind);
 }
 
 /** The slices a component subscribes to, by key. */

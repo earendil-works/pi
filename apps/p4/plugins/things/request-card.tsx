@@ -1,6 +1,7 @@
 // The same live request and form in an entry and its full answering sheet.
 
 import { Button, Card, Chip, Heading, Notice, Stack, Text } from "@earendil-works/elanor-react";
+import { checkValue, type RequestView, type Static } from "@earendil-works/p4/v1";
 import {
 	type ChoiceFormProps,
 	type RequestCard,
@@ -8,12 +9,15 @@ import {
 	SheetFrame,
 	useMessages,
 	useMessageText,
+	useNames,
 	useRequest,
 	useSheet,
+	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { AskRole } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentProps, ReactNode } from "react";
-import { page } from "./page-messages.ts";
-import styles from "./request-entries.module.css";
+import { page, RUNG_WORD } from "./page-messages.ts";
+import styles from "./request-card.module.css";
 
 const statusMessage = {
 	open: "requestOpen",
@@ -85,6 +89,7 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 						{state.renderDescription(shown)}
 					</Heading>
 					{shown.why === "" ? null : <Text className={styles.reason}>{shown.why}</Text>}
+					<RoleDecision view={shown} />
 				</>
 			)}
 			{state.renderForm(() => sheet.open("request"))}
@@ -131,6 +136,7 @@ export function RequestSheetView({ state, requester, navigation }: ComponentProp
 						</Text>
 					)}
 					{view.why === "" ? null : <Text className={styles.words}>{view.why}</Text>}
+					<RoleDecision view={view} />
 					{navigation}
 				</header>
 			)}
@@ -138,6 +144,37 @@ export function RequestSheetView({ state, requester, navigation }: ComponentProp
 			{state.renderForm()}
 		</>
 	);
+}
+
+function RoleDecision({ view }: { readonly view: RequestView }) {
+	const { t } = useMessages(page);
+	if (view.type !== AskRole.name || !view.available) return null;
+	if (view.outcome === null) return <Text className={styles.reason}>{t("requestRoleElectorate")}</Text>;
+	if (view.outcome.kind !== "resolved" || checkValue(AskRole.answer, view.outcome.result) !== undefined) return null;
+	// The server only projects the actual grant to readers with Share where it was given.
+	const grant = view.outcome.result as Static<typeof AskRole.answer>;
+	const respondent = view.answers?.find(({ answer }) => answer !== null)?.name;
+	return <RoleGranted grant={grant} respondent={respondent} at={view.outcome.at} />;
+}
+
+const INFO = ["info"] as const;
+
+function RoleGranted({
+	grant,
+	respondent,
+	at,
+}: {
+	readonly grant: Static<typeof AskRole.answer>;
+	readonly respondent: string | undefined;
+	readonly at: number;
+}) {
+	const { t } = useMessages(page);
+	const names = useNames();
+	const hold = useWorkspace(grant.workspace, INFO);
+	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
+	const role = t(RUNG_WORD[grant.role]);
+	const place = info?.present ? names.place(info.kind, info.name) : "";
+	return <Text className={styles.reason}>{t("requestRoleGranted", role, place, respondent ?? "", at)}</Text>;
 }
 
 export function RequestActions({

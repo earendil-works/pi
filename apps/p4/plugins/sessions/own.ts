@@ -5,6 +5,7 @@ import {
 	arr,
 	bool,
 	type EpochMs,
+	evolve,
 	FolderPath,
 	int,
 	KindName,
@@ -14,6 +15,7 @@ import {
 	nul,
 	obj,
 	opt,
+	QuestionDelivery,
 	Server,
 	Session,
 	SessionId,
@@ -158,14 +160,16 @@ export const AgentThings = sessionsPlugin.remote("agent-things", {
 	state: { things: listOf(GivenRow) },
 });
 
-/** The server's request deliveries to the worker owning the original conversation. */
-export const RequestDeliveries = sessionsPlugin.remote("deliveries", {
+export const QuestionDeliveries = sessionsPlugin.remote("deliveries", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
-	methods: { deliver: method(SessionRequestDelivery, SessionRequestDeliveryResult) },
+	methods: { deliver: method(QuestionDelivery, SessionRequestDeliveryResult) },
 });
+
+/** The server's request deliveries to the worker owning the destination conversation. */
+export const RequestDeliveries = evolve(QuestionDeliveries, (e) => e.args("deliver", SessionRequestDelivery));
 
 /**
  * The person's recent folders on machine `machine` (the folder picker's Recent: folders of sessions they made or moved

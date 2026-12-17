@@ -2,7 +2,7 @@
 
 import { contribute, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { ServerRuntime, SessionDeliveries, Things } from "@earendil-works/p4/v1/server";
-import { RequestDeliveries } from "./own.ts";
+import { QuestionDeliveries, RequestDeliveries } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 export function serveRequestDeliveryBridge(host: FacetHost<P4Principal>): void {
@@ -12,19 +12,23 @@ export function serveRequestDeliveryBridge(host: FacetHost<P4Principal>): void {
 		self.contribute(SessionDeliveries, {
 			deliver: async (session, delivery, context) => {
 				const status = async () => (await things.archivedOf({ workspaces: [session] }, context))[0];
+				const question = delivery.kind === "raised" || delivery.kind === "settled";
+				const gone = (destination: Awaited<ReturnType<typeof status>>) =>
+					destination === undefined || (destination.archived && !question);
 				const destination = await status();
-				if (destination === undefined) return { kind: "gone" };
-				if (destination.archived) throw new Error("sessions: request delivery is waiting for an archived session");
+				if (gone(destination)) return { kind: "gone" };
+				if (destination?.archived) throw new Error("sessions: request delivery is waiting for an archived session");
 
 				try {
-					return await runtime.value.host.root(
-						async (root) => (await root.get(RequestDeliveries, { session })).deliver(delivery, root),
-						context,
-					);
+					return await runtime.value.host.root(async (root) => {
+						// The original wire still works with a worker serving version 1.
+						if (question) return (await root.get(QuestionDeliveries, { session })).deliver(delivery, root);
+						return (await root.get(RequestDeliveries, { session })).deliver(delivery, root);
+					}, context);
 				} catch (error) {
-					// A worker can close as its session is removed. An archive or a temporary close is retryable.
+					// A worker can close as its session departs. A temporary close is retryable.
 					context.abortSignal?.throwIfAborted();
-					if ((await status()) === undefined) return { kind: "gone" };
+					if (gone(await status())) return { kind: "gone" };
 					throw error;
 				}
 			},

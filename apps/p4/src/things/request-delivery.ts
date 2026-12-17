@@ -14,20 +14,25 @@ import {
 import { SessionDeliveries } from "./contract.server.ts";
 import { CHAINED, chainOnRestartLimit, passCrashGate, RetryState, retrying } from "./jobs.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { SessionRequestDelivery, type SessionRequestDeliveryResult } from "./request-contract.ts";
+import { QuestionDelivery, SessionRequestDelivery, type SessionRequestDeliveryResult } from "./request-contract.ts";
 
+const DeliveryArgsV1 = obj({ session: SessionId, delivery: QuestionDelivery, ...CHAINED });
 const DeliveryArgs = obj({ session: SessionId, delivery: SessionRequestDelivery, ...CHAINED });
 type DeliveryArgs = Static<typeof DeliveryArgs>;
 
 const RequestDeliveryJob = thingsPlugin.job("deliver-request", {
-	version: 1,
+	version: 2,
 	args: DeliveryArgs,
 	result: obj({}),
+	accepts: { 1: { args: (old: Static<typeof DeliveryArgsV1>) => old, result: (old: Record<string, never>) => old } },
 	state: RetryState,
 	persist: { resume: "rerun" },
 });
 
-const deliveryKey = ({ delivery }: DeliveryArgs) => `${delivery.kind}:${delivery.request}`;
+function deliveryKey({ delivery }: DeliveryArgs): string {
+	const key = `${delivery.kind}:${delivery.request}`;
+	return delivery.kind === "card" || delivery.kind === "notice" ? `${key}:${delivery.conversation}` : key;
+}
 
 /** Enqueues in the Things transaction. Contact and acknowledgement run after its commit. */
 export type RequestDeliveries = {

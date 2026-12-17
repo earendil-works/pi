@@ -7,6 +7,7 @@ import { thingsPlugin } from "./plugin.ts";
 
 /** How `linkUntil` shows a link's expiry: one options object, so Chord keeps one formatter per reader's language. */
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+const SHORT_TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 
 /** The page components' messages, by key. */
 export const page = thingsPlugin.messages(
@@ -16,6 +17,11 @@ export const page = thingsPlugin.messages(
 			requestReviewRole: "Give role…",
 			requestRoleTitle: (role: string) => `${role} access for an agent`,
 			requestGiveRole: "Give role",
+			requestRoleElectorate: "Who may answer: Admins of the requested workspace (or the owner if there are none).",
+			requestRoleGranted: (role: string, place: string, name: string, at: number) => {
+				const grant = place ? `${role} at ${place}` : role;
+				return `${name ? `${name} granted ${grant}` : `Granted ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
+			},
 			requestReviewMake: "Make…",
 			requestMakeTitle: (name: string) => (name ? `Make ${name}` : "Make a thing"),
 			requestWhere: "Where",
@@ -39,18 +45,11 @@ export const page = thingsPlugin.messages(
 			requestNo: "No",
 			requestAnswerFailed: "Couldn't send your answer. Check the request and try again.",
 			requestInvalidAnswer: "Enter an answer of 1 to 4,000 characters or select one of the offered answers.",
-			questionAsked: "Agent asked a question",
-			questionAsking: "Asking a question",
-			questionReply: "Question reply",
 			questionAnswer: "Your answer",
 			questionSubmit: "Submit",
 			questionSubmitting: "Submitting…",
 			requestDecline: "Decline",
 			requestSendFailed: "Couldn't send your response. Check the request and try again.",
-			questionResolved: "Question answered",
-			questionDeclined: "Question declined",
-			questionExpired: "Question expired",
-			questionClosed: "Question closed",
 			name: "Name",
 			rename: "Rename",
 			opensWith: "Opens with",

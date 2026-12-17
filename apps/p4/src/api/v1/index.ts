@@ -645,6 +645,7 @@ export { PolicyValues } from "../../things/policy-values-report.ts";
 // This Pi's public origin, for addresses a page hands to someone else.
 export { PublicOrigin } from "../../things/public-origin.ts";
 export {
+	QuestionDelivery,
 	QuestionFields,
 	type RaisedRequest,
 	Request,

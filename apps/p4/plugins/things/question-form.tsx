@@ -14,8 +14,8 @@ import { checkValue, Question, type Static } from "@earendil-works/p4/v1";
 import { type RequestFormProps, useMessages } from "@earendil-works/p4/v1/web";
 import { useId, useState } from "react";
 import { page } from "./page-messages.ts";
+import styles from "./request-card.module.css";
 import { choiceLabels, RequestActions, ResponseError } from "./request-card.tsx";
-import styles from "./request-entries.module.css";
 
 type Props = RequestFormProps<Static<typeof Question.input>, Static<typeof Question.answer>>;
 

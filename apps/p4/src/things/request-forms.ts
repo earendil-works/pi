@@ -1,6 +1,6 @@
 // The page's request forms. A plugin contributes its type once for both the Inbox and the transcript.
 
-import type { Context, FacetSelf, JsonValue, MessageData, Schema, TableItem } from "@earendil-works/p4/v1";
+import type { Context, FacetSelf, JsonValue, MessageData, Schema, SessionId, TableItem } from "@earendil-works/p4/v1";
 import type { ComponentType, ReactNode } from "react";
 import { defineComponent } from "../api/v1/web/component-tokens.ts";
 import { collect } from "./collect.ts";
@@ -39,7 +39,7 @@ type Choice = { readonly value: JsonValue; readonly label: boolean | string | un
 export type ChoiceFormProps = RequestFormProps<JsonValue, JsonValue> & { readonly choices: readonly Choice[] };
 export const ChoiceForm = defineComponent<ChoiceFormProps>("pi.things.choice-form");
 
-export type RequestLocation = { readonly session: string; readonly conversation: string; readonly entry?: string };
+export type RequestLocation = { readonly session: SessionId; readonly conversation: string; readonly entry?: string };
 export const RequestCard = defineComponent<{ request?: RequestId; at: RequestLocation }>("pi.things.request-card");
 export const RequestSheet = defineComponent<{
 	state: ReturnType<typeof useRequest>;

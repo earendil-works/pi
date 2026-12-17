@@ -28,6 +28,7 @@ import {
 	str,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
+import { type Attempt, type AttemptId, CredentialSignIn, flowOf } from "@earendil-works/p4/v1/auth";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
 import { WidgetKind } from "@earendil-works/p4/v1/html-widgets";
 import { builtInKindOf } from "@earendil-works/p4/v1/providers";
@@ -42,6 +43,8 @@ import { type ConversationTick, conversationStandIn } from "../../../test/conver
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind, ShapeV1, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
+import { Review } from "../../../test/plugins/request-raise-probe/contract.ts";
+import reviewWeb from "../../../test/plugins/request-raise-probe/web.tsx";
 import { codingRoute } from "../app-route.ts";
 
 const START = at([PI, P3, DEPLOY_FIX]);
@@ -91,7 +94,7 @@ function question(request: RequestId, extra: Partial<RequestView> = {}): Request
 
 type PageOptions = Pick<
 	Parameters<typeof codingStandIns>[0],
-	"agents" | "conversations" | "facets" | "kinds" | "p3Makes" | "builtIns"
+	"agents" | "conversations" | "facets" | "kinds" | "p3Makes" | "builtIns" | "serve"
 >;
 
 function fixture(initial: RequestView[] = []) {
@@ -179,8 +182,11 @@ function fixture(initial: RequestView[] = []) {
 		changed,
 		grant,
 		views,
-		open: (viewport: Viewport = DESKTOP, address = START, transcript?: PageOptions) =>
-			codingStandIns({ address, viewport, requestInbox, serve: [requests], ...transcript }, context),
+		open: (viewport: Viewport = DESKTOP, address = START, options?: PageOptions) =>
+			codingStandIns(
+				{ address, viewport, requestInbox, ...options, serve: [requests, ...(options?.serve ?? [])] },
+				context,
+			),
 	};
 }
 
@@ -804,8 +810,63 @@ for (const [schema, button, expected] of [
 	});
 }
 
+for (const surface of ["Inbox", "transcript"]) {
+	it(`answers Review from the ${surface} with No, as a resolved answer rather than a decline`, async (test) => {
+		const input = { subject: "The deployment plan" };
+		const { world, shown, card, ready } = await openInline(
+			test,
+			{ type: Review.name, input, description: Review.describeInput(input) },
+			{ facets: [{ name: "request-raise-probe", facet: reviewWeb }] },
+		);
+		await card.findByText(input.subject);
+		let form = card;
+		if (surface === "Inbox") {
+			await shown.user.click(await present(ENTRY));
+			const row = await present(rowSelector(FIRST));
+			await within(row).findByText(input.subject, { exact: false });
+			await shown.user.click(row);
+			form = within(await present("[data-coding-inbox-detail]"));
+			await form.findByRole("heading", { name: input.subject });
+		}
+		const no = await form.findByRole("button", { name: "No" });
+		assert.ok(form.getByRole("button", { name: "Yes" }));
+		assert.ok(form.getByRole("button", { name: "Decline" }));
+		const result = { accepted: false };
+		const at = epochNow();
+		const answers = [{ person: ids.person("anna"), name: "Anna", at, answer: result }];
+		const outcome: RequestOutcome = { request: FIRST, kind: "resolved", at, result, answers };
+		world.behavior.answer = () => {
+			world.views.set(FIRST, { ...ready, canAnswer: false, youAnswered: true, yourAnswer: result, outcome });
+			world.changed([]);
+			return outcome;
+		};
+		await shown.user.click(no);
+		if (surface === "Inbox") {
+			await form.findByText("You already answered");
+			assert.ok(form.queryByRole("button", { name: "No" }) === null);
+			await shown.user.click(form.getByRole("button", { name: "Back to Inbox" }));
+			await shown.screen.findByText("No requests are waiting for you.");
+			await shown.user.keyboard("{Escape}");
+		}
+		await card.findByText("Answered");
+		assert.ok(card.queryByRole("button", { name: "No" }) === null);
+		assert.deepEqual(
+			shown.log.calls.filter(({ contract, method }) => contract === Request.name && method !== "read"),
+			[
+				{
+					contract: Request.name,
+					params: { request: FIRST },
+					method: "answer",
+					args: { answer: { accepted: false } },
+				},
+			],
+		);
+		assert.deepEqual(shown.errors, []);
+	});
+}
+
 it("opens the role sheet, limits Where to the session path and grants only on explicit approval", async (test) => {
-	const { shown, card } = await openInline(test, {
+	const { world, shown, card, ready } = await openInline(test, {
 		type: AskRole.name,
 		input: { role: "editor" },
 		description: "Role for an agent: editor",
@@ -830,6 +891,25 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 			[{ answer: { workspace: PI, role: "viewer" } }],
 		),
 	);
+	const at = epochNow();
+	const result = { workspace: PI, role: "viewer" } as const;
+	const answers = [{ person: ids.person("anna"), name: "Anna", at, answer: result }];
+	world.changed([
+		{
+			...ready,
+			canAnswer: false,
+			outcome: { request: FIRST, kind: "resolved", at, result, answers },
+			answers,
+		},
+	]);
+	await card.findByText(/Anna granted Viewer/);
+	assert.ok(card.getByText("Editor access for an agent"));
+	// An Admin of the asked workspace may lack Share at the granted workspace.
+	world.changed([{ ...ready, canAnswer: false, outcome: { request: FIRST, kind: "resolved", at } }]);
+	await waitFor(() => {
+		assert.ok(card.getByText("Answered"));
+		assert.ok(card.queryByText(/granted Viewer/) === null);
+	});
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -966,6 +1046,133 @@ it("names Make requests in the Inbox and requires a matching implementation for 
 		assert.deepEqual(answerCalls(shown)[0]?.args, { answer: { kind: CardKind.name, name: "Card", input: {} } }),
 	);
 	assert.deepEqual(shown.errors, []);
+});
+
+it("keeps the inline Make kind's own draft mounted through an unrelated Inbox revision", async (test) => {
+	const input = { kind: WidgetKind.name, category: "kind" } as const;
+	const { world, shown, card, ready } = await openInline(
+		test,
+		{ type: ThingRequestForm.name, input, description: ThingRequestForm.describeInput(input) },
+		{ builtIns: ["html-widgets"], p3Makes: [WidgetKind.name], kinds: [WidgetKind] },
+	);
+	await shown.user.click(await card.findByRole("button", { name: "Make…" }));
+	const html = await shown.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "HTML" });
+	await shown.user.type(html, "<p>Keep this draft</p>");
+	const make = shown.screen.getByRole<HTMLButtonElement>("button", { name: "Make" });
+	const decline = shown.screen.getByRole<HTMLButtonElement>("button", { name: "Decline" });
+	const fresh = replyLater(ready);
+	const read = world.behavior.read;
+	world.behavior.read = () => fresh.promise;
+	world.changed([ready, question(SECOND)]);
+	await waitFor(() => assert.ok(shown.screen.queryByRole("textbox", { name: "HTML" }) === null));
+	assert.ok(html.isConnected, "the kind's own form stays mounted during the reread");
+	assert.ok(make.closest("[inert]") && decline.closest("[inert]"), "both controls wait for fresh authority");
+	fireEvent.click(make);
+	fireEvent.click(decline);
+	assert.ok(!shown.log.calls.some(({ contract, method }) => contract === Request.name && method !== "read"));
+	world.behavior.read = read;
+	fresh.resolve(ready);
+	assert.ok((await shown.screen.findByRole("textbox", { name: "HTML" })) === html);
+	assert.equal(html.value, "<p>Keep this draft</p>");
+	assert.ok(!make.disabled);
+
+	// The Inbox may still answer, but this inline form no longer has the committed address.
+	const { conversation, ...withoutTranscript } = ready;
+	assert.ok(conversation?.entry !== undefined);
+	const { session, key, entry } = conversation;
+	assert.deepEqual(
+		shown.log.calls.find(({ contract, method }) => contract === Request.name && method === "read")?.args,
+		{ at: { session, conversation: key, entry } },
+	);
+	world.changed([withoutTranscript, question(SECOND)]);
+	await waitFor(() => assert.ok(!html.isConnected));
+	assert.ok(shown.screen.queryByRole("button", { name: "Make" }) === null);
+});
+
+it("does not cancel a running provider sign-in on Inbox refresh or the loss of transcript Read alone", async () => {
+	const provider = builtInKindOf("anthropic")!;
+	const flow = flowOf(provider);
+	const input = { kind: provider.name, category: "kind" } as const;
+	const ready = question(FIRST, {
+		type: ThingRequestForm.name,
+		input,
+		description: ThingRequestForm.describeInput(input),
+		conversation: { session: DEPLOY_FIX, key: "1", entry: "12" },
+	});
+	const world = fixture([ready]);
+	// The sign-in's server assigns this opaque id; no credentials or provider requests are used.
+	const attemptId = "attempt-in-make" as AttemptId;
+	const attempt = standInValue<Attempt | null>(null);
+	const label = plugin("test.inbox-fixture")
+		.messages({ en: { oauth: "Browser" } })
+		.message("oauth");
+	const signIn: StandIn = {
+		serve: (host, calls) =>
+			host.serve(
+				CredentialSignIn,
+				(_params, _principal, _admitted, self) => ({
+					flows: constant([{ flow, methods: [{ method: "oauth", label }] }]),
+					attempt: attempt.watch(self),
+					start: async ({ method }) => {
+						attempt.set({
+							status: "working",
+							attempt: attemptId,
+							flow,
+							method,
+							thing: null,
+							target: "",
+							chose: null,
+							prompt: null,
+							notices: [{ type: "auth_url", url: "https://provider.example.test/sign-in" }],
+						});
+						return attemptId;
+					},
+					answer: async () => assert.fail("the request test does not answer sign-in prompts"),
+					cancel: async (args) => {
+						calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
+						attempt.set(null);
+						return null;
+					},
+				}),
+				{ admit: () => constant(allow({})) },
+			),
+	};
+	const shown = await world.open(DESKTOP, LIST.replace("?", `/${FIRST}?`), {
+		builtIns: ["providers", "auth"],
+		p3Makes: [provider.name],
+		kinds: [provider],
+		serve: [signIn],
+	});
+	page = shown;
+	await shown.screen.findByRole("link", { name: "Open conversation" });
+	await shown.user.click(await shown.screen.findByRole("button", { name: "Sign in" }));
+	const providerLink = await shown.screen.findByRole("link", { name: /Open Anthropic to sign in/ });
+	const cancelled = () =>
+		shown.log.calls
+			.filter(({ contract, method }) => contract === CredentialSignIn.name && method === "cancel")
+			.map(({ args }) => args);
+	const { conversation, ...withoutTranscript } = ready;
+	assert.ok(conversation !== undefined);
+	const fresh = replyLater(withoutTranscript);
+	const read = world.behavior.read;
+	world.behavior.read = () => fresh.promise;
+	world.changed([withoutTranscript, question(SECOND)]);
+	await waitFor(() => {
+		assert.ok(shown.screen.queryByRole("link", { name: "Open conversation" }) === null);
+		assert.ok(shown.screen.queryByRole("link", { name: /Open Anthropic to sign in/ }) === null);
+	});
+	assert.ok(providerLink.isConnected, "the sign-in remains mounted");
+	assert.ok(providerLink.closest("[hidden][inert]") !== null, "the sign-in can't be used during the refresh");
+	assert.deepEqual(cancelled(), []);
+	world.behavior.read = read;
+	fresh.resolve(withoutTranscript);
+	assert.ok((await shown.screen.findByRole("link", { name: /Open Anthropic to sign in/ })) === providerLink);
+	assert.ok(shown.screen.queryByRole("link", { name: "Open conversation" }) === null);
+	assert.deepEqual(cancelled(), []);
+
+	world.grant.set("view");
+	await waitFor(() => assert.deepEqual(cancelled(), [{ attempt: attemptId }]));
+	assert.ok(!providerLink.isConnected, "losing Respond tears down the provider form");
 });
 
 it("keeps an inline draft during refresh and only accepts it on the authorized Question card", async (test) => {

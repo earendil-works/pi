@@ -23,7 +23,7 @@ export type RequestDeclaration<I extends Schema, A extends Schema, R> = {
 	readonly answer?: A;
 	readonly title?: string | MessageData;
 	readonly raisedBy?: "people" | "agents";
-	/** Opts in to the authenticated worker raise; `raisedBy` still applies. */
+	/** Opts in to authenticated worker raises with conversation delivery; `raisedBy` still applies. */
 	readonly workerRaise?: true;
 	readonly answeredBy: { readonly atLeast: Rung };
 	readonly resolve?: RequestRule<Static<A>, R> | ((input: Static<I>) => RequestRule<Static<A>, R>);

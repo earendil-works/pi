@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	awaitWithContext,
 	BACKGROUND_CONTEXT as background,
@@ -11,34 +12,49 @@ import {
 	type P4Principal,
 	Request,
 	type RequestId,
+	RequestInbox,
+	type RequestView,
 	type SessionId,
 	type SessionRequestDelivery,
+	type SessionRequestDeliveryResult,
 	SessionRequests,
+	SessionRequestWrites,
 	sessionOf,
 	until,
 	uuidv7,
+	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { type ConversationKey, conversationKey } from "@earendil-works/p4/v1/harness";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeWorkspace, ServerRuntime, SessionDeliveries, Things } from "@earendil-works/p4/v1/server";
 import {
 	callAnswer,
 	ids,
 	owner,
+	person,
 	ROOT_CONVERSATION,
 	refused,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 	testServer,
 	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
+import { AskRole, fauxAssistantMessage, ThingRequest } from "@earendil-works/p4/v1/worker";
 import { HarnessSettings } from "@earendil-works/p4/v1/worker/harness";
-import type { Conversation, EntryRecord, Harness, SubmissionRecord } from "@earendil-works/pi-durable";
+import type {
+	Conversation,
+	ConversationView,
+	EntryRecord,
+	Harness,
+	SubmissionRecord,
+} from "@earendil-works/pi-durable";
 import { conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { FAUX, harnessWorld, holdingOf, ModelProviderKind, PROVIDER, SETTINGS } from "../../../test/harness-world.ts";
+import { agentThingOf } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { AgentConversation, SessionWorkspace } from "../contract.ts";
+import { AgentConversation, AgentKind, SessionWorkspace } from "../contract.ts";
 import { RequestDeliveries } from "../own.ts";
 import { placeRequestDelivery, serveRequestDeliveries } from "../request-delivery.ts";
 import { stopConversation } from "../stop.ts";
@@ -49,6 +65,8 @@ const REQUEST = "question-1" as RequestId;
 const TOOL_CALL = "the-exact-tool-call";
 const CARD = "pi.things.request";
 const REPLY = "pi.things.reply";
+const NOTICE = "pi.things.request-status";
+const REQUEST_RAISE_PROBE = fileURLToPath(new URL("../../../test/plugins/request-raise-probe/", import.meta.url));
 
 const open = (durable: Harness) => ({ durable, ready: async () => {}, closing: false });
 const live = () => false;
@@ -452,6 +470,469 @@ it("delivers a non-main agent's Question and retries both acknowledgements acros
 	await (await thingsStore(server.host, context)).removeWorkspace({ workspace: session }, context);
 	assert.deepEqual(await redeliver(settled), { kind: "gone" });
 });
+
+it("gives each joined Role conversation a committed card and delivers only status for Role and Make", async (test) => {
+	const context = withAbortSignal(test.signal, background);
+	const server = await testServer({ idleMs: 60_000, plugins: [TEST_MODEL_PROVIDER] }, context);
+	test.after(() => server.close(background));
+	const by = await owner(server, context);
+	const asOwner = <T>(use: (ctx: Ctx<P4Principal>) => Promise<T>) => server.host.root(use, context, { principal: by });
+	const store = await thingsStore(server.host, context);
+	const reviewer = await testModelProvider(
+		server,
+		{
+			workspace: store.pi,
+			by,
+			name: "Reviewer model",
+			script: ["Ready to review.", "Role status received."],
+		},
+		context,
+	);
+	const mainModel = await testModelProvider(
+		server,
+		{
+			workspace: store.pi,
+			by,
+			name: "Main model",
+			script: [
+				callAnswer("subagent", {
+					action: "spawn",
+					name: "reviewer",
+					task: "Get ready.",
+					model: { provider: reviewer, model: "faux-1", thinking: "off" },
+				}),
+				"Reviewer started.",
+				"Role status received.",
+				"Make status received.",
+			],
+		},
+		context,
+	);
+	const session = await server.host.root(async (root) => {
+		const { workspace } = await makeWorkspace(
+			await root.get(Things, {}),
+			SessionWorkspace,
+			{
+				workspace: store.pi,
+				name: "Asking session",
+				by: { kind: "person", person: by.person },
+				input: { shared: false, model: { provider: mainModel, model: ids.model("faux-1"), thinking: "off" } },
+			},
+			root,
+		);
+		return sessionOf(workspace);
+	}, context);
+	await asOwner(async (root) => {
+		const main = await root.get(AgentConversation, { session, conversation: ROOT_CONVERSATION });
+		await main.submit!({ parts: ["Start a reviewer."], requestId: uuidv7(), whenBusy: "steer" }, root);
+	});
+	const agents = await server.host.get(AgentStore, {}, context);
+	const {
+		items: [agent],
+	} = await agents.agents.ofSession.page({ session }, 1, context);
+	assert.ok(agent);
+	const { agentThing } = agent;
+	const {
+		items: [sub],
+	} = await eventually(
+		() => agents.subagents.of.page({ agentThing, archived: false }, 1, context),
+		({ items }) => items.length === 1,
+	);
+	assert.ok(sub);
+	const branch = sub.conversation;
+	const asWorker = <T>(use: (ctx: Ctx<P4Principal>) => Promise<T>) =>
+		server.host.root(use, context, { principal: { kind: "worker", session } });
+	const raise = (
+		type: string,
+		input: { role: string } | { kind: string },
+		conversation: ConversationKey,
+		invocation: string,
+		workspace: WorkspaceId = session,
+	) =>
+		asWorker(async (ctx) =>
+			(await ctx.get(SessionRequestWrites, { session })).raise(
+				{
+					type,
+					input,
+					workspace,
+					why: "private request reason",
+					origin: { conversation, toolCall: `tool-${invocation}` },
+					invocation,
+				},
+				ctx,
+			),
+		);
+	const read = (request: RequestId, at?: { conversation: ConversationKey; entry: string }) =>
+		asOwner(async (ctx) =>
+			(await ctx.get(Request, { request })).read!(at === undefined ? {} : { at: { session, ...at } }, ctx),
+		);
+	const feed = (conversation: ConversationKey) =>
+		asOwner(async (ctx) => {
+			const ref = await ctx.get(AgentConversation, { session, conversation });
+			const { items } = await ref.entries!({ limit: 100, order: "ascending" }, ctx);
+			return items as EntryRecord[];
+		});
+	const deliveries = await server.host.registry(SessionDeliveries, context);
+	const bridge = (await until(deliveries, (current) => current !== undefined, context))!;
+	const redeliver = (delivery: SessionRequestDelivery) =>
+		server.host.root((ctx) => bridge.deliver(session, delivery, ctx), context);
+
+	const role = await raise(AskRole.name, { role: "editor" }, ROOT_CONVERSATION, "31", store.pi);
+	assert.partialDeepStrictEqual((await read(role.request)).conversation, {
+		session,
+		key: ROOT_CONVERSATION,
+		toolCall: "tool-31",
+	});
+	assert.deepEqual(await raise(AskRole.name, { role: "editor" }, branch, "32", store.pi), role);
+	assert.deepEqual(await raise(AskRole.name, { role: "editor" }, branch, "33", store.pi), role);
+	// The registered entry payloads carry a request ID; the assertions below check their exact shape.
+	const requestOf = (entry: EntryRecord) => (entry.data as { readonly request: RequestId } | undefined)?.request;
+	const card = (request: RequestId, conversation: ConversationKey) =>
+		eventually(
+			async () => (await feed(conversation)).find((entry) => entry.kind === CARD && requestOf(entry) === request),
+			(entry) => entry !== undefined,
+		);
+	const primary = await card(role.request, ROOT_CONVERSATION);
+	const joined = await card(role.request, branch);
+	assert.ok(primary && joined);
+	assert.deepEqual(primary.data, { request: role.request, toolCall: "tool-31" });
+	assert.deepEqual(joined.data, { request: role.request, toolCall: "tool-32" });
+	assert.equal(primary.model, undefined);
+	assert.equal(joined.model, undefined);
+	await eventually(
+		() => read(role.request),
+		(view) => view.conversation?.entry === String(primary.id),
+	);
+	await eventually(async () => {
+		const fromCard = await read(role.request, { conversation: branch, entry: String(joined.id) });
+		assert.partialDeepStrictEqual(fromCard.conversation, {
+			session,
+			key: branch,
+			entry: String(joined.id),
+			ancestors: [ROOT_CONVERSATION],
+		});
+	});
+	await refused(read(role.request, { conversation: branch, entry: String(primary.id) }));
+	await refused(read(role.request, { conversation: ROOT_CONVERSATION, entry: String(joined.id) }));
+	await asOwner(async (ctx) =>
+		(await ctx.get(Request, { request: role.request })).answer!(
+			{ answer: { workspace: store.pi, role: "viewer" } },
+			ctx,
+		),
+	);
+	const make = await raise(ThingRequest.name, { kind: DocumentKind.name }, ROOT_CONVERSATION, "34");
+	const made = await asOwner(async (ctx) =>
+		(await ctx.get(Request, { request: make.request })).answer!(
+			{
+				answer: { kind: DocumentKind.name, name: "Not in a notice", input: { markdown: "private Make input" } },
+			},
+			ctx,
+		),
+	);
+	assert.equal(made?.kind, "resolved");
+	const madeCard = await card(make.request, ROOT_CONVERSATION);
+	assert.ok(madeCard);
+	await eventually(
+		() => read(make.request),
+		(view) => view.conversation?.entry === String(madeCard.id),
+	);
+
+	const notices = (conversation: ConversationKey) =>
+		eventually(
+			async () => (await feed(conversation)).filter(({ kind }) => kind === NOTICE),
+			(rows) => rows.length === (conversation === branch ? 1 : 2),
+		);
+	for (const conversation of [ROOT_CONVERSATION, branch]) {
+		const expected = [role.request, ...(conversation === branch ? [] : [make.request])];
+		for (const entry of await notices(conversation)) {
+			const request = expected.find((id) => requestOf(entry) === id);
+			assert.ok(request);
+			assert.deepEqual(entry.data, { request, status: "resolved" });
+			assert.deepEqual(
+				entry.model?.map(({ content }) => content),
+				[`Request status update (JSON): ${JSON.stringify({ request, status: "resolved" })}`],
+			);
+		}
+	}
+	const runtime = await server.host.registry(ServerRuntime, context);
+	const runner = (await runtime.value.runner(context))!;
+	const before = await notices(branch);
+	await runner.stop(session);
+	assert.deepEqual(
+		await redeliver({ kind: "card", request: role.request, conversation: branch, toolCall: "tool-32" }),
+		{
+			kind: "delivered",
+			entry: String(joined.id),
+			ancestors: [ROOT_CONVERSATION],
+		},
+	);
+	assert.deepEqual(
+		await redeliver({ kind: "notice", request: role.request, conversation: branch, status: "resolved" }),
+		{
+			kind: "delivered",
+			entry: String(before[0]?.id),
+			ancestors: [ROOT_CONVERSATION],
+		},
+	);
+	assert.deepEqual(await notices(branch), before);
+	assert.equal((await feed(branch)).filter(({ kind }) => kind === CARD).length, 1);
+	const absent = { kind: "notice", request: role.request, conversation: "9000", status: "resolved" } as const;
+	assert.deepEqual(await redeliver(absent), { kind: "gone" });
+	assert.deepEqual(await redeliver({ ...absent, conversation: "9007199254740993" }), { kind: "gone" });
+	await agents.archive({ agentThing, conversation: branch, archived: true }, context);
+	assert.deepEqual(await redeliver({ ...absent, request: make.request, conversation: branch }), { kind: "gone" });
+	assert.deepEqual(
+		await redeliver({ kind: "card", request: make.request, conversation: branch, toolCall: "no-card" }),
+		{ kind: "gone" },
+	);
+	assert.deepEqual(await notices(branch), before);
+});
+
+it("delivers a registered request from a real subagent tool and wakes only its conversation with status", async (test) => {
+	const context = withAbortSignal(test.signal, background);
+	const server = await testServer({ idleMs: 60_000, plugins: [TEST_MODEL_PROVIDER, REQUEST_RAISE_PROBE] }, context);
+	test.after(() => server.close(background));
+	const by = await owner(server, context);
+	const { pi: workspace } = await thingsStore(server.host, context);
+	const as = <T>(principal: P4Principal, use: (ctx: Ctx<P4Principal>) => Promise<T>) =>
+		server.host.root(use, context, { principal });
+	const model = (name: string, script: string[]) =>
+		testModelProvider(server, { workspace, by, name, script }, context);
+	const input = { subject: "Private review subject" };
+	const review = await model("Review model", [
+		callAnswer("codemode", { code: `return await tools.request_raise_probe__review(${JSON.stringify(input)});` }),
+		"Waiting for the review.",
+		"Review status received.",
+	]);
+	const spawn = await model("Main model", [
+		callAnswer("subagent", {
+			action: "spawn",
+			name: "reviewer",
+			task: "Request a review.",
+			model: { provider: review, model: "faux-1", thinking: "off" },
+		}),
+		"Reviewer started.",
+	]);
+	const makeSession = (name: string) =>
+		server.host.root(async (ctx) => {
+			const made = await makeWorkspace(
+				await ctx.get(Things, {}),
+				SessionWorkspace,
+				{
+					workspace,
+					name,
+					input: { shared: false, model: { provider: spawn, model: ids.model("faux-1"), thinking: "off" } },
+					by: { kind: "person", person: by.person },
+				},
+				ctx,
+			);
+			return sessionOf(made.workspace);
+		}, context);
+	const session = await makeSession("Review origin");
+	const other = await makeSession("Unrelated session");
+	const responder = await person(server, { name: "Private responder", role: "participant", in: [session] }, context);
+	const gates = { card: deliveryGate(), notice: deliveryGate() };
+	const registry = await server.host.registry(SessionDeliveries, context);
+	const bridge = (await until(registry, (current) => current !== undefined, context))!;
+	const deliver = bridge.deliver.bind(bridge);
+	test.mock.method(
+		bridge,
+		"deliver",
+		async (to: SessionId, delivery: SessionRequestDelivery, ctx: Ctx<P4Principal>) => {
+			const result = await deliver(to, delivery, ctx);
+			if (to !== session || (delivery.kind !== "card" && delivery.kind !== "notice")) return result;
+			const gate = gates[delivery.kind];
+			if (gate.held) {
+				gate.retried.resolve(result);
+				return result;
+			}
+			// Contact the real worker and let it commit, but lose the first acknowledgement on its way back to Things.
+			gate.held = true;
+			gate.placed.resolve(result);
+			await awaitWithContext(gate.drop.promise, ctx);
+			throw new Error(`Lost the first Review ${delivery.kind} acknowledgement`);
+		},
+	);
+	const { value: runtime } = await server.host.registry(ServerRuntime, context);
+	const runner = await runtime.runner(context);
+	assert.ok(runner);
+	const ancestors = [ROOT_CONVERSATION];
+	const restartBeforeRetry = async (kind: keyof typeof gates, entry: string) => {
+		const gate = gates[kind];
+		const expected = { kind: "delivered", entry, ancestors };
+		assert.deepEqual(await gate.placed.promise, expected);
+		const old = runtime.currentWorker(session);
+		assert.ok(old);
+		await runner.stop(session);
+		assert.equal(runtime.currentWorker(session), undefined);
+		gate.drop.resolve();
+		const retried = await awaitWithContext(
+			gate.retried.promise,
+			within(`Things retried the Review ${kind}`, context),
+		);
+		assert.deepEqual(retried, expected);
+		const restarted = runtime.currentWorker(session);
+		assert.ok(restarted && restarted !== old);
+	};
+	const main = { session, conversation: ROOT_CONVERSATION };
+	const otherMain = { session: other, conversation: ROOT_CONVERSATION };
+	const feedEntries = (where: typeof main) =>
+		as(by, async (ctx) => {
+			const feed = await ctx.get(AgentConversation, where);
+			// The feed carries Durable's entries as unknown values on the wire.
+			return (await feed.entries!({ order: "ascending", limit: 100 }, ctx)).items as EntryRecord[];
+		});
+	const idleAfter = (where: typeof main, text: string) =>
+		as(by, async (ctx) => {
+			const feed = await ctx.get(AgentConversation, where);
+			return (await until(
+				feed.view!,
+				(state) => {
+					const view = state as ConversationView | null;
+					return (
+						view?.docs["pi.live"]?.run === undefined &&
+						view?.entries.some((entry) =>
+							entry.model?.some(
+								(message) =>
+									message.role === "assistant" &&
+									message.content.some((part) => part.type === "text" && part.text === text),
+							),
+						) === true
+					);
+				},
+				within(text, ctx),
+			)) as ConversationView;
+		});
+	await as(by, async (ctx) => {
+		const feed = await ctx.get(AgentConversation, main);
+		await feed.submit!({ parts: ["Start a reviewer."], requestId: uuidv7(), whenBusy: "steer" }, ctx);
+	});
+	const thing = await agentThingOf(server.host, session, context);
+	const conversation = await as(by, async (ctx) => {
+		const agent = await ctx.get(AgentKind.contract, { workspace: session, thing });
+		const subagents = await until(
+			agent.subagents!,
+			({ rows }) => rows.length === 1,
+			within("reviewer registered", ctx),
+		);
+		return subagents.rows[0]!.conversation;
+	});
+	assert.notEqual(conversation, ROOT_CONVERSATION);
+	const origin = { session, conversation };
+	// The conversation finished its turn without a person answering: the tool returned a receipt, not a parked call.
+	const first = await idleAfter(origin, "Waiting for the review.");
+	await idleAfter(main, "Reviewer started.");
+	const otherBefore = await feedEntries(otherMain);
+	const mainBefore = await feedEntries(main);
+	const inbox = await as(responder, async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		return inbox.actionablePage({ limit: 10 }, ctx);
+	});
+	assert.equal(inbox.rows.length, 1);
+	const [row] = inbox.rows;
+	assert.ok(row);
+	const { request } = row;
+	assert.equal(row.canAnswer, true);
+	const receipt = first.entries
+		.flatMap((entry) => entry.model ?? [])
+		.find((message) => message.role === "toolResult" && message.toolName === "codemode");
+	assert.ok(receipt?.role === "toolResult");
+	const text = receipt.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+	assert.equal(receipt.isError, false, text);
+	assert.deepEqual(JSON.parse(text.slice(text.indexOf("{"))), { request, status: "open" });
+
+	const requestWhen = (what: string, done: (view: RequestView) => boolean) =>
+		as(responder, async (ctx) => {
+			const held = await ctx.get(Request, { request });
+			const { revision } = await ctx.get(RequestInbox, {});
+			const waiting = within(what, ctx);
+			let seen = await until(revision, () => true, waiting);
+			for (;;) {
+				// Read after taking the revision so an acknowledgement racing the read is not missed.
+				const view = await held.read!({}, ctx);
+				if (done(view)) return view;
+				seen = await until(revision, (current) => current !== seen, waiting);
+			}
+		});
+	const read = () => as(responder, async (ctx) => (await ctx.get(Request, { request })).read!({}, ctx));
+	const deliveriesIn = (rows: readonly EntryRecord[]) =>
+		rows.filter(({ kind }) => kind === CARD || kind === NOTICE || kind === REPLY);
+	assert.deepEqual(deliveriesIn(mainBefore), []);
+	assert.deepEqual(deliveriesIn(otherBefore), []);
+	await awaitWithContext(gates.card.placed.promise, within("first Review card placement", context));
+	const cards = deliveriesIn(await feedEntries(origin));
+	assert.equal(cards.length, 1);
+	const [card] = cards;
+	assert.ok(card);
+	const at = { ...origin, entry: String(card.id) };
+	assert.equal((await read()).conversation?.entry, undefined, "Things has not acknowledged the committed card");
+	await restartBeforeRetry("card", at.entry);
+	const anchored = await requestWhen(
+		"Things acknowledged the retried Review card",
+		(view) => view.conversation?.entry !== undefined,
+	);
+	const toolCall = anchored.conversation?.toolCall;
+	assert.ok(toolCall, "the card has a tool call anchor");
+	assert.ok(toolCall.startsWith(`${receipt.toolCallId}/`), "the card is anchored to the code-mode tool invocation");
+	assert.equal(card.kind, CARD);
+	assert.deepEqual(card.data, { request, toolCall });
+	assert.equal(card.model, undefined);
+	assert.deepEqual(anchored.conversation, { session, key: conversation, entry: at.entry, toolCall, ancestors });
+	assert.deepEqual(deliveriesIn(await feedEntries(origin)), [card]);
+	const answer = { accepted: false };
+	await as(responder, async (ctx) => {
+		const held = await ctx.get(Request, { request });
+		const fromCard = await held.read!({ at }, ctx);
+		assert.deepEqual(fromCard, anchored);
+		assert.partialDeepStrictEqual(fromCard, {
+			type: "p4-test-request-raise-probe.review",
+			workspace: session,
+			title: "Review",
+			description: input.subject,
+			input,
+			canAnswer: true,
+			outcome: null,
+		});
+		await refused(held.read!({ at: { ...at, conversation: ROOT_CONVERSATION } }, ctx));
+		const outcome = await held.answer!({ answer }, ctx);
+		assert.partialDeepStrictEqual(outcome, { kind: "resolved", request, result: answer });
+	});
+
+	// No input is sent to the idle reviewer after the receipt. Only the notice can start this model turn.
+	await idleAfter(origin, "Review status received.");
+	await awaitWithContext(gates.notice.placed.promise, within("first Review notice placement", context));
+	const afterReply = await feedEntries(origin);
+	const delivered = deliveriesIn(afterReply);
+	assert.equal(delivered.length, 2);
+	const [keptCard, notice] = delivered;
+	assert.deepEqual(keptCard, card);
+	assert.ok(notice);
+	const status = { request, status: "resolved" } as const;
+	assert.equal(notice.kind, NOTICE);
+	assert.deepEqual(notice.data, status);
+	assert.deepEqual(
+		notice.model?.map(({ timestamp: _timestamp, ...message }) => message),
+		[{ role: "user", content: `Request status update (JSON): ${JSON.stringify(status)}` }],
+	);
+
+	assert.equal((await read()).delivery, "pending", "Things has not acknowledged the committed notice");
+	await restartBeforeRetry("notice", String(notice.id));
+	await requestWhen("Things acknowledged the retried Review notice", ({ delivery }) => delivery === "delivered");
+	assert.deepEqual(await feedEntries(origin), afterReply);
+	// Things committed both automatic retries. Neither other conversation's stored transcript changed.
+	assert.deepEqual(await feedEntries(main), mainBefore);
+	assert.deepEqual(await feedEntries(otherMain), otherBefore);
+});
+
+/** Holds an acknowledgement after the worker commits, then reports what the Things job got on retry. */
+function deliveryGate() {
+	return {
+		held: false,
+		placed: Promise.withResolvers<SessionRequestDeliveryResult>(),
+		drop: Promise.withResolvers<void>(),
+		retried: Promise.withResolvers<SessionRequestDeliveryResult>(),
+	};
+}
 
 /** A barrier at the storage commit admitting a particular queued submission. */
 async function queued(durable: Harness, requestId: string, context: Context): Promise<SubmissionRecord> {

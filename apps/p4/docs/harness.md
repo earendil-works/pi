@@ -278,7 +278,7 @@ await host.root(async (root) =>
   wrong again: reported again; a refused provider id alike); the first extension with a tool name keeps it. Many
   actions: one tool per verb, never a flag parameter.
 - **Ids** come from `pi__things__workspace__things`, `__workspaces` or a make's answer, and request ids come from
-  `__ask` or `__requests`. Each description names the source of every id it takes (the table above).
+  an asking tool or `__requests`. Each description names the source of every id it takes (the table above).
 - **Describe every field the model reads.** Chord's schema builders take no annotations; wrap a parameter's or an
   answer's field in `described(schema, text)` (`/v1`): code mode shows the text beside the field's type in the
   declaration `api()` gives. Say what a value means and what takes it, not its type; nothing that can be false in some
@@ -337,18 +337,23 @@ await host.root(async (root) =>
 - **Context last:** pass the tool's `context` on, so Stop cancels the call on the server.
 - **An object for one call:** `chord(async (ctx) => (await ctx.get(Contract, params)).method(...), context)` runs as the
   session's worker and releases what it took when it settles.
-- **Questions for people.** `pi__things__workspace__ask({ question, choices?, why?, to? })` asks eligible people in
-  this session and returns `{ request, status }` so the agent can keep working. `__requests({ closed?, after?, limit? })`
-  lists this session's open or settled requests and `__requests({ request })` reads one by id. Both return request
-  ids, types, statuses and dates. `__withdraw({ request })` closes an open question this session raised and returns a
-  receipt. A person's answer goes to the original conversation, where anyone with transcript Read can see the
-  answer text. An active run can receive the answer as steering.
+- **Requests for people.** `pi__things__workspace__ask({ question, choices?, why?, to? })` asks eligible people in
+  this session. `__ask_role({ workspace, role, why })` asks for a role at a strict ancestor; an approved grant makes
+  the session Private. `__request({ kind, workspace?, why })` asks someone to make a thing, optionally by interface.
+  The responder supplies the Make inputs. Each tool returns `{ request, status }` immediately. A Question's checked
+  answer goes to the asking conversation and is visible to anyone with transcript Read. Role and Make send only a
+  status update; the agent checks its current roles or reachable things through the ordinary lists. Settlement can
+  reach an active run as steering. `__requests({ closed?, after?, limit? })` lists session requests, and
+  `__requests({ request })` reads one by id. Both return only ids, types, statuses and dates.
+  `__withdraw({ request })` closes a pending request raised by this session's worker.
 - **Raising a registered request from a tool.** `raiseAsAgents` from `/v1/worker` takes the request type,
   its input and reason, and optionally a workspace and eligible recipients. Pass `execute`'s context: the harness
   binds the active Durable invocation there, so a tool does not take a session or reply destination from the agent.
   The server authenticates the session but trusts the worker facet's invocation metadata. Use `raiseAsAgents` from
-  tools rather than supplying that metadata yourself. The type must opt in on the server. Only Question has
-  conversation delivery today; Role and Make can be raised through the worker API but are not installed as tools.
+  tools rather than supplying that metadata yourself. Register the type on the server with `workerRaise: true`.
+  An admitted raise places a card in the asking conversation and sends a notice there on settlement. For a plugin
+  request the notice contains only `{ request, status }`; Question still delivers its checked answer. Register the
+  form in the plugin's web facet with `requestForm` to offer it in the transcript and Inbox.
 - **`direct: true`** offers the tool to the model too. The harness owns Durable's `deferred` and `callers`.
 
 ### Prompt sections

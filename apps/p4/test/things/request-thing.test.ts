@@ -502,7 +502,7 @@ describe("a worker's Make request", () => {
 		assert.equal(made.size, 0);
 	});
 
-	it("retries the worker invocation and projects only status and dates, with no delivery", async (t) => {
+	it("retries the worker invocation and projects only status and dates", async (t) => {
 		const { w, person, raise, answer, read, as, session, worker, workspace } = await setup(t);
 		const ada = await person("Ada");
 		const invocation = "101";
@@ -530,10 +530,10 @@ describe("a worker's Make request", () => {
 			request,
 			session,
 			workspace,
-			origin: null,
-			entry: null,
-			delivery: null,
+			origin: JSON.stringify({ conversation: "2", toolCall: "call_make" }),
 		});
-		assert.equal(w.runs("pi.things.deliver-request"), 0);
+		assert.partialDeepStrictEqual(w.rows("request-conversations"), [
+			{ request, conversation: "2", toolCall: "call_make", card: "pending", delivery: "pending" },
+		]);
 	});
 });

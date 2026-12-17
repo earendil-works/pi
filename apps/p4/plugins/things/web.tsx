@@ -72,7 +72,6 @@ import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { QuestionForm } from "./question-form.tsx";
 import { MakeDescription, MakeForm, RoleDescription, RoleForm } from "./request-actions.tsx";
 import { ChoiceFormView, RequestCardView, RequestSheetView } from "./request-card.tsx";
-import { requestEntries } from "./request-entries.tsx";
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import * as rows from "./rows.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
@@ -130,7 +129,6 @@ export default defineFacet((_host, self) => {
 	groupView(self, { id: GroupView, title: page.message("groupView"), component: GroupScreen });
 	pageHold(self, PublicOriginHold);
 	targetCommands(self);
-	requestEntries(self);
 	requestForm(self, Question, QuestionForm, {
 		title: page.message("questionCard"),
 		icon: ChatBubbleIcon,

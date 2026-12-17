@@ -1108,6 +1108,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the Pinned section draws nothing without pins",
 	},
 	{
+		rule: "a Make request keeps its kind's draft mounted during a reread",
+		file: "plugins/things/request-actions.tsx",
+		find: "if (!form.canAnswer && !form.refreshing) return null;",
+		replace: "if (!form.canAnswer) return null;",
+		tests: [`${C}/test/requests-inbox.stand-ins.test.tsx`],
+		fails: "the kind's own form stays mounted during the reread",
+	},
+	{
 		rule: "the mark comes from the parent's row, not from Pinned's pages",
 		file: `${C}/commands.tsx`,
 		find: 'row?.presence.kind === "present" ? isPinned(row) : undefined',

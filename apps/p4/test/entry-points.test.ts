@@ -185,6 +185,7 @@ describe("the entry points", () => {
 			"PublicOrigin",
 			"QUERY_MAX",
 			"Question",
+			"QuestionDelivery",
 			"QuestionFields",
 			"RUNGS",
 			"RecheckAnswer",
@@ -536,6 +537,7 @@ describe("the entry points", () => {
 	it("`/v1/worker`: Durable's and pi-ai's roots, and p4's own names", () => {
 		for (const surface of [ai, durable]) assert.deepEqual(missing(worker, surface), []);
 		assert.deepEqual(own(worker, ai, durable), [
+			"AskRole",
 			"CODEMODE_TOOL_NAME",
 			"CodemodeSandbox",
 			"Connection",
@@ -554,6 +556,7 @@ describe("the entry points", () => {
 			"NodeExecutionEnv",
 			"PipeTransport",
 			"RemoteExecutionEnv",
+			"RoleRequestWhy",
 			"STATELESS_PROTOCOL_VERSION",
 			"StoreStorage",
 			"StreamableHttpTransport",

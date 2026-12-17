@@ -239,7 +239,9 @@ test("each invocation that created or joined a Role ask recovers its decline aft
 	const joined = { invocation: "12", origin: { ...ask.origin, conversation: "3" } };
 	const { request } = await raiseRole(w, session, workspace, "editor", first);
 	assert.deepEqual(await raiseRole(w, session, workspace, "editor", joined), { request, status: "open" });
+	assert.equal(w.runs("pi.things.deliver-request"), 2, "each joined conversation keeps its own card job");
 	await respond(owner, request, (held, ctx) => held.decline({}, ctx));
+	assert.equal(w.runs("pi.things.deliver-request"), 4, "each joined conversation keeps its own notice job");
 	await w.stop(context);
 	const reopened = await world(context, [], { at: w.path });
 	try {
@@ -284,6 +286,7 @@ test("Role invocation receipts are purged with the request", async (t) => {
 			(rows) => rows.length === 0,
 		);
 		assert.deepEqual(reopened.rows("role-request-invocations"), [], "purge leaves no Role retry links");
+		assert.deepEqual(reopened.rows("request-conversations"), [], "purge leaves no delivery destinations");
 	} finally {
 		await reopened.close(context);
 	}
@@ -377,8 +380,9 @@ test("approval commits the person's manual grant, Privacy and the first settleme
 		expiresAt: receipt.expiresAt,
 		closedAt: receipt.closedAt,
 	});
-	assert.partialDeepStrictEqual(w.rows("requests")[0], { request, origin: null, delivery: null });
-	assert.equal(w.runs("pi.things.deliver-request"), 0);
+	assert.partialDeepStrictEqual(w.rows("request-conversations"), [
+		{ request, ...ask.origin, card: "pending", delivery: "pending" },
+	]);
 });
 
 test("a frozen Admin without Share at the granted place sees only settlement status", async (t) => {
@@ -474,7 +478,9 @@ test("decline closes the ask without a grant or a Private transition", async (t)
 		closedAt: receipt.closedAt,
 	});
 	await noGrant();
-	assert.equal(w.runs("pi.things.deliver-request"), 0);
+	assert.partialDeepStrictEqual(w.rows("request-conversations"), [
+		{ request, ...ask.origin, card: "pending", delivery: "pending" },
+	]);
 });
 
 test("expiry at the committing turn rolls back the staged grant, Privacy and response", async (t) => {

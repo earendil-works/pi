@@ -243,18 +243,22 @@ describe("a part with its plugin's server", () => {
 		assert.equal(withheld.granted.has("count"), false, "held answers the entry its predicate waited for");
 		h.respond([
 			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`),
-			scripted("return await tools.p4_test_harness_probe__counter__list({});"),
+			scripted(`return {
+				peek: "counter__peek" in tools,
+				counters: await tools.p4_test_harness_probe__counter__list({}),
+			};`),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		const [add, list] = h.results().filter(({ tool }) => tool === "codemode");
 		assert.match(
 			add?.text ?? "",
-			/tools\.p4_test_harness_probe__counter__add does not exist\. Available: [^.]*\bp4_test_harness_probe__counter__list, counter__peek\b/,
+			/tools\.p4_test_harness_probe__counter__add does not exist\./,
 			"the tool is gone once Count is withheld",
 		);
 		assert.equal(add?.isError, true);
-		assert.match(list!.text, /"count":0,"add":false/);
+		assert.match(list!.text, /"peek":true/, "the direct read tool stays available");
+		assert.match(list!.text, /"count":0,"add":false/, "the list tool still runs");
 		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 

@@ -1,4 +1,4 @@
-// Session-scoped question tools. A request returns a receipt immediately; its reply is delivered separately.
+// Session-scoped requests. Tools return a receipt immediately; their replies are delivered separately.
 
 import {
 	agentTool,
@@ -7,12 +7,14 @@ import {
 	described,
 	int,
 	invalid,
+	KindName,
 	obj,
 	opt,
 	PersonId,
 	Question,
 	QuestionFields,
 	type RequestId,
+	Rung,
 	type SessionId,
 	SessionRequestPage,
 	SessionRequestReceipt,
@@ -22,15 +24,16 @@ import {
 	str,
 	union,
 	Workspace,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { chord, raiseAsAgents } from "@earendil-works/p4/v1/worker";
+import { AskRole, chord, RoleRequestWhy, raiseAsAgents, ThingRequest } from "@earendil-works/p4/v1/worker";
 import { answered, defineTool } from "./harness-part.ts";
 
-const Request = described(str<RequestId>(), "The request id returned by ask or requests.");
+const Request = described(str<RequestId>(), "The request id returned by a request tool or `requests`.");
 
-/** Tools for asking a question, checking its status and withdrawing a pending question in `session`. */
+/** Ask a person for a decision, then read or withdraw requests raised by this session. */
 export function requestTools(session: SessionId) {
-	return [askTool(), requestsTool(session), withdrawTool(session)];
+	return [askTool(), askRoleTool(), requestThingTool(), requestsTool(session), withdrawTool(session)];
 }
 
 function askTool() {
@@ -51,6 +54,42 @@ function askTool() {
 			answered(
 				await raiseAsAgents(Question, { input, why: why ?? "", ...(to === undefined ? {} : { to }) }, context),
 			),
+	});
+}
+
+function askRoleTool() {
+	return defineTool({
+		name: agentTool(Workspace.name, "ask_role"),
+		description:
+			"Asks the Admins of a workspace above this session to give its agents a role there. Returns immediately; " +
+			"no authority changes until a person approves. Approval makes the session Private. " +
+			"A pending ask for the same workspace and role is reused.",
+		parameters: obj({
+			workspace: described(WorkspaceId, "An ancestor's `workspace` from `workspaces`, strictly above this session."),
+			role: described(Rung, "The role you need. Ask for the least privilege required."),
+			why: described(RoleRequestWhy, "What you need the role for, so a person can judge the grant."),
+		}),
+		structuredOutputSchema: SessionRequestReceipt,
+		execute: async ({ workspace, role, why }, _api, context) =>
+			answered(await raiseAsAgents(AskRole, { workspace, input: { role }, why }, context)),
+	});
+}
+
+function requestThingTool() {
+	return defineTool({
+		name: agentTool(Workspace.name, "request"),
+		description:
+			"Asks a person who can make a thing in a workspace to make one for you, for example when it needs their " +
+			"sign-in. Returns immediately. The person chooses the name and supplies the Make form; don't ask for " +
+			"credentials in the request. After approval, list things you can access with `things`.",
+		parameters: obj({
+			kind: described(KindName, "The kind or interface name of the thing you need."),
+			workspace: opt(described(WorkspaceId, "A `workspaces` row's `workspace`. Defaults to this session.")),
+			why: described(str({ max: 4000 }), "Why you need the thing."),
+		}),
+		structuredOutputSchema: SessionRequestReceipt,
+		execute: async ({ kind, workspace, why }, _api, context) =>
+			answered(await raiseAsAgents(ThingRequest, { workspace, input: { kind }, why }, context)),
 	});
 }
 
@@ -88,7 +127,7 @@ function requestsTool(session: SessionId) {
 function withdrawTool(session: SessionId) {
 	return defineTool({
 		name: agentTool(Workspace.name, "withdraw"),
-		description: "Closes a question this session raised if it is still open. Returns the current status.",
+		description: "Closes a request this session raised if it is still open. Returns the current status.",
 		parameters: obj({ request: Request }),
 		structuredOutputSchema: SessionRequestReceipt,
 		execute: async ({ request }, _api, context) =>

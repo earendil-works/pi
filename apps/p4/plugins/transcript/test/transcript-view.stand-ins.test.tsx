@@ -34,12 +34,12 @@ const deploy = ids.workspace("deploy-fix");
 const other = ids.workspace("other");
 const leo = ids.person("leo");
 
-it("renders committed Question entries even with the ask refused, and defers queued system replies", async () => {
+it("renders committed replies and neutral request status even with the ask refused, and defers queued system replies", async () => {
 	const world = await transcriptWorld(
 		{
 			sessions: [{ session: deploy, name: "Deploy fix" }],
 			query: `?session=${deploy}`,
-			builtIns: ["things"],
+			builtIns: ["things", "translations-de"],
 			serve: [
 				{
 					serve: (host) =>
@@ -64,14 +64,18 @@ it("renders committed Question entries even with the ask refused, and defers que
 	await root.submit({ type: "write", entry: ask }, context);
 	await probe.busy({ on: true }, context);
 	const queued = await root.submit({ type: "input", entry: reply, content, whenBusy: "steer" }, context);
+	const status = { kind: "pi.things.request-status", data: { request: reference.request, status: "resolved" } };
+	const statusNotice = await root.submit({ type: "input", entry: status, content, whenBusy: "steer" }, context);
 	await probe.foreign({ text: "Ordinary queued input", queued: true }, context);
 	world.show();
 	await world.page.screen.findByText("Agent sent a request");
 	await world.page.screen.findByText("Ordinary queued input");
 	assert.ok(document.querySelector('[data-transcript-entry="pi.things.reply"]') === null);
+	assert.ok(document.querySelector('[data-transcript-entry="pi.things.request-status"]') === null);
 	assert.doesNotMatch(document.body.textContent!, /serverOnly|Tuesday|only-on-disk/);
 
 	await harness.abortSubmission(queued.id, context, root.id);
+	await harness.abortSubmission(statusNotice.id, context, root.id);
 	await harness.commit(async (tx) => {
 		await tx.appendEntry(root.id, { kind: ask.kind, data: { request: true, toolCall: "another-call" } });
 		await tx.appendEntry(root.id, {
@@ -79,6 +83,7 @@ it("renders committed Question entries even with the ask refused, and defers que
 			model: [{ role: "user", content, timestamp: 1 }],
 		});
 		await tx.appendEntry(root.id, { kind: reply.kind, data: { ...reference, status: "declined" } });
+		await tx.appendEntry(root.id, { ...status, model: [{ role: "user", content, timestamp: 2 }] });
 		await tx.appendEntry(root.id, {
 			kind: reply.kind,
 			data: { ...reference, status: "resolved", answer: { text: 10 } },
@@ -87,11 +92,14 @@ it("renders committed Question entries even with the ask refused, and defers que
 	const answer = await world.page.screen.findByText("<em>Tuesday</em>");
 	assert.ok(answer.querySelector("em") === null);
 	await world.page.screen.findByText("Question declined");
+	await world.page.screen.findByText("Request resolved");
 	assert.equal(world.page.screen.getAllByText("Question reply").length, 2, "readable and malformed reply labels");
 	assert.equal(world.page.screen.getAllByText("Agent sent a request").length, 2, "refused and malformed asks");
 	assert.equal(document.querySelectorAll('[data-transcript-entry="pi.things.reply"]').length, 3);
 	assert.doesNotMatch(document.body.textContent!, /serverOnly|only-on-disk/);
 	assert.ok(answer.closest("[data-transcript-user]") === null, "the reply has no attributed sender");
+	world.page.behavior.setLanguage("de");
+	await world.page.screen.findByText("Anfrage abgeschlossen");
 	assert.deepEqual(world.page.errors, []);
 });
 

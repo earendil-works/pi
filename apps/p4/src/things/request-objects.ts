@@ -40,10 +40,18 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 			const { person } = principal;
 			const store = self.get(ThingsStore, {});
 			return {
-				read: async (_args, ctx) =>
-					projectRequest(await store.readRequest({ request, person }, ctx), (session) =>
-						mayReadTranscript(session, principal, ctx),
-					),
+				read: async ({ at }, ctx) => {
+					const view = await projectRequest(
+						await store.readRequest({ request, person, ...(at === undefined ? {} : { at }) }, ctx),
+						(session) => mayReadTranscript(session, principal, ctx),
+					);
+					if (at !== undefined) {
+						const origin = view.conversation;
+						if (origin?.session !== at.session || origin.key !== at.conversation || origin.entry !== at.entry)
+							throw forbidden("things: the request card is not given to this caller", { message: NOT_GIVEN });
+					}
+					return view;
+				},
 				answer: ({ answer }, ctx) => store.answerRequest({ request, person, answer }, ctx),
 				decline: ({ why }, ctx) =>
 					store.declineRequest({ request, person, ...(why === undefined ? {} : { why }) }, ctx),
@@ -51,6 +59,7 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 			};
 		},
 		{
+			accepts: { 1: { methods: { read: { args: (old) => old } } } },
 			admit: ({ request }, principal, self) => {
 				if (principal.kind !== "person") return constant(DENIED);
 				const { person } = principal;

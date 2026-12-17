@@ -107,6 +107,7 @@ import {
 	RequestInboxFields,
 	RequestOutcome,
 	RequestPageFields,
+	RequestReadAt,
 	RequestValue,
 	RequestWhy,
 	ServerRequestFields,
@@ -510,8 +511,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// 29: the internal Make request raise and the Make target in request heads. 30: a push step's begin and end, a
 	// settle by what was read, a lock's expiry. 31: one typed worker raise replaces the Question-only worker raise
 	// and the two internal Role and Make raises (no stored changes).
-	// 32: `setPushed` takes every field a step answered at once.
-	version: 32,
+	// 32: `setPushed` takes every field a step answered at once. 33: `readRequest` can select an exact card.
+	version: 33,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -858,7 +859,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 		requestRecipients: queries(bool(), { one: obj({ request: RequestId, person: PersonId }) }),
 		requestHeads: queries(RequestHead, { one: obj({ request: RequestId }) }),
 		raise: method(obj({ ...ServerRequestFields, caller: opt(Caller) }), RaisedRequest),
-		readRequest: method(obj({ request: RequestId, person: PersonId }), StoredRequestView),
+		readRequest: method(obj({ request: RequestId, person: PersonId, at: opt(RequestReadAt) }), StoredRequestView),
 		answerRequest: method(
 			obj({ request: RequestId, person: PersonId, answer: RequestValue }),
 			union([RequestOutcome, nul()]),

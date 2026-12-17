@@ -1713,9 +1713,9 @@ or a thing; removing a place or a thing."):
   conversation's very first request: a section that disappears and comes back makes Durable send the whole prompt
   again. Things in reach stay out of the prompt (they would change it at every
   make): the rows' `toolsIn` answers for them.
-- Each tool reads its lists once in its call scope: nothing stays followed after the call (`replay: "safe"`). Asking
-  people for a thing (`pi__things__workspace__request`, section 13, ERNDL-1280) and for a role (`__ask_role`,
-  ERNDL-1551) join this namespace (planned).
+- Each list tool reads its lists once in its call scope: nothing stays followed after the call (`replay: "safe"`).
+  The same namespace has `pi__things__workspace__request` and `__ask_role` (section 13). They return a receipt, not
+  authority to make a thing or use a role before a person approves.
 
 ### The control plugin's tools: apply, restart, config and plugin sources
 
@@ -5017,12 +5017,14 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   for the same type and target, returns the original request id and current status while the request is retained.
   New Role asks require a live strict ancestor and use that place's eligible Admins (no `to`). A new invocation
   coalesces with a pending ask for the same session, place and rung. The store remembers each invocation that joined,
-  so its retry still returns that request after a decline or approval. `ThingRequest` (`/v1/worker`) takes `{ kind }`;
-  the store freezes whether it is an exact kind or an interface, and who can make it. Role and Make use ordinary
-  `Request.answer` and `decline`, but neither has an agent tool or conversation delivery yet. The Question tool
-  still asks in its own session, can narrow its recipients, and delivers to the original conversation.
-  `withdraw({ request })` still checks for a Question raised by that session. Asking returns a status-only receipt
-  as soon as the Things write commits.
+  so its retry still returns that request after a decline or approval. `AskRole` and its `RoleRequestWhy` schema
+  are in `/v1/worker`. The worker's `ThingRequest` takes `{ kind }`; the store freezes whether that is an exact
+  kind or an interface, and who can make it. The tools are
+  `pi__things__workspace__ask_role({ workspace, role, why })`,
+  `pi__things__workspace__request({ kind, workspace?, why })`, and the session's Question `__ask`.
+  `__withdraw({ request })` closes a request raised by that session's worker. For ordinary plugin requests, it
+  checks the recorded conversation membership, not whether the plugin is still registered. Asking returns a
+  status-only receipt as soon as the Things write commits.
 - **Respond.** `Request.answer({ answer })` and `decline({ why? })` bind the reply to the signed-in person. The store
   checks the original electorate, current rung, and deadline before accepting a reply. Reply and settlement are one
   commit. `Question` settles on the first answer or decline; a racing second reply does not overwrite it. A promotion
@@ -5032,21 +5034,24 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   reopen them. Removing a person drops their memberships and any response snapshots attributed to them. It does not
   change the settled result or lower the frozen majority threshold. Closed rows are retained for 30 days. Deadline
   writes pause during a restore and catch up when the store is live.
-- **Deliver.** For a Question raised by a worker, Things queues placement of a stored request entry and delivery
-  of its first settlement in the transactions that record them. The server bridges pending deliveries for retained requests to the original
-  worker and conversation. Durable deduplicates the request and settlement entries independently. A resolved
-  Question delivers its checked answer text and status to that conversation. Anyone who can read the conversation
-  can read the answer. Recovery can place a queued reply after a model failure. If the run policy withdraws queued
-  inputs on failure, delivery saves the reply as a passive entry. A deliberate Stop leaves the reply queued for a later
-  turn. Archiving a subagent withdraws its unplaced replies, and an `asker-gone` closure skips reply delivery. Agent
-  receipts and history contain only status and identifiers or dates.
+- **Deliver.** An admitted `raiseAsAgents` records the asking conversation and queues a stored card in the same
+  write. On settlement, Things queues a notice for each recorded conversation. Neither delivery needs the request
+  type still registered. A Role request shared by several conversations has one card and one notice in each. The
+  server bridges pending deliveries to the exact Durable conversation for as long as the request is retained;
+  Durable deduplicates the card and notice independently. Notices contain only the request id and settlement status.
+  Question keeps its existing delivery, including checked answer text on resolution, visible to anyone who can read
+  that conversation. A server raise attributed to agents does not supply a conversation, and retries of older
+  plugin requests without an origin do not create one. Recovery can place a queued reply after a
+  model failure. If the run policy withdraws queued inputs on failure, delivery saves the reply as a passive entry.
+  A deliberate Stop leaves the reply queued for a later turn. Archiving a subagent withdraws its unplaced replies, and
+  an `asker-gone` closure skips reply delivery. Agent receipts and history contain only status and identifiers or dates.
 
 **Forms on the page.** A web facet registers the request declaration once with `requestForm` from `/v1/web`.
 The same component receives `compact: true` in the transcript's `RequestCard` and `compact: false` in
 `RequestSheet`. The Inbox opens the sheet directly. An inline form can call `openSheet()` to show the full form.
 When the description needs a name known only to the page, pass `{ description: Description }` as the fourth
 argument to `requestForm`. The component receives the checked `input` and returns inline text for the Inbox row,
-card and sheet. By default all three use the server's description.
+card and sheet. By default all three use the server's description, which the type can supply with `describe(input)`.
 
 ```tsx
 // In the plugin's web facet, for a type with input { file: string } and answer { allow: boolean }.
@@ -5064,6 +5069,8 @@ own answer (`mine`, null for a decline). `answer(value, ctx?)` and `decline(why?
 The form can read `pending` and `failed`. `useRequest` follows the Inbox revision and checks permission on a fresh
 read before allowing either action. The device deadline prompts a reread. The server decides expiry.
 The Question form keeps the person's own text field mounted during that check and hides the earlier prompt.
+The Make form keeps its kind's draft and any running sign-in mounted but hidden and inert during a reread; a lost
+response grant or inline address unmounts it.
 
 For a simple type, `requestForm(self, Type)` makes its schemas available to the page. The default `ChoiceForm`
 offers Allow for `obj({})`, Yes and No for a single required boolean, or one button per `oneOf` value, plus
@@ -5071,15 +5078,14 @@ Decline. The sheet stays read-only for a missing page registration or an unsuppo
 
 **Inbox and transcript.** Coding's **Waiting for me** list follows `actionablePage` and its badge follows `count`.
 The desktop opens a sheet and the phone opens a Coding route. **Open conversation** needs transcript Read and
-a committed entry in the current projection. The Things entry renderer draws one card for `pi.things.request`.
-The asking tool has a call summary only. An inline response requires the exact session, conversation and
-entry in the server projection. A refused or missing read leaves a neutral card. Question accepts an exact choice
-or text in either view. Its delivered `pi.things.reply` shows the checked answer text or settlement status.
+a committed entry in the current projection. Transcript draws one card for `pi.things.request`.
+The built-in asking tools show call summaries separate from their stored cards. For an inline response,
+`Request.read({ at: { session, conversation, entry } })` requires transcript Read and a matching committed placement.
+A refused or missing read leaves a neutral card. Question accepts an exact choice or text in either view. Its delivered
+`pi.things.reply` shows its checked answer text or status; other worker requests use the status-only
+`pi.things.request-status`. Delivery comes from the admitted worker raise, not the form registration.
 
-Only the Question worker path currently writes these entries. The Role and Make forms can answer an existing
-request in the Inbox and open from an authorized stored card. Registering a form adds no tool or delivery path.
-
-**Internal Role settlement.** The target must be a live strict ancestor where the agents don't already hold the
+**Role settlement.** The target must be a live strict ancestor where the agents don't already hold the
 requested rung. The store uses the ordinary owner fallback when freezing the Admins. A new invocation after the
 deadline can close and replace the old request without waiting for the deadline loop.
 The sheet defaults to the requested place and role. **Where** lists places above the session where the responder
@@ -5087,19 +5093,19 @@ is an Admin. Without the session path, the list is limited to the requested plac
 At approval the server checks the responder's original eligibility, current authority at the asked place, and Share at
 the chosen strict ancestor. `RoleWrites.put` records the grant as that person and makes the session Private in the
 same transaction that resolves the request. Declining or expiring grants nothing. An addressee without Share at the
-chosen place sees the settlement status, not the grant. The worker's history remains status-only. No tool creates
-these requests yet. Joining conversations to one request and sending each a status-only settlement are separate
-from the grant: the current delivery state tracks only one conversation per request.
+chosen place sees the settlement status, not the grant. The worker's history remains status-only. A responder with
+Share where the grant is given can see the granted rung and place, separately from the original ask.
 
-**Internal Make settlement.** The worker raise for `pi.things.thing` is available, but no tool creates these requests
-and the people and trusted server raises do not accept this type. All response paths require current Make authority;
+**Make settlement.** `pi.things.thing` is raised by the worker tool; people and trusted server raises do not accept
+this type. All response paths require current Make authority;
 an answer also checks the chosen kind at commit. Make runs as the person who answered. The thing and the settlement
 commit together; if the commit loses or fails, Make retires its preparation. The request keeps the chosen kind and
 name, not the Make input. The generic response path does not publish a Make completion payload for plugins.
 The form reads the stored target category from `ThingRequestForm`. For an interface, the responder first chooses
 a matching implementation from the workspace's Make offers. The chosen kind's `KindMake` part supplies its
 input and readiness. Only the explicit Make action sends `Request.answer({ answer: { kind, name, input } })`.
-Sign-in retries and reply delivery for Make remain separate work.
+A finished sign-in attempt is single-use, as in ordinary Make. If preparation consumes it and the commit loses or
+fails, the attempt is not restored. If the request is still open, sign in again before retrying.
 
 ---
 

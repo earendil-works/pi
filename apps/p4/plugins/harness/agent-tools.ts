@@ -212,7 +212,7 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 						"What you can reach: things here and from above, and the workspaces you have a role in; " +
 						"showing a thing to the people viewing the session; renaming the session, a place or a thing; removing a " +
 						"place or a thing; archiving and restoring a place; moving a place or a thing to another place; asking " +
-						"people questions in this session and checking their status.",
+						"people questions, for a role or for a thing, and checking request status.",
 				},
 				tools: [
 					things(session),

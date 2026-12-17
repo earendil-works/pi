@@ -393,8 +393,8 @@ places. The card and sheet use the type's `waiting` text for the open status chi
 translated default when the text is missing or blank. A card can open the full sheet for a decision that
 needs more information. **Give role…** opens the workspace and role choices. **Make…** opens the chosen
 kind's Make form. Its request title uses the kind's display name or the interface owner's heading. If neither
-is available, the title is **Make a thing**. Opening either sheet leaves the request pending. Only Question
-currently writes cards from a worker.
+is available, the title is **Make a thing**. Opening either sheet leaves the request pending. Requests raised
+by an agent from a tool place a card in the asking conversation, including types declared by plugins.
 
 While a sheet rechecks access, it hides the form and keeps your edits. If you still have access, you can
 continue where you left off. Closing the sheet discards those edits. In particular, reopening **Give role…**

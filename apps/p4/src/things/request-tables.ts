@@ -94,6 +94,21 @@ export const RoleRequestInvocations = thingsPlugin.table("role-request-invocatio
 	indexes: { by_request: ["request"] },
 });
 
+/** A worker request's conversation membership, with its confirmed card and settlement disposition. */
+export const RequestConversations = thingsPlugin.table("request-conversations", {
+	version: 1,
+	columns: {
+		request: RequestId,
+		conversation: str(),
+		toolCall: str(),
+		card: str<RequestDeliveryStatus>(),
+		entry: opt(str()),
+		ancestors: opt(json(arr(str()), { version: 1 })),
+		delivery: opt(str<RequestDeliveryStatus>()),
+	},
+	key: ["request", "conversation"],
+});
+
 /** A parked task's membership of a request, with its retry key. */
 export const RequestWaiters = thingsPlugin.table("request-waiters", {
 	version: 1,

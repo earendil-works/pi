@@ -1,15 +1,13 @@
 // The server checks for granting a role on the asking session's path.
 
-import { invalid, str, type WorkspaceId } from "@earendil-works/p4/v1";
+import { invalid, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asks } from "./access-rules.ts";
 import type { Party } from "./contract.ts";
 import type { RoleRequestAnswer } from "./request-builtins.ts";
 import { reaches } from "./rungs.ts";
 import { isLive } from "./tree.ts";
 
-export { AskRole, RoleRequestAnswer } from "./request-builtins.ts";
-
-export const RoleRequestWhy = str({ min: 1, max: 500 });
+export { AskRole, RoleRequestAnswer, RoleRequestWhy } from "./request-builtins.ts";
 
 /** Refuses a target that is not a live strict ancestor of the asking session. */
 export function roleRequestPath(asks: Asks, agents: AgentParty, workspace: WorkspaceId): void {

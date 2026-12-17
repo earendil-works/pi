@@ -154,8 +154,11 @@ const RequestViewFields = {
 export const RequestView = obj(RequestViewFields);
 export type RequestView = Static<typeof RequestView>;
 
-/** A person's request. The store rechecks response and withdrawal authority in the committing transaction. */
-export const Request = thingsPlugin.remote("request", {
+/** An exact committed transcript location supplied by an inline card. */
+export const RequestReadAt = obj({ session: SessionId, conversation: str(), entry: str() });
+export type RequestReadAt = Static<typeof RequestReadAt>;
+
+export const RequestV1 = thingsPlugin.remote("request", {
 	version: 1,
 	params: { request: RequestId },
 	hostAddress: () => Server(),
@@ -168,6 +171,9 @@ export const Request = thingsPlugin.remote("request", {
 	},
 	ticks: { view: { gives: ["read"] }, respond: { gives: ["answer", "decline"] }, ask: { gives: ["withdraw"] } },
 });
+
+/** A person's request. The store rechecks response and withdrawal authority in the committing transaction. */
+export const Request = evolve(RequestV1, (e) => e.args("read", obj({ at: opt(RequestReadAt) })));
 
 /** The stored target of an internal Make request; registry changes cannot switch its category. */
 export const ThingRequestTarget = obj({ kind: KindName, category: oneOf("kind", "interface") });
@@ -284,16 +290,24 @@ export const SessionRequestRaise = obj({
 export const SessionRequestWrites = evolve(SessionRequestWritesV1, (e) => e.args("raise", SessionRequestRaise));
 
 const SessionDeliveryFields = { request: RequestId, ...OrdinaryOriginFields };
+const SettlementStatus = oneOf("resolved", "declined", "expired", "closed");
 
-/** The server's delivery to the worker owning the original conversation. */
-export const SessionRequestDelivery = union([
+/** The original Question delivery wire, also accepted from persisted v1 jobs. */
+export const QuestionDelivery = union([
 	obj({ ...SessionDeliveryFields, kind: lit("raised") }),
 	obj({
 		...SessionDeliveryFields,
 		kind: lit("settled"),
-		status: oneOf("resolved", "declined", "expired", "closed"),
+		status: SettlementStatus,
 		answer: opt(QuestionAnswer),
 	}),
+]);
+
+/** The server's delivery to one conversation: Question's checked answer, other worker requests' card and status. */
+export const SessionRequestDelivery = union([
+	QuestionDelivery,
+	obj({ ...SessionDeliveryFields, kind: lit("card") }),
+	obj({ request: RequestId, conversation: DurableIdText, kind: lit("notice"), status: SettlementStatus }),
 ]);
 export type SessionRequestDelivery = Static<typeof SessionRequestDelivery>;
 

@@ -8669,12 +8669,30 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "Missing expected rejection",
 	},
 	{
-		rule: "Only Question raises schedule conversation delivery",
+		rule: "Every admitted worker request records its conversation origin",
 		file: "src/things/request-store.ts",
-		find: "ask.type === Question.name ? origin : undefined,",
-		replace: "origin,",
+		find: "const receipt = await this.#raise(tx, { ...ask, workspace, by, key }, origin);",
+		replace:
+			"const receipt = await this.#raise(tx, { ...ask, workspace, by, key }, ask.type === Question.name ? origin : undefined);",
 		tests: ["test/things/request-session.test.ts"],
-		fails: "non-Question raises have no conversation destination",
+		fails: "an admitted worker raise records its origin",
+	},
+	{
+		rule: "A worker retry reuses its pre-delivery request even without an origin",
+		file: "src/things/request-store.ts",
+		find: "} else if (type !== ThingRequestForm && (existing.origin !== undefined || type === Question)) {",
+		replace: "} else if (type !== ThingRequestForm) {",
+		tests: ["test/things/request-session.test.ts"],
+		fails: "a pre-delivery retry returns the original receipt",
+	},
+	{
+		rule: "Worker request notices do not depend on the plugin still being registered",
+		file: "src/things/request-store.ts",
+		find: "row.origin !== undefined &&\n\t\t\trow.type !== Question.name",
+		replace:
+			"row.origin !== undefined &&\n\t\t\trow.type !== Question.name &&\n\t\t\tthis.#declaration(row.type) !== undefined",
+		tests: ["test/things/request-session.test.ts"],
+		fails: "a notice is delivered without consulting the type registry",
 	},
 	{
 		rule: "A worker cannot narrow the Role request electorate",
@@ -8728,18 +8746,30 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "A request id raised by another session looks missing to its reader",
 		file: "src/things/request-store.ts",
-		find: 'if (row?.by.kind !== "agent" || row.by.session !== session) throw requestNotGiven();',
-		replace: 'if (row?.by.kind !== "agent") throw requestNotGiven();',
+		find: `if (row?.by.kind !== "agent" || row.by.session !== session) throw requestNotGiven();
+		return sessionRequestStatus(row);`,
+		replace: `if (row?.by.kind !== "agent") throw requestNotGiven();
+		return sessionRequestStatus(row);`,
 		tests: ["test/things/request-session.test.ts"],
 		fails: "another session's request looks missing",
 	},
 	{
-		rule: "A worker may withdraw only its own session's Question",
+		rule: "A worker may withdraw only its own session's request",
 		file: "src/things/request-store.ts",
-		find: 'if (row?.by.kind !== "agent" || row.by.session !== session || row.type !== Question.name) throw requestNotGiven();',
-		replace: 'if (row?.by.kind !== "agent" || row.type !== Question.name) throw requestNotGiven();',
+		find: `if (row?.by.kind !== "agent" || row.by.session !== session) throw requestNotGiven();
+		// Preserve withdrawal of built-ins from before conversation membership was stored.`,
+		replace: `if (row?.by.kind !== "agent") throw requestNotGiven();
+		// Preserve withdrawal of built-ins from before conversation membership was stored.`,
 		tests: ["test/things/request-session.test.ts"],
 		fails: "another session's request looks missing to withdraw",
+	},
+	{
+		rule: "A coalesced Role request keeps each conversation's delivery job",
+		file: "src/things/request-delivery.ts",
+		find: `return delivery.kind === "card" || delivery.kind === "notice" ? \`\${key}:\${delivery.conversation}\` : key;`,
+		replace: "return key;",
+		tests: ["test/things/request-role.test.ts"],
+		fails: "each joined conversation keeps its own card job",
 	},
 	{
 		rule: "A request delivery rechecks retention after the bridge comes back",
