@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PluginName, type PluginsPolicy } from "@earendil-works/p4/v1";
-import { ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
+import { type ListedState, ServerRuntime, type SourcesListing } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { sourceDirs } from "../src/files.ts";
 import { SourcesRefused } from "../src/plugin-sources/plugin-sources.ts";
@@ -332,7 +332,8 @@ describe("the admin's installed sources", () => {
 				assert.equal(await readlink(link), join(sourceDirs(at.dataDir).copies, next.copy!, "package"));
 		});
 
-	it("marks a provisional copy failed when its plugins fail to load; the next start serves the earlier copy", async (t) => {
+	// Final review (Astra 5, Opus M2): the row said ready, so the page offered no Retry.
+	it("marks a provisional copy failed when its plugins fail to load; the next starts serve the earlier copy, its row failed", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
 		t.after(clean);
@@ -355,9 +356,15 @@ describe("the admin's installed sources", () => {
 			"the earlier copy serves",
 		);
 		assert.ok((await rowOf(third, "acme.loaded")) !== undefined);
+		const failed = (state: ListedState | undefined) => (state?.kind === "failed" ? state.why : undefined);
+		assert.match(failed(source?.state) ?? "", /failed to load at the last start; the device policy's earlier copy/);
+		await third.stop(context);
+		const fourth = await started(t, at);
+		const [again] = (await readyListing(fourth)).sources;
+		assert.equal(again?.running?.kind === "git" ? again.running.commit : undefined, earlier);
+		assert.equal(failed(again?.state), failed(source?.state), "said at every start until a Retry");
 	});
 
-	// Opus, ERNDL-1737 final review (M1): a Retry kept the request's failedRequest, so its lost copy was never recovered.
 	// Final review (Astra 4a): the mark was read only through the link, which a start stopped before its commit had
 	// already pointed back at the earlier copy: the next start tried the failed request again.
 	it("keeps a failed load's mark through a start another source stopped before its commit", async (t) => {
@@ -384,6 +391,7 @@ describe("the admin's installed sources", () => {
 		assert.deepEqual((await readyListing(fallback)).sources[0]?.running, view?.running, "the earlier copy serves");
 	});
 
+	// Opus, ERNDL-1737 final review (M1): a Retry kept the request's failedRequest, so its lost copy was never recovered.
 	it("retried, then its copy lost (a restored backup), is recovered exactly at the next start", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();

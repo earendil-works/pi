@@ -22,6 +22,7 @@ import {
 	type PluginSourceKey,
 	type Rollout,
 	type SourceOutcome,
+	shownVersion,
 	type UpdateCheck,
 } from "@earendil-works/p4/v1";
 import type { PublishChange, SettledAnswer, SourcePublished } from "@earendil-works/p4/v1/server";
@@ -211,6 +212,9 @@ export type SourcesStore = {
 	): Promise<{ readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] }>;
 };
 
+/** Why a device policy request is not tried again at a start: its copy failed to load at an earlier one. */
+const FAILED_LOAD = "it failed to load at the last start";
+
 /** The base's plugin sources, one per server. */
 export class SourcesBase implements PluginSources {
 	readonly #options: SourcesOptions;
@@ -308,8 +312,7 @@ export class SourcesBase implements PluginSources {
 			const failed = copies.some(
 				({ record }) => record.source === view.source && record.loadFailed && record.request === view.request,
 			);
-			if (failed)
-				this.#failedLoads.set(view.source, { request: view.request, why: "it failed to load at the last start" });
+			if (failed) this.#failedLoads.set(view.source, { request: view.request, why: FAILED_LOAD });
 		}
 	}
 
@@ -335,8 +338,8 @@ export class SourcesBase implements PluginSources {
 				if (earlier !== undefined) await publishLink(this.#options.root, staged.link, earlier);
 				else await removeLink(this.#options.root, staged.link);
 				await this.discard(staged, context);
-				if (earlier === undefined) problems.push(`${staged.label}: ${why}`);
-				else this.#log(`plugin sources: ${staged.label} (device policy): ${why}; its earlier copy serves`);
+				if (view === undefined || earlier === undefined) problems.push(`${staged.label}: ${why}`);
+				else this.#earlierServes(view, `${staged.label}: ${why}`);
 			}
 			if (problems.length > 0) throw new SourcesRefused(problems);
 		}
@@ -365,9 +368,9 @@ export class SourcesBase implements PluginSources {
 	/**
 	 * The device policy's sources whose case needs a fetch (not installed yet, a changed request, a lost copy), each
 	 * staged now, before discovery: fetched (or its folder read), its dependencies installed, linked provisionally (the
-	 * startup commit records it). One that fails keeps the device policy's earlier copy serving, said in the log; with
-	 * none the start is refused (`SourcesRefused`). A request whose copy failed to load at an earlier start is not tried
-	 * again (only Retry or another request do).
+	 * startup commit records it). One that fails keeps the device policy's earlier copy serving, its row failed with why;
+	 * with none the start is refused (`SourcesRefused`). A request whose copy failed to load at an earlier start is not
+	 * tried again (only Retry or another request do).
 	 */
 	async #installAdmin(context: Context): Promise<void> {
 		const problems: string[] = [];
@@ -377,23 +380,41 @@ export class SourcesBase implements PluginSources {
 		);
 		for (const view of this.#list.sources) {
 			if (view.layer !== "admin" || view.case === "current" || linked.has(view.source)) continue;
-			if (view.record?.failedRequest === view.request) continue;
-			const failed = this.#failedLoads.get(view.source);
+			const record = view.record;
+			const failed =
+				record?.failedRequest === view.request
+					? `${view.label}: ${record.failedWhy ?? FAILED_LOAD}`
+					: this.#failedLoads.has(view.source)
+						? `${view.label}: ${FAILED_LOAD}`
+						: undefined;
 			if (failed !== undefined) {
-				if (view.mayRun === undefined) problems.push(`${view.label}: ${failed.why}`);
-				else this.#log(`plugin sources: ${view.label} (device policy): ${failed.why}; its earlier copy serves`);
+				if (view.mayRun === undefined) problems.push(failed);
+				else this.#earlierServes(view, failed);
 				continue;
 			}
 			this.#options.step(`installing ${view.label} (device policy)`);
 			const result = await this.#stageAdmin(view, context);
 			if (result.kind === "staged") continue;
-			if (view.mayRun !== undefined) {
-				this.#log(`plugin sources: ${view.label} (device policy): ${result.why}; its earlier copy serves`);
-				continue;
-			}
-			problems.push(`${view.label}: ${result.why}`);
+			if (view.mayRun !== undefined) this.#earlierServes(view, result.why);
+			else problems.push(result.why);
 		}
 		if (problems.length > 0) throw new SourcesRefused(problems);
+	}
+
+	/**
+	 * Device policy source `view`'s request couldn't be installed or loaded (`why`, its label first) and its earlier copy
+	 * serves: said in the log, and its row failed until a Retry or another request (the record's revision the startup
+	 * commit writes carried over: `#commitPlan`).
+	 */
+	#earlierServes(view: SourceView, why: string): void {
+		this.#log(`plugin sources: ${why}; the device policy's earlier copy serves`);
+		const running = view.mayRun === undefined ? "" : ` ${shownVersion(view.mayRun)}`;
+		this.#failed.set(view.source, {
+			kind: "failed",
+			why: `${why}; the device policy's earlier copy${running} runs`,
+			at: epochNow(),
+			inputs: viewInputs(view),
+		});
 	}
 
 	/** `view` (a device policy source) staged, its dependencies installed and its link pointed at it provisionally. */
@@ -408,7 +429,7 @@ export class SourcesBase implements PluginSources {
 			this.#log(
 				`plugin sources: staging ${view.label} failed: ${error instanceof Error ? error.message : String(error)}`,
 			);
-			return { kind: "failed", why: "staging it failed" };
+			return { kind: "failed", why: `${view.label}: staging it failed` };
 		}
 		if (result.kind !== "staged") return result;
 		const { copies, root } = this.#options;
@@ -424,7 +445,7 @@ export class SourcesBase implements PluginSources {
 			if (context.abortSignal?.aborted === true) throw error;
 			await this.discard(result, context);
 			this.#log(`plugin sources: ${view.label}: ${error instanceof Error ? error.message : String(error)}`);
-			return { kind: "failed", why: "installing it failed" };
+			return { kind: "failed", why: `${view.label}: installing it failed` };
 		}
 		if (result.copy !== undefined) this.#staging.delete(result.copy);
 		this.#provisional.set(view.source, result);
@@ -922,6 +943,12 @@ export class SourcesBase implements PluginSources {
 				own,
 			);
 			records = mergeRecords(records, committed.records, removed);
+			// A device policy source's failure this start found (its earlier copy serving) holds for the record as written.
+			for (const record of committed.records) {
+				const failed = this.#failed.get(record.source);
+				if (failed !== undefined)
+					this.#failed.set(record.source, { ...failed, inputs: { ...failed.inputs, revision: record.revision } });
+			}
 		}
 		for (const change of plan.changes) if (change.kind === "promote") this.#complete.add(change.source);
 		for (const [source, staged] of this.#provisional) {
