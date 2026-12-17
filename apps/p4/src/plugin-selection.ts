@@ -10,17 +10,17 @@
 import { realpath } from "node:fs/promises";
 import type { Context } from "@earendil-works/chord/context";
 import type { Discovery, Plugin } from "@earendil-works/chord/plugins";
-import type {
-	PluginManifest,
-	PluginName,
-	PluginOrigin,
-	PluginPath,
-	PluginRow,
-	PluginSwitch,
-	PluginVerdict,
-	UnshownWhy,
+import {
+	type PluginManifest,
+	type PluginName,
+	type PluginOrigin,
+	type PluginPath,
+	type PluginRow,
+	type PluginSwitch,
+	type PluginVerdict,
+	shadowedInStack,
+	type UnshownWhy,
 } from "@earendil-works/p4/v1";
-import { shadowedInStack } from "./api/v1/shared/plugin-state.ts";
 import { type PluginLocation, pluginLocation, readPluginFile, statPluginFile } from "./plugin-files.ts";
 import {
 	type MakerName,
