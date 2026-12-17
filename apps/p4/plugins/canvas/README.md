@@ -14,9 +14,8 @@ strokes and text from a script. This doc says what a board holds, the agents' to
 - **Items**: each a box in board units (x right, y down, no edge) rotated about its centre, a look (a palette colour,
   a stroke width, a fill) and a body: a pencil stroke, a rectangle, an ellipse, a line with its arrowheads, or a text
   wrapped at the box's width.
-- **Snapshots**: read-only copies of a board kept at a moment people want to remember, never restored onto it.
-- **Board sends** (transcript entry `pi.canvas.send`): a person's selection of a board with a note, placed in the
-  session's transcript as their message to its main agent.
+- **Board sends** (transcript entry `pi.canvas.send`): what a person's view of a board shows, with a note, placed in
+  the session's transcript as their message to its main agent.
 - **The board view** (`pi.canvas.board`), its keys (pen `p`, text `t`, eraser `e`, undo, redo, fit, zoom), the agents'
   tool cards in the transcript, and boards as mentions (`@`).
 
@@ -26,10 +25,10 @@ strokes and text from a script. This doc says what a board holds, the agents' to
 `pi__things__workspace__things` or a make's answer:
 
 - `make({ workspace?, name })`: an empty board in your session, or in a place (Editor there). Answers `{ board }`.
-- `view({ board, region?, snapshot?, after? })`: the board (or a `region` `{ x, y, w, h }` of it, or a kept
-  `snapshot`) as a PNG with a coordinate grid labelled in board units, and its items as JSON:
+- `view({ board, region?, after? })`: the board (or a `region` `{ x, y, w, h }` of it) as a PNG with a coordinate
+  grid labelled in board units, and its items as JSON:
   `{ image, region, left, items, more, next? }`. Read.
-- `read({ board, region?, snapshot?, after? })`: the items alone, by stacking order: `{ items, more, next? }`. Read.
+- `read({ board, region?, after? })`: the items alone, by stacking order: `{ items, more, next? }`. Read.
 - `draw({ board, items })`: adds items above everything, in order (1 to 500 a call): `rect`, `ellipse` (a box `x`,
   `y`, `w`, `h`, `rotation?`), `line` (`x1`, `y1`, `x2`, `y2`, `arrow?`: `none` by default, `end`, `both`),
   `pencil` (`points`: `[x0, y0, x1, y1, …]`), `text` (`text` with its top left at `x`, `y`, `size` units high, 24 by
@@ -40,8 +39,6 @@ strokes and text from a script. This doc says what a board holds, the agents' to
   `text`), all at once; words for an item that is no text refuse the whole call. Answers `{ items }`, the ids changed
   (an item erased meanwhile is skipped). Draw.
 - `erase({ board, items })`: removes items by id, anyone's. Answers `{ items }`, the ids erased. Draw.
-- `snapshots({ board })`: the kept snapshots, the oldest first: `{ snapshots }`, each
-  `{ snapshot, name, takenAt, by, items }`. Read.
 
 `view` and `read` answer at most 50 KiB of items: `more` counts the rest, `next` goes into `after` for the next page (or
 narrow `region`). On a very busy board the picture draws what its work budget allows, `left` counting the items not
@@ -61,9 +58,8 @@ const look = await tools.pi__canvas__board__view({ board });
 image(look.image); // check what you drew
 ```
 
-A person's send arrives as their message: their sender block, then `<canvas-send board="…" name="…">` with `<items>`
-(item ids) or `<region>` and their `<note>`, escaped: view that region, or the board around those items, before
-answering. A mentioned board comes with its picture and its items as JSON within the mention's budget. There is no
+A person's send arrives as their message: their sender block, then `<canvas-send board="…" name="…">` with the
+`<region>` their view showed and their `<note>`, escaped: view that region before answering. A mentioned board comes with its picture and its items as JSON within the mention's budget. There is no
 prompt section: nothing comes back on its own.
 
 ## For people
@@ -88,18 +84,15 @@ prompt section: nothing comes back on its own.
 
 | Tick (people read) | Name | Rung | Gives |
 | --- | --- | --- | --- |
-| Look | `read` | Viewer | the items, who is here, cursors and strokes in progress, send, snapshots |
-| Draw | `draw` | Participant | Look, and add, change, restyle, reorder, erase and restore items |
+| Look | `read` | Viewer | the items, who is here, cursors and strokes in progress, send |
+| Draw | `draw` | Participant | Look, and add, change, erase and restore items |
 | Clear the board | `wipe` | Admin, people only | Look, and clear every item |
-| Keep snapshots | `snapshot` | Admin | Look, and take and remove snapshots |
 
 - A board holds at most 5,000 items, 200,000 pencil points (a stroke 2,000) and 500,000 characters of text (a text
   2,000); an add past any of them is refused whole, saying which ("This board is full: ...").
-- A board keeps at most 50 snapshots and 50 MB of their items: one more is refused until one is removed, none dropped.
-  A clear keeps them; they go with the board.
 - Erasing is anyone's (a shared sketch); a board keeps its newest 1,000 erased items for undo, a clear none.
 - Sending needs Send on the session's agents, held through the delivery; refused for a board living in no session (or
-  seen there from above), and when none of the selected items is on the board any more. A note is at most 4,000
+  seen there from above). A note is at most 4,000
   characters; a retried send is placed once.
 - Motion is bounded: at most 60 events a second from one caller, the rest of that second dropped (an end or a cancel
   always goes).

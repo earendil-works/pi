@@ -35,19 +35,8 @@ import {
 } from "@earendil-works/p4/v1/worker/harness";
 import { type Budget, thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { walkedAdd } from "./agent-cursor.ts";
-import {
-	BoardId,
-	BoardKind,
-	ITEMS_PER_CALL,
-	type Item,
-	ItemChange,
-	ItemId,
-	Rect,
-	Snapshot,
-	SnapshotId,
-} from "./contract.ts";
+import { BoardId, BoardKind, ITEMS_PER_CALL, type Item, ItemChange, ItemId, Rect } from "./contract.ts";
 import { DrawItem, newItemOf, ShownItem, shownOf } from "./drawn.ts";
-import { meets } from "./geometry.ts";
 import { png } from "./png.ts";
 import { frameOf, regionOf, render } from "./raster.ts";
 
@@ -60,7 +49,7 @@ export default defineFacet((_host, self) => {
 			"Boards: shared canvases people and you sketch on together, live (pencil strokes, shapes, arrows, text); " +
 			`you see one as a picture with view and draw on it with draw; show one beside the conversation with ${OPEN}.`,
 		instructions: INSTRUCTIONS,
-		tools: ({ here }) => [make(here), view(), read(), draw(), change(), erase(), snapshots()],
+		tools: ({ here }) => [make(here), view(), read(), draw(), change(), erase()],
 	});
 	thingMention(self, BoardKind, { expand: boardMention });
 });
@@ -71,8 +60,7 @@ const INSTRUCTIONS = [
 		"units, x to the right and y down, with no edge; every item has a box (x, y, w, h) and a rotation in radians " +
 		"about the box's centre.",
 	"Look before you draw: view gives the board as a picture with a labelled coordinate grid, and its items as JSON " +
-		"(ids, boxes, texts); read gives the items alone. Both take a `region` to look closer and a `snapshot` to look at " +
-		"a kept version (snapshots lists them).",
+		"(ids, boxes, texts); read gives the items alone. Both take a `region` to look closer.",
 	"draw adds items: rect, ellipse (a box), line (two points, arrowheads with `arrow`), pencil (a freehand stroke " +
 		"through points) and text (top left, `size` units high, wrapped at `width`). Colours by name: ink, gray, red, " +
 		"orange, yellow, green, blue, violet; stroke thin, medium or thick; fill none, tint or solid. People watch your " +
@@ -91,9 +79,6 @@ const REGION = opt(Rect);
 
 /** A picture as a tool's structured output carries it: what code mode's `image()` shows. */
 const Picture = obj({ type: lit("image"), data: str(), mimeType: str() });
-
-/** A snapshot to look at instead of the live board, optional. */
-const SNAPSHOT = opt(SnapshotId);
 
 /** Where a page of items starts: past the item at this stacking position (a page's `next`). */
 const AFTER = opt(int());
@@ -130,7 +115,7 @@ function make(here: SessionObjects["here"]) {
 	});
 }
 
-/** `view`: a board (or a snapshot of it) as a picture, with its items as JSON. */
+/** `view`: a board as a picture, with its items as JSON. */
 function view() {
 	return defineTool({
 		name: "view",
@@ -139,15 +124,15 @@ function view() {
 			"it as JSON: `{ region, items, more, next? }`. `region` (`{ x, y, w, h }`) looks at part of the board, " +
 			"closer; left out, the part the items cover. Items come by stacking order, 50 KiB of them at most: `more` " +
 			"says how many are left, `next` goes into `after` for the next page (or narrow `region`; items reordered " +
-			"between pages may repeat or be skipped). `snapshot` (from snapshots) shows a kept version instead of the " +
-			"board now. A picture of a very busy board draws what its work budget allows: `left` counts the items not drawn.",
-		parameters: obj({ board: BoardId, region: REGION, snapshot: SNAPSHOT, after: AFTER }),
+			"between pages may repeat or be skipped). A picture of a very busy board draws what its work budget allows: " +
+			"`left` counts the items not drawn.",
+		parameters: obj({ board: BoardId, region: REGION, after: AFTER }),
 		structuredOutputSchema: obj({ image: Picture, region: Rect, left: int(), ...ItemsPage }),
 		replay: "safe",
-		execute: async ({ board, region, snapshot, after }, _api, context) => {
-			// The picture draws every item in its region: all of them, read on the server within `region` when given
-			// (itemsOf filters a snapshot's alike), the part they cover when not.
-			const { items } = await chord((ctx) => itemsOf(board, snapshot, { region }, ctx), context);
+		execute: async ({ board, region, after }, _api, context) => {
+			// The picture draws every item in its region: all of them, read on the server within `region` when given,
+			// the part they cover when not.
+			const { items } = await chord((ctx) => itemsOf(board, { region }, ctx), context);
 			const shown = region ?? regionOf(items);
 			const picture = pictureOf(items, shown);
 			const image = { type: "image" as const, data: picture.data, mimeType: "image/png" };
@@ -160,22 +145,21 @@ function view() {
 	});
 }
 
-/** `read`: a board's items (or a snapshot's) as JSON. */
+/** `read`: a board's items as JSON. */
 function read() {
 	return defineTool({
 		name: "read",
 		description:
 			`Reads the items of a board (${BOARD_FROM}) as JSON, by stacking order (the lowest first): ` +
 			"`{ items, more, next? }`, each item with its id, kind, box, rotation, look, who drew it, a text's words; 50 " +
-			"KiB of them at most, `next` going into `after` for the next page. `region` keeps only the items in it; " +
-			"`snapshot` (from snapshots) reads a kept version instead.",
-		parameters: obj({ board: BoardId, region: REGION, snapshot: SNAPSHOT, after: AFTER }),
+			"KiB of them at most, `next` going into `after` for the next page. `region` keeps only the items in it.",
+		parameters: obj({ board: BoardId, region: REGION, after: AFTER }),
 		structuredOutputSchema: obj(ItemsPage),
 		replay: "safe",
-		execute: async ({ board, region, snapshot, after }, _api, context) => {
+		execute: async ({ board, region, after }, _api, context) => {
 			// A page only: the server sends the items past `after` in `region`, at most `PAGE_FETCH` of them.
 			const { items, more } = await chord(
-				(ctx) => itemsOf(board, snapshot, { region, after, first: PAGE_FETCH }, ctx),
+				(ctx) => itemsOf(board, { region, after, first: PAGE_FETCH }, ctx),
 				context,
 			);
 			return answered(pageOf(items, undefined, more));
@@ -245,26 +229,6 @@ function erase() {
 	});
 }
 
-/** `snapshots`: a board's kept versions. */
-function snapshots() {
-	return defineTool({
-		name: "snapshots",
-		description:
-			`Lists the snapshots of a board (${BOARD_FROM}), versions its admins kept, the oldest first: \`{ snapshots }\`, ` +
-			"each `{ snapshot, name, takenAt, by, items }`; view and read take a `snapshot`.",
-		parameters: obj({ board: BoardId }),
-		structuredOutputSchema: obj({ snapshots: arr(Snapshot) }),
-		replay: "safe",
-		execute: async ({ board }, _api, context) =>
-			answered({
-				snapshots: await chord(
-					async (ctx) => (await getThingWith(BoardKind, board, "read", ctx)).listSnapshots({}, ctx),
-					context,
-				),
-			}),
-	});
-}
-
 /**
  * A page of `items` (by `z`) past stacking position `after`: as many as fit `ITEMS_BYTES_MAX` of JSON; how many are
  * left (with `beyond` more the server holds past them), and where the next page starts while any are.
@@ -286,32 +250,21 @@ function pageOf(items: readonly Item[], after: number | undefined, beyond: numbe
 /** What a read of a board asks the server for (see the kind's `readItems`). */
 type ReadWindow = { readonly region?: Rect; readonly after?: number; readonly first?: number };
 
-/**
- * Board `board`'s items now as `window` asks (filtered on the server), or snapshot `snapshot`'s (read whole, filtered
- * here: a snapshot is read at once), read as the agents with Read; and how many more follow.
- */
+/** Board `board`'s items now as `window` asks (filtered on the server), read as the agents with Read; how many follow. */
 async function itemsOf(
 	board: BoardId,
-	snapshot: SnapshotId | undefined,
 	window: ReadWindow,
 	ctx: Ctx<P4Principal>,
 ): Promise<{ items: Item[]; more: number }> {
 	const ref = await getThingWith(BoardKind, board, "read", ctx);
 	const { region, after, first } = window;
-	if (snapshot === undefined) {
-		// Arguments go as JSON: a field left out is absent, never `undefined`.
-		const asked = {
-			...(region === undefined ? {} : { region }),
-			...(after === undefined ? {} : { after }),
-			...(first === undefined ? {} : { first }),
-		};
-		return ref.readItems(asked, ctx);
-	}
-	const all = (await ref.readSnapshot({ snapshot }, ctx)).items.filter(
-		(item) => (after === undefined || item.z > after) && (region === undefined || meets(item, region)),
-	);
-	const items = first === undefined ? all : all.slice(0, first);
-	return { items, more: all.length - items.length };
+	// Arguments go as JSON: a field left out is absent, never `undefined`.
+	const asked = {
+		...(region === undefined ? {} : { region }),
+		...(after === undefined ? {} : { after }),
+		...(first === undefined ? {} : { first }),
+	};
+	return ref.readItems(asked, ctx);
 }
 
 /** `items` drawn as a PNG of `region`, base64, and how many of them its work budget left out. */

@@ -451,12 +451,46 @@ const BoardKindV2 = BoardKindV1.evolve((e) =>
  * once, and an item someone added again under its id stays theirs. A clear keeps nothing to restore. Version 2's
  * holders are refused: the page and the worker ship with the server.
  */
-export const BoardKind = BoardKindV2.evolve((e) =>
+const BoardKindV3 = BoardKindV2.evolve((e) =>
 	e
 		.addMethod("restore", obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId))
 		.changeTick("draw", {
 			gives: ["read", "add", "transform", "restyle", "retext", "reorder", "erase", "sketch", "change", "restore"],
 		}),
+);
+
+/** What a person sends the agent, version 4 on: what their view shows (`region`) and a note. */
+export const SendArgsV4 = obj({
+	region: Rect,
+	note: opt(str({ min: 1, max: NOTE_MAX })),
+	// The server places it as `<board>:<id>`, within the 200 characters an input's request id may have.
+	requestId: str({ min: 1, max: 160 }),
+});
+
+/** What a person sends (see `SendArgsV4`). */
+export type SendArgsV4 = Static<typeof SendArgsV4>;
+
+/**
+ * Version 4 of the board kind: what no page or tool calls goes. Snapshots (the Snapshot tick, `snapshots`,
+ * `takeSnapshot`, `readSnapshot`, `removeSnapshot`, `listSnapshots`), the Draw methods `change` covers (`transform`,
+ * `restyle`, `retext`, `reorder`), and the item selection of `send`: a person sends what their view shows, a region.
+ * Version 3's holders are refused: the page and the worker ship with the server.
+ */
+export const BoardKind = BoardKindV3.evolve((e) =>
+	e
+		.removeTick("snapshot")
+		.removeState("snapshots")
+		.removeMethod("takeSnapshot")
+		.removeMethod("readSnapshot")
+		.removeMethod("removeSnapshot")
+		.removeMethod("listSnapshots")
+		.removeMethod("transform")
+		.removeMethod("restyle")
+		.removeMethod("retext")
+		.removeMethod("reorder")
+		.args("send", SendArgsV4)
+		.changeTick("read", { gives: ["items", "here", "motion", "point", "send", "readItems"] })
+		.changeTick("draw", { gives: ["read", "add", "erase", "sketch", "change", "restore"] }),
 );
 
 /** How many erased items a board keeps to restore: the oldest erased goes first past it. */
