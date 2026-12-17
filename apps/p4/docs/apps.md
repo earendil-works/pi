@@ -255,6 +255,14 @@ the effective switches. Changing an inherited switch creates a session override.
 and a tool turned off by the session says "Disabled here" where it would be on in that source. **Use inherited settings**
 asks before clearing the session's override and restoring inheritance.
 
+The session's **MCP servers** detail groups servers by where they were added, from Global down to the session.
+Inherited servers stay in their source group when disabled here. Each inherited switch writes in the session.
+A server name opens its detail in the same Settings pane, with the kind's existing settings and status. An inherited
+server is read-only there, with an explicit link to edit at its source when allowed. **From a file** follows the
+workspace groups and opens the session's effective `mcp.json` settings in the pane. **‹ MCP servers** returns to the list.
+**New MCP server here** opens the kind's make form on its own screen in Session Settings. **‹ MCP servers** returns to
+the list, and a successful Make returns there with the server under **From here**.
+
 In the coding app the rail foot's gear (named Settings) opens Global settings, Pi's Settings face, whose You group
 leads on to the person's own modal route (Profile, Preferences); pressed again while Global settings is open,
 it closes them, back to the view where the reader entered Settings (even after changing levels; with no previous view

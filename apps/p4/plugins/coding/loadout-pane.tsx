@@ -1,14 +1,14 @@
-// The session's Settings side view: the coding tools in effect and the session's own switches.
+// The session's Settings side view, with a summary and one detail at a time.
 
-import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { idOf, type SessionId, type ThingListRow } from "@earendil-works/p4/v1";
+import { Button, Stack } from "@earendil-works/elanor-react";
+import { idOf, type SessionId, type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
 import { CODING_TOOLS, type CodingTool, CodingToolsKind, messages as toolsMessages } from "@earendil-works/p4/v1/tools";
 import {
 	BuildIcon,
-	ChevronLeftIcon,
 	ConfirmPopover,
 	ErrorLine,
 	type Held,
+	LanIcon,
 	LayersIcon,
 	overrideStateOf,
 	plugin,
@@ -28,21 +28,119 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type SidePartProps, sidePart } from "@earendil-works/p4/v1/web/transcript";
-import type { ReactNode } from "react";
-import styles from "./loadout-pane.module.css";
+import { LoadoutHeader } from "./loadout-header.tsx";
+import { McpFilesDetail, McpServerDetail, McpSettingsList, McpSettingsRow } from "./loadout-mcp.tsx";
+import { McpSettingsMake } from "./loadout-mcp-make.tsx";
 import { messages } from "./messages.ts";
 
-type LoadoutPage = "overview" | "coding-tools";
+type LoadoutPage =
+	| { readonly kind: "overview" | "coding-tools" | "mcp" | "mcp-new" | "mcp-files" }
+	| { readonly kind: "mcp-server"; readonly thing: ThingId };
 
 /** Loadout's address inside one session tab. */
 const loadoutRoute: RouteShape<LoadoutPage> = {
 	parse: (piece) => {
-		if (piece.length === 0) return { value: "overview", inner: [] };
-		if (piece.length === 1 && piece[0] === "coding-tools") return { value: "coding-tools", inner: [] };
+		if (piece.length === 0) return { value: { kind: "overview" }, inner: [] };
+		if (piece.length === 1 && (piece[0] === "coding-tools" || piece[0] === "mcp")) {
+			return { value: { kind: piece[0] }, inner: [] };
+		}
+		if (piece[0] !== "mcp") return undefined;
+		if (piece.length === 2 && piece[1] === "new") return { value: { kind: "mcp-new" }, inner: [] };
+		if (piece.length === 2 && piece[1] === "files") return { value: { kind: "mcp-files" }, inner: [] };
+		// Thing ids are opaque nonempty segments. The detail checks the kind and access at this session.
+		if (piece.length === 3 && piece[1] === "server" && piece[2]) {
+			return { value: { kind: "mcp-server", thing: piece[2] as ThingId }, inner: [] };
+		}
 		return undefined;
 	},
-	format: (value) => (value === "overview" ? [] : [value]),
+	format: (value) => {
+		switch (value.kind) {
+			case "overview":
+				return [];
+			case "mcp-new":
+				return ["mcp", "new"];
+			case "mcp-files":
+				return ["mcp", "files"];
+			case "mcp-server":
+				return ["mcp", "server", value.thing];
+			default:
+				return [value.kind];
+		}
+	},
 };
+
+/** All levels of Session Settings remain in the same side tab. */
+function LoadoutPane(props: SidePartProps<LoadoutPage>) {
+	return (
+		<Stack align="stretch" data-coding-loadout={props.route.value.kind} gap="small">
+			<LoadoutScreen {...props} />
+		</Stack>
+	);
+}
+
+/** The addressed screen and its parent navigation. */
+function LoadoutScreen({ session, route }: SidePartProps<LoadoutPage>) {
+	const { t } = useMessages(messages);
+	const { t: toolsText } = useMessages(toolsMessages);
+	const overview = () => route.go({ kind: "overview" });
+	const returnToMcp = () => route.replace({ kind: "mcp" });
+	switch (route.value.kind) {
+		case "overview":
+			return (
+				<>
+					<RowHeading>{t("loadoutCanUse")}</RowHeading>
+					<CodingToolsPane session={session} route={route} />
+				</>
+			);
+		case "coding-tools":
+			return (
+				<>
+					<LoadoutHeader
+						Icon={BuildIcon}
+						backLabel={t("settings")}
+						onBack={overview}
+						subtitle={toolsText("toolsNote")}
+						title={toolsText("kindTitle")}
+					/>
+					<CodingToolsPane session={session} route={route} />
+				</>
+			);
+		case "mcp":
+			return (
+				<>
+					<LoadoutHeader
+						Icon={LanIcon}
+						backLabel={t("settings")}
+						onBack={overview}
+						subtitle={t("loadoutMcpNote")}
+						title={t("loadoutMcp")}
+					/>
+					<McpSettingsList
+						onFiles={() => route.go({ kind: "mcp-files" })}
+						onNew={() => route.go({ kind: "mcp-new" })}
+						onServer={(thing) => route.go({ kind: "mcp-server", thing })}
+						session={session}
+					/>
+				</>
+			);
+		case "mcp-new":
+			return (
+				<>
+					<LoadoutHeader
+						Icon={LanIcon}
+						backLabel={t("loadoutMcp")}
+						onBack={returnToMcp}
+						title={t("loadoutMcpNewTitle")}
+					/>
+					<McpSettingsMake key={session} onMade={returnToMcp} session={session} />
+				</>
+			);
+		case "mcp-server":
+			return <McpServerDetail onBack={returnToMcp} session={session} thing={route.value.thing} />;
+		case "mcp-files":
+			return <McpFilesDetail onBack={returnToMcp} session={session} />;
+	}
+}
 
 const TOOL_READ = ["disabled"] as const;
 const MAKES = ["makes"] as const;
@@ -56,7 +154,7 @@ const TOOL_LABEL = {
 } as const satisfies Record<CodingTool, string>;
 
 /** Reads the effective coding tools at the session and opens their detail within the Settings tab. */
-function LoadoutPane({ session, route }: SidePartProps<LoadoutPage>) {
+function CodingToolsPane({ session, route }: Pick<SidePartProps<LoadoutPage>, "session" | "route">) {
 	const { t } = useMessages(messages);
 	const { t: toolsText } = useMessages(toolsMessages);
 	const names = useNames();
@@ -70,7 +168,7 @@ function LoadoutPane({ session, route }: SidePartProps<LoadoutPage>) {
 	const inherited = state?.after;
 	const from = (here ? inherited : effective)?.from;
 	const located = useLocate(
-		route.value === "overview" || from === null || from === undefined
+		route.value.kind === "overview" || from === null || from === undefined
 			? undefined
 			: { kind: "workspace", workspace: session },
 	);
@@ -80,73 +178,44 @@ function LoadoutPane({ session, route }: SidePartProps<LoadoutPage>) {
 		ownerName === undefined
 			? t(here && inherited === undefined ? "loadoutHere" : "loadoutInherited")
 			: t("loadoutFrom", ownerName);
-	const detail = route.value === "coding-tools";
 	const error = listed.kind === "failed" ? listed.error : tools.kind === "failed" ? tools.error : undefined;
-	let content: ReactNode;
-	if (error !== undefined) {
-		content = <ErrorLine text={error} />;
-	} else if (tools.kind !== "ready" || state === undefined || effective === undefined) {
-		const loading = listed.kind === "loading" || (thing !== undefined && tools.kind === "loading");
-		const empty = listed.kind === "ready" && !listed.rows.some((row) => row.blocked === null && !row.hidden);
-		content = <RowNote>{t(loading ? "loading" : empty ? "loadoutNoTools" : "notAvailable")}</RowNote>;
-	} else if (detail) {
-		content = (
-			<CodingToolsDetail
-				here={here}
-				held={tools.held}
-				inherited={inherited}
-				local={state.mine}
-				session={session}
-				source={source}
-			/>
-		);
-	} else {
-		const enabled = CODING_TOOLS.length - tools.held.data.disabled.length;
-		content = (
+	const loading = listed.kind === "loading" || (thing !== undefined && tools.kind === "loading");
+	const empty = listed.kind === "ready" && !listed.rows.some((row) => row.blocked === null && !row.hidden);
+	const note = t(loading ? "loading" : empty ? "loadoutNoTools" : "notAvailable");
+	if (route.value.kind === "overview") {
+		return (
 			<RowList>
 				<ValueRow
 					data={{ "data-loadout-coding-tools": "" }}
+					description={tools.kind === "ready" ? undefined : note}
 					Icon={BuildIcon}
 					label={toolsText("kindTitle")}
-					onChoose={() => route.go("coding-tools")}
-					value={t("loadoutEnabledCount", enabled, CODING_TOOLS.length)}
+					onChoose={() => route.go({ kind: "coding-tools" })}
+					value={
+						tools.kind === "ready"
+							? t(
+									"loadoutEnabledCount",
+									CODING_TOOLS.length - tools.held.data.disabled.length,
+									CODING_TOOLS.length,
+								)
+							: undefined
+					}
 				/>
+				<McpSettingsRow onChoose={() => route.go({ kind: "mcp" })} session={session} />
 			</RowList>
 		);
 	}
-
+	if (error !== undefined) return <ErrorLine text={error} />;
+	if (tools.kind !== "ready" || state === undefined) return <RowNote>{note}</RowNote>;
 	return (
-		<Stack align="stretch" data-coding-loadout={route.value} gap="small">
-			{detail ? (
-				<>
-					<div>
-						<Button
-							data-loadout-back=""
-							density="compact"
-							hierarchy="tertiary"
-							iconStart={<ChevronLeftIcon />}
-							onClick={() => route.go("overview")}
-						>
-							{t("settings")}
-						</Button>
-					</div>
-					<Stack align="start" className={styles.head} data-loadout-header="" direction="row" gap="medium">
-						<span aria-hidden="true" className={styles.icon}>
-							<BuildIcon />
-						</span>
-						<Stack className={styles.headText} gap="xxSmall">
-							<Heading level={2} size={6}>
-								{toolsText("kindTitle")}
-							</Heading>
-							<Text className={styles.subtitle}>{toolsText("toolsNote")}</Text>
-						</Stack>
-					</Stack>
-				</>
-			) : (
-				<RowHeading>{t("loadoutCanUse")}</RowHeading>
-			)}
-			{content}
-		</Stack>
+		<CodingToolsDetail
+			here={here}
+			held={tools.held}
+			inherited={inherited}
+			local={state.mine}
+			session={session}
+			source={source}
+		/>
 	);
 }
 

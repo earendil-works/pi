@@ -1,4 +1,4 @@
-/* The settings detail header's icon tile, inset, and secondary text. */
+/* Session Settings detail headers and MCP list labels. */
 
 .head {
 	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-small);
@@ -27,4 +27,16 @@
 .subtitle {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A kind's own status uses the same scale as the rest of the header's secondary text. */
+.status > p {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-typography-ui-primary-font-weight);
+}
+
+/* A row already provides the inset for its title and description. */
+.mcpServerName[data-density="compact"] {
+	padding-inline: 0;
 }
