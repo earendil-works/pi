@@ -74,7 +74,6 @@ export const catalog = {
 		cardTerminal: "Terminal",
 		cardTerminals: (count: number) => (count === 1 ? "Ein Terminal verwendet" : `Terminals ${count}-mal verwendet`),
 		cardTerminalTitle: (window: number) => `Terminal ${window}`,
-		cardTerminalKind: "Terminal",
 		cardOpen: "Öffnen",
 		restarting: "Die Terminals starten neu. Versuche es gleich erneut.",
 		noKeptTerminals: "Dieser Rechner kann keine Terminals halten: Er braucht einen neueren pi-env-Daemon.",

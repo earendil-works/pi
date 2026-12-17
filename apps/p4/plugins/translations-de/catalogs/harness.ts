@@ -50,6 +50,5 @@ export const catalog = {
 		cardShowedSomething: "Etwas angezeigt",
 		cardShowedThings: (count: number) => (count === 1 ? "Ein Ding angezeigt" : `${count} Dinge angezeigt`),
 		cardShowing: "Ein Ding wird angezeigt",
-		cardShown: "angezeigt",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

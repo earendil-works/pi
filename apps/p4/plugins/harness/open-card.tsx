@@ -39,11 +39,10 @@ export const OPEN_CARD: ToolCard = {
 
 /** A call's line: the thing as the reader sees it, and Open. */
 function Shown({ call, details }: { readonly call: CardCall; readonly details: JsonValue | undefined }) {
-	const { t } = useMessages(messages);
 	const given = detailsOf(details);
 	const thing = given?.thing ?? thingOf(call);
 	if (call.status !== "done" || thing === undefined) return null;
-	return <Located session={call.session} shown={t("cardShown")} thing={thing} />;
+	return <Located session={call.session} thing={thing} />;
 }
 
 /**
@@ -52,15 +51,7 @@ function Shown({ call, details }: { readonly call: CardCall; readonly details: J
  * it, though they have no role where it lives), where a usable row must let them in too. Open goes to it where it was
  * seen. The session's area places a thing by the same rule (`plugins/coding/thing-place.ts`).
  */
-function Located({
-	session,
-	thing,
-	shown,
-}: {
-	readonly session: WorkspaceId;
-	readonly thing: ThingId;
-	readonly shown: string;
-}) {
+function Located({ session, thing }: { readonly session: WorkspaceId; readonly thing: ThingId }) {
 	const place = useHeld(ThingPlace, { thing }, PLACE);
 	// The frame that denies carries no place (`""`): never asked as one.
 	const home = place.kind === "ready" && place.held.data.workspace !== "" ? place.held.data.workspace : undefined;
@@ -81,14 +72,7 @@ function Located({
 		case "failed":
 			return <ErrorLine text={seen.error} />;
 		case "ready":
-			return (
-				<Line
-					kind={seen.row.kind}
-					name={seen.row.name}
-					shown={shown}
-					target={{ workspace: seen.workspace, thing }}
-				/>
-			);
+			return <Line kind={seen.row.kind} name={seen.row.name} target={{ workspace: seen.workspace, thing }} />;
 	}
 }
 
@@ -145,18 +129,16 @@ const PLACE = ["workspace"] as const;
 
 /**
  * A shown thing as an item card (Elanor's `FileCard`, as the Files panel's): the kind's icon, the thing's name (its
- * press opens it), "shown", and Open: in the session area around the transcript where there is one, else links
+ * press opens it) and Open: in the session area around the transcript where there is one, else links
  * to the thing.
  */
 function Line({
 	name,
 	kind,
-	shown,
 	target,
 }: {
 	readonly name: string;
 	readonly kind: KindName;
-	readonly shown: string;
 	readonly target: { readonly workspace: WorkspaceId; readonly thing: ThingId };
 }) {
 	const { t } = useMessages(messages);
@@ -183,8 +165,6 @@ function Line({
 			>
 				{names.thing(kind, name)}
 			</FileCard.Title>
-			{/* The kind is the icon's: the name keeps the room (a phone's column is narrow). */}
-			<FileCard.Description>{shown}</FileCard.Description>
 			<FileCard.Actions>
 				{href === undefined ? (
 					<Button data-things-shown-open="" density="compact" hierarchy="secondary" onClick={open}>

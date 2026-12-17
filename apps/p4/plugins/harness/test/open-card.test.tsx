@@ -118,7 +118,7 @@ describe("the open card", () => {
 			const card = document.querySelector(`[data-things-shown="${plan}"]`);
 			assert.ok(card !== null, "the card, not Not available");
 			assert.ok(card.textContent?.startsWith("Plan") === true, card.textContent ?? "");
-			assert.ok(card.textContent?.includes("shown") === true, card.textContent ?? "");
+			assert.ok(card.textContent?.includes("shown") === false, "no label beside the name");
 			const open = card.querySelector<HTMLAnchorElement>("[data-things-shown-open]")?.getAttribute("href") ?? "";
 			assert.ok(open.startsWith(`/at/w/${session}/t/${plan}`), open);
 			assert.deepEqual(page.errors, []);

@@ -74,7 +74,7 @@ function plainCard(line: LineOf): ToolCard {
 
 /**
  * The terminal a call used as an item card, as the `open` tool's shown thing is (Elanor's `FileCard`): the terminal's
- * icon, "Terminal N" (its press opens it), "terminal", and Open, in the session's side pane; nothing where there is no
+ * icon, "Terminal N" (its press opens it) and Open, in the session's side pane; nothing where there is no
  * session area, or no terminal.
  */
 function OpenLink({ used }: { readonly used: TerminalSubject | undefined }) {
@@ -90,7 +90,6 @@ function OpenLink({ used }: { readonly used: TerminalSubject | undefined }) {
 			<FileCard.Title render={<button onClick={open} type="button" />}>
 				{t("cardTerminalTitle", used.window)}
 			</FileCard.Title>
-			<FileCard.Description>{t("cardTerminalKind")}</FileCard.Description>
 			<FileCard.Actions>
 				<Button data-terminals-open={used.terminal} density="compact" hierarchy="secondary" onClick={open}>
 					{t("cardOpen")}

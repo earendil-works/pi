@@ -52,6 +52,5 @@ export const messages = harnessPlugin.messages({
 		cardShowedSomething: "Showed something",
 		cardShowedThings: (count: number) => (count === 1 ? "Showed a thing" : `Showed ${count} things`),
 		cardShowing: "Showing a thing",
-		cardShown: "shown",
 	},
 });

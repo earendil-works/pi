@@ -95,7 +95,6 @@ export const messages = terminalsPlugin.messages({
 		cardTerminals: (count: number) => (count === 1 ? "Used a terminal" : `Used terminals ${count} times`),
 		/** A tool card's link to the terminal its call used, by its window number. */
 		cardTerminalTitle: (window: number) => `Terminal ${window}`,
-		cardTerminalKind: "terminal",
 		cardOpen: "Open",
 		/** The server's refusals. */
 		restarting: "Terminals are restarting. Try again in a moment.",
