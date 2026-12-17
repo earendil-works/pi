@@ -373,13 +373,6 @@ final class PiUITests: XCTestCase {
 		}
 	}
 
-	/// Waits up to 10 s until `done` holds, named `what` in the failure.
-	private func wait(until what: String, _ done: @escaping () -> Bool) {
-		let expectation = expectation(for: NSPredicate { _, _ in done() }, evaluatedWith: nil)
-		expectation.expectationDescription = what
-		wait(for: [expectation], timeout: 10)
-	}
-
 	private func addScreenshot(_ name: String) {
 		let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
 		shot.name = name

@@ -4,7 +4,8 @@
 // once the page moved, and the page goes back and forward by the bar's buttons and by the History menu's ⌘[ and ⌘],
 // each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new history entry, and so
 // does the bar's Home, the item before the switcher. Reload,
-// by ⌘R and by View › Reload, loads the settings over the page again as a new document, in place: Back stays enabled.
+// by ⌘R and by View › Reload, loads the settings over the page again as a new document, in place: Back stays enabled;
+// a held ⌘R reloads once, its repeats skipped, so none signs the covered page in again (Back still enabled).
 // Reload's test lives here as it asserts Back, and uses this class's helpers and its p4 (one p4 per class).
 // Run with `xcodebuild test -testPlan UITests -only-testing:PiUITests/HistoryUITests`
 // (README "Test": it takes the screen).
@@ -64,7 +65,7 @@ final class HistoryUITests: XCTestCase {
 		XCTAssertTrue(menuItem("Home").isEnabled)
 		closeHistoryMenu()
 		// The account's settings, opened over the page: a step inside the page (its own history entry).
-		zoomToDesktopWidth()
+		zoomToDesktopWidth(window, of: app)
 		let account = window.webViews.firstMatch.links.matching(
 			NSPredicate(format: "label ==[c] %@", "\(NSUserName()), your settings")
 		).firstMatch
@@ -108,33 +109,34 @@ final class HistoryUITests: XCTestCase {
 		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
 		// The account's settings over the page, so Back is enabled and the route is not the root; then their Keyboard
 		// shortcuts, chosen in place.
-		zoomToDesktopWidth()
-		let page = window.webViews.firstMatch
-		let account = page.links.matching(NSPredicate(format: "label ==[c] %@", "\(NSUserName()), your settings"))
-			.firstMatch
-		XCTAssertTrue(account.waitForExistence(timeout: 30), "no account in the top bar")
-		account.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+		zoomToDesktopWidth(window, of: app)
+		let search = openKeyboardShortcuts(in: window)
 		wait(until: "Back enabled") { self.back.isEnabled }
-		let shortcuts = page.links.matching(NSPredicate(format: "title == %@", "Keyboard shortcuts")).firstMatch
-		XCTAssertTrue(shortcuts.waitForExistence(timeout: 10), "no Keyboard shortcuts in the settings")
-		shortcuts.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-		let search = page.textFields.matching(
-			NSPredicate(
-				format: "label == %@ OR title == %@ OR placeholderValue == %@", "Search commands", "Search commands",
-				"Search commands")
-		).firstMatch
-		XCTAssertTrue(search.waitForExistence(timeout: 10), "no search in Keyboard shortcuts")
 		reload(search) { self.app.typeKey("r", modifierFlags: .command) }
 		reload(search) { self.app.menuBars.menuBarItems["View"].menuItems["Reload"].click() }
 	}
 
+	func testAHeldCommandRReloadsOnceAndNeverSignsTheCoveredPageIn() throws {
+		try XCTSkipUnless(HeldKey.canHold, HeldKey.cannotHold)
+		// The class's first test: its window comes with a fresh Pi's first page.
+		XCTAssertTrue(window.waitForExistence(timeout: 30))
+		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")
+		zoomToDesktopWidth(window, of: app)
+		let search = openKeyboardShortcuts(in: window)
+		wait(until: "Back enabled") { self.back.isEnabled }
+		// Held about a second and a half: its repeats come while the reload's document loads covered, and after it is
+		// shown. One that reloaded the covered page would sign it in, the sign-in's document behind it, where Back
+		// stops.
+		try reload(search) { try HeldKey.commandR.hold(repeats: 50) }
+	}
+
 	/// Types into the keyboard shortcuts' `search`, which only the page's state holds, has `reloading` reload, and
 	/// waits until a new document shows the same settings, its search empty, with Back still enabled.
-	private func reload(_ search: XCUIElement, by reloading: () -> Void) {
+	private func reload(_ search: XCUIElement, by reloading: () throws -> Void) rethrows {
 		search.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
 		search.typeText("reload")
 		wait(until: "the search typed") { search.value as? String == "reload" }
-		reloading()
+		try reloading()
 		wait(until: "a new document, its search empty") {
 			search.exists && !self.window.groups["loading"].exists && (search.value as? String ?? "").isEmpty
 		}
@@ -154,19 +156,5 @@ final class HistoryUITests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		// A closed menu's items stay in the tree, not hittable.
 		wait(until: "the History menu closed") { !self.historyMenu.menuItems["Back"].isHittable }
-	}
-
-	/// Zooms a window narrower than p4's desktop layout (48rem), whose account is in the top bar.
-	private func zoomToDesktopWidth() {
-		guard window.frame.width < 800 else { return }
-		app.menuBars.menuBarItems["Window"].menuItems["Zoom"].click()
-		wait(until: "the window zoomed") { self.window.frame.width >= 800 }
-	}
-
-	/// Waits up to 10 s until `done` holds, named `what` in the failure.
-	private func wait(until what: String, _ done: @escaping () -> Bool) {
-		let expectation = expectation(for: NSPredicate { _, _ in done() }, evaluatedWith: nil)
-		expectation.expectationDescription = what
-		wait(for: [expectation], timeout: 10)
 	}
 }

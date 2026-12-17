@@ -92,7 +92,14 @@ The checks of the sources, which CI's test job runs too:
   `biome.json` (apps/p4's linter settings), with the checkout's tsc and Biome (`scripts/check-ts.sh`).
 
 The UI tests also need an awake session (WebKit draws nothing while the Mac is locked) and no other window taking focus;
-they need no Screen Recording. Which process macOS asks Accessibility for is not yet known.
+they need no Screen Recording. Which process macOS asks Accessibility for is not yet known. The tests that hold a key (a
+held ⌘R, a held ⌥⌘L: `UITests/Support/HeldKey.swift`) post its repeats themselves, which XCUIAutomation cannot type, and
+macOS delivers them only from a runner it trusts with Device Control and Data Access (macOS 27's name for
+Accessibility). It keeps that grant for the runner's signature, so sign the runner with your own Apple Development
+identity: `Config/UITests.local.xcconfig` (git ignores it) with `DEVELOPMENT_TEAM = <your team>` and
+`CODE_SIGN_IDENTITY = Apple Development`, for the UI-test target alone (the app stays ad hoc). Then add
+`PiUITests-Runner.app` (in the derived data's `Build/Products/Debug/`) in System Settings › Privacy & Security › Device
+Control and Data Access once; a new build keeps the grant. Without it they are skipped, saying so.
 
 How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app follows the same rules):
 
