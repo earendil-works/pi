@@ -1,11 +1,13 @@
 // The app's directory of Pis (PiDirectory.swift), on stand-in sources: its Pis are its sources' merged by identity in
 // their order, each in the section of the source that lists it first, a Pi found by its identity; a Radius Pi another
-// source's Pi registered as is that Pi, named and in the state that source says, its Radius route after its own, shown
-// in that source's section only, and its identity (a restored window's) finds that Pi; nothing refreshes before the
-// launch's end, which refreshes every source; once ready, the app becoming active, any menu beginning to track, the
-// Dock's menu opening, an ask (`RefreshPisAction`) and the end of each of its own starts (the default Pi's, a named
-// Pi's made later) refresh every source; a request during a run is one more run after it, one at a time. The table's
-// every row is PiDirectoryStateTests'.
+// source's Pi registered as is that Pi, named as that source says, its Radius route after its own, shown in that
+// source's section only, and its identity (a restored window's) finds that Pi; a merged Pi is in its first source's
+// state unless that source could not tell (unknown, not answering) and another saw it run, then running (a Pi stopped
+// here and online at Radius stopped, offline at Radius telling nothing); nothing refreshes before the launch's end,
+// which refreshes every source; once ready, the app becoming active, any menu beginning to track, the Dock's menu
+// opening, an ask (`RefreshPisAction`) and the end of each of its own starts (the default Pi's, a named Pi's made
+// later) refresh every source; a request during a run is one more run after it, one at a time. The table's every row is
+// PiDirectoryStateTests'.
 
 import AppKit
 import Foundation
@@ -67,6 +69,30 @@ extension OnScreen {
 			dev.radiusServer = nil
 			thisMac.listing = .loaded([.standIn("default"), dev])
 			#expect(directory.pis(of: account).map(\.name) == ["dev at Radius", "studio"], "listed once more")
+		}
+
+		@Test func aMergedPiIsInTheStateTheSourcesKnowBest() {
+			let server = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
+			let id = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
+			// This Mac's state, Radius's (online running, offline stopped), the merged Pi's.
+			let table: [(Pi.State, Pi.State, Pi.State)] = [
+				(.running, .stopped, .running),
+				(.unknown, .running, .running),
+				(.notAnswering, .running, .running),
+				(.stopped, .running, .stopped),
+				(.unknown, .stopped, .unknown),
+				(.notAnswering, .stopped, .notAnswering),
+				(.starting, .running, .starting),
+			]
+			for (here, radius, merged) in table {
+				var dev = Pi.standIn("dev", here)
+				dev.radiusServer = server
+				let directory = PiDirectory(sources: [
+					StandInSource(.loaded([dev])),
+					StandInSource(.loaded([Pi(id: id, name: "dev", state: radius, routes: [id.presumedRoute()])])),
+				])
+				#expect(directory.pi(.local(name: "dev"))?.state == merged, "This Mac \(here), Radius \(radius)")
+			}
 		}
 
 		@Test func nothingRefreshesBeforeTheLaunchsEndWhichRefreshesEverySource() async throws {

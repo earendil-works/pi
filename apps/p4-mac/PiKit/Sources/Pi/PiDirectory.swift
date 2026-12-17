@@ -83,9 +83,10 @@ public final class PiDirectory {
 
 	/// Every source's Pis, merged by identity, in the sources' order, each with the source that lists it first.
 	///
-	/// A Pi listed by several sources is one, named and in the state its first source says, its routes those of each
-	/// source in turn. A Radius Pi a Pi of an earlier source registered as (its `radiusServer`: This Mac's, the same Pi
-	/// reached on this Mac) is that Pi, its Radius route after that Pi's own; the app's sources list This Mac first.
+	/// A Pi listed by several sources is one, named as its first source says, in the state the sources know best
+	/// (`state(_:_:)`), its routes those of each source in turn. A Radius Pi a Pi of an earlier source registered as
+	/// (its `radiusServer`: This Mac's, the same Pi reached on this Mac) is that Pi, its Radius route after that Pi's
+	/// own; the app's sources list This Mac first.
 	private var merged: [(pi: Pi, source: ObjectIdentifier)] {
 		let linked = Self.linked(sources.flatMap(\.listing.pis))
 		var merged: [(pi: Pi, source: ObjectIdentifier)] = []
@@ -100,12 +101,25 @@ public final class PiDirectory {
 				}
 				let first = merged[at].pi
 				merged[at].pi = Pi(
-					id: first.id, name: first.name, state: first.state,
+					id: first.id, name: first.name, state: Self.state(first.state, pi.state),
 					routes: first.routes + pi.routes.filter { !first.routes.contains($0) },
 					radiusServer: first.radiusServer ?? pi.radiusServer, showable: first.showable)
 			}
 		}
 		return merged
+	}
+
+	/// The state of a Pi as the sources know it best, from `first`, its first source's, and `later`, another's: the
+	/// first's, unless it could not tell (unknown, not answering) and the other saw it run.
+	///
+	/// A Pi this Mac lists stopped and Radius online stays stopped: one Pi can't be both, so the link is stale (Radius
+	/// still names a server id this Pi no longer connects as), and this Mac's word, read here, holds. Radius offline
+	/// tells no state: a Pi runs offline while its remote access is off.
+	private static func state(_ first: Pi.State, _ later: Pi.State) -> Pi.State {
+		switch (first, later) {
+		case (.unknown, .running), (.notAnswering, .running): .running
+		default: first
+		}
 	}
 
 	/// The identity of the Pi of `pis` a Radius identity is linked to: the first that registered as its server id; none

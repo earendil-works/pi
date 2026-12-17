@@ -512,13 +512,16 @@ Each window shows one Pi and can be switched to another in place:
     Pi Roam). While the default Pi does not run or starts, it stays loading until its first answer, then keeps its Pis
     in a failed listing.
 
-  A Pi listed by several sources is one Pi, shown in the section of the first source that lists it, named and in the
-  state that source says, its routes each source's in turn. A Pi known both on This Mac and to Radius is the local Pi: a
-  Radius Pi whose server id a This Mac Pi has merges into it, which keeps its name, its state and its switch, its socket
-  its first route and Radius its next, so the Radius section holds only Pis of other machines (a stale id at worst shows
-  a Pi twice until it runs again); `pi(id)` of its Radius identity finds the local Pi. A window on that identity
-  (restored, say) takes the local one, its value rewritten, so it opens through the socket and its switcher, start,
-  cover and routes are those of the local Pi. When the directory refreshes is an explicit table
+  A Pi listed by several sources is one Pi, shown in the section of the first source that lists it, named as that source
+  says, its routes each source's in turn. Its state is the first source's, unless that source could not tell (unknown,
+  not answering) and another saw it run: then it runs (This Mac could not ask a Pi Radius sees online). A Pi This Mac
+  lists stopped stays stopped while Radius says online: one Pi can't be both, so the link is stale, and This Mac's word
+  holds; Radius offline tells nothing (a Pi runs offline while its remote access is off). A Pi known both on This Mac
+  and to Radius is the local Pi: a Radius Pi whose server id a This Mac Pi has merges into it, which keeps its name and
+  its switch, its socket its first route and Radius its next, so the Radius section holds only Pis of other machines (a
+  stale id at worst shows a Pi twice until it runs again); `pi(id)` of its Radius identity finds the local Pi. A window
+  on that identity (restored, say) takes the local one, its value rewritten, so it opens through the socket and its
+  switcher, start, cover and routes are those of the local Pi. When the directory refreshes is an explicit table
   (`PiDirectoryState.swift`): nothing before the launch's steps ended (the move to Applications), then every source at
   once; after, the app becoming active, any menu opening (AppKit tells no more than that a menu began tracking), the
   Dock's menu, the end of the app's own start and an ask (`RefreshPisAction` in the environment: a window whose Pi
