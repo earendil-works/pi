@@ -646,11 +646,16 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* A row's ⋯ (a desktop's): its box past the row's padding by the half its glyph leaves, so its glyph ends where the
- * row's words end. */
+/* A row's ⋯ (a desktop's): its box past the row's padding by the room its dots leave, so the dots end where the
+ * row's words end: the button's padding around its icon, and a fifth of the icon on each side of the dots. */
 .more {
 	flex: none;
-	margin-inline-end: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
+	margin-inline-end: calc(
+		(var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) /
+		2 -
+		var(--semantic-dimension-size-icon) /
+		5
+	);
 }
 
 .foldButton {
