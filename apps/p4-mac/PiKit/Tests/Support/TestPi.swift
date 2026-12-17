@@ -482,7 +482,7 @@ private final class ChannelAnswers: Sendable {
 					#""status":"signedIn","gateway":"https://radius.pi.dev","organization":"\#(organization)","#
 						+ #""user":"Ada Lovelace""#
 				}
-			return TestPi.answered(#"{\#(state),"server":null,"settings":"/at/w/1/t/2/settings"}"#)
+			return TestPi.answered(#"{\#(state),"server":null,"name":null,"settings":"/at/w/1/t/2/settings"}"#)
 		}
 	}
 

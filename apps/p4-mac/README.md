@@ -498,7 +498,11 @@ Each window shows one Pi and can be switched to another in place:
     the app starts. Each Pi says the Radius server id it registered as: a running Pi is asked (the Radius plugin's
     command `radius-status`, `RadiusCommands.swift`), the answer kept per data directory in the user defaults
     (`radiusServers`) for the Pi once it stopped; a Pi that says it has none is forgotten, one that cannot say keeps
-    what was kept. This source keeps them as it alone knows each Pi's data directory and state.
+    what was kept. This source keeps them as it alone knows each Pi's data directory and state. A running Pi is named
+    by the name an owner gave it at Radius (Settings → Radius), from the same answer, else by p4's name: never by the
+    device's host name Radius has while none is given, nor by Radius's copy of the name, which can't tell the two
+    apart. The name is kept in memory while the Pi runs and cannot say, dropped once it stops (a stopped Pi is named
+    by p4's name: it can't be asked whether it was renamed); an older Pi that does not say has none.
   - Radius (`RadiusSource.swift`): the own Pis of the Radius account the default Pi is signed in to, asked of the
     default Pi (`radius-pis`): the app holds no Radius token. Titled by the account's organization, each Pi named by its
     gateway, organization and server id (`Pi.ID.radius`); online running, offline stopped (Radius drops a Pi after 30
@@ -508,15 +512,17 @@ Each window shows one Pi and can be switched to another in place:
     Pi Roam). While the default Pi does not run or starts, it stays loading until its first answer, then keeps its Pis
     in a failed listing.
 
-  A Pi known both on This Mac and to Radius is the local Pi: a Radius Pi whose server id a This Mac Pi has is left out
-  of the menus (a stale id at worst shows a Pi twice until it runs again), and `pi(id)` of its Radius identity finds the
-  local Pi. A window on that identity (restored, say) takes the local one, its value rewritten, so it opens through the
-  socket and its switcher, start, cover and routes are those of the local Pi. When the directory refreshes is an
-  explicit table (`PiDirectoryState.swift`): nothing before the launch's steps ended (the move to Applications), then
-  every source at once; after, the app becoming active, any menu opening (AppKit tells no more than that a menu began
-  tracking), the Dock's menu, the end of the app's own start and an ask (`RefreshPisAction` in the environment: a window
-  whose Pi stopped answering asks once per wait). One run per source at a time, a request meanwhile one more after it;
-  no timer.
+  A Pi listed by several sources is one Pi, shown in the section of the first source that lists it, named and in the
+  state that source says, its routes each source's in turn. A Pi known both on This Mac and to Radius is the local Pi: a
+  Radius Pi whose server id a This Mac Pi has merges into it, which keeps its name, its state and its switch, its socket
+  its first route and Radius its next, so the Radius section holds only Pis of other machines (a stale id at worst shows
+  a Pi twice until it runs again); `pi(id)` of its Radius identity finds the local Pi. A window on that identity
+  (restored, say) takes the local one, its value rewritten, so it opens through the socket and its switcher, start,
+  cover and routes are those of the local Pi. When the directory refreshes is an explicit table
+  (`PiDirectoryState.swift`): nothing before the launch's steps ended (the move to Applications), then every source at
+  once; after, the app becoming active, any menu opening (AppKit tells no more than that a menu began tracking), the
+  Dock's menu, the end of the app's own start and an ask (`RefreshPisAction` in the environment: a window whose Pi
+  stopped answering asks once per wait). One run per source at a time, a request meanwhile one more after it; no timer.
 - **The window** (`PiWindow.swift`): its value, the window's UUID and its Pi's identity, which SwiftUI restores at
   relaunch; the page of its Pi (`PiPage.swift`) made anew for each Pi it switches to, the page before dropped; the route
   it last showed of each Pi kept in memory, loaded when it comes back; its title the Pi's name, hidden in the bar. A
@@ -589,7 +595,7 @@ dev                                       [switch]
 ─────
 Radius
 Signed in to Radius · <organization>     (signed out: Sign In to Radius… alone)
-<the account's Pis>
+<the account's Pis>                      (other machines': This Mac's are under This Mac)
 Sign Out of Radius
 ─────
 Check for Updates…                       (with an updater; Restart to Update while an update waits)
@@ -598,27 +604,28 @@ Quit Pi Roam                    ⌘Q
 ```
 
 - **The Pis** are rows (`PiMenuRow.swift`), laid out as Wi-Fi's networks: one height for every row (32 pt, Wi-Fi's), the
-  Pi's name where the menu's titles start, using the row's whole width (checked on screen with long names), and at the
-  trailing side, for a Pi of This Mac, a switch, on while the Pi runs, starts or does not answer. No words of the state
-  after the name (owner, 2026-12-18): while the app's start or stop runs, the switch is disabled, showing where it goes;
-  the state is the row's VoiceOver value and its help ("Starting", "Stopping", else the state's words). Only a Pi the
-  app cannot show has a line, saying why its row is disabled. A Pi that cannot open is a disabled item, its row greyed
-  in AppKit's colour of a disabled item's title (`disabledControlTextColor`; compared on screen on macOS 27: the same in
-  light mode, within 4 % in dark mode), highlighted and opened by no one and skipped by the arrow keys (measured): a Pi
-  the app cannot show, and a Radius Pi offline (stopped, with no switch), which VoiceOver calls offline. The Dock's
-  menu, which has no switches, keeps its line under the name ("Not running" too). A click on a row (on its name, not the
-  switch's area), or Return while it is highlighted, brings forward the window showing the Pi, else opens one, the app
-  brought forward (a click in the menu bar does not activate it) and back into the Dock from the background; ⌥ opens a
-  new window; a Pi of this Mac that does not run is switched on. The switch on starts the Pi as such a pick does, off
-  stops it (`pi-roam [--pi <name>] stop`), the choice remembered ("In the background"), and does nothing else: no window
-  opens or comes forward, the app is not activated, the Dock stays as it is, and the menu stays open, as Wi-Fi's does
-  after its switch (measured), the switch showing the change in place; a click anywhere else on a row, on another item
-  or outside the menu closes it, as AppKit's menus do. The switch's area, the switch and the space beside it, is no part
-  of the row's click: a click on a disabled switch opens nothing either; while the app's start or stop runs, the switch
-  shows where it goes and is disabled. A Debug build starts and stops no Pi: its switches are disabled, their help the
-  command (`pi-roam --pi dev`, `pi-roam --pi dev stop`). For VoiceOver a row is a button named after the Pi, its state
-  the value, and the switch a switch named after the Pi (`AXSwitch`; measured: a switch with its label hidden is a
-  "toggle button" to accessibility, so the row's is represented by one with its label).
+  Pi's name (a running Pi of This Mac's the one an owner gave it at Radius, if any: "Several Pis") where the menu's
+  titles start, using the row's whole width (checked on screen with long names), and at the trailing side, for a Pi of
+  This Mac, a switch, on while the Pi runs, starts or does not answer. No words of the state after the name (owner,
+  2026-12-18): while the app's start or stop runs, the switch is disabled, showing where it goes; the state is the row's
+  VoiceOver value and its help ("Starting", "Stopping", else the state's words). Only a Pi the app cannot show has a
+  line, saying why its row is disabled. A Pi that cannot open is a disabled item, its row greyed in AppKit's colour of a
+  disabled item's title (`disabledControlTextColor`; compared on screen on macOS 27: the same in light mode, within 4 %
+  in dark mode), highlighted and opened by no one and skipped by the arrow keys (measured): a Pi the app cannot show,
+  and a Radius Pi offline (stopped, with no switch), which VoiceOver calls offline. The Dock's menu, which has no
+  switches, keeps its line under the name ("Not running" too). A click on a row (on its name, not the switch's area), or
+  Return while it is highlighted, brings forward the window showing the Pi, else opens one, the app brought forward (a
+  click in the menu bar does not activate it) and back into the Dock from the background; ⌥ opens a new window; a Pi of
+  this Mac that does not run is switched on. The switch on starts the Pi as such a pick does, off stops it (`pi-roam
+  [--pi <name>] stop`), the choice remembered ("In the background"), and does nothing else: no window opens or comes
+  forward, the app is not activated, the Dock stays as it is, and the menu stays open, as Wi-Fi's does after its switch
+  (measured), the switch showing the change in place; a click anywhere else on a row, on another item or outside the
+  menu closes it, as AppKit's menus do. The switch's area, the switch and the space beside it, is no part of the row's
+  click: a click on a disabled switch opens nothing either; while the app's start or stop runs, the switch shows where
+  it goes and is disabled. A Debug build starts and stops no Pi: its switches are disabled, their help the command
+  (`pi-roam --pi dev`, `pi-roam --pi dev stop`). For VoiceOver a row is a button named after the Pi, its state the
+  value, and the switch a switch named after the Pi (`AXSwitch`; measured: a switch with its label hidden is a "toggle
+  button" to accessibility, so the row's is represented by one with its label).
 - **The default Pi's Radius account** (Radius sign-in is per Pi: other Pis sign in from their window's Settings →
   Radius), read with `radius-status` as the default Pi comes up, as the app becomes active (the person coming back from
   the browser) and as a menu opens (`RadiusAccountSignIn.swift`, its table `RadiusAccountSignInState.swift`): **Sign In

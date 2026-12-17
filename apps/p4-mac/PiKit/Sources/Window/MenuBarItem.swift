@@ -10,7 +10,7 @@
 //   ─────
 //   Radius                                      (the default Pi's Radius account)
 //   Signed in to Radius · <organization>        (signed out: Sign In to Radius… alone, in the browser)
-//   <the account's Pis>
+//   <the account's Pis>                         (other machines': This Mac's are under This Mac)
 //   Sign Out of Radius
 //   ─────
 //   Check for Updates…, Restart to Update (while an update waits), Allow Pi Roam to Open at Login… (while macOS waits

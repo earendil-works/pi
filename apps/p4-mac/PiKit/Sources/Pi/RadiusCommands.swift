@@ -1,19 +1,20 @@
 // The Radius plugin's server commands as the app reads them (`apps/p4/plugins/radius/commands.ts`), run on a Pi's
 // command channel (CommandChannel.swift): the app holds no Radius token, it asks the Pi signed in to Radius. Five of
-// them: `radius-status`, which names the Radius server id the Pi registered as (This Mac's Pis say it,
-// ThisMacSource.swift) and the Pi's sign-in (the menu bar item's, RadiusAccountSignIn.swift); `radius-pis`, the default
-// Pi's account's own Pis (RadiusSource.swift); `radius-open`, a one-minute grant that opens one of them on its Radius
-// origin (RadiusConnection.swift); `radius-login` the browser's way, which starts the default Pi's sign-in and gives
-// Radius's authorize address for the person's browser (`RadiusSignIn`): Radius sends the browser back to the Pi's own
-// callback, which finishes it. An older default Pi refuses the way (`failed`) or answers with a device code: no browser
-// sign-in then. And `radius-logout`, which signs the Pi out and answers its sign-in as `radius-status` does.
+// them: `radius-status`, which names the Radius server id the Pi registered as and the name an owner gave it at Radius
+// (This Mac's Pis say both, ThisMacSource.swift) and the Pi's sign-in (the menu bar item's, RadiusAccountSignIn.swift);
+// `radius-pis`, the default Pi's account's own Pis (RadiusSource.swift); `radius-open`, a one-minute grant that opens
+// one of them on its Radius origin (RadiusConnection.swift); `radius-login` the browser's way, which starts the default
+// Pi's sign-in and gives Radius's authorize address for the person's browser (`RadiusSignIn`): Radius sends the browser
+// back to the Pi's own callback, which finishes it. An older default Pi refuses the way (`failed`) or answers with a
+// device code: no browser sign-in then. And `radius-logout`, which signs the Pi out and answers its sign-in as
+// `radius-status` does.
 //
 // Their answers are wire input, a trust boundary: a value of another shape is refused (`unexpected`), a server id is a
 // lowercase UUID as Radius gives it (`RadiusServerId` in the plugin's `contract.ts`), a gateway an http(s) address with
 // a host, a grant and an authorize address https addresses with a host (http only on this Mac's loopback, for
 // stand-ins) and no user or password, a grant's origin the Pi's, a signed-in sign-in's organization named. In a
 // listing, a Pi without a server id is left out (logged), a status the app has no word for is `unknown`, a Pi whose
-// host bridge is not said speaks none.
+// host bridge is not said speaks none. An empty name, a Pi's or `radius-status`'s, is none.
 
 import Foundation
 import OSLog
@@ -22,6 +23,8 @@ import OSLog
 struct RadiusStatus: Equatable, Sendable {
 	/// The Radius server id the Pi registered as; none before its first link.
 	let server: String?
+	/// The name an owner gave the Pi at Radius; none while Radius has the device's name, and from an older Pi.
+	let name: String?
 }
 
 /// How the person signs the default Pi in to Radius: in their browser, the default Pi starting the sign-in.
@@ -96,16 +99,17 @@ struct RadiusAccount: Equatable, Sendable {
 }
 
 extension CommandChannel {
-	/// Runs `radius-status`: the Pi's Radius server id.
+	/// Runs `radius-status`: the Pi's Radius server id and the name an owner gave it there.
 	@concurrent func radiusStatus() async throws -> RadiusStatus {
 		struct Answer: Decodable, Sendable {
 			let server: String?
+			let name: String?
 		}
 		let answer = try await run("radius-status", as: Answer.self)
 		guard answer.server.map(isRadiusServerID) ?? true else {
 			throw CommandChannelError.unexpected("radius-status named no Radius server id")
 		}
-		return RadiusStatus(server: answer.server)
+		return RadiusStatus(server: answer.server, name: answer.name.flatMap { $0.isEmpty ? nil : $0 })
 	}
 
 	/// Runs `radius-login` the browser's way: Radius's authorize address, for the person's browser.

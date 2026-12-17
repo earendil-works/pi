@@ -4,13 +4,13 @@
 // its gateway, organization and server id (`Pi.ID.radius`): online running, offline stopped (Radius drops a Pi after
 // 30 days offline, the app keeps no time of its own), unknown unknown; an online Pi whose page speaks no host bridge
 // (a p2 Pi) listed but not showable; each reached through Radius by the Pi asked (`Pi.Route.radius`,
-// RadiusConnection.swift). The directory leaves out the ones This Mac lists (PiDirectory.swift).
+// RadiusConnection.swift). One a Pi of This Mac registered as is that Pi, This Mac's (PiDirectory.swift).
 //
 // Signed out (or to sign in again), its listing says how the person signs in: the default Pi signs in in the browser
-// (`RadiusSignIn`, RadiusCommands.swift). Radius not offering Pi to the account is a listing of its own, and so is a default
-// Pi without the Radius commands (an older p4: `unknown`); the menus leave both out. While the default Pi does not run,
-// starts or does not answer, the listing keeps what it had: loading before its first answer (the app's own start ends
-// with a refresh), else failed with its Pis before; any other failure fails it the same way. Each is logged.
+// (`RadiusSignIn`, RadiusCommands.swift). Radius not offering Pi to the account is a listing of its own, and so is a
+// default Pi without the Radius commands (an older p4: `unknown`); the menus leave both out. While the default Pi does
+// not run, starts or does not answer, the listing keeps what it had: loading before its first answer (the app's own
+// start ends with a refresh), else failed with its Pis before; any other failure fails it the same way. Each is logged.
 
 import Foundation
 import OSLog

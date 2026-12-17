@@ -1,15 +1,17 @@
 // The Radius plugin's commands as the app reads them (RadiusCommands.swift), against a socket the test holds
 // (HeldSocket) answering as p4's Radius plugin does (`apps/p4/plugins/radius/commands.ts`): `radius-status` gives the
-// server id (none before the first link), one that is no lowercase UUID refused; `radius-pis` gives signed out, not
-// enabled, or the account and its Pis, each state by its code (one without a code unknown), a Pi without a server id
-// left out, one listed twice once, an empty name none, a host bridge not said none; Pis without their account and a
-// kind without a code refused; `radius-open` sends the server and the path and gives the grant (https with a host, http
-// only on the loopback, no user or password), signed out, not enabled or not found, anything else refused;
-// `radius-login` asks the browser's way and gives Radius's authorize address (https with a host, http only on the
-// loopback, no user or password), any other answer (an older Pi's device code, no way, another status, an address the
-// app does not open) none, a refusal unexpected. The sign-in's commands (`radius-status`, `radius-logout`) give the
-// sign-in: signed out, also while a sign-in is under way (either way) or the Pi must sign in again; signed in to an
-// organization (its person not read); an account without its organization, or another status, refused.
+// server id (none before the first link), one that is no lowercase UUID refused, and the name an owner gave the Pi
+// (none while none is given, an empty one or an older Pi's that does not say), a name that is no text refused;
+// `radius-pis` gives signed out, not enabled, or the account and its Pis, each state by its code (one without a code
+// unknown), a Pi without a server id left out, one listed twice once, an empty name none, a host bridge not said none;
+// Pis without their account and a kind without a code refused; `radius-open` sends the server and the path and gives
+// the grant (https with a host, http only on the loopback, no user or password), signed out, not enabled or not found,
+// anything else refused; `radius-login` asks the browser's way and gives Radius's authorize address (https with a host,
+// http only on the loopback, no user or password), any other answer (an older Pi's device code, no way, another status,
+// an address the app does not open) none, a refusal unexpected. The sign-in's commands (`radius-status`,
+// `radius-logout`) give the sign-in: signed out, also while a sign-in is under way (either way) or the Pi must sign in
+// again; signed in to an organization (its person not read); an account without its organization, or another status,
+// refused.
 
 import Foundation
 import Testing
@@ -42,19 +44,27 @@ import Testing
 		return try await channel.radiusPis()
 	}
 
-	@Test func radiusStatusGivesTheServerId() async throws {
+	@Test func radiusStatusGivesTheServerIdAndTheName() async throws {
 		let settings = #""settings":"/at/w/p/t/radius/settings""#
 		#expect(
-			try await Self.status(#"{"status":"signedOut","problem":null,"server":"\#(Self.server)",\#(settings)}"#)
-				== RadiusStatus(server: Self.server))
+			try await Self.status(
+				#"{"status":"signedOut","problem":null,"server":"\#(Self.server)","name":"Studio",\#(settings)}"#)
+				== RadiusStatus(server: Self.server, name: "Studio"))
 		#expect(
-			try await Self.status(#"{"status":"signedOut","problem":null,"server":null,\#(settings)}"#)
-				== RadiusStatus(server: nil))
-		#expect(try await Self.status(#"{"status":"signedOut"}"#) == RadiusStatus(server: nil))
+			try await Self.status(#"{"status":"signedOut","problem":null,"server":null,"name":null,\#(settings)}"#)
+				== RadiusStatus(server: nil, name: nil))
+		#expect(
+			try await Self.status(#"{"status":"signedOut","server":"\#(Self.server)","name":""}"#)
+				== RadiusStatus(server: Self.server, name: nil), "an empty name none")
+		#expect(
+			try await Self.status(#"{"status":"signedOut","server":"\#(Self.server)"}"#)
+				== RadiusStatus(server: Self.server, name: nil), "an older Pi's none")
+		#expect(try await Self.status(#"{"status":"signedOut"}"#) == RadiusStatus(server: nil, name: nil))
 	}
 
 	@Test(arguments: [
 		#"{"server":"0B5F2C3E-1A2B-4C3D-8E9F-A0B1C2D3E4F5"}"#, #"{"server":"s"}"#, #"{"server":5}"#, #""signedOut""#,
+		#"{"server":null,"name":5}"#,
 	])
 	func `A radius-status the app does not read is refused`(_ value: String) async throws {
 		await #expect(throws: CommandChannelError.self) { try await Self.status(value) }

@@ -8,12 +8,17 @@
 // start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever p4 says, so its windows and its start reach the same Pi;
 // its state is as p4 lists it, else `unknown`.
 //
-// Each Pi says the Radius server id it registered as (`radiusServer`), so the directory lists a Pi the Radius account
-// lists too only here (PiDirectory.swift). This source finds it, as it alone knows each Pi's data directory and state:
-// a running Pi is asked (`radius-status`, RadiusCommands.swift; all at once, after `pi-roam list`), and its answer kept
-// per data directory in the user defaults (`radiusServers`), for the Pi once it stopped. A Pi that says it has none
-// (never linked) is forgotten; one that could not say (an older p4, a Pi that stopped meanwhile) keeps what was kept. A
-// stale id at worst shows a Pi twice until it runs again.
+// Each Pi says the Radius server id it registered as (`radiusServer`), so the directory makes one Pi of it and the Pi
+// the Radius account lists as that id, This Mac's (PiDirectory.swift). This source finds it, as it alone knows each
+// Pi's data directory and state: a running Pi is asked (`radius-status`, RadiusCommands.swift; all at once, after
+// `pi-roam list`), and its answer kept per data directory in the user defaults (`radiusServers`), for the Pi once it
+// stopped. A Pi that says it has none (never linked) is forgotten; one that could not say (an older p4, a Pi that
+// stopped meanwhile) keeps what was kept. A stale id at worst shows a Pi twice until it runs again.
+//
+// A running Pi is named by the name an owner gave it at Radius, from the same answer (never by Radius's copy, which
+// can't tell it from the device's name); one that has none, an older one that does not say, and a Pi that does not
+// run are named by p4's name. The name is kept in memory for a running Pi that could not say, and dropped once it
+// stops: a stopped Pi can't be asked whether it was renamed.
 
 import Foundation
 import OSLog
@@ -32,6 +37,8 @@ final class ThisMacSource: PiSource {
 	@ObservationIgnored private let home: URL
 	/// Where the Pis' Radius server ids are kept.
 	@ObservationIgnored private let defaults: UserDefaults
+	/// The names owners gave the running Pis at Radius, by their data directories' paths.
+	@ObservationIgnored private var radiusNames: [String: String] = [:]
 
 	/// How long `pi-roam list` may take: it asks each Pi's sockets, at most a few seconds each when one does not
 	/// answer.
@@ -58,23 +65,23 @@ final class ThisMacSource: PiSource {
 			}
 			let listed = try await Self.read(outcome.output)
 			let pis = Self.pis(listed, home: home)
-			await keepRadiusServers(of: pis)
-			listing = .loaded(withRadiusServers(pis))
+			await askRadius(of: pis)
+			listing = .loaded(withRadius(pis))
 			Logger.pis.info("This Mac: \(listed.count, privacy: .public) Pis listed")
 		} catch {
 			let why = String(describing: error)
 			Logger.pis.error("This Mac: pi-roam list failed: \(why, privacy: .public)")
 			let before = listing.pis
-			listing = .failed(why: why, before.isEmpty ? withRadiusServers(Self.pis([], home: home)) : before)
+			listing = .failed(why: why, before.isEmpty ? withRadius(Self.pis([], home: home)) : before)
 		}
 	}
 
 	/// The user default that keeps the Pis' Radius server ids, by their data directories' paths.
 	static let radiusServersKey = "radiusServers"
 
-	/// Asks each running Pi of `pis` its Radius server id, all at once, and keeps the answers: an id kept, none
-	/// forgotten; a Pi that could not say keeps what was kept.
-	private func keepRadiusServers(of pis: [Pi]) async {
+	/// Asks each running Pi of `pis` its Radius server id and name, all at once, and keeps the answers: an id kept,
+	/// none forgotten, a Pi that could not say keeping what was kept; the names of the running Pis alone.
+	private func askRadius(of pis: [Pi]) async {
 		let asked = await withTaskGroup(of: (String, RadiusStatus?).self) { group in
 			for pi in pis where pi.state == .running {
 				guard let directory = Self.dataDirectory(of: pi) else { continue }
@@ -100,15 +107,24 @@ final class ThisMacSource: PiSource {
 		var kept = before
 		for (path, status) in asked { kept[path] = status.server }
 		if kept != before { defaults.set(kept, forKey: Self.radiusServersKey) }
+		var names: [String: String] = [:]
+		for pi in pis where pi.state == .running {
+			guard let path = Self.dataDirectory(of: pi)?.path(percentEncoded: false) else { continue }
+			// A Pi that said it has none has none; one that could not say keeps its name.
+			names[path] = asked[path].map(\.name) ?? radiusNames[path]
+		}
+		radiusNames = names
 	}
 
-	/// `pis`, each with the Radius server id kept for its data directory.
-	private func withRadiusServers(_ pis: [Pi]) -> [Pi] {
+	/// `pis`, each with the Radius server id kept for its data directory, and named by the name its owner gave it at
+	/// Radius while it runs.
+	private func withRadius(_ pis: [Pi]) -> [Pi] {
 		let kept = defaults.dictionary(forKey: Self.radiusServersKey) as? [String: String] ?? [:]
 		return pis.map { pi in
-			var pi = pi
-			pi.radiusServer = Self.dataDirectory(of: pi).flatMap { kept[$0.path(percentEncoded: false)] }
-			return pi
+			let path = Self.dataDirectory(of: pi)?.path(percentEncoded: false)
+			return Pi(
+				id: pi.id, name: path.flatMap { radiusNames[$0] } ?? pi.name, state: pi.state, routes: pi.routes,
+				radiusServer: path.flatMap { kept[$0] })
 		}
 	}
 
