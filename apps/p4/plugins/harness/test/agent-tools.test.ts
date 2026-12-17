@@ -956,7 +956,10 @@ describe("the extension in a session", () => {
 					["Private child", false, "admin"],
 				],
 			);
-			const { text } = await script('return await api("pi__things__workspace");');
+			// A large namespace's summary omits output field descriptions. Ask for the two tools by name.
+			const { text } = await script(
+				'return await api("pi__things__workspace__workspaces", "pi__things__workspace__things");',
+			);
 			assert.deepEqual(
 				[
 					/role: [^/]+\/\* Your effective role at this workspace \*\//,
