@@ -464,10 +464,9 @@ export function FirstRun({ pi, things, providers, radius, entrance }: FirstRunPr
 						{(["coding", "craft"] as const).map((app) => (
 							<AppTile
 								data={tileData(app, craftPath !== CRAFT_PATH)}
-								face={{ kind: "pixels", glyph: PIXEL_GLYPHS[app] }}
+								glyph={PIXEL_GLYPHS[app]}
 								key={app}
 								onPress={() => press(app)}
-								place="first"
 								readyNote={t("ready")}
 								state={tileState(app)}
 								title={app === "coding" ? t("coding") : t("craftApp")}

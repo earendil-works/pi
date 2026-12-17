@@ -1,5 +1,5 @@
 // The home plugin's texts people see: the app's title; the first run's hero, apps, floor, caption, provider choice,
-// Session defaults and Radius rows; the returning Home's welcome, apps, things strip and Models.
+// Session defaults and Radius rows; the returning Home's welcome and Models.
 
 import { homePlugin } from "./plugin.ts";
 
@@ -67,11 +67,6 @@ export const messages = homePlugin.messages({
 		welcome: (name: string) => `Welcome, ${name}`,
 		squareInherited: (name: string) => `${name}, inherited`,
 		squareDisabledHere: (name: string) => `${name}, disabled here`,
-		apps: "Apps",
-		showAllApps: (count: number) => `Show all ${count} apps`,
-		showFewerApps: "Show fewer",
-		thingsInGlobal: "Things in Global",
-		thingsCount: (count: number) => `${count}, inherited by every project and session below`,
 		models: "Models",
 		modelsCount: (count: number) => `${count} models`,
 		disconnect: "Disconnect",
@@ -79,7 +74,5 @@ export const messages = homePlugin.messages({
 		disconnectNote: "Sessions that use its models stop working until another model provider is chosen.",
 		signIn: "Sign in",
 		backToModels: "Back to Models",
-		openSettings: "Open its settings",
-		setItUp: "Set it up",
 	},
 });

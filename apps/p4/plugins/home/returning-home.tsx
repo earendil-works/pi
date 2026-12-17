@@ -1,38 +1,29 @@
-// Home coming back (`ReturningHome`), once a model provider reaches new sessions: the welcome (the person's initial and
-// name, Show me around), then two columns. On the left the apps as a grid of tiles (Coding on the brand's pixel grid,
-// every other listed app with its own icon, Craft an app last as a dashed tile; past five, Show all), and Global's
-// things as a strip of squares (the model providers among them with their marks, a thing not in effect muted), each
-// opening its act. On the right the act: Models by default (each provider with its models' count and Disconnect,
-// Session defaults' model, Sign in), Radius's rows under it while the Pi is signed in to Radius; a thing's act (its
-// settings, or the way to set it up) and Session defaults' rows each lead back to Models. One column on a phone. Show
-// The welcome's chips are other plugins' (`HomeParts`' `welcome` parts: the onboarding's Show me around); Craft an app
-// goes where `useCraftWay` says.
+// Home coming back (`ReturningHome`), once a model provider reaches new sessions: the first run's screen as its
+// connected state leaves it, so nothing the two share moves or resizes on the way from one to the other: the hero's
+// room (the welcome in it: the person's initial and name, Show me around), the same two app tiles at the same place
+// (lit; a press opens the app, growing out of its tile), and beside them, as wide and placed as the first run's act,
+// the act: Models (each provider with its models' count and Disconnect, Session defaults' model, Sign in) with
+// Radius's rows under it while the Pi is signed in to Radius; Session defaults' rows lead back to Models. No floor of
+// Global's things, nothing asked. On a phone the act follows the tiles in the column. The welcome's chips are other
+// plugins' (`HomeParts`' `welcome` parts: the onboarding's Show me around); Craft an app goes where `useCraftWay` says.
 
 import { Button, Heading } from "@earendil-works/elanor-react";
 import { type IdOf, type ThingId, ThingKindsView, type WorkspaceId } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
-import { HomeApp } from "@earendil-works/p4/v1/home";
 import { ModelProviderV5, type ProviderRows } from "@earendil-works/p4/v1/providers";
 import type { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
-	AddIcon,
 	AddThing,
-	Apps,
 	ChevronRightIcon,
 	ConfirmSheet,
-	ExpandMoreIcon,
 	homePath,
 	KeyIcon,
 	navigate,
-	type RegisteredApp,
 	SettingsIcon,
 	useComponent,
 	useHeld,
-	useLinks,
 	useMe,
 	useMessages,
-	useMessageText,
-	useRegistry,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
@@ -42,17 +33,16 @@ import { type ReactNode, useRef, useState } from "react";
 import { Act } from "./act.tsx";
 import { Mini } from "./act-mini.tsx";
 import { AppTile, PIXEL_GLYPHS } from "./app-tile.tsx";
-import { DefaultsRows, useChosenModel } from "./defaults-act.tsx";
+import { DefaultsRows, type FirstApp, useChosenModel } from "./defaults-act.tsx";
+import layout from "./first-run.module.css";
 import { boxOf, growFrom, scrollerOf } from "./flight.ts";
 import type { GlobalThing } from "./global-things.ts";
+import { Hero } from "./hero.tsx";
 import { useCraftWay, useWelcomeParts } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
-import { M, reducedMotion, rise, sink } from "./motion.ts";
 import { Mark } from "./provider-mark.tsx";
 import { RadiusRows } from "./radius-rows.tsx";
 import styles from "./returning-home.module.css";
-import { SquareGroup } from "./square-group.tsx";
-import { ProviderSquare, ThingSquare } from "./thing-square.tsx";
 import rows from "./value-rows.module.css";
 
 /** What the returning Home takes (see `ReturningHome`). */
@@ -63,16 +53,10 @@ export type ReturningHomeProps = {
 	readonly radius: IdOf<typeof RadiusAccount> | undefined;
 };
 
-/** The act on the right: Models, Session defaults' rows, or a thing's. */
-type ActShown =
-	| { readonly kind: "models" }
-	| { readonly kind: "defaults" }
-	| { readonly kind: "thing"; readonly thing: GlobalThing };
+/** The act on the right: Models, or Session defaults' rows. */
+type ActShown = "models" | "defaults";
 
-const MODELS_ACT: ActShown = { kind: "models" };
-
-/** Where the providers sit among the strip's squares: where the first run's slot was. */
-const PROVIDERS_AT = 5;
+const APPS: readonly FirstApp[] = ["coding", "craft"];
 
 /** The returning Home (see the file's head). */
 export function ReturningHome({ pi, things, providers, radius }: ReturningHomeProps) {
@@ -80,176 +64,63 @@ export function ReturningHome({ pi, things, providers, radius }: ReturningHomePr
 	const me = useMe();
 	const Initial = useComponent(PersonInitial);
 	const home = useRef<HTMLDivElement>(null);
-	const [act, setAct] = useState<ActShown>(MODELS_ACT);
+	const [act, setAct] = useState<ActShown>("models");
 	const craft = useCraftWay();
 	const welcome = useWelcomeParts();
-	const open = (tile: Element, path: string) => {
-		const view = scrollerOf(tile);
-		void growFrom(tile, boxOf(view), home.current ?? tile).then((grown) => {
+	const open = (app: FirstApp, tile: Element) => {
+		const path = app === "craft" ? craft.path : homePath([], CodingApp);
+		void growFrom(tile, boxOf(scrollerOf(tile)), home.current ?? tile).then((grown) => {
 			navigate(path);
 			requestAnimationFrame(() => requestAnimationFrame(grown.fade));
 		});
 	};
-	const defaults = things.find((thing) => thing.defaults);
-	const strip = [...things.slice(0, PROVIDERS_AT), ...providers, ...things.slice(PROVIDERS_AT)];
-	// The square of the thing the act is about wears the ring; Models is about every provider, so none does.
-	const activeId = act.kind === "thing" ? act.thing.thing : act.kind === "defaults" ? defaults?.thing : undefined;
 	return (
-		<div className={styles.home} data-home-app="" data-home-back="" ref={home}>
-			{me?.kind === "person" ? (
-				<div className={styles.welcome} data-home-welcome="">
-					{Initial === undefined ? null : <Initial name={me.name} size="large" />}
-					<Heading level={1} size={3}>
-						{t("welcome", me.name)}
-					</Heading>
-					{welcome.map(({ part, component: Part }) => (
-						<Part key={part} />
-					))}
+		<div className={`${layout.home} ${styles.back}`} data-home-app="" data-home-back="" ref={home}>
+			{craft.way}
+			<div className={styles.top}>
+				{/* The hero's room, unseen: the welcome takes its place at its size, so what follows sits where it did. */}
+				<div aria-hidden="true" className={styles.room} inert>
+					<Hero />
 				</div>
-			) : null}
-			<div className={styles.grown}>
-				<div className={styles.left}>
-					{craft.way}
-					<AppGrid craftPath={craft.path} onOpen={open} />
-					<SquareGroup count={t("thingsCount", strip.length)} label={t("thingsInGlobal")}>
-						{strip.map((thing) =>
-							providers.includes(thing) ? (
-								<ProviderSquare
-									active={activeId === thing.thing}
-									arrival="none"
-									key={thing.thing}
-									onOpen={() => setAct(MODELS_ACT)}
-									thing={thing}
-								/>
-							) : (
-								<ThingSquare
-									active={activeId === thing.thing}
-									hot={false}
-									key={thing.thing}
-									light={LIT}
-									onOpen={() => setAct(thing.defaults ? { kind: "defaults" } : { kind: "thing", thing })}
-									thing={thing}
-								/>
-							),
-						)}
-					</SquareGroup>
-				</div>
-				<ReturningAct act={act} defaults={defaults} onShow={setAct} pi={pi} providers={providers} radius={radius} />
+				{me?.kind === "person" ? (
+					<div className={styles.welcome} data-home-welcome="">
+						<div className={styles.greeting}>
+							{Initial === undefined ? null : <Initial name={me.name} size="large" />}
+							<Heading level={1} size={3}>
+								{t("welcome", me.name)}
+							</Heading>
+						</div>
+						{welcome.map(({ part, component: Part }) => (
+							<Part key={part} />
+						))}
+					</div>
+				) : null}
 			</div>
-		</div>
-	);
-}
-
-const LIT = { kind: "lit" } as const;
-
-/** How many apps show before Show all (with Craft an app, two rows of three on a desktop, three of two on a phone). */
-const APPS_SHOWN = 5;
-
-/** The apps a person goes to from Home: every listed app but Home itself. */
-function useHomeApps(): readonly RegisteredApp[] {
-	const apps = useRegistry(Apps);
-	if (apps === undefined) return NO_APPS;
-	const listed: RegisteredApp[] = [];
-	for (const { value: app } of apps.byId.values()) if (app.listed && app.id !== HomeApp) listed.push(app);
-	return listed;
-}
-
-const NO_APPS: readonly RegisteredApp[] = [];
-
-/**
- * The apps' grid: each app's tile, Craft an app last; past `APPS_SHOWN` the rest wait for Show all, which brings them
- * in quickly (they rise into the grid, what sits below moves to its new place; Show fewer fades them out first).
- */
-function AppGrid({
-	craftPath,
-	onOpen,
-}: {
-	readonly craftPath: string;
-	readonly onOpen: (tile: Element, path: string) => void;
-}) {
-	const { t } = useMessages(messages);
-	const text = useMessageText();
-	const apps = useHomeApps();
-	const [all, setAll] = useState(false);
-	const grid = useRef<HTMLUListElement>(null);
-	const more = apps.length > APPS_SHOWN;
-	const toggle = async (button: HTMLElement) => {
-		const box = grid.current;
-		if (box === null) return;
-		const extras = [...box.querySelectorAll("[data-extra]")];
-		const moving = [
-			box.querySelector("[data-craft]"),
-			button,
-			box.closest("[data-home-back]")?.querySelector("[data-square-group]") ?? null,
-		];
-		if (all && !reducedMotion()) await Promise.all(extras.map((tile) => sink(tile, M.showAllOut)));
-		const before = moving.map((element) => element?.getBoundingClientRect());
-		setAll(!all);
-		requestAnimationFrame(() => {
-			for (const tile of extras) for (const animation of tile.getAnimations()) animation.cancel();
-			if (reducedMotion()) return;
-			moving.forEach((element, index) => {
-				const was = before[index];
-				if (element === null || was === undefined) return;
-				const now = element.getBoundingClientRect();
-				const dx = was.left - now.left;
-				const dy = was.top - now.top;
-				if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)
-					element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
-						duration: M.showAll,
-						easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-					});
-			});
-			if (!all)
-				for (const [index, tile] of extras.entries())
-					void rise(tile, { delay: 60 + index * M.showAllStagger, y: 6, duration: M.showAll, blur: 2 });
-		});
-	};
-	return (
-		<div className={styles.apps}>
-			<ul aria-label={t("apps")} className={styles.grid} data-all={all ? "" : undefined} id="home-apps" ref={grid}>
-				{apps.map((app, index) => (
-					<li className={styles.cell} data-extra={index >= APPS_SHOWN ? "" : undefined} key={app.id}>
-						<AppTile
-							data={{ "data-app-tile": app.id }}
-							face={
-								app.id === CodingApp
-									? { kind: "pixels", glyph: PIXEL_GLYPHS.coding }
-									: { kind: "icon", Icon: app.icon }
-							}
-							onPress={(tile) => onOpen(tile, homePath([], app.id))}
-							place="grid"
-							state="lit"
-							title={text(app.title)}
-						/>
-					</li>
-				))}
-				<li className={styles.cell} data-craft="">
-					<button
-						className={styles.craft}
-						data-app-tile="craft"
-						onClick={(event) => onOpen(event.currentTarget, craftPath)}
-						type="button"
-					>
-						<span aria-hidden="true" className={styles.plus}>
-							<AddIcon />
-						</span>
-						<span className={styles.craftTitle}>{t("craftApp")}</span>
-					</button>
-				</li>
-			</ul>
-			{more ? (
-				<Button
-					aria-controls="home-apps"
-					aria-expanded={all}
-					className={styles.showAll}
-					hierarchy="tertiary"
-					iconStart={<ExpandMoreIcon />}
-					onClick={(event) => void toggle(event.currentTarget)}
-				>
-					{all ? t("showFewerApps") : t("showAllApps", apps.length)}
-				</Button>
-			) : null}
+			<div className={layout.stage} data-stage="">
+				<div className={layout.map}>
+					<div className={layout.tiles}>
+						{APPS.map((app) => (
+							<AppTile
+								data={{ "data-app-tile": app }}
+								glyph={PIXEL_GLYPHS[app]}
+								key={app}
+								onPress={(tile) => open(app, tile)}
+								readyNote={t("ready")}
+								state="lit"
+								title={app === "coding" ? t("coding") : t("craftApp")}
+							/>
+						))}
+					</div>
+				</div>
+				<ReturningAct
+					act={act}
+					defaults={things.find((thing) => thing.defaults)}
+					onShow={setAct}
+					pi={pi}
+					providers={providers}
+					radius={radius}
+				/>
+			</div>
 		</div>
 	);
 }
@@ -267,22 +138,11 @@ type ReturningActProps = {
 /** The act on the right (see the file's head). */
 function ReturningAct({ pi, act, providers, defaults, onShow }: ReturningActProps) {
 	const { t } = useMessages(messages);
-	const links = useLinks();
-	const back = (
-		<Button className={styles.quiet} hierarchy="tertiary" onClick={() => onShow(MODELS_ACT)}>
-			{t("backToModels")}
-		</Button>
-	);
-	switch (act.kind) {
+	switch (act) {
 		case "models":
 			return (
 				<Act head={head(<KeyIcon />, t("models"), t("global"))} name="models" sheet="inline">
-					<ModelsRows
-						defaults={defaults}
-						onDefaults={() => onShow({ kind: "defaults" })}
-						pi={pi}
-						providers={providers}
-					/>
+					<ModelsRows defaults={defaults} onDefaults={() => onShow("defaults")} pi={pi} providers={providers} />
 					<RadiusRows pi={pi} place="back" />
 				</Act>
 			);
@@ -290,35 +150,13 @@ function ReturningAct({ pi, act, providers, defaults, onShow }: ReturningActProp
 			return (
 				<Act head={head(<SettingsIcon />, t("sessionDefaults"), t("global"))} name="defaults" sheet="inline">
 					<DefaultsRows defaults={defaults} onSaved={() => undefined} pi={pi} />
-					{back}
+					<Button className={styles.quiet} hierarchy="tertiary" onClick={() => onShow("models")}>
+						{t("backToModels")}
+					</Button>
 				</Act>
 			);
-		case "thing": {
-			const { thing } = act;
-			const on = thing.effect.kind === "on";
-			return (
-				<Act
-					head={head(<thing.Icon />, thing.name, on ? t("global") : `${t("global")} · ${thing.effect.why}`)}
-					name={`thing:${thing.thing}`}
-					sheet="inline"
-				>
-					<div className={rows.rows}>
-						<a
-							className={rows.row}
-							href={links.href({ kind: "thing", workspace: pi, thing: thing.thing }, SETTINGS)}
-						>
-							<span className={rows.key}>{on ? t("openSettings") : t("setItUp")}</span>
-							<ChevronRightIcon />
-						</a>
-					</div>
-					{back}
-				</Act>
-			);
-		}
 	}
 }
-
-const SETTINGS = { kind: "settings" } as const;
 
 /** An act's head with the information blue's mini square. */
 function head(icon: ReactNode, title: string, meta: string) {

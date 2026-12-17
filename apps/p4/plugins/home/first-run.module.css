@@ -1,16 +1,17 @@
-/* The first run (first-run.tsx): one column up to 64rem, centred in the app's area while it fits (`safe`: from the top
- * once it doesn't), its unit `--lock` (1.25rem; on a phone as large as the column allows: the lockup is 22.4 units
- * wide). The stage holds the map and the act side by side (3rem apart), the map 22.344 units wide (the lockup's ink);
- * on a phone the map alone, the act a sheet. The map's apps two across, the floor and its caption under them; the
- * restore offer at the page's foot, kept in view (or at the phone sheet's foot). While the restore act shows the map
- * steps back and the offer hides. The design's sizes where Elanor has none (in rem); Elanor's tokens. */
+/* The first run (first-run.tsx): one column up to 64rem, from the top of the app's area (the returning Home's column
+ * the same, returning-home.module.css: nothing they share moves from one to the other), its unit `--lock` (1.25rem; on
+ * a phone as large as the column allows: the lockup is 22.4 units wide). The stage holds the map and the act side by
+ * side (3rem apart), the map 22.344 units wide (the lockup's ink); on a phone the map alone, the act a sheet. The
+ * map's apps two across, the floor and its caption under them; the restore offer at the page's foot, kept in view (or
+ * at the phone sheet's foot). While the restore act shows the map steps back and the offer hides. The design's sizes
+ * where Elanor has none (in rem); Elanor's tokens. */
 
 .home {
 	--lock: 1.25rem;
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
-	justify-content: safe center;
+	justify-content: flex-start;
 	gap: 2.25rem;
 	inline-size: min(64rem, 100%);
 	min-block-size: 100%;
@@ -102,7 +103,6 @@
 @media (max-width: 47.99rem) {
 	.home {
 		--lock: min(1rem, calc((100vw - 2rem) / 22.4));
-		justify-content: flex-start;
 		gap: 1.75rem;
 		padding: var(--semantic-dimension-space-padding-xx-large) var(--semantic-dimension-space-padding-x-large) 6rem;
 	}
