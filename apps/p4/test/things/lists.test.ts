@@ -209,7 +209,9 @@ describe("the rows", () => {
 // kinds' pushers' members (lock requests, seeds, records, bind and settle). Version 24: `reportPush` and
 // `policyValues`. Version 25 adds request mutations and admission reads. `Workspace` 6 adds the people-only Request tick.
 // Store version 26 and `RequestInbox` 2 add the actionable page. `RequestInbox` 1 keeps its original contract.
-// Store version 27 backs the worker's request history and writes.
+// Store version 27 backs the worker's request history and writes. Version 28 adds `raiseRoleRequest`. Version 29
+// adds `raiseThingRequest` and the Make target in `requestHeads`, read from the existing request input. Neither
+// changes a stored definition.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [
@@ -235,7 +237,7 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 2, "6415a0605eaad009"],
 			["pi.things.locate", 6, "10a232f0cf86535b"],
 			["pi.things.workspace", 6, "7ae539bd24f52d10"],
-			["pi.things.store", 27, "c0253a267c762a23"],
+			["pi.things.store", 29, "60c6e0689ba44b31"],
 			["pi.things.things", 10, "8babf0e131086fde"],
 			["pi.things.request", 1, "2f4c086d9d5cdf8c"],
 			["pi.things.request-inbox", 1, "ed7deabb9ad9f234"],
