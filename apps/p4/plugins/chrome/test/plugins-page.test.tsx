@@ -55,7 +55,7 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { appView, PageView, PluginTexts, ShapesIcon, usePageView } from "@earendil-works/p4/v1/web";
+import { appView, navigate, PageView, PluginTexts, ShapesIcon, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { QUIET_SOURCES } from "../../../test/owner-plugins-stand-in.ts";
 import { PluginsApp } from "../contract.web.ts";
@@ -1015,6 +1015,31 @@ describe("the owner's Plugins page", () => {
 				assert.ok((await rowOf("search")).textContent?.includes("acme.folders can't be switched: not installed.")),
 			);
 			assert.equal((await switchOf("search")).getAttribute("aria-checked"), "false", "the guess dropped");
+			assert.deepEqual(page.errors, []);
+		});
+
+		it("shows a plugin's switch in its own view: what locks it, and turning a free one", async () => {
+			plugins.set([
+				listed("ports", "Ports", { kind: "locked", on: false, by: { kind: "file", origin: PI_JSON } }),
+				listed("polls", "Polls", free(true)),
+			]);
+			const view = (name: string) => pluginsPath({ kind: "view", id: { kind: "plugin", name: ids.plugin(name) } });
+			const page = await open(view("acme.ports"));
+			const locked = await waitFor(() => {
+				const found = document.querySelector<HTMLElement>('[data-chrome-plugin-switch="ports"]');
+				assert.ok(found !== null, "the locked plugin's switch in its view");
+				return found;
+			});
+			assert.equal(locked.getAttribute("aria-disabled"), "true");
+			assert.ok(locked.closest("li")?.textContent?.includes("Set in pi.json"), "what locks it, in its line");
+			navigate(view("acme.polls"));
+			const turning = await waitFor(() => {
+				const found = document.querySelector<HTMLElement>('[data-chrome-plugin-switch="polls"]');
+				assert.ok(found !== null, "the free plugin's switch in its view");
+				return found;
+			});
+			await page.user.click(turning);
+			await waitFor(() => assert.deepEqual(sent, [{ plugins: ["acme.polls"], on: false }], "turned from its view"));
 			assert.deepEqual(page.errors, []);
 		});
 	});

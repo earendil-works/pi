@@ -85,6 +85,7 @@ export const catalog = {
 		groupInstalled: "Installiert",
 		groupYours: "Deine",
 		aboutPlugin: (title: string) => `Über ${title}`,
+		pluginEnabled: "Aktiviert",
 		lineFailed: "Fehlgeschlagen",
 		lineChanged: "Geändert",
 		lineInstall: "Muss installiert werden",

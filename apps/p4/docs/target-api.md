@@ -8646,7 +8646,9 @@ aren't applied): per layer (device policy, then this Pi's pi.json) its file and 
 entry's fields and lock as the things store reports them (`PolicyValuesView`; a value only as shown there, a key the
 kind doesn't have unnamed) and its restrictions (`PolicyReportView`); read only, each layer naming the file to edit;
 nothing for anyone but an owner. The view, the same page at both widths: "‹
-Plugins" (a topic's "‹ <plugin>") up a step; its icon, title and description; its state, version and origin; why it
+Plugins" (a topic's "‹ <plugin>") up a step; its icon, title and description; its switch with what locks it or why it
+is required, in full (`PluginSwitchFacts`, `plugins/chrome/plugin-switch.tsx`: the list's switch, turned the same way;
+none for a refused or shadowed folder); its state, version and origin; why it
 is refused, or what shadows it (a link to that copy's view where it is a row); its warnings, what it needs that is off,
 what it requires and what requires it (`details`); each failure's lines on each host that runs it as Chord gives them
 (`file:line:column: text` where the build located it); its folder (its root's path and its own); then its README

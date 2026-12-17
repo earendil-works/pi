@@ -43,6 +43,7 @@ import {
 import { pluginIcon, usePluginWords } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { type ChromeWords, messages } from "./messages.ts";
+import { PluginSwitchFacts } from "./plugin-switch.tsx";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
 import styles from "./plugins-page.module.css";
 import { holdsName, idOfRow, type PluginId, type PluginsRoute, pluginsPath, rowOf } from "./plugins-route.ts";
@@ -205,6 +206,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 					{description === "" ? null : <Text className={styles.status}>{description}</Text>}
 				</div>
 			</div>
+			<PluginSwitchFacts description={description} held={held} row={row} title={title} />
 			<RowList data={{ "data-chrome-plugin-facts": "" }}>
 				<ValueRow label={t("pluginState")} value={<StateWord state={row.state} />} />
 				{row.manifest === null ? null : <ValueRow label={t("pluginVersion")} value={row.manifest.version} />}

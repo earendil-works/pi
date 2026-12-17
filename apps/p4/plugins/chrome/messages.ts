@@ -94,6 +94,7 @@ export const messages = chromePlugin.messages({
 		groupInstalled: "Installed",
 		groupYours: "Yours",
 		aboutPlugin: (title: string) => `About ${title}`,
+		pluginEnabled: "Enabled",
 		lineFailed: "Failed",
 		lineChanged: "Changed",
 		lineInstall: "Needs install",
