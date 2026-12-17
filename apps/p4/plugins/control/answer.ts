@@ -25,7 +25,15 @@ import {
 } from "@earendil-works/p4/v1";
 import type { ApplyAnswer, ConfigCheck, SwitchAnswer } from "@earendil-works/p4/v1/server";
 import type { FailedStart } from "./agent-contract.ts";
-import type { InstallAnswer, PluginEntryStateKind, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
+import {
+	type InstallAnswer,
+	outcomeUnsettled,
+	type PluginEntryStateKind,
+	recordFailed,
+	type SourceRow,
+	type SourcesChanged,
+	type SwitchedAnswer,
+} from "./contract.ts";
 
 /** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
 const RESTART_READY = "once the checkout is installed and built";
@@ -250,7 +258,7 @@ export function sourceAnswer(
 			const switched = switchedLines(answer.switched);
 			return {
 				lines: [outcomeLine(answer.label, answer.outcome), ...rollout.lines, ...switched.lines, ...restart],
-				failed: rollout.failed || unsettled(answer.outcome) || switched.failed,
+				failed: rollout.failed || outcomeUnsettled(answer.outcome) || switched.failed,
 			};
 		}
 		case "changed": {
@@ -266,7 +274,7 @@ export function sourceAnswer(
 					...rollout.lines,
 					...restart,
 				],
-				failed: rollout.failed || answer.sources.some(({ outcome }) => unsettled(outcome)),
+				failed: rollout.failed || answer.sources.some(({ outcome }) => outcomeUnsettled(outcome)),
 			};
 		}
 	}
@@ -298,11 +306,6 @@ function switchedLines(switched: ChangeAnswer | null): { readonly lines: string[
 				failed: true,
 			};
 	}
-}
-
-/** Whether `outcome` leaves its source other than asked: refused, failed, or committed but not on disk yet. */
-function unsettled(outcome: SourceOutcome): boolean {
-	return outcome.kind === "refused" || outcome.kind === "failed" || outcome.kind === "pending";
 }
 
 /** One source's outcome as a line, its label first. */
@@ -342,16 +345,6 @@ function rolloutLines(rollout: Rollout, restartBy: string): { readonly lines: st
 				failed: true,
 			};
 	}
-}
-
-/** Whether `record` failed somewhere: the apply stopped, a host failed, or a plugin failed on one. */
-export function recordFailed(record: ApplyRecord): boolean {
-	return (
-		record.stopped !== null ||
-		record.steps.some(({ hosts }) =>
-			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
-		)
-	);
 }
 
 /** Every source's line: its label, its version running, and its state, its last check or that it's pinned. */

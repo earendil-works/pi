@@ -7,8 +7,15 @@
 // looked up: an edit asks for a new lookup.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type ApplyRecord, type Context, shownVersion } from "@earendil-works/p4/v1";
-import type { ControlPlugins, InstallAnswer, PreviewPlugin, SourcePreview } from "@earendil-works/p4/v1/control";
+import { type Context, shownVersion } from "@earendil-works/p4/v1";
+import {
+	type ControlPlugins,
+	type InstallAnswer,
+	outcomeUnsettled,
+	type PreviewPlugin,
+	recordFailed,
+	type SourcePreview,
+} from "@earendil-works/p4/v1/control";
 import {
 	ActionRow,
 	AddIcon,
@@ -225,20 +232,12 @@ export function installTrouble(answer: InstallAnswer, t: ChromeWords): string | 
 			return answer.why;
 		case "installed": {
 			const { outcome, rollout, switched } = answer;
-			if (outcome.kind === "pending" || outcome.kind === "refused" || outcome.kind === "failed") return outcome.why;
+			if (outcomeUnsettled(outcome)) return outcome.why;
 			if (rollout.kind === "owed") return t("rolloutOwed", rollout.why);
-			if (rollout.kind === "applied" && rollout.record !== null && hostsFailed(rollout.record))
+			if (rollout.kind === "applied" && rollout.record !== null && recordFailed(rollout.record))
 				return t("rolloutFailed");
 			if (switched !== null && switched.kind !== "delivered") return t("switchNotDone");
 			return answer.restartNeeded ? t("restartToLoad") : undefined;
 		}
 	}
-}
-
-/** Whether a rollout's record says a host failed or a step stopped (the last apply says which). */
-export function hostsFailed(record: ApplyRecord): boolean {
-	return (
-		record.stopped !== null ||
-		record.steps.some((step) => step.hosts.some((host) => host.kind !== "reloaded" || host.failed.length > 0))
-	);
 }

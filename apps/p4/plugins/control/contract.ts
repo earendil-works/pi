@@ -1,5 +1,6 @@
 // The control plugin's contract (`@earendil-works/p4/v1/control`): the owner's live view of plugins and Apply.
-// Data only: each plugin's state and the chip's status are worked out on the server by the one rule (refused and
+// Data, and the one pass/fail rule of a rollout and a source change every surface shares (the page, the command, the
+// agents' tools): each plugin's state and the chip's status are worked out on the server by the one rule (refused and
 // shadowed folders first; failed wins over changed; a failure counts only while it is a running host's current one).
 // Every field of a row is bounded: a plugin's warnings, requirements, files and topics come per plugin on demand.
 
@@ -478,3 +479,23 @@ const ControlPluginsV8 = evolve(ControlPluginsV7, (e) =>
  * and the folders claiming its name, answered applied or refused with why (`RecheckAnswer`: nothing built).
  */
 export const ControlPlugins = evolve(ControlPluginsV8, (e) => e.addMethod("recheck", PluginRowKey, RecheckAnswer));
+
+/**
+ * Whether an apply's record failed somewhere: it stopped, a host failed, or a plugin failed on one (a host that stopped
+ * during it, a session's worker ending, did not fail).
+ */
+export function recordFailed(record: ApplyRecord): boolean {
+	return (
+		record.stopped !== null ||
+		record.steps.some(({ hosts }) =>
+			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
+		)
+	);
+}
+
+/** Whether a source change's `outcome` leaves its source other than asked: refused, failed, or not on disk yet. */
+export function outcomeUnsettled(
+	outcome: SourceOutcome,
+): outcome is Extract<SourceOutcome, { kind: "refused" | "failed" | "pending" }> {
+	return outcome.kind === "refused" || outcome.kind === "failed" || outcome.kind === "pending";
+}

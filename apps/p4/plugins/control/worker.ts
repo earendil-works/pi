@@ -48,14 +48,13 @@ import {
 import {
 	AS_RECORDED,
 	applyAnswer,
-	recordFailed,
 	restartedText,
 	type SwitchHints,
 	sourceAnswer,
 	sourceRowLines,
 	switchAnswer,
 } from "./answer.ts";
-import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
+import { InstallAnswer, recordFailed, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import {
 	APPLY_TOOL,

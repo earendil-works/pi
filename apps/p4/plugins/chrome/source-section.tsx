@@ -15,7 +15,14 @@
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { changelogSince, type PluginName, type PluginText, shownVersion } from "@earendil-works/p4/v1";
-import type { ControlPlugins, SourceRow, SourceState, SourcesChanged } from "@earendil-works/p4/v1/control";
+import {
+	type ControlPlugins,
+	outcomeUnsettled,
+	recordFailed,
+	type SourceRow,
+	type SourceState,
+	type SourcesChanged,
+} from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,
 	ErrorLine,
@@ -32,7 +39,6 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { usePluginInfo } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
-import { hostsFailed } from "./add-plugin.tsx";
 import { type ChromeWords, messages } from "./messages.ts";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
 import { pluginsPath } from "./plugins-route.ts";
@@ -336,11 +342,10 @@ export function SourceNoticeLine() {
 export function changeTrouble(answer: SourcesChanged, t: ChromeWords): string[] {
 	const lines: string[] = [];
 	for (const { label, outcome } of answer.sources)
-		if (outcome.kind === "pending" || outcome.kind === "refused" || outcome.kind === "failed")
-			lines.push(`${label}: ${outcome.why}`);
+		if (outcomeUnsettled(outcome)) lines.push(`${label}: ${outcome.why}`);
 	const { rollout } = answer;
 	if (rollout.kind === "owed") lines.push(t("rolloutOwed", rollout.why));
-	else if (rollout.kind === "applied" && rollout.record !== null && hostsFailed(rollout.record))
+	else if (rollout.kind === "applied" && rollout.record !== null && recordFailed(rollout.record))
 		lines.push(t("rolloutFailed"));
 	for (const { plugin, requires } of answer.neededBy) lines.push(t("neededBy", plugin, requires));
 	if (answer.restartNeeded) lines.push(t("restartToLoad"));
