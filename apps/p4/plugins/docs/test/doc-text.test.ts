@@ -116,6 +116,16 @@ describe("headings", () => {
 		["a fence opens on the list item's marker line", "- ```sh\n  # comment\n  ```"],
 		["a list item's fence ends where the item does", "- Run:\n\n  ```sh\n  echo OK"],
 		[
+			"a number on a wrapped paragraph's next line starts no list: the top-level fence closes at column 0",
+			"Use version\n2. Then run:\n\n   ```sh\n   make install\n```",
+		],
+		["an ordered item starting a list at 2 opens a fence on its marker line", "2. ```sh\n   # comment\n   ```"],
+		[
+			"an ordered item after a sibling opens a fence on its marker line",
+			"1. Prepare\n2. ```sh\n   # comment\n   ```",
+		],
+		["a bullet item interrupting a paragraph opens a fence on its marker line", "Run:\n- ```sh\n  # comment\n  ```"],
+		[
 			"a fence in a nested list item is read at the nested item's content",
 			"1. One\n   - Two:\n\n     ```sh\n     # x\n       ```",
 		],

@@ -86,8 +86,13 @@ export function treeOf(text: string): DocTree {
 	let fence: Fence | undefined;
 	// The content columns of the list items holding the current line, innermost last.
 	const items: number[] = [];
+	// The open paragraph's depth in `items`, while the last line read was one of its lines.
+	let paragraph: number | undefined;
 	for (const { line, at } of linesOf(text)) {
-		if (line.trim() === "") continue;
+		if (line.trim() === "") {
+			paragraph = undefined;
+			continue;
+		}
 		let indent = columns(line);
 		if (fence !== undefined) {
 			// A fence in a list item ends with the item; the line is then read outside it.
@@ -100,21 +105,30 @@ export function treeOf(text: string): DocTree {
 		while (items.length > 0 && indent < items.at(-1)!) items.pop();
 		let rest = line.trimStart();
 		let container = items.at(-1) ?? 0;
+		// A paragraph still open at this depth (its item didn't end here) is interrupted only by a list that may do so.
+		let interrupts = paragraph !== undefined && paragraph <= items.length;
 		// A list item's marker line: its rest is the item's first line, at its content column.
-		for (let item = listItem(rest, indent, container); item !== undefined; item = listItem(rest, indent, container)) {
+		for (
+			let item = listItem(rest, indent, container, interrupts);
+			item !== undefined;
+			item = listItem(rest, indent, container, interrupts)
+		) {
 			items.push(item.content);
 			rest = item.rest;
 			indent = item.content;
 			container = item.content;
+			interrupts = false;
 		}
 		if (indent - container > 3 || rest === "") continue;
 		const opened = OPENING.exec(rest);
 		if (opened !== null && !(opened[1]![0] === "`" && opened[2]!.includes("`"))) {
 			fence = { char: opened[1]![0]!, length: opened[1]!.length, container };
+			paragraph = undefined;
 			continue;
 		}
 		const heading = atxHeading(rest);
 		if (heading !== undefined) headings.push({ key: `h${headings.length + 1}`, ...heading, at });
+		paragraph = heading !== undefined || THEMATIC_BREAK.test(rest) ? undefined : items.length;
 	}
 	return { text, headings };
 }
@@ -147,16 +161,21 @@ function columns(line: string, from = 0): number {
 /**
  * The list item `rest` (a line's text after its indentation, `indent` columns in) starts, at most three columns past
  * its container: its content column and the rest of its line; none for any other line (a thematic break is none).
+ * Interrupting a paragraph (`interrupts`), only an item with content does, and an ordered one only when it starts at 1
+ * (CommonMark): `2.` on a wrapped paragraph's next line is the paragraph's text.
  */
 function listItem(
 	rest: string,
 	indent: number,
 	container: number,
+	interrupts: boolean,
 ): { readonly content: number; readonly rest: string } | undefined {
 	if (indent - container > 3 || THEMATIC_BREAK.test(rest)) return undefined;
 	const marker = LIST_MARKER.exec(rest);
 	if (marker === null) return undefined;
 	const after = rest.slice(marker[0].length);
+	const ordered = /^\d/.test(marker[0]);
+	if (interrupts && (after.trim() === "" || (ordered && Number(marker[0].slice(0, -1)) !== 1))) return undefined;
 	const end = indent + marker[0].length;
 	const padding = columns(after, end);
 	const content = after.trim() === "" || padding > 4 ? end + 1 : end + padding;
