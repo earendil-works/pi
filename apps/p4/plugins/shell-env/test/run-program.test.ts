@@ -130,6 +130,11 @@ describe("a program run's failure", { skip: process.platform === "win32" }, () =
 			runProgram("/no/such/program", [], options),
 			(error) => error instanceof ProgramFailed && error.reason === "start" && error.message === TEXTS.start,
 		);
+		// Refused by Node before it starts (a NUL in an argument): the same failure, the caller's text.
+		await assert.rejects(
+			runProgram("/bin/sh", ["-c", "true\u0000"], options),
+			(error) => error instanceof ProgramFailed && error.reason === "start" && error.message === TEXTS.start,
+		);
 		const stopped = new AbortController();
 		stopped.abort();
 		await assert.rejects(

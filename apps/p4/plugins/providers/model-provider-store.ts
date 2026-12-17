@@ -120,7 +120,7 @@ import {
 	resolveValue,
 	withConfiguredAuth,
 } from "./provider-request.ts";
-import { type SetupIndex, setupIndex } from "./setup-index.ts";
+import { type SetupIndex, setupIndex, signedForHere } from "./setup-index.ts";
 import {
 	authorizeStored,
 	decodeCredential,
@@ -710,7 +710,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					case "none":
 						throw needsSignIn(provider);
 					case "secret":
-						if (!sameRoute(row.signedFor, setup.route)) {
+						if (!signedForHere(setup, row.token, row.signedFor)) {
 							throw refusal("address-changed", provider, messages.message("addressChanged"));
 						}
 						auth =

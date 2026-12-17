@@ -1,13 +1,14 @@
 // A model provider's setup as a request reads it, made once per setup (`setupIndex`): its configuration (an app-made
-// one's row, a kept one's file entry, none), the route it gives, its revision, and each model's configured headers by
+// one's row, a kept one's file entry, none), the route it gives, its revision, each model's configured headers by
 // model id (its definition's, then its override's over them, as pi's `rawModelHeaders`, names compared
-// case-insensitively). `ProviderSetup` hands out the same setup object while the configuration is the same, so a
-// request finds all of it with keyed reads, never re-reading the stored configuration or walking its models.
+// case-insensitively), and whether a stored credential was signed in for its route, by token. `ProviderSetup` hands
+// out the same setup object while the configuration is the same, so a request finds all of it with keyed reads, never
+// re-reading the stored configuration, walking its models or comparing routes again.
 
 import { mergeHeaders } from "@earendil-works/p4/v1/server";
 import type { ConfigRevision, ProviderId } from "./contract.ts";
 import type { EffectiveSetup, Route, StoredConfig } from "./own.server.ts";
-import { DEFAULT_ROUTE, emptyConfig, fileConfig, setupRevision } from "./provider-config.ts";
+import { DEFAULT_ROUTE, emptyConfig, fileConfig, sameRoute, setupRevision } from "./provider-config.ts";
 
 /** A setup as a request reads it (see the file's head). */
 export type SetupIndex = {
@@ -16,7 +17,22 @@ export type SetupIndex = {
 	readonly revision: ConfigRevision;
 	/** Each model's configured headers, by model id (a model with none is absent). */
 	readonly modelHeaders: ReadonlyMap<string, Readonly<Record<string, string>>>;
+	/** Whether a stored credential, by its secret's token, was signed in for `route`: compared once per token. */
+	readonly signedHere: Map<string, boolean>;
 };
+
+/**
+ * Whether the stored credential selected by `token`, signed in for `signedFor`, may go where `index`'s setup sends
+ * requests: compared field by field once per token and setup (a token's `signedFor` is written with it, never alone).
+ */
+export function signedForHere(index: SetupIndex, token: string, signedFor: Route | undefined): boolean {
+	let found = index.signedHere.get(token);
+	if (found === undefined) {
+		found = sameRoute(signedFor, index.route);
+		index.signedHere.set(token, found);
+	}
+	return found;
+}
 
 /** Each setup's index, made at its first request and kept while the setup is. */
 const INDEXES = new WeakMap<EffectiveSetup, SetupIndex>();
@@ -42,15 +58,28 @@ function indexOf(provider: ProviderId, setup: EffectiveSetup): SetupIndex {
 				route: setup.route,
 				revision: setup.revision,
 				modelHeaders: headersOf(setup.config),
+				signedHere: new Map(),
 			};
 		case "file": {
 			const config = fileConfig(provider, setup.entry, setup.revision);
-			return { config, route: setup.route, revision: setup.revision, modelHeaders: headersOf(config) };
+			return {
+				config,
+				route: setup.route,
+				revision: setup.revision,
+				modelHeaders: headersOf(config),
+				signedHere: new Map(),
+			};
 		}
 		case "none":
 		case "pending": {
 			const config = emptyConfig(provider);
-			return { config, route: DEFAULT_ROUTE, revision: setupRevision(setup), modelHeaders: NO_HEADERS };
+			return {
+				config,
+				route: DEFAULT_ROUTE,
+				revision: setupRevision(setup),
+				modelHeaders: NO_HEADERS,
+				signedHere: new Map(),
+			};
 		}
 	}
 }

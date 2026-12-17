@@ -1,14 +1,16 @@
 // A model provider's setup as a request reads it (`setup-index.ts`), pure: made once per setup object (a second request
 // of the same setup reads the same index: no stored configuration re-read, no model list walked), a model's headers
 // found by its id, its override's over its definition's (pi's order, names in any case), a model with none absent; a
-// setup with no configuration the provider's defaults.
+// setup with no configuration the provider's defaults. A stored credential's route compared once per token; the index
+// collected with its setup.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { collected } from "../../../test/until.ts";
 import { NO_CONFIG, type ProviderId } from "../contract.ts";
 import type { EffectiveSetup } from "../own.server.ts";
-import { setupIndex } from "../setup-index.ts";
+import { setupIndex, signedForHere } from "../setup-index.ts";
 import { own } from "./own-ids.ts";
 
 const PROVIDER = ids.thing("p") as ProviderId;
@@ -50,5 +52,23 @@ describe("a setup's index", () => {
 		assert.deepEqual(index.route, { models: [] });
 		assert.equal(index.config.provider, PROVIDER);
 		assert.equal(index.modelHeaders.size, 0);
+	});
+});
+
+describe("a setup's index, kept", () => {
+	it("compares a stored credential's route once per token", () => {
+		const index = setupIndex(PROVIDER, APP);
+		const elsewhere = { baseUrl: "https://other.example", models: [] };
+		assert.equal(signedForHere(index, "t1", APP.kind === "app" ? APP.route : elsewhere), true);
+		// The same token answers from the first comparison: a token's route is written with it.
+		assert.equal(signedForHere(index, "t1", elsewhere), true);
+		assert.equal(signedForHere(index, "t2", elsewhere), false);
+	});
+
+	it("is collected with its setup", async () => {
+		let setup: EffectiveSetup | undefined = { ...APP };
+		const index = new WeakRef(setupIndex(PROVIDER, setup));
+		setup = undefined;
+		assert.ok(await collected([index]), "the index goes with its setup");
 	});
 });

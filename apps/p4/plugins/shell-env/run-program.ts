@@ -6,7 +6,8 @@
 // (`child.kill`): a descendant it started may outlive the deadline. A failure rejects with a `ProgramFailed`: why
 // (`reason`, data a caller tells apart) and the caller's text for it, never the command or anything it printed.
 
-import { spawn } from "node:child_process";
+import { type ChildProcessByStdio, spawn } from "node:child_process";
+import type { Readable } from "node:stream";
 
 /** What a program run printed: its exit code (`null`: killed by a signal), its output and its errors. */
 export type ProgramOutput = { readonly code: number | null; readonly stdout: Buffer; readonly stderr: Buffer };
@@ -59,13 +60,14 @@ export function runProgram(file: string, args: readonly string[], options: Progr
 	if (signal?.aborted === true) return Promise.reject(new ProgramFailed("stopped", texts.stopped));
 	return new Promise((resolve, reject) => {
 		const posix = process.platform !== "win32";
-		const child = spawn(file, args, {
-			env,
-			cwd,
-			stdio: ["ignore", "pipe", "pipe"],
-			detached: posix,
-			windowsHide: true,
-		});
+		let child: ChildProcessByStdio<null, Readable, Readable>;
+		try {
+			child = spawn(file, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"], detached: posix, windowsHide: true });
+		} catch {
+			// Refused before it started (a NUL in an argument): the caller's text, never Node's quoting the argument.
+			reject(new ProgramFailed("start", texts.start));
+			return;
+		}
 		const { stdout, stderr } = child;
 		const out: Buffer[] = [];
 		const err: Buffer[] = [];
