@@ -7,7 +7,8 @@
 //
 // Once its session is made, the first message is the page's to send (`first-sends.tsx`): the person may leave the screen
 // meanwhile, and the message still goes; the session opens only while the screen still shows. Leaving before the
-// session is made gives the message back, nothing made.
+// session is made gives the message back, nothing made. The session it opens shows in the rail: every level of its path
+// opens, also one the person folded (`startedIn`).
 //
 // One session per start, no empty leftovers: a message that failed after its session was made, sent again at the same
 // place, goes into that session (kept for the page's life, so the screen closing keeps it); a new one is made only once
@@ -83,6 +84,7 @@ import type { StartComposerProps } from "./contract.web.ts";
 import { sendFirst } from "./first-sends.tsx";
 import { messages } from "./messages.ts";
 import { useRailRoot, useStartPlace } from "./rail-data.tsx";
+import { startedIn } from "./rail-folds.ts";
 import { type StartLocation, type StartPicks, StartWhere } from "./start-where.tsx";
 
 /**
@@ -261,8 +263,10 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 		setTried(outcome.kind === "failed" ? { session, at } : undefined);
 		if (outcome.kind === "failed") throw outcome.error;
 		if (outcome.kind === "sent" && !closing.aborted) {
-			if (onStarted === undefined) links.open({ kind: "workspace", workspace: session });
-			else onStarted(session);
+			if (onStarted === undefined) {
+				startedIn(root, session, host);
+				links.open({ kind: "workspace", workspace: session });
+			} else onStarted(session);
 		}
 		return outcome.kind === "sent";
 	};

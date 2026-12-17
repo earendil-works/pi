@@ -3,7 +3,8 @@
 // nearest session defaults the person reads, also where nearer ones they can't read would share it and name a model
 // nobody is offered (made Private, with the model shown, never refused); the first-login sign-in's submit sends only
 // its answer, never a session; a message sent before the place's Defaults have loaded waits for them and starts the
-// session (never "A session can't be started here"). Page audit round 2: with no Defaults the person reads but Private
+// session (never "A session can't be started here"). The session it opens shows selected in the rail, every level of its
+// path open, also one the person had folded. Page audit round 2: with no Defaults the person reads but Private
 // ones there, the session is Private (the page never sends "shared"); a place the person can't reach, and a session
 // (whose `makes` offers no session kind though its Make is there), say at once that no session starts there; a message
 // whose start screen closes once its session is made still goes, nothing given back; a host moving the token to another
@@ -343,6 +344,38 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				),
 				[true],
 				"made Private as Mid's defaults say, not shared as the unreadable ones would",
+			);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// A session started in a project the person had folded opened with the project still folded: not in the rail.
+	it("opens every level of its path in the rail, also one the person folded, and selects it (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await testModelProvider(w.page.server, { workspace: w.pi, by: await owner(w.page.server, context) }, context);
+			await w.page.open(w.at([w.pi]));
+			const fold = `[data-coding-fold='${w.p3}']`;
+			const expanded = `document.querySelector(${JSON.stringify(fold)})?.getAttribute("aria-expanded")`;
+			await browser.wait(`${expanded} === "false"`);
+			await browser.click(fold);
+			await browser.wait(`${expanded} === "true"`);
+			await browser.click(fold);
+			await browser.wait(`${expanded} === "false"`);
+			await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
+			await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+			await stillScreen(browser);
+			await browser.type(FIELD, "Tidy the build");
+			await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Tidy the build")`);
+			await browser.click(SEND);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+			const session = await browser.evaluate<string>(`location.pathname.split("/").at(-1)`);
+			await browser.wait(`${expanded} === "true"`);
+			await browser.wait(
+				`document.querySelector("[data-coding-row='${session}']")?.getAttribute("aria-current") === "page"`,
 			);
 			assert.deepEqual(browser.errors, []);
 		} finally {
