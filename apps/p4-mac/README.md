@@ -507,10 +507,13 @@ Each window shows one Pi and can be switched to another in place:
     default Pi (`radius-pis`): the app holds no Radius token. Titled by the account's organization, each Pi named by its
     gateway, organization and server id (`Pi.ID.radius`); online running, offline stopped (Radius drops a Pi after 30
     days offline: the app keeps no time of its own), unknown unknown; an online Pi whose page speaks no host bridge (a
-    p2 Pi) listed but not showable. Signed out, its listing offers the default Pi's sign-in; Radius not offering Pi to
-    the account is a listing of its own, and so is a default Pi without the Radius commands (an older version of
-    Pi Roam). While the default Pi does not run or starts, it stays loading until its first answer, then keeps its Pis
-    in a failed listing.
+    p2 Pi) listed but not showable. The Pis other people share with the account follow, from any organization (a person
+    without Pi of their own at Radius gets these alone): each of its organization (its `Pi.ID.radius` carries that
+    organization), named "<name> · <organization>" (Radius names no owner, only the Pi and its organization), and opened
+    there (`radius-open` with its organization; the account's own open without, as older Pis take none). Signed out, its
+    listing offers the default Pi's sign-in; Radius not offering Pi to the account is a listing of its own, and so is a
+    default Pi without the Radius commands (an older version of Pi Roam). While the default Pi does not run or starts,
+    it stays loading until its first answer, then keeps its Pis in a failed listing.
 
   A Pi listed by several sources is one Pi, shown in the section of the first source that lists it, named as that source
   says, its routes each source's in turn. Its state is the first source's, unless that source could not tell (unknown,
@@ -541,17 +544,19 @@ Each window shows one Pi and can be switched to another in place:
   with `Set-Cookie`), which the app puts into the Pi's own data store, keyed by its gateway, organization and server id
   (`PiDataStore.swift`); the grant's origin, https (http only on the loopback, for stand-ins), is the Pi's. Its sign-in:
   Pi Roam's `radius` sign-in on that origin (`/_p4/sign-in/radius/`), posted from `/_p4/signed-in` as an owner link is
-  (`PageSignIn.redeem`), the sign-in kept and reused as for any Pi. A Pi offline or unknown, one the account does not
-  list (or another account signed in now), no grant (signed out, Pi not offered, no such Pi, an older default Pi, the
-  default Pi not running) or a refused exchange is a Pi that does not answer: the window waits, backing off (`PiWait`,
-  the page model's wait: each ask is two requests to Radius), 5 s, then twice as long each time up to a minute, from 5 s
-  again once the Pi answered; it asks nothing while no one can see the window (the app not active, or the window
-  minimized), and asks at once, from 5 s again, as the person turns to it (the window becoming key, the app active, the
-  window back from the Dock). A Pi of this Mac is asked every second, seen or not. For the page's life the view cookie
-  (12 hours) is renewed with a fresh grant every 6 hours, 5 minutes after a failure, on the continuous clock, the page
-  never reloaded; a page whose cookie expired all the same is sent by the origin to the gateway's `/pi/forward`, which
-  the window cancels and takes as its Pi lost (`PiConnection.loss`, `PageNavigation.swift`): it asks for a new grant and
-  signs in again at the route the forward names.
+  (`PageSignIn.redeem`), the sign-in kept and reused as for any Pi: the owner, or on a Pi shared with the account the
+  person it is shared with, whom the Pi signs in by their Radius identity while they have a role there (checked live
+  with a shared Pi: its grant exchanged, the sign-in's post answered a token). A Pi offline or unknown, one the account
+  does not list (or another account signed in now), no grant (signed out, Pi not offered, no such Pi, an older default
+  Pi, the default Pi not running) or a refused exchange is a Pi that does not answer: the window waits, backing off
+  (`PiWait`, the page model's wait: each ask is two requests to Radius), 5 s, then twice as long each time up to a
+  minute, from 5 s again once the Pi answered; it asks nothing while no one can see the window (the app not active, or
+  the window minimized), and asks at once, from 5 s again, as the person turns to it (the window becoming key, the app
+  active, the window back from the Dock). A Pi of this Mac is asked every second, seen or not. For the page's life the
+  view cookie (12 hours) is renewed with a fresh grant every 6 hours, 5 minutes after a failure, on the continuous
+  clock, the page never reloaded; a page whose cookie expired all the same is sent by the origin to the gateway's
+  `/pi/forward`, which the window cancels and takes as its Pi lost (`PiConnection.loss`, `PageNavigation.swift`): it
+  asks for a new grant and signs in again at the route the forward names.
 - **Sign In to Radius…** (the menus, the menu bar item, the cover; `BrowserSignIn.swift`) opens no window of the app's,
   as p2-mac's: the default Pi starts the sign-in the browser's way (`radius-login` with `{"way":"browser"}`,
   `RadiusCommands.swift`) and answers Radius's authorize address (wire input: https, http only on the loopback), which
@@ -560,13 +565,14 @@ Each window shows one Pi and can be switched to another in place:
   sign-in that could not start (the default Pi not running or starting, an older one that refuses the browser's way or
   answers a device code) shows an alert saying why. A second pick while one is under way starts another.
 - **The menus**: one SwiftUI view of the Pis (`PiMenuContent.swift`: a section per source, a line while it loads or
-  failed, each Pi by name and state; Sign In to Radius… while the account is signed out, in the person's browser
-  (above); no Radius section while Radius does not offer Pi to the account or the default Pi has no Radius commands; a
-  Pi the app cannot show disabled, with a line saying so, its item's subtitle) in the switcher (`PiSwitcher.swift`: a
-  toolbar menu after the window buttons and Back and Forward and Home, the window's Pi checked; the page gets it as the
-  region `pi-switcher`, its titlebar area after it) and in the Dock's menu (`NSHostingMenu` from the delegate: a pick
-  brings forward a window showing the Pi, else opens one). ⌥ held as a Pi is picked opens it in a new window, read from
-  the pick's own event (`NSApp.currentEvent`). File › New Window ⌘N (`PiCommands.swift`) opens a window on the front
+  failed, each Pi by name and state, the Pis shared with the Radius account in a section of their own after its own,
+  "Shared with you"; Sign In to Radius… while the account is signed out, in the person's browser (above); no Radius
+  section while Radius does not offer Pi to the account or the default Pi has no Radius commands; a Pi the app cannot
+  show disabled, with a line saying so, its item's subtitle) in the switcher (`PiSwitcher.swift`: a toolbar menu after
+  the window buttons and Back and Forward and Home, the window's Pi checked; the page gets it as the region
+  `pi-switcher`, its titlebar area after it) and in the Dock's menu (`NSHostingMenu` from the delegate: a pick brings
+  forward a window showing the Pi, else opens one). ⌥ held as a Pi is picked opens it in a new window, read from the
+  pick's own event (`NSApp.currentEvent`). File › New Window ⌘N (`PiCommands.swift`) opens a window on the front
   window's Pi. Which menu the view fills is a value of its own (`PiMenuContent.Menu`: the switcher, the Dock), which
   says how a Pi's state shows (`PiMenuLabel.Look`). The switcher shows each Pi's dot (`PiStateDot.swift`) before its
   name, solid and told by its colour: green while it runs, also while it starts (then pulsing in the switcher's label,
@@ -599,6 +605,8 @@ dev                                       [switch]
 Radius
 Signed in to Radius · <organization>     (signed out: Sign In to Radius… alone)
 <the account's Pis>                      (other machines': This Mac's are under This Mac)
+Shared with you                          (while others share Pis with the account)
+<the Pis shared with the account>        (each "<name> · <its organization>"; offline ones disabled, as own ones)
 Sign Out of Radius
 ─────
 Check for Updates…                       (with an updater; Restart to Update while an update waits)

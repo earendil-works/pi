@@ -4,10 +4,10 @@
 // a tab's own load, for the origin's view cookie, which goes into the Pi's store, and the grant's origin is the Pi's; a
 // Pi offline or unknown, one the account (or another account) does not list, no grant (signed out, not enabled, not
 // found, a default Pi without the commands or not running) and a refused exchange give no origin and no cookie; its
-// sign-in is p4's `radius` sign-in on that origin; a Pi that gave none is waited for backing off from 5 s to a minute;
-// the view cookie is renewed every 6 hours, 5 minutes after a failure, until the page's task ends; a navigation to the
-// gateway's `/pi/forward` off the Pi's origin is the Pi lost, at the route its `path` names if it is one of the Pi's
-// pages.
+// sign-in is p4's `radius` sign-in on that origin; a Pi shared with the account is listed and granted in its own
+// organization, `radius-open` told it; a Pi that gave none is waited for backing off from 5 s to a minute; the view
+// cookie is renewed every 6 hours, 5 minutes after a failure, until the page's task ends; a navigation to the gateway's
+// `/pi/forward` off the Pi's origin is the Pi lost, at the route its `path` names if it is one of the Pi's pages.
 
 import Foundation
 import Synchronization
@@ -57,6 +57,35 @@ import Testing
 			])
 		#expect(origin.grants == ["/__grant?token=g navigate document none"], "without its path, as a tab's own load")
 		#expect(jar.all == ["rdtun_view=view-1 for 127.0.0.1"])
+	}
+
+	@Test func aPiSharedWithTheAccountIsGrantedInItsOrganization() async throws {
+		let pi = try TestPi()
+		defer { pi.close() }
+		let origin = try StandInRadiusOrigin()
+		defer { origin.close() }
+		pi.answer("radius-open", with: origin.grantAnswer)
+		let shared = #"{"server":"\#(Self.server)","status":"online","hostBridge":true,"shared":true,"#
+		pi.answer(
+			"radius-pis",
+			with: TestPi.answered(
+				#"{"kind":"pis","gateway":"https://radius.example","organization":{"id":"org","name":"Org"},"#
+					+ #""pis":[\#(shared)"organization":{"id":"org-2","name":"Beta"}}]}"#))
+		let jar = Jar()
+		let connection = RadiusConnection(
+			channel: CommandChannel(dataDirectory: pi.dataDirectory), gateway: "https://radius.example",
+			organization: "org-2", server: Self.server, shared: true, cookies: jar)
+		#expect(try await connection.origin() == origin.origin)
+		#expect(
+			pi.channel.requests.last
+				== #"{"args":{"organization":"org-2","path":"/","server":"\#(Self.server)"},"kind":"command","#
+				+ #""name":"radius-open"}"#)
+		let own = RadiusConnection(
+			channel: connection.channel, gateway: "https://radius.example", organization: "org", server: Self.server,
+			cookies: jar)
+		await #expect(throws: RadiusConnection.Refusal.notListed, "the account's own of that id is another Pi") {
+			try await own.origin()
+		}
 	}
 
 	@Test func onlyAPiTheAccountListsOnlineIsGranted() async throws {

@@ -11,11 +11,12 @@
 //   Radius                                      (the default Pi's Radius account)
 //   Signed in to Radius · <organization>        (signed out: Sign In to Radius… alone, in the browser)
 //   <the account's Pis>                         (other machines': This Mac's are under This Mac)
+//   Shared with you                             (while others share Pis with the account)
+//   <the Pis shared with the account>           (each "<name> · <its organization>")
 //   Sign Out of Radius
 //   ─────
 //   Check for Updates…, Restart to Update (while an update waits), Allow Pi Roam to Open at Login… (while macOS waits
-//   for
-//     the person's approval)
+//     for the person's approval)
 //   ─────
 //   Quit Pi Roam ⌘Q
 //
@@ -215,7 +216,8 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 		return [header, account] + listed(source) + [signOut]
 	}
 
-	/// The line of `source` while it has no answer yet or its last refresh failed, and its Pis as rows.
+	/// The line of `source` while it has no answer yet or its last refresh failed, and its Pis as rows: its own, then
+	/// those shared with its account under "Shared with you".
 	private func listed(_ source: any PiSource) -> [NSMenuItem] {
 		var items: [NSMenuItem] = []
 		let line: String? =
@@ -229,7 +231,11 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 			item.isEnabled = false
 			items.append(item)
 		}
-		return items + models.directory.pis(of: source).map(row)
+		let pis = models.directory.pis(of: source)
+		items += pis.filter { !$0.shared }.map(row)
+		let shared = pis.filter(\.shared)
+		if shared.isEmpty { return items }
+		return items + [.sectionHeader(title: String(localized: "Shared with you", bundle: .module))] + shared.map(row)
 	}
 
 	/// The row of `pi`: the one made before, else a new one.

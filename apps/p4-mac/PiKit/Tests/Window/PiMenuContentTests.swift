@@ -2,13 +2,13 @@
 // every menu it fills (the switcher, the Dock's): a section per source in the directory's order, its header the
 // source's title, then a line while it has no answer yet or its last refresh failed and its Pis by name, a separator
 // only between sources; in the switcher the window's Pi checked, in the Dock's none. A source's account signed out
-// offers its sign-in; one not offered Pis or unavailable is left out; a Radius Pi This Mac lists is This Mac's only; a
-// Pi the app cannot show is disabled, with its line. The switcher shows each Pi's state dot, shown also where macOS
-// hides menu items' images (macOS 27), its words for accessibility; the Dock's shows no image, the state a line under
-// the name while the Pi does not run (none while it runs or its state is unknown; the can't-show line for a Pi the app
-// cannot show), and the state's words for accessibility in every case. A pick with ⌥ held, by its own event, opens a
-// new window, without it where the menu opens Pis. A pick of a stopped Pi of this Mac starts it, in every menu; a pick
-// of a running one starts nothing.
+// offers its sign-in; one not offered Pis or unavailable is left out; a Radius Pi This Mac lists is This Mac's only;
+// the Pis shared with the account follow its own under "Shared with you"; a Pi the app cannot show is disabled, with
+// its line. The switcher shows each Pi's state dot, shown also where macOS hides menu items' images (macOS 27), its
+// words for accessibility; the Dock's shows no image, the state a line under the name while the Pi does not run (none
+// while it runs or its state is unknown; the can't-show line for a Pi the app cannot show), and the state's words for
+// accessibility in every case. A pick with ⌥ held, by its own event, opens a new window, without it where the menu
+// opens Pis. A pick of a stopped Pi of this Mac starts it, in every menu; a pick of a running one starts nothing.
 
 import AppKit
 import SwiftUI
@@ -103,11 +103,17 @@ import Testing
 		}
 	}
 
-	@Test func aRadiusPiThisMacListsIsThisMacsOnlyOneTheAppCannotShowIsDisabledWithItsLine() async throws {
+	@Test func aRadiusPiThisMacListsIsThisMacsOnlyOneTheAppCannotShowIsDisabledWithItsLineSharedOnesUnderTheirOwn()
+		async throws
+	{
 		let server = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
 		let radius = { (server: String, name: String, showable: Bool) in
 			let id = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: server)
 			return Pi(id: id, name: name, state: .running, routes: [id.presumedRoute()], showable: showable)
+		}
+		let shared = { (name: String, state: Pi.State) in
+			let id = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org-2", server: name)
+			return Pi(id: id, name: name, state: state, routes: [id.presumedRoute()], shared: true)
 		}
 		var dev = Pi.standIn("dev")
 		dev.radiusServer = server
@@ -116,12 +122,16 @@ import Testing
 			Self.source(
 				"Earendil",
 				.loaded([
-					radius(server, "dev at Radius", true), radius("1c6a3d4f-2b3c-4d4e-9fa0-b1c2d3e4f5a6", "old", false),
+					shared("saratoga · Beta", .running), radius(server, "dev at Radius", true),
+					radius("1c6a3d4f-2b3c-4d4e-9fa0-b1c2d3e4f5a6", "old", false),
 				])),
 		])
 		for (pick, menu) in Self.menus(windowPi: .local(name: "none")) {
 			let drawn = try await Self.drawn(directory, pick, menu, filled: "old")
-			#expect(Self.titles(drawn.items) == ["This Mac", "default", "dev", "—", "Earendil", "old"], "\(menu)")
+			#expect(
+				Self.titles(drawn.items) == [
+					"This Mac", "default", "dev", "—", "Earendil", "old", "—", "Shared with you", "saratoga · Beta",
+				], "\(menu)")
 			let old = try #require(drawn.items.first { $0.title == "old" })
 			#expect(!old.isEnabled, "\(menu)")
 			#expect(old.subtitle == "This app can't show this Pi.", "\(menu)")

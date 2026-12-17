@@ -3,10 +3,11 @@
 // title the header, its Pis rows (items with SwiftUI views, their titles the Pis' names for VoiceOver, a Pi the app
 // cannot show and a Radius Pi offline disabled, highlighted and opened by no one), a separator only between sections;
 // the Radius account's section offers Sign In to Radius… alone while signed out (the default Pi's sign-in, in the
-// browser), and while signed in says the organization, lists the account's Pis and offers Sign Out; then Quit Pi Roam,
-// ⌘Q. A row is the same item each time the menu is built; a change while the menu is open builds it again. Return on a
-// row opens its Pi where the window showing it is, else a new one, and starts it if it does not run; AppKit's highlight
-// of a row reaches the row. The menu bar item is a status item: these suites put it in the menu bar.
+// browser), and while signed in says the organization, lists the account's Pis, then those shared with it under "Shared
+// with you" (offline ones disabled too), and offers Sign Out; then Quit Pi Roam, ⌘Q. A row is the same item each time
+// the menu is built; a change while the menu is open builds it again. Return on a row opens its Pi where the window
+// showing it is, else a new one, and starts it if it does not run; AppKit's highlight of a row reaches the row. The
+// menu bar item is a status item: these suites put it in the menu bar.
 
 import AppKit
 import Foundation
@@ -28,10 +29,14 @@ extension OnScreen {
 			menu.items.map { $0.isSeparatorItem ? "—" : $0.title }
 		}
 
-		/// A Pi of the Radius account named `name` in `state`, which the app can show (`showable`) or not.
-		private static func radiusPi(_ name: String, _ state: Pi.State = .running, showable: Bool = true) -> Pi {
+		/// A Pi of the Radius account named `name` in `state`, which the app can show (`showable`) or not, and another
+		/// person shares with the account (`shared`) or not.
+		private static func radiusPi(
+			_ name: String, _ state: Pi.State = .running, showable: Bool = true, shared: Bool = false
+		) -> Pi {
 			let id = Pi.ID.radius(gateway: "https://radius.pi.dev", organization: "org", server: name)
-			return Pi(id: id, name: name, state: state, routes: [id.presumedRoute()], showable: showable)
+			return Pi(
+				id: id, name: name, state: state, routes: [id.presumedRoute()], showable: showable, shared: shared)
 		}
 
 		/// What the item opened, in order: each Pi with its placement.
@@ -91,7 +96,9 @@ extension OnScreen {
 			#expect(opened.signIns == [RadiusSignIn(channel: channel)], "the default Pi's, in the browser")
 		}
 
-		@Test func signedInTheRadiusSectionSaysTheOrganizationListsTheAccountsPisAndOffersSignOut() async throws {
+		@Test func signedInTheRadiusSectionSaysTheOrganizationListsTheAccountsPisThoseSharedWithItAndOffersSignOut()
+			async throws
+		{
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.actAsRadiusPi()
@@ -104,7 +111,9 @@ extension OnScreen {
 			let account = Self.source(
 				"Radius",
 				.loaded([
-					Self.radiusPi("studio"), Self.radiusPi("away", .stopped), Self.radiusPi("old", showable: false),
+					Self.radiusPi("saratoga · Beta", shared: true), Self.radiusPi("studio"),
+					Self.radiusPi("away", .stopped), Self.radiusPi("old", showable: false),
+					Self.radiusPi("far · Beta", .stopped, shared: true),
 				]))
 			let opened = Opened()
 			let item = item(
@@ -119,8 +128,11 @@ extension OnScreen {
 			#expect(
 				Self.titles(menu) == [
 					"This Mac", "default", "—", "Radius", "Signed in to Radius · Earendil", "studio", "away", "old",
-					"Sign Out of Radius", "—", "Quit Pi Roam",
+					"Shared with you", "saratoga · Beta", "far · Beta", "Sign Out of Radius", "—", "Quit Pi Roam",
 				])
+			#expect(menu.items.first { $0.title == "Shared with you" }?.isSectionHeader == true)
+			#expect(menu.items.first { $0.title == "saratoga · Beta" }?.isEnabled == true)
+			#expect(menu.items.first { $0.title == "far · Beta" }?.isEnabled == false, "offline, as an own one")
 			#expect(menu.items.first { $0.title == "Signed in to Radius · Earendil" }?.isEnabled == false)
 			#expect(menu.items.first { $0.title == "studio" }?.isEnabled == true)
 			#expect(menu.items.first { $0.title == "old" }?.isEnabled == false, "the app cannot show it")

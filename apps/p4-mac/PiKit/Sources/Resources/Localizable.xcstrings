@@ -341,6 +341,14 @@
       "comment": "The menu bar item's menu: signs the default Pi out of Radius, after a confirmation",
       "extractionState": "manual"
     },
+    "Shared with you": {
+      "comment": "The menus of Pis: heads the Pis other people share with the Radius account, after the account's own",
+      "extractionState": "manual"
+    },
+    "%@ · %@": {
+      "comment": "The menus of Pis and a window's title: a Pi another person shares with the Radius account; the first %@ is the Pi's name, the second its organization's name (Radius names no owner)",
+      "extractionState": "manual"
+    },
     "Sign In to Radius…": {
       "comment": "The menu bar item's menu: starts the default Pi's Radius sign-in in the person's browser",
       "extractionState": "manual"

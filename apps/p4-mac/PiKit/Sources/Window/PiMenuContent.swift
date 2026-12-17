@@ -7,9 +7,10 @@
 // Radius…": in the person's browser, BrowserSignIn.swift, no window of the app's). One whose account is not offered
 // Pis, or that cannot list where it asks (an older default Pi), is left out. Which menu it fills is a value of its own
 // (`Menu`). The Pis are the directory's of the source (`PiDirectory.pis(of:)`: a Radius Pi This Mac lists is This
-// Mac's). A Pi the app cannot show (a p2 Pi of the Radius account) is listed, disabled, with a line saying so. SwiftUI
-// keeps the menu AppKit draws in step with the directory, also while it is open: when it opens, the directory refreshes
-// by itself (any menu's tracking, PiDirectory.swift), and an answer that comes meanwhile shows in place.
+// Mac's); the Pis others share with the account follow its own in a section of their own, "Shared with you". A Pi the
+// app cannot show (a p2 Pi of the Radius account) is listed, disabled, with a line saying so. SwiftUI keeps the menu
+// AppKit draws in step with the directory, also while it is open: when it opens, the directory refreshes by itself (any
+// menu's tracking, PiDirectory.swift), and an answer that comes meanwhile shows in place.
 //
 // A pick either sets the window's Pi, through toggles that check the window's Pi (the switcher), or opens a Pi in a
 // window (the Dock). Either way a picked Pi of this Mac that does not run is started (LocalPis.swift, `picked`): its
@@ -61,8 +62,10 @@ struct PiMenuContent: View {
 		}
 	}
 
-	/// The section of `source`: its header, its line, its Pis.
-	private func section(of source: any PiSource) -> some View {
+	/// The section of `source`: its header, its line, its own Pis; then the Pis shared with its account, under a
+	/// section of their own.
+	@ViewBuilder private func section(of source: any PiSource) -> some View {
+		let pis = directory.pis(of: source)
 		Section(source.title) {
 			switch source.listing {
 			case .loading: Text("Looking for Pis…", bundle: .module)
@@ -71,34 +74,42 @@ struct PiMenuContent: View {
 				Button(String(localized: "Sign In to \(source.title)…", bundle: .module)) { BrowserSignIn.app(signIn) }
 			case .loaded, .notEnabled, .unavailable: EmptyView()
 			}
-			let pis = directory.pis(of: source)
-			switch pick {
-			case .window(let selection):
-				// Toggles, not an inline picker: a picker is a section of its own, drawn with a line under the
-				// source's header.
-				ForEach(pis) { pi in
-					Toggle(
-						isOn: Binding(
-							get: { selection.wrappedValue == pi.id },
-							set: { _ in
-								selection.wrappedValue = pi.id
-								directory.localPis?.picked(pi)
-							})
-					) {
-						PiMenuLabel(pi: pi, look: menu.look)
-					}
-					.disabled(!pi.showable)
+			items(pis.filter { !$0.shared })
+		}
+		let shared = pis.filter(\.shared)
+		if !shared.isEmpty {
+			Section(String(localized: "Shared with you", bundle: .module)) { items(shared) }
+		}
+	}
+
+	/// An item for each of `pis`.
+	@ViewBuilder private func items(_ pis: [Pi]) -> some View {
+		switch pick {
+		case .window(let selection):
+			// Toggles, not an inline picker: a picker is a section of its own, drawn with a line under the source's
+			// header.
+			ForEach(pis) { pi in
+				Toggle(
+					isOn: Binding(
+						get: { selection.wrappedValue == pi.id },
+						set: { _ in
+							selection.wrappedValue = pi.id
+							directory.localPis?.picked(pi)
+						})
+				) {
+					PiMenuLabel(pi: pi, look: menu.look)
 				}
-			case .open(let open, let placement):
-				ForEach(pis) { pi in
-					Button {
-						open?(pi.id, Self.placement(placement, for: NSApp.currentEvent))
-						directory.localPis?.picked(pi)
-					} label: {
-						PiMenuLabel(pi: pi, look: menu.look)
-					}
-					.disabled(!pi.showable)
+				.disabled(!pi.showable)
+			}
+		case .open(let open, let placement):
+			ForEach(pis) { pi in
+				Button {
+					open?(pi.id, Self.placement(placement, for: NSApp.currentEvent))
+					directory.localPis?.picked(pi)
+				} label: {
+					PiMenuLabel(pi: pi, look: menu.look)
 				}
+				.disabled(!pi.showable)
 			}
 		}
 	}

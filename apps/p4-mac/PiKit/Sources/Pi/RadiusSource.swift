@@ -4,7 +4,9 @@
 // its gateway, organization and server id (`Pi.ID.radius`): online running, offline stopped (Radius drops a Pi after
 // 30 days offline, the app keeps no time of its own), unknown unknown; an online Pi whose page speaks no host bridge
 // (a p2 Pi) listed but not showable; each reached through Radius by the Pi asked (`Pi.Route.radius`,
-// RadiusConnection.swift). One a Pi of This Mac registered as is that Pi, This Mac's (PiDirectory.swift).
+// RadiusConnection.swift). One a Pi of This Mac registered as is that Pi, This Mac's (PiDirectory.swift). The Pis
+// other people share with the account follow, in any organization: each named by its organization too (Radius names
+// no owner) and opened there (`shared`), the menus listing them under "Shared with you".
 //
 // Signed out (or to sign in again), its listing says how the person signs in: the default Pi signs in in the browser
 // (`RadiusSignIn`, RadiusCommands.swift). Radius not offering Pi to the account is a listing of its own, and so is a
@@ -75,14 +77,23 @@ final class RadiusSource: PiSource {
 		}
 	}
 
-	/// The Pi `listed` of `account`, opened by the Pi in the data directory `via` (the one asked): named as it
-	/// reported, else by its server id; not showable while online without the host bridge.
+	/// The Pi `listed` of `account`, opened by the Pi in the data directory `via` (the one asked), in its organization:
+	/// named as it reported, else by its server id, a shared one with its organization's name after it; not showable
+	/// while online without the host bridge.
 	private static func pi(_ listed: RadiusPis.Listed, of account: RadiusAccount, via: URL) -> Pi {
-		let id = Pi.ID.radius(gateway: account.gateway, organization: account.organization, server: listed.server)
+		let organization = listed.whose.organization(own: account.organization)
+		let id = Pi.ID.radius(gateway: account.gateway, organization: organization, server: listed.server)
+		let reported = listed.name ?? id.name
+		let (name, shared) =
+			switch listed.whose {
+			case .own: (reported, false)
+			case .shared(_, let organizationName):
+				(String(localized: "\(reported) · \(organizationName)", bundle: .module), true)
+			}
 		let route = Pi.Route.radius(
-			gateway: account.gateway, organization: account.organization, server: listed.server, via: via)
+			gateway: account.gateway, organization: organization, server: listed.server, shared: shared, via: via)
 		return Pi(
-			id: id, name: listed.name ?? id.name, state: listed.state, routes: [route],
-			showable: listed.state != .running || listed.hostBridge)
+			id: id, name: name, state: listed.state, routes: [route],
+			showable: listed.state != .running || listed.hostBridge, shared: shared)
 	}
 }

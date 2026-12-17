@@ -54,8 +54,9 @@ public struct Pi: Identifiable, Hashable, Sendable {
 		/// directory (PiDataStore.swift).
 		case socket(dataDirectory: URL)
 		/// Through Radius (RadiusConnection.swift): its gateway, its organization's id and its Radius server id, opened
-		/// by the Pi in the data directory `via`, the one signed in to the account (the default Pi).
-		case radius(gateway: String, organization: String, server: String, via: URL)
+		/// by the Pi in the data directory `via`, the one signed in to the account (the default Pi); `shared`, a Pi
+		/// another person shares with the account, which `radius-open` is told the organization of.
+		case radius(gateway: String, organization: String, server: String, shared: Bool, via: URL)
 	}
 
 	/// Its identity.
@@ -70,6 +71,8 @@ public struct Pi: Identifiable, Hashable, Sendable {
 	var radiusServer: String? = nil
 	/// Whether the app can show its page: not a Pi whose page speaks no host bridge (a p2 Pi listed by Radius).
 	var showable = true
+	/// Whether another person shares it with the Radius account: the menus list it under "Shared with you".
+	var shared = false
 }
 
 extension Pi {
@@ -120,14 +123,15 @@ extension Pi.ID {
 	}
 
 	/// How a window reaches it where no source says: a Pi of this Mac in its data directory in the Pis folder of the
-	/// home folder `home` (the app's), as p4 keeps it; a Radius Pi through Radius, opened by the default Pi there.
+	/// home folder `home` (the app's), as p4 keeps it; a Radius Pi through Radius, opened by the default Pi there as
+	/// the account's own (a Pi shared with the account in another organization opens once the account lists it).
 	func presumedRoute(home: URL = .homeDirectory) -> Pi.Route {
 		switch self {
 		case .local(let name):
 			.socket(dataDirectory: Pi.dataDirectory(of: name, home: home))
 		case .radius(let gateway, let organization, let server):
 			.radius(
-				gateway: gateway, organization: organization, server: server,
+				gateway: gateway, organization: organization, server: server, shared: false,
 				via: Pi.dataDirectory(of: Pi.defaultName, home: home))
 		}
 	}

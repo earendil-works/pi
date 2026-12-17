@@ -2,18 +2,19 @@
 // command channel (CommandChannel.swift): the app holds no Radius token, it asks the Pi signed in to Radius. Five of
 // them: `radius-status`, which names the Radius server id the Pi registered as and the name an owner gave it at Radius
 // (This Mac's Pis say both, ThisMacSource.swift) and the Pi's sign-in (the menu bar item's, RadiusAccountSignIn.swift);
-// `radius-pis`, the default Pi's account's own Pis (RadiusSource.swift); `radius-open`, a one-minute grant that opens
-// one of them on its Radius origin (RadiusConnection.swift); `radius-login` the browser's way, which starts the default
-// Pi's sign-in and gives Radius's authorize address for the person's browser (`RadiusSignIn`): Radius sends the browser
-// back to the Pi's own callback, which finishes it. An older default Pi refuses the way (`failed`) or answers with a
-// device code: no browser sign-in then. And `radius-logout`, which signs the Pi out and answers its sign-in as
-// `radius-status` does.
+// `radius-pis`, the default Pi's account's own Pis and the Pis others share with it (RadiusSource.swift);
+// `radius-open`, a one-minute grant that opens one of them on its Radius origin, a shared one in its organization
+// (RadiusConnection.swift); `radius-login` the browser's way, which starts the default Pi's sign-in and gives Radius's
+// authorize address for the person's browser (`RadiusSignIn`): Radius sends the browser back to the Pi's own callback,
+// which finishes it. An older default Pi refuses the way (`failed`) or answers with a device code: no browser sign-in
+// then. And `radius-logout`, which signs the Pi out and answers its sign-in as `radius-status` does.
 //
 // Their answers are wire input, a trust boundary: a value of another shape is refused (`unexpected`), a server id is a
 // lowercase UUID as Radius gives it (`RadiusServerId` in the plugin's `contract.ts`), a gateway an http(s) address with
 // a host, a grant and an authorize address https addresses with a host (http only on this Mac's loopback, for
 // stand-ins) and no user or password, a grant's origin the Pi's, a signed-in sign-in's organization named. In a
-// listing, a Pi without a server id is left out (logged), a status the app has no word for is `unknown`, a Pi whose
+// listing, a Pi without a server id is left out (logged), and so is a shared one without its organization; a Pi listed
+// twice (its organization and server id) is listed once, a status the app has no word for is `unknown`, a Pi whose
 // host bridge is not said speaks none. An empty name, a Pi's or `radius-status`'s, is none.
 
 import Foundation
@@ -60,7 +61,7 @@ enum RadiusPis: Equatable, Sendable {
 	case signedOut
 	/// Radius does not offer Pi to the account.
 	case notEnabled
-	/// The account's own Pis, in the order Radius lists them.
+	/// The account's own Pis and the Pis others share with it, in the order Radius lists them.
 	case pis(RadiusAccount, [Listed])
 
 	/// A Pi as `radius-pis` lists it.
@@ -73,6 +74,17 @@ enum RadiusPis: Equatable, Sendable {
 		let state: Pi.State
 		/// Whether its page speaks the host bridge (a p3 or p4 Pi): known only while it is online.
 		let hostBridge: Bool
+		/// Whose it is.
+		var whose = Whose.own
+	}
+
+	/// Whose a listed Pi is.
+	enum Whose: Equatable, Sendable {
+		/// The account's own, in the account's organization.
+		case own
+		/// Another person's, shared with the account, in the organization `organization` (its id) named
+		/// `organizationName`: any organization, the account's too.
+		case shared(organization: String, organizationName: String)
 	}
 }
 
@@ -84,7 +96,7 @@ enum RadiusGrant: Equatable, Sendable {
 	case signedOut
 	/// Radius does not offer Pi to the account.
 	case notEnabled
-	/// Radius has no Pi of the account's with that server id.
+	/// Radius has no Pi the account may open with that server id in that organization.
 	case notFound
 }
 
@@ -158,6 +170,8 @@ extension CommandChannel {
 				let name: String?
 				let status: String?
 				let hostBridge: Bool?
+				let shared: Bool?
+				let organization: Organization?
 			}
 			let kind: String
 			let gateway: String?
@@ -174,16 +188,28 @@ extension CommandChannel {
 		guard let gateway = answer.gateway, isGateway(gateway), let organization = answer.organization,
 			!organization.id.isEmpty, let pis = answer.pis
 		else { throw CommandChannelError.unexpected("radius-pis answered Pis without their account") }
-		var servers: Set<String> = []
+		var seen: Set<RadiusPiKey> = []
 		let listed = pis.compactMap { pi -> RadiusPis.Listed? in
 			guard let server = pi.server, isRadiusServerID(server) else {
 				Logger.pis.error("Radius: radius-pis listed a Pi without a Radius server id: left out")
 				return nil
 			}
-			guard servers.insert(server).inserted else { return nil }
+			let whose: RadiusPis.Whose
+			switch (pi.shared, pi.organization) {
+			case (true?, let organization?) where !organization.id.isEmpty:
+				whose = .shared(organization: organization.id, organizationName: organization.name)
+			case (true?, _):
+				Logger.pis.error("Radius: radius-pis listed a shared Pi without its organization: left out")
+				return nil
+			case (false?, _), (nil, _):
+				whose = .own
+			}
+			let key = RadiusPiKey(organization: whose.organization(own: organization.id), server: server)
+			guard seen.insert(key).inserted else { return nil }
 			return RadiusPis.Listed(
 				server: server, name: pi.name.flatMap { $0.isEmpty ? nil : $0 },
-				state: pi.status.flatMap { radiusStates[$0] } ?? .unknown, hostBridge: pi.hostBridge ?? false)
+				state: pi.status.flatMap { radiusStates[$0] } ?? .unknown, hostBridge: pi.hostBridge ?? false,
+				whose: whose)
 		}
 		return .pis(
 			RadiusAccount(gateway: gateway, organization: organization.id, organizationName: organization.name), listed)
@@ -191,13 +217,17 @@ extension CommandChannel {
 }
 
 extension CommandChannel {
-	/// Runs `radius-open` for the account's Pi `server` at `path` (a route of its page): a grant, or why there is none.
-	@concurrent func radiusOpen(server: String, path: String) async throws -> RadiusGrant {
+	/// Runs `radius-open` for the Pi `server` at `path` (a route of its page), in `organization` when it names one (a
+	/// Pi shared with the account, in its organization: older Pis take no organization and open the account's own):
+	/// a grant, or why there is none.
+	@concurrent func radiusOpen(server: String, path: String, organization: String? = nil) async throws -> RadiusGrant {
 		struct Answer: Decodable, Sendable {
 			let kind: String
 			let url: String?
 		}
-		let answer = try await run("radius-open", args: ["server": server, "path": path], as: Answer.self)
+		var args = ["server": server, "path": path]
+		if let organization { args["organization"] = organization }
+		let answer = try await run("radius-open", args: args, as: Answer.self)
 		switch answer.kind {
 		case "signedOut": return .signedOut
 		case "notEnabled": return .notEnabled
@@ -220,6 +250,22 @@ private func isRadiusAddress(_ url: URL) -> Bool {
 		return false
 	}
 	return url.scheme == "https" || (url.scheme == "http" && ["127.0.0.1", "localhost"].contains(host))
+}
+
+/// A listed Pi's identity at Radius: a server id is unique within its organization.
+private struct RadiusPiKey: Hashable {
+	let organization: String
+	let server: String
+}
+
+extension RadiusPis.Whose {
+	/// The id of the organization the Pi is in, for an account in the organization `own`.
+	func organization(own: String) -> String {
+		switch self {
+		case .own: own
+		case .shared(let organization, _): organization
+		}
+	}
 }
 
 /// The states `radius-pis` gives, by their codes: Radius knows whether a Pi is connected, not whether it starts.
